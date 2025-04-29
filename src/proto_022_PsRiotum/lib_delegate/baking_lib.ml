@@ -413,6 +413,7 @@ let propose (cctxt : Protocol_client_context.full) ?minimal_fees
                 level_watched = latest_proposal.shell.level;
                 round_watched = latest_proposal.round;
                 payload_hash_watched = latest_proposal.payload_hash;
+                timestamp = latest_proposal.shell.timestamp;
               }
             in
             let* state =
