@@ -11,8 +11,8 @@ use tezos_smart_rollup::types::{Contract, PublicKey, PublicKeyHash};
 use tezos_tezlink::{
     operation::{ManagerOperation, Operation, OperationContent},
     operation_result::{
-        produce_operation_result, ManagerError, ManagerReceipt, OperationError,
-        OperationReceipt, OperationStatus, Reveal, RevealSuccess, ValidityError,
+        produce_operation_result, ManagerReceipt, OperationError, OperationReceipt,
+        OperationStatus, Reveal, RevealError, RevealSuccess, ValidityError,
     },
 };
 use thiserror::Error;
@@ -85,22 +85,20 @@ fn reveal<Host: Runtime>(
 
     let expected_hash = match manager {
         Manager::Revealed(pk) => {
-            return Ok(Err(ManagerError::PreviouslyRevealedKey(pk).into()))
+            return Ok(Err(RevealError::PreviouslyRevealedKey(pk).into()))
         }
         Manager::NotRevealed(pkh) => pkh,
     };
 
     // Ensure that the source of the operation is equal to the retrieved hash.
     if &expected_hash != provided_hash {
-        return Ok(Err(ManagerError::InconsistentHash(expected_hash).into()));
+        return Ok(Err(RevealError::InconsistentHash(expected_hash).into()));
     }
 
     // Check the public key
     let pkh_from_pk = public_key.pk_hash();
     if expected_hash != pkh_from_pk {
-        return Ok(Err(
-            ManagerError::InconsistentPublicKey(expected_hash).into()
-        ));
+        return Ok(Err(RevealError::InconsistentPublicKey(expected_hash).into()));
     }
 
     // Set the public key as the manager
@@ -179,8 +177,7 @@ mod tests {
         block::TezBlock,
         operation::{ManagerOperation, Operation, OperationContent},
         operation_result::{
-            ManagerError, ManagerReceipt, OperationReceipt, OperationStatus,
-            RevealSuccess,
+            ManagerReceipt, OperationReceipt, OperationStatus, RevealError, RevealSuccess,
         },
     };
 
@@ -365,7 +362,7 @@ mod tests {
         let expected_receipt = OperationReceipt::RevealReceipt(ManagerReceipt {
             balance_updates: vec![],
             result: OperationStatus::Failed(vec![OperationError::Manager(
-                ManagerError::PreviouslyRevealedKey(pk),
+                RevealError::PreviouslyRevealedKey(pk).into(),
             )]),
         });
         assert_eq!(receipt, expected_receipt);
@@ -405,7 +402,7 @@ mod tests {
         let expected_receipt = OperationReceipt::RevealReceipt(ManagerReceipt {
             balance_updates: vec![],
             result: OperationStatus::Failed(vec![OperationError::Manager(
-                ManagerError::InconsistentHash(inconsistent_pkh),
+                RevealError::InconsistentHash(inconsistent_pkh).into(),
             )]),
         });
 
@@ -438,7 +435,7 @@ mod tests {
         let expected_receipt = OperationReceipt::RevealReceipt(ManagerReceipt {
             balance_updates: vec![],
             result: OperationStatus::Failed(vec![OperationError::Manager(
-                ManagerError::InconsistentPublicKey(src),
+                RevealError::InconsistentPublicKey(src).into(),
             )]),
         });
 
