@@ -1,13 +1,12 @@
-mod sbi_crypto;
+use std::vec;
 
 #[cfg(target_os = "linux")]
-mod linux_only;
 use alloy_sol_types::{SolCall, sol};
 use anyhow::{anyhow, bail};
 use revm::{
     ExecuteCommitEvm, ExecuteEvm, MainBuilder, MainContext,
     bytecode::opcode,
-    context::{Context, result::ResultAndState},
+    context::{Context, TxEnv, result::ResultAndState},
     context_interface::result::{ExecutionResult, Output},
     database::CacheDB,
     database_interface::EmptyDB,
@@ -27,35 +26,24 @@ use tezos_smart_rollup_constants::riscv::SBI_FIRMWARE_TEZOS;
 use tezos_smart_rollup_constants::riscv::SBI_TEZOS_REVEAL;
 use tezos_smart_rollup_constants::riscv::SbiError;
 
-//-------------------------My random stuff start---------------------------
-
 const GLD_CONTRACT_BYTECODE: &str = include_str!("../contract.bin");
+pub const MAGIC_BYTE: u8 = 0x1a;
 
-fn foo() -> anyhow::Result<()> {
+fn create_operations() -> Option<Vec<TxEnv>> {
+    let mut operations = Vec::new();
+
     // deploy the contract
-    let code = hex::decode(GLD_CONTRACT_BYTECODE).expect("Failed to decode hex string");
-    let bytecode: Bytes = code.into();
-    let ctx = Context::mainnet()
-        .modify_tx_chained(|tx| {
-            tx.kind = TxKind::Create;
-            tx.data = bytecode.clone();
-        })
-        .with_db(CacheDB::<EmptyDB>::default());
+    let bytecode: Bytes = hex::decode(GLD_CONTRACT_BYTECODE)
+        .expect("Failed to decode hex string")
+        .into();
 
-    let mut evm = ctx.build_mainnet();
+    operations.push(TxEnv {
+        kind: TxKind::Create,
+        data: bytecode,
+        ..TxEnv::default()
+    });
 
-    println!("bytecode: {}", hex::encode(bytecode));
-    let ref_tx = evm.replay_commit()?;
-    let ExecutionResult::Success {
-        output: Output::Create(_, Some(address)),
-        ..
-    } = ref_tx
-    else {
-        bail!("Failed to create contract: {ref_tx:#?}");
-    };
-
-    println!("Created contract at {address}");
-
+    let address = address!("Bd770416a3345F91E4B34576cb804a576fa48EB1");
     let alice = address!("647384899878C28EC3F61d100daF4d40471f1852");
     let bob = address!("983267588688C28EC3F61d100daF4d40471f1853");
 
@@ -74,16 +62,15 @@ fn foo() -> anyhow::Result<()> {
     }
     .abi_encode();
 
-    evm.ctx().modify_tx(|tx| {
-        tx.kind = TxKind::Call(address);
-        tx.data = mint_to_alice.into();
-        // Mint coins if caller ("from" in this case) is Zero
-        tx.caller = address!("0000000000000000000000000000000000000001");
+    operations.push(TxEnv {
+        kind: TxKind::Call(address),
+        data: mint_to_alice.into(),
+        //Mint coins if caller ("from" in this case) is Zero
+        caller: address!("0000000000000000000000000000000000000001"),
         // "transaction value in wei" Huh what does that mean. Setting gas cost?
-        tx.value = U256::from(0);
+        value: U256::from(0),
+        ..TxEnv::default()
     });
-
-    let ref_tx2 = evm.replay_commit()?;
 
     // Query Alice's balance
 
@@ -93,17 +80,12 @@ fn foo() -> anyhow::Result<()> {
 
     let query = balanceOfCall { account: alice }.abi_encode();
 
-    evm.ctx().modify_tx(|tx| {
-        tx.kind = TxKind::Call(address);
-        tx.data = query.into();
-        tx.nonce += 1;
+    operations.push(TxEnv {
+        kind: TxKind::Call(address),
+        data: query.into(),
+        nonce: 1,
+        ..TxEnv::default()
     });
-
-    let result: ResultAndState = evm.replay()?;
-    let Some(foo) = result.result.output() else {
-        bail!("no output")
-    };
-    println!("Alice balance: {:?}\n", foo);
 
     // Transfer from Alice to bob
 
@@ -116,39 +98,81 @@ fn foo() -> anyhow::Result<()> {
     //    value: U256::from(40),
     //}
     //    .abi_encode();
+    Some(operations)
+}
 
+fn execute_evm(operations: Vec<TxEnv>) -> anyhow::Result<()> {
+    let mut evm = Context::mainnet()
+        .with_db(CacheDB::<EmptyDB>::default())
+        .build_mainnet();
+
+    for tx in operations {
+        evm.transact_commit(tx)?;
+    }
     Ok(())
 }
 
-//-------------------------My random stuff end----------------------------
-
 #[entrypoint::main]
 pub fn entry(host: &mut impl Runtime) {
-    #[cfg(target_os = "linux")]
-    linux_only::dummy();
+    let operations = create_operations().expect("failed to create operations");
+    let res = execute_evm(operations);
 
-    host.write_debug("Start random stuff.............................................................................................\n");
-    let res = foo();
     host.write_debug(&format!("Result of evm stuff: {:?}\n", res));
-    host.write_debug("End random stuff...............................................................................................\n");
-    //----------------------------end of my stuff-----------------------------------------------
+
+    loop {
+        match host.read_input() {
+            Ok(Some(message)) => {
+                // Parse the payload of the message
+                match InboxMessage::<MichelsonUnit>::parse(message.as_ref()) {
+                    Ok((remaining, InboxMessage::External([MAGIC_BYTE, data @ ..]))) => {
+                        // Only process external messages that begin with the magic byte
+                        // that we have defined for this rollup.
+                        debug_assert!(remaining.is_empty());
+                        let message = String::from_utf8_lossy(data);
+                        debug_msg!(host, "External message: \"{}\"\n", message);
+                    }
+                    Ok(_) => {
+                        // Ignore any other message
+                        debug_msg!(host, "ignore other message \n");
+                        continue;
+                    }
+                    Err(_) =>
+                    // Error parsing the message. This could happen when parsing a message
+                    // sent to a different rollup, which might have a different Michelson type.
+                    {
+                        continue;
+                    }
+                }
+            }
+            Ok(None) =>
+            // Exit loop when there are no more messages to read.
+            {
+                break;
+            }
+            Err(_) =>
+            // An error here would most likely indicate a malformed message, ignore.
+            {
+                continue;
+            }
+        }
+    }
 
     // Commenting this loop makes my output (from above) appear twice which is weird
     // So I comment just the debug statements to get rid of the noise
-    while let Some(msg) = host.read_input().expect("Want message") {
-        let (_, msg) = InboxMessage::<MichelsonUnit>::parse(msg.as_ref())
-            .expect("Failed to parse inbox message");
-        match msg {
-            // When running a rollup node with this kernel through Tezt tests
-            // `InfoPerlevel` messages are not identical for each run. This can
-            // result in slight changes to the number of ticks used to
-            // format them, which causes regression tests to fail.
-            InboxMessage::Internal(InternalInboxMessage::InfoPerLevel(_)) => {
-                // debug_msg!(host, "Internal(InfoPerLevel)\n")
-            }
-            msg => {} //debug_msg!(host, "{:#?}\n", msg),
-        }
-    }
+    //while let Some(msg) = host.read_input().expect("Want message") {
+    //    let (_, msg) = InboxMessage::<MichelsonUnit>::parse(msg.as_ref())
+    //        .expect("Failed to parse inbox message");
+    //    match msg {
+    //        // When running a rollup node with this kernel through Tezt tests
+    //        // `InfoPerlevel` messages are not identical for each run. This can
+    //        // result in slight changes to the number of ticks used to
+    //        // format them, which causes regression tests to fail.
+    //        InboxMessage::Internal(InternalInboxMessage::InfoPerLevel(_)) => {
+    //            // debug_msg!(host, "Internal(InfoPerLevel)\n")
+    //        }
+    //        msg => {} //debug_msg!(host, "{:#?}\n", msg),
+    //    }
+    //}
 
     // Drain the inbox, making the sandbox stop. This command should not be
     // reachable from both the rollup node and the sandbox. It is needed as a
