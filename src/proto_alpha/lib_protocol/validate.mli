@@ -300,7 +300,10 @@ val finalize_block : validation_state -> unit tzresult Lwt.t
 
     This function is intended for {!Mempool_validation} exclusively. *)
 val check_operation :
-  ?check_signature:bool -> info -> 'kind operation -> unit tzresult Lwt.t
+  ?check_signature:bool ->
+  info ->
+  'kind operation ->
+  (unit -> unit tzresult) list tzresult Lwt.t
 
 (** Check that the operation does not conflict with other operations
     already validated and recorded in the {!operation_conflict_state}.
