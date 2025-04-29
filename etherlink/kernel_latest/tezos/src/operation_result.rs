@@ -34,7 +34,7 @@ pub enum RevealError {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub enum TransactionError {
+pub enum TransferError {
     BalanceTooLow {
         contract: Contract,
         balance: Narith,
@@ -43,7 +43,7 @@ pub enum TransactionError {
     UnspendableContract(Contract),
 }
 
-impl BinWriter for TransactionError {
+impl BinWriter for TransferError {
     fn bin_write(&self, output: &mut Vec<u8>) -> tezos_enc::BinResult {
         match self {
             Self::BalanceTooLow {
@@ -66,7 +66,7 @@ impl BinWriter for TransactionError {
     }
 }
 
-impl NomReader<'_> for TransactionError {
+impl NomReader<'_> for TransferError {
     fn nom_read(input: &'_ [u8]) -> tezos_nom::NomResult<'_, Self> {
         let balance_too_low_parser = preceded(tag(0_u8.to_be_bytes()), |input| {
             let (input, contract) = Contract::nom_read(input)?;
@@ -92,7 +92,7 @@ impl NomReader<'_> for TransactionError {
 #[derive(Debug, PartialEq, Eq, NomReader, BinWriter)]
 pub enum ManagerError {
     Reveal(RevealError),
-    Transaction(TransactionError),
+    Transfer(TransferError),
 }
 
 impl From<RevealError> for ManagerError {
@@ -101,9 +101,9 @@ impl From<RevealError> for ManagerError {
     }
 }
 
-impl From<TransactionError> for ManagerError {
-    fn from(value: TransactionError) -> Self {
-        Self::Transaction(value)
+impl From<TransferError> for ManagerError {
+    fn from(value: TransferError) -> Self {
+        Self::Transfer(value)
     }
 }
 
@@ -113,8 +113,8 @@ impl From<RevealError> for OperationError {
     }
 }
 
-impl From<TransactionError> for OperationError {
-    fn from(value: TransactionError) -> Self {
+impl From<TransferError> for OperationError {
+    fn from(value: TransferError) -> Self {
         Self::Manager(value.into())
     }
 }

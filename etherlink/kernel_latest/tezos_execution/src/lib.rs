@@ -3,16 +3,18 @@
 // SPDX-License-Identifier: MIT
 
 use account_storage::{Manager, TezlinkImplicitAccount};
+use num_bigint::BigInt;
 use tezos_crypto_rs::{base58::FromBase58CheckError, PublicKeyWithHash};
-use tezos_data_encoding::types::Narith;
+use tezos_data_encoding::types::{Narith, Zarith};
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup::types::{Contract, PublicKey, PublicKeyHash};
 use tezos_tezlink::{
     operation::{ManagerOperation, Operation, OperationContent},
     operation_result::{
-        produce_operation_result, ManagerReceipt, OperationError, OperationReceipt,
-        OperationStatus, Reveal, RevealError, RevealSuccess, ValidityError,
+        produce_operation_result, Balance, BalanceUpdate, OperationError,
+        OperationReceipt, Reveal, RevealError, RevealSuccess, TransferError,
+        TransferSuccess, ValidityError,
     },
 };
 use thiserror::Error;
@@ -111,6 +113,93 @@ fn reveal<Host: Runtime>(
     }))
 }
 
+fn is_spendable(contract: &Contract) -> bool {
+    matches!(contract, Contract::Implicit(_))
+}
+
+fn transfer<Host: Runtime>(
+    host: &mut Host,
+    context: &context::Context,
+    src: &Contract,
+    amount: &Narith,
+    dest: &Contract,
+) -> Result<Result<TransferSuccess, OperationError>, ApplyKernelError> {
+    log!(host, Debug, "Applying a transfer operation");
+
+    if !is_spendable(src) {
+        // This error is unreachable for now as the source of an operation
+        // is always a public key hash
+        // This will change when introducing call between smart contract
+        log!(host, Debug, "Unspendable Contract");
+        let error = TransferError::UnspendableContract(src.clone());
+        return Ok(Err(error.into()));
+    }
+
+    log!(host, Debug, "Source contract is can spend assets");
+
+    let mut source = TezlinkImplicitAccount::from_contract(context, src)?;
+    let src_balance = source.balance(host)?;
+
+    if src_balance.0 < amount.0 {
+        log!(host, Debug, "Balance is too low");
+        let error = TransferError::BalanceTooLow {
+            contract: src.clone(),
+            balance: src_balance,
+            amount: amount.clone(),
+        };
+        return Ok(Err(error.into()));
+    }
+
+    let new_source_balance = &src_balance.0 - &amount.0;
+
+    // Allocate the destination (does nothing if it's already allocated)
+    TezlinkImplicitAccount::allocate(host, context, dest)?;
+
+    let mut destination = TezlinkImplicitAccount::from_contract(context, dest)?;
+
+    let dest_balance = destination.balance(host)?;
+
+    let new_destination_balance = &dest_balance.0 + &amount.0;
+
+    let source_update = BigInt::from_biguint(
+        num_bigint::Sign::Minus,
+        src_balance.0 - &new_source_balance,
+    );
+
+    let dest_update = BigInt::from_biguint(
+        num_bigint::Sign::Plus,
+        &new_destination_balance - dest_balance.0,
+    );
+
+    source.set_balance(host, &new_source_balance.into())?;
+    destination.set_balance(host, &new_destination_balance.into())?;
+
+    let balance_updates = vec![
+        BalanceUpdate {
+            balance: Balance::Account(src.clone()),
+            credited: Zarith(source_update),
+        },
+        BalanceUpdate {
+            balance: Balance::Account(dest.clone()),
+            credited: Zarith(dest_update),
+        },
+    ];
+
+    let success = TransferSuccess {
+        storage: None,
+        lazy_storage_diff: None,
+        balance_updates,
+        ticket_receipt: vec![],
+        originated_contracts: vec![],
+        consumed_gas: 0_u64.into(),
+        storage_size: 0_u64.into(),
+        paid_storage_size_diff: 0_u64.into(),
+        allocated_destination_contract: false,
+    };
+
+    Ok(Ok(success))
+}
+
 pub fn apply_operation<Host: Runtime>(
     host: &mut Host,
     context: &context::Context,
@@ -157,11 +246,14 @@ pub fn apply_operation<Host: Runtime>(
             let manager_result = produce_operation_result(reveal_result);
             OperationReceipt::RevealReceipt(manager_result)
         }
-        OperationContent::Transfer { .. } => {
-            OperationReceipt::TransferReceipt(ManagerReceipt {
-                balance_updates: vec![],
-                result: OperationStatus::Failed(vec![]),
-            })
+        OperationContent::Transfer {
+            amount,
+            destination,
+        } => {
+            let transfer_result =
+                transfer(host, context, &contract, amount, destination)?;
+            let manager_result = produce_operation_result(transfer_result);
+            OperationReceipt::TransferReceipt(manager_result)
         }
     };
 
