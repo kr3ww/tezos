@@ -133,14 +133,11 @@ let take_delayed_transactions maximum_number_of_chunks =
   return (delayed_transactions, remaining_cumulative_size)
 
 let produce_block_with_transactions ~sequencer_key ~cctxt ~timestamp
-    ~smart_rollup_address ~transactions_and_objects ~delayed_hashes head_info =
+    ~smart_rollup_address ~transactions_and_hashes ~delayed_hashes head_info =
   let open Lwt_result_syntax in
   let transactions, tx_hashes =
-    List.to_seq transactions_and_objects
-    |> Seq.map (fun (raw, (obj : Ethereum_types.legacy_transaction_object)) ->
-           (raw, obj.hash))
-    |> Seq.split
-    |> fun (l, r) -> (List.of_seq l, List.of_seq r)
+    Seq.split transactions_and_hashes |> fun (l, r) ->
+    (List.of_seq l, List.of_seq r)
   in
   Misc.with_timing
     (Blueprint_events.blueprint_production
@@ -249,30 +246,45 @@ let produce_block_if_needed ~cctxt ~l2_chains ~smart_rollup_address
     ~sequencer_key ~force ~timestamp ~delayed_hashes ~remaining_cumulative_size
     ~uses_tx_queue head_info =
   let open Lwt_result_syntax in
-  let* transactions_and_objects =
+  let* nb_txs, transactions_and_hashes =
     (* Low key optimization to avoid even checking the txpool if there is not
        enough space for the smallest transaction. *)
     if remaining_cumulative_size <= minimum_ethereum_transaction_size then
-      return []
+      return (0, Seq.empty)
     else if uses_tx_queue then
       let* tx_objects =
         tx_queue_pop_valid_tx
           head_info
           ~maximum_cumulative_size:remaining_cumulative_size
       in
-      return
-        (List.map
-           (fun (raw_tx, tx_object) ->
-             (raw_tx, Transaction_object.to_legacy_transaction_object tx_object))
-           tx_objects)
+      let nb_txs = List.length tx_objects in
+      let raw_txs_and_hashes =
+        List.to_seq tx_objects
+        |> Seq.map (fun (raw_tx, tx_object) ->
+               (raw_tx, Transaction_object.hash tx_object))
+      in
+      return (nb_txs, raw_txs_and_hashes)
     else
       (* TODO: We should iterate when multichain https://gitlab.com/tezos/tezos/-/issues/7859 *)
       let chain_family = Configuration.retrieve_chain_family ~l2_chains in
-      Tx_pool.pop_transactions
-        ~chain_family
-        ~maximum_cumulative_size:remaining_cumulative_size
+      let* tx_objects =
+        Tx_pool.pop_transactions
+          ~chain_family
+          ~maximum_cumulative_size:remaining_cumulative_size
+      in
+      let nb_txs = List.length tx_objects in
+      let raw_txs_and_hashes =
+        List.to_seq tx_objects
+        |> Seq.map
+             (fun
+               ((raw_tx, tx_object) :
+                 string * Ethereum_types.legacy_transaction_object)
+             -> (raw_tx, tx_object.hash))
+      in
+      return (nb_txs, raw_txs_and_hashes)
   in
-  let n = List.length transactions_and_objects + List.length delayed_hashes in
+
+  let n = nb_txs + List.length delayed_hashes in
   if force || n > 0 then
     let* confirmed_txs =
       produce_block_with_transactions
@@ -280,7 +292,7 @@ let produce_block_if_needed ~cctxt ~l2_chains ~smart_rollup_address
         ~cctxt
         ~timestamp
         ~smart_rollup_address
-        ~transactions_and_objects
+        ~transactions_and_hashes
         ~delayed_hashes
         head_info
     in
@@ -341,7 +353,7 @@ let produce_block ~l2_chains ~uses_tx_queue ~cctxt ~smart_rollup_address
           ~cctxt
           ~timestamp
           ~smart_rollup_address
-          ~transactions_and_objects:[]
+          ~transactions_and_hashes:Seq.empty
           ~delayed_hashes:[]
           head_info
       in
