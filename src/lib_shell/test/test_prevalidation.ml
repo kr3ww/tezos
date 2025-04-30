@@ -412,7 +412,7 @@ module Toy_proto :
       let* is_valid_operation = is_valid_operation ?check_signature info op in
       match is_valid_operation with
       | Ok () -> add_valid_operation ?conflict_handler state op
-      | Error _e -> assert false
+      | Error e -> Lwt.return_error e
 
     let remove_operation (state, desired_outcome) oph =
       (Operation_hash.Map.remove oph state, desired_outcome)
@@ -545,7 +545,7 @@ let () =
       set_bounding_state state (bounding_ophmap_before, bounding_outcome)
     in
     let*! state, returned_op, classification, replacements =
-      P.add_operation state P.default_config op
+      P.legacy_add_operation state P.default_config op
     in
     (* Check the classification. *)
     (match (proto_outcome, bounding_outcome) with
@@ -650,7 +650,7 @@ let () =
     List.fold_left_s
       (fun state op ->
         let*! state, _op, _classification, _replacement =
-          P.add_operation state P.default_config op
+          P.legacy_add_operation state P.default_config op
         in
         Lwt.return state)
       state

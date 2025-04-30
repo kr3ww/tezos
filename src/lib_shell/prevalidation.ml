@@ -80,8 +80,20 @@ module type T = sig
     * Prevalidator_classification.classification
     * replacements
 
-  val add_operation :
-    t -> config -> protocol_operation operation -> add_result Lwt.t
+  type valid_operation
+
+  val validate_operation :
+    t ->
+    protocol_operation operation ->
+    (valid_operation, Prevalidator_classification.classification) Lwt_result.t
+
+  val add_valid_operation : t -> config -> valid_operation -> add_result Lwt.t
+
+  val legacy_add_operation :
+    t ->
+    config ->
+    protocol_operation Shell_operation.operation ->
+    add_result Lwt.t
 
   val remove_operation : t -> Operation_hash.t -> t
 
@@ -207,6 +219,8 @@ module MakeAbstract
 
   type add_result = t * operation * classification * replacements
 
+  type valid_operation = operation
+
   let classification_of_trace trace =
     match classify_trace trace with
     | Branch -> `Branch_refused trace
@@ -214,23 +228,34 @@ module MakeAbstract
     | Temporary -> `Branch_delayed trace
     | Outdated -> `Outdated trace
 
+  let convert_from_proto_add_operation =
+    Lwt_result.map_error (function
+        | Proto.Mempool.Validation_error trace -> trace
+        | Add_conflict _ ->
+            (* This cannot happen because we provide a [conflict_handler] to
+               [Proto.Mempool.add_operation] and [Proto.Mempool.add_valid_operation].
+               See documentation in [lib_protocol_environment/sigs/v<num>/updater.mli]
+               with [num >= 7]. *)
+            assert false)
+
+  (* Wrapper around [Proto.Mempool.add_valid_operation]. *)
+  let proto_add_valid_operation ~conflict_handler state (op : valid_operation) :
+      (Proto.Mempool.t * Proto.Mempool.add_result) tzresult Lwt.t =
+    Proto.Mempool.add_valid_operation
+      ~conflict_handler
+      state.mempool
+      (op.hash, op.protocol)
+    |> convert_from_proto_add_operation
+
   (* Wrapper around [Proto.Mempool.add_operation]. *)
-  let proto_add_operation ~conflict_handler state op :
+  let proto_add_operation ~conflict_handler state (op : valid_operation) :
       (Proto.Mempool.t * Proto.Mempool.add_result) tzresult Lwt.t =
     Proto.Mempool.add_operation
-      ~check_signature:(not op.signature_checked)
       ~conflict_handler
       state.validation_info
       state.mempool
       (op.hash, op.protocol)
-    |> Lwt_result.map_error (function
-           | Proto.Mempool.Validation_error trace -> trace
-           | Add_conflict _ ->
-               (* This cannot happen because we provide a [conflict_handler] to
-                  [Proto.Mempool.add_operation]. See documentation in
-                  [lib_protocol_environment/sigs/v<num>/updater.mli]
-                  with [num >= 7]. *)
-               assert false)
+    |> convert_from_proto_add_operation
 
   (* Analyse the output of [Proto.Mempool.add_operation] to extract
      the potential replaced operation or return the appropriate error. *)
@@ -313,20 +338,11 @@ module MakeAbstract
       ~replacements
 
   (* Implements [add_operation] but inside the [tzresult] monad. *)
-  let add_operation_result state (filter_config, bounding_config) op =
+  let add_operation_result_aux add_operation state
+      (filter_config, bounding_config) (op : valid_operation) =
     let open Lwt_result_syntax in
     let conflict_handler = Proto.Plugin.conflict_handler filter_config in
-    let* mempool, proto_add_result =
-      proto_add_operation ~conflict_handler state op
-    in
-    (* The operation might still be rejected because of a conflict
-       with a previously validated operation, or if the mempool is
-       full and the operation does not have enough fees. Nevertheless,
-       the successful call to [Proto.Mempool.add_operation] guarantees
-       that the operation is individually valid, in particular its
-       signature is correct. We record this so that any future
-       signature check can be skipped. *)
-    let valid_op = record_successful_signature_check op in
+    let* mempool, proto_add_result = add_operation ~conflict_handler state op in
     let res =
       catch_e @@ fun () ->
       let open Result_syntax in
@@ -364,7 +380,7 @@ module MakeAbstract
           all_replacements
       in
       let state = {state with mempool; bounding_state; conflict_map} in
-      return (state, valid_op, `Validated, all_replacements)
+      return (state, op, `Validated, all_replacements)
     in
     match res with
     | Ok add_result -> return add_result
@@ -372,14 +388,52 @@ module MakeAbstract
         (* When [res] is an error, we convert it to an [add_result]
            here (instead of letting [add_operation] do it below) so
            that we can return the updated [valid_op]. *)
-        return (state, valid_op, classification_of_trace trace, [])
+        return (state, op, classification_of_trace trace, [])
 
-  let add_operation state config op : add_result Lwt.t =
+  let add_valid_operation_result =
+    add_operation_result_aux proto_add_valid_operation
+
+  let add_operation_result state config op =
+    Lwt_result.map
+      (fun (state, op, classification, todo) ->
+        (state, record_successful_signature_check op, classification, todo))
+      (add_operation_result_aux proto_add_operation state config op)
+
+  let validate_operation state op =
+    let open Lwt_syntax in
+    let* res =
+      Proto.Mempool.is_valid_operation
+        state.validation_info
+        (op.hash, op.protocol)
+    in
+    match res with
+    | Ok () ->
+        (* The operation might still be rejected because of a conflict
+           with a previously validated operation, or if the mempool is
+           full and the operation does not have enough fees. Nevertheless,
+           the successful call to [Proto.Mempool.add_operation] guarantees
+           that the operation is individually valid, in particular its
+           signature is correct. We record this so that any future
+           signature check can be skipped. *)
+        let op = record_successful_signature_check op in
+        Lwt.return_ok op
+    | Error (Proto.Mempool.Validation_error trace) ->
+        Lwt.return_error (classification_of_trace trace)
+    | Error (Add_conflict _) ->
+        (* [valid_operation] only returns [Validation_error] errors. *)
+        assert false
+
+  let add_operation_aux add_operation_result state config op : add_result Lwt.t
+      =
     let open Lwt_syntax in
     let* res = protect (fun () -> add_operation_result state config op) in
     match res with
     | Ok add_result -> return add_result
     | Error trace -> return (state, op, classification_of_trace trace, [])
+
+  let legacy_add_operation = add_operation_aux add_operation_result
+
+  let add_valid_operation = add_operation_aux add_valid_operation_result
 
   let remove_operation state oph =
     let mempool = Proto.Mempool.remove_operation state.mempool oph in

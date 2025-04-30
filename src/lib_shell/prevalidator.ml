@@ -454,7 +454,15 @@ module Make_s
       | Low _ -> "classify_operation : manager"
     in
     (let* v_state, op, classification, replacements =
-       Prevalidation_t.add_operation validation_state config op
+       (* Protocols before V15 env do not implement
+          [is_valid_operation]/[add_valid_operation] *)
+       if Protocol.compare_version V15 Proto.environment_version <= 0 then
+         let* res = Prevalidation_t.validate_operation validation_state op in
+         match res with
+         | Ok op ->
+             Prevalidation_t.add_valid_operation validation_state config op
+         | Error res -> Lwt.return (validation_state, op, res, [])
+       else Prevalidation_t.legacy_add_operation validation_state config op
      in
      let to_replace =
        List.filter_map
