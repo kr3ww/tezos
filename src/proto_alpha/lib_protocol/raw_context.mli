@@ -96,7 +96,7 @@ val prepare :
 type previous_protocol =
   | Genesis of Parameters_repr.t
   | Alpha
-  | (* Alpha predecessor *) Stremy (* Alpha predecessor *)
+  | (* Alpha predecessor *) S (* Alpha predecessor *)
 
 (** Prepares the context for the first block of the protocol.
 
