@@ -5,6 +5,91 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+type error +=
+  | Node_version_incompatible of {
+      node_version : Tezos_version_parser.t;
+      node_commit_info : Tezos_version.Octez_node_version.commit_info option;
+      baker_version : Tezos_version_parser.t;
+      baker_commit_info : Tezos_version.Octez_node_version.commit_info option;
+    }
+
+type error += Node_version_malformatted of string
+
+let () =
+  register_error_kind
+    `Temporary
+    ~id:"Baking_commands.node_version_incompatible"
+    ~title:"Node version is incompatible"
+    ~description:"The node version is incompatible with this baker"
+    ~pp:(fun
+        fmt
+        ((node_version, node_commit_info, baker_version, baker_commit_info) :
+          Tezos_version_parser.t
+          * Tezos_version.Octez_node_version.commit_info option
+          * Tezos_version_parser.t
+          * Tezos_version.Octez_node_version.commit_info option)
+      ->
+      Format.fprintf
+        fmt
+        "@[Node version is %a (%a) but it is expected to be more recent than \
+         %a (%a).@ This check can be bypassed at your own risk with the flag \
+         --node-version-check-bypass or the argument --node-version-allowed \
+         %a%a .@]"
+        Tezos_version.Version.pp
+        node_version
+        (Format.pp_print_option
+           ~none:(fun ppf () -> Format.pp_print_string ppf "none")
+           Tezos_version.Octez_node_version.commit_info_pp_short)
+        node_commit_info
+        Tezos_version.Version.pp
+        baker_version
+        (Format.pp_print_option
+           ~none:(fun ppf () -> Format.pp_print_string ppf "none")
+           Tezos_version.Octez_node_version.commit_info_pp_short)
+        baker_commit_info
+        Tezos_version.Version.pp_arg
+        node_version
+        (Format.pp_print_option
+           ~none:(fun _ppf () -> ())
+           (fun ppf ->
+             Format.fprintf
+               ppf
+               ":%a"
+               Tezos_version.Octez_node_version.commit_info_pp_short))
+        node_commit_info)
+    Data_encoding.(
+      obj4
+        (req "node_version" Tezos_version.Octez_node_version.version_encoding)
+        (opt
+           "node_commit_info"
+           Tezos_version.Octez_node_version.commit_info_encoding)
+        (req "baker_version" Tezos_version.Octez_node_version.version_encoding)
+        (opt
+           "baker_commit_info"
+           Tezos_version.Octez_node_version.commit_info_encoding))
+    (function
+      | Node_version_incompatible
+          {node_version; node_commit_info; baker_version; baker_commit_info} ->
+          Some (node_version, node_commit_info, baker_version, baker_commit_info)
+      | _ -> None)
+    (fun (node_version, node_commit_info, baker_version, baker_commit_info) ->
+      Node_version_incompatible
+        {node_version; node_commit_info; baker_version; baker_commit_info}) ;
+  register_error_kind
+    `Temporary
+    ~id:"Baking_commands.node_version_malformatted"
+    ~title:"Node version in command argument is malformatted"
+    ~description:"The node version provided in command argument is malformatted"
+    ~pp:(fun fmt version ->
+      Format.fprintf
+        fmt
+        "The node version provided in command argument: '%s' is a malformatted \
+         version"
+        version)
+    Data_encoding.(obj1 (req "provided_version" string))
+    (function Node_version_malformatted v -> Some v | _ -> None)
+    (fun v -> Node_version_malformatted v)
+
 let may_lock_pidfile pidfile_opt f =
   match pidfile_opt with
   | None -> f ()
@@ -14,3 +99,81 @@ let may_lock_pidfile pidfile_opt f =
           (`Fail (Exn (Failure ("Failed to create the pidfile: " ^ pidfile))))
         ~filename:pidfile
         f
+
+let check_node_version cctxt bypass allowed =
+  let open Lwt_result_syntax in
+  (* Parse and check allowed versions *)
+  let*? allowed =
+    let open Result_syntax in
+    Option.map_e
+      (fun allowed ->
+        match
+          Tezos_version_parser.version_commit (Lexing.from_string allowed)
+        with
+        | None -> tzfail (Node_version_malformatted allowed)
+        | Some x -> return x)
+      allowed
+  in
+  let is_allowed node_version
+      (node_commit_info : Tezos_version.Octez_node_version.commit_info option) =
+    match allowed with
+    | None -> false
+    | Some (v, c) -> (
+        let c =
+          Option.map
+            (fun commit_hash ->
+              Tezos_version.Octez_node_version.{commit_hash; commit_date = ""})
+            c
+        in
+        match
+          Tezos_version.Octez_node_version.partially_compare
+            v
+            c
+            node_version
+            node_commit_info
+        with
+        | None -> false
+        | Some x -> x = 0)
+  in
+  if bypass then
+    let*! () = Events.(emit node_version_check_bypass ()) in
+    return_unit
+  else
+    let baker_version = Tezos_version_value.Current_git_info.octez_version in
+    let (baker_commit_info
+          : Tezos_version.Octez_node_version.commit_info option) =
+      Some
+        {
+          commit_hash = Tezos_version_value.Current_git_info.commit_hash;
+          commit_date = Tezos_version_value.Current_git_info.committer_date;
+        }
+    in
+    let* node_version = Version_services.version cctxt in
+    let*! () =
+      Events.(
+        emit
+          node_version_check
+          ( node_version.version,
+            node_version.commit_info,
+            baker_version,
+            baker_commit_info ))
+    in
+    if is_allowed node_version.version node_version.commit_info then return_unit
+    else
+      match
+        Tezos_version.Octez_node_version.partially_compare
+          baker_version
+          baker_commit_info
+          node_version.version
+          node_version.commit_info
+      with
+      | Some r when r <= 0 -> return_unit
+      | _ ->
+          tzfail
+            (Node_version_incompatible
+               {
+                 node_version = node_version.version;
+                 node_commit_info = node_version.commit_info;
+                 baker_version;
+                 baker_commit_info;
+               })
