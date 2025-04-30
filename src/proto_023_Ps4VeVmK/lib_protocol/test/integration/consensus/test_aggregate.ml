@@ -72,7 +72,7 @@ let find_aggregate_result receipt =
   let result_opt =
     List.find_map
       (function
-        | Tezos_protocol_stremy__Protocol.Apply_results.Operation_metadata
+        | Tezos_protocol_023_Ps4VeVmK__Protocol.Apply_results.Operation_metadata
             {
               contents =
                 Single_result (Attestations_aggregate_result _ as result);
@@ -93,7 +93,7 @@ let find_aggregate_result receipt =
 let check_attestations_aggregate_result ~committee
     (result :
       Alpha_context.Kind.attestations_aggregate
-      Tezos_protocol_stremy__Protocol.Apply_results.contents_result) =
+      Tezos_protocol_023_Ps4VeVmK__Protocol.Apply_results.contents_result) =
   let open Lwt_result_syntax in
   match result with
   | Attestations_aggregate_result
