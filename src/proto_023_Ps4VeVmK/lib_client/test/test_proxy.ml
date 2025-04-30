@@ -26,7 +26,7 @@
 (** Testing
     -------
     Component:    Client
-    Invocation:   dune exec src/proto_stremy/lib_client/test/main.exe \
+    Invocation:   dune exec src/proto_023_Ps4VeVmK/lib_client/test/main.exe \
                   -- --file test_proxy.ml
     Subject:      Test of --mode proxy heuristic
 *)

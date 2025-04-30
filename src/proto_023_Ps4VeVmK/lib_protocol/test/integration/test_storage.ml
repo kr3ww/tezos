@@ -26,7 +26,7 @@
 (** Testing
     -------
     Component:  Context Storage
-    Invocation: dune exec src/proto_stremy/lib_protocol/test/integration/main.exe \
+    Invocation: dune exec src/proto_023_Ps4VeVmK/lib_protocol/test/integration/main.exe \
                  -- --file test_storage.ml
     Subject:    Test the correctnesss of debug message from storage_functor
  *)

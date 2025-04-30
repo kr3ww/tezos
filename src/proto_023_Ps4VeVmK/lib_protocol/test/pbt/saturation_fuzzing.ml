@@ -26,7 +26,7 @@
 (** Testing
     -------
     Component:    Protocol Library
-    Invocation:   dune exec src/proto_stremy/lib_protocol/test/pbt/main.exe \
+    Invocation:   dune exec src/proto_023_Ps4VeVmK/lib_protocol/test/pbt/main.exe \
                   -- --file saturation_fuzzing.ml
     Subject:      Operations in Saturation_repr
 *)

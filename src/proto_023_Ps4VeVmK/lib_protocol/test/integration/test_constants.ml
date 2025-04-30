@@ -27,7 +27,7 @@
 (** Testing
     -------
     Component:  Protocol (baking)
-    Invocation: dune exec src/proto_stremy/lib_protocol/test/integration/main.exe \
+    Invocation: dune exec src/proto_023_Ps4VeVmK/lib_protocol/test/integration/main.exe \
                  -- --file test_constants.ml
     Subject:    the consistency of parametric constants
  *)

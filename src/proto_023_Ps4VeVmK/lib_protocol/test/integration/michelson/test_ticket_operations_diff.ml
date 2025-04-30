@@ -26,7 +26,7 @@
 (** Testing
     -------
     Component:  Protocol (Ticket_scanner)
-    Invocation: dune exec src/proto_stremy/lib_protocol/test/integration/michelson/main.exe \
+    Invocation: dune exec src/proto_023_Ps4VeVmK/lib_protocol/test/integration/michelson/main.exe \
                   -- --file test_ticket_operations_diff.ml
     Subject:    Ticket scanner tests
 *)

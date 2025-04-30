@@ -26,7 +26,7 @@
 (** Testing
     -------
     Component:  Protocol (token)
-    Invocation: dune exec src/proto_stremy/lib_protocol/test/unit/main.exe \
+    Invocation: dune exec src/proto_023_Ps4VeVmK/lib_protocol/test/unit/main.exe \
                   -- --file test_receipt.ml
     Subject:    Test receipt endocings.
 *)
