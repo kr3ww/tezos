@@ -1166,6 +1166,62 @@ let test_tezlink_produceBlock =
     ~error_msg:"Expected new block number to be %L, but got: %R" ;
   unit
 
+let test_tezlink_simple_transfer =
+  register_tezlink_test
+    ~title:"Test Tezlink simple transfer"
+    ~tags:["kernel"; "transfer"]
+  @@ fun {sequencer; client; _} _protocol ->
+  (* call the balance rpc and parse the result *)
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        Endpoint.
+          {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  let rpc_current_level_head sequencer =
+    let path = "/tezlink/chains/main/blocks/head/helpers/current_level" in
+    let* res =
+      Curl.get_raw ~args:["-v"] (Evm_node.endpoint sequencer ^ path)
+      |> Runnable.run
+    in
+    let json = JSON.parse ~origin:"curl_current_level" res in
+    return @@ JSON.(json |-> "level" |> as_int)
+  in
+  let* start_level = rpc_current_level_head sequencer in
+  let alice = Constant.bootstrap1.alias in
+  let* alice_balance = Client.get_balance_for ~endpoint ~account:alice client in
+  let bob = Constant.bootstrap2.alias in
+  let* bob_balance = Client.get_balance_for ~endpoint ~account:bob client in
+  Check.(
+    (Tez.to_mutez alice_balance = 3800000000000)
+      int
+      ~error_msg:"Expected %R but got %L") ;
+  Check.(
+    (Tez.to_mutez bob_balance = 3800000000000)
+      int
+      ~error_msg:"Expected %R but got %L") ;
+  (* The produced blueprint contains a transfer operation *)
+  (* from bootstrap 1 to bootstrap 2 *)
+  let*@ _ = produce_block sequencer in
+  let* end_level = rpc_current_level_head sequencer in
+  (* Verify that the chain advance *)
+  Check.((start_level + 1 = end_level) int)
+    ~error_msg:"Expected new block number to be %L, but got: %R" ;
+
+  (* Balances should have changed for alice and bob *)
+  let* alice_balance = Client.get_balance_for ~endpoint ~account:alice client in
+  let* bob_balance = Client.get_balance_for ~endpoint ~account:bob client in
+
+  Check.(
+    (Tez.to_mutez alice_balance = 3799999999990)
+      int
+      ~error_msg:"Expected %R but got %L") ;
+  Check.(
+    (Tez.to_mutez bob_balance = 3800000000010)
+      int
+      ~error_msg:"Expected %R but got %L") ;
+  unit
+
 module Protocol = struct
   include Protocol
 
@@ -13536,4 +13592,5 @@ let () =
   test_tezlink_constants [Alpha] ;
   test_tezlink_produceBlock [Alpha] ;
   test_tezlink_chain_id [Alpha] ;
-  test_fa_deposit_can_be_claimed [Alpha]
+  test_fa_deposit_can_be_claimed [Alpha] ;
+  test_tezlink_simple_transfer [Alpha]
