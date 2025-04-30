@@ -36,11 +36,11 @@
     block but not persisted across blocks, always stored in
     RAM. The gas counter is here.
 
-    [Stremy_context.t] is actually implemented as [Raw_context.t].
-    The difference is that Stremy_context.mli does not expose this
-    so functions manipulating an Stremy_context.t are guaranteed
+    [S_context.t] is actually implemented as [Raw_context.t].
+    The difference is that S_context.mli does not expose this
+    so functions manipulating an S_context.t are guaranteed
     to only access the context through the storage modules
-    exposed in Stremy_context.mli. These modules are in charge of
+    exposed in S_context.mli. These modules are in charge of
     maintaining invariants over the structure of the context. *)
 
 (** {1 Errors} *)
@@ -95,8 +95,8 @@ val prepare :
 
 type previous_protocol =
   | Genesis of Parameters_repr.t
-  | Stremy
-  | (* Stremy predecessor *) R022 (* Stremy predecessor *)
+  | S
+  | (* S predecessor *) R022 (* S predecessor *)
 
 (** Prepares the context for the first block of the protocol.
 
