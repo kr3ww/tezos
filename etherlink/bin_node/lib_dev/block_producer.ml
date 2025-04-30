@@ -132,15 +132,27 @@ let take_delayed_transactions maximum_number_of_chunks =
   in
   return (delayed_transactions, remaining_cumulative_size)
 
-let produce_block_with_transactions ~sequencer_key ~cctxt ~timestamp
+let produce_block_with_transactions ~l2_chains ~sequencer_key ~cctxt ~timestamp
     ~smart_rollup_address ~transactions_and_objects ~delayed_hashes head_info =
   let open Lwt_result_syntax in
+  let chain_family = Configuration.retrieve_chain_family ~l2_chains in
   let transactions, tx_hashes =
-    List.to_seq transactions_and_objects
-    |> Seq.map (fun (raw, (obj : Ethereum_types.legacy_transaction_object)) ->
-           (raw, obj.hash))
-    |> Seq.split
-    |> fun (l, r) -> (List.of_seq l, List.of_seq r)
+    match chain_family with
+    | L2_types.Michelson -> (
+        match Tezos_types.Operation.simple_transfer with
+        | Error _ -> ([], [])
+        | Ok transfer ->
+            let hash = Tezos_types.Operation.hash_operation transfer in
+            let bytes = Tezos_types.Operation.to_bytes_exn transfer in
+            let raw = Bytes.to_string bytes in
+            ([raw], [hash]))
+    | L2_types.EVM ->
+        List.to_seq transactions_and_objects
+        |> Seq.map
+             (fun (raw, (obj : Ethereum_types.legacy_transaction_object)) ->
+               (raw, obj.hash))
+        |> Seq.split
+        |> fun (l, r) -> (List.of_seq l, List.of_seq r)
   in
   Misc.with_timing
     (Blueprint_events.blueprint_production
@@ -269,6 +281,7 @@ let produce_block_if_needed ~cctxt ~l2_chains ~smart_rollup_address
   if force || n > 0 then
     let* confirmed_txs =
       produce_block_with_transactions
+        ~l2_chains
         ~sequencer_key
         ~cctxt
         ~timestamp
@@ -330,6 +343,7 @@ let produce_block ~l2_chains ~uses_tx_queue ~cctxt ~smart_rollup_address
     if is_going_to_upgrade then
       let* hashes =
         produce_block_with_transactions
+          ~l2_chains
           ~sequencer_key
           ~cctxt
           ~timestamp
