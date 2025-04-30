@@ -90,6 +90,7 @@ let active_protocols =
     "PsQuebecnLByd3JwTiGadoG4nGWi3HYiLXUjkibeFV8dCFeVMUg";
     "PsRiotumaAMotcRoDWW1bysEhQy2n1M5fy8JgRp8jjRfHGmfeA7";
     "PshBctSffVSxsyec9vytWFKbtrJKtvEUqPFGhefCrWHYcpWd89E";
+    "Ps4VeVmKyRVnifgFzaNSniTb35sRULS3wwrt4DyhKTuvzMQUwpF";
     "ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK";
   ]
 
