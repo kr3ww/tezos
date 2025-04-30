@@ -11,7 +11,7 @@ use revm::{
     database::CacheDB,
     database_interface::EmptyDB,
     handler::EvmTr,
-    primitives::{Bytes, TxKind, U256, address, hex},
+    primitives::{Address, Bytes, TxKind, U256, address, hex},
 };
 use tezos_crypto_rs::blake2b::digest_256;
 use tezos_smart_rollup::entrypoint;
@@ -28,6 +28,11 @@ use tezos_smart_rollup_constants::riscv::SbiError;
 
 const GLD_CONTRACT_BYTECODE: &str = include_str!("../contract.bin");
 pub const MAGIC_BYTE: u8 = 0x1a;
+// This is fragile since it is hardcoded for the GLDToken contract of originator with address 0x1
+const CONTRACT_ADDRESS: Address = address!("Bd770416a3345F91E4B34576cb804a576fa48EB1");
+const ALICE: Address = address!("647384899878C28EC3F61d100daF4d40471f1852"); // random
+const BOB: Address = address!("983267588688C28EC3F61d100daF4d40471f1853"); // random
+const MINTER: Address = address!("0000000000000000000000000000000000000001");
 
 fn create_operations() -> Option<Vec<TxEnv>> {
     let mut operations = Vec::new();
@@ -43,11 +48,7 @@ fn create_operations() -> Option<Vec<TxEnv>> {
         ..TxEnv::default()
     });
 
-    let address = address!("Bd770416a3345F91E4B34576cb804a576fa48EB1");
-    let alice = address!("647384899878C28EC3F61d100daF4d40471f1852");
-    let bob = address!("983267588688C28EC3F61d100daF4d40471f1853");
-
-    // mint coins for alice
+    // mint coins for ALICE
 
     // Generate abi for the function we want to call from the contract
     // Solidity source code from https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v5.3.0/contracts/token/ERC20/IERC20.sol
@@ -57,47 +58,55 @@ fn create_operations() -> Option<Vec<TxEnv>> {
     }
 
     let mint_to_alice = mintCall {
-        to: alice,
+        to: ALICE,
         amount: U256::from(100),
     }
     .abi_encode();
 
     operations.push(TxEnv {
-        kind: TxKind::Call(address),
+        kind: TxKind::Call(CONTRACT_ADDRESS),
         data: mint_to_alice.into(),
         //Mint coins if caller ("from" in this case) is Zero
-        caller: address!("0000000000000000000000000000000000000001"),
+        caller: MINTER,
         // "transaction value in wei" Huh what does that mean. Setting gas cost?
         value: U256::from(0),
         ..TxEnv::default()
     });
 
-    // Query Alice's balance
+    // Transfer from ALICE to BOB
 
+    sol! {
+        function transfer(address to, uint256 value) external returns (bool);
+    }
+
+    let alice_to_bob = transferCall {
+        to: BOB,
+        value: U256::from(40),
+    }
+    .abi_encode();
+
+    operations.push(TxEnv {
+        kind: TxKind::Call(CONTRACT_ADDRESS),
+        data: alice_to_bob.into(),
+        caller: ALICE,
+        nonce: 0,
+        ..TxEnv::default()
+    });
+
+    // Query ALICE's balance
     sol! {
         function balanceOf(address account) external view returns (uint256);
     }
 
-    let query = balanceOfCall { account: alice }.abi_encode();
+    let query = balanceOfCall { account: ALICE }.abi_encode();
 
     operations.push(TxEnv {
-        kind: TxKind::Call(address),
+        kind: TxKind::Call(CONTRACT_ADDRESS),
         data: query.into(),
         nonce: 1,
         ..TxEnv::default()
     });
 
-    // Transfer from Alice to bob
-
-    //sol! {
-    //    function transfer(address to, uint256 value) external returns (bool);
-    //}
-
-    //let encoded = transferCall {
-    //    to: bob,
-    //    value: U256::from(40),
-    //}
-    //    .abi_encode();
     Some(operations)
 }
 
@@ -112,10 +121,41 @@ fn execute_evm(operations: Vec<TxEnv>) -> anyhow::Result<()> {
     Ok(())
 }
 
+// Assumes a very particular order of operations so that it can unpack the results and make sure
+// they're correct
+fn execute_evm_debug(operations: Vec<TxEnv>, host: &mut impl Runtime) -> anyhow::Result<()> {
+    let mut evm = Context::mainnet()
+        .with_db(CacheDB::<EmptyDB>::default())
+        .build_mainnet();
+
+    // deploy the contract
+    let ref_tx0 = evm.transact_commit(operations[0].clone())?;
+    let ExecutionResult::Success {
+        output: Output::Create(_, Some(address)),
+        ..
+    } = ref_tx0
+    else {
+        bail!("Failed to create contract: {ref_tx0:#?}");
+    };
+    debug_msg!(host, "Created contract at {address}\n");
+
+    //mint coins for ALICE
+
+    evm.transact_commit(operations[1].clone())?;
+    evm.transact_commit(operations[2].clone())?;
+    let ref_tx3 = evm.transact_commit(operations[3].clone())?;
+
+    let Some(foo) = ref_tx3.output() else {
+        bail!("no output")
+    };
+    debug_msg!(host, "Alice balance (0x3c is 60 is expected): {:?}\n", foo);
+    Ok(())
+}
+
 #[entrypoint::main]
 pub fn entry(host: &mut impl Runtime) {
     let operations = create_operations().expect("failed to create operations");
-    let res = execute_evm(operations);
+    let res = execute_evm_debug(operations, host);
 
     host.write_debug(&format!("Result of evm stuff: {:?}\n", res));
 
@@ -156,23 +196,6 @@ pub fn entry(host: &mut impl Runtime) {
             }
         }
     }
-
-    // Commenting this loop makes my output (from above) appear twice which is weird
-    // So I comment just the debug statements to get rid of the noise
-    //while let Some(msg) = host.read_input().expect("Want message") {
-    //    let (_, msg) = InboxMessage::<MichelsonUnit>::parse(msg.as_ref())
-    //        .expect("Failed to parse inbox message");
-    //    match msg {
-    //        // When running a rollup node with this kernel through Tezt tests
-    //        // `InfoPerlevel` messages are not identical for each run. This can
-    //        // result in slight changes to the number of ticks used to
-    //        // format them, which causes regression tests to fail.
-    //        InboxMessage::Internal(InternalInboxMessage::InfoPerLevel(_)) => {
-    //            // debug_msg!(host, "Internal(InfoPerLevel)\n")
-    //        }
-    //        msg => {} //debug_msg!(host, "{:#?}\n", msg),
-    //    }
-    //}
 
     // Drain the inbox, making the sandbox stop. This command should not be
     // reachable from both the rollup node and the sandbox. It is needed as a
