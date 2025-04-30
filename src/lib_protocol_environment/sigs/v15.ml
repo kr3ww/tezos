@@ -11915,8 +11915,8 @@ module type PROTOCOL = sig
       Operation_hash.t * operation ->
       (t * add_result, add_error) result Lwt.t
 
-   (** Legacy function that combines checks of [is_valid_operation] and
-       action of [add_valid_operation]. *)
+    (** Legacy function that combines checks of [is_valid_operation] and
+        action of [add_valid_operation]. *)
     val add_operation :
       ?check_signature:bool ->
       ?conflict_handler:conflict_handler ->

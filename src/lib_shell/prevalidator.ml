@@ -440,8 +440,9 @@ module Make_s
        operations whose classes are changed/impacted by this classification
        (eg. in case of operation replacement).
   *)
-  let classify_operation shell ~config ~validation_state
-      (status_and_priority : Pending_ops.status_and_priority) op :
+  let classify_operation_aux shell ~validation_state
+      (status_and_priority : Pending_ops.status_and_priority) op classification
+      replacements :
       (prevalidation_t
       * (Operation_hash.t * bool) option
       * (protocol_operation operation * Classification.classification) trace)
@@ -453,18 +454,7 @@ module Make_s
       | Medium -> "classify_operation : voting/anonymous"
       | Low _ -> "classify_operation : manager"
     in
-    (let* v_state, op, classification, replacements =
-       (* Protocols before V15 env do not implement
-          [is_valid_operation]/[add_valid_operation] *)
-       if Protocol.compare_version V15 Proto.environment_version <= 0 then
-         let* res = Prevalidation_t.validate_operation validation_state op in
-         match res with
-         | Ok op ->
-             Prevalidation_t.add_valid_operation validation_state config op
-         | Error res -> Lwt.return (validation_state, op, res, [])
-       else Prevalidation_t.legacy_add_operation validation_state config op
-     in
-     let to_replace =
+    (let to_replace =
        List.filter_map
          (fun (replaced_oph, new_classification) ->
            reclassify_replaced_manager_op replaced_oph shell new_classification)
@@ -510,8 +500,46 @@ module Make_s
        | `Outdated _ ->
            None [@profiler.mark {verbosity = Debug} ["outdated operation"]]
      in
-     return (v_state, validated_operation, to_handle))
+     return (validation_state, validated_operation, to_handle))
     [@profiler.aggregate_s {verbosity = Info} section]
+
+  let legacy_classify_operation shell ~config ~validation_state
+      (status_and_priority : Pending_ops.status_and_priority) op :
+      (prevalidation_t
+      * (Operation_hash.t * bool) option
+      * (protocol_operation operation * Classification.classification) list)
+      Lwt.t =
+    let open Lwt_syntax in
+    let* validation_state, op, classification, replacements =
+      Prevalidation_t.legacy_add_operation validation_state config op
+    in
+    classify_operation_aux
+      shell
+      ~validation_state
+      status_and_priority
+      op
+      classification
+      replacements
+
+  let classify_operation shell ~config ~validation_state
+      (status_and_priority : Pending_ops.status_and_priority) res :
+      (prevalidation_t
+      * (Operation_hash.t * bool) option
+      * (protocol_operation operation * Classification.classification) list)
+      Lwt.t =
+    let open Lwt_syntax in
+    let* validation_state, op, classification, replacements =
+      match res with
+      | Ok op -> Prevalidation_t.add_valid_operation validation_state config op
+      | Error (op, res) -> Lwt.return (validation_state, op, res, [])
+    in
+    classify_operation_aux
+      shell
+      ~validation_state
+      status_and_priority
+      op
+      classification
+      replacements
 
   (* Classify pending operations into either:
      [Refused | Outdated | Branch_delayed | Branch_refused | Validated].
@@ -530,7 +558,8 @@ module Make_s
      operations are advertised to the remote peers. However, if a peer
      requests our mempool, we advertise all our classified operations and
      all our pending operations. *)
-  let classify_pending_operations ~notifier shell config state =
+
+  let legacy_classify_pending_operations ~notifier shell config state =
     let open Lwt_syntax in
     let* r =
       Pending_ops.fold_es
@@ -549,7 +578,7 @@ module Make_s
             (* Defined as a function to avoid an useless allocation *)
             shell.pending <- Pending_ops.remove oph shell.pending ;
             let* new_validation_state, validated_operation, to_handle =
-              classify_operation
+              legacy_classify_operation
                 shell
                 ~config
                 ~validation_state:acc_validation_state
@@ -588,6 +617,77 @@ module Make_s
         Lwt.return (state, advertisable_mempool, validated_mempool)
     | Ok (state, advertisable_mempool, validated_mempool, _) ->
         Lwt.return (state, advertisable_mempool, validated_mempool)
+
+  let new_classify_pending_operations ~notifier shell config state =
+    let mutex_shell = Eio.Mutex.create () in
+    let mutex_validation_state = Eio.Mutex.create () in
+    let mutex_advertisable = Eio.Mutex.create () in
+    let mutex_validated = Eio.Mutex.create () in
+    let advertisable = ref Mempool.empty in
+    let validated = ref Mempool.empty in
+    let state = ref state in
+    let add mutex oph mempool =
+      Eio.Mutex.use_rw ~protect:true mutex (fun () ->
+          mempool := Mempool.cons_valid oph !mempool)
+    in
+    let open Lwt_syntax in
+    let* r =
+      Pending_ops.fold_es
+        (fun status_and_priority oph op ((acc : unit Lwt.t list), limit) ->
+          if limit <= 0 then
+            (* Using Error as an early-return mechanism *)
+            Lwt.return_error acc
+          else (
+            Eio.Mutex.use_rw ~protect:true mutex_shell (fun () ->
+                shell.pending <- Pending_ops.remove oph shell.pending) ;
+            let* res = Prevalidation_t.validate_operation !state op in
+            let res =
+              Result.map_error (fun classification -> (op, classification)) res
+            in
+            let promise : unit Lwt.t =
+              let validated_operation, to_handle =
+                Eio.Mutex.use_rw ~protect:true mutex_validation_state
+                @@ fun () ->
+                Lwt_eio.run_lwt_in_main @@ fun () ->
+                let* new_state, validated_operation, to_handle =
+                  classify_operation
+                    shell
+                    ~config
+                    ~validation_state:!state
+                    status_and_priority
+                    res
+                in
+                state := new_state ;
+                Lwt.return (validated_operation, to_handle)
+              in
+              List.iter (handle_classification ~notifier shell) to_handle ;
+              let+ () = Events.(emit operation_classified) oph in
+              match validated_operation with
+              | None -> ()
+              | Some (oph, true) ->
+                  add mutex_advertisable oph advertisable ;
+                  add mutex_validated oph validated
+              | Some (oph, false) -> add mutex_validated oph validated
+            in
+
+            Lwt.return_ok (promise :: acc, limit - 1)))
+        shell.pending
+        ([], shell.parameters.limits.operations_batch_size)
+    in
+    let* () =
+      match r with Error promises | Ok (promises, _) -> Lwt.join promises
+    in
+    (* Early return after iteration limit was reached *)
+    let* (_was_pushed : bool) =
+      if Result.is_ok r then Lwt.return_true
+      else shell.worker.push_request Request.Leftover
+    in
+    Lwt.return (!state, !advertisable, !validated)
+
+  let classify_pending_operations =
+    if Protocol.compare_version V15 Proto.environment_version <= 0 then
+      new_classify_pending_operations
+    else legacy_classify_pending_operations
 
   let update_advertised_mempool_fields pv_shell advertisable_mempool
       validated_mempool =
@@ -824,7 +924,7 @@ module Make_s
             else
               let notifier = mk_notifier pv.operation_stream in
               let*! validation_state, validated_operation, to_handle =
-                classify_operation
+                legacy_classify_operation
                   pv.shell
                   ~config:pv.config
                   ~validation_state:pv.validation_state
