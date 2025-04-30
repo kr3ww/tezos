@@ -21,6 +21,8 @@
   instead of estimated ticks. (!17630)
 - The EVM now uses a cache for contract code/hash/size which improves time
   performances on the execution side. (!17716)
+- Precompile for ECDSA digital signatures over the Secp256r1 curve. Support for
+  [RIP-7212](https://github.com/ethereum/RIPs/blob/master/RIPS/rip-7212.md#reference-implementation). (!17678)
 
 ### Bug fixes
 
