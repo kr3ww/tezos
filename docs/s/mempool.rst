@@ -2,27 +2,27 @@ Mempool
 =======
 
 The economic protocol provides a :package-api:`protocol-side mempool
-module<tezos-protocol-stremy/Tezos_raw_protocol_stremy/Mempool_validation/index.html>`
+module<tezos-protocol-023-Ps4VeVmK/Tezos_raw_protocol_023_Ps4VeVmK/Mempool_validation/index.html>`
 data structure intended for use by the shell prevalidator (see
 :doc:`../shell/prevalidation`) and by ``octez-baker`` to incrementally accumulate operations
 that can be safely used to bake a new block.
 
 It ensures that :
 
-- Every operation contained are :ref:`valid<operation_validity_stremy>`;
+- Every operation contained are :ref:`valid<operation_validity_s>`;
 
-- every operation are :ref:`co-valid<co-valid_operations_stremy>`: they can be
+- every operation are :ref:`co-valid<co-valid_operations_s>`: they can be
   safely included in a block in any arbitrary order, meaning operations commute;
 
 - the merging of two mempools also maintains the aforementioned
   properties.
 
 The protocol leverages the :ref:`partial construction
-mode<partial_construction_stremy>` to incrementally validate new operations while
+mode<partial_construction_s>` to incrementally validate new operations while
 maintaining the aforementioned invariants.
 
 During validation, operations are never actually applied, as it is unnecessary
-for asserting their :ref:`validity<operation_validity_stremy>`.
+for asserting their :ref:`validity<operation_validity_s>`.
 
 Merging Mempools
 ----------------
