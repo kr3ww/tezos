@@ -11,11 +11,13 @@ accuser: octez-accuser
 accuser_psquebec: octez-accuser-PsQuebec
 accuser_psriotum: octez-accuser-PsRiotum
 accuser_alpha: octez-accuser-alpha
+accuser_stremy: octez-accuser-stremy
 admin_client: octez-admin-client
 agnostic_baker: octez-baker
 baker_psquebec: octez-baker-PsQuebec
 baker_psriotum: octez-baker-PsRiotum
 baker_alpha: octez-baker-alpha
+baker_stremy: octez-baker-stremy
 client: octez-client
 codec: octez-codec
 dac_client: octez-dac-client
