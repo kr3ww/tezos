@@ -1241,12 +1241,12 @@ opam:all_6:
   parallel:
     matrix:
     - package:
-      - tezt-tezos
+      - tezos-protocol-stremy
       - tezos-protocol-genesis
       - tezos-protocol-demo-noops
       - tezos-protocol-demo-counter
-      - tezos-openapi
-      - tezos-dal-node-services
+      - tezos-protocol-alpha
+      - tezos-protocol-022-PsRiotum
       - tezos-benchmark
       - octez-shell-libs
       - octez-riscv-pvm
@@ -1368,10 +1368,12 @@ opam:all_2:
     matrix:
     - package:
       - octez-smart-rollup-wasm-debugger-lib
+      - octez-smart-rollup-node-stremy
       - octez-smart-rollup-node-lib
       - octez-smart-rollup-node-alpha
       - octez-smart-rollup-node-PtParisB
       - octez-smart-rollup-node-PtNairob
+      - octez-protocol-stremy-libs
       - octez-protocol-alpha-libs
       - octez-protocol-022-PsRiotum-libs
       - octez-protocol-021-PsQuebec-libs
@@ -1380,8 +1382,6 @@ opam:all_2:
       - octez-protocol-018-Proxford-libs
       - octez-protocol-017-PtNairob-libs
       - octez-protocol-016-PtMumbai-libs
-      - octez-protocol-000-Ps9mPmXa-libs
-      - octez-injector
       - octez-baker-lib
 
 opam:all_1:
@@ -1497,8 +1497,6 @@ opam:all_3:
   parallel:
     matrix:
     - package:
-      - octez-rpc-process
-      - octez-protocol-015-PtLimaPt-libs
       - octez-protocol-014-PtKathma-libs
       - octez-protocol-013-PtJakart-libs
       - octez-protocol-012-Psithaca-libs
@@ -1513,6 +1511,8 @@ opam:all_3:
       - octez-protocol-003-PsddFKi3-libs
       - octez-protocol-002-PsYLVpVv-libs
       - octez-protocol-001-PtCJ7pwo-libs
+      - octez-protocol-000-Ps9mPmXa-libs
+      - octez-injector
 
 opam:exec_4:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
@@ -1624,8 +1624,6 @@ opam:all_4:
   parallel:
     matrix:
     - package:
-      - tezos-protocol-008-PtEdo2Zk
-      - tezos-protocol-007-PsDELPH1
       - tezos-protocol-006-PsCARTHA
       - tezos-protocol-005-PsBabyM1
       - tezos-protocol-005-PsBABY5H
@@ -1637,6 +1635,8 @@ opam:all_4:
       - tezos-dal-node-lib
       - tezos-client-genesis
       - tezos-client-demo-counter
+      - octez-rpc-process
+      - octez-protocol-015-PtLimaPt-libs
       - octez-node-config
       - octez-crawler
 
@@ -1761,8 +1761,6 @@ opam:all_5:
   parallel:
     matrix:
     - package:
-      - tezos-protocol-alpha
-      - tezos-protocol-022-PsRiotum
       - tezos-protocol-021-PsQuebec
       - tezos-protocol-020-PsParisC
       - tezos-protocol-019-PtParisB
@@ -1777,6 +1775,8 @@ opam:all_5:
       - tezos-protocol-010-PtGRANAD
       - tezos-protocol-009-PsFLoren
       - tezos-protocol-008-PtEdoTez
+      - tezos-protocol-008-PtEdo2Zk
+      - tezos-protocol-007-PsDELPH1
 
 opam:all_7:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
@@ -1832,6 +1832,9 @@ opam:all_7:
   parallel:
     matrix:
     - package:
+      - tezt-tezos
+      - tezos-openapi
+      - tezos-dal-node-services
       - octez-smart-rollup-wasm-debugger-plugin
       - octez-rustzcash-deps
       - octez-rust-deps
