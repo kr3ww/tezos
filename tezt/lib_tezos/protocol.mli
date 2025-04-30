@@ -24,7 +24,7 @@
 (*****************************************************************************)
 
 (** Protocols we may want to test with. *)
-type t = Stremy | R022 | Quebec | Alpha
+type t = S | R022 | Quebec | Alpha
 
 val encoding : t Data_encoding.t
 
