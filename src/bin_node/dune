@@ -161,12 +161,8 @@
   octez-protocol-021-PsQuebec-libs.plugin-registerer
   tezos-protocol-022-PsRiotum.embedded-protocol
   octez-protocol-022-PsRiotum-libs.plugin-registerer
-  (select void_for_linking-tezos-protocol-stremy-embedded-protocol from
-   (tezos-protocol-stremy.embedded-protocol -> void_for_linking-tezos-protocol-stremy-embedded-protocol.empty)
-   (-> void_for_linking-tezos-protocol-stremy-embedded-protocol.empty))
-  (select void_for_linking-octez-protocol-stremy-libs-plugin-registerer from
-   (octez-protocol-stremy-libs.plugin-registerer -> void_for_linking-octez-protocol-stremy-libs-plugin-registerer.empty)
-   (-> void_for_linking-octez-protocol-stremy-libs-plugin-registerer.empty))
+  tezos-protocol-023-Ps4VeVmK.embedded-protocol
+  octez-protocol-023-Ps4VeVmK-libs.plugin-registerer
   (select void_for_linking-tezos-protocol-alpha-embedded-protocol from
    (tezos-protocol-alpha.embedded-protocol -> void_for_linking-tezos-protocol-alpha-embedded-protocol.empty)
    (-> void_for_linking-tezos-protocol-alpha-embedded-protocol.empty))
@@ -246,8 +242,6 @@
    (write-file void_for_linking-octez-protocol-019-PtParisB-libs-plugin-registerer.empty "")
    (write-file void_for_linking-tezos-protocol-020-PsParisC-embedded-protocol.empty "")
    (write-file void_for_linking-octez-protocol-020-PsParisC-libs-plugin-registerer.empty "")
-   (write-file void_for_linking-tezos-protocol-stremy-embedded-protocol.empty "")
-   (write-file void_for_linking-octez-protocol-stremy-libs-plugin-registerer.empty "")
    (write-file void_for_linking-tezos-protocol-alpha-embedded-protocol.empty "")
    (write-file void_for_linking-octez-protocol-alpha-libs-plugin-registerer.empty ""))))
 

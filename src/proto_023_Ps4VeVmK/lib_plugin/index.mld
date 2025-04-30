@@ -1,17 +1,17 @@
-{0 Octez-protocol-stremy-libs: octez protocol stremy libraries}
+{0 Octez-protocol-023-Ps4VeVmK-libs: octez protocol 023-Ps4VeVmK libraries}
 
-This is a package containing some libraries related to the Tezos stremy protocol.
+This is a package containing some libraries related to the Tezos 023-Ps4VeVmK protocol.
 
 It contains the following libraries:
 
-- {{!module-Tezos_agnostic_baker_stremy}Tezos_agnostic_baker_stremy}: Protocol specific library for the Agnostic Baker
-- {{!module-Tezos_baking_stremy}Tezos_baking_stremy}: Base library for `tezos-baker/accuser`
-- {{!module-Tezos_baking_stremy_commands}Tezos_baking_stremy_commands}: Protocol-specific commands for baking
-- {{!module-Tezos_client_stremy}Tezos_client_stremy}: Protocol specific library for `octez-client`
-- {{!module-Tezos_dal_stremy}Tezos_dal_stremy}: Protocol specific library for the Data availability Layer
-- {{!module-Tezos_layer2_utils_stremy}Tezos_layer2_utils_stremy}: Protocol specific library for Layer 2 utils
-- {{!module-Tezos_protocol_plugin_stremy}Tezos_protocol_plugin_stremy}: Protocol plugin
-- {{!module-Tezos_protocol_plugin_stremy_registerer}Tezos_protocol_plugin_stremy_registerer}: Protocol plugin registerer
-- {{!module-Tezos_smart_rollup_layer2_stremy}Tezos_smart_rollup_layer2_stremy}: Protocol specific library for `tezos-smart-rollup`
-- {{!module-Tezos_smart_rollup_stremy}Tezos_smart_rollup_stremy}: Protocol specific library of helpers for `tezos-smart-rollup`
-- {{!module-Tezos_stremy_test_helpers}Tezos_stremy_test_helpers}: Protocol testing framework
+- {{!module-Tezos_023_Ps4VeVmK_test_helpers}Tezos_023_Ps4VeVmK_test_helpers}: Protocol testing framework
+- {{!module-Tezos_agnostic_baker_023_Ps4VeVmK}Tezos_agnostic_baker_023_Ps4VeVmK}: Protocol specific library for the Agnostic Baker
+- {{!module-Tezos_baking_023_Ps4VeVmK}Tezos_baking_023_Ps4VeVmK}: Base library for `tezos-baker/accuser`
+- {{!module-Tezos_baking_023_Ps4VeVmK_commands}Tezos_baking_023_Ps4VeVmK_commands}: Protocol-specific commands for baking
+- {{!module-Tezos_client_023_Ps4VeVmK}Tezos_client_023_Ps4VeVmK}: Protocol specific library for `octez-client`
+- {{!module-Tezos_dal_023_Ps4VeVmK}Tezos_dal_023_Ps4VeVmK}: Protocol specific library for the Data availability Layer
+- {{!module-Tezos_layer2_utils_023_Ps4VeVmK}Tezos_layer2_utils_023_Ps4VeVmK}: Protocol specific library for Layer 2 utils
+- {{!module-Tezos_protocol_plugin_023_Ps4VeVmK}Tezos_protocol_plugin_023_Ps4VeVmK}: Protocol plugin
+- {{!module-Tezos_protocol_plugin_023_Ps4VeVmK_registerer}Tezos_protocol_plugin_023_Ps4VeVmK_registerer}: Protocol plugin registerer
+- {{!module-Tezos_smart_rollup_023_Ps4VeVmK}Tezos_smart_rollup_023_Ps4VeVmK}: Protocol specific library of helpers for `tezos-smart-rollup`
+- {{!module-Tezos_smart_rollup_layer2_023_Ps4VeVmK}Tezos_smart_rollup_layer2_023_Ps4VeVmK}: Protocol specific library for `tezos-smart-rollup`

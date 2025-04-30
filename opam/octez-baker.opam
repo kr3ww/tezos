@@ -17,13 +17,12 @@ depends: [
   "octez-baker-lib" { = version }
   "octez-protocol-021-PsQuebec-libs" { = version }
   "octez-protocol-022-PsRiotum-libs" { = version }
+  "octez-protocol-023-Ps4VeVmK-libs" { = version }
 ]
 depopts: [
-  "octez-protocol-stremy-libs"
   "octez-protocol-alpha-libs"
 ]
 conflicts: [
-  "octez-protocol-stremy-libs" { != version }
   "octez-protocol-alpha-libs" { != version }
 ]
 build: [

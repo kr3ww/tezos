@@ -48,10 +48,10 @@
   octez-protocol-022-PsRiotum-libs.client
   octez-protocol-022-PsRiotum-libs.client.commands
   tezos-protocol-022-PsRiotum.protocol
-  octez-protocol-stremy-libs.baking
-  octez-protocol-stremy-libs.client
-  octez-protocol-stremy-libs.client.commands
-  tezos-protocol-stremy.protocol
+  octez-protocol-023-Ps4VeVmK-libs.baking
+  octez-protocol-023-Ps4VeVmK-libs.client
+  octez-protocol-023-Ps4VeVmK-libs.client.commands
+  tezos-protocol-023-Ps4VeVmK.protocol
   octez-protocol-alpha-libs.baking
   octez-protocol-alpha-libs.client
   octez-protocol-alpha-libs.client.commands
@@ -67,7 +67,12 @@
   -open Tezos_store
   -open Tezos_store_shared
   -open Tezos_context_ops)
- (modules sigs tool_021_PsQuebec tool_022_PsRiotum tool_stremy tool_alpha))
+ (modules
+  sigs
+  tool_021_PsQuebec
+  tool_022_PsRiotum
+  tool_023_Ps4VeVmK
+  tool_alpha))
 
 (executable
  (name simulation_scenario)

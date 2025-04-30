@@ -21,12 +21,12 @@ depends: [
   "tezos-protocol-022-PsRiotum" {with-test}
   "octez-protocol-022-PsRiotum-libs" {with-test}
   "octez-smart-rollup-node-PsRiotum" {with-test}
+  "tezos-protocol-023-Ps4VeVmK" {with-test}
+  "octez-protocol-023-Ps4VeVmK-libs" {with-test}
+  "octez-smart-rollup-node-Ps4VeVmK" {with-test}
   "tezos-protocol-alpha" {with-test}
   "octez-protocol-alpha-libs" {with-test}
   "octez-smart-rollup-node-alpha" {with-test}
-  "tezos-protocol-stremy" {with-test}
-  "octez-protocol-stremy-libs" {with-test}
-  "octez-smart-rollup-node-stremy" {with-test}
 ]
 build: [
   ["rm" "-r" "vendors" "contrib"]

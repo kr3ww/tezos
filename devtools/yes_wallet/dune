@@ -12,7 +12,7 @@
   octez-shell-libs.store
   tezos-protocol-021-PsQuebec.protocol
   tezos-protocol-022-PsRiotum.protocol
-  tezos-protocol-stremy.protocol
+  tezos-protocol-023-Ps4VeVmK.protocol
   tezos-protocol-alpha.protocol)
  (library_flags (:standard -linkall))
  (flags
