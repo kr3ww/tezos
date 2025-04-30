@@ -25,7 +25,7 @@
 
 (* You can only add variants to this type. You cannot remove them. *)
 type protocol =
-  | Stremy
+  | S
   | Nairobi
   | Oxford
   | ParisB
@@ -77,8 +77,8 @@ let protocol_from_raw payload =
         Some (Protocol_migration Quebec)
     | payload when String.equal payload Constants.proto_r022_name ->
         Some (Protocol_migration R022)
-    | payload when String.equal payload Constants.proto_stremy_name ->
-        Some (Protocol_migration Stremy)
+    | payload when String.equal payload Constants.proto_s_name ->
+        Some (Protocol_migration S)
     | payload when String.equal payload Constants.proto_alpha_name ->
         Some (Protocol_migration Proto_alpha)
     | _ -> None
@@ -118,8 +118,7 @@ module Internal_for_tests = struct
         Data_encoding.(Binary.to_string_exn string Constants.parisc_name)
     | Proto_alpha ->
         Data_encoding.(Binary.to_string_exn string Constants.proto_alpha_name)
-    | Stremy ->
-        Data_encoding.(Binary.to_string_exn string Constants.proto_stremy_name)
+    | S -> Data_encoding.(Binary.to_string_exn string Constants.proto_s_name)
     | R022 ->
         Data_encoding.(Binary.to_string_exn string Constants.proto_r022_name)
     | Quebec ->
