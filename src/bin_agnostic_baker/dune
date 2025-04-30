@@ -16,6 +16,9 @@
   octez-libs.octez-profiler
   octez-protocol-021-PsQuebec-libs.agnostic-baker
   octez-protocol-022-PsRiotum-libs.agnostic-baker
+  (select void_for_linking-octez-protocol-stremy-libs-agnostic-baker from
+   (octez-protocol-stremy-libs.agnostic-baker -> void_for_linking-octez-protocol-stremy-libs-agnostic-baker.empty)
+   (-> void_for_linking-octez-protocol-stremy-libs-agnostic-baker.empty))
   (select void_for_linking-octez-protocol-alpha-libs-agnostic-baker from
    (octez-protocol-alpha-libs.agnostic-baker -> void_for_linking-octez-protocol-alpha-libs-agnostic-baker.empty)
    (-> void_for_linking-octez-protocol-alpha-libs-agnostic-baker.empty)))
@@ -38,4 +41,5 @@
 (rule
  (action
   (progn
+   (write-file void_for_linking-octez-protocol-stremy-libs-agnostic-baker.empty "")
    (write-file void_for_linking-octez-protocol-alpha-libs-agnostic-baker.empty ""))))

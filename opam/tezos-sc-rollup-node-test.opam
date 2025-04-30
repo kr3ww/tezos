@@ -24,6 +24,9 @@ depends: [
   "tezos-protocol-alpha" {with-test}
   "octez-protocol-alpha-libs" {with-test}
   "octez-smart-rollup-node-alpha" {with-test}
+  "tezos-protocol-stremy" {with-test}
+  "octez-protocol-stremy-libs" {with-test}
+  "octez-smart-rollup-node-stremy" {with-test}
 ]
 build: [
   ["rm" "-r" "vendors" "contrib"]

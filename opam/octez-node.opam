@@ -69,6 +69,8 @@ depopts: [
   "octez-protocol-019-PtParisB-libs"
   "tezos-protocol-020-PsParisC"
   "octez-protocol-020-PsParisC-libs"
+  "tezos-protocol-stremy"
+  "octez-protocol-stremy-libs"
   "tezos-protocol-alpha"
   "octez-protocol-alpha-libs"
 ]
@@ -112,6 +114,8 @@ conflicts: [
   "octez-protocol-019-PtParisB-libs" { != version }
   "tezos-protocol-020-PsParisC" { != version }
   "octez-protocol-020-PsParisC-libs" { != version }
+  "tezos-protocol-stremy" { != version }
+  "octez-protocol-stremy-libs" { != version }
   "tezos-protocol-alpha" { != version }
   "octez-protocol-alpha-libs" { != version }
 ]

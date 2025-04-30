@@ -23,6 +23,9 @@
   (select void_for_linking-octez_injector_PsRiotum from
    (octez_injector_PsRiotum -> void_for_linking-octez_injector_PsRiotum.empty)
    (-> void_for_linking-octez_injector_PsRiotum.empty))
+  (select void_for_linking-octez_injector_stremy from
+   (octez_injector_stremy -> void_for_linking-octez_injector_stremy.empty)
+   (-> void_for_linking-octez_injector_stremy.empty))
   (select void_for_linking-octez_injector_alpha from
    (octez_injector_alpha -> void_for_linking-octez_injector_alpha.empty)
    (-> void_for_linking-octez_injector_alpha.empty)))
@@ -46,4 +49,5 @@
   (progn
    (write-file void_for_linking-octez_injector_PsQuebec.empty "")
    (write-file void_for_linking-octez_injector_PsRiotum.empty "")
+   (write-file void_for_linking-octez_injector_stremy.empty "")
    (write-file void_for_linking-octez_injector_alpha.empty ""))))
