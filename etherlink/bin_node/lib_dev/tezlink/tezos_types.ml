@@ -59,6 +59,59 @@ module Contract = struct
     @@ Tezlink_imports.Alpha_context.Contract.of_b58check s
 end
 
+module Operation = struct
+  module ImportedOperation = Tezlink_imports.Alpha_context.Operation
+
+  type t = Tezlink_imports.Alpha_context.packed_operation
+
+  let encoding = Tezlink_imports.Alpha_context.Operation.encoding
+
+  let hash_operation op =
+    let hash = ImportedOperation.hash_packed op in
+    let (`Hex hex) = Operation_hash.to_hex hash in
+    Ethereum_types.Hash (Ethereum_types.Hex hex)
+
+  let simple_transfer =
+    let open Result_syntax in
+    let* branch =
+      Tezos_crypto.Hashed.Block_hash.of_hex
+        (`Hex
+          "8fcf233671b6a04fcf679d2a381c2544ea6c1ea29ba6157776ed8423e7c02934")
+    in
+    let shell = Operation.{branch} in
+    let open Tezlink_imports.Alpha_context in
+    let content =
+      Manager_operation
+        {
+          source =
+            Tezlink_imports.Imported_env.Signature.Public_key_hash
+            .of_b58check_exn
+              "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx";
+          fee = Tez.zero;
+          counter = Manager_counter.Internal_for_tests.of_int 0;
+          operation =
+            Transaction
+              {
+                amount = Tez.of_mutez_exn 10L;
+                parameters = Script.unit_parameter;
+                entrypoint = Entrypoint.default;
+                destination =
+                  Contract.Implicit
+                    (Tezlink_imports.Imported_env.Signature.Public_key_hash
+                     .of_b58check_exn
+                       "tz1gjaF81ZRRvdzjobyfVNsAeSC6PScjfQwN");
+              };
+          gas_limit = Gas.Arith.zero;
+          storage_limit = Z.zero;
+        }
+    in
+    let contents = Single content in
+    let protocol_data = {contents; signature = None} in
+    Ok {shell; protocol_data = Operation_data protocol_data}
+
+  let to_bytes_exn op = Data_encoding.Binary.to_bytes_exn encoding op
+end
+
 module Tez = struct
   include Tezlink_imports.Alpha_context.Tez
 

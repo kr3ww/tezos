@@ -44,6 +44,19 @@ module Contract : sig
   val of_implicit : Signature.V1.public_key_hash -> t
 end
 
+module Operation : sig
+  type t = Tezlink_imports.Alpha_context.packed_operation
+
+  val encoding : t Data_encoding.t
+
+  val hash_operation : t -> Ethereum_types.hash
+  
+  val simple_transfer : (t, Error_monad.tztrace) result
+
+  val to_bytes_exn : t -> bytes
+
+end
+
 module Tez : sig
   include module type of Tezlink_imports.Alpha_context.Tez
 
