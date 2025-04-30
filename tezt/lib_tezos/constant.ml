@@ -97,6 +97,9 @@ let octez_baker_quebec =
 let octez_baker_rio =
   Uses.make ~tag:"baker_psriotum" ~path:"./octez-baker-PsRiotum" ()
 
+let octez_baker_stremy =
+  Uses.make ~tag:"baker_stremy" ~path:"./octez-baker-stremy" ()
+
 let octez_baker_alpha =
   Uses.make ~tag:"baker_alpha" ~path:"./octez-baker-alpha" ()
 
