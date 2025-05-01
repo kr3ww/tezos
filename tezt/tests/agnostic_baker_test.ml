@@ -171,15 +171,16 @@ let migrate ~migrate_from ~migrate_to ~use_remote_signer =
   in
   unit
 
-let test_start_and_stop () =
+let test_start_and_stop ?(with_accuser = false) () =
+  let with_accuser_msg = if with_accuser then " with accuser" else "" in
   Test.register
     ~__FILE__
-    ~title:"Agnostic baker starts and stops"
+    ~title:(Format.sprintf "Agnostic baker starts and stops%s" with_accuser_msg)
     ~tags:[team; "sandbox"; "agnostic"; "baker"; "init"]
     ~uses:[Constant.octez_agnostic_baker]
   @@ fun () ->
   let* node, client = Client.init_with_node `Client () in
-  let* baker = Agnostic_baker.init node client in
+  let* baker = Agnostic_baker.init node client ~with_accuser in
   let* () = Agnostic_baker.wait_for_ready baker in
   let* () = Agnostic_baker.terminate baker in
   unit
@@ -280,4 +281,5 @@ let register_migration ~migrate_from ~migrate_to =
 
 let register_protocol_independent () =
   test_start_and_stop () ;
+  test_start_and_stop ~with_accuser:true () ;
   test_man ()
