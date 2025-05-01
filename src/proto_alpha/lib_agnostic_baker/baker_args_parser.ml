@@ -55,6 +55,8 @@ let parse_configuration
       state_recorder;
       pre_emptive_forge_time;
       remote_calls_timeout;
+      with_accuser;
+      preserved_levels;
     } =
   ( pidfile,
     node_version_check_bypass,
@@ -72,7 +74,9 @@ let parse_configuration
     without_dal,
     parse_state_recorder state_recorder,
     pre_emptive_forge_time,
-    remote_calls_timeout )
+    remote_calls_timeout,
+    with_accuser,
+    preserved_levels )
 
 let parse_baking_mode baking_mode =
   match baking_mode with

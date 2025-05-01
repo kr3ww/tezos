@@ -134,6 +134,23 @@ module Commands = struct
          instead of `octez-baker-<protocol>`, as it automatically handles \
          protocol switches."
       ()
+
+  let accuser_finished =
+    declare_0
+      ~section
+      ~level:Warning
+      ~name:"accuser_finished"
+      ~msg:"Accuser exited cleanly, continuing running the baker."
+      ()
+
+  let accuser_error =
+    declare_1
+      ~section
+      ~level:Error
+      ~name:"accuser_error"
+      ~msg:"Accuser crashed with error {error}. Continuing running the baker."
+      ~pp1:Format.pp_print_string
+      ("error", Data_encoding.string)
 end
 
 module State_transitions = struct

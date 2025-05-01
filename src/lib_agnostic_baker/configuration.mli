@@ -37,7 +37,9 @@ val baker_args :
     * bool
     * bool
     * Q.t option
-    * Q.t option,
+    * Q.t option
+    * bool
+    * int,
     Tezos_client_base.Client_context.full )
   Tezos_clic.options
 
@@ -72,6 +74,8 @@ type t = {
   state_recorder : bool;
   pre_emptive_forge_time : Q.t option;
   remote_calls_timeout : Q.t option;
+  with_accuser : bool;
+  preserved_levels : int;
 }
 
 val create_config :
@@ -91,5 +95,7 @@ val create_config :
   * bool
   * bool
   * Q.t option
-  * Q.t option ->
+  * Q.t option
+  * bool
+  * int ->
   t

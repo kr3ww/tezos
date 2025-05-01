@@ -345,8 +345,30 @@ let remote_calls_timeout_arg =
          try return (Q.of_string s)
          with _ -> failwith "remote-calls-timeout expected int or float."))
 
+let with_accuser_arg :
+    (bool, Tezos_client_base.Client_context.full) Tezos_clic.arg =
+  Tezos_clic.switch
+    ~long:"with-accuser"
+    ~doc:"If this flag is set, the accuser runs together with the baker."
+    ()
+
+let preserved_levels_arg =
+  let open Lwt_result_syntax in
+  Tezos_clic.default_arg
+    ~long:"preserved-levels"
+    ~placeholder:"threshold"
+    ~doc:"Number of effective levels kept in the accuser's memory"
+    ~default:"200"
+    (Tezos_clic.parameter
+       (fun (_cctxt : Tezos_client_base.Client_context.full) s ->
+         try
+           let preserved_levels = int_of_string s in
+           if preserved_levels < 0 then tzfail (Bad_preserved_levels s)
+           else return preserved_levels
+         with _ -> tzfail (Bad_preserved_levels s)))
+
 let baker_args =
-  Tezos_clic.args17
+  Tezos_clic.args19
     pidfile_arg
     node_version_check_bypass_arg
     node_version_allowed_arg
@@ -364,6 +386,8 @@ let baker_args =
     state_recorder_switch_arg
     pre_emptive_forge_time_arg
     remote_calls_timeout_arg
+    with_accuser_arg
+    preserved_levels_arg
 
 let directory_parameter =
   let open Lwt_result_syntax in
@@ -380,21 +404,6 @@ let sources_param =
        ~desc:
          "name of the delegate owning the attestation/baking right or name of \
           the consensus key signing on the delegate's behalf")
-
-let preserved_levels_arg =
-  let open Lwt_result_syntax in
-  Tezos_clic.default_arg
-    ~long:"preserved-levels"
-    ~placeholder:"threshold"
-    ~doc:"Number of effective levels kept in the accuser's memory"
-    ~default:"200"
-    (Tezos_clic.parameter
-       (fun (_cctxt : Tezos_client_base.Client_context.full) s ->
-         try
-           let preserved_levels = int_of_string s in
-           if preserved_levels < 0 then tzfail (Bad_preserved_levels s)
-           else return preserved_levels
-         with _ -> tzfail (Bad_preserved_levels s)))
 
 type t = {
   pidfile : string option;
@@ -414,6 +423,8 @@ type t = {
   state_recorder : bool;
   pre_emptive_forge_time : Q.t option;
   remote_calls_timeout : Q.t option;
+  with_accuser : bool;
+  preserved_levels : int;
 }
 
 (** Create the configuration from the given arguments. *)
@@ -434,7 +445,9 @@ let create_config
       without_dal,
       state_recorder,
       pre_emptive_forge_time,
-      remote_calls_timeout ) =
+      remote_calls_timeout,
+      with_accuser,
+      preserved_levels ) =
   {
     pidfile;
     node_version_check_bypass;
@@ -453,4 +466,6 @@ let create_config
     state_recorder;
     pre_emptive_forge_time;
     remote_calls_timeout;
+    with_accuser;
+    preserved_levels;
   }

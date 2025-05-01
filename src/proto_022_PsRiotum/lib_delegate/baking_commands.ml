@@ -682,6 +682,12 @@ let remote_calls_timeout_arg =
          try return (Q.of_string s)
          with _ -> failwith "remote-calls-timeout expected int or float."))
 
+let with_accuser_arg =
+  Tezos_clic.switch
+    ~long:"with-accuser"
+    ~doc:"If this flag is set, the accuser runs together with the baker."
+    ()
+
 let lookup_default_vote_file_path (cctxt : Protocol_client_context.full) =
   let open Lwt_syntax in
   let default_filename = Per_block_vote_file.default_vote_json_filename in
@@ -727,7 +733,7 @@ let check_dal_node without_dal dal_node_rpc_ctxt =
 type baking_mode = Local of {local_data_dir_path : string} | Remote
 
 let baker_args =
-  Tezos_clic.args17
+  Tezos_clic.args19
     pidfile_arg
     node_version_check_bypass_arg
     node_version_allowed_arg
@@ -745,6 +751,34 @@ let baker_args =
     state_recorder_switch_arg
     pre_emptive_forge_time_arg
     remote_calls_timeout_arg
+    with_accuser_arg
+    preserved_levels_arg
+
+let start_async_accuser cctxt ~preserved_levels ~keep_alive =
+  let open Lwt_syntax in
+  let accuser =
+    let* r =
+      Client_daemon.Accuser.run
+        cctxt
+        ~chain:cctxt#chain
+        ~preserved_levels
+        ~keep_alive
+    in
+    match r with
+    | Ok () ->
+        let* () = Events.(emit accuser_finished) () in
+        Lwt.return_unit
+    | Error errs ->
+        let* () =
+          Events.(
+            emit
+              accuser_error
+              (Format.asprintf "%a@." Error_monad.pp_print_trace errs))
+        in
+        Lwt.return_unit
+  in
+  Lwt.async (fun () -> accuser) ;
+  return_unit
 
 let run_baker ?(recommend_agnostic_baker = true)
     ( pidfile,
@@ -763,7 +797,9 @@ let run_baker ?(recommend_agnostic_baker = true)
       without_dal,
       state_recorder,
       pre_emptive_forge_time,
-      remote_calls_timeout ) baking_mode sources cctxt =
+      remote_calls_timeout,
+      with_accuser,
+      preserved_levels ) baking_mode sources cctxt =
   let open Lwt_result_syntax in
   may_lock_pidfile pidfile @@ fun () ->
   let*! () =
@@ -798,6 +834,10 @@ let run_baker ?(recommend_agnostic_baker = true)
     match baking_mode with
     | Local {local_data_dir_path} -> Some local_data_dir_path
     | Remote -> None
+  in
+  let*! () =
+    if with_accuser then start_async_accuser cctxt ~preserved_levels ~keep_alive
+    else Lwt.return_unit
   in
   Client_daemon.Baker.run
     cctxt

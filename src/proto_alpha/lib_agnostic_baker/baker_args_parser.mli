@@ -34,6 +34,8 @@ val parse_configuration :
   * Baking_configuration.state_recorder_config
   * Q.t option
   * Q.t option
+  * bool
+  * int
 
 (** [parse_baking_mode baking_mode] maps a optional value to a [Local] or [Remote]
     baking mode option. *)

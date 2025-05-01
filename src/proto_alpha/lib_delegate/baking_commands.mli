@@ -43,7 +43,9 @@ val run_baker :
   * bool
   * Baking_configuration.state_recorder_config
   * Q.t option
-  * Q.t option ->
+  * Q.t option
+  * bool
+  * int ->
   baking_mode ->
   Environment.Signature.public_key_hash list ->
   Protocol_client_context.full ->
