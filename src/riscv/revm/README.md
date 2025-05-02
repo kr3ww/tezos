@@ -13,6 +13,4 @@ and then we query her balance
 
 - Cryptographic verification of transactions coming from L1
 - profiling
-- Take transactions from L1 inbox
-- Refactor into a separate kernel/directory
 - Tooling to easily generate solidity contracts and modify the kernel to run

@@ -13,6 +13,7 @@ path = "../../kernel_sdk/sdk"
 version = "0.2.2"
 default-features = false
 features = [
+  "utils",
   "debug_alloc",
   "proto-alpha",
   "panic-hook",
@@ -21,18 +22,21 @@ features = [
   "experimental-host-in-memory-store",
 ]
 
+[dependencies.tezos_data_encoding]
+version = "0.6.0"
+path = "../../../sdk/rust/encoding"
+default-features = false
+
 [dependencies.tezos-smart-rollup-constants]
 path = "../../kernel_sdk/constants"
 
 [dependencies]
-hex = "0.4.3"
-# revm-interpreter = "18.0.0"
-revm = { version = "22.0.1" }
+revm = { version = "22.0.1", features = ["serde"] }
 anyhow = "1.0.98"
 # alloy
 alloy-sol-types = "1.0.0" # { features = ["std"] }
-# alloy-eips.workspace = true
-# alloy-provider = { workspace = true, default-features = true }
+bincode = "1.3.0"
+serde = "1.0.219"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2.169"

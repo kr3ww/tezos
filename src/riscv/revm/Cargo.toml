@@ -1,0 +1,31 @@
+[package]
+name = "riscv-revm"
+version = "0.0.0"
+edition = "2021"
+
+[dependencies.tezos-smart-rollup]
+path = "../../kernel_sdk/sdk"
+version = "0.2.2"
+default-features = false
+features = [
+  "utils",
+  "debug_alloc",
+  "proto-alpha",
+  "panic-hook",
+  "data-encoding",
+  "alloc",
+  "experimental-host-in-memory-store",
+]
+
+[dependencies.tezos_data_encoding]
+version = "0.6.0"
+path = "../../../sdk/rust/encoding"
+default-features = false
+
+[dependencies]
+revm = { version = "22.0.1", features = ["serde"] }
+anyhow = "1.0.98"
+# alloy
+alloy-sol-types = "1.0.0" # { features = ["std"] }
+bincode = "1.3.0"
+serde = "1.0.219"
