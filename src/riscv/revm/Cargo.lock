@@ -2753,7 +2753,6 @@ dependencies = [
  "anyhow",
  "bincode",
  "revm",
- "serde",
  "tezos-smart-rollup",
  "tezos_data_encoding",
 ]

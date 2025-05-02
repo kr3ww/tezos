@@ -13,4 +13,6 @@ and then we query her balance
 
 - Cryptographic verification of transactions coming from L1
 - profiling
-- Tooling to easily generate solidity contracts and modify the kernel to run
+- Include the solidity contract generation as nix flake?
+- Show some debug messages of revm executing (I've already traced through and
+  made sure it actually works)

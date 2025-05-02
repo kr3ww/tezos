@@ -30,9 +30,13 @@ build: riscv-dummy.elf riscv-sandbox
 	@cargo build --release --workspace $(NATIVE_OPT) $(EXTRA_FLAGS)
 	@make -C jstz build
 
-.PHONY: build-dummy-linux-musl
-build-dummy-linux-musl: assets/riscv-dummy-linux-musl.elf riscv-sandbox
+.PHONY: build-revm
+build-revm: assets/riscv-revm.elf assets/revm-inbox.json riscv-sandbox
 	@cargo build --release --workspace $(NATIVE_OPT) $(EXTRA_FLAGS)
+
+.PHONY: run-revm
+run-revm: build-revm
+	@cargo run --release --features supervisor -- run -m supervisor --input assets/riscv-revm.elf --inbox-file assets/revm-inbox.json
 
 .PHONY: riscv-sandbox
 riscv-sandbox::
@@ -57,6 +61,15 @@ assets/riscv-dummy.elf assets/riscv-dummy.elf.checksum::
 	@make -C dummy_kernel build
 	@cp dummy_kernel/target/riscv64gc-unknown-linux-musl/release/riscv-dummy $@
 	@sha256sum $@ > $@.checksum
+
+assets/riscv-revm.elf assets/riscv-revm.elf.checksum::
+	@make -C revm build-linux-musl
+	@cp dummy_kernel/target/riscv64gc-unknown-linux-musl/release/riscv-dummy $@
+	@sha256sum $@ > $@.checksum
+
+assets/revm-inbox.json::
+	@cargo run --manifest-path=revm/Cargo.toml --bin inbox-gen --release
+	@mv inbox.json $@
 
 assets/jstz assets/jstz.checksum::
 	@make -C jstz build-kernel
