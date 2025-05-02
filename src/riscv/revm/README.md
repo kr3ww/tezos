@@ -6,8 +6,10 @@ and then we query her balance
 
 #Build/Run from the riscv folder
 
-`make build-dummy-linux-musl`
-`cargo run --release --features supervisor -- run -m supervisor --input assets/riscv-dummy-linux-musl.elf --inbox-file assets/dummy-kernel-inbox.json --preimages-dir assets/preimages/`
+```
+make build-revm
+make run-revm
+```
 
 #TODO
 

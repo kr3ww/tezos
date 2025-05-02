@@ -64,7 +64,7 @@ assets/riscv-dummy.elf assets/riscv-dummy.elf.checksum::
 
 assets/riscv-revm.elf assets/riscv-revm.elf.checksum::
 	@make -C revm build-linux-musl
-	@cp dummy_kernel/target/riscv64gc-unknown-linux-musl/release/riscv-dummy $@
+	@cp revm/target/riscv64gc-unknown-linux-musl/release/riscv-revm $@
 	@sha256sum $@ > $@.checksum
 
 assets/revm-inbox.json::
