@@ -109,7 +109,10 @@ check_and_fund() {
   local balance
 
   balance=$(curl -s "https://api.ghostnet.tzkt.io/v1/accounts/$pk/balance")
-
+  if ! [[ "$balance" =~ ^[0-9]+$ ]]; then
+    echo "Failed to fetch balance for $account_name ($pk)"
+    exit 1
+  fi
   if [[ $balance -lt 5000000 ]]; then
     notice "funding the $account_name account with $amount tez"
     npx @tacoinfra/get-tez "$pk" --amount "$amount" --network ghostnet
