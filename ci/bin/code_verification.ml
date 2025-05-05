@@ -37,12 +37,15 @@ open Gitlab_ci.Util
 open Tezos_ci
 open Common
 
+(** Variants of CI trigger events. *)
+type before_merging_trigger_source = Gitlab_merge_request | Gitlab_api_call
+
 (** Variants of the code verification pipeline.
 
     Encodes the conditional [before_merging] pipeline, the [merge_train]
     and its unconditional variant [schedule_extended_test]. *)
 type code_verification_pipeline =
-  | Before_merging
+  | Before_merging of before_merging_trigger_source
   | Schedule_extended_test
   | Merge_train
 
@@ -119,7 +122,9 @@ module Opam = struct
     let when_ = Delayed (Minutes batch_index) in
     match pipeline_type with
     | Schedule_extended_test -> [job_rule ~when_ ()]
-    | Before_merging | Merge_train ->
+    | Before_merging Gitlab_merge_request
+    | Before_merging Gitlab_api_call
+    | Merge_train ->
         [
           job_rule ~if_:(Rules.has_mr_label "ci--opam") ~when_ ();
           job_rule
@@ -275,7 +280,9 @@ let jobs pipeline_type =
            -- unless they are dependent on a previous job (which is
            not [job_start] defined below), in the pipeline. *)
         [job_rule ~when_:(if dependent then On_success else Always) ()]
-    | Before_merging | Merge_train -> (
+    | Before_merging Gitlab_merge_request
+    | Before_merging Gitlab_api_call
+    | Merge_train -> (
         (* MR labels can be used to force tests to run. *)
         (if final_pipeline_disable then
            [job_rule ~if_:Rules.is_final_pipeline ~when_:Never ()]
@@ -326,7 +333,9 @@ let jobs pipeline_type =
           schedule_extended_test ()
         in
         ([job_datadog_pipeline_trace], make_dependencies)
-    | Before_merging | Merge_train ->
+    | Before_merging Gitlab_merge_request
+    | Before_merging Gitlab_api_call
+    | Merge_train ->
         (* Define the [start] job.
 
            The purpose of this job is to implement a manual trigger
@@ -482,9 +491,9 @@ let jobs pipeline_type =
            of [git add]), so can only run in [before_merging]
            pipelines. *)
         match pipeline_type with
-        | Before_merging | Merge_train ->
+        | Before_merging Gitlab_merge_request | Merge_train ->
             ["./scripts/ci/lint_check_licenses.sh"]
-        | Schedule_extended_test -> [])
+        | Before_merging Gitlab_api_call | Schedule_extended_test -> [])
     in
     let job_check_jsonnet =
       job
@@ -546,7 +555,7 @@ let jobs pipeline_type =
     in
     let mr_only_jobs =
       match pipeline_type with
-      | Before_merging | Merge_train ->
+      | Before_merging Gitlab_merge_request | Merge_train ->
           [
             (* This job shall only run in pipelines for MRs because it's not
                sensitive to changes in time. *)
@@ -556,7 +565,7 @@ let jobs pipeline_type =
                unmutable) *)
             job_commit_titles;
           ]
-      | Schedule_extended_test -> []
+      | Before_merging Gitlab_api_call | Schedule_extended_test -> []
     in
     [
       job_sanity_ci;
@@ -658,12 +667,12 @@ let jobs pipeline_type =
   let job_select_tezts =
     (* Scheduled pipelines execute all tezt tests: no need for [job_select_tezts]. *)
     match pipeline_type with
-    | Before_merging | Merge_train ->
+    | Before_merging Gitlab_merge_request | Merge_train ->
         Some
           (Tezt.job_select_tezts
              ~rules:(make_rules ~changes:changeset_octez ())
              ())
-    | Schedule_extended_test -> None
+    | Before_merging Gitlab_api_call | Schedule_extended_test -> None
   in
   (* Octez static binaries *)
   let job_static_x86_64_experimental =
@@ -754,7 +763,11 @@ let jobs pipeline_type =
        [allow_failure: true]. *)
     let bin_packages_jobs =
       match pipeline_type with
-      | Schedule_extended_test | Before_merging | Merge_train -> []
+      | Schedule_extended_test
+      | Before_merging Gitlab_merge_request
+      | Before_merging Gitlab_api_call
+      | Merge_train ->
+          []
     in
     let wasm_runtime_check : tezos_job =
       job
@@ -828,7 +841,9 @@ let jobs pipeline_type =
     in
     let job_build_grafazos =
       match pipeline_type with
-      | Merge_train | Before_merging ->
+      | Merge_train
+      | Before_merging Gitlab_merge_request
+      | Before_merging Gitlab_api_call ->
           Grafazos_ci.Common.job_build_grafazos
             ~rules:
               [
@@ -878,7 +893,10 @@ let jobs pipeline_type =
   (* Packaging jobs *)
   let packaging =
     match pipeline_type with
-    | Merge_train | Before_merging -> []
+    | Merge_train
+    | Before_merging Gitlab_merge_request
+    | Before_merging Gitlab_api_call ->
+        []
     | Schedule_extended_test ->
         Opam.jobs_opam_packages
           ~dependencies:dependencies_needs_start
@@ -1872,7 +1890,9 @@ let jobs pipeline_type =
     in
     let jobs_debian =
       match pipeline_type with
-      | Before_merging | Merge_train ->
+      | Before_merging Gitlab_merge_request
+      | Before_merging Gitlab_api_call
+      | Merge_train ->
           [
             job_debian_repository_trigger_auto;
             job_rpm_repository_trigger_auto;
@@ -1892,7 +1912,9 @@ let jobs pipeline_type =
   (*Coverage jobs *)
   let coverage =
     match pipeline_type with
-    | Before_merging | Merge_train ->
+    | Before_merging Gitlab_merge_request
+    | Before_merging Gitlab_api_call
+    | Merge_train ->
         (* Write the name of each job that produces coverage as input for other scripts.
            Only includes the stem of the name: parallel jobs only appear once.
            E.g. as [tezt], not [tezt X/Y]. *)
@@ -1993,7 +2015,9 @@ let jobs pipeline_type =
               ~project:"tezos/tezos"
               ~branch:"master";
           ]
-      | Before_merging | Merge_train ->
+      | Before_merging Gitlab_merge_request
+      | Before_merging Gitlab_api_call
+      | Merge_train ->
           [
             job_install_python
               ~__POS__
@@ -2103,7 +2127,9 @@ let jobs pipeline_type =
         Homebrew.child_pipeline_full
     in
     match pipeline_type with
-    | Before_merging | Merge_train ->
+    | Before_merging Gitlab_merge_request
+    | Before_merging Gitlab_api_call
+    | Merge_train ->
         (* Note: manual jobs in stage [manual] (which is the final
            stage) in [Before_merging] pipelines should be [Dependent]
            by default, and in particular [Dependent []] if they have

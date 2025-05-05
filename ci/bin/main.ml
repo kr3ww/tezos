@@ -101,7 +101,9 @@ let () =
   register
     "before_merging"
     If.(on_tezos_namespace && merge_request && not merge_train)
-    ~jobs:(Code_verification.jobs Before_merging)
+    ~jobs:
+      (Code_verification.jobs
+         (Before_merging Code_verification.Gitlab_merge_request))
     ~description:
       "Lints code in merge requests, checks that it compiles and runs tests.\n\n\
        This pipeline is created on each push to a branch with an associated \
