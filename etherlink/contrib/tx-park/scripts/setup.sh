@@ -1,4 +1,5 @@
 #!/bin/bash
+set -euo pipefail
 
 export TEZOS_CLIENT_UNSAFE_DISABLE_DISCLAIMER=y
 
