@@ -3,7 +3,7 @@
 export TEZOS_CLIENT_UNSAFE_DISABLE_DISCLAIMER=y
 
 notice() {
-  echo -e "$(date +%b\ %d\ %H:%m:%S.%3N) \033[1;34mNotice\033[0m | $1"
+  echo -e "$(date +%b\ %d\ %H:%M:%S.%3N) \033[1;34mNotice\033[0m | $1"
 }
 
 if [ $# -lt 2 ]; then
