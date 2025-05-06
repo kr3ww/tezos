@@ -108,10 +108,11 @@ let check_aggregate_result (type kind) (kind : kind aggregate) ~attesters
             0
             attesters
         in
-        if voting_power = total_consensus_power then return_unit
+        if Int64.(equal (of_int voting_power) total_consensus_power) then
+          return_unit
         else
           Test.fail
-            "Wrong voting power : expected %d, found %d"
+            "Wrong voting power : expected %d, found %Ld"
             voting_power
             total_consensus_power
       in
@@ -119,7 +120,7 @@ let check_aggregate_result (type kind) (kind : kind aggregate) ~attesters
       let expected_committee =
         List.map
           (fun {Context.delegate; consensus_key = consensus_pkh; slots; _} ->
-            let power = List.length slots in
+            let power = List.length slots |> Int64.of_int in
             ({Alpha_context.Consensus_key.delegate; consensus_pkh}, power))
           attesters
       in
@@ -130,7 +131,7 @@ let check_aggregate_result (type kind) (kind : kind aggregate) ~attesters
                ({delegate = d2; consensus_pkh = c2}, power2) ->
             Signature.Public_key_hash.equal d1 d2
             && Signature.Public_key_hash.equal c1 c2
-            && Int.equal power1 power2)
+            && Int64.equal power1 power2)
           resulting_committee
           expected_committee
       then return_unit
@@ -139,7 +140,7 @@ let check_aggregate_result (type kind) (kind : kind aggregate) ~attesters
           Format.pp_print_list (fun fmt (consensus_key, power) ->
               Format.fprintf
                 fmt
-                "%a with power %d"
+                "%a with power %Ld"
                 Alpha_context.Consensus_key.pp
                 consensus_key
                 power)
