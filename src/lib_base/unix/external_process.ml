@@ -560,32 +560,31 @@ module Make (P : External_process_parameters.S) = struct
           (* Make sure that the promise is not cancelled between a send
              and recv *)
           Lwt.protected
-            (Lwt_mutex.with_lock p.lock (fun () ->
-                 let now = Time.System.now () in
-                 let*! () = Events.(emit request_for prequest) in
-                 let*! () =
-                   Lwt_unix_socket.send
-                     p.hypervisee.input
-                     P.request_encoding
-                     prequest
-                 in
-                 let*! res =
-                   Lwt_unix_socket.recv_result
-                     p.hypervisee.output
-                     Data_encoding.(
-                       tup2
-                         (P.result_encoding request)
-                         (option
-                            (tup2
-                               (option Profiler.report_encoding)
-                               (option Profiler.report_encoding))))
-                 in
-                 let timespan =
-                   let then_ = Time.System.now () in
-                   Ptime.diff then_ now
-                 in
-                 let*! () = Events.(emit request_result (prequest, timespan)) in
-                 Lwt.return res)))
+            (let now = Time.System.now () in
+             let*! () = Events.(emit request_for prequest) in
+             let*! () =
+               Lwt_unix_socket.send
+                 p.hypervisee.input
+                 P.request_encoding
+                 prequest
+             in
+             let*! res =
+               Lwt_unix_socket.recv_result
+                 p.hypervisee.output
+                 Data_encoding.(
+                   tup2
+                     (P.result_encoding request)
+                     (option
+                        (tup2
+                           (option Profiler.report_encoding)
+                           (option Profiler.report_encoding))))
+             in
+             let timespan =
+               let then_ = Time.System.now () in
+               Ptime.diff then_ now
+             in
+             let*! () = Events.(emit request_result (prequest, timespan)) in
+             Lwt.return res))
         (fun exn ->
           if retried then fail_with_exn exn
           else
@@ -593,9 +592,11 @@ module Make (P : External_process_parameters.S) = struct
             let* () = restart_hypervisee ~stop_hypervisee:false p in
             send_request_aux ~retried:true)
     in
-    send_request_aux ~retried:false
+    Lwt_mutex.with_lock p.lock (fun () -> send_request_aux ~retried:false)
 
-  let restart_hypervisee = restart_hypervisee ~stop_hypervisee:true
+  let restart_hypervisee p =
+    Lwt_mutex.with_lock p.lock @@ fun () ->
+    restart_hypervisee ~stop_hypervisee:true p
 
   let pid p = p.hypervisee.pid
 
