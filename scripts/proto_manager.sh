@@ -776,13 +776,13 @@ function copy_source() {
     commit_no_hooks "src: remove proto_${protocol_source}"
   fi
 
-  ## update agnostic_baker
+  ## update baker
   ## add protocol as active before alpha in parameters.ml
-  if ! grep -q "${long_hash}" src/lib_agnostic_baker/parameters.ml; then
+  if ! grep -q "${long_hash}" src/lib_baker/parameters.ml; then
     ## look for "ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK" and add "${longhash};"
-    sed -i.old -e "/ \"ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK\" /a \"${long_hash}\"; " src/lib_agnostic_baker/parameters.ml
-    ocamlformat -i src/lib_agnostic_baker/parameters.ml
-    commit "src: add protocol to agnostic_baker"
+    sed -i.old -e "/ \"ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK\" /a \"${long_hash}\"; " src/lib_baker/parameters.ml
+    ocamlformat -i src/lib_baker/parameters.ml
+    commit "src: add protocol to baker"
   fi
 
 }
