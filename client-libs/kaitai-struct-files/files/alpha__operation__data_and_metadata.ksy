@@ -1632,7 +1632,7 @@ types:
       type: public_key_hash
       doc: A Ed25519, Secp256k1, P256, or BLS public key hash
     - id: consensus_power
-      type: int31
+      type: s8be
   committee_entries_1:
     seq:
     - id: committee_elt
@@ -2138,7 +2138,7 @@ types:
       type: public_key_hash
       doc: A Ed25519, Secp256k1, P256, or BLS public key hash
     - id: consensus_power
-      type: int31
+      type: s8be
     - id: consensus_key
       type: public_key_hash
       doc: A Ed25519, Secp256k1, P256, or BLS public key hash
@@ -2149,7 +2149,7 @@ types:
     - id: committee
       type: committee_2
     - id: total_consensus_power
-      type: int31
+      type: s8be
   metadata_1:
     seq:
     - id: punished_delegate

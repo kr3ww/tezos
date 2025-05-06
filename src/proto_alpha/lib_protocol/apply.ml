@@ -2330,6 +2330,7 @@ let record_preattestation ctxt (mode : mode) (content : consensus_content) :
           ~power
           content.round
       in
+      let power = Int64.of_int power in
       return (ctxt, mk_preattestation_result consensus_key power)
   | Partial_construction _ ->
       (* In mempool mode, preattestations are allowed for various levels
@@ -2343,7 +2344,7 @@ let record_preattestation ctxt (mode : mode) (content : consensus_content) :
         let level = Level.from_raw ctxt content.level in
         Stake_distribution.slot_owner ctxt level content.slot
       in
-      return (ctxt, mk_preattestation_result consensus_key 0 (* Fake power. *))
+      return (ctxt, mk_preattestation_result consensus_key 0L (* Fake power. *))
 
 let record_dal_content ctxt slot ~dal_power = function
   | None -> Result.return ctxt
@@ -2378,6 +2379,7 @@ let record_attestation ctxt (mode : mode) (consensus : consensus_content)
         Consensus.record_attestation ctxt ~initial_slot:consensus.slot ~power
       in
       let*? ctxt = record_dal_content ctxt consensus.slot ~dal_power dal in
+      let power = Int64.of_int power in
       return (ctxt, mk_attestation_result consensus_key power)
   | Partial_construction _ ->
       (* In mempool mode, attestations are allowed for various levels
@@ -2391,7 +2393,7 @@ let record_attestation ctxt (mode : mode) (consensus : consensus_content)
         let level = Level.from_raw ctxt consensus.level in
         Stake_distribution.slot_owner ctxt level consensus.slot
       in
-      return (ctxt, mk_attestation_result consensus_key 0 (* Fake power. *))
+      return (ctxt, mk_attestation_result consensus_key 0L (* Fake power. *))
 
 let record_attestations_aggregate ctxt (mode : mode) committee :
     (context * Kind.attestations_aggregate contents_result_list) tzresult Lwt.t
@@ -2412,9 +2414,12 @@ let record_attestations_aggregate ctxt (mode : mode) committee :
             in
             let* ctxt = record_dal_content ctxt slot ~dal_power dal in
             let key = ({delegate; consensus_pkh} : Consensus_key.t) in
+            let power = Int64.of_int power in
             return
-              (ctxt, (key, power) :: consensus_keys, power + consensus_power))
-          (ctxt, [], 0)
+              ( ctxt,
+                (key, power) :: consensus_keys,
+                Int64.add power consensus_power ))
+          (ctxt, [], 0L)
           committee
       in
       let result =
@@ -2464,9 +2469,12 @@ let record_preattestations_aggregate ctxt (mode : mode)
                 round
             in
             let key = ({delegate; consensus_pkh} : Consensus_key.t) in
+            let power = Int64.of_int power in
             return
-              (ctxt, (key, power) :: consensus_keys, power + consensus_power))
-          (ctxt, [], 0)
+              ( ctxt,
+                (key, power) :: consensus_keys,
+                Int64.add power consensus_power ))
+          (ctxt, [], 0L)
           committee
       in
       let result =

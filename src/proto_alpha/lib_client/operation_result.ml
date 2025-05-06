@@ -982,7 +982,7 @@ let pp_contents_and_result :
       rewarded_delegate
   in
   let pp_committee ppf (delegate, voting_power) =
-    Format.fprintf ppf "(%a, %d)" Consensus_key.pp delegate voting_power
+    Format.fprintf ppf "(%a, %Ld)" Consensus_key.pp delegate voting_power
   in
   fun ppf -> function
     | Seed_nonce_revelation {level; nonce}, Seed_nonce_revelation_result bus ->
@@ -1027,7 +1027,7 @@ let pp_contents_and_result :
            Level: %a@,\
            Balance updates:%a@,\
            Delegate: %a@,\
-           Consensus Power: %d@]"
+           Consensus Power: %Ld@]"
           Raw_level.pp
           level
           pp_balance_updates
@@ -1044,7 +1044,7 @@ let pp_contents_and_result :
            Level: %a@,\
            Balance updates:%a@,\
            Delegate: %a@,\
-           Consensus Power: %d@]"
+           Consensus Power: %Ld@]"
           Raw_level.pp
           level
           pp_balance_updates
@@ -1061,7 +1061,7 @@ let pp_contents_and_result :
            Level: %a@,\
            Balance updates:%a@,\
            Delegates: %a@,\
-           Consensus Power: %d@]"
+           Consensus Power: %Ld@]"
           Raw_level.pp
           level
           pp_balance_updates
@@ -1078,7 +1078,7 @@ let pp_contents_and_result :
            Level: %a@,\
            Balance updates:%a@,\
            Delegates: %a@,\
-           Consensus Power: %d@]"
+           Consensus Power: %Ld@]"
           Raw_level.pp
           level
           pp_balance_updates
