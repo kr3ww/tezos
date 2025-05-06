@@ -215,44 +215,9 @@ let node_version_allowed_arg =
 
 let get_delegates (cctxt : Protocol_client_context.full)
     (pkhs : Signature.public_key_hash list) =
-  let open Lwt_result_syntax in
-  let proj_delegate (alias, public_key_hash, public_key, secret_key_uri) =
-    Octez_agnostic_baker.Key.make
-      ~alias:(Some alias)
-      ~public_key_hash
-      ~public_key
-      ~secret_key_uri
-  in
-  let* delegates =
-    if pkhs = [] then
-      let* keys = Client_keys.get_keys cctxt in
-      List.map proj_delegate keys |> return
-    else
-      List.map_es
-        (fun pkh ->
-          let* result = Client_keys.get_key cctxt pkh in
-          match result with
-          | alias, pk, sk_uri -> return (proj_delegate (alias, pkh, pk, sk_uri)))
-        pkhs
-  in
-  let* () =
-    Tezos_signer_backends.Encrypted.decrypt_list
-      cctxt
-      (List.filter_map
-         (function
-           | {Octez_agnostic_baker.Key.alias = Some alias; _} -> Some alias
-           | _ -> None)
-         delegates)
-  in
-  let delegates_no_duplicates = List.sort_uniq compare delegates in
-  let*! () =
-    if List.compare_lengths delegates delegates_no_duplicates <> 0 then
-      cctxt#warning
-        "Warning: the list of public key hash aliases contains duplicate \
-         hashes, which are ignored"
-    else Lwt.return_unit
-  in
-  return delegates_no_duplicates
+  Octez_agnostic_baker.Command_run.get_delegates
+    (cctxt :> Client_context.full)
+    pkhs
 
 let sources_param =
   Tezos_clic.seq_of_param

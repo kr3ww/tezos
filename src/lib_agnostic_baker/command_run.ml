@@ -219,3 +219,38 @@ let check_dal_node :
         | Error _ ->
             last_check_successful := false ;
             result_emit Events.Commands.unreachable_dal_node ctxt#base)
+
+let get_delegates (cctxt : Tezos_client_base.Client_context.full)
+    (pkhs : Signature.public_key_hash list) =
+  let open Lwt_result_syntax in
+  let proj_delegate (alias, public_key_hash, public_key, secret_key_uri) =
+    Key.make ~alias:(Some alias) ~public_key_hash ~public_key ~secret_key_uri
+  in
+  let* delegates =
+    if pkhs = [] then
+      let* keys = Tezos_client_base.Client_keys.get_keys cctxt in
+      List.map proj_delegate keys |> return
+    else
+      List.map_es
+        (fun pkh ->
+          let* result = Tezos_client_base.Client_keys.get_key cctxt pkh in
+          match result with
+          | alias, pk, sk_uri -> return (proj_delegate (alias, pkh, pk, sk_uri)))
+        pkhs
+  in
+  let* () =
+    Tezos_signer_backends.Encrypted.decrypt_list
+      cctxt
+      (List.filter_map
+         (function {Key.alias = Some alias; _} -> Some alias | _ -> None)
+         delegates)
+  in
+  let delegates_no_duplicates = List.sort_uniq compare delegates in
+  let*! () =
+    if List.compare_lengths delegates delegates_no_duplicates <> 0 then
+      cctxt#warning
+        "Warning: the list of public key hash aliases contains duplicate \
+         hashes, which are ignored"
+    else Lwt.return_unit
+  in
+  return delegates_no_duplicates
