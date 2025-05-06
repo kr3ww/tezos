@@ -73,3 +73,6 @@ val load_per_block_votes_config :
   default_adaptive_issuance_vote:Per_block_votes.per_block_vote option ->
   per_block_vote_file:string option ->
   Configuration.per_block_votes_config tzresult Lwt.t
+
+val lookup_default_vote_file_path :
+  Tezos_client_base.Client_context.full -> string option Lwt.t

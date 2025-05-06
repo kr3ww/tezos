@@ -148,3 +148,20 @@ let load_per_block_votes_config ~default_liquidity_baking_vote
     Events.(emit adaptive_issuance_vote) config.adaptive_issuance_vote
   in
   return config
+
+let lookup_default_vote_file_path
+    (cctxt : Tezos_client_base.Client_context.full) =
+  let open Lwt_syntax in
+  let default_filename = default_vote_json_filename in
+  let file_exists path =
+    Lwt.catch (fun () -> Lwt_unix.file_exists path) (fun _ -> return_false)
+  in
+  let when_s pred x g =
+    let* b = pred x in
+    if b then return_some x else g ()
+  in
+  (* Check in current working directory *)
+  when_s file_exists default_filename @@ fun () ->
+  (* Check in the baker directory *)
+  let base_dir_file = Filename.Infix.(cctxt#get_base_dir // default_filename) in
+  when_s file_exists base_dir_file @@ fun () -> return_none

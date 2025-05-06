@@ -593,60 +593,6 @@ let remote_calls_timeout_arg =
          try return (Q.of_string s)
          with _ -> failwith "remote-calls-timeout expected int or float."))
 
-let lookup_default_vote_file_path (cctxt : Protocol_client_context.full) =
-  let open Lwt_syntax in
-  let default_filename =
-    Octez_agnostic_baker.Per_block_vote_file.default_vote_json_filename
-  in
-  let file_exists path =
-    Lwt.catch (fun () -> Lwt_unix.file_exists path) (fun _ -> return_false)
-  in
-  let when_s pred x g =
-    let* b = pred x in
-    if b then return_some x else g ()
-  in
-  (* Check in current working directory *)
-  when_s file_exists default_filename @@ fun () ->
-  (* Check in the baker directory *)
-  let base_dir_file = Filename.Infix.(cctxt#get_base_dir // default_filename) in
-  when_s file_exists base_dir_file @@ fun () -> return_none
-
-(* This function checks that a DAL node endpoint was given,
-   and that the specified DAL node is "healthy",
-   (the DAL's nodes 'health' RPC is used for that). *)
-let check_dal_node =
-  let last_check_successful = ref false in
-  fun without_dal dal_node_rpc_ctxt ->
-    let open Lwt_result_syntax in
-    let result_emit f x =
-      let*! () = Events.emit f x in
-      return_unit
-    in
-    match (dal_node_rpc_ctxt, without_dal) with
-    | None, true ->
-        (* The user is aware that no DAL node is running, since they explicitly
-           used the [--without-dal] option. However, we do not want to reduce the
-           exposition of bakers to warnings about DAL, so we keep it. *)
-        result_emit Events.no_dal_node_provided ()
-    | None, false -> tzfail No_dal_node_endpoint
-    | Some _, true -> tzfail Incompatible_dal_options
-    | Some ctxt, false -> (
-        let*! health = Node_rpc.get_dal_health ctxt in
-        match health with
-        | Ok health -> (
-            match health.status with
-            | Tezos_dal_node_services.Types.Health.Up ->
-                if !last_check_successful then return_unit
-                else (
-                  last_check_successful := true ;
-                  result_emit Events.healthy_dal_node ())
-            | _ ->
-                last_check_successful := false ;
-                result_emit Events.unhealthy_dal_node (ctxt#base, health))
-        | Error _ ->
-            last_check_successful := false ;
-            result_emit Events.unreachable_dal_node ctxt#base)
-
 type baking_mode = Local of {local_data_dir_path : string} | Remote
 
 let baker_args =
@@ -703,7 +649,8 @@ let run_baker ?(recommend_agnostic_baker = true)
     if per_block_vote_file = None then
       (* If the votes file was not explicitly given, we
          look into default locations. *)
-      lookup_default_vote_file_path cctxt
+      Octez_agnostic_baker.Per_block_vote_file.lookup_default_vote_file_path
+        (cctxt :> Client_context.full)
     else Lwt.return per_block_vote_file
   in
   (* We don't let the user run the baker without providing some
@@ -746,7 +693,11 @@ let run_baker ?(recommend_agnostic_baker = true)
   let dal_node_rpc_ctxt =
     Option.map create_dal_node_rpc_ctxt dal_node_endpoint
   in
-  let* () = check_dal_node without_dal dal_node_rpc_ctxt in
+  let* () =
+    Octez_agnostic_baker.Command_run.check_dal_node
+      without_dal
+      dal_node_rpc_ctxt
+  in
   let* delegates = get_delegates cctxt sources in
   let context_path =
     match baking_mode with
