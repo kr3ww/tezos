@@ -99,9 +99,9 @@ let () =
     (fun highwatermark -> Block_previously_attested highwatermark)
 
 module DelegateMap = Map.Make (struct
-  type t = Baking_state.Key_id.t
+  type t = Octez_agnostic_baker.Key.Id.t
 
-  let compare = Baking_state.Key_id.compare
+  let compare = Octez_agnostic_baker.Key.Id.compare
 end)
 
 let highwatermark_delegate_map_encoding =
@@ -112,7 +112,7 @@ let highwatermark_delegate_map_encoding =
       fun l -> List.fold_left (fun map (k, v) -> add k v map) empty l)
     (list
        (obj2
-          (req "delegate" Baking_state.Key_id.encoding)
+          (req "delegate" Octez_agnostic_baker.Key.Id.encoding)
           (req "highwatermark" highwatermark_encoding)))
 
 type highwatermarks = {
