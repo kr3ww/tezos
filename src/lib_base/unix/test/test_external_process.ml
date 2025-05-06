@@ -22,6 +22,7 @@ module Parameters = struct
 
   type _ request =
     | Echo : {x : int; sleep : float} -> int request
+    | Notify_in : float -> unit request
     | Reconfigure_event_logging :
         Tezos_base_unix.Internal_event_unix.Configuration.t
         -> unit request
@@ -32,6 +33,7 @@ module Parameters = struct
   let request_pp : type a. Format.formatter -> a request -> unit =
    fun ppf -> function
     | Echo {x; sleep} -> Format.fprintf ppf "echo %d (sleep %f)" x sleep
+    | Notify_in sleep -> Format.fprintf ppf "notify in %fs" sleep
     | Reconfigure_event_logging _ ->
         Format.fprintf ppf "reconfigure event logging"
     | Shutdown -> Format.fprintf ppf "shutdown"
@@ -61,10 +63,17 @@ module Parameters = struct
           (obj2 (req "echo" int31) (req "sleep" float))
           (function Erequest (Echo {x; sleep}) -> Some (x, sleep) | _ -> None)
           (fun (x, sleep) -> Erequest (Echo {x; sleep}));
+        case
+          ~title:"notify"
+          (Tag 3)
+          (obj1 (req "notify_in" float))
+          (function Erequest (Notify_in sleep) -> Some sleep | _ -> None)
+          (fun sleep -> Erequest (Notify_in sleep));
       ]
 
   let result_encoding : type a. a request -> a Data_encoding.t = function
     | Echo _ -> Data_encoding.int31
+    | Notify_in _ -> Data_encoding.unit
     | Reconfigure_event_logging _ -> Data_encoding.unit
     | Shutdown -> assert false
 
@@ -99,21 +108,17 @@ module Parameters = struct
 
   let share_sink = true
 
-  type notification = Empty.t
+  type notification = string
 
-  let notification_encoding =
-    Data_encoding.conv
-      (function (_ : notification) -> .)
-      (fun _ -> assert false)
-      Data_encoding.unit
+  let notification_encoding = Data_encoding.string
 end
 
 module Processing = struct
-  type state = unit
+  type state = {notify : Parameters.notification -> unit Lwt.t}
 
-  let initial_state ~notify:_ _params =
+  let initial_state ~notify _params =
     let open Lwt_result_syntax in
-    return_unit
+    return {notify}
 
   let handle_request :
       type a.
@@ -129,7 +134,7 @@ module Processing = struct
         * state
       | `Stop ]
       Lwt.t =
-   fun _params state ->
+   fun _params ({notify} as state) ->
     let open Lwt_syntax in
     let continue res =
       let res =
@@ -141,6 +146,13 @@ module Processing = struct
     | Echo {x; sleep} ->
         let* () = Lwt_unix.sleep sleep in
         continue (Ok x)
+    | Notify_in sleep ->
+        Lwt.dont_wait
+          (fun () ->
+            let* () = Lwt_unix.sleep sleep in
+            notify "hello")
+          ignore ;
+        continue (Ok ())
     | Shutdown ->
         let* () = Lwt_io.flush_all () in
         return `Stop
@@ -211,6 +223,8 @@ module Command_line = struct
       run Parameters.hypervisor_name Hypervisor.main
 end
 
+(* open Tezt_core.Base *)
+
 let lift p =
   let open Lwt_syntax in
   let* r = p in
@@ -278,6 +292,34 @@ let () =
   let* b, _ = Process.send_request process (Echo {x = 2; sleep = 0.}) in
   Tezt.Check.((b = 2) int)
     ~error_msg:"Request after restart answered %L instead of %R" ;
+  Log.info "Shutting down external process" ;
+  let*! () = Process.close process in
+  return_unit
+
+let () =
+  Tezt_core.Test.register
+    ~__FILE__
+    ~title:"External process: test notifications"
+    ~tags:["external_process"; "notifications"]
+  @@ fun () ->
+  lift
+  @@
+  let open Lwt_result_syntax in
+  let notif = Lwt_mvar.create_empty () in
+  let* process =
+    Process.init
+      ()
+      ~process_path:Sys.executable_name
+      ~notification_handler:(fun v ->
+        Log.info "Received notification %S" v ;
+        Lwt_mvar.put notif v)
+  in
+  let* (), _ = Process.send_request process (Notify_in 1.) in
+  let* a, _ = Process.send_request process (Echo {x = 1; sleep = 2.}) in
+  Tezt.Check.((a = 1) int) ~error_msg:"First request answered %L instead of %R" ;
+  let*! notif = Lwt_unix.with_timeout 3. (fun () -> Lwt_mvar.take notif) in
+  Tezt.Check.((notif = "hello") string)
+    ~error_msg:"Received notification %L instead of %R" ;
   Log.info "Shutting down external process" ;
   let*! () = Process.close process in
   return_unit
