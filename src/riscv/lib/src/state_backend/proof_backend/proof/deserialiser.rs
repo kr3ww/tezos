@@ -373,6 +373,10 @@ mod tests {
             )),
         ]);
 
+        let bad_shape_4 = MerkleProof::Node(vec![
+            MerkleProof::Leaf(MerkleProofLeaf::Read([42_u8; 32].to_vec())),
+            MerkleProof::Leaf(MerkleProofLeaf::Read(100_i32.to_le_bytes().to_vec())),
+        ]);
         // Tree is missing branches
         let comp_fn = computation::<ProofTreeDeserialiser>(ProofTree::Present(&bad_shape_1).into());
         assert!(comp_fn.is_err_and(|e| matches!(e, DeserError::BadNumberOfBranches { .. })));
@@ -387,10 +391,12 @@ mod tests {
                 got: 3
             })
         }));
-
         // The first child is a node, but is expected to be a leaf
         let comp_fn = computation::<ProofTreeDeserialiser>(ProofTree::Present(&bad_shape_3).into());
         assert!(comp_fn.is_err_and(|e| matches!(e, DeserError::UnexpectedNode)));
+        // The second child is a leaf, but is expected to be a node
+        let comp_fn = computation::<ProofTreeDeserialiser>(ProofTree::Present(&bad_shape_4).into());
+        assert!(comp_fn.is_err_and(|e| { matches!(e, DeserError::UnexpectedLeaf) }));
     }
 
     #[test]
