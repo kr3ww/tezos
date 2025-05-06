@@ -1,9 +1,16 @@
 use std::{error::Error, net::SocketAddr, str::FromStr, time::*};
 
 use igd_next::{self, SearchOptions};
+use ocaml::{Pointer, Runtime, Value};
 
 #[ocaml::sig]
 pub struct Gateway(igd_next::Gateway);
+
+unsafe impl ocaml::ToValue for Gateway {
+    fn to_value(&self, rt: &Runtime) -> Value {
+        Pointer::alloc(self.0.clone()).to_value(rt)
+    }
+}
 
 ocaml::custom!(Gateway);
 
@@ -15,6 +22,7 @@ fn parse_timeout(timeout: f64) -> Result<Duration, String> {
     Duration::try_from_secs_f64(timeout).map_err(|e| e.description().to_string())
 }
 
+#[ocaml::func]
 #[ocaml::sig("bind_addr:string option -> broadcast_address: string option -> timeout:float option -> single_search_timeout: float -> (gateway, string) result")]
 pub fn search_gateway(
     bind_addr: Option<&str>,
