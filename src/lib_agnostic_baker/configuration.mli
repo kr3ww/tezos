@@ -49,6 +49,8 @@ val sources_param :
 val preserved_levels_arg :
   (int, Tezos_client_base.Client_context.full) Tezos_clic.arg
 
+val per_block_vote_file_arg : (string option, _) Tezos_clic.arg
+
 type t = {
   pidfile : string option;
   node_version_check_bypass : bool;
@@ -88,3 +90,9 @@ val create_config :
   * Q.t option
   * Q.t option ->
   t
+
+type per_block_votes_config = {
+  vote_file : string option;
+  liquidity_baking_vote : Per_block_votes.per_block_vote;
+  adaptive_issuance_vote : Per_block_votes.per_block_vote;
+}
