@@ -1,4 +1,5 @@
 #import "common/utils/converters.mligo" "Converters"
+#import "common/validation.mligo" "Validation"
 
 module DelegateContract = struct
 type delegate_info = bool * (address set) option
@@ -12,22 +13,21 @@ let set_delegate
   let sender = Tezos.get_sender () in
   let voting_power =
       Tezos.voting_power (Converters.address_to_key_hash sender) in
-
-  if voting_power > 0n then
-    let delegate_info : delegate_info option =
-      match opt_addresses, is_delegate with
-        | None, false -> None
-        | None, true -> Some (is_delegate, None)
-        | Some addresses, is_delegate -> Some (is_delegate, Some addresses)
+  let _ = Validation.assert_voting_power_positive voting_power in
+  let delegate_info : delegate_info option =
+    match opt_addresses, is_delegate with
+      | None, false -> None
+      | None, true -> Some (is_delegate, None)
+      | Some addresses, is_delegate -> Some (is_delegate, Some addresses)
+  in
+  let updated_delegates =
+    let delegates : (address, delegate_info) map =
+      match Big_map.find_opt delegate storage with
+        | None -> Map.empty
+        | Some s -> s
     in
-    let updated_delegates =
-      let delegates : (address, delegate_info) map =
-        match Big_map.find_opt delegate storage with
-          | None -> Map.empty
-          | Some s -> s  
-      in
-        let pre_updated_delegates = Map.update sender delegate_info delegates in
-          if Map.size pre_updated_delegates = 0n then None else Some pre_updated_delegates
+      let pre_updated_delegates = Map.update sender delegate_info delegates in
+        if Map.size pre_updated_delegates = 0n then None else Some pre_updated_delegates
     in
     let updated_storage =
         Big_map.update
@@ -35,8 +35,6 @@ let set_delegate
                 updated_delegates
                 storage in
     ([], updated_storage)
-  else
-    ([], storage)
 
 [@view]
 let is_delegate

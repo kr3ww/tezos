@@ -51,29 +51,29 @@
          SWAP ;
          COMPARE ;
          GT ;
-         IF { DUP 5 ;
-              DUP 3 ;
-              GET ;
-              IF_NONE { EMPTY_MAP address (pair bool (option (set address))) } {} ;
-              DIG 4 ;
-              IF_NONE
-                { DUP 4 ;
-                  IF { NONE (set address) ; DIG 4 ; PAIR ; SOME }
-                     { DIG 3 ; DROP ; NONE (pair bool (option (set address))) } }
-                { SOME ; DIG 4 ; PAIR ; SOME } ;
-              DIG 2 ;
-              UPDATE ;
-              DIG 2 ;
-              PUSH nat 0 ;
-              DUP 3 ;
-              SIZE ;
-              COMPARE ;
-              EQ ;
-              IF { SWAP ; DROP ; NONE (map address (pair bool (option (set address)))) }
-                 { SWAP ; SOME } ;
-              DIG 2 ;
-              UPDATE }
-            { DROP 4 } ;
+         IF {} { PUSH string "NO_VOTING_POWER" ; FAILWITH } ;
+         DUP 5 ;
+         DUP 3 ;
+         GET ;
+         IF_NONE { EMPTY_MAP address (pair bool (option (set address))) } {} ;
+         DIG 4 ;
+         IF_NONE
+           { DUP 4 ;
+             IF { NONE (set address) ; DIG 4 ; PAIR ; SOME }
+                { DIG 3 ; DROP ; NONE (pair bool (option (set address))) } }
+           { SOME ; DIG 4 ; PAIR ; SOME } ;
+         DIG 2 ;
+         UPDATE ;
+         DIG 2 ;
+         PUSH nat 0 ;
+         DUP 3 ;
+         SIZE ;
+         COMPARE ;
+         EQ ;
+         IF { SWAP ; DROP ; NONE (map address (pair bool (option (set address)))) }
+            { SWAP ; SOME } ;
+         DIG 2 ;
+         UPDATE ;
          NIL operation ;
          PAIR } ;
   view "is_delegate"
