@@ -22,7 +22,11 @@ module Make (P : External_process_parameters.S) : sig
       handshake and sends the initialization parameters [params] to the
       process. At the end of the [init] function, the external process is ready
       to receive and answer requests. *)
-  val init : P.parameters -> process_path:string -> t tzresult Lwt.t
+  val init :
+    ?notification_handler:(P.notification -> unit Lwt.t) ->
+    P.parameters ->
+    process_path:string ->
+    t tzresult Lwt.t
 
   (** [pid p] returns the PID of the hypervisee process. *)
   val pid : t -> int

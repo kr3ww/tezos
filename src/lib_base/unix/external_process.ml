@@ -11,6 +11,8 @@ open Error_monad
 
 module Make (P : External_process_parameters.S) = struct
   module Hypervisor_params = Hypervisor_process_main.Make_process_parameters (P)
+  module Hypervisor_encodings =
+    External_process_main.Make_encodings (Hypervisor_params.Params)
 
   type error +=
     | Inconsistent_hypervisor_handshake of string
@@ -240,13 +242,71 @@ module Make (P : External_process_parameters.S) = struct
     output : Lwt_io.input_channel;
   }
 
+  type current_request =
+    | No_request : current_request
+    | Current : {
+        request : 'a P.request;
+        resolver :
+          ('a * (Profiler.report option * Profiler.report option) option)
+          tzresult
+          Lwt.u;
+      }
+        -> current_request
+
   type t = {
     parameters : P.parameters;
     process_path : string;
     external_process : external_process;
     mutable hypervisee : hypervisee;
     lock : Lwt_mutex.t;
+    mutable current_request : current_request;
+    notification_handler : P.notification -> unit Lwt.t;
   }
+
+  module Encodings = External_process_main.Make_encodings (P)
+
+  let recv_hypervisee p =
+    let open Lwt_syntax in
+    let* bytes = Lwt_unix_socket.recv_bytes p.hypervisee.output in
+    match p.current_request with
+    | No_request ->
+        (* We can receive only notifications when there are no request being
+           made. *)
+        let notification =
+          Data_encoding.Binary.of_bytes_exn Encodings.notification bytes
+        in
+        p.notification_handler notification
+    | Current {request; resolver} -> (
+        (* We can receive either a result or any number of notifications when
+           there is a request being made. *)
+        let response =
+          Data_encoding.Binary.of_bytes_exn
+            (Encodings.socket_response request)
+            bytes
+        in
+        match response with
+        | Encodings.Notification n -> p.notification_handler n
+        | Encodings.Result (_req, result) ->
+            Lwt.wakeup_later resolver result ;
+            return_unit)
+
+  let rec handle_hypervisee_response p =
+    let open Lwt_syntax in
+    let* () = recv_hypervisee p in
+    handle_hypervisee_response p
+
+  let handle_hypervisee_responses p =
+    Lwt.dont_wait
+      (fun () ->
+        let thread = handle_hypervisee_response p in
+        Lwt_canceler.on_cancel p.external_process.canceler (fun () ->
+            Lwt.cancel thread ;
+            Lwt.return_unit) ;
+        thread)
+      (fun exn ->
+        match p.current_request with
+        | No_request -> ()
+        | Current {resolver; _} -> Lwt.wakeup_later_exn resolver exn)
 
   (* The shutdown_timeout is used when closing the external
      process. It aims to allow it to shutdown gracefully. This delay
@@ -453,15 +513,9 @@ module Make (P : External_process_parameters.S) = struct
         in
         (* Hypervisor answers the socket path the hypervisee will connect. *)
         let* (hypervisee_socket_path, hypervisee_pid), _profiler =
-          Lwt_unix_socket.recv_result
+          Lwt_unix_socket.recv
             external_process.output
-            Data_encoding.(
-              tup2
-                (Hypervisor_params.Params.result_encoding request)
-                (option
-                   (tup2
-                      (option Profiler.report_encoding)
-                      (option Profiler.report_encoding))))
+            (Hypervisor_encodings.result request)
         in
         let* socket_process =
           process_socket
@@ -524,20 +578,15 @@ module Make (P : External_process_parameters.S) = struct
             (Erequest hypervisor_request)
         in
         let* (), _profiler =
-          Lwt_unix_socket.recv_result
+          Lwt_unix_socket.recv
             p.external_process.output
-            Data_encoding.(
-              tup2
-                (Hypervisor_params.Params.result_encoding hypervisor_request)
-                (option
-                   (tup2
-                      (option Profiler.report_encoding)
-                      (option Profiler.report_encoding))))
+            (Hypervisor_encodings.result hypervisor_request)
         in
         let*! () = Lwt_io.close p.hypervisee.output in
         (* Restart the hypervisee. *)
         let* hypervisee = start_hypervisee p.external_process p.parameters in
         p.hypervisee <- hypervisee ;
+        handle_hypervisee_responses p ;
         return_unit)
       (fun exn ->
         let*! () =
@@ -562,23 +611,16 @@ module Make (P : External_process_parameters.S) = struct
           Lwt.protected
             (let now = Time.System.now () in
              let*! () = Events.(emit request_for prequest) in
+             let res, resolver = Lwt.task () in
+             p.current_request <- Current {request; resolver} ;
              let*! () =
                Lwt_unix_socket.send
                  p.hypervisee.input
                  P.request_encoding
                  prequest
              in
-             let*! res =
-               Lwt_unix_socket.recv_result
-                 p.hypervisee.output
-                 Data_encoding.(
-                   tup2
-                     (P.result_encoding request)
-                     (option
-                        (tup2
-                           (option Profiler.report_encoding)
-                           (option Profiler.report_encoding))))
-             in
+             let*! res in
+             p.current_request <- No_request ;
              let timespan =
                let then_ = Time.System.now () in
                Ptime.diff then_ now
@@ -603,13 +645,26 @@ module Make (P : External_process_parameters.S) = struct
   (* The initialization phase aims to configure the external process
      and start its associated process. This will result in the call
      of [process_handshake] and [process_init]. *)
-  let init parameters ~process_path =
+  let init ?(notification_handler = fun _ -> Lwt.return_unit) parameters
+      ~process_path =
     let open Lwt_result_syntax in
     let lock = Lwt_mutex.create () in
     let* external_process = start_process ~process_path parameters in
     let* hypervisee = start_hypervisee external_process parameters in
+    let p =
+      {
+        parameters;
+        process_path;
+        external_process;
+        hypervisee;
+        lock;
+        current_request = No_request;
+        notification_handler;
+      }
+    in
+    handle_hypervisee_responses p ;
     let*! () = Events.(emit init ()) in
-    return {parameters; process_path; external_process; hypervisee; lock}
+    return p
 
   let reconfigure_event_logging process config =
     let open Lwt_result_syntax in
