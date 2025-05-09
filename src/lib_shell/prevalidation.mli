@@ -96,10 +96,16 @@ module type T = sig
 
   type valid_operation
 
-  val validate_operation :
+  type partially_validated_operation
+
+  val partial_op_validation :
     t ->
     protocol_operation Shell_operation.operation ->
-    (valid_operation, Prevalidator_classification.classification) Lwt_result.t
+    partially_validated_operation Lwt.t
+
+  val handle_partially_validated :
+    partially_validated_operation ->
+    (valid_operation, Prevalidator_classification.error_classification) Result.t
 
   val add_valid_operation : t -> config -> valid_operation -> add_result
 

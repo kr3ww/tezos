@@ -4390,6 +4390,7 @@ let octez_shell =
         octez_validation |> open_;
         octez_version |> open_;
         octez_dal_config |> open_;
+        octez_bees;
         lwt_exit;
       ]
 
