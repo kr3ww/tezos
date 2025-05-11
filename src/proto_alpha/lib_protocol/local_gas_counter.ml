@@ -65,6 +65,12 @@ type outdated_context = Outdated_context of context [@@ocaml.unboxed]
 
 let outdated_context ctxt = Outdated_context ctxt [@@ocaml.inline always]
 
+let gas_is_limited (Outdated_context ctxt) =
+  match Gas.level ctxt with
+  | Limited _outdated_gas_counter -> true
+  | Unaccounted -> false
+[@@ocaml.inline always]
+
 let update_context (Local_gas_counter gas_counter) (Outdated_context ctxt) =
   Gas.update_remaining_operation_gas ctxt (Gas.fp_of_milligas_int gas_counter)
 [@@ocaml.inline always]
@@ -90,9 +96,11 @@ let consume_opt (Local_gas_counter gas_counter) (cost : Gas.cost) =
   else Some (Local_gas_counter gas_counter)
 [@@ocaml.inline always]
 
-let consume local_gas_counter cost =
+let consume local_gas_counter cost outdated_ctxt =
   let open Result_syntax in
   match consume_opt local_gas_counter cost with
-  | None -> tzfail Gas.Operation_quota_exceeded
+  | None ->
+      if gas_is_limited outdated_ctxt then tzfail Gas.Operation_quota_exceeded
+      else return local_gas_counter
   | Some local_gas_counter -> return local_gas_counter
 [@@ocaml.inline always]

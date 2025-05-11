@@ -324,6 +324,7 @@ let test_contract path storage param ~entrypoint_str ~ok ~ko =
     | Some str -> Entrypoint.of_string_strict_exn str
   in
   let* ctx = test_context () in
+  let ctx = Gas.set_limit ctx Gas.Arith.(fp (integral_of_int_exn 100_000)) in
   let read_file filename =
     let ch = open_in filename in
     let s = really_input_string ch (in_channel_length ch) in
