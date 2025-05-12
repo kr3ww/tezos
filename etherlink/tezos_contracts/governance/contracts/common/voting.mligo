@@ -141,6 +141,15 @@ let init_new_voting_state
             }
 
 
+let get_delegates
+        (type pt)
+	(storage : pt Storage.t)
+        : address list =
+        match
+          Tezos.call_view "list_delegates" (Tezos.get_sender (), Some (Tezos.get_self_address ())) storage.config.delegation_contract
+        with
+          | None ->  failwith Errors.no_delegate_contract
+          | Some l -> Tezos.get_sender()::l
 
 type 'pt voting_state_t = {
     voting_context : 'pt Storage.voting_context_t;
@@ -198,6 +207,15 @@ let get_promotion_period
         | Promotion promotion_period -> promotion_period
         | Proposal _ -> failwith Errors.not_promotion_period
 
+[@inline]
+let upvoting_allowed
+        (upvoters_upvotes_count : Storage.upvoters_upvotes_count_t)
+        (config : Storage.config_t)
+        (voter : key_hash)
+        : bool =
+    let upvotes_count = match Big_map.find_opt voter upvoters_upvotes_count with
+        | Some count -> count
+        | None -> 0n in upvotes_count < config.upvoting_limit
 
 [@inline]
 let assert_upvoting_allowed
