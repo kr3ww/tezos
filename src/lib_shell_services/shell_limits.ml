@@ -93,10 +93,17 @@ type prevalidator_limits = {
 }
 
 let default_prevalidator_limits =
+  let custom_operations_batch_size =
+    match Sys.getenv_opt "TEZOS_OPERATION_BATCH_SIZE" with
+    | None -> 50
+    | Some v ->
+        Format.eprintf "Will use operation_batch_size = %s@." v ;
+        int_of_string v
+  in
   {
     operation_timeout = Time.System.Span.of_seconds_exn 10.;
     max_refused_operations = 1000;
-    operations_batch_size = 50;
+    operations_batch_size = custom_operations_batch_size;
   }
 
 let prevalidator_limits_encoding =
