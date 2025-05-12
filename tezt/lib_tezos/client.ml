@@ -2995,7 +2995,7 @@ let stresstest_gen_keys ?endpoint ?alias_prefix n client =
     spawn_command
       ?endpoint
       client
-      (["stresstest"; "gen"; "keys"; Int.to_string n]
+      (["stresstest"; "gen"; "keys"; Int.to_string n; "-s"; "p256"]
       @ optional_arg "alias-prefix" Fun.id alias_prefix)
     |> Process.check_and_read_stdout
   in

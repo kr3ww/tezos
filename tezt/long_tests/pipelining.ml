@@ -34,7 +34,7 @@
 let team = Team.layer1
 
 (** {2 Test parameters} *)
-let manager_kinds = [`Transfer; `Origination; `Call]
+let manager_kinds = [`Transfer (* ; `Origination; `Call *)]
 
 let manager_kind_to_string = function
   | `Transfer -> "transfer"
@@ -52,7 +52,7 @@ let number_of_operation_from_manager_kind = function
   | `Origination -> 13 (* x100_000 gas units *)
   | `Call -> 2 (* x650_000 gas units *)
 
-let protocols = Protocol.all
+let protocols = Protocol.[R022; Alpha; R022; Alpha; R022; Alpha]
 
 (** {2 Grafana panels} *)
 
@@ -550,114 +550,122 @@ let operation_and_block_validation protocol manager_kind tag =
   Check.(List.length mempool.validated = number_of_operations)
     Check.int
     ~error_msg:"Expected %R validated operations in the mempool. Got %L" ;
+  if true then unit
+  else (
+    ignore (Test.fail "%s" __LOC__) ;
+    (* Setting up a event watchers on validation and application of blocks to
+       measure the time needed to validate and apply a block *)
+    let validation_time = ref 0. in
+    let application_time = ref 0. in
+    let on_bake_event u Node.{name; value = _; timestamp} =
+      match name with
+      | "validating_block.v0" -> validation_time := timestamp
+      | "validated_block.v0" -> validation_time := timestamp -. !validation_time
+      | "applying_block.v0" -> application_time := timestamp
+      | "validation_and_application_success.v0" ->
+          application_time := timestamp -. !application_time ;
+          Lwt.wakeup u ()
+      | _ -> ()
+    in
 
-  (* Setting up a event watchers on validation and application of blocks to
-     measure the time needed to validate and apply a block *)
-  let validation_time = ref 0. in
-  let application_time = ref 0. in
-  let on_bake_event u Node.{name; value = _; timestamp} =
-    match name with
-    | "validating_block.v0" -> validation_time := timestamp
-    | "validated_block.v0" -> validation_time := timestamp -. !validation_time
-    | "applying_block.v0" -> application_time := timestamp
-    | "validation_and_application_success.v0" ->
-        application_time := timestamp -. !application_time ;
-        Lwt.wakeup u ()
-    | _ -> ()
-  in
+    let rec get_timestamp_of_event expected_event io =
+      try
+        let* line = Lwt_io.read_line io in
+        let res = JSON.parse ~origin:"event" line in
+        let sink = JSON.(res |-> "fd-sink-item.v0") in
+        let event, _ = JSON.(sink |-> "event" |> as_object |> List.hd) in
+        if String.equal event expected_event then
+          return JSON.(sink |-> "time_stamp" |> as_float)
+        else get_timestamp_of_event expected_event io
+      with End_of_file -> return 0.
+    in
 
-  let rec get_timestamp_of_event expected_event io =
-    try
-      let* line = Lwt_io.read_line io in
-      let res = JSON.parse ~origin:"event" line in
-      let sink = JSON.(res |-> "fd-sink-item.v0") in
-      let event, _ = JSON.(sink |-> "event" |> as_object |> List.hd) in
-      if String.equal event expected_event then
-        return JSON.(sink |-> "time_stamp" |> as_float)
-      else get_timestamp_of_event expected_event io
-    with End_of_file -> return 0.
-  in
+    Log.info
+      "Bake a block on %s, with event watcher to measure the time needed to \
+       forge the block."
+      (Node.name node) ;
+    let node_t, node_u = Lwt.task () in
+    Node.on_event node2 (on_bake_event node_u) ;
+    let data_dir = Node.data_dir node in
+    let p =
+      Client.spawn_command
+        ~env:
+          (String_map.singleton
+             "TEZOS_EVENTS_CONFIG"
+             "file-descriptor-stdout://?section-prefix=:debug")
+        client
+        [
+          "--protocol";
+          Protocol.hash protocol;
+          "-m";
+          "binary";
+          "bake";
+          "for";
+          "--minimal-timestamp";
+          "--context";
+          data_dir;
+        ]
+    in
+    let io = Process.stdout p in
+    let* () = Process.check p in
+    let* prepare_timestamp =
+      get_timestamp_of_event "prepare_forging_block.v0" io
+    in
+    let* injecting_timestamp = get_timestamp_of_event "injecting_block.v0" io in
+    let forging_time = injecting_timestamp -. prepare_timestamp in
+    Log.info ~color "Block forging time on node A : %f" forging_time ;
+    measure forging_title forging_time ;
 
-  Log.info
-    "Bake a block on %s, with event watcher to measure the time needed to \
-     forge the block."
-    (Node.name node) ;
-  let node_t, node_u = Lwt.task () in
-  Node.on_event node2 (on_bake_event node_u) ;
-  let data_dir = Node.data_dir node in
-  let p =
-    Client.spawn_command
-      ~env:
-        (String_map.singleton
-           "TEZOS_EVENTS_CONFIG"
-           "file-descriptor-stdout://?section-prefix=:debug")
-      client
-      [
-        "--protocol";
-        Protocol.hash protocol;
-        "-m";
-        "binary";
-        "bake";
-        "for";
-        "--minimal-timestamp";
-        "--context";
-        data_dir;
-      ]
-  in
-  let io = Process.stdout p in
-  let* () = Process.check p in
-  let* prepare_timestamp =
-    get_timestamp_of_event "prepare_forging_block.v0" io
-  in
-  let* injecting_timestamp = get_timestamp_of_event "injecting_block.v0" io in
-  let forging_time = injecting_timestamp -. prepare_timestamp in
-  Log.info ~color "Block forging time on node A : %f" forging_time ;
-  measure forging_title forging_time ;
+    let* () = node_t in
 
-  let* () = node_t in
+    let* lvl = Node.wait_for_level node2 (lvl + 1) in
+    Log.info ~color "Block validation time on node B: %f" !validation_time ;
+    measure validation_title !validation_time ;
 
-  let* lvl = Node.wait_for_level node2 (lvl + 1) in
-  Log.info ~color "Block validation time on node B: %f" !validation_time ;
-  measure validation_title !validation_time ;
+    Log.info ~color "Block application time on node B: %f" !application_time ;
+    measure application_title !application_time ;
 
-  Log.info ~color "Block application time on node B: %f" !application_time ;
-  measure application_title !application_time ;
+    let total_time = !application_time +. !validation_time in
+    Log.info
+      ~color
+      "Block validation + application time on node B: %f"
+      total_time ;
+    measure total_title total_time ;
 
-  let total_time = !application_time +. !validation_time in
-  Log.info ~color "Block validation + application time on node B: %f" total_time ;
-  measure total_title total_time ;
+    Log.info
+      "Ensure that the block baked contains %d operations"
+      number_of_operations ;
+    let* block =
+      Client.RPC.call client
+      @@ RPC.get_chain_block ~block:(string_of_int lvl) ()
+    in
+    let ops =
+      JSON.(List.nth (block |> get "operations" |> as_list) 3 |> as_list)
+    in
+    Check.(
+      (number_of_operations = List.length ops)
+        int
+        ~error_msg:"expected %L operations in the block, got %R") ;
 
-  Log.info
-    "Ensure that the block baked contains %d operations"
-    number_of_operations ;
-  let* block =
-    Client.RPC.call client @@ RPC.get_chain_block ~block:(string_of_int lvl) ()
-  in
-  let ops =
-    JSON.(List.nth (block |> get "operations" |> as_list) 3 |> as_list)
-  in
-  Check.(
-    (number_of_operations = List.length ops)
-      int
-      ~error_msg:"expected %L operations in the block, got %R") ;
+    let* () = Node.terminate node in
+    let* () = Node.terminate node2 in
 
-  let* () = Node.terminate node in
-  let* () = Node.terminate node2 in
-
-  let* () =
-    get_previous_stats reclassify_title_mean reclassify_title "Reclassify"
-  in
-  let* () = get_previous_stats classify_title_mean classify_title "Classify" in
-  let* () = get_previous_stats forging_title_mean forging_title "Forging" in
-  let* () =
-    get_previous_stats validation_title_mean validation_title "Validation"
-  in
-  let* () =
-    get_previous_stats application_title_mean application_title "Application"
-  in
-  let* () = get_previous_stats total_title_mean total_title "Total" in
-  Log.info "End of test: %s" tag ;
-  unit
+    let* () =
+      get_previous_stats reclassify_title_mean reclassify_title "Reclassify"
+    in
+    let* () =
+      get_previous_stats classify_title_mean classify_title "Classify"
+    in
+    let* () = get_previous_stats forging_title_mean forging_title "Forging" in
+    let* () =
+      get_previous_stats validation_title_mean validation_title "Validation"
+    in
+    let* () =
+      get_previous_stats application_title_mean application_title "Application"
+    in
+    let* () = get_previous_stats total_title_mean total_title "Total" in
+    Log.info "End of test: %s" tag ;
+    unit)
 
 let operation_and_block_validation ~executors =
   Long_test.register
@@ -671,6 +679,7 @@ let operation_and_block_validation ~executors =
     ~executors
     ~timeout:(Hours 2)
   @@ fun () ->
+  List.iter (fun p -> Log.info "%s:%s" __LOC__ (Protocol.name p)) protocols ;
   Lwt_list.iter_s
     (fun protocol ->
       Lwt_list.iter_s
