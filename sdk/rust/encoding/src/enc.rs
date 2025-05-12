@@ -318,6 +318,12 @@ mod integers {
 
 pub use integers::*;
 
+impl BinWriter for BigUint {
+    fn bin_write(&self, output: &mut Vec<u8>) -> BinResult {
+        n_bignum(&self, output)
+    }
+}
+
 impl BinWriter for Mutez {
     fn bin_write(&self, out: &mut Vec<u8>) -> BinResult {
         n_bignum(self.0.magnitude(), out)
