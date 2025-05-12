@@ -377,7 +377,10 @@ let revealing_additional_bootstrap_accounts additional_bootstraps
 let operation_and_block_validation protocol manager_kind tag =
   let color = Log.Color.FG.green in
   let tags = [(tag, tag)] in
-  let measure time f = Long_test.measure ~tags time (fun () -> f) in
+  let measure time f =
+    let time = Printf.sprintf "%s / %s" (Protocol.name protocol) time in
+    Long_test.measure ~tags time (fun () -> f)
+  in
   let get_previous_stats time_mean time title =
     let* res =
       Long_test.get_previous_stats
