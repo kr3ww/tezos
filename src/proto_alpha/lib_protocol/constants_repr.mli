@@ -144,6 +144,8 @@ val sc_rollup_max_number_of_messages_per_level : Z.t
 
 type fixed
 
+val fixed : fixed
+
 val fixed_encoding : fixed Data_encoding.encoding
 
 type error += (* `Permanent *) Invalid_protocol_constants of string

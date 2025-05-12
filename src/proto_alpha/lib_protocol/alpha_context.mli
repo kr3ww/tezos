@@ -810,6 +810,8 @@ module Constants : sig
   (** Fixed constants *)
   type fixed
 
+  val fixed : fixed
+
   val fixed_encoding : fixed Data_encoding.t
 
   val mainnet_id : Chain_id.t

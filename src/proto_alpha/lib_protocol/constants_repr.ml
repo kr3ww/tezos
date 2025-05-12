@@ -112,6 +112,8 @@ let sc_rollup_max_number_of_messages_per_level = Z.of_int 1_000_000
 
 type fixed = unit
 
+let fixed = ()
+
 let fixed_encoding =
   let open Data_encoding in
   conv
