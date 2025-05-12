@@ -597,13 +597,12 @@ module Make_s
     | Ok (state, advertisable_mempool, validated_mempool, _) ->
         Lwt.return (state, advertisable_mempool, validated_mempool)
 
-  exception Limit_reached
-
   (** This is a lazy value in order to avoid [Event_loop.Not_initialized]
       error. *)
   let task_worker =
+    let domains = 2 (* FIXME *) in
     lazy
-      (match Tezos_bees.Task_worker.worker "prevalidator" 2 with
+      (match Tezos_bees.Task_worker.worker "prevalidator" domains with
       | Ok worker -> worker
       | Error _e -> assert false)
 
@@ -625,92 +624,75 @@ module Make_s
       requests our mempool, we advertise all our classified operations and
       all our pending operations. *)
   let new_classify_pending_operations ~notifier shell config state =
-    (* We're not using a mutex because we use [run_lwt_in_main] which
-       runs "in the main (lwt) preemptive thread". *)
     let open Lwt_syntax in
-    let pending_size = Pending_ops.cardinal shell.pending in
-    let batch_size =
-      (* The expected batch size we are going to process in this
-         [new_classify_pending_operations] call *)
-      min pending_size shell.parameters.limits.operations_batch_size
+    let* list =
+      (* Building the list of a maximum of [batch_size] operations to handle.
+         This step sequentially pre-validate operations. *)
+      Pending_ops.fold_es
+        (fun status_and_priority oph op (acc, limit) ->
+          if limit <= 0 then Lwt.return_error acc
+          else
+            let* checks = Prevalidation_t.partial_op_validation state op in
+            Lwt.return_ok
+              ((status_and_priority, oph, op, checks) :: acc, limit - 1))
+        shell.pending
+        ([], shell.parameters.limits.operations_batch_size)
     in
-    let todo = ref batch_size in
-    (* Promise that will be resolved once the [todo] number will reach zero *)
-    let promise, resolver = Lwt.wait () in
-    let advertisable_mempool = ref Mempool.empty in
-    let validated_mempool = ref Mempool.empty in
-    let state = ref state in
-    let leftover =
-      (* [Limit_reached] exception is used as an early return after iteration
-         limit was reached *)
-      try
-        ignore
-          (Pending_ops.fold
-             (fun status_and_priority oph op limit ->
-               if limit <= 0 then raise Limit_reached
-               else
-                 let task () =
-                   Lwt_eio.run_lwt_in_main (fun () ->
-                       Prevalidation_t.partial_op_validation !state op)
-                   |> Prevalidation_t.handle_partially_validated
-                 in
-                 let on_completion operation_validation : unit =
-                   Lwt_eio.run_lwt_in_main @@ fun () ->
-                   shell.pending <- Pending_ops.remove oph shell.pending ;
-                   let res =
-                     Result.map_error
-                       (fun classification ->
-                         (op, (classification :> Classification.classification)))
-                       operation_validation
-                   in
-                   let new_state, validated_operation, to_handle =
-                     classify_operation
-                       shell
-                       ~config
-                       ~validation_state:!state
-                       status_and_priority
-                       res
-                   in
-                   state := new_state ;
-                   List.iter (handle_classification ~notifier shell) to_handle ;
-                   let* () = Events.(emit operation_classified) oph in
-                   let () =
-                     match validated_operation with
-                     | None -> ()
-                     | Some (oph, true) ->
-                         advertisable_mempool :=
-                           Mempool.cons_valid oph !advertisable_mempool ;
-                         validated_mempool :=
-                           Mempool.cons_valid oph !validated_mempool
-                     | Some (oph, false) ->
-                         validated_mempool :=
-                           Mempool.cons_valid oph !validated_mempool
-                   in
-                   decr todo ;
-                   if !todo = 0 then Lwt.wakeup resolver () ;
-                   Lwt.return_unit
-                 in
-                 (* FIXME: do we want to ignore the return state? *)
-                 ignore
-                   (Tezos_bees.Task_worker.launch_task
-                      (Lazy.force task_worker)
-                      "prevalidate"
-                      task
-                      ~on_completion
-                      ()) ;
-                 limit - 1)
-             shell.pending
-             batch_size) ;
-        false
-      with Limit_reached -> true
+    let* results =
+      Tezos_bees.Task_worker.launch_tasks_and_wait
+        (Lazy.force task_worker)
+        "checks"
+        (fun (status_and_priority, oph, op, checks) ->
+          ( status_and_priority,
+            oph,
+            op,
+            Prevalidation_t.handle_partially_validated checks ))
+        (match list with Ok (list, _) | Error list -> list)
     in
-    let* () = promise in
+    let* state, advertisable_mempool, validated_mempool =
+      Lwt_list.fold_left_s
+        (fun (state, advertisable_mempool, validated_mempool)
+             (status_and_priority, oph, op, operation_validation) ->
+          shell.pending <- Pending_ops.remove oph shell.pending ;
+          let res =
+            Result.map_error
+              (fun classification ->
+                (op, (classification :> Classification.classification)))
+              operation_validation
+          in
+          let new_state, validated_operation, to_handle =
+            classify_operation
+              shell
+              ~config
+              ~validation_state:state
+              status_and_priority
+              res
+          in
+          List.iter (handle_classification ~notifier shell) to_handle ;
+          let* () = Events.(emit operation_classified) oph in
+          let advertisable_mempool, validated_mempool =
+            match validated_operation with
+            | None -> (advertisable_mempool, validated_mempool)
+            | Some (oph, true) ->
+                ( Mempool.cons_valid oph advertisable_mempool,
+                  Mempool.cons_valid oph validated_mempool )
+            | Some (oph, false) ->
+                (advertisable_mempool, Mempool.cons_valid oph validated_mempool)
+          in
+          Lwt.return (new_state, advertisable_mempool, validated_mempool))
+        (state, Mempool.empty, Mempool.empty)
+        (List.map
+           (function Ok res -> res | _ -> (* FIXME *) assert false)
+           results)
+    in
     let* () =
-      if leftover then
+      (* If the list has been return via Error, it means that we exited
+         before handling all of the operations *)
+      if Result.is_error list then
         Lwt.map ignore (shell.worker.push_request Request.Leftover)
       else Lwt.return_unit
     in
-    Lwt.return (!state, !advertisable_mempool, !validated_mempool)
+    Lwt.return (state, advertisable_mempool, validated_mempool)
 
   let classify_pending_operations =
     if Protocol.compare_version V15 Proto.environment_version <= 0 then
