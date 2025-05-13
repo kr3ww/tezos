@@ -1,0 +1,14 @@
+server {
+    listen 80;
+    server_name _;
+
+    set $slot_size 126944;
+
+    root /home/functori/.tezos-dal-node;
+
+    # Rewrite for slots by published level
+    location ~ ^/v0/slots/by_published_level/([0-9]+)/([0-9]+)$ {
+        # Réécriture vers l'alias statique
+        rewrite ^/v0/slots/by_published_level/([0-9]+)/([0-9]+)$ /store/slot_store/$1_$2_$slot_size break;
+    }
+}
