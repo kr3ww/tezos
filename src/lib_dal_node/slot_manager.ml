@@ -149,6 +149,40 @@ let get_slot_content_from_shards cryptobox store slot_id =
   in
   return slot
 
+let fetch_slot_from_http_backup ctxt
+    Types.Slot_id.{slot_index; slot_level = level} =
+  (*TODO: confirm that level is published level here, and rename slot_level if
+    possible to refelect this. *)
+  let open Lwt_syntax in
+  match (Node_context.get_config ctxt).Configuration_file.http_backup_uri with
+  | None -> return_none
+  | Some http_backup_uri -> (
+      let url =
+        Uri.with_path
+          http_backup_uri
+          String.(
+            concat
+              "/"
+              [
+                "v0";
+                "slots";
+                "by_published_level";
+                Int32.to_string level;
+                string_of_int slot_index;
+              ])
+      in
+      let* resp, body = Cohttp_lwt_unix.Client.get url in
+      let* body_str = Cohttp_lwt.Body.to_string body in
+      match resp.status with
+      | `OK ->
+          (* TODO: crypto checks here that the slot content matchs the commitment
+             hash of the published slot_id. *)
+          return_some (Bytes.of_string body_str)
+      | #Cohttp.Code.status_code ->
+          (* TODO: log something here. *)
+          (*tzfail (Layer_1.Http_connection_error (resp.status, body_str)))*)
+          return_none)
+
 let get_slot_content ~reconstruct_if_missing ctxt slot_id =
   let open Lwt_result_syntax in
   (* First attempt to get the slot from the slot store. *)
@@ -172,7 +206,11 @@ let get_slot_content ~reconstruct_if_missing ctxt slot_id =
         in
         match res_shard_store with
         | Ok slot -> return slot
-        | Error _ -> Lwt.return res_slot_store
+        | Error _ -> (
+            let*! res = fetch_slot_from_http_backup ctxt slot_id in
+            match res with
+            | Some slot -> return slot
+            | None -> Lwt.return res_slot_store)
       else Lwt.return res_slot_store
 
 (* Used wrapper functions on top of Cryptobox. *)
