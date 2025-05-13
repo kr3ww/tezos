@@ -171,8 +171,27 @@ let get_slot_content_from_shards cryptobox store slot_id =
   in
   return slot
 
-let fetch_slot_from_http_backup ctxt
-    Types.Slot_id.{slot_index; slot_level = level} =
+let check_slot_against_commitment ctxt cryptobox slot_bytes ~slot_index
+    ~published_level =
+  let open Lwt_result_syntax in
+  let*? polynomial = polynomial_from_slot cryptobox slot_bytes in
+  let*? commitment = commit cryptobox polynomial in
+  let*? (module Plugin), dal_constants =
+    Node_context.get_plugin_and_parameters_for_level ctxt ~level:published_level
+    |> Errors.other_result
+  in
+  (* TODO: We could start by looking for the slot header in local in-memory
+     structures or in the sqlite skip-list database. *)
+  Plugin.Skip_list.known_slot_header
+    (Node_context.get_tezos_node_cctxt ctxt)
+    ~dal_constants
+    ~published_level
+    ~slot_index
+    ~commitment
+  |> Errors.other_lwt_result
+
+let fetch_slot_from_http_backup ctxt cryptobox
+    Types.Slot_id.{slot_index; slot_level = published_level} =
   (*TODO: confirm that level is published level here, and rename slot_level if
     possible to refelect this. *)
   let open Lwt_syntax in
@@ -189,17 +208,33 @@ let fetch_slot_from_http_backup ctxt
                 "v0";
                 "slots";
                 "by_published_level";
-                Int32.to_string level;
+                Int32.to_string published_level;
                 string_of_int slot_index;
               ])
       in
       let* resp, body = Cohttp_lwt_unix.Client.get url in
       let* body_str = Cohttp_lwt.Body.to_string body in
       match resp.status with
-      | `OK ->
-          (* TODO: crypto checks here that the slot content matchs the commitment
-             hash of the published slot_id. *)
-          return_some (Bytes.of_string body_str)
+      | `OK -> (
+          (* TODO: crypto checks here that the slot content matchs the
+             commitment hash of the published slot_id. Or be able to disable it,
+             in case of replay? *)
+          let slot_bytes = Bytes.of_string body_str in
+          let* commitment_is_ok =
+            check_slot_against_commitment
+              ctxt
+              cryptobox
+              slot_bytes
+              ~slot_index
+              ~published_level
+          in
+
+          match commitment_is_ok with
+          | Ok true -> return_some slot_bytes
+          | Ok false -> (* TODO: emit a warning or an error? *) return_none
+          | Error _ ->
+              (* TODO: emit a warning or an error? *)
+              return_none)
       | #Cohttp.Code.status_code ->
           (* TODO: log something here. *)
           (*tzfail (Layer_1.Http_connection_error (resp.status, body_str)))*)
@@ -229,7 +264,7 @@ let get_slot_content ~reconstruct_if_missing ctxt slot_id =
         match res_shard_store with
         | Ok slot -> return slot
         | Error _ -> (
-            let*! res = fetch_slot_from_http_backup ctxt slot_id in
+            let*! res = fetch_slot_from_http_backup ctxt cryptobox slot_id in
             match res with
             | Some slot -> return slot
             | None -> Lwt.return res_slot_store)
