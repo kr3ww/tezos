@@ -639,6 +639,7 @@ module Make_s
         ([], shell.parameters.limits.operations_batch_size)
     in
     let* results =
+      Lwt_eio.run_eio @@ fun () ->
       Tezos_bees.Task_worker.launch_tasks_and_wait
         (Lazy.force task_worker)
         "checks"

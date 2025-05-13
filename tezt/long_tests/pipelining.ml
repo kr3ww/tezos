@@ -52,7 +52,7 @@ let number_of_operation_from_manager_kind = function
   | `Origination -> 13 (* x100_000 gas units *)
   | `Call -> 2 (* x650_000 gas units *)
 
-let protocols = Protocol.[R022; Alpha; R022; Alpha; R022; Alpha]
+let protocols = Protocol.[Alpha; R022; Alpha; R022; Alpha; R022]
 
 (** {2 Grafana panels} *)
 
