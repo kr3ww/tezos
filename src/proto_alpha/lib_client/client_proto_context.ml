@@ -365,7 +365,13 @@ let build_update_consensus_key cctxt ?fee ?gas_limit ?storage_limit
             Signature.Public_key.encoding
             public_key
         in
-        let* proof = Client_keys.sign cctxt secret_key_uri bytes in
+        let* proof =
+          Client_keys.sign
+            ~watermark:Delegate_consensus_key.proof_of_possession_watermark
+            cctxt
+            secret_key_uri
+            bytes
+        in
         match proof with
         | Bls proof -> return_some proof
         | _ -> tzfail (Unexpected_proof_of_possession_format proof))

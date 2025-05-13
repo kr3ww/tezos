@@ -120,3 +120,6 @@ val register_update_companion :
 
 (** Activate consensus and companion keys at the beginning of cycle [new_cycle]. *)
 val activate : Raw_context.t -> new_cycle:Cycle_repr.t -> Raw_context.t Lwt.t
+
+(** A watermark for proof of possession requests sent to the signer. *)
+val proof_of_possession_watermark : Signature.watermark

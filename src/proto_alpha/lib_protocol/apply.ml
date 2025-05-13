@@ -1463,7 +1463,12 @@ let apply_manager_operation :
               in
               let* () =
                 fail_unless
-                  (Signature.check public_key (Bls proof) bytes)
+                  (Signature.check
+                     ~watermark:
+                       Delegate_consensus_key.proof_of_possession_watermark
+                     public_key
+                     (Bls proof)
+                     bytes)
                   (Validate_errors.Manager
                    .Update_consensus_key_with_incorrect_proof
                      {kind; public_key; proof})

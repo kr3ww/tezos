@@ -392,3 +392,5 @@ let activate ctxt ~new_cycle =
         Storage.Contract.Companion_key.add ctxt delegate pk)
   in
   Storage.Pending_companion_keys.clear (ctxt, new_cycle)
+
+let proof_of_possession_watermark = Signature.Custom (Bytes.of_string "\x14")
