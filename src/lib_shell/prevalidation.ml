@@ -232,7 +232,7 @@ module MakeAbstract
   let proto_add_operation ~conflict_handler state (op : valid_operation) :
       (Proto.Mempool.t * Proto.Mempool.add_result) tzresult Lwt.t =
     Proto.Mempool.add_operation
-      ~check_signature:(not op.signature_checked)
+      ~check_signature:true (*not op.signature_checked*)
       ~conflict_handler
       state.validation_info
       state.mempool

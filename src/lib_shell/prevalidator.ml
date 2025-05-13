@@ -405,30 +405,26 @@ module Make_s
         shell.parameters.tools.chain_tools.clear_or_cancel old_hash ;
         None
 
-  (* Determine the classification of a given operation in the current
-     validation state, i.e. whether it could be included in a
-     block on top of the current head, and if not, why. If yes, the
-     operation is accumulated in the given [mempool].
+  (** Determine the classification of a given operation in the current
+      validation state, i.e. whether it could be included in a block on top of
+      the current head, and if not, why. If yes, the operation is accumulated
+      in the given [mempool].
 
-     The function returns a tuple
-     [(validation_state, validated_operation, to_handle)],
-     where:
-     - [validation_state] is the (possibly) updated validation_state,
-     - [validated_operation] is an (operation * bool) option set to [None] if
-     the operation has not been validated. If the operation has been validated
-     the function return [Some (operation,is_advertisable)]. [is_advertisable]
-     is true if the operation must be advertise.
-     - [to_handle] contains the given operation and its classification, and all
-       operations whose classes are changed/impacted by this classification
-       (eg. in case of operation replacement).
-  *)
-  let classify_operation shell ~config ~validation_state
-      (status_and_priority : Pending_ops.status_and_priority) op :
-      (prevalidation_t
+      The function returns a tuple [(validation_state, validated_operation,
+      to_handle)], where: - [validation_state] is the (possibly) updated
+      validation_state, - [validated_operation] is an (operation * bool) option
+      set to [None] if the operation has not been validated. If the operation
+      has been validated the function return [Some
+      (operation,is_advertisable)]. [is_advertisable] is true if the operation
+      must be advertise. - [to_handle] contains the given operation and its
+      classification, and all operations whose classes are changed/impacted by
+      this classification (eg. in case of operation replacement). *)
+  let classify_operation_aux shell ~validation_state
+      (status_and_priority : Pending_ops.status_and_priority) op classification
+      replacements :
+      prevalidation_t
       * (Operation_hash.t * bool) option
-      * (protocol_operation operation * Classification.classification) trace)
-      Lwt.t =
-    let open Lwt_syntax in
+      * (protocol_operation operation * Classification.classification) trace =
     let[@warning "-26"] section =
       match status_and_priority.priority with
       | High -> "classify_operation : consensus"
@@ -493,8 +489,47 @@ module Make_s
        | `Outdated _ ->
            None [@profiler.mark {verbosity = Debug} ["outdated operation"]]
      in
-     return (v_state, validated_operation, to_handle))
-    [@profiler.aggregate_s {verbosity = Info} section]
+     (validation_state, validated_operation, to_handle))
+    [@profiler.aggregate_f {verbosity = Info} section]
+
+  (** TODO: remove this and merge [classify_operation_aux] and
+      [classify_operation] once protocol U is reached.  *)
+  let legacy_classify_operation shell ~config ~validation_state
+      (status_and_priority : Pending_ops.status_and_priority) op :
+      (prevalidation_t
+      * (Operation_hash.t * bool) option
+      * (protocol_operation operation * Classification.classification) list)
+      Lwt.t =
+    let open Lwt_syntax in
+    let* validation_state, op, classification, replacements =
+      Prevalidation_t.legacy_add_operation validation_state config op
+    in
+    Lwt.return
+      (classify_operation_aux
+         shell
+         ~validation_state
+         status_and_priority
+         op
+         classification
+         replacements)
+
+  let classify_operation shell ~config ~validation_state
+      (status_and_priority : Pending_ops.status_and_priority) res :
+      prevalidation_t
+      * (Operation_hash.t * bool) option
+      * (protocol_operation operation * Classification.classification) list =
+    let validation_state, op, classification, replacements =
+      match res with
+      | Ok op -> Prevalidation_t.add_valid_operation validation_state config op
+      | Error (op, res) -> (validation_state, op, res, [])
+    in
+    classify_operation_aux
+      shell
+      ~validation_state
+      status_and_priority
+      op
+      classification
+      replacements
 
   (* Classify pending operations into either:
      [Refused | Outdated | Branch_delayed | Branch_refused | Validated].
@@ -513,7 +548,9 @@ module Make_s
      operations are advertised to the remote peers. However, if a peer
      requests our mempool, we advertise all our classified operations and
      all our pending operations. *)
-  let classify_pending_operations ~notifier shell config state =
+  let legacy_classify_pending_operations ~notifier shell config state =
+    (* TODO: remove this and merge [classify_operation_aux] and
+       [classify_operation] once protocol U is reached. *)
     let open Lwt_syntax in
     let* r =
       Pending_ops.fold_es
@@ -532,7 +569,7 @@ module Make_s
             (* Defined as a function to avoid an useless allocation *)
             shell.pending <- Pending_ops.remove oph shell.pending ;
             let* new_validation_state, validated_operation, to_handle =
-              classify_operation
+              legacy_classify_operation
                 shell
                 ~config
                 ~validation_state:acc_validation_state
@@ -571,6 +608,155 @@ module Make_s
         Lwt.return (state, advertisable_mempool, validated_mempool)
     | Ok (state, advertisable_mempool, validated_mempool, _) ->
         Lwt.return (state, advertisable_mempool, validated_mempool)
+
+  let task_worker_domains = Sys.getenv "MEMPOOL_DOMAINS" |> int_of_string
+
+  (** This is a lazy value in order to avoid [Event_loop.Not_initialized]
+      error. *)
+  let task_worker =
+    lazy
+      (match
+         Tezos_bees.Task_worker.worker "prevalidator" task_worker_domains
+       with
+      | Ok worker -> worker
+      | Error _e -> assert false)
+
+  (** Classify pending operations into either:
+      [Refused | Outdated | Branch_delayed | Branch_refused | Validated].
+      To ensure fairness with other worker requests, classification of
+      operations is done by batch of [operation_batch_size] operations.
+
+      This function ensures the following invariants:
+
+      - If an operation is classified, it is not part of the [pending]
+      map
+
+      - See {!type-Prevalidator_classification.t} for additional details
+      and invariants on the classifications themselves.
+
+      Moreover, this function ensures that only each newly classified
+      operations are advertised to the remote peers. However, if a peer
+      requests our mempool, we advertise all our classified operations and
+      all our pending operations. *)
+  let new_classify_pending_operations ~notifier shell config state =
+    let task_worker = Lazy.force task_worker in
+    let open Lwt_syntax in
+    let max_batch_size = shell.parameters.limits.operations_batch_size in
+    let sub_batch_size = max_batch_size / task_worker_domains in
+    let* list_r =
+      (* Building the list of a maximum of [batch_size] operations to handle.
+         This step sequentially pre-validate operations. *)
+      Pending_ops.fold_es
+        (fun status_and_priority oph op (validated, pending, size) ->
+          if size = max_batch_size then Lwt.return_error (validated, pending)
+          else
+            let* checks = Prevalidation_t.partial_op_validation state op in
+            let item = (status_and_priority, oph, op, checks) in
+            let size = size + 1 in
+            let validated, pending =
+              match checks with
+              | Ok (_, []) ->
+                  (* checks is useless but server for function factorization purpose *)
+                  (item :: validated, pending)
+              | _ ->
+                  let pending =
+                    if size mod sub_batch_size = 0 then [item] :: pending
+                    else
+                      match pending with
+                      | hd :: tl -> (item :: hd) :: tl
+                      | [] -> [item] :: pending
+                  in
+                  (validated, pending)
+            in
+            Lwt.return_ok (validated, pending, size))
+        shell.pending
+        ([], [], 0)
+    in
+    let validated, pending, leftover =
+      match list_r with
+      | Ok (validated, pending, _n) -> (validated, pending, false)
+      | Error (validated, pending) -> (validated, pending, true)
+    in
+    let process_op (status_and_priority, oph, op, checks) =
+      let validation =
+        Result.map_error
+          (fun classification ->
+            (op, (classification :> Classification.classification)))
+          (Prevalidation_t.handle_partially_validated checks)
+      in
+      (status_and_priority, oph, validation)
+    in
+    let post_processing (state, advertisable_mempool, validated_mempool)
+        (status_and_priority, oph, operation_validation) =
+      let () =
+        Tezos_bees.Hive.run_lwt_in_main @@ fun () ->
+        Events.(emit operation_classified) oph
+      in
+      shell.pending <- Pending_ops.remove oph shell.pending ;
+      let state, validated_operation, to_handle =
+        classify_operation
+          shell
+          ~config
+          ~validation_state:state
+          status_and_priority
+          operation_validation
+      in
+      List.iter (handle_classification ~notifier shell) to_handle ;
+      let advertisable_mempool, validated_mempool =
+        match validated_operation with
+        | None -> (advertisable_mempool, validated_mempool)
+        | Some (oph, true) ->
+            ( Mempool.cons_valid oph advertisable_mempool,
+              Mempool.cons_valid oph validated_mempool )
+        | Some (oph, false) ->
+            (advertisable_mempool, Mempool.cons_valid oph validated_mempool)
+      in
+      (state, advertisable_mempool, validated_mempool)
+    in
+    let state, advertisable_mempool, validated_mempool =
+      List.fold_left
+        (fun acc op -> process_op op |> post_processing acc)
+        (state, Mempool.empty, Mempool.empty)
+        validated
+    in
+    let* state, advertisable_mempool, validated_mempool =
+      match pending with
+      | [[op]] ->
+          process_op op
+          |> post_processing (state, advertisable_mempool, validated_mempool)
+          |> Lwt.return
+      | _ ->
+          let* results =
+            Lwt_eio.run_eio @@ fun () ->
+            Tezos_bees.Task_worker.launch_tasks_and_wait
+              task_worker
+              "checks"
+              (List.map process_op)
+              pending
+          in
+          List.fold_left
+            (fun acc -> function
+              | Ok res -> List.fold_left post_processing acc res
+              | Error _ -> assert false (* FIXME *))
+            (state, advertisable_mempool, validated_mempool)
+            results
+          |> Lwt.return
+    in
+    let* () =
+      (* If the list has been return via Error, it means that we exited
+         before handling all of the operations *)
+      if leftover then
+        Lwt.map ignore (shell.worker.push_request Request.Leftover)
+      else Lwt.return_unit
+    in
+    Lwt.return (state, advertisable_mempool, validated_mempool)
+
+  let classify_pending_operations =
+    if Protocol.compare_version V15 Proto.environment_version <= 0 then
+      new_classify_pending_operations
+    else
+      (* TODO: remove this once protocol U is reached. *)
+      legacy_classify_pending_operations
 
   let update_advertised_mempool_fields pv_shell advertisable_mempool
       validated_mempool =
@@ -807,7 +993,7 @@ module Make_s
             else
               let notifier = mk_notifier pv.operation_stream in
               let*! validation_state, validated_operation, to_handle =
-                classify_operation
+                legacy_classify_operation
                   pv.shell
                   ~config:pv.config
                   ~validation_state:pv.validation_state

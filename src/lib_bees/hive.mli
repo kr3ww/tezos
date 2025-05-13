@@ -25,3 +25,5 @@ val launch_worker :
 (** [get_error bee_name] returns any eio-related error associated with the worker
     [bee_name]. *)
 val get_error : string -> exn option
+
+val run_lwt_in_main : (unit -> unit Lwt.t) -> unit

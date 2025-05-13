@@ -52,7 +52,7 @@ let number_of_operation_from_manager_kind = function
   | `Origination -> 13 (* x100_000 gas units *)
   | `Call -> 2 (* x650_000 gas units *)
 
-let protocols = Protocol.all
+let protocols = Protocol.[Alpha; R022]
 
 (** {2 Grafana panels} *)
 
@@ -172,6 +172,7 @@ let init_node () =
   in
   let* () =
     Node.run
+      ~env:(String_map.singleton "MEMPOOL_DOMAINS" "2")
       ~event_sections_levels:
         [("prevalidator", `Debug); ("validator", `Debug); ("block", `Debug)]
       node
@@ -377,7 +378,10 @@ let revealing_additional_bootstrap_accounts additional_bootstraps
 let operation_and_block_validation protocol manager_kind tag =
   let color = Log.Color.FG.green in
   let tags = [(tag, tag)] in
-  let measure time f = Long_test.measure ~tags time (fun () -> f) in
+  let measure time f =
+    let time = Printf.sprintf "%s / %s" (Protocol.name protocol) time in
+    Long_test.measure ~tags time (fun () -> f)
+  in
   let get_previous_stats time_mean time title =
     let* res =
       Long_test.get_previous_stats
