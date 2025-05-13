@@ -388,6 +388,11 @@ module Plugin = struct
           view cache |> Map.bindings
         in
         return last_cells
+
+    let known_slot_header _ctxt ~dal_constants:_ ~published_level:_
+        ~slot_index:_ ~commitment:_ =
+      (* Not implemented for Quebec. *)
+      Lwt_result_syntax.return_false
   end
 
   module RPC = struct

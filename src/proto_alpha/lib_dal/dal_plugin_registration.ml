@@ -322,6 +322,41 @@ module Plugin = struct
         ~attested_level:block_info.header.shell.level
         ctxt
         ~dal_constants
+
+    let known_slot_header ctxt ~dal_constants ~published_level ~slot_index
+        ~commitment =
+      let open Lwt_result_syntax in
+      let attested_level =
+        Int32.add
+          published_level
+          (Int32.of_int
+             dal_constants.Tezos_dal_node_services.Types.attestation_lag)
+      in
+      let* cells = cells_of_level_aux ~attested_level ctxt ~dal_constants in
+      let*? index =
+        Dal.Slot_index.of_int
+          ~number_of_slots:
+            dal_constants.Tezos_dal_node_services.Types.number_of_slots
+          slot_index
+        |> wrap
+      in
+      let*? published_level = Raw_level.of_int32 published_level |> wrap in
+      let expected_header : Dal.Slot.Header.t =
+        {id = {published_level; index}; commitment}
+      in
+      let selected =
+        List.filter
+          (fun (_cell_hash, cell) ->
+            match Dal.Slots_history.content cell with
+            | Dal.Slots_history.Unpublished _ -> false
+            | Dal.Slots_history.Published {header; _} ->
+                Dal.Slot.Header.equal header expected_header)
+          cells
+      in
+      match selected with
+      | [_] -> return_true (* Element found *)
+      | [] -> return_false (* Element not found *)
+      | _ :: _ :: _ -> assert false (* Should not happen *)
   end
 
   module RPC = struct

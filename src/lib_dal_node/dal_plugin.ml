@@ -124,6 +124,14 @@ module type T = sig
       pred_publication_level_dal_constants:
         Tezos_dal_node_services.Types.proto_parameters tzresult Lwt.t Lazy.t ->
       (hash * cell) list tzresult Lwt.t
+
+    val known_slot_header :
+      Tezos_rpc.Context.generic ->
+      dal_constants:Tezos_dal_node_services.Types.proto_parameters ->
+      published_level:int32 ->
+      slot_index:int ->
+      commitment:Tezos_crypto_dal.Cryptobox.commitment ->
+      bool tzresult Lwt.t
   end
 
   module RPC : sig
