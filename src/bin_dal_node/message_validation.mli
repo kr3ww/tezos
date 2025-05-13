@@ -34,7 +34,7 @@
     data.
 
     - If the message is considered too old (i.e., its level is too far in the
-    past compared to [head_level] and [proto_parameters.attestation_lag]), it is
+    past compared to [head_level] and [proto_parameters.attestation_lag] plus some slack), it is
     marked as [`Outdated].
 
     - If the message ID is invalid or unrecognized (bad commitment, shard index,
