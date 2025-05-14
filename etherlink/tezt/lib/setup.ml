@@ -298,6 +298,7 @@ let generate_l2_kernel_config (l2_setup : Evm_node.l2_setup) =
       ?da_fee_per_byte:l2_setup.da_fee_per_byte
       ?eth_bootstrap_accounts:l2_setup.eth_bootstrap_accounts
       ?tez_bootstrap_accounts:l2_setup.tez_bootstrap_accounts
+      ?tez_bootstrap_contracts:l2_setup.tez_bootstrap_contracts
       ?world_state_path:l2_setup.world_state_path
       ~output:l2_config
       ()
@@ -455,8 +456,9 @@ let setup_sequencer_internal ?max_delayed_inbox_blueprint_length
     ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
     ?(threshold_encryption = false) ?(drop_duplicate_when_injection = true)
     ?(blueprints_publisher_order_enabled = true) ?rollup_history_mode
-    ~enable_dal ?dal_slots ~enable_multichain ~l2_chains ?rpc_server ?websockets
-    ?history_mode ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path protocol =
+    ~enable_dal ?dal_slots ~enable_multichain ~l2_chains
+    ?tez_bootstrap_contracts ?rpc_server ?websockets ?history_mode
+    ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path protocol =
   let* node, client =
     setup_l1
       ?commitment_period
@@ -490,6 +492,43 @@ let setup_sequencer_internal ?max_delayed_inbox_blueprint_length
       ~default:(Sc_rollup_node.data_dir sc_rollup_node // "wasm_2_0_0")
       preimages_dir
   in
+
+  let* tez_bootstrap_contracts =
+    match tez_bootstrap_contracts with
+    | None -> Lwt.return_none
+    | Some contracts ->
+        let* result =
+          Lwt_list.map_s
+            (fun Evm_node.{address; path; initial_storage} ->
+              let script = Tezt_core.Base.read_file path in
+              let* code =
+                Client.convert_script
+                  ~script
+                  ~src_format:`Michelson
+                  ~dst_format:`Binary
+                  client
+              in
+              let* initial_storage_binary =
+                Client.convert_data
+                  ~data:initial_storage
+                  ~src_format:`Michelson
+                  ~dst_format:`Binary
+                  client
+              in
+              Lwt.return
+                (String.trim address ^ "," ^ String.trim code ^ ","
+                ^ String.trim initial_storage_binary))
+            contracts
+        in
+        Lwt.return_some result
+  in
+
+  let l2_chains =
+    List.map
+      (fun l2_setup -> Evm_node.{l2_setup with tez_bootstrap_contracts})
+      l2_chains
+  in
+
   let* output =
     setup_kernel
       ~l1_contracts
@@ -753,12 +792,12 @@ let register_multichain_test ~__FILE__ ?max_delayed_inbox_blueprint_length
     ?delayed_inbox_min_levels ?max_number_of_chunks
     ?(eth_bootstrap_accounts = Evm_node.eth_default_bootstrap_accounts)
     ?(tez_bootstrap_accounts = Evm_node.tez_default_bootstrap_accounts)
-    ?sequencer ?sequencer_pool_address ~kernel ?da_fee ?minimum_base_fee_per_gas
-    ?preimages_dir ?maximum_allowed_ticks ?maximum_gas_per_transaction
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
-    ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?commitment_period
-    ?challenge_window ?(threshold_encryption = false) ?(uses = uses)
-    ?(additional_uses = []) ?rollup_history_mode ~enable_dal
+    ?tez_bootstrap_contracts ?sequencer ?sequencer_pool_address ~kernel ?da_fee
+    ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
+    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
+    ?enable_fa_bridge ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
+    ?commitment_period ?challenge_window ?(threshold_encryption = false)
+    ?(uses = uses) ?(additional_uses = []) ?rollup_history_mode ~enable_dal
     ?(dal_slots = if enable_dal then Some [0; 1; 2; 3] else None)
     ~enable_multichain ~l2_setups ?rpc_server ?websockets ?history_mode
     ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path body ~title ~tags
@@ -789,6 +828,7 @@ let register_multichain_test ~__FILE__ ?max_delayed_inbox_blueprint_length
             maximum_gas_per_transaction;
             eth_bootstrap_accounts = Some eth_bootstrap_accounts;
             tez_bootstrap_accounts = Some tez_bootstrap_accounts;
+            tez_bootstrap_contracts = None;
           };
         ]
     | Some l2_chains -> l2_chains
@@ -827,6 +867,7 @@ let register_multichain_test ~__FILE__ ?max_delayed_inbox_blueprint_length
         ?dal_slots
         ~enable_multichain
         ~l2_chains
+        ?tez_bootstrap_contracts
         ?rpc_server
         ?enable_tx_queue
         ?spawn_rpc
@@ -873,14 +914,14 @@ let register_test ~__FILE__ ?max_delayed_inbox_blueprint_length
     ?delayed_inbox_min_levels ?max_number_of_chunks
     ?(eth_bootstrap_accounts = Evm_node.eth_default_bootstrap_accounts)
     ?(tez_bootstrap_accounts = Evm_node.tez_default_bootstrap_accounts)
-    ?sequencer ?sequencer_pool_address ~kernel ?da_fee ?minimum_base_fee_per_gas
-    ?preimages_dir ?maximum_allowed_ticks ?maximum_gas_per_transaction
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
-    ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?commitment_period
-    ?challenge_window ?threshold_encryption ?uses ?additional_uses
-    ?rollup_history_mode ~enable_dal ?dal_slots ~enable_multichain ?rpc_server
-    ?websockets ?history_mode ?enable_tx_queue ?spawn_rpc
-    ?periodic_snapshot_path ?l2_setups body ~title ~tags protocols =
+    ?tez_bootstrap_contracts ?sequencer ?sequencer_pool_address ~kernel ?da_fee
+    ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
+    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
+    ?enable_fa_bridge ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
+    ?commitment_period ?challenge_window ?threshold_encryption ?uses
+    ?additional_uses ?rollup_history_mode ~enable_dal ?dal_slots
+    ~enable_multichain ?rpc_server ?websockets ?history_mode ?enable_tx_queue
+    ?spawn_rpc ?periodic_snapshot_path ?l2_setups body ~title ~tags protocols =
   let body sequencer_setup =
     body (multichain_setup_to_single ~setup:sequencer_setup)
   in
@@ -900,6 +941,7 @@ let register_test ~__FILE__ ?max_delayed_inbox_blueprint_length
     ?max_number_of_chunks
     ~eth_bootstrap_accounts
     ~tez_bootstrap_accounts
+    ?tez_bootstrap_contracts
     ?sequencer
     ?sequencer_pool_address
     ~kernel
@@ -940,14 +982,15 @@ let register_test_for_kernels ~__FILE__ ?max_delayed_inbox_blueprint_length
     ?delayed_inbox_min_levels ?max_number_of_chunks
     ?(eth_bootstrap_accounts = Evm_node.eth_default_bootstrap_accounts)
     ?(tez_bootstrap_accounts = Evm_node.tez_default_bootstrap_accounts)
-    ?sequencer ?sequencer_pool_address ?(kernels = Kernel.all) ?da_fee
-    ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
-    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
-    ?enable_fa_bridge ?rollup_history_mode ?commitment_period ?challenge_window
-    ?additional_uses ~threshold_encryption ~enable_dal ?dal_slots
-    ~enable_multichain ?rpc_server ?websockets ?enable_fast_withdrawal
-    ?enable_fast_fa_withdrawal ?history_mode ?enable_tx_queue ?spawn_rpc
-    ?periodic_snapshot_path ?l2_setups ~title ~tags body protocols =
+    ?tez_bootstrap_contracts ?sequencer ?sequencer_pool_address
+    ?(kernels = Kernel.all) ?da_fee ?minimum_base_fee_per_gas ?preimages_dir
+    ?maximum_allowed_ticks ?maximum_gas_per_transaction
+    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?rollup_history_mode
+    ?commitment_period ?challenge_window ?additional_uses ~threshold_encryption
+    ~enable_dal ?dal_slots ~enable_multichain ?rpc_server ?websockets
+    ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?history_mode
+    ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path ?l2_setups ~title ~tags
+    body protocols =
   List.iter
     (fun kernel ->
       register_test
@@ -968,6 +1011,7 @@ let register_test_for_kernels ~__FILE__ ?max_delayed_inbox_blueprint_length
         ?max_number_of_chunks
         ~eth_bootstrap_accounts
         ~tez_bootstrap_accounts
+        ?tez_bootstrap_contracts
         ?sequencer
         ?sequencer_pool_address
         ~kernel

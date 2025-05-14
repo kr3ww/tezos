@@ -245,12 +245,12 @@ let register_all ?max_delayed_inbox_blueprint_length ?sequencer_rpc_port
     ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
     ?catchup_cooldown ?delayed_inbox_timeout ?delayed_inbox_min_levels
     ?max_number_of_chunks ?eth_bootstrap_accounts ?tez_bootstrap_accounts
-    ?sequencer ?sequencer_pool_address ?(kernels = Kernel.all) ?da_fee
-    ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
-    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
-    ?enable_fa_bridge ?rollup_history_mode ?commitment_period ?challenge_window
-    ?additional_uses ?rpc_server ?websockets ?enable_fast_withdrawal
-    ?enable_fast_fa_withdrawal ?history_mode
+    ?tez_bootstrap_contracts ?sequencer ?sequencer_pool_address
+    ?(kernels = Kernel.all) ?da_fee ?minimum_base_fee_per_gas ?preimages_dir
+    ?maximum_allowed_ticks ?maximum_gas_per_transaction
+    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?rollup_history_mode
+    ?commitment_period ?challenge_window ?additional_uses ?rpc_server
+    ?websockets ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration)
     ?(use_multichain = default_multichain_registration) ?enable_tx_queue
@@ -309,6 +309,7 @@ let register_all ?max_delayed_inbox_blueprint_length ?sequencer_rpc_port
                 ?max_number_of_chunks
                 ?eth_bootstrap_accounts
                 ?tez_bootstrap_accounts
+                ?tez_bootstrap_contracts
                 ?sequencer
                 ?sequencer_pool_address
                 ~kernels
@@ -441,8 +442,8 @@ let register_upgrade_all ~title ~tags ~genesis_timestamp
         protocols)
     kernels
 
-let register_tezlink_test ~title ~tags ?tez_bootstrap_accounts scenario
-    protocols =
+let register_tezlink_test ~title ~tags ?tez_bootstrap_accounts
+    ?tez_bootstrap_contracts scenario protocols =
   register_all
     ~enable_tx_queue:Evm_node.(Enable false)
       (*Tx queue is not yet compatible with tezlink *)
@@ -458,6 +459,7 @@ let register_tezlink_test ~title ~tags ?tez_bootstrap_accounts scenario
         };
       ]
     ~use_multichain:Register_with_feature
+    ?tez_bootstrap_contracts
     ~rpc_server:Evm_node.Resto
     ~time_between_blocks:Nothing
     scenario
