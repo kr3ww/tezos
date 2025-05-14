@@ -35,6 +35,7 @@
   code { PUSH string "NOT_PROPOSAL_PERIOD" ;
          PUSH string "NOT_PROMOTION_PERIOD" ;
          PUSH string "UPVOTING_LIMIT_EXCEEDED" ;
+         PUSH string "PROPOSAL_ALREADY_UPVOTED" ;
          PUSH string "PROMOTION_ALREADY_VOTED" ;
          PUSH string "ASSERTION_FAILURE_DELEGATION_CONTRACT_MISSING_OR_INCONSISTENT" ;
          LAMBDA
@@ -141,7 +142,7 @@
                  EDIV ;
                  IF_NONE { PUSH string "DIV by 0" ; FAILWITH } {} ;
                  CAR } } ;
-         DIG 10 ;
+         DIG 11 ;
          UNPAIR ;
          IF_LEFT
            { DIG 3 ;
@@ -151,7 +152,8 @@
              DIG 9 ;
              DIG 10 ;
              DIG 11 ;
-             DROP 7 ;
+             DIG 12 ;
+             DROP 8 ;
              UNIT ;
              DIG 4 ;
              SWAP ;
@@ -484,8 +486,9 @@
              DROP ;
              IF_LEFT
                { DIG 8 ;
-                 DIG 10 ;
-                 DROP 2 ;
+                 DIG 9 ;
+                 DIG 11 ;
+                 DROP 3 ;
                  UNIT ;
                  DIG 5 ;
                  SWAP ;
@@ -766,7 +769,7 @@
                  UPDATE 3 ;
                  NIL operation }
                { DIG 7 ;
-                 DIG 9 ;
+                 DIG 10 ;
                  DROP 2 ;
                  IF_LEFT
                    { UNIT ;
@@ -952,7 +955,7 @@
                      DIG 2 ;
                      DUP ;
                      CDR ;
-                     IF_LEFT {} { DROP ; DUP 10 ; FAILWITH } ;
+                     IF_LEFT {} { DROP ; DUP 11 ; FAILWITH } ;
                      DUP 6 ;
                      CAR ;
                      GET 16 ;
@@ -962,59 +965,66 @@
                      PAIR ;
                      VIEW "list_delegates" (list address) ;
                      IF_NONE { DIG 8 ; FAILWITH } { DIG 9 ; DROP ; SENDER ; CONS } ;
+                     PUSH bool False ;
                      PUSH nat 0 ;
                      EMPTY_MAP key_hash nat ;
-                     PAIR ;
+                     PAIR 3 ;
                      SWAP ;
                      ITER { SWAP ;
-                            UNPAIR ;
-                            DIG 2 ;
-                            DUP 11 ;
+                            UNPAIR 3 ;
+                            DIG 3 ;
+                            DUP 12 ;
                             SWAP ;
                             EXEC ;
                             DUP ;
                             VOTING_POWER ;
-                            PUSH nat 0 ;
-                            DUP 2 ;
+                            DUP 11 ;
+                            CAR ;
+                            GET 7 ;
+                            DUP 7 ;
+                            CAR ;
+                            DUP 4 ;
+                            GET ;
+                            IF_NONE { PUSH nat 0 } {} ;
                             COMPARE ;
-                            GT ;
-                            IF { DUP 5 ;
+                            LT ;
+                            PUSH nat 0 ;
+                            DUP 3 ;
+                            COMPARE ;
+                            EQ ;
+                            OR ;
+                            IF { SWAP ; DROP ; DIG 3 ; DIG 3 ; DIG 2 ; ADD ; DIG 2 }
+                               { DUP 6 ;
                                  GET 3 ;
-                                 DUP 10 ;
+                                 DUP 11 ;
                                  DUP 4 ;
                                  PAIR ;
                                  MEM ;
                                  NOT ;
-                                 DUP 11 ;
-                                 CAR ;
-                                 GET 7 ;
-                                 DUP 7 ;
-                                 CAR ;
-                                 DUP 5 ;
-                                 GET ;
-                                 IF_NONE { PUSH nat 0 } {} ;
-                                 COMPARE ;
-                                 LT ;
-                                 AND ;
-                                 IF { DIG 3 ; DUP 2 ; ADD ; DIG 3 ; DIG 2 ; SOME ; DIG 3 ; UPDATE }
-                                    { SWAP ; DROP ; DIG 2 ; ADD ; SWAP } }
-                               { DROP 2 } ;
-                            PAIR } ;
+                                 IF { SWAP ; DIG 4 ; DROP 2 ; PUSH bool True ; DIG 3 ; DIG 2 ; ADD ; DIG 2 }
+                                    { DIG 4 ; DIG 4 ; DUP 3 ; ADD ; DIG 4 ; DIG 3 ; SOME ; DIG 4 ; UPDATE } } ;
+                            PAIR 3 } ;
                      SWAP ;
                      DIG 8 ;
                      DROP 2 ;
-                     UNPAIR ;
+                     UNPAIR 3 ;
                      SWAP ;
-                     DIG 7 ;
+                     DIG 8 ;
                      SWAP ;
                      EXEC ;
                      DROP ;
+                     PUSH nat 0 ;
+                     DUP 2 ;
+                     SIZE ;
+                     COMPARE ;
+                     GT ;
+                     IF { SWAP ; DROP } { SWAP ; IF { DUP 7 } { DUP 8 } ; FAILWITH } ;
                      DUP 2 ;
                      SWAP ;
                      ITER { UNPAIR ;
                             DIG 2 ;
                             CDR ;
-                            IF_LEFT {} { DROP ; DUP 9 ; FAILWITH } ;
+                            IF_LEFT {} { DROP ; DUP 10 ; FAILWITH } ;
                             DUP ;
                             CAR ;
                             DUP 9 ;
@@ -1026,7 +1036,7 @@
                             IF_NONE { PUSH nat 0 } {} ;
                             COMPARE ;
                             LT ;
-                            IF {} { DUP 10 ; FAILWITH } ;
+                            IF {} { DUP 11 ; FAILWITH } ;
                             DUP 2 ;
                             GET 5 ;
                             DUP 9 ;
@@ -1040,7 +1050,7 @@
                             PAIR ;
                             MEM ;
                             NOT ;
-                            IF {} { PUSH string "PROPOSAL_ALREADY_UPVOTED" ; FAILWITH } ;
+                            IF {} { DUP 12 ; FAILWITH } ;
                             DIG 5 ;
                             DUP 3 ;
                             CDR ;
@@ -1088,7 +1098,8 @@
                      DIG 4 ;
                      DIG 6 ;
                      DIG 7 ;
-                     DROP 4 ;
+                     DIG 8 ;
+                     DROP 5 ;
                      DIG 2 ;
                      IF_NONE
                        { NIL operation }
@@ -1106,7 +1117,8 @@
                      DIG 2 ;
                      UPDATE 5 }
                    { DIG 6 ;
-                     DROP ;
+                     DIG 7 ;
+                     DROP 2 ;
                      PUSH nat 33 ;
                      DUP 2 ;
                      SIZE ;

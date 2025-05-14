@@ -43,31 +43,33 @@ let upvote_proposal
         with
           | None ->  failwith Errors.no_delegate_contract
           | Some l -> Tezos.get_sender()::l) in
-    let (upvoters, total_voting_power) =
-       let upvoting_allowed upvoter =
-          Voting.upvoting_allowed proposal_period.upvoters_upvotes_count storage.config upvoter &&
+    let (upvoters, total_voting_power, protocol_already_upvoted_addresses) =
+       let upvoting_limit_exceeded upvoter =
+          Voting.upvoting_allowed proposal_period.upvoters_upvotes_count storage.config upvoter
+       in
+       let protocol_already_upvoted upvoter =
           Voting.proposal_not_already_upvoted upvoter payload proposal_period.upvoters_proposals
        in
        (List.fold_left
-           (fun ((upvoters , total_voting_power), upvoter_address) ->
+           (fun ((upvoters, total_voting_power, protocol_already_upvoted_addresses), upvoter_address) ->
                     let upvoter : key_hash = Converters.address_to_key_hash upvoter_address in
                     let voting_power : nat = Tezos.voting_power upvoter in
-                    if voting_power > 0n then
-                       if upvoting_allowed upvoter then
-                           (Map.add upvoter voting_power upvoters, voting_power + total_voting_power)
-                       else
-                       (upvoters, voting_power + total_voting_power)
+                    if voting_power = 0n || upvoting_limit_exceeded upvoter then
+                        (upvoters, voting_power + total_voting_power, protocol_already_upvoted_addresses)
+                    else if protocol_already_upvoted upvoter then
+                        (upvoters, voting_power + total_voting_power, True)
                     else
-                       (upvoters, total_voting_power))
-          (Map.empty,0n)
+                        (Map.add upvoter voting_power upvoters, voting_power + total_voting_power, protocol_already_upvoted_addresses))
+          (Map.empty,0n,False)
           potential_upvoters) in
     let _ = Validation.assert_voting_power_positive total_voting_power in
+    let _ = assert_with_error (Map.size upvoters > 0n) (if protocol_already_upvoted_addresses then Errors.proposal_already_upvoted else Errors.upvoting_limit_exceeded) in
     let new_voting_context =
             (Map.fold
             (fun (period,(upvoter,voting_power)) ->
                 let proposal_period = Voting.get_proposal_period period in
                 let updated_period = Voting.upvote_proposal payload upvoter voting_power proposal_period storage.config in
-           { voting_context with period = updated_period })
+                { voting_context with period = updated_period })
            upvoters
            voting_context)
           in
