@@ -23,6 +23,7 @@ depends: [
   "lwt-exit"
   "uri" { >= "3.1.0" }
   "memtrace"
+  "octez-igd-next" { = version }
   "tezos-protocol-000-Ps9mPmXa" { = version }
   "tezos-protocol-021-PsQuebec" { = version }
   "octez-protocol-021-PsQuebec-libs" { = version }

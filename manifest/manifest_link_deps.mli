@@ -7,7 +7,12 @@
 
 (** Module holding types related to handling [link_deps] of targets. *)
 module LinkTypes : sig
-  type rust_dep = Rustzcash | Wasmer | Riscv_pvm | Etherlink_wasm_runtime
+  type rust_dep =
+    | Rustzcash
+    | Wasmer
+    | Riscv_pvm
+    | Etherlink_wasm_runtime
+    | Igd_next
 
   type t = RustDep of rust_dep
 end
@@ -50,7 +55,7 @@ module LinkDeps : functor (TU : TargetUtilsSig) -> sig
   }
 
   (** Generate a manifest target with the given [kind], [deps], [link_deps] and inline tests options
-      compute the resulting [deps], [link_deps] and inline tests options taking into account 
+      compute the resulting [deps], [link_deps] and inline tests options taking into account
       unification of linking dependencies and type of target (e.g. library/executable) *)
   val compute_opts :
     kind:TU.target_kind ->
