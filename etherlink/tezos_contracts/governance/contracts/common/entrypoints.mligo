@@ -7,11 +7,11 @@
 #import "utils/converters.mligo" "Converters"
 
 
-let new_proposal 
+let new_proposal
         (type pt)
         (payload : pt)
-        (storage : pt Storage.t) 
-        : operation list * pt Storage.t = 
+        (storage : pt Storage.t)
+        : operation list * pt Storage.t =
     let { voting_context; finished_voting; last_winner } = Voting.get_voting_state storage in
     let proposer = Converters.address_to_key_hash (Tezos.get_sender ()) in
     let voting_power = Tezos.voting_power proposer in
@@ -22,8 +22,8 @@ let new_proposal
     let operations = match finished_voting with
         | Some event_payload -> [Events.create_voting_finished_event_operation event_payload]
         | None -> [] in
-    let updated_storage = { 
-        storage with 
+    let updated_storage = {
+        storage with
         voting_context = Some { voting_context with period = updated_period; };
         last_winner = last_winner;
     } in
@@ -34,21 +34,50 @@ let upvote_proposal
         (type pt)
         (payload : pt)
         (storage : pt Storage.t)
-        : operation list * pt Storage.t = 
-    let { voting_context; finished_voting; last_winner } = Voting.get_voting_state storage in
-    let upvoter = Converters.address_to_key_hash (Tezos.get_sender ()) in
-    let voting_power = Tezos.voting_power upvoter in
+        : operation list * pt Storage.t =
     let _ = Validation.assert_no_tez_in_transaction () in
-    let _ = Validation.assert_voting_power_positive voting_power in
+    let { voting_context; finished_voting; last_winner } = Voting.get_voting_state storage in
     let proposal_period = Voting.get_proposal_period voting_context in
-    let updated_period = Voting.upvote_proposal payload upvoter voting_power proposal_period storage.config in
+    let potential_upvoters = (match
+          Tezos.call_view "list_delegates" (Tezos.get_sender (), Some (Tezos.get_self_address ())) storage.config.delegation_contract
+        with
+          | None ->  failwith Errors.no_delegate_contract
+          | Some l -> Tezos.get_sender()::l) in
+    let (upvoters, total_voting_power) =
+       let upvoting_allowed upvoter =
+          Voting.upvoting_allowed proposal_period.upvoters_upvotes_count storage.config upvoter &&
+          Voting.proposal_not_already_upvoted upvoter payload proposal_period.upvoters_proposals
+       in
+       (List.fold_left
+           (fun ((upvoters , total_voting_power), upvoter_address) ->
+                    let upvoter : key_hash = Converters.address_to_key_hash upvoter_address in
+                    let voting_power : nat = Tezos.voting_power upvoter in
+                    if voting_power > 0n then
+                       if upvoting_allowed upvoter then
+                           (Map.add upvoter voting_power upvoters, voting_power + total_voting_power)
+                       else
+                       (upvoters, voting_power + total_voting_power)
+                    else
+                       (upvoters, total_voting_power))
+          (Map.empty,0n)
+          potential_upvoters) in
+    let _ = Validation.assert_voting_power_positive total_voting_power in
+    let new_voting_context =
+            (Map.fold
+            (fun (period,(upvoter,voting_power)) ->
+                let proposal_period = Voting.get_proposal_period period in
+                let updated_period = Voting.upvote_proposal payload upvoter voting_power proposal_period storage.config in
+           { voting_context with period = updated_period })
+           upvoters
+           voting_context)
+          in
     let operations = match finished_voting with
         | Some event_payload -> [Events.create_voting_finished_event_operation event_payload]
         | None -> [] in
-    let updated_storage = { 
-        storage with 
-        voting_context = Some { voting_context with period = updated_period };
-        last_winner = last_winner; 
+    let updated_storage = {
+        storage with
+        voting_context = Some new_voting_context;
+        last_winner = last_winner;
     } in
     operations, updated_storage
 
@@ -66,8 +95,8 @@ let vote
     let _ = Validation.assert_voting_power_positive voting_power in
     let promotion_period = Voting.get_promotion_period voting_context in
     let updated_period = Voting.vote_promotion vote voter voting_power promotion_period in
-    let updated_storage = { 
-        storage with 
+    let updated_storage = {
+        storage with
         voting_context = Some { voting_context with period = updated_period };
     } in
     [], updated_storage
@@ -91,12 +120,12 @@ let trigger_rollup_upgrade
         | Some event_payload -> [Events.create_voting_finished_event_operation event_payload]
         | None -> [] in
     let operations = upgrade_operation :: operations in
-    let updated_storage = { 
-        storage with 
+    let updated_storage = {
+        storage with
         voting_context = Some voting_context;
         last_winner = Some {
             last_winner with
             trigger_history = Big_map.add rollup_address unit last_winner_trigger_history
         }
-    } in 
+    } in
     operations, updated_storage

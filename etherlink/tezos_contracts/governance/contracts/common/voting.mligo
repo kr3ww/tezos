@@ -143,10 +143,10 @@ let init_new_voting_state
 
 let get_delegates
         (type pt)
-	(storage : pt Storage.t)
+        (delegation_contract : address)
         : address list =
         match
-          Tezos.call_view "list_delegates" (Tezos.get_sender (), Some (Tezos.get_self_address ())) storage.config.delegation_contract
+          Tezos.call_view "list_delegates" (Tezos.get_sender (), Some (Tezos.get_self_address ())) delegation_contract
         with
           | None ->  failwith Errors.no_delegate_contract
           | Some l -> Tezos.get_sender()::l
@@ -306,6 +306,14 @@ let add_new_proposal_and_upvote
     let proposal_period = update_winner_candidate voting_power payload updated_proposal_period in
     Proposal proposal_period
 
+[@inline]
+let proposal_not_already_upvoted
+        (type pt)
+        (upvoter : key_hash)
+        (payload : pt)
+        (upvoters_proposals : pt Storage.upvoters_proposals_t)
+        : bool =
+	(not Big_map.mem (upvoter, payload) upvoters_proposals)
 
 [@inline]
 let assert_proposal_not_already_upvoted
