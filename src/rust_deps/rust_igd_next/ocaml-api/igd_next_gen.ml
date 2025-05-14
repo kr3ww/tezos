@@ -5,4 +5,4 @@ open! Bigarray
 (* file: lib.rs *)
 
 type gateway
-external search_gateway: bind_addr:string option -> broadcast_address: string option -> timeout:float option -> single_search_timeout: float -> (gateway, string) result = "search_gateway"
+external search_gateway: bind_addr:string option -> broadcast_address: string option -> timeout:float option -> single_search_timeout: float option -> (gateway, int) result = "search_gateway"

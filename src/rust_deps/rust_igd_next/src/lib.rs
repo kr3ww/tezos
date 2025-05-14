@@ -1,6 +1,13 @@
-use std::{error::Error, net::SocketAddr, str::FromStr, time::*};
+use std::{
+    error::Error,
+    io,
+    net::{SocketAddr, UdpSocket},
+    os::fd::AsRawFd,
+    str::FromStr,
+    time::*,
+};
 
-use igd_next::{self, SearchOptions};
+use igd_next::{self, SearchError, SearchOptions};
 use ocaml::{Pointer, Runtime, Value};
 
 #[ocaml::sig]
@@ -14,22 +21,29 @@ unsafe impl ocaml::ToValue for Gateway {
 
 ocaml::custom!(Gateway);
 
-fn parse_addr(addr: &str) -> Result<SocketAddr, String> {
-    SocketAddr::from_str(addr).map_err(|e| e.description().to_string())
+fn parse_addr(addr: &str) -> Result<SocketAddr, isize> {
+    SocketAddr::from_str(addr).map_err(
+        |e| {
+            println!("{:?}", e);
+            (-10)
+        }, // e.description().to_string()
+    )
 }
 
-fn parse_timeout(timeout: f64) -> Result<Duration, String> {
-    Duration::try_from_secs_f64(timeout).map_err(|e| e.description().to_string())
+fn parse_timeout(timeout: f64) -> Result<Duration, isize> {
+    Duration::try_from_secs_f64(timeout).map_err(
+        |_e| -14, // e.description().to_string()
+    )
 }
 
 #[ocaml::func]
-#[ocaml::sig("bind_addr:string option -> broadcast_address: string option -> timeout:float option -> single_search_timeout: float -> (gateway, string) result")]
+#[ocaml::sig("bind_addr:string option -> broadcast_address: string option -> timeout:float option -> single_search_timeout: float option -> (gateway, int) result")]
 pub fn search_gateway(
     bind_addr: Option<&str>,
     broadcast_address: Option<&str>,
     timeout: Option<f64>,
     single_search_timeout: Option<f64>,
-) -> Result<Gateway, String> {
+) -> Result<Gateway, isize> {
     let default = SearchOptions::default();
 
     let bind_addr = match bind_addr {
@@ -61,6 +75,34 @@ pub fn search_gateway(
 
     match igd_next::search_gateway(options) {
         Ok(g) => Ok(Gateway(g)),
-        Err(e) => Err(e.description().to_string()),
+        Err(SearchError::IoError(err)) => {
+            println!("Io error: {:?}", err);
+            match err.kind() {
+                io::ErrorKind::WouldBlock => Err(2),
+                _ => Err(10),
+            }
+        }
+        Err(err) => {
+            println!("Error: {:?}", err);
+            Err(25)
+        }
     }
 }
+
+// #[ocaml::func]
+// #[ocaml::sig("bind_addr:string option -> (Unix.file_descr, string) result")]
+// pub fn prepare_socket(bind_addr: Option<&str>) -> Result<i32, String> {
+//     let default = SearchOptions::default();
+
+//     let bind_addr = match bind_addr {
+//         None => default.bind_addr,
+//         Some(addr) => parse_addr(addr)?,
+//     };
+
+//     let socket = UdpSocket::bind(bind_addr);
+
+//     match socket {
+//         Ok(s) => Ok(s.as_raw_fd()),
+//         Err(e) => Err(format!("{:?}", e)),
+//     }
+// }

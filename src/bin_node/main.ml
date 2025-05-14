@@ -217,6 +217,8 @@ module Node_metrics_command = struct
   let cmd = Cmdliner.Cmd.v Manpage.info Term.term
 end
 
+module Node_experimental_commands = struct end
+
 let commands =
   Cmdliner.Cmd.group
     ~default:term
@@ -231,6 +233,7 @@ let commands =
       Node_reconstruct_command.cmd;
       Node_storage_command.cmd;
       Node_metrics_command.cmd;
+      Node_upnp_commands.cmd;
     ]
 
 let () =
