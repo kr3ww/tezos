@@ -98,6 +98,7 @@ COPY --chown=tezos:tezos stdcompat.opam.locked ./
 
 # Run the script, then clean up; we only need the result of the script (the opam repository).
 RUN ./create_opam_repo.sh \
+  && echo "AA" \
   && rm create_opam_repo.sh \
   && rm octez-deps.opam.locked \
   && rm stdcompat.opam.locked \
