@@ -199,11 +199,33 @@ let test_update_consensus_key =
   in
 
   Log.info "Trying a valid consensus key update." ;
-  let* () =
-    Client.update_consensus_key
-      ~hooks
-      ~src:Constant.bootstrap1.alias
-      ~pk:key_a.alias
+  let* counter =
+    Operation.get_next_counter ~source:Constant.bootstrap1 client
+  in
+  let* branch =
+    Client.RPC.call client @@ RPC.get_chain_block_hash ~block:"head" ()
+  in
+  let op =
+    Operation.Manager.make ~source:Constant.bootstrap1 ~counter
+    @@ Operation.Manager.update_consensus_key ~public_key:key_a.public_key ()
+  in
+  let* op =
+    Operation.Manager.operation ~branch ~signer:Constant.bootstrap1 [op] client
+  in
+
+  (* let* () = *)
+  (*   Client.update_consensus_key *)
+  (*     ~hooks *)
+  (*     ~src:Constant.bootstrap1.alias *)
+  (*     ~pk:key_a.alias *)
+  (*     client *)
+  (* in *)
+  let* _oph =
+    Operation.inject_operations
+      ~use_tmp_file:true
+      ~protocol
+      ~force:false
+      [op]
       client
   in
   let* () = Client.bake_for_and_wait client in

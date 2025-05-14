@@ -1,0 +1,375 @@
+(*****************************************************************************)
+(*                                                                           *)
+(* Open Source License                                                       *)
+(* Copyright (c) 2022 Nomadic Labs <contact@nomadic-labs.com>                *)
+(*                                                                           *)
+(* Permission is hereby granted, free of charge, to any person obtaining a   *)
+(* copy of this software and associated documentation files (the "Software"),*)
+(* to deal in the Software without restriction, including without limitation *)
+(* the rights to use, copy, modify, merge, publish, distribute, sublicense,  *)
+(* and/or sell copies of the Software, and to permit persons to whom the     *)
+(* Software is furnished to do so, subject to the following conditions:      *)
+(*                                                                           *)
+(* The above copyright notice and this permission notice shall be included   *)
+(* in all copies or substantial portions of the Software.                    *)
+(*                                                                           *)
+(* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR*)
+(* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,  *)
+(* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL   *)
+(* THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER*)
+(* LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING   *)
+(* FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER       *)
+(* DEALINGS IN THE SOFTWARE.                                                 *)
+(*                                                                           *)
+(*****************************************************************************)
+
+(* Testing
+   -------
+   Component: Prevalidator, block validator, Baker
+   Invocation: dune exec tezt/long_tests/main.exe -- --file pipelining.ml
+   Subject: Benchmarking the prevalidator classification time the block
+   validator time and the baker forging time.
+*)
+
+let team = Team.layer1
+
+(** {2 Test parameters} *)
+let manager_kinds = [`Transfer]
+
+let manager_kind_to_string = function `Transfer -> "transfer"
+
+(* These operations numbers are computed to consume the maximum number of gas
+   unit in a block without exceeding the `hard_gas_limit_per_block` from the
+   protocol (1.73M gas unit since P). *)
+let number_of_operation_from_manager_kind = function
+  | `Transfer -> 1_000 (* 456 *)
+
+let protocols = Protocol.[Alpha; Alpha; Alpha]
+
+(** [synchronize_mempool client node] calls the [request_operations] RPC from
+    the [client] to retrieve mempool from its peers and waits for a [notify]
+    event on the [node] (debug events must be enabled). *)
+let synchronize_mempool client node =
+  let mempool_notify_waiter = Node.wait_for_request ~request:`Notify node in
+  let*? _ =
+    Client.RPC.spawn client @@ RPC.post_chain_mempool_request_operations ()
+  in
+  mempool_notify_waiter
+
+(** We override the default [bake_for] command to wait on the next level
+    incremented after the new block. If [wait_for_flush] is set we wait on a
+    [flush] event from the mempool because the [set_head] event used by the
+    default [bake_for] functions happens before a flush of the mempool. For
+    mempool tests, we generally prefer to ensure that a [flush] did happen than
+    a [set_head].
+
+   Optionally, we can decide whether the block should be baked without taking
+   the operations of the mempool.
+
+   This function returns the level of the node after the bake. *)
+let bake_for ?(keys = []) ?(wait_for_flush = false) ~empty ~protocol node client
+    =
+  let flush_waiter =
+    if wait_for_flush then Node.wait_for_request ~request:`Flush node else unit
+  in
+  let* level = Client.level client in
+  let* () =
+    if empty then
+      let empty_mempool_file = Client.empty_mempool_file () in
+      Client.bake_for
+        ~mempool:empty_mempool_file
+        ~ignore_node_mempool:true
+        ~protocol
+        ~keys
+        client
+    else Client.bake_for ~keys client
+  in
+  let* () = flush_waiter in
+  Node.wait_for_level node (succ level)
+
+(** Initialize a node with specific level for event sections, with a timeout for
+    [operations_request_timeout] longer than the default one. *)
+let init_node () =
+  let node = Node.create Node.[Synchronisation_threshold 0; Connections 2] in
+  let* () = Node.config_init node [] in
+  let* () =
+    Node.Config_file.update
+      node
+      (Node.Config_file.set_prevalidator ~operations_request_timeout:100.)
+  in
+  let* () =
+    Node.run
+      ~event_sections_levels:
+        [("prevalidator", `Debug); ("validator", `Debug); ("block", `Debug)]
+      node
+      []
+  in
+  let* () = Node.wait_for_ready node in
+  return node
+
+let init_node_client_with_protocol number_of_additional_bootstrap protocol =
+  let parameter_file = Protocol.parameter_file protocol in
+  let* node = init_node () in
+  let client = Client.create_with_mode (Client (Some (Node node), None)) in
+  (* Add additional_bootstrap_account to the client *)
+  Account.write Constant.all_secret_keys ~base_dir:(Client.base_dir client) ;
+  let* additional_bootstrap_account =
+    Client.stresstest_gen_keys number_of_additional_bootstrap client
+  in
+  let additional_bootstrap_accounts =
+    List.map
+      (fun x -> (x, Some 500_000_000_000, true))
+      additional_bootstrap_account
+    (* Starting with Oxford, bootstrap delegates have part of their balance
+       frozen. To avoid having account with none available balance we don't use
+       revealed bootstrap account and we reveal them later on. *)
+  in
+  let blocks_per_cycle = 4 in
+  let consensus_rights_delay = 1 in
+  let parameters =
+    (* we update paramaters for faster testing: no need to wait
+       5 cycles for the consensus key to activate. *)
+    [
+      (["blocks_per_cycle"], `Int blocks_per_cycle);
+      (["nonce_revelation_threshold"], `Int 2);
+      (["consensus_rights_delay"], `Int consensus_rights_delay);
+      (["cache_sampler_state_cycles"], `Int (consensus_rights_delay + 3));
+      (["cache_stake_distribution_cycles"], `Int (consensus_rights_delay + 3));
+    ]
+    @
+    if Protocol.(number protocol > number Quebec) then
+      [(["allow_tz4_delegate_enable"], `Bool true)]
+    else [(["adaptive_issuance_force_activation"], `Bool true)]
+  in
+  let* parameter_file =
+    Protocol.write_parameter_file
+      ~additional_bootstrap_accounts
+      ~base:(Either.left parameter_file)
+      parameters
+  in
+  let* () =
+    Client.activate_protocol_and_wait ~parameter_file ~protocol ~node client
+  in
+  return (client, node, additional_bootstrap_account)
+
+(** [forging_operation ?contract_hash manager_kind ~source ~branch ~counter
+    client] create an {Operation_core.t} value that can be use by the
+    [inject_operations] RPCs.
+
+    - If [manager_kind] is [`Transfer] a transfer from [source] to
+      [bootstrap1] is forged
+*)
+let forging_operation manager_kind ~source ~branch ~counter client =
+  let operation =
+    match manager_kind with
+    | `Transfer ->
+        Operation.Manager.make ~source ~counter
+        @@ Operation.Manager.transfer
+             ~dest:Account.Bootstrap.keys.(1)
+             ~amount:1
+             ()
+  in
+  Operation.Manager.operation ~branch ~signer:source [operation] client
+
+let forging_n_operations bootstraps manager_kind client =
+  (* explicitly anchor the forged operations on the first block *)
+  let* branch =
+    Client.RPC.call client @@ RPC.get_chain_block_hash ~block:"head~2" ()
+  in
+  (* recover the counter of a bootstrap account, all other bootstrap accounts
+     have the same counter *)
+  let* counter =
+    Operation.get_next_counter ~source:(List.hd bootstraps) client
+  in
+  Lwt_list.map_s
+    (fun source ->
+      forging_operation manager_kind ~source ~counter ~branch client)
+    bootstraps
+
+(* Test *)
+let mempool_bench ?(sig_algo = "bls") protocol manager_kind tag =
+  let color = Log.Color.FG.green in
+  let measure time f = Format.printf "[%s]%s: %f@." tag time f in
+
+  Log.info
+    "\nParameters of the test:\n  Protocol: %s\n  Operations: %s"
+    (Protocol.name protocol)
+    (manager_kind_to_string manager_kind) ;
+  let number_of_operations =
+    number_of_operation_from_manager_kind manager_kind
+  in
+  Log.info
+    "Initialise node and client with %d additional bootstrap accounts with \
+     protocol %s"
+    number_of_operations
+    (Protocol.name protocol) ;
+  let* client, node, additional_bootstraps =
+    init_node_client_with_protocol number_of_operations protocol
+  in
+
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+
+  let* consensus_keys =
+    Client.stresstest_gen_keys
+      ~alias_prefix:"ck_"
+      ~sig_algo
+      (List.length additional_bootstraps)
+      client
+  in
+
+  let* update_consensus_keys_ops =
+    let* counter =
+      Operation.get_next_counter ~source:(List.hd additional_bootstraps) client
+    in
+    let* branch =
+      Client.RPC.call client @@ RPC.get_chain_block_hash ~block:"head~2" ()
+    in
+    Lwt_list.map_s
+      (fun (ba, ck) ->
+        let proof =
+          Operation.Manager.create_proof
+            ~public_key:ck.Account.public_key
+            ~signer:ck
+        in
+        let op =
+          Operation.Manager.make ~source:ba ~counter ~gas_limit:3_000
+          @@ Operation.Manager.update_consensus_key
+               ~proof
+               ~public_key:ck.Account.public_key
+               ()
+        in
+        Operation.Manager.operation ~branch ~signer:ba [op] client)
+      (List.combine additional_bootstraps consensus_keys)
+  in
+
+  let* _op_hashes =
+    Operation.inject_operations
+      ~use_tmp_file:true
+      ~protocol
+      ~force:false
+      update_consensus_keys_ops
+      client
+  in
+
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+
+  let* _ =
+    Client.RPC.call client
+    @@ RPC.get_chain_block_operations_validation_pass ~validation_pass:0 ()
+  in
+
+  Log.info
+    "Forging %d %s operations"
+    number_of_operations
+    (manager_kind_to_string manager_kind) ;
+  let* ops = forging_n_operations additional_bootstraps manager_kind client in
+
+  Log.info "Injecting %d operations" number_of_operations ;
+  let* op_hashes =
+    Operation.inject_operations
+      ~use_tmp_file:true
+      ~protocol
+      ~force:false
+      ops
+      client
+  in
+  let op_hashes =
+    List.sort String.compare (List.map (fun (`OpHash op) -> op) op_hashes)
+  in
+  Check.(List.length op_hashes = number_of_operations)
+    Check.int
+    ~error_msg:"Expected %R forged operations. Got %L" ;
+
+  let on_notify_event u cpt list time Node.{name; value; timestamp} =
+    if name = "operation_classified.v0" then (
+      list := JSON.encode value :: !list ;
+      if !cpt = 0 then time := timestamp ;
+      incr cpt ;
+      if !cpt = number_of_operations then (
+        time := timestamp -. !time ;
+        Lwt.wakeup u ()))
+  in
+
+  Log.info
+    "Measure the time that take a node to reclassify %d operations after a \
+     flush."
+    number_of_operations ;
+  let reclassification_time = ref 0. in
+  let cpt_reclassify = ref 0 in
+  let reclassified_list = ref [] in
+  let reclassify_t, reclassify_u = Lwt.task () in
+  Node.on_event
+    node
+    (on_notify_event
+       reclassify_u
+       cpt_reclassify
+       reclassified_list
+       reclassification_time) ;
+  let* _lvl = bake_for ~wait_for_flush:true ~empty:true ~protocol node client in
+  let* () = reclassify_t in
+  let reclassified_list = List.sort String.compare !reclassified_list in
+  if
+    List.for_all2
+      (fun op1 op2 -> String.equal op1 op2)
+      reclassified_list
+      op_hashes
+  then
+    Test.fail
+      ~__LOC__
+      "List of Reclassified operation is not equal to the list of injected \
+       operation hashes" ;
+
+  Log.info
+    ~color
+    "%s: Reclassification time on %s: %f"
+    (Protocol.name protocol)
+    (Node.name node)
+    !reclassification_time ;
+  measure "Reclassify" !reclassification_time ;
+
+  unit
+
+let bench ~executors =
+  Long_test.register
+    ~__FILE__
+    ~title:"Mempool benchmarks"
+    ~tags:["prevalidator"; "benchmark"]
+    ~team
+    ~executors
+    ~timeout:(Hours 2)
+  @@ fun () ->
+  Lwt_list.iter_s
+    (fun protocol ->
+      Lwt_list.iter_s
+        (fun manager_kind ->
+          let tag = Format.sprintf "%s" (Protocol.name protocol) in
+          mempool_bench protocol manager_kind tag)
+        manager_kinds)
+    protocols
+
+let register ~executors () = bench ~executors

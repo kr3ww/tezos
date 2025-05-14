@@ -526,6 +526,8 @@ module Manager : sig
     unit ->
     payload
 
+  val create_proof : public_key:string -> signer:Account.key -> string
+
   (** [update_consensus_key ~public_key ~proof ()] builds an
       update_consenus_key operation. [proof] is required only for tz4
       public keys. *)
