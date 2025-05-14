@@ -49,8 +49,8 @@ let api = pipeline_source_eq Api
 
 let api_release_page = api && var "TZ_API_KIND" == str "RELEASE_PAGE"
 
-let api_manual_before_merge =
-  api && var "TZ_API_KIND" == str "MANUAL_BEFORE_MERGE"
+let api_manual_before_merging =
+  api && var "TZ_API_KIND" == str "MANUAL_BEFORE_MERGING"
 
 let scheduled = pipeline_source_eq Schedule
 

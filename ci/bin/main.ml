@@ -414,7 +414,19 @@ let () =
         Common.job_datadog_pipeline_trace;
         Release_tag.job_release_page ~test:false ();
       ]
-    ~description:"Pipeline that updates and publishes the release page."
+    ~description:"Pipeline that updates and publishes the release page." ;
+  register
+    "manual_before_merging"
+    If.(api_manual_before_merging && on_tezos_namespace)
+    ~jobs:
+      (Code_verification.jobs
+         (Before_merging Code_verification.Gitlab_api_call))
+    ~description:
+      "Lints code, checks that it compiles and runs tests.\n\n\
+       This pipeline is triggered using an API call to gitlab, typically by \
+       the developer. It runs sanity checks, linters and checks that code of \
+       the branch compiles and that the tests pass. Must be manually started \
+       through the job 'trigger'."
 
 (** {2 Entry point of the generator binary} *)
 

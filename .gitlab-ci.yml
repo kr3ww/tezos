@@ -125,6 +125,11 @@ workflow:
     variables:
       PIPELINE_TYPE: publish_release_page
     when: always
+  - if: $CI_PIPELINE_SOURCE == "api" && $TZ_API_KIND == "MANUAL_BEFORE_MERGING" &&
+      $CI_PROJECT_NAMESPACE == "tezos"
+    variables:
+      PIPELINE_TYPE: manual_before_merging
+    when: always
 
 default:
   interruptible: true
@@ -275,4 +280,9 @@ include:
   rules:
   - if: $CI_PIPELINE_SOURCE == "api" && $TZ_API_KIND == "RELEASE_PAGE" && $CI_PROJECT_NAMESPACE
       == "tezos"
+    when: always
+- local: .gitlab/ci/pipelines/manual_before_merging.yml
+  rules:
+  - if: $CI_PIPELINE_SOURCE == "api" && $TZ_API_KIND == "MANUAL_BEFORE_MERGING" &&
+      $CI_PROJECT_NAMESPACE == "tezos"
     when: always

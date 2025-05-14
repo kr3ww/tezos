@@ -31,11 +31,11 @@ val api : If.t
     [TZ_API_KIND] set to [RELEASE_PAGE]. *)
 val api_release_page : If.t
 
-(** A rule that is true for created via API before merge pipeline.
+(** A rule that is true for created via API before merging pipeline.
 
     Such pipelines have [CI_PIPELINE_SOURCE] set to [api] and
     [TZ_API_KIND] set to [MANUAL_BEFORE_MERGING]. *)
-val api_manual_before_merge : If.t
+val api_manual_before_merging : If.t
 
 (** A rule that is true if [CI_MERGE_REQUEST_EVENT_TYPE] is [detached].
 
