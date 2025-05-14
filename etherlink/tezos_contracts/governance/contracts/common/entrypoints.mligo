@@ -87,17 +87,50 @@ let vote
         (vote : string)
         (storage : pt Storage.t)
         : operation list * pt Storage.t =
+    let _ = Validation.assert_no_tez_in_transaction () in
     let voting_state = Voting.get_voting_state storage in
     let voting_context = voting_state.voting_context in
-    let voter = Converters.address_to_key_hash (Tezos.get_sender ()) in
-    let voting_power = Tezos.voting_power voter in
-    let _ = Validation.assert_no_tez_in_transaction () in
-    let _ = Validation.assert_voting_power_positive voting_power in
-    let promotion_period = Voting.get_promotion_period voting_context in
-    let updated_period = Voting.vote_promotion vote voter voting_power promotion_period in
+    let potential_voters =
+    (match
+          Tezos.call_view "list_delegates" (Tezos.get_sender (), Some (Tezos.get_self_address ())) storage.config.delegation_contract
+        with
+          | None ->  failwith Errors.no_delegate_contract
+          | Some l -> Tezos.get_sender()::l)
+    in
+    let (voters, total_voting_power) =
+      let promotion_period = Voting.get_promotion_period voting_context in
+      let voting_allowed voter =
+          not Big_map.mem voter promotion_period.voters
+       in
+       (List.fold_left
+           (fun ((voters , total_voting_power), voter_address) ->
+                    let voter : key_hash = Converters.address_to_key_hash voter_address in
+                    let voting_power : nat = Tezos.voting_power voter in
+                    if voting_power > 0n then
+                       if voting_allowed voter then
+                           (Map.add voter voting_power voters, voting_power + total_voting_power)
+                       else
+                       (voters, voting_power + total_voting_power)
+                    else
+                       (voters, total_voting_power))
+          (Map.empty,0n)
+          potential_voters) in
+    let _ = Validation.assert_voting_power_positive total_voting_power in
+    let _ = assert_with_error (Map.size voters > 0n) Errors.promotion_already_voted in
+    let new_voting_context =
+            (Map.fold
+            (fun (period,(voter,voting_power)) ->
+                let promotion_period = Voting.get_promotion_period period in
+                let updated_period =
+		  Voting.vote_promotion vote voter voting_power promotion_period
+		in
+           { voting_context with period = updated_period })
+           voters
+           voting_context)
+          in
     let updated_storage = {
         storage with
-        voting_context = Some { voting_context with period = updated_period };
+        voting_context = Some new_voting_context;
     } in
     [], updated_storage
 
