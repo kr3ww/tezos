@@ -630,7 +630,7 @@ module Make_s
       operations are advertised to the remote peers. However, if a peer
       requests our mempool, we advertise all our classified operations and
       all our pending operations. *)
-  let new_classify_pending_operations ~notifier shell config state =
+  let _new_classify_pending_operations ~notifier shell config state =
     let open Lwt_syntax in
     let* list =
       (* Building the list of a maximum of [batch_size] operations to handle.
@@ -707,11 +707,11 @@ module Make_s
     Lwt.return (state, advertisable_mempool, validated_mempool)
 
   let classify_pending_operations =
-    if Protocol.compare_version V15 Proto.environment_version <= 0 then
-      new_classify_pending_operations
-    else
-      (* TODO: remove this once protocol U is reached. *)
-      legacy_classify_pending_operations
+    (* if Protocol.compare_version V15 Proto.environment_version <= 0 then *)
+    (*   new_classify_pending_operations *)
+    (* else *)
+    (*   (\* TODO: remove this once protocol U is reached. *\) *)
+    legacy_classify_pending_operations
 
   let update_advertised_mempool_fields pv_shell advertisable_mempool
       validated_mempool =

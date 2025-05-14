@@ -42,9 +42,9 @@ let manager_kind_to_string = function `Transfer -> "transfer"
    unit in a block without exceeding the `hard_gas_limit_per_block` from the
    protocol (1.73M gas unit since P). *)
 let number_of_operation_from_manager_kind = function
-  | `Transfer -> 1_000 (* 456 *)
+  | `Transfer -> 3_000 (* 456 *)
 
-let protocols = Protocol.[Alpha; Alpha; Alpha]
+let protocols = Protocol.[Alpha]
 
 (** [synchronize_mempool client node] calls the [request_operations] RPC from
     the [client] to retrieve mempool from its peers and waits for a [notify]
@@ -252,6 +252,22 @@ let mempool_bench ?(sig_algo = "bls") protocol manager_kind tag =
       update_consensus_keys_ops
       client
   in
+
+  (* Start the profiler *)
+  let* () = Node.terminate node in
+  let* () =
+    Node.run
+      ~env:
+        (String_map.add
+           "PROFILING"
+           "*->debug"
+           (String_map.singleton "PROFILING_BACKEND" "txt"))
+      ~event_sections_levels:
+        [("prevalidator", `Debug); ("validator", `Debug); ("block", `Debug)]
+      node
+      []
+  in
+  let* () = Node.wait_for_ready node in
 
   let* _lvl = bake_for ~empty:false ~protocol node client in
   let* _lvl = bake_for ~empty:false ~protocol node client in
