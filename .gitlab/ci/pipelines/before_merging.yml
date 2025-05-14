@@ -140,7 +140,7 @@ oc.docker:ci:arm64:
     - runner_system_failure
 
 trigger:
-  image: datadog/ci:v2.44.0
+  image: datadog/ci:v3.5.0
   stage: start
   tags:
   - gcp
