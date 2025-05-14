@@ -5,6 +5,7 @@
 //! Implementation of integer arithmetic operations for RISC-V over the ICB.
 
 use crate::instruction_context::ICB;
+use crate::instruction_context::MulHighType;
 use crate::instruction_context::Predicate;
 use crate::instruction_context::Shift;
 use crate::instruction_context::arithmetic::Arithmetic;
@@ -353,6 +354,20 @@ pub fn run_x32_mul(icb: &mut impl ICB, rs1: XRegister, rs2: XRegister, rd: NonZe
 
     let result = icb.extend_signed(result);
 
+    icb.xregister_write_nz(rd, result)
+}
+
+// Extend val(rs1) and val(rs2) to 128 bits, multiply the 128 bits value and store the upper 64 bits in `rd`
+pub fn run_x64_mul_high(
+    icb: &mut impl ICB,
+    mul_high_type: MulHighType,
+    rs1: NonZeroXRegister,
+    rs2: NonZeroXRegister,
+    rd: NonZeroXRegister,
+) {
+    let lhs = icb.xregister_read_nz(rs1);
+    let rhs = icb.xregister_read_nz(rs2);
+    let result = icb.mul_high(lhs, rhs, mul_high_type);
     icb.xregister_write_nz(rd, result)
 }
 

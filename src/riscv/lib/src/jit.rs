@@ -2338,4 +2338,118 @@ mod tests {
             scenario.run(&mut jit, &mut interpreted_bb);
         }
     });
+
+    backend_test!(test_mul_high, F, {
+        use crate::instruction_context::MulHighType;
+        use crate::machine_state::registers::NonZeroXRegister::*;
+
+        let test_mul_high = |constructor: fn(
+            NonZeroXRegister,
+            NonZeroXRegister,
+            NonZeroXRegister,
+            InstrWidth,
+        ) -> I,
+                             lhs_reg: NonZeroXRegister,
+                             lhs_val: u64,
+                             rhs_reg: NonZeroXRegister,
+                             rhs_val: u64,
+                             expected: u64|
+         -> Scenario<F> {
+            ScenarioBuilder::default()
+                .set_setup_hook(setup_hook!(core, F, {
+                    core.hart.xregisters.write_nz(lhs_reg, lhs_val);
+                    core.hart.xregisters.write_nz(rhs_reg, rhs_val);
+                }))
+                .set_instructions(&[constructor(x2, lhs_reg, rhs_reg, Compressed)])
+                .set_assert_hook(assert_hook!(core, F, {
+                    assert_eq!(core.hart.xregisters.read_nz(x2), expected);
+                }))
+                .build()
+        };
+
+        let scenarios: &[Scenario<F>] = &[
+            // MULH (Signed × Signed)
+            test_mul_high(
+                I::new_x64_mul_high_signed,
+                x1,
+                0x7FFFFFFFFFFFFFFF, // max positive i64
+                x3,
+                0x7FFFFFFFFFFFFFFF, // max positive i64
+                0x3FFFFFFFFFFFFFFF, // (2^63-1)*(2^63-1) >> 64
+            ),
+            test_mul_high(
+                I::new_x64_mul_high_signed,
+                x1,
+                0x8000000000000000, // min negative i64
+                x3,
+                0x8000000000000000, // min negative i64
+                0x4000000000000000, // (-2^63)*(-2^63) >> 64
+            ),
+            test_mul_high(
+                I::new_x64_mul_high_signed,
+                x1,
+                0x8000000000000000, // min negative i64
+                x3,
+                0x7FFFFFFFFFFFFFFF, // max positive i64
+                0xC000000000000000, // (-2^63)*(2^63-1) >> 64
+            ),
+            // MULHSU (Signed × Unsigned)
+            test_mul_high(
+                I::new_x64_mul_high_signed_unsigned,
+                x1,
+                0x7FFFFFFFFFFFFFFF, // max positive i64
+                x3,
+                0xFFFFFFFFFFFFFFFF, // max u64
+                0x7FFFFFFFFFFFFFFE, // (2^63-1)*(2^64-1) >> 64
+            ),
+            test_mul_high(
+                I::new_x64_mul_high_signed_unsigned,
+                x1,
+                0x8000000000000000, // min negative i64
+                x3,
+                0xFFFFFFFFFFFFFFFF, // max u64
+                0x8000000000000000, // (-2^63)*(2^64-1) >> 64
+            ),
+            test_mul_high(
+                I::new_x64_mul_high_signed_unsigned,
+                x1,
+                0xFFFFFFFFFFFFFFFF, // -1 as i64
+                x3,
+                0xFFFFFFFFFFFFFFFF, // max u64
+                0xFFFFFFFFFFFFFFFF, // (-1)*(2^64-1) >> 64
+            ),
+            // MULHU (Unsigned × Unsigned)
+            test_mul_high(
+                I::new_x64_mul_high_unsigned,
+                x1,
+                0xFFFFFFFFFFFFFFFF, // max u64
+                x3,
+                0xFFFFFFFFFFFFFFFF, // max u64
+                0xFFFFFFFFFFFFFFFE, // (2^64-1)*(2^64-1) >> 64
+            ),
+            test_mul_high(
+                I::new_x64_mul_high_unsigned,
+                x1,
+                0x8000000000000000, // 2^63
+                x3,
+                0x0000000000000002, // 2
+                0x0000000000000001, // 2^63*2 >> 64
+            ),
+            test_mul_high(
+                I::new_x64_mul_high_unsigned,
+                x1,
+                0x0000000000000000, // 0
+                x3,
+                0xFFFFFFFFFFFFFFFF, // max u64
+                0x0000000000000000, // 0*(2^64-1) >> 64
+            ),
+        ];
+
+        let mut jit = JIT::<M4K, F::Manager>::new().unwrap();
+        let mut interpreted_bb = InterpretedBlockBuilder;
+
+        for scenario in scenarios {
+            scenario.run(&mut jit, &mut interpreted_bb);
+        }
+    });
 }

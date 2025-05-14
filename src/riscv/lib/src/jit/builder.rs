@@ -20,6 +20,7 @@ use cranelift::codegen::ir::condcodes::IntCC;
 use cranelift::codegen::ir::types::I32;
 use cranelift::codegen::ir::types::I64;
 use cranelift::frontend::FunctionBuilder;
+use cranelift::prelude::types::I128;
 use errno::AtomicAccessGuard;
 
 use self::block_state::DynamicValues;
@@ -28,6 +29,7 @@ use super::state_access::JitStateAccess;
 use super::state_access::JsaCalls;
 use crate::instruction_context::ICB;
 use crate::instruction_context::LoadStoreWidth;
+use crate::instruction_context::MulHighType;
 use crate::instruction_context::Predicate;
 use crate::instruction_context::arithmetic::Arithmetic;
 use crate::instruction_context::comparable::Comparable;
@@ -282,6 +284,35 @@ impl<MC: MemoryConfig, JSA: JitStateAccess> ICB for Builder<'_, MC, JSA> {
 
     fn extend_unsigned(&mut self, value: Self::XValue32) -> Self::XValue {
         X64(self.builder.ins().uextend(I64, value.0))
+    }
+
+    fn mul_high(
+        &mut self,
+        lhs: Self::XValue,
+        rhs: Self::XValue,
+        mul_high_type: crate::instruction_context::MulHighType,
+    ) -> Self::XValue {
+        let result = match mul_high_type {
+            MulHighType::Signed => {
+                let lhs = self.builder.ins().sextend(I128, lhs.0);
+                let rhs = self.builder.ins().sextend(I128, rhs.0);
+                self.builder.ins().imul(lhs, rhs)
+            }
+            MulHighType::Unsigned => {
+                let lhs = self.builder.ins().uextend(I128, lhs.0);
+                let rhs = self.builder.ins().uextend(I128, rhs.0);
+                self.builder.ins().imul(lhs, rhs)
+            }
+            MulHighType::SignedUnsigned => {
+                let lhs = self.builder.ins().sextend(I128, lhs.0);
+                let rhs = self.builder.ins().uextend(I128, rhs.0);
+                self.builder.ins().imul(lhs, rhs)
+            }
+        };
+
+        let (_low, high) = self.builder.ins().isplit(result);
+
+        X64(high)
     }
 
     fn xregister_read_nz(&mut self, reg: NonZeroXRegister) -> Self::XValue {
