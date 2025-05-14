@@ -41,7 +41,7 @@ RUN apt-get update && \
     tar zxvf sccache.tgz && \
     cp "sccache-v0.8.1-$ARCH-unknown-linux-musl/sccache" /usr/local/bin/sccache && \
     rm -Rf sccache* && \
-    curl -L --fail "https://github.com/DataDog/datadog-ci/releases/download/v3.4.0/datadog-ci_linux-$PLATFORM" --output "/usr/local/bin/datadog-ci" && \
+    curl -L --fail "https://github.com/DataDog/datadog-ci/releases/download/v3.5.0/datadog-ci_linux-$PLATFORM" --output "/usr/local/bin/datadog-ci" && \
     chmod +x /usr/local/bin/datadog-ci
 
 COPY --link scripts/version.sh /root/tezos/scripts/
