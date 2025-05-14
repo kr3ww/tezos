@@ -7,6 +7,8 @@ LABEL org.opencontainers.image.title="monitoring"
 
 USER root
 
+
+
 # hadolint ignore=DL3018,DL3019
 RUN apk update && apk add --no-cache npm
 
