@@ -119,6 +119,10 @@ let polynomial_from_slot cryptobox slot =
       let open Cryptobox in
       let provided = Bytes.length slot in
       let {slot_size = expected; _} = parameters cryptobox in
+      Format.eprintf
+        "## Slot wrong size: provided: %d, expected: %d@."
+        provided
+        expected ;
       Error (Errors.other [Invalid_slot_size {provided; expected}])
 
 let commit cryptobox polynomial =
@@ -172,14 +176,28 @@ let get_slot_content_from_shards cryptobox store slot_id =
   return slot
 
 let check_slot_against_commitment ctxt cryptobox slot_bytes ~slot_index
-    ~published_level =
+    ~published_level ~dal_constants =
   let open Lwt_result_syntax in
+  Format.eprintf "## Try getting Poly@." ;
   let*? polynomial = polynomial_from_slot cryptobox slot_bytes in
+  Format.eprintf "## Poly ok@." ;
   let*? commitment = commit cryptobox polynomial in
-  let*? (module Plugin), dal_constants =
-    Node_context.get_plugin_and_parameters_for_level ctxt ~level:published_level
-    |> Errors.other_result
+  Format.eprintf "## Commit ok@." ;
+  (* This fails, because probably we didn't well initialized the context.
+     let*? (module Plugin), _dal_constants =
+       Node_context.get_plugin_and_parameters_for_level ctxt ~level:published_level
+       |> Errors.other_result
+     in
+  *)
+  let* (module Plugin) =
+    Proto_plugins.resolve_plugin_for_level
+      (Node_context.get_tezos_node_cctxt ctxt)
+      ~level:published_level
+    |> Errors.other_lwt_result
   in
+
+  Format.eprintf "## Plugin ok@." ;
+
   (* TODO: We could start by looking for the slot header in local in-memory
      structures or in the sqlite skip-list database. *)
   Plugin.Skip_list.known_slot_header
@@ -214,14 +232,45 @@ let fetch_slot_from_http_backup ctxt cryptobox
       in
       let* resp, body = Cohttp_lwt_unix.Client.get url in
       let* body_str = Cohttp_lwt.Body.to_string body in
+      let body_str = String.trim body_str in
+
       match resp.status with
       | `OK -> (
           (* TODO: crypto checks here that the slot content matchs the
              commitment hash of the published slot_id. Or be able to disable it,
              in case of replay? *)
-          let slot_bytes = Bytes.of_string body_str in
+          Format.eprintf "## body_string is '%s'@.@." body_str ;
+          Format.eprintf "## body_string is %s@.@." body_str ;
+          let proto_parameters =
+            Node_context.get_proto_parameters ctxt ~level:`Last_proto
+            |> function
+            | x -> ( match x with Ok x -> x | Error _ -> assert false)
+          in
+
+          let slot_size = proto_parameters.cryptobox_parameters.slot_size in
+
+          let slot_bytes =
+            Bytes.sub (Bytes.of_string body_str) 4096 slot_size
+          in
+
+          let slot_length = Bytes.length slot_bytes in
+          Format.eprintf
+            "slot size: %d , slot length: %d@."
+            slot_size
+            slot_length ;
+
+          (*
+          if slot_length = slot_size then Ok (Bytes.of_string slot)
+                else
+                  let padding =
+                    String.make (slot_size - slot_length) query#padding
+                  in
+                  Ok (Bytes.of_string (slot ^ padding))
+
+*)
           let* commitment_is_ok =
             check_slot_against_commitment
+              ~dal_constants:proto_parameters
               ctxt
               cryptobox
               slot_bytes
@@ -230,10 +279,16 @@ let fetch_slot_from_http_backup ctxt cryptobox
           in
 
           match commitment_is_ok with
-          | Ok true -> return_some slot_bytes
-          | Ok false -> (* TODO: emit a warning or an error? *) return_none
+          | Ok true ->
+              Format.eprintf "### Slot header validation returned true@." ;
+              return_some slot_bytes
+          | Ok false ->
+              (* TODO: emit a warning or an error? *)
+              Format.eprintf "### Slot header validation returned false@." ;
+              return_none
           | Error _ ->
               (* TODO: emit a warning or an error? *)
+              Format.eprintf "### Slot header validation returned an error@." ;
               return_none)
       | #Cohttp.Code.status_code ->
           (* TODO: log something here. *)

@@ -333,6 +333,7 @@ module Plugin = struct
              dal_constants.Tezos_dal_node_services.Types.attestation_lag)
       in
       let* cells = cells_of_level_aux ~attested_level ctxt ~dal_constants in
+      Format.eprintf "### Cells ok@." ;
       let*? index =
         Dal.Slot_index.of_int
           ~number_of_slots:
@@ -344,6 +345,7 @@ module Plugin = struct
       let expected_header : Dal.Slot.Header.t =
         {id = {published_level; index}; commitment}
       in
+      Format.eprintf "### Slot header ok@." ;
       let selected =
         List.filter
           (fun (_cell_hash, cell) ->
@@ -354,9 +356,15 @@ module Plugin = struct
           cells
       in
       match selected with
-      | [_] -> return_true (* Element found *)
-      | [] -> return_false (* Element not found *)
-      | _ :: _ :: _ -> assert false (* Should not happen *)
+      | [_] ->
+          Format.eprintf "### Yess@." ;
+          return_true (* Element found *)
+      | [] ->
+          Format.eprintf "### Empty@." ;
+          return_false (* Element not found *)
+      | _ :: _ :: _ ->
+          Format.eprintf "### Invariant broken@." ;
+          assert false (* Should not happen *)
   end
 
   module RPC = struct
