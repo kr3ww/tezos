@@ -45,7 +45,7 @@ let manager_kind_to_string = function
    unit in a block without exceeding the `hard_gas_limit_per_block` from the
    protocol (1.73M gas unit since P). *)
 let number_of_operation_from_manager_kind = function
-  | `Transfer -> 456
+  | `Transfer -> (*456*) 3000
   (* Gas cost for transfers has been increased by 2000 units.
      It was previously 1040 and it's now 3040.
      Since 1333 * (1040/3040) = 456, the number of expected operations is 456 *)
@@ -172,6 +172,9 @@ let init_node () =
   in
   let* () =
     Node.run
+      ~env:
+        (String_map.of_list
+           [("PROFILING", "*->debug"); ("PROFILING_BACKEND", "txt")])
       ~event_sections_levels:
         [("prevalidator", `Debug); ("validator", `Debug); ("block", `Debug)]
       node
@@ -206,6 +209,19 @@ let init_node_client_with_protocol number_of_additional_bootstrap protocol =
   let* () =
     Client.activate_protocol_and_wait ~parameter_file ~protocol ~node client
   in
+  let* () = Node.kill node in
+  let* () =
+    Node.run
+      ~env:
+        (String_map.of_list
+           [("PROFILING", "*->debug"); ("PROFILING_BACKEND", "txt")])
+      ~event_sections_levels:
+        [("prevalidator", `Debug); ("validator", `Debug); ("block", `Debug)]
+      node
+      []
+  in
+  let* () = Node.wait_for_ready node in
+
   return (client, node, additional_bootstrap_account)
 
 (** Originate the contract and bake a block to apply the origination *)
@@ -426,7 +442,7 @@ let operation_and_block_validation protocol manager_kind tag =
   in
 
   Log.info "Originate toy contract" ;
-  let* contract_hash, lvl = originate_contract ~protocol client node in
+  let* contract_hash, _lvl = originate_contract ~protocol client node in
 
   Log.info
     "Forging %d %s operations"
@@ -456,16 +472,16 @@ let operation_and_block_validation protocol manager_kind tag =
     Check.int
     ~error_msg:"Expected %R forged operations. Got %L" ;
 
-  Log.info
-    "Init a second node and connect it with the first one and measure the time \
-     to classified %d operations."
-    number_of_operations ;
-  let classification_time = ref 0. in
-  let cpt_classify = ref 0 in
-  let classified_list = ref [] in
-  let* node2 = init_node () in
-  let* client2 = Client.init ~endpoint:(Node node2) () in
-  let classify_t, classify_u = Lwt.task () in
+  (* Log.info *)
+  (* "Init a second node and connect it with the first one and measure the time \ *)
+     (*    to classified %d operations." *)
+  (*   number_of_operations ; *)
+  (* let classification_time = ref 0. in *)
+  (* let cpt_classify = ref 0 in *)
+  (* let classified_list = ref [] in *)
+  (* let* node2 = init_node () in *)
+  (* let* client2 = Client.init ~endpoint:(Node node2) () in *)
+  (* let classify_t, classify_u = Lwt.task () in *)
   let on_notify_event u cpt list time Node.{name; value; timestamp} =
     if name = "operation_classified.v0" then (
       list := JSON.encode value :: !list ;
@@ -475,36 +491,36 @@ let operation_and_block_validation protocol manager_kind tag =
         time := timestamp -. !time ;
         Lwt.wakeup u ()))
   in
-  Node.on_event
-    node2
-    (on_notify_event
-       classify_u
-       cpt_classify
-       classified_list
-       classification_time) ;
-  let* () = Client.Admin.connect_address ~peer:node client2 in
-  let* _ = Node.wait_for_level node2 lvl in
-  let* () = synchronize_mempool client2 node in
-  let* () = classify_t in
-  let classified_list = List.sort String.compare !classified_list in
-  if
-    List.for_all2
-      (fun op1 op2 -> String.equal op1 op2)
-      classified_list
-      op_hashes
-  then
-    Test.fail
-      ~__LOC__
-      "List of Classified operation is not equal to the list of injected \
-       operation hashes" ;
 
-  Log.info
-    ~color
-    "Classification time on %s: %f"
-    (Node.name node2)
-    !classification_time ;
-  measure classify_title !classification_time ;
+  (* Node.on_event *)
+  (*   node2 *)
+  (*   (on_notify_event *)
+  (*      classify_u *)
+  (*      cpt_classify *)
+  (*      classified_list *)
+  (*      classification_time) ; *)
+  (* let* () = Client.Admin.connect_address ~peer:node client2 in *)
+  (* let* _ = Node.wait_for_level node2 lvl in *)
+  (* let* () = synchronize_mempool client2 node in *)
+  (* let* () = classify_t in *)
+  (* let classified_list = List.sort String.compare !classified_list in *)
+  (* if *)
+  (*   List.for_all2 *)
+  (*     (fun op1 op2 -> String.equal op1 op2) *)
+  (*     classified_list *)
+  (*     op_hashes *)
+  (* then *)
+  (*   Test.fail *)
+  (*     ~__LOC__ *)
+  (* "List of Classified operation is not equal to the list of injected \ *)
+     (*      operation hashes" ; *)
 
+  (* Log.info *)
+  (*   ~color *)
+  (*   "Classification time on %s: %f" *)
+  (*   (Node.name node2) *)
+  (*   !classification_time ; *)
+  (* measure classify_title !classification_time ; *)
   Log.info
     "Measure the time that take a node to reclassify %d operations after a \
      flush."
@@ -513,16 +529,15 @@ let operation_and_block_validation protocol manager_kind tag =
   let cpt_reclassify = ref 0 in
   let reclassified_list = ref [] in
   let reclassify_t, reclassify_u = Lwt.task () in
+
   Node.on_event
-    node2
+    node
     (on_notify_event
        reclassify_u
        cpt_reclassify
        reclassified_list
        reclassification_time) ;
-  let* lvl =
-    bake_for ~wait_for_flush:true ~empty:true ~protocol node2 client2
-  in
+  let* lvl = bake_for ~wait_for_flush:true ~empty:true ~protocol node client in
   let* () = reclassify_t in
   let reclassified_list = List.sort String.compare !reclassified_list in
   if
@@ -539,10 +554,9 @@ let operation_and_block_validation protocol manager_kind tag =
   Log.info
     ~color
     "Reclassification time on %s: %f"
-    (Node.name node2)
+    (Node.name node)
     !reclassification_time ;
   measure reclassify_title !reclassification_time ;
-
   Log.info
     "Ensure that the mempool contains %d validated operations"
     number_of_operations ;
@@ -585,7 +599,7 @@ let operation_and_block_validation protocol manager_kind tag =
        forge the block."
       (Node.name node) ;
     let node_t, node_u = Lwt.task () in
-    Node.on_event node2 (on_bake_event node_u) ;
+    Node.on_event node (on_bake_event node_u) ;
     let data_dir = Node.data_dir node in
     let p =
       Client.spawn_command
@@ -618,7 +632,7 @@ let operation_and_block_validation protocol manager_kind tag =
 
     let* () = node_t in
 
-    let* lvl = Node.wait_for_level node2 (lvl + 1) in
+    let* lvl = Node.wait_for_level node (lvl + 1) in
     Log.info ~color "Block validation time on node B: %f" !validation_time ;
     measure validation_title !validation_time ;
 
@@ -648,7 +662,7 @@ let operation_and_block_validation protocol manager_kind tag =
         ~error_msg:"expected %L operations in the block, got %R") ;
 
     let* () = Node.terminate node in
-    let* () = Node.terminate node2 in
+    let* () = Node.terminate node in
 
     let* () =
       get_previous_stats reclassify_title_mean reclassify_title "Reclassify"

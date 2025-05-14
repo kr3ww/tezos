@@ -600,7 +600,7 @@ module Make_s
   (** This is a lazy value in order to avoid [Event_loop.Not_initialized]
       error. *)
   let task_worker =
-    let domains = 2 (* FIXME *) in
+    let domains = Stdlib.Domain.recommended_domain_count () (* FIXME *) in
     lazy
       (match Tezos_bees.Task_worker.worker "prevalidator" domains with
       | Ok worker -> worker
@@ -639,6 +639,10 @@ module Make_s
         ([], shell.parameters.limits.operations_batch_size)
     in
     let* results =
+      (* Lwt_eio.Promise.await_eio_result *)
+      (* @@ Eio.Switch.run ~name:"Check__signatures" *)
+      (* @@ fun sw -> *)
+      (* Eio.Fiber.fork_promise ~sw @@ fun () -> *)
       Lwt_eio.run_eio @@ fun () ->
       Tezos_bees.Task_worker.launch_tasks_and_wait
         (Lazy.force task_worker)

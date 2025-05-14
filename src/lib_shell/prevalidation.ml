@@ -239,7 +239,7 @@ module MakeAbstract
   let proto_add_operation ~conflict_handler state (op : valid_operation) :
       (Proto.Mempool.t * Proto.Mempool.add_result) tzresult Lwt.t =
     Proto.Mempool.add_operation
-      ~check_signature:(not op.signature_checked)
+      ~check_signature:true (*not op.signature_checked*)
       ~conflict_handler
       state.validation_info
       state.mempool
@@ -407,7 +407,7 @@ module MakeAbstract
     return (state, record_successful_signature_check op, classification, todo)
 
   let partial_op_validation state op : partially_validated_operation Lwt.t =
-    let check_signature = not op.signature_checked in
+    let check_signature = true (* not op.signature_checked *) in
     Lwt_result.map
       (fun checks -> (op, checks))
       (Proto.Mempool.partial_op_validation

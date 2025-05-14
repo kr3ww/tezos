@@ -87,6 +87,7 @@ let launch_task_and_wait worker name on_request ?on_completion param =
 
 let launch_tasks_and_wait worker name func ?on_completion args =
   Eio.Fiber.List.map
+    ~max_fibers:(2 * Stdlib.Domain.recommended_domain_count ())
     (fun arg ->
       launch_task_and_wait worker name ?on_completion func arg
       |> Eio.Promise.await)
