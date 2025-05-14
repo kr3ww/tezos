@@ -1339,8 +1339,7 @@ module Images_external = struct
      info for CI visibility.
 
      The [datadog-ci] version should be consistent across all CI
-     images that use it. At the moment it is installed in the
-     external image below and the internal image [e2etest]. *)
+     images that use it. *)
   let datadog_ci = Image.mk_external ~image_path:"datadog/ci:v3.5.0"
 
   let debian_bookworm = Image.mk_external ~image_path:"debian:bookworm"
