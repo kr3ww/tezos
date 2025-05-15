@@ -1,6 +1,7 @@
 from tests.helpers.contracts.contract import ContractHelper
 from typing import (
     Any,
+    Optional,
 )
 
 PROPOSAL_PERIOD = 'proposal'
@@ -22,6 +23,7 @@ class GovernanceBase(ContractHelper):
             'proposal_quorum': 80,
             'promotion_quorum': 80,
             'promotion_supermajority': 80,
+            'delegation_contract': custom_config.get('delegation_contract', 'KT1...') if custom_config else 'KT1...',
         }
 
         if custom_config is not None:
@@ -36,3 +38,9 @@ class GovernanceBase(ContractHelper):
     
     def get_voting_state(self):
         return self.contract.get_voting_state().run_view()
+    
+    def is_delegate(self, delegate : str, voter : str, contract : Optional[set[str]]):
+        return self.contract.is_delegate(delegate, voter, contract).run_view()
+    
+    def list_delegates(self, delegate : str, contract : Optional[set[str]]):
+        return self.contract.list_delegates(delegate, contract).run_view()
