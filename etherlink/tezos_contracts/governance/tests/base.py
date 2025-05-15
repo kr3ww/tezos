@@ -72,10 +72,10 @@ class BaseTestCase(SandboxedNodeTestCase):
         self.bake_block()
         return SequencerGovernance.from_opg(self.manager, opg)
      
-    def deploy_delegated_governance(self, custom_config=None) -> DelegatedGovernance:
+    def deploy_delegated_governance(self) -> DelegatedGovernance:
         """Deploys Delegated Governance contract"""
 
-        opg = DelegatedGovernance.originate(self.manager, custom_config).send()
+        opg = DelegatedGovernance.originate(self.manager).send()
         self.bake_block()
         return DelegatedGovernance.from_opg(self.manager, opg)
 

@@ -1,5 +1,5 @@
 from pytezos.client import PyTezosClient
-from tests.helpers.contracts.governance_base import GovernanceBase
+from tests.helpers.contracts.contract import ContractHelper
 from tests.helpers.utility import (
     get_build_dir,
     originate_from_file,
@@ -7,18 +7,15 @@ from tests.helpers.utility import (
 from pytezos.operation.group import OperationGroup
 from pytezos.contract.call import ContractCall
 from os.path import join
-from tests.helpers.metadata import Metadata
 from typing import Optional
 
 
-class DelegatedGovernance(GovernanceBase):
+class DelegatedGovernance(ContractHelper):
     @classmethod
-    def originate(self, client: PyTezosClient, custom_config=None, metadata=None) -> OperationGroup:
+    def originate(self, client: PyTezosClient) -> OperationGroup:
         """Deploys Delegated Governance"""
 
-        metadata = metadata if metadata != None else dict()
-        metadata = Metadata.make_default(**metadata)
-        storage = self.make_storage(metadata, custom_config=custom_config)
+        storage = {}
         filename = join(get_build_dir(), 'delegated_governance.tz')
 
         print(f'file :  {filename}')
@@ -28,7 +25,9 @@ class DelegatedGovernance(GovernanceBase):
         """Adds or removes the caller's address to the set associated with the address in the big_map"""
 
         return self.contract.default(delegate, is_delegate, opt_addresses)
-
-    @staticmethod
-    def make_storage(metadata, custom_config=None, last_winner=None):
-        return {}
+    
+    def is_delegate(self, delegate : str, voter : str, contract : Optional[set[str]]):
+        return self.contract.is_delegate(delegate, voter, contract).run_view()
+    
+    def list_delegates(self, delegate : str, contract : Optional[set[str]]):
+        return self.contract.list_delegates(delegate, contract).run_view()

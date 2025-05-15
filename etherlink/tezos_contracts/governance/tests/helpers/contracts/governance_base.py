@@ -38,9 +38,3 @@ class GovernanceBase(ContractHelper):
     
     def get_voting_state(self):
         return self.contract.get_voting_state().run_view()
-    
-    def is_delegate(self, delegate : str, voter : str, contract : Optional[set[str]]):
-        return self.contract.is_delegate(delegate, voter, contract).run_view()
-    
-    def list_delegates(self, delegate : str, contract : Optional[set[str]]):
-        return self.contract.list_delegates(delegate, contract).run_view()
