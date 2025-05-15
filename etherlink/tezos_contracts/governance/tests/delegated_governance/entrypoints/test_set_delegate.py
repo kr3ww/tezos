@@ -149,3 +149,172 @@ class DelegatedGovernanceSetDelegateTestCase(BaseTestCase):
 
        assert not governance.is_delegate(delegate_pkh, baker_pkh, None)
        assert governance.list_delegates(delegate_pkh, None) == []
+
+    def test_multiple_delegations(self) -> None:
+        baker = self.bootstrap_baker()
+        delegate1 = self.bootstrap_no_baker()
+        delegate2 = self.bootstrap_no_baker()
+        delegate3 = self.bootstrap_no_baker()
+        governance = self.deploy_delegated_governance()
+
+        baker_pkh = pkh(baker)
+        delegate1_pkh = pkh(delegate1)
+        delegate2_pkh = pkh(delegate2)
+        delegate3_pkh = pkh(delegate3)
+
+        # Délégation à trois adresses différentes
+        governance.using(baker).set_delegate(delegate1_pkh, True, None).send()
+        self.bake_block()
+        governance.using(baker).set_delegate(delegate2_pkh, True, None).send()
+        self.bake_block()
+        governance.using(baker).set_delegate(delegate3_pkh, True, None).send()
+        self.bake_block()
+
+        # Vérification des délégations
+        assert governance.is_delegate(delegate1_pkh, baker_pkh, None)
+        assert governance.is_delegate(delegate2_pkh, baker_pkh, None)
+        assert governance.is_delegate(delegate3_pkh, baker_pkh, None)
+
+        # Vérification de la liste des délégués
+        delegates = governance.list_delegates(delegate1_pkh, None)
+        assert baker_pkh in delegates
+        delegates = governance.list_delegates(delegate2_pkh, None)
+        assert baker_pkh in delegates
+        delegates = governance.list_delegates(delegate3_pkh, None)
+        assert baker_pkh in delegates
+
+    def test_update_blacklist(self) -> None:
+        baker = self.bootstrap_baker()
+        delegate = self.bootstrap_no_baker()
+        governance = self.deploy_delegated_governance()
+        etherlink = self.deploy_kernel_governance(custom_config={"delegation_contract": governance.address})
+        sequencer = self.deploy_sequencer_governance(custom_config={"delegation_contract": governance.address})
+
+        baker_pkh = pkh(baker)
+        delegate_pkh = pkh(delegate)
+
+        blacklist1 = {etherlink.address}
+        blacklist2 = {sequencer.address}
+
+        # Délégation initiale avec blacklist1
+        governance.using(baker).set_delegate(delegate_pkh, False, blacklist1).send()
+        self.bake_block()
+
+        assert not governance.is_delegate(delegate_pkh, baker_pkh, etherlink.address)
+        assert governance.is_delegate(delegate_pkh, baker_pkh, sequencer.address)
+
+        # Mise à jour avec blacklist2
+        governance.using(baker).set_delegate(delegate_pkh, False, blacklist2).send()
+        self.bake_block()
+
+        assert governance.is_delegate(delegate_pkh, baker_pkh, etherlink.address)
+        assert not governance.is_delegate(delegate_pkh, baker_pkh, sequencer.address)
+
+    def test_mixed_whitelist_blacklist(self) -> None:
+        baker1 = self.bootstrap_baker()
+        baker2 = self.bootstrap_baker()
+        delegate = self.bootstrap_no_baker()
+        governance = self.deploy_delegated_governance()
+        etherlink = self.deploy_kernel_governance(custom_config={"delegation_contract": governance.address})
+
+        baker1_pkh = pkh(baker1)
+        baker2_pkh = pkh(baker2)
+        delegate_pkh = pkh(delegate)
+
+        whitelist = {etherlink.address}
+        blacklist = {etherlink.address}
+
+        # Baker1 délègue avec whitelist
+        governance.using(baker1).set_delegate(delegate_pkh, True, whitelist).send()
+        self.bake_block()
+
+        # Baker2 délègue avec blacklist
+        governance.using(baker2).set_delegate(delegate_pkh, False, blacklist).send()
+        self.bake_block()
+
+        # Vérification des délégations
+        assert governance.is_delegate(delegate_pkh, baker1_pkh, etherlink.address)
+        assert not governance.is_delegate(delegate_pkh, baker2_pkh, etherlink.address)
+
+    def test_empty_lists(self) -> None:
+        baker = self.bootstrap_baker()
+        delegate = self.bootstrap_no_baker()
+        governance = self.deploy_delegated_governance()
+        etherlink = self.deploy_kernel_governance(custom_config={"delegation_contract": governance.address})
+
+        baker_pkh = pkh(baker)
+        delegate_pkh = pkh(delegate)
+
+        # Test avec whitelist vide
+        empty_whitelist = set()
+        governance.using(baker).set_delegate(delegate_pkh, True, empty_whitelist).send()
+        self.bake_block()
+
+        assert not governance.is_delegate(delegate_pkh, baker_pkh, etherlink.address)
+
+        # Test avec blacklist vide
+        empty_blacklist = set()
+        governance.using(baker).set_delegate(delegate_pkh, False, empty_blacklist).send()
+        self.bake_block()
+
+        assert governance.is_delegate(delegate_pkh, baker_pkh, etherlink.address)
+
+    def test_cross_delegation(self) -> None:
+        baker1 = self.bootstrap_baker()
+        baker2 = self.bootstrap_baker()
+        baker3 = self.bootstrap_baker()
+        governance = self.deploy_delegated_governance()
+
+        baker1_pkh = pkh(baker1)
+        baker2_pkh = pkh(baker2)
+        baker3_pkh = pkh(baker3)
+
+        # Baker1 délègue à Baker2
+        governance.using(baker1).set_delegate(baker2_pkh, True, None).send()
+        self.bake_block()
+
+        # Baker2 délègue à Baker3
+        governance.using(baker2).set_delegate(baker3_pkh, True, None).send()
+        self.bake_block()
+
+        # Vérification des délégations indépendantes
+        assert governance.is_delegate(baker2_pkh, baker1_pkh, None)
+        assert governance.is_delegate(baker3_pkh, baker2_pkh, None)
+        assert not governance.is_delegate(baker3_pkh, baker1_pkh, None)
+
+    def test_storage_cleanup_comprehensive(self) -> None:
+        baker1 = self.bootstrap_baker()
+        baker2 = self.bootstrap_baker()
+        delegate = self.bootstrap_no_baker()
+        governance = self.deploy_delegated_governance()
+
+        baker1_pkh = pkh(baker1)
+        baker2_pkh = pkh(baker2)
+        delegate_pkh = pkh(delegate)
+
+        # Délégation initiale par les deux bakers
+        governance.using(baker1).set_delegate(delegate_pkh, True, None).send()
+        self.bake_block()
+        governance.using(baker2).set_delegate(delegate_pkh, True, None).send()
+        self.bake_block()
+
+        # Vérification des délégations initiales
+        assert governance.is_delegate(delegate_pkh, baker1_pkh, None)
+        assert governance.is_delegate(delegate_pkh, baker2_pkh, None)
+
+        # Retrait de la délégation de baker1
+        governance.using(baker1).set_delegate(delegate_pkh, False, None).send()
+        self.bake_block()
+
+        # Vérification que baker2 est toujours délégué
+        assert not governance.is_delegate(delegate_pkh, baker1_pkh, None)
+        assert governance.is_delegate(delegate_pkh, baker2_pkh, None)
+
+        # Retrait de la délégation de baker2
+        governance.using(baker2).set_delegate(delegate_pkh, False, None).send()
+        self.bake_block()
+
+        # Vérification que toutes les délégations sont supprimées
+        assert not governance.is_delegate(delegate_pkh, baker1_pkh, None)
+        assert not governance.is_delegate(delegate_pkh, baker2_pkh, None)
+        assert governance.list_delegates(delegate_pkh, None) == []
