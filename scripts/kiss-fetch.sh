@@ -27,9 +27,16 @@ mangled_url="${KISSCACHE}/api/v1/fetch?url=${encoded_url}"
 # shellcheck disable=SC2086
 if curl --output /dev/null --silent --head --fail "$KISSCACHE"; then
   # Use curl to fetch the mangled URL
-  echo "curl -L $arguments $mangled_url" >> /tmp/kiss.log
   curl -L $arguments $mangled_url
+  if curl -L $arguments $mangled_url; then
+    echo "Kisscache hit: curl -L $arguments $mangled_url" >> /tmp/kiss.log
+  else
+    echo "Kisscache error: curl -L $arguments $mangled_url" >> /tmp/kiss.log
+  fi
 else
-  echo "Kisscache server unreachable, falling back to fetch using mangled URL" >> /tmp/kiss.log
-  curl -L $arguments $mangled_url
+  if curl -L $arguments $mangled_url; then
+    echo "Kisscache server unreachable, falling back to fetch using mangled URL" >> /tmp/kiss.log
+  else
+    echo "Direct download failed" >> /tmp/kiss.log
+  fi
 fi
