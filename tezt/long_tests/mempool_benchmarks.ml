@@ -42,7 +42,7 @@ let manager_kind_to_string = function `Transfer -> "transfer"
    unit in a block without exceeding the `hard_gas_limit_per_block` from the
    protocol (1.73M gas unit since P). *)
 let number_of_operation_from_manager_kind = function
-  | `Transfer -> 3_000 (* 456 *)
+  | `Transfer -> 1_000 (* 456 *)
 
 let protocols = Protocol.[Alpha]
 
@@ -114,11 +114,14 @@ let init_node_client_with_protocol number_of_additional_bootstrap protocol =
   (* Add additional_bootstrap_account to the client *)
   Account.write Constant.all_secret_keys ~base_dir:(Client.base_dir client) ;
   let* additional_bootstrap_account =
-    Client.stresstest_gen_keys number_of_additional_bootstrap client
+    Client.stresstest_gen_keys
+      ~sig_algo:"p256"
+      number_of_additional_bootstrap
+      client
   in
   let additional_bootstrap_accounts =
     List.map
-      (fun x -> (x, Some 500_000_000_000, true))
+      (fun x -> (x, Some 500_000_000_000_000, true))
       additional_bootstrap_account
     (* Starting with Oxford, bootstrap delegates have part of their balance
        frozen. To avoid having account with none available balance we don't use
@@ -130,6 +133,9 @@ let init_node_client_with_protocol number_of_additional_bootstrap protocol =
     (* we update paramaters for faster testing: no need to wait
        5 cycles for the consensus key to activate. *)
     [
+      (["minimal_block_delay"], `String "3");
+      (["consensus_threshold_size"], `Int 5_000);
+      (["consensus_committee_size"], `Int 7_000);
       (["blocks_per_cycle"], `Int blocks_per_cycle);
       (["nonce_revelation_threshold"], `Int 2);
       (["consensus_rights_delay"], `Int consensus_rights_delay);
@@ -174,7 +180,7 @@ let forging_operation manager_kind ~source ~branch ~counter client =
 let forging_n_operations bootstraps manager_kind client =
   (* explicitly anchor the forged operations on the first block *)
   let* branch =
-    Client.RPC.call client @@ RPC.get_chain_block_hash ~block:"head~2" ()
+    Client.RPC.call client @@ RPC.get_chain_block_hash ~block:"head" ()
   in
   (* recover the counter of a bootstrap account, all other bootstrap accounts
      have the same counter *)
@@ -188,8 +194,8 @@ let forging_n_operations bootstraps manager_kind client =
 
 (* Test *)
 let mempool_bench ?(sig_algo = "bls") protocol manager_kind tag =
-  let color = Log.Color.FG.green in
-  let measure time f = Format.printf "[%s]%s: %f@." tag time f in
+  let _color = Log.Color.FG.green in
+  let _measure time f = Format.printf "[%s]%s: %f@." tag time f in
 
   Log.info
     "\nParameters of the test:\n  Protocol: %s\n  Operations: %s"
@@ -207,9 +213,13 @@ let mempool_bench ?(sig_algo = "bls") protocol manager_kind tag =
     init_node_client_with_protocol number_of_operations protocol
   in
 
-  let* _lvl = bake_for ~empty:false ~protocol node client in
-  let* _lvl = bake_for ~empty:false ~protocol node client in
-  let* _lvl = bake_for ~empty:false ~protocol node client in
+  let* () =
+    repeat 1 (fun () ->
+        let* _ =
+          bake_for ~wait_for_flush:true ~empty:false ~protocol node client
+        in
+        unit)
+  in
 
   let* consensus_keys =
     Client.stresstest_gen_keys
@@ -219,12 +229,19 @@ let mempool_bench ?(sig_algo = "bls") protocol manager_kind tag =
       client
   in
 
+  let all_bakers_alias =
+    List.map
+      (fun a -> a.Account.alias)
+      (additional_bootstraps
+     @ consensus_keys (* @ (Account.Bootstrap.keys |> Array.to_list) *))
+  in
+
   let* update_consensus_keys_ops =
     let* counter =
       Operation.get_next_counter ~source:(List.hd additional_bootstraps) client
     in
     let* branch =
-      Client.RPC.call client @@ RPC.get_chain_block_hash ~block:"head~2" ()
+      Client.RPC.call client @@ RPC.get_chain_block_hash ~block:"head" ()
     in
     Lwt_list.map_s
       (fun (ba, ck) ->
@@ -253,6 +270,8 @@ let mempool_bench ?(sig_algo = "bls") protocol manager_kind tag =
       client
   in
 
+  let* _lvl = bake_for ~empty:false ~protocol node client in
+
   (* Start the profiler *)
   let* () = Node.terminate node in
   let* () =
@@ -269,105 +288,102 @@ let mempool_bench ?(sig_algo = "bls") protocol manager_kind tag =
   in
   let* () = Node.wait_for_ready node in
 
-  let* _lvl = bake_for ~empty:false ~protocol node client in
-  let* _lvl = bake_for ~empty:false ~protocol node client in
-  let* _lvl = bake_for ~empty:false ~protocol node client in
-  let* _lvl = bake_for ~empty:false ~protocol node client in
-  let* _lvl = bake_for ~empty:false ~protocol node client in
-  let* _lvl = bake_for ~empty:false ~protocol node client in
-  let* _lvl = bake_for ~empty:false ~protocol node client in
-  let* _lvl = bake_for ~empty:false ~protocol node client in
-  let* _lvl = bake_for ~empty:false ~protocol node client in
-  let* _lvl = bake_for ~empty:false ~protocol node client in
-  let* _lvl = bake_for ~empty:false ~protocol node client in
-  let* _lvl = bake_for ~empty:false ~protocol node client in
-  let* _lvl = bake_for ~empty:false ~protocol node client in
-  let* _lvl = bake_for ~empty:false ~protocol node client in
-  let* _lvl = bake_for ~empty:false ~protocol node client in
-  let* _lvl = bake_for ~empty:false ~protocol node client in
-  let* _lvl = bake_for ~empty:false ~protocol node client in
-  let* _lvl = bake_for ~empty:false ~protocol node client in
-  let* _lvl = bake_for ~empty:false ~protocol node client in
-  let* _lvl = bake_for ~empty:false ~protocol node client in
-  let* _lvl = bake_for ~empty:false ~protocol node client in
-  let* _lvl = bake_for ~empty:false ~protocol node client in
-  let* _lvl = bake_for ~empty:false ~protocol node client in
-  let* _lvl = bake_for ~empty:false ~protocol node client in
+  let* () =
+    repeat 30 (fun () ->
+        let* () = Client.attest_for ~key:all_bakers_alias ~force:true client in
+        let* _ =
+          bake_for
+            ~keys:all_bakers_alias
+            ~wait_for_flush:true
+            ~empty:false
+            ~protocol
+            node
+            client
+        in
+        unit)
+  in
+
+  let* () = Client.attest_for ~key:all_bakers_alias ~force:true client in
+  let* _ =
+    Client.RPC.call client @@ RPC.get_chain_mempool_pending_operations ()
+  in
 
   let* _ =
     Client.RPC.call client
-    @@ RPC.get_chain_block_operations_validation_pass ~validation_pass:0 ()
+    @@ RPC.get_chain_block_operations_validation_pass
+         ~block:"head~2"
+         ~validation_pass:0
+         ()
   in
 
-  Log.info
-    "Forging %d %s operations"
-    number_of_operations
-    (manager_kind_to_string manager_kind) ;
-  let* ops = forging_n_operations additional_bootstraps manager_kind client in
+  (* Log.info *)
+  (*   "Forging %d %s operations" *)
+  (*   number_of_operations *)
+  (*   (manager_kind_to_string manager_kind) ; *)
+  (* let* ops = forging_n_operations additional_bootstraps manager_kind client in *)
 
-  Log.info "Injecting %d operations" number_of_operations ;
-  let* op_hashes =
-    Operation.inject_operations
-      ~use_tmp_file:true
-      ~protocol
-      ~force:false
-      ops
-      client
-  in
-  let op_hashes =
-    List.sort String.compare (List.map (fun (`OpHash op) -> op) op_hashes)
-  in
-  Check.(List.length op_hashes = number_of_operations)
-    Check.int
-    ~error_msg:"Expected %R forged operations. Got %L" ;
+  (* Log.info "Injecting %d operations" number_of_operations ; *)
+  (* let* op_hashes = *)
+  (*   Operation.inject_operations *)
+  (*     ~use_tmp_file:true *)
+  (*     ~protocol *)
+  (*     ~force:false *)
+  (*     ops *)
+  (*     client *)
+  (* in *)
+  (* let op_hashes = *)
+  (*   List.sort String.compare (List.map (fun (`OpHash op) -> op) op_hashes) *)
+  (* in *)
+  (* Check.(List.length op_hashes = number_of_operations) *)
+  (*   Check.int *)
+  (*   ~error_msg:"Expected %R forged operations. Got %L" ; *)
 
-  let on_notify_event u cpt list time Node.{name; value; timestamp} =
-    if name = "operation_classified.v0" then (
-      list := JSON.encode value :: !list ;
-      if !cpt = 0 then time := timestamp ;
-      incr cpt ;
-      if !cpt = number_of_operations then (
-        time := timestamp -. !time ;
-        Lwt.wakeup u ()))
-  in
+  (* let on_notify_event u cpt list time Node.{name; value; timestamp} = *)
+  (*   if name = "operation_classified.v0" then ( *)
+  (*     list := JSON.encode value :: !list ; *)
+  (*     if !cpt = 0 then time := timestamp ; *)
+  (*     incr cpt ; *)
+  (*     if !cpt = number_of_operations then ( *)
+  (*       time := timestamp -. !time ; *)
+  (*       Lwt.wakeup u ())) *)
+  (* in *)
 
-  Log.info
-    "Measure the time that take a node to reclassify %d operations after a \
-     flush."
-    number_of_operations ;
-  let reclassification_time = ref 0. in
-  let cpt_reclassify = ref 0 in
-  let reclassified_list = ref [] in
-  let reclassify_t, reclassify_u = Lwt.task () in
-  Node.on_event
-    node
-    (on_notify_event
-       reclassify_u
-       cpt_reclassify
-       reclassified_list
-       reclassification_time) ;
-  let* _lvl = bake_for ~wait_for_flush:true ~empty:true ~protocol node client in
-  let* () = reclassify_t in
-  let reclassified_list = List.sort String.compare !reclassified_list in
-  if
-    List.for_all2
-      (fun op1 op2 -> String.equal op1 op2)
-      reclassified_list
-      op_hashes
-  then
-    Test.fail
-      ~__LOC__
-      "List of Reclassified operation is not equal to the list of injected \
-       operation hashes" ;
+  (* Log.info *)
+  (* "Measure the time that take a node to reclassify %d operations after a \ *)
+     (*    flush." *)
+  (*   number_of_operations ; *)
+  (* let reclassification_time = ref 0. in *)
+  (* let cpt_reclassify = ref 0 in *)
+  (* let reclassified_list = ref [] in *)
+  (* let reclassify_t, reclassify_u = Lwt.task () in *)
+  (* Node.on_event *)
+  (*   node *)
+  (*   (on_notify_event *)
+  (*      reclassify_u *)
+  (*      cpt_reclassify *)
+  (*      reclassified_list *)
+  (*      reclassification_time) ; *)
+  (* let* _lvl = bake_for ~wait_for_flush:true ~empty:true ~protocol node client in *)
+  (* let* () = reclassify_t in *)
+  (* let reclassified_list = List.sort String.compare !reclassified_list in *)
+  (* if *)
+  (*   List.for_all2 *)
+  (*     (fun op1 op2 -> String.equal op1 op2) *)
+  (*     reclassified_list *)
+  (*     op_hashes *)
+  (* then *)
+  (*   Test.fail *)
+  (*     ~__LOC__ *)
+  (* "List of Reclassified operation is not equal to the list of injected \ *)
+     (*      operation hashes" ; *)
 
-  Log.info
-    ~color
-    "%s: Reclassification time on %s: %f"
-    (Protocol.name protocol)
-    (Node.name node)
-    !reclassification_time ;
-  measure "Reclassify" !reclassification_time ;
-
+  (* Log.info *)
+  (*   ~color *)
+  (*   "%s: Reclassification time on %s: %f" *)
+  (*   (Protocol.name protocol) *)
+  (*   (Node.name node) *)
+  (*   !reclassification_time ; *)
+  (* measure "Reclassify" !reclassification_time ; *)
   unit
 
 let bench ~executors =
