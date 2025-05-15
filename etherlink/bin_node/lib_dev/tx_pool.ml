@@ -928,7 +928,8 @@ let mode () =
 module Tx_container = struct
   let nonce ~next_nonce:_ address = nonce address
 
-  let add ~next_nonce:_ tx_object ~raw_tx =
+  let add ~next_nonce:_ tx_object ~raw_tx ?scope () =
+    ignore scope ;
     let raw_tx_str = Ethereum_types.hex_to_bytes raw_tx in
     add tx_object raw_tx_str
 

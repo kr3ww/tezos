@@ -198,6 +198,8 @@ module type Tx_container = sig
     next_nonce:Ethereum_types.quantity ->
     Ethereum_types.legacy_transaction_object ->
     raw_tx:Ethereum_types.hex ->
+    ?scope:Opentelemetry.Scope.t ->
+    unit ->
     (Ethereum_types.hash, string) result tzresult Lwt.t
 
   (** [find hash] returns the transaction_object found in tx

@@ -1048,7 +1048,8 @@ module Tx_container = struct
       (Inject {next_nonce; payload = txn; tx_object; callback})
     |> handle_request_error
 
-  let add ~next_nonce tx_object ~raw_tx =
+  let add ~next_nonce tx_object ~raw_tx ?scope () =
+    ignore scope ;
     let open Lwt_result_syntax in
     let* res = inject ~next_nonce tx_object raw_tx in
     match res with

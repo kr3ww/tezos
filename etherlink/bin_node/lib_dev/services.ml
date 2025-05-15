@@ -758,6 +758,8 @@ let dispatch_request (rpc_server_family : Rpc_types.rpc_server_family)
             in
             build_with_input ~f module_ parameters
         | Send_raw_transaction.Method ->
+            Opentelemetry_lwt.Trace.with_ "Send_raw_transaction.Method"
+            @@ fun _ ->
             if not config.experimental_features.enable_send_raw_transaction then
               Lwt.return_error
               @@ Rpc_errors.transaction_rejected
@@ -773,6 +775,8 @@ let dispatch_request (rpc_server_family : Rpc_types.rpc_server_family)
               let f raw_tx =
                 let txn = Ethereum_types.hex_to_bytes raw_tx in
                 let* is_valid =
+                  Opentelemetry_lwt.Trace.with_ "Validate.is_tx_valid"
+                  @@ fun _ ->
                   Validate.is_tx_valid
                     ?max_number_of_chunks
                     (module Backend_rpc)
@@ -787,7 +791,8 @@ let dispatch_request (rpc_server_family : Rpc_types.rpc_server_family)
                     rpc_error (Rpc_errors.transaction_rejected err None)
                 | Ok (next_nonce, transaction_object) -> (
                     let* tx_hash =
-                      Tx_container.add ~next_nonce transaction_object ~raw_tx
+                      Opentelemetry.Trace.with_ "Tx_container.add" @@ fun _ ->
+                      Tx_container.add ~next_nonce transaction_object ~raw_tx ()
                     in
                     match tx_hash with
                     | Ok tx_hash -> rpc_ok tx_hash
@@ -1065,6 +1070,7 @@ let dispatch_private_request (rpc_server_family : Rpc_types.rpc_server_family)
                   ~next_nonce
                   transaction_object
                   ~raw_tx:transaction
+                  ()
               in
               match tx_hash with
               | Ok tx_hash -> rpc_ok tx_hash

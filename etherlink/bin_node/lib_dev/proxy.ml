@@ -23,7 +23,8 @@ let container_forward_tx ~evm_node_endpoint ~keep_alive :
   (module struct
     let nonce ~next_nonce _address = Lwt_result.return next_nonce
 
-    let add ~next_nonce:_ _tx_object ~raw_tx =
+    let add ~next_nonce:_ _tx_object ~raw_tx ?scope () =
+      ignore scope ;
       match evm_node_endpoint with
       | Some evm_node_endpoint ->
           Injector.send_raw_transaction

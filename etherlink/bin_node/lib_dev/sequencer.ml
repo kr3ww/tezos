@@ -68,7 +68,7 @@ let loop_sequencer backend
               match res with
               | Ok (next_nonce, txn_obj) ->
                   let raw_tx = Ethereum_types.hex_of_utf8 raw_tx in
-                  let* _ = Tx_container.add ~next_nonce txn_obj ~raw_tx in
+                  let* _ = Tx_container.add ~next_nonce txn_obj ~raw_tx () in
                   return_unit
               | Error reason ->
                   let hash = Ethereum_types.hash_raw_tx raw_tx in
