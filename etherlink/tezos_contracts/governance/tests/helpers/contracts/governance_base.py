@@ -23,7 +23,7 @@ class GovernanceBase(ContractHelper):
             'proposal_quorum': 80,
             'promotion_quorum': 80,
             'promotion_supermajority': 80,
-            'delegation_contract': custom_config.get('delegation_contract', 'KT1...') if custom_config else 'KT1...',
+            'delegation_contract': 'tz1burnburnburnburnburnburnburjAYjjX',
         }
 
         if custom_config is not None:

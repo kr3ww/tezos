@@ -15,15 +15,39 @@ class CommitteeGovernanceNewProposalTestCase(BaseTestCase):
             governance.using(baker).vote(YEA_VOTE).with_amount(1).send()
 
     def test_should_fail_if_sender_has_no_voting_power(self) -> None:
+        baker = self.bootstrap_baker()
         no_baker = self.bootstrap_no_baker()
-        governance = self.deploy_sequencer_governance()
+        delegation = self.deploy_delegated_governance()
+        governance_started_at_level = self.get_current_level() + 1
+        governance = self.deploy_sequencer_governance(custom_config={
+            'started_at_level': governance_started_at_level,
+            'period_length': 3,
+            'proposal_quorum': 20, # 1 baker out of 5 will vote
+            'delegation_contract': delegation.address
+        })
+
+        payload = {
+            'sequencer_pk': 'edpkurcgafZ2URyB6zsm5d1YqmLt9r1Lk89J81N6KpyMaUzXWEsv1X',
+            'pool_address': 'B7A97043983f24991398E5a82f63F4C58a417185'
+        }
+
+        governance.using(baker).new_proposal(payload['sequencer_pk'], payload['pool_address']).send()
+        self.bake_block()
+        
+        # Period index: 0. Block: 3 of 3
+        self.bake_block()
+        # Period index: 1. Block: 1 of 3
+        self.bake_block()
 
         with self.raisesMichelsonError(NO_VOTING_POWER):
             governance.using(no_baker).vote(YEA_VOTE).send()
 
     def test_should_fail_if_current_period_is_not_promotion(self) -> None:
         baker = self.bootstrap_baker()
-        governance = self.deploy_sequencer_governance()
+        delegation = self.deploy_delegated_governance()
+        governance = self.deploy_sequencer_governance(custom_config={
+            'delegation_contract': delegation.address
+        })
 
         with self.raisesMichelsonError(NOT_PROMOTION_PERIOD):
             governance.using(baker).vote(YEA_VOTE).send()
@@ -32,13 +56,15 @@ class CommitteeGovernanceNewProposalTestCase(BaseTestCase):
         baker1 = self.bootstrap_baker()
         baker2 = self.bootstrap_baker()
         baker3 = self.bootstrap_baker()
+        delegation = self.deploy_delegated_governance()
         # deploying will take 1 block
         governance_started_at_level = self.get_current_level() + 1
         # Period index: 0. Block: 1 of 3
         governance = self.deploy_sequencer_governance(custom_config={
             'started_at_level': governance_started_at_level,
             'period_length': 3,
-            'proposal_quorum': 20 # 1 baker out of 5 will vote
+            'proposal_quorum': 20, # 1 baker out of 5 will vote
+            'delegation_contract': delegation.address
         })
         
         payload = {

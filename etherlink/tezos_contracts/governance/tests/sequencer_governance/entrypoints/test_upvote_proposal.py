@@ -20,7 +20,10 @@ class CommitteeGovernanceUpvoteProposalTestCase(BaseTestCase):
 
     def test_should_fail_if_sender_has_no_voting_power(self) -> None:
         no_baker = self.bootstrap_no_baker()
-        governance = self.deploy_sequencer_governance()
+        delegation = self.deploy_delegated_governance()
+        governance = self.deploy_sequencer_governance(custom_config={
+            'delegation_contract': delegation.address
+        })
 
         payload = {
             'sequencer_pk': 'edpkurcgafZ2URyB6zsm5d1YqmLt9r1Lk89J81N6KpyMaUzXWEsv1X',
@@ -107,11 +110,13 @@ class CommitteeGovernanceUpvoteProposalTestCase(BaseTestCase):
         baker = self.bootstrap_baker()
         # deploying will take 1 block
         governance_started_at_level = self.get_current_level() + 1
+        delegation = self.deploy_delegated_governance()
         # Period index: 0. Block: 1 of 5
         governance = self.deploy_sequencer_governance(custom_config={
             'started_at_level': governance_started_at_level,
             'period_length': 5,
-            'upvoting_limit': 5
+            'upvoting_limit': 5,
+            'delegation_contract': delegation.address
         })
         
         payload = {

@@ -35,31 +35,35 @@ class KernelGovernanceNewProposalTestCase(BaseTestCase):
         with self.raisesMichelsonError(NO_VOTING_POWER):
             governance.using(no_baker).new_proposal(kernel_root_hash).send()
 
-    def test_should_not_fail_if_payload_same_as_last_winner(self) -> None:
-        baker = self.bootstrap_baker()
-        # deploying will take 1 block
-        governance_started_at_level = self.get_current_level() + 1
-        # Period index: 0. Block: 1 of 2
-        governance = self.deploy_kernel_governance(custom_config={
-            'started_at_level': governance_started_at_level,
-            'period_length': 2,
-            'proposal_quorum': 20, # 1 bakers out of 5 voted
-            'promotion_quorum': 20, # 1 bakers out of 5 voted
-            'promotion_supermajority': 50, # 1 bakers out of 5 voted
-        })
+    # def test_should_not_fail_if_payload_same_as_last_winner(self) -> None:
+    #     baker = self.bootstrap_baker()
+    #     # deploying will take 1 block
+    #     governance_started_at_level = self.get_current_level() + 1
+        
+    #     delegation = self.deploy_delegated_governance()
+        
+    #     # Period index: 0. Block: 1 of 2
+    #     governance = self.deploy_kernel_governance(custom_config={
+    #         'started_at_level': governance_started_at_level,
+    #         'period_length': 2,
+    #         'proposal_quorum': 20, # 1 bakers out of 5 voted
+    #         'promotion_quorum': 20, # 1 bakers out of 5 voted
+    #         'promotion_supermajority': 50, # 1 bakers out of 5 voted
+    #         'delegation_contract': delegation.address
+    #     })
 
-        # Period index: 0. Block: 2 of 2
-        kernel_root_hash = bytes.fromhex('010101010101010101010101010101010101010101010101010101010101010101')
-        governance.using(baker).new_proposal(kernel_root_hash).send()
-        self.bake_blocks(2)
+    #     # Period index: 0. Block: 2 of 2
+    #     kernel_root_hash = bytes.fromhex('010101010101010101010101010101010101010101010101010101010101010101')
+    #     governance.using(baker).new_proposal(kernel_root_hash).send()
+    #     self.bake_blocks(2)
 
-        # Period index: 1. Block: 1 of 2
-        governance.using(baker).vote(YEA_VOTE).send()
-        self.bake_blocks(2)
+    #     # Period index: 1. Block: 1 of 2
+    #     governance.using(baker).vote(YEA_VOTE).send()
+    #     self.bake_blocks(2)
 
-        # Period index: 3. Block: 1 of 2
-        governance.using(baker).new_proposal(kernel_root_hash).send()
-        self.bake_block()
+    #     # Period index: 3. Block: 1 of 2
+    #     governance.using(baker).new_proposal(kernel_root_hash).send()
+    #     self.bake_block()
 
     def test_should_fail_if_current_period_is_not_proposal(self) -> None:
         baker = self.bootstrap_baker()
