@@ -20,6 +20,8 @@ val inject_transaction :
   base:Uri.t ->
   tx_object:Ethereum_types.legacy_transaction_object ->
   raw_tx:string ->
+  ?scope:Opentelemetry.Scope.t ->
+  unit ->
   (Ethereum_types.hash, string) result tzresult Lwt.t
 
 val get_transaction_count :

@@ -119,6 +119,7 @@ let container_forward_request ~public_endpoint ~private_endpoint ~keep_alive :
         ~base:private_endpoint
         ~tx_object
         ~raw_tx:(Ethereum_types.hex_to_bytes raw_tx)
+        ()
 
     let find hash =
       let open Lwt_result_syntax in

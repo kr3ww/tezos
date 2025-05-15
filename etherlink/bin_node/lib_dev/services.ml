@@ -1031,7 +1031,8 @@ let dispatch_private_request (rpc_server_family : Rpc_types.rpc_server_family)
         let open Lwt_result_syntax in
         let f
             ( (transaction_object : Ethereum_types.legacy_transaction_object),
-              raw_txn ) =
+              raw_txn,
+              _scope ) =
           let* is_valid =
             let get_nonce () =
               let* next_nonce =
