@@ -392,7 +392,14 @@ let () =
       ]
     ~description:
       "Scheduled pipeline for scanning vulnerabilities in the Docker image for \
-       the latest release candidate of Octez"
+       the latest release candidate of Octez" ;
+  register
+    "schedule_documentation"
+    schedule_documentation
+    ~jobs:[Common.job_datadog_pipeline_trace]
+    ~description:
+      "Scheduled pipeline that updates the octez.com/docs documentation \
+       without being interrupted."
 
 (** {Manual pipelines} *)
 
