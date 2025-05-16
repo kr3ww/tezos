@@ -5,6 +5,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+open Common
 open Tezos_ci
 
-let jobs : tezos_job list = [Common.job_datadog_pipeline_trace]
+let jobs : tezos_job list =
+  [Common.job_datadog_pipeline_trace; Documentation.job_odoc ()]
