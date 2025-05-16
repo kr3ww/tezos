@@ -14,13 +14,25 @@
 
 open Protocol
 
-(* Init genesis with 8 accounts including at least 5 BLS *)
-let init_genesis_with_some_bls_accounts ?policy ?dal_enable
-    ?aggregate_attestation () =
+let profiler = Tezos_profiler.Profiler.unplugged ()
+
+let instance =
+  Tezos_profiler.Profiler.instance
+    Tezos_profiler_backends.Simple_profiler.auto_write_as_txt_to_file
+    ("/tmp/test_aggregate_profiling.txt", Tezos_profiler.Profiler.Info)
+
+let () = Tezos_profiler.Profiler.plug profiler instance
+
+module Profiler = (val Tezos_profiler.Profiler.wrap profiler)
+
+(* Initialize genesis with BLS accounts.
+   Creates 8 accounts by default, including at least 5 BLS accounts.*)
+let init_genesis_with_some_bls_accounts ?(bls_accounts = 5)
+    ?(random_accounts = 3) ?policy ?dal_enable ?aggregate_attestation () =
   let open Lwt_result_syntax in
-  let*? random_accounts = Account.generate_accounts 3 in
+  let*? random_accounts = Account.generate_accounts random_accounts in
   let*? bls_accounts =
-    List.init ~when_negative_length:[] 5 (fun _ ->
+    List.init ~when_negative_length:[] bls_accounts (fun _ ->
         Account.new_account ~algo:Signature.Bls ())
   in
   let bootstrap_accounts =
