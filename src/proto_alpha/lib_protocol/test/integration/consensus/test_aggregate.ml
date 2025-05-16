@@ -28,13 +28,15 @@ module Profiler = (val Tezos_profiler.Profiler.wrap profiler)
 (* Initialize genesis with BLS accounts.
    Creates 8 accounts by default, including at least 5 BLS accounts.*)
 let init_genesis_with_some_bls_accounts ?(bls_accounts = 5)
-    ?(random_accounts = 3) ?policy ?dal_enable ?aggregate_attestation () =
+    ?(random_accounts = 3) ?policy ?consensus_committee_size ?dal_enable
+    ?aggregate_attestation () =
   let open Lwt_result_syntax in
   let*? random_accounts = Account.generate_accounts random_accounts in
   let*? bls_accounts =
     List.init ~when_negative_length:[] bls_accounts (fun _ ->
         Account.new_account ~algo:Signature.Bls ())
   in
+  Format.printf "init_genesis.bls_accounts = %d@." (List.length bls_accounts) ;
   let bootstrap_accounts =
     Account.make_bootstrap_accounts (random_accounts @ bls_accounts)
   in
@@ -42,6 +44,7 @@ let init_genesis_with_some_bls_accounts ?(bls_accounts = 5)
     Block.genesis
       ?dal_enable
       ?aggregate_attestation
+      ?consensus_committee_size
       ~consensus_threshold_size:0
       bootstrap_accounts
   in
@@ -231,6 +234,15 @@ let filter_attesters_with_bls_key =
   List.filter_map (fun (attester : RPC.Validators.t) ->
       match (attester.consensus_key, attester.slots) with
       | Bls _, slot :: _ -> Some (slot, attester)
+      | _ -> None)
+
+(* [filter_attesters_with_non_bls_key attesters] filters attesters with a
+   non-BLS consensus key and at least one slot, returning a list of
+   (minimal slot, attester) pairs. *)
+let filter_attesters_with_non_bls_key =
+  List.filter_map (fun (attester : RPC.Validators.t) ->
+      match (attester.consensus_key, attester.slots) with
+      | (Ed25519 _ | Secp256k1 _ | P256 _), slot :: _ -> Some (slot, attester)
       | _ -> None)
 
 let test_aggregate_feature_flag_enabled () =
@@ -811,6 +823,164 @@ let test_metadata_committee_is_correctly_ordered () =
   in
   return_unit
 
+let test_aggregation_bench () =
+  let open Lwt_result_syntax in
+  () [@profiler.record {verbosity = Info} "test_aggregation_bench"] ;
+  let*? bls_accounts =
+    List.init ~when_negative_length:[] 300 (fun _ ->
+        Account.new_account ~algo:Signature.Bls ())
+  in
+  let pks =
+    List.filter_map
+      (fun account ->
+        match account.Account.pk with Bls pk -> Some pk | _ -> None)
+      bls_accounts
+  in
+  let _ =
+    (Tezos_crypto.Signature.Bls.aggregate_public_key_opt
+       ~subgroup_check:false
+       pks
+     [@profiler.record_f
+       {verbosity = Info}
+         (Format.sprintf
+            "aggregate_public_key_opt for %d pks"
+            (List.length pks))])
+  in
+  let weighted_pks = List.mapi (fun n pk -> (Z.of_int n, pk)) pks in
+  let _ =
+    (Tezos_crypto.Signature.Bls.aggregate_public_key_weighted_opt
+       ~subgroup_check:false
+       weighted_pks
+     [@profiler.record_f
+       {verbosity = Info}
+         (Format.sprintf
+            "aggregate_public_key_weighted_opt for %d pks"
+            (List.length pks))])
+  in
+  let* _genesis, block =
+    (init_genesis_with_some_bls_accounts
+       ~consensus_committee_size:7000
+       ~bls_accounts:300
+       ~random_accounts:50
+       ~aggregate_attestation:true
+       ~dal_enable:true
+       ()
+     [@profiler.record_f
+       {verbosity = Info} "init_genesis_with_some_bls_accounts"])
+  in
+  let* attesters = Context.get_attesters (B block) in
+  let bls_delegates_with_slots = filter_attesters_with_bls_key attesters in
+  let _size = List.length bls_delegates_with_slots in
+  let* attestations =
+    let* attesters = Context.get_attesters (B block) in
+    let bls_delegates_with_slots = filter_attesters_with_bls_key attesters in
+    (List.map_es
+       (fun (slot, attester) ->
+         Op.raw_attestation
+           ~delegate:attester.RPC.Validators.delegate
+           ~slot
+           block)
+       bls_delegates_with_slots
+     [@profiler.record_f
+       {verbosity = Info} (Format.sprintf "craft & sign %d attestations" _size)])
+  in
+  let attestations_aggregate =
+    let op =
+      (Op.aggregate
+         attestations
+       [@profiler.record_f
+         {verbosity = Info}
+           (Format.sprintf "Op.aggregate for %d attestations" _size)])
+    in
+    WithExceptions.Option.get ~loc:__LOC__ op
+  in
+  let* i = Incremental.begin_construction block in
+  let* _ =
+    (Incremental.validate_operation
+       i
+       attestations_aggregate
+     [@profiler.record_f
+       {verbosity = Info}
+         (Format.sprintf
+            "Incremental.validate_operation for an aggregate of %d attestations"
+            _size)])
+  in
+  () [@profiler.stop] ;
+  (*
+  let domain_count = Domain.recommended_domain_count () in
+  Format.printf "domain_count = %d@." domain_count ;
+  let* worker =
+    match Tezos_bees.Task_worker.worker "worker" domain_count with
+    | Ok r -> return r
+    | _ -> assert false
+  in
+  let split_in_batches batch_size l =
+    let rec split n (acc, l) =
+      match l with
+      | hd :: tl as l ->
+          if n <= 0 then (acc, l) else split (n - 1) (hd :: acc, tl)
+      | [] -> (acc, l)
+    in
+    let rec loop acc l =
+      match split batch_size ([], l) with
+      | batch, [] -> batch :: acc
+      | batch, l' -> loop (batch :: acc) l'
+    in
+    loop [] l
+  in
+  let*! _ =
+    let batch_size = 100 in
+    let batches = split_n batch_size pks in
+    (Tezos_bees.Task_worker.launch_tasks_and_wait
+       worker
+       "oeoeoe"
+       Tezos_crypto.Signature.Bls.aggregate_public_key_opt
+       batches
+     [@profiler.record_f
+       {verbosity = Info}
+         (Format.sprintf
+            "launch_tasks_and_wait with batch_size = %d"
+            batch_size)])
+  in
+*)
+  return_unit
+
+let test_attestations_bench () =
+  let open Lwt_result_syntax in
+  () [@profiler.record {verbosity = Info} "test_attestations_bench"] ;
+  let* _genesis, block =
+    (init_genesis_with_some_bls_accounts
+       ~consensus_committee_size:7000
+       ~random_accounts:10
+       ~aggregate_attestation:true
+       ~dal_enable:true
+       ()
+     [@profiler.record_f
+       {verbosity = Info} "init_genesis_with_some_bls_accounts"])
+  in
+  let* attesters = Context.get_attesters (B block) in
+  (* Filter delegates with BLS keys that have at least one slot *)
+  let* operations =
+    let attesters = filter_attesters_with_non_bls_key attesters in
+    Format.printf "attesters_with_non_bls_keys = %d" (List.length attesters) ;
+    List.map_es
+      (fun (_, delegate) ->
+        Op.attestation ~delegate:delegate.RPC.Validators.delegate block)
+      attesters
+  in
+  let* i = Incremental.begin_construction block in
+  let* _ =
+    (List.fold_left_es
+       (fun i op -> Incremental.validate_operation i op)
+       i
+       operations
+     [@profiler.record_f
+       {verbosity = Info}
+         (Format.sprintf "validate %d attestations" (List.length operations))])
+  in
+  Profiler.stop () ;
+  return_unit
+
 let tests =
   [
     Tztest.tztest
@@ -870,6 +1040,8 @@ let tests =
       "test_metadata_committee_is_correctly_ordered"
       `Quick
       test_metadata_committee_is_correctly_ordered;
+    Tztest.tztest "test_aggregation_bench" `Quick test_aggregation_bench;
+    Tztest.tztest "test_attestations_bench" `Quick test_attestations_bench;
   ]
 
 let () =
