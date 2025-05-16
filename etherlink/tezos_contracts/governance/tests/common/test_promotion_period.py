@@ -7,12 +7,14 @@ from pytezos.client import PyTezosClient
 class KernelGovernancePromotionPeriodTestCase(BaseTestCase):
     def prepare_promotion_period(self, custom_config=None):
         proposer = self.bootstrap_baker()
+        delegation = self.deploy_delegated_governance()
         # deploying will take 1 block
         governance_started_at_level = self.get_current_level() + 1
         config = {
             'started_at_level': governance_started_at_level,
             'period_length': 3,
-            'proposal_quorum': 10 # 1 bakers out of 5 voted
+            'proposal_quorum': 10, # 1 bakers out of 5 voted
+            'delegation_contract': delegation.address
         }
         if custom_config is not None:
             config.update(custom_config)
