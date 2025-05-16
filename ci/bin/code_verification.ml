@@ -491,9 +491,11 @@ let jobs pipeline_type =
            of [git add]), so can only run in [before_merging]
            pipelines. *)
         match pipeline_type with
-        | Before_merging Gitlab_merge_request | Merge_train ->
+        | Before_merging Gitlab_merge_request
+        | Before_merging Gitlab_api_call
+        | Merge_train ->
             ["./scripts/ci/lint_check_licenses.sh"]
-        | Before_merging Gitlab_api_call | Schedule_extended_test -> [])
+        | Schedule_extended_test -> [])
     in
     let job_check_jsonnet =
       job
@@ -555,7 +557,9 @@ let jobs pipeline_type =
     in
     let mr_only_jobs =
       match pipeline_type with
-      | Before_merging Gitlab_merge_request | Merge_train ->
+      | Before_merging Gitlab_merge_request
+      | Before_merging Gitlab_api_call
+      | Merge_train ->
           [
             (* This job shall only run in pipelines for MRs because it's not
                sensitive to changes in time. *)
@@ -565,7 +569,7 @@ let jobs pipeline_type =
                unmutable) *)
             job_commit_titles;
           ]
-      | Before_merging Gitlab_api_call | Schedule_extended_test -> []
+      | Schedule_extended_test -> []
     in
     [
       job_sanity_ci;
