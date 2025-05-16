@@ -4,7 +4,7 @@ from tests.helpers.errors import (
     INCORRECT_VOTE_VALUE, NO_VOTING_POWER, NOT_PROMOTION_PERIOD, PROMOTION_ALREADY_VOTED, 
     TEZ_IN_TRANSACTION_DISALLOWED
 )
-from tests.helpers.utility import DEFAULT_VOTING_POWER, DEFAULT_TOTAL_VOTING_POWER
+from tests.helpers.utility import DEFAULT_VOTING_POWER, DEFAULT_TOTAL_VOTING_POWER, pkh
 
 class KernelGovernanceNewProposalTestCase(BaseTestCase):
     def test_should_fail_if_tez_in_transaction(self) -> None:
@@ -230,3 +230,45 @@ class KernelGovernanceNewProposalTestCase(BaseTestCase):
             'remaining_blocks': 1,
             'finished_voting': None
         }
+
+    def test_should_allow_delegated_no_baker_to_vote(self) -> None:
+        baker = self.bootstrap_baker()
+        no_baker = self.bootstrap_no_baker()
+        delegation = self.deploy_delegated_governance()
+        
+        delegation.using(baker).set_delegate(pkh(no_baker), True, None).send()
+        self.bake_block()
+
+        governance_started_at_level = self.get_current_level() + 1
+
+        governance = self.deploy_kernel_governance(custom_config={
+            'started_at_level': governance_started_at_level,
+            'period_length': 5,
+            'proposal_quorum': 20, 
+            'delegation_contract': delegation.address
+        })
+
+        kernel_root_hash = bytes.fromhex('010101010101010101010101010101010101010101010101010101010101010101')
+        governance.using(baker).new_proposal(kernel_root_hash).send()
+        self.bake_block()
+
+        self.bake_blocks(3)
+
+        self.bake_block()
+
+        state = governance.get_voting_state()
+        assert state['period_type'] == PROMOTION_PERIOD
+        assert state['period_index'] == 1
+
+        governance.using(no_baker).vote(YEA_VOTE).send()
+        self.bake_block()
+
+        storage = governance.contract.storage()
+        assert storage['voting_context']['period_index'] == 1
+        assert storage['voting_context']['period']['promotion']['yea_voting_power'] == DEFAULT_VOTING_POWER
+        assert storage['voting_context']['period']['promotion']['nay_voting_power'] == 0
+        assert storage['voting_context']['period']['promotion']['pass_voting_power'] == 0
+        assert storage['voting_context']['period']['promotion']['total_voting_power'] == DEFAULT_TOTAL_VOTING_POWER
+
+        with self.raisesMichelsonError(PROMOTION_ALREADY_VOTED):
+            governance.using(no_baker).vote(YEA_VOTE).send()

@@ -1,1 +1,74 @@
-{}
+{
+    "new_proposal_different_baker_nth_1": {
+        "consumed_gas": 5507,
+        "paid_storage_size_diff": 409
+    },
+    "new_proposal_different_baker_nth_2": {
+        "consumed_gas": 2024,
+        "paid_storage_size_diff": 197
+    },
+    "new_proposal_different_baker_nth_3": {
+        "consumed_gas": 2024,
+        "paid_storage_size_diff": 235
+    },
+    "new_proposal_different_baker_nth_4": {
+        "consumed_gas": 2024,
+        "paid_storage_size_diff": 235
+    },
+    "new_proposal_same_baker_nth_1": {
+        "consumed_gas": 5507,
+        "paid_storage_size_diff": 409
+    },
+    "new_proposal_same_baker_nth_2": {
+        "consumed_gas": 2484,
+        "paid_storage_size_diff": 130
+    },
+    "new_proposal_same_baker_nth_3": {
+        "consumed_gas": 2484,
+        "paid_storage_size_diff": 168
+    },
+    "new_proposal_same_baker_nth_4": {
+        "consumed_gas": 2484,
+        "paid_storage_size_diff": 168
+    },
+    "test_new_proposal_with_event": {
+        "consumed_gas": 1652,
+        "paid_storage_size_diff": 75
+    },
+    "trigger_upgrade_nth_1": {
+        "consumed_gas": 2637,
+        "paid_storage_size_diff": 43
+    },
+    "trigger_upgrade_nth_2": {
+        "consumed_gas": 2766,
+        "paid_storage_size_diff": 43
+    },
+    "trigger_upgrade_nth_3": {
+        "consumed_gas": 2766,
+        "paid_storage_size_diff": 43
+    },
+    "trigger_upgrade_nth_4": {
+        "consumed_gas": 2766,
+        "paid_storage_size_diff": 105
+    },
+    "trigger_upgrade_nth_5": {
+        "consumed_gas": 2766,
+        "paid_storage_size_diff": 110
+    },
+    "vote_nth_1": {
+        "consumed_gas": 2704,
+        "paid_storage_size_diff": 0
+    },
+    "vote_nth_2": {
+        "consumed_gas": 2950,
+        "paid_storage_size_diff": 0
+    },
+    "vote_nth_3": {
+        "consumed_gas": 2950,
+        "paid_storage_size_diff": 0
+    },
+    "vote_nth_4": {
+        "consumed_gas": 2950,
+        "paid_storage_size_diff": 0
+    }
+}
