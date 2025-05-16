@@ -51,6 +51,7 @@ class KernelGovernanceGasConsumptionTestCase(BaseTestCase):
 
     def test_new_proposal_with_event(self) -> None:
         baker1 = self.bootstrap_baker()
+        delegation = self.deploy_delegated_governance()
         governance_started_at_level = self.get_current_level() + 1
         governance = self.deploy_kernel_governance(custom_config={
             'started_at_level': governance_started_at_level,
@@ -58,6 +59,7 @@ class KernelGovernanceGasConsumptionTestCase(BaseTestCase):
             'proposal_quorum': 20, # 1 baker out of 5 will vote,
             'promotion_quorum': 20, # 1 bakers out of 5 will vote (20%)  
             'promotion_supermajority': 50, # 1 baker will vote yea
+            'delegation_contract': delegation.address
         })
 
         random_bytes = secrets.token_bytes(33)
@@ -77,10 +79,12 @@ class KernelGovernanceGasConsumptionTestCase(BaseTestCase):
         baker2 = self.bootstrap_baker()
         baker3 = self.bootstrap_baker()
         baker4 = self.bootstrap_baker()
+        delegation = self.deploy_delegated_governance()
         governance_started_at_level = self.get_current_level() + 1
         governance = self.deploy_kernel_governance(custom_config={
             'started_at_level': governance_started_at_level,
             'period_length': 500,
+            'delegation_contract': delegation.address
         })
 
         random_bytes = secrets.token_bytes(33)
@@ -98,11 +102,13 @@ class KernelGovernanceGasConsumptionTestCase(BaseTestCase):
         baker2 = self.bootstrap_baker()
         baker3 = self.bootstrap_baker()
         baker4 = self.bootstrap_baker()
+        delegation = self.deploy_delegated_governance()
         governance_started_at_level = self.get_current_level() + 1
         governance = self.deploy_kernel_governance(custom_config={
             'started_at_level': governance_started_at_level,
             'period_length': 10,
-            'proposal_quorum': 20 # 1 baker out of 5 will vote
+            'proposal_quorum': 20, # 1 baker out of 5 will vote
+            'delegation_contract': delegation.address
         })
 
         random_bytes = secrets.token_bytes(33)
@@ -118,6 +124,7 @@ class KernelGovernanceGasConsumptionTestCase(BaseTestCase):
     def test_new_proposal_with_a_lot_of_proposals_on_previous_voting_period(self) -> None:
         baker1 = self.bootstrap_baker()
         baker2 = self.bootstrap_baker()
+        delegation = self.deploy_delegated_governance()
         def run_test(prev_voting_proposal_count): 
             governance_started_at_level = self.get_current_level() + 1
             governance = self.deploy_kernel_governance(custom_config={
@@ -127,6 +134,7 @@ class KernelGovernanceGasConsumptionTestCase(BaseTestCase):
                 'proposal_quorum': 20, # 1 baker out of 5 will vote,
                 'promotion_quorum': 20, # 1 bakers out of 5 will vote (20%)  
                 'promotion_supermajority': 50, # 1 baker will vote yea
+                'delegation_contract': delegation.address
             })
 
             random_bytes = secrets.token_bytes(33)
@@ -156,6 +164,7 @@ class KernelGovernanceGasConsumptionTestCase(BaseTestCase):
         rollup_mock3 = self.deploy_rollup_mock()
         rollup_mock4 = self.deploy_rollup_mock()
         rollup_mock5 = self.deploy_rollup_mock()
+        delegation = self.deploy_delegated_governance()
         governance_started_at_level = self.get_current_level() + 1
         governance = self.deploy_kernel_governance(custom_config={
             'started_at_level': governance_started_at_level,
@@ -163,6 +172,7 @@ class KernelGovernanceGasConsumptionTestCase(BaseTestCase):
             'proposal_quorum': 20,
             'promotion_quorum': 20,
             'promotion_supermajority': 20,
+            'delegation_contract': delegation.address
         })
 
         kernel_root_hash = bytes.fromhex('020202020202020202020202020202020202020202020202020202020202020202')
