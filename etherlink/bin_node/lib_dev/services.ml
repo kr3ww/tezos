@@ -759,7 +759,7 @@ let dispatch_request (rpc_server_family : Rpc_types.rpc_server_family)
             build_with_input ~f module_ parameters
         | Send_raw_transaction.Method ->
             Opentelemetry_lwt.Trace.with_ "Send_raw_transaction.Method"
-            @@ fun _ ->
+            @@ fun {trace_id; span_id; _} ->
             if not config.experimental_features.enable_send_raw_transaction then
               Lwt.return_error
               @@ Rpc_errors.transaction_rejected
@@ -791,8 +791,17 @@ let dispatch_request (rpc_server_family : Rpc_types.rpc_server_family)
                     rpc_error (Rpc_errors.transaction_rejected err None)
                 | Ok (next_nonce, transaction_object) -> (
                     let* tx_hash =
-                      Opentelemetry.Trace.with_ "Tx_container.add" @@ fun _ ->
-                      Tx_container.add ~next_nonce transaction_object ~raw_tx ()
+                      Opentelemetry.Trace.with_
+                        "Tx_container.add"
+                        ~trace_id
+                        ~parent:span_id
+                      @@ fun scope ->
+                      Tx_container.add
+                        ~next_nonce
+                        transaction_object
+                        ~raw_tx
+                        ~scope
+                        ()
                     in
                     match tx_hash with
                     | Ok tx_hash -> rpc_ok tx_hash
@@ -1032,8 +1041,20 @@ let dispatch_private_request (rpc_server_family : Rpc_types.rpc_server_family)
         let f
             ( (transaction_object : Ethereum_types.legacy_transaction_object),
               raw_txn,
-              _scope ) =
+              scope ) =
+          let trace_id, span_id =
+            match scope with
+            | Some (a, b) ->
+                ( Some (Opentelemetry.Trace_id.of_hex a),
+                  Some (Opentelemetry.Span_id.of_hex b) )
+            | None -> (None, None)
+          in
           let* is_valid =
+            Opentelemetry_lwt.Trace.with_
+              "Inject_transaction Validate.is_tx_valid"
+              ?trace_id
+              ?parent:span_id
+            @@ fun _ ->
             let get_nonce () =
               let* next_nonce =
                 Backend_rpc.Etherlink.nonce

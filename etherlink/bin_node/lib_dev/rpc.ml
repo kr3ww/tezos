@@ -110,7 +110,6 @@ let container_forward_request ~public_endpoint ~private_endpoint ~keep_alive :
     let add ~next_nonce:_ (tx_object : Ethereum_types.legacy_transaction_object)
         ~raw_tx ?scope () =
       let open Lwt_syntax in
-      ignore scope ;
       let* () =
         Internal_event.Simple.emit forwarding_transaction tx_object.hash
       in
@@ -119,6 +118,7 @@ let container_forward_request ~public_endpoint ~private_endpoint ~keep_alive :
         ~base:private_endpoint
         ~tx_object
         ~raw_tx:(Ethereum_types.hex_to_bytes raw_tx)
+        ?scope
         ()
 
     let find hash =
