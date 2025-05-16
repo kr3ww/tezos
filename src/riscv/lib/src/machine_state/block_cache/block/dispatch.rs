@@ -50,7 +50,7 @@ impl<D: DispatchCompiler<MC, M>, MC: MemoryConfig, M: JitStateAccess> DispatchTa
             Jitted::<D, MC, M>::run_block_interpreted as usize,
         ));
 
-        self.called_times = 0;
+        self.called_times = 1024;
     }
 
     /// Set the dispatch target to use the given `block_run` function.
@@ -84,7 +84,7 @@ impl<D: DispatchCompiler<MC, M>, MC: MemoryConfig, M: JitStateAccess> Default
             fun: Arc::new(AtomicUsize::new(
                 Jitted::<D, MC, M>::run_block_interpreted as usize,
             )),
-            called_times: 0,
+            called_times: 1024,
             _pd: PhantomData,
         }
     }
@@ -209,10 +209,15 @@ impl<MC: MemoryConfig + Send, M: JitStateAccess + Send + 'static> DispatchCompil
     for OutlineCompiler<MC, M>
 {
     fn should_compile(&self, target: &mut DispatchTarget<Self, MC, M>) -> bool {
-        const COMPILATION_THRESHOLD: usize = 1000;
-
-        target.called_times += 1;
-        target.called_times > COMPILATION_THRESHOLD
+        unsafe {
+            match target.called_times {
+                0 => true,
+                _ => {
+                    target.called_times = target.called_times.unchecked_sub(1);
+                    false
+                }
+            }
+        }
     }
 
     fn compile(
