@@ -290,26 +290,23 @@ impl<MC: MemoryConfig, JSA: JitStateAccess> ICB for Builder<'_, MC, JSA> {
         &mut self,
         lhs: Self::XValue,
         rhs: Self::XValue,
-        mul_high_type: crate::instruction_context::MulHighType,
+        mul_high_type: MulHighType,
     ) -> Self::XValue {
-        let result = match mul_high_type {
-            MulHighType::Signed => {
-                let lhs = self.builder.ins().sextend(I128, lhs.0);
-                let rhs = self.builder.ins().sextend(I128, rhs.0);
-                self.builder.ins().imul(lhs, rhs)
-            }
-            MulHighType::Unsigned => {
-                let lhs = self.builder.ins().uextend(I128, lhs.0);
-                let rhs = self.builder.ins().uextend(I128, rhs.0);
-                self.builder.ins().imul(lhs, rhs)
-            }
-            MulHighType::SignedUnsigned => {
-                let lhs = self.builder.ins().sextend(I128, lhs.0);
-                let rhs = self.builder.ins().uextend(I128, rhs.0);
-                self.builder.ins().imul(lhs, rhs)
-            }
+        let (lhs, rhs) = match mul_high_type {
+            MulHighType::Signed => (
+                self.builder.ins().sextend(I128, lhs.0),
+                self.builder.ins().sextend(I128, rhs.0),
+            ),
+            MulHighType::Unsigned => (
+                self.builder.ins().uextend(I128, lhs.0),
+                self.builder.ins().uextend(I128, rhs.0),
+            ),
+            MulHighType::SignedUnsigned => (
+                self.builder.ins().sextend(I128, lhs.0),
+                self.builder.ins().uextend(I128, rhs.0),
+            ),
         };
-
+        let result = self.builder.ins().imul(lhs, rhs);
         let (_low, high) = self.builder.ins().isplit(result);
 
         X64(high)

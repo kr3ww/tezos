@@ -79,7 +79,8 @@ pub trait ICB {
     /// Zero-extend an [`XValue32`] to an [`XValue`].
     fn extend_unsigned(&mut self, value: Self::XValue32) -> Self::XValue;
 
-    /// Multiply two [`XValue`] values and return the high 64 bits of the result.
+    /// Multiply two [`XValue`] values and return the high 64 bits of the result, with
+    /// the appropriate sign-extension passed in as 2 boolean arguments.
     fn mul_high(
         &mut self,
         lhs: Self::XValue,
@@ -233,35 +234,21 @@ impl<MC: MemoryConfig, M: ManagerReadWrite> ICB for MachineCoreState<MC, M> {
         value as u64
     }
 
+    #[inline(always)]
     fn mul_high(
         &mut self,
         lhs: Self::XValue,
         rhs: Self::XValue,
         mul_high_type: MulHighType,
     ) -> Self::XValue {
-        match mul_high_type {
-            MulHighType::Signed => {
-                let lhs = lhs as i64 as i128;
-                let rhs = rhs as i64 as i128;
+        let (lhs, rhs) = match mul_high_type {
+            MulHighType::Signed => (lhs as i64 as i128 as u128, rhs as i64 as i128 as u128),
+            MulHighType::Unsigned => (lhs as u64 as u128, rhs as u64 as u128),
+            MulHighType::SignedUnsigned => (lhs as i64 as i128 as u128, rhs as u64 as u128),
+        };
+        let result = lhs.wrapping_mul(rhs) as u128;
 
-                let result = lhs.wrapping_mul(rhs);
-                (result >> 64) as u64
-            }
-            MulHighType::Unsigned => {
-                let lhs = lhs as u64 as u128;
-                let rhs = rhs as u64 as u128;
-
-                let result = lhs.wrapping_mul(rhs);
-                (result >> 64) as u64
-            }
-            MulHighType::SignedUnsigned => {
-                let lhs = lhs as i64 as i128 as u128;
-                let rhs = rhs as u64 as u128;
-
-                let result = lhs.wrapping_mul(rhs);
-                (result >> 64) as u64
-            }
-        }
+        (result >> 64) as u64
     }
 
     #[inline(always)]
@@ -410,7 +397,7 @@ pub enum Shift {
     RightSigned,
 }
 
-/// The type of multiplication high operation to perform.
+/// The type of X64 mul_high operation to perform.
 pub enum MulHighType {
     Signed,
     Unsigned,

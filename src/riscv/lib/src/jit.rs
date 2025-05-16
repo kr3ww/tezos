@@ -2340,7 +2340,6 @@ mod tests {
     });
 
     backend_test!(test_mul_high, F, {
-        use crate::instruction_context::MulHighType;
         use crate::machine_state::registers::NonZeroXRegister::*;
 
         let test_mul_high = |constructor: fn(
@@ -2372,76 +2371,76 @@ mod tests {
             test_mul_high(
                 I::new_x64_mul_high_signed,
                 x1,
-                0x7FFFFFFFFFFFFFFF, // max positive i64
+                i64::MAX as u64,
                 x3,
-                0x7FFFFFFFFFFFFFFF, // max positive i64
-                0x3FFFFFFFFFFFFFFF, // (2^63-1)*(2^63-1) >> 64
+                i64::MAX as u64,
+                ((i64::MAX as i128) * (i64::MAX as i128) >> 64) as u64,
             ),
             test_mul_high(
                 I::new_x64_mul_high_signed,
                 x1,
-                0x8000000000000000, // min negative i64
+                i64::MIN as u64,
                 x3,
-                0x8000000000000000, // min negative i64
-                0x4000000000000000, // (-2^63)*(-2^63) >> 64
+                i64::MIN as u64,
+                ((i64::MIN as i128) * (i64::MIN as i128) >> 64) as u64,
             ),
             test_mul_high(
                 I::new_x64_mul_high_signed,
                 x1,
-                0x8000000000000000, // min negative i64
+                i64::MIN as u64,
                 x3,
-                0x7FFFFFFFFFFFFFFF, // max positive i64
-                0xC000000000000000, // (-2^63)*(2^63-1) >> 64
+                i64::MAX as u64,
+                ((i64::MIN as i128) * (i64::MAX as i128) >> 64) as u64,
             ),
             // MULHSU (Signed × Unsigned)
             test_mul_high(
                 I::new_x64_mul_high_signed_unsigned,
                 x1,
-                0x7FFFFFFFFFFFFFFF, // max positive i64
+                i64::MAX as u64,
                 x3,
-                0xFFFFFFFFFFFFFFFF, // max u64
-                0x7FFFFFFFFFFFFFFE, // (2^63-1)*(2^64-1) >> 64
+                u64::MAX,
+                ((i64::MAX as i128) * (u64::MAX as u128) as i128 >> 64) as u64,
             ),
             test_mul_high(
                 I::new_x64_mul_high_signed_unsigned,
                 x1,
-                0x8000000000000000, // min negative i64
+                i64::MIN as u64,
                 x3,
-                0xFFFFFFFFFFFFFFFF, // max u64
-                0x8000000000000000, // (-2^63)*(2^64-1) >> 64
+                u64::MAX,
+                ((i64::MIN as i128) * (u64::MAX as u128) as i128 >> 64) as u64,
             ),
             test_mul_high(
                 I::new_x64_mul_high_signed_unsigned,
                 x1,
-                0xFFFFFFFFFFFFFFFF, // -1 as i64
+                -1i64 as u64,
                 x3,
-                0xFFFFFFFFFFFFFFFF, // max u64
-                0xFFFFFFFFFFFFFFFF, // (-1)*(2^64-1) >> 64
+                u64::MAX,
+                ((-1i128) * (u64::MAX as u128) as i128 >> 64) as u64,
             ),
             // MULHU (Unsigned × Unsigned)
             test_mul_high(
                 I::new_x64_mul_high_unsigned,
                 x1,
-                0xFFFFFFFFFFFFFFFF, // max u64
+                u64::MAX,
                 x3,
-                0xFFFFFFFFFFFFFFFF, // max u64
-                0xFFFFFFFFFFFFFFFE, // (2^64-1)*(2^64-1) >> 64
+                u64::MAX,
+                ((u64::MAX as u128) * (u64::MAX as u128) >> 64) as u64,
             ),
             test_mul_high(
                 I::new_x64_mul_high_unsigned,
                 x1,
-                0x8000000000000000, // 2^63
+                i64::MIN as u64,
                 x3,
-                0x0000000000000002, // 2
-                0x0000000000000001, // 2^63*2 >> 64
+                2u64,
+                ((i64::MIN as u64 as u128) * (2u128) >> 64) as u64,
             ),
             test_mul_high(
                 I::new_x64_mul_high_unsigned,
                 x1,
-                0x0000000000000000, // 0
+                0u64,
                 x3,
-                0xFFFFFFFFFFFFFFFF, // max u64
-                0x0000000000000000, // 0*(2^64-1) >> 64
+                u64::MAX,
+                ((0u128) * (u64::MAX as u128) >> 64) as u64,
             ),
         ];
 

@@ -922,10 +922,10 @@ macro_rules! impl_x64_mul_high_type {
         unsafe fn $fn<I: ICB>(&self, icb: &mut I) -> IcbFnResult<I> {
             integer::run_x64_mul_high(
                 icb,
-                MulHighType::$mul_high_type,
                 unsafe { self.rs1.nzx },
                 unsafe { self.rs2.nzx },
                 unsafe { self.rd.nzx },
+                MulHighType::$mul_high_type,
             );
             icb.ok(Next(self.width))
         }
