@@ -396,7 +396,7 @@ let () =
   register
     "schedule_documentation"
     schedule_documentation
-    ~jobs:[Common.job_datadog_pipeline_trace]
+    ~jobs:Developer_documentation.jobs
     ~description:
       "Scheduled pipeline that updates the octez.com/docs documentation \
        without being interrupted."
