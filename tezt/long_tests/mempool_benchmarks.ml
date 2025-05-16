@@ -26,7 +26,7 @@
 (* Testing
    -------
    Component: Prevalidator, block validator, Baker
-   Invocation: dune exec tezt/long_tests/main.exe -- --file pipelining.ml
+   Invocation: dune exec tezt/long_tests/main.exe -- --file mempool_benchmarks.ml
    Subject: Benchmarking the prevalidator classification time the block
    validator time and the baker forging time.
 *)
@@ -67,11 +67,36 @@ let synchronize_mempool client node =
    the operations of the mempool.
 
    This function returns the level of the node after the bake. *)
-let bake_for ?(keys = []) ?(wait_for_flush = false) ~empty ~protocol node client
-    =
+let bake_for ?(keys = []) ?(wait_for_flush = false) ~empty ~protocol node
+    ~benchmarked_nodes client ~benchmarked_clients =
+  (* (\* restart private node *\) *)
+  (* let* () = *)
+  (*   Node.run *)
+  (*     ~env: *)
+  (*       (String_map.of_list *)
+  (*          [ *)
+  (*            ("PROFILING", "*->debug"); *)
+  (*            ("PROFILING_BACKEND", "txt"); *)
+  (*            ("TEZOS_DOMAINS", "8"); *)
+  (*          ]) *)
+  (*     ~event_sections_levels: *)
+  (*       [("prevalidator", `Debug); ("validator", `Debug); ("block", `Debug)] *)
+  (*     private_node *)
+  (*     Node.[Private_mode; No_bootstrap_peers] *)
+  (* in *)
+  (* let* () = Node.wait_for_ready private_node in *)
   let flush_waiter =
     if wait_for_flush then Node.wait_for_request ~request:`Flush node else unit
   in
+
+  let* () =
+    Lwt_list.iter_s
+      (fun node ->
+        Client.attest_for ~endpoint:(Node node) ~key:keys ~force:true client)
+      benchmarked_nodes
+  in
+
+  (* bake on node *)
   let* level = Client.level client in
   let* () =
     if empty then
@@ -85,7 +110,30 @@ let bake_for ?(keys = []) ?(wait_for_flush = false) ~empty ~protocol node client
     else Client.bake_for ~keys client
   in
   let* () = flush_waiter in
-  Node.wait_for_level node (succ level)
+  let* level = Node.wait_for_level node (succ level) in
+
+  Log.info "Connect both nodes" ;
+
+  (* Connect both nodes to force synchronisation and flush on private_node *)
+  let* () =
+    Lwt_list.iter_s
+      (fun (benchmarked_node, client) ->
+        let* () = Client.Admin.trust_address client ~peer:node in
+
+        let* () =
+          Client.Admin.connect_address
+            ~endpoint:(Node benchmarked_node)
+            ~peer:node
+            client
+        in
+
+        Client.Admin.untrust_address client ~peer:node)
+      (List.combine benchmarked_nodes benchmarked_clients)
+  in
+
+  (* let* () = Node.terminate private_node in *)
+  (* let* () = Client.Admin.kick_peer private_client ~peer:node_id in *)
+  Lwt.return level
 
 (** Initialize a node with specific level for event sections, with a timeout for
     [operations_request_timeout] longer than the default one. *)
@@ -99,18 +147,22 @@ let init_node () =
   in
   let* () =
     Node.run
+      ~env:
+        (String_map.of_list
+           [("PROFILING", "*->debug"); ("PROFILING_BACKEND", "txt")])
       ~event_sections_levels:
         [("prevalidator", `Debug); ("validator", `Debug); ("block", `Debug)]
       node
       []
   in
   let* () = Node.wait_for_ready node in
-  return node
+  let client = Client.create_with_mode (Client (Some (Node node), None)) in
+  return (node, client)
 
 let init_node_client_with_protocol number_of_additional_bootstrap protocol =
   let parameter_file = Protocol.parameter_file protocol in
-  let* node = init_node () in
-  let client = Client.create_with_mode (Client (Some (Node node), None)) in
+  let* node, client = init_node () in
+
   (* Add additional_bootstrap_account to the client *)
   Account.write Constant.all_secret_keys ~base_dir:(Client.base_dir client) ;
   let* additional_bootstrap_account =
@@ -134,7 +186,7 @@ let init_node_client_with_protocol number_of_additional_bootstrap protocol =
        5 cycles for the consensus key to activate. *)
     [
       (["minimal_block_delay"], `String "3");
-      (["consensus_threshold_size"], `Int 5_000);
+      (["consensus_threshold_size"], `Int 4_000);
       (["consensus_committee_size"], `Int 7_000);
       (["blocks_per_cycle"], `Int blocks_per_cycle);
       (["nonce_revelation_threshold"], `Int 2);
@@ -156,6 +208,8 @@ let init_node_client_with_protocol number_of_additional_bootstrap protocol =
   let* () =
     Client.activate_protocol_and_wait ~parameter_file ~protocol ~node client
   in
+  let* _ = Node.wait_for_level node 1 in
+  (* let* node_id = Node.wait_for_identity node in *)
   return (client, node, additional_bootstrap_account)
 
 (** [forging_operation ?contract_hash manager_kind ~source ~branch ~counter
@@ -209,14 +263,34 @@ let mempool_bench ?(sig_algo = "bls") protocol manager_kind tag =
      protocol %s"
     number_of_operations
     (Protocol.name protocol) ;
-  let* client, node, additional_bootstraps =
+  let* client, node, additional_bootstraps (* , identity *) =
     init_node_client_with_protocol number_of_operations protocol
   in
+  let* node2, client2 = init_node () in
+  let* node3, client3 = init_node () in
 
+  Log.info "Connect both nodes" ;
+  (* Connect both nodes to force synchronisation and flush on private_node *)
+  let* () =
+    Client.Admin.connect_address ~endpoint:(Node node2) ~peer:node client2
+  in
+  let* () =
+    Client.Admin.connect_address ~endpoint:(Node node3) ~peer:node client3
+  in
+
+  (* let* () = Client.Admin.kick_peer client2 ~peer:identity in *)
+  (* let* () = Node.terminate node2 in *)
   let* () =
     repeat 1 (fun () ->
         let* _ =
-          bake_for ~wait_for_flush:true ~empty:false ~protocol node client
+          bake_for
+            ~wait_for_flush:true
+            ~empty:false
+            ~protocol
+            node
+            ~benchmarked_nodes:[node2; node3]
+            ~benchmarked_clients:[client2; client3]
+            client
         in
         unit)
   in
@@ -270,23 +344,48 @@ let mempool_bench ?(sig_algo = "bls") protocol manager_kind tag =
       client
   in
 
-  let* _lvl = bake_for ~empty:false ~protocol node client in
-
-  (* Start the profiler *)
-  let* () = Node.terminate node in
-  let* () =
-    Node.run
-      ~env:
-        (String_map.add
-           "PROFILING"
-           "*->debug"
-           (String_map.singleton "PROFILING_BACKEND" "txt"))
-      ~event_sections_levels:
-        [("prevalidator", `Debug); ("validator", `Debug); ("block", `Debug)]
+  let* _lvl =
+    bake_for
+      ~empty:false
+      ~protocol
       node
-      []
+      ~benchmarked_nodes:[node2; node3]
+      ~benchmarked_clients:[client2; client3]
+      client
   in
-  let* () = Node.wait_for_ready node in
+
+  (* Start the profilers *)
+  let* () =
+    Lwt_list.iter_s
+      (fun (node, parallelism) ->
+        let* () = Node.terminate node in
+        let* () =
+          Node.run
+            ~env:
+              (String_map.of_list
+                 ((match parallelism with
+                  | None -> []
+                  | Some n ->
+                      [
+                        ("TEZOS_DOMAINS", string_of_int n);
+                        ("TEZOS_USE_NEW_CLASSIFY", "true");
+                      ])
+                 @ [("PROFILING", "*->debug"); ("PROFILING_BACKEND", "txt")]))
+            ~event_sections_levels:
+              [
+                ("prevalidator", `Debug);
+                ("validator", `Debug);
+                ("block", `Debug);
+              ]
+            node
+            []
+        in
+        Node.wait_for_ready node)
+      [(node, None); (node2, Some 4); (node3, None)]
+  in
+
+  Log.info "------ PROFILER READY" ;
+  Unix.sleep 2 ;
 
   let* () =
     repeat 30 (fun () ->
@@ -298,6 +397,8 @@ let mempool_bench ?(sig_algo = "bls") protocol manager_kind tag =
             ~empty:false
             ~protocol
             node
+            ~benchmarked_nodes:[node2; node3]
+            ~benchmarked_clients:[client2; client3]
             client
         in
         unit)
