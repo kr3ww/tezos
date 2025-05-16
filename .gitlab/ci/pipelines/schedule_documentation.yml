@@ -35,6 +35,7 @@ datadog_pipeline_trace:
   dependencies: []
   allow_failure: true
   timeout: 60 minutes
+  interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   script:
@@ -59,6 +60,7 @@ documentation:odoc:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
+  interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
@@ -86,6 +88,7 @@ documentation:manuals:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
@@ -117,6 +120,7 @@ documentation:docgen:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
+  interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
@@ -154,6 +158,7 @@ documentation:build_all:
   - documentation:manuals
   - documentation:docgen
   timeout: 60 minutes
+  interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)

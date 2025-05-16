@@ -396,7 +396,7 @@ let () =
   register
     "schedule_documentation"
     schedule_documentation
-    ~jobs:Developer_documentation.jobs
+    ~jobs:(Developer_documentation.jobs |> List.map (with_interruptible false))
     ~description:
       "Scheduled pipeline that updates the octez.com/docs documentation \
        without being interrupted."
