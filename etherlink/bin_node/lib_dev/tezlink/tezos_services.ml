@@ -792,6 +792,16 @@ module Imported_services = struct
       Tezos_rpc.Service.t =
     Tezos_rpc.Service.subst1
       Imported_protocol_plugin.RPC.Contract.S.get_storage_normalized
+
+  let injection_operation :
+      ( [`POST],
+        unit,
+        unit,
+        < async : bool ; chain : chain option >,
+        bytes,
+        Operation_hash.t )
+      Tezos_rpc.Service.t =
+    Tezos_shell_services.Injection_services.S.operation
 end
 
 let chain_directory_path = Tezos_shell_services.Chain_services.path
@@ -1079,7 +1089,7 @@ let register_monitor_heads (module Backend : Tezlink_backend_sig.S) dir =
       Tezos_rpc.Answer.return_stream {next; shutdown})
 
 (** Builds the root directory. *)
-let build_dir ~l2_chain_id backend =
+let build_dir ~l2_chain_id ~add_operation backend =
   let (module Backend : Tezlink_backend_sig.S) = backend in
   Tezos_rpc.Directory.empty
   |> register_dynamic_block_services ~l2_chain_id backend
@@ -1094,12 +1104,28 @@ let build_dir ~l2_chain_id backend =
   |> register_monitor_heads backend
   |> register ~service:Imported_services.version ~impl:(fun () () () ->
          version ())
+  |> register_with_conversion
+       ~service:Imported_services.injection_operation
+       ~impl:(fun
+           ()
+           (_ : < async : bool ; chain : chain option >)
+           (raw_operation : bytes)
+         ->
+         let open Lwt_result_syntax in
+         let*? op =
+           raw_operation |> Tezos_types.Operation.decode
+           |> Result.map_error_e (error_with "%s")
+         in
+         add_operation op raw_operation)
+       ~convert_output:(fun hash ->
+         hash |> Ethereum_types.hash_to_bytes |> Operation_hash.of_string_exn
+         |> Result_syntax.return)
 
 let tezlink_root = Tezos_rpc.Path.(open_root / "tezlink")
 
 (* module entrypoint *)
-let register_tezlink_services ~l2_chain_id backend =
-  let directory = build_dir ~l2_chain_id backend in
+let register_tezlink_services ~l2_chain_id ~add_operation backend =
+  let directory = build_dir ~l2_chain_id ~add_operation backend in
   let directory =
     Tezos_rpc.Directory.register_describe_directory_service
       directory

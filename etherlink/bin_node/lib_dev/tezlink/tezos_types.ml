@@ -47,6 +47,25 @@ let convert_using_serialization ~name ~dst ~src value =
          @@ Serialization_for_conversion
               (name, Format.asprintf "%a" Data_encoding.Binary.pp_read_error e))
 
+let convert_using_serialization_strerror ~name ~dst ~src value =
+  let open Result_syntax in
+  let* bytes =
+    Data_encoding.Binary.to_bytes src value
+    |> Result.map_error (fun e ->
+           Format.asprintf
+             "serialization for conversion, %s, %a"
+             name
+             Data_encoding.Binary.pp_write_error
+             e)
+  in
+  Data_encoding.Binary.of_bytes dst bytes
+  |> Result.map_error (fun e ->
+         Format.asprintf
+           "serialization for conversion, %s, %a"
+           name
+           Data_encoding.Binary.pp_read_error
+           e)
+
 module Contract = struct
   type t = Tezlink_imports.Alpha_context.Contract.t
 
@@ -68,6 +87,38 @@ module Operation = struct
     op : Tezlink_imports.Alpha_context.packed_operation;
     raw : bytes;
   }
+
+  let decode raw =
+    let open Result_syntax in
+    let* op =
+      match
+        Data_encoding.Binary.of_bytes_opt
+          Tezlink_imports.Alpha_context.Operation.encoding
+          raw
+      with
+      | None -> Error "Can't parse the operation"
+      | Some op -> return op
+    in
+    let from_contents (type kind)
+        (contents : kind Tezlink_imports.Alpha_context.contents) :
+        (t, string) result =
+      match contents with
+      | Tezlink_imports.Alpha_context.Manager_operation {source; counter; _} ->
+          let* counter =
+            convert_using_serialization_strerror
+              ~name:"counter"
+              ~dst:Data_encoding.n
+              ~src:
+                Tezlink_imports.Alpha_context.Manager_counter.encoding_for_RPCs
+              counter
+          in
+          return ({source; counter; op; raw} : t)
+      | _ -> Error "Not a manager operation"
+    in
+    let (Operation_data op) = op.protocol_data in
+    match op.contents with
+    | Single contents -> from_contents contents
+    | Cons (contents, _) -> from_contents contents
 
   let encoding : t Data_encoding.t =
     let open Data_encoding in
