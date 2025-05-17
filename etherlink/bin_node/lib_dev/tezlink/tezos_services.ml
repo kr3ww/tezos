@@ -447,6 +447,42 @@ module Protocol_types = struct
           script;
         }
   end
+
+  module Operation = struct
+    let make raw =
+      let open Result_syntax in
+      let* op =
+        match
+          Data_encoding.Binary.of_bytes_opt
+            Tezlink_imports.Alpha_context.Operation.encoding
+            raw
+        with
+        | None -> error_with "Can't parse the operation"
+        | Some op -> return op
+      in
+      let from_contents (type kind)
+          (contents : kind Tezlink_imports.Alpha_context.contents) :
+          Tezos_types.Operation.t tzresult =
+        match contents with
+        | Tezlink_imports.Alpha_context.Manager_operation {source; counter; _}
+          ->
+            let* counter =
+              Tezos_types.convert_using_serialization
+                ~name:"counter"
+                ~dst:Data_encoding.n
+                ~src:
+                  Tezlink_imports.Alpha_context.Manager_counter
+                  .encoding_for_RPCs
+                counter
+            in
+            return ({source; counter; op; raw} : Tezos_types.Operation.t)
+        | _ -> error_with "Not a manager operation"
+      in
+      let (Operation_data op) = op.protocol_data in
+      match op.contents with
+      | Single contents -> from_contents contents
+      | Cons (contents, _) -> from_contents contents
+  end
 end
 
 module Current_block_header = Protocol_types.Make_block_header (Block_services)
@@ -792,6 +828,16 @@ module Imported_services = struct
       Tezos_rpc.Service.t =
     Tezos_rpc.Service.subst1
       Imported_protocol_plugin.RPC.Contract.S.get_storage_normalized
+
+  let injection_operation :
+      ( [`POST],
+        unit,
+        unit,
+        < async : bool ; chain : chain option >,
+        bytes,
+        Operation_hash.t )
+      Tezos_rpc.Service.t =
+    Tezos_shell_services.Injection_services.S.operation
 end
 
 let chain_directory_path = Tezos_shell_services.Chain_services.path
@@ -1079,7 +1125,7 @@ let register_monitor_heads (module Backend : Tezlink_backend_sig.S) dir =
       Tezos_rpc.Answer.return_stream {next; shutdown})
 
 (** Builds the root directory. *)
-let build_dir ~l2_chain_id backend =
+let build_dir ~l2_chain_id ~add_operation backend =
   let (module Backend : Tezlink_backend_sig.S) = backend in
   Tezos_rpc.Directory.empty
   |> register_dynamic_block_services ~l2_chain_id backend
@@ -1094,12 +1140,25 @@ let build_dir ~l2_chain_id backend =
   |> register_monitor_heads backend
   |> register ~service:Imported_services.version ~impl:(fun () () () ->
          version ())
+  |> register_with_conversion
+       ~service:Imported_services.injection_operation
+       ~impl:(fun
+           ()
+           (_ : < async : bool ; chain : chain option >)
+           (raw_operation : bytes)
+         ->
+         let open Lwt_result_syntax in
+         let*? op = Protocol_types.Operation.make raw_operation in
+         add_operation op raw_operation)
+       ~convert_output:(fun hash ->
+         hash |> Ethereum_types.hash_to_bytes |> Operation_hash.of_string_exn
+         |> Result_syntax.return)
 
 let tezlink_root = Tezos_rpc.Path.(open_root / "tezlink")
 
 (* module entrypoint *)
-let register_tezlink_services ~l2_chain_id backend =
-  let directory = build_dir ~l2_chain_id backend in
+let register_tezlink_services ~l2_chain_id ~add_operation backend =
+  let directory = build_dir ~l2_chain_id ~add_operation backend in
   let directory =
     Tezos_rpc.Directory.register_describe_directory_service
       directory

@@ -253,8 +253,19 @@ module Tx_container
     (Tx : Tx_queue_types.L2_transaction)
     (ChainName : sig
       val chain_name : string
-    end) =
-struct
+    end) : sig
+  include
+    Services_backend_sig.Tx_container
+      with type address = Tx.address
+       and type legacy_transaction_object = Tx.legacy
+       and type transaction_object = Tx.t
+
+  val start :
+    config:Configuration.tx_queue ->
+    keep_alive:bool ->
+    unit ->
+    unit tzresult Lwt.t
+end = struct
   module Transaction_objects = struct
     open Ethereum_types
     module S = String.Hashtbl
