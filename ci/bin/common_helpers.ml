@@ -204,6 +204,7 @@ let changeset_octez_docker_changes_or_master =
 
 let changeset_docker_files = Changeset.make ["build.Dockerfile"; "Dockerfile"]
 
+(* NOTE could be moved to debian pipeline *)
 let changeset_debian_packages =
   Changeset.(
     make
@@ -223,6 +224,7 @@ let changeset_debian_packages =
         "manifest/**/*.ml*";
       ])
 
+(* NOTE could be moved to rpm pipeline *)
 let changeset_rpm_packages =
   Changeset.(
     make
