@@ -115,13 +115,15 @@ class KernelGovernanceUpvoteProposalTestCase(BaseTestCase):
     def test_should_fail_if_proposal_already_upvoted_by_another_baker(self) -> None:
         baker1 = self.bootstrap_baker()
         baker2 = self.bootstrap_baker()
+        delegation = self.deploy_delegated_governance()
         # deploying will take 1 block
         governance_started_at_level = self.get_current_level() + 1
         # Period index: 0. Block: 1 of 5
         governance = self.deploy_kernel_governance(custom_config={
             'started_at_level': governance_started_at_level,
             'period_length': 5,
-            'upvoting_limit': 2
+            'upvoting_limit': 2,
+            'delegation_contract': delegation.address
         })
         
         kernel_root_hash = '010101010101010101010101010101010101010101010101010101010101010101'
