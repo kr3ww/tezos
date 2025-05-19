@@ -48,7 +48,7 @@ let upvote_proposal
           Voting.upvoting_allowed proposal_period.upvoters_upvotes_count storage.config upvoter
        in
        let protocol_already_upvoted upvoter =
-          Voting.proposal_not_already_upvoted upvoter payload proposal_period.upvoters_proposals
+          Voting.proposal_already_upvoted upvoter payload proposal_period.upvoters_proposals
        in
        (List.fold_left
            (fun ((upvoters, total_voting_power, protocol_already_upvoted_addresses), upvoter_address) ->

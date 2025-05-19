@@ -1024,7 +1024,6 @@
                                  DUP 4 ;
                                  PAIR ;
                                  MEM ;
-                                 NOT ;
                                  IF { SWAP ; DIG 4 ; DROP 2 ; PUSH bool True ; DIG 3 ; DIG 2 ; ADD ; DIG 2 }
                                     { DIG 4 ; DIG 4 ; DUP 3 ; ADD ; DIG 4 ; DIG 3 ; SOME ; DIG 4 ; UPDATE } } ;
                             PAIR 3 } ;

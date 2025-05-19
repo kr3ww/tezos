@@ -307,13 +307,13 @@ let add_new_proposal_and_upvote
     Proposal proposal_period
 
 [@inline]
-let proposal_not_already_upvoted
+let proposal_already_upvoted
         (type pt)
         (upvoter : key_hash)
         (payload : pt)
         (upvoters_proposals : pt Storage.upvoters_proposals_t)
         : bool =
-	(not Big_map.mem (upvoter, payload) upvoters_proposals)
+	Big_map.mem (upvoter, payload) upvoters_proposals
 
 [@inline]
 let assert_proposal_not_already_upvoted
