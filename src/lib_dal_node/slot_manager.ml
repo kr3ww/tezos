@@ -213,9 +213,10 @@ let fetch_slot_from_http_backup ctxt cryptobox
   (*TODO: confirm that level is published level here, and rename slot_level if
     possible to refelect this. *)
   let open Lwt_syntax in
-  match (Node_context.get_config ctxt).Configuration_file.http_backup_uri with
-  | None -> return_none
-  | Some http_backup_uri -> (
+  match (Node_context.get_config ctxt).Configuration_file.http_backup_uris with
+  | [] -> return_none
+  | http_backup_uri :: _ -> (
+      (* TODO: use the other endpoints if the first one fails. *)
       let url =
         Uri.with_path
           http_backup_uri
