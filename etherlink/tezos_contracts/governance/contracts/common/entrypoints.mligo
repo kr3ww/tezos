@@ -45,7 +45,7 @@ let upvote_proposal
           | Some l -> Tezos.get_sender()::l) in
     let (upvoters, total_voting_power, protocol_already_upvoted_addresses) =
        let upvoting_limit_exceeded upvoter =
-          Voting.upvoting_allowed proposal_period.upvoters_upvotes_count storage.config upvoter
+          not Voting.upvoting_allowed proposal_period.upvoters_upvotes_count storage.config upvoter
        in
        let protocol_already_upvoted upvoter =
           Voting.proposal_already_upvoted upvoter payload proposal_period.upvoters_proposals

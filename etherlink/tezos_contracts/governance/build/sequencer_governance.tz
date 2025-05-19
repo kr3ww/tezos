@@ -1012,6 +1012,7 @@
                             IF_NONE { PUSH nat 0 } {} ;
                             COMPARE ;
                             LT ;
+                            NOT ;
                             PUSH nat 0 ;
                             DUP 3 ;
                             COMPARE ;
