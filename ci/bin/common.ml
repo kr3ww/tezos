@@ -6,10 +6,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(* This module contains the definition of stages and Docker
-   images used by the Octez CI pipelines.
-
-   It also defines:
+(* This module defines:
     - helpers for defining jobs;
     - changesets shared by jobs;
     - helpers for making jobs;
