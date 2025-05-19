@@ -209,6 +209,11 @@ val enable_sccache :
     something different than {!cargo_home}. *)
 val enable_networked_cargo : tezos_job -> tezos_job
 
+
+(** TODO *)
+val cargo_home : string
+
+
 (** Adds a GitLab CI cache for the CARGO_HOME folder.
 
     More precisely, we only cache the non-SCM dependencies in the
