@@ -586,7 +586,8 @@ let changeset_mir_tzt =
 let job_build_static_binaries ~__POS__ ~arch ?(cpu = Normal)
     ?(executable_files = "script-inputs/octez-released-executables")
     ?(experimental_executables = "script-inputs/octez-experimental-executables")
-    ?version_executable ?(release = false) ?rules ?dependencies ?retry () :
+    ?(* TODO add here documentation_executables? reuse dev_executables ? *)
+     version_executable ?(release = false) ?rules ?dependencies ?retry () :
     tezos_job =
   let arch_string = arch_to_string arch in
   let name = "oc.build:static-" ^ arch_string ^ "-linux-binaries" in
@@ -597,7 +598,10 @@ let job_build_static_binaries ~__POS__ ~arch ?(cpu = Normal)
   in
   let executable_files =
     executable_files
-    ^ if not release then " " ^ experimental_executables else ""
+    ^
+    if not release then
+      " " ^ experimental_executables ^ " script-inputs/dev-executables"
+    else ""
   in
   let version_executable =
     match version_executable with
