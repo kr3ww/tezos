@@ -897,7 +897,7 @@ let job_container_scanning ~docker_image ~dockerfile_path : tezos_job =
     ~variables:
       [
         ("CS_IMAGE", docker_image);
-        ("SECURE_LOG_LEVEL", "debug");
+        ("SECURE_LOG_LEVEL", "info");
         ("CS_DOCKERFILE_PATH", dockerfile_path);
       ]
     ~description:(Format.sprintf "Scanning image %s" docker_image)
