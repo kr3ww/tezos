@@ -1941,7 +1941,7 @@ let jobs pipeline_type =
   (*Doc jobs*)
   let doc =
     let jobs_install_python =
-      (* Creates a job that tests installation of the python environment in [image] *)
+      (* Creates a job that tests installation of the python environment in [image], as described in the Octez Developer documentation.  *)
       let job_install_python ~__POS__ ~name ~image ~project ~branch =
         job
           ~__POS__
