@@ -200,6 +200,34 @@ val enable_sccache :
   tezos_job ->
   tezos_job
 
+(** Add variable enabling dune cache.
+
+    This function can be applied to jobs that run dune.
+
+    - [key] and [path] configure the key under which the cache is
+    stored, and the path that will be cached. By default, the [key]
+    contains the name of the job, thus scoping the cache to all
+    instances of that job. By default, [path] is the folder
+    ["$CI_PROJECT_DIR/_dune_cache"], and this function also sets the
+    environment dir [DUNE_CACHE_ROOT] such that dune stores its caches
+    there.
+
+    - [cache_size] sets the maximum size of the cache.
+
+    - [copy_mode], if [true] (default is [false]) sets
+    {{:https://dune.readthedocs.io/en/stable/caching.html#cache-storage-mode}Dune
+    Cache Storage Mode} to [copy]. If [false], [hardlink] mode is
+    used, which is typically more performant but requires that the
+    build and cache folder be on the same volume. *)
+val enable_dune_cache :
+  ?key:string ->
+  ?path:string ->
+  ?cache_size:string ->
+  ?copy_mode:bool ->
+  ?policy:Gitlab_ci.Types.cache_policy ->
+  tezos_job ->
+  tezos_job
+
 (** Allow cargo to access the network by setting [CARGO_NET_OFFLINE=false].
 
     This function should only be applied to jobs that have a GitLab CI
@@ -209,16 +237,21 @@ val enable_sccache :
     something different than {!cargo_home}. *)
 val enable_networked_cargo : tezos_job -> tezos_job
 
-
 (** TODO *)
 val cargo_home : string
-
 
 (** Adds a GitLab CI cache for the CARGO_HOME folder.
 
     More precisely, we only cache the non-SCM dependencies in the
     sub-directory [registry/cache]. *)
 val enable_cargo_cache : tezos_job -> tezos_job
+
+(** Enable caching of Cargo's target folder which stores files which
+    can speed up subsequent compilation passes.
+
+    All folders are stored in a single cacheable directory to work
+    around GitLab's restriction on the number caches a job may have. *)
+val enable_cargo_target_caches : ?key:string -> tezos_job -> tezos_job
 
 (** A facility for registering images for [image:] keywords.
 

@@ -1442,6 +1442,69 @@ let job_docker_authenticated ?(skip_docker_initialization = false)
 
 (** {2 Caches} *)
 
+(* Common GitLab CI caches *)
+
+(** Enable caching of Cargo's target folder which stores files which
+    can speed up subsequent compilation passes.
+
+    All folders are stored in a single cacheable directory to work
+    around GitLab's restriction on the number caches a job may have. *)
+let enable_cargo_target_caches ?key job =
+  let key =
+    Option.value
+      ~default:
+        ("rust-targets-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))
+      key
+  in
+  let cache_dir = "$CI_PROJECT_DIR" // "_target" in
+  job
+  |> append_variables
+       [
+         ("OCTEZ_RUST_DEPS_TARGET_DIR", cache_dir // "rust_deps");
+         ("OCTEZ_RUSTZCASH_DEPS_TARGET_DIR", cache_dir // "rustzcash_deps");
+         ( "OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR",
+           cache_dir // "etherlink_wasm_runtime" );
+       ]
+  |> append_cache (cache ~key [cache_dir])
+
+(** Add variable enabling dune cache.
+
+    This function can be applied to jobs that run dune.
+
+    - [key] and [path] configure the key under which the cache is
+    stored, and the path that will be cached. By default, the [key]
+    contains the name of the job, thus scoping the cache to all
+    instances of that job. By default, [path] is the folder
+    ["$CI_PROJECT_DIR/_dune_cache"], and this function also sets the
+    environment dir [DUNE_CACHE_ROOT] such that dune stores its caches
+    there.
+
+    - [cache_size] sets the maximum size of the cache.
+
+    - [copy_mode], if [true] (default is [false]) sets
+    {{:https://dune.readthedocs.io/en/stable/caching.html#cache-storage-mode}Dune
+    Cache Storage Mode} to [copy]. If [false], [hardlink] mode is
+    used, which is typically more performant but requires that the
+    build and cache folder be on the same volume. *)
+let enable_dune_cache ?key ?(path = "$CI_PROJECT_DIR/_dune_cache")
+    ?(cache_size = "5GB") ?(copy_mode = false) ?policy job =
+  let key =
+    Option.value
+      ~default:
+        ("dune_cache-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))
+      key
+  in
+  job
+  |> append_variables
+       [
+         ("DUNE_CACHE", "enabled");
+         ("DUNE_CACHE_STORAGE_MODE", if copy_mode then "copy" else "hardlink");
+         ("DUNE_CACHE_ROOT", path);
+       ]
+  |> append_cache (cache ?policy ~key [path])
+  |> append_after_script
+       ["eval $(opam env)"; "dune cache trim --size=" ^ cache_size]
+
 let enable_sccache ?key ?error_log ?idle_timeout ?log
     ?(path = "$CI_PROJECT_DIR/_sccache") ?(cache_size = "5G") job =
   let key =
