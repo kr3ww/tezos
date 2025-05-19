@@ -15,6 +15,8 @@ open Gitlab_ci.Types
 open Gitlab_ci.Util
 open Tezos_ci
 open Common
+open Common_helpers
+open Packages_helpers
 
 let build_debian_packages_image =
   Image.mk_external
