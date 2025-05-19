@@ -36,6 +36,7 @@ open Gitlab_ci.Types
 open Gitlab_ci.Util
 open Tezos_ci
 open Common
+open Common_helpers
 
 (** Variants of the code verification pipeline.
 

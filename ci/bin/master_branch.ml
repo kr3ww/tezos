@@ -16,6 +16,7 @@
    - documentation. *)
 
 open Common
+open Common_helpers
 open Gitlab_ci
 open Gitlab_ci.Util
 open Tezos_ci
