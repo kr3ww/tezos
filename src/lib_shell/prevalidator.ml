@@ -669,62 +669,97 @@ module Make_s
             Prevalidation_t.handle_partially_validated checks ))
         (match list with Ok (list, _) | Error list -> list)
     in
-    let state_mutex = Eio.Mutex.create () in
-    let advertisable_mutex = Eio.Mutex.create () in
-    let validated_mutex = Eio.Mutex.create () in
+    let* state, advertisable_mempool, validated_mempool =
+      Lwt_list.fold_left_s
+        (fun (state, advertisable_mempool, validated_mempool)
+             (status_and_priority, oph, op, operation_validation) ->
+          shell.pending <- Pending_ops.remove oph shell.pending ;
+          let res =
+            Result.map_error
+              (fun classification ->
+                (op, (classification :> Classification.classification)))
+              operation_validation
+          in
+          let new_state, validated_operation, to_handle =
+            classify_operation
+              shell
+              ~config
+              ~validation_state:state
+              status_and_priority
+              res
+          in
+          List.iter (handle_classification ~notifier shell) to_handle ;
+          let* () = Events.(emit operation_classified) oph in
+          let advertisable_mempool, validated_mempool =
+            match validated_operation with
+            | None -> (advertisable_mempool, validated_mempool)
+            | Some (oph, true) ->
+                ( Mempool.cons_valid oph advertisable_mempool,
+                  Mempool.cons_valid oph validated_mempool )
+            | Some (oph, false) ->
+                (advertisable_mempool, Mempool.cons_valid oph validated_mempool)
+          in
+          Lwt.return (new_state, advertisable_mempool, validated_mempool))
+        (state, Mempool.empty, Mempool.empty)
+        (List.map
+           (function Ok res -> res | _ -> (* FIXME *) assert false)
+           results)
+      (* let state_mutex = Eio.Mutex.create () in *)
+      (* let advertisable_mutex = Eio.Mutex.create () in *)
+      (* let validated_mutex = Eio.Mutex.create () in *)
 
-    let state = ref state in
-    let advertisable_mempool = ref Mempool.empty in
-    let validated_mempool = ref Mempool.empty in
-    let pending_mutex = Eio.Mutex.create () in
+      (* let state = ref state in *)
+      (* let advertisable_mempool = ref Mempool.empty in *)
+      (* let validated_mempool = ref Mempool.empty in *)
+      (* let pending_mutex = Eio.Mutex.create () in *)
 
-    let classify_ (status_and_priority, oph, op, operation_validation) =
-      ( Eio.Mutex.use_rw ~protect:false pending_mutex @@ fun () ->
-        shell.pending <- Pending_ops.remove oph shell.pending ) ;
-      let res =
-        Result.map_error
-          (fun classification ->
-            (op, (classification :> Classification.classification)))
-          operation_validation
-      in
-      let validated_operation, to_handle =
-        Eio.Mutex.use_rw ~protect:false state_mutex @@ fun () ->
-        let new_state, validated_operation, to_handle =
-          classify_operation
-            shell
-            ~config
-            ~validation_state:!state
-            status_and_priority
-            res
-        in
-        state := new_state ;
-        (validated_operation, to_handle)
-      in
-      List.iter (handle_classification ~notifier shell) to_handle ;
-      ( Tezos_bees.Hive.run_lwt_in_main @@ fun () ->
-        Events.(emit operation_classified) oph ) ;
-      (match validated_operation with
-      | None -> ()
-      | Some (oph, true) ->
-          ( Eio.Mutex.use_rw ~protect:false advertisable_mutex @@ fun () ->
-            advertisable_mempool := Mempool.cons_valid oph !advertisable_mempool
-          ) ;
-          Eio.Mutex.use_rw ~protect:false validated_mutex @@ fun () ->
-          validated_mempool := Mempool.cons_valid oph !validated_mempool
-      | Some (oph, false) ->
-          Eio.Mutex.use_rw ~protect:false validated_mutex @@ fun () ->
-          validated_mempool := Mempool.cons_valid oph !validated_mempool) ;
-      (!state, !advertisable_mempool, !validated_mempool)
-    in
-    let* _r =
-      Lwt_eio.run_eio (fun () ->
-          Tezos_bees.Task_worker.launch_tasks_and_wait
-            (Lazy.force task_worker)
-            "classify"
-            classify_
-            (List.map
-               (function Ok res -> res | _ -> (* FIXME *) assert false)
-               results))
+      (* let classify_ (status_and_priority, oph, op, operation_validation) = *)
+      (*   ( Eio.Mutex.use_rw ~protect:false pending_mutex @@ fun () -> *)
+      (*     shell.pending <- Pending_ops.remove oph shell.pending ) ; *)
+      (*   let res = *)
+      (*     Result.map_error *)
+      (*       (fun classification -> *)
+      (*         (op, (classification :> Classification.classification))) *)
+      (*       operation_validation *)
+      (*   in *)
+      (*   let validated_operation, to_handle = *)
+      (*     Eio.Mutex.use_rw ~protect:false state_mutex @@ fun () -> *)
+      (*     let new_state, validated_operation, to_handle = *)
+      (*       classify_operation *)
+      (*         shell *)
+      (*         ~config *)
+      (*         ~validation_state:!state *)
+      (*         status_and_priority *)
+      (*         res *)
+      (*     in *)
+      (*     state := new_state ; *)
+      (*     (validated_operation, to_handle) *)
+      (*   in *)
+      (*   List.iter (handle_classification ~notifier shell) to_handle ; *)
+      (*   ( Tezos_bees.Hive.run_lwt_in_main @@ fun () -> *)
+      (*     Events.(emit operation_classified) oph ) ; *)
+      (*   (match validated_operation with *)
+      (*   | None -> () *)
+      (*   | Some (oph, true) -> *)
+      (*       ( Eio.Mutex.use_rw ~protect:false advertisable_mutex @@ fun () -> *)
+      (*         advertisable_mempool := Mempool.cons_valid oph !advertisable_mempool *)
+      (*       ) ; *)
+      (*       Eio.Mutex.use_rw ~protect:false validated_mutex @@ fun () -> *)
+      (*       validated_mempool := Mempool.cons_valid oph !validated_mempool *)
+      (*   | Some (oph, false) -> *)
+      (*       Eio.Mutex.use_rw ~protect:false validated_mutex @@ fun () -> *)
+      (*       validated_mempool := Mempool.cons_valid oph !validated_mempool) ; *)
+      (*   (!state, !advertisable_mempool, !validated_mempool) *)
+      (* in *)
+      (* let* _r = *)
+      (*   Lwt_eio.run_eio (fun () -> *)
+      (*       Tezos_bees.Task_worker.launch_tasks_and_wait *)
+      (*         (Lazy.force task_worker) *)
+      (*         "classify" *)
+      (*         classify_ *)
+      (*         (List.map *)
+      (*            (function Ok res -> res | _ -> (\* FIXME *\) assert false) *)
+      (*            results)) *)
     in
 
     let* () =
@@ -734,8 +769,8 @@ module Make_s
         Lwt.map ignore (shell.worker.push_request Request.Leftover)
       else Lwt.return_unit
     in
-
-    Lwt.return (!state, !advertisable_mempool, !validated_mempool)
+    (* Lwt.return (!state, !advertisable_mempool, !validated_mempool) *)
+    Lwt.return (state, advertisable_mempool, validated_mempool)
 
   (* This function is used to classify pending operations. It is
      either the legacy one or the new one depending on the protocol

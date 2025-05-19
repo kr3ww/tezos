@@ -30,13 +30,11 @@ type t = {
 
 let lwt_scheduler_loop stream () =
   let rec loop () : [`Stop_daemon] =
-    Eio.Fiber.yield () ;
-    try
-      let lwt_closure = Eio.Stream.take stream in
-      Lwt_eio.run_lwt_in_main @@ lwt_closure ;
-      loop ()
-    with _ -> `Stop_daemon
+    let lwt_closure = Eio.Stream.take stream in
+    Lwt_eio.run_lwt_in_main @@ lwt_closure ;
+    loop ()
   in
+
   loop ()
 
 let hive =
