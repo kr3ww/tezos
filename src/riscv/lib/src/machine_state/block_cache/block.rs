@@ -37,6 +37,63 @@ use crate::state_backend::Ref;
 use crate::traps::EnvironException;
 use crate::traps::Exception;
 
+pub(crate) mod dispatch_metrics {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::time::Duration;
+
+    use crate::machine_state::instruction::OpCode;
+
+    struct Counters {
+        measurements: RefCell<HashMap<Box<[OpCode]>, std::time::Duration>>,
+    }
+
+    impl Counters {
+        fn new() -> Self {
+            Self {
+                measurements: RefCell::new(HashMap::new()),
+            }
+        }
+
+        fn add(&self, instr_pc: Box<[OpCode]>, took: Duration) {
+            self.measurements
+                .borrow_mut()
+                .entry(instr_pc)
+                .and_modify(|so_far| *so_far += took)
+                .or_insert_with(|| took);
+        }
+    }
+
+    impl Drop for Counters {
+        fn drop(&mut self) {
+            let measurements = self.measurements.borrow();
+            let mut pairs = measurements.iter().collect::<Vec<_>>();
+            pairs.sort_by(|a, b| b.1.cmp(a.1));
+
+            let total = pairs.iter().map(|(_, v)| *v).sum::<Duration>();
+
+            eprintln!("Interpretation stats stats ({total:?}):");
+            for (instr_pc, took) in pairs {
+                eprintln!("  {instr_pc:?} => {took:?}");
+            }
+        }
+    }
+
+    thread_local! {
+        static COUNTERS: Counters = Counters::new();
+    }
+
+    pub fn measure<R>(instr_pc: Box<[OpCode]>, f: impl FnOnce() -> R) -> R {
+        let start = quanta::Instant::now();
+        let result = f();
+        let took = start.elapsed();
+
+        COUNTERS.with(|counters| counters.add(instr_pc, took));
+
+        result
+    }
+}
+
 /// State Layout for Blocks
 pub type BlockLayout = (Atom<u8>, [Atom<Instruction>; CACHE_INSTR]);
 
@@ -336,11 +393,54 @@ impl<D: DispatchCompiler<MC, M>, MC: MemoryConfig, M: JitStateAccess> Jitted<D, 
         result: &mut Result<(), EnvironException>,
         block_builder: &mut <Self as Block<MC, M>>::BlockBuilder,
     ) {
-        *result = unsafe {
-            // Safety: this function is always safe to call
-            self.fallback
-                .run_block(core, instr_pc, steps, &mut block_builder.1)
-        };
+        let instrs = self.fallback.instr()[..self.num_instr()]
+            .iter()
+            .map(|i| i.read_stored().opcode)
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+        dispatch_metrics::measure(instrs, || {
+            *result = unsafe {
+                // Safety: this function is always safe to call
+                self.fallback
+                    .run_block(core, instr_pc, steps, &mut block_builder.1)
+            };
+        })
+    }
+
+    extern "C" fn run_block_compiling(
+        &mut self,
+        core: &mut MachineCoreState<MC, M>,
+        instr_pc: Address,
+        steps: &mut usize,
+        result: &mut Result<(), EnvironException>,
+        block_builder: &mut <Self as Block<MC, M>>::BlockBuilder,
+    ) {
+        let instrs = self.fallback.instr()[..self.num_instr()]
+            .iter()
+            .map(|i| i.read_stored().opcode)
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+        dispatch_metrics::measure(instrs, || unsafe {
+            self.run_block_not_compiled(core, instr_pc, steps, result, block_builder)
+        })
+    }
+
+    extern "C" fn run_block_compiling_failed(
+        &mut self,
+        core: &mut MachineCoreState<MC, M>,
+        instr_pc: Address,
+        steps: &mut usize,
+        result: &mut Result<(), EnvironException>,
+        block_builder: &mut <Self as Block<MC, M>>::BlockBuilder,
+    ) {
+        let instrs = self.fallback.instr()[..self.num_instr()]
+            .iter()
+            .map(|i| i.read_stored().opcode)
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+        dispatch_metrics::measure(instrs, || unsafe {
+            self.run_block_not_compiled(core, instr_pc, steps, result, block_builder)
+        })
     }
 }
 
@@ -467,27 +567,34 @@ fn run_block_inner<MC: MemoryConfig, M: ManagerReadWrite>(
     instr_pc: &mut Address,
     steps: &mut usize,
 ) -> Result<(), Exception> {
-    for instr in instr.iter() {
-        match run_instr(instr, core) {
-            Ok(ProgramCounterUpdate::Next(width)) => {
-                *instr_pc += width as u64;
-                core.hart.pc.write(*instr_pc);
-                *steps += 1;
-            }
-            Ok(ProgramCounterUpdate::Set(instr_pc)) => {
-                // Setting the instr_pc implies execution continuing
-                // elsewhere - and no longer within the current block.
-                core.hart.pc.write(instr_pc);
-                *steps += 1;
-                break;
-            }
-            Err(e) => {
-                // Exceptions lead to a new address being set to handle it,
-                // with no guarantee of it being the next instruction.
-                return Err(e);
+    let instrs = instr
+        .iter()
+        .map(|cell| cell.read_stored().opcode)
+        .collect::<Vec<_>>()
+        .into_boxed_slice();
+    dispatch_metrics::measure(instrs, || {
+        for instr in instr.iter() {
+            match run_instr(instr, core) {
+                Ok(ProgramCounterUpdate::Next(width)) => {
+                    *instr_pc += width as u64;
+                    core.hart.pc.write(*instr_pc);
+                    *steps += 1;
+                }
+                Ok(ProgramCounterUpdate::Set(instr_pc)) => {
+                    // Setting the instr_pc implies execution continuing
+                    // elsewhere - and no longer within the current block.
+                    core.hart.pc.write(instr_pc);
+                    *steps += 1;
+                    break;
+                }
+                Err(e) => {
+                    // Exceptions lead to a new address being set to handle it,
+                    // with no guarantee of it being the next instruction.
+                    return Err(e);
+                }
             }
         }
-    }
 
-    Ok(())
+        Ok(())
+    })
 }
