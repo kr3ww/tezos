@@ -285,22 +285,28 @@ let update_winner_candidate
 let add_new_proposal_and_upvote
         (type pt)
         (payload : pt)
-        (proposer : key_hash)
+        (proposers : key_hash set)
         (voting_power : nat)
         (proposal_period : pt Storage.proposal_period_t)
-        (config : Storage.config_t)
         : pt Storage.period_t =
     let upvoters_upvotes_count = proposal_period.upvoters_upvotes_count in
-    let _ = assert_upvoting_allowed upvoters_upvotes_count config proposer in
     let _ = assert_with_error (not Big_map.mem payload proposal_period.proposals) Errors.proposal_already_created in
     let value = {
-        proposer = proposer;
+        proposers = proposers;
         upvotes_voting_power = voting_power;
     } in
-    let updated_proposal_period = {
-        proposal_period with
-        upvoters_upvotes_count = increment_upvotes_count proposer upvoters_upvotes_count;
-        upvoters_proposals = add_proposal_to_upvoter proposer payload proposal_period.upvoters_proposals;
+    let updated_proposal_period =
+	let (upvoters_upvotes_count,upvoters_proposals) =
+	    Set.fold
+	       (fun ((upvoters_upvotes_count,upvoters_proposals), proposer) ->
+                 (increment_upvotes_count proposer upvoters_upvotes_count,
+                 add_proposal_to_upvoter proposer payload upvoters_proposals))
+	       proposers
+               (upvoters_upvotes_count, proposal_period.upvoters_proposals)
+	       in
+        { proposal_period with
+	upvoters_upvotes_count = upvoters_upvotes_count;
+	upvoters_proposals = upvoters_proposals;
         proposals = Big_map.add payload value proposal_period.proposals
     } in
     let proposal_period = update_winner_candidate voting_power payload updated_proposal_period in

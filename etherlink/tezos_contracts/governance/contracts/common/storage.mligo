@@ -61,7 +61,7 @@ type config_t = {
 }
 
 type proposal_t = {
-    proposer : key_hash;
+    proposers : key_hash set;
     upvotes_voting_power : nat;
 }
 

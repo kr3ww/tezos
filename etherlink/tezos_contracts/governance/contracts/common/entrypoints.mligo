@@ -12,13 +12,32 @@ let new_proposal
         (payload : pt)
         (storage : pt Storage.t)
         : operation list * pt Storage.t =
-    let { voting_context; finished_voting; last_winner } = Voting.get_voting_state storage in
-    let proposer = Converters.address_to_key_hash (Tezos.get_sender ()) in
-    let voting_power = Tezos.voting_power proposer in
     let _ = Validation.assert_no_tez_in_transaction () in
-    let _ = Validation.assert_voting_power_positive voting_power in
+    let { voting_context; finished_voting; last_winner } = Voting.get_voting_state storage in
     let proposal_period = Voting.get_proposal_period voting_context in
-    let updated_period = Voting.add_new_proposal_and_upvote payload proposer voting_power proposal_period storage.config in
+    let potential_proposers =
+    (match Tezos.call_view "list_delegates" (Tezos.get_sender (), Some (Tezos.get_self_address ())) storage.config.delegation_contract
+        with
+          | None ->  failwith Errors.no_delegate_contract
+          | Some l -> Tezos.get_sender()::l)
+    in
+    let (proposers, total_voting_power, real_voting_power) =
+       let upvoting_limit_exceeded upvoter =
+          not Voting.upvoting_allowed proposal_period.upvoters_upvotes_count storage.config upvoter
+       in
+       (List.fold_left
+           (fun ((proposers, total_voting_power, real_voting_power), upvoter_address) ->
+                    let upvoter : key_hash = Converters.address_to_key_hash upvoter_address in
+                    let voting_power : nat = Tezos.voting_power upvoter in
+                    if voting_power = 0n || upvoting_limit_exceeded upvoter then
+                        (proposers, voting_power + total_voting_power, real_voting_power)
+                    else
+                        (Set.add upvoter proposers, voting_power + total_voting_power, voting_power + real_voting_power))
+          (Set.empty,0n,0n)
+          potential_proposers) in
+    let _ = Validation.assert_voting_power_positive total_voting_power in
+    let _ = assert_with_error (Set.size proposers > 0n) Errors.upvoting_limit_exceeded in
+    let updated_period = Voting.add_new_proposal_and_upvote payload proposers real_voting_power proposal_period in
     let operations = match finished_voting with
         | Some event_payload -> [Events.create_voting_finished_event_operation event_payload]
         | None -> [] in

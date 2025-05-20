@@ -18,7 +18,9 @@
                       (pair %proposal
                          (big_map %upvoters_upvotes_count key_hash nat)
                          (big_map %upvoters_proposals (pair key_hash bytes) unit)
-                         (big_map %proposals bytes (pair (key_hash %proposer) (nat %upvotes_voting_power)))
+                         (big_map %proposals
+                            bytes
+                            (pair (set %proposers key_hash) (nat %upvotes_voting_power)))
                          (option %max_upvotes_voting_power nat)
                          (option %winner_candidate bytes)
                          (nat %total_voting_power))
@@ -171,7 +173,7 @@
                  TOTAL_VOTING_POWER ;
                  NONE bytes ;
                  NONE nat ;
-                 EMPTY_BIG_MAP bytes (pair key_hash nat) ;
+                 EMPTY_BIG_MAP bytes (pair (set key_hash) nat) ;
                  EMPTY_BIG_MAP (pair key_hash bytes) unit ;
                  EMPTY_BIG_MAP key_hash nat ;
                  PAIR 6 ;
@@ -221,7 +223,7 @@
                               TOTAL_VOTING_POWER ;
                               NONE bytes ;
                               NONE nat ;
-                              EMPTY_BIG_MAP bytes (pair key_hash nat) ;
+                              EMPTY_BIG_MAP bytes (pair (set key_hash) nat) ;
                               EMPTY_BIG_MAP (pair key_hash bytes) unit ;
                               EMPTY_BIG_MAP key_hash nat ;
                               PAIR 6 ;
@@ -248,7 +250,7 @@
                                    RIGHT
                                      (pair (big_map key_hash nat)
                                            (big_map (pair key_hash bytes) unit)
-                                           (big_map bytes (pair key_hash nat))
+                                           (big_map bytes (pair (set key_hash) nat))
                                            (option nat)
                                            (option bytes)
                                            nat) }
@@ -265,7 +267,7 @@
                                    TOTAL_VOTING_POWER ;
                                    NONE bytes ;
                                    NONE nat ;
-                                   EMPTY_BIG_MAP bytes (pair key_hash nat) ;
+                                   EMPTY_BIG_MAP bytes (pair (set key_hash) nat) ;
                                    EMPTY_BIG_MAP (pair key_hash bytes) unit ;
                                    EMPTY_BIG_MAP key_hash nat ;
                                    PAIR 6 ;
@@ -319,7 +321,7 @@
                           TOTAL_VOTING_POWER ;
                           NONE bytes ;
                           NONE nat ;
-                          EMPTY_BIG_MAP bytes (pair key_hash nat) ;
+                          EMPTY_BIG_MAP bytes (pair (set key_hash) nat) ;
                           EMPTY_BIG_MAP (pair key_hash bytes) unit ;
                           EMPTY_BIG_MAP key_hash nat ;
                           PAIR 6 ;
@@ -506,7 +508,7 @@
                      TOTAL_VOTING_POWER ;
                      NONE bytes ;
                      NONE nat ;
-                     EMPTY_BIG_MAP bytes (pair key_hash nat) ;
+                     EMPTY_BIG_MAP bytes (pair (set key_hash) nat) ;
                      EMPTY_BIG_MAP (pair key_hash bytes) unit ;
                      EMPTY_BIG_MAP key_hash nat ;
                      PAIR 6 ;
@@ -556,7 +558,7 @@
                                   TOTAL_VOTING_POWER ;
                                   NONE bytes ;
                                   NONE nat ;
-                                  EMPTY_BIG_MAP bytes (pair key_hash nat) ;
+                                  EMPTY_BIG_MAP bytes (pair (set key_hash) nat) ;
                                   EMPTY_BIG_MAP (pair key_hash bytes) unit ;
                                   EMPTY_BIG_MAP key_hash nat ;
                                   PAIR 6 ;
@@ -583,7 +585,7 @@
                                        RIGHT
                                          (pair (big_map key_hash nat)
                                                (big_map (pair key_hash bytes) unit)
-                                               (big_map bytes (pair key_hash nat))
+                                               (big_map bytes (pair (set key_hash) nat))
                                                (option nat)
                                                (option bytes)
                                                nat) }
@@ -600,7 +602,7 @@
                                        TOTAL_VOTING_POWER ;
                                        NONE bytes ;
                                        NONE nat ;
-                                       EMPTY_BIG_MAP bytes (pair key_hash nat) ;
+                                       EMPTY_BIG_MAP bytes (pair (set key_hash) nat) ;
                                        EMPTY_BIG_MAP (pair key_hash bytes) unit ;
                                        EMPTY_BIG_MAP key_hash nat ;
                                        PAIR 6 ;
@@ -654,7 +656,7 @@
                               TOTAL_VOTING_POWER ;
                               NONE bytes ;
                               NONE nat ;
-                              EMPTY_BIG_MAP bytes (pair key_hash nat) ;
+                              EMPTY_BIG_MAP bytes (pair (set key_hash) nat) ;
                               EMPTY_BIG_MAP (pair key_hash bytes) unit ;
                               EMPTY_BIG_MAP key_hash nat ;
                               PAIR 6 ;
@@ -753,7 +755,7 @@
                         RIGHT
                           (pair (big_map key_hash nat)
                                 (big_map (pair key_hash bytes) unit)
-                                (big_map bytes (pair key_hash nat))
+                                (big_map bytes (pair (set key_hash) nat))
                                 (option nat)
                                 (option bytes)
                                 nat) ;
@@ -789,7 +791,7 @@
                          TOTAL_VOTING_POWER ;
                          NONE bytes ;
                          NONE nat ;
-                         EMPTY_BIG_MAP bytes (pair key_hash nat) ;
+                         EMPTY_BIG_MAP bytes (pair (set key_hash) nat) ;
                          EMPTY_BIG_MAP (pair key_hash bytes) unit ;
                          EMPTY_BIG_MAP key_hash nat ;
                          PAIR 6 ;
@@ -839,7 +841,7 @@
                                       TOTAL_VOTING_POWER ;
                                       NONE bytes ;
                                       NONE nat ;
-                                      EMPTY_BIG_MAP bytes (pair key_hash nat) ;
+                                      EMPTY_BIG_MAP bytes (pair (set key_hash) nat) ;
                                       EMPTY_BIG_MAP (pair key_hash bytes) unit ;
                                       EMPTY_BIG_MAP key_hash nat ;
                                       PAIR 6 ;
@@ -866,7 +868,7 @@
                                            RIGHT
                                              (pair (big_map key_hash nat)
                                                    (big_map (pair key_hash bytes) unit)
-                                                   (big_map bytes (pair key_hash nat))
+                                                   (big_map bytes (pair (set key_hash) nat))
                                                    (option nat)
                                                    (option bytes)
                                                    nat) }
@@ -883,7 +885,7 @@
                                            TOTAL_VOTING_POWER ;
                                            NONE bytes ;
                                            NONE nat ;
-                                           EMPTY_BIG_MAP bytes (pair key_hash nat) ;
+                                           EMPTY_BIG_MAP bytes (pair (set key_hash) nat) ;
                                            EMPTY_BIG_MAP (pair key_hash bytes) unit ;
                                            EMPTY_BIG_MAP key_hash nat ;
                                            PAIR 6 ;
@@ -937,7 +939,7 @@
                                   TOTAL_VOTING_POWER ;
                                   NONE bytes ;
                                   NONE nat ;
-                                  EMPTY_BIG_MAP bytes (pair key_hash nat) ;
+                                  EMPTY_BIG_MAP bytes (pair (set key_hash) nat) ;
                                   EMPTY_BIG_MAP (pair key_hash bytes) unit ;
                                   EMPTY_BIG_MAP key_hash nat ;
                                   PAIR 6 ;
@@ -1116,15 +1118,19 @@
                      UPDATE 3 ;
                      DIG 2 ;
                      UPDATE 5 }
-                   { DIG 6 ;
-                     DIG 7 ;
-                     DROP 2 ;
+                   { DIG 7 ;
+                     DROP ;
                      PUSH nat 33 ;
                      DUP 2 ;
                      SIZE ;
                      COMPARE ;
                      EQ ;
                      IF {} { PUSH string "INCORRECT_KERNEL_ROOT_HASH_LENGTH" ; FAILWITH } ;
+                     UNIT ;
+                     DIG 5 ;
+                     SWAP ;
+                     EXEC ;
+                     DROP ;
                      DUP 2 ;
                      CAR ;
                      DIG 3 ;
@@ -1137,7 +1143,7 @@
                          TOTAL_VOTING_POWER ;
                          NONE bytes ;
                          NONE nat ;
-                         EMPTY_BIG_MAP bytes (pair key_hash nat) ;
+                         EMPTY_BIG_MAP bytes (pair (set key_hash) nat) ;
                          EMPTY_BIG_MAP (pair key_hash bytes) unit ;
                          EMPTY_BIG_MAP key_hash nat ;
                          PAIR 6 ;
@@ -1187,7 +1193,7 @@
                                       TOTAL_VOTING_POWER ;
                                       NONE bytes ;
                                       NONE nat ;
-                                      EMPTY_BIG_MAP bytes (pair key_hash nat) ;
+                                      EMPTY_BIG_MAP bytes (pair (set key_hash) nat) ;
                                       EMPTY_BIG_MAP (pair key_hash bytes) unit ;
                                       EMPTY_BIG_MAP key_hash nat ;
                                       PAIR 6 ;
@@ -1214,7 +1220,7 @@
                                            RIGHT
                                              (pair (big_map key_hash nat)
                                                    (big_map (pair key_hash bytes) unit)
-                                                   (big_map bytes (pair key_hash nat))
+                                                   (big_map bytes (pair (set key_hash) nat))
                                                    (option nat)
                                                    (option bytes)
                                                    nat) }
@@ -1231,7 +1237,7 @@
                                            TOTAL_VOTING_POWER ;
                                            NONE bytes ;
                                            NONE nat ;
-                                           EMPTY_BIG_MAP bytes (pair key_hash nat) ;
+                                           EMPTY_BIG_MAP bytes (pair (set key_hash) nat) ;
                                            EMPTY_BIG_MAP (pair key_hash bytes) unit ;
                                            EMPTY_BIG_MAP key_hash nat ;
                                            PAIR 6 ;
@@ -1285,7 +1291,7 @@
                                   TOTAL_VOTING_POWER ;
                                   NONE bytes ;
                                   NONE nat ;
-                                  EMPTY_BIG_MAP bytes (pair key_hash nat) ;
+                                  EMPTY_BIG_MAP bytes (pair (set key_hash) nat) ;
                                   EMPTY_BIG_MAP (pair key_hash bytes) unit ;
                                   EMPTY_BIG_MAP key_hash nat ;
                                   PAIR 6 ;
@@ -1301,64 +1307,111 @@
                            { DUP 4 ; GET 5 }
                            { EMPTY_BIG_MAP address unit ; SWAP ; PAIR ; SOME } } ;
                      DIG 2 ;
-                     SENDER ;
-                     DIG 8 ;
-                     SWAP ;
-                     EXEC ;
                      DUP ;
-                     VOTING_POWER ;
-                     UNIT ;
+                     CDR ;
+                     IF_LEFT { DIG 10 ; DROP } { DROP ; DIG 9 ; FAILWITH } ;
+                     DUP 6 ;
+                     CAR ;
+                     GET 16 ;
+                     SELF_ADDRESS ;
+                     SOME ;
+                     SENDER ;
+                     PAIR ;
+                     VIEW "list_delegates" (list address) ;
+                     IF_NONE { DIG 8 ; FAILWITH } { DIG 9 ; DROP ; SENDER ; CONS } ;
+                     PUSH nat 0 ;
+                     PUSH nat 0 ;
+                     EMPTY_SET key_hash ;
+                     PAIR 3 ;
+                     SWAP ;
+                     ITER { SWAP ;
+                            UNPAIR 3 ;
+                            DIG 3 ;
+                            DUP 12 ;
+                            SWAP ;
+                            EXEC ;
+                            DUP ;
+                            VOTING_POWER ;
+                            DUP 11 ;
+                            CAR ;
+                            GET 7 ;
+                            DUP 7 ;
+                            CAR ;
+                            DUP 4 ;
+                            GET ;
+                            IF_NONE { PUSH nat 0 } {} ;
+                            COMPARE ;
+                            LT ;
+                            NOT ;
+                            PUSH nat 0 ;
+                            DUP 3 ;
+                            COMPARE ;
+                            EQ ;
+                            OR ;
+                            IF { SWAP ; DROP ; DIG 3 ; DIG 3 ; DIG 2 ; ADD ; DIG 2 }
+                               { DIG 4 ;
+                                 DUP 2 ;
+                                 ADD ;
+                                 DIG 4 ;
+                                 DIG 2 ;
+                                 ADD ;
+                                 DIG 3 ;
+                                 PUSH bool True ;
+                                 DIG 4 ;
+                                 UPDATE } ;
+                            PAIR 3 } ;
+                     DIG 8 ;
+                     DROP ;
+                     UNPAIR 3 ;
+                     SWAP ;
                      DIG 9 ;
                      SWAP ;
                      EXEC ;
                      DROP ;
-                     DUP ;
-                     DIG 8 ;
-                     SWAP ;
-                     EXEC ;
-                     DROP ;
-                     DUP 3 ;
-                     CDR ;
-                     IF_LEFT { DIG 9 ; DROP } { DROP ; DIG 8 ; FAILWITH } ;
-                     DUP ;
-                     CAR ;
-                     DUP 9 ;
-                     CAR ;
-                     GET 7 ;
+                     PUSH nat 0 ;
                      DUP 2 ;
-                     DUP 6 ;
-                     GET ;
-                     IF_NONE { PUSH nat 0 } {} ;
+                     SIZE ;
                      COMPARE ;
-                     LT ;
-                     IF { DIG 9 ; DROP } { DIG 9 ; FAILWITH } ;
-                     DUP 2 ;
+                     GT ;
+                     IF { DIG 8 ; DROP } { DIG 8 ; FAILWITH } ;
+                     DUP 3 ;
                      GET 5 ;
-                     DUP 9 ;
+                     DUP 8 ;
                      MEM ;
                      NOT ;
                      IF {} { PUSH string "PROPOSAL_ALREADY_CREATED" ; FAILWITH } ;
-                     DUP 2 ;
-                     DUP 2 ;
-                     DUP 6 ;
-                     GET ;
-                     IF_NONE
-                       { SWAP ; PUSH nat 1 ; SOME ; DUP 6 ; UPDATE }
-                       { DIG 2 ; PUSH nat 1 ; DIG 2 ; ADD ; SOME ; DUP 6 ; UPDATE } ;
-                     UPDATE 1 ;
-                     DUP 2 ;
-                     GET 3 ;
-                     UNIT ;
-                     SOME ;
-                     DUP 10 ;
-                     DUP 7 ;
-                     PAIR ;
-                     UPDATE ;
-                     UPDATE 3 ;
-                     SWAP ;
-                     GET 5 ;
                      DUP 3 ;
-                     DIG 4 ;
+                     GET 3 ;
+                     DUP 4 ;
+                     CAR ;
+                     PAIR ;
+                     DUP 2 ;
+                     ITER { SWAP ;
+                            UNPAIR ;
+                            SWAP ;
+                            UNIT ;
+                            SOME ;
+                            DUP 11 ;
+                            DUP 5 ;
+                            PAIR ;
+                            UPDATE ;
+                            DUP 2 ;
+                            DUP 4 ;
+                            GET ;
+                            IF_NONE
+                              { SWAP ; PUSH nat 1 ; SOME ; DIG 3 ; UPDATE }
+                              { DIG 2 ; PUSH nat 1 ; DIG 2 ; ADD ; SOME ; DIG 3 ; UPDATE } ;
+                            PAIR } ;
+                     UNPAIR ;
+                     DUP 5 ;
+                     SWAP ;
+                     UPDATE 1 ;
+                     SWAP ;
+                     UPDATE 3 ;
+                     DIG 3 ;
+                     GET 5 ;
+                     DUP 4 ;
+                     DIG 3 ;
                      PAIR ;
                      SOME ;
                      DUP 8 ;
@@ -1434,7 +1487,7 @@
              TOTAL_VOTING_POWER ;
              NONE bytes ;
              NONE nat ;
-             EMPTY_BIG_MAP bytes (pair key_hash nat) ;
+             EMPTY_BIG_MAP bytes (pair (set key_hash) nat) ;
              EMPTY_BIG_MAP (pair key_hash bytes) unit ;
              EMPTY_BIG_MAP key_hash nat ;
              PAIR 6 ;
@@ -1484,7 +1537,7 @@
                           TOTAL_VOTING_POWER ;
                           NONE bytes ;
                           NONE nat ;
-                          EMPTY_BIG_MAP bytes (pair key_hash nat) ;
+                          EMPTY_BIG_MAP bytes (pair (set key_hash) nat) ;
                           EMPTY_BIG_MAP (pair key_hash bytes) unit ;
                           EMPTY_BIG_MAP key_hash nat ;
                           PAIR 6 ;
@@ -1511,7 +1564,7 @@
                                RIGHT
                                  (pair (big_map key_hash nat)
                                        (big_map (pair key_hash bytes) unit)
-                                       (big_map bytes (pair key_hash nat))
+                                       (big_map bytes (pair (set key_hash) nat))
                                        (option nat)
                                        (option bytes)
                                        nat) }
@@ -1528,7 +1581,7 @@
                                TOTAL_VOTING_POWER ;
                                NONE bytes ;
                                NONE nat ;
-                               EMPTY_BIG_MAP bytes (pair key_hash nat) ;
+                               EMPTY_BIG_MAP bytes (pair (set key_hash) nat) ;
                                EMPTY_BIG_MAP (pair key_hash bytes) unit ;
                                EMPTY_BIG_MAP key_hash nat ;
                                PAIR 6 ;
@@ -1582,7 +1635,7 @@
                       TOTAL_VOTING_POWER ;
                       NONE bytes ;
                       NONE nat ;
-                      EMPTY_BIG_MAP bytes (pair key_hash nat) ;
+                      EMPTY_BIG_MAP bytes (pair (set key_hash) nat) ;
                       EMPTY_BIG_MAP (pair key_hash bytes) unit ;
                       EMPTY_BIG_MAP key_hash nat ;
                       PAIR 6 ;
