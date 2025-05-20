@@ -125,7 +125,7 @@ fn store_exists(env: FunctionEnvMut<Env>, key_ptr: u32, key_len: u32) -> Result<
     trace!("store_exists({})", key.as_str());
 
     let host = runtime_env.host();
-    match bindings::mem_tree(&host.tree(), key, host.trace_id(), host.span_id()) {
+    match bindings::mem_tree(&host.tree(), key) {
         Ok(true) => Ok(1),
         Ok(false) => Ok(0),
         Err(err) => result_from_binding_error(err),
@@ -268,7 +268,7 @@ fn store_get_hash(
     trace!("store_get_hash({})", key.as_str());
 
     let host = runtime_env.host();
-    match bindings::store_get_hash(host.tree(), &key, host.trace_id(), host.span_id()) {
+    match bindings::store_get_hash(host.tree(), &key) {
         Ok(hash) => {
             let hash_bytes = hash.as_bytes();
             let to_write = std::cmp::min(hash_bytes.len(), max_size as usize);

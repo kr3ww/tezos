@@ -12,18 +12,14 @@ val store_get_hash :
 
 module Internal_for_tests : sig
   val read_durable_value :
-    Irmin_context.tree ->
-    string ->
-    string ->
-    string ->
-    (bytes, Error_code.t) result
+    Irmin_context.tree -> string -> (bytes, Error_code.t) result
 
   val store_delete :
     Irmin_context.tree ->
     string ->
-    string ->
-    string ->
     bool ->
+    string ->
+    string ->
     (Irmin_context.tree, Error_code.t) result
 
   val store_copy :
@@ -52,11 +48,7 @@ module Internal_for_tests : sig
     (int, Error_code.t) result
 
   val store_get_hash :
-    Irmin_context.tree ->
-    string ->
-    string ->
-    string ->
-    (bytes, Error_code.t) result
+    Irmin_context.tree -> string -> (bytes, Error_code.t) result
 
   val store_list_size :
     Irmin_context.tree ->
@@ -75,27 +67,27 @@ module Internal_for_tests : sig
   val store_read :
     Irmin_context.tree ->
     string ->
-    string ->
-    string ->
     int ->
     int ->
+    string ->
+    string ->
     (bytes, Error_code.t) result
 
   val store_write :
     Irmin_context.tree ->
     string ->
-    string ->
-    string ->
     int ->
     bytes ->
+    string ->
+    string ->
     (Irmin_context.tree * int, Error_code.t) result
 
   val store_write_all :
     Irmin_context.tree ->
     string ->
-    string ->
-    string ->
     bytes ->
+    string ->
+    string ->
     (Irmin_context.tree, Error_code.t) result
 
   (** [check_reboot_flag tree] returns [true] if the reboot flag was set in the

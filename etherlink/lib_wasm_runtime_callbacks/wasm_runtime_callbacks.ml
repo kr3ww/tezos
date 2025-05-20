@@ -125,17 +125,11 @@ module Impl = struct
         | false, _ -> return_ok store_has_subtrees_only
         | _ -> return_ok store_has_value_and_subtrees)
 
-  let store_get_hash tree key trace_id span_id =
+  let store_get_hash tree key =
     Key_parser.with_key key @@ fun key ->
     let findee =
       Lwt_preemptive.run_in_main (fun () ->
-          let trace_id = Opentelemetry.Trace_id.of_hex trace_id in
-          let span_id = Opentelemetry.Span_id.of_hex span_id in
-          Opentelemetry_lwt.Trace.with_
-            ~trace_id
-            ~parent:span_id
-            "store_get_hash"
-          @@ fun _ -> Irmin_context.Tree.find_tree tree key)
+          Irmin_context.Tree.find_tree tree key)
     in
     match findee with
     | Some tree -> Ok (Irmin_context.Tree.hash tree |> Context_hash.to_bytes)

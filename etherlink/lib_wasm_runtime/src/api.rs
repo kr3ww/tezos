@@ -48,11 +48,11 @@ impl KernelsCache {
 
     pub fn load(&mut self, engine: &Engine, evm_tree: &EvmTree) -> Result<&Kernel, Error> {
         const KERNEL_PATH: &'static str = "/kernel/boot.wasm";
-        let hash = bindings::store_get_hash(evm_tree, &KERNEL_PATH, "", "")?;
+        let hash = bindings::store_get_hash(evm_tree, &KERNEL_PATH)?;
 
         if self.miss(&hash) {
             trace!("KernelsCache::load cache miss");
-            let code = bindings::read_value(&evm_tree, KERNEL_PATH, "", "")?;
+            let code = bindings::read_value(&evm_tree, KERNEL_PATH)?;
             let kernel = Kernel::new(engine, code.as_bytes())?;
             let _previous = self.insert(&hash, kernel);
         }

@@ -317,8 +317,6 @@ impl Runtime for Host {
         let res = bindings::read_value(
             self.tree(),
             path.as_bytes(),
-            self.trace_id(),
-            self.span_id(),
         )
         .map_err(from_binding_error)
         .map_err(self.check_path_exists(path))?;
@@ -587,13 +585,8 @@ impl Runtime for Host {
 impl BifrostInternalRuntime for Host {
     fn __internal_store_get_hash<T: Path>(&mut self, path: &T) -> Result<Vec<u8>, RuntimeError> {
         trace!("store_get_hash({path})");
-        let hash = bindings::store_get_hash(
-            self.tree(),
-            path.as_bytes(),
-            self.trace_id(),
-            self.span_id(),
-        )
-        .map_err(from_binding_error)?;
+        let hash =
+            bindings::store_get_hash(self.tree(), path.as_bytes()).map_err(from_binding_error)?;
 
         Ok(hash.as_bytes().to_vec())
     }
@@ -602,13 +595,8 @@ impl BifrostInternalRuntime for Host {
 impl CalypsoInternalRuntime for Host {
     fn __internal_store_get_hash<T: Path>(&mut self, path: &T) -> Result<Vec<u8>, RuntimeError> {
         trace!("store_get_hash({path})");
-        let hash = bindings::store_get_hash(
-            self.tree(),
-            path.as_bytes(),
-            self.trace_id(),
-            self.span_id(),
-        )
-        .map_err(from_binding_error)?;
+        let hash =
+            bindings::store_get_hash(self.tree(), path.as_bytes()).map_err(from_binding_error)?;
 
         Ok(hash.as_bytes().to_vec())
     }
@@ -617,13 +605,8 @@ impl CalypsoInternalRuntime for Host {
 impl Calypso2InternalRuntime for Host {
     fn __internal_store_get_hash<T: Path>(&mut self, path: &T) -> Result<Vec<u8>, RuntimeError> {
         trace!("store_get_hash({path})");
-        let hash = bindings::store_get_hash(
-            self.tree(),
-            path.as_bytes(),
-            self.trace_id(),
-            self.span_id(),
-        )
-        .map_err(from_binding_error)?;
+        let hash =
+            bindings::store_get_hash(self.tree(), path.as_bytes()).map_err(from_binding_error)?;
 
         Ok(hash.as_bytes().to_vec())
     }

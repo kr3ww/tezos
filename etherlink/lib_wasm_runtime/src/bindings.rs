@@ -48,11 +48,11 @@ mod ocaml_imports {
     ocaml::import! {
         pub fn fetch_preimage_from_remote(preimages_endpoint: &str, hash_hex: &str) -> OCamlString;
 
-        pub fn layer2_store__read_durable_value(evm_tree: EvmTree, key: &str, trace_id: &str, span_id: &str) -> Result<OCamlBytes, isize>;
-        pub fn layer2_store__mem_tree(evm_tree: EvmTree, key: &str, trace_id: &str, span_id: &str) -> Result<bool, isize>;
+        pub fn layer2_store__read_durable_value(evm_tree: EvmTree, key: &str) -> Result<OCamlBytes, isize>;
+        pub fn layer2_store__mem_tree(evm_tree: EvmTree, key: &str) -> Result<bool, isize>;
         pub fn layer2_store__check_reboot_flag(evm_tree: EvmTree) -> (bool, EvmTree);
 
-        pub fn layer2_store__store_get_hash(evm_tree: EvmTree, key: &str, trace_id: &str, span_id: &str) -> Result<ContextHash, isize>;
+        pub fn layer2_store__store_get_hash(evm_tree: EvmTree, key: &str) -> Result<ContextHash, isize>;
         pub fn layer2_store__store_delete(evm_tree: EvmTree, key: &str, is_value: bool, trace_id: &str, span_id: &str) -> Result<EvmTree, isize>;
         pub fn layer2_store__store_has(evm_tree: EvmTree, key: &str, trace_id: &str, span_id: &str) -> Result<isize, isize>;
         pub fn layer2_store__store_copy(evm_tree: EvmTree, from: &str, to: &str, trace_id: &str, span_id: &str) -> Result<EvmTree, isize>;
@@ -84,25 +84,14 @@ pub fn fetch_preimage_from_remote(
     }
 }
 
-pub fn store_get_hash<K>(
-    evm_tree: &EvmTree,
-    key: K,
-    trace_id: &str,
-    span_id: &str,
-) -> Result<ContextHash, BindingsError>
+pub fn store_get_hash<K>(evm_tree: &EvmTree, key: K) -> Result<ContextHash, BindingsError>
 where
     K: Key,
 {
     trace!("store_get_hash({})", key.as_str());
     let res = unsafe {
-        ocaml_imports::layer2_store__store_get_hash(
-            &gc(),
-            evm_tree.clone(),
-            key.as_str(),
-            trace_id,
-            span_id,
-        )
-        .map_err(BindingsError::OCamlError)?
+        ocaml_imports::layer2_store__store_get_hash(&gc(), evm_tree.clone(), key.as_str())
+            .map_err(BindingsError::OCamlError)?
     };
 
     res.map_err(|i| BindingsError::HostFuncError(i as i32))
@@ -111,8 +100,6 @@ where
 pub fn read_value<K>(
     evm_tree: &EvmTree,
     key: K,
-    trace_id: &str,
-    span_id: &str,
 ) -> Result<OCamlBytes, BindingsError>
 where
     K: Key,
@@ -123,8 +110,6 @@ where
             &gc(),
             evm_tree.clone(),
             key.as_str(),
-            trace_id,
-            span_id,
         )
         .map_err(BindingsError::OCamlError)?
     };
@@ -135,8 +120,6 @@ where
 pub fn mem_tree<K>(
     evm_tree: &EvmTree,
     key: K,
-    trace_id: &str,
-    span_id: &str,
 ) -> Result<bool, BindingsError>
 where
     K: Key,
@@ -147,8 +130,6 @@ where
             &gc(),
             evm_tree.clone(),
             key.as_str(),
-            trace_id,
-            span_id,
         )
         .map_err(BindingsError::OCamlError)?
     };
