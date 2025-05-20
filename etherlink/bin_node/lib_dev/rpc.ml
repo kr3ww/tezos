@@ -113,6 +113,7 @@ let container_forward_request ~public_endpoint ~private_endpoint ~keep_alive :
       let* () =
         Internal_event.Simple.emit forwarding_transaction tx_object.hash
       in
+      Opentelemetry_lwt.Trace.with_ "RPC inject_transaction" ?scope @@ fun _ ->
       Injector.inject_transaction
         ~keep_alive
         ~base:private_endpoint

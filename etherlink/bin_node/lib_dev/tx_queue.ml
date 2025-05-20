@@ -1051,7 +1051,10 @@ module Tx_container = struct
   let add ~next_nonce tx_object ~raw_tx ?scope () =
     ignore scope ;
     let open Lwt_result_syntax in
-    let* res = inject ~next_nonce tx_object raw_tx in
+    let* res =
+      Opentelemetry_lwt.Trace.with_ "TX_QUEUE inject_transaction" ?scope
+      @@ fun _ -> inject ~next_nonce tx_object raw_tx
+    in
     match res with
     | Ok () -> return (Ok tx_object.hash)
     | Error errs -> return (Error errs)

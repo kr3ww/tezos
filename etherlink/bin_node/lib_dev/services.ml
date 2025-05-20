@@ -759,7 +759,7 @@ let dispatch_request (rpc_server_family : Rpc_types.rpc_server_family)
             build_with_input ~f module_ parameters
         | Send_raw_transaction.Method ->
             Opentelemetry_lwt.Trace.with_ "Send_raw_transaction.Method"
-            @@ fun {trace_id; span_id; _} ->
+            @@ fun scope ->
             if not config.experimental_features.enable_send_raw_transaction then
               Lwt.return_error
               @@ Rpc_errors.transaction_rejected
@@ -791,10 +791,7 @@ let dispatch_request (rpc_server_family : Rpc_types.rpc_server_family)
                     rpc_error (Rpc_errors.transaction_rejected err None)
                 | Ok (next_nonce, transaction_object) -> (
                     let* tx_hash =
-                      Opentelemetry.Trace.with_
-                        "Tx_container.add"
-                        ~trace_id
-                        ~parent:span_id
+                      Opentelemetry_lwt.Trace.with_ "Tx_container.add" ~scope
                       @@ fun scope ->
                       Tx_container.add
                         ~next_nonce
@@ -1049,12 +1046,12 @@ let dispatch_private_request (rpc_server_family : Rpc_types.rpc_server_family)
                   Some (Opentelemetry.Span_id.of_hex b) )
             | None -> (None, None)
           in
+          Opentelemetry_lwt.Trace.with_
+            "Inject_transaction.Method"
+            ?trace_id
+            ?parent:span_id
+          @@ fun _ ->
           let* is_valid =
-            Opentelemetry_lwt.Trace.with_
-              "Inject_transaction Validate.is_tx_valid"
-              ?trace_id
-              ?parent:span_id
-            @@ fun _ ->
             let get_nonce () =
               let* next_nonce =
                 Backend_rpc.Etherlink.nonce
