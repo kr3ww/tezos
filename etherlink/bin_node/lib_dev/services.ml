@@ -917,6 +917,7 @@ let dispatch_request (rpc_server_family : Rpc_types.rpc_server_family)
                        (Format.sprintf "Unknown L1 block %ld" l1_level))
             in
             build_with_input ~f module_ parameters
+        | Create_access_list.Method -> Stdlib.failwith "TODO: implement method"
         | _ ->
             Stdlib.failwith "The pattern matching of methods is not exhaustive")
   in
