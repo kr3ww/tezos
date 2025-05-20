@@ -103,8 +103,8 @@ class KernelGovernancePromotionPeriodTestCase(BaseTestCase):
         baker1 = self.bootstrap_baker()
 
         # Period index: 1. Block: 2 of 3
-        governance.using(proposer).vote(YEA_VOTE).send()
-        governance.using(baker1).vote(NAY_VOTE).send()
+        governance.using(proposer).vote(YEA_VOTE).send(gas_reserve=500) # Increase gas_reserve to avoid gas_exhausted failure
+        governance.using(baker1).vote(NAY_VOTE).send(gas_reserve=500)
         self.bake_block()
 
         storage = governance.contract.storage()
@@ -152,9 +152,9 @@ class KernelGovernancePromotionPeriodTestCase(BaseTestCase):
         baker2 = self.bootstrap_baker()
 
         # Period index: 1. Block: 2 of 3
-        governance.using(proposer).vote(YEA_VOTE).send()
-        governance.using(baker1).vote(NAY_VOTE).send()
-        governance.using(baker2).vote(PASS_VOTE).send()
+        governance.using(proposer).vote(YEA_VOTE).send(gas_reserve=500) # Increase gas_reserve to avoid gas_exhausted failure
+        governance.using(baker1).vote(NAY_VOTE).send(gas_reserve=500)
+        governance.using(baker2).vote(PASS_VOTE).send(gas_reserve=500)
         self.bake_block()
 
         storage = governance.contract.storage()
@@ -295,9 +295,9 @@ class KernelGovernancePromotionPeriodTestCase(BaseTestCase):
         baker2 = self.bootstrap_baker()
 
         # Period index: 1. Block: 2 of 3
-        governance.using(proposer).vote(YEA_VOTE).send()
-        governance.using(baker1).vote(NAY_VOTE).send()
-        governance.using(baker2).vote(PASS_VOTE).send()
+        governance.using(proposer).vote(YEA_VOTE).send(gas_reserve=500) # Increase gas_reserve to avoid gas_exhausted failure
+        governance.using(baker1).vote(NAY_VOTE).send(gas_reserve=500)
+        governance.using(baker2).vote(PASS_VOTE).send(gas_reserve=500)
         self.bake_block()
 
         storage = governance.contract.storage()
