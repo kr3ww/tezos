@@ -96,13 +96,15 @@ class CommitteeGovernanceNewProposalTestCase(BaseTestCase):
 
     def test_should_fail_if_proposal_already_voted(self) -> None:
         baker = self.bootstrap_baker()
+        delegation = self.deploy_delegated_governance()
         # deploying will take 1 block
         governance_started_at_level = self.get_current_level() + 1
         # Period index: 0. Block: 1 of 3
         governance = self.deploy_sequencer_governance(custom_config={
             'started_at_level': governance_started_at_level,
             'period_length': 3,
-            'proposal_quorum': 20 # 1 baker out of 5 will vote
+            'proposal_quorum': 20, # 1 baker out of 5 will vote
+            'delegation_contract': delegation.address
         })
         
         payload = {
@@ -130,6 +132,7 @@ class CommitteeGovernanceNewProposalTestCase(BaseTestCase):
         baker2 = self.bootstrap_baker()
         baker3 = self.bootstrap_baker()
         baker4 = self.bootstrap_baker()
+        delegation = self.deploy_delegated_governance()
         # deploying will take 1 block
         governance_started_at_level = self.get_current_level() + 1
         # Period index: 0. Block: 1 of 5
@@ -137,7 +140,8 @@ class CommitteeGovernanceNewProposalTestCase(BaseTestCase):
             'started_at_level': governance_started_at_level,
             'period_length': 5,
             'upvoting_limit': 2,
-            'proposal_quorum': 20 # 1 baker out of 5 will vote
+            'proposal_quorum': 20, # 1 baker out of 5 will vote
+            'delegation_contract': delegation.address
         })
 
         assert governance.get_voting_state() == {
