@@ -39,10 +39,11 @@ class CommitteeGovernanceNewProposalTestCase(BaseTestCase):
 
     def test_should_not_fail_if_payload_same_as_last_winner(self) -> None:
         baker = self.bootstrap_baker()
+        
+        delegation = self.deploy_delegated_governance()
+
         # deploying will take 1 block
         governance_started_at_level = self.get_current_level() + 1
-
-        delegation = self.deploy_delegated_governance()
 
         # Period index: 0. Block: 1 of 2
         governance = self.deploy_sequencer_governance(custom_config={
