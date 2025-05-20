@@ -21,7 +21,7 @@ class CommitteeGovernanceTriggerCommitteeUpgradeTestCase(BaseTestCase):
             'proposal_quorum': 20,
             'promotion_quorum': 20,
             'promotion_supermajority': 20,
-            'delegation_address': delegation.address
+            'delegation_contract': delegation.address
         })
 
         # Period index: 0. Block: 2 of 2
