@@ -1014,6 +1014,20 @@ module Unsubscribe = struct
   type ('input, 'output) method_ += Method : (input, output) method_
 end
 
+module Create_access_list = struct
+  type input = Access_list.RPC.input
+
+  type output = Access_list.RPC.output
+
+  let input_encoding = Access_list.RPC.input_encoding
+
+  let output_encoding = Access_list.RPC.output_encoding
+
+  let method_ = "eth_createAccessList"
+
+  type ('input, 'output) method_ += Method : (input, output) method_
+end
+
 type map_result =
   | Method :
       ('input, 'output) method_
@@ -1072,6 +1086,7 @@ let evm_supported_methods : (module METHOD) list =
     (module Unsubscribe);
     (module Trace_block);
     (module Get_finalized_blocks_of_l1_level);
+    (module Create_access_list);
   ]
 
 let evm_unsupported_methods : string list =
@@ -1088,7 +1103,6 @@ let evm_unsupported_methods : string list =
     "eth_signTransaction";
     "eth_blobBaseFee";
     "eth_getProof";
-    "eth_createAccessList";
     "eth_getFilterChanges";
     "eth_getFilterLogs";
     "eth_newBlockFilter";

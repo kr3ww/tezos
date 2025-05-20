@@ -357,6 +357,11 @@ type l1_block_l2_levels = {
 module Get_finalized_blocks_of_l1_level :
   METHOD with type input = int32 and type output = l1_block_l2_levels
 
+module Create_access_list :
+  METHOD
+    with type input = Access_list.RPC.input
+     and type output = Access_list.RPC.output
+
 type map_result =
   | Method :
       ('input, 'output) method_
