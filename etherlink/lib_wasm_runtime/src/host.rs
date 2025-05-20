@@ -163,7 +163,14 @@ impl Host {
     }
 
     pub fn create_reboot_flag(&mut self) -> Result<(), Error> {
-        let (evm_tree, _) = bindings::store_write(&self.tree, REBOOT_FLAG, 0, &[])?;
+        let (evm_tree, _) = bindings::store_write(
+            &self.tree,
+            REBOOT_FLAG,
+            0,
+            &[],
+            self.trace_id(),
+            self.span_id(),
+        )?;
         self.tree = evm_tree;
 
         Ok(())
@@ -268,9 +275,16 @@ impl Runtime for Host {
         trace!("store_read({path})");
         let max_bytes = std::cmp::min(max_bytes, MAX_FILE_CHUNK_SIZE);
 
-        let res = bindings::store_read(self.tree(), path.as_bytes(), from_offset, max_bytes)
-            .map_err(from_binding_error)
-            .map_err(self.check_path_has_value(path))?;
+        let res = bindings::store_read(
+            self.tree(),
+            path.as_bytes(),
+            from_offset,
+            max_bytes,
+            self.trace_id(),
+            self.span_id(),
+        )
+        .map_err(from_binding_error)
+        .map_err(self.check_path_has_value(path))?;
 
         Ok(res.as_bytes().to_owned())
     }
@@ -283,8 +297,15 @@ impl Runtime for Host {
     ) -> Result<usize, RuntimeError> {
         trace!("store_read_slice({path})");
         let max_bytes = std::cmp::min(buffer.len(), MAX_FILE_CHUNK_SIZE);
-        let res = bindings::store_read(self.tree(), path.as_bytes(), from_offset, max_bytes)
-            .map_err(from_binding_error)?;
+        let res = bindings::store_read(
+            self.tree(),
+            path.as_bytes(),
+            from_offset,
+            max_bytes,
+            self.trace_id(),
+            self.span_id(),
+        )
+        .map_err(from_binding_error)?;
 
         buffer.copy_from_slice(res.as_bytes());
 
@@ -293,9 +314,14 @@ impl Runtime for Host {
 
     fn store_read_all(&self, path: &impl Path) -> Result<Vec<u8>, RuntimeError> {
         trace!("store_read_all({path})");
-        let res = bindings::read_value(self.tree(), path.as_bytes())
-            .map_err(from_binding_error)
-            .map_err(self.check_path_exists(path))?;
+        let res = bindings::read_value(
+            self.tree(),
+            path.as_bytes(),
+            self.trace_id(),
+            self.span_id(),
+        )
+        .map_err(from_binding_error)
+        .map_err(self.check_path_exists(path))?;
         Ok(res.as_bytes().to_owned())
     }
 
@@ -306,8 +332,15 @@ impl Runtime for Host {
         at_offset: usize,
     ) -> Result<(), RuntimeError> {
         trace!("store_write({path})");
-        let (new_tree, _size) = bindings::store_write(self.tree(), path.as_bytes(), at_offset, src)
-            .map_err(from_binding_error)?;
+        let (new_tree, _size) = bindings::store_write(
+            self.tree(),
+            path.as_bytes(),
+            at_offset,
+            src,
+            self.trace_id(),
+            self.span_id(),
+        )
+        .map_err(from_binding_error)?;
         self.set_tree(new_tree);
 
         Ok(())
@@ -315,8 +348,14 @@ impl Runtime for Host {
 
     fn store_write_all<T: Path>(&mut self, path: &T, src: &[u8]) -> Result<(), RuntimeError> {
         trace!("store_write_all({path})");
-        let new_tree = bindings::store_write_all(self.tree(), path.as_bytes(), src)
-            .map_err(from_binding_error)?;
+        let new_tree = bindings::store_write_all(
+            self.tree(),
+            path.as_bytes(),
+            src,
+            self.trace_id(),
+            self.span_id(),
+        )
+        .map_err(from_binding_error)?;
         self.set_tree(new_tree);
 
         Ok(())
@@ -328,8 +367,14 @@ impl Runtime for Host {
             return Err(RuntimeError::PathNotFound);
         }
 
-        let new_tree = bindings::store_delete(self.tree(), path.as_bytes(), false)
-            .map_err(from_binding_error)?;
+        let new_tree = bindings::store_delete(
+            self.tree(),
+            path.as_bytes(),
+            false,
+            self.trace_id(),
+            self.span_id(),
+        )
+        .map_err(from_binding_error)?;
         self.set_tree(new_tree);
 
         Ok(())
@@ -337,8 +382,14 @@ impl Runtime for Host {
 
     fn store_delete_value<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError> {
         trace!("store_delete_value({path})");
-        let new_tree = bindings::store_delete(self.tree(), path.as_bytes(), true)
-            .map_err(from_binding_error)?;
+        let new_tree = bindings::store_delete(
+            self.tree(),
+            path.as_bytes(),
+            true,
+            self.trace_id(),
+            self.span_id(),
+        )
+        .map_err(from_binding_error)?;
         self.set_tree(new_tree);
 
         Ok(())
@@ -346,8 +397,13 @@ impl Runtime for Host {
 
     fn store_count_subkeys<T: Path>(&self, prefix: &T) -> Result<u64, RuntimeError> {
         trace!("store_count_subkeys({prefix})");
-        let res = bindings::store_list_size(self.tree(), prefix.as_bytes())
-            .map_err(from_binding_error)?;
+        let res = bindings::store_list_size(
+            self.tree(),
+            prefix.as_bytes(),
+            self.trace_id(),
+            self.span_id(),
+        )
+        .map_err(from_binding_error)?;
 
         Ok(res as u64)
     }
@@ -358,9 +414,15 @@ impl Runtime for Host {
         to_path: &impl Path,
     ) -> Result<(), RuntimeError> {
         trace!("store_move({from_path}, {to_path})");
-        let new_tree = bindings::store_move(self.tree(), from_path.as_bytes(), to_path.as_bytes())
-            .map_err(from_binding_error)
-            .map_err(self.check_path_exists(from_path))?;
+        let new_tree = bindings::store_move(
+            self.tree(),
+            from_path.as_bytes(),
+            to_path.as_bytes(),
+            self.trace_id(),
+            self.span_id(),
+        )
+        .map_err(from_binding_error)
+        .map_err(self.check_path_exists(from_path))?;
         self.set_tree(new_tree);
 
         if to_path.as_bytes() == b"/kernel/boot.wasm" {
@@ -448,9 +510,14 @@ impl Runtime for Host {
         trace!("store_value_size({path})");
         match self.version {
             RuntimeVersion::V0 => {
-                let res = bindings::store_value_size(self.tree(), path.as_bytes())
-                    .map_err(from_binding_error)
-                    .map_err(self.check_path_exists(path))?;
+                let res = bindings::store_value_size(
+                    self.tree(),
+                    path.as_bytes(),
+                    self.trace_id(),
+                    self.span_id(),
+                )
+                .map_err(from_binding_error)
+                .map_err(self.check_path_exists(path))?;
 
                 Ok(res
                     .try_into()
@@ -459,9 +526,14 @@ impl Runtime for Host {
             RuntimeVersion::V1 => {
                 // Changes compared to V0 introduced by
                 // https://gitlab.com/tezos/tezos/-/merge_requests/15897.
-                let res = bindings::store_value_size(self.tree(), path.as_bytes())
-                    .map_err(from_binding_error)
-                    .map_err(self.check_path_has_value(path))?;
+                let res = bindings::store_value_size(
+                    self.tree(),
+                    path.as_bytes(),
+                    self.trace_id(),
+                    self.span_id(),
+                )
+                .map_err(from_binding_error)
+                .map_err(self.check_path_has_value(path))?;
 
                 Ok(res
                     .try_into()
@@ -515,8 +587,13 @@ impl Runtime for Host {
 impl BifrostInternalRuntime for Host {
     fn __internal_store_get_hash<T: Path>(&mut self, path: &T) -> Result<Vec<u8>, RuntimeError> {
         trace!("store_get_hash({path})");
-        let hash =
-            bindings::store_get_hash(self.tree(), path.as_bytes()).map_err(from_binding_error)?;
+        let hash = bindings::store_get_hash(
+            self.tree(),
+            path.as_bytes(),
+            self.trace_id(),
+            self.span_id(),
+        )
+        .map_err(from_binding_error)?;
 
         Ok(hash.as_bytes().to_vec())
     }
@@ -525,8 +602,13 @@ impl BifrostInternalRuntime for Host {
 impl CalypsoInternalRuntime for Host {
     fn __internal_store_get_hash<T: Path>(&mut self, path: &T) -> Result<Vec<u8>, RuntimeError> {
         trace!("store_get_hash({path})");
-        let hash =
-            bindings::store_get_hash(self.tree(), path.as_bytes()).map_err(from_binding_error)?;
+        let hash = bindings::store_get_hash(
+            self.tree(),
+            path.as_bytes(),
+            self.trace_id(),
+            self.span_id(),
+        )
+        .map_err(from_binding_error)?;
 
         Ok(hash.as_bytes().to_vec())
     }
@@ -535,8 +617,13 @@ impl CalypsoInternalRuntime for Host {
 impl Calypso2InternalRuntime for Host {
     fn __internal_store_get_hash<T: Path>(&mut self, path: &T) -> Result<Vec<u8>, RuntimeError> {
         trace!("store_get_hash({path})");
-        let hash =
-            bindings::store_get_hash(self.tree(), path.as_bytes()).map_err(from_binding_error)?;
+        let hash = bindings::store_get_hash(
+            self.tree(),
+            path.as_bytes(),
+            self.trace_id(),
+            self.span_id(),
+        )
+        .map_err(from_binding_error)?;
 
         Ok(hash.as_bytes().to_vec())
     }

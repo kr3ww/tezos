@@ -12,10 +12,16 @@ val store_get_hash :
 
 module Internal_for_tests : sig
   val read_durable_value :
-    Irmin_context.tree -> string -> (bytes, Error_code.t) result
+    Irmin_context.tree ->
+    string ->
+    string ->
+    string ->
+    (bytes, Error_code.t) result
 
   val store_delete :
     Irmin_context.tree ->
+    string ->
+    string ->
     string ->
     bool ->
     (Irmin_context.tree, Error_code.t) result
@@ -32,6 +38,8 @@ module Internal_for_tests : sig
     Irmin_context.tree ->
     string ->
     string ->
+    string ->
+    string ->
     (Irmin_context.tree, Error_code.t) result
 
   val mem_tree : Irmin_context.tree -> string -> (bool, Error_code.t) result
@@ -44,19 +52,39 @@ module Internal_for_tests : sig
     (int, Error_code.t) result
 
   val store_get_hash :
-    Irmin_context.tree -> string -> (bytes, Error_code.t) result
+    Irmin_context.tree ->
+    string ->
+    string ->
+    string ->
+    (bytes, Error_code.t) result
 
   val store_list_size :
-    Irmin_context.tree -> string -> (int, Error_code.t) result
+    Irmin_context.tree ->
+    string ->
+    string ->
+    string ->
+    (int, Error_code.t) result
 
   val store_value_size :
-    Irmin_context.tree -> string -> (int, Error_code.t) result
+    Irmin_context.tree ->
+    string ->
+    string ->
+    string ->
+    (int, Error_code.t) result
 
   val store_read :
-    Irmin_context.tree -> string -> int -> int -> (bytes, Error_code.t) result
+    Irmin_context.tree ->
+    string ->
+    string ->
+    string ->
+    int ->
+    int ->
+    (bytes, Error_code.t) result
 
   val store_write :
     Irmin_context.tree ->
+    string ->
+    string ->
     string ->
     int ->
     bytes ->
@@ -64,6 +92,8 @@ module Internal_for_tests : sig
 
   val store_write_all :
     Irmin_context.tree ->
+    string ->
+    string ->
     string ->
     bytes ->
     (Irmin_context.tree, Error_code.t) result
