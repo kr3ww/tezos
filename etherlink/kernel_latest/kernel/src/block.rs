@@ -420,16 +420,34 @@ fn promote_block<Host: Runtime>(
     config: &mut Configuration,
     delayed_txs: Vec<TransactionHash>,
 ) -> anyhow::Result<()> {
+    log!(
+        safe_host,
+        Debug,
+        "Block application was successful, starting block promotion."
+    );
     if let BlockInProgressProvenance::Storage = block_in_progress_provenance {
+        log!(safe_host, Debug, "Deleting BIP.");
         storage::delete_block_in_progress(safe_host)?;
     }
+    log!(safe_host, Debug, "Promoting world state.");
     safe_host.promote()?;
+    log!(safe_host, Debug, "Promoting traces.");
     safe_host.promote_trace()?;
+    log!(safe_host, Debug, "Deleting blueprint.");
     drop_blueprint(safe_host.host, block_header.blueprint_header.number)?;
+    log!(safe_host, Debug, "Storing block header.");
     store_current_block_header(safe_host.host, &block_header)?;
 
+    log!(
+        safe_host,
+        Debug,
+        "Building event from block header: {:?}.",
+        block_header
+    );
     let event = Event::blueprint_applied(block_header);
+    log!(safe_host, Debug, "Built event: {:?}.", event);
 
+    log!(safe_host, Debug, "Storing event.");
     event.store(safe_host.host)?;
 
     let written = outbox_queue.flush_queue(safe_host.host);
@@ -511,7 +529,9 @@ pub fn produce<Host: Runtime, ChainConfig: ChainConfigTrait>(
                 };
                 // We are going to execute a new block, we copy the storage to allow
                 // to revert if the block fails.
+                log!(safe_host, Debug, "Starting safe host.");
                 safe_host.start()?;
+                log!(safe_host, Debug, "Safe host started.");
                 (BlockInProgressProvenance::Blueprint, *block_in_progress)
             }
         };

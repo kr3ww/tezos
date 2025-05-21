@@ -8,7 +8,7 @@
 use crate::extensions::WithGas;
 use crate::internal_runtime::{ExtendedRuntime, InternalRuntime};
 use crate::runtime::Runtime;
-use tezos_evm_logging::Verbosity;
+use tezos_evm_logging::{log, Level::*, Verbosity};
 use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
 use tezos_smart_rollup_host::dal_parameters::RollupDalParameters;
 use tezos_smart_rollup_host::{
@@ -234,8 +234,22 @@ impl<Host: Runtime> Verbosity for SafeStorage<&mut Host> {
 
 impl<Host: Runtime> SafeStorage<&mut Host> {
     pub fn start(&mut self) -> Result<(), RuntimeError> {
+        log!(
+            self,
+            Debug,
+            "Starting safe storage on {:?}",
+            &self.world_state
+        );
         let tmp_path = safe_path(&self.world_state)?;
-        self.host.store_copy(&self.world_state, &tmp_path)
+        self.host.store_copy(&self.world_state, &tmp_path)?;
+        log!(
+            self,
+            Debug,
+            "Safe storage started on {:?}, copied to {:?}",
+            &self.world_state,
+            &tmp_path
+        );
+        Ok(())
     }
 
     pub fn promote(&mut self) -> Result<(), RuntimeError> {
