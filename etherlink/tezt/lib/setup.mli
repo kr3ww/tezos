@@ -60,6 +60,7 @@ type test_config = {
   time_between_blocks : Evm_node.time_between_blocks option;
   max_blueprints_lag : int option;
   max_blueprints_ahead : int option;
+  max_blueprints_catchup : int option;
 }
 
 val default_test_config : test_config
@@ -95,7 +96,6 @@ val run_new_observer_node :
 val register_test :
   __FILE__:string ->
   test_config ->
-  ?max_blueprints_catchup:int ->
   ?catchup_cooldown:int ->
   ?delayed_inbox_timeout:int ->
   ?delayed_inbox_min_levels:int ->
@@ -137,7 +137,6 @@ val register_test :
 val register_multichain_test :
   __FILE__:string ->
   test_config ->
-  ?max_blueprints_catchup:int ->
   ?catchup_cooldown:int ->
   ?delayed_inbox_timeout:int ->
   ?delayed_inbox_min_levels:int ->
@@ -182,7 +181,6 @@ val register_multichain_test :
 val register_test_for_kernels :
   __FILE__:string ->
   test_config ->
-  ?max_blueprints_catchup:int ->
   ?catchup_cooldown:int ->
   ?delayed_inbox_timeout:int ->
   ?delayed_inbox_min_levels:int ->
@@ -224,7 +222,6 @@ val setup_sequencer :
   test_config ->
   ?next_wasm_runtime:bool ->
   mainnet_compat:bool ->
-  ?max_blueprints_catchup:int ->
   ?catchup_cooldown:int ->
   ?delayed_inbox_timeout:int ->
   ?delayed_inbox_min_levels:int ->
