@@ -194,3 +194,32 @@ class KernelGovernanceNewProposalTestCase(BaseTestCase):
             'remaining_blocks': 3,
             'finished_voting': None
         }
+
+    def test_should_should_be_able_to_propose_as_delegate(self) -> None:
+        delegator = self.bootstrap_baker()
+        proposer_delegate= self.bootstrap_no_baker()
+
+        delegation = self.deploy_delegated_governance()
+        governance_started_at_level = self.get_current_level() + 1
+        governance = self.deploy_kernel_governance(custom_config={
+            'started_at_level': governance_started_at_level,
+            'period_length': 5,
+            'upvoting_limit': 2,
+            'delegation_contract': delegation.address
+        })
+
+        whitelist = {governance.address}
+        delegation.using(delegator).set_delegate(pkh(proposer_delegate), True, whitelist).send()
+        self.bake_block()
+
+        assert delegation.is_delegate(pkh(proposer_delegate), pkh(delegator), governance.address)
+
+        kernel_root_hash = bytes.fromhex('010101010101010101010101010101010101010101010101010101010101010101')
+
+        governance.using(proposer_delegate).new_proposal(kernel_root_hash).send()
+        self.bake_block()
+
+        storage = governance.contract.storage()
+        assert storage['voting_context']['period']['proposal']['winner_candidate'] == kernel_root_hash
+        assert storage['voting_context']['period']['proposal']['max_upvotes_voting_power'] == DEFAULT_VOTING_POWER
+        assert governance.get_voting_state()['remaining_blocks'] == 3
