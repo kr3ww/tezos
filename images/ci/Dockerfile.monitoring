@@ -1,4 +1,4 @@
-# runtime + datadog client
+# runtime + datadog client + basic utils
 
 # hadolint ignore=DL3006
 FROM runtime as monitoring
@@ -8,7 +8,7 @@ LABEL org.opencontainers.image.title="monitoring"
 USER root
 
 # hadolint ignore=DL3018,DL3019
-RUN apk update && apk add --no-cache npm
+RUN apk update && apk add --no-cache npm curl
 
 # Set NPM registry
 # NPM_REGISTRY_DOMAIN and NPM_REGISTRY are set in the GitLab CI/CD

@@ -67,7 +67,6 @@ RUN apk update \
     tar \
     unzip \
     wget \
-    curl \
     xz \
     zlib-dev \
     zlib-static \

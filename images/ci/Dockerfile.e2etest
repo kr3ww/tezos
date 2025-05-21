@@ -13,7 +13,7 @@ ENV RUSTFLAGS="-C linker=clang -C link-arg=-fuse-ld=lld"
 
 # hadolint ignore=DL3018,DL3019
 RUN apk update \
- && apk add --no-cache curl git file make jq websocat gcc clang lld \
+ && apk add --no-cache git file make jq websocat gcc clang lld \
  && apk add --no-cache ca-certificates build-base musl-dev libusb-dev linux-headers procps-ng
 
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | ash -s -- -y
