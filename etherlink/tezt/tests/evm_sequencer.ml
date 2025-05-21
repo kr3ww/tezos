@@ -240,8 +240,8 @@ let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
   body sequencer
 
 (* Register all variants of a test. *)
-let register_all test_config ?sequencer_pool_address ?(kernels = Kernel.all)
-    ?da_fee ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
+let register_all test_config ?(kernels = Kernel.all) ?da_fee
+    ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
     ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
     ?enable_fa_bridge ?rollup_history_mode ?commitment_period ?challenge_window
     ?additional_uses ?rpc_server ?websockets ?enable_fast_withdrawal
@@ -291,7 +291,6 @@ let register_all test_config ?sequencer_pool_address ?(kernels = Kernel.all)
                 test_config
                 ?commitment_period
                 ?challenge_window
-                ?sequencer_pool_address
                 ~kernels
                 ?da_fee
                 ?minimum_base_fee_per_gas
@@ -323,12 +322,11 @@ let register_all test_config ?sequencer_pool_address ?(kernels = Kernel.all)
     threshold_encryption_cases
 
 (* Register all variants of a test. *)
-let register_multichain_all test_config ?sequencer_pool_address ?da_fee
-    ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
-    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
-    ?enable_fa_bridge ?rollup_history_mode ?commitment_period ?challenge_window
-    ?additional_uses ?rpc_server ?websockets ?enable_fast_withdrawal
-    ?history_mode
+let register_multichain_all test_config ?da_fee ?minimum_base_fee_per_gas
+    ?preimages_dir ?maximum_allowed_ticks ?maximum_gas_per_transaction
+    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?rollup_history_mode
+    ?commitment_period ?challenge_window ?additional_uses ?rpc_server
+    ?websockets ?enable_fast_withdrawal ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration) ~l2_setups ~title ~tags body protocols
     =
@@ -357,7 +355,6 @@ let register_multichain_all test_config ?sequencer_pool_address ?da_fee
             test_config
             ?commitment_period
             ?challenge_window
-            ?sequencer_pool_address
             ?da_fee
             ?minimum_base_fee_per_gas
             ?preimages_dir
@@ -3860,9 +3857,9 @@ let test_sequencer_is_reimbursed =
     {
       default_test_config with
       time_between_blocks = Some (Time_between_blocks tbb);
+      sequencer_pool_address = Some sequencer_pool_address;
     }
     ~da_fee:Wei.one
-    ~sequencer_pool_address
     ~tags:["evm"; "sequencer"; "transaction"]
     ~title:"Sequencer is reimbursed for DA fees"
   @@ fun {sequencer = sequencer_node; _} _protocol ->
@@ -9141,10 +9138,12 @@ let test_miner =
     String.lowercase_ascii "0x8aaD6553Cf769Aa7b89174bE824ED0e53768ed70"
   in
   register_all
-    default_test_config
+    {
+      default_test_config with
+      sequencer_pool_address = Some sequencer_pool_address;
+    }
     ~tags:["evm"; "miner"; "coinbase"]
     ~title:"Sequencer pool address is the block's miner"
-    ~sequencer_pool_address
   @@ fun {sequencer; evm_version; _} _protocol ->
   let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
   Check.((String.lowercase_ascii block.miner = sequencer_pool_address) string)

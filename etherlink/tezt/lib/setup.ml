@@ -69,6 +69,7 @@ type test_config = {
   delayed_inbox_min_levels : int option;
   max_number_of_chunks : int option;
   sequencer : Account.key option;
+  sequencer_pool_address : string option;
 }
 
 let default_test_config =
@@ -88,6 +89,7 @@ let default_test_config =
     delayed_inbox_min_levels = None;
     max_number_of_chunks = None;
     sequencer = None;
+    sequencer_pool_address = None;
   }
 
 let multichain_setup_to_single ~(setup : multichain_sequencer_setup) =
@@ -280,11 +282,10 @@ let run_new_observer_node ?(finalized_view = false) ?(patch_config = Fun.id)
   return observer
 
 let setup_kernel_singlechain test_config ~l1_contracts ~mainnet_compat
-    ?sequencer_pool_address ?da_fee_per_byte ?minimum_base_fee_per_gas
-    ?maximum_allowed_ticks ?maximum_gas_per_transaction
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
-    ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ~enable_dal ?dal_slots
-    ?evm_version ~sequencer ~preimages_dir ~kernel () =
+    ?da_fee_per_byte ?minimum_base_fee_per_gas ?maximum_allowed_ticks
+    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
+    ?enable_fa_bridge ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
+    ~enable_dal ?dal_slots ?evm_version ~sequencer ~preimages_dir ~kernel () =
   let output_config = Temp.file "config.yaml" in
   let*! () =
     Evm_node.make_kernel_installer_config
@@ -300,7 +301,7 @@ let setup_kernel_singlechain test_config ~l1_contracts ~mainnet_compat
       ?da_fee_per_byte
       ?delayed_inbox_timeout:test_config.delayed_inbox_timeout
       ?delayed_inbox_min_levels:test_config.delayed_inbox_min_levels
-      ?sequencer_pool_address
+      ?sequencer_pool_address:test_config.sequencer_pool_address
       ?maximum_allowed_ticks
       ?maximum_gas_per_transaction
       ~enable_dal
@@ -442,7 +443,6 @@ let setup_kernel test_config ~enable_multichain ~l2_chains ~l1_contracts
       ~sequencer:sequencer.Account.public_key
       ?minimum_base_fee_per_gas:chain_config.minimum_base_fee_per_gas
       ?da_fee_per_byte:chain_config.da_fee_per_byte
-      ?sequencer_pool_address:chain_config.sequencer_pool_address
       ?maximum_allowed_ticks
       ?maximum_gas_per_transaction:chain_config.maximum_gas_per_transaction
       ~enable_dal
@@ -694,7 +694,7 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
     }
 
 let setup_sequencer test_config ?next_wasm_runtime ~mainnet_compat
-    ?commitment_period ?challenge_window ?sequencer_pool_address ?kernel ?da_fee
+    ?commitment_period ?challenge_window ?kernel ?da_fee
     ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
     ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
     ?enable_fa_bridge ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
@@ -709,7 +709,7 @@ let setup_sequencer test_config ?next_wasm_runtime ~mainnet_compat
         [
           {
             (Evm_node.default_l2_setup ~l2_chain_id:1) with
-            sequencer_pool_address;
+            sequencer_pool_address = test_config.sequencer_pool_address;
             eth_bootstrap_accounts = test_config.eth_bootstrap_accounts;
             tez_bootstrap_accounts = test_config.tez_bootstrap_accounts;
             da_fee_per_byte = da_fee;
@@ -751,13 +751,12 @@ let setup_sequencer test_config ?next_wasm_runtime ~mainnet_compat
   in
   return (multichain_setup_to_single ~setup:sequencer_setup)
 
-let register_multichain_test ~__FILE__ test_config ?sequencer_pool_address
-    ~kernel ?da_fee ?minimum_base_fee_per_gas ?preimages_dir
-    ?maximum_allowed_ticks ?maximum_gas_per_transaction
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
-    ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?commitment_period
-    ?challenge_window ?(threshold_encryption = false) ?(uses = uses)
-    ?(additional_uses = []) ?rollup_history_mode ~enable_dal
+let register_multichain_test ~__FILE__ test_config ~kernel ?da_fee
+    ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
+    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
+    ?enable_fa_bridge ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
+    ?commitment_period ?challenge_window ?(threshold_encryption = false)
+    ?(uses = uses) ?(additional_uses = []) ?rollup_history_mode ~enable_dal
     ?(dal_slots = if enable_dal then Some [0; 1; 2; 3] else None)
     ~enable_multichain ~l2_setups ?rpc_server ?websockets ?history_mode
     ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path body ~title ~tags
@@ -783,7 +782,7 @@ let register_multichain_test ~__FILE__ test_config ?sequencer_pool_address
           {
             (Evm_node.default_l2_setup ~l2_chain_id:1337) with
             da_fee_per_byte = da_fee;
-            sequencer_pool_address;
+            sequencer_pool_address = test_config.sequencer_pool_address;
             minimum_base_fee_per_gas;
             maximum_gas_per_transaction;
             eth_bootstrap_accounts = test_config.eth_bootstrap_accounts;
@@ -853,7 +852,7 @@ let register_multichain_test ~__FILE__ test_config ?sequencer_pool_address
       protocols
 
 (* Register a single variant of a test but for all protocols. *)
-let register_test ~__FILE__ test_config ?sequencer_pool_address ~kernel ?da_fee
+let register_test ~__FILE__ test_config ~kernel ?da_fee
     ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
     ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
     ?enable_fa_bridge ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
@@ -867,7 +866,6 @@ let register_test ~__FILE__ test_config ?sequencer_pool_address ~kernel ?da_fee
   register_multichain_test
     ~__FILE__
     test_config
-    ?sequencer_pool_address
     ~kernel
     ?da_fee
     ?minimum_base_fee_per_gas
@@ -899,15 +897,14 @@ let register_test ~__FILE__ test_config ?sequencer_pool_address ~kernel ?da_fee
     ~tags
     protocols
 
-let register_test_for_kernels ~__FILE__ test_config ?sequencer_pool_address
-    ?(kernels = Kernel.all) ?da_fee ?minimum_base_fee_per_gas ?preimages_dir
-    ?maximum_allowed_ticks ?maximum_gas_per_transaction
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?rollup_history_mode
-    ?commitment_period ?challenge_window ?additional_uses ~threshold_encryption
-    ~enable_dal ?dal_slots ~enable_multichain ?rpc_server ?websockets
-    ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?history_mode
-    ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path ?l2_setups ~title ~tags
-    body protocols =
+let register_test_for_kernels ~__FILE__ test_config ?(kernels = Kernel.all)
+    ?da_fee ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
+    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
+    ?enable_fa_bridge ?rollup_history_mode ?commitment_period ?challenge_window
+    ?additional_uses ~threshold_encryption ~enable_dal ?dal_slots
+    ~enable_multichain ?rpc_server ?websockets ?enable_fast_withdrawal
+    ?enable_fast_fa_withdrawal ?history_mode ?enable_tx_queue ?spawn_rpc
+    ?periodic_snapshot_path ?l2_setups ~title ~tags body protocols =
   List.iter
     (fun kernel ->
       register_test
@@ -915,7 +912,6 @@ let register_test_for_kernels ~__FILE__ test_config ?sequencer_pool_address
         test_config
         ?commitment_period
         ?challenge_window
-        ?sequencer_pool_address
         ~kernel
         ?da_fee
         ?minimum_base_fee_per_gas

@@ -66,6 +66,7 @@ type test_config = {
   delayed_inbox_min_levels : int option;
   max_number_of_chunks : int option;
   sequencer : Account.key option;
+  sequencer_pool_address : string option;
 }
 
 val default_test_config : test_config
@@ -101,7 +102,6 @@ val run_new_observer_node :
 val register_test :
   __FILE__:string ->
   test_config ->
-  ?sequencer_pool_address:string ->
   kernel:Kernel.t ->
   ?da_fee:Wei.t ->
   ?minimum_base_fee_per_gas:Wei.t ->
@@ -137,7 +137,6 @@ val register_test :
 val register_multichain_test :
   __FILE__:string ->
   test_config ->
-  ?sequencer_pool_address:string ->
   kernel:Kernel.t ->
   ?da_fee:Wei.t ->
   ?minimum_base_fee_per_gas:Wei.t ->
@@ -176,7 +175,6 @@ val register_multichain_test :
 val register_test_for_kernels :
   __FILE__:string ->
   test_config ->
-  ?sequencer_pool_address:string ->
   ?kernels:Kernel.t list ->
   ?da_fee:Wei.t ->
   ?minimum_base_fee_per_gas:Wei.t ->
@@ -214,7 +212,6 @@ val setup_sequencer :
   mainnet_compat:bool ->
   ?commitment_period:int ->
   ?challenge_window:int ->
-  ?sequencer_pool_address:string ->
   ?kernel:Uses.t ->
   ?da_fee:Wei.t ->
   ?minimum_base_fee_per_gas:Wei.t ->
