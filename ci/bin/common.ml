@@ -920,10 +920,12 @@ let job_container_scanning_slack_notification ~docker_image ~dockerfile_path :
     [
       "echo \"" ^ docker_image ^ "\"";
       "echo " ^ dockerfile_path;
+      "echo CI_PIPELINE_ID=$CI_PIPELINE_ID";
+      "echo CI_PIPELINE_IID=$CI_PIPELINE_IID";
       "curl -X POST \
        https://hooks.slack.com/triggers/$CONTAINER_SCANNING_SLACK_HOOK -H \
        'Content-type: application/json' --data '{ \"pipeline_url\": \
-       $CI_PIPELINE_URL }'";
+       \"$CI_PIPELINE_URL\" }'";
     ]
 
 let job_build_layer1_profiling ?(expire_in = Duration (Days 1)) () =
