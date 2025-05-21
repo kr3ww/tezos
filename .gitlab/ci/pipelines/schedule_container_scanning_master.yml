@@ -44,6 +44,8 @@ container_scanning_slack_notification:
   stage: start
   tags:
   - gcp
+  needs:
+  - container_scanning
   dependencies: []
   timeout: 60 minutes
   before_script:
