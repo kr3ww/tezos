@@ -11,7 +11,7 @@ stages:
 
 container_scanning_slack_notification:
   image: alpine/curl
-  stage: scan
+  stage: test
   tags:
   - gcp
   script:
