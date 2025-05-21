@@ -7,7 +7,7 @@ include:
 stages:
 - start
 - images
-- scan
+- test
 
 container_scanning_slack_notification:
   image: alpine/curl
