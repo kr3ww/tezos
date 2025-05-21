@@ -17,7 +17,7 @@ container_scanning:
   - . ./scripts/ci/datadog_send_job_info.sh
   script:
   #- gtcs scan
-  - echo "[ {"foo":"bar", "foo1":"bar1"} ]" > gl-container-scanning-report.json
+  - echo "[ {\"foo\":\"bar\", \"foo1\":\"bar1\"} ]" > gl-container-scanning-report.json
   artifacts:
     #access: 'developer'
     reports:
