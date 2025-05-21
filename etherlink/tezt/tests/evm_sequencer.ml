@@ -240,14 +240,13 @@ let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
   body sequencer
 
 (* Register all variants of a test. *)
-let register_all test_config ?catchup_cooldown ?delayed_inbox_timeout
-    ?delayed_inbox_min_levels ?max_number_of_chunks ?sequencer
-    ?sequencer_pool_address ?(kernels = Kernel.all) ?da_fee
-    ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
-    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
-    ?enable_fa_bridge ?rollup_history_mode ?commitment_period ?challenge_window
-    ?additional_uses ?rpc_server ?websockets ?enable_fast_withdrawal
-    ?enable_fast_fa_withdrawal ?history_mode
+let register_all test_config ?delayed_inbox_timeout ?delayed_inbox_min_levels
+    ?max_number_of_chunks ?sequencer ?sequencer_pool_address
+    ?(kernels = Kernel.all) ?da_fee ?minimum_base_fee_per_gas ?preimages_dir
+    ?maximum_allowed_ticks ?maximum_gas_per_transaction
+    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?rollup_history_mode
+    ?commitment_period ?challenge_window ?additional_uses ?rpc_server
+    ?websockets ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration)
     ?(use_multichain = default_multichain_registration) ?enable_tx_queue
@@ -293,7 +292,6 @@ let register_all test_config ?catchup_cooldown ?delayed_inbox_timeout
                 test_config
                 ?commitment_period
                 ?challenge_window
-                ?catchup_cooldown
                 ?delayed_inbox_timeout
                 ?delayed_inbox_min_levels
                 ?max_number_of_chunks
@@ -330,7 +328,7 @@ let register_all test_config ?catchup_cooldown ?delayed_inbox_timeout
     threshold_encryption_cases
 
 (* Register all variants of a test. *)
-let register_multichain_all test_config ?catchup_cooldown ?delayed_inbox_timeout
+let register_multichain_all test_config ?delayed_inbox_timeout
     ?delayed_inbox_min_levels ?max_number_of_chunks ?sequencer
     ?sequencer_pool_address ?da_fee ?minimum_base_fee_per_gas ?preimages_dir
     ?maximum_allowed_ticks ?maximum_gas_per_transaction
@@ -365,7 +363,6 @@ let register_multichain_all test_config ?catchup_cooldown ?delayed_inbox_timeout
             test_config
             ?commitment_period
             ?challenge_window
-            ?catchup_cooldown
             ?delayed_inbox_timeout
             ?delayed_inbox_min_levels
             ?max_number_of_chunks
@@ -1810,8 +1807,8 @@ let test_resilient_to_rollup_node_disconnect =
       time_between_blocks = Some Nothing;
       max_blueprints_lag = Some max_blueprints_lag;
       max_blueprints_catchup = Some max_blueprints_catchup;
+      catchup_cooldown = Some catchup_cooldown;
     }
-    ~catchup_cooldown
     ~tags:["evm"; "sequencer"; "data"; Tag.flaky]
     ~title:"Sequencer is resilient to rollup node disconnection"
     ~use_dal:ci_enabled_dal_registration
@@ -11683,11 +11680,11 @@ let test_node_correctly_uses_batcher_heap =
       time_between_blocks = Some Nothing;
       max_blueprints_lag = Some max_blueprints_lag;
       max_blueprints_catchup = Some max_blueprints_catchup;
+      catchup_cooldown = Some catchup_cooldown;
     }
     ~kernel:Kernel.Latest
     ~enable_dal:false
     ~enable_multichain:false
-    ~catchup_cooldown
     ~tags:["blueprint"; "injection"; "batcher"]
     ~title:"EVM node uses batcher heap ordering when injecting blueprints."
   @@ fun {sequencer; sc_rollup_node; proxy; client; sc_rollup_address; node; _}
