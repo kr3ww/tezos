@@ -18,7 +18,14 @@ command() {
     --data '{
     "image": "'"$image"'",
     "pipeline_url": "'"$CI_PIPELINE_URL"'/security",
-    "vulnerabilities": "'"$vulnerabilities"'"
+    "vulnerabilities": "'"$vulnerabilities"'",
+    "critical": "'"$critical"'",
+    "high": "'"$high"'",
+    "medium": "'"$medium"'",
+    "low": "'"$low"'",
+    "info": "'"$info"'",
+    "unknown": "'"$unknown"'",
+
   }'
 
   echo "$vulnerabilities vulnerabilities:"
