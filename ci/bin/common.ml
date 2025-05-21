@@ -918,8 +918,10 @@ let job_container_scanning_slack_notification ~docker_image ~dockerfile_path :
     ~image:Images.CI.monitoring
     (* CONTAINER_SCANNING_SLACK_HOOK is defined in Gitlab CI/CD settings *)
     [
-      "curl -X POST $CONTAINER_SCANNING_SLACK_HOOK -H 'Content-type: \
-       application/json' --data '{ \"pipeline_url\": \"url.com\" }'";
+      "curl -X POST \
+       https://hooks.slack.com/triggers/$CONTAINER_SCANNING_SLACK_HOOK -H \
+       'Content-type: application/json' --data '{ \"pipeline_url\": \
+       \"url.com\" }'";
     ]
 
 let job_build_layer1_profiling ?(expire_in = Duration (Days 1)) () =
