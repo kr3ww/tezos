@@ -63,6 +63,7 @@ type test_config = {
   time_between_blocks : Evm_node.time_between_blocks option;
   max_blueprints_lag : int option;
   max_blueprints_ahead : int option;
+  max_blueprints_catchup : int option;
 }
 
 let default_test_config =
@@ -76,6 +77,7 @@ let default_test_config =
     time_between_blocks = None;
     max_blueprints_lag = None;
     max_blueprints_ahead = None;
+    max_blueprints_catchup = None;
   }
 
 let multichain_setup_to_single ~(setup : multichain_sequencer_setup) =
@@ -468,11 +470,11 @@ let setup_kernel test_config ~enable_multichain ~l2_chains ~l1_contracts
       ()
 
 let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
-    ?max_blueprints_catchup ?catchup_cooldown ?delayed_inbox_timeout
-    ?delayed_inbox_min_levels ?max_number_of_chunks ?commitment_period
-    ?challenge_window ?(sequencer = Constant.bootstrap1)
-    ?(kernel = Constant.WASM.evm_kernel) ?evm_version ?preimages_dir
-    ?maximum_allowed_ticks ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
+    ?catchup_cooldown ?delayed_inbox_timeout ?delayed_inbox_min_levels
+    ?max_number_of_chunks ?commitment_period ?challenge_window
+    ?(sequencer = Constant.bootstrap1) ?(kernel = Constant.WASM.evm_kernel)
+    ?evm_version ?preimages_dir ?maximum_allowed_ticks
+    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
     ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
     ?(threshold_encryption = false) ?(drop_duplicate_when_injection = true)
     ?(blueprints_publisher_order_enabled = true) ?rollup_history_mode
@@ -602,7 +604,7 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
              genesis_timestamp = test_config.genesis_timestamp;
              max_blueprints_lag = test_config.max_blueprints_lag;
              max_blueprints_ahead = test_config.max_blueprints_ahead;
-             max_blueprints_catchup;
+             max_blueprints_catchup = test_config.max_blueprints_catchup;
              catchup_cooldown;
              max_number_of_chunks;
              wallet_dir = Some (Client.base_dir client);
@@ -624,7 +626,7 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
              genesis_timestamp = test_config.genesis_timestamp;
              max_blueprints_lag = test_config.max_blueprints_lag;
              max_blueprints_ahead = test_config.max_blueprints_ahead;
-             max_blueprints_catchup;
+             max_blueprints_catchup = test_config.max_blueprints_catchup;
              catchup_cooldown;
              max_number_of_chunks;
              wallet_dir = Some (Client.base_dir client);
@@ -691,16 +693,16 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
     }
 
 let setup_sequencer test_config ?next_wasm_runtime ~mainnet_compat
-    ?max_blueprints_catchup ?catchup_cooldown ?delayed_inbox_timeout
-    ?delayed_inbox_min_levels ?max_number_of_chunks ?commitment_period
-    ?challenge_window ?sequencer ?sequencer_pool_address ?kernel ?da_fee
-    ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
-    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
-    ?enable_fa_bridge ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
-    ?threshold_encryption ?drop_duplicate_when_injection
-    ?blueprints_publisher_order_enabled ?rollup_history_mode ~enable_dal
-    ?dal_slots ~enable_multichain ?rpc_server ?websockets ?history_mode
-    ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path ?l2_chains protocol =
+    ?catchup_cooldown ?delayed_inbox_timeout ?delayed_inbox_min_levels
+    ?max_number_of_chunks ?commitment_period ?challenge_window ?sequencer
+    ?sequencer_pool_address ?kernel ?da_fee ?minimum_base_fee_per_gas
+    ?preimages_dir ?maximum_allowed_ticks ?maximum_gas_per_transaction
+    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
+    ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?threshold_encryption
+    ?drop_duplicate_when_injection ?blueprints_publisher_order_enabled
+    ?rollup_history_mode ~enable_dal ?dal_slots ~enable_multichain ?rpc_server
+    ?websockets ?history_mode ?enable_tx_queue ?spawn_rpc
+    ?periodic_snapshot_path ?l2_chains protocol =
   (* Note that the chain_id is not important (it will become important later) *)
   let l2_chains =
     Option.value
@@ -725,7 +727,6 @@ let setup_sequencer test_config ?next_wasm_runtime ~mainnet_compat
       ~mainnet_compat
       ?commitment_period
       ?challenge_window
-      ?max_blueprints_catchup
       ?catchup_cooldown
       ?delayed_inbox_timeout
       ?delayed_inbox_min_levels
@@ -756,14 +757,14 @@ let setup_sequencer test_config ?next_wasm_runtime ~mainnet_compat
   in
   return (multichain_setup_to_single ~setup:sequencer_setup)
 
-let register_multichain_test ~__FILE__ test_config ?max_blueprints_catchup
-    ?catchup_cooldown ?delayed_inbox_timeout ?delayed_inbox_min_levels
-    ?max_number_of_chunks ?sequencer ?sequencer_pool_address ~kernel ?da_fee
-    ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
-    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
-    ?enable_fa_bridge ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
-    ?commitment_period ?challenge_window ?(threshold_encryption = false)
-    ?(uses = uses) ?(additional_uses = []) ?rollup_history_mode ~enable_dal
+let register_multichain_test ~__FILE__ test_config ?catchup_cooldown
+    ?delayed_inbox_timeout ?delayed_inbox_min_levels ?max_number_of_chunks
+    ?sequencer ?sequencer_pool_address ~kernel ?da_fee ?minimum_base_fee_per_gas
+    ?preimages_dir ?maximum_allowed_ticks ?maximum_gas_per_transaction
+    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
+    ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?commitment_period
+    ?challenge_window ?(threshold_encryption = false) ?(uses = uses)
+    ?(additional_uses = []) ?rollup_history_mode ~enable_dal
     ?(dal_slots = if enable_dal then Some [0; 1; 2; 3] else None)
     ~enable_multichain ~l2_setups ?rpc_server ?websockets ?history_mode
     ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path body ~title ~tags
@@ -805,7 +806,6 @@ let register_multichain_test ~__FILE__ test_config ?max_blueprints_catchup
         ~mainnet_compat:false
         ?commitment_period
         ?challenge_window
-        ?max_blueprints_catchup
         ?catchup_cooldown
         ?delayed_inbox_timeout
         ?delayed_inbox_min_levels
@@ -865,23 +865,22 @@ let register_multichain_test ~__FILE__ test_config ?max_blueprints_catchup
       protocols
 
 (* Register a single variant of a test but for all protocols. *)
-let register_test ~__FILE__ test_config ?max_blueprints_catchup
-    ?catchup_cooldown ?delayed_inbox_timeout ?delayed_inbox_min_levels
-    ?max_number_of_chunks ?sequencer ?sequencer_pool_address ~kernel ?da_fee
-    ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
-    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
-    ?enable_fa_bridge ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
-    ?commitment_period ?challenge_window ?threshold_encryption ?uses
-    ?additional_uses ?rollup_history_mode ~enable_dal ?dal_slots
-    ~enable_multichain ?rpc_server ?websockets ?history_mode ?enable_tx_queue
-    ?spawn_rpc ?periodic_snapshot_path ?l2_setups body ~title ~tags protocols =
+let register_test ~__FILE__ test_config ?catchup_cooldown ?delayed_inbox_timeout
+    ?delayed_inbox_min_levels ?max_number_of_chunks ?sequencer
+    ?sequencer_pool_address ~kernel ?da_fee ?minimum_base_fee_per_gas
+    ?preimages_dir ?maximum_allowed_ticks ?maximum_gas_per_transaction
+    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
+    ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?commitment_period
+    ?challenge_window ?threshold_encryption ?uses ?additional_uses
+    ?rollup_history_mode ~enable_dal ?dal_slots ~enable_multichain ?rpc_server
+    ?websockets ?history_mode ?enable_tx_queue ?spawn_rpc
+    ?periodic_snapshot_path ?l2_setups body ~title ~tags protocols =
   let body sequencer_setup =
     body (multichain_setup_to_single ~setup:sequencer_setup)
   in
   register_multichain_test
     ~__FILE__
     test_config
-    ?max_blueprints_catchup
     ?catchup_cooldown
     ?delayed_inbox_timeout
     ?delayed_inbox_min_levels
@@ -919,17 +918,16 @@ let register_test ~__FILE__ test_config ?max_blueprints_catchup
     ~tags
     protocols
 
-let register_test_for_kernels ~__FILE__ test_config ?max_blueprints_catchup
-    ?catchup_cooldown ?delayed_inbox_timeout ?delayed_inbox_min_levels
-    ?max_number_of_chunks ?sequencer ?sequencer_pool_address
-    ?(kernels = Kernel.all) ?da_fee ?minimum_base_fee_per_gas ?preimages_dir
-    ?maximum_allowed_ticks ?maximum_gas_per_transaction
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?rollup_history_mode
-    ?commitment_period ?challenge_window ?additional_uses ~threshold_encryption
-    ~enable_dal ?dal_slots ~enable_multichain ?rpc_server ?websockets
-    ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?history_mode
-    ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path ?l2_setups ~title ~tags
-    body protocols =
+let register_test_for_kernels ~__FILE__ test_config ?catchup_cooldown
+    ?delayed_inbox_timeout ?delayed_inbox_min_levels ?max_number_of_chunks
+    ?sequencer ?sequencer_pool_address ?(kernels = Kernel.all) ?da_fee
+    ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
+    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
+    ?enable_fa_bridge ?rollup_history_mode ?commitment_period ?challenge_window
+    ?additional_uses ~threshold_encryption ~enable_dal ?dal_slots
+    ~enable_multichain ?rpc_server ?websockets ?enable_fast_withdrawal
+    ?enable_fast_fa_withdrawal ?history_mode ?enable_tx_queue ?spawn_rpc
+    ?periodic_snapshot_path ?l2_setups ~title ~tags body protocols =
   List.iter
     (fun kernel ->
       register_test
@@ -937,7 +935,6 @@ let register_test_for_kernels ~__FILE__ test_config ?max_blueprints_catchup
         test_config
         ?commitment_period
         ?challenge_window
-        ?max_blueprints_catchup
         ?catchup_cooldown
         ?delayed_inbox_timeout
         ?delayed_inbox_min_levels
