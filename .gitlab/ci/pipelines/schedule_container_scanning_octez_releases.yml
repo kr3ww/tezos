@@ -5,7 +5,6 @@ include:
   template: Jobs/Container-Scanning.gitlab-ci.yml
 
 stages:
-- start
 - scan
 
 container_scanning:
@@ -26,9 +25,11 @@ container_scanning:
 
 container_scanning_slack_notification:
   image: alpine/curl
-  stage: start
+  stage: scan
   tags:
   - gcp
+  needs:
+  - container_scanning
   dependencies: []
   timeout: 60 minutes
   before_script:

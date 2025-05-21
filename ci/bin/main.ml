@@ -365,7 +365,7 @@ let () =
           ~dockerfile_path:"build.Dockerfile";
         Common.job_container_scanning_slack_notification
           ~docker_image:"tezos/tezos:latest"
-        (* ~dockerfile_path:"build.Dockerfile" *);
+          ~dockerfile_path:"build.Dockerfile";
       ]
     ~description:
       "Scheduled pipeline for scanning vulnerabilities in tezos/tezos:latest \
