@@ -926,7 +926,7 @@ let job_container_scanning_slack_notification ~docker_image ~dockerfile_path :
     ~image:Images.curl
     (* CONTAINER_SCANNING_SLACK_HOOK is defined in Gitlab CI/CD settings *)
     [
-      "apk add jq";
+      "apk add bash jq";
       "scripts/ci/container_scanning_slack_notification.sh " ^ docker_image;
       (* "cat gl-container-scanning-report.json"; *)
       (* "jq 'length' gl-container-scanning-report.json"; *)

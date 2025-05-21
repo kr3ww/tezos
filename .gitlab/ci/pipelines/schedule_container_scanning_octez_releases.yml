@@ -41,5 +41,5 @@ container_scanning_slack_notification:
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   script:
-  - apk add jq
+  - apk add bash jq
   - scripts/ci/container_scanning_slack_notification.sh tezos/tezos:latest

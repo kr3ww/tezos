@@ -1,5 +1,4 @@
-#!/bin/sh
-
+#!/bin/bash
 
 # Function to format a row
 format_row() {
@@ -10,16 +9,16 @@ format_row() {
 row=("$critical" "Val A2" "Val A3" "Val A4" "Val A5" "Val A6")
 header=("CRITICAL" "High" "Medium" "Low" "Info" "Unknown")
 
-
 # Build table as a string
-table=$(cat <<EOF
+table=$(
+  cat << EOF
 \`\`\`
 $(format_row "${header[@]}")
 $(format_row "------------" "------------" "------------" "------------" "------------" "------------")
 $(format_row "${row[@]}")
 \`\`\`
 EOF
-     )
+)
 
 command() {
   image=$1
@@ -31,9 +30,6 @@ command() {
   low=$(jq '[.vulnerabilities.[] | select(.severity == "Low")] | length' gl-container-scanning-report.json)
   info=$(jq '[.vulnerabilities.[] | select(.severity == "Info")] | length' gl-container-scanning-report.json)
   unknown=$(jq '[.vulnerabilities.[] | select(.severity == "Unknown")] | length' gl-container-scanning-report.json)
-
-
-
 
   #  curl -X POST "https://hooks.slack.com/triggers/$CONTAINER_SCANNING_SLACK_HOOK" -H "Content-type: application/json" --data "{ \"image\": \"$image\", \"pipeline_url\": \"$CI_PIPELINE_URL/security\", \"vulnerabilities\": \"$vulnerabilities\"}"
 
