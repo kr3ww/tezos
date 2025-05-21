@@ -51,7 +51,14 @@ let validate_gas_limit ~maximum_gas_limit:(Qty maximum_gas_limit)
   let** execution_gas_limit =
     if Z.gt gas_limit gas_for_da_fees then
       return (Ok (Z.sub gas_limit gas_for_da_fees))
-    else return (Error "Invalid gas_limit for da_fees")
+    else
+      return
+        (Error
+           (Format.sprintf
+              "Invalid gas_limit for da_fees (gas limit %s < gas_for_da_fees \
+               %s)"
+              (Z.to_string gas_limit)
+              (Z.to_string gas_for_da_fees)))
   in
   if Z.leq execution_gas_limit maximum_gas_limit then return (Ok ())
   else
