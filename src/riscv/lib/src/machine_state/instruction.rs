@@ -916,16 +916,15 @@ macro_rules! impl_x32_shift_type {
 }
 
 macro_rules! impl_x64_mul_high_type {
-    ($fn: ident, $mul_high_type: ident) => {
+    ($impl: path, $fn: ident) => {
         /// SAFETY: This function must only be called on an `Args` belonging
         /// to the same OpCode as the OpCode used to derive this function.
         unsafe fn $fn<I: ICB>(&self, icb: &mut I) -> IcbFnResult<I> {
-            integer::run_x64_mul_high(
+            $impl(
                 icb,
                 unsafe { self.rs1.nzx },
                 unsafe { self.rs2.nzx },
                 unsafe { self.rd.nzx },
-                MulHighType::$mul_high_type,
             );
             icb.ok(Next(self.width))
         }
@@ -1507,9 +1506,15 @@ impl Args {
     impl_r_type!(run_divw);
     impl_r_type!(run_divuw);
     impl_r_type!(integer::run_mul, run_mul, non_zero);
-    impl_x64_mul_high_type!(run_x64_mul_high_signed, Signed);
-    impl_x64_mul_high_type!(run_x64_mul_high_signed_unsigned, SignedUnsigned);
-    impl_x64_mul_high_type!(run_x64_mul_high_unsigned, Unsigned);
+    impl_x64_mul_high_type!(integer::run_x64_mul_high_signed, run_x64_mul_high_signed);
+    impl_x64_mul_high_type!(
+        integer::run_x64_mul_high_signed_unsigned,
+        run_x64_mul_high_signed_unsigned
+    );
+    impl_x64_mul_high_type!(
+        integer::run_x64_mul_high_unsigned,
+        run_x64_mul_high_unsigned
+    );
     impl_r_type!(integer::run_x32_mul, run_x32_mul, non_zero_rd);
 
     // RV64F instructions

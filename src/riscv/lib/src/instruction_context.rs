@@ -81,12 +81,11 @@ pub trait ICB {
 
     /// Multiply two [`XValue`] values and return the high 64 bits of the result, with
     /// the appropriate sign-extension passed in as 2 boolean arguments.
-    fn mul_high(
-        &mut self,
-        lhs: Self::XValue,
-        rhs: Self::XValue,
-        mul_high_type: MulHighType,
-    ) -> Self::XValue;
+    fn mul_high_signed(&mut self, lhs: Self::XValue, rhs: Self::XValue) -> Self::XValue;
+
+    fn mul_high_unsigned(&mut self, lhs: Self::XValue, rhs: Self::XValue) -> Self::XValue;
+
+    fn mul_high_signed_unsigned(&mut self, lhs: Self::XValue, rhs: Self::XValue) -> Self::XValue;
 
     /// Convert a boolean value to an xvalue.
     ///
@@ -234,18 +233,42 @@ impl<MC: MemoryConfig, M: ManagerReadWrite> ICB for MachineCoreState<MC, M> {
         value as u64
     }
 
+    // #[inline(always)]
+    // fn mul_high(
+    //     &mut self,
+    //     lhs: Self::XValue,
+    //     rhs: Self::XValue,
+    //     mul_high_type: MulHighType,
+    // ) -> Self::XValue {
+    //     let (lhs, rhs) = match mul_high_type {
+    //         MulHighType::Signed => (lhs as i64 as i128 as u128, rhs as i64 as i128 as u128),
+    //         MulHighType::Unsigned => (lhs as u64 as u128, rhs as u64 as u128),
+    //         MulHighType::SignedUnsigned => (lhs as i64 as i128 as u128, rhs as u64 as u128),
+    //     };
+    //     let result = lhs.wrapping_mul(rhs) as u128;
+
+    //     (result >> 64) as u64
+    // }
+
     #[inline(always)]
-    fn mul_high(
-        &mut self,
-        lhs: Self::XValue,
-        rhs: Self::XValue,
-        mul_high_type: MulHighType,
-    ) -> Self::XValue {
-        let (lhs, rhs) = match mul_high_type {
-            MulHighType::Signed => (lhs as i64 as i128 as u128, rhs as i64 as i128 as u128),
-            MulHighType::Unsigned => (lhs as u64 as u128, rhs as u64 as u128),
-            MulHighType::SignedUnsigned => (lhs as i64 as i128 as u128, rhs as u64 as u128),
-        };
+    fn mul_high_signed(&mut self, lhs: Self::XValue, rhs: Self::XValue) -> Self::XValue {
+        let (lhs, rhs) = (lhs as i64 as i128 as u128, rhs as i64 as i128 as u128);
+        let result = lhs.wrapping_mul(rhs) as u128;
+
+        (result >> 64) as u64
+    }
+
+    #[inline(always)]
+    fn mul_high_unsigned(&mut self, lhs: Self::XValue, rhs: Self::XValue) -> Self::XValue {
+        let (lhs, rhs) = (lhs as u64 as u128, rhs as u64 as u128);
+        let result = lhs.wrapping_mul(rhs) as u128;
+
+        (result >> 64) as u64
+    }
+
+    #[inline(always)]
+    fn mul_high_signed_unsigned(&mut self, lhs: Self::XValue, rhs: Self::XValue) -> Self::XValue {
+        let (lhs, rhs) = (lhs as i64 as i128 as u128, rhs as u64 as u128);
         let result = lhs.wrapping_mul(rhs) as u128;
 
         (result >> 64) as u64
