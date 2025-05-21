@@ -63,8 +63,8 @@ else
   dnf -y install dnf-plugins-core
 
   # Add the repository
-  if [ "$distroname" = "fedora" ]; then
-    dnf -y config-manager addrepo "https://storage.googleapis.com/$bucket/$distribution/dists/$release/"
+  if [ "$distroname" = "fedora" -a "release" = "42" ]; then
+    dnf -y config-manager addrepo --from-repofile="https://storage.googleapis.com/$bucket/$distribution/dists/$release/"
   else
     dnf -y config-manager --add-repo "https://storage.googleapis.com/$bucket/$distribution/dists/$release/"
   fi
