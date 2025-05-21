@@ -904,6 +904,18 @@ let job_container_scanning ~docker_image ~dockerfile_path : tezos_job =
     ~git_strategy:Fetch
     ["gtcs scan"]
 
+let job_container_scanning_slack_notification : tezos_job =
+  job
+    ~__POS__
+    ~name:"container_scanning_slack_notification"
+    ~stage:Stages.scan
+    ~image:Images.datadog_ci
+    (* CONTAINER_SCANNING_SLACK_HOOK is defined in Gitlab CI/CD settings *)
+    [
+      "curl -X POST $CONTAINER_SCANNING_SLACK_HOOK -H 'Content-type: \
+       application/json' --data '{ \"pipeline_url\": \"url.com\" }'";
+    ]
+
 let job_build_layer1_profiling ?(expire_in = Duration (Days 1)) () =
   job
     ~__POS__
