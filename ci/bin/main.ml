@@ -350,9 +350,6 @@ let () =
         Common.job_container_scanning
           ~docker_image:"tezos/tezos:master"
           ~dockerfile_path:"build.Dockerfile";
-        Common.job_container_scanning_slack_notification
-          ~docker_image:"tezos/tezos:master"
-          ~dockerfile_path:"build.Dockerfile";
       ]
     ~description:
       "Scheduled pipeline for scanning vulnerabilities in tezos/tezos:master \
@@ -364,6 +361,9 @@ let () =
       [
         Common.job_datadog_pipeline_trace;
         Common.job_container_scanning
+          ~docker_image:"tezos/tezos:latest"
+          ~dockerfile_path:"build.Dockerfile";
+        Common.job_container_scanning_slack_notification
           ~docker_image:"tezos/tezos:latest"
           ~dockerfile_path:"build.Dockerfile";
       ]

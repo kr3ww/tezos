@@ -38,18 +38,3 @@ container_scanning:
     CS_IMAGE: tezos/tezos:master
     SECURE_LOG_LEVEL: debug
     CS_DOCKERFILE_PATH: build.Dockerfile
-
-container_scanning_slack_notification:
-  image: datadog/ci:v2.44.0
-  stage: start
-  tags:
-  - gcp
-  needs:
-  - container_scanning
-  dependencies: []
-  timeout: 60 minutes
-  before_script:
-  - . ./scripts/ci/datadog_send_job_info.sh
-  script:
-  - 'curl -X POST $CONTAINER_SCANNING_SLACK_HOOK -H ''Content-type: application/json''
-    --data ''{ "pipeline_url": "url.com" }'''
