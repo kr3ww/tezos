@@ -240,8 +240,8 @@ let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
   body sequencer
 
 (* Register all variants of a test. *)
-let register_all test_config ?(kernels = Kernel.all) ?minimum_base_fee_per_gas
-    ?preimages_dir ?maximum_allowed_ticks ?maximum_gas_per_transaction
+let register_all test_config ?(kernels = Kernel.all) ?preimages_dir
+    ?maximum_allowed_ticks ?maximum_gas_per_transaction
     ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?rollup_history_mode
     ?commitment_period ?challenge_window ?additional_uses ?rpc_server
     ?websockets ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?history_mode
@@ -291,7 +291,6 @@ let register_all test_config ?(kernels = Kernel.all) ?minimum_base_fee_per_gas
                 ?commitment_period
                 ?challenge_window
                 ~kernels
-                ?minimum_base_fee_per_gas
                 ?preimages_dir
                 ?maximum_allowed_ticks
                 ?maximum_gas_per_transaction
@@ -320,11 +319,11 @@ let register_all test_config ?(kernels = Kernel.all) ?minimum_base_fee_per_gas
     threshold_encryption_cases
 
 (* Register all variants of a test. *)
-let register_multichain_all test_config ?minimum_base_fee_per_gas ?preimages_dir
-    ?maximum_allowed_ticks ?maximum_gas_per_transaction
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?rollup_history_mode
-    ?commitment_period ?challenge_window ?additional_uses ?rpc_server
-    ?websockets ?enable_fast_withdrawal ?history_mode
+let register_multichain_all test_config ?preimages_dir ?maximum_allowed_ticks
+    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
+    ?enable_fa_bridge ?rollup_history_mode ?commitment_period ?challenge_window
+    ?additional_uses ?rpc_server ?websockets ?enable_fast_withdrawal
+    ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration) ~l2_setups ~title ~tags body protocols
     =
@@ -353,7 +352,6 @@ let register_multichain_all test_config ?minimum_base_fee_per_gas ?preimages_dir
             test_config
             ?commitment_period
             ?challenge_window
-            ?minimum_base_fee_per_gas
             ?preimages_dir
             ?maximum_allowed_ticks
             ?maximum_gas_per_transaction
@@ -6348,8 +6346,8 @@ let test_external_transaction_to_delayed_inbox_fails =
       default_test_config with
       eth_bootstrap_accounts = Eth_account.lots_of_address;
       time_between_blocks = Some Nothing;
+      minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
     }
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "external"]
     ~title:"Sending an external transaction to the delayed inbox fails"
   @@ fun {client; sequencer; proxy; sc_rollup_node; _} _protocol ->
@@ -6379,8 +6377,8 @@ let test_proxy_node_can_forward_to_evm_endpoint =
       default_test_config with
       eth_bootstrap_accounts = Eth_account.lots_of_address;
       time_between_blocks = Some Nothing;
+      minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
     }
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~tags:["proxy"; "evm_node_endpoint"]
     ~title:"Proxy node can forward transactions to another EVM node"
   @@ fun {sequencer; proxy; sc_rollup_node; client; _} _protocol ->
@@ -7357,8 +7355,8 @@ let test_blueprint_is_limited_in_size =
       time_between_blocks = Some Nothing;
       max_number_of_chunks = Some 2;
       sequencer = Some Constant.bootstrap1;
+      minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
     }
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~tags:["evm"; "sequencer"; "blueprint"; "limit"]
     ~title:
       "Checks the sequencer doesn't produce blueprint bigger than the given \
@@ -7440,8 +7438,8 @@ let test_blueprint_limit_with_delayed_inbox =
       time_between_blocks = Some Nothing;
       max_number_of_chunks = Some 2;
       sequencer = Some Constant.bootstrap1;
+      minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
     }
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~tags:["evm"; "sequencer"; "blueprint"; "limit"; "delayed"]
     ~title:
       "Checks the sequencer doesn't produce blueprint bigger than the given \
@@ -10651,8 +10649,8 @@ let test_batch_limit_size_rpc =
       default_test_config with
       eth_bootstrap_accounts = Eth_account.lots_of_address;
       time_between_blocks = Some Nothing;
+      minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
     }
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~title:"Test batch size limit"
     ~tags:["rpc"; "batch_limit"]
     ~use_multichain:Register_without_feature
@@ -10795,8 +10793,8 @@ let test_relay_restricted_rpcs =
       eth_bootstrap_accounts = Eth_account.lots_of_address;
       time_between_blocks = Some Nothing;
       da_fee = Some Wei.zero;
+      minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
     }
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~kernels:[Latest]
     ~tags:["evm"; "rpc"; "relay"]
     ~title:"Relay restricted RPC only accept eth_sendRawTransaction"
@@ -11142,10 +11140,10 @@ let test_websocket_rpcs =
         |> List.map (fun a -> a.Eth_account.address))
         @ Eth_account.lots_of_address;
       time_between_blocks = Some Nothing;
+      minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
     }
     ~tags:["evm"; "rpc"; "websocket"]
     ~title:"RPC methods over websocket"
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~websockets:true
   @@ fun {sequencer; _} _protocol ->
   Log.info "Opening a websocket connection with the node" ;
@@ -11218,11 +11216,11 @@ let test_websocket_subscription_rpcs_cant_be_called_via_http_requests =
         |> List.map (fun a -> a.Eth_account.address))
         @ Eth_account.lots_of_address;
       time_between_blocks = Some Nothing;
+      minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
     }
     ~tags:["evm"; "rpc"; "websocket"; "http"]
     ~title:
       "Check that subscriptions rpcs can't be called via regular http requests"
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~websockets:true
   @@ fun {sequencer; _} _protocol ->
   let* () =
@@ -11281,10 +11279,10 @@ let test_websocket_newHeads_event =
         |> List.map (fun a -> a.Eth_account.address))
         @ Eth_account.lots_of_address;
       time_between_blocks = Some Nothing;
+      minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
     }
     ~tags:["evm"; "rpc"; "websocket"; "new_heads"]
     ~title:"Check that websocket event `newHeads` is behaving correctly"
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~websockets:true
     ~use_multichain:
       (* TODO #7843: Adapt this test to multichain context *)
@@ -11323,10 +11321,10 @@ let test_websocket_cleanup =
         |> List.map (fun a -> a.Eth_account.address))
         @ Eth_account.lots_of_address;
       time_between_blocks = Some Nothing;
+      minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
     }
     ~tags:["evm"; "rpc"; "websocket"; "cleanup"]
     ~title:"Check that websocket subscriptions are cleaned up on close"
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~rpc_server:Resto (* Websockets disconnection is flaky in Dream *)
     ~websockets:true
   @@ fun {sequencer; _} _protocol ->
@@ -11601,12 +11599,12 @@ let test_websocket_newPendingTransactions_event =
         |> List.map (fun a -> a.Eth_account.address))
         @ Eth_account.lots_of_address;
       time_between_blocks = Some Nothing;
+      minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
     }
     ~tags:["evm"; "rpc"; "websocket"; "new_pending_transactions"]
     ~title:
       "Check that websocket event `newPendingTransactions` is behaving \
        correctly"
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~websockets:true
     ~use_multichain:
       (* TODO #7843: Adapt this test to multichain context *)
@@ -11666,10 +11664,10 @@ let test_websocket_logs_event =
         |> List.map (fun a -> a.Eth_account.address))
         @ Eth_account.lots_of_address;
       time_between_blocks = Some Nothing;
+      minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
     }
     ~tags:["evm"; "rpc"; "websocket"; "logs"]
     ~title:"Check that websocket event `logs` is behaving correctly"
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~websockets:true
     ~use_multichain:
       (* TODO #7843: Adapt this test to multichain context *)
@@ -12136,10 +12134,12 @@ let test_filling_max_slots_cant_lead_to_out_of_memory =
 
 let test_rpc_getLogs_with_earliest_fail =
   register_all
-    default_test_config
+    {
+      default_test_config with
+      minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
+    }
     ~tags:["evm"; "rpc"; "get_logs"; "earliest"]
     ~title:"RPC method getLogs with earliest block"
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
   @@ fun {sequencer; evm_version; _} _protocol ->
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
