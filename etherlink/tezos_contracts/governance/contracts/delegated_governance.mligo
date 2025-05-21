@@ -10,6 +10,7 @@ let set_delegate
     (delegate, is_delegate, opt_addresses : address * bool * (address set) option)
     (storage : storage) 
     : operation list * storage =
+  let _ = Validation.assert_no_tez_in_transaction () in
   let sender = Tezos.get_sender () in
   let voting_power =
       Tezos.voting_power (Converters.address_to_key_hash sender) in
