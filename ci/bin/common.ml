@@ -901,6 +901,13 @@ let job_container_scanning ~docker_image ~dockerfile_path : tezos_job =
         ("CS_DOCKERFILE_PATH", dockerfile_path);
       ]
     ~description:(Format.sprintf "Scanning image %s" docker_image)
+    ~artifacts:
+      (artifacts
+         [
+           "gl-container-scanning-report.json";
+           "gl-dependency-scanning-report.json";
+           "\"**/gl-sbom-*.cdx.json\"";
+         ])
     ~git_strategy:Fetch
     ["gtcs scan"]
 
@@ -913,12 +920,15 @@ let job_container_scanning_slack_notification ~docker_image ~dockerfile_path :
       (* Job -> Artifacts but we get a GitLab error  *)
       (* Fatal error: exception [schedule_container_scanning_master] the job 'container_scanning_slack_notification' has a [dependency:] on a job 'container_scanning' which produces neither regular, [paths:] artifacts or a dotenv report. *)
     ~dependencies:
-      (Dependent [Job (job_container_scanning ~docker_image ~dockerfile_path)])
+      (Dependent
+         [Artifacts (job_container_scanning ~docker_image ~dockerfile_path)])
     ~stage:Stages.scan
     ~image:Images.curl
     (* CONTAINER_SCANNING_SLACK_HOOK is defined in Gitlab CI/CD settings *)
     [
       "scripts/ci/container_scanning_slack_notification.sh " ^ docker_image;
+      "apk add jq";
+      "cat gl-container-scanning-report.json";
       "jq 'length' gl-container-scanning-report.json";
     ]
 (* [ *)

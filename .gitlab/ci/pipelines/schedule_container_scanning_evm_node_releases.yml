@@ -38,3 +38,8 @@ container_scanning:
     CS_IMAGE: tezos/tezos:octez-evm-node-v0.26
     SECURE_LOG_LEVEL: info
     CS_DOCKERFILE_PATH: build.Dockerfile
+  artifacts:
+    paths:
+    - gl-container-scanning-report.json
+    - gl-dependency-scanning-report.json
+    - '"**/gl-sbom-*.cdx.json"'
