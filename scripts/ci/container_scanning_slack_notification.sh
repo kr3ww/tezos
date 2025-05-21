@@ -6,7 +6,7 @@ format_row() {
 }
 
 # Define values
-row=("$critical" "Val A2" "Val A3" "Val A4" "Val A5" "Val A6")
+row=("'"$critical"'" "Val A2" "Val A3" "Val A4" "Val A5" "Val A6")
 header=("CRITICAL" "High" "Medium" "Low" "Info" "Unknown")
 
 # Build table as a string
