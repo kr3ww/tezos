@@ -240,12 +240,12 @@ let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
   body sequencer
 
 (* Register all variants of a test. *)
-let register_all test_config ?sequencer ?sequencer_pool_address
-    ?(kernels = Kernel.all) ?da_fee ?minimum_base_fee_per_gas ?preimages_dir
-    ?maximum_allowed_ticks ?maximum_gas_per_transaction
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?rollup_history_mode
-    ?commitment_period ?challenge_window ?additional_uses ?rpc_server
-    ?websockets ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?history_mode
+let register_all test_config ?sequencer_pool_address ?(kernels = Kernel.all)
+    ?da_fee ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
+    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
+    ?enable_fa_bridge ?rollup_history_mode ?commitment_period ?challenge_window
+    ?additional_uses ?rpc_server ?websockets ?enable_fast_withdrawal
+    ?enable_fast_fa_withdrawal ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration)
     ?(use_multichain = default_multichain_registration) ?enable_tx_queue
@@ -291,7 +291,6 @@ let register_all test_config ?sequencer ?sequencer_pool_address
                 test_config
                 ?commitment_period
                 ?challenge_window
-                ?sequencer
                 ?sequencer_pool_address
                 ~kernels
                 ?da_fee
@@ -324,8 +323,8 @@ let register_all test_config ?sequencer ?sequencer_pool_address
     threshold_encryption_cases
 
 (* Register all variants of a test. *)
-let register_multichain_all test_config ?sequencer ?sequencer_pool_address
-    ?da_fee ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
+let register_multichain_all test_config ?sequencer_pool_address ?da_fee
+    ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
     ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
     ?enable_fa_bridge ?rollup_history_mode ?commitment_period ?challenge_window
     ?additional_uses ?rpc_server ?websockets ?enable_fast_withdrawal
@@ -358,7 +357,6 @@ let register_multichain_all test_config ?sequencer ?sequencer_pool_address
             test_config
             ?commitment_period
             ?challenge_window
-            ?sequencer
             ?sequencer_pool_address
             ?da_fee
             ?minimum_base_fee_per_gas
@@ -4315,8 +4313,8 @@ let test_clean_bps =
       time_between_blocks = Some Nothing;
       delayed_inbox_timeout = Some 0;
       delayed_inbox_min_levels = Some 1;
+      sequencer = Some sequencer_account;
     }
-    ~sequencer:sequencer_account
     ~title:"All blueprints are cleared on flush"
     ~tags:["evm"; "flush"; "clean"]
     ~use_dal:Register_without_feature
@@ -6648,8 +6646,11 @@ let test_timestamp_from_the_future =
     sequencer upgrade by following the event of the kernel. *)
 let test_sequencer_upgrade =
   register_all
-    {default_test_config with time_between_blocks = Some Nothing}
-    ~sequencer:Constant.bootstrap1
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      sequencer = Some Constant.bootstrap1;
+    }
     ~tags:["evm"; "sequencer"; "sequencer_upgrade"; "auto"; "sync"; Tag.flaky]
     ~title:
       "Rollup-node sequencer upgrade is applied to the sequencer local state."
@@ -6820,8 +6821,8 @@ let test_sequencer_diverge =
       genesis_timestamp =
         Some Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"));
       time_between_blocks = Some Nothing;
+      sequencer = Some Constant.bootstrap1;
     }
-    ~sequencer:Constant.bootstrap1
     ~tags:["evm"; "sequencer"; "diverge"]
     ~title:"Runs two sequencers, one diverge and stop"
   @@ fun {
@@ -6937,8 +6938,11 @@ let test_sequencer_diverge =
     rollup node. *)
 let test_sequencer_can_catch_up_on_event =
   register_all
-    {default_test_config with time_between_blocks = Some Nothing}
-    ~sequencer:Constant.bootstrap1
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      sequencer = Some Constant.bootstrap1;
+    }
     ~tags:["evm"; "sequencer"; "event"]
     ~title:"Evm node can catchup event from the rollup node"
       (* This test relies on the rollup node receiving the blueprint before:
@@ -7000,8 +7004,11 @@ let test_sequencer_can_catch_up_on_event =
 
 let test_sequencer_dont_read_level_twice =
   register_all
-    {default_test_config with time_between_blocks = Some Nothing}
-    ~sequencer:Constant.bootstrap1
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      sequencer = Some Constant.bootstrap1;
+    }
     ~tags:["evm"; "sequencer"; "event"; Tag.slow]
     ~title:"Evm node don't read the same level twice"
   @@ fun {
@@ -7065,8 +7072,11 @@ let test_outbox_size_limit_resilience ~slow =
   let commitment_period = 5 and challenge_window = 5 in
   let slow_str = if slow then "slow" else "fast" in
   register_all
-    {default_test_config with time_between_blocks = Some Nothing}
-    ~sequencer:Constant.bootstrap1
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      sequencer = Some Constant.bootstrap1;
+    }
     ~tags:
       (["evm"; "withdraw"; "outbox"; "spam"] @ if slow then [Tag.slow] else [])
     ~title:(sf "Outbox size limit resilience (%s)" slow_str)
@@ -7238,8 +7248,11 @@ let test_outbox_size_limit_resilience ~slow =
 
 let test_stage_one_reboot =
   register_all
-    {default_test_config with time_between_blocks = Some Nothing}
-    ~sequencer:Constant.bootstrap1
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      sequencer = Some Constant.bootstrap1;
+    }
     ~maximum_allowed_ticks:9_000_000_000L
     ~tags:["evm"; "sequencer"; "reboot"; Tag.slow]
     ~title:
@@ -7321,8 +7334,8 @@ let test_blueprint_is_limited_in_size =
       eth_bootstrap_accounts = Eth_account.lots_of_address;
       time_between_blocks = Some Nothing;
       max_number_of_chunks = Some 2;
+      sequencer = Some Constant.bootstrap1;
     }
-    ~sequencer:Constant.bootstrap1
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~tags:["evm"; "sequencer"; "blueprint"; "limit"]
     ~title:
@@ -7404,8 +7417,8 @@ let test_blueprint_limit_with_delayed_inbox =
       eth_bootstrap_accounts = Eth_account.lots_of_address;
       time_between_blocks = Some Nothing;
       max_number_of_chunks = Some 2;
+      sequencer = Some Constant.bootstrap1;
     }
-    ~sequencer:Constant.bootstrap1
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~tags:["evm"; "sequencer"; "blueprint"; "limit"; "delayed"]
     ~title:
@@ -7483,8 +7496,11 @@ let test_blueprint_limit_with_delayed_inbox =
 
 let test_reset =
   register_all
-    {default_test_config with time_between_blocks = Some Nothing}
-    ~sequencer:Constant.bootstrap1
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      sequencer = Some Constant.bootstrap1;
+    }
     ~tags:["evm"; "sequencer"; "reset"]
     ~title:"try to reset sequencer and observer state using the command."
   @@ fun {
@@ -7590,8 +7606,8 @@ let test_preimages_endpoint =
       default_test_config with
       genesis_timestamp = Some genesis_timestamp;
       time_between_blocks = Some Nothing;
+      sequencer = Some Constant.bootstrap1;
     }
-    ~sequencer:Constant.bootstrap1
     ~tags:["evm"; "sequencer"; "preimages_endpoint"]
     ~title:"Sequencer use remote server to get preimages"
     ~kernels:[Latest]
@@ -7763,8 +7779,8 @@ let test_preimages_endpoint_retry =
       default_test_config with
       genesis_timestamp = Some genesis_timestamp;
       time_between_blocks = Some Nothing;
+      sequencer = Some Constant.bootstrap1;
     }
-    ~sequencer:Constant.bootstrap1
     ~tags:["evm"; "sequencer"; "preimages_endpoint"; "retry"; Tag.slow]
     ~title:"Sequencer use remote server to get preimages with retries"
     ~kernels:[Latest]
