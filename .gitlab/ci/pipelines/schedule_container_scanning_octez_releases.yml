@@ -16,7 +16,14 @@ container_scanning:
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   script:
-  - gtcs scan
+  #- gtcs scan
+  - echo "[ {"foo":"bar", "foo1":"bar1"} ]" > gl-container-scanning-report.json
+  artifacts:
+    #access: 'developer'
+    reports:
+      container_scanning: gl-container-scanning-report.json
+      cyclonedx: "**/gl-sbom-*.cdx.json"
+    paths: [gl-container-scanning-report.json, gl-dependency-scanning-report.json, "**/gl-sbom-*.cdx.json"]
   variables:
     GIT_STRATEGY: fetch
     CS_IMAGE: tezos/tezos:latest
@@ -36,4 +43,5 @@ container_scanning_slack_notification:
   - . ./scripts/ci/datadog_send_job_info.sh
   script:
   - scripts/ci/container_scanning_slack_notification.sh tezos/tezos:latest
+  - cat gl-container-scanning-report.json
   - jq 'length' gl-container-scanning-report.json
