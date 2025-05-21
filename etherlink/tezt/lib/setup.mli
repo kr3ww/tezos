@@ -56,6 +56,7 @@ type test_config = {
   tez_bootstrap_accounts : Account.key list;
   sequencer_rpc_port : int option;
   sequencer_private_rpc_port : int option;
+  genesis_timestamp : Client.timestamp option;
 }
 
 val default_test_config : test_config
@@ -91,7 +92,6 @@ val run_new_observer_node :
 val register_test :
   __FILE__:string ->
   test_config ->
-  ?genesis_timestamp:Client.timestamp ->
   ?time_between_blocks:Evm_node.time_between_blocks ->
   ?max_blueprints_lag:int ->
   ?max_blueprints_ahead:int ->
@@ -137,7 +137,6 @@ val register_test :
 val register_multichain_test :
   __FILE__:string ->
   test_config ->
-  ?genesis_timestamp:Client.timestamp ->
   ?time_between_blocks:Evm_node.time_between_blocks ->
   ?max_blueprints_lag:int ->
   ?max_blueprints_ahead:int ->
@@ -186,7 +185,6 @@ val register_multichain_test :
 val register_test_for_kernels :
   __FILE__:string ->
   test_config ->
-  ?genesis_timestamp:Client.timestamp ->
   ?time_between_blocks:Evm_node.time_between_blocks ->
   ?max_blueprints_lag:int ->
   ?max_blueprints_ahead:int ->
@@ -232,7 +230,6 @@ val setup_sequencer :
   test_config ->
   ?next_wasm_runtime:bool ->
   mainnet_compat:bool ->
-  ?genesis_timestamp:Client.timestamp ->
   ?time_between_blocks:Evm_node.time_between_blocks ->
   ?max_blueprints_lag:int ->
   ?max_blueprints_ahead:int ->

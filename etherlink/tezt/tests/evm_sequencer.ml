@@ -240,15 +240,15 @@ let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
   body sequencer
 
 (* Register all variants of a test. *)
-let register_all test_config ?genesis_timestamp ?time_between_blocks
-    ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
-    ?catchup_cooldown ?delayed_inbox_timeout ?delayed_inbox_min_levels
-    ?max_number_of_chunks ?sequencer ?sequencer_pool_address
-    ?(kernels = Kernel.all) ?da_fee ?minimum_base_fee_per_gas ?preimages_dir
-    ?maximum_allowed_ticks ?maximum_gas_per_transaction
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?rollup_history_mode
-    ?commitment_period ?challenge_window ?additional_uses ?rpc_server
-    ?websockets ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?history_mode
+let register_all test_config ?time_between_blocks ?max_blueprints_lag
+    ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
+    ?delayed_inbox_timeout ?delayed_inbox_min_levels ?max_number_of_chunks
+    ?sequencer ?sequencer_pool_address ?(kernels = Kernel.all) ?da_fee
+    ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
+    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
+    ?enable_fa_bridge ?rollup_history_mode ?commitment_period ?challenge_window
+    ?additional_uses ?rpc_server ?websockets ?enable_fast_withdrawal
+    ?enable_fast_fa_withdrawal ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration)
     ?(use_multichain = default_multichain_registration) ?enable_tx_queue
@@ -294,7 +294,6 @@ let register_all test_config ?genesis_timestamp ?time_between_blocks
                 test_config
                 ?commitment_period
                 ?challenge_window
-                ?genesis_timestamp
                 ?time_between_blocks
                 ?max_blueprints_lag
                 ?max_blueprints_ahead
@@ -336,15 +335,14 @@ let register_all test_config ?genesis_timestamp ?time_between_blocks
     threshold_encryption_cases
 
 (* Register all variants of a test. *)
-let register_multichain_all test_config ?genesis_timestamp ?time_between_blocks
-    ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
-    ?catchup_cooldown ?delayed_inbox_timeout ?delayed_inbox_min_levels
-    ?max_number_of_chunks ?sequencer ?sequencer_pool_address ?da_fee
-    ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
-    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
-    ?enable_fa_bridge ?rollup_history_mode ?commitment_period ?challenge_window
-    ?additional_uses ?rpc_server ?websockets ?enable_fast_withdrawal
-    ?history_mode
+let register_multichain_all test_config ?time_between_blocks ?max_blueprints_lag
+    ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
+    ?delayed_inbox_timeout ?delayed_inbox_min_levels ?max_number_of_chunks
+    ?sequencer ?sequencer_pool_address ?da_fee ?minimum_base_fee_per_gas
+    ?preimages_dir ?maximum_allowed_ticks ?maximum_gas_per_transaction
+    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?rollup_history_mode
+    ?commitment_period ?challenge_window ?additional_uses ?rpc_server
+    ?websockets ?enable_fast_withdrawal ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration) ~l2_setups ~title ~tags body protocols
     =
@@ -373,7 +371,6 @@ let register_multichain_all test_config ?genesis_timestamp ?time_between_blocks
             test_config
             ?commitment_period
             ?challenge_window
-            ?genesis_timestamp
             ?time_between_blocks
             ?max_blueprints_lag
             ?max_blueprints_ahead
@@ -419,9 +416,8 @@ let register_upgrade_all ~title ~tags ~genesis_timestamp test_config
       let to_ = upgrade_to from in
       let to_tag, to_use = Kernel.to_uses_and_tags to_ in
       register_all
-        test_config
+        {test_config with genesis_timestamp = Some genesis_timestamp}
         ~kernels:[from]
-        ~genesis_timestamp
         ~time_between_blocks
         ~tags:("upgrade_scenario" :: to_tag :: tags)
         ~title:Format.(sprintf "%s (%s -> %s)" title from_tag to_tag)
@@ -3976,9 +3972,8 @@ let test_self_upgrade_kernel =
   in
   let activation_timestamp = "2020-01-01T00:00:10Z" in
   register_all
-    default_test_config
+    {default_test_config with genesis_timestamp = Some genesis_timestamp}
     ~kernels:[Latest]
-    ~genesis_timestamp
     ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "upgrade"; "self"]
     ~title:"EVM Kernel can upgrade to itself"
@@ -5309,10 +5304,13 @@ let test_upgrade_injected_before_flush_level =
   let activation_timestamp = "2020-01-01T00:01:00Z" in
   let after_timestamp = "2020-01-01T00:02:00Z" in
   register_all
-    default_test_config
+    {
+      default_test_config with
+      genesis_timestamp =
+        Some Client.(At (Time.of_notation_exn genesis_timestamp));
+    }
     ~kernels:[Latest]
     ~time_between_blocks:Nothing
-    ~genesis_timestamp:Client.(At (Time.of_notation_exn genesis_timestamp))
     ~delayed_inbox_timeout:0
     ~delayed_inbox_min_levels:1
     ~tags:
@@ -5437,10 +5435,13 @@ let test_upgrade_activated_after_flush_level =
   let activation_timestamp = "2020-01-01T00:01:00Z" in
   let after_timestamp = "2020-01-01T00:02:00Z" in
   register_all
-    default_test_config
+    {
+      default_test_config with
+      genesis_timestamp =
+        Some Client.(At (Time.of_notation_exn genesis_timestamp));
+    }
     ~kernels:[Latest]
     ~time_between_blocks:Nothing
-    ~genesis_timestamp:Client.(At (Time.of_notation_exn genesis_timestamp))
     ~delayed_inbox_timeout:0
     ~delayed_inbox_min_levels:1
     ~tags:
@@ -5591,10 +5592,13 @@ let test_upgrade_injected_after_flush_level =
   let activation_timestamp = "2020-01-01T00:01:00Z" in
   let after_timestamp = "2020-01-01T00:02:00Z" in
   register_all
-    default_test_config
+    {
+      default_test_config with
+      genesis_timestamp =
+        Some Client.(At (Time.of_notation_exn genesis_timestamp));
+    }
     ~kernels:[Latest]
     ~time_between_blocks:Nothing
-    ~genesis_timestamp:Client.(At (Time.of_notation_exn genesis_timestamp))
     ~delayed_inbox_timeout:0
     ~delayed_inbox_min_levels:1
     ~tags:
@@ -5742,10 +5746,9 @@ let test_flushed_blueprint_reorg_upgrade =
   let activation_timestamp = "2020-01-01T00:00:10Z" in
   let after_timestamp = "2020-01-01T00:00:15Z" in
   register_all
-    default_test_config
+    {default_test_config with genesis_timestamp = Some genesis_timestamp}
     ~kernels:[Latest]
     ~time_between_blocks:Nothing
-    ~genesis_timestamp
     ~delayed_inbox_timeout:0
     ~delayed_inbox_min_levels:1
     ~tags:
@@ -5960,10 +5963,13 @@ let test_delayed_transfer_timeout =
 
 let test_forced_blueprint_takes_pred_timestamp =
   register_all
-    default_test_config
+    {
+      default_test_config with
+      genesis_timestamp =
+        Some Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"));
+    }
     ~kernels:[Kernel.Latest]
     ~time_between_blocks:Nothing
-    ~genesis_timestamp:Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"))
     ~delayed_inbox_timeout:1
     ~delayed_inbox_min_levels:1
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "timeout"]
@@ -6021,10 +6027,13 @@ let test_forced_blueprint_takes_pred_timestamp =
 
 let test_forced_blueprint_takes_l1_timestamp =
   register_all
-    default_test_config
+    {
+      default_test_config with
+      genesis_timestamp =
+        Some Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"));
+    }
     ~kernels:[Kernel.Latest]
     ~time_between_blocks:Nothing
-    ~genesis_timestamp:Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"))
     ~delayed_inbox_timeout:1
     ~delayed_inbox_min_levels:1
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "timeout"]
@@ -6234,11 +6243,10 @@ let test_force_kernel_upgrade =
     Client.(At (Time.of_notation_exn "2020-01-10T00:00:00Z"))
   in
   register_all
-    default_test_config
+    {default_test_config with genesis_timestamp = Some genesis_timestamp}
     ~time_between_blocks:Nothing
     ~kernels:[Latest]
     ~tags:["evm"; "sequencer"; "upgrade"; "force"]
-    ~genesis_timestamp
     ~title:"Force kernel upgrade"
     ~additional_uses:[Constant.WASM.debug_kernel]
   @@ fun {
@@ -6555,8 +6563,11 @@ let test_no_automatic_block_production =
 
 let test_non_increasing_timestamp =
   register_all
-    default_test_config
-    ~genesis_timestamp:Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"))
+    {
+      default_test_config with
+      genesis_timestamp =
+        Some Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"));
+    }
     ~kernels:[Kernel.Latest]
     ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "block"; "timestamp"]
@@ -6585,9 +6596,12 @@ let test_non_increasing_timestamp =
 
 let test_timestamp_from_the_future =
   register_all
-    default_test_config
+    {
+      default_test_config with
+      genesis_timestamp =
+        Some Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"));
+    }
     ~max_blueprint_lookahead_in_seconds:300L
-    ~genesis_timestamp:Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"))
     ~kernels:[Kernel.Latest]
     ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "block"; "timestamp"]
@@ -6816,8 +6830,11 @@ let test_sequencer_upgrade =
     diverged from the other. *)
 let test_sequencer_diverge =
   register_all
-    default_test_config
-    ~genesis_timestamp:Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"))
+    {
+      default_test_config with
+      genesis_timestamp =
+        Some Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"));
+    }
     ~sequencer:Constant.bootstrap1
     ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "diverge"]
@@ -7589,14 +7606,13 @@ let test_preimages_endpoint =
   in
   let activation_timestamp = "2020-01-01T00:00:10Z" in
   register_all
-    default_test_config
+    {default_test_config with genesis_timestamp = Some genesis_timestamp}
     ~sequencer:Constant.bootstrap1
     ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "preimages_endpoint"]
     ~title:"Sequencer use remote server to get preimages"
     ~kernels:[Latest]
     ~additional_uses:[Constant.WASM.ghostnet_kernel]
-    ~genesis_timestamp
   @@ fun {
            sc_rollup_node;
            l1_contracts;
@@ -7760,14 +7776,13 @@ let test_preimages_endpoint_retry =
   in
   let activation_timestamp = "2020-01-01T00:00:10Z" in
   register_all
-    default_test_config
+    {default_test_config with genesis_timestamp = Some genesis_timestamp}
     ~sequencer:Constant.bootstrap1
     ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "preimages_endpoint"; "retry"; Tag.slow]
     ~title:"Sequencer use remote server to get preimages with retries"
     ~kernels:[Latest]
     ~additional_uses:[Constant.WASM.ghostnet_kernel]
-    ~genesis_timestamp
     ~use_multichain:
       (* TODO #7843: Adapt this test to multichain context *)
       Register_without_feature
@@ -10461,11 +10476,13 @@ let test_regression_block_hash_gen =
      This test checks regression for the fix *)
   let timestamp = "2020-01-01T00:00:05Z" in
   register_all
-    default_test_config
+    {
+      default_test_config with
+      genesis_timestamp = Some Client.(At (Time.of_notation_exn timestamp));
+    }
     ~time_between_blocks:Nothing
     ~tags:["evm"; "l2_call"; "block_hash"; "timestamp"]
     ~title:"Random generation based on block hash and timestamp"
-    ~genesis_timestamp:Client.(At (Time.of_notation_exn timestamp))
   @@ fun {sequencer; evm_version; _} _protocol ->
   let* () =
     repeat 3 (fun _ ->
@@ -12252,8 +12269,7 @@ let test_eip1559_transaction_object =
 
 let test_apply_from_full_history_mode =
   register_all
-    default_test_config
-    ~genesis_timestamp
+    {default_test_config with genesis_timestamp = Some genesis_timestamp}
     ~time_between_blocks:Nothing
     ~tags:["evm"; "observer"]
     ~title:"Can apply blueprints from full mode"
@@ -12916,10 +12932,9 @@ let test_tx_queue_limit =
 let test_observer_periodic_snapshot =
   let gc = 2 in
   register_all
-    default_test_config
+    {default_test_config with genesis_timestamp = Some genesis_timestamp}
     ~periodic_snapshot_path:"periodic_snapshot/evm-%h-snapshot-%r-%l"
     ~history_mode:(Rolling gc)
-    ~genesis_timestamp
     ~time_between_blocks:Nothing
     ~tags:["evm"; "observer"; "periodic"; "snapshot"]
     ~title:"Can export periodic snapshots"
@@ -13030,8 +13045,11 @@ let test_deposit_event =
   let genesis_timestamp = next_timestamp () in
   let* {sequencer; l1_contracts; sc_rollup_node; sc_rollup_address; client; _} =
     Setup.setup_sequencer
-      default_test_config
-      ~genesis_timestamp:Client.(At (Time.of_notation_exn genesis_timestamp))
+      {
+        default_test_config with
+        genesis_timestamp =
+          Some Client.(At (Time.of_notation_exn genesis_timestamp));
+      }
       ~time_between_blocks:Nothing
       ~mainnet_compat:false
       ~enable_dal:false
@@ -13094,8 +13112,11 @@ let test_withdrawal_events =
   let genesis_timestamp = next_timestamp () in
   let* {sequencer; _} =
     Setup.setup_sequencer
-      default_test_config
-      ~genesis_timestamp:Client.(At (Time.of_notation_exn genesis_timestamp))
+      {
+        default_test_config with
+        genesis_timestamp =
+          Some Client.(At (Time.of_notation_exn genesis_timestamp));
+      }
       ~time_between_blocks:Nothing
       ~mainnet_compat:false
       ~enable_dal:false
@@ -13182,8 +13203,11 @@ let test_fa_deposit_and_withdrawals_events =
   let* {sequencer; l1_contracts; sc_rollup_node; sc_rollup_address; client; _} =
     let genesis_timestamp = next_timestamp () in
     Setup.setup_sequencer
-      default_test_config
-      ~genesis_timestamp:Client.(At (Time.of_notation_exn genesis_timestamp))
+      {
+        default_test_config with
+        genesis_timestamp =
+          Some Client.(At (Time.of_notation_exn genesis_timestamp));
+      }
       ~time_between_blocks:Nothing
       ~mainnet_compat:false
       ~enable_dal:false
