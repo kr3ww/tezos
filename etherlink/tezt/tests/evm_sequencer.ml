@@ -240,8 +240,8 @@ let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
   body sequencer
 
 (* Register all variants of a test. *)
-let register_all test_config ?delayed_inbox_min_levels ?max_number_of_chunks
-    ?sequencer ?sequencer_pool_address ?(kernels = Kernel.all) ?da_fee
+let register_all test_config ?max_number_of_chunks ?sequencer
+    ?sequencer_pool_address ?(kernels = Kernel.all) ?da_fee
     ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
     ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
     ?enable_fa_bridge ?rollup_history_mode ?commitment_period ?challenge_window
@@ -292,7 +292,6 @@ let register_all test_config ?delayed_inbox_min_levels ?max_number_of_chunks
                 test_config
                 ?commitment_period
                 ?challenge_window
-                ?delayed_inbox_min_levels
                 ?max_number_of_chunks
                 ?sequencer
                 ?sequencer_pool_address
@@ -327,13 +326,12 @@ let register_all test_config ?delayed_inbox_min_levels ?max_number_of_chunks
     threshold_encryption_cases
 
 (* Register all variants of a test. *)
-let register_multichain_all test_config ?delayed_inbox_min_levels
-    ?max_number_of_chunks ?sequencer ?sequencer_pool_address ?da_fee
-    ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
-    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
-    ?enable_fa_bridge ?rollup_history_mode ?commitment_period ?challenge_window
-    ?additional_uses ?rpc_server ?websockets ?enable_fast_withdrawal
-    ?history_mode
+let register_multichain_all test_config ?max_number_of_chunks ?sequencer
+    ?sequencer_pool_address ?da_fee ?minimum_base_fee_per_gas ?preimages_dir
+    ?maximum_allowed_ticks ?maximum_gas_per_transaction
+    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?rollup_history_mode
+    ?commitment_period ?challenge_window ?additional_uses ?rpc_server
+    ?websockets ?enable_fast_withdrawal ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration) ~l2_setups ~title ~tags body protocols
     =
@@ -362,7 +360,6 @@ let register_multichain_all test_config ?delayed_inbox_min_levels
             test_config
             ?commitment_period
             ?challenge_window
-            ?delayed_inbox_min_levels
             ?max_number_of_chunks
             ?sequencer
             ?sequencer_pool_address
@@ -4320,9 +4317,9 @@ let test_clean_bps =
       default_test_config with
       time_between_blocks = Some Nothing;
       delayed_inbox_timeout = Some 0;
+      delayed_inbox_min_levels = Some 1;
     }
     ~sequencer:sequencer_account
-    ~delayed_inbox_min_levels:1
     ~title:"All blueprints are cleared on flush"
     ~tags:["evm"; "flush"; "clean"]
     ~use_dal:Register_without_feature
@@ -4429,8 +4426,8 @@ let test_delayed_inbox_flushing_event =
       default_test_config with
       time_between_blocks = Some Nothing;
       delayed_inbox_timeout = Some 0;
+      delayed_inbox_min_levels = Some 1;
     }
-    ~delayed_inbox_min_levels:1
     ~da_fee:arb_da_fee_for_delayed_inbox
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "timeout"; "flush"]
     ~title:"Flush delayed inbox event"
@@ -4499,8 +4496,8 @@ let test_flushed_blueprint_reorg =
       default_test_config with
       time_between_blocks = Some Nothing;
       delayed_inbox_timeout = Some 0;
+      delayed_inbox_min_levels = Some 1;
     }
-    ~delayed_inbox_min_levels:1
     ~da_fee:arb_da_fee_for_delayed_inbox
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "timeout"; "flush"; "reorg"]
     ~title:"Flush delayed inbox event leads to reorg"
@@ -4631,8 +4628,8 @@ let test_multiple_flushed_blueprints =
       max_delayed_inbox_blueprint_length = Some 1;
       time_between_blocks = Some Nothing;
       delayed_inbox_timeout = Some 0;
+      delayed_inbox_min_levels = Some 1;
     }
-    ~delayed_inbox_min_levels:1
     ~da_fee:arb_da_fee_for_delayed_inbox
     ~tags:
       [
@@ -4774,8 +4771,8 @@ let test_observer_reorg_on_blueprint_stream =
       default_test_config with
       time_between_blocks = Some Nothing;
       delayed_inbox_timeout = Some 0;
+      delayed_inbox_min_levels = Some 1;
     }
-    ~delayed_inbox_min_levels:1
     ~da_fee:arb_da_fee_for_delayed_inbox
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "timeout"; "flush"; "reorg"]
     ~title:
@@ -4893,8 +4890,8 @@ let test_observer_reorg_on_blueprint_catchup =
       default_test_config with
       time_between_blocks = Some Nothing;
       delayed_inbox_timeout = Some 0;
+      delayed_inbox_min_levels = Some 1;
     }
-    ~delayed_inbox_min_levels:1
     ~da_fee:arb_da_fee_for_delayed_inbox
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "timeout"; "flush"; "reorg"]
     ~title:"Observer reorganizes after blueprint on catchup"
@@ -5020,8 +5017,8 @@ let test_flushed_blueprint_reorg_late =
       default_test_config with
       time_between_blocks = Some Nothing;
       delayed_inbox_timeout = Some 0;
+      delayed_inbox_min_levels = Some 1;
     }
-    ~delayed_inbox_min_levels:1
     ~da_fee:arb_da_fee_for_delayed_inbox
     ~tags:
       ["evm"; "sequencer"; "delayed_inbox"; "timeout"; "flush"; "reorg"; "late"]
@@ -5145,8 +5142,8 @@ let test_flushed_blueprint_reorg_done_late =
       default_test_config with
       time_between_blocks = Some Nothing;
       delayed_inbox_timeout = Some 0;
+      delayed_inbox_min_levels = Some 1;
     }
-    ~delayed_inbox_min_levels:1
     ~da_fee:arb_da_fee_for_delayed_inbox
     ~tags:
       [
@@ -5292,9 +5289,9 @@ let test_upgrade_injected_before_flush_level =
         Some Client.(At (Time.of_notation_exn genesis_timestamp));
       time_between_blocks = Some Nothing;
       delayed_inbox_timeout = Some 0;
+      delayed_inbox_min_levels = Some 1;
     }
     ~kernels:[Latest]
-    ~delayed_inbox_min_levels:1
     ~tags:
       [
         "evm";
@@ -5423,9 +5420,9 @@ let test_upgrade_activated_after_flush_level =
         Some Client.(At (Time.of_notation_exn genesis_timestamp));
       time_between_blocks = Some Nothing;
       delayed_inbox_timeout = Some 0;
+      delayed_inbox_min_levels = Some 1;
     }
     ~kernels:[Latest]
-    ~delayed_inbox_min_levels:1
     ~tags:
       [
         "evm";
@@ -5580,9 +5577,9 @@ let test_upgrade_injected_after_flush_level =
         Some Client.(At (Time.of_notation_exn genesis_timestamp));
       time_between_blocks = Some Nothing;
       delayed_inbox_timeout = Some 0;
+      delayed_inbox_min_levels = Some 1;
     }
     ~kernels:[Latest]
-    ~delayed_inbox_min_levels:1
     ~tags:
       [
         "evm";
@@ -5733,9 +5730,9 @@ let test_flushed_blueprint_reorg_upgrade =
       genesis_timestamp = Some genesis_timestamp;
       time_between_blocks = Some Nothing;
       delayed_inbox_timeout = Some 0;
+      delayed_inbox_min_levels = Some 1;
     }
     ~kernels:[Latest]
-    ~delayed_inbox_min_levels:1
     ~tags:
       [
         "evm";
@@ -5879,8 +5876,11 @@ let test_flushed_blueprint_reorg_upgrade =
 
 let test_delayed_transfer_timeout =
   register_all
-    {default_test_config with delayed_inbox_timeout = Some 3}
-    ~delayed_inbox_min_levels:1
+    {
+      default_test_config with
+      delayed_inbox_timeout = Some 3;
+      delayed_inbox_min_levels = Some 1;
+    }
     ~da_fee:arb_da_fee_for_delayed_inbox
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "timeout"]
     ~title:"Delayed transaction timeout"
@@ -5953,9 +5953,9 @@ let test_forced_blueprint_takes_pred_timestamp =
         Some Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"));
       time_between_blocks = Some Nothing;
       delayed_inbox_timeout = Some 1;
+      delayed_inbox_min_levels = Some 1;
     }
     ~kernels:[Kernel.Latest]
-    ~delayed_inbox_min_levels:1
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "timeout"]
     ~title:"Forced blueprint can take predecessor timestamp"
   @@ fun {
@@ -6017,9 +6017,9 @@ let test_forced_blueprint_takes_l1_timestamp =
         Some Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"));
       time_between_blocks = Some Nothing;
       delayed_inbox_timeout = Some 1;
+      delayed_inbox_min_levels = Some 1;
     }
     ~kernels:[Kernel.Latest]
-    ~delayed_inbox_min_levels:1
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "timeout"]
     ~title:"Forced blueprint can take l1 timestamp"
   @@ fun {
@@ -6069,8 +6069,11 @@ let test_forced_blueprint_takes_l1_timestamp =
 
 let test_delayed_transfer_timeout_fails_l1_levels =
   register_all
-    {default_test_config with delayed_inbox_timeout = Some 3}
-    ~delayed_inbox_min_levels:20
+    {
+      default_test_config with
+      delayed_inbox_timeout = Some 3;
+      delayed_inbox_min_levels = Some 20;
+    }
     ~da_fee:arb_da_fee_for_delayed_inbox
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "timeout"; "min_levels"]
     ~title:"Delayed transaction timeout considers l1 level"
@@ -6415,8 +6418,11 @@ let test_delayed_inbox_flushing =
      timed out yet.
   *)
   register_all
-    {default_test_config with delayed_inbox_timeout = Some 1}
-    ~delayed_inbox_min_levels:20
+    {
+      default_test_config with
+      delayed_inbox_timeout = Some 1;
+      delayed_inbox_min_levels = Some 20;
+    }
     ~da_fee:arb_da_fee_for_delayed_inbox
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "timeout"]
     ~title:"Delayed inbox flushing"
@@ -12379,6 +12385,7 @@ let test_tx_queue_clear =
       default_test_config with
       time_between_blocks = Some Nothing;
       delayed_inbox_timeout = Some 0;
+      delayed_inbox_min_levels = Some 1;
     }
     ~title:"Tx_queue clears after delayed inbox flush"
     ~tags:["evm"; "tx_queue"; "clear"; "delayed_inbox"; "flush"]
@@ -12389,7 +12396,6 @@ let test_tx_queue_clear =
            max_lifespan = 100000 (* absurd value so no TX are dropped *);
            tx_per_addr_limit = 100000;
          })
-    ~delayed_inbox_min_levels:1
     ~kernels:[Latest]
     ~use_dal:Register_without_feature
     ~use_threshold_encryption:Register_without_feature
