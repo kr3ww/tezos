@@ -24,8 +24,7 @@ command() {
     "medium": "'"$medium"'",
     "low": "'"$low"'",
     "info": "'"$info"'",
-    "unknown": "'"$unknown"'",
-
+    "unknown": "\"$unknown\""
   }'
 
   echo "$vulnerabilities vulnerabilities:"
