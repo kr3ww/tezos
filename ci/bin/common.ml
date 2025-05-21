@@ -919,8 +919,8 @@ let job_container_scanning_slack_notification ~docker_image ~dockerfile_path :
     (* CONTAINER_SCANNING_SLACK_HOOK is defined in Gitlab CI/CD settings *)
     [
       "curl -X POST \
-       https://hooks.slack.com/triggers/$CONTAINER_SCANNING_SLACK_HOOK -H \
-       'Content-type: application/json' --data '{ \"pipeline_url\": \
+       https://hooks.slack.com/triggers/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 \
+       -H 'Content-type: application/json' --data '{ \"pipeline_url\": \
        \"url.com\" }'";
     ]
 

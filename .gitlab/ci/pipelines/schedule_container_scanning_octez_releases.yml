@@ -75,5 +75,5 @@ container_scanning_slack_notification:
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   script:
-  - 'curl -X POST https://hooks.slack.com/triggers/$CONTAINER_SCANNING_SLACK_HOOK
+  - 'curl -X POST https://hooks.slack.com/triggers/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
     -H ''Content-type: application/json'' --data ''{ "pipeline_url": "url.com" }'''
