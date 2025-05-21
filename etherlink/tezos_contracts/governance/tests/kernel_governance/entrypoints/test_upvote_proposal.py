@@ -29,13 +29,15 @@ class KernelGovernanceUpvoteProposalTestCase(BaseTestCase):
 
     def test_should_fail_if_current_period_is_not_proposal(self) -> None:
         baker = self.bootstrap_baker()
+        delegation = self.deploy_delegated_governance()
         # deploying will take 1 block
         governance_started_at_level = self.get_current_level() + 1
         # Period index: 0. Block: 1 of 2
         governance = self.deploy_kernel_governance(custom_config={
             'started_at_level': governance_started_at_level,
             'period_length': 2,
-            'proposal_quorum': 20 # 1 bakers out of 5 voted
+            'proposal_quorum': 20, # 1 bakers out of 5 voted
+            'delegation_contract': delegation.address
         })
         
         kernel_root_hash = bytes.fromhex('020202020202020202020202020202020202020202020202020202020202020202')

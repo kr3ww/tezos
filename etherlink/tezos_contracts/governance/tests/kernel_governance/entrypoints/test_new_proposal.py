@@ -10,7 +10,8 @@ from tests.helpers.utility import DEFAULT_TOTAL_VOTING_POWER, DEFAULT_VOTING_POW
 class KernelGovernanceNewProposalTestCase(BaseTestCase):
     def test_should_fail_if_kernel_root_hash_has_incorrect_size(self) -> None:
         baker = self.bootstrap_baker()
-        governance = self.deploy_kernel_governance()
+        delegation = self.deploy_delegated_governance()
+        governance = self.deploy_kernel_governance(custom_config={'delegation_contract': delegation.address})
 
         with self.raisesMichelsonError(INCORRECT_KERNEL_ROOT_HASH_LENGTH):
             governance.using(baker).new_proposal(bytes.fromhex('009279df4982e47cf101e2525b605fa06cd3ccc0f67d1c792a6a3ea56af9606a')).send()
@@ -29,7 +30,8 @@ class KernelGovernanceNewProposalTestCase(BaseTestCase):
 
     def test_should_fail_if_sender_has_no_voting_power(self) -> None:
         no_baker = self.bootstrap_no_baker()
-        governance = self.deploy_kernel_governance()
+        delegation = self.deploy_delegated_governance()
+        governance = self.deploy_kernel_governance(custom_config={'delegation_contract': delegation.address})
 
         kernel_root_hash = bytes.fromhex('010101010101010101010101010101010101010101010101010101010101010101')
         with self.raisesMichelsonError(NO_VOTING_POWER):
@@ -68,13 +70,15 @@ class KernelGovernanceNewProposalTestCase(BaseTestCase):
 
     def test_should_fail_if_current_period_is_not_proposal(self) -> None:
         baker = self.bootstrap_baker()
+        delegation = self.deploy_delegated_governance()
         # deploying will take 1 block
         governance_started_at_level = self.get_current_level() + 1
         # Period index: 0. Block: 1 of 2
         governance = self.deploy_kernel_governance(custom_config={
             'started_at_level': governance_started_at_level,
             'period_length': 2,
-            'proposal_quorum': 20 # 1 bakers out of 5 voted
+            'proposal_quorum': 20, # 1 bakers out of 5 voted
+            'delegation_contract': delegation.address
         })
         
         # Period index: 0. Block: 2 of 2
@@ -94,13 +98,15 @@ class KernelGovernanceNewProposalTestCase(BaseTestCase):
 
     def test_should_fail_if_new_proposal_limit_is_exceeded(self) -> None:
         baker = self.bootstrap_baker()
+        delegation = self.deploy_delegated_governance()
         # deploying will take 1 block
         governance_started_at_level = self.get_current_level() + 1
         # Period index: 0. Block: 1 of 5
         governance = self.deploy_kernel_governance(custom_config={
             'started_at_level': governance_started_at_level,
             'period_length': 5,
-            'upvoting_limit': 2
+            'upvoting_limit': 2,
+            'delegation_contract': delegation.address
         })
         
         # Period index: 0. Block: 2 of 5
@@ -115,13 +121,15 @@ class KernelGovernanceNewProposalTestCase(BaseTestCase):
 
     def test_should_fail_if_new_proposal_already_created(self) -> None:
         baker = self.bootstrap_baker()
+        delegation = self.deploy_delegated_governance()
         # deploying will take 1 block
         governance_started_at_level = self.get_current_level() + 1
         # Period index: 0. Block: 1 of 5
         governance = self.deploy_kernel_governance(custom_config={
             'started_at_level': governance_started_at_level,
             'period_length': 5,
-            'upvoting_limit': 2
+            'upvoting_limit': 2,
+            'delegation_contract': delegation.address
         })
         
         kernel_root_hash = '010101010101010101010101010101010101010101010101010101010101010101'
@@ -135,13 +143,15 @@ class KernelGovernanceNewProposalTestCase(BaseTestCase):
     def test_should_create_new_proposal_with_correct_parameters(self) -> None:
         baker1 = self.bootstrap_baker()
         baker2 = self.bootstrap_baker()
+        delegation = self.deploy_delegated_governance()
         # deploying will take 1 block
         governance_started_at_level = self.get_current_level() + 1
         # Period index: 0. Block: 1 of 5
         governance = self.deploy_kernel_governance(custom_config={
             'started_at_level': governance_started_at_level,
             'period_length': 5,
-            'upvoting_limit': 2
+            'upvoting_limit': 2,
+            'delegation_contract': delegation.address
         })
 
         assert governance.get_voting_state() == {
