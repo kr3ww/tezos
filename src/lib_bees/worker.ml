@@ -105,16 +105,19 @@ module type T = sig
     (** A function called when terminating a worker. *)
     val on_close : self -> unit Lwt.t
 
-    (** A function called at the end of the worker loop in case of an error. One
-        can first log the incoming error. Then, the error can be filtered out by
-        returning [return_unit] and the worker execution continues, or the error
-        can be propagated through a [tzresult], making the worker crash. *)
+    (** A function called at the end of the worker loop in case of an abnormal
+        error. This function can handle the error by returning [Ok `Continue]
+        for the worker loop to continue and take the next request, [Ok
+        `Shutdown] and stop the worker loop without crashing, or leave the
+        default unexpected error behaviour by returning its parameter. A
+        possibility is to handle the error for ad-hoc logging, and still use
+        {!trigger_shutdown} to kill the worker. *)
     val on_error :
       self ->
       Worker_types.request_status ->
       ('a, 'request_error) Request.t ->
       'request_error ->
-      unit tzresult Lwt.t
+      [`Continue | `Shutdown] tzresult Lwt.t
 
     (** A function called at the end of the worker loop in case of a
         successful treatment of the current request. *)
@@ -260,7 +263,7 @@ module type T = sig
       Worker_types.request_status ->
       ('a, 'request_error) Request.t ->
       'request_error ->
-      unit tzresult
+      [`Continue | `Shutdown] tzresult
 
     val on_completion :
       self ->
@@ -516,7 +519,7 @@ struct
       Worker_types.request_status ->
       ('a, 'request_error) Request.t ->
       'request_error ->
-      unit tzresult Lwt.t
+      [`Continue | `Shutdown] tzresult Lwt.t
 
     val on_completion :
       self ->
@@ -546,7 +549,7 @@ struct
       Worker_types.request_status ->
       ('a, 'request_error) Request.t ->
       'request_error ->
-      unit tzresult
+      [`Continue | `Shutdown] tzresult
 
     val on_completion :
       self ->
@@ -697,7 +700,11 @@ struct
                     Handlers.on_error worker status request e
                   in
                   match r with
-                  | Ok () -> loop ()
+                  | Ok `Continue -> loop ()
+                  | Ok `Shutdown ->
+                      let emit () = Worker_events.(emit terminated) () in
+                      shutdown_eio ~birth worker ~emit ;
+                      loop ()
                   | Error errs ->
                       (* On unrecoverable error, launch the shutdown process *)
                       let emit () = Worker_events.(emit crashed) errs in

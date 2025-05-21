@@ -45,18 +45,17 @@ let create_handlers (type a) ?on_completion ?on_close ?(slow = false) () =
       return (ref [])
 
     let on_error (type a b) w _st (r : (a, b) Request.t) (errs : b) :
-        unit tzresult Lwt.t =
-      let open Lwt_result_syntax in
+        [`Continue | `Shutdown] tzresult Lwt.t =
       let history = Worker.state w in
       match r with
-      | Request.RqA _ -> return_unit
-      | Request.RqB -> return_unit
+      | Request.RqA _ -> Lwt.return @@ Ok `Continue
+      | Request.RqB -> Lwt.return @@ Ok `Continue
       | Request.RqErr _ -> (
           match errs with
           | `CrashError -> Lwt.return_error [TzCrashError]
           | `SimpleError ->
               history := "RqErr" :: !history ;
-              return_unit)
+              Lwt.return @@ Ok `Continue)
 
     let on_completion w r _ _st =
       let open Lwt_syntax in

@@ -61,7 +61,7 @@ module Handlers : Worker.EIO_HANDLERS with type self = task_worker = struct
 
   (* Return [Ok ()] in any case so that the worker does not crash if a request
      fails. *)
-  let on_error _ _ _ _ = Ok ()
+  let on_error _ _ _ _ = Ok `Continue
 
   let on_completion _ req res _ =
     match req with Request.Task {on_completion = Some f; _} -> f res | _ -> ()
