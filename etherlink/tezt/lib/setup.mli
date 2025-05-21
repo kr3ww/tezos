@@ -57,6 +57,7 @@ type test_config = {
   sequencer_rpc_port : int option;
   sequencer_private_rpc_port : int option;
   genesis_timestamp : Client.timestamp option;
+  time_between_blocks : Evm_node.time_between_blocks option;
 }
 
 val default_test_config : test_config
@@ -92,7 +93,6 @@ val run_new_observer_node :
 val register_test :
   __FILE__:string ->
   test_config ->
-  ?time_between_blocks:Evm_node.time_between_blocks ->
   ?max_blueprints_lag:int ->
   ?max_blueprints_ahead:int ->
   ?max_blueprints_catchup:int ->
@@ -137,7 +137,6 @@ val register_test :
 val register_multichain_test :
   __FILE__:string ->
   test_config ->
-  ?time_between_blocks:Evm_node.time_between_blocks ->
   ?max_blueprints_lag:int ->
   ?max_blueprints_ahead:int ->
   ?max_blueprints_catchup:int ->
@@ -185,7 +184,6 @@ val register_multichain_test :
 val register_test_for_kernels :
   __FILE__:string ->
   test_config ->
-  ?time_between_blocks:Evm_node.time_between_blocks ->
   ?max_blueprints_lag:int ->
   ?max_blueprints_ahead:int ->
   ?max_blueprints_catchup:int ->
@@ -230,7 +228,6 @@ val setup_sequencer :
   test_config ->
   ?next_wasm_runtime:bool ->
   mainnet_compat:bool ->
-  ?time_between_blocks:Evm_node.time_between_blocks ->
   ?max_blueprints_lag:int ->
   ?max_blueprints_ahead:int ->
   ?max_blueprints_catchup:int ->

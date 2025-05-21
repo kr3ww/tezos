@@ -25,8 +25,7 @@ let register test_config ?(kernels = Kernel.all) ?preimages_dir
     ?additional_uses ~title ~tags body protocols =
   register_test_for_kernels
     ~__FILE__
-    test_config
-    ~time_between_blocks:Nothing
+    {test_config with time_between_blocks = Some Nothing}
     ~kernels
     ?preimages_dir
     ?maximum_allowed_ticks
