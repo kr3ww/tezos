@@ -364,7 +364,7 @@ let () =
         (*   ~docker_image:"tezos/tezos:latest" *)
         (*   ~dockerfile_path:"build.Dockerfile"; *)
         Common.job_container_scanning_slack_notification
-        (* ~docker_image:"tezos/tezos:latest" *)
+          ~docker_image:"tezos/tezos:latest"
         (* ~dockerfile_path:"build.Dockerfile" *);
       ]
     ~description:

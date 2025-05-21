@@ -14,4 +14,4 @@ container_scanning_slack_notification:
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   script:
-  - scripts/ci/container_scanning_slack_notification.sh
+  - scripts/ci/container_scanning_slack_notification.sh tezos/tezos:latest

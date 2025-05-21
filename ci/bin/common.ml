@@ -904,8 +904,8 @@ let job_container_scanning ~docker_image ~dockerfile_path : tezos_job =
     ~git_strategy:Fetch
     ["gtcs scan"]
 
-let job_container_scanning_slack_notification
-    (* ~docker_image ~dockerfile_path *) : tezos_job =
+let job_container_scanning_slack_notification ~docker_image : tezos_job =
+  (* ~dockerfile_path *)
   job
     ~__POS__
     ~name:"container_scanning_slack_notification"
@@ -917,7 +917,7 @@ let job_container_scanning_slack_notification
     ~stage:Stages.start
     ~image:Images.curl
     (* CONTAINER_SCANNING_SLACK_HOOK is defined in Gitlab CI/CD settings *)
-    ["scripts/ci/container_scanning_slack_notification.sh"]
+    ["scripts/ci/container_scanning_slack_notification.sh " ^ docker_image]
 (* [ *)
 (*   "echo \"" ^ docker_image ^ "\""; *)
 (*   "echo " ^ dockerfile_path; *)
