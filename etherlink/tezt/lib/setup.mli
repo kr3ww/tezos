@@ -62,6 +62,7 @@ type test_config = {
   max_blueprints_ahead : int option;
   max_blueprints_catchup : int option;
   catchup_cooldown : int option;
+  delayed_inbox_timeout : int option;
 }
 
 val default_test_config : test_config
@@ -97,7 +98,6 @@ val run_new_observer_node :
 val register_test :
   __FILE__:string ->
   test_config ->
-  ?delayed_inbox_timeout:int ->
   ?delayed_inbox_min_levels:int ->
   ?max_number_of_chunks:int ->
   ?sequencer:Account.key ->
@@ -137,7 +137,6 @@ val register_test :
 val register_multichain_test :
   __FILE__:string ->
   test_config ->
-  ?delayed_inbox_timeout:int ->
   ?delayed_inbox_min_levels:int ->
   ?max_number_of_chunks:int ->
   ?sequencer:Account.key ->
@@ -180,7 +179,6 @@ val register_multichain_test :
 val register_test_for_kernels :
   __FILE__:string ->
   test_config ->
-  ?delayed_inbox_timeout:int ->
   ?delayed_inbox_min_levels:int ->
   ?max_number_of_chunks:int ->
   ?sequencer:Account.key ->
@@ -220,7 +218,6 @@ val setup_sequencer :
   test_config ->
   ?next_wasm_runtime:bool ->
   mainnet_compat:bool ->
-  ?delayed_inbox_timeout:int ->
   ?delayed_inbox_min_levels:int ->
   ?max_number_of_chunks:int ->
   ?commitment_period:int ->
