@@ -36,3 +36,4 @@ container_scanning_slack_notification:
   - . ./scripts/ci/datadog_send_job_info.sh
   script:
   - scripts/ci/container_scanning_slack_notification.sh tezos/tezos:latest
+  - jq 'length' gl-container-scanning-report.json
