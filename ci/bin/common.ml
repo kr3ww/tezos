@@ -904,8 +904,8 @@ let job_container_scanning ~docker_image ~dockerfile_path : tezos_job =
     ~git_strategy:Fetch
     ["gtcs scan"]
 
-let job_container_scanning_slack_notification ~docker_image ~dockerfile_path :
-    tezos_job =
+let job_container_scanning_slack_notification
+    (* ~docker_image ~dockerfile_path *) : tezos_job =
   job
     ~__POS__
     ~name:"container_scanning_slack_notification"
@@ -917,17 +917,18 @@ let job_container_scanning_slack_notification ~docker_image ~dockerfile_path :
     ~stage:Stages.start
     ~image:Images.curl
     (* CONTAINER_SCANNING_SLACK_HOOK is defined in Gitlab CI/CD settings *)
-    [
-      "echo \"" ^ docker_image ^ "\"";
-      "echo " ^ dockerfile_path;
-      "echo CI_PIPELINE_ID=$CI_PIPELINE_ID";
-      "echo CI_PIPELINE_IID=$CI_PIPELINE_IID";
-      "echo CI_PIPELINE_URL=\"$CI_PIPELINE_URL\"";
-      "curl -X POST \
-       https://hooks.slack.com/triggers/$CONTAINER_SCANNING_SLACK_HOOK -H \
-       'Content-type: application/json' --data '{ \"pipeline_url\": \
-       \"$CI_PIPELINE_URL\" }'";
-    ]
+    ["scripts/ci/container_scanning_slack_notification.sh"]
+(* [ *)
+(*   "echo \"" ^ docker_image ^ "\""; *)
+(*   "echo " ^ dockerfile_path; *)
+(*   "echo CI_PIPELINE_ID=$CI_PIPELINE_ID"; *)
+(*   "echo CI_PIPELINE_IID=$CI_PIPELINE_IID"; *)
+(*   "echo CI_PIPELINE_URL=\"$CI_PIPELINE_URL\""; *)
+(* "curl -X POST \ *)
+   (*    https://hooks.slack.com/triggers/$CONTAINER_SCANNING_SLACK_HOOK -H \ *)
+   (*    'Content-type: application/json' --data '{ \"pipeline_url\": \ *)
+   (*    \"$CI_PIPELINE_URL\" }'"; *)
+(* ] *)
 
 let job_build_layer1_profiling ?(expire_in = Duration (Days 1)) () =
   job

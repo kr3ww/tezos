@@ -14,11 +14,4 @@ container_scanning_slack_notification:
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   script:
-  - echo "tezos/tezos:latest"
-  - echo build.Dockerfile
-  - echo CI_PIPELINE_ID=$CI_PIPELINE_ID
-  - echo CI_PIPELINE_IID=$CI_PIPELINE_IID
-  - echo CI_PIPELINE_URL="$CI_PIPELINE_URL"
-  - 'curl -X POST https://hooks.slack.com/triggers/$CONTAINER_SCANNING_SLACK_HOOK
-    -H ''Content-type: application/json'' --data ''{ "pipeline_url": "$CI_PIPELINE_URL"
-    }'''
+  - scripts/ci/container_scanning_slack_notification.sh
