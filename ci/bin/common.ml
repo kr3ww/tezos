@@ -914,7 +914,7 @@ let job_container_scanning_slack_notification ~docker_image ~dockerfile_path :
       (* Fatal error: exception [schedule_container_scanning_master] the job 'container_scanning_slack_notification' has a [dependency:] on a job 'container_scanning' which produces neither regular, [paths:] artifacts or a dotenv report. *)
     ~dependencies:
       (Dependent [Job (job_container_scanning ~docker_image ~dockerfile_path)])
-    ~stage:Stages.start
+    ~stage:Stages.scan
     ~image:Images.datadog_ci
     (* CONTAINER_SCANNING_SLACK_HOOK is defined in Gitlab CI/CD settings *)
     [

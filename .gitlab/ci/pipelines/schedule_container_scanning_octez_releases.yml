@@ -41,7 +41,7 @@ container_scanning:
 
 container_scanning_slack_notification:
   image: datadog/ci:v2.44.0
-  stage: start
+  stage: scan
   tags:
   - gcp
   needs:
