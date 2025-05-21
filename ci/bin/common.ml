@@ -912,12 +912,14 @@ let job_container_scanning_slack_notification ~docker_image ~dockerfile_path :
     ~description:"Report on Slack the results of the scan"
       (* Job -> Artifacts but we get a GitLab error  *)
       (* Fatal error: exception [schedule_container_scanning_master] the job 'container_scanning_slack_notification' has a [dependency:] on a job 'container_scanning' which produces neither regular, [paths:] artifacts or a dotenv report. *)
-    ~dependencies:
-      (Dependent [Job (job_container_scanning ~docker_image ~dockerfile_path)])
-    ~stage:Stages.scan
-    ~image:Images.CI.monitoring
+      (* ~dependencies: *)
+      (*   (Dependent [Job (job_container_scanning ~docker_image ~dockerfile_path)]) *)
+    ~stage:Stages.start
+    ~image:Images.curl
     (* CONTAINER_SCANNING_SLACK_HOOK is defined in Gitlab CI/CD settings *)
     [
+      "echo \"" ^ docker_image ^ "\"";
+      "echo " ^ dockerfile_path;
       "curl -X POST \
        https://hooks.slack.com/triggers/$CONTAINER_SCANNING_SLACK_HOOK -H \
        'Content-type: application/json' --data '{ \"pipeline_url\": \

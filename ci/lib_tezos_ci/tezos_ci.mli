@@ -633,6 +633,8 @@ module Images : sig
 
   val datadog_ci : Image.t
 
+  val curl : Image.t
+
   val debian_bookworm : Image.t
 
   val ubuntu_noble : Image.t
