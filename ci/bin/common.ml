@@ -908,7 +908,7 @@ let job_container_scanning_slack_notification : tezos_job =
   job
     ~__POS__
     ~name:"container_scanning_slack_notification"
-    ~stage:Stages.scan
+    ~stage:Stages.start
     ~image:Images.datadog_ci
     (* CONTAINER_SCANNING_SLACK_HOOK is defined in Gitlab CI/CD settings *)
     [
