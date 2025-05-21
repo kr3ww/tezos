@@ -1,19 +1,19 @@
 # This file was automatically generated, do not edit.
 # Edit file ci/bin/main.ml instead.
 
-include:
-  template: Jobs/Container-Scanning.gitlab-ci.yml
 
 stages:
 - start
 - images
-- test
+- scan
+
+
 
 container_scanning_slack_notification:
   image: alpine/curl
-  stage: test
+  stage: start
   tags:
   - gcp
   script:
-  - 'curl -X POST https://hooks.slack.com/triggers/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
+  - 'curl -X POST https://hooks.slack.com/triggers/$CONTAINER_SCANNING_SLACK_HOOK
     -H ''Content-type: application/json'' --data ''{ "pipeline_url": "url.com" }'''
