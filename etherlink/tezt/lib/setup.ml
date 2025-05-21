@@ -67,6 +67,7 @@ type test_config = {
   catchup_cooldown : int option;
   delayed_inbox_timeout : int option;
   delayed_inbox_min_levels : int option;
+  max_number_of_chunks : int option;
 }
 
 let default_test_config =
@@ -84,6 +85,7 @@ let default_test_config =
     catchup_cooldown = None;
     delayed_inbox_timeout = None;
     delayed_inbox_min_levels = None;
+    max_number_of_chunks = None;
   }
 
 let multichain_setup_to_single ~(setup : multichain_sequencer_setup) =
@@ -471,10 +473,9 @@ let setup_kernel test_config ~enable_multichain ~l2_chains ~l1_contracts
       ()
 
 let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
-    ?max_number_of_chunks ?commitment_period ?challenge_window
-    ?(sequencer = Constant.bootstrap1) ?(kernel = Constant.WASM.evm_kernel)
-    ?evm_version ?preimages_dir ?maximum_allowed_ticks
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
+    ?commitment_period ?challenge_window ?(sequencer = Constant.bootstrap1)
+    ?(kernel = Constant.WASM.evm_kernel) ?evm_version ?preimages_dir
+    ?maximum_allowed_ticks ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
     ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
     ?(threshold_encryption = false) ?(drop_duplicate_when_injection = true)
     ?(blueprints_publisher_order_enabled = true) ?rollup_history_mode
@@ -604,7 +605,7 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
              max_blueprints_ahead = test_config.max_blueprints_ahead;
              max_blueprints_catchup = test_config.max_blueprints_catchup;
              catchup_cooldown = test_config.catchup_cooldown;
-             max_number_of_chunks;
+             max_number_of_chunks = test_config.max_number_of_chunks;
              wallet_dir = Some (Client.base_dir client);
              tx_pool_timeout_limit = None;
              tx_pool_addr_limit = None;
@@ -626,7 +627,7 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
              max_blueprints_ahead = test_config.max_blueprints_ahead;
              max_blueprints_catchup = test_config.max_blueprints_catchup;
              catchup_cooldown = test_config.catchup_cooldown;
-             max_number_of_chunks;
+             max_number_of_chunks = test_config.max_number_of_chunks;
              wallet_dir = Some (Client.base_dir client);
              tx_pool_timeout_limit = None;
              tx_pool_addr_limit = None;
@@ -691,9 +692,9 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
     }
 
 let setup_sequencer test_config ?next_wasm_runtime ~mainnet_compat
-    ?max_number_of_chunks ?commitment_period ?challenge_window ?sequencer
-    ?sequencer_pool_address ?kernel ?da_fee ?minimum_base_fee_per_gas
-    ?preimages_dir ?maximum_allowed_ticks ?maximum_gas_per_transaction
+    ?commitment_period ?challenge_window ?sequencer ?sequencer_pool_address
+    ?kernel ?da_fee ?minimum_base_fee_per_gas ?preimages_dir
+    ?maximum_allowed_ticks ?maximum_gas_per_transaction
     ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
     ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?threshold_encryption
     ?drop_duplicate_when_injection ?blueprints_publisher_order_enabled
@@ -724,7 +725,6 @@ let setup_sequencer test_config ?next_wasm_runtime ~mainnet_compat
       ~mainnet_compat
       ?commitment_period
       ?challenge_window
-      ?max_number_of_chunks
       ?sequencer
       ?kernel
       ?preimages_dir
@@ -751,8 +751,8 @@ let setup_sequencer test_config ?next_wasm_runtime ~mainnet_compat
   in
   return (multichain_setup_to_single ~setup:sequencer_setup)
 
-let register_multichain_test ~__FILE__ test_config ?max_number_of_chunks
-    ?sequencer ?sequencer_pool_address ~kernel ?da_fee ?minimum_base_fee_per_gas
+let register_multichain_test ~__FILE__ test_config ?sequencer
+    ?sequencer_pool_address ~kernel ?da_fee ?minimum_base_fee_per_gas
     ?preimages_dir ?maximum_allowed_ticks ?maximum_gas_per_transaction
     ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
     ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?commitment_period
@@ -799,7 +799,6 @@ let register_multichain_test ~__FILE__ test_config ?max_number_of_chunks
         ~mainnet_compat:false
         ?commitment_period
         ?challenge_window
-        ?max_number_of_chunks
         ?sequencer
         ~kernel:kernel_use
         ?preimages_dir
@@ -855,9 +854,9 @@ let register_multichain_test ~__FILE__ test_config ?max_number_of_chunks
       protocols
 
 (* Register a single variant of a test but for all protocols. *)
-let register_test ~__FILE__ test_config ?max_number_of_chunks ?sequencer
-    ?sequencer_pool_address ~kernel ?da_fee ?minimum_base_fee_per_gas
-    ?preimages_dir ?maximum_allowed_ticks ?maximum_gas_per_transaction
+let register_test ~__FILE__ test_config ?sequencer ?sequencer_pool_address
+    ~kernel ?da_fee ?minimum_base_fee_per_gas ?preimages_dir
+    ?maximum_allowed_ticks ?maximum_gas_per_transaction
     ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
     ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?commitment_period
     ?challenge_window ?threshold_encryption ?uses ?additional_uses
@@ -870,7 +869,6 @@ let register_test ~__FILE__ test_config ?max_number_of_chunks ?sequencer
   register_multichain_test
     ~__FILE__
     test_config
-    ?max_number_of_chunks
     ?sequencer
     ?sequencer_pool_address
     ~kernel
@@ -904,8 +902,8 @@ let register_test ~__FILE__ test_config ?max_number_of_chunks ?sequencer
     ~tags
     protocols
 
-let register_test_for_kernels ~__FILE__ test_config ?max_number_of_chunks
-    ?sequencer ?sequencer_pool_address ?(kernels = Kernel.all) ?da_fee
+let register_test_for_kernels ~__FILE__ test_config ?sequencer
+    ?sequencer_pool_address ?(kernels = Kernel.all) ?da_fee
     ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
     ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
     ?enable_fa_bridge ?rollup_history_mode ?commitment_period ?challenge_window
@@ -920,7 +918,6 @@ let register_test_for_kernels ~__FILE__ test_config ?max_number_of_chunks
         test_config
         ?commitment_period
         ?challenge_window
-        ?max_number_of_chunks
         ?sequencer
         ?sequencer_pool_address
         ~kernel
