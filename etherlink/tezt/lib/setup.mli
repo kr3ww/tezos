@@ -67,6 +67,7 @@ type test_config = {
   max_number_of_chunks : int option;
   sequencer : Account.key option;
   sequencer_pool_address : string option;
+  da_fee : Wei.t option;
 }
 
 val default_test_config : test_config
@@ -103,7 +104,6 @@ val register_test :
   __FILE__:string ->
   test_config ->
   kernel:Kernel.t ->
-  ?da_fee:Wei.t ->
   ?minimum_base_fee_per_gas:Wei.t ->
   ?preimages_dir:string ->
   ?maximum_allowed_ticks:int64 ->
@@ -138,7 +138,6 @@ val register_multichain_test :
   __FILE__:string ->
   test_config ->
   kernel:Kernel.t ->
-  ?da_fee:Wei.t ->
   ?minimum_base_fee_per_gas:Wei.t ->
   ?preimages_dir:string ->
   ?maximum_allowed_ticks:int64 ->
@@ -176,7 +175,6 @@ val register_test_for_kernels :
   __FILE__:string ->
   test_config ->
   ?kernels:Kernel.t list ->
-  ?da_fee:Wei.t ->
   ?minimum_base_fee_per_gas:Wei.t ->
   ?preimages_dir:string ->
   ?maximum_allowed_ticks:int64 ->
@@ -213,7 +211,6 @@ val setup_sequencer :
   ?commitment_period:int ->
   ?challenge_window:int ->
   ?kernel:Uses.t ->
-  ?da_fee:Wei.t ->
   ?minimum_base_fee_per_gas:Wei.t ->
   ?preimages_dir:string ->
   ?maximum_allowed_ticks:int64 ->
