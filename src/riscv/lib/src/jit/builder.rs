@@ -415,7 +415,7 @@ impl<MC: MemoryConfig, JSA: JitStateAccess> ICB for Builder<'_, MC, JSA> {
         self.builder.switch_to_block(post_block);
         let params = self.builder.block_params(post_block);
 
-        Phi::from_ir_vals(params)
+        Phi::from_ir_vals(params.to_vec(), self)
     }
 
     fn atomic_access_fault_guard(

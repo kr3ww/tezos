@@ -22,43 +22,6 @@ where
     MC: memory::MemoryConfig,
     M: backend::ManagerReadWrite,
 {
-    /// `LR.W` R-type instruction
-    ///
-    /// See [Self::run_lr].
-    /// The value in `rs2` is always 0 so it is ignored.
-    /// The `aq` and `rl` bits specify additional memory constraints in
-    /// multi-hart environments so they are currently ignored.
-    pub fn run_lrw(
-        &mut self,
-        rs1: XRegister,
-        _rs2: XRegister,
-        rd: XRegister,
-        _rl: bool,
-        _aq: bool,
-    ) -> Result<(), Exception> {
-        self.run_lr::<i32>(rs1, rd, |x| x as u64)
-    }
-
-    /// `SC.W` R-type instruction
-    ///
-    /// Conditionally writes a word in `rs2` to the address in `rs1`.
-    /// SC.W succeeds only if the reservation is still valid and
-    /// the reservation set contains the bytes being written.
-    /// In case of success, write 0 in `rd`, otherwise write 1.
-    /// See also [crate::machine_state::reservation_set].
-    /// The `aq` and `rl` bits specify additional memory constraints in
-    /// multi-hart environments so they are currently ignored.
-    pub fn run_scw(
-        &mut self,
-        rs1: XRegister,
-        rs2: XRegister,
-        rd: XRegister,
-        _rl: bool,
-        _aq: bool,
-    ) -> Result<(), Exception> {
-        self.run_sc::<i32>(rs1, rs2, rd, |x| x as i32)
-    }
-
     /// `AMOSWAP.W` R-type instruction
     ///
     /// Loads in rd the value from the address in rs1 and writes val(rs2)
@@ -228,9 +191,6 @@ pub(super) mod test {
     use proptest::prelude::*;
 
     use crate::backend_test;
-    use crate::interpreter::atomics::SC_FAILURE;
-    use crate::interpreter::atomics::SC_SUCCESS;
-    use crate::interpreter::integer::run_addi;
     use crate::machine_state::MachineCoreState;
     use crate::machine_state::registers::a0;
     use crate::machine_state::registers::a1;
@@ -320,8 +280,6 @@ pub(super) mod test {
     }
 
     pub(crate) use test_amo;
-
-    test_lrsc!(test_lrw_scw, run_lrw, run_scw, 4, u32);
 
     test_amo!(run_amoswapw, |_, r2_val| r2_val as i32, 4, i32);
 

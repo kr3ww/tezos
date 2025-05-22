@@ -194,8 +194,8 @@ fn run_x64_atomic<I: ICB>(
     })
 }
 
-/// Loads in rd the value from the address in rs1 and stores the result of
-/// adding it to val(rs2) back to the address in rs1.
+/// Loads in `rd` the value from the address in `rs1` and stores the result of
+/// adding it to `val(rs2)` back to the address in `rs1`.
 #[expect(
     unused_variables,
     reason = "The `aq` and `rl` bits specify additional memory constraints 
@@ -212,15 +212,187 @@ pub fn run_x64_atomic_add<I: ICB>(
     run_x64_atomic(icb, rs1, rs2, rd, |x, y, icb| x.add(y, icb))
 }
 
+/// Loads a word or a double from the address in `rs1`, places the
+/// sign-extended value in `rd`, and registers a reservation set for
+/// that address.
+/// See also [crate::machine_state::reservation_set].
+pub(super) fn run_lr<I: ICB>(
+    icb: &mut I,
+    rs1: XRegister,
+    rd: XRegister,
+    width: LoadStoreWidth,
+) -> I::IResult<()> {
+    let address_rs1 = icb.xregister_read(rs1);
+
+    // "The A extension requires that the address held in rs1 be naturally
+    // aligned to the size of the operand (i.e., eight-byte aligned for
+    // 64-bit words and four-byte aligned for 32-bit words). If the address
+    // is not naturally aligned, an address-misaligned exception or
+    // an access-fault exception will be generated."
+    let result = icb.atomic_access_fault_guard(address_rs1, width.clone());
+
+    // Continue with the operation if the address is aligned and load the value from address in rs1.
+    let val_rs1_result = I::and_then(result, |_| icb.main_memory_load(address_rs1, false, width));
+
+    // If the load was successful, register a reservation set for the address in rs1
+    // and write the value at that address to rd.
+    I::and_then(val_rs1_result, |val_rs1| {
+        icb.set_reservation_set(address_rs1);
+        icb.xregister_write(rd, val_rs1);
+
+        icb.ok(())
+    })
+}
+
+/// Conditionally writes a word in `rs2` to the address in `rs1`.
+/// This succeeds if the reservation is still valid and
+/// the reservation set contains the bytes being written.
+/// In case of success, write 0 in `rd`, otherwise write 1.
+/// See also [crate::machine_state::reservation_set].
+/// The `aq` and `rl` bits specify additional memory constraints in
+/// multi-hart environments so they are currently ignored.
+pub(super) fn run_sc<I: ICB>(
+    icb: &mut I,
+    rs1: XRegister,
+    rs2: XRegister,
+    rd: XRegister,
+    width: LoadStoreWidth,
+) -> I::IResult<()> {
+    let address_rs1 = icb.xregister_read(rs1);
+
+    // "The A extension requires that the address held in rs1 be naturally
+    // aligned to the size of the operand (i.e., eight-byte aligned for
+    // 64-bit words and four-byte aligned for 32-bit words). If the address
+    // is not naturally aligned, an address-misaligned exception or
+    // an access-fault exception will be generated."
+    // icb.reset_reservation_set();
+    let result = icb.atomic_access_fault_guard(address_rs1, width.clone());
+
+    I::and_then(result, |_| {
+        let cond = icb.test_and_unset_reservation_set(address_rs1);
+
+        icb.branch_merge::<Result<(), Exception>, _, _>(
+            cond,
+            |icb| {
+                // If the address in rs1 belongs to a valid reservation, write
+                // the value in rs2 to this address and return success.
+                let value_rs2 = icb.xregister_read(rs2);
+                let sc_success_imm = icb.xvalue_of_imm(SC_SUCCESS as i64);
+
+                icb.xregister_write(rd, sc_success_imm);
+                icb.main_memory_store(address_rs1, value_rs2, width)
+            },
+            |icb| {
+                // If the address in rs1 does not belong to a valid reservation or
+                // there is no valid reservation set on the hart, do not write to
+                // memory and return failure.
+                let sc_failure_imm = icb.xvalue_of_imm(SC_FAILURE as i64);
+                icb.xregister_write(rd, sc_failure_imm);
+
+                icb.ok(())
+            },
+        )
+    })
+}
+
+/// Loads a word from the address in `rs1`, places the
+/// sign-extended value in `rd`, and registers a reservation set for
+/// that address.
+#[expect(
+    unused_variables,
+    reason = "The value in `rs2` is always 0 so is ignored.
+    The `aq` and `rl` bits specify additional memory constraints 
+    in multi-hart environments so they are currently ignored."
+)]
+pub fn run_lrw<I: ICB>(
+    icb: &mut I,
+    rs1: XRegister,
+    rs2: XRegister,
+    rd: XRegister,
+    rl: bool,
+    aq: bool,
+) -> I::IResult<()> {
+    run_lr(icb, rs1, rd, LoadStoreWidth::Word)
+}
+
+/// Conditionally writes a word in `rs2` to the address in `rs1`.
+/// This succeeds if the reservation is still valid and
+/// the reservation set contains the bytes being written.
+/// In case of success, write 0 in `rd`, otherwise write 1.
+/// See also [crate::machine_state::reservation_set].
+#[expect(
+    unused_variables,
+    reason = "The `aq` and `rl` bits specify additional memory constraints 
+    in multi-hart environments so they are currently ignored."
+)]
+pub fn run_scw<I: ICB>(
+    icb: &mut I,
+    rs1: XRegister,
+    rs2: XRegister,
+    rd: XRegister,
+    rl: bool,
+    aq: bool,
+) -> I::IResult<()> {
+    run_sc(icb, rs1, rs2, rd, LoadStoreWidth::Word)
+}
+
 #[cfg(test)]
 mod test {
     use proptest::prelude::*;
 
+    use super::*;
     use crate::backend_test;
+    use crate::interpreter::integer::run_addi;
     use crate::machine_state::MachineCoreState;
     use crate::machine_state::registers::a0;
     use crate::machine_state::registers::a1;
     use crate::machine_state::registers::a2;
+
+    macro_rules! test_lrsc {
+        ($name:ident, $lr: ident, $sc: ident, $align: expr, $t: ident) => {
+            backend_test!($name, F, {
+                use $crate::machine_state::registers::nz;
+                use $crate::machine_state::memory::M4K;
+                use $crate::state::NewState;
+
+                let state = MachineCoreState::<M4K, _>::new(&mut F::manager());
+                let state_cell = std::cell::RefCell::new(state);
+
+                proptest!(|(
+                    r1_addr in (0..1023_u64/$align).prop_map(|x| x * $align),
+                    r1_val in any::<u64>(),
+                    imm in any::<i64>(),
+                )| {
+                    let mut state = state_cell.borrow_mut();
+                    state.reset();
+                    state.main_memory.set_all_readable_writeable();
+
+                    state.hart.xregisters.write(a0, r1_addr);
+                    state.write_to_bus(0, a0, r1_val)?;
+
+                    // SC.x fails when no reservation is set on the hart
+                    $sc(&mut *state, a0, a1, a2, false, false)?;
+                    let res = state.hart.xregisters.read(a2);
+                    prop_assert_eq!(res, SC_FAILURE);
+
+                    // Correct sequence of LR.x / SC.y instructions
+                    // SC.x succeeds and stores the expected value
+                    $lr(&mut *state, a0, a1, a2, false, false)?;
+                    run_addi(&mut *state, imm, nz::a2, nz::a1);
+                    $sc(&mut *state, a0, a1, a2, false, false)?;
+                    let res = state.hart.xregisters.read(a2);
+                    let val: $t = state.read_from_address(r1_addr)?;
+                    prop_assert_eq!(res, SC_SUCCESS);
+                    prop_assert_eq!(val, r1_val.wrapping_add(imm as u64) as $t);
+
+                    // SC.x fails when a previous SC.x has been executed
+                    $sc(&mut *state, a0, a1, a2, false, false)?;
+                    let res = state.hart.xregisters.read(a2);
+                    prop_assert_eq!(res, SC_FAILURE);
+                })
+            });
+        }
+    }
 
     macro_rules! test_atomic {
         ($(#[$m:meta])* $name: ident, $instr: path, $f: expr, $align: expr, $t: ty) => {
@@ -260,6 +432,8 @@ mod test {
 
         }
     }
+
+    test_lrsc!(test_lrw_scw, run_lrw, run_scw, 4, u32);
 
     test_atomic!(
         test_run_x64_atomic_add,

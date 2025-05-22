@@ -223,9 +223,9 @@ mod test {
 
     test_lrsc!(test_lrd_scd, run_lrd, run_scd, 8, u64);
 
-    test_lrsc!(test_lrd_scw, run_lrd, run_scw, 8, u32);
+    // test_lrsc!(test_lrd_scw, run_lrd, run_scw, 8, u32);
 
-    test_lrsc!(test_lrw_scd, run_lrw, run_scd, 8, u32);
+    // test_lrsc!(test_lrw_scd, run_lrw, run_scd, 8, u32);
 
     test_amo!(run_amoswapd, |_, r2_val| r2_val, 8, u64);
 

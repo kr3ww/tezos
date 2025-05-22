@@ -1300,17 +1300,28 @@ impl Instruction {
         }
     }
 
-    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::Fadds`].
-    /// The fadds instruction has not been lowered yet, and this function is only used for testing.
-    #[cfg(test)]
-    pub(crate) fn new_fadds(
-        rd: NonZeroXRegister,
-        rs1: NonZeroXRegister,
-        rs2: NonZeroXRegister,
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::Lrw`].
+    pub(crate) fn new_lrw(rd: XRegister, rs1: XRegister, width: InstrWidth) -> Self {
+        Self {
+            opcode: OpCode::Lrw,
+            args: Args {
+                rd: rd.into(),
+                rs1: rs1.into(),
+                width,
+                ..Args::DEFAULT
+            },
+        }
+    }
+
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::Scw`].
+    pub(crate) fn new_scw(
+        rd: XRegister,
+        rs1: XRegister,
+        rs2: XRegister,
         width: InstrWidth,
     ) -> Self {
         Self {
-            opcode: OpCode::Fadds,
+            opcode: OpCode::Scw,
             args: Args {
                 rd: rd.into(),
                 rs1: rs1.into(),
@@ -1338,6 +1349,27 @@ impl Instruction {
                 rs2: rs2.into(),
                 aq,
                 rl,
+                width,
+                ..Args::DEFAULT
+            },
+        }
+    }
+
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::Fadds`].
+    /// The fadds instruction has not been lowered yet, and this function is only used for testing.
+    #[cfg(test)]
+    pub(crate) fn new_fadds(
+        rd: NonZeroXRegister,
+        rs1: NonZeroXRegister,
+        rs2: NonZeroXRegister,
+        width: InstrWidth,
+    ) -> Self {
+        Self {
+            opcode: OpCode::Fadds,
+            args: Args {
+                rd: rd.into(),
+                rs1: rs1.into(),
+                rs2: rs2.into(),
                 width,
                 ..Args::DEFAULT
             },
