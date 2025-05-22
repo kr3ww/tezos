@@ -243,8 +243,8 @@ let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
 let register_all test_config ?(kernels = Kernel.all)
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration)
-    ?(use_multichain = default_multichain_registration) ?periodic_snapshot_path
-    ?l2_setups ~title ~tags body protocols =
+    ?(use_multichain = default_multichain_registration) ?l2_setups ~title ~tags
+    body protocols =
   let dal_cases =
     match use_dal with
     | Register_both {extra_tags_with; extra_tags_without} ->
@@ -287,7 +287,6 @@ let register_all test_config ?(kernels = Kernel.all)
                 ~kernels
                 ~enable_dal
                 ~enable_multichain
-                ?periodic_snapshot_path
                 ?l2_setups
                 ~title
                 ~tags:(te_tags @ dal_tags @ multichain_tags @ tags)
@@ -12986,8 +12985,8 @@ let test_observer_periodic_snapshot =
       time_between_blocks = Some Nothing;
       websockets = Some false;
       history_mode = Some (Rolling gc);
+      periodic_snapshot_path = Some "periodic_snapshot/evm-%h-snapshot-%r-%l";
     }
-    ~periodic_snapshot_path:"periodic_snapshot/evm-%h-snapshot-%r-%l"
     ~tags:["evm"; "observer"; "periodic"; "snapshot"]
     ~title:"Can export periodic snapshots"
     ~use_dal:Register_without_feature
