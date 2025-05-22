@@ -284,13 +284,12 @@ let register_all test_config ?(kernels = Kernel.all) ?rollup_history_mode
               in
               register_test_for_kernels
                 ~__FILE__
-                test_config
+                {test_config with threshold_encryption}
                 ~kernels
                 ?additional_uses
                 ?rpc_server
                 ?websockets
                 ?history_mode
-                ~threshold_encryption
                 ?rollup_history_mode
                 ~enable_dal
                 ~enable_multichain
@@ -334,12 +333,11 @@ let register_multichain_all test_config ?rollup_history_mode ?additional_uses
         (fun (enable_dal, dal_tags) ->
           register_multichain_test
             ~__FILE__
-            test_config
+            {test_config with threshold_encryption}
             ?additional_uses
             ?rpc_server
             ?websockets
             ?history_mode
-            ~threshold_encryption
             ?rollup_history_mode
             ~enable_dal
             ~enable_multichain:true

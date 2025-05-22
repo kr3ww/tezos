@@ -78,6 +78,7 @@ type test_config = {
   enable_fast_fa_withdrawal : bool option;
   commitment_period : int option;
   challenge_window : int option;
+  threshold_encryption : bool;
 }
 
 val default_test_config : test_config
@@ -114,7 +115,6 @@ val register_test :
   __FILE__:string ->
   test_config ->
   kernel:Kernel.t ->
-  ?threshold_encryption:bool ->
   ?uses:(Protocol.t -> Uses.t list) ->
   ?additional_uses:Uses.t list ->
   ?rollup_history_mode:Sc_rollup_node.history_mode ->
@@ -138,7 +138,6 @@ val register_multichain_test :
   __FILE__:string ->
   test_config ->
   kernel:Kernel.t ->
-  ?threshold_encryption:bool ->
   ?uses:(Protocol.t -> Uses.t list) ->
   ?additional_uses:Uses.t list ->
   ?rollup_history_mode:Sc_rollup_node.history_mode ->
@@ -167,7 +166,6 @@ val register_test_for_kernels :
   ?kernels:Kernel.t list ->
   ?rollup_history_mode:Sc_rollup_node.history_mode ->
   ?additional_uses:Tezt_wrapper.Uses.t list ->
-  threshold_encryption:bool ->
   enable_dal:bool ->
   ?dal_slots:int list option ->
   enable_multichain:bool ->
@@ -189,7 +187,6 @@ val setup_sequencer :
   ?next_wasm_runtime:bool ->
   mainnet_compat:bool ->
   ?kernel:Uses.t ->
-  ?threshold_encryption:bool ->
   ?drop_duplicate_when_injection:bool ->
   ?blueprints_publisher_order_enabled:bool ->
   ?rollup_history_mode:Sc_rollup_node.history_mode ->
