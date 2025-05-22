@@ -240,7 +240,7 @@ let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
   body sequencer
 
 (* Register all variants of a test. *)
-let register_all test_config ?(kernels = Kernel.all) ?history_mode
+let register_all test_config ?(kernels = Kernel.all)
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration)
     ?(use_multichain = default_multichain_registration) ?enable_tx_queue
@@ -285,7 +285,6 @@ let register_all test_config ?(kernels = Kernel.all) ?history_mode
                 ~__FILE__
                 {test_config with threshold_encryption}
                 ~kernels
-                ?history_mode
                 ~enable_dal
                 ~enable_multichain
                 ?enable_tx_queue
@@ -301,7 +300,7 @@ let register_all test_config ?(kernels = Kernel.all) ?history_mode
     threshold_encryption_cases
 
 (* Register all variants of a test. *)
-let register_multichain_all test_config ?history_mode
+let register_multichain_all test_config
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration) ~l2_setups ~title ~tags body protocols
     =
@@ -328,7 +327,6 @@ let register_multichain_all test_config ?history_mode
           register_multichain_test
             ~__FILE__
             {test_config with threshold_encryption}
-            ?history_mode
             ~enable_dal
             ~enable_multichain:true
             ~l2_setups
@@ -1531,10 +1529,13 @@ let test_snapshots_lock =
 
 let test_snapshots_import_empty =
   register_all
-    {default_test_config with time_between_blocks = Some Nothing}
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      history_mode = Some (Rolling 1);
+    }
     ~tags:["evm"; "sequencer"; "snapshots"]
     ~title:"Import sequencer snapshot in empty data dir"
-    ~history_mode:(Rolling 1)
   @@ fun ({sequencer; sc_rollup_node; l2_chains; enable_multichain; _} as setup)
              _protocol ->
   let* _snapshot_file_before, snapshot_file, block_number =
@@ -12974,9 +12975,9 @@ let test_observer_periodic_snapshot =
       genesis_timestamp = Some genesis_timestamp;
       time_between_blocks = Some Nothing;
       websockets = Some false;
+      history_mode = Some (Rolling gc);
     }
     ~periodic_snapshot_path:"periodic_snapshot/evm-%h-snapshot-%r-%l"
-    ~history_mode:(Rolling gc)
     ~tags:["evm"; "observer"; "periodic"; "snapshot"]
     ~title:"Can export periodic snapshots"
     ~use_dal:Register_without_feature
