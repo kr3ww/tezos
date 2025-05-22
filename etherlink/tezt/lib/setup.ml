@@ -75,6 +75,7 @@ type test_config = {
   preimages_dir : string option;
   maximum_allowed_ticks : int64 option;
   maximum_gas_per_transaction : int64 option;
+  max_blueprint_lookahead_in_seconds : int64 option;
 }
 
 let default_test_config =
@@ -100,6 +101,7 @@ let default_test_config =
     preimages_dir = None;
     maximum_allowed_ticks = None;
     maximum_gas_per_transaction = None;
+    max_blueprint_lookahead_in_seconds = None;
   }
 
 let multichain_setup_to_single ~(setup : multichain_sequencer_setup) =
@@ -292,9 +294,8 @@ let run_new_observer_node ?(finalized_view = false) ?(patch_config = Fun.id)
   return observer
 
 let setup_kernel_singlechain test_config ~l1_contracts ~mainnet_compat
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
-    ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ~enable_dal ?dal_slots
-    ?evm_version ~sequencer ~preimages_dir ~kernel () =
+    ?enable_fa_bridge ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
+    ~enable_dal ?dal_slots ?evm_version ~sequencer ~preimages_dir ~kernel () =
   let output_config = Temp.file "config.yaml" in
   let*! () =
     Evm_node.make_kernel_installer_config
@@ -318,7 +319,8 @@ let setup_kernel_singlechain test_config ~l1_contracts ~mainnet_compat
       ?enable_fast_fa_withdrawal
       ?dal_slots
       ~enable_multichain:false
-      ?max_blueprint_lookahead_in_seconds
+      ?max_blueprint_lookahead_in_seconds:
+        test_config.max_blueprint_lookahead_in_seconds
       ~eth_bootstrap_accounts:test_config.eth_bootstrap_accounts
       ~output:output_config
       ?evm_version
@@ -351,9 +353,9 @@ let generate_l2_kernel_config (l2_setup : Evm_node.l2_setup) =
   return l2_config
 
 let setup_kernel_multichain test_config ~(l2_setups : Evm_node.l2_setup list)
-    ~l1_contracts ~mainnet_compat ?max_blueprint_lookahead_in_seconds
-    ?enable_fa_bridge ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
-    ~enable_dal ?dal_slots ~sequencer ~preimages_dir ?evm_version ~kernel () =
+    ~l1_contracts ~mainnet_compat ?enable_fa_bridge ?enable_fast_withdrawal
+    ?enable_fast_fa_withdrawal ~enable_dal ?dal_slots ~sequencer ~preimages_dir
+    ?evm_version ~kernel () =
   let l2_chain_ids = List.map (fun l2 -> l2.Evm_node.l2_chain_id) l2_setups in
   let* l2_configs = Lwt_list.map_s generate_l2_kernel_config l2_setups in
   let rollup_config = Temp.file "rollup-config.yaml" in
@@ -421,7 +423,8 @@ let setup_kernel_multichain test_config ~(l2_setups : Evm_node.l2_setup list)
       ?enable_fast_fa_withdrawal
       ?dal_slots
       ~enable_multichain:true
-      ?max_blueprint_lookahead_in_seconds
+      ?max_blueprint_lookahead_in_seconds:
+        test_config.max_blueprint_lookahead_in_seconds
       ~eth_bootstrap_accounts
       ~output:rollup_config
       ?enable_fa_bridge
@@ -438,8 +441,8 @@ let setup_kernel_multichain test_config ~(l2_setups : Evm_node.l2_setup list)
 
 let setup_kernel test_config ~enable_multichain ~l2_chains ~l1_contracts
     ~mainnet_compat ~sequencer ~enable_dal ?enable_fast_withdrawal
-    ?enable_fast_fa_withdrawal ?dal_slots ?max_blueprint_lookahead_in_seconds
-    ?enable_fa_bridge ~preimages_dir ~kernel ?evm_version () =
+    ?enable_fast_fa_withdrawal ?dal_slots ?enable_fa_bridge ~preimages_dir
+    ~kernel ?evm_version () =
   if not enable_multichain then (
     assert (List.length l2_chains = 1) ;
     setup_kernel_singlechain
@@ -451,7 +454,6 @@ let setup_kernel test_config ~enable_multichain ~l2_chains ~l1_contracts
       ?enable_fast_withdrawal
       ?enable_fast_fa_withdrawal
       ?dal_slots
-      ?max_blueprint_lookahead_in_seconds
       ?enable_fa_bridge
       ?evm_version
       ~preimages_dir
@@ -469,7 +471,6 @@ let setup_kernel test_config ~enable_multichain ~l2_chains ~l1_contracts
       ?enable_fast_withdrawal
       ?enable_fast_fa_withdrawal
       ?dal_slots
-      ?max_blueprint_lookahead_in_seconds
       ?evm_version
       ~preimages_dir
       ~kernel
@@ -477,8 +478,7 @@ let setup_kernel test_config ~enable_multichain ~l2_chains ~l1_contracts
 
 let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
     ?commitment_period ?challenge_window ?(sequencer = Constant.bootstrap1)
-    ?(kernel = Constant.WASM.evm_kernel) ?evm_version
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
+    ?(kernel = Constant.WASM.evm_kernel) ?evm_version ?enable_fa_bridge
     ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
     ?(threshold_encryption = false) ?(drop_duplicate_when_injection = true)
     ?(blueprints_publisher_order_enabled = true) ?rollup_history_mode
@@ -530,7 +530,6 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
       ~enable_multichain
       ~l2_chains
       ?evm_version
-      ?max_blueprint_lookahead_in_seconds
       ?enable_fa_bridge
       ~preimages_dir
       ~kernel
@@ -694,8 +693,7 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
     }
 
 let setup_sequencer test_config ?next_wasm_runtime ~mainnet_compat
-    ?commitment_period ?challenge_window ?kernel
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
+    ?commitment_period ?challenge_window ?kernel ?enable_fa_bridge
     ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?threshold_encryption
     ?drop_duplicate_when_injection ?blueprints_publisher_order_enabled
     ?rollup_history_mode ~enable_dal ?dal_slots ~enable_multichain ?rpc_server
@@ -727,7 +725,6 @@ let setup_sequencer test_config ?next_wasm_runtime ~mainnet_compat
       ?commitment_period
       ?challenge_window
       ?kernel
-      ?max_blueprint_lookahead_in_seconds
       ?enable_fa_bridge
       ?enable_fast_withdrawal
       ?enable_fast_fa_withdrawal
@@ -749,8 +746,7 @@ let setup_sequencer test_config ?next_wasm_runtime ~mainnet_compat
   in
   return (multichain_setup_to_single ~setup:sequencer_setup)
 
-let register_multichain_test ~__FILE__ test_config ~kernel
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
+let register_multichain_test ~__FILE__ test_config ~kernel ?enable_fa_bridge
     ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?commitment_period
     ?challenge_window ?(threshold_encryption = false) ?(uses = uses)
     ?(additional_uses = []) ?rollup_history_mode ~enable_dal
@@ -797,7 +793,6 @@ let register_multichain_test ~__FILE__ test_config ~kernel
         ?commitment_period
         ?challenge_window
         ~kernel:kernel_use
-        ?max_blueprint_lookahead_in_seconds
         ?enable_fa_bridge
         ?enable_fast_withdrawal
         ?enable_fast_fa_withdrawal
@@ -848,8 +843,7 @@ let register_multichain_test ~__FILE__ test_config ~kernel
       protocols
 
 (* Register a single variant of a test but for all protocols. *)
-let register_test ~__FILE__ test_config ~kernel
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
+let register_test ~__FILE__ test_config ~kernel ?enable_fa_bridge
     ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?commitment_period
     ?challenge_window ?threshold_encryption ?uses ?additional_uses
     ?rollup_history_mode ~enable_dal ?dal_slots ~enable_multichain ?rpc_server
@@ -862,7 +856,6 @@ let register_test ~__FILE__ test_config ~kernel
     ~__FILE__
     test_config
     ~kernel
-    ?max_blueprint_lookahead_in_seconds
     ?enable_fa_bridge
     ?enable_fast_withdrawal
     ?enable_fast_fa_withdrawal
@@ -888,12 +881,11 @@ let register_test ~__FILE__ test_config ~kernel
     protocols
 
 let register_test_for_kernels ~__FILE__ test_config ?(kernels = Kernel.all)
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?rollup_history_mode
-    ?commitment_period ?challenge_window ?additional_uses ~threshold_encryption
-    ~enable_dal ?dal_slots ~enable_multichain ?rpc_server ?websockets
-    ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?history_mode
-    ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path ?l2_setups ~title ~tags
-    body protocols =
+    ?enable_fa_bridge ?rollup_history_mode ?commitment_period ?challenge_window
+    ?additional_uses ~threshold_encryption ~enable_dal ?dal_slots
+    ~enable_multichain ?rpc_server ?websockets ?enable_fast_withdrawal
+    ?enable_fast_fa_withdrawal ?history_mode ?enable_tx_queue ?spawn_rpc
+    ?periodic_snapshot_path ?l2_setups ~title ~tags body protocols =
   List.iter
     (fun kernel ->
       register_test
@@ -902,7 +894,6 @@ let register_test_for_kernels ~__FILE__ test_config ?(kernels = Kernel.all)
         ?commitment_period
         ?challenge_window
         ~kernel
-        ?max_blueprint_lookahead_in_seconds
         ?enable_fa_bridge
         ?enable_fast_withdrawal
         ?enable_fast_fa_withdrawal
