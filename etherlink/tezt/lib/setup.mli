@@ -80,6 +80,7 @@ type test_config = {
   challenge_window : int option;
   threshold_encryption : bool;
   uses : Protocol.t -> Uses.t list;
+  additional_uses : Uses.t list;
 }
 
 val default_test_config : test_config
@@ -116,7 +117,6 @@ val register_test :
   __FILE__:string ->
   test_config ->
   kernel:Kernel.t ->
-  ?additional_uses:Uses.t list ->
   ?rollup_history_mode:Sc_rollup_node.history_mode ->
   enable_dal:bool ->
   ?dal_slots:int list option ->
@@ -138,7 +138,6 @@ val register_multichain_test :
   __FILE__:string ->
   test_config ->
   kernel:Kernel.t ->
-  ?additional_uses:Uses.t list ->
   ?rollup_history_mode:Sc_rollup_node.history_mode ->
   enable_dal:bool ->
   ?dal_slots:int list option ->
@@ -164,7 +163,6 @@ val register_test_for_kernels :
   test_config ->
   ?kernels:Kernel.t list ->
   ?rollup_history_mode:Sc_rollup_node.history_mode ->
-  ?additional_uses:Tezt_wrapper.Uses.t list ->
   enable_dal:bool ->
   ?dal_slots:int list option ->
   enable_multichain:bool ->

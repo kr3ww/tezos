@@ -90,6 +90,7 @@ type test_config = {
   challenge_window : int option;
   threshold_encryption : bool;
   uses : Protocol.t -> Uses.t list;
+  additional_uses : Uses.t list;
 }
 
 let default_test_config =
@@ -123,6 +124,7 @@ let default_test_config =
     challenge_window = None;
     threshold_encryption = false;
     uses;
+    additional_uses = [];
   }
 
 let multichain_setup_to_single ~(setup : multichain_sequencer_setup) =
@@ -738,9 +740,8 @@ let setup_sequencer test_config ?next_wasm_runtime ~mainnet_compat ?kernel
   in
   return (multichain_setup_to_single ~setup:sequencer_setup)
 
-let register_multichain_test ~__FILE__ test_config ~kernel
-    ?(additional_uses = []) ?rollup_history_mode ~enable_dal
-    ?(dal_slots = if enable_dal then Some [0; 1; 2; 3] else None)
+let register_multichain_test ~__FILE__ test_config ~kernel ?rollup_history_mode
+    ~enable_dal ?(dal_slots = if enable_dal then Some [0; 1; 2; 3] else None)
     ~enable_multichain ~l2_setups ?rpc_server ?websockets ?history_mode
     ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path body ~title ~tags
     protocols =
@@ -750,7 +751,7 @@ let register_multichain_test ~__FILE__ test_config ~kernel
     (if test_config.threshold_encryption then [Constant.octez_dsn_node] else [])
     @ [kernel_use]
     @ (if enable_dal then [Constant.octez_dal_node] else [])
-    @ additional_uses
+    @ test_config.additional_uses
   in
   let rpc_server =
     match (rpc_server, kernel) with
@@ -827,10 +828,10 @@ let register_multichain_test ~__FILE__ test_config ~kernel
       protocols
 
 (* Register a single variant of a test but for all protocols. *)
-let register_test ~__FILE__ test_config ~kernel ?additional_uses
-    ?rollup_history_mode ~enable_dal ?dal_slots ~enable_multichain ?rpc_server
-    ?websockets ?history_mode ?enable_tx_queue ?spawn_rpc
-    ?periodic_snapshot_path ?l2_setups body ~title ~tags protocols =
+let register_test ~__FILE__ test_config ~kernel ?rollup_history_mode ~enable_dal
+    ?dal_slots ~enable_multichain ?rpc_server ?websockets ?history_mode
+    ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path ?l2_setups body ~title
+    ~tags protocols =
   let body sequencer_setup =
     body (multichain_setup_to_single ~setup:sequencer_setup)
   in
@@ -838,7 +839,6 @@ let register_test ~__FILE__ test_config ~kernel ?additional_uses
     ~__FILE__
     test_config
     ~kernel
-    ?additional_uses
     ?rollup_history_mode
     ~enable_dal
     ?dal_slots
@@ -856,16 +856,15 @@ let register_test ~__FILE__ test_config ~kernel ?additional_uses
     protocols
 
 let register_test_for_kernels ~__FILE__ test_config ?(kernels = Kernel.all)
-    ?rollup_history_mode ?additional_uses ~enable_dal ?dal_slots
-    ~enable_multichain ?rpc_server ?websockets ?history_mode ?enable_tx_queue
-    ?spawn_rpc ?periodic_snapshot_path ?l2_setups ~title ~tags body protocols =
+    ?rollup_history_mode ~enable_dal ?dal_slots ~enable_multichain ?rpc_server
+    ?websockets ?history_mode ?enable_tx_queue ?spawn_rpc
+    ?periodic_snapshot_path ?l2_setups ~title ~tags body protocols =
   List.iter
     (fun kernel ->
       register_test
         ~__FILE__
         test_config
         ~kernel
-        ?additional_uses
         ?rpc_server
         ?websockets
         ?history_mode

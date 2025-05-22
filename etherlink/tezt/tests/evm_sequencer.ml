@@ -241,7 +241,7 @@ let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
 
 (* Register all variants of a test. *)
 let register_all test_config ?(kernels = Kernel.all) ?rollup_history_mode
-    ?additional_uses ?rpc_server ?websockets ?history_mode
+    ?rpc_server ?websockets ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration)
     ?(use_multichain = default_multichain_registration) ?enable_tx_queue
@@ -286,7 +286,6 @@ let register_all test_config ?(kernels = Kernel.all) ?rollup_history_mode
                 ~__FILE__
                 {test_config with threshold_encryption}
                 ~kernels
-                ?additional_uses
                 ?rpc_server
                 ?websockets
                 ?history_mode
@@ -306,8 +305,8 @@ let register_all test_config ?(kernels = Kernel.all) ?rollup_history_mode
     threshold_encryption_cases
 
 (* Register all variants of a test. *)
-let register_multichain_all test_config ?rollup_history_mode ?additional_uses
-    ?rpc_server ?websockets ?history_mode
+let register_multichain_all test_config ?rollup_history_mode ?rpc_server
+    ?websockets ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration) ~l2_setups ~title ~tags body protocols
     =
@@ -334,7 +333,6 @@ let register_multichain_all test_config ?rollup_history_mode ?additional_uses
           register_multichain_test
             ~__FILE__
             {test_config with threshold_encryption}
-            ?additional_uses
             ?rpc_server
             ?websockets
             ?history_mode
@@ -351,8 +349,8 @@ let register_multichain_all test_config ?rollup_history_mode ?additional_uses
     threshold_encryption_cases
 
 let register_upgrade_all ~title ~tags ~genesis_timestamp test_config
-    ?(kernels = Kernel.all) ?(upgrade_to = Kernel.upgrade_to)
-    ?(additional_uses = []) scenario protocols =
+    ?(kernels = Kernel.all) ?(upgrade_to = Kernel.upgrade_to) scenario protocols
+    =
   List.iter
     (fun from ->
       let from_tag, _ = Kernel.to_uses_and_tags from in
@@ -369,7 +367,6 @@ let register_upgrade_all ~title ~tags ~genesis_timestamp test_config
         ~kernels:[from]
         ~tags:("upgrade_scenario" :: to_tag :: tags)
         ~title:Format.(sprintf "%s (%s -> %s)" title from_tag to_tag)
-        ~additional_uses:(to_use :: additional_uses)
         (scenario from to_)
         protocols)
     kernels
@@ -2403,6 +2400,7 @@ let test_delayed_fa_deposit_is_included =
       time_between_blocks = Some Nothing;
       da_fee = Some arb_da_fee_for_delayed_inbox;
       enable_fa_bridge = Some true;
+      additional_uses = [Constant.octez_codec];
     }
     ~tags:
       [
@@ -2410,7 +2408,6 @@ let test_delayed_fa_deposit_is_included =
       ]
     ~title:"Delayed FA deposit is included"
     ~kernels:[Kernel.Latest]
-    ~additional_uses:[Constant.octez_codec]
   @@ fun {
            client;
            l1_contracts;
@@ -2474,6 +2471,7 @@ let test_delayed_fa_deposit_is_ignored_if_feature_disabled =
       time_between_blocks = Some Nothing;
       da_fee = Some arb_da_fee_for_delayed_inbox;
       enable_fa_bridge = Some false;
+      additional_uses = [Constant.octez_codec];
     }
     ~tags:
       [
@@ -2486,7 +2484,6 @@ let test_delayed_fa_deposit_is_ignored_if_feature_disabled =
       ]
     ~title:"Delayed FA deposit is ignored if bridge feature is disabled"
     ~kernels:[Kernel.Latest]
-    ~additional_uses:[Constant.octez_codec]
   @@ fun {
            client;
            l1_contracts;
@@ -2737,6 +2734,7 @@ let test_fa_withdrawal_is_included =
       enable_fa_bridge = Some true;
       commitment_period = Some 5;
       challenge_window = Some 5;
+      additional_uses = [Constant.octez_codec];
     }
     ~tags:
       [
@@ -2749,7 +2747,6 @@ let test_fa_withdrawal_is_included =
       ]
     ~title:"FA withdrawal is included"
     ~kernels:[Kernel.Latest]
-    ~additional_uses:[Constant.octez_codec]
   @@ fun {
            client;
            l1_contracts;
@@ -2890,6 +2887,7 @@ let test_fa_reentrant_deposit_reverts =
       time_between_blocks = Some Nothing;
       da_fee = Some Wei.one;
       enable_fa_bridge = Some true;
+      additional_uses = [Constant.octez_codec];
     }
     ~tags:
       [
@@ -2902,7 +2900,6 @@ let test_fa_reentrant_deposit_reverts =
       ]
     ~title:"FA Deposit cannot do reentrancy"
     ~kernels:[Kernel.Latest]
-    ~additional_uses:[Constant.octez_codec]
   @@ fun {
            client;
            l1_contracts;
@@ -6222,11 +6219,11 @@ let test_force_kernel_upgrade =
       default_test_config with
       genesis_timestamp = Some genesis_timestamp;
       time_between_blocks = Some Nothing;
+      additional_uses = [Constant.WASM.debug_kernel];
     }
     ~kernels:[Latest]
     ~tags:["evm"; "sequencer"; "upgrade"; "force"]
     ~title:"Force kernel upgrade"
-    ~additional_uses:[Constant.WASM.debug_kernel]
   @@ fun {
            sc_rollup_node;
            l1_contracts;
@@ -7602,11 +7599,11 @@ let test_preimages_endpoint =
       genesis_timestamp = Some genesis_timestamp;
       time_between_blocks = Some Nothing;
       sequencer = Some Constant.bootstrap1;
+      additional_uses = [Constant.WASM.ghostnet_kernel];
     }
     ~tags:["evm"; "sequencer"; "preimages_endpoint"]
     ~title:"Sequencer use remote server to get preimages"
     ~kernels:[Latest]
-    ~additional_uses:[Constant.WASM.ghostnet_kernel]
   @@ fun {
            sc_rollup_node;
            l1_contracts;
@@ -7775,11 +7772,11 @@ let test_preimages_endpoint_retry =
       genesis_timestamp = Some genesis_timestamp;
       time_between_blocks = Some Nothing;
       sequencer = Some Constant.bootstrap1;
+      additional_uses = [Constant.WASM.ghostnet_kernel];
     }
     ~tags:["evm"; "sequencer"; "preimages_endpoint"; "retry"; Tag.slow]
     ~title:"Sequencer use remote server to get preimages with retries"
     ~kernels:[Latest]
-    ~additional_uses:[Constant.WASM.ghostnet_kernel]
     ~use_multichain:
       (* TODO #7843: Adapt this test to multichain context *)
       Register_without_feature
@@ -9842,11 +9839,11 @@ let test_deposit_and_fa_fast_withdraw =
       enable_fast_fa_withdrawal = Some true;
       commitment_period = Some commitment_period;
       challenge_window = Some challenge_window;
+      additional_uses = [Constant.octez_codec];
     }
     ~tags:["fast_withdrawal"; "fa_tokens"; "deposit"]
     ~title:"Deposit and fast withdraw FA tokens"
     ~kernels:[Kernel.Latest]
-    ~additional_uses:[Constant.octez_codec]
   @@ fun {
            sequencer;
            sc_rollup_address;
@@ -10156,11 +10153,14 @@ let test_trace_call =
 
 let test_patch_kernel =
   register_all
-    {default_test_config with da_fee = Some Wei.zero}
+    {
+      default_test_config with
+      da_fee = Some Wei.zero;
+      additional_uses = [Constant.WASM.ghostnet_kernel];
+    }
     ~kernels:[Mainnet]
     ~tags:["evm"; "patch_kernel"; "experimental"]
     ~title:"Can patch the kernel of an existing node"
-    ~additional_uses:[Constant.WASM.ghostnet_kernel]
   @@ fun {sequencer; _} _protocol ->
   let* _ =
     check_kernel_version
