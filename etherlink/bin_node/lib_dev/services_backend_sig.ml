@@ -322,3 +322,9 @@ let tx_container_module (type f) (tx_container : f tx_container) =
   | Michelson_tx_container m -> (m :> (module Tx_container))
 
 type ex_tx_container = Ex_tx_container : _ tx_container -> ex_tx_container
+
+let chain_family_of_tx_container (type f) (tx_container : f tx_container) :
+    f L2_types.chain_family =
+  match tx_container with
+  | Evm_tx_container _ -> EVM
+  | Michelson_tx_container _ -> Michelson
