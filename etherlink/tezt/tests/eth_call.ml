@@ -20,13 +20,12 @@
 open Setup
 open Test_helpers
 
-let register test_config ?(kernels = Kernel.all) ?enable_fa_bridge
-    ?rollup_history_mode ?additional_uses ~title ~tags body protocols =
+let register test_config ?(kernels = Kernel.all) ?rollup_history_mode
+    ?additional_uses ~title ~tags body protocols =
   register_test_for_kernels
     ~__FILE__
     {test_config with time_between_blocks = Some Nothing}
     ~kernels
-    ?enable_fa_bridge
     ?additional_uses
     ?rollup_history_mode
     ~enable_dal:false

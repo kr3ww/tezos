@@ -240,10 +240,9 @@ let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
   body sequencer
 
 (* Register all variants of a test. *)
-let register_all test_config ?(kernels = Kernel.all) ?enable_fa_bridge
-    ?rollup_history_mode ?commitment_period ?challenge_window ?additional_uses
-    ?rpc_server ?websockets ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
-    ?history_mode
+let register_all test_config ?(kernels = Kernel.all) ?rollup_history_mode
+    ?commitment_period ?challenge_window ?additional_uses ?rpc_server
+    ?websockets ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration)
     ?(use_multichain = default_multichain_registration) ?enable_tx_queue
@@ -290,7 +289,6 @@ let register_all test_config ?(kernels = Kernel.all) ?enable_fa_bridge
                 ?commitment_period
                 ?challenge_window
                 ~kernels
-                ?enable_fa_bridge
                 ?enable_fast_withdrawal
                 ?enable_fast_fa_withdrawal
                 ?additional_uses
@@ -314,9 +312,9 @@ let register_all test_config ?(kernels = Kernel.all) ?enable_fa_bridge
     threshold_encryption_cases
 
 (* Register all variants of a test. *)
-let register_multichain_all test_config ?enable_fa_bridge ?rollup_history_mode
-    ?commitment_period ?challenge_window ?additional_uses ?rpc_server
-    ?websockets ?enable_fast_withdrawal ?history_mode
+let register_multichain_all test_config ?rollup_history_mode ?commitment_period
+    ?challenge_window ?additional_uses ?rpc_server ?websockets
+    ?enable_fast_withdrawal ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration) ~l2_setups ~title ~tags body protocols
     =
@@ -345,7 +343,6 @@ let register_multichain_all test_config ?enable_fa_bridge ?rollup_history_mode
             test_config
             ?commitment_period
             ?challenge_window
-            ?enable_fa_bridge
             ?enable_fast_withdrawal
             ?additional_uses
             ?rpc_server
@@ -2416,13 +2413,13 @@ let test_delayed_fa_deposit_is_included =
       default_test_config with
       time_between_blocks = Some Nothing;
       da_fee = Some arb_da_fee_for_delayed_inbox;
+      enable_fa_bridge = Some true;
     }
     ~tags:
       [
         "evm"; "sequencer"; "delayed_inbox"; "inclusion"; "fa_deposit"; "enabled";
       ]
     ~title:"Delayed FA deposit is included"
-    ~enable_fa_bridge:true
     ~kernels:[Kernel.Latest]
     ~additional_uses:[Constant.octez_codec]
   @@ fun {
@@ -2487,6 +2484,7 @@ let test_delayed_fa_deposit_is_ignored_if_feature_disabled =
       default_test_config with
       time_between_blocks = Some Nothing;
       da_fee = Some arb_da_fee_for_delayed_inbox;
+      enable_fa_bridge = Some false;
     }
     ~tags:
       [
@@ -2498,7 +2496,6 @@ let test_delayed_fa_deposit_is_ignored_if_feature_disabled =
         "disabled";
       ]
     ~title:"Delayed FA deposit is ignored if bridge feature is disabled"
-    ~enable_fa_bridge:false
     ~kernels:[Kernel.Latest]
     ~additional_uses:[Constant.octez_codec]
   @@ fun {
@@ -2558,10 +2555,10 @@ let test_delayed_transaction_peeked =
       default_test_config with
       time_between_blocks = Some Nothing;
       da_fee = Some arb_da_fee_for_delayed_inbox;
+      enable_fa_bridge = Some false;
     }
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "failure"]
     ~title:"Delayed deposit is removed only when it is applied"
-    ~enable_fa_bridge:false
     ~kernels:[Kernel.Latest]
   @@ fun {
            client;
@@ -2625,10 +2622,10 @@ let test_invalid_delayed_transaction =
       default_test_config with
       time_between_blocks = Some Nothing;
       da_fee = Some arb_da_fee_for_delayed_inbox;
+      enable_fa_bridge = Some false;
     }
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "invalid"]
     ~title:"Delayed transaction is removed even when invalid"
-    ~enable_fa_bridge:false
     ~kernels:[Kernel.Latest]
   @@ fun {
            client;
@@ -2748,6 +2745,7 @@ let test_fa_withdrawal_is_included =
       default_test_config with
       time_between_blocks = Some Nothing;
       da_fee = Some Wei.one;
+      enable_fa_bridge = Some true;
     }
     ~tags:
       [
@@ -2759,7 +2757,6 @@ let test_fa_withdrawal_is_included =
         "enabled";
       ]
     ~title:"FA withdrawal is included"
-    ~enable_fa_bridge:true
     ~commitment_period:5
     ~challenge_window:5
     ~kernels:[Kernel.Latest]
@@ -2903,6 +2900,7 @@ let test_fa_reentrant_deposit_reverts =
       default_test_config with
       time_between_blocks = Some Nothing;
       da_fee = Some Wei.one;
+      enable_fa_bridge = Some true;
     }
     ~tags:
       [
@@ -2914,7 +2912,6 @@ let test_fa_reentrant_deposit_reverts =
         "reentrancy";
       ]
     ~title:"FA Deposit cannot do reentrancy"
-    ~enable_fa_bridge:true
     ~kernels:[Kernel.Latest]
     ~additional_uses:[Constant.octez_codec]
   @@ fun {
@@ -9271,10 +9268,9 @@ let test_miner =
 
 let test_fa_bridge_feature_flag =
   register_all
-    default_test_config
+    {default_test_config with enable_fa_bridge = Some true}
     ~tags:["fa_bridge"; "feature_flag"]
     ~title:"FA bridge feature is set in storage"
-    ~enable_fa_bridge:true
   @@ fun {sequencer; _} _protocol ->
   (* We simply check that the flag is set in the storage. *)
   let*@ flag =
@@ -9843,14 +9839,17 @@ let test_deposit_and_fast_withdraw =
 let test_deposit_and_fa_fast_withdraw =
   let commitment_period = 5 and challenge_window = 5 in
   register_all
-    {default_test_config with time_between_blocks = Some Nothing}
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      enable_fa_bridge = Some true;
+    }
     ~tags:["fast_withdrawal"; "fa_tokens"; "deposit"]
     ~title:"Deposit and fast withdraw FA tokens"
     ~commitment_period
     ~challenge_window
     ~kernels:[Kernel.Latest]
     ~additional_uses:[Constant.octez_codec]
-    ~enable_fa_bridge:true
     ~enable_fast_fa_withdrawal:true
   @@ fun {
            sequencer;
@@ -13248,11 +13247,11 @@ let test_fa_deposit_and_withdrawals_events =
         genesis_timestamp =
           Some Client.(At (Time.of_notation_exn genesis_timestamp));
         time_between_blocks = Some Nothing;
+        enable_fa_bridge = Some true;
       }
       ~mainnet_compat:false
       ~enable_dal:false
       ~enable_multichain:false
-      ~enable_fa_bridge:true
       ~enable_fast_fa_withdrawal:true
       protocol
   in
@@ -13589,11 +13588,11 @@ let test_fa_deposit_can_be_claimed =
       default_test_config with
       time_between_blocks = Some Nothing;
       maximum_allowed_ticks = Some 2_000_000_000L;
+      enable_fa_bridge = Some true;
     }
     ~kernels:[Latest]
     ~tags:["evm"; "fa_deposit"; "claim"]
     ~use_dal:Register_without_feature
-    ~enable_fa_bridge:true
     ~use_multichain:Register_without_feature
     ~use_threshold_encryption:Register_without_feature
     ~title:"Claims are operational"
