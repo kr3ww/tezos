@@ -50,6 +50,8 @@ module type T = sig
 
   type dropbox
 
+  type callback
+
   type scope
 
   type metadata = {scope : scope option}
@@ -68,6 +70,7 @@ module type T = sig
           dropbox t -> any_request -> any_request option -> any_request option;
       }
         -> dropbox buffer_kind
+    | Callback : (unit -> any_request) -> callback buffer_kind
 
   and any_request = Any_request : _ Request.t * metadata -> any_request
 
@@ -346,6 +349,8 @@ struct
 
   type dropbox
 
+  type callback
+
   type any_request = Any_request : _ Request.t * metadata -> any_request
 
   type _ buffer_kind =
@@ -356,11 +361,13 @@ struct
           dropbox t -> any_request -> any_request option -> any_request option;
       }
         -> dropbox buffer_kind
+    | Callback : (unit -> any_request) -> callback buffer_kind
 
   and _ buffer =
     | Queue_buffer : message Eio.Stream.t -> infinite queue buffer
     | Bounded_buffer : message Eio.Stream.t -> bounded queue buffer
     | Dropbox_buffer : message Eio.Stream.t -> dropbox buffer
+    | Callback_buffer : (unit -> any_request) -> callback buffer
 
   and 'kind t = {
     mutex : Eio.Mutex.t;
@@ -408,6 +415,10 @@ struct
     | Queue_buffer q -> Eio.Stream.take q
     | Bounded_buffer q -> Eio.Stream.take q
     | Dropbox_buffer q -> Eio.Stream.take q
+    | Callback_buffer read ->
+        let (Any_request (request, metadata)) = read () in
+        let timestamp = Time.System.now () in
+        Message {request; metadata; timestamp; resolver = None}
 
   (** [take t] returns the next item from the queue of the worker.
      If no item is available, it waits until there is one. If some timeout
@@ -433,12 +444,15 @@ struct
     | Queue_buffer q -> Eio.Stream.take_nonblocking q
     | Bounded_buffer q -> Eio.Stream.take_nonblocking q
     | Dropbox_buffer q -> Eio.Stream.take_nonblocking q
+    | Callback_buffer read ->
+        let (Any_request (request, metadata)) = read () in
+        let timestamp = Time.System.now () in
+        Some (Message {request; metadata; timestamp; resolver = None})
 
-  let add (type a) (t : a t) (m : message) =
+  let add (type a) (t : a queue t) (m : message) =
     match t.buffer with
     | Queue_buffer q -> Eio.Stream.add q m
     | Bounded_buffer q -> Eio.Stream.add q m
-    | Dropbox_buffer q -> Eio.Stream.add q m
 
   type exn += Request_exn
 
@@ -486,7 +500,8 @@ struct
         (match w.buffer with
         | Queue_buffer q -> Eio.Stream.length q
         | Bounded_buffer q -> Eio.Stream.length q
-        | Dropbox_buffer q -> Eio.Stream.length q);
+        | Dropbox_buffer _ -> 1
+        | Callback_buffer _ -> 1);
     }
 
   let list {instances; _} =
@@ -587,7 +602,7 @@ struct
 
   (** Clear the queue canceling promises until it is empty
       and add a [Shutdown] message for notifying others if needed. *)
-  let cancel_promises_and_notify_shutdown w =
+  let cancel_promises_and_notify_shutdown (type kind) (w : kind t) =
     let rec cancel_promises () =
       match take_nonblocking w with
       | None -> ()
@@ -601,7 +616,11 @@ struct
           cancel_promises ()
     in
     cancel_promises () ;
-    add w Shutdown
+    match w.buffer with
+    | Queue_buffer q -> Eio.Stream.add q Shutdown
+    | Bounded_buffer q -> Eio.Stream.add q Shutdown
+    | Dropbox_buffer q -> Eio.Stream.add q Shutdown
+    | Callback_buffer _ -> ()
 
   (** On shutdown:
       - set the worker in a [Closing] status
@@ -613,13 +632,23 @@ struct
       be handheld by the [worker_loop] when it encounter a [Closed]
       worker status.
   *)
-  let rec shutdown_eio ?birth ?emit w =
+  let rec shutdown_eio :
+      type kind.
+      ?birth:Time.System.t -> ?emit:(unit -> 'a Lwt.t) -> kind t -> unit =
+   fun ?birth ?emit w ->
     match w.status with
     | Launching _ ->
         Eio.Fiber.yield () ;
         shutdown_eio ?birth ?emit w
     | Closed _ | Closing _ ->
-        add w Shutdown ;
+        (match w.buffer with
+        | Queue_buffer q -> Eio.Stream.add q Shutdown
+        | Bounded_buffer q -> Eio.Stream.add q Shutdown
+        | Dropbox_buffer q -> Eio.Stream.add q Shutdown
+        | Callback_buffer _ ->
+            ()
+            (* TODO: add a shutdown message to the
+                callback buffer *)) ;
         Eio.Fiber.yield ()
     | Running _ ->
         let now = Time.System.now () in
@@ -717,7 +746,11 @@ struct
               (* If [Shutdown] is read, shutdown is already happening.
                  Propagate the info and loop, so that we will fall into the
                  [Closing _ | Closed _] case and handle the termination there. *)
-              add worker Shutdown ;
+              (match worker.buffer with
+              | Queue_buffer q -> Eio.Stream.add q Shutdown
+              | Bounded_buffer q -> Eio.Stream.add q Shutdown
+              | Dropbox_buffer q -> Eio.Stream.add q Shutdown
+              | Callback_buffer _ -> ()) ;
               loop ())
     in
     loop ()
@@ -731,6 +764,7 @@ struct
       | Queue -> Queue_buffer (Eio.Stream.create max_int)
       | Bounded {size} -> Bounded_buffer (Eio.Stream.create size)
       | Dropbox _ -> Dropbox_buffer (Eio.Stream.create 1)
+      | Callback read -> Callback_buffer read
     in
     let name_s = Format.asprintf "%a" Name.pp name in
     let full_name =
