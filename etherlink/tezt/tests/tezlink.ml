@@ -1046,6 +1046,15 @@ let test_tezlink_sandbox () =
     ~error_msg:"Wrong balance for bootstrap2: expected %R, actual %L" ;
   unit
 
+let test_tezlink_sync =
+  register_tezlink_test ~title:"Test Tezlink sync" ~tags:["sync"]
+  @@ fun {sequencer; client; sc_rollup_node; proxy; _} _protocol ->
+  let*@ _ = produce_block sequencer in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~proxy ~sequencer ~client ()
+  in
+  unit
+
 let () =
   test_observer_starts [Alpha] ;
   test_describe_endpoint [Alpha] ;
@@ -1073,4 +1082,5 @@ let () =
   test_tezlink_block_info [Alpha] ;
   test_tezlink_storage [Alpha] ;
   test_tezlink_execution [Alpha] ;
-  test_tezlink_sandbox ()
+  test_tezlink_sandbox () ;
+  test_tezlink_sync [Alpha]
