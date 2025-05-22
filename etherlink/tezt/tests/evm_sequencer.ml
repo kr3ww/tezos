@@ -240,8 +240,7 @@ let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
   body sequencer
 
 (* Register all variants of a test. *)
-let register_all test_config ?(kernels = Kernel.all) ?rpc_server ?websockets
-    ?history_mode
+let register_all test_config ?(kernels = Kernel.all) ?websockets ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration)
     ?(use_multichain = default_multichain_registration) ?enable_tx_queue
@@ -286,7 +285,6 @@ let register_all test_config ?(kernels = Kernel.all) ?rpc_server ?websockets
                 ~__FILE__
                 {test_config with threshold_encryption}
                 ~kernels
-                ?rpc_server
                 ?websockets
                 ?history_mode
                 ~enable_dal
@@ -304,7 +302,7 @@ let register_all test_config ?(kernels = Kernel.all) ?rpc_server ?websockets
     threshold_encryption_cases
 
 (* Register all variants of a test. *)
-let register_multichain_all test_config ?rpc_server ?websockets ?history_mode
+let register_multichain_all test_config ?websockets ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration) ~l2_setups ~title ~tags body protocols
     =
@@ -331,7 +329,6 @@ let register_multichain_all test_config ?rpc_server ?websockets ?history_mode
           register_multichain_test
             ~__FILE__
             {test_config with threshold_encryption}
-            ?rpc_server
             ?websockets
             ?history_mode
             ~enable_dal
@@ -370,7 +367,11 @@ let register_upgrade_all ~title ~tags ~genesis_timestamp test_config
 
 let register_tezlink_test test_config ~title ~tags scenario protocols =
   register_all
-    {test_config with time_between_blocks = Some Nothing}
+    {
+      test_config with
+      time_between_blocks = Some Nothing;
+      rpc_server = Some Evm_node.Resto;
+    }
     ~enable_tx_queue:Evm_node.(Enable false)
       (*Tx queue is not yet compatible with tezlink *)
     ~kernels:[Kernel.Latest]
@@ -385,7 +386,6 @@ let register_tezlink_test test_config ~title ~tags scenario protocols =
         };
       ]
     ~use_multichain:Register_with_feature
-    ~rpc_server:Evm_node.Resto
     scenario
     protocols
 
@@ -633,14 +633,13 @@ let test_tezlink_constants =
   in
   let* {sequencer; client; _} =
     Setup.setup_sequencer
-      default_test_config
+      {default_test_config with rpc_server = Some Evm_node.Resto}
       ~mainnet_compat:false
       ~enable_dal:false
       ~enable_multichain:true
       ~enable_tx_queue:(Enable false)
         (* Tezlink is not yet compatible with the tx_queue *)
       ~l2_chains
-      ~rpc_server:Evm_node.Resto
       ~spawn_rpc:(Port.fresh ())
       protocol
   in
@@ -10745,14 +10744,13 @@ let test_describe_endpoint =
   in
   let* {sequencer; client; _} =
     Setup.setup_sequencer
-      default_test_config
+      {default_test_config with rpc_server = Some Evm_node.Resto}
       ~mainnet_compat:false
       ~enable_dal:false
       ~enable_multichain:true
       ~enable_tx_queue:(Enable false)
         (* Tezlink is not yet compatible with the tx_queue *)
       ~l2_chains
-      ~rpc_server:Evm_node.Resto
       ~spawn_rpc:(Port.fresh ())
       protocol
   in
@@ -11306,10 +11304,10 @@ let test_websocket_cleanup =
         @ Eth_account.lots_of_address;
       time_between_blocks = Some Nothing;
       minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
+      rpc_server = Some Resto (* Websockets disconnection is flaky in Dream *);
     }
     ~tags:["evm"; "rpc"; "websocket"; "cleanup"]
     ~title:"Check that websocket subscriptions are cleaned up on close"
-    ~rpc_server:Resto (* Websockets disconnection is flaky in Dream *)
     ~websockets:true
   @@ fun {sequencer; _} _protocol ->
   let* websocket = Evm_node.open_websocket sequencer in
