@@ -112,7 +112,9 @@ let default_test_config =
     genesis_timestamp =
       Ago (Client.Time.Span.of_seconds_exn (3600. *. 24. *. 365.));
     time_between_blocks = Nothing;
-    max_blueprints_lag = None;
+    max_blueprints_lag =
+      Evm_node_config.default_blueprints_publisher_config_without_dal
+        .max_blueprints_lag;
     max_blueprints_ahead = None;
     max_blueprints_catchup = None;
     catchup_cooldown = None;
