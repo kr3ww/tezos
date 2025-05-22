@@ -241,7 +241,7 @@ let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
 
 (* Register all variants of a test. *)
 let register_all test_config ?(kernels = Kernel.all) ?rollup_history_mode
-    ?challenge_window ?additional_uses ?rpc_server ?websockets ?history_mode
+    ?additional_uses ?rpc_server ?websockets ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration)
     ?(use_multichain = default_multichain_registration) ?enable_tx_queue
@@ -285,7 +285,6 @@ let register_all test_config ?(kernels = Kernel.all) ?rollup_history_mode
               register_test_for_kernels
                 ~__FILE__
                 test_config
-                ?challenge_window
                 ~kernels
                 ?additional_uses
                 ?rpc_server
@@ -308,8 +307,8 @@ let register_all test_config ?(kernels = Kernel.all) ?rollup_history_mode
     threshold_encryption_cases
 
 (* Register all variants of a test. *)
-let register_multichain_all test_config ?rollup_history_mode ?challenge_window
-    ?additional_uses ?rpc_server ?websockets ?history_mode
+let register_multichain_all test_config ?rollup_history_mode ?additional_uses
+    ?rpc_server ?websockets ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration) ~l2_setups ~title ~tags body protocols
     =
@@ -336,7 +335,6 @@ let register_multichain_all test_config ?rollup_history_mode ?challenge_window
           register_multichain_test
             ~__FILE__
             test_config
-            ?challenge_window
             ?additional_uses
             ?rpc_server
             ?websockets
@@ -2740,6 +2738,7 @@ let test_fa_withdrawal_is_included =
       da_fee = Some Wei.one;
       enable_fa_bridge = Some true;
       commitment_period = Some 5;
+      challenge_window = Some 5;
     }
     ~tags:
       [
@@ -2751,7 +2750,6 @@ let test_fa_withdrawal_is_included =
         "enabled";
       ]
     ~title:"FA withdrawal is included"
-    ~challenge_window:5
     ~kernels:[Kernel.Latest]
     ~additional_uses:[Constant.octez_codec]
   @@ fun {
@@ -7076,11 +7074,11 @@ let test_outbox_size_limit_resilience ~slow =
       time_between_blocks = Some Nothing;
       sequencer = Some Constant.bootstrap1;
       commitment_period = Some commitment_period;
+      challenge_window = Some challenge_window;
     }
     ~tags:
       (["evm"; "withdraw"; "outbox"; "spam"] @ if slow then [Tag.slow] else [])
     ~title:(sf "Outbox size limit resilience (%s)" slow_str)
-    ~challenge_window
   @@ fun {
            client;
            l1_contracts;
@@ -9346,10 +9344,10 @@ let test_fast_withdraw_feature_flag_deactivated =
       default_test_config with
       enable_fast_withdrawal = Some false;
       commitment_period = Some commitment_period;
+      challenge_window = Some challenge_window;
     }
     ~tags:["evm"; "feature_flag"; "fast_withdrawal"]
     ~title:"Check fast withdraw tez is deactivated with feature flag"
-    ~challenge_window
     ~kernels:[Kernel.Latest]
   @@ fun {client; sc_rollup_address; l1_contracts; sc_rollup_node; sequencer; _}
              _protocol ->
@@ -9586,10 +9584,10 @@ let test_fast_withdrawal_l2_caller =
       time_between_blocks = Some Nothing;
       enable_fast_withdrawal = Some true;
       commitment_period = Some commitment_period;
+      challenge_window = Some challenge_window;
     }
     ~tags:["fast_withdrawal"; "deposit"]
     ~title:"Deposit and fast withdraw tez with forwarding contract"
-    ~challenge_window
     ~kernels:[Kernel.Ghostnet; Kernel.Latest]
   @@ fun {sequencer; evm_version; _} _protocol ->
   let fast_withdrawal_contract_address =
@@ -9662,10 +9660,10 @@ let test_deposit_and_fast_withdraw =
       time_between_blocks = Some Nothing;
       enable_fast_withdrawal = Some true;
       commitment_period = Some commitment_period;
+      challenge_window = Some challenge_window;
     }
     ~tags:["fast_withdrawal"; "deposit"]
     ~title:"Deposit and fast withdraw tez"
-    ~challenge_window
     ~kernels:[Kernel.Ghostnet; Kernel.Latest]
   @@ fun {
            sequencer;
@@ -9845,10 +9843,10 @@ let test_deposit_and_fa_fast_withdraw =
       enable_fa_bridge = Some true;
       enable_fast_fa_withdrawal = Some true;
       commitment_period = Some commitment_period;
+      challenge_window = Some challenge_window;
     }
     ~tags:["fast_withdrawal"; "fa_tokens"; "deposit"]
     ~title:"Deposit and fast withdraw FA tokens"
-    ~challenge_window
     ~kernels:[Kernel.Latest]
     ~additional_uses:[Constant.octez_codec]
   @@ fun {
