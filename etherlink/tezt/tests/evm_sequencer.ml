@@ -243,8 +243,8 @@ let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
 let register_all test_config ?(kernels = Kernel.all)
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration)
-    ?(use_multichain = default_multichain_registration) ?spawn_rpc
-    ?periodic_snapshot_path ?l2_setups ~title ~tags body protocols =
+    ?(use_multichain = default_multichain_registration) ?periodic_snapshot_path
+    ?l2_setups ~title ~tags body protocols =
   let dal_cases =
     match use_dal with
     | Register_both {extra_tags_with; extra_tags_without} ->
@@ -277,17 +277,16 @@ let register_all test_config ?(kernels = Kernel.all)
               (* Since the set of RPCs the sequencer has access to is restricted in the multichain case,
                  we need the intermediate RPC node to handle the extra RPCs necessary in the tests. *)
               let spawn_rpc =
-                match spawn_rpc with
+                match test_config.spawn_rpc with
                 | None when enable_multichain -> Some (Port.fresh ())
-                | _ -> spawn_rpc
+                | _ -> test_config.spawn_rpc
               in
               register_test_for_kernels
                 ~__FILE__
-                {test_config with threshold_encryption}
+                {test_config with threshold_encryption; spawn_rpc}
                 ~kernels
                 ~enable_dal
                 ~enable_multichain
-                ?spawn_rpc
                 ?periodic_snapshot_path
                 ?l2_setups
                 ~title
@@ -632,13 +631,13 @@ let test_tezlink_constants =
         default_test_config with
         rpc_server = Some Evm_node.Resto;
         enable_tx_queue = Some (Enable false);
+        spawn_rpc = Some (Port.fresh ());
       }
       ~mainnet_compat:false
       ~enable_dal:false
       ~enable_multichain:true
         (* Tezlink is not yet compatible with the tx_queue *)
       ~l2_chains
-      ~spawn_rpc:(Port.fresh ())
       protocol
   in
   let hooks = Tezos_regression.hooks in
@@ -10749,13 +10748,13 @@ let test_describe_endpoint =
         default_test_config with
         rpc_server = Some Evm_node.Resto;
         enable_tx_queue = Some (Enable false);
+        spawn_rpc = Some (Port.fresh ());
       }
       ~mainnet_compat:false
       ~enable_dal:false
       ~enable_multichain:true
         (* Tezlink is not yet compatible with the tx_queue *)
       ~l2_chains
-      ~spawn_rpc:(Port.fresh ())
       protocol
   in
   let hooks = Tezos_regression.hooks in
@@ -12780,8 +12779,7 @@ let test_tx_queue_nonce =
 let test_spawn_rpc =
   let fresh_port = Port.fresh () in
   register_all
-    default_test_config
-    ~spawn_rpc:fresh_port
+    {default_test_config with spawn_rpc = Some fresh_port}
     ~tags:["sequencer"; "spawn"; "rpc"; Tag.flaky]
     ~title:
       "The spawned RPC successfully functions as an intermediate node for \
