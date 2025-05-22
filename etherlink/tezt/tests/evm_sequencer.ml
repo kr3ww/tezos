@@ -242,7 +242,7 @@ let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
 (* Register all variants of a test. *)
 let register_all test_config ?(kernels = Kernel.all) ?rollup_history_mode
     ?commitment_period ?challenge_window ?additional_uses ?rpc_server
-    ?websockets ?enable_fast_fa_withdrawal ?history_mode
+    ?websockets ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration)
     ?(use_multichain = default_multichain_registration) ?enable_tx_queue
@@ -289,7 +289,6 @@ let register_all test_config ?(kernels = Kernel.all) ?rollup_history_mode
                 ?commitment_period
                 ?challenge_window
                 ~kernels
-                ?enable_fast_fa_withdrawal
                 ?additional_uses
                 ?rpc_server
                 ?websockets
@@ -9844,6 +9843,7 @@ let test_deposit_and_fa_fast_withdraw =
       default_test_config with
       time_between_blocks = Some Nothing;
       enable_fa_bridge = Some true;
+      enable_fast_fa_withdrawal = Some true;
     }
     ~tags:["fast_withdrawal"; "fa_tokens"; "deposit"]
     ~title:"Deposit and fast withdraw FA tokens"
@@ -9851,7 +9851,6 @@ let test_deposit_and_fa_fast_withdraw =
     ~challenge_window
     ~kernels:[Kernel.Latest]
     ~additional_uses:[Constant.octez_codec]
-    ~enable_fast_fa_withdrawal:true
   @@ fun {
            sequencer;
            sc_rollup_address;
@@ -13249,11 +13248,11 @@ let test_fa_deposit_and_withdrawals_events =
           Some Client.(At (Time.of_notation_exn genesis_timestamp));
         time_between_blocks = Some Nothing;
         enable_fa_bridge = Some true;
+        enable_fast_fa_withdrawal = Some true;
       }
       ~mainnet_compat:false
       ~enable_dal:false
       ~enable_multichain:false
-      ~enable_fast_fa_withdrawal:true
       protocol
   in
   (* Send a FA deposit to the delayed inbox *)
