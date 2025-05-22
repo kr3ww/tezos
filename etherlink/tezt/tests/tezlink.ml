@@ -732,6 +732,19 @@ let test_tezlink_sync =
   in
   unit
 
+let test_tezlink_automated_block_production =
+  register_tezlink_test
+    ~title:"Test Tezlink automated block production"
+    ~tags:["auto"]
+    ~time_between_blocks:(Time_between_blocks 3.)
+  @@ fun {sequencer; proxy; sc_rollup_node; client; _} _protocol ->
+  let target_block_number = 5 in
+  let* () = Evm_node.wait_for_blueprint_applied sequencer target_block_number in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~proxy ~sequencer ~client ()
+  in
+  unit
+
 let test_tezlink_hash_rpc =
   register_tezlink_test ~title:"Test Tezlink hash rpc" ~tags:["rpc"; "hash"]
   @@ fun {sequencer; _} _protocol ->
@@ -1066,6 +1079,7 @@ let () =
   test_tezlink_constants [Alpha] ;
   test_tezlink_produceBlock [Alpha] ;
   test_tezlink_sync [Alpha] ;
+  test_tezlink_automated_block_production [Alpha] ;
   test_tezlink_hash_rpc [Alpha] ;
   test_tezlink_raw_json_cycle [Alpha] ;
   test_tezlink_chain_id [Alpha] ;
