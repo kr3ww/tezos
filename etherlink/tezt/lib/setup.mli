@@ -82,6 +82,7 @@ type test_config = {
   uses : Protocol.t -> Uses.t list;
   additional_uses : Uses.t list;
   rollup_history_mode : Sc_rollup_node.history_mode option;
+  dal_slots : int list option;
 }
 
 val default_test_config : test_config
@@ -119,7 +120,6 @@ val register_test :
   test_config ->
   kernel:Kernel.t ->
   enable_dal:bool ->
-  ?dal_slots:int list option ->
   enable_multichain:bool ->
   ?rpc_server:Evm_node.rpc_server ->
   ?websockets:bool ->
@@ -139,7 +139,6 @@ val register_multichain_test :
   test_config ->
   kernel:Kernel.t ->
   enable_dal:bool ->
-  ?dal_slots:int list option ->
   enable_multichain:bool ->
   l2_setups:Evm_node.l2_setup list option ->
   ?rpc_server:Evm_node.rpc_server ->
@@ -162,7 +161,6 @@ val register_test_for_kernels :
   test_config ->
   ?kernels:Kernel.t list ->
   enable_dal:bool ->
-  ?dal_slots:int list option ->
   enable_multichain:bool ->
   ?rpc_server:Evm_node.rpc_server ->
   ?websockets:bool ->
@@ -185,7 +183,6 @@ val setup_sequencer :
   ?drop_duplicate_when_injection:bool ->
   ?blueprints_publisher_order_enabled:bool ->
   enable_dal:bool ->
-  ?dal_slots:int list ->
   enable_multichain:bool ->
   ?rpc_server:Evm_node.rpc_server ->
   ?websockets:bool ->

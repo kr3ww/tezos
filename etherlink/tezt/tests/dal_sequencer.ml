@@ -41,11 +41,14 @@ let count_blueprint_sent_on_inbox sequencer counter =
    DAL (and none on the inbox). *)
 let test_publish_blueprints_on_dal ~dal_slot =
   register_test
-    {default_test_config with time_between_blocks = Some Nothing}
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      dal_slots = Some [dal_slot];
+    }
     ~tags:["evm"; "sequencer"; "data"]
     ~title:
       (sf "Sequencer publishes the blueprints on DAL slot index %d" dal_slot)
-    ~dal_slots:(Some [dal_slot])
   (* We want this test in the CI so we put no extra tags when DAL
      is active to avoid having the [ci_disabled] or [slow] tag. *)
   @@
