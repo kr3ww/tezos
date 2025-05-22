@@ -79,6 +79,7 @@ type test_config = {
   commitment_period : int option;
   challenge_window : int option;
   threshold_encryption : bool;
+  uses : Protocol.t -> Uses.t list;
 }
 
 val default_test_config : test_config
@@ -115,7 +116,6 @@ val register_test :
   __FILE__:string ->
   test_config ->
   kernel:Kernel.t ->
-  ?uses:(Protocol.t -> Uses.t list) ->
   ?additional_uses:Uses.t list ->
   ?rollup_history_mode:Sc_rollup_node.history_mode ->
   enable_dal:bool ->
@@ -138,7 +138,6 @@ val register_multichain_test :
   __FILE__:string ->
   test_config ->
   kernel:Kernel.t ->
-  ?uses:(Protocol.t -> Uses.t list) ->
   ?additional_uses:Uses.t list ->
   ?rollup_history_mode:Sc_rollup_node.history_mode ->
   enable_dal:bool ->
