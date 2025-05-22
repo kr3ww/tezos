@@ -89,6 +89,7 @@ type test_config = {
   enable_tx_queue : Evm_node.tx_queue_config option;
   spawn_rpc : int option;
   periodic_snapshot_path : string option;
+  l2_setups : Evm_node.l2_setup list option;
 }
 
 val default_test_config : test_config
@@ -127,7 +128,6 @@ val register_test :
   kernel:Kernel.t ->
   enable_dal:bool ->
   enable_multichain:bool ->
-  ?l2_setups:Evm_node.l2_setup list ->
   (sequencer_setup -> Protocol.t -> unit Lwt.t) ->
   title:string ->
   tags:string list ->
@@ -156,7 +156,6 @@ val register_test_for_kernels :
   ?kernels:Kernel.t list ->
   enable_dal:bool ->
   enable_multichain:bool ->
-  ?l2_setups:Evm_node.l2_setup list ->
   title:string ->
   tags:string list ->
   (sequencer_setup -> Protocol.t -> unit Lwt.t) ->

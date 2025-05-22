@@ -243,8 +243,8 @@ let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
 let register_all test_config ?(kernels = Kernel.all)
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration)
-    ?(use_multichain = default_multichain_registration) ?l2_setups ~title ~tags
-    body protocols =
+    ?(use_multichain = default_multichain_registration) ~title ~tags body
+    protocols =
   let dal_cases =
     match use_dal with
     | Register_both {extra_tags_with; extra_tags_without} ->
@@ -287,7 +287,6 @@ let register_all test_config ?(kernels = Kernel.all)
                 ~kernels
                 ~enable_dal
                 ~enable_multichain
-                ?l2_setups
                 ~title
                 ~tags:(te_tags @ dal_tags @ multichain_tags @ tags)
                 body
@@ -365,19 +364,20 @@ let register_tezlink_test test_config ~title ~tags scenario protocols =
       time_between_blocks = Some Nothing;
       rpc_server = Some Evm_node.Resto;
       enable_tx_queue = Some Evm_node.(Enable false);
+      l2_setups =
+        Some
+          [
+            {
+              (Evm_node.default_l2_setup ~l2_chain_id:12) with
+              l2_chain_family = "Michelson";
+              tez_bootstrap_accounts = test_config.tez_bootstrap_accounts;
+            };
+          ];
     }
     (*Tx queue is not yet compatible with tezlink *)
     ~kernels:[Kernel.Latest]
     ~title
     ~tags:("tezlink" :: tags)
-    ~l2_setups:
-      [
-        {
-          (Evm_node.default_l2_setup ~l2_chain_id:12) with
-          l2_chain_family = "Michelson";
-          tez_bootstrap_accounts = test_config.tez_bootstrap_accounts;
-        };
-      ]
     ~use_multichain:Register_with_feature
     scenario
     protocols
