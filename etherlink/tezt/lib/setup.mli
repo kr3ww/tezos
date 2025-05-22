@@ -54,7 +54,7 @@ type test_config = {
   max_delayed_inbox_blueprint_length : int;
   eth_bootstrap_accounts : string list;
   tez_bootstrap_accounts : Account.key list;
-  sequencer_rpc_port : int option;
+  sequencer_rpc_port : int;
   sequencer_private_rpc_port : int option;
   genesis_timestamp : Client.timestamp option;
   time_between_blocks : Evm_node.time_between_blocks option;

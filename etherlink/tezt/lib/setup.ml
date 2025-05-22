@@ -64,7 +64,7 @@ type test_config = {
   max_delayed_inbox_blueprint_length : int;
   eth_bootstrap_accounts : string list;
   tez_bootstrap_accounts : Account.key list;
-  sequencer_rpc_port : int option;
+  sequencer_rpc_port : int;
   sequencer_private_rpc_port : int option;
   genesis_timestamp : Client.timestamp option;
   time_between_blocks : Evm_node.time_between_blocks option;
@@ -107,7 +107,7 @@ let default_test_config =
     max_delayed_inbox_blueprint_length = 1000;
     eth_bootstrap_accounts = Evm_node.eth_default_bootstrap_accounts;
     tez_bootstrap_accounts = Evm_node.tez_default_bootstrap_accounts;
-    sequencer_rpc_port = None;
+    sequencer_rpc_port = Port.fresh ();
     sequencer_private_rpc_port = None;
     genesis_timestamp = None;
     time_between_blocks = None;
@@ -656,7 +656,7 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
   in
   let* sequencer =
     Evm_node.init
-      ?rpc_port:test_config.sequencer_rpc_port
+      ~rpc_port:test_config.sequencer_rpc_port
       ~patch_config:seq_patch_config
       ~mode:sequencer_mode
       ?history_mode:test_config.history_mode
