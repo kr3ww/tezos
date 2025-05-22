@@ -72,6 +72,7 @@ type test_config = {
   sequencer_pool_address : string option;
   da_fee : Wei.t option;
   minimum_base_fee_per_gas : Wei.t option;
+  preimages_dir : string option;
 }
 
 let default_test_config =
@@ -94,6 +95,7 @@ let default_test_config =
     sequencer_pool_address = None;
     da_fee = None;
     minimum_base_fee_per_gas = None;
+    preimages_dir = None;
   }
 
 let multichain_setup_to_single ~(setup : multichain_sequencer_setup) =
@@ -478,8 +480,8 @@ let setup_kernel test_config ~enable_multichain ~l2_chains ~l1_contracts
 
 let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
     ?commitment_period ?challenge_window ?(sequencer = Constant.bootstrap1)
-    ?(kernel = Constant.WASM.evm_kernel) ?evm_version ?preimages_dir
-    ?maximum_allowed_ticks ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
+    ?(kernel = Constant.WASM.evm_kernel) ?evm_version ?maximum_allowed_ticks
+    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
     ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
     ?(threshold_encryption = false) ?(drop_duplicate_when_injection = true)
     ?(blueprints_publisher_order_enabled = true) ?rollup_history_mode
@@ -516,7 +518,7 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
   let preimages_dir =
     Option.value
       ~default:(Sc_rollup_node.data_dir sc_rollup_node // "wasm_2_0_0")
-      preimages_dir
+      test_config.preimages_dir
   in
   let* output =
     setup_kernel
@@ -696,14 +698,13 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
     }
 
 let setup_sequencer test_config ?next_wasm_runtime ~mainnet_compat
-    ?commitment_period ?challenge_window ?kernel ?preimages_dir
-    ?maximum_allowed_ticks ?maximum_gas_per_transaction
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
-    ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?threshold_encryption
-    ?drop_duplicate_when_injection ?blueprints_publisher_order_enabled
-    ?rollup_history_mode ~enable_dal ?dal_slots ~enable_multichain ?rpc_server
-    ?websockets ?history_mode ?enable_tx_queue ?spawn_rpc
-    ?periodic_snapshot_path ?l2_chains protocol =
+    ?commitment_period ?challenge_window ?kernel ?maximum_allowed_ticks
+    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
+    ?enable_fa_bridge ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
+    ?threshold_encryption ?drop_duplicate_when_injection
+    ?blueprints_publisher_order_enabled ?rollup_history_mode ~enable_dal
+    ?dal_slots ~enable_multichain ?rpc_server ?websockets ?history_mode
+    ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path ?l2_chains protocol =
   (* Note that the chain_id is not important (it will become important later) *)
   let l2_chains =
     Option.value
@@ -729,7 +730,6 @@ let setup_sequencer test_config ?next_wasm_runtime ~mainnet_compat
       ?commitment_period
       ?challenge_window
       ?kernel
-      ?preimages_dir
       ?maximum_allowed_ticks
       ?max_blueprint_lookahead_in_seconds
       ?enable_fa_bridge
@@ -753,7 +753,7 @@ let setup_sequencer test_config ?next_wasm_runtime ~mainnet_compat
   in
   return (multichain_setup_to_single ~setup:sequencer_setup)
 
-let register_multichain_test ~__FILE__ test_config ~kernel ?preimages_dir
+let register_multichain_test ~__FILE__ test_config ~kernel
     ?maximum_allowed_ticks ?maximum_gas_per_transaction
     ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
     ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?commitment_period
@@ -801,7 +801,6 @@ let register_multichain_test ~__FILE__ test_config ~kernel ?preimages_dir
         ?commitment_period
         ?challenge_window
         ~kernel:kernel_use
-        ?preimages_dir
         ?maximum_allowed_ticks
         ?max_blueprint_lookahead_in_seconds
         ?enable_fa_bridge
@@ -854,14 +853,13 @@ let register_multichain_test ~__FILE__ test_config ~kernel ?preimages_dir
       protocols
 
 (* Register a single variant of a test but for all protocols. *)
-let register_test ~__FILE__ test_config ~kernel ?preimages_dir
-    ?maximum_allowed_ticks ?maximum_gas_per_transaction
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
-    ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?commitment_period
-    ?challenge_window ?threshold_encryption ?uses ?additional_uses
-    ?rollup_history_mode ~enable_dal ?dal_slots ~enable_multichain ?rpc_server
-    ?websockets ?history_mode ?enable_tx_queue ?spawn_rpc
-    ?periodic_snapshot_path ?l2_setups body ~title ~tags protocols =
+let register_test ~__FILE__ test_config ~kernel ?maximum_allowed_ticks
+    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
+    ?enable_fa_bridge ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
+    ?commitment_period ?challenge_window ?threshold_encryption ?uses
+    ?additional_uses ?rollup_history_mode ~enable_dal ?dal_slots
+    ~enable_multichain ?rpc_server ?websockets ?history_mode ?enable_tx_queue
+    ?spawn_rpc ?periodic_snapshot_path ?l2_setups body ~title ~tags protocols =
   let body sequencer_setup =
     body (multichain_setup_to_single ~setup:sequencer_setup)
   in
@@ -869,7 +867,6 @@ let register_test ~__FILE__ test_config ~kernel ?preimages_dir
     ~__FILE__
     test_config
     ~kernel
-    ?preimages_dir
     ?maximum_allowed_ticks
     ?maximum_gas_per_transaction
     ?max_blueprint_lookahead_in_seconds
@@ -898,7 +895,7 @@ let register_test ~__FILE__ test_config ~kernel ?preimages_dir
     protocols
 
 let register_test_for_kernels ~__FILE__ test_config ?(kernels = Kernel.all)
-    ?preimages_dir ?maximum_allowed_ticks ?maximum_gas_per_transaction
+    ?maximum_allowed_ticks ?maximum_gas_per_transaction
     ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?rollup_history_mode
     ?commitment_period ?challenge_window ?additional_uses ~threshold_encryption
     ~enable_dal ?dal_slots ~enable_multichain ?rpc_server ?websockets
@@ -913,7 +910,6 @@ let register_test_for_kernels ~__FILE__ test_config ?(kernels = Kernel.all)
         ?commitment_period
         ?challenge_window
         ~kernel
-        ?preimages_dir
         ?maximum_allowed_ticks
         ?maximum_gas_per_transaction
         ?max_blueprint_lookahead_in_seconds
