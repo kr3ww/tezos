@@ -56,7 +56,7 @@ type test_config = {
   tez_bootstrap_accounts : Account.key list;
   sequencer_rpc_port : int;
   sequencer_private_rpc_port : int;
-  genesis_timestamp : Client.timestamp option;
+  genesis_timestamp : Client.timestamp;
   time_between_blocks : Evm_node.time_between_blocks option;
   max_blueprints_lag : int option;
   max_blueprints_ahead : int option;

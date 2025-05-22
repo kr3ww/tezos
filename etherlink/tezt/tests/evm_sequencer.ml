@@ -345,7 +345,7 @@ let register_upgrade_all ~title ~tags ~genesis_timestamp test_config
       register_all
         {
           test_config with
-          genesis_timestamp = Some genesis_timestamp;
+          genesis_timestamp;
           time_between_blocks =
             (match test_config.time_between_blocks with
             | None -> Some Evm_node.Nothing
@@ -3923,7 +3923,7 @@ let test_self_upgrade_kernel =
   register_all
     {
       default_test_config with
-      genesis_timestamp = Some genesis_timestamp;
+      genesis_timestamp;
       time_between_blocks = Some Nothing;
     }
     ~kernels:[Latest]
@@ -5272,8 +5272,7 @@ let test_upgrade_injected_before_flush_level =
   register_all
     {
       default_test_config with
-      genesis_timestamp =
-        Some Client.(At (Time.of_notation_exn genesis_timestamp));
+      genesis_timestamp = Client.(At (Time.of_notation_exn genesis_timestamp));
       time_between_blocks = Some Nothing;
       delayed_inbox_timeout = Some 0;
       delayed_inbox_min_levels = Some 1;
@@ -5403,8 +5402,7 @@ let test_upgrade_activated_after_flush_level =
   register_all
     {
       default_test_config with
-      genesis_timestamp =
-        Some Client.(At (Time.of_notation_exn genesis_timestamp));
+      genesis_timestamp = Client.(At (Time.of_notation_exn genesis_timestamp));
       time_between_blocks = Some Nothing;
       delayed_inbox_timeout = Some 0;
       delayed_inbox_min_levels = Some 1;
@@ -5560,8 +5558,7 @@ let test_upgrade_injected_after_flush_level =
   register_all
     {
       default_test_config with
-      genesis_timestamp =
-        Some Client.(At (Time.of_notation_exn genesis_timestamp));
+      genesis_timestamp = Client.(At (Time.of_notation_exn genesis_timestamp));
       time_between_blocks = Some Nothing;
       delayed_inbox_timeout = Some 0;
       delayed_inbox_min_levels = Some 1;
@@ -5714,7 +5711,7 @@ let test_flushed_blueprint_reorg_upgrade =
   register_all
     {
       default_test_config with
-      genesis_timestamp = Some genesis_timestamp;
+      genesis_timestamp;
       time_between_blocks = Some Nothing;
       delayed_inbox_timeout = Some 0;
       delayed_inbox_min_levels = Some 1;
@@ -5937,7 +5934,7 @@ let test_forced_blueprint_takes_pred_timestamp =
     {
       default_test_config with
       genesis_timestamp =
-        Some Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"));
+        Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"));
       time_between_blocks = Some Nothing;
       delayed_inbox_timeout = Some 1;
       delayed_inbox_min_levels = Some 1;
@@ -6001,7 +5998,7 @@ let test_forced_blueprint_takes_l1_timestamp =
     {
       default_test_config with
       genesis_timestamp =
-        Some Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"));
+        Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"));
       time_between_blocks = Some Nothing;
       delayed_inbox_timeout = Some 1;
       delayed_inbox_min_levels = Some 1;
@@ -6217,7 +6214,7 @@ let test_force_kernel_upgrade =
   register_all
     {
       default_test_config with
-      genesis_timestamp = Some genesis_timestamp;
+      genesis_timestamp;
       time_between_blocks = Some Nothing;
       additional_uses = [Constant.WASM.debug_kernel];
     }
@@ -6542,7 +6539,7 @@ let test_non_increasing_timestamp =
     {
       default_test_config with
       genesis_timestamp =
-        Some Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"));
+        Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"));
       time_between_blocks = Some Nothing;
     }
     ~kernels:[Kernel.Latest]
@@ -6575,7 +6572,7 @@ let test_timestamp_from_the_future =
     {
       default_test_config with
       genesis_timestamp =
-        Some Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"));
+        Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"));
       time_between_blocks = Some Nothing;
       max_blueprint_lookahead_in_seconds = Some 300L;
     }
@@ -6811,7 +6808,7 @@ let test_sequencer_diverge =
     {
       default_test_config with
       genesis_timestamp =
-        Some Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"));
+        Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"));
       time_between_blocks = Some Nothing;
       sequencer = Some Constant.bootstrap1;
     }
@@ -7596,7 +7593,7 @@ let test_preimages_endpoint =
   register_all
     {
       default_test_config with
-      genesis_timestamp = Some genesis_timestamp;
+      genesis_timestamp;
       time_between_blocks = Some Nothing;
       sequencer = Some Constant.bootstrap1;
       additional_uses = [Constant.WASM.ghostnet_kernel];
@@ -7769,7 +7766,7 @@ let test_preimages_endpoint_retry =
   register_all
     {
       default_test_config with
-      genesis_timestamp = Some genesis_timestamp;
+      genesis_timestamp;
       time_between_blocks = Some Nothing;
       sequencer = Some Constant.bootstrap1;
       additional_uses = [Constant.WASM.ghostnet_kernel];
@@ -10595,7 +10592,7 @@ let test_regression_block_hash_gen =
   register_all
     {
       default_test_config with
-      genesis_timestamp = Some Client.(At (Time.of_notation_exn timestamp));
+      genesis_timestamp = Client.(At (Time.of_notation_exn timestamp));
       time_between_blocks = Some Nothing;
     }
     ~tags:["evm"; "l2_call"; "block_hash"; "timestamp"]
@@ -12393,7 +12390,7 @@ let test_apply_from_full_history_mode =
   register_all
     {
       default_test_config with
-      genesis_timestamp = Some genesis_timestamp;
+      genesis_timestamp;
       time_between_blocks = Some Nothing;
     }
     ~tags:["evm"; "observer"]
@@ -13070,7 +13067,7 @@ let test_observer_periodic_snapshot =
   register_all
     {
       default_test_config with
-      genesis_timestamp = Some genesis_timestamp;
+      genesis_timestamp;
       time_between_blocks = Some Nothing;
       websockets = Some false;
       history_mode = Some (Rolling gc);
@@ -13186,8 +13183,7 @@ let test_deposit_event =
     Setup.setup_sequencer
       {
         default_test_config with
-        genesis_timestamp =
-          Some Client.(At (Time.of_notation_exn genesis_timestamp));
+        genesis_timestamp = Client.(At (Time.of_notation_exn genesis_timestamp));
         time_between_blocks = Some Nothing;
       }
       ~mainnet_compat:false
@@ -13253,8 +13249,7 @@ let test_withdrawal_events =
     Setup.setup_sequencer
       {
         default_test_config with
-        genesis_timestamp =
-          Some Client.(At (Time.of_notation_exn genesis_timestamp));
+        genesis_timestamp = Client.(At (Time.of_notation_exn genesis_timestamp));
         time_between_blocks = Some Nothing;
         enable_fast_withdrawal = Some true;
       }
@@ -13344,8 +13339,7 @@ let test_fa_deposit_and_withdrawals_events =
     Setup.setup_sequencer
       {
         default_test_config with
-        genesis_timestamp =
-          Some Client.(At (Time.of_notation_exn genesis_timestamp));
+        genesis_timestamp = Client.(At (Time.of_notation_exn genesis_timestamp));
         time_between_blocks = Some Nothing;
         enable_fa_bridge = Some true;
         enable_fast_fa_withdrawal = Some true;

@@ -66,7 +66,7 @@ type test_config = {
   tez_bootstrap_accounts : Account.key list;
   sequencer_rpc_port : int;
   sequencer_private_rpc_port : int;
-  genesis_timestamp : Client.timestamp option;
+  genesis_timestamp : Client.timestamp;
   time_between_blocks : Evm_node.time_between_blocks option;
   max_blueprints_lag : int option;
   max_blueprints_ahead : int option;
@@ -109,7 +109,8 @@ let default_test_config =
     tez_bootstrap_accounts = Evm_node.tez_default_bootstrap_accounts;
     sequencer_rpc_port = Port.fresh ();
     sequencer_private_rpc_port = Port.fresh ();
-    genesis_timestamp = None;
+    genesis_timestamp =
+      Ago (Client.Time.Span.of_seconds_exn (3600. *. 24. *. 365.));
     time_between_blocks = None;
     max_blueprints_lag = None;
     max_blueprints_ahead = None;
@@ -508,7 +509,7 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
     setup_l1
       ?commitment_period:test_config.commitment_period
       ?challenge_window:test_config.challenge_window
-      ?timestamp:test_config.genesis_timestamp
+      ~timestamp:test_config.genesis_timestamp
       protocol
   in
   let* dal_node =
@@ -614,7 +615,7 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
              private_rpc_port = Some test_config.sequencer_private_rpc_port;
              time_between_blocks = test_config.time_between_blocks;
              sequencer = sequencer.alias;
-             genesis_timestamp = test_config.genesis_timestamp;
+             genesis_timestamp = Some test_config.genesis_timestamp;
              max_blueprints_lag = test_config.max_blueprints_lag;
              max_blueprints_ahead = test_config.max_blueprints_ahead;
              max_blueprints_catchup = test_config.max_blueprints_catchup;
@@ -636,7 +637,7 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
              private_rpc_port = Some test_config.sequencer_private_rpc_port;
              time_between_blocks = test_config.time_between_blocks;
              sequencer = sequencer.alias;
-             genesis_timestamp = test_config.genesis_timestamp;
+             genesis_timestamp = Some test_config.genesis_timestamp;
              max_blueprints_lag = test_config.max_blueprints_lag;
              max_blueprints_ahead = test_config.max_blueprints_ahead;
              max_blueprints_catchup = test_config.max_blueprints_catchup;
