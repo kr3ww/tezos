@@ -1452,6 +1452,15 @@ let test_tezlink_hash_rpc =
       ~error_msg:"Block hash should be different") ;
   unit
 
+let test_tezlink_sync =
+  register_tezlink_test ~title:"Test Tezlink sync" ~tags:["sync"]
+  @@ fun {sequencer; client; sc_rollup_node; proxy; _} _protocol ->
+  let*@ _ = produce_block sequencer in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~proxy ~sequencer ~client ()
+  in
+  unit
+
 let test_tezlink_transfer =
   let bootstrap_balance = Tez.of_mutez_int 3_800_000_000_000 in
   register_tezlink_test
@@ -14130,6 +14139,7 @@ let () =
   test_tezlink_hash_rpc [Alpha] ;
   test_tezlink_chain_id [Alpha] ;
   test_tezlink_bootstrapped [Alpha] ;
+  test_tezlink_sync [Alpha] ;
   test_tezlink_transfer [Alpha] ;
   test_tezlink_reveal [Alpha] ;
   test_fa_deposit_can_be_claimed [Alpha] ;
