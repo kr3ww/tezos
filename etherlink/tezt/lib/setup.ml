@@ -79,6 +79,7 @@ type test_config = {
   enable_fa_bridge : bool option;
   enable_fast_withdrawal : bool option;
   enable_fast_fa_withdrawal : bool option;
+  commitment_period : int option;
 }
 
 let default_test_config =
@@ -108,6 +109,7 @@ let default_test_config =
     enable_fa_bridge = None;
     enable_fast_withdrawal = None;
     enable_fast_fa_withdrawal = None;
+    commitment_period = None;
   }
 
 let multichain_setup_to_single ~(setup : multichain_sequencer_setup) =
@@ -474,7 +476,7 @@ let setup_kernel test_config ~enable_multichain ~l2_chains ~l1_contracts
       ()
 
 let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
-    ?commitment_period ?challenge_window ?(sequencer = Constant.bootstrap1)
+    ?challenge_window ?(sequencer = Constant.bootstrap1)
     ?(kernel = Constant.WASM.evm_kernel) ?evm_version
     ?(threshold_encryption = false) ?(drop_duplicate_when_injection = true)
     ?(blueprints_publisher_order_enabled = true) ?rollup_history_mode
@@ -482,7 +484,7 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
     ?history_mode ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path protocol =
   let* node, client =
     setup_l1
-      ?commitment_period
+      ?commitment_period:test_config.commitment_period
       ?challenge_window
       ?timestamp:test_config.genesis_timestamp
       protocol
@@ -686,7 +688,7 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
     }
 
 let setup_sequencer test_config ?next_wasm_runtime ~mainnet_compat
-    ?commitment_period ?challenge_window ?kernel ?threshold_encryption
+    ?challenge_window ?kernel ?threshold_encryption
     ?drop_duplicate_when_injection ?blueprints_publisher_order_enabled
     ?rollup_history_mode ~enable_dal ?dal_slots ~enable_multichain ?rpc_server
     ?websockets ?history_mode ?enable_tx_queue ?spawn_rpc
@@ -714,7 +716,6 @@ let setup_sequencer test_config ?next_wasm_runtime ~mainnet_compat
       test_config
       ?next_wasm_runtime
       ~mainnet_compat
-      ?commitment_period
       ?challenge_window
       ?kernel
       ?blueprints_publisher_order_enabled
@@ -735,9 +736,9 @@ let setup_sequencer test_config ?next_wasm_runtime ~mainnet_compat
   in
   return (multichain_setup_to_single ~setup:sequencer_setup)
 
-let register_multichain_test ~__FILE__ test_config ~kernel ?commitment_period
-    ?challenge_window ?(threshold_encryption = false) ?(uses = uses)
-    ?(additional_uses = []) ?rollup_history_mode ~enable_dal
+let register_multichain_test ~__FILE__ test_config ~kernel ?challenge_window
+    ?(threshold_encryption = false) ?(uses = uses) ?(additional_uses = [])
+    ?rollup_history_mode ~enable_dal
     ?(dal_slots = if enable_dal then Some [0; 1; 2; 3] else None)
     ~enable_multichain ~l2_setups ?rpc_server ?websockets ?history_mode
     ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path body ~title ~tags
@@ -778,7 +779,6 @@ let register_multichain_test ~__FILE__ test_config ~kernel ?commitment_period
       setup_sequencer_internal
         test_config
         ~mainnet_compat:false
-        ?commitment_period
         ?challenge_window
         ~kernel:kernel_use
         ~threshold_encryption
@@ -828,11 +828,11 @@ let register_multichain_test ~__FILE__ test_config ~kernel ?commitment_period
       protocols
 
 (* Register a single variant of a test but for all protocols. *)
-let register_test ~__FILE__ test_config ~kernel ?commitment_period
-    ?challenge_window ?threshold_encryption ?uses ?additional_uses
-    ?rollup_history_mode ~enable_dal ?dal_slots ~enable_multichain ?rpc_server
-    ?websockets ?history_mode ?enable_tx_queue ?spawn_rpc
-    ?periodic_snapshot_path ?l2_setups body ~title ~tags protocols =
+let register_test ~__FILE__ test_config ~kernel ?challenge_window
+    ?threshold_encryption ?uses ?additional_uses ?rollup_history_mode
+    ~enable_dal ?dal_slots ~enable_multichain ?rpc_server ?websockets
+    ?history_mode ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path ?l2_setups
+    body ~title ~tags protocols =
   let body sequencer_setup =
     body (multichain_setup_to_single ~setup:sequencer_setup)
   in
@@ -840,7 +840,6 @@ let register_test ~__FILE__ test_config ~kernel ?commitment_period
     ~__FILE__
     test_config
     ~kernel
-    ?commitment_period
     ?challenge_window
     ?threshold_encryption
     ?uses
@@ -862,7 +861,7 @@ let register_test ~__FILE__ test_config ~kernel ?commitment_period
     protocols
 
 let register_test_for_kernels ~__FILE__ test_config ?(kernels = Kernel.all)
-    ?rollup_history_mode ?commitment_period ?challenge_window ?additional_uses
+    ?rollup_history_mode ?challenge_window ?additional_uses
     ~threshold_encryption ~enable_dal ?dal_slots ~enable_multichain ?rpc_server
     ?websockets ?history_mode ?enable_tx_queue ?spawn_rpc
     ?periodic_snapshot_path ?l2_setups ~title ~tags body protocols =
@@ -871,7 +870,6 @@ let register_test_for_kernels ~__FILE__ test_config ?(kernels = Kernel.all)
       register_test
         ~__FILE__
         test_config
-        ?commitment_period
         ?challenge_window
         ~kernel
         ?additional_uses
