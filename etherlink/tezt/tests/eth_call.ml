@@ -30,7 +30,6 @@ let register test_config ?(kernels = Kernel.all) ?rollup_history_mode
     ?rollup_history_mode
     ~enable_dal:false
     ~enable_multichain:false
-    ~threshold_encryption:false
     ~title
     ~tags
     body

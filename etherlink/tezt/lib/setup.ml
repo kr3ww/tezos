@@ -81,6 +81,7 @@ type test_config = {
   enable_fast_fa_withdrawal : bool option;
   commitment_period : int option;
   challenge_window : int option;
+  threshold_encryption : bool;
 }
 
 let default_test_config =
@@ -112,6 +113,7 @@ let default_test_config =
     enable_fast_fa_withdrawal = None;
     commitment_period = None;
     challenge_window = None;
+    threshold_encryption = false;
   }
 
 let multichain_setup_to_single ~(setup : multichain_sequencer_setup) =
@@ -479,8 +481,7 @@ let setup_kernel test_config ~enable_multichain ~l2_chains ~l1_contracts
 
 let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
     ?(sequencer = Constant.bootstrap1) ?(kernel = Constant.WASM.evm_kernel)
-    ?evm_version ?(threshold_encryption = false)
-    ?(drop_duplicate_when_injection = true)
+    ?evm_version ?(drop_duplicate_when_injection = true)
     ?(blueprints_publisher_order_enabled = true) ?rollup_history_mode
     ~enable_dal ?dal_slots ~enable_multichain ~l2_chains ?rpc_server ?websockets
     ?history_mode ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path protocol =
@@ -587,7 +588,7 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
       ()
   in
   let* sequencer_mode =
-    if threshold_encryption then
+    if test_config.threshold_encryption then
       let sequencer_sidecar = Dsn_node.sequencer () in
       let* () = Dsn_node.start sequencer_sidecar in
       return
@@ -690,10 +691,10 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
     }
 
 let setup_sequencer test_config ?next_wasm_runtime ~mainnet_compat ?kernel
-    ?threshold_encryption ?drop_duplicate_when_injection
-    ?blueprints_publisher_order_enabled ?rollup_history_mode ~enable_dal
-    ?dal_slots ~enable_multichain ?rpc_server ?websockets ?history_mode
-    ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path ?l2_chains protocol =
+    ?drop_duplicate_when_injection ?blueprints_publisher_order_enabled
+    ?rollup_history_mode ~enable_dal ?dal_slots ~enable_multichain ?rpc_server
+    ?websockets ?history_mode ?enable_tx_queue ?spawn_rpc
+    ?periodic_snapshot_path ?l2_chains protocol =
   (* Note that the chain_id is not important (it will become important later) *)
   let l2_chains =
     Option.value
@@ -720,7 +721,6 @@ let setup_sequencer test_config ?next_wasm_runtime ~mainnet_compat ?kernel
       ?kernel
       ?blueprints_publisher_order_enabled
       ?drop_duplicate_when_injection
-      ?threshold_encryption
       ?rollup_history_mode
       ?websockets
       ?history_mode
@@ -736,9 +736,8 @@ let setup_sequencer test_config ?next_wasm_runtime ~mainnet_compat ?kernel
   in
   return (multichain_setup_to_single ~setup:sequencer_setup)
 
-let register_multichain_test ~__FILE__ test_config ~kernel
-    ?(threshold_encryption = false) ?(uses = uses) ?(additional_uses = [])
-    ?rollup_history_mode ~enable_dal
+let register_multichain_test ~__FILE__ test_config ~kernel ?(uses = uses)
+    ?(additional_uses = []) ?rollup_history_mode ~enable_dal
     ?(dal_slots = if enable_dal then Some [0; 1; 2; 3] else None)
     ~enable_multichain ~l2_setups ?rpc_server ?websockets ?history_mode
     ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path body ~title ~tags
@@ -746,7 +745,7 @@ let register_multichain_test ~__FILE__ test_config ~kernel
   let kernel_tag, kernel_use = Kernel.to_uses_and_tags kernel in
   let tags = kernel_tag :: tags in
   let additional_uses =
-    (if threshold_encryption then [Constant.octez_dsn_node] else [])
+    (if test_config.threshold_encryption then [Constant.octez_dsn_node] else [])
     @ [kernel_use]
     @ (if enable_dal then [Constant.octez_dal_node] else [])
     @ additional_uses
@@ -780,7 +779,6 @@ let register_multichain_test ~__FILE__ test_config ~kernel
         test_config
         ~mainnet_compat:false
         ~kernel:kernel_use
-        ~threshold_encryption
         ?rollup_history_mode
         ?websockets
         ?history_mode
@@ -797,7 +795,7 @@ let register_multichain_test ~__FILE__ test_config ~kernel
     body sequencer_setup protocol
   in
   let tags =
-    (if threshold_encryption then ["threshold_encryption"] else [])
+    (if test_config.threshold_encryption then ["threshold_encryption"] else [])
     @ (if enable_dal then ["dal"] else [])
     @ (if enable_multichain then ["multichain_enabled"] else [])
     @ tags
@@ -806,7 +804,7 @@ let register_multichain_test ~__FILE__ test_config ~kernel
     sf
       "%s (%s, %s, %s, %s)"
       title
-      (if threshold_encryption then "te_sequencer" else "sequencer")
+      (if test_config.threshold_encryption then "te_sequencer" else "sequencer")
       kernel_tag
       (if enable_dal then "with dal" else "without dal")
       (if enable_multichain then "multichain" else "single chain")
@@ -827,10 +825,10 @@ let register_multichain_test ~__FILE__ test_config ~kernel
       protocols
 
 (* Register a single variant of a test but for all protocols. *)
-let register_test ~__FILE__ test_config ~kernel ?threshold_encryption ?uses
-    ?additional_uses ?rollup_history_mode ~enable_dal ?dal_slots
-    ~enable_multichain ?rpc_server ?websockets ?history_mode ?enable_tx_queue
-    ?spawn_rpc ?periodic_snapshot_path ?l2_setups body ~title ~tags protocols =
+let register_test ~__FILE__ test_config ~kernel ?uses ?additional_uses
+    ?rollup_history_mode ~enable_dal ?dal_slots ~enable_multichain ?rpc_server
+    ?websockets ?history_mode ?enable_tx_queue ?spawn_rpc
+    ?periodic_snapshot_path ?l2_setups body ~title ~tags protocols =
   let body sequencer_setup =
     body (multichain_setup_to_single ~setup:sequencer_setup)
   in
@@ -838,7 +836,6 @@ let register_test ~__FILE__ test_config ~kernel ?threshold_encryption ?uses
     ~__FILE__
     test_config
     ~kernel
-    ?threshold_encryption
     ?uses
     ?additional_uses
     ?rollup_history_mode
@@ -858,10 +855,9 @@ let register_test ~__FILE__ test_config ~kernel ?threshold_encryption ?uses
     protocols
 
 let register_test_for_kernels ~__FILE__ test_config ?(kernels = Kernel.all)
-    ?rollup_history_mode ?additional_uses ~threshold_encryption ~enable_dal
-    ?dal_slots ~enable_multichain ?rpc_server ?websockets ?history_mode
-    ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path ?l2_setups ~title ~tags
-    body protocols =
+    ?rollup_history_mode ?additional_uses ~enable_dal ?dal_slots
+    ~enable_multichain ?rpc_server ?websockets ?history_mode ?enable_tx_queue
+    ?spawn_rpc ?periodic_snapshot_path ?l2_setups ~title ~tags body protocols =
   List.iter
     (fun kernel ->
       register_test
@@ -872,7 +868,6 @@ let register_test_for_kernels ~__FILE__ test_config ?(kernels = Kernel.all)
         ?rpc_server
         ?websockets
         ?history_mode
-        ~threshold_encryption
         ?rollup_history_mode
         ~enable_dal
         ?dal_slots
