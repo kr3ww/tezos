@@ -106,7 +106,10 @@ register_jsa_functions!(
     raise_store_amo_access_fault_exception => (JSA::raise_store_amo_access_fault_exception, AbiCall<2>::args),
     ecall_from_mode => (JSA::ecall::<MC>, AbiCall<2>::args),
     memory_store => (JSA::memory_store::<MC>, AbiCall<5>::args),
-    memory_load => (JSA::memory_load::<MC>, AbiCall::<6>::args)
+    memory_load => (JSA::memory_load::<MC>, AbiCall::<6>::args),
+    set_reservation_set => (JSA::set_reservation_set::<MC>, AbiCall<2>::args),
+    reset_reservation_set => (JSA::reset_reservation_set::<MC>, AbiCall<1>::args),
+    test_and_unset_reservation_set => (JSA::test_and_unset_reservation_set::<MC>, AbiCall<2>::args),
 );
 
 /// State Access that a JIT-compiled block may use.
@@ -267,6 +270,27 @@ pub trait JitStateAccess: ManagerReadWrite {
         }
     }
 
+    /// Set the reservation set to the given starting address.
+    extern "C" fn set_reservation_set<MC: MemoryConfig>(
+        core: &mut MachineCoreState<MC, Self>,
+        address: u64,
+    ) {
+        <MachineCoreState<MC, Self> as ICB>::set_reservation_set(core, address);
+    }
+
+    /// Unset any reservation.
+    extern "C" fn reset_reservation_set<MC: MemoryConfig>(core: &mut MachineCoreState<MC, Self>) {
+        <MachineCoreState<MC, Self> as ICB>::reset_reservation_set(core);
+    }
+
+    /// Check whether the given 'address' is within the reservation set and reset the reservation set.
+    extern "C" fn test_and_unset_reservation_set<MC: MemoryConfig>(
+        core: &mut MachineCoreState<MC, Self>,
+        address: u64,
+    ) -> bool {
+        <MachineCoreState<MC, Self> as ICB>::test_and_unset_reservation_set(core, address)
+    }
+
     // -------------
     // IR Generation
     // -------------
@@ -360,6 +384,9 @@ pub struct JsaCalls<'a, MC: MemoryConfig, JSA: JitStateAccess> {
     ecall_from_mode: Option<FuncRef>,
     memory_store: Option<FuncRef>,
     memory_load: Option<FuncRef>,
+    set_reservation_set: Option<FuncRef>,
+    reset_reservation_set: Option<FuncRef>,
+    test_and_unset_reservation_set: Option<FuncRef>,
     _pd: PhantomData<(MC, JSA)>,
 }
 
@@ -383,6 +410,9 @@ impl<'a, MC: MemoryConfig, JSA: JitStateAccess> JsaCalls<'a, MC, JSA> {
             ecall_from_mode: None,
             memory_store: None,
             memory_load: None,
+            set_reservation_set: None,
+            reset_reservation_set: None,
+            test_and_unset_reservation_set: None,
             _pd: PhantomData,
         }
     }
@@ -591,6 +621,63 @@ impl<'a, MC: MemoryConfig, JSA: JitStateAccess> JsaCalls<'a, MC, JSA> {
             let xval = unsafe { xval_slot.load(builder) };
             X64(xval)
         })
+    }
+
+    /// Emit the required IR to call `set_reservation_set`.
+    ///
+    /// Sets the reservation set to the given address.
+    pub(super) fn set_reservation_set(
+        &mut self,
+        builder: &mut FunctionBuilder<'_>,
+        core_ptr: Value,
+        address: X64,
+    ) {
+        let set_reservation_set = self.set_reservation_set.get_or_insert_with(|| {
+            self.module
+                .declare_func_in_func(self.imports.set_reservation_set, builder.func)
+        });
+
+        builder
+            .ins()
+            .call(*set_reservation_set, &[core_ptr, address.0]);
+    }
+
+    /// Emit the required IR to call `reset_reservation_set`.
+    ///
+    /// Unsets any reservation.
+    pub(super) fn reset_reservation_set(
+        &mut self,
+        builder: &mut FunctionBuilder<'_>,
+        core_ptr: Value,
+    ) {
+        let reset_reservation_set = self.reset_reservation_set.get_or_insert_with(|| {
+            self.module
+                .declare_func_in_func(self.imports.reset_reservation_set, builder.func)
+        });
+
+        builder.ins().call(*reset_reservation_set, &[core_ptr]);
+    }
+
+    /// Emit the required IR to call `test_and_unset_reservation_set`.
+    ///
+    /// Checks whether the given address is within the reservation set and resets the reservation set.
+    /// Returns `true` if the address was within the reservation set, `false` otherwise.
+    pub(super) fn test_and_unset_reservation_set(
+        &mut self,
+        builder: &mut FunctionBuilder<'_>,
+        core_ptr: Value,
+        address: X64,
+    ) -> Value {
+        let test_and_unset_reservation_set =
+            self.test_and_unset_reservation_set.get_or_insert_with(|| {
+                self.module
+                    .declare_func_in_func(self.imports.test_and_unset_reservation_set, builder.func)
+            });
+
+        let call = builder
+            .ins()
+            .call(*test_and_unset_reservation_set, &[core_ptr, address.0]);
+        builder.inst_results(call)[0]
     }
 }
 

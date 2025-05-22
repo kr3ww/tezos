@@ -205,6 +205,17 @@ pub(crate) trait ICB {
             self.xregister_write_nz(reg, value)
         }
     }
+
+    /// Set the start address for the reservation set.
+    fn set_reservation_set(&mut self, address: Self::XValue);
+
+    /// Unset any held reservation set.
+    fn reset_reservation_set(&mut self);
+
+    /// Check whether the given 'address' is within the reservation set and reset the reservation set.
+    ///
+    /// Returns `True` if the address is within the reservation set, `False` otherwise.
+    fn test_and_unset_reservation_set(&mut self, address: Self::XValue) -> Self::Bool;
 }
 
 impl<MC: MemoryConfig, M: ManagerReadWrite> ICB for MachineCoreState<MC, M> {
@@ -416,6 +427,21 @@ impl<MC: MemoryConfig, M: ManagerReadWrite> ICB for MachineCoreState<MC, M> {
         };
 
         res.map_err(|_: BadMemoryAccess| Exception::LoadAccessFault(address))
+    }
+
+    #[inline(always)]
+    fn set_reservation_set(&mut self, address: Self::XValue) {
+        self.hart.reservation_set.set(address)
+    }
+
+    #[inline(always)]
+    fn reset_reservation_set(&mut self) {
+        self.hart.reservation_set.reset()
+    }
+
+    #[inline(always)]
+    fn test_and_unset_reservation_set(&mut self, address: Self::XValue) -> Self::Bool {
+        self.hart.reservation_set.test_and_unset(address)
     }
 }
 

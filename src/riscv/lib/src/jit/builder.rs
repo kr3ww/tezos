@@ -514,6 +514,21 @@ impl<MC: MemoryConfig, JSA: JitStateAccess> ICB for Builder<'_, MC, JSA> {
 
         Some(res)
     }
+
+    fn set_reservation_set(&mut self, address: Self::XValue) {
+        self.jsa_call
+            .set_reservation_set(&mut self.builder, self.core_ptr_val, address);
+    }
+
+    fn reset_reservation_set(&mut self) {
+        self.jsa_call
+            .reset_reservation_set(&mut self.builder, self.core_ptr_val);
+    }
+
+    fn test_and_unset_reservation_set(&mut self, address: Self::XValue) -> Self::Bool {
+        self.jsa_call
+            .test_and_unset_reservation_set(&mut self.builder, self.core_ptr_val, address)
+    }
 }
 
 impl From<Predicate> for IntCC {
