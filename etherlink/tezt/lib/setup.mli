@@ -73,6 +73,7 @@ type test_config = {
   maximum_allowed_ticks : int64 option;
   maximum_gas_per_transaction : int64 option;
   max_blueprint_lookahead_in_seconds : int64 option;
+  enable_fa_bridge : bool option;
 }
 
 val default_test_config : test_config
@@ -109,7 +110,6 @@ val register_test :
   __FILE__:string ->
   test_config ->
   kernel:Kernel.t ->
-  ?enable_fa_bridge:bool ->
   ?enable_fast_withdrawal:bool ->
   ?enable_fast_fa_withdrawal:bool ->
   ?commitment_period:int ->
@@ -138,7 +138,6 @@ val register_multichain_test :
   __FILE__:string ->
   test_config ->
   kernel:Kernel.t ->
-  ?enable_fa_bridge:bool ->
   ?enable_fast_withdrawal:bool ->
   ?enable_fast_fa_withdrawal:bool ->
   ?commitment_period:int ->
@@ -170,7 +169,6 @@ val register_test_for_kernels :
   __FILE__:string ->
   test_config ->
   ?kernels:Kernel.t list ->
-  ?enable_fa_bridge:bool ->
   ?rollup_history_mode:Sc_rollup_node.history_mode ->
   ?commitment_period:int ->
   ?challenge_window:int ->
@@ -201,7 +199,6 @@ val setup_sequencer :
   ?commitment_period:int ->
   ?challenge_window:int ->
   ?kernel:Uses.t ->
-  ?enable_fa_bridge:bool ->
   ?enable_fast_withdrawal:bool ->
   ?enable_fast_fa_withdrawal:bool ->
   ?threshold_encryption:bool ->
