@@ -5,23 +5,7 @@ include:
   template: Jobs/Container-Scanning.gitlab-ci.yml
 
 stages:
-- start
 - scan
-
-datadog_pipeline_trace:
-  image: datadog/ci:v2.44.0
-  stage: start
-  tags:
-  - gcp
-  dependencies: []
-  allow_failure: true
-  timeout: 60 minutes
-  before_script:
-  - . ./scripts/ci/datadog_send_job_info.sh
-  script:
-  - CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
-  - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
-    --tags mr_number:$CI_MERGE_REQUEST_IID
 
 container_scanning:
   stage: scan
@@ -43,3 +27,19 @@ container_scanning:
     - gl-container-scanning-report.json
     - gl-dependency-scanning-report.json
     - '"**/gl-sbom-*.cdx.json"'
+
+container_scanning_slack_notification:
+  image: alpine/curl
+  stage: scan
+  tags:
+  - gcp
+  needs:
+  - container_scanning
+  dependencies:
+  - container_scanning
+  timeout: 60 minutes
+  before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
+  script:
+  - apk add bash jq
+  - scripts/ci/container_scanning_slack_notification.sh tezos/tezos:octez-evm-node-v0.26
