@@ -65,7 +65,7 @@ type test_config = {
   eth_bootstrap_accounts : string list;
   tez_bootstrap_accounts : Account.key list;
   sequencer_rpc_port : int;
-  sequencer_private_rpc_port : int option;
+  sequencer_private_rpc_port : int;
   genesis_timestamp : Client.timestamp option;
   time_between_blocks : Evm_node.time_between_blocks option;
   max_blueprints_lag : int option;
@@ -108,7 +108,7 @@ let default_test_config =
     eth_bootstrap_accounts = Evm_node.eth_default_bootstrap_accounts;
     tez_bootstrap_accounts = Evm_node.tez_default_bootstrap_accounts;
     sequencer_rpc_port = Port.fresh ();
-    sequencer_private_rpc_port = None;
+    sequencer_private_rpc_port = Port.fresh ();
     genesis_timestamp = None;
     time_between_blocks = None;
     max_blueprints_lag = None;
@@ -564,11 +564,6 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
   let* () =
     Sc_rollup_node.run sc_rollup_node sc_rollup_address [Log_kernel_debug]
   in
-  let private_rpc_port =
-    match test_config.sequencer_private_rpc_port with
-    | Some p -> Some p
-    | None -> Some (Port.fresh ())
-  in
   let seq_patch_config =
     Evm_node.patch_config_with_experimental_feature
       ?l2_chains:(if enable_multichain then Some l2_chains else None)
@@ -616,7 +611,7 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
            {
              initial_kernel = output;
              preimage_dir = Some preimages_dir;
-             private_rpc_port;
+             private_rpc_port = Some test_config.sequencer_private_rpc_port;
              time_between_blocks = test_config.time_between_blocks;
              sequencer = sequencer.alias;
              genesis_timestamp = test_config.genesis_timestamp;
@@ -638,7 +633,7 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
            {
              initial_kernel = output;
              preimage_dir = Some preimages_dir;
-             private_rpc_port;
+             private_rpc_port = Some test_config.sequencer_private_rpc_port;
              time_between_blocks = test_config.time_between_blocks;
              sequencer = sequencer.alias;
              genesis_timestamp = test_config.genesis_timestamp;
