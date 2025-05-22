@@ -86,6 +86,7 @@ type test_config = {
   rpc_server : Evm_node.rpc_server option;
   websockets : bool option;
   history_mode : Evm_node.history_mode option;
+  enable_tx_queue : Evm_node.tx_queue_config option;
 }
 
 val default_test_config : test_config
@@ -124,7 +125,6 @@ val register_test :
   kernel:Kernel.t ->
   enable_dal:bool ->
   enable_multichain:bool ->
-  ?enable_tx_queue:Evm_node.tx_queue_config ->
   ?spawn_rpc:int ->
   ?periodic_snapshot_path:string ->
   ?l2_setups:Evm_node.l2_setup list ->
@@ -141,7 +141,6 @@ val register_multichain_test :
   enable_dal:bool ->
   enable_multichain:bool ->
   l2_setups:Evm_node.l2_setup list option ->
-  ?enable_tx_queue:Evm_node.tx_queue_config ->
   ?spawn_rpc:int ->
   ?periodic_snapshot_path:string ->
   (multichain_sequencer_setup -> Protocol.t -> unit Lwt.t) ->
@@ -159,7 +158,6 @@ val register_test_for_kernels :
   ?kernels:Kernel.t list ->
   enable_dal:bool ->
   enable_multichain:bool ->
-  ?enable_tx_queue:Evm_node.tx_queue_config ->
   ?spawn_rpc:int ->
   ?periodic_snapshot_path:string ->
   ?l2_setups:Evm_node.l2_setup list ->
@@ -178,7 +176,6 @@ val setup_sequencer :
   ?blueprints_publisher_order_enabled:bool ->
   enable_dal:bool ->
   enable_multichain:bool ->
-  ?enable_tx_queue:Evm_node.tx_queue_config ->
   ?spawn_rpc:int ->
   ?periodic_snapshot_path:string ->
   ?l2_chains:Evm_node.l2_setup list ->

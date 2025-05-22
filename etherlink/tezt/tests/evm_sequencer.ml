@@ -243,8 +243,8 @@ let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
 let register_all test_config ?(kernels = Kernel.all)
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration)
-    ?(use_multichain = default_multichain_registration) ?enable_tx_queue
-    ?spawn_rpc ?periodic_snapshot_path ?l2_setups ~title ~tags body protocols =
+    ?(use_multichain = default_multichain_registration) ?spawn_rpc
+    ?periodic_snapshot_path ?l2_setups ~title ~tags body protocols =
   let dal_cases =
     match use_dal with
     | Register_both {extra_tags_with; extra_tags_without} ->
@@ -287,7 +287,6 @@ let register_all test_config ?(kernels = Kernel.all)
                 ~kernels
                 ~enable_dal
                 ~enable_multichain
-                ?enable_tx_queue
                 ?spawn_rpc
                 ?periodic_snapshot_path
                 ?l2_setups
@@ -367,9 +366,9 @@ let register_tezlink_test test_config ~title ~tags scenario protocols =
       test_config with
       time_between_blocks = Some Nothing;
       rpc_server = Some Evm_node.Resto;
+      enable_tx_queue = Some Evm_node.(Enable false);
     }
-    ~enable_tx_queue:Evm_node.(Enable false)
-      (*Tx queue is not yet compatible with tezlink *)
+    (*Tx queue is not yet compatible with tezlink *)
     ~kernels:[Kernel.Latest]
     ~title
     ~tags:("tezlink" :: tags)
@@ -629,11 +628,14 @@ let test_tezlink_constants =
   in
   let* {sequencer; client; _} =
     Setup.setup_sequencer
-      {default_test_config with rpc_server = Some Evm_node.Resto}
+      {
+        default_test_config with
+        rpc_server = Some Evm_node.Resto;
+        enable_tx_queue = Some (Enable false);
+      }
       ~mainnet_compat:false
       ~enable_dal:false
       ~enable_multichain:true
-      ~enable_tx_queue:(Enable false)
         (* Tezlink is not yet compatible with the tx_queue *)
       ~l2_chains
       ~spawn_rpc:(Port.fresh ())
@@ -10743,11 +10745,14 @@ let test_describe_endpoint =
   in
   let* {sequencer; client; _} =
     Setup.setup_sequencer
-      {default_test_config with rpc_server = Some Evm_node.Resto}
+      {
+        default_test_config with
+        rpc_server = Some Evm_node.Resto;
+        enable_tx_queue = Some (Enable false);
+      }
       ~mainnet_compat:false
       ~enable_dal:false
       ~enable_multichain:true
-      ~enable_tx_queue:(Enable false)
         (* Tezlink is not yet compatible with the tx_queue *)
       ~l2_chains
       ~spawn_rpc:(Port.fresh ())
@@ -10796,10 +10801,13 @@ let test_relay_restricted_rpcs =
 
 let test_tx_pool_replacing_transactions =
   register_all
-    {default_test_config with time_between_blocks = Some Nothing}
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      enable_tx_queue = Some (Evm_node.Enable false);
+    }
     ~kernels:[Latest] (* Not a kernel specific test. *)
     ~tags:["evm"; "tx_pool"]
-    ~enable_tx_queue:(Evm_node.Enable false)
       (* Test tx_pool specific property that does not exists in
          tx_queue *)
     ~title:"Transactions can be replaced"
@@ -12340,18 +12348,19 @@ let test_tx_queue =
       default_test_config with
       time_between_blocks = Some Nothing;
       websockets = Some false;
+      enable_tx_queue =
+        Some
+          (Config
+             {
+               max_size = 1000;
+               max_lifespan = 100000 (* absurd value so no TX are dropped *);
+               tx_per_addr_limit = 100000;
+             });
     }
     ~tags:["observer"; "tx_queue"]
     ~kernels:[Latest] (* node only test *)
     ~use_threshold_encryption:Register_without_feature
     ~use_dal:Register_without_feature
-    ~enable_tx_queue:
-      (Config
-         {
-           max_size = 1000;
-           max_lifespan = 100000 (* absurd value so no TX are dropped *);
-           tx_per_addr_limit = 100000;
-         })
     ~title:"Submits a transaction to an observer with a tx queue."
     ~use_multichain:Register_without_feature
   (* TODO #7843: Adapt this test to multichain context *)
@@ -12460,16 +12469,17 @@ let test_tx_queue_clear =
       delayed_inbox_timeout = Some 0;
       delayed_inbox_min_levels = Some 1;
       websockets = Some false;
+      enable_tx_queue =
+        Some
+          (Config
+             {
+               max_size = 1000;
+               max_lifespan = 100000 (* absurd value so no TX are dropped *);
+               tx_per_addr_limit = 100000;
+             });
     }
     ~title:"Tx_queue clears after delayed inbox flush"
     ~tags:["evm"; "tx_queue"; "clear"; "delayed_inbox"; "flush"]
-    ~enable_tx_queue:
-      (Config
-         {
-           max_size = 1000;
-           max_lifespan = 100000 (* absurd value so no TX are dropped *);
-           tx_per_addr_limit = 100000;
-         })
     ~kernels:[Latest]
     ~use_dal:Register_without_feature
     ~use_threshold_encryption:Register_without_feature
@@ -12564,18 +12574,19 @@ let test_tx_queue_nonce =
       default_test_config with
       time_between_blocks = Some Nothing;
       websockets = Some false;
+      enable_tx_queue =
+        Some
+          (Config
+             {
+               max_size = 1000;
+               max_lifespan = 100000 (* absurd value so no TX are dropped *);
+               tx_per_addr_limit = 100000;
+             });
     }
     ~tags:["observer"; "tx_queue"; "nonce"]
     ~kernels:[Latest] (* node only test *)
     ~use_threshold_encryption:Register_without_feature
     ~use_dal:Register_without_feature
-    ~enable_tx_queue:
-      (Config
-         {
-           max_size = 1000;
-           max_lifespan = 100000 (* absurd value so no TX are dropped *);
-           tx_per_addr_limit = 100000;
-         })
     ~title:
       "Submits transactions to an observer with a tx queue and make sure it \
        can respond to getTransactionCount."
@@ -12866,18 +12877,19 @@ let test_tx_queue_limit =
       default_test_config with
       time_between_blocks = Some Nothing;
       websockets = Some false;
+      enable_tx_queue =
+        Some
+          (Config
+             {
+               max_size = 1000;
+               max_lifespan = 100000 (* absurd value so no TX are dropped *);
+               tx_per_addr_limit = max_number_of_txs;
+             });
     }
     ~tags:["observer"; "tx_queue"; "limit"]
     ~kernels:[Latest] (* node only test *)
     ~use_threshold_encryption:Register_without_feature
     ~use_dal:Register_without_feature
-    ~enable_tx_queue:
-      (Config
-         {
-           max_size = 1000;
-           max_lifespan = 100000 (* absurd value so no TX are dropped *);
-           tx_per_addr_limit = max_number_of_txs;
-         })
     ~title:
       "Submits transactions to an observer with a tx queue and make sure its \
        limit are respected."
@@ -13365,18 +13377,20 @@ let test_block_producer_validation =
       default_test_config with
       time_between_blocks = Some Nothing;
       websockets = Some false;
+      enable_tx_queue =
+        Some
+          (Config
+             {
+               max_size = 1000;
+               max_lifespan = 100000 (* absurd value so no TX are dropped *);
+               tx_per_addr_limit =
+                 1000000 (* absurd value so no TX are limited *);
+             });
     }
     ~tags:["observer"; "tx_queue"; "validation"]
     ~kernels:[Latest] (* node only test *)
     ~use_threshold_encryption:Register_without_feature
     ~use_dal:Register_without_feature
-    ~enable_tx_queue:
-      (Config
-         {
-           max_size = 1000;
-           max_lifespan = 100000 (* absurd value so no TX are dropped *);
-           tx_per_addr_limit = 1000000 (* absurd value so no TX are limited *);
-         })
     ~title:"Test part of the validation is done when producing blocks."
     ~use_multichain:Register_without_feature
   (* TODO #7843: Adapt this test to multichain context *)
