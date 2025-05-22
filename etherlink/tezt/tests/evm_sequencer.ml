@@ -240,7 +240,7 @@ let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
   body sequencer
 
 (* Register all variants of a test. *)
-let register_all test_config ?(kernels = Kernel.all) ?websockets ?history_mode
+let register_all test_config ?(kernels = Kernel.all) ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration)
     ?(use_multichain = default_multichain_registration) ?enable_tx_queue
@@ -285,7 +285,6 @@ let register_all test_config ?(kernels = Kernel.all) ?websockets ?history_mode
                 ~__FILE__
                 {test_config with threshold_encryption}
                 ~kernels
-                ?websockets
                 ?history_mode
                 ~enable_dal
                 ~enable_multichain
@@ -302,7 +301,7 @@ let register_all test_config ?(kernels = Kernel.all) ?websockets ?history_mode
     threshold_encryption_cases
 
 (* Register all variants of a test. *)
-let register_multichain_all test_config ?websockets ?history_mode
+let register_multichain_all test_config ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration) ~l2_setups ~title ~tags body protocols
     =
@@ -329,7 +328,6 @@ let register_multichain_all test_config ?websockets ?history_mode
           register_multichain_test
             ~__FILE__
             {test_config with threshold_encryption}
-            ?websockets
             ?history_mode
             ~enable_dal
             ~enable_multichain:true
@@ -11123,10 +11121,10 @@ let test_websocket_rpcs =
         @ Eth_account.lots_of_address;
       time_between_blocks = Some Nothing;
       minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
+      websockets = Some true;
     }
     ~tags:["evm"; "rpc"; "websocket"]
     ~title:"RPC methods over websocket"
-    ~websockets:true
   @@ fun {sequencer; _} _protocol ->
   Log.info "Opening a websocket connection with the node" ;
   let* websocket = Evm_node.open_websocket sequencer in
@@ -11199,11 +11197,11 @@ let test_websocket_subscription_rpcs_cant_be_called_via_http_requests =
         @ Eth_account.lots_of_address;
       time_between_blocks = Some Nothing;
       minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
+      websockets = Some true;
     }
     ~tags:["evm"; "rpc"; "websocket"; "http"]
     ~title:
       "Check that subscriptions rpcs can't be called via regular http requests"
-    ~websockets:true
   @@ fun {sequencer; _} _protocol ->
   let* () =
     Lwt.catch
@@ -11262,10 +11260,10 @@ let test_websocket_newHeads_event =
         @ Eth_account.lots_of_address;
       time_between_blocks = Some Nothing;
       minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
+      websockets = Some true;
     }
     ~tags:["evm"; "rpc"; "websocket"; "new_heads"]
     ~title:"Check that websocket event `newHeads` is behaving correctly"
-    ~websockets:true
     ~use_multichain:
       (* TODO #7843: Adapt this test to multichain context *)
       Register_without_feature
@@ -11305,10 +11303,10 @@ let test_websocket_cleanup =
       time_between_blocks = Some Nothing;
       minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
       rpc_server = Some Resto (* Websockets disconnection is flaky in Dream *);
+      websockets = Some true;
     }
     ~tags:["evm"; "rpc"; "websocket"; "cleanup"]
     ~title:"Check that websocket subscriptions are cleaned up on close"
-    ~websockets:true
   @@ fun {sequencer; _} _protocol ->
   let* websocket = Evm_node.open_websocket sequencer in
   let* id1 = Rpc.subscribe ~websocket ~kind:NewHeads sequencer in
@@ -11582,12 +11580,12 @@ let test_websocket_newPendingTransactions_event =
         @ Eth_account.lots_of_address;
       time_between_blocks = Some Nothing;
       minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
+      websockets = Some true;
     }
     ~tags:["evm"; "rpc"; "websocket"; "new_pending_transactions"]
     ~title:
       "Check that websocket event `newPendingTransactions` is behaving \
        correctly"
-    ~websockets:true
     ~use_multichain:
       (* TODO #7843: Adapt this test to multichain context *)
       Register_without_feature
@@ -11647,10 +11645,10 @@ let test_websocket_logs_event =
         @ Eth_account.lots_of_address;
       time_between_blocks = Some Nothing;
       minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
+      websockets = Some true;
     }
     ~tags:["evm"; "rpc"; "websocket"; "logs"]
     ~title:"Check that websocket event `logs` is behaving correctly"
-    ~websockets:true
     ~use_multichain:
       (* TODO #7843: Adapt this test to multichain context *)
       Register_without_feature
@@ -12337,12 +12335,15 @@ let test_apply_from_full_history_mode =
 
 let test_tx_queue =
   register_all
-    {default_test_config with time_between_blocks = Some Nothing}
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      websockets = Some false;
+    }
     ~tags:["observer"; "tx_queue"]
     ~kernels:[Latest] (* node only test *)
     ~use_threshold_encryption:Register_without_feature
     ~use_dal:Register_without_feature
-    ~websockets:false
     ~enable_tx_queue:
       (Config
          {
@@ -12457,6 +12458,7 @@ let test_tx_queue_clear =
       time_between_blocks = Some Nothing;
       delayed_inbox_timeout = Some 0;
       delayed_inbox_min_levels = Some 1;
+      websockets = Some false;
     }
     ~title:"Tx_queue clears after delayed inbox flush"
     ~tags:["evm"; "tx_queue"; "clear"; "delayed_inbox"; "flush"]
@@ -12470,7 +12472,6 @@ let test_tx_queue_clear =
     ~kernels:[Latest]
     ~use_dal:Register_without_feature
     ~use_threshold_encryption:Register_without_feature
-    ~websockets:false
     ~use_multichain:Register_without_feature
   (* TODO #7843: Adapt this test to multichain context *)
   @@ fun {
@@ -12558,12 +12559,15 @@ let test_tx_queue_clear =
 
 let test_tx_queue_nonce =
   register_all
-    {default_test_config with time_between_blocks = Some Nothing}
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      websockets = Some false;
+    }
     ~tags:["observer"; "tx_queue"; "nonce"]
     ~kernels:[Latest] (* node only test *)
     ~use_threshold_encryption:Register_without_feature
     ~use_dal:Register_without_feature
-    ~websockets:false
     ~enable_tx_queue:
       (Config
          {
@@ -12857,12 +12861,15 @@ let test_observer_init_from_snapshot =
 let test_tx_queue_limit =
   let max_number_of_txs = 10 in
   register_all
-    {default_test_config with time_between_blocks = Some Nothing}
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      websockets = Some false;
+    }
     ~tags:["observer"; "tx_queue"; "limit"]
     ~kernels:[Latest] (* node only test *)
     ~use_threshold_encryption:Register_without_feature
     ~use_dal:Register_without_feature
-    ~websockets:false
     ~enable_tx_queue:
       (Config
          {
@@ -12966,6 +12973,7 @@ let test_observer_periodic_snapshot =
       default_test_config with
       genesis_timestamp = Some genesis_timestamp;
       time_between_blocks = Some Nothing;
+      websockets = Some false;
     }
     ~periodic_snapshot_path:"periodic_snapshot/evm-%h-snapshot-%r-%l"
     ~history_mode:(Rolling gc)
@@ -12974,7 +12982,6 @@ let test_observer_periodic_snapshot =
     ~use_dal:Register_without_feature
     ~use_threshold_encryption:Register_without_feature
     ~use_multichain:Register_without_feature
-    ~websockets:false
     ~kernels:[Latest]
   @@ fun {sequencer; observer; sc_rollup_node; _} _protocol ->
   let* () = Evm_node.wait_for_blueprint_applied observer 0 in
@@ -13353,12 +13360,15 @@ let test_fa_deposit_and_withdrawals_events =
 
 let test_block_producer_validation =
   register_all
-    {default_test_config with time_between_blocks = Some Nothing}
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      websockets = Some false;
+    }
     ~tags:["observer"; "tx_queue"; "validation"]
     ~kernels:[Latest] (* node only test *)
     ~use_threshold_encryption:Register_without_feature
     ~use_dal:Register_without_feature
-    ~websockets:false
     ~enable_tx_queue:
       (Config
          {

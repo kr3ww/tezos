@@ -94,6 +94,7 @@ type test_config = {
   rollup_history_mode : Sc_rollup_node.history_mode option;
   dal_slots : int list option;
   rpc_server : Evm_node.rpc_server option;
+  websockets : bool option;
 }
 
 let default_test_config =
@@ -131,6 +132,7 @@ let default_test_config =
     rollup_history_mode = None;
     dal_slots = None;
     rpc_server = None;
+    websockets = None;
   }
 
 let multichain_setup_to_single ~(setup : multichain_sequencer_setup) =
@@ -491,8 +493,8 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
     ?(sequencer = Constant.bootstrap1) ?(kernel = Constant.WASM.evm_kernel)
     ?evm_version ?(drop_duplicate_when_injection = true)
     ?(blueprints_publisher_order_enabled = true) ~enable_dal ~enable_multichain
-    ~l2_chains ?websockets ?history_mode ?enable_tx_queue ?spawn_rpc
-    ?periodic_snapshot_path protocol =
+    ~l2_chains ?history_mode ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path
+    protocol =
   let* node, client =
     setup_l1
       ?commitment_period:test_config.commitment_period
@@ -565,7 +567,7 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
       ~blueprints_publisher_order_enabled
       ?next_wasm_runtime
       ?rpc_server:test_config.rpc_server
-      ?enable_websocket:websockets
+      ?enable_websocket:test_config.websockets
       ?spawn_rpc
       ?enable_tx_queue
       (* When adding new experimental feature please make sure it's a
@@ -579,7 +581,7 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
       ~blueprints_publisher_order_enabled
       ?next_wasm_runtime
       ?rpc_server:test_config.rpc_server
-      ?enable_websocket:websockets
+      ?enable_websocket:test_config.websockets
       ?enable_tx_queue
       ?periodic_snapshot_path
       ()
@@ -591,7 +593,7 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
       ~blueprints_publisher_order_enabled
       ?next_wasm_runtime
       ?rpc_server:test_config.rpc_server
-      ?enable_websocket:websockets
+      ?enable_websocket:test_config.websockets
       ?enable_tx_queue
       ?periodic_snapshot_path
       ()
@@ -659,7 +661,7 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
           ~patch_config:obs_patch_config
           ~sc_rollup_node
           ?rpc_server:test_config.rpc_server
-          ?websockets
+          ?websockets:test_config.websockets
           ?history_mode
           ?enable_tx_queue
           sequencer)
@@ -701,8 +703,8 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
 
 let setup_sequencer test_config ?next_wasm_runtime ~mainnet_compat ?kernel
     ?drop_duplicate_when_injection ?blueprints_publisher_order_enabled
-    ~enable_dal ~enable_multichain ?websockets ?history_mode ?enable_tx_queue
-    ?spawn_rpc ?periodic_snapshot_path ?l2_chains protocol =
+    ~enable_dal ~enable_multichain ?history_mode ?enable_tx_queue ?spawn_rpc
+    ?periodic_snapshot_path ?l2_chains protocol =
   (* Note that the chain_id is not important (it will become important later) *)
   let l2_chains =
     Option.value
@@ -729,7 +731,6 @@ let setup_sequencer test_config ?next_wasm_runtime ~mainnet_compat ?kernel
       ?kernel
       ?blueprints_publisher_order_enabled
       ?drop_duplicate_when_injection
-      ?websockets
       ?history_mode
       ~enable_dal
       ~enable_multichain
@@ -742,8 +743,8 @@ let setup_sequencer test_config ?next_wasm_runtime ~mainnet_compat ?kernel
   return (multichain_setup_to_single ~setup:sequencer_setup)
 
 let register_multichain_test ~__FILE__ test_config ~kernel ~enable_dal
-    ~enable_multichain ~l2_setups ?websockets ?history_mode ?enable_tx_queue
-    ?spawn_rpc ?periodic_snapshot_path body ~title ~tags protocols =
+    ~enable_multichain ~l2_setups ?history_mode ?enable_tx_queue ?spawn_rpc
+    ?periodic_snapshot_path body ~title ~tags protocols =
   let dal_slots = if enable_dal then Some [0; 1; 2; 3] else None in
   let kernel_tag, kernel_use = Kernel.to_uses_and_tags kernel in
   let tags = kernel_tag :: tags in
@@ -782,7 +783,6 @@ let register_multichain_test ~__FILE__ test_config ~kernel ~enable_dal
         {test_config with dal_slots; rpc_server}
         ~mainnet_compat:false
         ~kernel:kernel_use
-        ?websockets
         ?history_mode
         ~enable_dal
         ~enable_multichain
@@ -826,8 +826,8 @@ let register_multichain_test ~__FILE__ test_config ~kernel ~enable_dal
 
 (* Register a single variant of a test but for all protocols. *)
 let register_test ~__FILE__ test_config ~kernel ~enable_dal ~enable_multichain
-    ?websockets ?history_mode ?enable_tx_queue ?spawn_rpc
-    ?periodic_snapshot_path ?l2_setups body ~title ~tags protocols =
+    ?history_mode ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path ?l2_setups
+    body ~title ~tags protocols =
   let body sequencer_setup =
     body (multichain_setup_to_single ~setup:sequencer_setup)
   in
@@ -837,7 +837,6 @@ let register_test ~__FILE__ test_config ~kernel ~enable_dal ~enable_multichain
     ~kernel
     ~enable_dal
     ~enable_multichain
-    ?websockets
     ?history_mode
     ?enable_tx_queue
     ?spawn_rpc
@@ -849,15 +848,14 @@ let register_test ~__FILE__ test_config ~kernel ~enable_dal ~enable_multichain
     protocols
 
 let register_test_for_kernels ~__FILE__ test_config ?(kernels = Kernel.all)
-    ~enable_dal ~enable_multichain ?websockets ?history_mode ?enable_tx_queue
-    ?spawn_rpc ?periodic_snapshot_path ?l2_setups ~title ~tags body protocols =
+    ~enable_dal ~enable_multichain ?history_mode ?enable_tx_queue ?spawn_rpc
+    ?periodic_snapshot_path ?l2_setups ~title ~tags body protocols =
   List.iter
     (fun kernel ->
       register_test
         ~__FILE__
         test_config
         ~kernel
-        ?websockets
         ?history_mode
         ~enable_dal
         ~enable_multichain
