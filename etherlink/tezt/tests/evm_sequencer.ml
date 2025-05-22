@@ -370,7 +370,7 @@ let register_upgrade_all ~title ~tags ~genesis_timestamp
     kernels
 
 let register_tezlink_test ~title ~tags ?bootstrap_accounts ?bootstrap_contracts
-    scenario protocols =
+    ?(time_between_blocks = Evm_node.Nothing) scenario protocols =
   register_all
     ~kernels:[Kernel.Latest]
     ~title
@@ -386,7 +386,7 @@ let register_tezlink_test ~title ~tags ?bootstrap_accounts ?bootstrap_contracts
       ]
     ~use_multichain:Register_with_feature
     ~rpc_server:Evm_node.Resto
-    ~time_between_blocks:Nothing
+    ~time_between_blocks
     scenario
     protocols
 
@@ -1502,6 +1502,19 @@ let test_tezlink_sync =
   register_tezlink_test ~title:"Test Tezlink sync" ~tags:["sync"]
   @@ fun {sequencer; client; sc_rollup_node; proxy; _} _protocol ->
   let*@ _ = produce_block sequencer in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~proxy ~sequencer ~client ()
+  in
+  unit
+
+let test_tezlink_automated_block_production =
+  register_tezlink_test
+    ~title:"Test Tezlink automated block production"
+    ~tags:["auto"]
+    ~time_between_blocks:(Time_between_blocks 3.)
+  @@ fun {sequencer; proxy; sc_rollup_node; client; _} _protocol ->
+  let target_block_number = 5 in
+  let* () = Evm_node.wait_for_blueprint_applied sequencer target_block_number in
   let* () =
     bake_until_sync ~__LOC__ ~sc_rollup_node ~proxy ~sequencer ~client ()
   in
@@ -14218,6 +14231,7 @@ let () =
   test_tezlink_chain_id [Alpha] ;
   test_tezlink_bootstrapped [Alpha] ;
   test_tezlink_sync [Alpha] ;
+  test_tezlink_automated_block_production [Alpha] ;
   test_tezlink_transfer [Alpha] ;
   test_tezlink_reveal [Alpha] ;
   test_fa_deposit_can_be_claimed [Alpha] ;
