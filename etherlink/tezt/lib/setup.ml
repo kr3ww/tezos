@@ -67,7 +67,7 @@ type test_config = {
   sequencer_rpc_port : int;
   sequencer_private_rpc_port : int;
   genesis_timestamp : Client.timestamp;
-  time_between_blocks : Evm_node.time_between_blocks option;
+  time_between_blocks : Evm_node.time_between_blocks;
   max_blueprints_lag : int option;
   max_blueprints_ahead : int option;
   max_blueprints_catchup : int option;
@@ -111,7 +111,7 @@ let default_test_config =
     sequencer_private_rpc_port = Port.fresh ();
     genesis_timestamp =
       Ago (Client.Time.Span.of_seconds_exn (3600. *. 24. *. 365.));
-    time_between_blocks = None;
+    time_between_blocks = Nothing;
     max_blueprints_lag = None;
     max_blueprints_ahead = None;
     max_blueprints_catchup = None;
@@ -613,7 +613,7 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
              initial_kernel = output;
              preimage_dir = Some preimages_dir;
              private_rpc_port = Some test_config.sequencer_private_rpc_port;
-             time_between_blocks = test_config.time_between_blocks;
+             time_between_blocks = Some test_config.time_between_blocks;
              sequencer = sequencer.alias;
              genesis_timestamp = Some test_config.genesis_timestamp;
              max_blueprints_lag = test_config.max_blueprints_lag;
@@ -635,7 +635,7 @@ let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
              initial_kernel = output;
              preimage_dir = Some preimages_dir;
              private_rpc_port = Some test_config.sequencer_private_rpc_port;
-             time_between_blocks = test_config.time_between_blocks;
+             time_between_blocks = Some test_config.time_between_blocks;
              sequencer = sequencer.alias;
              genesis_timestamp = Some test_config.genesis_timestamp;
              max_blueprints_lag = test_config.max_blueprints_lag;
