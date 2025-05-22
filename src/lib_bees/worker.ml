@@ -150,6 +150,11 @@ module type T = sig
 
   val shutdown_eio : _ t -> unit
 
+  (** Waits for completion, but doesn't trigger the shutdown. *)
+  val wait_for_completion : _ t -> unit Lwt.t
+
+  val wait_for_completion_eio : _ t -> unit Eio.Promise.t
+
   module type BOX = sig
     type t
 
@@ -374,6 +379,9 @@ struct
     timeout : Time.System.Span.t option;
     parameters : Types.parameters;
     buffer : 'kind buffer;
+    mutable worker : unit Eio.Promise.t;
+    mutable resolver : unit Eio.Promise.u;
+    mutable running_domains : int;
     mutable stream_explorer : (Ptime.t * Request.view) list;
     (* Gives an approximate view of the requests in the buffer. Use with
        care. *)
@@ -622,6 +630,8 @@ struct
     | Dropbox_buffer q -> Eio.Stream.add q Shutdown
     | Callback_buffer _ -> ()
 
+  (* add w Shutdown *)
+
   (** On shutdown:
       - set the worker in a [Closing] status
       - cancel all the pending promises and notify shutdown via
@@ -632,8 +642,7 @@ struct
       be handheld by the [worker_loop] when it encounter a [Closed]
       worker status.
   *)
-  let rec shutdown_eio :
-      type kind.
+  let rec shutdown_eio : type kind.
       ?birth:Time.System.t -> ?emit:(unit -> 'a Lwt.t) -> kind t -> unit =
    fun ?birth ?emit w ->
     match w.status with
@@ -678,16 +687,22 @@ struct
              have handled this, but it cost nothing to add it here as a safety
              net *)
           cancel_promises_and_notify_shutdown worker ;
-          (* TODO: only call this one once *)
-          Handlers.on_close worker ;
-          (* TODO: check whether the canceler is used with the legacy
-             workers except when shutdowning the worker, as it
-             introduces a dependency to Lwt's event loop. *)
-          (* [Error_monad.cancel_with_exceptions] relies on
-             [Lwt_canceler.cancel] which means that it can be called multiple
-             times and still be executed only once. *)
-          ( Lwt_eio.run_lwt_in_main @@ fun () ->
-            Error_monad.cancel_with_exceptions worker.canceler ) ;
+          ( Eio.Mutex.with_lock_rw ~protect:false worker.mutex @@ fun () ->
+            worker.running_domains <- worker.running_domains - 1 ) ;
+          if worker.running_domains <= 0 then (
+            (* If all the domains are closed, we can close the worker *)
+            Nametbl.remove worker.table.instances worker.name ;
+
+            Handlers.on_close worker ;
+            (* TODO: check whether the canceler is used with the legacy
+               workers except when shutdowning the worker, as it
+               introduces a dependency to Lwt's event loop. *)
+            (* [Error_monad.cancel_with_exceptions] relies on
+               [Lwt_canceler.cancel] which means that it can be called multiple
+               times and still be executed only once. *)
+            ( Lwt_eio.run_lwt_in_main @@ fun () ->
+              Error_monad.cancel_with_exceptions worker.canceler ) ;
+            Eio.Promise.resolve worker.resolver ()) ;
           `Stop_daemon
       | Running birth -> (
           match take worker with
@@ -758,7 +773,7 @@ struct
   let create_table buffer_kind =
     {buffer_kind; last_id = 0; instances = Nametbl.create ~random:true 10}
 
-  let init (type kind) (table : kind table) ?timeout name parameters =
+  let init (type kind) (table : kind table) ?timeout domains name parameters =
     let buffer : kind buffer =
       match table.buffer_kind with
       | Queue -> Queue_buffer (Eio.Stream.create max_int)
@@ -782,11 +797,15 @@ struct
       let id_name =
         if name_s = "" then base_name else Format.asprintf "%s_%d" base_name id
       in
+      let worker, resolver = Eio.Promise.create () in
       ( {
           mutex = Eio.Mutex.create ();
           timeout;
           name;
+          worker;
+          resolver;
           parameters;
+          running_domains = domains;
           buffer;
           canceler = Lwt_canceler.create ();
           stream_explorer = [];
@@ -829,19 +848,20 @@ struct
       raise exn
 
   (** [launch table name parameters handlers] creates a single worker
-      instance, using exclusively Lwt handlers. *)
-  let launch (type kind launch_error) (table : kind table) ?timeout ?domains
-      name parameters
+      instance, using exclusively Lwt handlers. As such, it won't start multiple
+      domains. *)
+  let launch (type kind launch_error) (table : kind table) ?timeout
+      ?(domains = 1) name parameters
       (module Lwt_handlers : HANDLERS
         with type self = kind t
          and type launch_error = launch_error) :
       (kind t, launch_error) result Lwt.t =
     let module Handlers = MakeEIO (Lwt_handlers) in
-    let worker, id_name = init table ?timeout name parameters in
+    let worker, id_name = init table domains ?timeout name parameters in
     Lwt_eio.run_eio @@ fun () ->
     start
       worker
-      ?domains
+      ~domains
       ~name
       ~id_name
       parameters
@@ -852,13 +872,13 @@ struct
   (** [launch table name parameters handlers] creates a swarm of bees
       (workers), each running on a separate domain. By default only a single
       domain (then worker) is used to handle the requests. *)
-  let launch_eio (type kind launch_error) (table : kind table) ?timeout ?domains
-      ~name parameters
+  let launch_eio (type kind launch_error) (table : kind table) ?timeout
+      ?(domains = 1) ~name parameters
       (module Handlers : EIO_HANDLERS
         with type self = kind t
          and type launch_error = launch_error) : (kind t, launch_error) result =
-    let worker, id_name = init table ?timeout name parameters in
-    start worker ?domains ~name ~id_name parameters (module Handlers)
+    let worker, id_name = init table domains ?timeout name parameters in
+    start worker ~domains ~name ~id_name parameters (module Handlers)
 
   let drop_request ?(_priority = 0) worker merge message_box request metadata =
     match worker.status with
@@ -917,6 +937,11 @@ struct
   let shutdown w =
     Lwt.bind (shutdown w) @@ fun () ->
     Lwt.map ignore (Lwt_canceler.when_canceled w.canceler)
+
+  let wait_for_completion_eio w = w.worker
+
+  let wait_for_completion w =
+    Lwt_eio.Promise.await_eio @@ wait_for_completion_eio w
 
   module type BOX = sig
     type t
