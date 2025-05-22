@@ -10,6 +10,13 @@
 open Sc_rollup_helpers
 open Contract_path
 
+let uses _protocol =
+  [
+    Constant.octez_smart_rollup_node;
+    Constant.octez_evm_node;
+    Constant.smart_rollup_installer;
+  ]
+
 type l1_contracts = {
   delayed_transaction_bridge : string;
   exchanger : string;
@@ -82,6 +89,7 @@ type test_config = {
   commitment_period : int option;
   challenge_window : int option;
   threshold_encryption : bool;
+  uses : Protocol.t -> Uses.t list;
 }
 
 let default_test_config =
@@ -114,6 +122,7 @@ let default_test_config =
     commitment_period = None;
     challenge_window = None;
     threshold_encryption = false;
+    uses;
   }
 
 let multichain_setup_to_single ~(setup : multichain_sequencer_setup) =
@@ -137,13 +146,6 @@ let multichain_setup_to_single ~(setup : multichain_sequencer_setup) =
     evm_version = setup.evm_version;
     l2_chains = setup.l2_chains;
   }
-
-let uses _protocol =
-  [
-    Constant.octez_smart_rollup_node;
-    Constant.octez_evm_node;
-    Constant.smart_rollup_installer;
-  ]
 
 let setup_l1_contracts ?(dictator = Constant.bootstrap2) ~kernel client =
   (* Originates the delayed transaction bridge. *)
@@ -736,7 +738,7 @@ let setup_sequencer test_config ?next_wasm_runtime ~mainnet_compat ?kernel
   in
   return (multichain_setup_to_single ~setup:sequencer_setup)
 
-let register_multichain_test ~__FILE__ test_config ~kernel ?(uses = uses)
+let register_multichain_test ~__FILE__ test_config ~kernel
     ?(additional_uses = []) ?rollup_history_mode ~enable_dal
     ?(dal_slots = if enable_dal then Some [0; 1; 2; 3] else None)
     ~enable_multichain ~l2_setups ?rpc_server ?websockets ?history_mode
@@ -818,14 +820,14 @@ let register_multichain_test ~__FILE__ test_config ~kernel ?(uses = uses)
             (* There is no point in testing the multichain feature on non-alpha protocols *)
             [(if enable_multichain then Tag.ci_disabled else Tag.slow)])
       ~__FILE__
-      ~uses:(fun protocol -> uses protocol @ additional_uses)
+      ~uses:(fun protocol -> test_config.uses protocol @ additional_uses)
       body
       ~title
       ~tags
       protocols
 
 (* Register a single variant of a test but for all protocols. *)
-let register_test ~__FILE__ test_config ~kernel ?uses ?additional_uses
+let register_test ~__FILE__ test_config ~kernel ?additional_uses
     ?rollup_history_mode ~enable_dal ?dal_slots ~enable_multichain ?rpc_server
     ?websockets ?history_mode ?enable_tx_queue ?spawn_rpc
     ?periodic_snapshot_path ?l2_setups body ~title ~tags protocols =
@@ -836,7 +838,6 @@ let register_test ~__FILE__ test_config ~kernel ?uses ?additional_uses
     ~__FILE__
     test_config
     ~kernel
-    ?uses
     ?additional_uses
     ?rollup_history_mode
     ~enable_dal
