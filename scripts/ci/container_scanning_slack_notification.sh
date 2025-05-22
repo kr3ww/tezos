@@ -37,7 +37,7 @@ command() {
     -H "Content-type: application/json" \
     --data '{
     "image": "'"$image"'",
-    "pipeline_url": "'"$CI_PIPELINE_URL"'/security",
+    "pipeline_url": "'"$CI_PIPELINE_URL"'/security?state=ALL",
     "vulnerabilities": "'"$vulnerabilities"'",
     "critical": "'"$critical"'",
     "high": "'"$high"'",
