@@ -306,16 +306,16 @@ let bake_until ?__LOC__ ?(timeout_in_blocks = 20) ?(timeout = 30.) ~bake
   | Some x -> return x
   | None -> Test.fail ?__LOC__ "Bake until failed with a timeout"
 
-let bake_until_sync ?__LOC__ ?timeout_in_blocks ?timeout ~sc_rollup_node ~proxy
-    ~sequencer ~client () =
+let bake_until_sync ?__LOC__ ?timeout_in_blocks ?timeout ?chain_family
+    ~sc_rollup_node ~proxy ~sequencer ~client () =
   let bake () =
     let* _l1_lvl = next_rollup_node_level ~sc_rollup_node ~client in
     unit
   in
   let result_f () =
     let open Rpc.Syntax in
-    let* proxy_level_opt = Rpc.block_number_opt proxy in
-    let*@ sequencer_level = Rpc.block_number sequencer in
+    let* proxy_level_opt = Rpc.block_number_opt ?chain_family proxy in
+    let*@ sequencer_level = Rpc.block_number ?chain_family sequencer in
     match proxy_level_opt with
     | Error _ | Ok None -> Lwt.return_none
     | Ok (Some proxy_level) ->

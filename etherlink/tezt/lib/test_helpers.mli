@@ -187,13 +187,14 @@ val bake_until :
   unit ->
   'b Lwt.t
 
-(** [bake_until_sync ?timeout_in_blocks ?timeout ~sc_rollup_node ~proxy ~sequencer
-    ~client] bakes blocks until the rollup node is synced with
-    evm_node. Uses {!bake_until} *)
+(** [bake_until_sync ?timeout_in_blocks ?timeout ?chain_family
+    ~sc_rollup_node ~proxy ~sequencer ~client] bakes blocks until the
+    rollup node is synced with evm_node. Uses {!bake_until} *)
 val bake_until_sync :
   ?__LOC__:string ->
   ?timeout_in_blocks:int ->
   ?timeout:float ->
+  ?chain_family:string ->
   sc_rollup_node:Sc_rollup_node.t ->
   proxy:Evm_node.t ->
   sequencer:Evm_node.t ->

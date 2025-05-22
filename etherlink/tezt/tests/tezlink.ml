@@ -1051,7 +1051,34 @@ let test_tezlink_sync =
   @@ fun {sequencer; client; sc_rollup_node; proxy; _} _protocol ->
   let*@ _ = produce_block sequencer in
   let* () =
-    bake_until_sync ~__LOC__ ~sc_rollup_node ~proxy ~sequencer ~client ()
+    bake_until_sync
+      ~chain_family:"Michelson"
+      ~__LOC__
+      ~sc_rollup_node
+      ~proxy
+      ~sequencer
+      ~client
+      ()
+  in
+  unit
+
+let test_tezlink_automated_block_production =
+  register_tezlink_test
+    ~title:"Test Tezlink automated block production"
+    ~tags:["auto"]
+    ~time_between_blocks:(Time_between_blocks 3.)
+  @@ fun {sequencer; proxy; sc_rollup_node; client; _} _protocol ->
+  let target_block_number = 2 in
+  let* () = Evm_node.wait_for_blueprint_applied sequencer target_block_number in
+  let* () =
+    bake_until_sync
+      ~chain_family:"Michelson"
+      ~__LOC__
+      ~sc_rollup_node
+      ~proxy
+      ~sequencer
+      ~client
+      ()
   in
   unit
 
@@ -1083,4 +1110,5 @@ let () =
   test_tezlink_storage [Alpha] ;
   test_tezlink_execution [Alpha] ;
   test_tezlink_sandbox () ;
-  test_tezlink_sync [Alpha]
+  test_tezlink_sync [Alpha] ;
+  test_tezlink_automated_block_production [Alpha]
