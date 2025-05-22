@@ -240,10 +240,10 @@ let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
   body sequencer
 
 (* Register all variants of a test. *)
-let register_all test_config ?(kernels = Kernel.all)
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?rollup_history_mode
-    ?commitment_period ?challenge_window ?additional_uses ?rpc_server
-    ?websockets ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?history_mode
+let register_all test_config ?(kernels = Kernel.all) ?enable_fa_bridge
+    ?rollup_history_mode ?commitment_period ?challenge_window ?additional_uses
+    ?rpc_server ?websockets ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
+    ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration)
     ?(use_multichain = default_multichain_registration) ?enable_tx_queue
@@ -290,7 +290,6 @@ let register_all test_config ?(kernels = Kernel.all)
                 ?commitment_period
                 ?challenge_window
                 ~kernels
-                ?max_blueprint_lookahead_in_seconds
                 ?enable_fa_bridge
                 ?enable_fast_withdrawal
                 ?enable_fast_fa_withdrawal
@@ -315,10 +314,9 @@ let register_all test_config ?(kernels = Kernel.all)
     threshold_encryption_cases
 
 (* Register all variants of a test. *)
-let register_multichain_all test_config ?max_blueprint_lookahead_in_seconds
-    ?enable_fa_bridge ?rollup_history_mode ?commitment_period ?challenge_window
-    ?additional_uses ?rpc_server ?websockets ?enable_fast_withdrawal
-    ?history_mode
+let register_multichain_all test_config ?enable_fa_bridge ?rollup_history_mode
+    ?commitment_period ?challenge_window ?additional_uses ?rpc_server
+    ?websockets ?enable_fast_withdrawal ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration) ~l2_setups ~title ~tags body protocols
     =
@@ -347,7 +345,6 @@ let register_multichain_all test_config ?max_blueprint_lookahead_in_seconds
             test_config
             ?commitment_period
             ?challenge_window
-            ?max_blueprint_lookahead_in_seconds
             ?enable_fa_bridge
             ?enable_fast_withdrawal
             ?additional_uses
@@ -6597,8 +6594,8 @@ let test_timestamp_from_the_future =
       genesis_timestamp =
         Some Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"));
       time_between_blocks = Some Nothing;
+      max_blueprint_lookahead_in_seconds = Some 300L;
     }
-    ~max_blueprint_lookahead_in_seconds:300L
     ~kernels:[Kernel.Latest]
     ~tags:["evm"; "sequencer"; "block"; "timestamp"]
     ~title:"Timestamp from the future are refused"
