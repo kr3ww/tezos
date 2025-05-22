@@ -142,6 +142,8 @@ class KernelGovernanceUpvoteProposalTestCase(BaseTestCase):
             governance.using(baker2).upvote_proposal(kernel_root_hash).send()
 
     def test_should_upvote_proposal_with_correct_parameters(self) -> None:
+        # Resetting sandbox
+        self.setUpClass()
         baker1 = self.bootstrap_baker()
         baker2 = self.bootstrap_baker()
         baker3 = self.bootstrap_baker()
@@ -332,3 +334,115 @@ class KernelGovernanceUpvoteProposalTestCase(BaseTestCase):
         assert storage['voting_context']['period']['proposal']['winner_candidate'] == kernel_root_hash
         assert storage['voting_context']['period']['proposal']['max_upvotes_voting_power'] == DEFAULT_VOTING_POWER * 2
         assert governance.get_voting_state()['remaining_blocks'] == 2
+
+    
+    def test_delegate_upvote_should_fail_with_limit_exceeded_if_already_upvoted_and_limit_hit(self) -> None:
+        proposer = self.bootstrap_baker()
+        delegator = self.bootstrap_baker()
+        delegate = self.bootstrap_no_baker()
+
+        delegation = self.deploy_delegated_governance()
+        governance = self.deploy_kernel_governance(custom_config={
+            'period_length': 5,
+            'upvoting_limit': 2,
+            'delegation_contract': delegation.address,
+        })
+
+        whitelist = {governance.address}
+        delegation.using(delegator).set_delegate(pkh(delegate), True, whitelist).send()
+        self.bake_block()
+
+        kernel_a = bytes.fromhex('010101010101010101010101010101010101010101010101010101010101010101')
+        kernel_b = bytes.fromhex('020202020202020202020202020202020202020202020202020202020202020202')
+
+        governance.using(proposer).new_proposal(kernel_a).send()
+        self.bake_block()
+        governance.using(proposer).new_proposal(kernel_b).send()
+        self.bake_block()
+
+        governance.using(delegator).upvote_proposal(kernel_a).send()
+        self.bake_block()
+        governance.using(delegator).upvote_proposal(kernel_b).send()
+        self.bake_block()
+
+        with self.raisesMichelsonError(UPVOTING_LIMIT_EXCEEDED):
+            governance.using(delegate).upvote_proposal(kernel_a).send()
+
+
+    def test_delegate_upvote_should_fail_with_already_upvoted(self) -> None:
+        proposer = self.bootstrap_baker()
+        proposer2 = self.bootstrap_baker()
+        delegator1 = self.bootstrap_baker()
+        delegator2 = self.bootstrap_baker()
+        delegate = self.bootstrap_no_baker()
+
+        delegation = self.deploy_delegated_governance()
+        governance = self.deploy_kernel_governance(custom_config={
+            'period_length': 13,
+            'upvoting_limit': 2,
+            'delegation_contract': delegation.address,
+        })
+
+        whitelist = {governance.address}
+        delegation.using(delegator1).set_delegate(pkh(delegate), True, whitelist).send()
+        self.bake_block()
+        delegation.using(delegator2).set_delegate(pkh(delegate), True, whitelist).send()
+        self.bake_block()
+
+        kernel_a = bytes.fromhex('010101010101010101010101010101010101010101010101010101010101010101')
+        kernel_b = bytes.fromhex('020202020202020202020202020202020202020202020202020202020202020202')
+        kernel_c = bytes.fromhex('030303030303030303030303030303030303030303030303030303030303030303')
+
+        governance.using(proposer).new_proposal(kernel_a).send()
+        self.bake_block()
+
+        governance.using(proposer).new_proposal(kernel_b).send()
+        self.bake_block()
+        governance.using(proposer2).new_proposal(kernel_c).send()
+        self.bake_block()
+
+        governance.using(delegator1).upvote_proposal(kernel_a).send()
+        self.bake_block()
+
+        governance.using(delegator2).upvote_proposal(kernel_b).send()
+        self.bake_block()
+        governance.using(delegator2).upvote_proposal(kernel_c).send()
+        self.bake_block()
+
+        with self.raisesMichelsonError(PROPOSAL_ALREADY_UPVOTED):
+            governance.using(delegate).upvote_proposal(kernel_a).send()
+
+    def test_delegate_upvote_should_only_apply_for_non_upvoted_baker(self) -> None:
+        proposer = self.bootstrap_baker()
+        delegator1 = self.bootstrap_baker()
+        delegator2 = self.bootstrap_baker()
+        delegate = self.bootstrap_no_baker()
+
+        delegation = self.deploy_delegated_governance()
+        governance = self.deploy_kernel_governance(custom_config={
+            'period_length': 6,
+            'upvoting_limit': 2,
+            'delegation_contract': delegation.address,
+        })
+
+        whitelist = {governance.address}
+        delegation.using(delegator1).set_delegate(pkh(delegate), True, whitelist).send()
+        self.bake_block()
+        delegation.using(delegator2).set_delegate(pkh(delegate), True, whitelist).send()
+        self.bake_block()
+
+        kernel_root_hash = bytes.fromhex('010101010101010101010101010101010101010101010101010101010101010101')
+        governance.using(proposer).new_proposal(kernel_root_hash).send()
+        self.bake_block()
+
+        governance.using(delegator1).upvote_proposal(kernel_root_hash).send()
+        self.bake_block()
+
+        governance.using(delegate).upvote_proposal(kernel_root_hash).send()
+        self.bake_block()
+
+        storage = governance.contract.storage()
+        assert storage['voting_context']['period']['proposal']['winner_candidate'] == kernel_root_hash
+        assert storage['voting_context']['period']['proposal']['max_upvotes_voting_power'] == DEFAULT_VOTING_POWER * 3
+
+
