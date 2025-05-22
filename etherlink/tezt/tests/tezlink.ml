@@ -723,6 +723,15 @@ let test_tezlink_produceBlock =
     ~error_msg:"Expected new block number to be %L, but got: %R" ;
   unit
 
+let test_tezlink_sync =
+  register_tezlink_test ~title:"Test Tezlink sync" ~tags:["sync"]
+  @@ fun {sequencer; client; sc_rollup_node; proxy; _} _protocol ->
+  let*@ _ = produce_block sequencer in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~proxy ~sequencer ~client ()
+  in
+  unit
+
 let test_tezlink_hash_rpc =
   register_tezlink_test ~title:"Test Tezlink hash rpc" ~tags:["rpc"; "hash"]
   @@ fun {sequencer; _} _protocol ->
@@ -1056,6 +1065,7 @@ let () =
   test_tezlink_header [Alpha] ;
   test_tezlink_constants [Alpha] ;
   test_tezlink_produceBlock [Alpha] ;
+  test_tezlink_sync [Alpha] ;
   test_tezlink_hash_rpc [Alpha] ;
   test_tezlink_raw_json_cycle [Alpha] ;
   test_tezlink_chain_id [Alpha] ;
