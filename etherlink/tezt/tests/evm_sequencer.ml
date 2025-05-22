@@ -240,7 +240,7 @@ let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
   body sequencer
 
 (* Register all variants of a test. *)
-let register_all test_config ?(kernels = Kernel.all) ?maximum_allowed_ticks
+let register_all test_config ?(kernels = Kernel.all)
     ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
     ?enable_fa_bridge ?rollup_history_mode ?commitment_period ?challenge_window
     ?additional_uses ?rpc_server ?websockets ?enable_fast_withdrawal
@@ -291,7 +291,6 @@ let register_all test_config ?(kernels = Kernel.all) ?maximum_allowed_ticks
                 ?commitment_period
                 ?challenge_window
                 ~kernels
-                ?maximum_allowed_ticks
                 ?maximum_gas_per_transaction
                 ?max_blueprint_lookahead_in_seconds
                 ?enable_fa_bridge
@@ -318,11 +317,10 @@ let register_all test_config ?(kernels = Kernel.all) ?maximum_allowed_ticks
     threshold_encryption_cases
 
 (* Register all variants of a test. *)
-let register_multichain_all test_config ?maximum_allowed_ticks
-    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
-    ?enable_fa_bridge ?rollup_history_mode ?commitment_period ?challenge_window
-    ?additional_uses ?rpc_server ?websockets ?enable_fast_withdrawal
-    ?history_mode
+let register_multichain_all test_config ?maximum_gas_per_transaction
+    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?rollup_history_mode
+    ?commitment_period ?challenge_window ?additional_uses ?rpc_server
+    ?websockets ?enable_fast_withdrawal ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration) ~l2_setups ~title ~tags body protocols
     =
@@ -351,7 +349,6 @@ let register_multichain_all test_config ?maximum_allowed_ticks
             test_config
             ?commitment_period
             ?challenge_window
-            ?maximum_allowed_ticks
             ?maximum_gas_per_transaction
             ?max_blueprint_lookahead_in_seconds
             ?enable_fa_bridge
@@ -7271,8 +7268,8 @@ let test_stage_one_reboot =
       default_test_config with
       time_between_blocks = Some Nothing;
       sequencer = Some Constant.bootstrap1;
+      maximum_allowed_ticks = Some 9_000_000_000L;
     }
-    ~maximum_allowed_ticks:9_000_000_000L
     ~tags:["evm"; "sequencer"; "reboot"; Tag.slow]
     ~title:
       "Checks the stage one reboots when reading too much chunks in a single \
@@ -8072,14 +8069,18 @@ let test_trace_transaction =
 
 let test_overwrite_simulation_tick_limit =
   register_all
-    {default_test_config with time_between_blocks = Some Nothing}
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      maximum_allowed_ticks =
+        Some
+          (* We set a smaller tick limit to make it easier to trigger the
+             OutOfTick error *)
+          500_000_000L;
+    }
     ~kernels:[Kernel.Ghostnet; Kernel.Mainnet]
     ~tags:["evm"; "rpc"; "overwrite_tick_limit"; "eth_call"]
     ~title:"Can overwrite tick limit in eth_call with the experimental feature"
-    ~maximum_allowed_ticks:
-      (* We set a smaller tick limit to make it easier to trigger the
-         OutOfTick error *)
-      500_000_000L
   @@ fun {sequencer; sc_rollup_node; evm_version; _} _protocol ->
   let* observer =
     run_new_observer_node
@@ -9095,11 +9096,11 @@ let test_trace_transaction_calltracer_precompiles =
       default_test_config with
       time_between_blocks = Some Nothing;
       da_fee = Some Wei.zero;
+      maximum_allowed_ticks = Some 100_000_000_000_000L;
     }
     ~kernels:[Latest]
     ~tags:["evm"; "rpc"; "trace"; "call_trace"; "precompiles"]
     ~title:"debug_traceTransaction with calltracer can trace precompiles"
-    ~maximum_allowed_ticks:100_000_000_000_000L
   @@ fun {sequencer; evm_version; _} _protocol ->
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -13678,14 +13679,17 @@ let expect_failure msg k =
 
 let test_fa_deposit_can_be_claimed =
   register_all
-    {default_test_config with time_between_blocks = Some Nothing}
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      maximum_allowed_ticks = Some 2_000_000_000L;
+    }
     ~kernels:[Latest]
     ~tags:["evm"; "fa_deposit"; "claim"]
     ~use_dal:Register_without_feature
     ~enable_fa_bridge:true
     ~use_multichain:Register_without_feature
     ~use_threshold_encryption:Register_without_feature
-    ~maximum_allowed_ticks:2_000_000_000L
     ~title:"Claims are operational"
   @@ fun {
            client;
