@@ -15,26 +15,9 @@ let new_proposal
     let _ = Validation.assert_no_tez_in_transaction () in
     let { voting_context; finished_voting; last_winner } = Voting.get_voting_state storage in
     let proposal_period = Voting.get_proposal_period voting_context in
-    let potential_proposers =
-    (match Tezos.call_view "list_delegates" (Tezos.get_sender (), Some (Tezos.get_self_address ())) storage.config.delegation_contract
-        with
-          | None ->  failwith Errors.no_delegate_contract
-          | Some l -> Tezos.get_sender()::l)
-    in
+    let potential_proposers = Voting.get_delegates storage.config.delegation_contract in
     let (proposers, total_voting_power, real_voting_power) =
-       let upvoting_limit_exceeded upvoter =
-          not Voting.upvoting_allowed proposal_period.upvoters_upvotes_count storage.config upvoter
-       in
-       (List.fold_left
-           (fun ((proposers, total_voting_power, real_voting_power), upvoter_address) ->
-                    let upvoter : key_hash = Converters.address_to_key_hash upvoter_address in
-                    let voting_power : nat = Tezos.voting_power upvoter in
-                    if voting_power = 0n || upvoting_limit_exceeded upvoter then
-                        (proposers, voting_power + total_voting_power, real_voting_power)
-                    else
-                        (Set.add upvoter proposers, voting_power + total_voting_power, voting_power + real_voting_power))
-          (Set.empty,0n,0n)
-          potential_proposers) in
+       Voting.filter_proposers potential_proposers proposal_period storage.config in
     let _ = Validation.assert_voting_power_positive total_voting_power in
     let _ = assert_with_error (Set.size proposers > 0n) Errors.upvoting_limit_exceeded in
     let updated_period = Voting.add_new_proposal_and_upvote payload proposers real_voting_power proposal_period in
@@ -57,30 +40,9 @@ let upvote_proposal
     let _ = Validation.assert_no_tez_in_transaction () in
     let { voting_context; finished_voting; last_winner } = Voting.get_voting_state storage in
     let proposal_period = Voting.get_proposal_period voting_context in
-    let potential_upvoters = (match
-          Tezos.call_view "list_delegates" (Tezos.get_sender (), Some (Tezos.get_self_address ())) storage.config.delegation_contract
-        with
-          | None ->  failwith Errors.no_delegate_contract
-          | Some l -> Tezos.get_sender()::l) in
+    let potential_upvoters = Voting.get_delegates storage.config.delegation_contract in
     let (upvoters, total_voting_power, protocol_already_upvoted_addresses) =
-       let upvoting_limit_exceeded upvoter =
-          not Voting.upvoting_allowed proposal_period.upvoters_upvotes_count storage.config upvoter
-       in
-       let protocol_already_upvoted upvoter =
-          Voting.proposal_already_upvoted upvoter payload proposal_period.upvoters_proposals
-       in
-       (List.fold_left
-           (fun ((upvoters, total_voting_power, protocol_already_upvoted_addresses), upvoter_address) ->
-                    let upvoter : key_hash = Converters.address_to_key_hash upvoter_address in
-                    let voting_power : nat = Tezos.voting_power upvoter in
-                    if voting_power = 0n || upvoting_limit_exceeded upvoter then
-                        (upvoters, voting_power + total_voting_power, protocol_already_upvoted_addresses)
-                    else if protocol_already_upvoted upvoter then
-                        (upvoters, voting_power + total_voting_power, True)
-                    else
-                        (Map.add upvoter voting_power upvoters, voting_power + total_voting_power, protocol_already_upvoted_addresses))
-          (Map.empty,0n,False)
-          potential_upvoters) in
+          Voting.filter_upvoters payload potential_upvoters proposal_period storage.config in
     let _ = Validation.assert_voting_power_positive total_voting_power in
     let _ = assert_with_error (Map.size upvoters > 0n) (if protocol_already_upvoted_addresses then Errors.proposal_already_upvoted else Errors.upvoting_limit_exceeded) in
     let new_voting_context =
@@ -111,31 +73,8 @@ let vote
     let _ = Validation.assert_no_tez_in_transaction () in
     let voting_state = Voting.get_voting_state storage in
     let voting_context = voting_state.voting_context in
-    let potential_voters =
-    (match
-          Tezos.call_view "list_delegates" (Tezos.get_sender (), Some (Tezos.get_self_address ())) storage.config.delegation_contract
-        with
-          | None ->  failwith Errors.no_delegate_contract
-          | Some l -> Tezos.get_sender()::l)
-    in
-    let (voters, total_voting_power) =
-      let promotion_period = Voting.get_promotion_period voting_context in
-      let voting_allowed voter =
-          not Big_map.mem voter promotion_period.voters
-       in
-       (List.fold_left
-           (fun ((voters , total_voting_power), voter_address) ->
-                    let voter : key_hash = Converters.address_to_key_hash voter_address in
-                    let voting_power : nat = Tezos.voting_power voter in
-                    if voting_power > 0n then
-                       if voting_allowed voter then
-                           (Map.add voter voting_power voters, voting_power + total_voting_power)
-                       else
-                       (voters, voting_power + total_voting_power)
-                    else
-                       (voters, total_voting_power))
-          (Map.empty,0n)
-          potential_voters) in
+    let potential_voters = Voting.get_delegates storage.config.delegation_contract in
+    let (voters, total_voting_power) = Voting.filter_voters potential_voters voting_context in
     let _ = Validation.assert_voting_power_positive total_voting_power in
     let _ = assert_with_error (Map.size voters > 0n) Errors.promotion_already_voted in
     let new_voting_context =

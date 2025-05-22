@@ -39,7 +39,6 @@
          PUSH string "UPVOTING_LIMIT_EXCEEDED" ;
          PUSH string "PROPOSAL_ALREADY_UPVOTED" ;
          PUSH string "PROMOTION_ALREADY_VOTED" ;
-         PUSH string "ASSERTION_FAILURE_DELEGATION_CONTRACT_MISSING_OR_INCONSISTENT" ;
          LAMBDA
            address
            key_hash
@@ -144,11 +143,23 @@
                  EDIV ;
                  IF_NONE { PUSH string "DIV by 0" ; FAILWITH } {} ;
                  CAR } } ;
+         LAMBDA
+           address
+           (list address)
+           { SELF_ADDRESS ;
+             SOME ;
+             SENDER ;
+             PAIR ;
+             VIEW "list_delegates" (list address) ;
+             IF_NONE
+               { PUSH string "ASSERTION_FAILURE_DELEGATION_CONTRACT_MISSING_OR_INCONSISTENT" ;
+                 FAILWITH }
+               { SENDER ; CONS } } ;
          DIG 11 ;
          UNPAIR ;
          IF_LEFT
-           { DIG 3 ;
-             DIG 6 ;
+           { DIG 2 ;
+             DIG 4 ;
              DIG 7 ;
              DIG 8 ;
              DIG 9 ;
@@ -484,7 +495,7 @@
              SWAP ;
              DIG 2 ;
              CONS }
-           { DIG 5 ;
+           { DIG 6 ;
              DROP ;
              IF_LEFT
                { DIG 8 ;
@@ -492,13 +503,13 @@
                  DIG 11 ;
                  DROP 3 ;
                  UNIT ;
-                 DIG 5 ;
+                 DIG 6 ;
                  SWAP ;
                  EXEC ;
                  DROP ;
                  DUP 2 ;
                  CAR ;
-                 DIG 3 ;
+                 DIG 4 ;
                  SWAP ;
                  EXEC ;
                  DUP 3 ;
@@ -668,12 +679,9 @@
                  DUP 3 ;
                  CAR ;
                  GET 16 ;
-                 SELF_ADDRESS ;
-                 SOME ;
-                 SENDER ;
-                 PAIR ;
-                 VIEW "list_delegates" (list address) ;
-                 IF_NONE { DIG 5 ; FAILWITH } { DIG 6 ; DROP ; SENDER ; CONS } ;
+                 DIG 4 ;
+                 SWAP ;
+                 EXEC ;
                  DUP 2 ;
                  CDR ;
                  IF_LEFT { DROP ; DUP 8 ; FAILWITH } {} ;
@@ -775,13 +783,13 @@
                  DROP 2 ;
                  IF_LEFT
                    { UNIT ;
-                     DIG 5 ;
+                     DIG 6 ;
                      SWAP ;
                      EXEC ;
                      DROP ;
                      DUP 2 ;
                      CAR ;
-                     DIG 3 ;
+                     DIG 4 ;
                      SWAP ;
                      EXEC ;
                      DUP 3 ;
@@ -961,12 +969,9 @@
                      DUP 6 ;
                      CAR ;
                      GET 16 ;
-                     SELF_ADDRESS ;
-                     SOME ;
-                     SENDER ;
-                     PAIR ;
-                     VIEW "list_delegates" (list address) ;
-                     IF_NONE { DIG 8 ; FAILWITH } { DIG 9 ; DROP ; SENDER ; CONS } ;
+                     DIG 7 ;
+                     SWAP ;
+                     EXEC ;
                      PUSH bool False ;
                      PUSH nat 0 ;
                      EMPTY_MAP key_hash nat ;
@@ -1127,13 +1132,13 @@
                      EQ ;
                      IF {} { PUSH string "INCORRECT_KERNEL_ROOT_HASH_LENGTH" ; FAILWITH } ;
                      UNIT ;
-                     DIG 5 ;
+                     DIG 6 ;
                      SWAP ;
                      EXEC ;
                      DROP ;
                      DUP 2 ;
                      CAR ;
-                     DIG 3 ;
+                     DIG 4 ;
                      SWAP ;
                      EXEC ;
                      DUP 3 ;
@@ -1313,12 +1318,9 @@
                      DUP 6 ;
                      CAR ;
                      GET 16 ;
-                     SELF_ADDRESS ;
-                     SOME ;
-                     SENDER ;
-                     PAIR ;
-                     VIEW "list_delegates" (list address) ;
-                     IF_NONE { DIG 8 ; FAILWITH } { DIG 9 ; DROP ; SENDER ; CONS } ;
+                     DIG 7 ;
+                     SWAP ;
+                     EXEC ;
                      PUSH nat 0 ;
                      PUSH nat 0 ;
                      EMPTY_SET key_hash ;
