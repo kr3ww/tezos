@@ -99,6 +99,7 @@ type test_config = {
   enable_tx_queue : Evm_node.tx_queue_config option;
   spawn_rpc : int option;
   periodic_snapshot_path : string option;
+  l2_setups : Evm_node.l2_setup list option;
 }
 
 let default_test_config =
@@ -141,6 +142,7 @@ let default_test_config =
     enable_tx_queue = None;
     spawn_rpc = None;
     periodic_snapshot_path = None;
+    l2_setups = None;
   }
 
 let multichain_setup_to_single ~(setup : multichain_sequencer_setup) =
@@ -823,7 +825,7 @@ let register_multichain_test ~__FILE__ test_config ~kernel ~enable_dal
 
 (* Register a single variant of a test but for all protocols. *)
 let register_test ~__FILE__ test_config ~kernel ~enable_dal ~enable_multichain
-    ?l2_setups body ~title ~tags protocols =
+    body ~title ~tags protocols =
   let body sequencer_setup =
     body (multichain_setup_to_single ~setup:sequencer_setup)
   in
@@ -833,14 +835,14 @@ let register_test ~__FILE__ test_config ~kernel ~enable_dal ~enable_multichain
     ~kernel
     ~enable_dal
     ~enable_multichain
-    ~l2_setups
+    ~l2_setups:test_config.l2_setups
     body
     ~title
     ~tags
     protocols
 
 let register_test_for_kernels ~__FILE__ test_config ?(kernels = Kernel.all)
-    ~enable_dal ~enable_multichain ?l2_setups ~title ~tags body protocols =
+    ~enable_dal ~enable_multichain ~title ~tags body protocols =
   List.iter
     (fun kernel ->
       register_test
@@ -849,7 +851,6 @@ let register_test_for_kernels ~__FILE__ test_config ?(kernels = Kernel.all)
         ~kernel
         ~enable_dal
         ~enable_multichain
-        ?l2_setups
         ~title
         ~tags
         body
