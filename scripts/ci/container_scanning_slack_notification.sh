@@ -18,6 +18,7 @@ send_request() {
   info=$(jq '[.vulnerabilities.[] | select(.severity == "Info")] | length' gl-container-scanning-report.json)
   unknown=$(jq '[.vulnerabilities.[] | select(.severity == "Unknown")] | length' gl-container-scanning-report.json)
 
+  # CONTAINER_SCANNING_SLACK_HOOK is defined in Gitlab CI/CD settings
   curl -X POST "https://hooks.slack.com/triggers/$CONTAINER_SCANNING_SLACK_HOOK" \
     -H "Content-type: application/json" \
     --data '{
