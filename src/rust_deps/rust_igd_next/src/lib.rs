@@ -147,3 +147,9 @@ pub fn gateway_map_any_port(
 pub fn show_gateway(gateway: &Gateway) -> String {
     format!("{:?}", gateway.0)
 }
+
+#[ocaml::func]
+#[ocaml::sig("gateway -> string")]
+pub fn gateway_ip(gateway: &Gateway) -> String {
+    gateway.0.addr.ip().to_string()
+}
