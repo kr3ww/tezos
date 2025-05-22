@@ -242,7 +242,7 @@ let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
 (* Register all variants of a test. *)
 let register_all test_config ?(kernels = Kernel.all) ?rollup_history_mode
     ?commitment_period ?challenge_window ?additional_uses ?rpc_server
-    ?websockets ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?history_mode
+    ?websockets ?enable_fast_fa_withdrawal ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration)
     ?(use_multichain = default_multichain_registration) ?enable_tx_queue
@@ -289,7 +289,6 @@ let register_all test_config ?(kernels = Kernel.all) ?rollup_history_mode
                 ?commitment_period
                 ?challenge_window
                 ~kernels
-                ?enable_fast_withdrawal
                 ?enable_fast_fa_withdrawal
                 ?additional_uses
                 ?rpc_server
@@ -313,8 +312,7 @@ let register_all test_config ?(kernels = Kernel.all) ?rollup_history_mode
 
 (* Register all variants of a test. *)
 let register_multichain_all test_config ?rollup_history_mode ?commitment_period
-    ?challenge_window ?additional_uses ?rpc_server ?websockets
-    ?enable_fast_withdrawal ?history_mode
+    ?challenge_window ?additional_uses ?rpc_server ?websockets ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration) ~l2_setups ~title ~tags body protocols
     =
@@ -343,7 +341,6 @@ let register_multichain_all test_config ?rollup_history_mode ?commitment_period
             test_config
             ?commitment_period
             ?challenge_window
-            ?enable_fast_withdrawal
             ?additional_uses
             ?rpc_server
             ?websockets
@@ -9301,10 +9298,9 @@ let test_multichain_feature_flag =
 
 let test_fast_withdrawal_feature_flag =
   register_all
-    default_test_config
+    {default_test_config with enable_fast_withdrawal = Some true}
     ~tags:["fast_withdrawal"; "feature_flag"]
     ~title:"Fast withdrawal feature is set in storage"
-    ~enable_fast_withdrawal:true
   @@ fun {sequencer; _} _protocol ->
   (* We simply check that the flag is set in the storage. *)
   let*@ flag =
@@ -9350,12 +9346,11 @@ let fast_withdrawal ?(expect_failure = false) ~sender ~endpoint ~amount_wei
 let test_fast_withdraw_feature_flag_deactivated =
   let commitment_period = 5 and challenge_window = 5 in
   register_all
-    default_test_config
+    {default_test_config with enable_fast_withdrawal = Some false}
     ~tags:["evm"; "feature_flag"; "fast_withdrawal"]
     ~title:"Check fast withdraw tez is deactivated with feature flag"
     ~commitment_period
     ~challenge_window
-    ~enable_fast_withdrawal:false
     ~kernels:[Kernel.Latest]
   @@ fun {client; sc_rollup_address; l1_contracts; sc_rollup_node; sequencer; _}
              _protocol ->
@@ -9587,12 +9582,15 @@ let execute_payout ~service_provider_pkh ~exchanger
 let test_fast_withdrawal_l2_caller =
   let commitment_period = 5 and challenge_window = 5 in
   register_all
-    {default_test_config with time_between_blocks = Some Nothing}
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      enable_fast_withdrawal = Some true;
+    }
     ~tags:["fast_withdrawal"; "deposit"]
     ~title:"Deposit and fast withdraw tez with forwarding contract"
     ~commitment_period
     ~challenge_window
-    ~enable_fast_withdrawal:true
     ~kernels:[Kernel.Ghostnet; Kernel.Latest]
   @@ fun {sequencer; evm_version; _} _protocol ->
   let fast_withdrawal_contract_address =
@@ -9660,12 +9658,15 @@ let test_fast_withdrawal_l2_caller =
 let test_deposit_and_fast_withdraw =
   let commitment_period = 5 and challenge_window = 5 in
   register_all
-    {default_test_config with time_between_blocks = Some Nothing}
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      enable_fast_withdrawal = Some true;
+    }
     ~tags:["fast_withdrawal"; "deposit"]
     ~title:"Deposit and fast withdraw tez"
     ~commitment_period
     ~challenge_window
-    ~enable_fast_withdrawal:true
     ~kernels:[Kernel.Ghostnet; Kernel.Latest]
   @@ fun {
            sequencer;
@@ -13156,11 +13157,11 @@ let test_withdrawal_events =
         genesis_timestamp =
           Some Client.(At (Time.of_notation_exn genesis_timestamp));
         time_between_blocks = Some Nothing;
+        enable_fast_withdrawal = Some true;
       }
       ~mainnet_compat:false
       ~enable_dal:false
       ~enable_multichain:false
-      ~enable_fast_withdrawal:true
       protocol
   in
 

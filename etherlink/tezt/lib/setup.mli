@@ -74,6 +74,7 @@ type test_config = {
   maximum_gas_per_transaction : int64 option;
   max_blueprint_lookahead_in_seconds : int64 option;
   enable_fa_bridge : bool option;
+  enable_fast_withdrawal : bool option;
 }
 
 val default_test_config : test_config
@@ -110,7 +111,6 @@ val register_test :
   __FILE__:string ->
   test_config ->
   kernel:Kernel.t ->
-  ?enable_fast_withdrawal:bool ->
   ?enable_fast_fa_withdrawal:bool ->
   ?commitment_period:int ->
   ?challenge_window:int ->
@@ -138,7 +138,6 @@ val register_multichain_test :
   __FILE__:string ->
   test_config ->
   kernel:Kernel.t ->
-  ?enable_fast_withdrawal:bool ->
   ?enable_fast_fa_withdrawal:bool ->
   ?commitment_period:int ->
   ?challenge_window:int ->
@@ -179,7 +178,6 @@ val register_test_for_kernels :
   enable_multichain:bool ->
   ?rpc_server:Evm_node.rpc_server ->
   ?websockets:bool ->
-  ?enable_fast_withdrawal:bool ->
   ?enable_fast_fa_withdrawal:bool ->
   ?history_mode:Evm_node.history_mode ->
   ?enable_tx_queue:Evm_node.tx_queue_config ->
@@ -199,7 +197,6 @@ val setup_sequencer :
   ?commitment_period:int ->
   ?challenge_window:int ->
   ?kernel:Uses.t ->
-  ?enable_fast_withdrawal:bool ->
   ?enable_fast_fa_withdrawal:bool ->
   ?threshold_encryption:bool ->
   ?drop_duplicate_when_injection:bool ->
