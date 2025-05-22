@@ -240,8 +240,8 @@ let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
   body sequencer
 
 (* Register all variants of a test. *)
-let register_all test_config ?(kernels = Kernel.all) ?rollup_history_mode
-    ?rpc_server ?websockets ?history_mode
+let register_all test_config ?(kernels = Kernel.all) ?rpc_server ?websockets
+    ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration)
     ?(use_multichain = default_multichain_registration) ?enable_tx_queue
@@ -289,7 +289,6 @@ let register_all test_config ?(kernels = Kernel.all) ?rollup_history_mode
                 ?rpc_server
                 ?websockets
                 ?history_mode
-                ?rollup_history_mode
                 ~enable_dal
                 ~enable_multichain
                 ?enable_tx_queue
@@ -305,8 +304,7 @@ let register_all test_config ?(kernels = Kernel.all) ?rollup_history_mode
     threshold_encryption_cases
 
 (* Register all variants of a test. *)
-let register_multichain_all test_config ?rollup_history_mode ?rpc_server
-    ?websockets ?history_mode
+let register_multichain_all test_config ?rpc_server ?websockets ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration) ~l2_setups ~title ~tags body protocols
     =
@@ -336,7 +334,6 @@ let register_multichain_all test_config ?rollup_history_mode ?rpc_server
             ?rpc_server
             ?websockets
             ?history_mode
-            ?rollup_history_mode
             ~enable_dal
             ~enable_multichain:true
             ~l2_setups
@@ -3087,7 +3084,11 @@ let test_delayed_deposit_from_init_rollup_node =
 (** test to initialise a sequencer data dir based on a rollup node data dir *)
 let test_init_from_rollup_node_data_dir =
   register_all
-    {default_test_config with time_between_blocks = Some Nothing}
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      rollup_history_mode = Some Archive;
+    }
     (* TODO: https://gitlab.com/tezos/tezos/-/issues/7285
        Replace by [Any] after the next upgrade
     *)
@@ -3100,7 +3101,6 @@ let test_init_from_rollup_node_data_dir =
          Evm_node.init_from_rollup_node_data_dir until this issue is
          fixed. Enable DAL once it is done. *)
     ~use_dal:Register_without_feature
-    ~rollup_history_mode:Archive
   @@ fun {
            sc_rollup_node;
            sequencer;
