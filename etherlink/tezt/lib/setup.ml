@@ -61,7 +61,7 @@ type sequencer_setup = {
 }
 
 type test_config = {
-  max_delayed_inbox_blueprint_length : int option;
+  max_delayed_inbox_blueprint_length : int;
   eth_bootstrap_accounts : string list;
   tez_bootstrap_accounts : Account.key list;
   sequencer_rpc_port : int option;
@@ -104,7 +104,7 @@ type test_config = {
 
 let default_test_config =
   {
-    max_delayed_inbox_blueprint_length = None;
+    max_delayed_inbox_blueprint_length = 1000;
     eth_bootstrap_accounts = Evm_node.eth_default_bootstrap_accounts;
     tez_bootstrap_accounts = Evm_node.tez_default_bootstrap_accounts;
     sequencer_rpc_port = None;
@@ -332,7 +332,7 @@ let setup_kernel_singlechain test_config ~l1_contracts ~mainnet_compat
   let output_config = Temp.file "config.yaml" in
   let*! () =
     Evm_node.make_kernel_installer_config
-      ?max_delayed_inbox_blueprint_length:
+      ~max_delayed_inbox_blueprint_length:
         test_config.max_delayed_inbox_blueprint_length
       ~mainnet_compat
       ~sequencer
@@ -434,7 +434,7 @@ let setup_kernel_multichain test_config ~(l2_setups : Evm_node.l2_setup list)
   let*! () =
     Evm_node.make_kernel_installer_config
       ?chain_id
-      ?max_delayed_inbox_blueprint_length:
+      ~max_delayed_inbox_blueprint_length:
         test_config.max_delayed_inbox_blueprint_length
       ~l2_chain_ids
       ~mainnet_compat

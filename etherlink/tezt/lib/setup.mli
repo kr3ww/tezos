@@ -51,7 +51,7 @@ type sequencer_setup = {
 }
 
 type test_config = {
-  max_delayed_inbox_blueprint_length : int option;
+  max_delayed_inbox_blueprint_length : int;
   eth_bootstrap_accounts : string list;
   tez_bootstrap_accounts : Account.key list;
   sequencer_rpc_port : int option;

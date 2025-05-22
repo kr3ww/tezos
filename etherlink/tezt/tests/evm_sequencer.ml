@@ -4612,7 +4612,7 @@ let test_multiple_flushed_blueprints =
   register_all
     {
       default_test_config with
-      max_delayed_inbox_blueprint_length = Some 1;
+      max_delayed_inbox_blueprint_length = 1;
       time_between_blocks = Some Nothing;
       delayed_inbox_timeout = Some 0;
       delayed_inbox_min_levels = Some 1;
