@@ -917,8 +917,6 @@ let job_container_scanning_slack_notification ~docker_image ~dockerfile_path :
     ~__POS__
     ~name:"container_scanning_slack_notification"
     ~description:"Report on Slack the results of the scan"
-      (* Job -> Artifacts but we get a GitLab error  *)
-      (* Fatal error: exception [schedule_container_scanning_master] the job 'container_scanning_slack_notification' has a [dependency:] on a job 'container_scanning' which produces neither regular, [paths:] artifacts or a dotenv report. *)
     ~dependencies:
       (Dependent
          [Artifacts (job_container_scanning ~docker_image ~dockerfile_path)])
