@@ -223,3 +223,67 @@ class KernelGovernanceNewProposalTestCase(BaseTestCase):
         assert storage['voting_context']['period']['proposal']['winner_candidate'] == kernel_root_hash
         assert storage['voting_context']['period']['proposal']['max_upvotes_voting_power'] == DEFAULT_VOTING_POWER
         assert governance.get_voting_state()['remaining_blocks'] == 3
+    
+    def test_delegate_should_propose_only_for_non_proposing_bakers(self) -> None:
+        proposer_delegate = self.bootstrap_no_baker()
+        delegator1 = self.bootstrap_baker()
+        delegator2 = self.bootstrap_baker()
+
+        delegation = self.deploy_delegated_governance()
+        governance = self.deploy_kernel_governance(custom_config={
+            'period_length': 5,
+            'upvoting_limit': 3,
+            'delegation_contract': delegation.address
+        })
+
+        whitelist = {governance.address}
+        delegation.using(delegator1).set_delegate(pkh(proposer_delegate), True, whitelist).send()
+        self.bake_block()
+        delegation.using(delegator2).set_delegate(pkh(proposer_delegate), True, whitelist).send()
+        self.bake_block()
+
+        kernel_hash = bytes.fromhex('010101010101010101010101010101010101010101010101010101010101010101')
+        governance.using(delegator1).new_proposal(kernel_hash).send()
+        self.bake_block()
+
+        storage = governance.contract.storage()
+        assert storage['voting_context']['period']['proposal']['winner_candidate'] == kernel_hash
+
+        # Delegate should still be able to propose on behalf of delegator2
+        kernel_hash2 = bytes.fromhex('020202020202020202020202020202020202020202020202020202020202020202')
+        governance.using(proposer_delegate).new_proposal(kernel_hash2).send()
+        self.bake_block()
+
+        storage = governance.contract.storage()
+        assert storage['voting_context']['period']['proposal']['winner_candidate'] == kernel_hash2
+    
+    def test_delegate_can_propose_multiple_payloads_for_different_bakers(self) -> None:
+        delegate = self.bootstrap_no_baker()
+        baker1 = self.bootstrap_baker()
+        baker2 = self.bootstrap_baker()
+
+        delegation = self.deploy_delegated_governance()
+        governance = self.deploy_kernel_governance(custom_config={
+            'upvoting_limit': 2,
+            'delegation_contract': delegation.address
+        })
+
+        whitelist = {governance.address}
+        delegation.using(baker1).set_delegate(pkh(delegate), True, whitelist).send()
+        self.bake_block()
+        delegation.using(baker2).set_delegate(pkh(delegate), True, whitelist).send()
+        self.bake_block()
+
+        kernel1 = bytes.fromhex('010101010101010101010101010101010101010101010101010101010101010101')
+        kernel2 = bytes.fromhex('020202020202020202020202020202020202020202020202020202020202020202')
+
+        governance.using(delegate).new_proposal(kernel1).send()
+        self.bake_block()
+
+        storage = governance.contract.storage()
+        assert storage['voting_context']['period']['proposal']['winner_candidate'] == kernel1
+
+        governance.using(delegate).new_proposal(kernel2).send()
+        self.bake_block()
+
+
