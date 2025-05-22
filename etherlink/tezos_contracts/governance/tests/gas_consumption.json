@@ -1,6 +1,6 @@
 {
     "new_proposal_different_baker_nth_1": {
-        "consumed_gas": 7290,
+        "consumed_gas": 7257,
         "paid_storage_size_diff": 414
     },
     "new_proposal_different_baker_nth_2": {
@@ -16,7 +16,7 @@
         "paid_storage_size_diff": 240
     },
     "new_proposal_same_baker_nth_1": {
-        "consumed_gas": 7290,
+        "consumed_gas": 7257,
         "paid_storage_size_diff": 414
     },
     "new_proposal_same_baker_nth_2": {

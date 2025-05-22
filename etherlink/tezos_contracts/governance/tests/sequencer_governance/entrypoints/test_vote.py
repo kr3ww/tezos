@@ -285,3 +285,124 @@ class CommitteeGovernanceNewProposalTestCase(BaseTestCase):
 
         with self.raisesMichelsonError(PROMOTION_ALREADY_VOTED):
             governance.using(no_baker).vote(YEA_VOTE).send()
+
+    
+    def test_should_vote_as_delegate_for_multiple_bakers(self) -> None:
+        self.setUpClass()
+        proposer = self.bootstrap_baker()
+        delegator1 = self.bootstrap_baker()
+        delegator2 = self.bootstrap_baker()
+        delegate = self.bootstrap_no_baker()
+
+        delegation = self.deploy_delegated_governance()
+        governance_started_at_level = self.get_current_level() + 1
+        governance = self.deploy_sequencer_governance(custom_config={
+            'started_at_level': governance_started_at_level,
+            'period_length': 5,
+            'proposal_quorum': 20,
+            'delegation_contract': delegation.address
+        })
+
+        whitelist = {governance.address}
+        delegation.using(delegator1).set_delegate(pkh(delegate), True, whitelist).send()
+        self.bake_block()
+        delegation.using(delegator2).set_delegate(pkh(delegate), True, whitelist).send()
+        self.bake_block()
+
+        payload = {
+            'sequencer_pk': 'edpkurcgafZ2URyB6zsm5d1YqmLt9r1Lk89J81N6KpyMaUzXWEsv1X',
+            'pool_address': 'B7A97043983f24991398E5a82f63F4C58a417185'
+        }
+        governance.using(proposer).new_proposal(payload['sequencer_pk'], payload['pool_address']).send()
+        self.bake_block()
+
+        # Advance to promotion period
+        self.bake_blocks(3)
+        self.bake_block()
+
+        assert governance.get_voting_state()['period_type'] == PROMOTION_PERIOD
+
+        governance.using(delegate).vote(YEA_VOTE).send()
+        self.bake_block()
+
+        storage = governance.contract.storage()
+        assert storage['voting_context']['period_index'] == 1
+        assert storage['voting_context']['period']['promotion']['yea_voting_power'] == DEFAULT_VOTING_POWER * 2
+        assert storage['voting_context']['period']['promotion']['total_voting_power'] == DEFAULT_TOTAL_VOTING_POWER
+    
+    def test_should_fail_to_vote_as_delegate_if_baker_already_voted(self) -> None:
+        self.setUpClass()
+        proposer = self.bootstrap_baker()
+        delegator = self.bootstrap_baker()
+        delegate = self.bootstrap_no_baker()
+
+        delegation = self.deploy_delegated_governance()
+        governance_started_at_level = self.get_current_level() + 1
+        governance = self.deploy_sequencer_governance(custom_config={
+            'started_at_level': governance_started_at_level,
+            'period_length': 5,
+            'proposal_quorum': 20,
+            'delegation_contract': delegation.address
+        })
+
+        whitelist = {governance.address}
+        delegation.using(delegator).set_delegate(pkh(delegate), True, whitelist).send()
+        self.bake_block()
+
+        payload = {
+            'sequencer_pk': 'edpkurcgafZ2URyB6zsm5d1YqmLt9r1Lk89J81N6KpyMaUzXWEsv1X',
+            'pool_address': 'B7A97043983f24991398E5a82f63F4C58a417185'
+        }
+        governance.using(proposer).new_proposal(payload['sequencer_pk'], payload['pool_address']).send()
+        self.bake_block()
+
+        # Advance to promotion period
+        self.bake_blocks(3)
+        self.bake_block()
+
+        assert governance.get_voting_state()['period_type'] == PROMOTION_PERIOD
+
+        governance.using(delegator).vote(YEA_VOTE).send()
+        self.bake_block()
+
+        with self.raisesMichelsonError(PROMOTION_ALREADY_VOTED):
+            governance.using(delegate).vote(YEA_VOTE).send()
+
+        storage = governance.contract.storage()
+        assert storage['voting_context']['period']['promotion']['yea_voting_power'] == DEFAULT_VOTING_POWER
+        assert storage['voting_context']['period']['promotion']['total_voting_power'] == DEFAULT_TOTAL_VOTING_POWER
+    
+    def test_delegate_vote_should_only_apply_for_non_voted_baker(self) -> None:
+        proposer = self.bootstrap_baker()
+        delegator1 = self.bootstrap_baker()
+        delegator2 = self.bootstrap_baker()
+        delegate = self.bootstrap_no_baker()
+
+        delegation = self.deploy_delegated_governance()
+        governance = self.deploy_sequencer_governance(custom_config={
+            'period_length': 6,
+            'proposal_quorum': 20,
+            'delegation_contract': delegation.address,
+        })
+
+        whitelist = {governance.address}
+        delegation.using(delegator1).set_delegate(pkh(delegate), True, whitelist).send()
+        self.bake_block()
+        delegation.using(delegator2).set_delegate(pkh(delegate), True, whitelist).send()
+        self.bake_block()
+
+        payload = {
+            'sequencer_pk': 'edpkurcgafZ2URyB6zsm5d1YqmLt9r1Lk89J81N6KpyMaUzXWEsv1X',
+            'pool_address': 'B7A97043983f24991398E5a82f63F4C58a417185'
+        }
+        governance.using(proposer).new_proposal(payload['sequencer_pk'], payload['pool_address']).send()
+        self.bake_blocks(6)  # enter promotion period
+
+        governance.using(delegator1).vote(YEA_VOTE).send()
+        self.bake_block()
+
+        governance.using(delegate).vote(YEA_VOTE).send()
+        self.bake_block()
+
+        storage = governance.contract.storage()
+        assert storage['voting_context']['period']['promotion']['yea_voting_power'] == DEFAULT_VOTING_POWER * 2

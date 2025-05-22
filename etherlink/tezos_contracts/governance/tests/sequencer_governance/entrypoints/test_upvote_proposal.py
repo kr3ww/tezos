@@ -1,4 +1,5 @@
 from tests.base import BaseTestCase
+from tests.helpers.utility import pkh
 from tests.helpers.contracts.governance_base import PROMOTION_PERIOD, PROPOSAL_PERIOD
 from tests.helpers.errors import (
     NO_VOTING_POWER, NOT_PROPOSAL_PERIOD, PROPOSAL_ALREADY_UPVOTED, UPVOTING_LIMIT_EXCEEDED, 
@@ -170,6 +171,9 @@ class CommitteeGovernanceUpvoteProposalTestCase(BaseTestCase):
             governance.using(baker2).upvote_proposal(payload['sequencer_pk'], payload['pool_address']).send()
 
     def test_should_upvote_proposal_with_correct_parameters(self) -> None:
+        # Reset sandbox because the voting power of each bakers changes during previous tests
+        self.setUpClass()
+
         baker1 = self.bootstrap_baker()
         baker2 = self.bootstrap_baker()
         baker3 = self.bootstrap_baker()
@@ -178,7 +182,7 @@ class CommitteeGovernanceUpvoteProposalTestCase(BaseTestCase):
 
         # deploying will take 1 block
         governance_started_at_level = self.get_current_level() + 1
-        # Period index: 0. Block: 1 of 5
+        # Period index: 0. Block: 1 of 6
         governance = self.deploy_sequencer_governance(custom_config={
             'started_at_level': governance_started_at_level,
             'period_length': 6,
@@ -265,3 +269,259 @@ class CommitteeGovernanceUpvoteProposalTestCase(BaseTestCase):
             'remaining_blocks': 1,
             'finished_voting': None
         }
+
+    def test_should_upvote_proposal_as_delegate(self) -> None:
+        proposer = self.bootstrap_baker()
+        delegator = self.bootstrap_baker()
+        delegate = self.bootstrap_no_baker()
+
+        delegation = self.deploy_delegated_governance()
+        governance_started_at_level = self.get_current_level() + 1
+        # Period index: 0. Block: 1 of 5
+        governance = self.deploy_sequencer_governance(custom_config={
+            'started_at_level': governance_started_at_level,
+            'period_length': 5,
+            'upvoting_limit': 2,
+            'delegation_contract': delegation.address
+        })
+
+        # Period index: 0. Block: 2 of 5
+        whitelist = {governance.address}
+        delegation.using(delegator).set_delegate(pkh(delegate), True, whitelist).send()
+        self.bake_block()
+
+        assert delegation.is_delegate(pkh(delegate), pkh(delegator), governance.address)
+
+        # Period index: 0. Block: 3 of 5
+        payload = {
+            'sequencer_pk': 'edpkurcgafZ2URyB6zsm5d1YqmLt9r1Lk89J81N6KpyMaUzXWEsv1X',
+            'pool_address': 'B7A97043983f24991398E5a82f63F4C58a417185'
+        }
+        governance.using(proposer).new_proposal(payload['sequencer_pk'], payload['pool_address']).send()
+        self.bake_block()
+
+        # Period index: 0. Block: 4 of 5
+        governance.using(delegate).upvote_proposal(payload['sequencer_pk'], payload['pool_address']).send()
+        self.bake_block()
+
+        storage = governance.contract.storage()
+        assert storage['voting_context']['period_index'] == 0
+        assert storage['voting_context']['period']['proposal']['winner_candidate'] == pack_sequencer_payload(payload)
+        assert storage['voting_context']['period']['proposal']['max_upvotes_voting_power'] == DEFAULT_VOTING_POWER * 2
+        assert storage['voting_context']['period']['proposal']['total_voting_power'] == DEFAULT_TOTAL_VOTING_POWER
+        assert governance.get_voting_state() == {
+            'period_type': PROPOSAL_PERIOD,
+            'period_index': 0,
+            'remaining_blocks': 2,
+            'finished_voting': None
+        }
+    
+    def test_should_upvote_proposal_as_delegate_for_multiple_bakers(self) -> None:
+        # Reset sandbox because the voting power of each bakers changes during previous tests
+        self.setUpClass()
+        
+        proposer = self.bootstrap_baker()
+        delegator1 = self.bootstrap_baker()
+        delegator2 = self.bootstrap_baker()
+        delegate = self.bootstrap_no_baker()
+
+        delegation = self.deploy_delegated_governance()
+        governance_started_at_level = self.get_current_level() + 1
+        governance = self.deploy_sequencer_governance(custom_config={
+            'started_at_level': governance_started_at_level,
+            'period_length': 5,
+            'upvoting_limit': 3,
+            'delegation_contract': delegation.address
+        })
+
+        whitelist = {governance.address}
+        delegation.using(delegator1).set_delegate(pkh(delegate), True, whitelist).send()
+        self.bake_block()
+
+        assert delegation.is_delegate(pkh(delegate), pkh(delegator1), governance.address)
+
+        delegation.using(delegator2).set_delegate(pkh(delegate), True, whitelist).send()
+        self.bake_block()
+
+        assert delegation.is_delegate(pkh(delegate), pkh(delegator2), governance.address)
+
+        payload = {
+            'sequencer_pk': 'edpkurcgafZ2URyB6zsm5d1YqmLt9r1Lk89J81N6KpyMaUzXWEsv1X',
+            'pool_address': 'B7A97043983f24991398E5a82f63F4C58a417185'
+        }
+        governance.using(proposer).new_proposal(payload['sequencer_pk'], payload['pool_address']).send()
+        self.bake_block()
+
+        governance.using(delegate).upvote_proposal(payload['sequencer_pk'], payload['pool_address']).send()
+        self.bake_block()
+
+        storage = governance.contract.storage()
+        assert storage['voting_context']['period']['proposal']['winner_candidate'] == pack_sequencer_payload(payload)
+        assert storage['voting_context']['period']['proposal']['max_upvotes_voting_power'] == DEFAULT_VOTING_POWER * 3
+        assert governance.get_voting_state()['remaining_blocks'] == 1
+    
+    def test_should_fail_to_upvote_as_delegate_if_baker_already_upvoted(self) -> None:
+        proposer = self.bootstrap_baker()
+        delegator = self.bootstrap_baker()
+        delegate = self.bootstrap_no_baker()
+
+        delegation = self.deploy_delegated_governance()
+        governance_started_at_level = self.get_current_level() + 1
+        governance = self.deploy_sequencer_governance(custom_config={
+            'started_at_level': governance_started_at_level,
+            'period_length': 5,
+            'upvoting_limit': 2,
+            'delegation_contract': delegation.address
+        })
+
+        whitelist = {governance.address}
+        delegation.using(delegator).set_delegate(pkh(delegate), True, whitelist).send()
+        self.bake_block()
+
+        assert delegation.is_delegate(pkh(delegate), pkh(delegator), governance.address)
+
+        payload = {
+            'sequencer_pk': 'edpkurcgafZ2URyB6zsm5d1YqmLt9r1Lk89J81N6KpyMaUzXWEsv1X',
+            'pool_address': 'B7A97043983f24991398E5a82f63F4C58a417185'
+        }
+        governance.using(proposer).new_proposal(payload['sequencer_pk'], payload['pool_address']).send()
+        self.bake_block()
+
+        governance.using(delegator).upvote_proposal(payload['sequencer_pk'], payload['pool_address']).send()
+        self.bake_block()
+
+        with self.raisesMichelsonError(PROPOSAL_ALREADY_UPVOTED):
+            governance.using(delegate).upvote_proposal(payload['sequencer_pk'], payload['pool_address']).send()
+
+        storage = governance.contract.storage()
+        assert storage['voting_context']['period']['proposal']['winner_candidate'] == pack_sequencer_payload(payload)
+        assert storage['voting_context']['period']['proposal']['max_upvotes_voting_power'] == DEFAULT_VOTING_POWER * 2
+        assert governance.get_voting_state()['remaining_blocks'] == 2
+
+    
+    def test_delegate_upvote_should_fail_with_limit_exceeded_if_already_upvoted_and_limit_hit(self) -> None:
+        proposer = self.bootstrap_baker()
+        delegator = self.bootstrap_baker()
+        delegate = self.bootstrap_no_baker()
+
+        delegation = self.deploy_delegated_governance()
+        governance = self.deploy_sequencer_governance(custom_config={
+            'period_length': 5,
+            'upvoting_limit': 2,
+            'delegation_contract': delegation.address,
+        })
+
+        whitelist = {governance.address}
+        delegation.using(delegator).set_delegate(pkh(delegate), True, whitelist).send()
+        self.bake_block()
+
+        payload1 = {
+            'sequencer_pk': 'edpkurcgafZ2URyB6zsm5d1YqmLt9r1Lk89J81N6KpyMaUzXWEsv1X',
+            'pool_address': 'B7A97043983f24991398E5a82f63F4C58a417185'
+        }
+        payload2 = {
+            'sequencer_pk': 'edpkurcgafZ2URyB6zsm5d1YqmLt9r1Lk89J81N6KpyMaUzXWEsv1X',
+            'pool_address': 'B7A97043983f24991398E5a82f63F4C58a417186'
+        }
+
+        governance.using(proposer).new_proposal(payload1['sequencer_pk'], payload1['pool_address']).send()
+        self.bake_block()
+        governance.using(proposer).new_proposal(payload2['sequencer_pk'], payload2['pool_address']).send()
+        self.bake_block()
+
+        governance.using(delegator).upvote_proposal(payload1['sequencer_pk'], payload1['pool_address']).send()
+        self.bake_block()
+        governance.using(delegator).upvote_proposal(payload2['sequencer_pk'], payload2['pool_address']).send()
+        self.bake_block()
+
+        with self.raisesMichelsonError(UPVOTING_LIMIT_EXCEEDED):
+            governance.using(delegate).upvote_proposal(payload1['sequencer_pk'], payload1['pool_address']).send()
+
+
+    def test_delegate_upvote_should_fail_with_already_upvoted(self) -> None:
+        proposer = self.bootstrap_baker()
+        proposer2 = self.bootstrap_baker()
+        delegator1 = self.bootstrap_baker()
+        delegator2 = self.bootstrap_baker()
+        delegate = self.bootstrap_no_baker()
+
+        delegation = self.deploy_delegated_governance()
+        governance = self.deploy_sequencer_governance(custom_config={
+            'period_length': 13,
+            'upvoting_limit': 2,
+            'delegation_contract': delegation.address,
+        })
+
+        whitelist = {governance.address}
+        delegation.using(delegator1).set_delegate(pkh(delegate), True, whitelist).send()
+        self.bake_block()
+        delegation.using(delegator2).set_delegate(pkh(delegate), True, whitelist).send()
+        self.bake_block()
+
+        payload1 = {
+            'sequencer_pk': 'edpkurcgafZ2URyB6zsm5d1YqmLt9r1Lk89J81N6KpyMaUzXWEsv1X',
+            'pool_address': 'B7A97043983f24991398E5a82f63F4C58a417185'
+        }
+        payload2 = {
+            'sequencer_pk': 'edpkurcgafZ2URyB6zsm5d1YqmLt9r1Lk89J81N6KpyMaUzXWEsv1X',
+            'pool_address': 'B7A97043983f24991398E5a82f63F4C58a417186'
+        }
+        payload3 = {
+            'sequencer_pk': 'edpkurcgafZ2URyB6zsm5d1YqmLt9r1Lk89J81N6KpyMaUzXWEsv1X',
+            'pool_address': 'B7A97043983f24991398E5a82f63F4C58a417188'
+        }
+
+        governance.using(proposer).new_proposal(payload1['sequencer_pk'], payload1['pool_address']).send()
+        self.bake_block()
+
+        governance.using(proposer).new_proposal(payload2['sequencer_pk'], payload2['pool_address']).send()
+        self.bake_block()
+        governance.using(proposer2).new_proposal(payload3['sequencer_pk'], payload3['pool_address']).send()
+        self.bake_block()
+
+        governance.using(delegator1).upvote_proposal(payload1['sequencer_pk'], payload1['pool_address']).send()
+        self.bake_block()
+
+        governance.using(delegator2).upvote_proposal(payload2['sequencer_pk'], payload2['pool_address']).send()
+        self.bake_block()
+        governance.using(delegator2).upvote_proposal(payload3['sequencer_pk'], payload3['pool_address']).send()
+        self.bake_block()
+
+        with self.raisesMichelsonError(PROPOSAL_ALREADY_UPVOTED):
+            governance.using(delegate).upvote_proposal(payload1['sequencer_pk'], payload1['pool_address']).send()
+
+    def test_delegate_upvote_should_only_apply_for_non_upvoted_baker(self) -> None:
+        proposer = self.bootstrap_baker()
+        delegator1 = self.bootstrap_baker()
+        delegator2 = self.bootstrap_baker()
+        delegate = self.bootstrap_no_baker()
+
+        delegation = self.deploy_delegated_governance()
+        governance = self.deploy_sequencer_governance(custom_config={
+            'period_length': 6,
+            'upvoting_limit': 2,
+            'delegation_contract': delegation.address,
+        })
+
+        whitelist = {governance.address}
+        delegation.using(delegator1).set_delegate(pkh(delegate), True, whitelist).send()
+        self.bake_block()
+        delegation.using(delegator2).set_delegate(pkh(delegate), True, whitelist).send()
+        self.bake_block()
+
+        payload = {
+            'sequencer_pk': 'edpkurcgafZ2URyB6zsm5d1YqmLt9r1Lk89J81N6KpyMaUzXWEsv1X',
+            'pool_address': 'B7A97043983f24991398E5a82f63F4C58a417185'
+        }
+        governance.using(proposer).new_proposal(payload['sequencer_pk'], payload['pool_address']).send()
+        self.bake_block()
+
+        governance.using(delegator1).upvote_proposal(payload['sequencer_pk'], payload['pool_address']).send()
+        self.bake_block()
+
+        governance.using(delegate).upvote_proposal(payload['sequencer_pk'], payload['pool_address']).send()
+        self.bake_block()
+
+        storage = governance.contract.storage()
+        assert storage['voting_context']['period']['proposal']['winner_candidate'] == pack_sequencer_payload(payload)
+        assert storage['voting_context']['period']['proposal']['max_upvotes_voting_power'] == DEFAULT_VOTING_POWER * 3
