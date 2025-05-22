@@ -241,10 +241,9 @@ let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
 
 (* Register all variants of a test. *)
 let register_all test_config ?(kernels = Kernel.all)
-    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
-    ?enable_fa_bridge ?rollup_history_mode ?commitment_period ?challenge_window
-    ?additional_uses ?rpc_server ?websockets ?enable_fast_withdrawal
-    ?enable_fast_fa_withdrawal ?history_mode
+    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?rollup_history_mode
+    ?commitment_period ?challenge_window ?additional_uses ?rpc_server
+    ?websockets ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration)
     ?(use_multichain = default_multichain_registration) ?enable_tx_queue
@@ -291,7 +290,6 @@ let register_all test_config ?(kernels = Kernel.all)
                 ?commitment_period
                 ?challenge_window
                 ~kernels
-                ?maximum_gas_per_transaction
                 ?max_blueprint_lookahead_in_seconds
                 ?enable_fa_bridge
                 ?enable_fast_withdrawal
@@ -317,10 +315,10 @@ let register_all test_config ?(kernels = Kernel.all)
     threshold_encryption_cases
 
 (* Register all variants of a test. *)
-let register_multichain_all test_config ?maximum_gas_per_transaction
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?rollup_history_mode
-    ?commitment_period ?challenge_window ?additional_uses ?rpc_server
-    ?websockets ?enable_fast_withdrawal ?history_mode
+let register_multichain_all test_config ?max_blueprint_lookahead_in_seconds
+    ?enable_fa_bridge ?rollup_history_mode ?commitment_period ?challenge_window
+    ?additional_uses ?rpc_server ?websockets ?enable_fast_withdrawal
+    ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration) ~l2_setups ~title ~tags body protocols
     =
@@ -349,7 +347,6 @@ let register_multichain_all test_config ?maximum_gas_per_transaction
             test_config
             ?commitment_period
             ?challenge_window
-            ?maximum_gas_per_transaction
             ?max_blueprint_lookahead_in_seconds
             ?enable_fa_bridge
             ?enable_fast_withdrawal

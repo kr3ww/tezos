@@ -71,6 +71,7 @@ type test_config = {
   minimum_base_fee_per_gas : Wei.t option;
   preimages_dir : string option;
   maximum_allowed_ticks : int64 option;
+  maximum_gas_per_transaction : int64 option;
 }
 
 val default_test_config : test_config
@@ -107,7 +108,6 @@ val register_test :
   __FILE__:string ->
   test_config ->
   kernel:Kernel.t ->
-  ?maximum_gas_per_transaction:int64 ->
   ?max_blueprint_lookahead_in_seconds:int64 ->
   ?enable_fa_bridge:bool ->
   ?enable_fast_withdrawal:bool ->
@@ -138,7 +138,6 @@ val register_multichain_test :
   __FILE__:string ->
   test_config ->
   kernel:Kernel.t ->
-  ?maximum_gas_per_transaction:int64 ->
   ?max_blueprint_lookahead_in_seconds:int64 ->
   ?enable_fa_bridge:bool ->
   ?enable_fast_withdrawal:bool ->
@@ -172,7 +171,6 @@ val register_test_for_kernels :
   __FILE__:string ->
   test_config ->
   ?kernels:Kernel.t list ->
-  ?maximum_gas_per_transaction:int64 ->
   ?max_blueprint_lookahead_in_seconds:int64 ->
   ?enable_fa_bridge:bool ->
   ?rollup_history_mode:Sc_rollup_node.history_mode ->
@@ -205,7 +203,6 @@ val setup_sequencer :
   ?commitment_period:int ->
   ?challenge_window:int ->
   ?kernel:Uses.t ->
-  ?maximum_gas_per_transaction:int64 ->
   ?max_blueprint_lookahead_in_seconds:int64 ->
   ?enable_fa_bridge:bool ->
   ?enable_fast_withdrawal:bool ->
