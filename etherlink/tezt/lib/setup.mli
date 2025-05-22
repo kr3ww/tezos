@@ -81,6 +81,7 @@ type test_config = {
   threshold_encryption : bool;
   uses : Protocol.t -> Uses.t list;
   additional_uses : Uses.t list;
+  rollup_history_mode : Sc_rollup_node.history_mode option;
 }
 
 val default_test_config : test_config
@@ -117,7 +118,6 @@ val register_test :
   __FILE__:string ->
   test_config ->
   kernel:Kernel.t ->
-  ?rollup_history_mode:Sc_rollup_node.history_mode ->
   enable_dal:bool ->
   ?dal_slots:int list option ->
   enable_multichain:bool ->
@@ -138,7 +138,6 @@ val register_multichain_test :
   __FILE__:string ->
   test_config ->
   kernel:Kernel.t ->
-  ?rollup_history_mode:Sc_rollup_node.history_mode ->
   enable_dal:bool ->
   ?dal_slots:int list option ->
   enable_multichain:bool ->
@@ -162,7 +161,6 @@ val register_test_for_kernels :
   __FILE__:string ->
   test_config ->
   ?kernels:Kernel.t list ->
-  ?rollup_history_mode:Sc_rollup_node.history_mode ->
   enable_dal:bool ->
   ?dal_slots:int list option ->
   enable_multichain:bool ->
@@ -186,7 +184,6 @@ val setup_sequencer :
   ?kernel:Uses.t ->
   ?drop_duplicate_when_injection:bool ->
   ?blueprints_publisher_order_enabled:bool ->
-  ?rollup_history_mode:Sc_rollup_node.history_mode ->
   enable_dal:bool ->
   ?dal_slots:int list ->
   enable_multichain:bool ->
