@@ -85,17 +85,37 @@ let container_forward_tx (type f) ~(chain_family : f L2_types.chain_family)
   | Michelson ->
       error_with "Proxy.container_forward_tx not implemented for Tezlink"
 
-let tx_queue_pop_and_inject (type f)
-    (module Rollup_node_rpc : Services_backend_sig.S)
+type tx_container_and_inject =
+  | Ex_tx_container_and_inject :
+      (module Services_backend_sig.Tx_container
+         with type legacy_transaction_object = 'a)
+      * (timestamp:Time.Protocol.t ->
+        smart_rollup_address:string ->
+        transactions:(string * 'a) list ->
+        Ethereum_types.hash list tzresult Lwt.t)
+      -> tx_container_and_inject
+
+let tx_container_module_and_inject (type f)
+    (tx_container : f Services_backend_sig.tx_container)
+    (module Rollup_node_rpc : Services_backend_sig.S) : tx_container_and_inject
+    =
+  match tx_container with
+  | Evm_tx_container (module Tx_container) ->
+      Ex_tx_container_and_inject
+        ((module Tx_container), Rollup_node_rpc.Etherlink.inject_transactions)
+  | Michelson_tx_container (module Tx_container) ->
+      Ex_tx_container_and_inject
+        ( (module Tx_container),
+          fun ~timestamp:_ ~smart_rollup_address:_ ~transactions:_ ->
+            Lwt_result_syntax.return_nil )
+
+let tx_queue_pop_and_inject (type f) backend
     ~(tx_container : f Services_backend_sig.tx_container) ~smart_rollup_address
     =
   let open Lwt_result_syntax in
-  let*? (module Tx_container) =
-    let open Result_syntax in
-    match tx_container with
-    | Evm_tx_container m -> return m
-    | Michelson_tx_container _ ->
-        error_with "Unsupported: Tezlink + Tx_queue + Proxy mode"
+  let (Ex_tx_container_and_inject ((module Tx_container), inject_transactions))
+      =
+    tx_container_module_and_inject tx_container backend
   in
   let maximum_cumulative_size =
     Sequencer_blueprint.maximum_usable_space_in_blueprint
@@ -114,7 +134,7 @@ let tx_queue_pop_and_inject (type f)
       ~validate_tx
   in
   let*! hashes =
-    Rollup_node_rpc.Etherlink.inject_transactions
+    inject_transactions
     (* The timestamp is ignored in observer and proxy mode, it's just for
        compatibility with sequencer mode. *)
       ~timestamp:(Misc.now ())
