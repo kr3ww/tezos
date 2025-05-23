@@ -115,7 +115,7 @@ let jobs =
       ~__POS__
       ~image:Images.CI.test
       ~name:"oc.unified_coverage"
-      ~stage:Stages.test_coverage
+      ~stage:Stages.test
       ~variables:
         [
           ("PROJECT", Predefined_vars.(show ci_project_path));
