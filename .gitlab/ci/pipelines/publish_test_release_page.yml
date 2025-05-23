@@ -3,7 +3,7 @@
 
 stages:
 - images
-- publish_release
+- publish
 
 oc.docker:ci:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
@@ -28,7 +28,7 @@ oc.docker:ci:amd64:
 
 publish:release-page:
   image: ${ci_image_name}/test:${ci_image_tag}
-  stage: publish_release
+  stage: publish
   tags:
   - gcp
   rules:
