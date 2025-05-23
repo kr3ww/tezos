@@ -146,7 +146,7 @@ module Opam = struct
         ^ (match group with All -> "all" | Executable -> "exec")
         ^ "_" ^ string_of_int batch_index)
       ~image:Images.CI.prebuild
-      ~stage:Stages.packaging
+      ~stage:Stages.test
         (* FIXME: https://gitlab.com/nomadic-labs/tezos/-/issues/663
            FIXME: https://gitlab.com/nomadic-labs/tezos/-/issues/664
            At the time of writing, the opam tests were quite flaky.
@@ -213,7 +213,7 @@ module Opam = struct
         ~__POS__
         ~name:"opam:prepare"
         ~image:Images.CI.prebuild
-        ~stage:Stages.packaging
+        ~stage:Stages.test
         ?dependencies
         ~before_script:(before_script ~eval_opam:true [])
         ~artifacts:(artifacts ["_opam-repo-for-release/"])

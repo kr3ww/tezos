@@ -1284,8 +1284,6 @@ module Stages = struct
 
   let test_coverage = Stage.register "test_coverage"
 
-  let packaging = Stage.register "packaging"
-
   let publish = Stage.register "publish"
 
   let scan = Stage.register "scan"
