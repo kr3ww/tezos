@@ -6160,6 +6160,7 @@ end = struct
           ("test_double_baking", true);
           ("test_double_attestation", true);
           ("test_double_preattestation", true);
+          ("test_double_consensus_operation", N.(number >= 023));
           ("test_attestation", true);
           ("test_frozen_deposits", true);
           ("test_helpers_rpcs", true);
