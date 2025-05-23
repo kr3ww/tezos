@@ -2,12 +2,11 @@
  (name main)
  (libraries
   bls12-381.archive
-  octez-libs.error-monad
   octez-libs.crypto
-  zarith
-  octez-libs.data-encoding
-  lwt.unix
-  ptime)
+  cbor
+  base64
+  hacl-star
+  x509)
  (flags
   (:standard)
   -open Tezos_error_monad.TzLwtreslib

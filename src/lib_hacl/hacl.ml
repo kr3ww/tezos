@@ -487,7 +487,7 @@ module P256 : SIGNATURE = struct
         else Hacl.P256.raw_to_uncompressed pk
 
   let to_bytes : type a. a key -> Bytes.t =
-   fun key -> to_bytes_with_compression ~compress:true key
+   fun key -> to_bytes_with_compression ~compress:false key
 
   let blit_to_bytes_with_compression :
       type a. ?compress:bool -> a key -> ?pos:int -> Bytes.t -> unit =

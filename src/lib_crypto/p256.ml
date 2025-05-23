@@ -297,11 +297,16 @@ let sign ?watermark sk msg =
   sign ~sk ~msg
 
 let check ?watermark pk signature msg =
+  (*
   let msg =
     Blake2B.to_bytes @@ Blake2B.hash_bytes
     @@ match watermark with None -> [msg] | Some prefix -> [prefix; msg]
   in
-  verify ~pk ~msg ~signature
+*)
+  let _ = watermark in
+  let pk = Public_key.to_bytes pk in
+  let pk = Bytes.sub pk 1 64 in
+  Hacl_star.Hacl.P256.SHA2_256.verify ~pk ~signature ~msg
 
 let generate_key ?seed () =
   match seed with
