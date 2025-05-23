@@ -1159,7 +1159,7 @@ module Documentation = struct
       ~__POS__
       ~name:"documentation:odoc"
       ~image:Images.CI.test
-      ~stage:Stages.doc
+      ~stage:Stages.build
       ?dependencies
       ?rules
       ~before_script:(before_script ~eval_opam:true [])
@@ -1183,7 +1183,7 @@ module Documentation = struct
       ~__POS__
       ~name:"documentation:manuals"
       ~image:Images.CI.test
-      ~stage:Stages.doc
+      ~stage:Stages.build
       ?dependencies
       ?rules
       ~before_script:(before_script ~eval_opam:true [])
@@ -1213,7 +1213,7 @@ module Documentation = struct
       ~__POS__
       ~name:"documentation:docgen"
       ~image:Images.CI.test
-      ~stage:Stages.doc
+      ~stage:Stages.build
       ?dependencies
       ?rules
       ~before_script:(before_script ~eval_opam:true [])
@@ -1245,7 +1245,7 @@ module Documentation = struct
       ~__POS__
       ~name:"documentation:build_all"
       ~image:Images.CI.test
-      ~stage:Stages.doc
+      ~stage:Stages.build
       ~dependencies
       ?rules
       ~before_script:(before_script ~eval_opam:true ~init_python_venv:true [])
@@ -1269,7 +1269,7 @@ module Documentation = struct
       ~__POS__
       ~name:"documentation:linkcheck"
       ~image:Images.CI.test
-      ~stage:Stages.doc
+      ~stage:Stages.test
       ~dependencies
         (* Warning: the [documentation:linkcheck] job must have at least the same
            restrictions in the rules as [documentation:build_all], otherwise the CI
@@ -1297,7 +1297,7 @@ module Documentation = struct
       ~__POS__
       ~name:"publish:documentation"
       ~image:Images.CI.test
-      ~stage:Stages.doc
+      ~stage:Stages.publishing
       ~dependencies
       ~before_script:
         (before_script
