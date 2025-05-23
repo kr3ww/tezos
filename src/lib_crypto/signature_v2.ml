@@ -529,6 +529,7 @@ type signature =
   | Secp256k1 of Secp256k1.t
   | P256 of P256.t
   | Bls of Bls.t
+  | Passkey of Passkey.t
   | Unknown of Bytes.t
 
 type prefix = Bls_prefix of Bytes.t
@@ -546,6 +547,7 @@ let to_bytes = function
   | Secp256k1 b -> Secp256k1.to_bytes b
   | P256 b -> P256.to_bytes b
   | Bls b -> Bls.to_bytes b
+  | Passkey b -> Passkey.to_bytes b
   | Unknown b -> b
 
 let of_bytes_opt s =
@@ -621,6 +623,7 @@ let to_b58check = function
   | Secp256k1 b -> Secp256k1.to_b58check b
   | P256 b -> P256.to_b58check b
   | Bls b -> Bls.to_b58check b
+  | Passkey b -> Passkey.to_b58check b
   | Unknown b -> Base58.simple_encode unknown_b58check_encoding b
 
 let to_short_b58check = function
@@ -628,6 +631,7 @@ let to_short_b58check = function
   | Secp256k1 b -> Secp256k1.to_short_b58check b
   | P256 b -> P256.to_short_b58check b
   | Bls b -> Bls.to_short_b58check b
+  | Passkey b -> Passkey.to_short_b58check b
   | Unknown b -> Base58.simple_encode unknown_b58check_encoding b
 
 let raw_encoding =
@@ -722,6 +726,7 @@ let prefix_encoding =
 let split_signature = function
   | (Ed25519 _ | Secp256k1 _ | P256 _) as s ->
       {prefix = None; suffix = to_bytes s}
+  | Passkey _ -> assert false (* TODO *)
   | Bls s ->
       let s = Bls.to_bytes s in
       let prefix = Bytes.sub s 0 32 in
@@ -795,7 +800,13 @@ let check ?watermark public_key signature message =
       P256.check ?watermark pk signature message
   | Public_key.Bls pk, Bls signature ->
       Bls.check ?watermark pk signature message
-  | _ -> false
+  | Public_key.P256 pk, Passkey signature ->
+      Passkey.check ?watermark pk signature message
+  | Public_key.Ed25519 _, (Secp256k1 _ | P256 _ | Bls _ | Passkey _)
+  | Public_key.Secp256k1 _, (Ed25519 _ | P256 _ | Bls _ | Passkey _)
+  | Public_key.P256 _, (Ed25519 _ | Secp256k1 _ | Bls _)
+  | Public_key.Bls _, (Ed25519 _ | Secp256k1 _ | P256 _ | Passkey _) ->
+      false
 
 let fake_sign_from_pk pk msg =
   let pk_bytes = Data_encoding.Binary.to_bytes_exn Public_key.encoding pk in
