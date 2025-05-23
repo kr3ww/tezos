@@ -400,7 +400,7 @@ oc.build-data_packages:
 
 apt_repo_debian:
   image: debian:bookworm
-  stage: publish
+  stage: build
   tags:
   - gcp
   needs:
@@ -513,7 +513,7 @@ oc.build-ubuntu:
 
 apt_repo_ubuntu:
   image: public.ecr.aws/lts/ubuntu:24.04_stable
-  stage: publish
+  stage: build
   tags:
   - gcp
   needs:
