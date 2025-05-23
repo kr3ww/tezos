@@ -171,7 +171,7 @@ module Mock = struct
           tzfail
             (Unsupported_operation_kind "only manager operations are supported")
 
-    let rec contents_list_result :
+    let contents_list_result :
         type kind. kind contents_list -> kind contents_result_list tzresult =
      fun contents ->
       let open Result_syntax in
@@ -179,10 +179,7 @@ module Mock = struct
       | Single contents ->
           let* result = contents_result contents in
           return (Single_result result)
-      | Cons (contents, contents_list) ->
-          let* result = contents_result contents in
-          let* result_list = contents_list_result contents_list in
-          return (Cons_result (result, result_list))
+      | Cons _ -> assert false
 
     let operation_metadata (Operation_data op) =
       let open Result_syntax in
