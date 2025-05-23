@@ -8,7 +8,6 @@ stages:
 - build
 - test
 - packaging
-- doc
 
 oc.docker:ci:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
@@ -3431,7 +3430,7 @@ tezt:static-binaries:
 
 oc.install_python_noble:
   image: public.ecr.aws/lts/ubuntu:24.04_stable
-  stage: doc
+  stage: test
   tags:
   - gcp
   rules:
@@ -3446,7 +3445,7 @@ oc.install_python_noble:
 
 oc.install_python_jammy:
   image: public.ecr.aws/lts/ubuntu:22.04_stable
-  stage: doc
+  stage: test
   tags:
   - gcp
   rules:
@@ -3461,7 +3460,7 @@ oc.install_python_jammy:
 
 oc.install_python_bookworm:
   image: debian:bookworm
-  stage: doc
+  stage: test
   tags:
   - gcp
   rules:
@@ -3476,7 +3475,7 @@ oc.install_python_bookworm:
 
 documentation:odoc:
   image: ${ci_image_name}/test:${ci_image_tag}
-  stage: doc
+  stage: build
   tags:
   - gcp
   rules:
@@ -3515,7 +3514,7 @@ documentation:odoc:
 
 documentation:manuals:
   image: ${ci_image_name}/test:${ci_image_tag}
-  stage: doc
+  stage: build
   tags:
   - gcp
   rules:
@@ -3550,7 +3549,7 @@ documentation:manuals:
 
 documentation:docgen:
   image: ${ci_image_name}/test:${ci_image_tag}
-  stage: doc
+  stage: build
   tags:
   - gcp
   rules:
@@ -3591,7 +3590,7 @@ documentation:docgen:
 
 documentation:build_all:
   image: ${ci_image_name}/test:${ci_image_tag}
-  stage: doc
+  stage: build
   tags:
   - gcp
   rules:
@@ -3623,7 +3622,7 @@ documentation:build_all:
 
 documentation:linkcheck:
   image: ${ci_image_name}/test:${ci_image_tag}
-  stage: doc
+  stage: test
   tags:
   - gcp
   rules:
