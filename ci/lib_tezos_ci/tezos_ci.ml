@@ -1281,8 +1281,6 @@ module Stages = struct
   let test = Stage.register "test"
 
   let publish = Stage.register "publish"
-
-  let manual = Stage.register "manual"
 end
 
 (* Register external images.

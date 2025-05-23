@@ -559,8 +559,6 @@ module Stages : sig
   val test : Stage.t
 
   val publish : Stage.t
-
-  val manual : Stage.t
 end
 
 module Images_external : sig
