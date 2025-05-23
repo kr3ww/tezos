@@ -7,7 +7,6 @@ stages:
 - sanity
 - build
 - test
-- packaging
 
 oc.docker:ci:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
@@ -1164,7 +1163,7 @@ build-layer1-profiling:
 
 opam:prepare:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
-  stage: packaging
+  stage: test
   tags:
   - gcp
   rules:
@@ -1188,7 +1187,7 @@ opam:prepare:
 
 opam:all_6:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
-  stage: packaging
+  stage: test
   tags:
   - gcp
   rules:
@@ -1256,7 +1255,7 @@ opam:all_6:
 
 opam:exec_6:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
-  stage: packaging
+  stage: test
   tags:
   - gcp
   rules:
@@ -1313,7 +1312,7 @@ opam:exec_6:
 
 opam:all_2:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
-  stage: packaging
+  stage: test
   tags:
   - gcp
   rules:
@@ -1383,7 +1382,7 @@ opam:all_2:
 
 opam:all_1:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
-  stage: packaging
+  stage: test
   tags:
   - gcp
   rules:
@@ -1443,7 +1442,7 @@ opam:all_1:
 
 opam:all_3:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
-  stage: packaging
+  stage: test
   tags:
   - gcp
   rules:
@@ -1513,7 +1512,7 @@ opam:all_3:
 
 opam:exec_4:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
-  stage: packaging
+  stage: test
   tags:
   - gcp
   rules:
@@ -1569,7 +1568,7 @@ opam:exec_4:
 
 opam:all_4:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
-  stage: packaging
+  stage: test
   tags:
   - gcp
   rules:
@@ -1638,7 +1637,7 @@ opam:all_4:
 
 opam:exec_1:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
-  stage: packaging
+  stage: test
   tags:
   - gcp
   rules:
@@ -1703,7 +1702,7 @@ opam:exec_1:
 
 opam:all_5:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
-  stage: packaging
+  stage: test
   tags:
   - gcp
   rules:
@@ -1773,7 +1772,7 @@ opam:all_5:
 
 opam:all_7:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
-  stage: packaging
+  stage: test
   tags:
   - gcp
   rules:
