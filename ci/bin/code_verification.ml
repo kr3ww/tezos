@@ -1873,7 +1873,7 @@ let jobs pipeline_type =
             ~__POS__
             ~image:Images.CI.e2etest
             ~name:"oc.unified_coverage"
-            ~stage:Stages.test
+            ~stage:Stages.publish
             ~coverage:"/Coverage: ([^%]+%)/"
             ~rules:
               (make_rules

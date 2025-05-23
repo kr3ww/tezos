@@ -6,7 +6,7 @@ stages:
 - images
 - build
 - test
-- test_coverage
+- publish
 - manual
 
 oc.docker:ci:amd64:
@@ -3739,7 +3739,7 @@ tezt:static-binaries:
 
 oc.unified_coverage:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
-  stage: test_coverage
+  stage: publish
   tags:
   - gcp
   rules:

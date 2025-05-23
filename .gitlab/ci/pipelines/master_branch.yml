@@ -5,7 +5,7 @@ stages:
 - start
 - images
 - build
-- test_coverage
+- test
 - publish
 - manual
 
@@ -301,7 +301,7 @@ datadog_pipeline_trace:
 
 oc.unified_coverage:
   image: ${ci_image_name}/test:${ci_image_tag}
-  stage: test_coverage
+  stage: test
   tags:
   - gcp
   rules:
