@@ -778,7 +778,7 @@ let jobs pipeline_type =
         ~name:"ocaml-check"
         ~cpu:Very_high
         ~image:Images.CI.build
-        ~stage
+        ~stage:Stages.test
         ~retry:
           {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
         ~dependencies:dependencies_needs_start
@@ -1714,7 +1714,7 @@ let jobs pipeline_type =
       in
       let job_check_riscv_kernels : tezos_job =
         make_job_kernel
-          ~stage:Stages.build
+          ~stage:Stages.test
           ~__POS__
           ~name:"check_riscv_kernels"
           ~changes:changeset_riscv_kernels
