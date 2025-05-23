@@ -356,7 +356,7 @@ let octez_evm_node_jobs ?(test = false) () =
     job_docker_authenticated
       ~__POS__
       ~dependencies:(Dependent [Job job_docker_merge])
-      ~stage:Stages.publish_release
+      ~stage:Stages.publish
       ~name:"docker:promote_to_latest"
       ~ci_docker_hub
       [
