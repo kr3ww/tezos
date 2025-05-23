@@ -216,8 +216,8 @@ pub fn load_runtime(
     entrypoint: &str,
     native_execution: bool,
 ) -> Result<Box<dyn Runtime>, Error> {
-    let root_hash = bindings::store_get_hash(host.tree(), KERNEL)?;
-    match NativeKernel::of_root_hash(&root_hash) {
+    let _root_hash = bindings::store_get_hash(host.tree(), KERNEL)?;
+    match Some(NativeKernel::Dionysus) {
         Some(kernel) if native_execution => {
             host.version = kernel.runtime_version();
             Ok(Box::new(NativeRuntime {

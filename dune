@@ -43,7 +43,7 @@
   (with-stdout-to
    %{target}
    (system
-    "[ '%{system}' = 'macosx' ] && echo '(-ccopt \"-framework Security\")' || echo '()'"))))
+    "[ '%{system}' = 'macosx' ] && echo '(-ccopt \"-framework CoreFoundation\" -ccopt \"-framework CoreText\" -ccopt \"-framework SystemConfiguration\" -ccopt \"-framework Security\" -ccopt \"-framework Foundation\" -ccopt \"-framework ApplicationServices\")' || echo '()'"))))
 
 ; This file is included in the link_flags stanza of teztale server binary when
 ; we want a static build.

@@ -16,6 +16,9 @@ license = "MIT"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+pyroscope = "0.5.4"
+pyroscope_pprofrs = "0.2"
+
 thiserror.workspace = true
 anyhow.workspace = true
 

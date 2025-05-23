@@ -38,6 +38,9 @@ use tezos_smart_rollup::outbox::{
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_host::runtime::ValueType;
 
+use pyroscope::PyroscopeAgent;
+use pyroscope_pprofrs::{pprof_backend, PprofConfig};
+
 mod apply;
 mod block;
 mod block_in_progress;
@@ -343,6 +346,14 @@ pub fn kernel_loop<Host: tezos_smart_rollup_host::runtime::Runtime + InternalRun
     // internal runtime.
     let mut host: KernelHost<Host, &mut Host> = KernelHost::init(host);
 
+    log!(host, Info, "Started the Pyroscope agent.");
+    let agent = PyroscopeAgent::builder("http://localhost:4040", "kernel_run")
+        .backend(pprof_backend(PprofConfig::new().sample_rate(300)))
+        .tags([("main", "base")].to_vec())
+        .build()
+        .unwrap();
+    let agent_running = agent.start().unwrap();
+
     let reboot_counter = host
         .host
         .reboot_left()
@@ -383,6 +394,10 @@ pub fn kernel_loop<Host: tezos_smart_rollup_host::runtime::Runtime + InternalRun
             log!(&mut host, Fatal, "The kernel produced an error: {:?}", err);
         }
     }
+
+    let agent_ready = agent_running.stop().unwrap();
+    agent_ready.shutdown();
+    log!(host, Info, "Shut down the Pyroscope agent.");
 }
 
 #[cfg(test)]
