@@ -134,7 +134,7 @@ module V0 = struct
       | V_latest.Secp256k1 k -> Some (Secp256k1 k)
       | V_latest.P256 k -> Some (P256 k)
       | V_latest.Unknown k -> Some (Unknown k)
-      | V_latest.Bls _ -> None
+      | V_latest.Bls _ | V_latest.Passkey _ -> None
 
     let get_public_key pk =
       match public_key pk with
@@ -219,6 +219,7 @@ module V1 = struct
       | V_latest.P256 k -> Some (P256 k)
       | V_latest.Unknown k -> Some (Unknown k)
       | V_latest.Bls k -> Some (Bls k)
+      | V_latest.Passkey _ -> None
 
     let get_public_key pk =
       match public_key pk with

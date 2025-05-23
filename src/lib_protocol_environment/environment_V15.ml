@@ -82,6 +82,7 @@ module type T = sig
         Tezos_crypto.Signature.Bls.Public_key_hash.t
        and type Bls.Public_key.t = Tezos_crypto.Signature.Bls.Public_key.t
        and type Bls.t = Tezos_crypto.Signature.Bls.t
+       and type Passkey.t = Tezos_crypto.Signature.Passkey.t
        and type Signature.public_key_hash =
         Tezos_crypto.Signature.V2.public_key_hash
        and type Signature.public_key = Tezos_crypto.Signature.V2.public_key
@@ -336,6 +337,7 @@ struct
   module Secp256k1 = Tezos_crypto.Signature.Secp256k1
   module P256 = Tezos_crypto.Signature.P256
   module Bls = Tezos_crypto.Signature.Bls
+  module Passkey = Tezos_crypto.Signature.Passkey
 
   module Signature = struct
     include Tezos_crypto.Signature.V2

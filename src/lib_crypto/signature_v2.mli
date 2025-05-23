@@ -38,6 +38,7 @@ type signature =
   | Secp256k1 of Secp256k1.t
   | P256 of P256.t
   | Bls of Bls.t
+  | Passkey of Passkey.t
   | Unknown of Bytes.t
 
 (** A signature prefix holds data only for signature that are more than 64 bytes

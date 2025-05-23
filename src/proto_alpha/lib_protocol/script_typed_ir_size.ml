@@ -128,6 +128,7 @@ let signature_size (Script_signature.Signature_tag x) =
   (* By Obj.reachable_words. *)
   | Ed25519 _ | Secp256k1 _ | P256 _ | Unknown _ -> !!96
   | Bls _ -> !!128
+  | Passkey _ -> assert false (* TODO *)
 
 let key_hash_size (_x : Signature.public_key_hash) = !!64
 (* By Obj.reachable_words. *)

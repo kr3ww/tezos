@@ -993,6 +993,8 @@ module V0 = Make (struct
       let open Result_syntax in
       function
       | Bls _ -> tzfail (Exn (Failure "BLS signature not supported by V0"))
+      | Passkey _ ->
+          tzfail (Exn (Failure "Passkey signature not supported by V0"))
       | Ed25519 k -> return (Ed25519 k : t)
       | Secp256k1 k -> return (Secp256k1 k : t)
       | P256 k -> return (P256 k : t)
@@ -1027,6 +1029,8 @@ module V1 = Make (struct
     let signature : Tezos_crypto.Signature.t -> t tzresult =
       let open Result_syntax in
       function
+      | Passkey _ ->
+          tzfail (Exn (Failure "Passkey signature not supported by V0"))
       | Bls k -> return (Bls k : t)
       | Ed25519 k -> return (Ed25519 k : t)
       | Secp256k1 k -> return (Secp256k1 k : t)
