@@ -278,7 +278,7 @@ gitlab:publish:
   - ${CI_PROJECT_DIR}/scripts/ci/create_gitlab_package.sh
 
 trigger:octez_monitoring:
-  stage: build
+  stage: start
   variables:
     PIPELINE_TYPE: octez_monitoring
   inherit:

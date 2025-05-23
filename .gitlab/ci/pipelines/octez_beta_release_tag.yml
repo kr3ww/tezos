@@ -279,7 +279,7 @@ gitlab:release:
   - ./scripts/ci/gitlab-release.sh
 
 trigger:octez_monitoring:
-  stage: build
+  stage: start
   variables:
     PIPELINE_TYPE: octez_monitoring
   inherit:
