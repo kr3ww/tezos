@@ -24,11 +24,7 @@ open Setup
 open Rpc.Syntax
 
 let register_test =
-  register_test_for_kernels
-    ~__FILE__
-    ~enable_dal:true
-    ~enable_multichain:false
-    ~threshold_encryption:false
+  register_test_for_kernels ~__FILE__ ~enable_dal:true ~enable_multichain:false
 
 let count_event ?(get_count_from_event = fun _event -> 1) sequencer event
     counter =
@@ -45,11 +41,14 @@ let count_blueprint_sent_on_inbox sequencer counter =
    DAL (and none on the inbox). *)
 let test_publish_blueprints_on_dal ~dal_slot =
   register_test
-    ~time_between_blocks:Nothing
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      dal_slots = Some [dal_slot];
+    }
     ~tags:["evm"; "sequencer"; "data"]
     ~title:
       (sf "Sequencer publishes the blueprints on DAL slot index %d" dal_slot)
-    ~dal_slots:(Some [dal_slot])
   (* We want this test in the CI so we put no extra tags when DAL
      is active to avoid having the [ci_disabled] or [slow] tag. *)
   @@
@@ -158,7 +157,7 @@ let build_transaction_with_large_data
 
 let test_chunked_blueprints_on_dal =
   register_test
-    ~time_between_blocks:Nothing
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "sequencer"; "chunks"]
     ~title:
       "Sequencer publishes entire blueprints of more than one chunk to the DAL"
@@ -197,7 +196,7 @@ let test_chunked_blueprints_on_dal =
 
 let test_more_than_one_slot_per_l1_level =
   register_test
-    ~time_between_blocks:Nothing
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "sequencer"; "chunks"]
     ~title:
       "Sequencer publishes entire blueprints on more than one slot to the DAL"

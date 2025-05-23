@@ -33,8 +33,8 @@ type l2_setup = {
   l2_chain_id : int;
   l2_chain_family : string;
   world_state_path : string option;
-  eth_bootstrap_accounts : string list option;
-  tez_bootstrap_accounts : Account.key list option;
+  eth_bootstrap_accounts : string list;
+  tez_bootstrap_accounts : Account.key list;
   sequencer_pool_address : string option;
   minimum_base_fee_per_gas : Wei.t option;
   da_fee_per_byte : Wei.t option;
