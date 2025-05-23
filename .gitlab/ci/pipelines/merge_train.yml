@@ -7,7 +7,6 @@ stages:
 - build
 - test
 - publish
-- manual
 
 oc.docker:ci:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
@@ -4106,7 +4105,7 @@ documentation:linkcheck:
 
 oc.docker:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
-  stage: manual
+  stage: build
   tags:
   - gcp
   rules:
@@ -4117,10 +4116,8 @@ oc.docker:amd64:
   - when: manual
     allow_failure: true
   needs:
-  - oc.docker:rust-toolchain:amd64
   - oc.docker:ci:amd64
   dependencies:
-  - oc.docker:rust-toolchain:amd64
   - oc.docker:ci:amd64
   timeout: 60 minutes
   before_script:
@@ -4133,13 +4130,13 @@ oc.docker:amd64:
   variables:
     DOCKER_VERSION: 24.0.7
     CI_DOCKER_HUB: "false"
-    DOCKER_BUILD_TARGET: with-evm-artifacts
+    DOCKER_BUILD_TARGET: without-evm-artifacts
     IMAGE_ARCH_PREFIX: amd64_
     EXECUTABLE_FILES: script-inputs/released-executables script-inputs/experimental-executables
 
 oc.docker:arm64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
-  stage: manual
+  stage: build
   tags:
   - gcp_arm64
   rules:
@@ -4170,7 +4167,7 @@ oc.docker:arm64:
 
 oc.script.docker_verify_image_arm64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
-  stage: manual
+  stage: test
   tags:
   - gcp
   rules:
@@ -4193,7 +4190,7 @@ oc.script.docker_verify_image_arm64:
 
 oc.script.docker_verify_image_amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
-  stage: manual
+  stage: test
   tags:
   - gcp
   rules:
