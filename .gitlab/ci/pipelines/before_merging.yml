@@ -3739,7 +3739,7 @@ tezt:static-binaries:
 
 oc.unified_coverage:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
-  stage: publish
+  stage: test
   tags:
   - gcp
   rules:
