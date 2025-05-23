@@ -11,7 +11,6 @@ stages:
 - images
 - build
 - test
-- publish
 
 datadog_pipeline_trace:
   image: datadog/ci:v2.44.0
@@ -181,7 +180,7 @@ oc.build-rockylinux-data:
 
 rpm_repo_rockylinux:
   image: rockylinux:9.3
-  stage: publish
+  stage: build
   tags:
   - gcp
   needs:
@@ -367,7 +366,7 @@ oc.build-fedora-data:
 
 rpm_repo_fedora:
   image: fedora:39
-  stage: publish
+  stage: build
   tags:
   - gcp
   needs:

@@ -47,7 +47,7 @@ let fedora_package_release_matrix = function
       ]
 
 (* Push .rpm artifacts to storagecloud rpm repository. *)
-let make_job_repo ?rules ~__POS__ ~name ?(stage = Stages.publish)
+let make_job_repo ?rules ~__POS__ ~name ?(stage = Stages.build)
     ?(prefix = false) ?dependencies ~variables ?id_tokens ~image ~before_script
     script : tezos_job =
   let variables =
