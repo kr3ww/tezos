@@ -1300,10 +1300,10 @@ impl Instruction {
         }
     }
 
-    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::Lrw`].
-    pub(crate) fn new_lrw(rd: XRegister, rs1: XRegister, width: InstrWidth) -> Self {
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::X32AtomicLoad`].
+    pub(crate) fn new_x32_atomic_load(rd: XRegister, rs1: XRegister, width: InstrWidth) -> Self {
         Self {
-            opcode: OpCode::Lrw,
+            opcode: OpCode::X32AtomicLoad,
             args: Args {
                 rd: rd.into(),
                 rs1: rs1.into(),
@@ -1313,15 +1313,15 @@ impl Instruction {
         }
     }
 
-    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::Scw`].
-    pub(crate) fn new_scw(
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::X32AtomicStore`].
+    pub(crate) fn new_x32_atomic_store(
         rd: XRegister,
         rs1: XRegister,
         rs2: XRegister,
         width: InstrWidth,
     ) -> Self {
         Self {
-            opcode: OpCode::Scw,
+            opcode: OpCode::X32AtomicStore,
             args: Args {
                 rd: rd.into(),
                 rs1: rs1.into(),

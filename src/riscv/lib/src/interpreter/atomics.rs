@@ -216,7 +216,7 @@ pub fn run_x64_atomic_add<I: ICB>(
 /// sign-extended value in `rd`, and registers a reservation set for
 /// that address.
 /// See also [crate::machine_state::reservation_set].
-pub(super) fn run_lr<I: ICB>(
+pub(super) fn run_atomic_load<I: ICB>(
     icb: &mut I,
     rs1: XRegister,
     rd: XRegister,
@@ -251,7 +251,7 @@ pub(super) fn run_lr<I: ICB>(
 /// See also [crate::machine_state::reservation_set].
 /// The `aq` and `rl` bits specify additional memory constraints in
 /// multi-hart environments so they are currently ignored.
-pub(super) fn run_sc<I: ICB>(
+pub(super) fn run_atomic_store<I: ICB>(
     icb: &mut I,
     rs1: XRegister,
     rs2: XRegister,
@@ -304,7 +304,7 @@ pub(super) fn run_sc<I: ICB>(
     The `aq` and `rl` bits specify additional memory constraints 
     in multi-hart environments so they are currently ignored."
 )]
-pub fn run_lrw<I: ICB>(
+pub fn run_x32_atomic_load<I: ICB>(
     icb: &mut I,
     rs1: XRegister,
     rs2: XRegister,
@@ -312,7 +312,7 @@ pub fn run_lrw<I: ICB>(
     rl: bool,
     aq: bool,
 ) -> I::IResult<()> {
-    run_lr(icb, rs1, rd, LoadStoreWidth::Word)
+    run_atomic_load(icb, rs1, rd, LoadStoreWidth::Word)
 }
 
 /// Conditionally writes a word in `rs2` to the address in `rs1`.
@@ -325,7 +325,7 @@ pub fn run_lrw<I: ICB>(
     reason = "The `aq` and `rl` bits specify additional memory constraints 
     in multi-hart environments so they are currently ignored."
 )]
-pub fn run_scw<I: ICB>(
+pub fn run_x32_atomic_store<I: ICB>(
     icb: &mut I,
     rs1: XRegister,
     rs2: XRegister,
@@ -333,7 +333,7 @@ pub fn run_scw<I: ICB>(
     rl: bool,
     aq: bool,
 ) -> I::IResult<()> {
-    run_sc(icb, rs1, rs2, rd, LoadStoreWidth::Word)
+    run_atomic_store(icb, rs1, rs2, rd, LoadStoreWidth::Word)
 }
 
 #[cfg(test)]
@@ -433,7 +433,13 @@ mod test {
         }
     }
 
-    test_lrsc!(test_lrw_scw, run_lrw, run_scw, 4, u32);
+    test_lrsc!(
+        test_x32_atomic_loadstore,
+        run_x32_atomic_load,
+        run_x32_atomic_store,
+        4,
+        u32
+    );
 
     test_atomic!(
         test_run_x64_atomic_add,

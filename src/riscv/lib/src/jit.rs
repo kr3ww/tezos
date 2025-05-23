@@ -2376,10 +2376,7 @@ mod tests {
         }
     });
 
-    // Write a backend test for the `lrw` and `scw` instructions. In these cases, we need to test
-    // the proper handling of the address not being aligned, the store being before the load, and the store
-    // being outside the reservation set.
-    backend_test!(test_lrsc, F, {
+    backend_test!(test_jit_x32_atomic_loadstore, F, {
         use Instruction as I;
 
         use crate::machine_state::registers::NonZeroXRegister as NZ;
@@ -2396,8 +2393,8 @@ mod tests {
                     // normal load-reserve followed by store-conditional.
                     I::new_li(NZ::x1, ADDRESS_BASE_ATOMICS as i64, InstrWidth::Compressed),
                     I::new_li(NZ::x2, 200 as i64, InstrWidth::Compressed),
-                    I::new_lrw(x3, x1, InstrWidth::Uncompressed),
-                    I::new_scw(x3, x1, x2, InstrWidth::Uncompressed),
+                    I::new_x32_atomic_load(x3, x1, InstrWidth::Uncompressed),
+                    I::new_x32_atomic_store(x3, x1, x2, InstrWidth::Uncompressed),
                 ])
                 .set_assert_hook(assert_hook!(core, F, {
                     let value: u64 = core.hart.xregisters.read(x3);
@@ -2420,7 +2417,7 @@ mod tests {
                         (ADDRESS_BASE_ATOMICS + 2) as i64,
                         InstrWidth::Compressed,
                     ),
-                    I::new_lrw(x3, x1, InstrWidth::Uncompressed),
+                    I::new_x32_atomic_load(x3, x1, InstrWidth::Uncompressed),
                     I::new_nop(InstrWidth::Compressed),
                 ])
                 .set_expected_steps(2)
@@ -2443,8 +2440,8 @@ mod tests {
                         InstrWidth::Uncompressed,
                     ),
                     I::new_li(NZ::x2, 200 as i64, InstrWidth::Compressed),
-                    I::new_lrw(x3, x1, InstrWidth::Uncompressed),
-                    I::new_scw(x3, x4, x2, InstrWidth::Uncompressed),
+                    I::new_x32_atomic_load(x3, x1, InstrWidth::Uncompressed),
+                    I::new_x32_atomic_store(x3, x4, x2, InstrWidth::Uncompressed),
                     I::new_nop(InstrWidth::Compressed),
                 ])
                 .set_expected_steps(5)
@@ -2468,8 +2465,8 @@ mod tests {
                         InstrWidth::Uncompressed,
                     ),
                     I::new_li(NZ::x2, 200 as i64, InstrWidth::Compressed),
-                    I::new_lrw(x3, x1, InstrWidth::Uncompressed),
-                    I::new_scw(x3, x4, x2, InstrWidth::Uncompressed),
+                    I::new_x32_atomic_load(x3, x1, InstrWidth::Uncompressed),
+                    I::new_x32_atomic_store(x3, x4, x2, InstrWidth::Uncompressed),
                     I::new_nop(InstrWidth::Compressed),
                 ])
                 .set_expected_steps(6)
