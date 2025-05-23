@@ -257,7 +257,7 @@ let octez_jobs ?(test = false) release_tag_pipeline_type =
     trigger_job
       ~__POS__
       ~dependencies:(Dependent [])
-      ~stage:Stages.build
+      ~stage:Stages.start
       monitoring_child_pipeline
   in
   [
