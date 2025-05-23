@@ -7,7 +7,6 @@ stages:
 - build
 - test
 - publish
-- manual
 
 oc.docker:ci:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
@@ -680,7 +679,7 @@ documentation:publish:
 
 publish_kernel_sdk:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
-  stage: manual
+  stage: publish
   tags:
   - gcp
   rules:

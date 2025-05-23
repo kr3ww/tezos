@@ -2039,7 +2039,7 @@ let jobs pipeline_type =
         ~__POS__
         ~rules:(make_rules ~manual:Yes ())
         ~dependencies:(Dependent [])
-        ~stage:Stages.manual
+        ~stage:Stages.start
         Debian_repository.child_pipeline_partial
     in
     let job_rpm_repository_trigger_partial : tezos_job =
@@ -2050,7 +2050,7 @@ let jobs pipeline_type =
         ~__POS__
         ~rules:(make_rules ~manual:Yes ())
         ~dependencies:(Dependent [])
-        ~stage:Stages.manual
+        ~stage:Stages.start
         Rpm_repository.child_pipeline_partial
     in
     let job_homebrew_repository_trigger : tezos_job =
@@ -2060,13 +2060,12 @@ let jobs pipeline_type =
         ~__POS__
         ~rules:(make_rules ~manual:Yes ())
         ~dependencies:(Dependent [])
-        ~stage:Stages.manual
+        ~stage:Stages.start
         Homebrew.child_pipeline_full
     in
     match pipeline_type with
     | Before_merging | Merge_train ->
-        (* Note: manual jobs in stage [manual] (which is the final
-           stage) in [Before_merging] pipelines should be [Dependent]
+        (* Note: manual jobs in [Before_merging] pipelines should be [Dependent]
            by default, and in particular [Dependent []] if they have
            no need for artifacts from other jobs. Making these
            dependent on [job_start] is redundant since they are
@@ -2079,7 +2078,7 @@ let jobs pipeline_type =
             ~arch:Amd64
             ~dependencies:(Dependent [])
             ~rules:(make_rules ~changes:changeset_docker_files ~manual:Yes ())
-            Test_manual
+            Test
         in
         let job_docker_arm64_test_manual : Tezos_ci.tezos_job =
           job_docker_build
@@ -2087,13 +2086,13 @@ let jobs pipeline_type =
             ~arch:Arm64
             ~dependencies:(Dependent [])
             ~rules:(make_rules ~changes:changeset_docker_files ~manual:Yes ())
-            Test_manual
+            Test
         in
         let job_docker_verify_test_amd64 : tezos_job =
           job_docker_authenticated
             ~__POS__
             ~name:"oc.script.docker_verify_image_amd64"
-            ~stage:Stages.manual
+            ~stage:Stages.test
             ~variables:[("IMAGE_ARCH_PREFIX", "amd64_")]
             ~rules:(make_rules ~manual:Yes ())
             ~dependencies:(Dependent [Job job_docker_amd64_test_manual])
@@ -2103,7 +2102,7 @@ let jobs pipeline_type =
           job_docker_authenticated
             ~__POS__
             ~name:"oc.script.docker_verify_image_arm64"
-            ~stage:Stages.manual
+            ~stage:Stages.test
             ~variables:[("IMAGE_ARCH_PREFIX", "arm64_")]
             ~rules:(make_rules ~manual:Yes ())
             ~dependencies:(Dependent [Job job_docker_arm64_test_manual])

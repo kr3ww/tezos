@@ -628,6 +628,8 @@ let job_build_static_binaries ~__POS__ ~arch ?(cpu = Normal)
 
     The semantics of the type is summed up in this table:
 
+    [TODO: needs to be updated: we want to remove Test_manual, but does Test need to be changed?]
+
     |                       | Release    | Experimental | Test   | Test_manual |
     |-----------------------+------------+--------------+--------+-------------|
     | Image registry        | Docker hub | Docker hub   | GitLab | GitLab      |
@@ -650,7 +652,6 @@ type docker_build_type =
   | Release
   | Octez_evm_node_release
   | Test
-  | Test_manual
 
 (** Creates a Docker build job of the given [arch] and [docker_build_type]. *)
 let job_docker_build ?rules ?dependencies ~__POS__ ~arch docker_build_type :
@@ -659,13 +660,13 @@ let job_docker_build ?rules ?dependencies ~__POS__ ~arch docker_build_type :
   let ci_docker_hub =
     match docker_build_type with
     | Release | Octez_evm_node_release | Experimental -> true
-    | Test | Test_manual -> false
+    | Test -> false
   in
   (* Whether to include evm artifacts.
      Including these artifacts requires the rust-toolchain image. *)
   let with_evm_artifacts =
     match (arch, docker_build_type) with
-    | Amd64, (Test_manual | Experimental) -> true
+    | Amd64, Experimental -> true
     | _ -> false
   in
   let image_dependencies =
@@ -690,16 +691,12 @@ let job_docker_build ?rules ?dependencies ~__POS__ ~arch docker_build_type :
         match docker_build_type with
         | Release -> "script-inputs/released-executables"
         | Octez_evm_node_release -> "script-inputs/octez-evm-node-executable"
-        | Test | Test_manual | Experimental ->
+        | Test | Experimental ->
             "script-inputs/released-executables \
              script-inputs/experimental-executables" );
     ]
   in
-  let stage =
-    match docker_build_type with
-    | Test_manual -> Stages.manual
-    | _ -> Stages.build
-  in
+  let stage = Stages.build in
   let name = "oc.docker:" ^ arch_string in
   job_docker_authenticated
     ?rules
