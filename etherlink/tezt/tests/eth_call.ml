@@ -23,7 +23,7 @@ open Test_helpers
 let register test_config ?(kernels = Kernel.all) ~title ~tags body protocols =
   register_test_for_kernels
     ~__FILE__
-    {test_config with time_between_blocks = Some Nothing}
+    test_config
     ~kernels
     ~enable_dal:false
     ~enable_multichain:false

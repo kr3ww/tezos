@@ -51,13 +51,13 @@ type sequencer_setup = {
 }
 
 type test_config = {
-  max_delayed_inbox_blueprint_length : int option;
+  max_delayed_inbox_blueprint_length : int;
   eth_bootstrap_accounts : string list;
   tez_bootstrap_accounts : Account.key list;
-  sequencer_rpc_port : int option;
-  sequencer_private_rpc_port : int option;
-  genesis_timestamp : Client.timestamp option;
-  time_between_blocks : Evm_node.time_between_blocks option;
+  sequencer_rpc_port : int;
+  sequencer_private_rpc_port : int;
+  genesis_timestamp : Client.timestamp;
+  time_between_blocks : Evm_node.time_between_blocks;
   max_blueprints_lag : int option;
   max_blueprints_ahead : int option;
   max_blueprints_catchup : int option;
