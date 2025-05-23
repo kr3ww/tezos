@@ -558,8 +558,6 @@ module Stages : sig
 
   val test : Stage.t
 
-  val test_coverage : Stage.t
-
   val publish : Stage.t
 
   (* Scanning vulnerabilities of Docker images. *)
