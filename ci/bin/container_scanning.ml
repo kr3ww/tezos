@@ -36,13 +36,11 @@ let job_container_scanning ?(dockerfile_path = "build.Dockerfile") docker_image
            "\"**/gl-sbom-*.cdx.json\"";
          ])
     ~git_strategy:Fetch
-    ~after_script:
-      [
-        "sudo apk add jq curl";
-        ". ./scripts/ci/container_scanning_slack_notification.sh "
-        ^ docker_image;
-      ]
-    ["gtcs scan"]
+    [
+      "gtcs scan";
+      "sudo apk add jq curl";
+      ". ./scripts/ci/container_scanning_slack_notification.sh " ^ docker_image;
+    ]
 
 (* let job_container_scanning_slack_notification ?dockerfile_path docker_image : *)
 (*     tezos_job = *)
