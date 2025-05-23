@@ -36,24 +36,30 @@ let job_container_scanning ?(dockerfile_path = "build.Dockerfile") docker_image
            "\"**/gl-sbom-*.cdx.json\"";
          ])
     ~git_strategy:Fetch
+    ~after_script:
+      [
+        "sudo apk add jq curl";
+        ". ./scripts/ci/container_scanning_slack_notification.sh "
+        ^ docker_image;
+      ]
     ["gtcs scan"]
 
-let job_container_scanning_slack_notification ?dockerfile_path docker_image :
-    tezos_job =
-  job
-    ~__POS__
-    ~name:"container_scanning_slack_notification"
-    ~description:"Report on Slack the results of the scan"
-    ~dependencies:
-      (Dependent
-         [Artifacts (job_container_scanning ?dockerfile_path docker_image)])
-    ~stage:Stages.scan
-    ~image:Images.CI.monitoring
-    [". ./scripts/ci/container_scanning_slack_notification.sh " ^ docker_image]
+(* let job_container_scanning_slack_notification ?dockerfile_path docker_image : *)
+(*     tezos_job = *)
+(*   job *)
+(*     ~__POS__ *)
+(*     ~name:"container_scanning_slack_notification" *)
+(*     ~description:"Report on Slack the results of the scan" *)
+(*     ~dependencies: *)
+(*       (Dependent *)
+(*          [Artifacts (job_container_scanning ?dockerfile_path docker_image)]) *)
+(*     ~stage:Stages.scan *)
+(*     ~image:Images.CI.monitoring *)
+(*     [". ./scripts/ci/container_scanning_slack_notification.sh " ^ docker_image] *)
 
 let jobs ?dockerfile_path docker_image : tezos_job list =
   [
     Common.job_datadog_pipeline_trace;
     job_container_scanning ?dockerfile_path docker_image;
-    job_container_scanning_slack_notification ?dockerfile_path docker_image;
+    (* job_container_scanning_slack_notification ?dockerfile_path docker_image; *)
   ]
