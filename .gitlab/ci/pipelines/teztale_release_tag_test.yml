@@ -4,7 +4,7 @@
 stages:
 - images
 - build
-- publish_release_gitlab
+- publish
 
 oc.docker:ci:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
@@ -136,7 +136,7 @@ teztale.build:static-arm64:
 
 gitlab:release:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-release:v1.6.0
-  stage: publish_release_gitlab
+  stage: publish
   tags:
   - gcp
   needs:
