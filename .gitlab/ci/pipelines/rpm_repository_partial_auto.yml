@@ -8,7 +8,6 @@ workflow:
 
 stages:
 - start
-- images
 - build
 - test
 
@@ -29,7 +28,7 @@ datadog_pipeline_trace:
 
 oc.docker-build-rockylinux-dependencies:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
-  stage: images
+  stage: build
   tags:
   - $TAGS
   dependencies: []
@@ -61,7 +60,7 @@ oc.docker-build-rockylinux-dependencies:
 
 oc.docker-systemd-tests-rpm-rockylinux:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
-  stage: images
+  stage: build
   tags:
   - $TAGS
   dependencies: []

@@ -1273,9 +1273,6 @@ let with_interruptible value tezos_job =
 module Stages = struct
   let start = Stage.register "start"
 
-  (* All automatic image creation is done in the stage [images]. *)
-  let images = Stage.register "images"
-
   let build = Stage.register "build"
 
   let test = Stage.register "test"
@@ -1463,8 +1460,8 @@ module Images = struct
   (* Include external images here for convenience. *)
   include Images_external
 
-  (* Internal images are built in the stage {!Stages.images}. *)
-  let stage = Stages.images
+  (* Internal images are built in the stage {!Stages.build}. *)
+  let stage = Stages.build
 
   let client_libs_dependencies =
     let image_builder_amd64 =

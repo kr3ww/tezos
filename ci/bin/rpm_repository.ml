@@ -89,7 +89,7 @@ let jobs pipeline_type =
     job_docker_authenticated
       ~__POS__
       ~name
-      ~stage:Stages.images
+      ~stage:Stages.build
       ~variables:
         (variables ~kind:"systemd-tests" [("DISTRIBUTION", distribution)])
       ~parallel:(Matrix matrix)
@@ -118,7 +118,7 @@ let jobs pipeline_type =
     job_docker_authenticated
       ~__POS__
       ~name
-      ~stage:Stages.images
+      ~stage:Stages.build
       ~variables:(variables [("DISTRIBUTION", distribution)])
       ~retry:
         {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}

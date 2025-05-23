@@ -8,7 +8,6 @@ workflow:
 
 stages:
 - start
-- images
 - build
 - test
 
@@ -29,7 +28,7 @@ datadog_pipeline_trace:
 
 oc.docker-systemd_tests_debian:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
-  stage: images
+  stage: build
   tags:
   - $TAGS
   dependencies: []
@@ -63,7 +62,7 @@ oc.docker-systemd_tests_debian:
 
 oc.docker-systemd_tests_ubuntu:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
-  stage: images
+  stage: build
   tags:
   - $TAGS
   dependencies: []
@@ -97,7 +96,7 @@ oc.docker-systemd_tests_ubuntu:
 
 oc.docker-build-debian-dependencies:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
-  stage: images
+  stage: build
   tags:
   - $TAGS
   dependencies: []
@@ -235,7 +234,7 @@ apt_repo_debian:
 
 oc.docker-build-ubuntu-dependencies:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
-  stage: images
+  stage: build
   tags:
   - $TAGS
   dependencies: []

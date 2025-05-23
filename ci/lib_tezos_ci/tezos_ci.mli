@@ -552,8 +552,6 @@ val job_docker_authenticated :
 module Stages : sig
   val start : Stage.t
 
-  val images : Stage.t
-
   val build : Stage.t
 
   val test : Stage.t
