@@ -47,17 +47,11 @@ let send_raw_transaction_request raw_tx =
     (Ethereum_types.hex_encode_string raw_tx)
 
 let inject_transaction_request ?scope tx_object raw_tx =
-  let scope =
-    Option.map
-      (fun (v : Opentelemetry.Scope.t) ->
-        ( Opentelemetry.Trace_id.to_hex v.trace_id,
-          Opentelemetry.Span_id.to_hex v.span_id ))
-      scope
-  in
+  let raw_scope = Otel.serialize_scope scope in
   construct_rpc_call
     ~method_:Inject_transaction.method_
     ~input_encoding:Inject_transaction.input_encoding
-    (tx_object, raw_tx, scope)
+    (tx_object, raw_tx, raw_scope)
 
 let send_raw_transaction ~keep_alive ~base ~raw_tx =
   call_rpc_service

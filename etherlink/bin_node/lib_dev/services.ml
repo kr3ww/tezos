@@ -1033,15 +1033,10 @@ let dispatch_private_request (rpc_server_family : Rpc_types.rpc_server_family)
         let f
             ( (transaction_object : Ethereum_types.legacy_transaction_object),
               raw_txn,
-              scope ) =
-          let trace_id, span_id =
-            match scope with
-            | Some (a, b) ->
-                ( Some (Opentelemetry.Trace_id.of_hex a),
-                  Some (Opentelemetry.Span_id.of_hex b) )
-            | None -> (None, None)
-          in
-          Opentelemetry_lwt.Trace.with_ method_ ?trace_id ?parent:span_id
+              raw_scope ) =
+          Opentelemetry_lwt.Trace.with_
+            method_
+            ?scope:(Otel.deserialize_scope raw_scope)
           @@ fun _ ->
           let* is_valid =
             let get_nonce () =

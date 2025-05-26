@@ -798,8 +798,7 @@ end
 module Inject_transaction = struct
   open Ethereum_types
 
-  type input =
-    Ethereum_types.legacy_transaction_object * string * (string * string) option
+  type input = Ethereum_types.legacy_transaction_object * string * string option
 
   type output = hash
 
@@ -808,7 +807,7 @@ module Inject_transaction = struct
       tup3
         Ethereum_types.legacy_transaction_object_encoding
         string
-        (option (tup2 string string)))
+        (option string))
 
   let output_encoding = hash_encoding
 

@@ -297,9 +297,7 @@ module Produce_proposal :
 module Inject_transaction :
   METHOD
     with type input =
-      Ethereum_types.legacy_transaction_object
-      * string
-      * (string * string) option
+      Ethereum_types.legacy_transaction_object * string * string option
      and type output = Ethereum_types.hash
 
 module Durable_state_value :
