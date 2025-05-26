@@ -134,16 +134,16 @@ module type T = sig
         and type launch_error = 'launch_error) ->
     ('kind t, 'launch_error) result Lwt.t
 
+  (** Waits for completion, but doesn't trigger the shutdown. *)
+  val wait_for_completion : _ t -> unit Lwt.t
+
+  val wait_for_completion_eio : _ t -> unit Eio.Promise.t
+
   (** Triggers a worker termination and waits for its completion.
       Cannot be called from within the handlers.  *)
   val shutdown : _ t -> unit Lwt.t
 
   val shutdown_eio : _ t -> unit
-
-  (** Waits for completion, but doesn't trigger the shutdown. *)
-  val wait_for_completion : _ t -> unit Lwt.t
-
-  val wait_for_completion_eio : _ t -> unit Eio.Promise.t
 
   (** The following interface are common elements of multiple modules below.
       They are used to minimize repetition. *)

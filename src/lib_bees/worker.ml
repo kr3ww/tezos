@@ -144,16 +144,16 @@ module type T = sig
         and type launch_error = 'launch_error) ->
     ('kind t, 'launch_error) result Lwt.t
 
+  (** Waits for completion, but doesn't trigger the shutdown. *)
+  val wait_for_completion : _ t -> unit Lwt.t
+
+  val wait_for_completion_eio : _ t -> unit Eio.Promise.t
+
   (** Triggers a worker termination and waits for its completion.
       Cannot be called from within the handlers.  *)
   val shutdown : _ t -> unit Lwt.t
 
   val shutdown_eio : _ t -> unit
-
-  (** Waits for completion, but doesn't trigger the shutdown. *)
-  val wait_for_completion : _ t -> unit Lwt.t
-
-  val wait_for_completion_eio : _ t -> unit Eio.Promise.t
 
   module type BOX = sig
     type t
@@ -471,7 +471,7 @@ struct
              "Worker.state ([%a]): state called before worker was initialized"
              Name.pp
              w.name)
-    | None, (Closing _ | Closed _) ->
+    | _, (Closing _ | Closed _) ->
         invalid_arg
           (Format.asprintf
              "Worker.state ([%a]): state called after worker was terminated"
@@ -687,28 +687,18 @@ struct
     | Launching _ ->
         Eio.Fiber.yield () ;
         close ?birth ?emit handlers w
-    | Closed _ | Closing _ ->
-        (match w.buffer with
-        | Queue_buffer q -> Eio.Stream.add q Shutdown
-        | Bounded_buffer q -> Eio.Stream.add q Shutdown
-        | Dropbox_buffer q -> Eio.Stream.add q Shutdown
-        | Callback_buffer _ ->
-            ()
-            (* TODO: add a shutdown message to the
-                callback buffer *)) ;
-        Eio.Fiber.yield ()
-    | Running _ ->
+    | Closed _ -> ()
+    | Closing _ -> ()
+    | Running birth ->
         let (module Handlers : EIO_HANDLERS with type self = kind t) =
           handlers
         in
         let now = Time.System.now () in
-        let birth = Option.value ~default:now birth in
         w.status <- Closing (birth, now) ;
         w.state <- None ;
         Option.iter Lwt_eio.run_lwt_in_main emit ;
         cancel_promises_and_notify_shutdown w ;
         w.stream_explorer <- [] ;
-        Handlers.on_close w ;
         w.status <- Closed (birth, Time.System.now (), None)
 
   let worker_loop (type kind) handlers _domain (worker : kind t) : [`Stop_daemon]
@@ -719,8 +709,7 @@ struct
       Eio.Fiber.yield () ;
       match worker.status with
       | Launching _ -> assert false
-      | Closing _ -> loop ()
-      | Closed _ ->
+      | Closing _ | Closed _ ->
           (* The loop that triggered the Closed state should already
              have handled this, but it cost nothing to add it here as a safety
              net *)
@@ -730,6 +719,7 @@ struct
 
           if worker.running_domains <= 0 then (
             (* If all the domains are closed, we can close the worker *)
+            Handlers.on_close worker ;
             Nametbl.remove worker.table.instances worker.name ;
 
             (* TODO: check whether the canceler is used with the legacy
@@ -804,6 +794,7 @@ struct
               | Bounded_buffer q -> Eio.Stream.add q Shutdown
               | Dropbox_buffer q -> Eio.Stream.add q Shutdown
               | Callback_buffer _ -> ()) ;
+              close ~birth handlers worker ;
               loop ())
     in
     loop ()
@@ -861,11 +852,11 @@ struct
         with type self = kind t
          and type launch_error = launch_error) =
     let state = Handlers.on_launch worker name parameters in
-    if id_name = base_name then
-      Worker_events.(emit__dont_wait__use_with_care started) ()
-    else
-      Worker_events.(emit__dont_wait__use_with_care started_for)
-        (Format.asprintf "%a" Name.pp name) ;
+    (if id_name = base_name then
+       Hive.async_lwt @@ fun () -> Worker_events.(emit started) ()
+     else
+       Hive.async_lwt @@ fun () ->
+       Worker_events.(emit started_for) (Format.asprintf "%a" Name.pp name)) ;
     match state with
     | Ok state ->
         worker.state <- Some state ;
@@ -964,17 +955,13 @@ struct
         Eio.Promise.create_resolved (Error (Closed None))
 
   let trigger_shutdown (type a) (w : a t) =
-    let now = Time.System.now () in
-    w.status <- Closing (now, now) ;
+    (* let now = Time.System.now () in *)
+    (* w.status <- Closing (now, now) ; *)
     (* TODO *)
     match w.buffer with
     | Queue_buffer s | Bounded_buffer s | Dropbox_buffer s ->
         Eio.Stream.add s Shutdown
     | _ -> ()
-
-  let shutdown_eio w = trigger_shutdown w
-
-  let shutdown w = Lwt_eio.run_eio @@ fun () -> shutdown_eio w
 
   (* Lwt.map ignore (Lwt_canceler.when_canceled w. *)
 
@@ -982,6 +969,12 @@ struct
 
   let wait_for_completion w =
     Lwt_eio.Promise.await_eio @@ wait_for_completion_eio w
+
+  let shutdown_eio w =
+    trigger_shutdown w ;
+    Eio.Promise.await @@ wait_for_completion_eio w
+
+  let shutdown w = Lwt_eio.run_eio @@ fun () -> shutdown_eio w
 
   module type BOX = sig
     type t

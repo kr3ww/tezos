@@ -174,7 +174,10 @@ let assert_status w expected_status =
     | Closed _ -> "Closed"
   in
   Assert.assert_true
-    (Format.asprintf "Worker should be of status %s" expected_status)
+    (Format.asprintf
+       "Worker should be of status %s, is %s"
+       expected_status
+       status_str)
     (status_str = expected_status)
 
 open Qcheck2_helpers
