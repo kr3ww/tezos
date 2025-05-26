@@ -19,6 +19,8 @@ module Path = struct
 
   let balance contract = account contract ^ "/balance"
 
+  let storage contract = account contract ^ "/data/storage"
+
   let manager_key contract = account contract ^ "/manager_key"
 
   let counter contract = account contract ^ "/counter"
@@ -107,6 +109,17 @@ module Make (Backend : Backend) : Tezlink_backend_sig.S = struct
       (read ~block)
       (Path.balance c)
       (Data_encoding.Binary.of_bytes_exn Tez.encoding)
+
+  let get_storage chain block c =
+    (* TODO: #7831 !17664
+       Support non-default chain and block parameters. *)
+    let `Main = chain in
+
+    Durable_storage.inspect_durable_and_decode
+      (read ~block)
+      (Path.storage c)
+      (Data_encoding.Binary.of_bytes_opt
+         Tezlink_imports.Alpha_context.Script.expr_encoding)
 
   let manager_key chain block c =
     (* TODO: #7831 !17664

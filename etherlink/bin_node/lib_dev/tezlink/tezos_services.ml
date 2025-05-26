@@ -424,6 +424,17 @@ module Imported_services = struct
         Block_hash.t * Block_header.t )
       Tezos_rpc.Service.t =
     Tezos_shell_services.Monitor_services.S.heads
+
+  let get_storage_normalized :
+      ( [`POST],
+        tezlink_rpc_context,
+        tezlink_rpc_context * Tezos_types.Contract.t,
+        unit,
+        Imported_protocol.Script_ir_unparser.unparsing_mode,
+        Alpha_context.Script.expr option )
+      Constants_services.RPC_service.t =
+    Tezos_rpc.Service.subst1
+      Imported_protocol_plugin.RPC.Contract.S.get_storage_normalized
 end
 
 let chain_directory_path = Tezos_shell_services.Chain_services.path
@@ -510,6 +521,12 @@ let register_block_services ~l2_chain_id
            let*? chain = check_chain chain in
            let*? block = check_block block in
            Backend.balance chain block contract)
+    |> register
+         ~service:Imported_services.get_storage_normalized
+         ~impl:(fun ({chain; block}, contract) _ _ ->
+           let*? chain = check_chain chain in
+           let*? block = check_block block in
+           Backend.get_storage chain block contract)
     |> register
          ~service:Imported_services.manager_key
          ~impl:(fun ({chain; block}, contract) _ _ ->
