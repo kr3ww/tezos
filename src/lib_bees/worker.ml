@@ -643,14 +643,50 @@ struct
       be handheld by the [worker_loop] when it encounter a [Closed]
       worker status.
   *)
-  let rec shutdown_eio :
+
+  (* match w.status with *)
+  (* | Launching _ -> *)
+  (*     Eio.Fiber.yield () ; *)
+  (*     shutdown_eio ?birth ?emit w *)
+  (* | Closed _ | Closing _ -> *)
+  (*     (match w.buffer with *)
+  (*     | Queue_buffer q -> Eio.Stream.add q Shutdown *)
+  (*     | Bounded_buffer q -> Eio.Stream.add q Shutdown *)
+  (*     | Dropbox_buffer q -> Eio.Stream.add q Shutdown *)
+  (*     | Callback_buffer _ -> *)
+  (*         () *)
+  (*         (\* TODO: add a shutdown message to the *)
+  (*             callback buffer *\)) ; *)
+  (*     Eio.Fiber.yield () *)
+  (* | Running _ -> *)
+  (*     let (module Handlers : EIO_HANDLERS with type self = kind t) = *)
+  (*       handlers *)
+  (*     in *)
+  (*     let now = Time.System.now () in *)
+  (*     let birth = Option.value ~default:now birth in *)
+  (*     w.status <- Closing (birth, now) ; *)
+  (*     w.state <- None ; *)
+  (*     cancel_promises_and_notify_shutdown w ; *)
+  (*     w.stream_explorer <- [] ; *)
+  (*     Handlers.on_close w ; *)
+  (*     w.status <- Closed (birth, Time.System.now (), None) ; *)
+  (*     Eio.Fiber.yield () *)
+
+  (* let shutdown ?birth ?emit w = *)
+  (*   Lwt_eio.run_eio @@ fun () -> shutdown_eio ?birth ?emit w *)
+
+  let rec close :
       type kind.
-      ?birth:Time.System.t -> ?emit:(unit -> 'a Lwt.t) -> kind t -> unit =
-   fun ?birth ?emit w ->
+      ?birth:Time.System.t ->
+      ?emit:(unit -> 'a Lwt.t) ->
+      (module EIO_HANDLERS with type self = kind t) ->
+      kind t ->
+      unit =
+   fun ?birth ?emit handlers w ->
     match w.status with
     | Launching _ ->
         Eio.Fiber.yield () ;
-        shutdown_eio ?birth ?emit w
+        close ?birth ?emit handlers w
     | Closed _ | Closing _ ->
         (match w.buffer with
         | Queue_buffer q -> Eio.Stream.add q Shutdown
@@ -662,6 +698,9 @@ struct
                 callback buffer *)) ;
         Eio.Fiber.yield ()
     | Running _ ->
+        let (module Handlers : EIO_HANDLERS with type self = kind t) =
+          handlers
+        in
         let now = Time.System.now () in
         let birth = Option.value ~default:now birth in
         w.status <- Closing (birth, now) ;
@@ -669,11 +708,8 @@ struct
         Option.iter Lwt_eio.run_lwt_in_main emit ;
         cancel_promises_and_notify_shutdown w ;
         w.stream_explorer <- [] ;
-        w.status <- Closed (birth, Time.System.now (), None) ;
-        Eio.Fiber.yield ()
-
-  let shutdown ?birth ?emit w =
-    Lwt_eio.run_eio @@ fun () -> shutdown_eio ?birth ?emit w
+        Handlers.on_close w ;
+        w.status <- Closed (birth, Time.System.now (), None)
 
   let worker_loop (type kind) handlers _domain (worker : kind t) : [`Stop_daemon]
       =
@@ -691,19 +727,19 @@ struct
           cancel_promises_and_notify_shutdown worker ;
           ( Eio.Mutex.with_lock_rw ~protect:false worker.mutex @@ fun () ->
             worker.running_domains <- worker.running_domains - 1 ) ;
+
           if worker.running_domains <= 0 then (
             (* If all the domains are closed, we can close the worker *)
             Nametbl.remove worker.table.instances worker.name ;
 
-            Handlers.on_close worker ;
             (* TODO: check whether the canceler is used with the legacy
                workers except when shutdowning the worker, as it
                introduces a dependency to Lwt's event loop. *)
             (* [Error_monad.cancel_with_exceptions] relies on
                [Lwt_canceler.cancel] which means that it can be called multiple
                times and still be executed only once. *)
-            ( Lwt_eio.run_lwt_in_main @@ fun () ->
-              Error_monad.cancel_with_exceptions worker.canceler ) ;
+            Lwt_eio.Promise.await_lwt
+            @@ Error_monad.cancel_with_exceptions worker.canceler ;
             Eio.Promise.resolve worker.resolver ()) ;
           `Stop_daemon
       | Running birth -> (
@@ -749,12 +785,12 @@ struct
                   | Ok `Continue -> loop ()
                   | Ok `Shutdown ->
                       let emit () = Worker_events.(emit terminated) () in
-                      shutdown_eio ~birth worker ~emit ;
+                      close ~birth handlers worker ~emit ;
                       loop ()
                   | Error errs ->
                       (* On unrecoverable error, launch the shutdown process *)
                       let emit () = Worker_events.(emit crashed) errs in
-                      shutdown_eio ~birth worker ~emit ;
+                      close ~birth handlers worker ~emit ;
                       loop ())
               | exception e ->
                   resolve resolver (Error (Any e)) ;
@@ -927,11 +963,20 @@ struct
     | Launching _ | Closing _ | Closed _ ->
         Eio.Promise.create_resolved (Error (Closed None))
 
-  let shutdown_eio w = shutdown_eio w
+  let trigger_shutdown (type a) (w : a t) =
+    let now = Time.System.now () in
+    w.status <- Closing (now, now) ;
+    (* TODO *)
+    match w.buffer with
+    | Queue_buffer s | Bounded_buffer s | Dropbox_buffer s ->
+        Eio.Stream.add s Shutdown
+    | _ -> ()
 
-  let shutdown w =
-    Lwt.bind (shutdown w) @@ fun () ->
-    Lwt.map ignore (Lwt_canceler.when_canceled w.canceler)
+  let shutdown_eio w = trigger_shutdown w
+
+  let shutdown w = Lwt_eio.run_eio @@ fun () -> shutdown_eio w
+
+  (* Lwt.map ignore (Lwt_canceler.when_canceled w. *)
 
   let wait_for_completion_eio w = w.worker
 
@@ -1092,8 +1137,6 @@ struct
     let pending_requests_length (type a) (worker : a queue t) =
       List.length worker.stream_explorer
   end
-
-  let trigger_shutdown (type a) (w : a t) = shutdown_eio w
 
   let canceler {canceler; _} = canceler
 end

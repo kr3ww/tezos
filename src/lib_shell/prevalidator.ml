@@ -23,6 +23,7 @@
 (* DEALINGS IN THE SOFTWARE.                                                 *)
 (*                                                                           *)
 (*****************************************************************************)
+open Tezos_bees
 
 (** Minimal delay between two mempool advertisements *)
 let advertisement_delay = 0.1
