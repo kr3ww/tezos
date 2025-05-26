@@ -494,6 +494,7 @@ let dispatch_request (rpc_server_family : Rpc_types.rpc_server_family)
     ({method_; parameters; id} : JSONRPC.request) : JSONRPC.response Lwt.t =
   let open Lwt_result_syntax in
   let open Ethereum_types in
+  Opentelemetry_lwt.Trace.with_ method_ @@ fun scope ->
   let*! value =
     match
       map_method_name ~rpc_server_family ~restrict:rpc.restricted_rpcs method_
@@ -758,8 +759,6 @@ let dispatch_request (rpc_server_family : Rpc_types.rpc_server_family)
             in
             build_with_input ~f module_ parameters
         | Send_raw_transaction.Method ->
-            Opentelemetry_lwt.Trace.with_ "Send_raw_transaction.Method"
-            @@ fun scope ->
             if not config.experimental_features.enable_send_raw_transaction then
               Lwt.return_error
               @@ Rpc_errors.transaction_rejected
@@ -775,8 +774,6 @@ let dispatch_request (rpc_server_family : Rpc_types.rpc_server_family)
               let f raw_tx =
                 let txn = Ethereum_types.hex_to_bytes raw_tx in
                 let* is_valid =
-                  Opentelemetry_lwt.Trace.with_ "Validate.is_tx_valid"
-                  @@ fun _ ->
                   Validate.is_tx_valid
                     ?max_number_of_chunks
                     (module Backend_rpc)
@@ -791,8 +788,6 @@ let dispatch_request (rpc_server_family : Rpc_types.rpc_server_family)
                     rpc_error (Rpc_errors.transaction_rejected err None)
                 | Ok (next_nonce, transaction_object) -> (
                     let* tx_hash =
-                      Opentelemetry_lwt.Trace.with_ "Tx_container.add" ~scope
-                      @@ fun scope ->
                       Tx_container.add
                         ~next_nonce
                         transaction_object
@@ -1046,10 +1041,7 @@ let dispatch_private_request (rpc_server_family : Rpc_types.rpc_server_family)
                   Some (Opentelemetry.Span_id.of_hex b) )
             | None -> (None, None)
           in
-          Opentelemetry_lwt.Trace.with_
-            "Inject_transaction.Method"
-            ?trace_id
-            ?parent:span_id
+          Opentelemetry_lwt.Trace.with_ method_ ?trace_id ?parent:span_id
           @@ fun _ ->
           let* is_valid =
             let get_nonce () =
