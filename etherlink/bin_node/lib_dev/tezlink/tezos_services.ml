@@ -744,6 +744,16 @@ module Imported_services = struct
       Tezos_rpc.Service.t =
     import_service Block_services.S.header
 
+  let shell_header :
+      ( [`GET],
+        tezlink_rpc_context,
+        tezlink_rpc_context,
+        unit,
+        unit,
+        Block_header.shell_header )
+      Tezos_rpc.Service.t =
+    import_service Block_services.S.Header.shell_header
+
   let bootstrapped :
       ( [`GET],
         unit,
@@ -992,6 +1002,14 @@ let build_block_static_directory ~l2_chain_id
              ops
          in
          Lwt_result_syntax.return (param#version, receipts))
+  |> register_with_conversion
+       ~service:Imported_services.shell_header
+       ~impl:(fun {chain; block} () () ->
+         let*? chain = check_chain chain in
+         let*? block = check_block block in
+         let* tezlink_block = Backend.block chain block in
+         Lwt_result_syntax.return tezlink_block)
+       ~convert_output:Current_block_header.tezlink_block_to_shell_header
 
 let register_block_info ~l2_chain_id (module Backend : Tezlink_backend_sig.S)
     (module Block_header : Protocol_types.HEADER) base_dir =
