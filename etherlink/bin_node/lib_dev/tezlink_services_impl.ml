@@ -183,4 +183,18 @@ module Make (Backend : Backend) (Block_storage : Tezlink_block_storage_sig.S) :
     let `Main = chain in
     let* number = shell_block_param_to_block_number block in
     Block_storage.nth_block_hash (Z.of_int32 number)
+
+  let operations chain block_param =
+    let open Lwt_result_syntax in
+    let `Main = chain in
+    let* block = block chain block_param in
+    let operations =
+      Data_encoding.Binary.to_bytes_exn Data_encoding.bytes block.operations
+    in
+    let operations =
+      Data_encoding.Binary.of_bytes_exn
+        Data_encoding.(list (tup3 Operation_hash.encoding bytes bytes))
+        operations
+    in
+    return operations
 end
