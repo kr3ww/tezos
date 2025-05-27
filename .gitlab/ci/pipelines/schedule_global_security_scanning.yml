@@ -1,0 +1,66 @@
+stages:
+  - security_scan
+
+trivy_scan:
+  stage: security_scan
+  tags:
+  - gcp
+  dependencies: []
+  timeout: 60 minutes
+  image: docker:stable
+  services:
+    - name: docker:dind
+      entrypoint: ["env", "-u", "DOCKER_HOST"]
+      command: ["dockerd-entrypoint.sh"]
+  variables:
+    DOCKER_HOST: tcp://docker:2375/
+    DOCKER_DRIVER: overlay2
+    # See https://github.com/docker-library/docker/pull/166
+    DOCKER_TLS_CERTDIR: ""
+    TRIVY_NO_PROGRESS: "true"
+    TRIVY_CACHE_DIR: ".trivycache/"
+  before_script:
+    - export TRIVY_VERSION=$(wget -qO - "https://api.github.com/repos/aquasecurity/trivy/releases/latest" | grep '"tag_name":' | sed -E 's/.*"v([^"]+)".*/\1/')
+    - echo $TRIVY_VERSION
+    - wget --no-verbose https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz -O - | tar -zxvf -
+  allow_failure: true
+  script:
+    - apk update && apk add bash jq
+    - bash ./scripts/ci/global_security_scanning.sh
+  cache:
+    paths:
+      - .trivycache/
+  # Enables https://docs.gitlab.com/ee/user/application_security/container_scanning/ (Container Scanning report is available on GitLab EE Ultimate or GitLab.com Gold)
+  artifacts:
+    when: always
+    paths:
+      - scanresult.image.master.json
+      - scanresult.image.latest.json
+      - scanresult.image.octez-v22.0-rc3.json
+      - scanresult.image.octez-evm-node-v0.25.json
+      - scanresult.codebase.json
+      - sbom.image.master.cdx
+      - sbom.image.latest.cdx
+      - sbom.image.octez-v22.0-rc3.cdx
+      - sbom.image.octez-evm-node-v0.25.cdx
+      - sbom.codebase.cdx
+      - report.container.scanning.master.json
+      - report.container.scanning.latest.json
+      - report.container.scanning.octez-v22.0-rc3.json
+      - report.container.scanning.octez-evm-node-v0.25.json
+      - report.container.scanning.json
+      - report.codequality.image.master.json
+      - report.codequality.image.latest.json
+      - report.codequality.image.octez-v22.0-rc3.json
+      - report.codequality.image.octez-evm-node-v0.25.json
+      - report.codequality.codebase.json
+      - report.codequality.json
+    reports:
+      codequality: report.codequality.json
+      container_scanning: report.container.scanning.json
+      cyclonedx:
+      - sbom.image.master.cdx
+      - sbom.image.latest.cdx
+      - sbom.image.octez-v22.0-rc3.cdx
+      - sbom.image.octez-evm-node-v0.25.cdx
+      - sbom.codebase.cdx
