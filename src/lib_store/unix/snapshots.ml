@@ -2777,6 +2777,17 @@ module Make_snapshot_exporter (Exporter : EXPORTER) : Snapshot_exporter = struct
                 ~progress_display_mode
                 genesis
           in
+          Format.printf "Exported protocols:\n%!" ;
+          Protocol_levels.iter
+            (fun i p ->
+              Format.printf
+                "%d, %a (block %a)\n%!"
+                i
+                Protocol_hash.pp
+                p.Protocol_levels.protocol
+                pp_block_descriptor
+                p.activation_block)
+            protocol_levels ;
           (* Retrieve predecessor block metadata hash and operations
              metadata hash from the context of the exported block *)
           let predecessor_block_metadata_hash =
@@ -3791,10 +3802,23 @@ module Make_snapshot_importer (Importer : IMPORTER) : Snapshot_importer = struct
     let*! () = Event.(emit restoring_protocols) () in
     (* Import protocol table *)
     let* protocol_levels = Importer.load_protocol_table snapshot_importer in
+    Format.printf "Protocol levels:\n%!" ;
+    Protocol_levels.iter
+      (fun l p ->
+        Format.printf
+          "%d: { hash: %a, block: %a }\n"
+          l
+          Protocol_hash.pp
+          p.Protocol_levels.protocol
+          pp_block_descriptor
+          p.activation_block)
+      protocol_levels ;
     (* Retrieve protocol files *)
     let* protocols =
       Importer.load_and_validate_protocol_filenames snapshot_importer
     in
+    Format.printf "Restored protocols:\n%!" ;
+    List.iter (Format.printf "%a\n%!" Protocol_hash.pp) protocols ;
     let* () =
       Animation.display_progress
         ~pp_print_step:(fun fmt i ->

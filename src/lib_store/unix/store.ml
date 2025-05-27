@@ -3189,6 +3189,10 @@ let init ?patch_context ?commit_genesis ?history_mode ?(readonly = false)
         ~allow_testchains
         ~maintenance_delay
   in
+  Format.printf "Loaded protocols:\n%!" ;
+  Protocol_hash.Set.iter
+    (Format.printf "%a\n%!" Protocol_hash.pp)
+    (Protocol_store.all store.protocol_store) ;
   let main_chain_store = main_chain_store store in
   (* Emit a warning if context GC is not allowed. *)
   let*! () =
