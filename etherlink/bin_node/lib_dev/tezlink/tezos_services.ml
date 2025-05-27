@@ -290,6 +290,10 @@ module Protocol_types = struct
   let ethereum_to_tezos_block_hash hash =
     hash |> Ethereum_types.block_hash_to_bytes |> Block_hash.of_string
 
+  let tezos_to_ethereum_block_hash hash =
+    hash |> Block_hash.to_string |> Bytes.of_string
+    |> Ethereum_types.block_hash_of_bytes
+
   module type HEADER = sig
     module Block_services : BLOCK_SERVICES
 
@@ -879,6 +883,10 @@ let check_block =
   | `Genesis -> return (`Level 0l)
   | `Level l -> return (`Level l)
   | `Head offset -> return (`Head (Int32.of_int offset))
+  | `Hash (hash, offset) ->
+      let hash = Protocol_types.tezos_to_ethereum_block_hash hash in
+      let offset = Int32.of_int offset in
+      return (`Hash (hash, offset))
   | block ->
       tzfail
         (Unsupported_block_parameter
