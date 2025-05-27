@@ -32,8 +32,8 @@ impl NomReader<'_> for AppliedOperation {
         let size = HashType::OperationHash.size();
         let (input, hash) =
             map(take::<usize, &[u8], NomError>(size), H256::from_slice)(input)?;
-        let (input, operation) = Operation::nom_read(input)?;
-        let (input, receipt) = OperationResultSum::nom_read(input)?;
+        let (input, operation) = tezos_nom::dynamic(Operation::nom_read)(input)?;
+        let (input, receipt) = tezos_nom::dynamic(OperationResultSum::nom_read)(input)?;
         let applied_op = Self {
             hash,
             data: operation,
@@ -50,9 +50,9 @@ impl BinWriter for AppliedOperation {
             data,
             receipt,
         } = self;
-        tezos_enc::put_bytes(hash.as_bytes(), output);
-        data.bin_write(output)?;
-        receipt.bin_write(output)?;
+        tezos_enc::bytes(hash.as_bytes(), output)?;
+        tezos_enc::dynamic(Operation::bin_write)(data, output)?;
+        tezos_enc::dynamic(OperationResultSum::bin_write)(receipt, output)?;
         Ok(())
     }
 }

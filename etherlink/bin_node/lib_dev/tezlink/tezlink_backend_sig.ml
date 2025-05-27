@@ -47,4 +47,9 @@ module type S = sig
 
   val monitor_heads :
     [> `Main] -> 'a -> L2_types.Tezos_block.t Lwt_stream.t * Lwt_watcher.stopper
+
+  val operations :
+    [`Main] ->
+    block_param ->
+    (Operation_hash.t * bytes * bytes) list tzresult Lwt.t
 end
