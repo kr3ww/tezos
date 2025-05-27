@@ -1501,6 +1501,7 @@ val run_script :
   ?now:string ->
   ?other_contracts:string ->
   ?extra_big_maps:string ->
+  ?endpoint:endpoint ->
   prg:string ->
   storage:string ->
   input:string ->
@@ -1522,6 +1523,7 @@ val spawn_run_script :
   ?now:string ->
   ?other_contracts:string ->
   ?extra_big_maps:string ->
+  ?endpoint:endpoint ->
   prg:string ->
   storage:string ->
   input:string ->

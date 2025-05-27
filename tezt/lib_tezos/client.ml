@@ -1879,8 +1879,8 @@ let stresstest ?env ?endpoint ?source_aliases ?source_pkhs ?source_accounts
 
 let spawn_run_script ?hooks ?protocol_hash ?no_base_dir_warnings ?balance
     ?self_address ?source ?payer ?gas ?(trace_stack = false) ?level ?now
-    ?other_contracts ?extra_big_maps ~prg ~storage ~input client =
-  spawn_command ?hooks ?protocol_hash ?no_base_dir_warnings client
+    ?other_contracts ?extra_big_maps ?endpoint ~prg ~storage ~input client =
+  spawn_command ?endpoint ?hooks ?protocol_hash ?no_base_dir_warnings client
   @@ ["run"; "script"; prg; "on"; "storage"; storage; "and"; "input"; input]
   @ optional_arg "payer" Fun.id payer
   @ optional_arg "source" Fun.id source
@@ -1973,7 +1973,7 @@ type run_script_result = {storage : string; big_map_diff : string list}
 
 let run_script ?hooks ?protocol_hash ?no_base_dir_warnings ?balance
     ?self_address ?source ?payer ?gas ?trace_stack ?level ?now ?other_contracts
-    ?extra_big_maps ~prg ~storage ~input client =
+    ?extra_big_maps ?endpoint ~prg ~storage ~input client =
   let* client_output =
     spawn_run_script
       ?hooks
@@ -1989,6 +1989,7 @@ let run_script ?hooks ?protocol_hash ?no_base_dir_warnings ?balance
       ?now
       ?other_contracts
       ?extra_big_maps
+      ?endpoint
       ~prg
       ~storage
       ~input

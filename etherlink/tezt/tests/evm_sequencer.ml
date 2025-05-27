@@ -634,6 +634,37 @@ let test_tezlink_storage =
       ~error_msg:"Expected \"%R\" but got \"%L\"") ;
   unit
 
+let test_tezlink_execution =
+  let contract = Michelson_contracts.bootstraps.(0) in
+  register_tezlink_test
+    ~title:"Test of smart contract execution"
+    ~tags:["execution"]
+    ~tez_bootstrap_contracts:[contract]
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  let* {storage; _} =
+    Client.run_script
+      ~protocol_hash:(Protocol.hash Michelson_contracts.tezlink_protocol)
+      ~no_base_dir_warnings:true
+      ~trace_stack:true
+      ~hooks
+      ~prg:contract.path
+      ~storage:contract.initial_storage
+      ~input:"unit"
+        (* We force the level to 1 to get consistent results from the
+           [LEVEL] instructions *)
+      ~level:1
+      ~endpoint
+      client
+  in
+  let error_msg = "Expected storage %R, got %L when executing" in
+  Check.((storage = "hello world") string ~__LOC__ ~error_msg) ;
+  unit
+
 let account_rpc sequencer account key =
   let path =
     sf
@@ -13787,4 +13818,5 @@ let () =
   test_tezlink_bootstrapped [Alpha] ;
   test_fa_deposit_can_be_claimed [Alpha] ;
   test_tezlink_storage [Alpha] ;
+  test_tezlink_execution [Alpha] ;
   test_eip2930_storage_access [Alpha]
