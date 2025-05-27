@@ -21,11 +21,13 @@
   octez-shell-libs.shell-services
   octez-libs.tezos-p2p-services
   octez-libs.octez-profiler
+  octez-libs.tezos-bees
   octez-libs.octez-profiler.complex_backends
   octez-protocol-compiler.alternative-hashes
   octez-shell-libs.protocol-updater
   octez-shell-libs.requester
   octez-libs.tezos-workers
+  lwt_eio
   octez-shell-libs.validation
   octez-libs.version
   octez-libs.crypto-dal.dal-config
@@ -51,6 +53,7 @@
   -open Tezos_shell_services
   -open Tezos_p2p_services
   -open Tezos_profiler
+  -open Tezos_bees
   -open Tezos_profiler_complex_backends
   -open Tezos_protocol_updater
   -open Tezos_requester
