@@ -153,21 +153,21 @@ fn compute<Host: Runtime>(
 
         log!(host, Benchmarking, "Transaction data size: {}", data_size);
 
-        if !can_fit_in_reboot(
-            limits,
-            host.executed_gas().into(),
-            transaction.execution_gas_limit(&block_constants.block_fees)?,
-        ) {
-            log!(
-                host,
-                Debug,
-                "There are not enough gas left in the current kernel run \
-                 to try the transaction, but it will be retried after reboot."
-            );
-            block_in_progress.repush_tx(transaction);
+        // if !can_fit_in_reboot(
+        //     limits,
+        //     host.executed_gas().into(),
+        //     transaction.execution_gas_limit(&block_constants.block_fees)?,
+        // ) {
+        //     log!(
+        //         host,
+        //         Debug,
+        //         "There are not enough gas left in the current kernel run \
+        //          to try the transaction, but it will be retried after reboot."
+        //     );
+        //     block_in_progress.repush_tx(transaction);
 
-            return Ok(BlockInProgressComputationResult::RebootNeeded);
-        }
+        //     return Ok(BlockInProgressComputationResult::RebootNeeded);
+        // }
 
         let execution_gas_limit =
             transaction.execution_gas_limit(&block_constants.block_fees)?;

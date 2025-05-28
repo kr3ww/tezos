@@ -34,7 +34,7 @@ let validate_nonce ~next_nonce:(Qty next_nonce)
   if transaction.nonce >= next_nonce then return (Ok ())
   else return (Error "Nonce too low")
 
-let validate_gas_limit ~maximum_gas_limit:(Qty maximum_gas_limit)
+let validate_gas_limit ~maximum_gas_limit:(Qty _maximum_gas_limit)
     ~da_fee_per_byte ~base_fee_per_gas:(Qty gas_price)
     (transaction : Transaction.transaction) :
     (unit, string) result tzresult Lwt.t =
@@ -48,20 +48,12 @@ let validate_gas_limit ~maximum_gas_limit:(Qty maximum_gas_limit)
       ~gas_price
       transaction.data
   in
-  let** execution_gas_limit =
+  let** _execution_gas_limit =
     if Z.gt gas_limit gas_for_da_fees then
       return (Ok (Z.sub gas_limit gas_for_da_fees))
     else return (Error "Invalid gas_limit for da_fees")
   in
-  if Z.leq execution_gas_limit maximum_gas_limit then return (Ok ())
-  else
-    return
-      (Error
-         (Format.sprintf
-            "Gas limit for execution is too high. Maximum limit is %s, \
-             transaction has %s"
-            (Z.to_string maximum_gas_limit)
-            (Z.to_string execution_gas_limit)))
+  return (Ok ())
 
 let validate_sender_not_a_contract (module Backend_rpc : Services_backend_sig.S)
     caller : (unit, string) result tzresult Lwt.t =

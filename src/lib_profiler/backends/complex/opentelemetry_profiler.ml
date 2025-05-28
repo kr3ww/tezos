@@ -58,14 +58,15 @@ let trace_operation op ?attrs =
   in
   trace ~trace_id:(op_hash_to_trace_id op_hash) ~attrs
 
-let update_scope s f =
-  match s with
+let update_scope _s _f =
+  assert false
+  (* match s with
   | Some s ->
       Opentelemetry_ambient_context.with_binding
         Opentelemetry.Scope.ambient_scope_key
         s
         f
-  | None -> f ()
+  | None -> f () *)
 
 type config = {service_name : string; verbosity : Profiler.verbosity}
 

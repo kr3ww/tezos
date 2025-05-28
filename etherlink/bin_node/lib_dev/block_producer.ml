@@ -183,9 +183,9 @@ let produce_block_with_transactions ~sequencer_key ~cctxt ~timestamp
          {chunks = blueprint_chunks; inbox_payload = blueprint_payload})
   in
   let*! () =
-    List.iter_p
+    Seq.iter_p
       (fun hash -> Block_producer_events.transaction_selected ~hash)
-      (tx_hashes @ delayed_hashes)
+      confirmed_txs
   in
   return confirmed_txs
 
