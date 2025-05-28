@@ -5,10 +5,11 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** [with_chunk ?ordered chunk_size list f] applies the function [f] to each chunk
-    of size [chunk_size] in the list [list]. The function processes chunks
-    incrementally without precomputing the entire list of chunks. If [ordered]
-    is true (default is false), the order of elements in each chunk is preserved. *)
+(** [with_chunks ?ordered chunk_size f list] applies the function [f] to each
+    chunk of size [chunk_size] in the list [list] and returns a list of
+    promises. The function processes chunks incrementally without precomputing
+    the entire list of chunks. If [ordered] is true (default is false), the
+    order of elements in each chunk is preserved. *)
 let with_chunks ?(ordered = false) chunk_size (f : 'a list -> 'b Eio.Promise.t)
     list : 'b Eio.Promise.t list =
   let rec aux current current_size promises list : 'b Eio.Promise.t list =
@@ -88,14 +89,14 @@ let reduce (func : 'a -> 'a -> 'a) ?(chunk_size = 200) list =
       in
       aux hd tl
 
-let ( |> ) x f = List.filter_map Result.to_option x |> f
+let ( |!> ) x f = List.filter_map Result.to_option x |> f
 
 (** [map_reduce ~map_f ~reduce_f list] applies the mapping function [map_f] to
     each element of [list], then reduces the resulting list using the reduction
     function [reduce_f]. If an exception occurs during execution, it is
     propagated. *)
 let map_reduce ~map_f ~reduce_f ~chunk_size list =
-  map map_f list |> reduce ~chunk_size reduce_f
+  map map_f list |!> reduce ~chunk_size reduce_f
 
 (** [filter ?ordered f list] filters the elements of [list] using the predicate
     [f]. If [ordered] is true (default is false), the order of elements in the
@@ -106,7 +107,7 @@ let map_reduce ~map_f ~reduce_f ~chunk_size list =
 *)
 let filter ?(ordered = false) (f : 'a -> bool) (list : 'a list) : 'a list =
   if ordered then
-    map (fun x -> if f x then Ok x else Error `Filtered) list |> List.filter_ok
+    map (fun x -> if f x then Ok x else Error `Filtered) list |!> List.filter_ok
   else
     (* temporary stream to store results : max_int allows unbounded stream *)
     let stream = Eio.Stream.create max_int in
@@ -131,7 +132,7 @@ let filter ?(ordered = false) (f : 'a -> bool) (list : 'a list) : 'a list =
         *)
         let _res =
           Task_worker.launch_tasks_and_wait
-            "swarm_reduce_chunk"
+            "swarm_filter"
             (fun x ->
               try
                 if f x then Eio.Stream.add stream (Some (Ok x)) ;
