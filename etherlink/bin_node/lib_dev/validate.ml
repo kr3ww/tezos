@@ -37,7 +37,7 @@ let validate_nonce ~next_nonce:(Qty next_nonce)
 let validate_gas_limit ~maximum_gas_limit:(Qty maximum_gas_limit)
     ~da_fee_per_byte ~base_fee_per_gas:(Qty gas_price)
     (transaction : Transaction.transaction) :
-    (unit, string) result tzresult Lwt.t =
+    (Z.t, string) result tzresult Lwt.t =
   let open Lwt_result_syntax in
   (* Constants defined in the kernel: *)
   let gas_limit = transaction.gas_limit in
@@ -53,15 +53,9 @@ let validate_gas_limit ~maximum_gas_limit:(Qty maximum_gas_limit)
       return (Ok (Z.sub gas_limit gas_for_da_fees))
     else return (Error "Invalid gas_limit for da_fees")
   in
-  if Z.leq execution_gas_limit maximum_gas_limit then return (Ok ())
-  else
-    return
-      (Error
-         (Format.sprintf
-            "Gas limit for execution is too high. Maximum limit is %s, \
-             transaction has %s"
-            (Z.to_string maximum_gas_limit)
-            (Z.to_string execution_gas_limit)))
+  if Z.leq execution_gas_limit maximum_gas_limit then
+    return (Ok execution_gas_limit)
+  else return (Ok maximum_gas_limit)
 
 let validate_sender_not_a_contract (module Backend_rpc : Services_backend_sig.S)
     caller : (unit, string) result tzresult Lwt.t =
@@ -125,7 +119,7 @@ let validate_balance_and_gas ~base_fee_per_gas ~maximum_gas_limit
     ~da_fee_per_byte ~transaction ~from_balance:(Qty from_balance) =
   let open Lwt_result_syntax in
   let** () = validate_max_fee_per_gas ~base_fee_per_gas transaction in
-  let** () =
+  let** _ =
     validate_gas_limit
       ~maximum_gas_limit
       ~da_fee_per_byte
@@ -170,13 +164,28 @@ let valid_transaction_object ?max_number_of_chunks ~backend_rpc ~hash ~mode tx =
   let open Lwt_result_syntax in
   let**? tx_object = Transaction.to_transaction_object ~hash tx in
   let caller = tx_object.from in
+  let (module Backend_rpc : Services_backend_sig.S) = backend_rpc in
   let* next_nonce =
-    let (module Backend_rpc : Services_backend_sig.S) = backend_rpc in
     Backend_rpc.Etherlink.nonce caller Block_parameter.(Block_parameter Latest)
   in
   let next_nonce =
     match next_nonce with None -> Qty Z.zero | Some next_nonce -> next_nonce
   in
+  (* START DIRTY PATCH *)
+  let* base_fee_per_gas = Backend_rpc.Etherlink.base_fee_per_gas () in
+  let* state = Backend_rpc.Reader.get_state () in
+  let* maximum_gas_limit =
+    Etherlink_durable_storage.maximum_gas_per_transaction
+      (Backend_rpc.Reader.read state)
+  in
+  let* da_fee_per_byte =
+    Etherlink_durable_storage.da_fee_per_byte (Backend_rpc.Reader.read state)
+  in
+  let** new_limit =
+    validate_gas_limit ~maximum_gas_limit ~da_fee_per_byte ~base_fee_per_gas tx
+  in
+  let new_tx_object = {tx_object with gas = Qty new_limit} in
+  (* END DIRTY PATCH *)
   let** () =
     match mode with
     | Stateless ->
@@ -200,7 +209,7 @@ let valid_transaction_object ?max_number_of_chunks ~backend_rpc ~hash ~mode tx =
         return (Ok ())
   in
 
-  return (Ok (next_nonce, tx_object))
+  return (Ok (next_nonce, new_tx_object))
 
 let is_tx_valid ?max_number_of_chunks
     ((module Backend_rpc : Services_backend_sig.S) as backend_rpc) ~mode tx_raw
