@@ -48,6 +48,10 @@ pub struct X64(pub Value);
 #[derive(Copy, Clone, Debug)]
 pub struct X32(pub Value);
 
+/// A newtype for wrapping [`Value`], representing a 64-bit floating-point value in the JIT context.
+#[derive(Copy, Clone, Debug)]
+pub struct F64(pub Value);
+
 /// Builder context used when lowering individual instructions within a block.
 pub(crate) struct Builder<'a, MC: MemoryConfig, JSA: JitStateAccess> {
     /// Cranelift function builder
@@ -268,6 +272,7 @@ impl<'a, MC: MemoryConfig, JSA: JitStateAccess> Builder<'a, MC, JSA> {
 
 impl<MC: MemoryConfig, JSA: JitStateAccess> ICB for Builder<'_, MC, JSA> {
     type XValue = X64;
+    type FValue = F64;
     type IResult<Value> = Option<Value>;
 
     /// An `I8` width value.
@@ -343,6 +348,29 @@ impl<MC: MemoryConfig, JSA: JitStateAccess> ICB for Builder<'_, MC, JSA> {
     fn xvalue_from_bool(&mut self, value: Self::Bool) -> Self::XValue {
         // unsigned extension works as boolean can never be negative (only 0 or 1)
         X64(self.builder.ins().uextend(I64, value))
+    }
+
+    fn fregister_write(
+        &mut self,
+        reg: crate::machine_state::registers::FRegister,
+        value: Self::FValue,
+    ) {
+        JSA::ir_freg_write(
+            &mut self.jsa_call,
+            &mut self.builder,
+            self.core_ptr_val,
+            reg,
+            value,
+        )
+    }
+
+    fn fregister_read(&mut self, reg: crate::machine_state::registers::FRegister) -> Self::FValue {
+        JSA::ir_freg_read(
+            &mut self.jsa_call,
+            &mut self.builder,
+            self.core_ptr_val,
+            reg,
+        )
     }
 
     /// Read the effective current program counter by adding `self.pc_offset` (due to instructions
