@@ -3,6 +3,7 @@ from pytezos import pytezos, PyTezosClient
 from scripts.contract_type import ContractType
 from tests.helpers.contracts.sequencer_governance import SequencerGovernance
 from tests.helpers.contracts.kernel_governance import KernelGovernance
+from tests.helpers.contracts.delegated_governance import DelegatedGovernance
 from typing import Optional
 import click
 from scripts.environment import load_or_ask
@@ -48,6 +49,8 @@ from scripts.metadata import metadata_by_contract_type
 )
 @click.option('--private-key', default=None, help='Use the provided private key.')
 @click.option('--rpc-url', default=None, help='Tezos RPC URL.')
+@click.option('--delegation_contract', default=None, help='Delegation contract address.')
+
 def deploy_contract(
     contract: str,
     period_length: str,
@@ -58,6 +61,7 @@ def deploy_contract(
     promotion_supermajority_percent: str,
     private_key: Optional[str],
     rpc_url: Optional[str],
+    delegation_contract: Optional[str],
 ) -> KernelGovernance:
     """Deploys a governance contract using provided key as a manager"""
 
@@ -100,6 +104,7 @@ def deploy_contract(
         'proposal_quorum': proposal_quorum,
         'promotion_quorum': promotion_quorum,
         'promotion_supermajority': promotion_supermajority,
+        'delegation_contract': delegation_contract,
     }
 
     print('')
@@ -137,5 +142,8 @@ def originate_contract(contract_type: ContractType, manager: PyTezosClient, conf
         return KernelGovernance.originate(manager, config, metadata).send()
     elif contract_type == ContractType.sequencer_governance:
         return SequencerGovernance.originate(manager, config, metadata).send()
+    elif contract_type == ContractType.delegated_governance:
+        return DelegatedGovernance.originate(manager).send()
     else:
         raise ValueError("Incorrect contract_type")
+
