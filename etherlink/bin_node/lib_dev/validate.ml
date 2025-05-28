@@ -53,9 +53,8 @@ let validate_gas_limit ~maximum_gas_limit:(Qty maximum_gas_limit)
       return (Ok (Z.sub gas_limit gas_for_da_fees))
     else return (Error "Invalid gas_limit for da_fees")
   in
-  if Z.leq execution_gas_limit maximum_gas_limit then
-    return (Ok execution_gas_limit)
-  else return (Ok maximum_gas_limit)
+  if Z.leq execution_gas_limit maximum_gas_limit then return (Ok gas_limit)
+  else return (Ok (Z.add maximum_gas_limit gas_for_da_fees))
 
 let validate_sender_not_a_contract (module Backend_rpc : Services_backend_sig.S)
     caller : (unit, string) result tzresult Lwt.t =
