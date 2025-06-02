@@ -86,6 +86,11 @@ export OPAMSOLVERTIMEOUT="${OPAMSOLVERTIMEOUT:-600}"
 echo "---- Pinning stdcompat"
 opam pin add https://github.com/thierry-martinez/stdcompat.git#d53390d788027fe0a2282c4745eb3d1626341f99 -n -y
 
+# Latest release of mergefmt has `base < v0.17`, however need `base >= v0.17.2`. Pinning until
+# https://github.com/ocaml/opam-repository/pull/27982 gets merged.
+echo "---- Pinning mergefmt"
+opam pin add https://github.com/hhugo/merge-fmt.git#75fe62161292f8ce41d186e99d696957abdc7760 -n -y
+
 # Ask opam to find a solution that covers both:
 # - 'octez-deps', so that we can compile Octez;
 # - 'octez-dev-deps', so that the solution is compatible with tools that devs

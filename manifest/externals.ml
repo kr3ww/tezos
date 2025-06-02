@@ -44,6 +44,9 @@ let astring = external_lib "astring" V.True
 
 let bam_ppx = external_lib "bam-ppx" V.(at_least "0.3")
 
+let () =
+  add_dep_to_profile "octez-deps" (external_lib "base" V.(at_least "v0.17.2"))
+
 let base64 = external_lib "base64" V.(at_least "3.3.0")
 
 let bheap = external_lib "bheap" V.(at_least "2.0.0")
