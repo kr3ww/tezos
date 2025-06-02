@@ -19,3 +19,64 @@ storage:
       path: /tmp/tempo/traces
     wal:
       path: /tmp/tempo/wal
+
+metrics_generator:
+  ring:
+    kvstore:
+      store: memberlist
+    heartbeat_period: 5s
+    heartbeat_timeout: 1m
+
+  processor:
+    service_graphs:
+      wait: 30s                     # Longer wait to capture edges that might take time
+      max_items: 50000              # Increase the amount of edges stored
+      workers: 20                   # More workers for high throughput
+      histogram_buckets: [0.05, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2, 6.4, 12.8, 25.6]  # Wider range
+      enable_client_server_prefix: true
+      enable_messaging_system_latency_histogram: true
+      # peer_attributes: ["peer.service", "db.name", "db.system", "host.name"]
+      enable_virtual_node_label: true
+
+    span_metrics:
+      histogram_buckets: [0.001, 0.002, 0.004, 0.008, 0.016, 0.032, 0.064, 0.128, 0.256, 0.512, 1.024, 2.048, 4.096, 8.192, 16.384]
+      intrinsic_dimensions:
+        service: true
+        span_name: true
+        span_kind: true
+        status_code: true
+        status_message: true     # Include even if it’s high cardinality (optional)
+      enable_target_info: true
+      # dimensions: ["http.method", "http.url", "db.system", "db.statement", "messaging.system", "messaging.destination"]
+      # dimension_mappings:
+      #   - name: "http_combined"
+      #     source_labels: ["http.method", "http.status_code"]
+      #     join: "_"
+      span_multiplier_key: ""
+      filter_policies: []
+      target_info_excluded_dimensions: []
+
+  registry:
+    collection_interval: 5s       # More frequent metrics
+    stale_duration: 30m           # Longer retention of series
+    # external_labels:
+    #   environment: "prod"
+    # inject_tenant_id_as: "tenant_id"
+    max_label_name_length: 1024
+    max_label_value_length: 2048
+
+  local_blocks:
+    flush_check_period: 5s
+    trace_idle_period: 5s
+    max_block_duration: 2m
+    max_block_bytes: 1000000000
+    complete_block_timeout: 2h
+    max_live_traces: 1000000
+    filter_server_spans: false      # Keep **all spans**
+    flush_to_storage: true
+    concurrent_blocks: 20
+    time_overlap_cutoff: 1.0
+
+  metrics_ingestion_time_range_slack: 1m
+  query_timeout: 60s
+  override_ring_key: "metrics-generator"
