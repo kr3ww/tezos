@@ -467,16 +467,16 @@ let wrap conv impl p q i =
     types in the signature of the service [s]. *)
 let import_service s = Tezos_rpc.Service.subst0 s
 
+let register ~service ~impl dir = Tezos_rpc.Directory.register dir service impl
+
 let register_with_conversion ~service ~impl ~convert_output dir =
-  Tezos_rpc.Directory.register dir service (wrap convert_output impl)
+  register ~service ~impl:(wrap convert_output impl) dir
+
+let opt_register ~service ~impl dir =
+  Tezos_rpc.Directory.opt_register dir service impl
 
 let opt_register_with_conversion ~service ~impl ~convert_output dir =
-  Tezos_rpc.Directory.opt_register
-    dir
-    service
-    (wrap (Option.map_e convert_output) impl)
-
-let register ~service ~impl dir = Tezos_rpc.Directory.register dir service impl
+  opt_register ~service ~impl:(wrap (Option.map_e convert_output) impl) dir
 
 type block = Tezos_shell_services.Block_services.block
 
