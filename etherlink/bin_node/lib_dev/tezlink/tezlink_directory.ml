@@ -382,8 +382,28 @@ let build_block_static_directory ~l2_chain_id
        ~impl:(fun {chain; block} () () ->
          let*? chain = check_chain chain in
          let*? block = check_block block in
-         let* operations = Backend.operations chain block in
-         return [[]; []; []; List.map (fun (hash, _, _) -> hash) operations])
+         let*? chain_id = tezlink_to_tezos_chain_id ~l2_chain_id chain in
+         let* operations = Backend.operations ~chain_id chain block in
+         return
+           [
+             [];
+             [];
+             [];
+             List.map
+               (fun (op : Block_services.operation) -> op.hash)
+               operations;
+           ])
+  |> opt_register
+       ~service:Tezos_services.operation
+       ~impl:(fun (({chain; block}, i), j) o () ->
+         let*? chain = check_chain chain in
+         let*? block = check_block block in
+         let*? chain_id = tezlink_to_tezos_chain_id ~l2_chain_id chain in
+         if i <> 3 then return_none
+         else
+           let* operations = Backend.operations ~chain_id chain block in
+           let operation_opt = List.nth_opt operations j in
+           return (Option.map (fun op -> (o#version, op)) operation_opt))
 
 let register_block_info ~l2_chain_id (module Backend : Tezlink_backend_sig.S)
     (module Block_header : HEADER) base_dir =
