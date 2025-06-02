@@ -80,24 +80,36 @@ module Cli = struct
 end
 
 module Stage = struct
-  type t = Stage of {name : string; index : int}
+  (* next: rm module? *)
+  type t = Start | Images | Build | Test | Publish
 
-  let stages : t list ref = ref []
+  let index = function
+    | Start -> 0
+    | Images -> 1
+    | Build -> 2
+    | Test -> 3
+    | Publish -> 4
 
-  let register name =
-    let stage = Stage {name; index = List.length !stages} in
-    if
-      List.exists
-        (fun (Stage {name = name'; index = _}) -> name' = name)
-        !stages
-    then failwith "[Stage.register] attempted to register stage %S twice" name
-    else (
-      stages := stage :: !stages ;
-      stage)
+  let name = function
+    | Start -> "start"
+    | Images -> "images"
+    | Build -> "build"
+    | Test -> "test"
+    | Publish -> "publish"
+end
 
-  let name (Stage {name; index = _}) = name
+(* next: rm modules? *)
 
-  let index (Stage {name = _; index}) = index
+module Stages = struct
+  let start = Stage.Start
+
+  let images = Stage.Images
+
+  let build = Stage.Build
+
+  let test = Stage.Test
+
+  let publish = Stage.Publish
 end
 
 let templates_to_config (templates : Gitlab_ci.Types.template list) =
@@ -408,6 +420,7 @@ module Pipeline = struct
     let includes = List.map include_of_pipeline pipelines in
     (workflow, includes)
 
+  (* TODO simplify? *)
   let stages pipeline =
     let jobs = jobs pipeline in
     let stages : (string, int) Hashtbl.t = Hashtbl.create 5 in
@@ -1265,23 +1278,6 @@ let append_after_script script tezos_job =
 let with_interruptible value tezos_job =
   map_non_trigger_job tezos_job @@ fun job ->
   {job with interruptible = Some value}
-
-(* Define [stages:]
-
-   The "manual" stage exists to fix a UI problem that occurs when mixing
-   manual and non-manual jobs. *)
-module Stages = struct
-  let start = Stage.register "start"
-
-  (* All automatic image creation is done in the stage [images]. *)
-  let images = Stage.register "images"
-
-  let build = Stage.register "build"
-
-  let test = Stage.register "test"
-
-  let publish = Stage.register "publish"
-end
 
 (* Register external images.
 
