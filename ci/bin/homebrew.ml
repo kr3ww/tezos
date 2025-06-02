@@ -12,7 +12,7 @@ type homebrew_pipeline = Full | Release
 
 let jobs pipeline_type : tezos_job list =
   let image = Images.debian_bookworm in
-  let stage = Stages.build in
+  let stage = Stage.Build in
 
   (* this job creates a formula from a template
      using the homebrew_release.sh script *)

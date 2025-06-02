@@ -217,7 +217,7 @@ let make_job_build_packages ~__POS__ ~name ~matrix ~script ~dependencies
     ~__POS__
     ~name
     ~image
-    ~stage:Stages.build
+    ~stage:Stage.Build
     ~variables
     ~parallel:(Matrix matrix)
     ~dependencies
@@ -608,7 +608,7 @@ let job_build_static_binaries ~__POS__ ~arch ?(cpu = Normal)
     ?rules
     ?dependencies
     ~__POS__
-    ~stage:Stages.build
+    ~stage:Stage.Build
     ~arch
     ~cpu
     ~name
@@ -696,7 +696,7 @@ let job_docker_build ?rules ?dependencies ~__POS__ ~arch docker_build_type :
              script-inputs/experimental-executables" );
     ]
   in
-  let stage = Stages.build in
+  let stage = Stage.Build in
   let name = "oc.docker:" ^ arch_string in
   job_docker_authenticated
     ?rules
@@ -714,7 +714,7 @@ let job_docker_merge_manifests ~__POS__ ~ci_docker_hub ~job_docker_amd64
     ~job_docker_arm64 : tezos_job =
   job_docker_authenticated
     ~__POS__
-    ~stage:Stages.publish
+    ~stage:Stage.Publish
     ~name:"docker:merge_manifests"
       (* This job merges the images produced in the jobs
          [docker:{amd64,arm64}] into a single multi-architecture image, and
@@ -727,7 +727,7 @@ let job_docker_promote_to_latest ?dependencies ~ci_docker_hub () : tezos_job =
   job_docker_authenticated
     ~__POS__
     ?dependencies
-    ~stage:Stages.publish
+    ~stage:Stage.Publish
     ~name:"docker:promote_to_latest"
     ~ci_docker_hub
     ["./scripts/ci/docker_promote_to_latest.sh"]
@@ -797,7 +797,7 @@ let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?retry ?cpu
       ?rules
       ?dependencies
       ~__POS__
-      ~stage:Stages.build
+      ~stage:Stage.Build
       ~arch
       ?retry
       ?cpu
@@ -830,7 +830,7 @@ let job_build_kernels ?rules () : tezos_job =
     ~__POS__
     ~name:"oc.build_kernels"
     ~image:Images.rust_toolchain
-    ~stage:Stages.build
+    ~stage:Stage.Build
     ?rules
     [
       "make -f kernels.mk build";
@@ -860,7 +860,7 @@ let job_build_dsn_node ?rules () : tezos_job =
     ~__POS__
     ~name:"oc.build_dsn_node"
     ~image:Images.rust_toolchain
-    ~stage:Stages.build
+    ~stage:Stage.Build
     ?rules
     ["make -f etherlink.mk octez-dsn-node"]
     ~artifacts:
@@ -877,7 +877,7 @@ let job_datadog_pipeline_trace : tezos_job =
     ~allow_failure:Yes
     ~name:"datadog_pipeline_trace"
     ~image:Images.datadog_ci
-    ~stage:Stages.start
+    ~stage:Stage.Start
     [
       "CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}";
       "DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags \
@@ -887,7 +887,7 @@ let job_datadog_pipeline_trace : tezos_job =
 let job_build_layer1_profiling ?(expire_in = Duration (Days 1)) () =
   job
     ~__POS__
-    ~stage:Stages.build
+    ~stage:Stage.Build
     ~image:Images.CI.build
     ~name:"build-layer1-profiling"
     ~cpu:Very_high
@@ -986,7 +986,7 @@ module Tezt = struct
       ~name
       ?parallel
       ~tag
-      ~stage:Stages.test
+      ~stage:Stage.Test
       ?rules
       ~artifacts
       ~variables
@@ -1088,7 +1088,7 @@ module Tezt = struct
            - ocamlyacc, ocamllex and ocamlc (to build manifest/manifest) *)
       ?rules
       ~image:Images.CI.prebuild
-      ~stage:Stages.build
+      ~stage:Stage.Build
       ~before_script:(before_script ~take_ownership:true ~eval_opam:true [])
       (script_propagate_exit_code "scripts/ci/select_tezts.sh")
       ~allow_failure:(With_exit_codes [17])
@@ -1106,7 +1106,7 @@ module Tezt = struct
       ~__POS__
       ~name:"oc.tezt:fetch-records"
       ~image:Images.CI.build
-      ~stage:Stages.build
+      ~stage:Stage.Build
       ~before_script:
         (before_script
            ~take_ownership:true
@@ -1156,7 +1156,7 @@ module Documentation = struct
       ~__POS__
       ~name:"documentation:odoc"
       ~image:Images.CI.test
-      ~stage:Stages.build
+      ~stage:Stage.Build
       ?dependencies
       ?rules
       ~before_script:(before_script ~eval_opam:true [])
@@ -1180,7 +1180,7 @@ module Documentation = struct
       ~__POS__
       ~name:"documentation:manuals"
       ~image:Images.CI.test
-      ~stage:Stages.build
+      ~stage:Stage.Build
       ?dependencies
       ?rules
       ~before_script:(before_script ~eval_opam:true [])
@@ -1210,7 +1210,7 @@ module Documentation = struct
       ~__POS__
       ~name:"documentation:docgen"
       ~image:Images.CI.test
-      ~stage:Stages.build
+      ~stage:Stage.Build
       ?dependencies
       ?rules
       ~before_script:(before_script ~eval_opam:true [])
@@ -1242,7 +1242,7 @@ module Documentation = struct
       ~__POS__
       ~name:"documentation:build_all"
       ~image:Images.CI.test
-      ~stage:Stages.build
+      ~stage:Stage.Build
       ~dependencies
       ?rules
       ~before_script:(before_script ~eval_opam:true ~init_python_venv:true [])
@@ -1266,7 +1266,7 @@ module Documentation = struct
       ~__POS__
       ~name:"documentation:linkcheck"
       ~image:Images.CI.test
-      ~stage:Stages.test
+      ~stage:Stage.Test
       ~dependencies
         (* Warning: the [documentation:linkcheck] job must have at least the same
            restrictions in the rules as [documentation:build_all], otherwise the CI
@@ -1294,7 +1294,7 @@ module Documentation = struct
       ~__POS__
       ~name:"documentation:publish"
       ~image:Images.CI.test
-      ~stage:Stages.publish
+      ~stage:Stage.Publish
       ~dependencies
       ~before_script:
         (before_script

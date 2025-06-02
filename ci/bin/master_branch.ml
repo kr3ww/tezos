@@ -88,7 +88,7 @@ let jobs =
       ~__POS__
       ~image:Images.CI.test
       ~name:"oc.unified_coverage"
-      ~stage:Stages.test
+      ~stage:Stage.Test
       ~variables:
         [
           ("PROJECT", Predefined_vars.(show ci_project_path));
@@ -122,7 +122,7 @@ let jobs =
       ~__POS__
       ~name:"publish_kernel_sdk"
       ~image:Images.rust_toolchain
-      ~stage:Stages.publish
+      ~stage:Stage.Publish
       ~rules:[job_rule ~when_:Manual ()]
       ~interruptible:false
       [

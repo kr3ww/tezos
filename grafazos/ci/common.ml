@@ -18,7 +18,7 @@ let job_build_grafazos ?rules () =
     ~__POS__
     ~name:"build_grafazos_dashboards"
     ~image:Images.jsonnet
-    ~stage:Stages.build
+    ~stage:Stage.Build
     ?rules
     ~artifacts:
       (artifacts

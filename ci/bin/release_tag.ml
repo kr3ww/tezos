@@ -61,7 +61,7 @@ let job_release_page ~test ?dependencies () =
   job
     ~__POS__
     ~image:Images.CI.test
-    ~stage:Stages.publish
+    ~stage:Stage.Publish
     ~description:
       "A job  to update the Octez release page. If running in a test pipleine, \
        the assets are pushed in the [release-page-test.nomadic-labs.com] \
@@ -157,7 +157,7 @@ let octez_jobs ?(test = false) release_tag_pipeline_type =
       ~arch:Amd64
       ~dependencies:(Dependent [])
       ~image:Images.debian_bookworm
-      ~stage:Stages.build
+      ~stage:Stage.Build
       ~artifacts
       [
         "./scripts/ci/install-gsutil.sh";
@@ -171,7 +171,7 @@ let octez_jobs ?(test = false) release_tag_pipeline_type =
     job
       ~__POS__
       ~image:Images.ci_release
-      ~stage:Stages.publish
+      ~stage:Stage.Publish
       ~interruptible:false
       ~dependencies
       ~name:"gitlab:release"
@@ -190,7 +190,7 @@ let octez_jobs ?(test = false) release_tag_pipeline_type =
     job
       ~__POS__
       ~image:Images.ci_release
-      ~stage:Stages.publish
+      ~stage:Stage.Publish
       ~interruptible:false
       ~dependencies
       ?before_script
@@ -234,7 +234,7 @@ let octez_jobs ?(test = false) release_tag_pipeline_type =
     job
       ~__POS__
       ~image:Images.CI.prebuild
-      ~stage:Stages.publish
+      ~stage:Stage.Publish
       ~description:
         "Update opam package descriptions on tezos/tezos opam-repository fork.\n\n\
          This job does preliminary work for releasing Octez opam packages on \
@@ -257,7 +257,7 @@ let octez_jobs ?(test = false) release_tag_pipeline_type =
     trigger_job
       ~__POS__
       ~dependencies:(Dependent [])
-      ~stage:Stages.start
+      ~stage:Stage.Start
       monitoring_child_pipeline
   in
   [
@@ -345,7 +345,7 @@ let octez_evm_node_jobs ?(test = false) () =
     job
       ~__POS__
       ~image:Images.ci_release
-      ~stage:Stages.publish
+      ~stage:Stage.Publish
       ~interruptible:false
       ~dependencies
       ~name:"gitlab:octez-evm-node-release"

@@ -21,7 +21,7 @@ let job_build ?rules ?(expire_in = Gitlab_ci.Types.(Duration (Days 1))) ~arch ()
     ~arch
     ~name:("teztale.build:static-" ^ arch_string)
     ~image:Images.CI.build
-    ~stage:Stages.build
+    ~stage:Stage.Build
     ?rules
     ~variables:[("PROFILE", "static")]
     ~artifacts:

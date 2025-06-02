@@ -66,8 +66,8 @@ let archs_variables pipeline =
   | Full | Release -> [("ARCHITECTURES", String.concat " " all)]
 
 (* Push .deb artifacts to storagecloud apt repository. *)
-let make_job_apt_repo ?rules ~__POS__ ~name ?(stage = Stages.build)
-    ?dependencies ~prefix ~variables ~image script : tezos_job =
+let make_job_apt_repo ?rules ~__POS__ ~name ?(stage = Stage.Build) ?dependencies
+    ~prefix ~variables ~image script : tezos_job =
   let variables =
     variables @ [("GNUPGHOME", "$CI_PROJECT_DIR/.gnupg")] @ [("PREFIX", prefix)]
   in
@@ -111,7 +111,7 @@ let jobs pipeline_type =
     job_docker_authenticated
       ~__POS__
       ~name
-      ~stage:Stages.images
+      ~stage:Stage.Images
       ~variables:
         (variables ~kind:"systemd-tests" [("DISTRIBUTION", distribution)])
       ~parallel:(Matrix matrix)
@@ -143,7 +143,7 @@ let jobs pipeline_type =
     job_docker_authenticated
       ~__POS__
       ~name
-      ~stage:Stages.images
+      ~stage:Stage.Images
       ~variables:(variables [("DISTRIBUTION", distribution)])
       ~parallel:(Matrix matrix)
       ~retry:
@@ -174,7 +174,7 @@ let jobs pipeline_type =
       ~__POS__
       ~name
       ~image:build_debian_packages_image
-      ~stage:Stages.build
+      ~stage:Stage.Build
       ~variables:(variables [("DISTRIBUTION", distribution)])
       ~parallel:(Matrix matrix)
       ~dependencies
@@ -211,7 +211,7 @@ let jobs pipeline_type =
       ~__POS__
       ~name:"oc.build-data_packages"
       ~image:build_debian_packages_image
-      ~stage:Stages.build
+      ~stage:Stage.Build
       ~variables:
         (variables
            [
@@ -291,7 +291,7 @@ let jobs pipeline_type =
       ~variables
       ~retry:
         {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
-      ~stage:Stages.test
+      ~stage:Stage.Test
       ?before_script
       script
   in
@@ -305,7 +305,7 @@ let jobs pipeline_type =
       ~variables
       ~retry:
         {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
-      ~stage:Stages.test
+      ~stage:Stage.Test
       script
   in
 
@@ -317,7 +317,7 @@ let jobs pipeline_type =
       ~name
       ~image
       ~dependencies
-      ~stage:Stages.test
+      ~stage:Stage.Test
       ~variables
       ~before_script:
         (before_script
@@ -338,7 +338,7 @@ let jobs pipeline_type =
       ~name
       ~image
       ~dependencies
-      ~stage:Stages.test
+      ~stage:Stage.Test
       script
   in
   let test_ubuntu_packages_jobs =

@@ -73,7 +73,7 @@ end
 (** A facility for registering pipeline stages. *)
 module Stage : sig
   (* Represents a pipeline stage *)
-  type t
+  type t = Start | Images | Build | Test | Publish
 end
 
 (** A facility for registering pipelines. *)
@@ -543,18 +543,6 @@ val job_docker_authenticated :
   name:string ->
   string list ->
   tezos_job
-
-module Stages : sig
-  val start : Stage.t
-
-  val images : Stage.t
-
-  val build : Stage.t
-
-  val test : Stage.t
-
-  val publish : Stage.t
-end
 
 module Images_external : sig
   val nix : Image.t

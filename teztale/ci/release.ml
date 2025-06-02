@@ -14,7 +14,7 @@ let job_datadog_pipeline_trace : tezos_job =
     ~name:"datadog_pipeline_trace"
     ~image:Images.datadog_ci
     ~before_script:[". ./scripts/ci/datadog_send_job_info.sh"]
-    ~stage:Stages.start
+    ~stage:Stage.Start
     [
       "CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}";
       "DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags \
@@ -25,7 +25,7 @@ let job_gitlab_release =
   job
     ~__POS__
     ~image:Images.ci_release
-    ~stage:Stages.publish
+    ~stage:Stage.Publish
     ~interruptible:false
     ~dependencies:
       (Dependent

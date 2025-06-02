@@ -47,9 +47,9 @@ let fedora_package_release_matrix = function
       ]
 
 (* Push .rpm artifacts to storagecloud rpm repository. *)
-let make_job_repo ?rules ~__POS__ ~name ?(stage = Stages.build)
-    ?(prefix = false) ?dependencies ~variables ?id_tokens ~image ~before_script
-    script : tezos_job =
+let make_job_repo ?rules ~__POS__ ~name ?(stage = Stage.Build) ?(prefix = false)
+    ?dependencies ~variables ?id_tokens ~image ~before_script script : tezos_job
+    =
   let variables =
     variables
     @ [("GNUPGHOME", "$CI_PROJECT_DIR/.gnupg")]
@@ -89,7 +89,7 @@ let jobs pipeline_type =
     job_docker_authenticated
       ~__POS__
       ~name
-      ~stage:Stages.images
+      ~stage:Stage.Images
       ~variables:
         (variables ~kind:"systemd-tests" [("DISTRIBUTION", distribution)])
       ~parallel:(Matrix matrix)
@@ -118,7 +118,7 @@ let jobs pipeline_type =
     job_docker_authenticated
       ~__POS__
       ~name
-      ~stage:Stages.images
+      ~stage:Stage.Images
       ~variables:(variables [("DISTRIBUTION", distribution)])
       ~retry:
         {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
@@ -239,7 +239,7 @@ let jobs pipeline_type =
       ~variables
       ~retry:
         {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
-      ~stage:Stages.test
+      ~stage:Stage.Test
       script
   in
   (* These test the upgrade *)
@@ -253,7 +253,7 @@ let jobs pipeline_type =
       ~dependencies
       ~retry:
         {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
-      ~stage:Stages.test
+      ~stage:Stage.Test
       script
   in
   let job_install_systemd_bin ~__POS__ ~name ~dependencies ?(variables = [])
@@ -266,7 +266,7 @@ let jobs pipeline_type =
       ~variables
       ~retry:
         {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
-      ~stage:Stages.test
+      ~stage:Stage.Test
       script
   in
   let test_fedora_packages_jobs =

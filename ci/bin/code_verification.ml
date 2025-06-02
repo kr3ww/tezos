@@ -146,7 +146,7 @@ module Opam = struct
         ^ (match group with All -> "all" | Executable -> "exec")
         ^ "_" ^ string_of_int batch_index)
       ~image:Images.CI.prebuild
-      ~stage:Stages.test
+      ~stage:Stage.Test
         (* FIXME: https://gitlab.com/nomadic-labs/tezos/-/issues/663
            FIXME: https://gitlab.com/nomadic-labs/tezos/-/issues/664
            At the time of writing, the opam tests were quite flaky.
@@ -213,7 +213,7 @@ module Opam = struct
         ~__POS__
         ~name:"opam:prepare"
         ~image:Images.CI.prebuild
-        ~stage:Stages.test
+        ~stage:Stage.Test
         ?dependencies
         ~before_script:(before_script ~eval_opam:true [])
         ~artifacts:(artifacts ["_opam-repo-for-release/"])
@@ -336,7 +336,7 @@ let jobs pipeline_type =
           job
             ~__POS__
             ~image:Images.datadog_ci
-            ~stage:Stages.start
+            ~stage:Stage.Start
             ~rules:
               [
                 job_rule
@@ -363,7 +363,7 @@ let jobs pipeline_type =
   in
   (* Sanity jobs *)
   let sanity =
-    let stage = Stages.test in
+    let stage = Stage.Test in
     let dependencies =
       make_dependencies
         ~before_merging:(fun job_start -> Dependent [Job job_start])
@@ -696,7 +696,7 @@ let jobs pipeline_type =
       ~arch:Amd64
       ~name:("etherlink.build:static-" ^ arch_to_string Amd64)
       ~image:Images.CI.build
-      ~stage:Stages.build
+      ~stage:Stage.Build
       ~rules:(make_rules ~manual:(On_changes changeset_etherlink) ())
       ~artifacts:
         (artifacts
@@ -724,7 +724,7 @@ let jobs pipeline_type =
       ~arch:Arm64
       ~name:("etherlink.build:static-" ^ arch_to_string Arm64)
       ~image:Images.CI.build
-      ~stage:Stages.build
+      ~stage:Stage.Build
       ~rules:(make_rules ~manual:(On_changes changeset_etherlink) ())
       ~artifacts:
         (artifacts
@@ -745,7 +745,7 @@ let jobs pipeline_type =
 
   (* Build jobs *)
   let build =
-    let stage = Stages.build in
+    let stage = Stage.Build in
     (* TODO: The code is a bit convoluted here because these jobs are
        either in the build or in the manual stage depending on the
        pipeline type. However, we can put them in the build stage on
@@ -778,7 +778,7 @@ let jobs pipeline_type =
         ~name:"ocaml-check"
         ~cpu:Very_high
         ~image:Images.CI.build
-        ~stage:Stages.test
+        ~stage:Stage.Test
         ~retry:
           {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
         ~dependencies:dependencies_needs_start
@@ -917,7 +917,7 @@ let jobs pipeline_type =
       trigger_job
         ~__POS__
         ~rules:(make_rules ~manual:No ~changes:changeset_debian_packages ())
-        ~stage:Stages.start
+        ~stage:Stage.Start
         ~dependencies:dependencies_needs_start
         Debian_repository.child_pipeline_partial_auto
     in
@@ -925,7 +925,7 @@ let jobs pipeline_type =
       trigger_job
         ~__POS__
         ~dependencies:(Dependent [])
-        ~stage:Stages.start
+        ~stage:Stage.Start
         Debian_repository.child_pipeline_full
     in
 
@@ -934,7 +934,7 @@ let jobs pipeline_type =
       trigger_job
         ~__POS__
         ~rules:(make_rules ~manual:No ~changes:changeset_rpm_packages ())
-        ~stage:Stages.start
+        ~stage:Stage.Start
         ~dependencies:dependencies_needs_start
         Rpm_repository.child_pipeline_partial_auto
     in
@@ -942,7 +942,7 @@ let jobs pipeline_type =
       trigger_job
         ~__POS__
         ~dependencies:(Dependent [])
-        ~stage:Stages.start
+        ~stage:Stage.Start
         Rpm_repository.child_pipeline_full
     in
 
@@ -950,7 +950,7 @@ let jobs pipeline_type =
       trigger_job
         ~__POS__
         ~rules:(make_rules ~manual:No ~changes:changeset_homebrew ())
-        ~stage:Stages.start
+        ~stage:Stage.Start
         ~dependencies:dependencies_needs_start
         Homebrew.child_pipeline_full_auto
     in
@@ -958,7 +958,7 @@ let jobs pipeline_type =
       trigger_job
         ~__POS__
         ~rules:(make_rules ~manual:No ~changes:changeset_homebrew ())
-        ~stage:Stages.start
+        ~stage:Stage.Start
         ~dependencies:(Dependent [])
         Homebrew.child_pipeline_full
     in
@@ -968,7 +968,7 @@ let jobs pipeline_type =
         ~__POS__
         ~name:"kaitai_checks"
         ~image:Images.CI.build
-        ~stage:Stages.test
+        ~stage:Stage.Test
         ~dependencies:dependencies_needs_start
         ~rules:(make_rules ~changes:changeset_kaitai_e2e_files ())
         ~before_script:(before_script ~source_version:true ~eval_opam:true [])
@@ -990,7 +990,7 @@ let jobs pipeline_type =
         ~__POS__
         ~name:"kaitai_e2e_checks"
         ~image:Images.client_libs_dependencies
-        ~stage:Stages.test
+        ~stage:Stage.Test
         ~dependencies:(Dependent [Artifacts job_kaitai_checks])
         ~rules:
           (make_rules ~changes:changeset_kaitai_e2e_files ~dependent:true ())
@@ -1016,7 +1016,7 @@ let jobs pipeline_type =
         ~__POS__
         ~name:"oc.check_lift_limits_patch"
         ~image:Images.CI.build
-        ~stage:Stages.test
+        ~stage:Stage.Test
         ~dependencies:dependencies_needs_start
         ~rules:(make_rules ~changes:changeset_lift_limits_patch ())
         ~before_script:(before_script ~source_version:true ~eval_opam:true [])
@@ -1036,7 +1036,7 @@ let jobs pipeline_type =
         ~__POS__
         ~name:"oc.python_check"
         ~image:Images.CI.test
-        ~stage:Stages.test
+        ~stage:Stage.Test
         ~dependencies:dependencies_needs_start
         ~rules:(make_rules ~changes:changeset_python_files ())
         ~before_script:
@@ -1099,7 +1099,7 @@ let jobs pipeline_type =
             ~__POS__
             ~retry:Gitlab_ci.Types.{max = 2; when_ = []}
             ~name
-            ~stage:Stages.test
+            ~stage:Stage.Test
             ~image
             ~arch
             ~cpu
@@ -1182,7 +1182,7 @@ let jobs pipeline_type =
           ~name:"oc.unit:webassembly-x86_64"
           ~arch:Amd64 (* The wasm tests are written in Python *)
           ~image:Images.CI.test
-          ~stage:Stages.test
+          ~stage:Stage.Test
           ~dependencies:(build_dependencies Amd64)
           ~rules
           ~before_script:(before_script ~source_version:true ~eval_opam:true [])
@@ -1203,7 +1203,7 @@ let jobs pipeline_type =
           ~retry:
             {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
           ~image:Images.CI.build
-          ~stage:Stages.test
+          ~stage:Stage.Test
           ~dependencies:(build_dependencies Amd64)
           ~rules
           ~before_script:(before_script ~source_version:true ~eval_opam:true [])
@@ -1218,7 +1218,7 @@ let jobs pipeline_type =
           ~name:("de.unit:" ^ arch_to_string arch)
           ~arch
           ~image:Images.CI.test
-          ~stage:Stages.test
+          ~stage:Stage.Test
           ~rules:
             (make_rules
                ~changes:
@@ -1236,7 +1236,7 @@ let jobs pipeline_type =
           ~name:("resto.unit:" ^ arch_to_string arch)
           ~arch
           ~image:Images.CI.test
-          ~stage:Stages.test
+          ~stage:Stage.Test
           ~rules:
             (make_rules
                ~changes:
@@ -1264,7 +1264,7 @@ let jobs pipeline_type =
       job
         ~__POS__
         ~name:"oc.integration:compiler-rejections"
-        ~stage:Stages.test
+        ~stage:Stage.Test
         ~image:Images.CI.build
         ~rules:(make_rules ~changes:changeset_octez ())
         ~dependencies:
@@ -1278,7 +1278,7 @@ let jobs pipeline_type =
       job
         ~__POS__
         ~name:"oc.script:test-gen-genesis"
-        ~stage:Stages.test
+        ~stage:Stage.Test
         ~image:Images.CI.build
         ~dependencies:dependencies_needs_start
         ~rules:(make_rules ~changes:changeset_octez ())
@@ -1290,7 +1290,7 @@ let jobs pipeline_type =
       job
         ~__POS__
         ~name:"oc.script:snapshot_alpha_and_link"
-        ~stage:Stages.test
+        ~stage:Stage.Test
         ~image:Images.CI.build
         ~cpu:Very_high
         ~retry:
@@ -1312,7 +1312,7 @@ let jobs pipeline_type =
       job
         ~__POS__
         ~name:"oc.script:test_octez_release_versions"
-        ~stage:Stages.test
+        ~stage:Stage.Test
         ~image:Images.CI.build
         ~dependencies:
           (Dependent
@@ -1331,7 +1331,7 @@ let jobs pipeline_type =
       job
         ~__POS__
         ~name:"oc.script:b58_prefix"
-        ~stage:Stages.test
+        ~stage:Stage.Test
           (* Requires Python. Can be changed to a python image, but using
              the build docker image to keep in sync with the python
              version used for the tests *)
@@ -1350,7 +1350,7 @@ let jobs pipeline_type =
       job
         ~__POS__
         ~name:"oc.test-liquidity-baking-scripts"
-        ~stage:Stages.test
+        ~stage:Stage.Test
         ~image:Images.CI.build
         ~dependencies:
           (Dependent
@@ -1370,7 +1370,7 @@ let jobs pipeline_type =
       job
         ~__POS__
         ~image:Images.CI.prebuild
-        ~stage:Stages.test
+        ~stage:Stage.Test
         ~name:"oc:scripts:release_script_values"
         ~dependencies:dependencies_needs_start
         ["scripts/ci/test_release_values.sh"]
@@ -1391,7 +1391,7 @@ let jobs pipeline_type =
           ~dependencies:dependencies_needs_start
           ~rules:(make_rules ~manual:Yes ())
           ~allow_failure:Yes
-          ~stage:Stages.test
+          ~stage:Stage.Test
             (* The default behavior of opam is to use `nproc` to determine its level of
                parallelism. This returns the number of CPU of the "host" CI runner
                instead of the number of cores a single CI job can reasonably use. *)
@@ -1411,7 +1411,7 @@ let jobs pipeline_type =
           ?retry
           ~dependencies:dependencies_needs_start
           ~rules:compile_octez_rules
-          ~stage:Stages.test
+          ~stage:Stage.Test
             (* This job uses a CARGO_HOME different from
                {!Common.cargo_home}. That CARGO_HOME used is outside the
                CI_PROJECT_DIR, and is thus uncachable. *)
@@ -1635,7 +1635,7 @@ let jobs pipeline_type =
           ~__POS__
           ~name:"test_sdk_rust"
           ~image:Images.rust_toolchain
-          ~stage:Stages.test
+          ~stage:Stage.Test
           ~dependencies:dependencies_needs_start
           ~rules:
             (make_rules ~dependent:true ~changes:changeset_test_sdk_rust ())
@@ -1650,7 +1650,7 @@ let jobs pipeline_type =
           ~__POS__
           ~name:"test_sdk_bindings"
           ~image:Images.rust_sdk_bindings
-          ~stage:Stages.test
+          ~stage:Stage.Test
           ~dependencies:dependencies_needs_start
           ~before_script:(before_script ~init_python_venv:true [])
           ~rules:
@@ -1664,7 +1664,7 @@ let jobs pipeline_type =
       [job_test_sdk_bindings]
     in
     let jobs_kernels : tezos_job list =
-      let make_job_kernel ?dependencies ?(stage = Stages.test) ~__POS__ ~name
+      let make_job_kernel ?dependencies ?(stage = Stage.Test) ~__POS__ ~name
           ~changes script =
         job
           ?dependencies
@@ -1702,7 +1702,7 @@ let jobs pipeline_type =
       in
       let job_audit_riscv_deps : tezos_job =
         make_job_kernel
-          ~stage:Stages.test
+          ~stage:Stage.Test
           ~__POS__
           ~name:"audit_riscv_deps"
           ~changes:changeset_riscv_kernels
@@ -1714,7 +1714,7 @@ let jobs pipeline_type =
       in
       let job_check_riscv_kernels : tezos_job =
         make_job_kernel
-          ~stage:Stages.test
+          ~stage:Stage.Test
           ~__POS__
           ~name:"check_riscv_kernels"
           ~changes:changeset_riscv_kernels
@@ -1794,7 +1794,7 @@ let jobs pipeline_type =
         ~__POS__
         ~name:"mir_unit"
         ~image:Images.CI.test
-        ~stage:Stages.test
+        ~stage:Stage.Test
         ~dependencies:dependencies_needs_start
         ~rules:(make_rules ~changes:changeset_mir ())
         ["cargo test --manifest-path contrib/mir/Cargo.toml"]
@@ -1805,7 +1805,7 @@ let jobs pipeline_type =
         ~__POS__
         ~name:"mir_tzt"
         ~image:Images.CI.test
-        ~stage:Stages.test
+        ~stage:Stage.Test
         ~dependencies:dependencies_needs_start
         ~rules:(make_rules ~changes:changeset_mir_tzt ())
         [
@@ -1873,7 +1873,7 @@ let jobs pipeline_type =
             ~__POS__
             ~image:Images.CI.e2etest
             ~name:"oc.unified_coverage"
-            ~stage:Stages.publish
+            ~stage:Stage.Publish
             ~coverage:"/Coverage: ([^%]+%)/"
             ~rules:
               (make_rules
@@ -1908,7 +1908,7 @@ let jobs pipeline_type =
           ~__POS__
           ~name
           ~image
-          ~stage:Stages.test
+          ~stage:Stage.Test
           ~dependencies:dependencies_needs_start
           ~rules:
             (make_rules
@@ -2039,7 +2039,7 @@ let jobs pipeline_type =
         ~__POS__
         ~rules:(make_rules ~manual:Yes ())
         ~dependencies:(Dependent [])
-        ~stage:Stages.start
+        ~stage:Stage.Start
         Debian_repository.child_pipeline_partial
     in
     let job_rpm_repository_trigger_partial : tezos_job =
@@ -2050,7 +2050,7 @@ let jobs pipeline_type =
         ~__POS__
         ~rules:(make_rules ~manual:Yes ())
         ~dependencies:(Dependent [])
-        ~stage:Stages.start
+        ~stage:Stage.Start
         Rpm_repository.child_pipeline_partial
     in
     let job_homebrew_repository_trigger : tezos_job =
@@ -2060,7 +2060,7 @@ let jobs pipeline_type =
         ~__POS__
         ~rules:(make_rules ~manual:Yes ())
         ~dependencies:(Dependent [])
-        ~stage:Stages.start
+        ~stage:Stage.Start
         Homebrew.child_pipeline_full
     in
     match pipeline_type with
@@ -2092,7 +2092,7 @@ let jobs pipeline_type =
           job_docker_authenticated
             ~__POS__
             ~name:"oc.script.docker_verify_image_amd64"
-            ~stage:Stages.test
+            ~stage:Stage.Test
             ~variables:[("IMAGE_ARCH_PREFIX", "amd64_")]
             ~rules:(make_rules ~manual:Yes ())
             ~dependencies:(Dependent [Job job_docker_amd64_test_manual])
@@ -2102,7 +2102,7 @@ let jobs pipeline_type =
           job_docker_authenticated
             ~__POS__
             ~name:"oc.script.docker_verify_image_arm64"
-            ~stage:Stages.test
+            ~stage:Stage.Test
             ~variables:[("IMAGE_ARCH_PREFIX", "arm64_")]
             ~rules:(make_rules ~manual:Yes ())
             ~dependencies:(Dependent [Job job_docker_arm64_test_manual])

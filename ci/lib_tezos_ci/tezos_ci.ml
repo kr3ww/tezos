@@ -98,20 +98,6 @@ module Stage = struct
     | Publish -> "publish"
 end
 
-(* next: rm modules? *)
-
-module Stages = struct
-  let start = Stage.Start
-
-  let images = Stage.Images
-
-  let build = Stage.Build
-
-  let test = Stage.Test
-
-  let publish = Stage.Publish
-end
-
 let templates_to_config (templates : Gitlab_ci.Types.template list) =
   match templates with
   | [] -> [] (* empty includes are forbidden *)
@@ -1459,8 +1445,8 @@ module Images = struct
   (* Include external images here for convenience. *)
   include Images_external
 
-  (* Internal images are built in the stage {!Stages.images}. *)
-  let stage = Stages.images
+  (* Internal images are built in the stage {!Stage.Images}. *)
+  let stage = Stage.Images
 
   let client_libs_dependencies =
     let image_builder_amd64 =
