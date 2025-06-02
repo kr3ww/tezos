@@ -1559,6 +1559,51 @@ let test_tezlink_transfer =
     ~error_msg:"Wrong balance for bootstrap2: exptected %R, actual %L" ;
   unit
 
+let test_tezlink_transfer_and_wait =
+  let bootstrap_balance = Tez.of_mutez_int 3_800_000_000_000 in
+  register_tezlink_test
+    ~title:"Test Tezlink transfer and wait for inclusion"
+    ~tags:["kernel"; "transfer"; "wait"]
+    ~bootstrap_accounts:[Constant.bootstrap1]
+  @@ fun {sequencer; client; _} _protocol ->
+  (* call the balance rpc and parse the result *)
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        Endpoint.
+          {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  let amount = Tez.one in
+  let* () =
+    Client.transfer
+      ~wait:"2"
+      ~endpoint
+      ~amount
+      ~giver:Constant.bootstrap1.alias
+      ~receiver:Constant.bootstrap2.alias
+      ~burn_cap:Tez.one
+      client
+  and* () =
+    let* () = Lwt_unix.sleep 1. in
+    let*@ _ = produce_block sequencer in
+    let*@ _ = produce_block sequencer in
+    unit
+  in
+  let* balance1 =
+    Client.get_balance_for ~endpoint ~account:Constant.bootstrap1.alias client
+  in
+  let* balance2 =
+    Client.get_balance_for ~endpoint ~account:Constant.bootstrap2.alias client
+  in
+  Check.(
+    (Tez.to_mutez balance1
+    = Tez.to_mutez bootstrap_balance - Tez.to_mutez amount)
+      int)
+    ~error_msg:"Wrong balance for bootstrap1: exptected %R, actual %L" ;
+  Check.((Tez.to_mutez balance2 = Tez.to_mutez amount) int)
+    ~error_msg:"Wrong balance for bootstrap2: exptected %R, actual %L" ;
+  unit
+
 let test_tezlink_reveal =
   register_tezlink_test
     ~title:"Test Tezlink reveal"
@@ -14341,6 +14386,7 @@ let () =
   test_tezlink_sync [Alpha] ;
   test_tezlink_automated_block_production [Alpha] ;
   test_tezlink_transfer [Alpha] ;
+  test_tezlink_transfer_and_wait [Alpha] ;
   test_tezlink_reveal [Alpha] ;
   test_tezlink_reveal_transfer_batch [Alpha] ;
   test_fa_deposit_can_be_claimed [Alpha] ;
