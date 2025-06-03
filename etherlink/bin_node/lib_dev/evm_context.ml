@@ -38,6 +38,7 @@ type session_state = {
   mutable evm_state : Evm_state.t;
   mutable last_split_block : (Ethereum_types.quantity * Time.Protocol.t) option;
       (** Garbage collector session related information. *)
+  mutable da_fee_per_byte : Ethereum_types.quantity option;
 }
 
 type t = {
@@ -186,6 +187,7 @@ module State = struct
           pending_upgrade;
           evm_state;
           last_split_block;
+          da_fee_per_byte;
         } =
       {
         context;
@@ -195,6 +197,7 @@ module State = struct
         pending_upgrade;
         evm_state;
         last_split_block;
+        da_fee_per_byte;
       }
 
     (* [apply session session'] modifies [session] in-place to match the content of [session']. *)
@@ -207,6 +210,7 @@ module State = struct
           pending_upgrade;
           evm_state;
           last_split_block;
+          da_fee_per_byte;
         } =
       session.context <- context ;
       session.finalized_number <- finalized_number ;
@@ -214,7 +218,8 @@ module State = struct
       session.current_block_hash <- current_block_hash ;
       session.pending_upgrade <- pending_upgrade ;
       session.evm_state <- evm_state ;
-      session.last_split_block <- last_split_block
+      session.last_split_block <- last_split_block ;
+      session.da_fee_per_byte <- da_fee_per_byte
 
     let session_to_head_info session =
       {
@@ -401,6 +406,17 @@ module State = struct
     let open Lwt_result_syntax in
     let*! res = Evm_state.inspect evm_state path in
     return res
+
+  let get_da_fee_per_byte ctxt evm_state =
+    let open Lwt_result_syntax in
+    match ctxt.session.da_fee_per_byte with
+    | Some v -> return v
+    | None ->
+        let+ v =
+          Etherlink_durable_storage.da_fee_per_byte (read_from_state evm_state)
+        in
+        ctxt.session.da_fee_per_byte <- Some v ;
+        v
 
   let on_new_delayed_transaction ~native_execution ~delayed_transaction
       evm_state =
@@ -814,15 +830,26 @@ module State = struct
             {number = block_number; timestamp; payload}
         in
 
+        let upgrade_candidate = check_pending_upgrade ctxt timestamp in
+        let* applied_kernel_upgrade =
+          check_upgrade ctxt evm_state upgrade_candidate
+        in
+        let* () =
+          when_ applied_kernel_upgrade @@ fun () ->
+          (* An upgrade was applied, so we invalidate the fee constant
+             because they may have changed (even if it is unlikely). *)
+          ctxt.session.da_fee_per_byte <- None ;
+          Evm_store.Kernel_upgrades.record_apply
+            conn
+            ctxt.session.next_blueprint_number
+        in
+
         let* evm_state, receipts, execution_gas =
           if not ctxt.legacy_block_storage then
             let* execution_gas, receipts =
               match block with
               | Eth block ->
-                  let* da_fee_per_byte =
-                    Etherlink_durable_storage.da_fee_per_byte
-                      (read_from_state evm_state)
-                  in
+                  let* da_fee_per_byte = get_da_fee_per_byte ctxt evm_state in
                   let* (Qty base_fee_per_gas) =
                     Etherlink_durable_storage.base_fee_per_gas
                       (read_from_state evm_state)
@@ -856,17 +883,6 @@ module State = struct
             return (evm_state, receipts, Z.zero)
         in
         List.iter (Lwt_watcher.notify receipt_watcher) receipts ;
-
-        let upgrade_candidate = check_pending_upgrade ctxt timestamp in
-        let* applied_kernel_upgrade =
-          check_upgrade ctxt evm_state upgrade_candidate
-        in
-        let* () =
-          when_ applied_kernel_upgrade @@ fun () ->
-          Evm_store.Kernel_upgrades.record_apply
-            conn
-            ctxt.session.next_blueprint_number
-        in
 
         let* context, split_info =
           commit_next_head ctxt conn timestamp evm_state
@@ -1535,6 +1551,7 @@ module State = struct
             pending_upgrade;
             evm_state;
             last_split_block;
+            da_fee_per_byte = None;
           };
         store;
         sequencer_wallet;

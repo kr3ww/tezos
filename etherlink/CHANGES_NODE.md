@@ -21,7 +21,7 @@
 
 ### Metrics changes
 
-- Advertises the execution gas used on new blueprint application. (!18213)
+- Advertises the execution gas used on new blueprint application. (!18213 !18214)
 
 ### Execution changes
 
