@@ -45,6 +45,8 @@ container_scanning_latest_octez:
   artifacts:
     expire_in: 1 week
     when: always
+    paths:
+      - $REPORT
     reports:
       container_scanning: $REPORT
 
@@ -88,5 +90,7 @@ container_scanning_latest_etherlink:
   artifacts:
     expire_in: 1 week
     when: always
+    paths:
+      - $REPORT
     reports:
       container_scanning: $REPORT
