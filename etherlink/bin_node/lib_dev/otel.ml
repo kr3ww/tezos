@@ -27,12 +27,8 @@ let deserialize_scope (s : string option) : Scope.t option =
   | Some str -> (
       match String.split_on_char ',' str with
       | [trace_hex; span_hex] ->
-          Some
-            {
-              Scope.trace_id = Opentelemetry.Trace_id.of_hex trace_hex;
-              span_id = Opentelemetry.Span_id.of_hex span_hex;
-              events = [];
-              attrs = [];
-            }
+          let trace_id = Opentelemetry.Trace_id.of_hex trace_hex in
+          let span_id = Opentelemetry.Span_id.of_hex span_hex in
+          Some (Scope.make ~trace_id ~span_id ())
       | _ -> None)
   | None -> None
