@@ -35,12 +35,12 @@ update-assets: assets/riscv-dummy.elf assets/jstz
 
 # Update the compiled dummy kernel used in CI tests
 assets/riscv-dummy.elf assets/riscv-dummy.elf.checksum::
-	@cargo install --config .cargo/config.toml --locked --git https://github.com/tezos/riscv-pvm.git --branch ole/github --target riscv64gc-unknown-linux-musl --root assets riscv-dummy 
+	@cargo install --config .cargo/config.toml --locked --git https://github.com/tezos/riscv-pvm.git --branch felix-rv-612 --target riscv64gc-unknown-linux-musl --root assets riscv-dummy 
 	@mv assets/bin/riscv-dummy $@
 	@sha256sum $@ > $@.checksum
 
 assets/jstz assets/jstz.checksum::
-	@cargo install --config .cargo/config.toml --locked --git https://github.com/tezos/riscv-pvm.git --branch ole/github --target riscv64gc-unknown-linux-musl --root assets jstz 
+	@cargo install --config .cargo/config.toml --locked --git https://github.com/tezos/riscv-pvm.git --branch felix-rv-612 --target riscv64gc-unknown-linux-musl --root assets jstz 
 	@mv assets/bin/jstz $@
 	@sha256sum $@ > $@.checksum
 

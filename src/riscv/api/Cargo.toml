@@ -15,6 +15,7 @@ ocaml.workspace = true
 
 [dependencies.octez-riscv]
 git = "https://github.com/tezos/riscv-pvm.git"
+branch = "felix-rv-612"
 
 [dependencies.ocaml-sys]
 # We don't care about the version. Ideally this gets pinned to what `ocaml` needs.
