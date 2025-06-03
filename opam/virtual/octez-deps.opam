@@ -17,7 +17,7 @@ depends: [
   "asetmap" { >= "0.8.1" }
   "astring"
   "bam-ppx" { >= "0.3" }
-  "base" { >= "v0.17.2" }
+  "base" { = "v0.17.1" }
   "base-unix"
   "base64" { >= "3.3.0" }
   "bheap" { >= "2.0.0" }

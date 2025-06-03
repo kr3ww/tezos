@@ -25,7 +25,7 @@ depends: [
   "atomic" {= "base"}
   "bam" {= "0.3"}
   "bam-ppx" {= "0.3"}
-  "base" {= "v0.17.2"}
+  "base" {= "v0.17.1"}
   "base-bigarray" {= "base"}
   "base-bytes" {= "base"}
   "base-domains" {= "base"}
