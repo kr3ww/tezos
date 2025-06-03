@@ -37,6 +37,12 @@ open Gitlab_ci.Util
 open Tezos_ci
 open Common
 
+(** Variants of the api triggered pipelines
+
+    These are a list of pipelines manually triggered by engineer using API call to gitlab
+*)
+type manual_triggered_pipeline = Build_pipeline
+
 (** Variants of the code verification pipeline.
 
     Encodes the conditional [before_merging] pipeline, the [merge_train]
@@ -45,6 +51,7 @@ type code_verification_pipeline =
   | Before_merging
   | Schedule_extended_test
   | Merge_train
+  | Manual_triggered of manual_triggered_pipeline
 
 (** Jobs testing the installability of the Octez opam packages.
 
@@ -118,7 +125,8 @@ module Opam = struct
   let opam_rules pipeline_type ~only_final_pipeline ~batch_index () =
     let when_ = Delayed (Minutes batch_index) in
     match pipeline_type with
-    | Schedule_extended_test -> [job_rule ~when_ ()]
+    | Manual_triggered Build_pipeline | Schedule_extended_test ->
+        [job_rule ~when_ ()]
     | Before_merging | Merge_train ->
         [
           job_rule ~if_:(Rules.has_mr_label "ci--opam") ~when_ ();
@@ -270,7 +278,7 @@ let jobs pipeline_type =
   let make_rules ?label ?changes ?(manual = No) ?(dependent = false)
       ?(final_pipeline_disable = false) () =
     match pipeline_type with
-    | Schedule_extended_test ->
+    | Manual_triggered Build_pipeline | Schedule_extended_test ->
         (* The scheduled pipeline always runs all jobs unconditionally
            -- unless they are dependent on a previous job (which is
            not [job_start] defined below), in the pipeline. *)
@@ -321,7 +329,7 @@ let jobs pipeline_type =
   (* Stages *)
   let start_stage, make_dependencies =
     match pipeline_type with
-    | Schedule_extended_test ->
+    | Manual_triggered Build_pipeline | Schedule_extended_test ->
         let make_dependencies ~before_merging:_ ~schedule_extended_test =
           schedule_extended_test ()
         in
@@ -482,7 +490,7 @@ let jobs pipeline_type =
            of [git add]), so can only run in [before_merging]
            pipelines. *)
         match pipeline_type with
-        | Before_merging | Merge_train ->
+        | Manual_triggered Build_pipeline | Before_merging | Merge_train ->
             ["./scripts/ci/lint_check_licenses.sh"]
         | Schedule_extended_test -> [])
     in
@@ -546,7 +554,7 @@ let jobs pipeline_type =
     in
     let mr_only_jobs =
       match pipeline_type with
-      | Before_merging | Merge_train ->
+      | Manual_triggered Build_pipeline | Before_merging | Merge_train ->
           [
             (* This job shall only run in pipelines for MRs because it's not
                sensitive to changes in time. *)
@@ -658,7 +666,7 @@ let jobs pipeline_type =
   let job_select_tezts =
     (* Scheduled pipelines execute all tezt tests: no need for [job_select_tezts]. *)
     match pipeline_type with
-    | Before_merging | Merge_train ->
+    | Manual_triggered Build_pipeline | Before_merging | Merge_train ->
         Some
           (Tezt.job_select_tezts
              ~rules:(make_rules ~changes:changeset_octez ())
@@ -754,7 +762,9 @@ let jobs pipeline_type =
        [allow_failure: true]. *)
     let bin_packages_jobs =
       match pipeline_type with
-      | Schedule_extended_test | Before_merging | Merge_train -> []
+      | Manual_triggered Build_pipeline
+      | Schedule_extended_test | Before_merging | Merge_train ->
+          []
     in
     let wasm_runtime_check : tezos_job =
       job
@@ -828,7 +838,7 @@ let jobs pipeline_type =
     in
     let job_build_grafazos =
       match pipeline_type with
-      | Merge_train | Before_merging ->
+      | Manual_triggered Build_pipeline | Merge_train | Before_merging ->
           Grafazos_ci.Common.job_build_grafazos
             ~rules:
               [
@@ -878,7 +888,7 @@ let jobs pipeline_type =
   (* Packaging jobs *)
   let packaging =
     match pipeline_type with
-    | Merge_train | Before_merging -> []
+    | Manual_triggered Build_pipeline | Merge_train | Before_merging -> []
     | Schedule_extended_test ->
         Opam.jobs_opam_packages
           ~dependencies:dependencies_needs_start
@@ -1846,6 +1856,7 @@ let jobs pipeline_type =
             job_rpm_repository_trigger_full;
             job_homebrew_trigger_full;
           ]
+      | Manual_triggered Build_pipeline -> []
     in
     jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_kernels
     @ jobs_unit @ jobs_install_octez @ jobs_tezt
@@ -1897,7 +1908,7 @@ let jobs pipeline_type =
           |> enable_coverage_location |> enable_coverage_report
         in
         [job_unified_coverage]
-    | Schedule_extended_test -> []
+    | Manual_triggered Build_pipeline | Schedule_extended_test -> []
   in
 
   (*Doc jobs*)
@@ -1964,6 +1975,7 @@ let jobs pipeline_type =
               ~project:"${CI_MERGE_REQUEST_SOURCE_PROJECT_PATH:-tezos/tezos}"
               ~branch:"${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-master}";
           ]
+      | Manual_triggered Build_pipeline -> []
     in
     let jobs_documentation : tezos_job list =
       let rules =
@@ -2119,6 +2131,9 @@ let jobs pipeline_type =
           job_homebrew_repository_trigger :: job_rpm_repository_trigger_partial
           :: job_debian_repository_trigger_partial :: jobs
     (* No manual jobs on the scheduled pipeline *)
-    | Schedule_extended_test -> []
+    | Manual_triggered Build_pipeline | Schedule_extended_test -> []
   in
-  start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual
+  match pipeline_type with
+  | Manual_triggered Build_pipeline -> start_stage @ sanity @ build
+  | Before_merging | Schedule_extended_test | Merge_train ->
+      start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual
