@@ -477,6 +477,34 @@ module Pipeline = struct
   let write_top_level_pipeline ?default ?variables ~filename () =
     let workflow, includes = workflow_includes () in
     (* temporary manual addition *)
+    (* security scans *)
+    let schedule_security_scans_if_expr =
+      Gitlab_ci.If.(
+        var "CI_PIPELINE_SOURCE" == str "schedule"
+        && var "TZ_SCHEDULE_KIND" == str "SECURITY_SCANS")
+    in
+    let schedule_security_scans_workflow_rule : Gitlab_ci.Types.workflow_rule =
+      {
+        changes = None;
+        if_ = Some schedule_security_scans_if_expr;
+        variables = Some [("PIPELINE_TYPE", "schedule_security_scans")];
+        when_ = Always;
+        auto_cancel = None;
+      }
+    in
+    let schedule_security_scans_include_rule : Gitlab_ci.Types.include_ =
+      {
+        subkey = Local ".gitlab/ci/pipelines/schedule_security_scans.yml";
+        rules =
+          [
+            {
+              changes = None;
+              if_ = Some schedule_security_scans_if_expr;
+              when_ = Always;
+            };
+          ];
+      }
+    in
     (* ci docker *)
     let ci_docker_branch = "ci-docker-latest-release" in
     let ci_docker_if_expr =
@@ -501,9 +529,16 @@ module Pipeline = struct
       }
     in
     let workflow =
-      {workflow with rules = ci_docker_workflow_rule :: workflow.rules}
+      {
+        workflow with
+        rules =
+          ci_docker_workflow_rule :: schedule_security_scans_workflow_rule
+          :: workflow.rules;
+      }
     in
-    let includes = ci_docker_include_rule :: includes in
+    let includes =
+      ci_docker_include_rule :: schedule_security_scans_include_rule :: includes
+    in
     (* end of temporary manual addition *)
     let config =
       let open Gitlab_ci.Types in
