@@ -43,6 +43,7 @@ container_scanning_latest_octez:
       - .trivycache/
   # Enables https://docs.gitlab.com/ee/user/application_security/container_scanning/ (Container Scanning report is available on GitLab EE Ultimate or GitLab.com Gold)
   artifacts:
+    expire_in: 1 week
     when: always
     reports:
       container_scanning: $REPORT
@@ -85,6 +86,7 @@ container_scanning_latest_etherlink:
       - .trivycache/
   # Enables https://docs.gitlab.com/ee/user/application_security/container_scanning/ (Container Scanning report is available on GitLab EE Ultimate or GitLab.com Gold)
   artifacts:
+    expire_in: 1 week
     when: always
     reports:
       container_scanning: $REPORT
