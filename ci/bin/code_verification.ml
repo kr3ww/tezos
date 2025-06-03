@@ -254,59 +254,268 @@ type manual =
   | Yes  (** Add rule for manual start. *)
   | On_changes of Changeset.t  (** Add manual start on certain [changes:] *)
 
+(* utilities *)
+
+(* [make_rules] makes rules for jobs that are:
+   - automatic in scheduled pipelines;
+   - conditional in [before_merging] pipelines.
+
+   If a job has non-optional dependencies, then [dependent] must be
+   set to [true] to ensure that we only run the job in case previous
+   jobs succeeded (setting [when: on_success]).
+
+   If [label] is set, add rule that selects the job in
+   [Before_merging] pipelines for merge requests with the given
+   label. Rules for manual start can be configured using [manual].
+
+   If [label], [changes] and [manual] are omitted, then rules will
+   enable the job [On_success] in the [before_merging] pipeline. This
+   is safe, but prefer specifying a [changes] clause if possible.
+
+   If [final_pipeline_disable] is set to true (default false), this job is
+   disabled in final [Before_merging] pipelines. *)
+let make_rules pipeline_type ?label ?changes ?(manual = No) ?(dependent = false)
+    ?(final_pipeline_disable = false) () =
+  match pipeline_type with
+  | Manual_triggered Build_pipeline | Schedule_extended_test ->
+      (* The scheduled pipeline always runs all jobs unconditionally
+         -- unless they are dependent on a previous job (which is
+         not [job_start] defined below), in the pipeline. *)
+      [job_rule ~when_:(if dependent then On_success else Always) ()]
+  | Before_merging | Merge_train -> (
+      (* MR labels can be used to force tests to run. *)
+      (if final_pipeline_disable then
+         [job_rule ~if_:Rules.is_final_pipeline ~when_:Never ()]
+       else [])
+      @ (match label with
+        | Some label ->
+            [job_rule ~if_:Rules.(has_mr_label label) ~when_:On_success ()]
+        | None -> [])
+      (* Modifying some files can force tests to run. *)
+      @ (match changes with
+        | None -> []
+        | Some changes ->
+            [job_rule ~changes:(Changeset.encode changes) ~when_:On_success ()])
+      (* It can be relevant to start some jobs manually. *)
+      @
+      match manual with
+      | No -> []
+      | Yes -> [job_rule ~when_:Manual ()]
+      | On_changes changes ->
+          [job_rule ~when_:Manual ~changes:(Changeset.encode changes) ()])
+
+(* Sanity jobs *)
+let sanity =
+  let stage = Stages.sanity in
+  let dependencies =
+    make_dependencies
+      ~before_merging:(fun job_start -> Dependent [Job job_start])
+      ~schedule_extended_test:(fun () -> Staged [])
+  in
+  let job_sanity_ci : tezos_job =
+    (* Quick, CI-related sanity checks.
+
+       Verifies that manifest and CIAO are up to date. *)
+    job
+      ~__POS__
+      ~name:"sanity_ci"
+      ~image:Images.CI.build
+      ~stage
+      ~dependencies
+      ~before_script:(before_script ~take_ownership:true ~eval_opam:true [])
+      [
+        "make --silent -C manifest check";
+        (* Check that .gitlab-ci.yml is up to date. *)
+        "make --silent -C ci check";
+      ]
+  in
+  (* Necromantic nix-related rites. *)
+  let job_nix : tezos_job =
+    job
+      ~__POS__
+      ~name:"nix"
+      ~image:Images.nix
+      ~stage
+      ~dependencies
+      ~artifacts:(artifacts ~when_:On_failure ["flake.lock"])
+      ~rules:
+        (make_rules
+           ~changes:
+             (Changeset.make ["**/*.nix"; "flake.lock"; "scripts/version.sh"])
+           ())
+      ~before_script:
+        [
+          "mkdir -p ~/.config/nix";
+          "echo 'extra-experimental-features = flakes nix-command' > \
+           ~/.config/nix/nix.conf";
+        ]
+      ["nix run .#ci-check-version-sh-lock"]
+      ~cache:[cache ~key:"nix-store" ["/nix/store"]]
+  in
+  let job_docker_hadolint =
+    job
+      ~rules:(make_rules ~changes:changeset_docker_files ())
+      ~__POS__
+      ~name:"docker:hadolint"
+      ~dependencies
+      ~image:Images.hadolint
+      ~stage
+      ["hadolint build.Dockerfile"; "hadolint Dockerfile"]
+  in
+  let job_oc_ocaml_fmt : tezos_job =
+    job
+      ~__POS__
+      ~name:"oc.ocaml_fmt"
+      ~image:Images.CI.build
+      ~stage
+      ~dependencies
+      ~rules:(make_rules ~changes:changeset_ocaml_fmt_files ())
+      ~before_script:
+        (before_script
+           ~take_ownership:true
+           ~source_version:true
+           ~eval_opam:true
+           [])
+      [
+        (* Check .ocamlformat files. *)
+        "scripts/lint.sh --check-ocamlformat";
+        (* Check actual formatting. *)
+        "dune build --profile=dev @fmt";
+      ]
+    |> enable_dune_cache
+  in
+  let job_semgrep : tezos_job =
+    job
+      ~__POS__
+      ~name:"oc.semgrep"
+      ~image:Images.semgrep_agent
+      ~stage
+      ~dependencies
+      ~rules:(make_rules ~changes:changeset_semgrep_files ())
+      [
+        "echo \"OCaml code linting. For information on how to reproduce \
+         locally, check out scripts/semgrep/README.md\"";
+        "sh ./scripts/semgrep/lint-all-ocaml-sources.sh";
+      ]
+  in
+  let job_oc_misc_checks : tezos_job =
+    job
+      ~__POS__
+      ~name:"oc.misc_checks"
+      ~image:Images.CI.test
+      ~stage
+      ~dependencies
+      ~rules:(make_rules ~changes:changeset_lint_files ())
+      ~before_script:
+        (before_script
+           ~take_ownership:true
+           ~source_version:true
+           ~eval_opam:true
+           ~init_python_venv:true
+           [])
+      ([
+         "./scripts/ci/lint_misc_check.sh";
+         "scripts/check_wasm_pvm_regressions.sh check";
+         "etherlink/scripts/check_evm_store_migrations.sh check";
+         "./scripts/check_rollup_node_sql_migrations.sh check";
+         "./src/lib_dal_node/scripts/check_dal_store_migrations.sh check";
+       ]
+      @
+      (* The license check only applies to new files (in the sense
+         of [git add]), so can only run in [before_merging]
+         pipelines. *)
+      match pipeline_type with
+      | Manual_triggered Build_pipeline | Before_merging | Merge_train ->
+          ["./scripts/ci/lint_check_licenses.sh"]
+      | Schedule_extended_test -> [])
+  in
+  let job_check_jsonnet =
+    job
+      ~__POS__
+      ~name:"check_jsonnet"
+      ~image:Images.jsonnet
+      ~stage
+      ~dependencies
+      ~rules:
+        (make_rules ~dependent:true ~changes:changeset_jsonnet_fmt_files ())
+      ~before_script:
+        [
+          "cd grafazos/";
+          (* For security, we explicitly install v11.1.0
+             which corresponds to commit [1ce5aec]. *)
+          "jb install \
+           github.com/grafana/grafonnet/gen/grafonnet-v11.1.0@1ce5aec";
+          "cd ../";
+        ]
+      [
+        "scripts/lint.sh --check-jsonnet-format";
+        "scripts/lint.sh --check-jsonnet-lint";
+      ]
+  in
+  let job_check_rust_fmt : tezos_job =
+    job
+      ~__POS__
+      ~name:"check_rust_fmt"
+      ~image:Images.rust_toolchain
+      ~stage
+      ~dependencies
+      ~rules:(make_rules ~dependent:true ~changes:changeset_rust_fmt_files ())
+      ["scripts/check-format-rust.sh"]
+  in
+  let job_check_rst =
+    job
+      ~__POS__
+      ~name:"documentation:rst-check"
+      ~image:Images.CI.test
+      ~stage
+      ~rules:(make_rules ~changes:changeset_octez_docs_rst ())
+      ~before_script:(before_script ~init_python_venv:true [])
+      ["make --silent -C docs sphinx-check"]
+  in
+  let job_commit_titles : tezos_job =
+    let allow_failure : allow_failure_job =
+      match pipeline_type with Merge_train -> No | _ -> With_exit_codes [65]
+    in
+    job
+      ~__POS__
+      ~name:"commit_titles"
+      ~image:Images.CI.prebuild
+      ~stage
+      ~dependencies
+      (* ./scripts/ci/check_commit_messages.sh exits with code 65 when a git history contains
+         invalid commits titles in situations where that is allowed. *)
+      (script_propagate_exit_code "./scripts/ci/check_commit_messages.sh")
+      ~allow_failure
+  in
+  let mr_only_jobs =
+    match pipeline_type with
+    | Manual_triggered Build_pipeline | Before_merging | Merge_train ->
+        [
+          (* This job shall only run in pipelines for MRs because it's not
+             sensitive to changes in time. *)
+          job_nix;
+          (* It makes no sense to test commit titles in scheduled
+             pipelines (they run on master, where commit titles are
+             unmutable) *)
+          job_commit_titles;
+        ]
+    | Schedule_extended_test -> []
+  in
+  [
+    job_sanity_ci;
+    job_docker_hadolint;
+    job_oc_ocaml_fmt;
+    job_semgrep;
+    job_oc_misc_checks;
+    job_check_jsonnet;
+    job_check_rust_fmt;
+    job_check_rst;
+  ]
+  @ mr_only_jobs
+
 (* Encodes the conditional [before_merging] pipeline and its unconditional variant
    [schedule_extended_test]. *)
 let jobs pipeline_type =
-  (* [make_rules] makes rules for jobs that are:
-     - automatic in scheduled pipelines;
-     - conditional in [before_merging] pipelines.
-
-     If a job has non-optional dependencies, then [dependent] must be
-     set to [true] to ensure that we only run the job in case previous
-     jobs succeeded (setting [when: on_success]).
-
-     If [label] is set, add rule that selects the job in
-     [Before_merging] pipelines for merge requests with the given
-     label. Rules for manual start can be configured using [manual].
-
-     If [label], [changes] and [manual] are omitted, then rules will
-     enable the job [On_success] in the [before_merging] pipeline. This
-     is safe, but prefer specifying a [changes] clause if possible.
-
-     If [final_pipeline_disable] is set to true (default false), this job is
-     disabled in final [Before_merging] pipelines. *)
-  let make_rules ?label ?changes ?(manual = No) ?(dependent = false)
-      ?(final_pipeline_disable = false) () =
-    match pipeline_type with
-    | Manual_triggered Build_pipeline | Schedule_extended_test ->
-        (* The scheduled pipeline always runs all jobs unconditionally
-           -- unless they are dependent on a previous job (which is
-           not [job_start] defined below), in the pipeline. *)
-        [job_rule ~when_:(if dependent then On_success else Always) ()]
-    | Before_merging | Merge_train -> (
-        (* MR labels can be used to force tests to run. *)
-        (if final_pipeline_disable then
-           [job_rule ~if_:Rules.is_final_pipeline ~when_:Never ()]
-         else [])
-        @ (match label with
-          | Some label ->
-              [job_rule ~if_:Rules.(has_mr_label label) ~when_:On_success ()]
-          | None -> [])
-        (* Modifying some files can force tests to run. *)
-        @ (match changes with
-          | None -> []
-          | Some changes ->
-              [
-                job_rule ~changes:(Changeset.encode changes) ~when_:On_success ();
-              ])
-        (* It can be relevant to start some jobs manually. *)
-        @
-        match manual with
-        | No -> []
-        | Yes -> [job_rule ~when_:Manual ()]
-        | On_changes changes ->
-            [job_rule ~when_:Manual ~changes:(Changeset.encode changes) ()])
-  in
   (* Collect coverage trace producing jobs *)
   let jobs_with_coverage_output = ref [] in
   (* Add variables for bisect_ppx output and store the traces as an
@@ -369,215 +578,7 @@ let jobs pipeline_type =
         in
         ([job_start], make_dependencies)
   in
-  (* Sanity jobs *)
-  let sanity =
-    let stage = Stages.sanity in
-    let dependencies =
-      make_dependencies
-        ~before_merging:(fun job_start -> Dependent [Job job_start])
-        ~schedule_extended_test:(fun () -> Staged [])
-    in
-    let job_sanity_ci : tezos_job =
-      (* Quick, CI-related sanity checks.
 
-         Verifies that manifest and CIAO are up to date. *)
-      job
-        ~__POS__
-        ~name:"sanity_ci"
-        ~image:Images.CI.build
-        ~stage
-        ~dependencies
-        ~before_script:(before_script ~take_ownership:true ~eval_opam:true [])
-        [
-          "make --silent -C manifest check";
-          (* Check that .gitlab-ci.yml is up to date. *)
-          "make --silent -C ci check";
-        ]
-    in
-    (* Necromantic nix-related rites. *)
-    let job_nix : tezos_job =
-      job
-        ~__POS__
-        ~name:"nix"
-        ~image:Images.nix
-        ~stage
-        ~dependencies
-        ~artifacts:(artifacts ~when_:On_failure ["flake.lock"])
-        ~rules:
-          (make_rules
-             ~changes:
-               (Changeset.make ["**/*.nix"; "flake.lock"; "scripts/version.sh"])
-             ())
-        ~before_script:
-          [
-            "mkdir -p ~/.config/nix";
-            "echo 'extra-experimental-features = flakes nix-command' > \
-             ~/.config/nix/nix.conf";
-          ]
-        ["nix run .#ci-check-version-sh-lock"]
-        ~cache:[cache ~key:"nix-store" ["/nix/store"]]
-    in
-    let job_docker_hadolint =
-      job
-        ~rules:(make_rules ~changes:changeset_docker_files ())
-        ~__POS__
-        ~name:"docker:hadolint"
-        ~dependencies
-        ~image:Images.hadolint
-        ~stage
-        ["hadolint build.Dockerfile"; "hadolint Dockerfile"]
-    in
-    let job_oc_ocaml_fmt : tezos_job =
-      job
-        ~__POS__
-        ~name:"oc.ocaml_fmt"
-        ~image:Images.CI.build
-        ~stage
-        ~dependencies
-        ~rules:(make_rules ~changes:changeset_ocaml_fmt_files ())
-        ~before_script:
-          (before_script
-             ~take_ownership:true
-             ~source_version:true
-             ~eval_opam:true
-             [])
-        [
-          (* Check .ocamlformat files. *)
-          "scripts/lint.sh --check-ocamlformat";
-          (* Check actual formatting. *)
-          "dune build --profile=dev @fmt";
-        ]
-      |> enable_dune_cache
-    in
-    let job_semgrep : tezos_job =
-      job
-        ~__POS__
-        ~name:"oc.semgrep"
-        ~image:Images.semgrep_agent
-        ~stage
-        ~dependencies
-        ~rules:(make_rules ~changes:changeset_semgrep_files ())
-        [
-          "echo \"OCaml code linting. For information on how to reproduce \
-           locally, check out scripts/semgrep/README.md\"";
-          "sh ./scripts/semgrep/lint-all-ocaml-sources.sh";
-        ]
-    in
-    let job_oc_misc_checks : tezos_job =
-      job
-        ~__POS__
-        ~name:"oc.misc_checks"
-        ~image:Images.CI.test
-        ~stage
-        ~dependencies
-        ~rules:(make_rules ~changes:changeset_lint_files ())
-        ~before_script:
-          (before_script
-             ~take_ownership:true
-             ~source_version:true
-             ~eval_opam:true
-             ~init_python_venv:true
-             [])
-        ([
-           "./scripts/ci/lint_misc_check.sh";
-           "scripts/check_wasm_pvm_regressions.sh check";
-           "etherlink/scripts/check_evm_store_migrations.sh check";
-           "./scripts/check_rollup_node_sql_migrations.sh check";
-           "./src/lib_dal_node/scripts/check_dal_store_migrations.sh check";
-         ]
-        @
-        (* The license check only applies to new files (in the sense
-           of [git add]), so can only run in [before_merging]
-           pipelines. *)
-        match pipeline_type with
-        | Manual_triggered Build_pipeline | Before_merging | Merge_train ->
-            ["./scripts/ci/lint_check_licenses.sh"]
-        | Schedule_extended_test -> [])
-    in
-    let job_check_jsonnet =
-      job
-        ~__POS__
-        ~name:"check_jsonnet"
-        ~image:Images.jsonnet
-        ~stage
-        ~dependencies
-        ~rules:
-          (make_rules ~dependent:true ~changes:changeset_jsonnet_fmt_files ())
-        ~before_script:
-          [
-            "cd grafazos/";
-            (* For security, we explicitly install v11.1.0
-               which corresponds to commit [1ce5aec]. *)
-            "jb install \
-             github.com/grafana/grafonnet/gen/grafonnet-v11.1.0@1ce5aec";
-            "cd ../";
-          ]
-        [
-          "scripts/lint.sh --check-jsonnet-format";
-          "scripts/lint.sh --check-jsonnet-lint";
-        ]
-    in
-    let job_check_rust_fmt : tezos_job =
-      job
-        ~__POS__
-        ~name:"check_rust_fmt"
-        ~image:Images.rust_toolchain
-        ~stage
-        ~dependencies
-        ~rules:(make_rules ~dependent:true ~changes:changeset_rust_fmt_files ())
-        ["scripts/check-format-rust.sh"]
-    in
-    let job_check_rst =
-      job
-        ~__POS__
-        ~name:"documentation:rst-check"
-        ~image:Images.CI.test
-        ~stage
-        ~rules:(make_rules ~changes:changeset_octez_docs_rst ())
-        ~before_script:(before_script ~init_python_venv:true [])
-        ["make --silent -C docs sphinx-check"]
-    in
-    let job_commit_titles : tezos_job =
-      let allow_failure : allow_failure_job =
-        match pipeline_type with Merge_train -> No | _ -> With_exit_codes [65]
-      in
-      job
-        ~__POS__
-        ~name:"commit_titles"
-        ~image:Images.CI.prebuild
-        ~stage
-        ~dependencies
-        (* ./scripts/ci/check_commit_messages.sh exits with code 65 when a git history contains
-           invalid commits titles in situations where that is allowed. *)
-        (script_propagate_exit_code "./scripts/ci/check_commit_messages.sh")
-        ~allow_failure
-    in
-    let mr_only_jobs =
-      match pipeline_type with
-      | Manual_triggered Build_pipeline | Before_merging | Merge_train ->
-          [
-            (* This job shall only run in pipelines for MRs because it's not
-               sensitive to changes in time. *)
-            job_nix;
-            (* It makes no sense to test commit titles in scheduled
-               pipelines (they run on master, where commit titles are
-               unmutable) *)
-            job_commit_titles;
-          ]
-      | Schedule_extended_test -> []
-    in
-    [
-      job_sanity_ci;
-      job_docker_hadolint;
-      job_oc_ocaml_fmt;
-      job_semgrep;
-      job_oc_misc_checks;
-      job_check_jsonnet;
-      job_check_rust_fmt;
-      job_check_rst;
-    ]
-    @ mr_only_jobs
-  in
   (* Short-cut for jobs that have no dependencies except [job_start] on
      [Before_merging] pipelines. These jobs must also depend on all
      jobs in the stage [sanity], such that they do not run if this
@@ -2137,3 +2138,5 @@ let jobs pipeline_type =
   | Manual_triggered Build_pipeline -> start_stage @ sanity @ build
   | Before_merging | Schedule_extended_test | Merge_train ->
       start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual
+
+let jobs_manual_build_pipeline = []

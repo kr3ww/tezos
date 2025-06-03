@@ -138,7 +138,7 @@ let () =
     "manual_build_pipeline"
     ~auto_cancel:{on_job_failure = true; on_new_commit = true}
     If.(on_tezos_namespace && manual_build_pipeline)
-    ~jobs:(Code_verification.jobs (Manual_triggered Build_pipeline))
+    ~jobs:Code_verification.jobs_manual_build_pipeline
     ~description:
       "Custom manual pipeline triggered by developer to test the build of \
        their changes"
