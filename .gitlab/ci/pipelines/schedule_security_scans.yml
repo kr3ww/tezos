@@ -94,3 +94,20 @@ container_scanning_latest_etherlink:
       - $REPORT
     reports:
       container_scanning: $REPORT
+
+
+# echo "=========================="
+# # Update @contrib/gitlab.tpl to manage report aggregation compatibility: unique id given
+# # Report schema: https://gitlab.com/gitlab-org/security-products/security-report-schemas/-/blob/master/dist/container-scanning-report-format.json
+# sed -i 's/"id": "{{ .VulnerabilityID }}",/"id": "{{ uuidv4 }}",/g' contrib/gitlab.tpl
+
+# # Container scanning reports
+# for VERSION in "${VERSIONS[@]}"; do
+#   ./trivy convert --format template --template "@contrib/gitlab.tpl" --output "report.container.scanning.$VERSION.json" "scanresult.image.$VERSION.json"
+# done
+
+
+# # This template modification will add the package name after the image name to avoid GitLab Deduplication process
+# # https://docs.gitlab.com/user/application_security/vulnerability_report/pipeline/#deduplication-process
+# # shellcheck disable=SC2016
+# sed -i 's/"image": "{{ $image }}"/"image": "{{ $image }}:{{ .PkgName }}"/g' contrib/gitlab.tpl
