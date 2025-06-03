@@ -133,7 +133,15 @@ let () =
        static binaries, and the 'master' tag of the Octez Docker distribution. \
        This pipeline is created automatically by GitLab on each push, \
        typically resulting from the merge of a merge request, to the 'master' \
-       branch on tezos/tezos."
+       branch on tezos/tezos." ;
+  register
+    "manual_build_pipeline"
+    ~auto_cancel:{on_job_failure = true; on_new_commit = true}
+    If.(on_tezos_namespace && manual_build_pipeline)
+    ~jobs:(Code_verification.jobs (Manual_triggered Build_pipeline))
+    ~description:
+      "Custom manual pipeline triggered by developer to test the build of \
+       their changes"
 
 (** {3 Release pipelines} *)
 

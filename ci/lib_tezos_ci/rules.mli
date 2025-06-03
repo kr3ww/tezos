@@ -54,6 +54,12 @@ val merged_result : If.t
     pipelines), and when the pipeline is triggered from a merge train. *)
 val merge_train : If.t
 
+(** A rule that is true if [TZ_API_KIND] is [MANUAL_BUILD_PIPELINE].
+
+    Manual build pipelines are pipeline trigged by engineers using gitlab api to test only the build part of there pipeline with the need te go through the full process of creatin an MR
+    *)
+val manual_build_pipeline : If.t
+
 (** A rule that is true for scheduled extended test pipelines.
 
     Such pipelines have [CI_PIPELINE_SOURCE] set to [scheduled] and
