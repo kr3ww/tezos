@@ -28,6 +28,7 @@ container_scanning_latest_octez:
     FULL_IMAGE_NAME: docker.io/$IMAGE:$TAG
     #FULL_IMAGE_NAME: $CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG
     REPORT: "gl-container-scanning-$TAG-report.json"
+  dependencies: []
   script:
     - trivy --version
     # update vulnerabilities db
@@ -93,6 +94,7 @@ container_scanning_latest_etherlink:
     FULL_IMAGE_NAME: docker.io/$IMAGE:$TAG
     #FULL_IMAGE_NAME: $CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG
     REPORT: "gl-container-scanning-$TAG-report.json"
+  dependencies: []
   script:
     - trivy --version
     # update vulnerabilities db
@@ -125,9 +127,11 @@ merge_reports:
   needs:
     - container_scanning_latest_octez
     - container_scanning_latest_etherlink
+    - oc.docker:ci:amd64
   dependencies:
     - container_scanning_latest_octez
     - container_scanning_latest_etherlink
+    - oc.docker:ci:amd64
   before_script:
     - . ./scripts/ci/datadog_send_job_info.sh
   script:
