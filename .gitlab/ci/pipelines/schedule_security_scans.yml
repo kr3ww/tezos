@@ -96,6 +96,24 @@ container_scanning_latest_etherlink:
       container_scanning: $REPORT
 
 
+merge_reports:
+  image: ${ci_image_name}/monitoring:${ci_image_tag}
+  stage: test
+  tags:
+    - gcp
+  needs:
+    - container_scanning_latest_octez
+    - container_scanning_latest_etherlink
+  dependencies:
+    - container_scanning_latest_octez
+    - container_scanning_latest_etherlink
+  before_script:
+    - . ./scripts/ci/datadog_send_job_info.sh
+  script:
+    - . ./scripts/ci/merge_security_scan_reports.sh
+
+
+
 # echo "=========================="
 # # Update @contrib/gitlab.tpl to manage report aggregation compatibility: unique id given
 # # Report schema: https://gitlab.com/gitlab-org/security-products/security-report-schemas/-/blob/master/dist/container-scanning-report-format.json
