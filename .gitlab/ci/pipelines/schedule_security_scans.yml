@@ -49,7 +49,7 @@ container_scanning_latest_octez:
     REPORT: "gl-container-scanning-$TAG-report.json"
   dependencies: []
   script:
-    - . ./scripts/ci/generate_security_scan_reports.sh
+    - . ./scripts/ci/container_scanning_generate_reports.sh
   cache:
     paths:
       - .trivycache/
@@ -84,7 +84,7 @@ container_scanning_latest_etherlink:
     REPORT: "gl-container-scanning-$TAG-report.json"
   dependencies: []
   script:
-    - . ./scripts/ci/generate_security_scan_reports.sh
+    - . ./scripts/ci/container_scanning_generate_reports.sh
   cache:
     paths:
       - .trivycache/
@@ -110,7 +110,7 @@ container_scanning_merge_reports:
   before_script:
     - . ./scripts/ci/datadog_send_job_info.sh
   script:
-    - . ./scripts/ci/merge_security_scan_reports.sh
+    - . ./scripts/ci/container_scanning_merge_reports.sh
   artifacts:
     expire_in: 1 week
     when: always
