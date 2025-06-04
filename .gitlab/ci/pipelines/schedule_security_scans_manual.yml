@@ -48,6 +48,7 @@ container_scanning_latest_octez:
     FULL_IMAGE_NAME: docker.io/$IMAGE:$TAG
     #FULL_IMAGE_NAME: $CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG
     REPORT: "gl-container-scanning-$TAG-report.json"
+  needs: []
   dependencies: []
   script:
     - . ./scripts/ci/container_scanning_generate_reports.sh
@@ -84,6 +85,7 @@ container_scanning_latest_etherlink:
     FULL_IMAGE_NAME: docker.io/$IMAGE:$TAG
     #FULL_IMAGE_NAME: $CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG
     REPORT: "gl-container-scanning-$TAG-report.json"
+  needs: []
   dependencies: []
   script:
     - . ./scripts/ci/container_scanning_generate_reports.sh
