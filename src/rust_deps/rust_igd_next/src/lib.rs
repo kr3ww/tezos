@@ -58,9 +58,13 @@ pub fn search_gateway(
     };
 
     let options = SearchOptions {
+        // Bind address for UDP socket (defaults to all 0.0.0.0)
         bind_addr,
+        // Broadcast address for discovery packets (defaults to 239.255.255.250:1900)
         broadcast_address,
+        // Timeout for a search iteration (defaults to 10s)
         timeout,
+        // Timeout for a single search response (defaults to 5s)
         single_search_timeout,
     };
 
