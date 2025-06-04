@@ -53,7 +53,11 @@ module Impl = struct
     Lwt_preemptive.run_in_main (fun () ->
         let trace_id = Opentelemetry.Trace_id.of_hex trace_id in
         let span_id = Opentelemetry.Span_id.of_hex span_id in
-        Opentelemetry_lwt.Trace.with_ ~trace_id ~parent:span_id "store_delete"
+        Opentelemetry_lwt.Trace.with_
+          ~trace_id
+          ~parent:span_id
+          ~attrs:[("service.name", `String "host_func")]
+          "store_delete"
         @@ fun _ ->
         let open Lwt_syntax in
         let key = if is_value then key @ ["@"] else key in
