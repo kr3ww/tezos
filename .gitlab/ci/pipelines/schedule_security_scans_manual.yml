@@ -121,5 +121,5 @@ container_scanning_merge_reports:
     paths:
       - gl-container-scanning-report.json
     # Enables https://docs.gitlab.com/ee/user/application_security/container_scanning/ (Container Scanning report is available on GitLab EE Ultimate or GitLab.com Gold)
-    reports:
-      container_scanning: gl-container-scanning-report.json
+    # reports:
+    #   container_scanning: gl-container-scanning-report.json
