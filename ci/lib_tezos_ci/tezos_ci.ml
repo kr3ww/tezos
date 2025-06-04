@@ -481,7 +481,7 @@ module Pipeline = struct
     let schedule_security_scans_if_expr =
       Gitlab_ci.If.(
         var "CI_PIPELINE_SOURCE" == str "schedule"
-        && var "TZ_SCHEDULE_KIND" == str "SECURITY_SCANS")
+        && var "TZ_SCHEDULE_KIND" == str "SECURITY_SCANS_MANUAL")
     in
     let schedule_security_scans_workflow_rule : Gitlab_ci.Types.workflow_rule =
       {
@@ -494,7 +494,7 @@ module Pipeline = struct
     in
     let schedule_security_scans_include_rule : Gitlab_ci.Types.include_ =
       {
-        subkey = Local ".gitlab/ci/pipelines/schedule_security_scans.yml";
+        subkey = Local ".gitlab/ci/pipelines/schedule_security_scans_manual.yml";
         rules =
           [
             {
