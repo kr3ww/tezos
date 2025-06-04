@@ -6,11 +6,30 @@ stages:
 - images
 - test
 
+oc.docker:ci:amd64:
+  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
+  stage: images
+  tags:
+  - gcp
+  dependencies: []
+  timeout: 90 minutes
+  before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
+  script:
+  - ./images/ci_create_ci_images.sh
+  services:
+  - docker:${DOCKER_VERSION}-dind
+  variables:
+    DOCKER_VERSION: 24.0.7
+    CI_DOCKER_HUB: "false"
+    ARCH: amd64
+  artifacts:
+    reports:
+      dotenv: ci_image_tag.env
+
 # adapted from https://trivy.dev/v0.63/tutorials/integrations/gitlab-ci/#gitlab-ci-using-trivy-container
 container_scanning_latest_octez:
   image: docker.io/aquasec/trivy:latest
-    # name:
-    # entrypoint: [""]
   stage: test
   tags:
     - gcp
@@ -34,7 +53,6 @@ container_scanning_latest_octez:
   cache:
     paths:
       - .trivycache/
-  # Enables https://docs.gitlab.com/ee/user/application_security/container_scanning/ (Container Scanning report is available on GitLab EE Ultimate or GitLab.com Gold)
   artifacts:
     expire_in: 1 week
     when: always
@@ -42,27 +60,6 @@ container_scanning_latest_octez:
       - $REPORT
     # reports:
     #   container_scanning: $REPORT
-
-oc.docker:ci:amd64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
-  stage: images
-  tags:
-  - gcp
-  dependencies: []
-  timeout: 90 minutes
-  before_script:
-  - . ./scripts/ci/datadog_send_job_info.sh
-  script:
-  - ./images/ci_create_ci_images.sh
-  services:
-  - docker:${DOCKER_VERSION}-dind
-  variables:
-    DOCKER_VERSION: 24.0.7
-    CI_DOCKER_HUB: "false"
-    ARCH: amd64
-  artifacts:
-    reports:
-      dotenv: ci_image_tag.env
 
 container_scanning_latest_etherlink:
   image: docker.io/aquasec/trivy:latest
@@ -91,17 +88,13 @@ container_scanning_latest_etherlink:
   cache:
     paths:
       - .trivycache/
-  # Enables https://docs.gitlab.com/ee/user/application_security/container_scanning/ (Container Scanning report is available on GitLab EE Ultimate or GitLab.com Gold)
   artifacts:
     expire_in: 1 week
     when: always
     paths:
       - $REPORT
-    # reports:
-    #   container_scanning: $REPORT
 
-
-merge_reports:
+container_scanning_merge_reports:
   image: ${ci_image_name}/monitoring:${ci_image_tag}
   stage: test
   tags:
@@ -123,5 +116,6 @@ merge_reports:
     when: always
     paths:
       - gl-container-scanning-report.json
+    # Enables https://docs.gitlab.com/ee/user/application_security/container_scanning/ (Container Scanning report is available on GitLab EE Ultimate or GitLab.com Gold)
     reports:
       container_scanning: gl-container-scanning-report.json
