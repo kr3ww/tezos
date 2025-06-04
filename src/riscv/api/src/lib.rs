@@ -23,6 +23,7 @@ use octez_riscv::pvm::node_pvm::NodePvm;
 use octez_riscv::pvm::node_pvm::NodePvmLayout;
 use octez_riscv::pvm::node_pvm::PvmStorage;
 use octez_riscv::pvm::node_pvm::PvmStorageError;
+use octez_riscv::state_backend::OwnedProofPart;
 use octez_riscv::state_backend::owned_backend::Owned;
 use octez_riscv::state_backend::proof_backend::proof;
 use octez_riscv::state_backend::proof_backend::proof::ProofParserStart;
@@ -154,6 +155,21 @@ pub enum InputRequest {
     Initial,
     FirstAfter(u32, u64),
     NeedsReveal(BytesWrapper),
+}
+
+impl From<octez_riscv::pvm::InputRequest> for InputRequest {
+    fn from(request: octez_riscv::pvm::InputRequest) -> Self {
+        match request {
+            octez_riscv::pvm::InputRequest::NoInputRequired => InputRequest::NoInputRequired,
+            octez_riscv::pvm::InputRequest::Initial => InputRequest::Initial,
+            octez_riscv::pvm::InputRequest::FirstAfter(inbox_level, message_counter) => {
+                InputRequest::FirstAfter(inbox_level, message_counter)
+            }
+            octez_riscv::pvm::InputRequest::NeedsReveal(data) => {
+                InputRequest::NeedsReveal(BytesWrapper(data))
+            }
+        }
+    }
 }
 
 ocaml::custom!(InputRequest);
@@ -494,6 +510,7 @@ use crate::storage::Hash;
 
 struct ProtocolProof {
     pvm: NodePvm<Verifier>,
+    proof_tree: OwnedProofPart,
     full_serialisation: Box<[u8]>,
     final_state_hash: Hash,
 }
@@ -548,13 +565,42 @@ pub fn octez_riscv_verify_proof(
     input: Option<Input>,
     proof: Pointer<Proof>,
 ) -> Option<Pointer<InputRequest>> {
-    let (pvm, final_state_hash) = match proof.as_ref() {
+    // TODO: Get rid of clone on the proof by passing the ref directly
+    let (mut pvm, final_state_hash, proof_tree) = match proof.as_ref() {
         Proof::RollupNode(proof) => unimplemented!("Rollup node is not able to verify proofs"),
-        Proof::Protocol(proof) => (proof.pvm.clone(), proof.final_state_hash),
+        Proof::Protocol(proof) => (
+            proof.pvm.clone(),
+            proof.final_state_hash,
+            proof.proof_tree.clone(),
+        ),
     };
 
-    // TODO: RV-556: Return an `InputRequest`
-    todo!()
+    let proof_tree = match proof_tree {
+        OwnedProofPart::Absent => {
+            // If the proof tree is absent, we cannot verify the proof.
+            return None;
+        }
+        OwnedProofPart::Present(proof_tree) => proof_tree,
+    };
+
+    let proof = proof::Proof::new(proof_tree, final_state_hash);
+
+    let input = input.map(|input| match input {
+        Input::InboxMessage {
+            inbox_level,
+            message_counter,
+            payload,
+        } => PvmInput::InboxMessage {
+            inbox_level,
+            message_counter,
+            payload,
+        },
+        Input::Reveal(data) => PvmInput::Reveal(data),
+    });
+
+    let input_request: InputRequest = pvm.verify(&proof, input, &mut PvmHooks::default())?.into();
+
+    Some(input_request.into())
 }
 
 #[ocaml::func]
@@ -578,7 +624,7 @@ pub fn octez_riscv_deserialise_proof(bytes: &[u8]) -> Result<Pointer<Proof>, Str
 
     let (final_state_hash, parser) = parser.parse_final_state_hash().map_err(|e| e.to_string())?;
 
-    let space = parser
+    let (space, proof_tree) = parser
         .parse_into_backend::<NodePvmLayout>()
         .map_err(|e| e.to_string())?;
 
@@ -588,6 +634,7 @@ pub fn octez_riscv_deserialise_proof(bytes: &[u8]) -> Result<Pointer<Proof>, Str
     // It will be used to compute partial state hash in the verification process.
     Ok(Proof::Protocol(ProtocolProof {
         pvm,
+        proof_tree,
         final_state_hash,
         full_serialisation: bytes.into(),
     })
