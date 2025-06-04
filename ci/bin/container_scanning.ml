@@ -79,9 +79,29 @@ let job_container_scanning_image ?(docker_image = "tezos/tezos") docker_tag :
       ]
     [". ./scripts/ci/container_scanning_generate_reports.sh"]
 
+(* TODO generalise it: add a list of images as an argument *)
+let job_container_scanning_merge_reports : tezos_job =
+  job
+    ~__POS__
+    ~name:"container_scanning_merge_reports"
+    ~description:
+      "Merge container scanning reports in a single one fitted for Gitlab \
+       Vulnerability report"
+    ~dependencies:
+      (Dependent
+         [
+           Artifacts (job_container_scanning_image "latest");
+           Artifacts (job_container_scanning_image "octez-evm-node-latest");
+         ])
+    ~stage:Stages.test
+    ~image:Images.CI.monitoring
+    ~artifacts:(artifacts ["gl-container-scanning-report.json"])
+    [". ./scripts/ci/container_scanning_merge_reports.sh"]
+
 let jobs_security_scans : tezos_job list =
   [
     Common.job_datadog_pipeline_trace;
     job_container_scanning_image "latest";
     job_container_scanning_image "octez-evm-node-latest";
+    job_container_scanning_merge_reports;
   ]
