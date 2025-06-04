@@ -36,7 +36,8 @@ container_scanning_latest_octez:
   variables:
     # No need to clone the repo, we exclusively work on artifacts. See
     # https://docs.gitlab.com/ee/ci/runners/configure_runners.html#git-strategy
-    GIT_STRATEGY: none
+    # FIX we run a script
+    #GIT_STRATEGY: none
     # TRIVY_USERNAME: "$CI_REGISTRY_USER"
     # TRIVY_PASSWORD: "$CI_REGISTRY_PASSWORD"
     # TRIVY_AUTH_URL: "$CI_REGISTRY"
@@ -71,7 +72,8 @@ container_scanning_latest_etherlink:
   variables:
     # No need to clone the repo, we exclusively work on artifacts. See
     # https://docs.gitlab.com/ee/ci/runners/configure_runners.html#git-strategy
-    GIT_STRATEGY: none
+    # FIX we run a script
+    # GIT_STRATEGY: none
     # TRIVY_USERNAME: "$CI_REGISTRY_USER"
     # TRIVY_PASSWORD: "$CI_REGISTRY_PASSWORD"
     # TRIVY_AUTH_URL: "$CI_REGISTRY"
