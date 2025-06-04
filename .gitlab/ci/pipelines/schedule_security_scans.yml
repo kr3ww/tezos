@@ -44,3 +44,28 @@ container_scanning_latest:
   artifacts:
     paths:
     - gl-container-scanning-latest-report.json
+
+container_scanning_octez-evm-node-latest:
+  image: aquasec/trivy:latest
+  stage: test
+  tags:
+  - gcp
+  dependencies: []
+  timeout: 60 minutes
+  cache:
+    key: trivy
+    paths:
+    - .trivycache/
+    policy: pull-push
+  before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
+  script:
+  - . ./scripts/ci/container_scanning_generate_reports.sh
+  variables:
+    TRIVY_NO_PROGRESS: "true"
+    TRIVY_CACHE_DIR: .trivycache/
+    FULL_IMAGE_NAME: tezos/tezos:octez-evm-node-latest
+    REPORT: gl-container-scanning-octez-evm-node-latest-report.json
+  artifacts:
+    paths:
+    - gl-container-scanning-octez-evm-node-latest-report.json

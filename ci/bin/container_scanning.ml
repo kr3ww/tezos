@@ -80,4 +80,8 @@ let job_container_scanning_image ?(docker_image = "tezos/tezos") docker_tag :
     [". ./scripts/ci/container_scanning_generate_reports.sh"]
 
 let jobs_security_scans : tezos_job list =
-  [Common.job_datadog_pipeline_trace; job_container_scanning_image "latest"]
+  [
+    Common.job_datadog_pipeline_trace;
+    job_container_scanning_image "latest";
+    job_container_scanning_image "octez-evm-node-latest";
+  ]
