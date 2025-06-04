@@ -47,6 +47,7 @@ container_scanning_latest:
   stage: test
   tags:
   - gcp
+  needs: []
   dependencies: []
   timeout: 60 minutes
   cache:
@@ -72,6 +73,7 @@ container_scanning_octez-evm-node-latest:
   stage: test
   tags:
   - gcp
+  needs: []
   dependencies: []
   timeout: 60 minutes
   cache:

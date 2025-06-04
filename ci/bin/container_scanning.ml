@@ -68,6 +68,7 @@ let job_container_scanning_image ?(docker_image = "tezos/tezos") docker_tag :
     ~description:("Container scanning of [" ^ full_image_name ^ "]")
     ~stage:Stages.test
     ~image:Images.trivy
+    ~dependencies:(Dependent [])
     ~artifacts:(artifacts [report])
     ~cache:[cache ~key:"trivy" [".trivycache/"]]
     ~variables:
