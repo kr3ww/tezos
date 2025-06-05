@@ -34,7 +34,7 @@ let job_container_scanning ?(docker_image = "tezos/tezos") docker_tag :
     [". ./scripts/ci/container_scanning_generate_reports.sh"]
 
 let job_list_container_scanning =
-  let image_tags = ["latest"; "octez-evm-node-latest"; "master"] in
+  let image_tags = ["latest"; "octez-evm-node-v0.25"; "master"] in
   List.map job_container_scanning image_tags
 
 let job_container_scanning_merge_reports : tezos_job =
