@@ -80,12 +80,10 @@ let job_container_scanning_image ?(docker_image = "tezos/tezos") docker_tag :
       ]
     [". ./scripts/ci/container_scanning_generate_reports.sh"]
 
-let tags = ["latest"; "octez-evm-node-v0.25"]
-
 let job_container_scanning_image_list =
-  List.map job_container_scanning_image tags
+  let image_tags = ["latest"; "octez-evm-node-v0.25"] in
+  List.map job_container_scanning_image image_tags
 
-(* TODO generalise it: add a list of images as an argument *)
 let job_container_scanning_merge_reports : tezos_job =
   job
     ~__POS__
@@ -95,10 +93,7 @@ let job_container_scanning_merge_reports : tezos_job =
        Vulnerability report"
     ~dependencies:
       (Dependent
-         [
-           Artifacts (job_container_scanning_image "latest");
-           Artifacts (job_container_scanning_image "octez-evm-node-v0.25");
-         ])
+         (List.map (fun job -> Artifacts job) job_container_scanning_image_list))
     ~stage:Stages.test
     ~image:Images.CI.monitoring
     ~artifacts:
@@ -109,12 +104,5 @@ let job_container_scanning_merge_reports : tezos_job =
     [". ./scripts/ci/container_scanning_merge_reports.sh"]
 
 let jobs_security_scans : tezos_job list =
-  Common.job_datadog_pipeline_trace :: job_container_scanning_merge_reports
-  :: job_container_scanning_image_list
-
-(* [ *)
-(*   Common.job_datadog_pipeline_trace; *)
-(*   job_container_scanning_image "latest"; *)
-(*   job_container_scanning_image "octez-evm-node-v0.25"; *)
-(*   job_container_scanning_merge_reports; *)
-(* ] *)
+  (Common.job_datadog_pipeline_trace :: job_container_scanning_image_list)
+  @ [job_container_scanning_merge_reports]
