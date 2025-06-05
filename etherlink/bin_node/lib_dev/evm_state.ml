@@ -108,6 +108,7 @@ let execute ?(wasm_pvm_fallback = false) ?profile ?(kind = Events.Application)
               let inbox =
                 match Seq.uncons inbox with Some (x, _) -> x | _ -> []
               in
+              Opentelemetry_lwt.Trace.with_ "Wasm_runtime.run" @@ fun _ ->
               Wasm_runtime.run
                 ~preimages_dir:config.preimage_directory
                 ?preimages_endpoint:config.preimage_endpoint
@@ -334,6 +335,7 @@ let apply_blueprint ?wasm_pvm_fallback ?log_file ?profile ~data_dir
   in
   let*! (Qty before_height) = current_block_height ~root evm_state in
   let* evm_state =
+    Opentelemetry_lwt.Trace.with_ "Evm_state.execute" @@ fun _ ->
     execute
       ~native_execution:(native_execution_policy = Configuration.Always)
       ?wasm_pvm_fallback

@@ -727,6 +727,7 @@ module State = struct
       Misc.with_timing
         (fun time -> Lwt.return (time_processed := time))
         (fun () ->
+          Opentelemetry_lwt.Trace.with_ "Evm_state.apply_blueprint" @@ fun _ ->
           Evm_state.apply_blueprint
             ~native_execution_policy:
               ctxt.configuration.kernel_execution.native_execution_policy
@@ -973,6 +974,8 @@ module State = struct
              split_info,
              execution_gas ) =
         let* () = apply_evm_events conn ctxt events in
+        Opentelemetry_lwt.Trace.with_ "State.apply_blueprint_store_unsafe"
+        @@ fun _ ->
         apply_blueprint_store_unsafe
           ctxt
           conn
@@ -1872,6 +1875,7 @@ module Handlers = struct
         let ctxt = Worker.state self in
         State.Transaction.run ctxt @@ fun ctxt conn ->
         let* block =
+          Opentelemetry_lwt.Trace.with_ "State.apply_blueprint" @@ fun _ ->
           State.apply_blueprint
             ?events
             ctxt
