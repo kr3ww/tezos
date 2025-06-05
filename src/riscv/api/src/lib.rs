@@ -24,6 +24,7 @@ use octez_riscv::pvm::node_pvm::NodePvmLayout;
 use octez_riscv::pvm::node_pvm::PvmStorage;
 use octez_riscv::pvm::node_pvm::PvmStorageError;
 use octez_riscv::state_backend::OwnedProofPart;
+use octez_riscv::state_backend::ProofTree;
 use octez_riscv::state_backend::owned_backend::Owned;
 use octez_riscv::state_backend::proof_backend::proof;
 use octez_riscv::state_backend::proof_backend::proof::ProofParserStart;
@@ -530,7 +531,11 @@ ocaml::custom!(Proof);
 pub fn octez_riscv_proof_start_state(proof: Pointer<Proof>) -> [u8; 32] {
     match proof.as_ref() {
         Proof::Protocol(_) => todo!("RV-XXX: Protocol can't obtain start state of proof"),
-        Proof::RollupNode(proof) => proof.initial_state_hash().into(),
+        Proof::RollupNode(proof) => {
+            let p = proof.initial_state_hash().into();
+            eprintln!("Start state hash: {:?} --- \n", p);
+            p
+        }
     }
 }
 
@@ -629,6 +634,18 @@ pub fn octez_riscv_deserialise_proof(bytes: &[u8]) -> Result<Pointer<Proof>, Str
         .map_err(|e| e.to_string())?;
 
     let pvm = NodePvm::bind(space);
+
+    let OwnedProofPart::Present(ref merkle_tree) = proof_tree else {
+        return Err("Deserialised proof tree is absent".to_string());
+    };
+
+    let initial_state_hash = pvm.partial_state_hash(ProofTree::Present(&merkle_tree));
+
+    println!(
+        "Deserialised proof with initial state hash: {:?}\n and final state hash: {:?}\n",
+        initial_state_hash, final_state_hash
+    );
+
     Ok(Proof::Protocol(ProtocolProof {
         pvm,
         proof_tree,

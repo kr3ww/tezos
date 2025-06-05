@@ -162,13 +162,23 @@ let install_boot_sector state boot_sector =
 let get_current_level state = Lwt.return (Api.octez_riscv_get_level state)
 
 let state_hash state =
-  riscv_hash_to_rollup_state_hash @@ Api.octez_riscv_state_hash state
+  riscv_hash_to_rollup_state_hash
+  @@
+  let bytes = Api.octez_riscv_state_hash state in
+  print_string @@ "State hash: " ^ Hex.hexdump_s (Hex.of_bytes bytes) ^ "\n" ;
+  bytes
 
 let set_input state input =
   Lwt.return (Api.octez_riscv_set_input state (to_api_input input))
 
 let proof_start_state proof =
-  riscv_hash_to_rollup_state_hash @@ Api.octez_riscv_proof_start_state proof
+  riscv_hash_to_rollup_state_hash
+  @@
+  let bytes = Api.octez_riscv_proof_start_state proof in
+  print_string @@ "Proof start state: "
+  ^ Hex.hexdump_s (Hex.of_bytes bytes)
+  ^ "\n" ;
+  bytes
 
 let proof_stop_state proof =
   riscv_hash_to_rollup_state_hash @@ Api.octez_riscv_proof_stop_state proof
