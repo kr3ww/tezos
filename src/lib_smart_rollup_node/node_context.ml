@@ -100,7 +100,7 @@ type 'a t = {
   block_finality_time : int;
   kind : Kind.t;
   unsafe_patches : Pvm_patches.t;
-  lockfile : Lwt_unix.file_descr;
+  unlock : unit -> unit Lwt.t;
   store : 'store store;
   context : 'context Context.t;
   lcc : lcc Reference.rw;
@@ -199,6 +199,18 @@ let checkout_context node_ctxt block_hash =
         (Rollup_node_errors.Cannot_checkout_context
            (block_hash, Some context_hash))
   | Some ctxt -> return ctxt
+
+let is_before_origination (node_ctxt : _ t) (head : Layer1.head) =
+  let origination_level = node_ctxt.genesis_info.level in
+  head.level < origination_level
+
+let context_of_head node_ctxt head =
+  let open Lwt_result_syntax in
+  if is_before_origination node_ctxt head then
+    (* This is before we have interpreted the boot sector, so we start
+       with an empty context in genesis *)
+    return (Context.empty node_ctxt.context)
+  else checkout_context node_ctxt head.Layer1.hash
 
 let dal_supported node_ctxt =
   node_ctxt.dal_cctxt <> None
@@ -1076,11 +1088,6 @@ let save_context_split_level node_ctxt level =
   Store.State.Last_context_split.set node_ctxt.store level
 
 let store_gc node_ctxt = Store.gc node_ctxt.store
-
-let cancel_gc node_ctxt =
-  let open Lwt_syntax in
-  let canceled_context_gc = Context.cancel_gc node_ctxt.context in
-  return canceled_context_gc
 
 let check_level_available node_ctxt accessed_level =
   let open Lwt_result_syntax in

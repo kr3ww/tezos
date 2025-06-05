@@ -27,6 +27,8 @@ open Protocol
 open Alpha_context
 open Context_wrapper
 
+let protocol = Protocol.hash
+
 let context = Pvm.context
 
 let get_tick kind state =

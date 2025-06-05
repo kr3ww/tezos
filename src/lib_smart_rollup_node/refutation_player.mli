@@ -27,21 +27,25 @@
     coordinator will spawn a new refutation player for each refutation game.
 *)
 
+open Refutation_player_types
+
 (** [init_and_play node_ctxt ~self ~conflict ~game ~level] initializes a new
     refutation game player for signer [self].  After initizialization, the
     worker will play the next move depending on the [game] state.  If no [game]
     is passed, the worker will play the opening move for [conflict].  *)
 val init_and_play :
+  'a action ->
   _ Node_context.rw_context ->
   self:Signature.public_key_hash ->
   conflict:Game.conflict ->
   game:Game.t option ->
   level:int32 ->
-  unit tzresult Lwt.t
+  'a tzresult Lwt.t
 
 (** [play opponent game ~level] makes the worker for the game against [opponent]
     play the next move depending on the [game] state for their conflict.  *)
-val play : Signature.public_key_hash -> Game.t -> level:int32 -> unit Lwt.t
+val play :
+  'a action -> Signature.public_key_hash -> Game.t -> level:int32 -> 'a Lwt.t
 
 (** Shutdown a refutation game player against a given opponent. *)
 val shutdown : Signature.public_key_hash -> unit Lwt.t

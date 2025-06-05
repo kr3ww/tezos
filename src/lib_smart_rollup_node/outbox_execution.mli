@@ -25,14 +25,13 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** [publish_execute_whitelist_update_message node_ctxt] checks,
+(** [publish_execute_whitelist_update_message interpreter] checks,
     starting from the lcc, for the presence of the whitelist update
     message to execute. It publishes and executes the most
     recent/closest one. *)
 val publish_execute_whitelist_update_message :
-  _ Node_context.rw_context -> unit tzresult Lwt.t
+  Interpreter_process.t -> unit tzresult Lwt.t
 
-(** [publish_executable_message node_ctxt] publishes on L1 all outbox messages
+(** [publish_executable_message interpreter] publishes on L1 all outbox messages
     that can be executed and that have not yet been executed. *)
-val publish_executable_messages :
-  _ Node_context.rw_context -> unit tzresult Lwt.t
+val publish_executable_messages : Interpreter_process.t -> unit tzresult Lwt.t

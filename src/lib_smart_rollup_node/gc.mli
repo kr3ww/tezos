@@ -6,7 +6,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** [run ?wait_finished ?force node_ctxt level] triggers garbage collection
+(** [run ?wait_finished ?force interpreter level] triggers garbage collection
     for the node in accordance with [node_ctxt.config.gc_parameters]. Upon
     completion, all data for L2 levels lower than [level] will be removed. If
     [wait_finished] is [true], the call blocks until the GC completes, otherwise
@@ -15,6 +15,6 @@
 val run :
   ?wait_finished:bool ->
   ?force:bool ->
-  Node_context.rw ->
+  Interpreter_process.t ->
   level:int32 ->
   unit tzresult Lwt.t

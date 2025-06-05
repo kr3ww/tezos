@@ -187,6 +187,7 @@ val setup_rollup :
   ?whitelist:string list ->
   ?sc_rollup:string ->
   ?allow_degraded:bool ->
+  ?external_interpreter:bool ->
   Node.t ->
   Client.t ->
   (Sc_rollup_node.t * string) Lwt.t
@@ -262,6 +263,7 @@ type refutation_scenario_parameters = {
   bad_reveal_at : int list;
   priority : [`Priority_honest | `Priority_loser | `No_priority];
   allow_degraded : bool;
+  external_interpreter : bool;
 }
 
 val refutation_scenario_parameters :
@@ -274,6 +276,7 @@ val refutation_scenario_parameters :
   ?priority:[`No_priority | `Priority_honest | `Priority_loser] ->
   ?allow_degraded:bool ->
   ?input_format:[`Raw | `Hex] ->
+  ?external_interpreter:bool ->
   string list list ->
   refutation_scenario_parameters
 
@@ -402,7 +405,7 @@ val test_refutation_scenario_aux :
   mode:Sc_rollup_node.mode ->
   kind:string ->
   refutation_scenario_parameters ->
-  'a ->
+  Protocol.t ->
   Sc_rollup_node.t ->
   string ->
   Node.t ->

@@ -25,22 +25,26 @@
 
 (** This module implements the refutation game logic of the rollup node. *)
 
+open Refutation_player_types
+
 (** [play_opening_move node_ctxt conflict] injects the opening refutation
     game move for [conflict]. *)
 val play_opening_move :
+  'a action ->
   _ Node_context.t ->
   Octez_smart_rollup.Game.conflict ->
-  (unit, tztrace) result Lwt.t
+  'a tzresult Lwt.t
 
 (** [play head_block plugin node_ctxt cache ~self ~commitment_period_tick_offset
     game opponent] injects the next move in the refutation [game] played by
     [self] and [opponent], where [commitment_period_tick_offset] is the tick
     offset for the commitment period for the conflict. *)
 val play :
+  'a action ->
   _ Node_context.rw_context ->
   Pvm_plugin_sig.state_cache ->
   self:Signature.public_key_hash ->
   commitment_period_tick_offset:Z.t ->
   Octez_smart_rollup.Game.t ->
   Signature.public_key_hash ->
-  (unit, tztrace) result Lwt.t
+  'a tzresult Lwt.t

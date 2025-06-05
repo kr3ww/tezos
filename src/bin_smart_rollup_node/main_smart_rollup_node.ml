@@ -67,11 +67,12 @@ let config_init_command =
           no_degraded_arg
           gc_frequency_arg
           history_mode_arg)
-       (args4
+       (args5
           cors_allowed_origins_arg
           cors_allowed_headers_arg
           bail_on_disagree_switch
-          unsafe_disable_wasm_kernel_checks_switch))
+          unsafe_disable_wasm_kernel_checks_switch
+          external_interpreter_switch))
     (prefix "init" @@ mode_param
     @@ prefixes ["config"; "for"]
     @@ sc_rollup_address_param
@@ -103,7 +104,8 @@ let config_init_command =
            ( allowed_origins,
              allowed_headers,
              bail_on_disagree,
-             unsafe_disable_wasm_kernel_checks ) )
+             unsafe_disable_wasm_kernel_checks,
+             enable_external_interpreter ) )
          mode
          sc_rollup_address
          operators
@@ -144,6 +146,7 @@ let config_init_command =
           ~allowed_headers
           ~apply_unsafe_patches:false
           ~bail_on_disagree
+          ~enable_external_interpreter
       in
       let config_file = Configuration.config_filename ~data_dir config_file in
       let* () = Configuration.save ~force ~config_file config in
@@ -173,7 +176,7 @@ let legacy_run_command =
           metrics_addr_arg
           enable_performance_metrics_arg
           disable_performance_metrics_arg)
-       (args20
+       (args21
           loser_mode_arg
           reconnection_delay_arg
           dal_node_endpoint_arg
@@ -193,7 +196,8 @@ let legacy_run_command =
           cors_allowed_headers_arg
           apply_unsafe_patches_switch
           bail_on_disagree_switch
-          unsafe_disable_wasm_kernel_checks_switch))
+          unsafe_disable_wasm_kernel_checks_switch
+          external_interpreter_switch))
     (prefixes ["run"] @@ stop)
     (fun ( ( data_dir,
              config_file,
@@ -224,7 +228,8 @@ let legacy_run_command =
              allowed_headers,
              apply_unsafe_patches,
              bail_on_disagree,
-             unsafe_disable_wasm_kernel_checks ) )
+             unsafe_disable_wasm_kernel_checks,
+             enable_external_interpreter ) )
          cctxt ->
       let* () =
         when_ (enable_performance_metrics && disable_performance_metrics)
@@ -264,6 +269,7 @@ let legacy_run_command =
           ~allowed_headers
           ~apply_unsafe_patches
           ~bail_on_disagree
+          ~enable_external_interpreter
       in
       Rollup_node_daemon.run
         ~data_dir
@@ -295,7 +301,7 @@ let run_command =
           reconnection_delay_arg
           dal_node_endpoint_arg
           pre_images_endpoint_arg)
-       (args16
+       (args17
           injector_retention_period_arg
           injector_attempts_arg
           injection_ttl_arg
@@ -311,7 +317,8 @@ let run_command =
           cors_allowed_headers_arg
           apply_unsafe_patches_switch
           bail_on_disagree_switch
-          unsafe_disable_wasm_kernel_checks_switch))
+          unsafe_disable_wasm_kernel_checks_switch
+          external_interpreter_switch))
     (prefixes ["run"] @@ mode_param @@ prefixes ["for"]
    @@ sc_rollup_address_param
     @@ prefixes ["with"; "operators"]
@@ -343,7 +350,8 @@ let run_command =
              allowed_headers,
              apply_unsafe_patches,
              bail_on_disagree,
-             unsafe_disable_wasm_kernel_checks ) )
+             unsafe_disable_wasm_kernel_checks,
+             enable_external_interpreter ) )
          mode
          sc_rollup_address
          operators
@@ -386,6 +394,7 @@ let run_command =
           ~allowed_headers
           ~apply_unsafe_patches
           ~bail_on_disagree
+          ~enable_external_interpreter
       in
       Rollup_node_daemon.run
         ~data_dir
@@ -754,5 +763,17 @@ module Daemon_node_config = struct
 end
 
 let () = Tezos_layer2_store.Snapshot_utils.add_download_command ()
+
+let () =
+  if
+    Filename.basename Sys.argv.(0)
+    = External_interpreter.Parameters.external_process_name
+  then External_interpreter.Command_line.Interpreter.run ()
+
+let () =
+  if
+    Filename.basename Sys.argv.(0)
+    = External_interpreter.Parameters.hypervisor_name
+  then External_interpreter.Command_line.Hypervisor.run ()
 
 let () = Client_main_run.run (module Daemon_node_config) ~select_commands

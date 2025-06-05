@@ -27,8 +27,9 @@
 
 open Node_context
 
-(** [lock ~data_dir] locks the [data_dir]. *)
-val lock : data_dir:string -> Lwt_unix.file_descr tzresult Lwt.t
+(** [lock ~data_dir] locks the [data_dir]. It returns a function to unlock
+    it. *)
+val lock : data_dir:string -> (unit -> unit Lwt.t) tzresult Lwt.t
 
 (** [init cctxt ~data_dir mode l1_ctxt genesis_info protocol configuration]
     initializes the rollup representation. The rollup origination level and kind

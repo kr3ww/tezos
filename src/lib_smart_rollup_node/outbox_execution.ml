@@ -43,9 +43,11 @@ module Lwt_result_option_syntax = struct
   let fail = Lwt_result_syntax.return_none
 end
 
-let executable_whitelist_update_message (node_ctxt : _ Node_context.t) =
+let executable_whitelist_update_message (interpreter : Interpreter_process.t) =
   let open Lwt_result_syntax in
   let open Lwt_result_option_syntax in
+  let module Interpreter = (val interpreter) in
+  let node_ctxt = Interpreter.node_ctxt in
   let lcc = Reference.get node_ctxt.lcc in
   (* if rollup is private this will return None and no further
      computation will be done. *)
@@ -62,7 +64,7 @@ let executable_whitelist_update_message (node_ctxt : _ Node_context.t) =
       .max_number_of_stored_cemented_commitments
   in
   let rec fold_over_outbox_level_in_commmitment ~cemented_commitment_hash
-      ~bottom_outbox_level ~outbox_level state =
+      ~bottom_outbox_level ~outbox_level context_hash state =
     if outbox_level < bottom_outbox_level then fail
     else
       let* (module Plugin) =
@@ -82,6 +84,7 @@ let executable_whitelist_update_message (node_ctxt : _ Node_context.t) =
             ~cemented_commitment_hash
             ~bottom_outbox_level
             ~outbox_level:(Int32.pred outbox_level)
+            context_hash
             state
       | Some message_index
         when outbox_level = last_whitelist_update.outbox_level
@@ -97,8 +100,9 @@ let executable_whitelist_update_message (node_ctxt : _ Node_context.t) =
               message_index
           in
           let* proof =
-            Plugin.Pvm.produce_serialized_output_proof
-              node_ctxt
+            Interpreter.produce_serialized_output_proof
+              (module Plugin.Pvm : Pvm_plugin_sig.S)
+              context_hash
               state
               ~outbox_level
               ~message_index
@@ -121,7 +125,10 @@ let executable_whitelist_update_message (node_ctxt : _ Node_context.t) =
         fail
       else
         let* block_hash = Node_context.hash_of_level node_ctxt inbox_level in
-        let* ctxt = Node_context.checkout_context node_ctxt block_hash in
+        let* context_hash =
+          Node_context.get_context_hash node_ctxt block_hash
+        in
+        let*!* ctxt = Context.checkout node_ctxt.context context_hash in
         let*!* state = Context.PVMState.find ctxt in
         let bottom_outbox_level =
           Int32.(
@@ -134,6 +141,7 @@ let executable_whitelist_update_message (node_ctxt : _ Node_context.t) =
             ~cemented_commitment_hash
             ~bottom_outbox_level
             ~outbox_level:inbox_level
+            context_hash
             state
         in
         match found_message with
@@ -156,13 +164,16 @@ let execute_whitelist_update_message_aux (node_ctxt : _ Node_context.t)
   let* _hash = Injector.add_pending_operation outbox_message in
   return_unit
 
-let publish_execute_whitelist_update_message (node_ctxt : _ Node_context.t) =
+let publish_execute_whitelist_update_message
+    (interpreter : Interpreter_process.t) =
   let open Lwt_result_syntax in
+  let module Interpreter = (val interpreter) in
+  let node_ctxt = Interpreter.node_ctxt in
   let operator = Node_context.get_operator node_ctxt Executing_outbox in
   unless (operator = None) @@ fun () ->
   (* Configured to execute whitelist update commitments *)
   let* cemented_commitment_and_proof =
-    executable_whitelist_update_message node_ctxt
+    executable_whitelist_update_message interpreter
   in
   let () =
     Reference.map
@@ -213,8 +224,10 @@ let outbox_message_match_filter (message : Outbox_message.summary)
         txs
   | _ -> false
 
-let publish_executable_messages (node_ctxt : _ Node_context.rw_context) =
+let publish_executable_messages (interpreter : Interpreter_process.t) =
   let open Lwt_result_syntax in
+  let module Interpreter = (val interpreter) in
+  let node_ctxt = Interpreter.node_ctxt in
   let operator = Node_context.get_operator node_ctxt Executing_outbox in
   let executes =
     Option.is_some operator
@@ -224,7 +237,14 @@ let publish_executable_messages (node_ctxt : _ Node_context.rw_context) =
   (* Configured to execute outbox messages *)
   let lcc = Reference.get node_ctxt.lcc in
   let* lcc_block_hash = Node_context.hash_of_level node_ctxt lcc.level in
-  let* ctxt = Node_context.checkout_context node_ctxt lcc_block_hash in
+  let* context_hash = Node_context.get_context_hash node_ctxt lcc_block_hash in
+  let*! ctxt = Context.checkout node_ctxt.context context_hash in
+  let* ctxt =
+    match ctxt with
+    | None ->
+        failwith "Cannot checkout context at LCC to execute outbox messages"
+    | Some ctxt -> return ctxt
+  in
   let*! state = Context.PVMState.find ctxt in
   match state with
   | None -> failwith "No PVM state at LCC to execute outbox messages"
@@ -277,8 +297,9 @@ let publish_executable_messages (node_ctxt : _ Node_context.rw_context) =
                     let* res =
                       let open Lwt_result_syntax in
                       let* output_proof =
-                        Plugin.Pvm.produce_serialized_output_proof
-                          node_ctxt
+                        Interpreter.produce_serialized_output_proof
+                          (module Plugin.Pvm : Pvm_plugin_sig.S)
+                          context_hash
                           state
                           ~outbox_level
                           ~message_index

@@ -402,7 +402,7 @@ let originate_sc_rollup ?keys ?hooks ?(burn_cap = Tez.(of_int 9999999))
 let setup_rollup ~kind ?hooks ?alias ?(mode = Sc_rollup_node.Operator)
     ?boot_sector ?(parameters_ty = "string") ?(src = Constant.bootstrap1.alias)
     ?operator ?operators ?data_dir ?rollup_node_name ?whitelist ?sc_rollup
-    ?allow_degraded tezos_node tezos_client =
+    ?allow_degraded ?external_interpreter tezos_node tezos_client =
   let* sc_rollup =
     match sc_rollup with
     | Some sc_rollup ->
@@ -429,6 +429,7 @@ let setup_rollup ~kind ?hooks ?alias ?(mode = Sc_rollup_node.Operator)
       ?operators
       ?name:rollup_node_name
       ?allow_degraded
+      ?external_interpreter
   in
   return (sc_rollup_node, sc_rollup)
 
@@ -538,12 +539,13 @@ type refutation_scenario_parameters = {
   bad_reveal_at : int list;
   priority : [`Priority_honest | `Priority_loser | `No_priority];
   allow_degraded : bool;
+  external_interpreter : bool;
 }
 
 let refutation_scenario_parameters ?(loser_modes = []) ~final_level
     ?(empty_levels = []) ?(stop_loser_at = []) ?(reset_honest_on = [])
     ?(bad_reveal_at = []) ?(priority = `No_priority) ?(allow_degraded = false)
-    ?(input_format = `Raw) inputs =
+    ?(input_format = `Raw) ?(external_interpreter = false) inputs =
   {
     loser_modes;
     inputs;
@@ -555,6 +557,7 @@ let refutation_scenario_parameters ?(loser_modes = []) ~final_level
     bad_reveal_at;
     priority;
     allow_degraded;
+    external_interpreter;
   }
 
 type test = {variant : string option; tags : string list; description : string}
@@ -987,6 +990,7 @@ let test_refutation_scenario_aux ~(mode : Sc_rollup_node.mode) ~kind
       bad_reveal_at;
       priority;
       allow_degraded : _;
+      external_interpreter;
     } protocol sc_rollup_node sc_rollup_address node client =
   let bootstrap1_key = Constant.bootstrap1.public_key_hash in
   let loser_keys =
@@ -1083,7 +1087,8 @@ let test_refutation_scenario_aux ~(mode : Sc_rollup_node.mode) ~kind
           ~default_operator
           ~name:rollup_node_name
           ~loser_mode
-          ~allow_degraded)
+          ~allow_degraded
+          ~external_interpreter)
       loser_keys
       loser_modes
   in

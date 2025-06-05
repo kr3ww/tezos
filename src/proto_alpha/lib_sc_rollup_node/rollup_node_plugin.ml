@@ -26,7 +26,6 @@
 module Plugin : Protocol_plugin_sig.S = struct
   let protocol = Protocol.hash
 
-  module RPC_directory = RPC_directory
   module Dal_slots_tracker = Dal_slots_tracker
   module Inbox = Inbox
   module Refutation_game_helpers = Refutation_game_helpers
@@ -36,4 +35,6 @@ module Plugin : Protocol_plugin_sig.S = struct
   module Pvm = Pvm_plugin
 end
 
-let () = Protocol_plugins.register (module Plugin)
+let () =
+  Protocol_plugins.register (module Plugin) ;
+  Rpc_protocol_plugins.register (module RPC_directory)

@@ -24,11 +24,14 @@
 (*****************************************************************************)
 
 open Refutation_coordinator_types
-module Player = Refutation_player
 module Pkh_map = Signature.Public_key_hash.Map
 module Pkh_table = Signature.Public_key_hash.Table
 
-type state = {node_ctxt : Node_context.rw; pending_opponents : unit Pkh_table.t}
+type state = {
+  interpreter : Interpreter_process.t;
+  node_ctxt : Node_context.ro;
+  pending_opponents : unit Pkh_table.t;
+}
 
 let untracked_conflicts opponents conflicts =
   List.filter
@@ -54,9 +57,10 @@ let make_game_map self ongoing_games =
     Pkh_map.empty
     ongoing_games
 
-let on_process Layer1.{level; _} state =
-  let node_ctxt = state.node_ctxt in
+let on_process Layer1.{level; _} {node_ctxt; interpreter; pending_opponents} =
   let open Lwt_result_syntax in
+  let module Interp = (val interpreter) in
+  let module Player = Interp.Refutation in
   let refute_signer = Node_context.get_operator node_ctxt Operating in
   match refute_signer with
   | None ->
@@ -76,20 +80,20 @@ let on_process Layer1.{level; _} state =
           (* Current conflicts in L1 *)
           let* conflicts =
             Plugin.Refutation_game_helpers.get_conflicts
-              state.node_ctxt.cctxt
+              node_ctxt.cctxt
               config.sc_rollup_address
               self
           in
           (* Map of opponents the node is playing against to the corresponding
              player worker *)
-          let opponents = Player.current_games () in
+          let* opponents = Player.current_games () in
           (* Conflicts for which we need to start new refutation players.
              Some of these might be ongoing. *)
           let new_conflicts = untracked_conflicts opponents conflicts in
           (* L1 ongoing games *)
           let* ongoing_games =
             Plugin.Refutation_game_helpers.get_ongoing_games
-              state.node_ctxt.cctxt
+              node_ctxt.cctxt
               config.sc_rollup_address
               self
           in
@@ -103,34 +107,31 @@ let on_process Layer1.{level; _} state =
             List.iter_ep
               (fun conflict ->
                 let other = conflict.Octez_smart_rollup.Game.other in
-                Pkh_table.replace state.pending_opponents other () ;
+                Pkh_table.replace pending_opponents other () ;
                 let game = Pkh_map.find_opt other ongoing_game_map in
-                Player.init_and_play node_ctxt ~self ~conflict ~game ~level)
+                Player.init_and_play ~self ~conflict ~game ~level)
               new_conflicts
           in
-          let*! () =
-            (* Play one step of the refutation game in every remaining player *)
-            List.iter_p
-              (fun opponent ->
-                match Pkh_map.find opponent ongoing_game_map with
-                | Some game ->
-                    Pkh_table.remove state.pending_opponents opponent ;
-                    Player.play opponent game ~level
-                | None ->
-                    (* Kill finished players: those who don't aren't
-                       playing against pending opponents that don't have
-                       ongoing games in the L1 *)
-                    if not @@ Pkh_table.mem state.pending_opponents opponent
-                    then Player.shutdown opponent
-                    else Lwt.return_unit)
-              opponents
-          in
-          return_unit)
+          (* Play one step of the refutation game in every remaining player *)
+          List.iter_ep
+            (fun opponent ->
+              match Pkh_map.find opponent ongoing_game_map with
+              | Some game ->
+                  Pkh_table.remove pending_opponents opponent ;
+                  Player.play opponent game ~level
+              | None ->
+                  (* Kill finished players: those who don't aren't
+                     playing against pending opponents that don't have
+                     ongoing games in the L1 *)
+                  if not @@ Pkh_table.mem pending_opponents opponent then
+                    Player.shutdown opponent
+                  else return_unit)
+            opponents)
 
 module Types = struct
   type nonrec state = state
 
-  type parameters = Node_context.rw
+  type parameters = Interpreter_process.t
 end
 
 module Name = struct
@@ -167,8 +168,14 @@ module Handlers = struct
 
   type launch_error = error trace
 
-  let on_launch _w () node_ctxt =
-    Lwt_result.return {node_ctxt; pending_opponents = Pkh_table.create 5}
+  let on_launch _w () (interpreter : Interpreter_process.t) =
+    let module Interp = (val interpreter) in
+    Lwt_result.return
+      {
+        interpreter;
+        node_ctxt = Node_context.readonly Interp.node_ctxt;
+        pending_opponents = Pkh_table.create 5;
+      }
 
   let on_error (type a b) _w st (r : (a, b) Request.t) (errs : b) :
       [`Continue | `Shutdown] tzresult Lwt.t =
@@ -194,10 +201,10 @@ let table = Worker.create_table Queue
 
 let worker_promise, worker_waker = Lwt.task ()
 
-let start (node_ctxt : _ Node_context.t) =
+let start intepreter =
   let open Lwt_result_syntax in
   let*! () = Refutation_game_event.Coordinator.starting () in
-  let+ worker = Worker.launch table () node_ctxt (module Handlers) in
+  let+ worker = Worker.launch table () intepreter (module Handlers) in
   Lwt.wakeup worker_waker worker
 
 let start_in_mode mode =
@@ -207,7 +214,7 @@ let start_in_mode mode =
   | Observer | Batcher -> false
   | Custom ops -> purposes_matches_mode (Custom ops) [Operating]
 
-let init (node_ctxt : _ Node_context.t) =
+let init (interpreter : Interpreter_process.t) =
   let open Lwt_result_syntax in
   match Lwt.state worker_promise with
   | Lwt.Return _ ->
@@ -217,9 +224,10 @@ let init (node_ctxt : _ Node_context.t) =
       (* Worker crashed, not recoverable. *)
       fail [Rollup_node_errors.No_refutation_coordinator; Exn exn]
   | Lwt.Sleep ->
+      let module Interp = (val interpreter) in
+      let mode = Interp.node_ctxt.config.mode in
       (* Never started, start it. *)
-      if start_in_mode node_ctxt.config.mode then start node_ctxt
-      else return_unit
+      if start_in_mode mode then start interpreter else return_unit
 
 (* This is a refutation coordinator for a single scoru *)
 let worker () =
@@ -248,7 +256,12 @@ let shutdown () =
       return_unit
   | Ok w ->
       (* Shut down all current refutation players *)
-      let* () = Player.current_games () |> List.iter_s Player.shutdown in
+      let {interpreter = (module Interp); _} = Worker.state w in
+      let* _ =
+        let open Lwt_result_syntax in
+        let* opponents = Interp.Refutation.current_games () in
+        List.iter_es Interp.Refutation.shutdown opponents
+      in
       Worker.shutdown w
 
 let worker_status () =

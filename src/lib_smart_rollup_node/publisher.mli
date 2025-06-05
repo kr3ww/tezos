@@ -81,7 +81,7 @@ val recover_bond : _ Node_context.t -> unit tzresult Lwt.t
 
 (** Initialize worker for publishing and cementing commitments, if the
     rollup node mode supports it. *)
-val init : Node_context.rw -> unit tzresult Lwt.t
+val init : _ Node_context.t -> unit tzresult Lwt.t
 
 (** [publish_commitments] publishes the commitments that were not yet
     published up to the finalized head and which are after the last cemented

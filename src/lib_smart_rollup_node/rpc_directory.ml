@@ -58,71 +58,78 @@ let get_head_level_opt node_ctxt =
 module Root_directory = Make_directory (struct
   include Rollup_node_services.Root
 
-  type context = Node_context.rw
+  type context = Interpreter_process.t
 
   type subcontext = Node_context.ro
 
-  let context_of_prefix node_ctxt () =
-    Lwt_result.return (Node_context.readonly node_ctxt)
+  let context_of_prefix (module Interpreter : Interpreter_process.IMPL) () =
+    Lwt_result.return (Node_context.readonly Interpreter.node_ctxt)
 end)
 
 module Global_directory = Make_directory (struct
   include Rollup_node_services.Global
 
-  type context = Node_context.rw
+  type context = Interpreter_process.t
 
   type subcontext = Node_context.ro
 
-  let context_of_prefix node_ctxt () =
-    Lwt_result.return (Node_context.readonly node_ctxt)
+  let context_of_prefix (module Interpreter : Interpreter_process.IMPL) () =
+    Lwt_result.return (Node_context.readonly Interpreter.node_ctxt)
 end)
 
 (* The block directory needs to be registered in the protocol plugin. *)
 module Block_directory = Make_sub_directory (struct
   include Rollup_node_services.Block
 
-  type context = Node_context.rw
+  type context = Interpreter_process.t
 
   type subcontext = Node_context.ro * Block_hash.t
 
-  let context_of_prefix node_ctxt (((), block) : prefix) =
+  let context_of_prefix (module Interpreter : Interpreter_process.IMPL)
+      (((), block) : prefix) =
     let open Lwt_result_syntax in
+    let node_ctxt = Node_context.readonly Interpreter.node_ctxt in
     let+ block = Block_directory_helpers.block_of_prefix node_ctxt block in
-    (Node_context.readonly node_ctxt, block)
+    (node_ctxt, block)
 end)
 
 module Block_helpers_directory = Make_sub_directory (struct
-  include Rollup_node_services.Block
+  include Rollup_node_services.Block.Helpers
 
-  type context = Node_context.rw
+  type context = Interpreter_process.t
 
-  type subcontext = Store_sigs.ro Node_context.rw_context * Block_hash.t
+  (* The context needs the interpreter because we need to
+     commit on disk to generate the proofs. *)
+  type subcontext = Interpreter_process.t * Block_hash.t
 
-  let context_of_prefix node_ctxt (((), block) : prefix) =
+  let context_of_prefix
+      ((module Interpreter : Interpreter_process.IMPL) as interpreter)
+      (((), block) : prefix) =
     let open Lwt_result_syntax in
+    let node_ctxt = Interpreter.node_ctxt in
     let+ block = Block_directory_helpers.block_of_prefix node_ctxt block in
-    (Node_context.readonly_store node_ctxt, block)
+    (interpreter, block)
 end)
 
 module Local_directory = Make_directory (struct
   include Rollup_node_services.Local
 
-  type context = Node_context.rw
+  type context = Interpreter_process.t
 
   type subcontext = Node_context.ro
 
-  let context_of_prefix node_ctxt () =
-    Lwt_result.return (Node_context.readonly node_ctxt)
+  let context_of_prefix (module Interpreter : Interpreter_process.IMPL) () =
+    Lwt_result.return (Node_context.readonly Interpreter.node_ctxt)
 end)
 
 module Admin_directory = Make_directory (struct
   include Rollup_node_services.Admin
 
-  type context = Node_context.rw
+  type context = Interpreter_process.t
 
-  type subcontext = Node_context.rw
+  type subcontext = Interpreter_process.t
 
-  let context_of_prefix node_ctxt () = Lwt_result.return node_ctxt
+  let context_of_prefix interp () = Lwt_result.return interp
 end)
 
 let () =
@@ -399,15 +406,22 @@ let get_state_of_lcc (node_ctxt : _ Node_context.t) =
   let open Lwt_result_syntax in
   let lcc = Reference.get node_ctxt.lcc in
   let* block_hash = Node_context.hash_of_level node_ctxt lcc.level in
-  let* ctxt = Node_context.checkout_context node_ctxt block_hash in
+  let* context_hash = Node_context.get_context_hash node_ctxt block_hash in
+  let*! ctxt = Context.checkout node_ctxt.context context_hash in
+  let* ctxt =
+    match ctxt with
+    | None -> failwith "Cannot checkout context at LCC to produce output proof"
+    | Some ctxt -> return ctxt
+  in
   let*! state = Context.PVMState.find ctxt in
-  return state
+  return (state, context_hash)
 
 let () =
   Block_helpers_directory.register1
     Rollup_node_services.Block.Helpers.outbox_proof_simple
-  @@ fun (node_ctxt, block) outbox_level message_index () ->
+  @@ fun ((module Interpreter), block) outbox_level message_index () ->
   let open Lwt_result_syntax in
+  let node_ctxt = Interpreter.node_ctxt in
   let lcc = Reference.get node_ctxt.lcc in
   let*? () =
     error_when
@@ -415,7 +429,7 @@ let () =
       (Rollup_node_errors.Outbox_level_not_cemented
          {outbox_level; lcc_level = lcc.level})
   in
-  let* state = get_state_of_lcc node_ctxt in
+  let* state, context_hash = get_state_of_lcc node_ctxt in
   match state with
   | None ->
       (* This case should never happen as origination creates an LCC which
@@ -426,8 +440,9 @@ let () =
         Protocol_plugins.proto_plugin_for_block node_ctxt block
       in
       let+ proof =
-        Plugin.Pvm.produce_serialized_output_proof
-          node_ctxt
+        Interpreter.produce_serialized_output_proof
+          (module Plugin.Pvm)
+          context_hash
           state
           ~outbox_level
           ~message_index
@@ -832,14 +847,14 @@ let () =
 
 let () =
   Admin_directory.register0 Rollup_node_services.Admin.injector_queues_total
-  @@ fun _node_ctxt () () ->
+  @@ fun _interp () () ->
   let open Lwt_result_syntax in
   let totals = Injector.total_queued_operations () in
   return totals
 
 let () =
   Admin_directory.register0 Rollup_node_services.Admin.injector_queues
-  @@ fun _node_ctxt tag () ->
+  @@ fun _admin tag () ->
   let open Lwt_result_syntax in
   let queues = Injector.get_queues ?tag () in
   let queues =
@@ -864,7 +879,7 @@ let () =
 
 let () =
   Admin_directory.register0 Rollup_node_services.Admin.clear_injector_queues
-  @@ fun _node_ctxt query () ->
+  @@ fun _interp_ctxt query () ->
   Injector.clear_queues
     ~drop_no_order:query#drop_no_order
     ?order_below:query#order
@@ -885,19 +900,16 @@ let () =
 
 let () =
   Admin_directory.register0 Rollup_node_services.Admin.cancel_gc
-  @@ fun node_ctxt () () ->
-  let open Lwt_result_syntax in
-  let*! canceled = Node_context.cancel_gc node_ctxt in
-  return canceled
+  @@ fun (module Interpreter) () () -> Interpreter.cancel_context_gc ()
 
 let add_describe dir =
   Tezos_rpc.Directory.register_describe_directory_service
     dir
     Tezos_rpc.Service.description_service
 
-let top_directory (node_ctxt : _ Node_context.t) =
+let top_directory interpreter =
   List.fold_left
-    (fun dir f -> Tezos_rpc.Directory.merge dir (f node_ctxt))
+    (fun dir f -> Tezos_rpc.Directory.merge dir (f interpreter))
     Tezos_rpc.Directory.empty
     [
       Root_directory.build_directory;
@@ -906,10 +918,10 @@ let top_directory (node_ctxt : _ Node_context.t) =
       Admin_directory.build_directory;
     ]
 
-let build_block_subdirectory node_ctxt =
+let build_block_subdirectory interpreter =
   Tezos_rpc.Directory.merge
-    (Block_directory.build_sub_directory node_ctxt)
-    (Block_helpers_directory.build_sub_directory node_ctxt)
+    (Block_directory.build_sub_directory interpreter)
+    (Block_helpers_directory.build_sub_directory interpreter)
 
 let block_prefix =
   Tezos_rpc.Path.(
@@ -917,9 +929,9 @@ let block_prefix =
 
 let protocol_directories = Protocol_hash.Table.create 3
 
-let build_protocol_directory node_ctxt proto =
-  let plugin =
-    match Protocol_plugins.proto_plugin_for_protocol proto with
+let build_protocol_directory interpreter proto =
+  let (module RPC_plugin) =
+    match Rpc_protocol_plugins.get proto with
     | Error e ->
         Format.kasprintf
           Stdlib.failwith
@@ -930,11 +942,10 @@ let build_protocol_directory node_ctxt proto =
           e
     | Ok p -> p
   in
-  let (module Plugin) = plugin in
-  let block_directory = Plugin.RPC_directory.block_directory node_ctxt in
+  let block_directory = RPC_plugin.block_directory interpreter in
   let full_static_dir =
     Tezos_rpc.Directory.merge
-      (top_directory node_ctxt)
+      (top_directory interpreter)
       (Tezos_rpc.Directory.prefix block_prefix block_directory)
     |> add_describe
   in
@@ -987,9 +998,9 @@ let () =
   let*? _, dir, proto = get_proto_dir ?protocol node_ctxt in
   generate_openapi dir proto
 
-let directory node_ctxt =
-  let dir = top_directory node_ctxt in
-  build_protocol_directories node_ctxt ;
+let directory interpreter =
+  let dir = top_directory interpreter in
+  build_protocol_directories interpreter ;
   let path =
     Tezos_rpc.Path.(
       open_root / "global" / "block" /: Rollup_node_services.Arg.block_id)
@@ -1001,6 +1012,8 @@ let directory node_ctxt =
       path
       (fun ((), block_id) ->
         let open Lwt_syntax in
+        let module Interpreter = (val interpreter) in
+        let node_ctxt = Interpreter.node_ctxt in
         let+ dir =
           let open Lwt_result_syntax in
           let* level =
@@ -1033,5 +1046,9 @@ let generate_openapi ?protocol cctxt =
   let* node_ctxt =
     Node_context_loader.Internal_for_tests.openapi_context cctxt protocol
   in
-  let _, dir = build_protocol_directory node_ctxt protocol in
+  let _, dir =
+    build_protocol_directory
+      (Interpreter_process.mk_internal node_ctxt)
+      protocol
+  in
   generate_openapi dir protocol

@@ -225,6 +225,11 @@ Smart Rollup node
 - Fix issue with reorgs and outbox messages execution (e.g. withdrawals on
   Etherlink) when messages are not in the new chain. (MR :gl:`!17961`)
 
+- New option ``--external-interpreter`` to run the PVM interpreter in an
+  external process. (MRs :gl:`!17794`, :gl:`!17795`, :gl:`!17796`,
+  :gl:`!17814`, :gl:`!17815`, :gl:`!17816`, :gl:`!17817`, :gl:`!17818`,
+  :gl:`!17667`)
+
 Smart Rollup WASM Debugger
 --------------------------
 

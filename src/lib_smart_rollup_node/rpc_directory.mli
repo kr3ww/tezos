@@ -25,10 +25,10 @@
 
 (** The RPC top level directory (without the block directory) for this rollup
     node. *)
-val top_directory : Node_context.rw -> unit Tezos_rpc.Directory.t
+val top_directory : Interpreter_process.t -> unit Tezos_rpc.Directory.t
 
 (** The full RPC directory for the protocol agnostic rollup node. *)
-val directory : Node_context.rw -> unit Tezos_rpc.Directory.t
+val directory : Interpreter_process.t -> unit Tezos_rpc.Directory.t
 
 (** Generate the OpenAPI description for the RPC API of the node. If [protocol]
     is not specified, the API will be generated for the newest protocol. *)
@@ -38,5 +38,5 @@ val generate_openapi :
   Ezjsonm.value tzresult Lwt.t
 
 val build_block_subdirectory :
-  Node_context.rw ->
+  Interpreter_process.t ->
   (unit * Rollup_node_services.Arg.block_id) Tezos_rpc.Directory.t

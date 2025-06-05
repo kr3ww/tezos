@@ -103,6 +103,11 @@ type outbox_message_filter =
       (** Accept transactions which match the filter on their destination and
           entrypoint. *)
 
+(** Parameters for the external interpreter  *)
+type external_interpreter = {
+  enabled : bool;  (** Run the interpreter for the PVM in an external process. *)
+}
+
 type t = {
   sc_rollup_address : Tezos_crypto.Hashed.Smart_rollup_address.t;
   boot_sector_file : string option;
@@ -143,6 +148,7 @@ type t = {
   history_mode : history_mode option;
   cors : Resto_cohttp.Cors.t;
   bail_on_disagree : bool;
+  external_interpreter : external_interpreter;
 }
 
 type error += Empty_operation_kinds_for_custom_mode
@@ -318,6 +324,7 @@ module Cli : sig
     apply_unsafe_patches:bool ->
     unsafe_disable_wasm_kernel_checks:bool ->
     bail_on_disagree:bool ->
+    enable_external_interpreter:bool ->
     t tzresult Lwt.t
 
   val create_or_read_config :
@@ -352,5 +359,6 @@ module Cli : sig
     apply_unsafe_patches:bool ->
     unsafe_disable_wasm_kernel_checks:bool ->
     bail_on_disagree:bool ->
+    enable_external_interpreter:bool ->
     t tzresult Lwt.t
 end

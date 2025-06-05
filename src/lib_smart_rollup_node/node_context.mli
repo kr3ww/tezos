@@ -104,8 +104,7 @@ type 'a t = {
       (** Deterministic block finality time for the layer 1 protocol. *)
   kind : Kind.t;  (** Kind of the smart rollup. *)
   unsafe_patches : Pvm_patches.t;  (** Patches to apply to the PVM. *)
-  lockfile : Lwt_unix.file_descr;
-      (** A lock file acquired when the node starts. *)
+  unlock : unit -> unit Lwt.t;  (** Unlocking the data directory. *)
   store : 'store store;  (** The store for the persistent storage. *)
   context : 'context Context.t;
       (** The persistent context for the rollup node. *)
@@ -200,6 +199,10 @@ val get_context_hash :
     [block_hash]. *)
 val checkout_context :
   < store : _ ; context : 'a > t -> Block_hash.t -> 'a Context.t tzresult Lwt.t
+
+(** Return the context for a block or the genesis one if before origination. *)
+val context_of_head :
+  < store : _ ; context : 'a > t -> Layer1.head -> 'a Context.t tzresult Lwt.t
 
 (** Returns [true] if the rollup node supports the DAL and if DAL is enabled for
     the current protocol. *)
@@ -601,10 +604,6 @@ val save_slot_status :
    Missing docstrings. *)
 
 (** {2 Garbage collection} *)
-
-(** [cancel_gc t] stops any currently ongoing GC. It returns [true] if a GC was
-    canceled. *)
-val cancel_gc : _ rw_context -> bool Lwt.t
 
 type gc_level = {gc_triggered_at : int32; gc_target : int32}
 

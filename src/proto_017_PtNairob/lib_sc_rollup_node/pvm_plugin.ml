@@ -27,6 +27,8 @@ open Protocol
 open Alpha_context
 open Context_wrapper.Irmin
 
+let protocol = Protocol.hash
+
 let context = Pvm.context
 
 module Context = Irmin_context
