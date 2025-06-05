@@ -37,5 +37,25 @@ let job_list_container_scanning =
   let image_tags = ["latest"; "octez-evm-node-latest"; "master"] in
   List.map job_container_scanning image_tags
 
+let job_container_scanning_merge_reports : tezos_job =
+  job
+    ~__POS__
+    ~name:"container_scanning_merge_reports"
+    ~description:
+      "Merge container scanning reports in a single one fitted for Gitlab \
+       Vulnerability report"
+    ~dependencies:
+      (Dependent
+         (List.map (fun job -> Artifacts job) job_list_container_scanning))
+    ~stage:Stages.test
+    ~image:Images.CI.monitoring
+    ~artifacts:
+      (artifacts
+         ~reports:
+           (reports ~container_scanning:"gl-container-scanning-report.json" ())
+         [])
+    [". ./scripts/ci/container_scanning_merge_reports.sh"]
+
 let jobs : tezos_job list =
-  Common.job_datadog_pipeline_trace :: job_list_container_scanning
+  (Common.job_datadog_pipeline_trace :: job_list_container_scanning)
+  @ [job_container_scanning_merge_reports]
