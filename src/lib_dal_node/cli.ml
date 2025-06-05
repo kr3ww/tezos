@@ -723,6 +723,116 @@ module Debug = struct
     Cmdliner.Cmd.group ~default info [Print.cmd (run Debug_print_store_schemas)]
 end
 
+module Upnp = struct
+  open Octez_lib_upnp_args
+  open Octez_lib_upnp
+
+  module Impl = struct
+    let map_port (discovery_options : Shared_args.discovery_options)
+        (mapping_options : Shared_args.mapping_options) ?data_dir ?net_addr
+        ?public_addr () =
+      let open Lwt_result_syntax in
+      let data_dir =
+        Option.value ~default:Configuration_file.default.data_dir data_dir
+      in
+      let*! configuration = Configuration_file.load ~data_dir in
+      let configuration =
+        Result.value ~default:Configuration_file.default configuration
+      in
+      let net_addr, net_port =
+        Option.value ~default:configuration.listen_addr net_addr
+      in
+      let public_addr, public_port =
+        Option.value ~default:configuration.public_addr public_addr
+      in
+      let*! port =
+        Upnp.map_port
+          ?bind_addr:discovery_options.bind_addr
+          ?broadcast_addr:discovery_options.broadcast_addr
+          ?timeout:discovery_options.timeout
+          ?single_search_timeout:discovery_options.single_search_timeout
+          ?local_addr:mapping_options.local_addr
+          ?lease_duration:mapping_options.lease_duration
+          ~description:
+            (Option.value
+               ~default:"Octez-dal-node P2P"
+               mapping_options.description)
+          ~local_port:net_port
+          ~external_port:public_port
+          ~any_net_port:mapping_options.any_net_port
+          ()
+      in
+      match port with
+      | Ok (local_addr, external_port) ->
+          (* Note that the external IP can be retrieved from the gateway, but it
+             avoids leaking it in the logs. *)
+          Format.printf
+            "Redirecting <external_ip>:%d to %s:%d\n%!"
+            external_port
+            local_addr
+            net_port ;
+
+          Configuration_file.save
+            {
+              configuration with
+              public_addr = (public_addr, external_port);
+              listen_addr = (net_addr, net_port);
+            }
+      | Error e -> fail e
+
+    let map_port_cmd search_options mapping_options ?data_dir ?net_addr
+        ?public_addr () =
+      Tezos_base_unix.Event_loop.main_run
+        (map_port
+           search_options
+           mapping_options
+           ?data_dir
+           ?net_addr
+           ?public_addr)
+
+    let process data_dir net_addr public_addr search_options
+        (mapping_options : Shared_args.mapping_options) =
+      if public_addr <> None && mapping_options.any_net_port then
+        `Error (false, Shared_args.exclusive_parameters)
+      else
+        match
+          map_port_cmd
+            search_options
+            mapping_options
+            ?data_dir
+            ?net_addr
+            ?public_addr
+            ()
+        with
+        | Ok () -> `Ok ()
+        | Error e ->
+            `Error (true, Format.asprintf "%a" Error_monad.pp_print_trace e)
+  end
+
+  let command_description =
+    "Port mapping through UPNP/IGD. The gateway must support UPNP and accept \
+     port mapping requests, and the local firewall should accept messages from \
+     it on 1900/UDP, otherwise gateway discovery will fail. Default values \
+     should suffice in general setup."
+
+  let description = [`S "DESCRIPTION"; `P command_description]
+
+  let man = description
+
+  (* Note that this command is temporary as a proof of concept, and will evolve
+     into a full-fledge port mapping command. As such, the documentation is
+     minimal for now as it doesn't make sense. *)
+  let info = Cmdliner.Cmd.info ~doc:"Experimental" ~man "map-port"
+
+  let term =
+    Cmdliner.Term.(
+      ret
+        (const Impl.process $ Term.data_dir $ Term.net_addr $ Term.public_addr
+       $ Shared_args.search_options $ Shared_args.mapping_options))
+
+  let cmd = Cmdliner.Cmd.v info term
+end
+
 type experimental_features = unit
 
 type options = {
@@ -1013,4 +1123,7 @@ let commands =
     let version = Tezos_version_value.Bin_version.octez_version_string in
     Cmdliner.Cmd.info ~doc:"The Octez DAL node" ~version "octez-dal-node"
   in
-  Cmdliner.Cmd.group ~default info [Run.cmd run; Config.cmd run; Debug.cmd run]
+  Cmdliner.Cmd.group
+    ~default
+    info
+    [Run.cmd run; Config.cmd run; Debug.cmd run; Upnp.cmd]
