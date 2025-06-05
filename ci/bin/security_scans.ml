@@ -54,7 +54,11 @@ let job_container_scanning_merge_reports : tezos_job =
          ~reports:
            (reports ~container_scanning:"gl-container-scanning-report.json" ())
          [])
-    [". ./scripts/ci/container_scanning_merge_reports.sh"]
+    [
+      "jq -s '{ version: .[0].version, scan: .[0].scan, vulnerabilities: \
+       map(.vulnerabilities[]), remediations: map(.remediations[])}' \
+       gl-container-scanning-*-report.json > gl-container-scanning-report.json";
+    ]
 
 let jobs : tezos_job list =
   (Common.job_datadog_pipeline_trace :: job_list_container_scanning)
