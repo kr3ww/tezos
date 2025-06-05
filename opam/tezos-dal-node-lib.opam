@@ -19,6 +19,8 @@ depends: [
   "cmdliner" { >= "1.1.0" }
   "opentelemetry"
   "octez-crawler" { = version }
+  "octez-lib-upnp" { = version }
+  "octez-lib-upnp-args" { = version }
   "octez-rust-deps" { with-test & = version }
   "ppx_hash" {with-test}
   "tezt" { with-test & >= "4.1.0" & < "5.0.0" }
