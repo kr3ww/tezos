@@ -937,6 +937,19 @@ module Query = struct
     query (fun key -> {key})
     |+ field "key" Tezos_rpc.Arg.string "" (fun t -> t.key)
     |> seal
+
+  let message_index_query =
+    let open Tezos_rpc.Query in
+    query (fun message_index ->
+        let req name f = function
+          | None ->
+              raise
+                (Invalid (Format.sprintf "Query parameter %s is required" name))
+          | Some arg -> f arg
+        in
+        req "index" Fun.id message_index)
+    |+ opt_field "index" Tezos_rpc.Arg.uint Option.some
+    |> seal
 end
 
 module type PREFIX = sig
@@ -1101,6 +1114,35 @@ module Block = struct
       ~query:Tezos_rpc.Query.empty
       ~output:Encodings.committed_status
       (path / "committed_status")
+
+  module Helpers = struct
+    type nonrec prefix = prefix
+
+    let path = path / "helpers"
+
+    let level_param =
+      let destruct s =
+        match Int32.of_string_opt s with
+        | None -> Error "Invalid level"
+        | Some l when l < 0l -> Error "Invalid level: negative value"
+        | Some l -> Ok l
+      in
+      let construct = Int32.to_string in
+      Tezos_rpc.Arg.make ~name:"level" ~construct ~destruct ()
+
+    let outbox_proof_simple =
+      Tezos_rpc.Service.get_service
+        ~description:
+          "Generate serialized output proof for some outbox message at a given \
+           level and index"
+        ~query:Query.message_index_query
+        ~output:
+          Data_encoding.(
+            obj2
+              (req "commitment" Commitment.Hash.encoding)
+              (req "proof" (string' Hex)))
+        (path / "proofs" / "outbox" /: level_param / "messages")
+  end
 end
 
 module Local = struct
