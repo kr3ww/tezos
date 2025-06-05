@@ -80,7 +80,7 @@ let jobs : tezos_job list =
          List.fold_right concat_reports image_tags " "
        in
        [
-         "jq -s " ^ jq_slurp_filter ^ input_scan_reports
+         "jq --slurp " ^ jq_slurp_filter ^ input_scan_reports
          ^ "> gl-container-scanning-report.json";
        ])
   in

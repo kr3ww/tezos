@@ -139,7 +139,7 @@ container_scanning_merge_reports:
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   script:
-  - 'jq -s ''{ version: .[0].version, scan: .[0].scan, vulnerabilities: map(.vulnerabilities[]),
+  - 'jq --slurp ''{ version: .[0].version, scan: .[0].scan, vulnerabilities: map(.vulnerabilities[]),
     remediations: map(.remediations[])}'' gl-container-report-latest.json gl-container-report-octez-evm-node-v0.25.json
     gl-container-report-master.json > gl-container-scanning-report.json'
   artifacts:
