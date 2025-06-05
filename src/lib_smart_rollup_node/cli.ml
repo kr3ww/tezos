@@ -632,3 +632,20 @@ let external_interpreter_switch : (bool, Client_context.full) Tezos_clic.arg =
     ~long:"external-interpreter"
     ~doc:"Run the interpreter for the PVM in an external process."
     ()
+
+let external_interpreter_max_executions_arg =
+  Tezos_clic.arg
+    ~long:"external-interpreter-max-executions"
+    ~placeholder:"<n>"
+    ~doc:"Restart the external interpreter after <n> executions"
+    positive_int_parameter
+
+let external_interpreter_max_memory_arg =
+  Tezos_clic.arg
+    ~long:"external-interpreter-max-memory"
+    ~placeholder:"<l>"
+    ~doc:
+      "Restart the external interpreter if it consumes more than <l> memory. \
+       <l> can contain suffixes k,M,G,T to indicate the factor."
+  @@ Tezos_clic.parameter (fun (_cctxt : Client_context.full) s ->
+         Configuration.memory_limit_of_string s |> Lwt.return)

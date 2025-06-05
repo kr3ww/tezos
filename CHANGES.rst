@@ -230,6 +230,11 @@ Smart Rollup node
   :gl:`!17814`, :gl:`!17815`, :gl:`!17816`, :gl:`!17817`, :gl:`!17818`,
   :gl:`!17667`)
 
+- New options ``--external-interpreter-max-executions`` and
+  ``--external-interpreter-max-memory`` to automatically restart the external
+  interpreter after a number of steps or when it exceeds a given memory
+  limit. This allows to mitigate the wasmer memory leak. (MR :gl:`!17723`)
+
 Smart Rollup WASM Debugger
 --------------------------
 

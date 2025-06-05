@@ -103,9 +103,17 @@ type outbox_message_filter =
       (** Accept transactions which match the filter on their destination and
           entrypoint. *)
 
+type memory_limit = Limit of float | Percent of float | Unlimited
+
 (** Parameters for the external interpreter  *)
 type external_interpreter = {
-  enabled : bool;  (** Run the interpreter for the PVM in an external process. *)
+  enabled : bool;
+      (** Run the interpreter for the PVM in an external process. *)
+  max_executions : int option;
+      (** Restart the external interpreter after this number of executions. *)
+  max_memory : memory_limit;
+      (** Restart the external interpreter if it consumes more than this limit
+          in memory. *)
 }
 
 type t = {
@@ -160,6 +168,12 @@ val history_mode_of_string : string -> history_mode
 (** [string_of_history_mode p] returns a string representation of history_mode
     [p]. *)
 val string_of_history_mode : history_mode -> string
+
+val memory_limit_of_string : string -> memory_limit tzresult
+
+val string_of_memory_limit : memory_limit -> string
+
+val memory_limit_encoding : memory_limit Data_encoding.t
 
 (** [default_data_dir] is the default value for [data_dir]. *)
 val default_data_dir : string
@@ -325,6 +339,8 @@ module Cli : sig
     unsafe_disable_wasm_kernel_checks:bool ->
     bail_on_disagree:bool ->
     enable_external_interpreter:bool ->
+    external_interpreter_max_executions:int option ->
+    external_interpreter_max_memory:memory_limit option ->
     t tzresult Lwt.t
 
   val create_or_read_config :
@@ -360,5 +376,7 @@ module Cli : sig
     unsafe_disable_wasm_kernel_checks:bool ->
     bail_on_disagree:bool ->
     enable_external_interpreter:bool ->
+    external_interpreter_max_executions:int option ->
+    external_interpreter_max_memory:memory_limit option ->
     t tzresult Lwt.t
 end
