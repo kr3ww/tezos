@@ -48,18 +48,26 @@ module Impl = struct
     let*! bytes = Vector.load_all vec in
     return (Bytes.unsafe_of_string bytes)
 
-  let store_delete tree key is_value =
+  let store_delete tree key is_value trace_id span_id =
     Key_parser.with_key key @@ fun key ->
     Lwt_preemptive.run_in_main (fun () ->
+        let trace_id = Opentelemetry.Trace_id.of_hex trace_id in
+        let span_id = Opentelemetry.Span_id.of_hex span_id in
+        Opentelemetry_lwt.Trace.with_ ~trace_id ~parent:span_id "store_delete"
+        @@ fun _ ->
         let open Lwt_syntax in
         let key = if is_value then key @ ["@"] else key in
         let+ tree = Irmin_context.Tree.remove tree key in
         Ok tree)
 
-  let store_copy tree key1 key2 =
+  let store_copy tree key1 key2 trace_id span_id =
     Key_parser.with_key key1 @@ fun key1 ->
     Key_parser.with_key key2 @@ fun key2 ->
     Lwt_preemptive.run_in_main (fun () ->
+        let trace_id = Opentelemetry.Trace_id.of_hex trace_id in
+        let span_id = Opentelemetry.Span_id.of_hex span_id in
+        Opentelemetry_lwt.Trace.with_ ~trace_id ~parent:span_id "store_copy"
+        @@ fun _ ->
         let open Lwt_syntax in
         let* subtree = Irmin_context.Tree.find_tree tree key1 in
         match subtree with
@@ -68,10 +76,14 @@ module Impl = struct
             Ok tree
         | None -> return (Error Error_code.store_not_a_node))
 
-  let store_move tree key1 key2 =
+  let store_move tree key1 key2 trace_id span_id =
     Key_parser.with_key key1 @@ fun key1 ->
     Key_parser.with_key key2 @@ fun key2 ->
     Lwt_preemptive.run_in_main (fun () ->
+        let trace_id = Opentelemetry.Trace_id.of_hex trace_id in
+        let span_id = Opentelemetry.Span_id.of_hex span_id in
+        Opentelemetry_lwt.Trace.with_ ~trace_id ~parent:span_id "store_move"
+        @@ fun _ ->
         let open Lwt_syntax in
         let* subtree = Irmin_context.Tree.find_tree tree key1 in
         match subtree with
@@ -96,9 +108,13 @@ module Impl = struct
 
   let store_has_value_and_subtrees = 3
 
-  let store_has tree key =
+  let store_has tree key trace_id span_id =
     Key_parser.with_key key @@ fun key ->
     Lwt_preemptive.run_in_main (fun () ->
+        let trace_id = Opentelemetry.Trace_id.of_hex trace_id in
+        let span_id = Opentelemetry.Span_id.of_hex span_id in
+        Opentelemetry_lwt.Trace.with_ ~trace_id ~parent:span_id "store_has"
+        @@ fun _ ->
         let open Lwt_syntax in
         let* value_exists = Irmin_context.Tree.mem_tree tree (key @ ["@"]) in
         let* num_subtrees = Irmin_context.Tree.length tree key in
@@ -119,39 +135,63 @@ module Impl = struct
     | Some tree -> Ok (Irmin_context.Tree.hash tree |> Context_hash.to_bytes)
     | None -> Error Error_code.store_not_a_node
 
-  let store_list_size tree key =
+  let store_list_size tree key trace_id span_id =
     Key_parser.with_key key @@ fun key ->
     Lwt_preemptive.run_in_main (fun () ->
+        let trace_id = Opentelemetry.Trace_id.of_hex trace_id in
+        let span_id = Opentelemetry.Span_id.of_hex span_id in
+        Opentelemetry_lwt.Trace.with_
+          ~trace_id
+          ~parent:span_id
+          "store_list_size"
+        @@ fun _ ->
         let open Lwt_syntax in
         let+ len = Irmin_context.Tree.length tree key in
         Ok len)
 
-  let store_value_size tree key =
+  let store_value_size tree key trace_id span_id =
     Key_parser.with_key key @@ fun key ->
     Lwt_preemptive.run_in_main @@ fun () ->
+    let trace_id = Opentelemetry.Trace_id.of_hex trace_id in
+    let span_id = Opentelemetry.Span_id.of_hex span_id in
+    Opentelemetry_lwt.Trace.with_ ~trace_id ~parent:span_id "store_value_size"
+    @@ fun _ ->
     let open Lwt_result_syntax in
     let* vec = Vector.get tree key in
     Vector.length vec
 
-  let store_read tree key offset num_bytes =
+  let store_read tree key offset num_bytes trace_id span_id =
     Key_parser.with_key key @@ fun key ->
     Lwt_preemptive.run_in_main @@ fun () ->
+    let trace_id = Opentelemetry.Trace_id.of_hex trace_id in
+    let span_id = Opentelemetry.Span_id.of_hex span_id in
+    Opentelemetry_lwt.Trace.with_ ~trace_id ~parent:span_id "store_read"
+    @@ fun _ ->
     let open Lwt_result_syntax in
     let* vector = Vector.get tree key in
     Vector.load_bytes vector ~offset ~num_bytes
 
-  let store_write (tree : Irmin_context.tree) key offset bytes =
+  let store_write (tree : Irmin_context.tree) key offset bytes trace_id span_id
+      =
     Key_parser.with_key key @@ fun key ->
     Lwt_preemptive.run_in_main @@ fun () ->
+    let trace_id = Opentelemetry.Trace_id.of_hex trace_id in
+    let span_id = Opentelemetry.Span_id.of_hex span_id in
+    Opentelemetry_lwt.Trace.with_ ~trace_id ~parent:span_id "store_write"
+    @@ fun _ ->
     let open Lwt_result_syntax in
     let* vector = Vector.get ~create_if_absent:true tree key in
     let* vector = Vector.write_bytes vector offset bytes in
     let*! tree = Vector.add_in_tree tree key vector in
     return (tree, Bytes.length bytes)
 
-  let store_write_all (tree : Irmin_context.tree) key bytes =
+  let store_write_all (tree : Irmin_context.tree) key bytes trace_id span_id =
     Key_parser.with_key key @@ fun key ->
     Lwt_preemptive.run_in_main @@ fun () ->
+    let trace_id = Opentelemetry.Trace_id.of_hex trace_id in
+    let span_id = Opentelemetry.Span_id.of_hex span_id in
+    Opentelemetry_lwt.Trace.with_ ~trace_id ~parent:span_id "store_write_all"
+    @@ fun _ ->
     let open Lwt_result_syntax in
     let*! vector = Vector.empty () in
     let* vector = Vector.write_bytes vector 0 bytes in

@@ -121,6 +121,8 @@ pub fn wasm_runtime_run(
     rollup_address: SmartRollupAddress,
     level: u32,
     inputs: List<OCamlString>,
+    trace_id: OCamlString,
+    span_id: OCamlString,
 ) -> Result<EvmTree, Error> {
     let ctxt = ctxt.as_mut();
     let mut inputs_buffer = InputsBuffer::new(level, inputs.into_vec());
@@ -132,6 +134,8 @@ pub fn wasm_runtime_run(
             inputs_buffer,
             preimages_dir.clone(),
             preimages_endpoint.clone(),
+            trace_id.clone(),
+            span_id.clone(),
         );
         let mut runtime = runtime::load_runtime(
             &ctxt.engine,
