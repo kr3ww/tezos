@@ -92,7 +92,7 @@ let job_container_scanning_merge_reports : tezos_job =
       (Dependent
          [
            Artifacts (job_container_scanning_image "latest");
-           Artifacts (job_container_scanning_image "octez-evm-node-latest");
+           Artifacts (job_container_scanning_image "octez-evm-node-v0.25");
          ])
     ~stage:Stages.test
     ~image:Images.CI.monitoring
@@ -107,6 +107,6 @@ let jobs_security_scans : tezos_job list =
   [
     Common.job_datadog_pipeline_trace;
     job_container_scanning_image "latest";
-    job_container_scanning_image "octez-evm-node-latest";
+    job_container_scanning_image "octez-evm-node-v0.25";
     job_container_scanning_merge_reports;
   ]

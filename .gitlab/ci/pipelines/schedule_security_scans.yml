@@ -68,7 +68,7 @@ container_scanning_latest:
     paths:
     - gl-container-scanning-latest-report.json
 
-container_scanning_octez-evm-node-latest:
+container_scanning_octez-evm-node-v0.25:
   image: aquasec/trivy:latest
   stage: test
   tags:
@@ -88,11 +88,11 @@ container_scanning_octez-evm-node-latest:
   variables:
     TRIVY_NO_PROGRESS: "true"
     TRIVY_CACHE_DIR: .trivycache/
-    FULL_IMAGE_NAME: tezos/tezos:octez-evm-node-latest
-    REPORT: gl-container-scanning-octez-evm-node-latest-report.json
+    FULL_IMAGE_NAME: tezos/tezos:octez-evm-node-v0.25
+    REPORT: gl-container-scanning-octez-evm-node-v0.25-report.json
   artifacts:
     paths:
-    - gl-container-scanning-octez-evm-node-latest-report.json
+    - gl-container-scanning-octez-evm-node-v0.25-report.json
 
 container_scanning_merge_reports:
   image: ${ci_image_name}/monitoring:${ci_image_tag}
@@ -102,11 +102,11 @@ container_scanning_merge_reports:
   needs:
   - oc.docker:ci:amd64
   - container_scanning_latest
-  - container_scanning_octez-evm-node-latest
+  - container_scanning_octez-evm-node-v0.25
   dependencies:
   - oc.docker:ci:amd64
   - container_scanning_latest
-  - container_scanning_octez-evm-node-latest
+  - container_scanning_octez-evm-node-v0.25
   timeout: 60 minutes
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
