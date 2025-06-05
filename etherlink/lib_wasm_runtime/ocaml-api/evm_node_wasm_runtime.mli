@@ -10,15 +10,18 @@ type context
 external wasm_runtime_new_context : unit -> context = "wasm_runtime_new_context"
 
 val wasm_runtime_run :
+  context:context ->
   preimages_dir:string ->
   ?preimages_endpoint:string ->
   native_execution:bool ->
   entrypoint:string ->
-  context ->
-  Irmin_context.tree ->
-  bytes ->
-  int32 ->
-  string list ->
+  tree:Irmin_context.tree ->
+  rollup_address:bytes ->
+  level:int32 ->
+  inputs:string list ->
+  trace_id:string ->
+  span_id:string ->
+  unit ->
   Irmin_context.tree
 
 (** Returns [false] if the kernel was loaded from the cache. *)

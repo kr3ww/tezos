@@ -43,18 +43,24 @@ end
 
 let run ~preimages_dir ?preimages_endpoint ~native_execution ~entrypoint tree
     rollup_address inbox : Irmin_context.tree Lwt.t =
+  Opentelemetry_lwt.Trace.with_ "Lwt_preemptive.detach"
+  @@ fun {trace_id; span_id; _} ->
   Lwt_preemptive.detach
     (fun () ->
       wasm_runtime_run
+        ~context:static_context
         ~preimages_dir
         ?preimages_endpoint:(Option.map Uri.to_string preimages_endpoint)
         ~native_execution
         ~entrypoint
-        static_context
-        tree
-        (Tezos_crypto.Hashed.Smart_rollup_address.to_bytes rollup_address)
-        0l
-        Shared_inbox.(wrap inbox))
+        ~tree
+        ~rollup_address:
+          (Tezos_crypto.Hashed.Smart_rollup_address.to_bytes rollup_address)
+        ~level:0l
+        ~inputs:Shared_inbox.(wrap inbox)
+        ~trace_id:(Opentelemetry.Trace_id.to_hex trace_id)
+        ~span_id:(Opentelemetry.Span_id.to_hex span_id)
+        ())
     ()
 
 let preload_kernel tree =
