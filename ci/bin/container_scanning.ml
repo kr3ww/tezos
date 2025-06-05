@@ -96,7 +96,11 @@ let job_container_scanning_merge_reports : tezos_job =
          ])
     ~stage:Stages.test
     ~image:Images.CI.monitoring
-    ~artifacts:(artifacts ["gl-container-scanning-report.json"])
+    ~artifacts:
+      (artifacts
+         ~reports:
+           (reports ~container_scanning:"gl-container-scanning-report.json" ())
+         [])
     [". ./scripts/ci/container_scanning_merge_reports.sh"]
 
 let jobs_security_scans : tezos_job list =
