@@ -340,6 +340,41 @@ struct
   module Signature = struct
     include Tezos_crypto.Signature.V2
 
+    module Public_key_hash = struct
+      include Public_key_hash
+
+      let of_ed25519 t : t = Ed25519 t
+
+      let of_bls t : t = Bls t
+
+      let of_b58data :
+          Tezos_crypto.Base58.data -> Signature.public_key_hash option =
+        function
+        | Ed25519.Public_key_hash.Data h -> Some (Signature.Ed25519 h)
+        | Secp256k1.Public_key_hash.Data h -> Some (Signature.Secp256k1 h)
+        | P256.Public_key_hash.Data h -> Some (Signature.P256 h)
+        | Bls.Public_key_hash.Data h -> Some (Signature.Bls h)
+        | _ -> None
+
+      let as_bls_opt : t -> _ = function
+        | Bls bls -> Some bls
+        | Ed25519 _ | Secp256k1 _ | P256 _ -> None
+    end
+
+    module Public_key = struct
+      include Public_key
+
+      let of_bls t : t = Bls t
+
+      let is_bls : t -> bool = function
+        | Bls _ -> true
+        | Ed25519 _ | Secp256k1 _ | P256 _ -> false
+
+      let as_bls_opt : t -> _ = function
+        | Bls bls -> Some bls
+        | Ed25519 _ | Secp256k1 _ | P256 _ -> None
+    end
+
     let pop_verify pk proof = Bls.pop_verify pk proof
 
     let check ?watermark pk s bytes =
@@ -357,6 +392,513 @@ struct
              | P256 _ -> "check_signature_p256"
              | Bls _ -> "check_signature_bls");
            ]])
+
+    module Path_public_key_hash = struct
+      module type ENCODING = sig
+        type t
+
+        val to_bytes : t -> bytes
+
+        val of_bytes_opt : bytes -> t option
+      end
+
+      module Make_hex (H : ENCODING) = struct
+        let path_length = 1
+
+        let to_path t l =
+          let (`Hex key) = Hex.of_bytes (H.to_bytes t) in
+          key :: l
+
+        let of_path = function
+          | [path] -> Option.bind (Hex.to_bytes (`Hex path)) H.of_bytes_opt
+          | _ -> None
+      end
+
+      module Path_Ed25519 = Make_hex (Ed25519.Public_key_hash)
+      module Path_Secp256k1 = Make_hex (Secp256k1.Public_key_hash)
+      module Path_P256 = Make_hex (P256.Public_key_hash)
+      module Path_Bls = Make_hex (Bls.Public_key_hash)
+
+      let to_path (key : public_key_hash) l =
+        match key with
+        | Ed25519 h -> "ed25519" :: Path_Ed25519.to_path h l
+        | Secp256k1 h -> "secp256k1" :: Path_Secp256k1.to_path h l
+        | P256 h -> "p256" :: Path_P256.to_path h l
+        | Bls h -> "bls" :: Path_Bls.to_path h l
+
+      let of_path : _ -> public_key_hash option = function
+        | "ed25519" :: rest -> (
+            match Path_Ed25519.of_path rest with
+            | Some pkh -> Some (Ed25519 pkh)
+            | None -> None)
+        | "secp256k1" :: rest -> (
+            match Path_Secp256k1.of_path rest with
+            | Some pkh -> Some (Secp256k1 pkh)
+            | None -> None)
+        | "p256" :: rest -> (
+            match Path_P256.of_path rest with
+            | Some pkh -> Some (P256 pkh)
+            | None -> None)
+        | "bls" :: rest -> (
+            match Path_Bls.of_path rest with
+            | Some pkh -> Some (Bls pkh)
+            | None -> None)
+        | _ -> None
+
+      let path_length =
+        let l1 = Path_Ed25519.path_length
+        and l2 = Path_Secp256k1.path_length
+        and l3 = Path_P256.path_length
+        and l4 = Path_Bls.path_length in
+        assert (Compare.Int.(l1 = l2 && l2 = l3 && l3 = l4)) ;
+        l1 + 1
+    end
+
+    module For_michelson = struct
+      let signature_size = function
+        | (Ed25519 _ : t) | Secp256k1 _ | P256 _ | Unknown _ -> 96
+        | Bls _ -> 128
+
+      let public_key_algo_dependent_size = function
+        | (Ed25519 _ : public_key) -> 64
+        | Secp256k1 _ -> 72
+        | P256 _ -> 96
+        | Bls _ -> 64
+
+      module Gas_costs (S : sig
+        type 'a t = private int
+
+        type may_saturate
+
+        val max : 'a t -> 'a t -> 'a t
+
+        val safe_int : int -> may_saturate t
+
+        module Syntax : sig
+          val ( + ) : _ t -> _ t -> may_saturate t
+
+          val ( * ) : _ t -> _ t -> may_saturate t
+
+          val ( lsr ) : 'a t -> int -> 'a t
+        end
+      end) =
+      struct
+        open S.Syntax
+
+        module Generated = struct
+          (* model encoding/B58CHECK_DECODING_PUBLIC_KEY_HASH_bls *)
+          (* max 10 3600. *)
+          let cost_B58CHECK_DECODING_PUBLIC_KEY_HASH_bls = S.safe_int 3600
+
+          (* model encoding/B58CHECK_DECODING_PUBLIC_KEY_HASH_ed25519 *)
+          (* max 10 3300. *)
+          let cost_B58CHECK_DECODING_PUBLIC_KEY_HASH_ed25519 = S.safe_int 3300
+
+          (* model encoding/B58CHECK_DECODING_PUBLIC_KEY_HASH_p256 *)
+          (* max 10 3300. *)
+          let cost_B58CHECK_DECODING_PUBLIC_KEY_HASH_p256 = S.safe_int 3300
+
+          (* model encoding/B58CHECK_DECODING_PUBLIC_KEY_HASH_secp256k1 *)
+          (* max 10 3300. *)
+          let cost_B58CHECK_DECODING_PUBLIC_KEY_HASH_secp256k1 = S.safe_int 3300
+
+          (* model encoding/B58CHECK_DECODING_PUBLIC_KEY_bls *)
+          (* max 10 79000. *)
+          let cost_B58CHECK_DECODING_PUBLIC_KEY_bls = S.safe_int 79000
+
+          (* model encoding/B58CHECK_DECODING_PUBLIC_KEY_ed25519 *)
+          (* max 10 4200. *)
+          let cost_B58CHECK_DECODING_PUBLIC_KEY_ed25519 = S.safe_int 4200
+
+          (* model encoding/B58CHECK_DECODING_PUBLIC_KEY_p256 *)
+          (* max 10 13450. *)
+          let cost_B58CHECK_DECODING_PUBLIC_KEY_p256 = S.safe_int 13450
+
+          (* model encoding/B58CHECK_DECODING_PUBLIC_KEY_secp256k1 *)
+          (* max 10 9000. *)
+          let cost_B58CHECK_DECODING_PUBLIC_KEY_secp256k1 = S.safe_int 9000
+
+          (* model encoding/B58CHECK_DECODING_SIGNATURE_bls *)
+          (* max 10 6400. *)
+          let cost_B58CHECK_DECODING_SIGNATURE_bls = S.safe_int 6400
+
+          (* model encoding/B58CHECK_DECODING_SIGNATURE_ed25519 *)
+          (* max 10 6400. *)
+          let cost_B58CHECK_DECODING_SIGNATURE_ed25519 = S.safe_int 6400
+
+          (* model encoding/B58CHECK_DECODING_SIGNATURE_p256 *)
+          (* max 10 6400. *)
+          let cost_B58CHECK_DECODING_SIGNATURE_p256 = S.safe_int 6400
+
+          (* model encoding/B58CHECK_DECODING_SIGNATURE_secp256k1 *)
+          (* max 10 6400. *)
+          let cost_B58CHECK_DECODING_SIGNATURE_secp256k1 = S.safe_int 6400
+
+          (* model encoding/B58CHECK_ENCODING_PUBLIC_KEY_HASH_bls *)
+          (* max 10 3200. *)
+          let cost_B58CHECK_ENCODING_PUBLIC_KEY_HASH_bls = S.safe_int 3200
+
+          (* model encoding/B58CHECK_ENCODING_PUBLIC_KEY_HASH_ed25519 *)
+          (* max 10 3200. *)
+          let cost_B58CHECK_ENCODING_PUBLIC_KEY_HASH_ed25519 = S.safe_int 3200
+
+          (* model encoding/B58CHECK_ENCODING_PUBLIC_KEY_HASH_p256 *)
+          (* max 10 3200. *)
+          let cost_B58CHECK_ENCODING_PUBLIC_KEY_HASH_p256 = S.safe_int 3200
+
+          (* model encoding/B58CHECK_ENCODING_PUBLIC_KEY_HASH_secp256k1 *)
+          (* max 10 3200. *)
+          let cost_B58CHECK_ENCODING_PUBLIC_KEY_HASH_secp256k1 = S.safe_int 3200
+
+          (* model encoding/B58CHECK_ENCODING_PUBLIC_KEY_bls *)
+          (* max 10 5900. *)
+          let cost_B58CHECK_ENCODING_PUBLIC_KEY_bls = S.safe_int 5900
+
+          (* model encoding/B58CHECK_ENCODING_PUBLIC_KEY_ed25519 *)
+          (* max 10 4500. *)
+          let cost_B58CHECK_ENCODING_PUBLIC_KEY_ed25519 = S.safe_int 4500
+
+          (* model encoding/B58CHECK_ENCODING_PUBLIC_KEY_p256 *)
+          (* max 10 4550. *)
+          let cost_B58CHECK_ENCODING_PUBLIC_KEY_p256 = S.safe_int 4550
+
+          (* model encoding/B58CHECK_ENCODING_PUBLIC_KEY_secp256k1 *)
+          (* max 10 4950. *)
+          let cost_B58CHECK_ENCODING_PUBLIC_KEY_secp256k1 = S.safe_int 4950
+
+          (* model encoding/B58CHECK_ENCODING_SIGNATURE_bls *)
+          (* max 10 8300. *)
+          let cost_B58CHECK_ENCODING_SIGNATURE_bls = S.safe_int 8300
+
+          (* model encoding/B58CHECK_ENCODING_SIGNATURE_ed25519 *)
+          (* max 10 8300. *)
+          let cost_B58CHECK_ENCODING_SIGNATURE_ed25519 = S.safe_int 8300
+
+          (* model encoding/B58CHECK_ENCODING_SIGNATURE_p256 *)
+          (* max 10 8300. *)
+          let cost_B58CHECK_ENCODING_SIGNATURE_p256 = S.safe_int 8300
+
+          (* model encoding/B58CHECK_ENCODING_SIGNATURE_secp256k1 *)
+          (* max 10 8300. *)
+          let cost_B58CHECK_ENCODING_SIGNATURE_secp256k1 = S.safe_int 8300
+
+          (* model encoding/DECODING_PUBLIC_KEY_HASH_bls *)
+          (* max 10 60. *)
+          let cost_DECODING_PUBLIC_KEY_HASH_bls = S.safe_int 60
+
+          (* model encoding/DECODING_PUBLIC_KEY_HASH_ed25519 *)
+          (* max 10 60. *)
+          let cost_DECODING_PUBLIC_KEY_HASH_ed25519 = S.safe_int 60
+
+          (* model encoding/DECODING_PUBLIC_KEY_HASH_p256 *)
+          (* max 10 60. *)
+          let cost_DECODING_PUBLIC_KEY_HASH_p256 = S.safe_int 60
+
+          (* model encoding/DECODING_PUBLIC_KEY_HASH_secp256k1 *)
+          (* max 10 60. *)
+          let cost_DECODING_PUBLIC_KEY_HASH_secp256k1 = S.safe_int 60
+
+          (* model encoding/DECODING_PUBLIC_KEY_bls *)
+          (* max 10 74000. *)
+          let cost_DECODING_PUBLIC_KEY_bls = S.safe_int 74000
+
+          (* model encoding/DECODING_PUBLIC_KEY_ed25519 *)
+          (* max 10 60. *)
+          let cost_DECODING_PUBLIC_KEY_ed25519 = S.safe_int 60
+
+          (* model encoding/DECODING_PUBLIC_KEY_p256 *)
+          (* max 10 9550. *)
+          let cost_DECODING_PUBLIC_KEY_p256 = S.safe_int 9550
+
+          (* model encoding/DECODING_PUBLIC_KEY_secp256k1 *)
+          (* max 10 4900. *)
+          let cost_DECODING_PUBLIC_KEY_secp256k1 = S.safe_int 4900
+
+          (* model encoding/DECODING_SIGNATURE_bls *)
+          (* max 10 40. *)
+          let cost_DECODING_SIGNATURE_bls = S.safe_int 40
+
+          (* model encoding/DECODING_SIGNATURE_ed25519 *)
+          (* max 10 35. *)
+          let cost_DECODING_SIGNATURE_ed25519 = S.safe_int 35
+
+          (* model encoding/DECODING_SIGNATURE_p256 *)
+          (* max 10 35. *)
+          let cost_DECODING_SIGNATURE_p256 = S.safe_int 35
+
+          (* model encoding/DECODING_SIGNATURE_secp256k1 *)
+          (* max 10 35. *)
+          let cost_DECODING_SIGNATURE_secp256k1 = S.safe_int 35
+
+          (* model encoding/ENCODING_PUBLIC_KEY_HASH_bls *)
+          (* max 10 80. *)
+          let cost_ENCODING_PUBLIC_KEY_HASH_bls = S.safe_int 80
+
+          (* model encoding/ENCODING_PUBLIC_KEY_HASH_ed25519 *)
+          (* max 10 70. *)
+          let cost_ENCODING_PUBLIC_KEY_HASH_ed25519 = S.safe_int 70
+
+          (* model encoding/ENCODING_PUBLIC_KEY_HASH_p256 *)
+          (* max 10 70. *)
+          let cost_ENCODING_PUBLIC_KEY_HASH_p256 = S.safe_int 70
+
+          (* model encoding/ENCODING_PUBLIC_KEY_HASH_secp256k1 *)
+          (* max 10 70. *)
+          let cost_ENCODING_PUBLIC_KEY_HASH_secp256k1 = S.safe_int 70
+
+          (* model encoding/ENCODING_PUBLIC_KEY_bls *)
+          (* max 10 90. *)
+          let cost_ENCODING_PUBLIC_KEY_bls = S.safe_int 90
+
+          (* model encoding/ENCODING_PUBLIC_KEY_ed25519 *)
+          (* max 10 80. *)
+          let cost_ENCODING_PUBLIC_KEY_ed25519 = S.safe_int 80
+
+          (* model encoding/ENCODING_PUBLIC_KEY_p256 *)
+          (* max 10 90. *)
+          let cost_ENCODING_PUBLIC_KEY_p256 = S.safe_int 90
+
+          (* model encoding/ENCODING_PUBLIC_KEY_secp256k1 *)
+          (* max 10 455. *)
+          let cost_ENCODING_PUBLIC_KEY_secp256k1 = S.safe_int 455
+
+          (* model encoding/ENCODING_SIGNATURE_bls *)
+          (* max 10 55. *)
+          let cost_ENCODING_SIGNATURE_bls = S.safe_int 55
+
+          (* model encoding/ENCODING_SIGNATURE_ed25519 *)
+          (* max 10 45. *)
+          let cost_ENCODING_SIGNATURE_ed25519 = S.safe_int 45
+
+          (* model encoding/ENCODING_SIGNATURE_p256 *)
+          (* max 10 45. *)
+          let cost_ENCODING_SIGNATURE_p256 = S.safe_int 45
+
+          (* model encoding/ENCODING_SIGNATURE_secp256k1 *)
+          (* max 10 45. *)
+          let cost_ENCODING_SIGNATURE_secp256k1 = S.safe_int 45
+
+          (* model interpreter/N_ICheck_signature_bls *)
+          (* fun size -> max 10 (1570000. + (3. * size)) *)
+          let cost_N_ICheck_signature_bls size =
+            let size = S.safe_int size in
+            (size * S.safe_int 3) + S.safe_int 1570000
+
+          (* (\* model interpreter/N_ICheck_signature_bls_alloc *\) *)
+          (* (\* fun size -> max 10 0. *\) *)
+          (* let cost_N_ICheck_signature_bls_alloc _size = S.safe_int 10 *)
+
+          (* (\* model interpreter/N_ICheck_signature_bls_synthesized *\) *)
+          (* (\* fun size -> *)
+          (*      let time = 1570000. + (3. * size) in *)
+          (*      let alloc = 0. in max 10 (max time alloc) *\) *)
+          (* let cost_N_ICheck_signature_bls_synthesized size = *)
+          (*   let size = S.safe_int size in *)
+          (*   (size * S.safe_int 3) + S.safe_int 1570000 *)
+
+          (* model interpreter/N_ICheck_signature_ed25519 *)
+          (* fun size -> max 10 (65800. + (1.125 * size)) *)
+          let cost_N_ICheck_signature_ed25519 size =
+            let size = S.safe_int size in
+            (size lsr 3) + size + S.safe_int 65800
+
+          (* (\* model interpreter/N_ICheck_signature_ed25519_alloc *\) *)
+          (* (\* fun size -> max 10 0. *\) *)
+          (* let cost_N_ICheck_signature_ed25519_alloc _size = S.safe_int 10 *)
+
+          (* (\* model interpreter/N_ICheck_signature_ed25519_synthesized *\) *)
+          (* (\* fun size -> *)
+          (*      let time = 65800. + (1.125 * size) in *)
+          (*      let alloc = 0. in max 10 (max time alloc) *\) *)
+          (* let cost_N_ICheck_signature_ed25519_synthesized size = *)
+          (*   let size = S.safe_int size in *)
+          (*   (size lsr 3) + size + S.safe_int 65800 *)
+
+          (* model interpreter/N_ICheck_signature_p256 *)
+          (* fun size -> max 10 (341000. + (1.125 * size)) *)
+          let cost_N_ICheck_signature_p256 size =
+            let size = S.safe_int size in
+            (size lsr 3) + size + S.safe_int 341000
+
+          (* (\* model interpreter/N_ICheck_signature_p256_alloc *\) *)
+          (* (\* fun size -> max 10 0. *\) *)
+          (* let cost_N_ICheck_signature_p256_alloc _size = S.safe_int 10 *)
+
+          (* (\* model interpreter/N_ICheck_signature_p256_synthesized *\) *)
+          (* (\* fun size -> *)
+          (*      let time = 341000. + (1.125 * size) in *)
+          (*      let alloc = 0. in max 10 (max time alloc) *\) *)
+          (* let cost_N_ICheck_signature_p256_synthesized size = *)
+          (*   let size = S.safe_int size in *)
+          (*   (size lsr 3) + size + S.safe_int 341000 *)
+
+          (* model interpreter/N_ICheck_signature_secp256k1 *)
+          (* fun size -> max 10 (51600. + (1.125 * size)) *)
+          let cost_N_ICheck_signature_secp256k1 size =
+            let size = S.safe_int size in
+            (size lsr 3) + size + S.safe_int 51600
+
+          (* (\* model interpreter/N_ICheck_signature_secp256k1_alloc *\) *)
+          (* (\* fun size -> max 10 0. *\) *)
+          (* let cost_N_ICheck_signature_secp256k1_alloc _size = S.safe_int 10 *)
+
+          (* (\* model interpreter/N_ICheck_signature_secp256k1_synthesized *\) *)
+          (* (\* fun size -> *)
+          (*      let time = 51600. + (1.125 * size) in *)
+          (*      let alloc = 0. in max 10 (max time alloc) *\) *)
+          (* let cost_N_ICheck_signature_secp256k1_synthesized size = *)
+          (*   let size = S.safe_int size in *)
+          (*   (size lsr 3) + size + S.safe_int 51600 *)
+        end
+
+        open Generated
+
+        let check_signature_cost_bls = cost_N_ICheck_signature_bls
+
+        let algo_of_public_key (pkey : Signature.public_key) =
+          match pkey with
+          | Ed25519 _ -> Ed25519
+          | Secp256k1 _ -> Secp256k1
+          | P256 _ -> P256
+          | Bls _ -> Bls
+
+        let algo_of_public_key_hash (pkh : Signature.public_key_hash) =
+          match pkh with
+          | Ed25519 _ -> Ed25519
+          | Secp256k1 _ -> Secp256k1
+          | P256 _ -> P256
+          | Bls _ -> Bls
+
+        let check_signature_on_algo algo length =
+          match algo with
+          | Ed25519 -> cost_N_ICheck_signature_ed25519 length
+          | Secp256k1 -> cost_N_ICheck_signature_secp256k1 length
+          | P256 -> cost_N_ICheck_signature_p256 length
+          | Bls -> cost_N_ICheck_signature_bls length
+
+        let check_signature_cost_from_pk pkey length =
+          check_signature_on_algo (algo_of_public_key pkey) length
+
+        let check_signature_cost_from_pkh pkey length =
+          check_signature_on_algo (algo_of_public_key_hash pkey) length
+
+        let max_cost_DECODING_PUBLIC_KEY =
+          S.(
+            max
+              cost_DECODING_PUBLIC_KEY_ed25519
+              (max
+                 cost_DECODING_PUBLIC_KEY_secp256k1
+                 (max
+                    cost_DECODING_PUBLIC_KEY_p256
+                    cost_DECODING_PUBLIC_KEY_bls)))
+
+        let max_cost_B58CHECK_DECODING_PUBLIC_KEY =
+          S.(
+            max
+              cost_B58CHECK_DECODING_PUBLIC_KEY_ed25519
+              (max
+                 cost_B58CHECK_DECODING_PUBLIC_KEY_secp256k1
+                 (max
+                    cost_B58CHECK_DECODING_PUBLIC_KEY_p256
+                    cost_B58CHECK_DECODING_PUBLIC_KEY_bls)))
+
+        let max_cost_DECODING_PUBLIC_KEY_HASH =
+          S.(
+            max
+              cost_DECODING_PUBLIC_KEY_HASH_ed25519
+              (max
+                 cost_DECODING_PUBLIC_KEY_HASH_secp256k1
+                 (max
+                    cost_DECODING_PUBLIC_KEY_HASH_p256
+                    cost_DECODING_PUBLIC_KEY_HASH_bls)))
+
+        let max_cost_B58CHECK_DECODING_PUBLIC_KEY_HASH =
+          S.(
+            max
+              cost_B58CHECK_DECODING_PUBLIC_KEY_HASH_ed25519
+              (max
+                 cost_B58CHECK_DECODING_PUBLIC_KEY_HASH_secp256k1
+                 (max
+                    cost_B58CHECK_DECODING_PUBLIC_KEY_HASH_p256
+                    cost_B58CHECK_DECODING_PUBLIC_KEY_HASH_bls)))
+
+        let max_cost_DECODING_SIGNATURE =
+          S.(
+            max
+              cost_DECODING_SIGNATURE_ed25519
+              (max
+                 cost_DECODING_SIGNATURE_secp256k1
+                 (max cost_DECODING_SIGNATURE_p256 cost_DECODING_SIGNATURE_bls)))
+
+        let max_cost_B58CHECK_DECODING_SIGNATURE =
+          S.(
+            max
+              cost_B58CHECK_DECODING_SIGNATURE_ed25519
+              (max
+                 cost_B58CHECK_DECODING_SIGNATURE_secp256k1
+                 (max
+                    cost_B58CHECK_DECODING_SIGNATURE_p256
+                    cost_B58CHECK_DECODING_SIGNATURE_bls)))
+
+        let max_cost_ENCODING_PUBLIC_KEY =
+          S.(
+            max
+              cost_ENCODING_PUBLIC_KEY_ed25519
+              (max
+                 cost_ENCODING_PUBLIC_KEY_secp256k1
+                 (max
+                    cost_ENCODING_PUBLIC_KEY_p256
+                    cost_ENCODING_PUBLIC_KEY_bls)))
+
+        let max_cost_B58CHECK_ENCODING_PUBLIC_KEY =
+          S.(
+            max
+              cost_B58CHECK_ENCODING_PUBLIC_KEY_ed25519
+              (max
+                 cost_B58CHECK_ENCODING_PUBLIC_KEY_secp256k1
+                 (max
+                    cost_B58CHECK_ENCODING_PUBLIC_KEY_p256
+                    cost_B58CHECK_ENCODING_PUBLIC_KEY_bls)))
+
+        let max_cost_ENCODING_PUBLIC_KEY_HASH =
+          S.(
+            max
+              cost_ENCODING_PUBLIC_KEY_HASH_ed25519
+              (max
+                 cost_ENCODING_PUBLIC_KEY_HASH_secp256k1
+                 (max
+                    cost_ENCODING_PUBLIC_KEY_HASH_p256
+                    cost_ENCODING_PUBLIC_KEY_HASH_bls)))
+
+        let max_cost_B58CHECK_ENCODING_PUBLIC_KEY_HASH =
+          S.(
+            max
+              cost_B58CHECK_ENCODING_PUBLIC_KEY_HASH_ed25519
+              (max
+                 cost_B58CHECK_ENCODING_PUBLIC_KEY_HASH_secp256k1
+                 (max
+                    cost_B58CHECK_ENCODING_PUBLIC_KEY_HASH_p256
+                    cost_B58CHECK_ENCODING_PUBLIC_KEY_HASH_bls)))
+
+        let max_cost_ENCODING_SIGNATURE =
+          S.(
+            max
+              cost_ENCODING_SIGNATURE_ed25519
+              (max
+                 cost_ENCODING_SIGNATURE_secp256k1
+                 (max cost_ENCODING_SIGNATURE_p256 cost_ENCODING_SIGNATURE_bls)))
+
+        let max_cost_B58CHECK_ENCODING_SIGNATURE =
+          S.(
+            max
+              cost_B58CHECK_ENCODING_SIGNATURE_ed25519
+              (max
+                 cost_B58CHECK_ENCODING_SIGNATURE_secp256k1
+                 (max
+                    cost_B58CHECK_ENCODING_SIGNATURE_p256
+                    cost_B58CHECK_ENCODING_SIGNATURE_bls)))
+      end
+    end
   end
 
   module Timelock = Tezos_crypto.Timelock

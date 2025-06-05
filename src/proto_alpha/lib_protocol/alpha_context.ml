@@ -221,12 +221,11 @@ module Operation = struct
   let check_signature (type kind) ctxt (key : Signature.Public_key.t) chain_id
       (op : kind operation) =
     let encoding =
-      if Constants.aggregate_attestation ctxt then
+      if Constants.aggregate_attestation ctxt && Signature.Public_key.is_bls key
+      then
         (* Operations signed by BLS keys use a dedicated serialization encoding,
            which differs only for attestations and preattestations. *)
-        match key with
-        | Bls _ -> bls_mode_unsigned_encoding
-        | _ -> unsigned_encoding
+        bls_mode_unsigned_encoding
       else unsigned_encoding
     in
     check_signature encoding key chain_id op

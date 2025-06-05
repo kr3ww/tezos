@@ -400,11 +400,7 @@ type gas_limit = Max | High | Low | Zero | Custom_gas of Gas.Arith.integral
 let default_low_gas_limit op pkh =
   let {shell; protocol_data = Operation_data protocol_data} = op in
   let op : _ operation = {shell; protocol_data} in
-  let check_sig_gas =
-    Operation_costs.check_signature_cost
-      (Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key_hash pkh)
-      op
-  in
+  let check_sig_gas = Operation_costs.check_signature_cost_from_pkh pkh op in
   let total_cost =
     Gas.(Michelson_v1_gas.Cost_of.manager_operation +@ check_sig_gas)
   in

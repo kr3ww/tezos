@@ -680,16 +680,18 @@ module Consensus = struct
     in
     let* () =
       match vi.mode with
-      | Application _ | Partial_validation _ | Construction _ -> (
-          match consensus_key.consensus_pk with
-          | Bls _ when Constants.aggregate_attestation vi.ctxt ->
-              (* A preattestation with a BLS signature must be included in a
-                 Preattestations_aggregate, even if there is only one in the
-                 block. *)
-              let hash = Operation.hash operation in
-              tzfail
-                (Unaggregated_eligible_operation {kind = Preattestation; hash})
-          | _ -> return_unit)
+      | Application _ | Partial_validation _ | Construction _ ->
+          if
+            Signature.Public_key.is_bls consensus_key.consensus_pk
+            && Constants.aggregate_attestation vi.ctxt
+          then
+            (* A preattestation with a BLS signature must be included in a
+               Preattestations_aggregate, even if there is only one in the
+               block. *)
+            let hash = Operation.hash operation in
+            tzfail
+              (Unaggregated_eligible_operation {kind = Preattestation; hash})
+          else return_unit
       | Mempool -> return_unit
     in
     let* () = check_delegate_is_not_forbidden vi.ctxt consensus_key.delegate in
@@ -815,8 +817,12 @@ module Consensus = struct
       operation.protocol_data.contents
     in
     let* dal_dependent_pk =
-      match (consensus_key.Consensus_key.consensus_pk, dal_content) with
-      | Bls consensus_bls_pk, Some {attestation = dal_attestation}
+      match
+        ( Signature.Public_key.as_bls_opt
+            consensus_key.Consensus_key.consensus_pk,
+          dal_content )
+      with
+      | Some consensus_bls_pk, Some {attestation = dal_attestation}
         when Constants.aggregate_attestation vi.ctxt -> (
           match consensus_key.companion_pk with
           | None ->
@@ -847,7 +853,7 @@ module Consensus = struct
                     Validate_errors.Consensus.Public_key_aggregation_failure
               | Some dal_dependent_bls_pk ->
                   return
-                    (Signature.Bls dal_dependent_bls_pk
+                    (Signature.Public_key.of_bls dal_dependent_bls_pk
                       : Signature.Public_key.t)))
       | _ ->
           (* When the feature flag is not set or the consensus key is
@@ -877,7 +883,7 @@ module Consensus = struct
     in
     let* consensus_key, attesting_power =
       match vi.mode with
-      | Application _ | Partial_validation _ | Construction _ -> (
+      | Application _ | Partial_validation _ | Construction _ ->
           let* () =
             check_block_attestation vi consensus_info consensus_content
           in
@@ -887,15 +893,16 @@ module Consensus = struct
               Attestation
               consensus_content.slot
           in
-          match consensus_key.consensus_pk with
-          | Bls _ when Constants.aggregate_attestation vi.ctxt ->
-              (* An attestation with a BLS signature must be included in an
-                 Attestations_aggregate, even if there is only one in the block.
-              *)
-              let hash = Operation.hash operation in
-              tzfail
-                (Unaggregated_eligible_operation {kind = Attestation; hash})
-          | _ -> return (consensus_key, attesting_power))
+          if
+            Signature.Public_key.is_bls consensus_key.consensus_pk
+            && Constants.aggregate_attestation vi.ctxt
+          then
+            (* An attestation with a BLS signature must be included in an
+               Attestations_aggregate, even if there is only one in the block.
+            *)
+            let hash = Operation.hash operation in
+            tzfail (Unaggregated_eligible_operation {kind = Attestation; hash})
+          else return (consensus_key, attesting_power)
       | Mempool ->
           check_mempool_consensus
             vi
@@ -1121,7 +1128,7 @@ module Consensus = struct
     in
     Operation.check_signature
       info.ctxt
-      (Bls aggregated_pk)
+      (Signature.Public_key.of_bls aggregated_pk)
       info.chain_id
       attestation
 
@@ -1153,7 +1160,7 @@ module Consensus = struct
         let*? () =
           Operation.check_signature
             info.ctxt
-            (Bls public_keys_aggregate)
+            (Signature.Public_key.of_bls public_keys_aggregate)
             info.chain_id
             preattestation
         in
@@ -1331,9 +1338,12 @@ module Consensus = struct
               let* () =
                 check_delegate_is_not_forbidden info.ctxt consensus_key.delegate
               in
-              match consensus_key.consensus_pk with
-              | Bls pk -> return (pk :: public_keys, power + total_voting_power)
-              | _ -> tzfail Validate_errors.Consensus.Non_bls_key_in_aggregate)
+              match
+                Signature.Public_key.as_bls_opt consensus_key.consensus_pk
+              with
+              | Some pk -> return (pk :: public_keys, power + total_voting_power)
+              | None ->
+                  tzfail Validate_errors.Consensus.Non_bls_key_in_aggregate)
             ([], 0)
             committee
         in
@@ -1436,8 +1446,10 @@ module Consensus = struct
               in
               let* () = check_dal_content info level slot consensus_key dal in
               let total_power = attesting_power + total_power in
-              match consensus_key.consensus_pk with
-              | Bls consensus_pk -> (
+              match
+                Signature.Public_key.as_bls_opt consensus_key.consensus_pk
+              with
+              | Some consensus_pk -> (
                   let pks = consensus_pk :: pks in
                   match (dal, consensus_key.companion_pk) with
                   | None, _ -> return (pks, weighted_pks, total_power)
@@ -1460,7 +1472,8 @@ module Consensus = struct
                       tzfail
                         (Missing_companion_key_for_bls_dal
                            (Consensus_key.pkh consensus_key)))
-              | _ -> tzfail Validate_errors.Consensus.Non_bls_key_in_aggregate)
+              | None ->
+                  tzfail Validate_errors.Consensus.Non_bls_key_in_aggregate)
             ([], [], 0)
             committee
         in
@@ -1960,9 +1973,12 @@ module Anonymous = struct
               let* ctxt, consensus_key =
                 Stake_distribution.slot_owner ctxt level slot
               in
-              match consensus_key.consensus_pk with
-              | Bls pk -> return (ctxt, pk :: public_keys)
-              | _ -> tzfail Validate_errors.Consensus.Non_bls_key_in_aggregate)
+              match
+                Signature.Public_key.as_bls_opt consensus_key.consensus_pk
+              with
+              | Some pk -> return (ctxt, pk :: public_keys)
+              | None ->
+                  tzfail Validate_errors.Consensus.Non_bls_key_in_aggregate)
             (vi.ctxt, [])
             committee
         in
@@ -1994,8 +2010,10 @@ module Anonymous = struct
               let* ctxt, consensus_key =
                 Stake_distribution.slot_owner ctxt level slot
               in
-              match consensus_key.consensus_pk with
-              | Bls consensus_pk -> (
+              match
+                Signature.Public_key.as_bls_opt consensus_key.consensus_pk
+              with
+              | Some consensus_pk -> (
                   let pks = consensus_pk :: pks in
                   match (dal, consensus_key.companion_pk) with
                   | None, _ -> return (ctxt, pks, weighted_pks)
@@ -2016,7 +2034,8 @@ module Anonymous = struct
                         (Validate_errors.Consensus
                          .Missing_companion_key_for_bls_dal
                            (Consensus_key.pkh consensus_key)))
-              | _ -> tzfail Validate_errors.Consensus.Non_bls_key_in_aggregate)
+              | None ->
+                  tzfail Validate_errors.Consensus.Non_bls_key_in_aggregate)
             (vi.ctxt, [], [])
             committee
         in
@@ -3016,21 +3035,19 @@ module Manager = struct
   let check_bls_proof_for_manager_pk remaining_gas source
       (public_key : Signature.Public_key.t) proof =
     let open Result_syntax in
-    match (public_key, proof) with
-    | Bls _bls_public_key, None ->
+    match (Signature.Public_key.as_bls_opt public_key, proof) with
+    | Some _bls_public_key, None ->
         result_error
           (Validate_errors.Manager.Missing_bls_proof
              {kind = Manager_pk; source; public_key})
-    | Bls bls_public_key, Some _ ->
+    | Some bls_public_key, Some _ ->
         (* Compute the gas cost to encode the manager public key and
            check the proof. *)
         let gas_cost_for_sig_check =
           let open Saturation_repr.Syntax in
           let size = Bls.Public_key.size bls_public_key in
           Operation_costs.serialization_cost size
-          + Michelson_v1_gas.Cost_of.Interpreter.check_signature_on_algo
-              Bls
-              size
+          + Michelson_v1_gas.Cost_of.Interpreter.check_signature_cost_bls size
         in
         let* (_ : Gas.Arith.fp) =
           record_trace
@@ -3040,19 +3057,19 @@ module Manager = struct
                gas_cost_for_sig_check)
         in
         return_unit
-    | (Ed25519 _ | Secp256k1 _ | P256 _), Some _proof ->
+    | None, Some _proof ->
         result_error
           (Validate_errors.Manager.Unused_bls_proof
              {kind = Manager_pk; source; public_key})
-    | (Ed25519 _ | Secp256k1 _ | P256 _), None -> return_unit
+    | None, None -> return_unit
 
   let check_update_consensus_key vi remaining_gas source
       (public_key : Signature.Public_key.t) proof
       (kind : Operation_repr.consensus_key_kind) =
     let open Result_syntax in
     if Constants.allow_tz4_delegate_enable vi.ctxt then
-      match (public_key, proof, kind) with
-      | Bls _bls_public_key, None, kind ->
+      match (Signature.Public_key.as_bls_opt public_key, proof, kind) with
+      | Some _bls_public_key, None, kind ->
           result_error
             (Validate_errors.Manager.Missing_bls_proof
                {
@@ -3060,16 +3077,14 @@ module Manager = struct
                  source;
                  public_key;
                })
-      | Bls bls_public_key, Some _, _kind ->
+      | Some bls_public_key, Some _, _kind ->
           (* Compute the gas cost to encode the consensus public key and
              check the proof. *)
           let gas_cost_for_sig_check =
             let open Saturation_repr.Syntax in
             let size = Bls.Public_key.size bls_public_key in
             Operation_costs.serialization_cost size
-            + Michelson_v1_gas.Cost_of.Interpreter.check_signature_on_algo
-                Bls
-                size
+            + Michelson_v1_gas.Cost_of.Interpreter.check_signature_cost_bls size
           in
           let* (_ : Gas.Arith.fp) =
             record_trace
@@ -3079,15 +3094,15 @@ module Manager = struct
                  gas_cost_for_sig_check)
           in
           return_unit
-      | (Ed25519 _ | Secp256k1 _ | P256 _), _, Operation_repr.Companion ->
+      | None, _, Operation_repr.Companion ->
           result_error
             (Validate_errors.Manager.Update_companion_key_not_tz4
                {source; public_key})
-      | (Ed25519 _ | Secp256k1 _ | P256 _), Some _proof, Consensus ->
+      | None, Some _proof, Consensus ->
           result_error
             (Validate_errors.Manager.Unused_bls_proof
                {kind = Consensus_pk; source; public_key})
-      | (Ed25519 _ | Secp256k1 _ | P256 _), None, Consensus -> return_unit
+      | None, None, Consensus -> return_unit
     else
       let* () = Delegate.Consensus_key.check_not_tz4 kind public_key in
       match kind with
@@ -3272,9 +3287,7 @@ module Manager = struct
       check_sanity_and_find_public_key vi contents_list
     in
     let signature_checking_gas_cost =
-      Operation_costs.check_signature_cost
-        (Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key source_pk)
-        operation
+      Operation_costs.check_signature_cost_from_pk source_pk operation
     in
     let* gas_used =
       check_contents_list

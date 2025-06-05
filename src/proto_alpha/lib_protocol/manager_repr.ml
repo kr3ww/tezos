@@ -85,7 +85,9 @@ let encoding =
       | Public_key pk -> Public_key_after_S pk)
     (function
       | Hash hash -> Hash hash
-      | Public_key_before_S (Bls _ as pk) -> Hash (Signature.Public_key.hash pk)
-      | Public_key_before_S pk -> Public_key pk
+      | Public_key_before_S pk ->
+          if Signature.Public_key.is_bls pk then
+            Hash (Signature.Public_key.hash pk)
+          else Public_key pk
       | Public_key_after_S pk -> Public_key pk)
     encoding_legacy

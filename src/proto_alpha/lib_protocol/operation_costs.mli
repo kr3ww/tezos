@@ -27,5 +27,8 @@ open Alpha_context
 
 val serialization_cost : int -> Gas.cost
 
-val check_signature_cost :
-  Michelson_v1_gas.Cost_of.Interpreter.algo -> _ operation -> Gas.cost
+val check_signature_cost_from_pk :
+  Signature.public_key -> _ operation -> Gas.cost
+
+val check_signature_cost_from_pkh :
+  Signature.public_key_hash -> _ operation -> Gas.cost

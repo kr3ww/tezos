@@ -1025,15 +1025,15 @@ let apply_manager_operation :
         let* () = Contract.must_be_allocated ctxt source_contract in
         (* Check proof *)
         let* ctxt =
-          match (public_key, proof) with
-          | Bls bls_public_key, Some proof ->
+          match (Signature.Public_key.as_bls_opt public_key, proof) with
+          | Some bls_public_key, Some proof ->
               let*? ctxt =
                 let gas_cost_for_sig_check =
                   let open Saturation_repr.Syntax in
                   let size = Bls.Public_key.size bls_public_key in
                   Operation_costs.serialization_cost size
-                  + Michelson_v1_gas.Cost_of.Interpreter.check_signature_on_algo
-                      Bls
+                  + Michelson_v1_gas.Cost_of.Interpreter
+                    .check_signature_cost_bls
                       size
                 in
                 Gas.consume ctxt gas_cost_for_sig_check
@@ -1460,15 +1460,15 @@ let apply_manager_operation :
         in
         (* Check proof *)
         let* ctxt =
-          match (public_key, proof) with
-          | Bls bls_public_key, Some proof ->
+          match (Signature.Public_key.as_bls_opt public_key, proof) with
+          | Some bls_public_key, Some proof ->
               let*? ctxt =
                 let gas_cost_for_sig_check =
                   let open Saturation_repr.Syntax in
                   let size = Bls.Public_key.size bls_public_key in
                   Operation_costs.serialization_cost size
-                  + Michelson_v1_gas.Cost_of.Interpreter.check_signature_on_algo
-                      Bls
+                  + Michelson_v1_gas.Cost_of.Interpreter
+                    .check_signature_cost_bls
                       size
                 in
                 Gas.consume ctxt gas_cost_for_sig_check
@@ -1488,19 +1488,21 @@ let apply_manager_operation :
         in
         (* Register key *)
         let* ctxt =
-          match (public_key, kind) with
-          | _, Consensus ->
+          match kind with
+          | Consensus ->
               Delegate.Consensus_key.register_update ctxt source public_key
-          | Bls bls_pk, Companion ->
-              Delegate.Consensus_key.register_update_companion
-                ctxt
-                source
-                bls_pk
-          | (Ed25519 _ | Secp256k1 _ | P256 _), Companion ->
-              (* Should not happen if operation has been validated *)
-              tzfail
-                (Validate_errors.Manager.Update_companion_key_not_tz4
-                   {source; public_key})
+          | Companion -> (
+              match Signature.Public_key.as_bls_opt public_key with
+              | Some bls_pk ->
+                  Delegate.Consensus_key.register_update_companion
+                    ctxt
+                    source
+                    bls_pk
+              | None ->
+                  (* Should not happen if operation has been validated *)
+                  tzfail
+                    (Validate_errors.Manager.Update_companion_key_not_tz4
+                       {source; public_key}))
         in
         return
           ( ctxt,
@@ -2504,10 +2506,7 @@ let apply_manager_operations ctxt ~payload_producer chain_id ~mempool_mode
   let ctxt = if mempool_mode then Gas.reset_block_gas ctxt else ctxt in
   let* ctxt, fees_updated_contents_list = take_fees ctxt contents_list in
   let gas_cost_for_sig_check =
-    let algo =
-      Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key_hash source
-    in
-    Operation_costs.check_signature_cost algo operation
+    Operation_costs.check_signature_cost_from_pkh source operation
   in
   let*! ctxt, contents_result_list =
     apply_manager_contents_list
@@ -2684,7 +2683,9 @@ let apply_contents_list (type kind) ctxt chain_id (mode : mode)
         Blinded_public_key_hash.of_ed25519_pkh activation_code pkh
       in
       let sender = `Collected_commitments blinded_pkh in
-      let contract = Contract.Implicit (Signature.Ed25519 pkh) in
+      let contract =
+        Contract.Implicit (Signature.Public_key_hash.of_ed25519 pkh)
+      in
       let* ctxt, amount = Token.balance ctxt sender in
       let* ctxt, bupds =
         Token.transfer ctxt sender (`Contract contract) amount

@@ -13,105 +13,9 @@ open S.Syntax
 (* max 10 1600. *)
 let cost_B58CHECK_DECODING_CHAIN_ID = S.safe_int 1600
 
-(* model encoding/B58CHECK_DECODING_PUBLIC_KEY_HASH_bls *)
-(* max 10 3600. *)
-let cost_B58CHECK_DECODING_PUBLIC_KEY_HASH_bls = S.safe_int 3600
-
-(* model encoding/B58CHECK_DECODING_PUBLIC_KEY_HASH_ed25519 *)
-(* max 10 3300. *)
-let cost_B58CHECK_DECODING_PUBLIC_KEY_HASH_ed25519 = S.safe_int 3300
-
-(* model encoding/B58CHECK_DECODING_PUBLIC_KEY_HASH_p256 *)
-(* max 10 3300. *)
-let cost_B58CHECK_DECODING_PUBLIC_KEY_HASH_p256 = S.safe_int 3300
-
-(* model encoding/B58CHECK_DECODING_PUBLIC_KEY_HASH_secp256k1 *)
-(* max 10 3300. *)
-let cost_B58CHECK_DECODING_PUBLIC_KEY_HASH_secp256k1 = S.safe_int 3300
-
-(* model encoding/B58CHECK_DECODING_PUBLIC_KEY_bls *)
-(* max 10 79000. *)
-let cost_B58CHECK_DECODING_PUBLIC_KEY_bls = S.safe_int 79000
-
-(* model encoding/B58CHECK_DECODING_PUBLIC_KEY_ed25519 *)
-(* max 10 4200. *)
-let cost_B58CHECK_DECODING_PUBLIC_KEY_ed25519 = S.safe_int 4200
-
-(* model encoding/B58CHECK_DECODING_PUBLIC_KEY_p256 *)
-(* max 10 13450. *)
-let cost_B58CHECK_DECODING_PUBLIC_KEY_p256 = S.safe_int 13450
-
-(* model encoding/B58CHECK_DECODING_PUBLIC_KEY_secp256k1 *)
-(* max 10 9000. *)
-let cost_B58CHECK_DECODING_PUBLIC_KEY_secp256k1 = S.safe_int 9000
-
-(* model encoding/B58CHECK_DECODING_SIGNATURE_bls *)
-(* max 10 6400. *)
-let cost_B58CHECK_DECODING_SIGNATURE_bls = S.safe_int 6400
-
-(* model encoding/B58CHECK_DECODING_SIGNATURE_ed25519 *)
-(* max 10 6400. *)
-let cost_B58CHECK_DECODING_SIGNATURE_ed25519 = S.safe_int 6400
-
-(* model encoding/B58CHECK_DECODING_SIGNATURE_p256 *)
-(* max 10 6400. *)
-let cost_B58CHECK_DECODING_SIGNATURE_p256 = S.safe_int 6400
-
-(* model encoding/B58CHECK_DECODING_SIGNATURE_secp256k1 *)
-(* max 10 6400. *)
-let cost_B58CHECK_DECODING_SIGNATURE_secp256k1 = S.safe_int 6400
-
 (* model encoding/B58CHECK_ENCODING_CHAIN_ID *)
 (* max 10 1800. *)
 let cost_B58CHECK_ENCODING_CHAIN_ID = S.safe_int 1800
-
-(* model encoding/B58CHECK_ENCODING_PUBLIC_KEY_HASH_bls *)
-(* max 10 3200. *)
-let cost_B58CHECK_ENCODING_PUBLIC_KEY_HASH_bls = S.safe_int 3200
-
-(* model encoding/B58CHECK_ENCODING_PUBLIC_KEY_HASH_ed25519 *)
-(* max 10 3200. *)
-let cost_B58CHECK_ENCODING_PUBLIC_KEY_HASH_ed25519 = S.safe_int 3200
-
-(* model encoding/B58CHECK_ENCODING_PUBLIC_KEY_HASH_p256 *)
-(* max 10 3200. *)
-let cost_B58CHECK_ENCODING_PUBLIC_KEY_HASH_p256 = S.safe_int 3200
-
-(* model encoding/B58CHECK_ENCODING_PUBLIC_KEY_HASH_secp256k1 *)
-(* max 10 3200. *)
-let cost_B58CHECK_ENCODING_PUBLIC_KEY_HASH_secp256k1 = S.safe_int 3200
-
-(* model encoding/B58CHECK_ENCODING_PUBLIC_KEY_bls *)
-(* max 10 5900. *)
-let cost_B58CHECK_ENCODING_PUBLIC_KEY_bls = S.safe_int 5900
-
-(* model encoding/B58CHECK_ENCODING_PUBLIC_KEY_ed25519 *)
-(* max 10 4500. *)
-let cost_B58CHECK_ENCODING_PUBLIC_KEY_ed25519 = S.safe_int 4500
-
-(* model encoding/B58CHECK_ENCODING_PUBLIC_KEY_p256 *)
-(* max 10 4550. *)
-let cost_B58CHECK_ENCODING_PUBLIC_KEY_p256 = S.safe_int 4550
-
-(* model encoding/B58CHECK_ENCODING_PUBLIC_KEY_secp256k1 *)
-(* max 10 4950. *)
-let cost_B58CHECK_ENCODING_PUBLIC_KEY_secp256k1 = S.safe_int 4950
-
-(* model encoding/B58CHECK_ENCODING_SIGNATURE_bls *)
-(* max 10 8300. *)
-let cost_B58CHECK_ENCODING_SIGNATURE_bls = S.safe_int 8300
-
-(* model encoding/B58CHECK_ENCODING_SIGNATURE_ed25519 *)
-(* max 10 8300. *)
-let cost_B58CHECK_ENCODING_SIGNATURE_ed25519 = S.safe_int 8300
-
-(* model encoding/B58CHECK_ENCODING_SIGNATURE_p256 *)
-(* max 10 8300. *)
-let cost_B58CHECK_ENCODING_SIGNATURE_p256 = S.safe_int 8300
-
-(* model encoding/B58CHECK_ENCODING_SIGNATURE_secp256k1 *)
-(* max 10 8300. *)
-let cost_B58CHECK_ENCODING_SIGNATURE_secp256k1 = S.safe_int 8300
 
 (* model encoding/BLS_FR_FROM_Z *)
 (* max 10 178.443333333 *)
@@ -153,54 +57,6 @@ let cost_DECODING_Chest size =
 (* max 10 9550. *)
 let cost_DECODING_Chest_key = S.safe_int 9550
 
-(* model encoding/DECODING_PUBLIC_KEY_HASH_bls *)
-(* max 10 60. *)
-let cost_DECODING_PUBLIC_KEY_HASH_bls = S.safe_int 60
-
-(* model encoding/DECODING_PUBLIC_KEY_HASH_ed25519 *)
-(* max 10 60. *)
-let cost_DECODING_PUBLIC_KEY_HASH_ed25519 = S.safe_int 60
-
-(* model encoding/DECODING_PUBLIC_KEY_HASH_p256 *)
-(* max 10 60. *)
-let cost_DECODING_PUBLIC_KEY_HASH_p256 = S.safe_int 60
-
-(* model encoding/DECODING_PUBLIC_KEY_HASH_secp256k1 *)
-(* max 10 60. *)
-let cost_DECODING_PUBLIC_KEY_HASH_secp256k1 = S.safe_int 60
-
-(* model encoding/DECODING_PUBLIC_KEY_bls *)
-(* max 10 74000. *)
-let cost_DECODING_PUBLIC_KEY_bls = S.safe_int 74000
-
-(* model encoding/DECODING_PUBLIC_KEY_ed25519 *)
-(* max 10 60. *)
-let cost_DECODING_PUBLIC_KEY_ed25519 = S.safe_int 60
-
-(* model encoding/DECODING_PUBLIC_KEY_p256 *)
-(* max 10 9550. *)
-let cost_DECODING_PUBLIC_KEY_p256 = S.safe_int 9550
-
-(* model encoding/DECODING_PUBLIC_KEY_secp256k1 *)
-(* max 10 4900. *)
-let cost_DECODING_PUBLIC_KEY_secp256k1 = S.safe_int 4900
-
-(* model encoding/DECODING_SIGNATURE_bls *)
-(* max 10 40. *)
-let cost_DECODING_SIGNATURE_bls = S.safe_int 40
-
-(* model encoding/DECODING_SIGNATURE_ed25519 *)
-(* max 10 35. *)
-let cost_DECODING_SIGNATURE_ed25519 = S.safe_int 35
-
-(* model encoding/DECODING_SIGNATURE_p256 *)
-(* max 10 35. *)
-let cost_DECODING_SIGNATURE_p256 = S.safe_int 35
-
-(* model encoding/DECODING_SIGNATURE_secp256k1 *)
-(* max 10 35. *)
-let cost_DECODING_SIGNATURE_secp256k1 = S.safe_int 35
-
 (* model encoding/ENCODING_BLS_FR *)
 (* max 10 80. *)
 let cost_ENCODING_BLS_FR = S.safe_int 80
@@ -226,54 +82,6 @@ let cost_ENCODING_Chest size =
 (* model encoding/ENCODING_Chest_key *)
 (* max 10 7838. *)
 let cost_ENCODING_Chest_key = S.safe_int 7840
-
-(* model encoding/ENCODING_PUBLIC_KEY_HASH_bls *)
-(* max 10 80. *)
-let cost_ENCODING_PUBLIC_KEY_HASH_bls = S.safe_int 80
-
-(* model encoding/ENCODING_PUBLIC_KEY_HASH_ed25519 *)
-(* max 10 70. *)
-let cost_ENCODING_PUBLIC_KEY_HASH_ed25519 = S.safe_int 70
-
-(* model encoding/ENCODING_PUBLIC_KEY_HASH_p256 *)
-(* max 10 70. *)
-let cost_ENCODING_PUBLIC_KEY_HASH_p256 = S.safe_int 70
-
-(* model encoding/ENCODING_PUBLIC_KEY_HASH_secp256k1 *)
-(* max 10 70. *)
-let cost_ENCODING_PUBLIC_KEY_HASH_secp256k1 = S.safe_int 70
-
-(* model encoding/ENCODING_PUBLIC_KEY_bls *)
-(* max 10 90. *)
-let cost_ENCODING_PUBLIC_KEY_bls = S.safe_int 90
-
-(* model encoding/ENCODING_PUBLIC_KEY_ed25519 *)
-(* max 10 80. *)
-let cost_ENCODING_PUBLIC_KEY_ed25519 = S.safe_int 80
-
-(* model encoding/ENCODING_PUBLIC_KEY_p256 *)
-(* max 10 90. *)
-let cost_ENCODING_PUBLIC_KEY_p256 = S.safe_int 90
-
-(* model encoding/ENCODING_PUBLIC_KEY_secp256k1 *)
-(* max 10 455. *)
-let cost_ENCODING_PUBLIC_KEY_secp256k1 = S.safe_int 455
-
-(* model encoding/ENCODING_SIGNATURE_bls *)
-(* max 10 55. *)
-let cost_ENCODING_SIGNATURE_bls = S.safe_int 55
-
-(* model encoding/ENCODING_SIGNATURE_ed25519 *)
-(* max 10 45. *)
-let cost_ENCODING_SIGNATURE_ed25519 = S.safe_int 45
-
-(* model encoding/ENCODING_SIGNATURE_p256 *)
-(* max 10 45. *)
-let cost_ENCODING_SIGNATURE_p256 = S.safe_int 45
-
-(* model encoding/ENCODING_SIGNATURE_secp256k1 *)
-(* max 10 45. *)
-let cost_ENCODING_SIGNATURE_secp256k1 = S.safe_int 45
 
 (* model encoding/TIMESTAMP_READABLE_DECODING *)
 (* fun size -> max 10 (105. + (0.046875 * (size * (sqrt size)))) *)
@@ -853,78 +661,6 @@ let cost_N_IChainId_alloc = S.safe_int 20
 (* model interpreter/N_IChainId_synthesized *)
 (* let time = 15. in let alloc = 20. in max 10 (max time alloc) *)
 let cost_N_IChainId_synthesized = S.safe_int 20
-
-(* model interpreter/N_ICheck_signature_bls *)
-(* fun size -> max 10 (1570000. + (3. * size)) *)
-let cost_N_ICheck_signature_bls size =
-  let size = S.safe_int size in
-  (size * S.safe_int 3) + S.safe_int 1570000
-
-(* model interpreter/N_ICheck_signature_bls_alloc *)
-(* fun size -> max 10 0. *)
-let cost_N_ICheck_signature_bls_alloc _size = S.safe_int 10
-
-(* model interpreter/N_ICheck_signature_bls_synthesized *)
-(* fun size ->
-     let time = 1570000. + (3. * size) in
-     let alloc = 0. in max 10 (max time alloc) *)
-let cost_N_ICheck_signature_bls_synthesized size =
-  let size = S.safe_int size in
-  (size * S.safe_int 3) + S.safe_int 1570000
-
-(* model interpreter/N_ICheck_signature_ed25519 *)
-(* fun size -> max 10 (65800. + (1.125 * size)) *)
-let cost_N_ICheck_signature_ed25519 size =
-  let size = S.safe_int size in
-  (size lsr 3) + size + S.safe_int 65800
-
-(* model interpreter/N_ICheck_signature_ed25519_alloc *)
-(* fun size -> max 10 0. *)
-let cost_N_ICheck_signature_ed25519_alloc _size = S.safe_int 10
-
-(* model interpreter/N_ICheck_signature_ed25519_synthesized *)
-(* fun size ->
-     let time = 65800. + (1.125 * size) in
-     let alloc = 0. in max 10 (max time alloc) *)
-let cost_N_ICheck_signature_ed25519_synthesized size =
-  let size = S.safe_int size in
-  (size lsr 3) + size + S.safe_int 65800
-
-(* model interpreter/N_ICheck_signature_p256 *)
-(* fun size -> max 10 (341000. + (1.125 * size)) *)
-let cost_N_ICheck_signature_p256 size =
-  let size = S.safe_int size in
-  (size lsr 3) + size + S.safe_int 341000
-
-(* model interpreter/N_ICheck_signature_p256_alloc *)
-(* fun size -> max 10 0. *)
-let cost_N_ICheck_signature_p256_alloc _size = S.safe_int 10
-
-(* model interpreter/N_ICheck_signature_p256_synthesized *)
-(* fun size ->
-     let time = 341000. + (1.125 * size) in
-     let alloc = 0. in max 10 (max time alloc) *)
-let cost_N_ICheck_signature_p256_synthesized size =
-  let size = S.safe_int size in
-  (size lsr 3) + size + S.safe_int 341000
-
-(* model interpreter/N_ICheck_signature_secp256k1 *)
-(* fun size -> max 10 (51600. + (1.125 * size)) *)
-let cost_N_ICheck_signature_secp256k1 size =
-  let size = S.safe_int size in
-  (size lsr 3) + size + S.safe_int 51600
-
-(* model interpreter/N_ICheck_signature_secp256k1_alloc *)
-(* fun size -> max 10 0. *)
-let cost_N_ICheck_signature_secp256k1_alloc _size = S.safe_int 10
-
-(* model interpreter/N_ICheck_signature_secp256k1_synthesized *)
-(* fun size ->
-     let time = 51600. + (1.125 * size) in
-     let alloc = 0. in max 10 (max time alloc) *)
-let cost_N_ICheck_signature_secp256k1_synthesized size =
-  let size = S.safe_int size in
-  (size lsr 3) + size + S.safe_int 51600
 
 (* model interpreter/N_IComb *)
 (* fun size -> max 10 (40. + (3.25 * (sub size 2))) *)

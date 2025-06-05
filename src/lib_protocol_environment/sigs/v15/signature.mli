@@ -24,17 +24,9 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-type public_key_hash =
-  | Ed25519 of Ed25519.Public_key_hash.t
-  | Secp256k1 of Secp256k1.Public_key_hash.t
-  | P256 of P256.Public_key_hash.t
-  | Bls of Bls.Public_key_hash.t
+type public_key_hash
 
-type public_key =
-  | Ed25519 of Ed25519.Public_key.t
-  | Secp256k1 of Secp256k1.Public_key.t
-  | P256 of P256.Public_key.t
-  | Bls of Bls.Public_key.t
+type public_key
 
 type watermark =
   | Block_header of Chain_id.t
@@ -42,12 +34,7 @@ type watermark =
   | Generic_operation
   | Custom of bytes
 
-type signature =
-  | Ed25519 of Ed25519.t
-  | Secp256k1 of Secp256k1.t
-  | P256 of P256.t
-  | Bls of Bls.t
-  | Unknown of Bytes.t
+type signature
 
 type prefix = Bls_prefix of Bytes.t
 
@@ -62,3 +49,88 @@ include
 val size : t -> int
 
 val pop_verify : Bls.Public_key.t -> Bytes.t -> bool
+
+module Public_key_hash : sig
+  include module type of Public_key_hash
+
+  val of_ed25519 : Ed25519.Public_key_hash.t -> t
+
+  val of_bls : Bls.Public_key_hash.t -> t
+
+  val as_bls_opt : t -> Bls.Public_key_hash.t option
+
+  val of_b58data : Base58.data -> public_key_hash option
+end
+
+module Public_key : sig
+  include module type of Public_key
+
+  val of_bls : Bls.Public_key.t -> t
+
+  val is_bls : t -> bool
+
+  val as_bls_opt : t -> Bls.Public_key.t option
+end
+
+module For_michelson : sig
+  val signature_size : t -> int
+
+  val public_key_algo_dependent_size : public_key -> int
+
+  module Gas_costs (S : sig
+    type 'a t = private int
+
+    type may_saturate
+
+    val max : 'a t -> 'a t -> 'a t
+
+    val safe_int : int -> may_saturate t
+
+    module Syntax : sig
+      val ( + ) : _ t -> _ t -> may_saturate t
+
+      val ( * ) : _ t -> _ t -> may_saturate t
+
+      val ( lsr ) : 'a t -> int -> 'a t
+    end
+  end) : sig
+    val check_signature_cost_bls : int -> S.may_saturate S.t
+
+    val check_signature_cost_from_pk : public_key -> int -> S.may_saturate S.t
+
+    val check_signature_cost_from_pkh :
+      public_key_hash -> int -> S.may_saturate S.t
+
+    val max_cost_DECODING_PUBLIC_KEY : S.may_saturate S.t
+
+    val max_cost_B58CHECK_DECODING_PUBLIC_KEY : S.may_saturate S.t
+
+    val max_cost_DECODING_PUBLIC_KEY_HASH : S.may_saturate S.t
+
+    val max_cost_B58CHECK_DECODING_PUBLIC_KEY_HASH : S.may_saturate S.t
+
+    val max_cost_DECODING_SIGNATURE : S.may_saturate S.t
+
+    val max_cost_B58CHECK_DECODING_SIGNATURE : S.may_saturate S.t
+
+    val max_cost_ENCODING_PUBLIC_KEY : S.may_saturate S.t
+
+    val max_cost_B58CHECK_ENCODING_PUBLIC_KEY : S.may_saturate S.t
+
+    val max_cost_ENCODING_PUBLIC_KEY_HASH : S.may_saturate S.t
+
+    val max_cost_B58CHECK_ENCODING_PUBLIC_KEY_HASH : S.may_saturate S.t
+
+    val max_cost_ENCODING_SIGNATURE : S.may_saturate S.t
+
+    val max_cost_B58CHECK_ENCODING_SIGNATURE : S.may_saturate S.t
+  end
+end
+
+module Path_public_key_hash : sig
+  val to_path : public_key_hash -> string list -> string list
+
+  val of_path : string list -> public_key_hash option
+
+  val path_length : int
+end

@@ -181,11 +181,11 @@ let check_unused ctxt kind pkh =
   let*! is_active = Storage.Consensus_keys.mem ctxt pkh in
   fail_when is_active (Invalid_consensus_key_update_active (pkh, kind))
 
-let check_not_tz4 kind : Signature.Public_key.t -> unit tzresult =
+let check_not_tz4 kind pk =
   let open Result_syntax in
-  function
-  | Bls pk -> tzfail (Invalid_consensus_key_update_tz4 (pk, kind))
-  | Ed25519 _ | Secp256k1 _ | P256 _ -> return_unit
+  match Signature.Public_key.as_bls_opt pk with
+  | Some pk -> tzfail (Invalid_consensus_key_update_tz4 (pk, kind))
+  | None -> return_unit
 
 let check_is_not_another_delegate ctxt kind pkh delegate =
   let open Lwt_result_syntax in
@@ -350,9 +350,7 @@ let register_update_companion ctxt delegate pk =
           Bls.Public_key.(pk = active_pubkey)
           (Invalid_consensus_key_update_noop (first_active_cycle, Companion))
   in
-  let pkh : Signature.public_key_hash =
-    Signature.Bls (Bls.Public_key.hash pk)
-  in
+  let pkh = Signature.Public_key_hash.of_bls (Bls.Public_key.hash pk) in
   let* () = check_unused ctxt Companion pkh in
   let* () = check_is_not_another_delegate ctxt Companion pkh delegate in
   let*! ctxt = set_used ctxt pkh in
@@ -362,7 +360,7 @@ let register_update_companion ctxt delegate pk =
   let*! ctxt =
     match old_pkh with
     | None -> Lwt.return ctxt
-    | Some old_pkh -> set_unused ctxt (Signature.Bls old_pkh)
+    | Some old_pkh -> set_unused ctxt (Signature.Public_key_hash.of_bls old_pkh)
   in
   let*! ctxt =
     Storage.Pending_companion_keys.add

@@ -43,9 +43,10 @@ let () =
 
 let check_not_tz4 : Signature.Public_key_hash.t -> unit tzresult =
   let open Result_syntax in
-  function
-  | Bls tz4 -> tzfail (Forbidden_tz4_delegate tz4)
-  | Ed25519 _ | Secp256k1 _ | P256 _ -> return_unit
+  fun pkh ->
+    match Signature.Public_key_hash.as_bls_opt pkh with
+    | Some tz4 -> tzfail (Forbidden_tz4_delegate tz4)
+    | None -> return_unit
 
 let find = Storage.Contract.Delegate.find
 

@@ -31,6 +31,8 @@ open Gas
 module S = Saturation_repr
 module Size = Gas_input_size
 
+open Signature.For_michelson.Gas_costs (Saturation_repr)
+
 module Cost_of = struct
   let z_bytes (z : Z.t) =
     let bits = Z.numbits z in
@@ -304,31 +306,14 @@ module Cost_of = struct
 
     let view = atomic_step_cost cost_N_IView
 
-    type algo = Ed25519 | Secp256k1 | P256 | Bls
+    let check_signature_cost_bls = check_signature_cost_bls
 
-    let algo_of_public_key (pkey : Signature.public_key) =
-      match pkey with
-      | Ed25519 _ -> Ed25519
-      | Secp256k1 _ -> Secp256k1
-      | P256 _ -> P256
-      | Bls _ -> Bls
+    let check_signature_cost_from_pk = check_signature_cost_from_pk
 
-    let algo_of_public_key_hash (pkh : Signature.public_key_hash) =
-      match pkh with
-      | Ed25519 _ -> Ed25519
-      | Secp256k1 _ -> Secp256k1
-      | P256 _ -> P256
-      | Bls _ -> Bls
-
-    let check_signature_on_algo algo length =
-      match algo with
-      | Ed25519 -> cost_N_ICheck_signature_ed25519 length
-      | Secp256k1 -> cost_N_ICheck_signature_secp256k1 length
-      | P256 -> cost_N_ICheck_signature_p256 length
-      | Bls -> cost_N_ICheck_signature_bls length
+    let check_signature_cost_from_pkh = check_signature_cost_from_pkh
 
     let check_signature pkey b =
-      check_signature_on_algo (algo_of_public_key pkey) (Bytes.length b)
+      check_signature_cost_from_pk pkey (Bytes.length b)
 
     let blake2b b = atomic_step_cost (cost_N_IBlake2b (Bytes.length b))
 
@@ -707,67 +692,20 @@ module Cost_of = struct
   module Typechecking = struct
     open Michelson_v1_gas_costs
 
-    let public_key_optimized =
-      atomic_step_cost
-      @@ S.(
-           max
-             cost_DECODING_PUBLIC_KEY_ed25519
-             (max
-                cost_DECODING_PUBLIC_KEY_secp256k1
-                (max cost_DECODING_PUBLIC_KEY_p256 cost_DECODING_PUBLIC_KEY_bls)))
+    let public_key_optimized = atomic_step_cost max_cost_DECODING_PUBLIC_KEY
 
     let public_key_readable =
-      atomic_step_cost
-      @@ S.(
-           max
-             cost_B58CHECK_DECODING_PUBLIC_KEY_ed25519
-             (max
-                cost_B58CHECK_DECODING_PUBLIC_KEY_secp256k1
-                (max
-                   cost_B58CHECK_DECODING_PUBLIC_KEY_p256
-                   cost_B58CHECK_DECODING_PUBLIC_KEY_bls)))
+      atomic_step_cost max_cost_B58CHECK_DECODING_PUBLIC_KEY
 
-    let key_hash_optimized =
-      atomic_step_cost
-      @@ S.(
-           max
-             cost_DECODING_PUBLIC_KEY_HASH_ed25519
-             (max
-                cost_DECODING_PUBLIC_KEY_HASH_secp256k1
-                (max
-                   cost_DECODING_PUBLIC_KEY_HASH_p256
-                   cost_DECODING_PUBLIC_KEY_HASH_bls)))
+    let key_hash_optimized = atomic_step_cost max_cost_DECODING_PUBLIC_KEY_HASH
 
     let key_hash_readable =
-      atomic_step_cost
-      @@ S.(
-           max
-             cost_B58CHECK_DECODING_PUBLIC_KEY_HASH_ed25519
-             (max
-                cost_B58CHECK_DECODING_PUBLIC_KEY_HASH_secp256k1
-                (max
-                   cost_B58CHECK_DECODING_PUBLIC_KEY_HASH_p256
-                   cost_B58CHECK_DECODING_PUBLIC_KEY_HASH_bls)))
+      atomic_step_cost max_cost_B58CHECK_DECODING_PUBLIC_KEY_HASH
 
-    let signature_optimized =
-      atomic_step_cost
-      @@ S.(
-           max
-             cost_DECODING_SIGNATURE_ed25519
-             (max
-                cost_DECODING_SIGNATURE_secp256k1
-                (max cost_DECODING_SIGNATURE_p256 cost_DECODING_SIGNATURE_bls)))
+    let signature_optimized = atomic_step_cost max_cost_DECODING_SIGNATURE
 
     let signature_readable =
-      atomic_step_cost
-      @@ S.(
-           max
-             cost_B58CHECK_DECODING_SIGNATURE_ed25519
-             (max
-                cost_B58CHECK_DECODING_SIGNATURE_secp256k1
-                (max
-                   cost_B58CHECK_DECODING_SIGNATURE_p256
-                   cost_B58CHECK_DECODING_SIGNATURE_bls)))
+      atomic_step_cost max_cost_B58CHECK_DECODING_SIGNATURE
 
     let chain_id_optimized = atomic_step_cost cost_DECODING_CHAIN_ID
 
@@ -836,67 +774,20 @@ module Cost_of = struct
   module Unparsing = struct
     open Michelson_v1_gas_costs
 
-    let public_key_optimized =
-      atomic_step_cost
-      @@ S.(
-           max
-             cost_ENCODING_PUBLIC_KEY_ed25519
-             (max
-                cost_ENCODING_PUBLIC_KEY_secp256k1
-                (max cost_ENCODING_PUBLIC_KEY_p256 cost_ENCODING_PUBLIC_KEY_bls)))
+    let public_key_optimized = atomic_step_cost max_cost_ENCODING_PUBLIC_KEY
 
     let public_key_readable =
-      atomic_step_cost
-      @@ S.(
-           max
-             cost_B58CHECK_ENCODING_PUBLIC_KEY_ed25519
-             (max
-                cost_B58CHECK_ENCODING_PUBLIC_KEY_secp256k1
-                (max
-                   cost_B58CHECK_ENCODING_PUBLIC_KEY_p256
-                   cost_B58CHECK_ENCODING_PUBLIC_KEY_bls)))
+      atomic_step_cost max_cost_B58CHECK_ENCODING_PUBLIC_KEY
 
-    let key_hash_optimized =
-      atomic_step_cost
-      @@ S.(
-           max
-             cost_ENCODING_PUBLIC_KEY_HASH_ed25519
-             (max
-                cost_ENCODING_PUBLIC_KEY_HASH_secp256k1
-                (max
-                   cost_ENCODING_PUBLIC_KEY_HASH_p256
-                   cost_ENCODING_PUBLIC_KEY_HASH_bls)))
+    let key_hash_optimized = atomic_step_cost max_cost_ENCODING_PUBLIC_KEY_HASH
 
     let key_hash_readable =
-      atomic_step_cost
-      @@ S.(
-           max
-             cost_B58CHECK_ENCODING_PUBLIC_KEY_HASH_ed25519
-             (max
-                cost_B58CHECK_ENCODING_PUBLIC_KEY_HASH_secp256k1
-                (max
-                   cost_B58CHECK_ENCODING_PUBLIC_KEY_HASH_p256
-                   cost_B58CHECK_ENCODING_PUBLIC_KEY_HASH_bls)))
+      atomic_step_cost max_cost_B58CHECK_ENCODING_PUBLIC_KEY_HASH
 
-    let signature_optimized =
-      atomic_step_cost
-      @@ S.(
-           max
-             cost_ENCODING_SIGNATURE_ed25519
-             (max
-                cost_ENCODING_SIGNATURE_secp256k1
-                (max cost_ENCODING_SIGNATURE_p256 cost_ENCODING_SIGNATURE_bls)))
+    let signature_optimized = atomic_step_cost max_cost_ENCODING_SIGNATURE
 
     let signature_readable =
-      atomic_step_cost
-      @@ S.(
-           max
-             cost_B58CHECK_ENCODING_SIGNATURE_ed25519
-             (max
-                cost_B58CHECK_ENCODING_SIGNATURE_secp256k1
-                (max
-                   cost_B58CHECK_ENCODING_SIGNATURE_p256
-                   cost_B58CHECK_ENCODING_SIGNATURE_bls)))
+      atomic_step_cost max_cost_B58CHECK_ENCODING_SIGNATURE
 
     let chain_id_optimized = atomic_step_cost cost_ENCODING_CHAIN_ID
 

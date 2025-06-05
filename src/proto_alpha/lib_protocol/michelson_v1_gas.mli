@@ -239,13 +239,20 @@ module Cost_of : sig
 
     val dip : Gas.cost
 
-    type algo = Ed25519 | Secp256k1 | P256 | Bls
+    (* type algo = Ed25519 | Secp256k1 | P256 | Bls *)
 
-    val algo_of_public_key : Signature.public_key -> algo
+    (* val algo_of_public_key : Signature.public_key -> algo *)
 
-    val algo_of_public_key_hash : Signature.public_key_hash -> algo
+    (* val algo_of_public_key_hash : Signature.public_key_hash -> algo *)
 
-    val check_signature_on_algo : algo -> int -> Gas.cost
+    (* val check_signature_on_algo : algo -> int -> Gas.cost *)
+
+    val check_signature_cost_bls : int -> Gas.cost
+
+    val check_signature_cost_from_pk : Signature.public_key -> int -> Gas.cost
+
+    val check_signature_cost_from_pkh :
+      Signature.public_key_hash -> int -> Gas.cost
 
     val check_signature : Signature.public_key -> bytes -> Gas.cost
 

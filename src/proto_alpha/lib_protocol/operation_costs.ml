@@ -35,8 +35,13 @@ let serialization_cost size =
   let v0 = S.safe_int size in
   v0 lsl 5
 
-let check_signature_cost (algo : I.algo) (operation : _ operation) =
+let check_signature_cost_aux f (operation : _ operation) =
   let open S.Syntax in
   let size = Operation.unsigned_operation_length operation in
-  Gas.atomic_step_cost
-    (serialization_cost size + I.check_signature_on_algo algo size)
+  Gas.atomic_step_cost (serialization_cost size + f size)
+
+let check_signature_cost_from_pk pk =
+  check_signature_cost_aux (I.check_signature_cost_from_pk pk)
+
+let check_signature_cost_from_pkh pk =
+  check_signature_cost_aux (I.check_signature_cost_from_pkh pk)
