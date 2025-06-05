@@ -63,10 +63,10 @@ container_scanning_latest:
     TRIVY_NO_PROGRESS: "true"
     TRIVY_CACHE_DIR: .trivycache/
     FULL_IMAGE_NAME: tezos/tezos:latest
-    REPORT: gl-container-scanning-latest-report.json
+    REPORT: gl-container-scanning-report-latest.json
   artifacts:
     paths:
-    - gl-container-scanning-latest-report.json
+    - gl-container-scanning-report-latest.json
 
 container_scanning_octez-evm-node-v0.25:
   image: aquasec/trivy:latest
@@ -89,10 +89,10 @@ container_scanning_octez-evm-node-v0.25:
     TRIVY_NO_PROGRESS: "true"
     TRIVY_CACHE_DIR: .trivycache/
     FULL_IMAGE_NAME: tezos/tezos:octez-evm-node-v0.25
-    REPORT: gl-container-scanning-octez-evm-node-v0.25-report.json
+    REPORT: gl-container-scanning-report-octez-evm-node-v0.25.json
   artifacts:
     paths:
-    - gl-container-scanning-octez-evm-node-v0.25-report.json
+    - gl-container-scanning-report-octez-evm-node-v0.25.json
 
 container_scanning_master:
   image: aquasec/trivy:latest
@@ -115,10 +115,10 @@ container_scanning_master:
     TRIVY_NO_PROGRESS: "true"
     TRIVY_CACHE_DIR: .trivycache/
     FULL_IMAGE_NAME: tezos/tezos:master
-    REPORT: gl-container-scanning-master-report.json
+    REPORT: gl-container-scanning-report-master.json
   artifacts:
     paths:
-    - gl-container-scanning-master-report.json
+    - gl-container-scanning-report-master.json
 
 container_scanning_merge_reports:
   image: ${ci_image_name}/monitoring:${ci_image_tag}
@@ -140,8 +140,9 @@ container_scanning_merge_reports:
   - . ./scripts/ci/datadog_send_job_info.sh
   script:
   - 'jq --slurp ''{ version: .[0].version, scan: .[0].scan, vulnerabilities: map(.vulnerabilities[]),
-    remediations: map(.remediations[])}'' gl-container-report-latest.json gl-container-report-octez-evm-node-v0.25.json
-    gl-container-report-master.json > gl-container-scanning-report.json'
+    remediations: map(.remediations[])}'' gl-container-scanning-report-latest.json
+    gl-container-scanning-report-octez-evm-node-v0.25.json gl-container-scanning-report-master.json
+    > gl-container-scanning-report.json'
   artifacts:
     reports:
       container_scanning: gl-container-scanning-report.json

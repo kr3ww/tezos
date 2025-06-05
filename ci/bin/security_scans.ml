@@ -19,7 +19,7 @@ let jobs : tezos_job list =
   let job_container_scanning ?(docker_image = "tezos/tezos") docker_tag :
       tezos_job =
     let full_image_name = docker_image ^ ":" ^ docker_tag in
-    let report = "gl-container-scanning-" ^ docker_tag ^ "-report.json" in
+    let report = "gl-container-scanning-report-" ^ docker_tag ^ ".json" in
     job
       ~__POS__
       ~name:("container_scanning_" ^ docker_tag)
@@ -75,7 +75,8 @@ let jobs : tezos_job list =
        (* String of all individual image scan reports *)
        let input_scan_reports =
          let concat_reports tag report_name : string =
-           Format.sprintf " gl-container-report-" ^ tag ^ ".json" ^ report_name
+           Format.sprintf " gl-container-scanning-report-"
+           ^ tag ^ ".json" ^ report_name
          in
          List.fold_right concat_reports image_tags " "
        in
