@@ -282,7 +282,7 @@ and update_l2_chain ({node_ctxt; _} as state) ~catching_up
       let*! () =
         Daemon_event.new_head_processed head.hash head.level process_time
       in
-      let* () = Node_context.gc node_ctxt ~level:head.level in
+      let* () = Gc.run node_ctxt ~level:head.level in
       return_unit
 
 let update_l2_chain state ~catching_up head =

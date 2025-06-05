@@ -228,7 +228,7 @@ let () =
 
 let () =
   Root_directory.register0 Rollup_node_services.Root.ocaml_gc
-  @@ fun _node_ctxt () () -> Lwt_result_syntax.return @@ Gc.stat ()
+  @@ fun _node_ctxt () () -> Lwt_result_syntax.return @@ Stdlib.Gc.stat ()
 
 let () =
   Root_directory.register0 Rollup_node_services.Root.memory
