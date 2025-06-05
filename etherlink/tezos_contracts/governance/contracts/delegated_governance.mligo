@@ -3,15 +3,18 @@
 
 module DelegateContract = struct
 type voter_info = bool * (address set) option
-type storage = (address, (address, voter_info) map) big_map
+type storage =
+     {  voting_delegations : (address, (address, voter_info) map) big_map;
+        proposals : (address * address, voter_info) big_map }
 
 [@entry]
-let set_voting_key
+let set_voting_kye
     (voting_key, is_voting_key, opt_addresses : address * bool * (address set) option)
     (storage : storage) 
     : operation list * storage =
   let _ = Validation.assert_no_tez_in_transaction () in
   let sender = Tezos.get_sender () in
+  let voting_delegations = storage.voting_delegations in
   let voting_power =
       Tezos.voting_power (Converters.address_to_key_hash sender) in
   let _ = Validation.assert_voting_power_positive voting_power in
@@ -23,7 +26,7 @@ let set_voting_key
   in
   let updated_voting_keys =
     let voting_keys : (address, voter_info) map =
-      match Big_map.find_opt voting_key storage with
+      match Big_map.find_opt voting_key voting_delegations with
         | None -> Map.empty
         | Some s -> s
     in
@@ -31,10 +34,11 @@ let set_voting_key
         if Map.size pre_updated_voting_keys = 0n then None else Some pre_updated_voting_keys
     in
     let updated_storage =
-        Big_map.update
-                voting_key
-                updated_voting_keys
-                storage in
+    	{ storage with voting_delegations =
+           Big_map.update
+                   voting_key
+                   updated_voting_keys
+                   voting_delegations} in
     ([], updated_storage)
 
 [@view]
@@ -42,7 +46,7 @@ let is_voting_key_of
   (voting_key, baker, contract : address * address * address option)
   (storage : storage)
   : bool =
-  match Big_map.find_opt voting_key storage with
+  match Big_map.find_opt voting_key storage.voting_delegations with
   | None -> false
   | Some voting_key_map ->
         ( match contract, Map.find_opt baker voting_key_map with
@@ -57,7 +61,7 @@ let list_voters
     (voter, contract : address* address option)
     (storage : storage)
     : address list =
-  match contract, Big_map.find_opt voter storage with
+  match contract, Big_map.find_opt voter storage.voting_delegations with
   | _,None -> []
   | None, Some voter_map ->
       Map.fold (fun ((l,(d,_)):address list * (address * voter_info)) :address list -> d::l) voter_map []
