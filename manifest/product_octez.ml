@@ -4247,25 +4247,6 @@ let octez_store_unix =
       ]
     ~conflicts:[Conflicts.checkseum]
 
-let octez_store_unix_reconstruction =
-  octez_shell_lib
-    "store.unix-reconstruction"
-    ~internal_name:"tezos_store_unix_reconstruction"
-    ~path:"src/lib_store/unix"
-    ~deps:
-      [
-        octez_base |> open_ |> open_ ~m:"TzPervasives";
-        octez_stdlib_unix |> open_;
-        octez_crypto |> open_;
-        octez_shell_services |> open_;
-        octez_protocol_updater |> open_;
-        octez_validation |> open_;
-        octez_context_ops |> open_;
-        octez_store_shared |> open_;
-        octez_store_unix |> open_;
-      ]
-    ~modules:["reconstruction"; "reconstruction_events"]
-
 let octez_store_unix_snapshots =
   octez_shell_lib
     "store.unix-snapshots"
@@ -4410,6 +4391,26 @@ let octez_shell =
         lwt_exit;
         octez_bees;
       ]
+
+let octez_store_unix_reconstruction =
+  octez_shell_lib
+    "store.unix-reconstruction"
+    ~internal_name:"tezos_store_unix_reconstruction"
+    ~path:"src/lib_store/unix"
+    ~deps:
+      [
+        octez_base |> open_ |> open_ ~m:"TzPervasives";
+        octez_shell |> open_;
+        octez_stdlib_unix |> open_;
+        octez_crypto |> open_;
+        octez_shell_services |> open_;
+        octez_protocol_updater |> open_;
+        octez_validation |> open_;
+        octez_context_ops |> open_;
+        octez_store_shared |> open_;
+        octez_store_unix |> open_;
+      ]
+    ~modules:["reconstruction"; "reconstruction_events"]
 
 let octez_rpc_http =
   octez_lib

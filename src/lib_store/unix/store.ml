@@ -3146,7 +3146,12 @@ let init ?patch_context ?commit_genesis ?history_mode ?(readonly = false)
         Lwt.return (context_index, commit_genesis)
     | None ->
         let*! context_index =
-          Context_ops.init ~kind:`Disk ~readonly ?patch_context ~data_dir ()
+          Context_ops.init
+            ~kind:`Disk
+            ~readonly:true
+            ?patch_context
+            ~data_dir
+            ()
         in
         let commit_genesis ~chain_id =
           Context_ops.commit_genesis

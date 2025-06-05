@@ -44,10 +44,16 @@ let () =
 (** Main *)
 
 module Term = struct
-  let process data_dir config_file sandbox_file progress_display_mode =
+  let process verbosity data_dir config_file sandbox_file progress_display_mode
+      =
     let run =
       let open Lwt_result_syntax in
       let*! () = Tezos_base_unix.Internal_event_unix.init () in
+      let verbosity =
+        let open Internal_event in
+        match verbosity with [] -> None | [_] -> Some Info | _ -> Some Debug
+      in
+
       let* data_dir, node_config =
         Shared_arg.resolve_data_dir_and_config_file ?data_dir ?config_file ()
       in
@@ -73,13 +79,23 @@ module Term = struct
         ~filename:(Data_version.lock_file data_dir)
       @@ fun () ->
       let store_dir = Data_version.store_dir data_dir in
-      let patch_context =
-        Patch_context.patch_context genesis sandbox_parameters
+      let protocol_dir = Data_version.protocol_dir data_dir in
+      let internal_events =
+        match node_config.internal_events with
+        | Some ie -> ie
+        | None ->
+            Tezos_base_unix.Internal_event_unix.make_with_defaults
+              ~enable_default_daily_logs_at:
+                Filename.Infix.(data_dir // "daily_logs")
+              ?verbosity
+              ~log_cfg:node_config.log
+              ()
       in
       Reconstruction.reconstruct
-        ~patch_context
+        ?sandbox_parameters
         ~store_dir
         ~data_dir
+        ~protocol_dir
         genesis
         ~user_activated_upgrades:
           node_config.blockchain_network.user_activated_upgrades
@@ -88,6 +104,7 @@ module Term = struct
         ~operation_metadata_size_limit:
           node_config.shell.block_validator_limits.operation_metadata_size_limit
         ~progress_display_mode
+        ~internal_events
     in
     Lwt.Exception_filter.(set handle_all_except_runtime) ;
     match
@@ -96,6 +113,16 @@ module Term = struct
     with
     | Ok () -> `Ok ()
     | Error err -> `Error (false, Format.asprintf "%a" pp_print_trace err)
+
+  let verbosity =
+    let open Cmdliner in
+    let doc =
+      "Increase log level. Using $(b,-v) is equivalent to using \
+       $(b,TEZOS_LOG='* -> info'), and $(b,-vv) is equivalent to using \
+       $(b,TEZOS_LOG='* -> debug')."
+    in
+    Arg.(
+      value & flag_all & info ~docs:Shared_arg.Manpage.misc_section ~doc ["v"])
 
   let sandbox =
     let open Cmdliner in
@@ -137,8 +164,8 @@ module Term = struct
   let term =
     let open Cmdliner.Term in
     ret
-      (const process $ Shared_arg.Term.data_dir $ Shared_arg.Term.config_file
-     $ sandbox $ progress_display_mode)
+      (const process $ verbosity $ Shared_arg.Term.data_dir
+     $ Shared_arg.Term.config_file $ sandbox $ progress_display_mode)
 end
 
 module Manpage = struct

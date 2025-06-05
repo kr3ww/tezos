@@ -65,14 +65,14 @@ type error += Cannot_reconstruct of History_mode.t
     omsl] reconstructs the storage located in [store_dir] and [data_dir]. The
     resulting storage will see its history mode changed to archive. *)
 val reconstruct :
-  ?patch_context:
-    (Tezos_protocol_environment.Context.t ->
-    Tezos_protocol_environment.Context.t tzresult Lwt.t) ->
+  ?sandbox_parameters:string * Data_encoding.json ->
   store_dir:string ->
   data_dir:string ->
+  protocol_dir:string ->
   Genesis.t ->
   user_activated_upgrades:User_activated.upgrades ->
   user_activated_protocol_overrides:User_activated.protocol_overrides ->
   operation_metadata_size_limit:Shell_limits.operation_metadata_size_limit ->
   progress_display_mode:Animation.progress_display_mode ->
+  internal_events:Internal_event_config.t ->
   unit tzresult Lwt.t

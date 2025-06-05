@@ -259,8 +259,9 @@ module Term = struct
             operation_metadata_size_limit
         in
         Reconstruction.reconstruct
-          ~patch_context
+          ~sandbox_parameters:(assert false)
           ~store_dir:store_root
+          ~protocol_dir:(assert false)
           ~data_dir
           genesis
           ~user_activated_upgrades:
@@ -269,6 +270,7 @@ module Term = struct
             node_config.blockchain_network.user_activated_protocol_overrides
           ~operation_metadata_size_limit
           ~progress_display_mode
+          ~internal_events:(assert false)
       else return_unit
     in
     Shared_arg.process_command run

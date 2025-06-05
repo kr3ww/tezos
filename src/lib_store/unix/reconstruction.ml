@@ -166,59 +166,28 @@ let compute_all_operations_metadata_hash block =
           (List.map Operation_metadata_list_hash.compute ll))
       (Block_repr.operations_metadata_hashes block)
 
-let apply_context context_index chain_id ~user_activated_upgrades
-    ~user_activated_protocol_overrides ~operation_metadata_size_limit
-    ~predecessor_block_metadata_hash ~predecessor_ops_metadata_hash
-    ~predecessor_block ~expected_context_hash block =
+let apply_context validator_process chain_store _context_index _chain_id
+    ~user_activated_upgrades:_ ~user_activated_protocol_overrides:_
+    ~operation_metadata_size_limit:_ ~predecessor_block_metadata_hash:_
+    ~predecessor_ops_metadata_hash:_ ~predecessor_block ~expected_context_hash:_
+    block =
   let open Lwt_result_syntax in
   let block_header = Store.Block.header block in
+  Format.printf "Apply block %ld … " block_header.shell.level ;
   let operations = Store.Block.operations block in
-  let predecessor_block_header = Store.Block.header predecessor_block in
-  let predecessor_resulting_context_hash =
-    if
-      expected_context_hash
-      = Tezos_protocol_environment__Environment_context.Resulting_context
-    then Store.Block.context_hash predecessor_block
-    else Store.Block.context_hash block
-  in
-  let*! predecessor_context =
-    Context_ops.checkout_exn context_index predecessor_resulting_context_hash
-  in
-  let apply_environment =
-    {
-      Block_validation.max_operations_ttl =
-        Int32.to_int (Store.Block.level predecessor_block);
-      chain_id;
-      predecessor_block_header;
-      predecessor_context;
-      predecessor_block_metadata_hash;
-      predecessor_ops_metadata_hash;
-      predecessor_resulting_context_hash;
-      user_activated_upgrades;
-      user_activated_protocol_overrides;
-      operation_metadata_size_limit;
-    }
-  in
   let operations =
     List.map (List.map Block_validation.mk_operation) operations
   in
-  let* {
-         result =
-           {Block_validation.validation_store; block_metadata; ops_metadata; _};
-         _;
-       } =
-    Block_validation.apply
-      apply_environment
+  let* {Block_validation.validation_store; block_metadata; ops_metadata; _} =
+    Block_validator_process.apply_block
+      ~simulate:false
+      validator_process
+      (Obj.magic chain_store)
+      ~predecessor:(Obj.magic predecessor_block)
       block_header
       operations
-      ~cache:`Lazy
-    (* TODO: https://gitlab.com/tezos/tezos/-/issues/1570
-       Reuse in-memory caches along reconstruction
-       Since the reconstruction follows the history in a linear way, we
-       could do a better usage of in-memory caches by reusing them from one
-       block to the next one.
-    *)
   in
+  Format.printf "Ok@." ;
   return
     ( validation_store.resulting_context_hash,
       validation_store.message,
@@ -308,9 +277,9 @@ let reconstruct_genesis_operations_metadata chain_store =
       block_metadata,
       operations_metadata )
 
-let reconstruct_chunk chain_store context_index ~user_activated_upgrades
-    ~user_activated_protocol_overrides ~operation_metadata_size_limit
-    ~start_level ~end_level =
+let reconstruct_chunk validator_process chain_store context_index
+    ~user_activated_upgrades ~user_activated_protocol_overrides
+    ~operation_metadata_size_limit ~start_level ~end_level =
   let open Lwt_result_syntax in
   let chain_id = Store.Chain.chain_id chain_store in
   let rec loop level acc =
@@ -367,6 +336,8 @@ let reconstruct_chunk chain_store context_index ~user_activated_upgrades
                     compute_all_operations_metadata_hash pred )
           in
           apply_context
+            validator_process
+            chain_store
             context_index
             chain_id
             ~user_activated_upgrades
@@ -463,7 +434,9 @@ let gather_available_metadata chain_store ~start_level ~end_level =
     if level > end_level then return acc
     else
       let* block = Store.Block.read_block_by_level chain_store level in
+      let () = Format.printf "%s@." __LOC__ in
       let* metadata = Store.Block.get_block_metadata chain_store block in
+      let () = Format.printf "%s@." __LOC__ in
       let block_with_metadata =
         {(Store.Unsafe.repr_of_block block) with metadata = Some metadata}
       in
@@ -474,9 +447,9 @@ let gather_available_metadata chain_store ~start_level ~end_level =
 (* Reconstruct the storage without checking if the context is already
    populated. We assume that committing an existing context is a
    nop. *)
-let reconstruct_cemented chain_store context_index ~user_activated_upgrades
-    ~user_activated_protocol_overrides ~operation_metadata_size_limit
-    ~start_block_level ~progress_display_mode =
+let reconstruct_cemented validator_process chain_store context_index
+    ~user_activated_upgrades ~user_activated_protocol_overrides
+    ~operation_metadata_size_limit ~start_block_level ~progress_display_mode =
   let open Lwt_result_syntax in
   let block_store = Store.Unsafe.get_block_store chain_store in
   let cemented_block_store = Block_store.cemented_block_store block_store in
@@ -529,6 +502,7 @@ let reconstruct_cemented chain_store context_index ~user_activated_upgrades
                    metadata at limit (incl.). *)
                 let* chunk =
                   reconstruct_chunk
+                    validator_process
                     chain_store
                     context_index
                     ~user_activated_upgrades
@@ -537,6 +511,7 @@ let reconstruct_cemented chain_store context_index ~user_activated_upgrades
                     ~start_level
                     ~end_level:Int32.(pred limit)
                 in
+                let () = Format.printf "%s@." __LOC__ in
                 let* brs =
                   gather_available_metadata
                     chain_store
@@ -566,6 +541,7 @@ let reconstruct_cemented chain_store context_index ~user_activated_upgrades
                 (* Reconstruct it and continue *)
                 let* chunk =
                   reconstruct_chunk
+                    validator_process
                     chain_store
                     context_index
                     ~user_activated_upgrades
@@ -661,9 +637,9 @@ let local_resulting_context_hash chain_store block =
     in
     return_some (Block_repr.context block)
 
-let reconstruct_floating chain_store context_index ~user_activated_upgrades
-    ~user_activated_protocol_overrides ~operation_metadata_size_limit
-    ~progress_display_mode =
+let reconstruct_floating validator_process chain_store context_index
+    ~user_activated_upgrades ~user_activated_protocol_overrides
+    ~operation_metadata_size_limit ~progress_display_mode =
   let open Lwt_result_syntax in
   let chain_id = Store.Chain.chain_id chain_store in
   let chain_dir = Store.Chain.chain_dir chain_store in
@@ -759,6 +735,8 @@ let reconstruct_floating chain_store context_index ~user_activated_upgrades
                           in
                           let* res =
                             apply_context
+                              validator_process
+                              chain_store
                               context_index
                               chain_id
                               ~user_activated_upgrades
@@ -979,20 +957,41 @@ let may_commit_genesis chain_store context_index genesis =
       in
       return_unit
 
-let reconstruct ?patch_context ~store_dir ~data_dir genesis
+let reconstruct ?sandbox_parameters ~store_dir ~data_dir ~protocol_dir genesis
     ~user_activated_upgrades ~user_activated_protocol_overrides
-    ~operation_metadata_size_limit ~progress_display_mode =
+    ~operation_metadata_size_limit ~progress_display_mode ~internal_events =
   let open Lwt_result_syntax in
+  let patch_context = Patch_context.patch_context genesis sandbox_parameters in
   (* We need to inhibit the cache to avoid hitting the cache with
      already loaded blocks with missing metadata. *)
   let* store =
     Store.init
       ~block_cache_limit:1
-      ?patch_context
+      ~patch_context
       ~store_dir
       ~data_dir
       ~allow_testchains:false
+      ~readonly:false
       genesis
+  in
+  let* validator_process =
+    Block_validator_process.init
+      (External
+         {
+           parameters =
+             {
+               data_dir;
+               readonly = false;
+               genesis;
+               protocol_root = protocol_dir;
+               sandbox_parameters = Option.map snd sandbox_parameters;
+               user_activated_upgrades;
+               user_activated_protocol_overrides;
+               operation_metadata_size_limit;
+               internal_events;
+             };
+           process_path = Sys.executable_name;
+         })
   in
   protect
     ~on_error:(fun err ->
@@ -1037,6 +1036,7 @@ let reconstruct ?patch_context ~store_dir ~data_dir genesis
         locked chain_dir (fun () ->
             let* () =
               reconstruct_cemented
+                validator_process
                 chain_store
                 context_index
                 ~user_activated_upgrades
@@ -1047,6 +1047,7 @@ let reconstruct ?patch_context ~store_dir ~data_dir genesis
             in
             let* () =
               reconstruct_floating
+                validator_process
                 chain_store
                 context_index
                 ~user_activated_upgrades
