@@ -93,12 +93,21 @@ module Make_process_parameters (Params : External_process_parameters.S) = struct
     let hypervisor_name = Params.hypervisor_name
 
     let share_sink = Params.share_sink
+
+    type notification = |
+
+    let notification_encoding =
+      Data_encoding.conv
+        (function (_ : notification) -> .)
+        (fun _ -> assert false)
+        unit
   end
 
   module Processing = struct
     type state = {hypervisee : Lwt_process.process_none option}
 
-    let initial_state _parameters = Lwt_result_syntax.return {hypervisee = None}
+    let initial_state ~notify:_ _parameters =
+      Lwt_result_syntax.return {hypervisee = None}
 
     (* This function is a subset of [External_process.start_process]. The key
        difference is that it doesn't communicate with the child process. *)

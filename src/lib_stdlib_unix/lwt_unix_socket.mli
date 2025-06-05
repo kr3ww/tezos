@@ -15,6 +15,8 @@ type error +=
 
 val send : Lwt_io.output_channel -> 'a Data_encoding.t -> 'a -> unit Lwt.t
 
+val recv_bytes : Lwt_io.input_channel -> bytes Lwt.t
+
 val recv : Lwt_io.input_channel -> 'a Data_encoding.t -> 'a Lwt.t
 
 val recv_result :

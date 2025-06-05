@@ -388,15 +388,25 @@ module Parameters = struct
   let hypervisor_name = external_process_name ^ "-hypervisor"
 
   let share_sink = true
+
+  type notification = Context_gc_terminated
+
+  let notification_encoding =
+    let open Data_encoding in
+    conv
+      (function Context_gc_terminated -> ())
+      (fun () -> Context_gc_terminated)
+      (constant "context_gc_terminated")
 end
 
 module Processing = struct
   type state = {
+    notify : Parameters.notification -> unit Lwt.t;
     node_ctxt :
       < context : Store_sigs.rw ; store : Store_sigs.ro > Node_context.t;
   }
 
-  let initial_state
+  let initial_state ~notify
       Parameters.
         {
           base_dir;
@@ -461,7 +471,7 @@ module Processing = struct
         current_protocol
         config
     in
-    return {node_ctxt}
+    return {node_ctxt; notify}
 
   let handle_request :
       type a.
@@ -477,13 +487,13 @@ module Processing = struct
         * state
       | `Stop ]
       Lwt.t =
-   fun _parameters {node_ctxt} ->
+   fun _parameters ({node_ctxt; notify} as state) ->
     let open Lwt_syntax in
     let continue res =
       let res =
         match res with Error errs -> Error errs | Ok res -> Ok (res, None)
       in
-      return (`Continue (res, {node_ctxt}))
+      return (`Continue (res, state))
     in
     function
     | Interpret_block_messages {protocol; predecessor; block; inbox; messages}
@@ -511,6 +521,10 @@ module Processing = struct
         continue res
     | Context_gc h ->
         let* () = Context.gc node_ctxt.context h in
+        let _ =
+          let* () = Context.wait_gc_completion node_ctxt.context in
+          notify Parameters.Context_gc_terminated
+        in
         continue (Ok ())
     | Cancel_context_gc ->
         let cancelled = Context.cancel_gc node_ctxt.context in

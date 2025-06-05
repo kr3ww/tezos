@@ -228,7 +228,7 @@ Smart Rollup node
 - New option ``--external-interpreter`` to run the PVM interpreter in an
   external process. (MRs :gl:`!17794`, :gl:`!17795`, :gl:`!17796`,
   :gl:`!17814`, :gl:`!17815`, :gl:`!17816`, :gl:`!17817`, :gl:`!17818`,
-  :gl:`!17667`)
+  :gl:`!17667`, :gl:`!17753`, :gl:`!17754`)
 
 - New options ``--external-interpreter-max-executions`` and
   ``--external-interpreter-max-memory`` to automatically restart the external

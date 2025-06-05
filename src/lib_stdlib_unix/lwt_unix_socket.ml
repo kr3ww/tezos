@@ -69,11 +69,16 @@ let send pin encoding data =
   let* () = Lwt_io.write pin (Bytes.to_string msg) in
   Lwt_io.flush pin
 
-let recv_result pout encoding =
+let recv_bytes pout =
   let open Lwt_syntax in
   let* count = Lwt_io.read_int pout in
   let buf = Bytes.create count in
   let* () = Lwt_io.read_into_exactly pout buf 0 count in
+  return buf
+
+let recv_result pout encoding =
+  let open Lwt_syntax in
+  let* buf = recv_bytes pout in
   return
     (Data_encoding.Binary.of_bytes_exn
        (Error_monad.result_encoding encoding)
@@ -81,9 +86,7 @@ let recv_result pout encoding =
 
 let recv pout encoding =
   let open Lwt_syntax in
-  let* count = Lwt_io.read_int pout in
-  let buf = Bytes.create count in
-  let* () = Lwt_io.read_into_exactly pout buf 0 count in
+  let* buf = recv_bytes pout in
   Lwt.return (Data_encoding.Binary.of_bytes_exn encoding buf)
 
 (* To get optimized socket communication of processes on the same

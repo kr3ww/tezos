@@ -119,3 +119,9 @@ let command_line_args ~socket_dir =
 let hypervisor_name = "octez-rpc-process-watchdog-hypervisor"
 
 let share_sink = true
+
+type notification = |
+
+let notification_encoding =
+  Data_encoding.(
+    conv (function (_ : notification) -> .) (fun _ -> assert false) unit)

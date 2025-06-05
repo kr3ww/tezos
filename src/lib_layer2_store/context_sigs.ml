@@ -147,7 +147,7 @@ module type S = sig
 
   (** [wait_gc_completion index] will return a blocking thread if a
     GC run is currently ongoing. *)
-  val wait_gc_completion : _ index -> unit Lwt.t
+  val wait_gc_completion : [> `Write] index -> unit Lwt.t
 
   (** [export_snapshot index context_hash ~path] exports the context
       corresponding to [context_hash], if found in [index], into the given

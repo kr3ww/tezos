@@ -79,8 +79,9 @@ end
 
 module Processing :
   External_process_main.EXTERNAL_PROCESSING
-    with type parameters = Watchdog_parameters.parameters
-     and type 'a request = 'a Watchdog_parameters.request = struct
+    with type parameters := Watchdog_parameters.parameters
+     and type 'a request := 'a Watchdog_parameters.request
+     and type notification := Watchdog_parameters.notification = struct
   (* RPC_process should always be restarted with the same socket path, we thus
      use the socket path as the key in the state map. *)
   type state = Rpc_process_worker.process String.Map.t
@@ -89,7 +90,7 @@ module Processing :
 
   type 'a request = 'a Watchdog_parameters.request
 
-  let initial_state _parameters =
+  let initial_state ~notify:_ _parameters =
     let open Lwt_result_syntax in
     return String.Map.empty
 
