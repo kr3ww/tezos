@@ -37,7 +37,13 @@ let job_list_container_scanning =
   let image_tags = ["latest"; "octez-evm-node-v0.25"; "master"] in
   List.map job_container_scanning image_tags
 
-let job_container_scanning_merge_reports : tezos_job =
+let job_container_scanning_merge_reports image_tags : tezos_job =
+  let input_scan_reports =
+    let concat_reports tag report_name : string =
+      Format.sprintf "gl-container-report-" ^ tag ^ ".json " ^ report_name
+    in
+    List.fold_right concat_reports image_tags ""
+  in
   job
     ~__POS__
     ~name:"container_scanning_merge_reports"
@@ -56,13 +62,11 @@ let job_container_scanning_merge_reports : tezos_job =
          [])
     [
       "jq -s '{ version: .[0].version, scan: .[0].scan, vulnerabilities: \
-       map(.vulnerabilities[]), remediations: map(.remediations[])}' \
-       gl-container-scanning-latest-report.json \
-       gl-container-scanning-octez-evm-node-v0.25-report.json \
-       gl-container-scanning-master-report.json > \
-       gl-container-scanning-report.json";
+       map(.vulnerabilities[]), remediations: map(.remediations[])}'"
+      ^ input_scan_reports ^ "> gl-container-scanning-report.json";
     ]
 
 let jobs : tezos_job list =
+  let image_tags = ["latest"; "octez-evm-node-v0.25"; "master"] in
   (Common.job_datadog_pipeline_trace :: job_list_container_scanning)
-  @ [job_container_scanning_merge_reports]
+  @ [job_container_scanning_merge_reports image_tags]
