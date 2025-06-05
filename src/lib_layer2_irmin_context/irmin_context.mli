@@ -77,10 +77,16 @@ val from_imm : tree -> mut_state
 
 val to_imm : mut_state -> tree
 
-(** [load cache_size path] initializes from disk a context from [path].
-    [cache_size] allows to change the LRU cache size of Irmin
-    (100_000 by default at irmin-pack/config.ml *)
-val load : cache_size:int -> 'a mode -> string -> 'a index tzresult Lwt.t
+(** [load ~cache_size ?disk_sync path] initializes from disk a context from
+    [path].  [cache_size] allows to change the LRU cache size of Irmin (100_000
+    by default at irmin-pack/config.ml. When [disk_sync] is [true], we sync
+    from/to the disk before checkout and after commit. *)
+val load :
+  cache_size:int ->
+  ?disk_sync:bool ->
+  'a mode ->
+  string ->
+  'a index tzresult Lwt.t
 
 val reload : ro_index -> unit
 

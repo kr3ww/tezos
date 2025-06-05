@@ -71,13 +71,15 @@ module Hash = Smart_rollup_context_hash
 
 type hash = Hash.t
 
-(** [load cache_size path] initializes from disk a context from
-    [path]. [cache_size] allows to change size of the Context Backend
-    in use (for instance, the LRU cache size of Irmin (100_000 by
-    default at irmin-pack/config.ml) *)
+(** [load ~cache_size ?disk_sync path] initializes from disk a context from
+    [path]. [cache_size] allows to change size of the Context Backend in use
+    (for instance, the LRU cache size of Irmin (100_000 by default at
+    irmin-pack/config.ml). When [disk_sync] is [true], we sync from/to the disk
+    before checkout and after commit. *)
 val load :
   ('repo, 'tree) pvm_context_impl ->
   cache_size:int ->
+  ?disk_sync:bool ->
   ([< `Read | `Write > `Read] as 'a) mode ->
   string ->
   'a t tzresult Lwt.t

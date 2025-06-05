@@ -106,8 +106,10 @@ let context_hash_of_hash h =
 let hash_of_context_hash h =
   Smart_rollup_context_hash.to_string h |> IStore.Hash.unsafe_of_raw_string
 
-let load : type a. cache_size:int -> a mode -> string -> a raw_index Lwt.t =
- fun ~cache_size mode path ->
+let load :
+    type a.
+    cache_size:int -> ?disk_sync:bool -> a mode -> string -> a raw_index Lwt.t =
+ fun ~cache_size ?(disk_sync = false) mode path ->
   let open Lwt_syntax in
   let readonly = match mode with Read_only -> true | Read_write -> false in
   let+ repo =
@@ -120,7 +122,7 @@ let load : type a. cache_size:int -> a mode -> string -> a raw_index Lwt.t =
          ~lru_size:cache_size
          path)
   in
-  {path; repo}
+  {path; readonly; disk_sync; repo}
 
 let close ctxt =
   let _interrupted_gc = IStore.Gc.cancel ctxt.repo in
@@ -129,8 +131,11 @@ let close ctxt =
 let readonly (index : [> `Read] index) = (index :> [`Read] index)
 
 let raw_commit ?(message = "") index tree =
+  let open Lwt_syntax in
   let info = IStore.Info.v ~author:"Tezos" 0L ~message in
-  IStore.Commit.v index.repo ~info ~parents:[] tree
+  let+ commit = IStore.Commit.v index.repo ~info ~parents:[] tree in
+  if index.disk_sync && not index.readonly then IStore.flush index.repo ;
+  commit
 
 let commit ?message ctxt =
   let open Lwt_syntax in
@@ -139,6 +144,7 @@ let commit ?message ctxt =
 
 let checkout index key =
   let open Lwt_syntax in
+  if index.disk_sync && index.readonly then IStore.reload index.repo ;
   let* o = IStore.Commit.of_hash index.repo key in
   match o with
   | None -> return_none
@@ -209,7 +215,7 @@ let cancel_gc index = IStore.Gc.cancel index.repo
 
 let index context = context.index
 
-let export_snapshot {path = _; repo} hash ~path =
+let export_snapshot {repo; _} hash ~path =
   let open Lwt_result_syntax in
   let*! commit_opt = IStore.Commit.of_hash repo hash in
   match commit_opt with
@@ -313,9 +319,9 @@ module PVMState = struct
     {ctxt with tree}
 end
 
-let load ~cache_size mode path =
+let load ~cache_size ?disk_sync mode path =
   let open Lwt_result_syntax in
-  let*! index = load ~cache_size mode path in
+  let*! index = load ~cache_size ?disk_sync mode path in
   return index
 
 let reload (index : ro_index) = IStore.reload index.repo

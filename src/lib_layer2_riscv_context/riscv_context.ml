@@ -43,16 +43,18 @@ let context_hash_of_hash h =
 let hash_of_context_hash h =
   Smart_rollup_context_hash.to_string h |> Storage.Id.unsafe_of_raw_string
 
-let load : type a. cache_size:int -> a mode -> string -> a raw_index Lwt.t =
- fun ~cache_size mode path ->
+let load :
+    type a.
+    cache_size:int -> ?disk_sync:bool -> a mode -> string -> a raw_index Lwt.t =
+ fun ~cache_size ?(disk_sync = false) mode path ->
   let open Lwt_syntax in
   let readonly = match mode with Read_only -> true | Read_write -> false in
   let+ repo = Storage.load ~cache_size ~readonly path in
-  {path; repo}
+  {path; readonly; disk_sync; repo}
 
-let load ~cache_size mode path =
+let load ~cache_size ?disk_sync mode path =
   let open Lwt_result_syntax in
-  let*! index = load ~cache_size mode path in
+  let*! index = load ~cache_size ?disk_sync mode path in
   return index
 
 let index ctxt = ctxt.index
@@ -82,7 +84,7 @@ let gc index ?(callback : unit -> unit Lwt.t = fun () -> Lwt.return ())
 
 let wait_gc_completion index = Storage.wait_gc_completion index.repo
 
-let export_snapshot {path = _; repo} hash ~path =
+let export_snapshot {repo; _} hash ~path =
   Storage.export_snapshot repo hash path
 
 module PVMState = struct
