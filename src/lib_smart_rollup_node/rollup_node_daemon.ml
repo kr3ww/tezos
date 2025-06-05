@@ -130,6 +130,7 @@ let process_unseen_head ({node_ctxt; _} as state) ~catching_up ~predecessor
     (head : Layer1.header) =
   let open Lwt_result_syntax in
   let level = head.level in
+  let lcc_before = Reference.get node_ctxt.lcc in
   let* () = Node_context.save_protocol_info node_ctxt head ~predecessor in
   let* () = handle_protocol_migration ~catching_up state head in
   let* rollup_ctxt = previous_context node_ctxt ~predecessor in
@@ -149,6 +150,12 @@ let process_unseen_head ({node_ctxt; _} as state) ~catching_up ~predecessor
   in
   let* () =
     Plugin.L1_processing.process_l1_block_operations ~catching_up node_ctxt head
+  in
+  let lcc_after = Reference.get node_ctxt.lcc in
+  let* () =
+    when_ (lcc_after.level > lcc_before.level) @@ fun () ->
+    (* This L1 block cements a new commitment of the rollup *)
+    Outbox_execution.publish_executable_messages node_ctxt
   in
   (* Avoid storing and publishing commitments if the head is not final. *)
   (* Avoid triggering the pvm execution if this has been done before for

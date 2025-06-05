@@ -196,7 +196,10 @@ module type L1_PROCESSING = sig
       whitelist update execution, it does not fail when the operator
       is not in the whitelist).  *)
   val process_l1_block_operations :
-    catching_up:bool -> Node_context.rw -> Layer1.header -> unit tzresult Lwt.t
+    catching_up:bool ->
+    _ Node_context.rw_store ->
+    Layer1.header ->
+    unit tzresult Lwt.t
 end
 
 (** Partial protocol plugin with just the PVM and the function to access the

@@ -131,7 +131,7 @@ let maybe_recover_bond node_ctxt =
 (** Process an L1 SCORU operation (for the node's rollup) which is included
       for the first time. {b Note}: this function does not process inboxes for
       the rollup, which is done instead by {!Inbox.process_head}. *)
-let process_included_l1_operation (type kind) (node_ctxt : Node_context.rw)
+let process_included_l1_operation (type kind) (node_ctxt : _ Node_context.t)
     (head : Layer1.header) ~source (operation : kind manager_operation)
     (result : kind successful_manager_operation_result) =
   let open Lwt_result_syntax in

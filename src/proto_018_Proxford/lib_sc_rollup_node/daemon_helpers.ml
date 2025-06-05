@@ -159,7 +159,7 @@ let maybe_recover_bond node_ctxt =
       for the first time. {b Note}: this function does not process inboxes for
       the rollup, which is done instead by {!Inbox.process_head}. *)
 let process_included_l1_operation (type kind) ~catching_up
-    (node_ctxt : Node_context.rw) (head : Layer1.header) ~source
+    (node_ctxt : _ Node_context.t) (head : Layer1.header) ~source
     (operation : kind manager_operation)
     (result : kind successful_manager_operation_result) =
   let open Lwt_result_syntax in
@@ -233,9 +233,6 @@ let process_included_l1_operation (type kind) ~catching_up
           {commitment = proto_commitment_hash; level = inbox_level}
       in
       let* () = maybe_recover_bond node_ctxt in
-      let* () =
-        Outbox_execution.publish_execute_whitelist_update_message node_ctxt
-      in
       return_unit
   | ( Sc_rollup_refute _,
       Sc_rollup_refute_result {game_status = Ended end_status; _} )
