@@ -57,7 +57,10 @@ let job_container_scanning_merge_reports : tezos_job =
     [
       "jq -s '{ version: .[0].version, scan: .[0].scan, vulnerabilities: \
        map(.vulnerabilities[]), remediations: map(.remediations[])}' \
-       gl-container-scanning-*-report.json > gl-container-scanning-report.json";
+       gl-container-scanning-latest-report.json \
+       gl-container-scanning-octez-evm-node-v0.25-report.json \
+       gl-container-scanning-master-report.json > \
+       gl-container-scanning-report.json";
     ]
 
 let jobs : tezos_job list =
