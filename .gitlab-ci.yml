@@ -9,10 +9,6 @@ workflow:
     variables:
       PIPELINE_TYPE: ci_docker_release
     when: always
-  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "SECURITY_SCANS_MANUAL"
-    variables:
-      PIPELINE_TYPE: schedule_security_scans
-    when: always
   - if: $CI_PROJECT_NAMESPACE == "tezos" && $CI_PIPELINE_SOURCE == "merge_request_event"
       && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train"
     variables:
@@ -178,10 +174,6 @@ include:
   rules:
   - if: $CI_PROJECT_NAMESPACE == "tezos" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH
       == "ci-docker-latest-release"
-    when: always
-- local: .gitlab/ci/pipelines/schedule_security_scans_manual.yml
-  rules:
-  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "SECURITY_SCANS_MANUAL"
     when: always
 - local: .gitlab/ci/pipelines/before_merging.yml
   rules:
