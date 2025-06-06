@@ -8,38 +8,26 @@ type storage =
         proposals : (address * address, voter_info) big_map }
 
 [@entry]
-let set_voting_kye
+let propose_delegation
     (voting_key, is_voting_key, opt_addresses : address * bool * (address set) option)
     (storage : storage) 
     : operation list * storage =
   let _ = Validation.assert_no_tez_in_transaction () in
   let sender = Tezos.get_sender () in
-  let voting_delegations = storage.voting_delegations in
-  let voting_power =
-      Tezos.voting_power (Converters.address_to_key_hash sender) in
-  let _ = Validation.assert_voting_power_positive voting_power in
   let voter_info : voter_info option =
     match opt_addresses, is_voting_key with
       | None, false -> None
       | None, true -> Some (is_voting_key, None)
       | Some addresses, is_voting_key -> Some (is_voting_key, Some addresses)
   in
-  let updated_voting_keys =
-    let voting_keys : (address, voter_info) map =
-      match Big_map.find_opt voting_key voting_delegations with
-        | None -> Map.empty
-        | Some s -> s
-    in
-      let pre_updated_voting_keys = Map.update sender voter_info voting_keys in
-        if Map.size pre_updated_voting_keys = 0n then None else Some pre_updated_voting_keys
-    in
-    let updated_storage =
-    	{ storage with voting_delegations =
-           Big_map.update
-                   voting_key
-                   updated_voting_keys
-                   voting_delegations} in
-    ([], updated_storage)
+  let updated_storage =
+        { storage with
+           proposals =
+             (Big_map.update
+             (voting_key, sender)
+             (voter_info)
+              storage.proposals)} in
+  ([], updated_storage)
 
 [@view]
 let is_voting_key_of
