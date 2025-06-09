@@ -1,5 +1,5 @@
 
-./octez-client --wait none originate smart rollup rollup from bootstrap1 of kind riscv of type string with kernel kernel:src/riscv/assets/riscv-dummy.elf:3be75e2383b68ba09e834d80b1bcd4710649fdebce130bfeb784719821453249 --burn-cap 9999999
+./octez-client --wait none originate smart rollup rollup from bootstrap1 of kind riscv of type string with kernel kernel:src/riscv/assets/riscv-dummy.elf:b46d02670cf4ba20c959f34d69e0889e60a67b9d1b2c5a011043a9276e4aae28 --burn-cap 9999999
 Node is bootstrapped.
 Estimated gas: 1933.839 units (will add 100 for safety)
 Estimated storage: 6552 bytes added (will add 20 for safety)
@@ -22,7 +22,7 @@ This sequence of operations was run:
     Smart rollup origination:
       Kind: riscv
       Parameter type: string
-      Kernel Blake2B hash: 'd88099ee9b91fcad2e0d7d3c62346149f07634ad53772034ee5be4c3f9b7cae7'
+      Kernel Blake2B hash: '2936dad213a9ad6631431419ac5377abf0a38c43b55859b7268c92d24ace3bf0'
       This smart rollup origination was successfully applied
       Consumed gas: 1933.806
       Storage size: 6552 bytes

@@ -157,7 +157,7 @@ module Delegate_slots = struct
            should ignore such operations. *)
   }
 
-  let own_delegates slots = slots.own_delegates
+  let own_delegates slots = slots.own_delegates 
 
   let own_slot_owner slots ~slot = SlotMap.find slot slots.own_delegate_slots
 
