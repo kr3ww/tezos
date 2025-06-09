@@ -49,7 +49,7 @@ let test_jstz_proof_regression () =
       let _ =
         let open Result_syntax in
         print_string
-          ">>  FROM DESEERIALISED PROOF\n\
+          ">>  FROM DESERIALISED PROOF\n\
           \ Initial state hash computation on ocaml using library: \n" ;
         let* _expected_proof_deser =
           Backend.deserialise_proof expected_proof_bytes

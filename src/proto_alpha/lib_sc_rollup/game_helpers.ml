@@ -65,6 +65,7 @@ let make_dissection ~state_of_tick ~state_hash_of_eval_state ?start_state
         make_dissection_aux eval_state rst (chunk :: acc)
     | [] -> return @@ List.rev (our_stop_chunk :: acc)
   in
+  Printf.printf "Checkpoint pp: Make dissection start \n" ;
   make_dissection_aux start_state ticks [start_chunk]
 
 module Wasm = struct

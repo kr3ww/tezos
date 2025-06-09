@@ -122,7 +122,8 @@ let metadata (node_ctxt : _ Node_context.t) =
 
 let generate_proof (node_ctxt : _ Node_context.t)
     (game : Octez_smart_rollup.Game.t) (start_state : Context.pvmstate) =
-  let open Lwt_result_syntax in
+    let open Lwt_result_syntax in
+    let*! _ = failwith "Checkpoint: RN: Generate proof\n" in
   let module PVM = (val Pvm.of_kind node_ctxt.kind) in
   let snapshot =
     Sc_rollup_proto_types.Inbox.history_proof_of_octez game.inbox_snapshot
@@ -269,6 +270,7 @@ let generate_proof (node_ctxt : _ Node_context.t)
            supported in protocols <= 18. *)
         fun ~current_block_level:_ _ -> true
   in
+  Printf.printf "Checkpoint: Before poof production\n" ;
   let* proof =
     trace
       (Sc_rollup_node_errors.Cannot_produce_proof
@@ -285,10 +287,12 @@ let generate_proof (node_ctxt : _ Node_context.t)
        in
        Lwt.return @@ Environment.wrap_tzresult result
   in
+  Printf.printf "Checkpoint: After poof production\n" ;
   let*? pvm_step =
     Sc_rollup.Proof.unserialize_pvm_step ~pvm:(module PVM) proof.pvm_step
     |> Environment.wrap_tzresult
   in
+  Printf.printf "Checkpoint: After unserializing pvm step\n" ;
   let unserialized_proof = {proof with pvm_step} in
   let*! result =
     Sc_rollup.Proof.valid
@@ -305,11 +309,13 @@ let generate_proof (node_ctxt : _ Node_context.t)
       ~is_reveal_enabled
       ~dal_attested_slots_validity_lag
   in
+  Printf.printf "Checkpoint: After proof validation\n" ;
   let res = Environment.wrap_tzresult result in
   assert (Result.is_ok res) ;
   let proof =
     Data_encoding.Binary.to_string_exn Sc_rollup.Proof.encoding proof
   in
+  Printf.printf "Checkpoint: After proof wrapping" ;
   return proof
 
 let make_dissection plugin (node_ctxt : _ Node_context.t) state_cache
