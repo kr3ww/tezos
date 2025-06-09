@@ -108,6 +108,7 @@ impl From<Status> for PvmStatus {
 }
 
 /// Wrapper to convert a Rust allocated byte-array to an OCaml allocated Bytes type
+#[derive(Debug)]
 pub struct BytesWrapper(Box<[u8]>);
 
 unsafe impl ocaml::ToValue for BytesWrapper {
@@ -152,7 +153,7 @@ impl<'a> From<Input<'a>> for PvmInput<'a> {
 }
 
 /// Describes possible input requests the PVM may ask for during execution.
-#[derive(ocaml::ToValue)]
+#[derive(ocaml::ToValue, Debug)]
 #[ocaml::sig("No_input_required | Initial | First_after of int32 * int64 | Needs_reveal of bytes")]
 pub enum InputRequest {
     NoInputRequired,
@@ -610,6 +611,8 @@ pub fn octez_riscv_verify_proof(
 
     let input_request: InputRequest = pvm.verify(&proof, input, &mut PvmHooks::default())?.into();
 
+    println!("Computed input request: {:?}", input_request);
+
     Some(input_request.into())
 }
 
@@ -649,17 +652,21 @@ pub fn octez_riscv_deserialise_proof(bytes: &[u8]) -> Result<Pointer<Proof>, Str
     let initial_state_hash = pvm.partial_state_hash(ProofTree::Present(&merkle_tree));
 
     println!(
-        "Deserialised proof with initial state hash: {:?}\n and final state hash: {:?}\n",
+        "RISCV: Deserialised proof with initial state hash: {:?}\n and final state hash: {:?}\n",
         initial_state_hash, final_state_hash
     );
 
-    Ok(Proof::Protocol(ProtocolProof {
+    let proof = Proof::Protocol(ProtocolProof {
         pvm,
         proof_tree,
         final_state_hash,
         full_serialisation: bytes.into(),
     })
-    .into())
+    .into();
+
+    println!("RISCV: Proof for the protocol created\n");
+
+    Ok(proof)
 }
 
 #[ocaml::func]
