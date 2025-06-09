@@ -112,7 +112,10 @@ pub struct BytesWrapper(Box<[u8]>);
 
 unsafe impl ocaml::ToValue for BytesWrapper {
     fn to_value(&self, _rt: &ocaml::Runtime) -> ocaml::Value {
-        unsafe { ocaml::Value::bytes(&self.0) }
+        unsafe {
+            println!("Byteswrapper: length: {}", self.0.len());
+            ocaml::Value::bytes(&self.0)
+        }
     }
 }
 
@@ -603,6 +606,8 @@ pub fn octez_riscv_verify_proof(
         Input::Reveal(data) => PvmInput::Reveal(data),
     });
 
+    println!("Computing input request in verify proof");
+
     let input_request: InputRequest = pvm.verify(&proof, input, &mut PvmHooks::default())?.into();
 
     Some(input_request.into())
@@ -613,10 +618,12 @@ pub fn octez_riscv_verify_proof(
 pub unsafe fn octez_riscv_serialise_proof(proof: Pointer<Proof>) -> BytesWrapper {
     // Safety: the function needs to return the same `ocaml::Value` as in the signature.
     // In this case, an OCaml bytes value has to be returned.
+    println!("Serialising generating bytes....\n");
     let bytes = match proof.as_ref() {
         Proof::Protocol(proof) => proof.full_serialisation.clone(),
         Proof::RollupNode(proof) => serialise_proof(proof).collect(),
     };
+    println!("Length of serialised proof: {}\n", bytes.len());
     BytesWrapper(bytes)
 }
 
