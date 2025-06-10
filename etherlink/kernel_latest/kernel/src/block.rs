@@ -1115,7 +1115,7 @@ mod tests {
 
         bootstrap1
             .set_balance(&mut host, &50_u64.into())
-            .expect("Set balance should have suceed");
+            .expect("Set balance should have succeed");
 
         // Drop the mutable access to bootstrap1
         let bootstrap1 = bootstrap1;
