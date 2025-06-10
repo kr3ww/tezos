@@ -13,11 +13,9 @@ members = [
   "ethereum",
   "kernel",
   "evm_execution",
-  "evm_evaluation",
   "indexable_storage",
   "logging",
   "storage",
-  "revm-poc",
   "runtime",
 ]
 
@@ -64,14 +62,14 @@ libsecp256k1 = { version = "0.7", default-features = false, features = [
 ] }
 
 # kernel crates
-tezos_ethereum = { package = "tezos_ethereum_latest", path = "./ethereum" }
-tezos_tezlink = { package = "tezos_tezlink_latest", path = "./tezos" }
-evm-execution = { package = "evm-execution-latest", path = "./evm_execution" }
-tezos-execution = { package = "tezos-execution-latest", path = "./tezos_execution" }
-tezos-evm-logging = { package = "tezos-evm-logging-latest", path = "./logging" }
-tezos-evm-runtime = { package = "tezos-evm-runtime-latest", path = "./runtime" }
-tezos-indexable-storage = { package = "tezos-indexable-storage-latest", path = "./indexable_storage" }
-tezos-storage = { package = "tezos-storage-latest", path = "./storage" }
+tezos_ethereum = { package = "tezos_ethereum_mir", path = "./ethereum" }
+tezos_tezlink = { package = "tezos_tezlink_mir", path = "./tezos" }
+evm-execution = { package = "evm-execution-mir", path = "./evm_execution" }
+tezos-execution = { package = "tezos-execution-mir", path = "./tezos_execution" }
+tezos-evm-logging = { package = "tezos-evm-logging-mir", path = "./logging" }
+tezos-evm-runtime = { package = "tezos-evm-runtime-mir", path = "./runtime" }
+tezos-indexable-storage = { package = "tezos-indexable-storage-mir", path = "./indexable_storage" }
+tezos-storage = { package = "tezos-storage-mir", path = "./storage" }
 
 # SDK
 # we disable BLS, because we don’t need it and it is a roadblock for the native execution
