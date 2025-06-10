@@ -134,7 +134,7 @@ const CALYPSO2_ROOT_HASH_HEX: &'static str =
 const DIONYSUS_ROOT_HASH_HEX: &'static str =
     "2214b77edf321b0ed41cc3a1028934299c4b94e0687b06e5239cc0b4eb31417f";
 const MIR_ROOT_HASH_HEX: &'static str =
-    "2214b77edf321b0ed41cc3a1028934299c4b94e0687b06e5239cc0b4eb31417f";
+    "00e24cd4a3631787e3bd7a48cdb670d46b2212e449856cc644eebdf1c8cdb3253e";
 
 impl NativeKernel {
     fn of_root_hash(root_hash: &ContextHash) -> Option<NativeKernel> {
