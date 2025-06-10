@@ -211,6 +211,15 @@ module Protocol_types = struct
       return raw_block_header
   end
 
+  module Chain = struct
+    let make_status chain ~l2_chain_id ~genesis ~protocol ~expiration =
+      let open Result_syntax in
+      let* chain_id = tezlink_to_tezos_chain_id ~l2_chain_id chain in
+      let* genesis = ethereum_to_tezos_block_hash genesis in
+      return
+        (Test_chain_status.Running {chain_id; genesis; protocol; expiration})
+  end
+
   module Block = struct
     let tezlink_block_to_block_info ~l2_chain_id (version, block, chain) =
       let open Result_syntax in
