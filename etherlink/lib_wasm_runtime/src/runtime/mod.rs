@@ -125,6 +125,8 @@ impl NativeKernel {
     }
 }
 
+// This is the hash of the irmi subtree. Find it in the logs of the runtime
+// RUST_LOG=octez_evm_node_wasm_runtime::runtime=trace
 const BIFROST_ROOT_HASH_HEX: &'static str =
     "7ff257e4f6ddb11766ec2266857c8fc75bd00e73230a7b598fec2bd9a68b6908";
 const CALYPSO_ROOT_HASH_HEX: &'static str =
@@ -134,7 +136,7 @@ const CALYPSO2_ROOT_HASH_HEX: &'static str =
 const DIONYSUS_ROOT_HASH_HEX: &'static str =
     "2214b77edf321b0ed41cc3a1028934299c4b94e0687b06e5239cc0b4eb31417f";
 const MIR_ROOT_HASH_HEX: &'static str =
-    "00e24cd4a3631787e3bd7a48cdb670d46b2212e449856cc644eebdf1c8cdb3253e";
+    "0b3b044c4dd9fe8e9256f1ff0702c30fb4107297c3d1706fadc01cfa6ef6edd1";
 
 impl NativeKernel {
     fn of_root_hash(root_hash: &ContextHash) -> Option<NativeKernel> {
