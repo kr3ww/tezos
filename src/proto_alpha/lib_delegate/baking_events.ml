@@ -34,6 +34,86 @@ let pp_int64 fmt n = Format.fprintf fmt "%Ld" n
 
 let waiting_color = Internal_event.Magenta
 
+module Op_info_for_logging = struct
+  open Baking_state_types
+  open Baking_state
+
+  type kind = Preattestation | Attestation_without_dal | Attestation_with_dal
+
+  type t = {
+    kind : kind;
+    level : Protocol.Alpha_context.Raw_level.t;
+    round : Protocol.Alpha_context.Round.t;
+    delegate : Delegate.t;
+  }
+
+  let pp_kind fmt = function
+    | Preattestation -> Format.fprintf fmt "preattestation"
+    | Attestation_without_dal -> Format.fprintf fmt "attestation (without DAL)"
+    | Attestation_with_dal -> Format.fprintf fmt "attestation (with DAL)"
+
+  let pp fmt {kind; delegate; level; round} =
+    Format.fprintf
+      fmt
+      "%a@ for level %a, round %a@ for %a"
+      pp_kind
+      kind
+      Protocol.Alpha_context.Raw_level.pp
+      level
+      Protocol.Alpha_context.Round.pp
+      round
+      Delegate.pp
+      delegate
+
+  let kind_encoding =
+    Data_encoding.string_enum
+      [
+        ("preattestation", Preattestation);
+        ("attestation_without_dal", Attestation_without_dal);
+        ("attestation_with_dal", Attestation_with_dal);
+      ]
+
+  let encoding : t Data_encoding.t =
+    let open Data_encoding in
+    conv
+      (fun {kind; level; round; delegate} -> (kind, level, round, delegate))
+      (fun (kind, level, round, delegate) -> {kind; level; round; delegate})
+      (obj4
+         (req "op_kind" kind_encoding)
+         (req "level" Protocol.Alpha_context.Raw_level.encoding)
+         (req "round" Protocol.Alpha_context.Round.encoding)
+         (req "delegate" Delegate.encoding_for_logging__cannot_decode))
+
+  let has_tz4_consensus_key (delegate : Delegate.t) =
+    match delegate.consensus_key.public_key with
+    | Bls _ -> true
+    | Ed25519 _ | Secp256k1 _ | P256 _ -> false
+
+  let of_unsigned_consensus_vote
+      (unsigned_consensus_vote : unsigned_consensus_vote) =
+    let kind =
+      match unsigned_consensus_vote.vote_kind with
+      | Preattestation -> Preattestation
+      | Attestation ->
+          if Option.is_some unsigned_consensus_vote.dal_content then
+            Attestation_with_dal
+          else Attestation_without_dal
+    in
+    let delegate = unsigned_consensus_vote.delegate in
+    let delegate =
+      match kind with
+      | Attestation_with_dal when has_tz4_consensus_key delegate -> delegate
+      | Attestation_with_dal | Attestation_without_dal | Preattestation ->
+          Delegate.remove_companion_key delegate
+    in
+    {
+      kind;
+      delegate;
+      level = unsigned_consensus_vote.vote_consensus_content.level;
+      round = unsigned_consensus_vote.vote_consensus_content.round;
+    }
+end
+
 module Commands = struct
   include Internal_event.Simple
 
@@ -899,25 +979,23 @@ module Actions = struct
       ("level", Data_encoding.int32)
       ("round", Round.encoding)
 
-  let consensus_vote_injected =
-    declare_5
+  let consensus_operation_injected =
+    declare_2
       ~section
-      ~name:"consensus_vote_injected"
+      ~name:"consensus_operation_injected"
       ~level:Notice
-      ~msg:
-        "injected {vote_kind} {ophash} for {delegate} for level {level}, round \
-         {round}"
-      ~pp1:Baking_state.pp_consensus_vote_kind
-      ("vote_kind", Baking_state.consensus_vote_kind_encoding)
-      ~pp2:Operation_hash.pp
-      ("ophash", Operation_hash.encoding)
-      ~pp3:Baking_state_types.Delegate.pp
-      ( "delegate",
-        Baking_state_types.Delegate.encoding_for_logging__cannot_decode )
-      ~pp4:pp_int32
-      ("level", Data_encoding.int32)
-      ~pp5:Round.pp
-      ("round", Round.encoding)
+      ~msg:"injected {operation_information}{operation_hash}"
+      ~pp1:Op_info_for_logging.pp
+      ("operation_information", Op_info_for_logging.encoding)
+      ~pp2:(fun fmt oph ->
+        Format.fprintf fmt "@ (operation hash: %a)" Operation_hash.pp oph)
+      ("operation_hash", Operation_hash.encoding)
+
+  let emit_consensus_operation_injected unsigned_consensus_op ophash =
+    emit
+      consensus_operation_injected
+      ( Op_info_for_logging.of_unsigned_consensus_vote unsigned_consensus_op,
+        ophash )
 
   let attach_dal_attestation =
     declare_5
