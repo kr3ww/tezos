@@ -2447,6 +2447,13 @@ let octez_context_sigs =
     ~path:"src/lib_context/sigs"
     ~deps:[octez_base |> open_ ~m:"TzPervasives"; octez_stdlib |> open_]
 
+let octez_context_brassaia_eio_sigs =
+  octez_lib
+    "context-brassaia-eio.sigs"
+    ~internal_name:"tezos_context_brassaia_eio_sigs"
+    ~path:"src/lib_context_brassaia_eio/sigs"
+    ~deps:[octez_base |> open_ ~m:"TzPervasives"; octez_stdlib |> open_; eio]
+
 let tree_encoding =
   octez_lib
     "tree-encoding"
@@ -2669,6 +2676,17 @@ let octez_brassaia_merkle_proof_encoding =
         octez_base |> open_ ~m:"TzPervasives";
         octez_stdlib |> open_;
         octez_context_sigs;
+      ]
+
+let octez_brassaia_eio_merkle_proof_encoding =
+  octez_lib
+    "tezos-context-brassaia-eio.merkle_proof_encoding"
+    ~path:"src/lib_context_brassaia_eio/merkle_proof_encoding"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_stdlib |> open_;
+        octez_context_brassaia_eio_sigs;
       ]
 
 let octez_shell_services =
@@ -2959,6 +2977,19 @@ let octez_context_brassaia_encoding =
       ]
     ~conflicts:[Conflicts.checkseum]
 
+let octez_context_brassaia_eio_encoding =
+  octez_lib
+    "tezos-context-brassaia-eio.encoding"
+    ~path:"src/lib_context_brassaia_eio/encoding"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_stdlib |> open_;
+        brassaia_eio;
+        brassaia_eio_pack;
+      ]
+    ~conflicts:[Conflicts.checkseum]
+
 let octez_context_helpers =
   octez_lib
     "tezos-context.helpers"
@@ -2988,6 +3019,22 @@ let octez_context_brassaia_helpers =
         octez_brassaia_merkle_proof_encoding;
         brassaia;
         brassaia_pack;
+      ]
+    ~conflicts:[Conflicts.checkseum]
+
+let octez_context_brassaia_eio_helpers =
+  octez_lib
+    "tezos-context-brassaia-eio.helpers"
+    ~path:"src/lib_context_brassaia_eio/helpers"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_stdlib |> open_;
+        octez_context_brassaia_eio_encoding;
+        octez_context_brassaia_eio_sigs;
+        octez_brassaia_eio_merkle_proof_encoding;
+        brassaia_eio;
+        brassaia_eio_pack;
       ]
     ~conflicts:[Conflicts.checkseum]
 
@@ -3024,6 +3071,23 @@ let octez_context_brassaia_memory =
         octez_context_sigs;
         octez_context_brassaia_encoding;
         octez_context_brassaia_helpers;
+      ]
+    ~conflicts:[Conflicts.checkseum]
+
+(* Should not be used directly in most cases, use context_ops abstraction instead *)
+let octez_context_brassaia_eio_memory =
+  octez_lib
+    "tezos-context-brassaia-eio.memory"
+    ~path:"src/lib_context_brassaia_eio/memory"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_stdlib |> open_;
+        brassaia_eio_pack;
+        brassaia_eio_pack_mem;
+        octez_context_brassaia_eio_sigs;
+        octez_context_brassaia_eio_encoding;
+        octez_context_brassaia_eio_helpers;
       ]
     ~conflicts:[Conflicts.checkseum]
 
@@ -3750,6 +3814,7 @@ let _octez_protocol_environment_tests =
       ]
 
 let octez_context_ops =
+  (* Brassaia context *)
   let octez_context_brassaia_disk =
     octez_lib
       "tezos-context-brassaia.disk"
@@ -3792,6 +3857,89 @@ let octez_context_ops =
           octez_context_brassaia;
         ]
   in
+
+  (* Brassaia-eio context *)
+  let octez_context_brassaia_eio_disk =
+    octez_lib
+      "tezos-context-brassaia-eio.disk"
+      ~path:"src/lib_context_brassaia_eio/disk"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          bigstringaf;
+          fmt;
+          eio;
+          brassaia_eio;
+          brassaia_eio_pack;
+          brassaia_eio_pack_io;
+          logs_fmt;
+          octez_stdlib_unix |> open_;
+          octez_stdlib |> open_;
+          octez_context_brassaia_eio_sigs;
+          octez_context_brassaia_eio_helpers;
+          octez_context_brassaia_eio_encoding;
+          octez_context_brassaia_eio_memory;
+        ]
+      ~conflicts:[Conflicts.checkseum]
+  in
+  let octez_context_brassaia_eio =
+    (* Should not be used directly in most cases, use context_ops abstraction instead *)
+    octez_lib
+      "tezos-context-brassaia-eio"
+      ~path:"src/lib_context_brassaia_eio"
+      ~synopsis:"On-disk context abstraction for [octez-node] (brassaia-eio)"
+      ~deps:[octez_context_brassaia_eio_disk; octez_context_brassaia_eio_memory]
+  in
+  let octez_brassaia_eio_context =
+    octez_shell_lib
+      "brassaia-eio-context"
+      ~internal_name:"tezos_brassaia_eio_context"
+      ~path:"src/lib_protocol_environment/brassaia_context_eio"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_protocol_environment;
+          octez_context_brassaia_eio;
+        ]
+  in
+
+  let _octez_context_brassaia_eio_tests =
+    tezt
+      ["test_context"; "test_merkle_proof"; "tezt_main"]
+      ~path:"src/lib_context_brassaia_eio/test"
+      ~opam:"octez-libs"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_base_unix;
+          octez_context_brassaia_eio_sigs;
+          octez_context_brassaia_eio_disk |> open_;
+          octez_context_brassaia_eio_memory |> open_;
+          octez_context_brassaia_eio_encoding |> open_;
+          octez_stdlib_unix |> open_;
+          octez_test_helpers |> open_;
+          tezt_lib |> open_ |> open_ ~m:"Base";
+          qcheck_alcotest;
+          alcotezt;
+        ]
+  in
+  let _octez_tez_context_brassaia_eio_memory_tests =
+    tezt
+      ["test"]
+      ~path:"src/lib_context_brassaia_eio/memory/test"
+      ~opam:"octez-libs"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_base_unix;
+          octez_context_brassaia_eio_disk |> open_;
+          octez_context_brassaia_eio_memory |> open_;
+          octez_stdlib_unix |> open_;
+          tezt_lib |> open_ |> open_ ~m:"Base";
+          alcotezt;
+        ]
+  in
+  (* Other contexts *)
   let octez_context =
     octez_lib
       "tezos-context"
@@ -3844,8 +3992,10 @@ let octez_context_ops =
         octez_protocol_environment;
         octez_context |> open_;
         octez_context_brassaia |> open_;
+        octez_context_brassaia_eio |> open_;
         octez_shell_context |> open_;
         octez_brassaia_context |> open_;
+        octez_brassaia_eio_context |> open_;
         octez_duo_context_lib |> open_;
       ]
 

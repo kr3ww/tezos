@@ -39,9 +39,7 @@ module Pack_value = Pack_value
 
 (** {1 Integrity Checks} *)
 
-module Checks : sig
-  module Make (_ : Checks_intf.Store) : Checks_intf.S
-end
+module Checks = Checks
 
 (** {1 Statistics} *)
 

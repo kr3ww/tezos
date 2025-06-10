@@ -104,6 +104,8 @@
   src_lib_crypto_dal_test_tezt_lib
   src_lib_crypto_test_unix_tezt_lib
   src_lib_crypto_test_tezt_lib
+  src_lib_context_brassaia_eio_test_tezt_lib
+  src_lib_context_brassaia_eio_memory_test_tezt_lib
   src_lib_context_test_tezt_lib
   src_lib_context_memory_test_tezt_lib
   src_lib_client_base_unix_test_tezt_lib

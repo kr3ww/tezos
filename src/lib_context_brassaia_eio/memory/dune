@@ -1,0 +1,19 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name tezos_context_brassaia_eio_memory)
+ (public_name octez-libs.tezos-context-brassaia-eio.memory)
+ (instrumentation (backend bisect_ppx))
+ (libraries
+  octez-libs.base
+  octez-libs.stdlib
+  octez-libs.brassaia_eio_pack
+  octez-libs.brassaia_eio_pack.mem
+  octez-libs.context-brassaia-eio.sigs
+  octez-libs.tezos-context-brassaia-eio.encoding
+  octez-libs.tezos-context-brassaia-eio.helpers)
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_stdlib))
