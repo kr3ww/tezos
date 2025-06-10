@@ -63,10 +63,14 @@ container_scanning_latest:
     TRIVY_NO_PROGRESS: "true"
     TRIVY_CACHE_DIR: .trivycache/
     FULL_IMAGE_NAME: tezos/tezos:latest
-    REPORT: gl-container-scanning-report-latest.json
+    TRIVY_REPORT: gl-trivy-report-latest.json
+    CONTAINER_SCANNING_REPORT: gl-container-scanning-report-latest.json
+    CODE_QUALITY_REPORT: gl-code-quality-report-latest.json
   artifacts:
     paths:
+    - gl-trivy-report-latest.json
     - gl-container-scanning-report-latest.json
+    - gl-code-quality-report-latest.json
 
 container_scanning_octez-evm-node-latest:
   image: aquasec/trivy:latest
@@ -89,10 +93,14 @@ container_scanning_octez-evm-node-latest:
     TRIVY_NO_PROGRESS: "true"
     TRIVY_CACHE_DIR: .trivycache/
     FULL_IMAGE_NAME: tezos/tezos:octez-evm-node-latest
-    REPORT: gl-container-scanning-report-octez-evm-node-latest.json
+    TRIVY_REPORT: gl-trivy-report-octez-evm-node-latest.json
+    CONTAINER_SCANNING_REPORT: gl-container-scanning-report-octez-evm-node-latest.json
+    CODE_QUALITY_REPORT: gl-code-quality-report-octez-evm-node-latest.json
   artifacts:
     paths:
+    - gl-trivy-report-octez-evm-node-latest.json
     - gl-container-scanning-report-octez-evm-node-latest.json
+    - gl-code-quality-report-octez-evm-node-latest.json
 
 container_scanning_master:
   image: aquasec/trivy:latest
@@ -115,10 +123,14 @@ container_scanning_master:
     TRIVY_NO_PROGRESS: "true"
     TRIVY_CACHE_DIR: .trivycache/
     FULL_IMAGE_NAME: tezos/tezos:master
-    REPORT: gl-container-scanning-report-master.json
+    TRIVY_REPORT: gl-trivy-report-master.json
+    CONTAINER_SCANNING_REPORT: gl-container-scanning-report-master.json
+    CODE_QUALITY_REPORT: gl-code-quality-report-master.json
   artifacts:
     paths:
+    - gl-trivy-report-master.json
     - gl-container-scanning-report-master.json
+    - gl-code-quality-report-master.json
 
 container_scanning_merge_reports:
   image: ${ci_image_name}/monitoring:${ci_image_tag}
@@ -143,6 +155,9 @@ container_scanning_merge_reports:
     remediations: map(.remediations[])}'' gl-container-scanning-report-latest.json
     gl-container-scanning-report-octez-evm-node-latest.json gl-container-scanning-report-master.json
     > gl-container-scanning-report.json'
+  - jq --slurp 'add' gl-code-quality-report-latest.json gl-code-quality-report-octez-evm-node-latest.json
+    gl-code-quality-report-master.json > gl-code-quality-report.json
   artifacts:
     reports:
       container_scanning: gl-container-scanning-report.json
+      codequality: gl-code-quality-report.json

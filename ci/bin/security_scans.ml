@@ -21,7 +21,13 @@ let jobs : tezos_job list =
   let job_container_scanning ?(docker_image = "tezos/tezos") docker_tag :
       tezos_job =
     let full_image_name = docker_image ^ ":" ^ docker_tag in
-    let report = "gl-container-scanning-report-" ^ docker_tag ^ ".json" in
+    let trivy_report = "gl-trivy-report-" ^ docker_tag ^ ".json" in
+    let container_scanning_report =
+      "gl-container-scanning-report-" ^ docker_tag ^ ".json"
+    in
+    let code_quality_report =
+      "gl-code-quality-report-" ^ docker_tag ^ ".json"
+    in
     job
       ~__POS__
       ~name:("container_scanning_" ^ docker_tag)
@@ -29,14 +35,18 @@ let jobs : tezos_job list =
       ~stage:Stages.test
       ~image:Images.trivy
       ~dependencies:(Dependent [])
-      ~artifacts:(artifacts [report])
+      ~artifacts:
+        (artifacts
+           [trivy_report; container_scanning_report; code_quality_report])
       ~cache:[cache ~key:"trivy" [".trivycache/"]]
       ~variables:
         [
           ("TRIVY_NO_PROGRESS", "true");
           ("TRIVY_CACHE_DIR", ".trivycache/");
           ("FULL_IMAGE_NAME", full_image_name);
-          ("REPORT", report);
+          ("TRIVY_REPORT", trivy_report);
+          ("CONTAINER_SCANNING_REPORT", container_scanning_report);
+          ("CODE_QUALITY_REPORT", code_quality_report);
         ]
       [". ./scripts/ci/container_scanning_generate_reports.sh"]
   in
@@ -66,25 +76,37 @@ let jobs : tezos_job list =
            ~reports:
              (reports
                 ~container_scanning:"gl-container-scanning-report.json"
+                ~codequality:"gl-code-quality-report.json"
                 ())
            [])
       ((* Merge of all container scanning reports: the vulnerability
           arrays are merged into a single one. *)
-       let jq_slurp_filter =
+       let jq_slurp_container_scanning_report_filter =
          "'{ version: .[0].version, scan: .[0].scan, vulnerabilities: \
           map(.vulnerabilities[]), remediations: map(.remediations[])}'"
        in
+       let jq_slurp_code_quality_report_filter = "'add'" in
        (* String of all individual image scan reports *)
-       let input_scan_reports =
-         let concat_reports tag report_name : string =
+       let input_container_scanning_reports =
+         let concat_reports tag container_scanning_report_name : string =
            Format.sprintf " gl-container-scanning-report-"
-           ^ tag ^ ".json" ^ report_name
+           ^ tag ^ ".json" ^ container_scanning_report_name
+         in
+         List.fold_right concat_reports image_tags " "
+       in
+       let input_codequality_scanning_reports =
+         let concat_reports tag code_quality_report_name : string =
+           Format.sprintf " gl-code-quality-report-"
+           ^ tag ^ ".json" ^ code_quality_report_name
          in
          List.fold_right concat_reports image_tags " "
        in
        [
-         "jq --slurp " ^ jq_slurp_filter ^ input_scan_reports
+         "jq --slurp " ^ jq_slurp_container_scanning_report_filter
+         ^ input_container_scanning_reports
          ^ "> gl-container-scanning-report.json";
+         "jq --slurp " ^ jq_slurp_code_quality_report_filter
+         ^ input_codequality_scanning_reports ^ "> gl-code-quality-report.json";
        ])
   in
 
