@@ -2,7 +2,13 @@
 //
 // SPDX-License-Identifier: MIT
 
-use account_storage::{Manager, TezlinkImplicitAccount};
+use account_storage::TezlinkAccount;
+use account_storage::{Manager, TezlinkImplicitAccount, TezlinkOriginatedAccount};
+use mir::{
+    ast::{annotations::FieldAnnotation, entrypoint, IntoMicheline, Micheline},
+    context::Ctx,
+    parser::Parser,
+};
 use num_bigint::BigInt;
 use num_traits::ops::checked::CheckedSub;
 use tezos_crypto_rs::{base58::FromBase58CheckError, PublicKeyWithHash};
@@ -145,7 +151,7 @@ fn reveal<Host: Runtime>(
 }
 
 /// Function to apply a transfer by modifying balances of both account
-fn apply_transfer<Host: Runtime>(
+fn apply_transfer_to_implicit<Host: Runtime>(
     host: &mut Host,
     context: &context::Context,
     src: &Contract,
@@ -184,6 +190,67 @@ fn apply_transfer<Host: Runtime>(
     Ok(Ok(was_allocated))
 }
 
+fn apply_transfer_to_originated<Host: Runtime>(
+    host: &mut Host,
+    context: &context::Context,
+    src: &Contract,
+    amount: &Narith,
+    dest: &Contract,
+    parameters: &(entrypoint::Entrypoint, Vec<u8>),
+) -> ExecutionResult<Vec<u8>> {
+    let mut source = TezlinkOriginatedAccount::from_contract(context, src)?;
+    let src_balance = source.balance(host)?;
+
+    let new_source_balance = match src_balance.0.checked_sub(&amount.0) {
+        None => {
+            log!(host, Debug, "Balance is too low");
+            let error = TransferError::BalanceTooLow {
+                contract: src.clone(),
+                balance: src_balance,
+                amount: amount.clone(),
+            };
+            return Ok(Err(error.into()));
+        }
+        Some(new_source_balance) => new_source_balance,
+    };
+
+    let mut destination = TezlinkOriginatedAccount::from_contract(context, dest)?;
+
+    let dest_balance = destination.balance(host)?;
+
+    let new_destination_balance = &dest_balance.0 + &amount.0;
+
+    // Set the new balance for source and destination
+    source.set_balance(host, &new_source_balance.into())?;
+    destination.set_balance(host, &new_destination_balance.into())?;
+    let (entrypoint, parameter) = parameters;
+    let parser = Parser::new();
+    let code = destination.code(host)?;
+    let storage = destination.storage(host)?;
+    let contract_micheline = Micheline::decode_raw(&parser.arena, &code)?;
+
+    let mut ctx = Ctx::default();
+    let contract_typechecked = contract_micheline.typecheck_script(&mut ctx)?;
+
+    let parameter = Micheline::decode_raw(&parser.arena, &parameter)?;
+    let storage = Micheline::decode_raw(&parser.arena, &storage)?;
+
+    let (_, new_storage) = contract_typechecked.interpret(
+        &mut ctx,
+        &parser.arena,
+        parameter,
+        Some(FieldAnnotation::from_str_unchecked(entrypoint.as_str())),
+        storage,
+    )?;
+
+    let new_storage = new_storage
+        .into_micheline_optimized_legacy(&parser.arena)
+        .encode();
+    let _ = destination.set_storage(host, &new_storage);
+
+    Ok(Ok(new_storage))
+}
+
 /// Function to handle the transfer case of a manager operation
 fn transfer<Host: Runtime>(
     host: &mut Host,
@@ -191,17 +258,11 @@ fn transfer<Host: Runtime>(
     src: &PublicKeyHash,
     amount: &Narith,
     dest: &Contract,
+    parameters: &Option<(entrypoint::Entrypoint, Vec<u8>)>,
 ) -> ExecutionResult<TransferSuccess> {
     log!(host, Debug, "Applying a transfer operation");
 
     let src = Contract::Implicit(src.clone());
-
-    // Apply the transfer and return if the destination was already allocated
-    let allocated_destination_contract =
-        match apply_transfer(host, context, &src, amount, dest)? {
-            Err(err) => return Ok(Err(err)),
-            Ok(result) => result,
-        };
 
     // Construct the transfer result
     let source_update = BigInt::from_biguint(num_bigint::Sign::Minus, amount.into());
@@ -218,19 +279,69 @@ fn transfer<Host: Runtime>(
         },
     ];
 
-    let success = TransferSuccess {
-        storage: None,
-        lazy_storage_diff: None,
-        balance_updates,
-        ticket_receipt: vec![],
-        originated_contracts: vec![],
-        consumed_gas: 0_u64.into(),
-        storage_size: 0_u64.into(),
-        paid_storage_size_diff: 0_u64.into(),
-        allocated_destination_contract,
-    };
+    match parameters {
+        None => {
+            match dest {
+                Contract::Implicit(_) => (),
+                Contract::Originated(_) => {
+                    return Err(ApplyKernelError::NonSmartContractExecutionCall())
+                }
+            }
+            // Apply the transfer and return if the destination was already allocated
+            let allocated_destination_contract =
+                match apply_transfer_to_implicit(host, context, &src, amount, dest)? {
+                    Err(err) => return Ok(Err(err)),
+                    Ok(result) => result,
+                };
 
-    Ok(Ok(success))
+            let success = TransferSuccess {
+                storage: None,
+                lazy_storage_diff: None,
+                balance_updates,
+                ticket_receipt: vec![],
+                originated_contracts: vec![],
+                consumed_gas: 0_u64.into(),
+                storage_size: 0_u64.into(),
+                paid_storage_size_diff: 0_u64.into(),
+                allocated_destination_contract,
+            };
+
+            Ok(Ok(success))
+        }
+
+        Some(contract_parameters) => {
+            match dest {
+                Contract::Originated(_) => (),
+                Contract::Implicit(_) => {
+                    return Err(ApplyKernelError::SmartContractIncompleteCall())
+                }
+            }
+            let new_storage = match apply_transfer_to_originated(
+                host,
+                context,
+                &src,
+                amount,
+                dest,
+                contract_parameters,
+            )? {
+                Err(err) => return Ok(Err(err)),
+                Ok(result) => result,
+            };
+
+            let success = TransferSuccess {
+                storage: Some(new_storage),
+                lazy_storage_diff: None,
+                balance_updates,
+                ticket_receipt: vec![],
+                originated_contracts: vec![],
+                consumed_gas: 0_u64.into(),
+                storage_size: 0_u64.into(),
+                paid_storage_size_diff: 0_u64.into(),
+                allocated_destination_contract: false,
+            };
+            Ok(Ok(success))
+        }
+    }
 }
 
 pub fn apply_operation<Host: Runtime>(
@@ -280,8 +391,10 @@ pub fn apply_operation<Host: Runtime>(
         OperationContent::Transfer {
             amount,
             destination,
+            parameters,
         } => {
-            let transfer_result = transfer(host, context, source, amount, destination)?;
+            let transfer_result =
+                transfer(host, context, source, amount, destination, parameters)?;
             let manager_result = produce_operation_result(transfer_result);
             OperationResultSum::Transfer(manager_result)
         }
@@ -292,6 +405,8 @@ pub fn apply_operation<Host: Runtime>(
 
 #[cfg(test)]
 mod tests {
+    use crate::TezlinkImplicitAccount;
+    use mir::ast::entrypoint;
     use num_bigint::BigInt;
     use tezos_crypto_rs::hash::UnknownSignature;
     use tezos_data_encoding::types::{Narith, Zarith};
@@ -307,7 +422,7 @@ mod tests {
     };
 
     use crate::{
-        account_storage::{Manager, TezlinkImplicitAccount},
+        account_storage::{Manager, TezlinkAccount},
         apply_operation, context, OperationError, ValidityError,
     };
 
@@ -358,6 +473,7 @@ mod tests {
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn make_transfer_operation(
         fee: u64,
         counter: u64,
@@ -366,6 +482,7 @@ mod tests {
         source: PublicKeyHash,
         amount: Narith,
         destination: Contract,
+        parameters: Option<(entrypoint::Entrypoint, Vec<u8>)>,
     ) -> Operation {
         make_operation(
             fee,
@@ -376,6 +493,7 @@ mod tests {
             OperationContent::Transfer {
                 amount,
                 destination,
+                parameters,
             },
         )
     }
@@ -677,6 +795,7 @@ mod tests {
             src,
             100_u64.into(),
             Contract::Implicit(dest),
+            None,
         );
 
         let receipt =
@@ -725,6 +844,7 @@ mod tests {
             src,
             30_u64.into(),
             Contract::Implicit(dest),
+            None,
         );
 
         let receipt =

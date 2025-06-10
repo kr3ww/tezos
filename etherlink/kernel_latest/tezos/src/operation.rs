@@ -4,6 +4,7 @@
 
 //! Tezos operations: this module defines the fragment of Tezos operations supported by Tezlink and how to serialize them.
 
+use mir::ast::michelson_address::entrypoint;
 /// The whole module is inspired of `src/proto_alpha/lib_protocol/operation_repr.ml` to represent the operation
 use nom::combinator::map;
 use nom::error::{ErrorKind, ParseError};
@@ -28,6 +29,7 @@ pub enum OperationContent {
     Transfer {
         amount: Narith,
         destination: Contract,
+        parameters: Option<(entrypoint::Entrypoint, Vec<u8>)>,
     },
 }
 
@@ -52,14 +54,18 @@ impl OperationContent {
             TRANSFER_TAG => {
                 let (input, amount) = Narith::nom_read(bytes)?;
                 let (input, destination) = Contract::nom_read(input)?;
-                // TODO: parameter should be a Michelson expr, for now just use unit
-                let (input, _parameter) =
-                    tezos_nom::optional_field(|input| Ok((input, ())))(input)?;
+                let (input, parameters) = tezos_nom::optional_field(|input| {
+                    let (input, entrypoint) = entrypoint::Entrypoint::nom_read(input)?;
+                    let (input, parameter_bytes) =
+                        tezos_nom::dynamic(tezos_nom::bytes)(input)?;
+                    Ok((input, (entrypoint, parameter_bytes)))
+                })(input)?;
                 NomResult::Ok((
                     input,
                     Self::Transfer {
                         amount,
                         destination,
+                        parameters,
                     },
                 ))
             }
@@ -82,13 +88,18 @@ impl BinWriter for OperationContent {
             Self::Transfer {
                 amount,
                 destination,
+                parameters,
             } => {
                 amount.bin_write(data)?;
                 destination.bin_write(data)?;
-                // TODO: parameter should be a Michelson expr, for now just use unit
-                let closure: for<'a> fn(&(), &'a mut Vec<u8>) -> BinResult =
-                    |_, _| Ok(());
-                tezos_enc::optional_field(closure)(&None, data)?;
+                let closure =
+                    |(entrypoint, parameter): &(entrypoint::Entrypoint, Vec<u8>),
+                     out: &mut Vec<u8>| {
+                        entrypoint.bin_write(out)?;
+                        tezos_data_encoding::enc::bytes(parameter, out)?;
+                        Ok(())
+                    };
+                tezos_enc::optional_field(closure)(parameters, data)?;
                 Ok(())
             }
         }
@@ -308,7 +319,7 @@ pub fn make_dummy_reveal_operation() -> Operation {
 
 #[cfg(test)]
 mod tests {
-    use super::{ManagerOperation, Operation, OperationContent};
+    use super::{ManagerOperation, NomReader, Operation, OperationContent};
     use crate::operation::make_dummy_reveal_operation;
     use primitive_types::H256;
     use rlp::{Decodable, Rlp, RlpStream};
@@ -422,6 +433,7 @@ mod tests {
                         "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx",
                     )
                     .unwrap(),
+                    parameters: None,
                 },
                 gas_limit: 169_u64.into(),
                 storage_limit: 0_u64.into(),
