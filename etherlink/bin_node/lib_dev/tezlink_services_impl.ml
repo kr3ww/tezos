@@ -14,7 +14,7 @@ end
 
 module Make (Backend : Backend) (Block_storage : Tezlink_block_storage_sig.S) :
   Tezlink_backend_sig.S = struct
-  type block_param = [`Head of int32 | `Level of int32]
+  type block_param = [`Genesis | `Head of int32 | `Level of int32]
 
   let shell_block_param_to_block_number =
     let open Lwt_result_syntax in
@@ -29,6 +29,7 @@ module Make (Backend : Backend) (Block_storage : Tezlink_block_storage_sig.S) :
         in
         compute_offset current_block_number offset
     | `Level l -> return l
+    | `Genesis -> return 0l
 
   let shell_block_param_to_eth_block_param =
     let open Lwt_result_syntax in

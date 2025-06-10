@@ -685,6 +685,7 @@ let check_chain =
 let check_block =
   let open Result_syntax in
   function
+  | `Genesis -> return `Genesis
   | `Level l -> return (`Level l)
   | `Head offset -> return (`Head (Int32.of_int offset))
   | block ->
