@@ -648,10 +648,12 @@ module Make (Parameters : PARAMETERS) = struct
       known as successful will be included in the injected L1 batch. {b Note}:
       This function incrementally builds "or-batches" by iteratively removing
       operations that fail from the desired batch. *)
-  let rec inject_operations_for_signer state signer
+  let rec inject_operations_for_signer scope state signer
       (operations : Inj_operation.t list) =
     let open Lwt_result_syntax in
     let*! simulation_result =
+      Opentelemetry_lwt.Trace.with_ ~service_name:"Injector" "simulate" ~scope
+      @@ fun _ ->
       trace (Step_failed "simulation")
       @@ simulate_operations state signer operations
     in
@@ -696,7 +698,7 @@ module Make (Parameters : PARAMETERS) = struct
         (* We try to inject without the failing operation. *)
         let operations = List.rev rev_non_failing_operations in
         if operations = [] then fail err
-        else inject_operations_for_signer state signer operations
+        else inject_operations_for_signer scope state signer operations
     | None ->
         (* Inject on node for real *)
         let+ oph =
@@ -778,7 +780,7 @@ module Make (Parameters : PARAMETERS) = struct
       total size does not exceed [size_limit] using [signer]. Upon
       successful injection, the operations are removed from the heap
       and marked as injected. *)
-  let inject_pending_operations_round state signer operations_to_inject =
+  let inject_pending_operations_round scope state signer operations_to_inject =
     let open Lwt_result_syntax in
     (* Retrieve and remove operations from pending *)
     let*! () =
@@ -809,7 +811,7 @@ module Make (Parameters : PARAMETERS) = struct
             (List.length operations_to_inject)
         in
         let*! res =
-          inject_operations_for_signer state signer operations_to_inject
+          inject_operations_for_signer scope state signer operations_to_inject
         in
         let* res =
           ignore_ignorable_failing_operations state operations_to_inject res
@@ -865,6 +867,8 @@ module Make (Parameters : PARAMETERS) = struct
         let module Proto_client = (val state.proto_client) in
         Proto_client.max_operation_data_length) () =
     let open Lwt_result_syntax in
+    Opentelemetry_lwt.Trace.with_ ~service_name:"Injector" "inject"
+    @@ fun scope ->
     let signers = available_signers state in
     let* ops_batch =
       get_n_ops_batch_from_queue ~size_limit state (List.length signers)
@@ -873,7 +877,11 @@ module Make (Parameters : PARAMETERS) = struct
     let*! res_list =
       List.map_p
         (fun (signer, operations_to_inject) ->
-          inject_pending_operations_round state signer operations_to_inject)
+          inject_pending_operations_round
+            scope
+            state
+            signer
+            operations_to_inject)
         signers_and_ops
     in
     let used_signers =
@@ -1149,6 +1157,8 @@ module Make (Parameters : PARAMETERS) = struct
   let on_new_tezos_head state
       ({block_hash = head_hash; level = head_level} as head) =
     let open Lwt_result_syntax in
+    Opentelemetry_lwt.Trace.with_ ~service_name:"Injector" "on_new_tezos_head"
+    @@ fun _ ->
     let*! () = Event.(emit1 new_tezos_head) state head_hash in
     let () = metrics_get_signers_balance state head.level in
     set_metrics state ;
