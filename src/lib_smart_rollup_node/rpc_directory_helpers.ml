@@ -48,7 +48,36 @@ module Make_sub_directory (S : PARAM) = struct
   let directory : subcontext tzresult Tezos_rpc.Directory.t ref =
     ref Tezos_rpc.Directory.empty
 
+  let service_name = "Rpc_server"
+
   let register service f =
+    let route = Tezos_rpc.Service.path service |> Resto.Path.to_string in
+    let meth =
+      Tezos_rpc.Service.meth service |> Tezos_rpc.Service.string_of_meth
+    in
+    let trace_name = String.concat " " [meth; route] in
+    let f a q i =
+      Opentelemetry_lwt.Trace.with_
+        ~kind:Span_kind_server
+        ~service_name
+        trace_name
+      @@ fun scope ->
+      Opentelemetry.Scope.add_attrs scope (fun () ->
+          let req = Tezos_rpc.Service.forge_partial_request service a q in
+          let path, query =
+            match String.split_on_char '?' (Uri.path_and_query req.uri) with
+            | [] -> ("", "")
+            | [p] -> (p, "")
+            | p :: q :: _ -> (p, q)
+          in
+          [
+            ("http.request.method", `String meth);
+            ("http.route", `String route);
+            ("url.path", `String path);
+            ("url.query", `String query);
+          ]) ;
+      f a q i
+    in
     directory := Tezos_rpc.Directory.register !directory service f
 
   let register0 service f =
