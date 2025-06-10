@@ -151,6 +151,46 @@ module Protocol_types = struct
       else invalid_arg "Cycle_repr.of_int32_exn"
   end
 
+  module Level = struct
+    type t = Alpha_context.Level.t
+
+    let encoding = Alpha_context.Level.encoding
+
+    (** The sole purpose of this encoding is to reflect as closely as possible
+        the encoding of Alpha_context.Level.t, so it can be used to convert to
+        that type, with a serialization pass. This is necessary only because
+        there isn't a simple way to build that type. *)
+    let conversion_encoding =
+      let open Data_encoding in
+      conv
+        (fun ({level; cycle; cycle_position} : level) ->
+          ( Raw_level.of_int32_exn level,
+            Int32.pred level,
+            Cycle.of_int32_exn cycle,
+            cycle_position,
+            false ))
+        (fun ( level,
+               _level_position,
+               cycle,
+               cycle_position,
+               _expected_commitment ) ->
+          let level = Raw_level.to_int32 level in
+          let cycle = Cycle.to_int32 cycle in
+          {level; cycle; cycle_position})
+        (obj5
+           (req "level" Raw_level.encoding)
+           (req "level_position" int32)
+           (req "cycle" Cycle.encoding)
+           (req "cycle_position" int32)
+           (req "expected_commitment" bool))
+
+    let convert : level -> t tzresult =
+      Tezos_types.convert_using_serialization
+        ~name:"level"
+        ~dst:encoding
+        ~src:conversion_encoding
+  end
+
   let tezlink_to_tezos_chain_id ~l2_chain_id _chain =
     let (L2_types.Chain_id l2_chain_id) = l2_chain_id in
     let bytes = Bytes.make 4 '\000' in
@@ -232,46 +272,6 @@ module Protocol_types = struct
         {chain_id; hash; header; metadata = None; operations = []}
       in
       return (version, block_info)
-  end
-
-  module Level = struct
-    type t = Alpha_context.Level.t
-
-    let encoding = Alpha_context.Level.encoding
-
-    (** The sole purpose of this encoding is to reflect as closely as possible
-        the encoding of Alpha_context.Level.t, so it can be used to convert to
-        that type, with a serialization pass. This is necessary only because
-        there isn't a simple way to build that type. *)
-    let conversion_encoding =
-      let open Data_encoding in
-      conv
-        (fun ({level; cycle; cycle_position} : level) ->
-          ( Raw_level.of_int32_exn level,
-            Int32.pred level,
-            Cycle.of_int32_exn cycle,
-            cycle_position,
-            false ))
-        (fun ( level,
-               _level_position,
-               cycle,
-               cycle_position,
-               _expected_commitment ) ->
-          let level = Raw_level.to_int32 level in
-          let cycle = Cycle.to_int32 cycle in
-          {level; cycle; cycle_position})
-        (obj5
-           (req "level" Raw_level.encoding)
-           (req "level_position" int32)
-           (req "cycle" Cycle.encoding)
-           (req "cycle_position" int32)
-           (req "expected_commitment" bool))
-
-    let convert : level -> t tzresult =
-      Tezos_types.convert_using_serialization
-        ~name:"level"
-        ~dst:encoding
-        ~src:conversion_encoding
   end
 
   module Counter = struct
