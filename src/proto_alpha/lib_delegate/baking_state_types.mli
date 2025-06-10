@@ -97,6 +97,11 @@ module Delegate : sig
       be able to emit this event.) *)
   val of_validator : known_keys:Key.Set.t -> RPC.Validators.t -> t option Lwt.t
 
+  (** Returns the same delegate except with [companion_key =
+      None]. Useful for logging when the companion key is not
+      relevant. *)
+  val remove_companion_key : t -> t
+
   module Set : Set.S with type elt = t
 end
 

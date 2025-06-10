@@ -174,7 +174,7 @@ module Delegate = struct
   let pp fmt {manager_key; consensus_key; companion_key} =
     Format.fprintf
       fmt
-      "delegate %a@ with consensus key %a"
+      "delegate %a@ with consensus key@ %a"
       Maybe_known_key.pp
       manager_key
       Key.pp
@@ -182,7 +182,7 @@ module Delegate = struct
     match companion_key with
     | None -> ()
     | Some companion_key ->
-        Format.fprintf fmt "@ and companion_key %a" Key.pp companion_key
+        Format.fprintf fmt "@ and companion key@ %a" Key.pp companion_key
 
   let companion_key_is_not_in_wallet =
     let open Internal_event.Simple in
@@ -231,6 +231,8 @@ module Delegate = struct
             return_some delegate
         | Some _ | None ->
             return_some {manager_key; consensus_key; companion_key = None})
+
+  let remove_companion_key t = {t with companion_key = None}
 
   module Set = Set.Make (struct
     type nonrec t = t
