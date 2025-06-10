@@ -591,6 +591,33 @@ let test_tezlink_protocols =
       ~error_msg:"Expected %R but got %L") ;
   unit
 
+let test_tezlink_genesis_block_arg =
+  register_tezlink_test
+    ~title:"Test of the genesis block argument"
+    ~tags:["rpc"; "genesis"; "protocols"]
+  @@ fun {sequencer; _} _protocol ->
+  (* call the protocols rpc and parse the result *)
+  let rpc_protocols block_arg =
+    let path =
+      Format.sprintf "/tezlink/chains/main/blocks/%s/protocols" block_arg
+    in
+    let* res =
+      Curl.get_raw ~args:["-v"] (Evm_node.endpoint sequencer ^ path)
+      |> Runnable.run
+    in
+    return @@ JSON.parse ~origin:"curl_protocols" res
+  in
+
+  let* res_genesis = rpc_protocols "genesis" in
+  let* res_0 = rpc_protocols "0" in
+  Check.(
+    JSON.(
+      res_genesis |-> "protocol" |> as_string
+      = (res_0 |-> "protocol" |> as_string))
+      string
+      ~error_msg:"Expected %R but got %L") ;
+  unit
+
 let test_tezlink_expected_issuance =
   register_tezlink_test
     ~title:"Test the mocked expected issuance rpc"
@@ -13862,6 +13889,7 @@ let () =
   test_tezlink_manager_key [Alpha] ;
   test_tezlink_counter [Alpha] ;
   test_tezlink_protocols [Alpha] ;
+  test_tezlink_genesis_block_arg [Alpha] ;
   test_tezlink_expected_issuance [Alpha] ;
   test_tezlink_monitor_heads [Alpha] ;
   test_tezlink_version [Alpha] ;
