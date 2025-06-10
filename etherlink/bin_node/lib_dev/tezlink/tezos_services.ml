@@ -9,6 +9,44 @@ include Tezlink_imports
 
 type level = Tezos_types.level
 
+module Voting_period = struct
+  type t = {
+    index : int32;
+    kind : Imported_protocol.Alpha_context.Voting_period.kind;
+    start_position : int32;
+  }
+
+  let encoding =
+    let open Data_encoding in
+    conv
+      (fun {index; kind; start_position} -> (index, kind, start_position))
+      (fun (index, kind, start_position) -> {index; kind; start_position})
+      (obj3
+         (req
+            "index"
+            ~description:
+              "The voting period's index. Starts at 0 with the first block of \
+               the Alpha family of protocols."
+            int32)
+         (req
+            ~description:
+              "One of the several kinds of periods in the voting procedure."
+            "kind"
+            Imported_protocol.Alpha_context.Voting_period.kind_encoding)
+         (req
+            ~description:
+              "The relative position of the first level of the period with \
+               respect to the first level of the Alpha family of protocols."
+            "start_position"
+            int32))
+
+  let convert =
+    Tezos_types.convert_using_serialization
+      ~name:"voting_period_info"
+      ~src:encoding
+      ~dst:Imported_protocol.Alpha_context.Voting_period.encoding
+end
+
 (* Provides mock values necessary for constructing L1 types that contain fields
     that are either irrelevant to the L2 or are not yet supported. *)
 module Mock = struct
@@ -47,6 +85,9 @@ module Mock = struct
 
   let signature : Imported_protocol.Alpha_context.signature =
     Unknown (Bytes.make Tezos_crypto.Signature.Ed25519.size '\000')
+
+  let public_key_hash : Imported_protocol.Alpha_context.public_key_hash =
+    Ed25519 Tezos_crypto.Signature.Ed25519.Public_key_hash.zero
 
   let protocol_data : Imported_protocol.Block_header_repr.protocol_data =
     {contents; signature}
@@ -132,6 +173,55 @@ module Mock = struct
       let* contents = contents_list_result op.contents in
       return (Operation_metadata {contents})
   end
+
+  let mock_voting_period =
+    Voting_period.
+      {
+        index = 0l;
+        kind = Alpha_context.Voting_period.Cooldown;
+        start_position = 0l;
+      }
+
+  let mock_voting_period_info () =
+    let open Result_syntax in
+    let* voting_period = Voting_period.convert mock_voting_period in
+    let voting_period_info =
+      Imported_protocol.Alpha_context.Voting_period.
+        {voting_period; position = 0l; remaining = 0l}
+    in
+    return voting_period_info
+
+  let block_header_metadata ~level_info :
+      Imported_protocol.Apply_results.block_metadata tzresult =
+    let open Imported_protocol.Apply_results in
+    let open Result_syntax in
+    let proposer =
+      Imported_protocol.Alpha_context.Consensus_key.
+        {delegate = public_key_hash; consensus_pkh = public_key_hash}
+    in
+    let* voting_period_info = mock_voting_period_info () in
+    return
+      {
+        proposer;
+        baker = proposer;
+        level_info;
+        voting_period_info;
+        nonce_hash = None;
+        consumed_gas = Alpha_context.Gas.Arith.zero;
+        deactivated = [];
+        balance_updates = [];
+        liquidity_baking_toggle_ema =
+          Imported_protocol.Alpha_context.Per_block_votes
+          .Liquidity_baking_toggle_EMA
+          .zero;
+        adaptive_issuance_vote_ema =
+          Imported_protocol.Alpha_context.Per_block_votes
+          .Adaptive_issuance_launch_EMA
+          .zero;
+        adaptive_issuance_launch_cycle = None;
+        implicit_operations_results = [];
+        dal_attestation = Imported_protocol.Alpha_context.Dal.Attestation.empty;
+      }
 end
 
 (* Module importing, amending, and converting, protocol types. Those types
@@ -252,24 +342,50 @@ module Protocol_types = struct
   end
 
   module Chain = struct
-    let make_status chain ~l2_chain_id ~genesis ~protocol ~expiration =
+    let make_status chain ~l2_chain_id =
       let open Result_syntax in
       let* chain_id = tezlink_to_tezos_chain_id ~l2_chain_id chain in
-      let* genesis = ethereum_to_tezos_block_hash genesis in
+      let* genesis =
+        ethereum_to_tezos_block_hash L2_types.Tezos_block.genesis_parent_hash
+      in
       return
-        (Test_chain_status.Running {chain_id; genesis; protocol; expiration})
+        (Test_chain_status.Running
+           {
+             chain_id;
+             genesis;
+             protocol = Imported_protocol.hash;
+             expiration = Time.Protocol.epoch;
+           })
   end
 
   module Block = struct
-    let tezlink_block_to_block_info ~l2_chain_id (version, block, chain) =
+    let make_metadata chain ~l2_chain_id ~level_info =
+      let open Result_syntax in
+      let* chain_status = Chain.make_status chain ~l2_chain_id in
+      let* level_info = Level.convert level_info in
+      let* block_header_metadata = Mock.block_header_metadata ~level_info in
+      return
+        Block_services.
+          {
+            protocol_data = block_header_metadata;
+            test_chain_status = chain_status;
+            max_operations_ttl = 0;
+            max_operation_data_length = 0;
+            max_block_header_length = 0;
+            operation_list_quota = [];
+          }
+
+    let tezlink_block_to_block_info ~l2_chain_id
+        (level_info, version, block, chain) =
       let open Result_syntax in
       let* chain_id = tezlink_to_tezos_chain_id ~l2_chain_id chain in
       let* hash =
         ethereum_to_tezos_block_hash block.L2_types.Tezos_block.hash
       in
       let* header = Block_header.tezlink_block_to_raw_block_header block in
+      let* metadata = make_metadata chain ~l2_chain_id ~level_info in
       let block_info : Block_services.block_info =
-        {chain_id; hash; header; metadata = None; operations = []}
+        {chain_id; hash; header; metadata = Some metadata; operations = []}
       in
       return (version, block_info)
   end
@@ -811,7 +927,8 @@ let register_dynamic_block_services ~l2_chain_id
            let*? chain = check_chain chain in
            let*? block = check_block block in
            let* tezlink_block = Backend.block chain block in
-           Lwt_result_syntax.return (q#version, tezlink_block, chain))
+           let* level_info = Backend.current_level chain block ~offset:0l in
+           Lwt_result_syntax.return (level_info, q#version, tezlink_block, chain))
          ~convert_output:
            (Protocol_types.Block.tezlink_block_to_block_info ~l2_chain_id)
   in

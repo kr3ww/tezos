@@ -2743,6 +2743,7 @@ let tezlink_sandbox_command =
             parent_chain = None;
             disable_da_fees;
             kernel_verbosity;
+            tezlink = Some 12;
           }
       in
       let config_file = config_filename ~data_dir config_file in
