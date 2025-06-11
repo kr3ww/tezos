@@ -1128,6 +1128,8 @@ let add_artifacts ?name ?expose_as ?reports ?expire_in ?when_ paths
               "codequality"
               reports1.codequality
               reports2.codequality;
+          cyclonedx =
+            opt_combine_fail "cyclonedx" reports1.cyclonedx reports2.cyclonedx;
         }
       in
       {

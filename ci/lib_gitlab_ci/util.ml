@@ -83,6 +83,7 @@ let artifacts ?expire_in ?reports ?when_ ?expose_as ?name paths =
           coverage_report = None;
           container_scanning = None;
           codequality = None;
+          cyclonedx = None;
         },
       [] ) ->
       failwith
@@ -98,13 +99,15 @@ let artifacts ?expire_in ?reports ?when_ ?expose_as ?name paths =
     name;
   }
 
-let reports ?dotenv ?junit ?coverage_report ?container_scanning ?codequality ()
-    =
-  (match (dotenv, junit, coverage_report, container_scanning, codequality) with
-  | None, None, None, None, None ->
+let reports ?dotenv ?junit ?coverage_report ?container_scanning ?codequality
+    ?cyclonedx () =
+  (match
+     (dotenv, junit, coverage_report, container_scanning, codequality, cyclonedx)
+   with
+  | None, None, None, None, None, None ->
       failwith
         "Attempted to register a empty [reports] -- this doesn't make any sense"
   | _ -> ()) ;
-  {dotenv; junit; coverage_report; container_scanning; codequality}
+  {dotenv; junit; coverage_report; container_scanning; codequality; cyclonedx}
 
 let cache ?(policy = Pull_push) ~key paths = {key; paths; policy}

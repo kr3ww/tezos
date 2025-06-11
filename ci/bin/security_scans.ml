@@ -28,6 +28,7 @@ let jobs : tezos_job list =
     let code_quality_report =
       "gl-code-quality-report-" ^ docker_tag ^ ".json"
     in
+    let sbom = "gl-sbom-docker-" ^ docker_tag ^ ".cdx.json" in
     job
       ~__POS__
       ~name:("container_scanning_" ^ docker_tag)
@@ -37,7 +38,8 @@ let jobs : tezos_job list =
       ~dependencies:(Dependent [])
       ~artifacts:
         (artifacts
-           [trivy_report; container_scanning_report; code_quality_report])
+           ~reports:(reports ~cyclonedx:sbom ())
+           [trivy_report; container_scanning_report; code_quality_report; sbom])
       ~cache:[cache ~key:"trivy" [".trivycache/"]]
       ~variables:
         [
@@ -47,6 +49,7 @@ let jobs : tezos_job list =
           ("TRIVY_REPORT", trivy_report);
           ("CONTAINER_SCANNING_REPORT", container_scanning_report);
           ("CODE_QUALITY_REPORT", code_quality_report);
+          ("SBOM", sbom);
         ]
       [". ./scripts/ci/container_scanning_generate_reports.sh"]
   in

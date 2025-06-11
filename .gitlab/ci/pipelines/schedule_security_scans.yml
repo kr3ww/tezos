@@ -66,11 +66,15 @@ container_scanning_latest:
     TRIVY_REPORT: gl-trivy-report-latest.json
     CONTAINER_SCANNING_REPORT: gl-container-scanning-report-latest.json
     CODE_QUALITY_REPORT: gl-code-quality-report-latest.json
+    SBOM: gl-sbom-docker-latest.cdx.json
   artifacts:
     paths:
     - gl-trivy-report-latest.json
     - gl-container-scanning-report-latest.json
     - gl-code-quality-report-latest.json
+    - gl-sbom-docker-latest.cdx.json
+    reports:
+      cyclonedx: gl-sbom-docker-latest.cdx.json
 
 container_scanning_octez-evm-node-latest:
   image: aquasec/trivy:latest
@@ -96,11 +100,15 @@ container_scanning_octez-evm-node-latest:
     TRIVY_REPORT: gl-trivy-report-octez-evm-node-latest.json
     CONTAINER_SCANNING_REPORT: gl-container-scanning-report-octez-evm-node-latest.json
     CODE_QUALITY_REPORT: gl-code-quality-report-octez-evm-node-latest.json
+    SBOM: gl-sbom-docker-octez-evm-node-latest.cdx.json
   artifacts:
     paths:
     - gl-trivy-report-octez-evm-node-latest.json
     - gl-container-scanning-report-octez-evm-node-latest.json
     - gl-code-quality-report-octez-evm-node-latest.json
+    - gl-sbom-docker-octez-evm-node-latest.cdx.json
+    reports:
+      cyclonedx: gl-sbom-docker-octez-evm-node-latest.cdx.json
 
 container_scanning_master:
   image: aquasec/trivy:latest
@@ -126,11 +134,15 @@ container_scanning_master:
     TRIVY_REPORT: gl-trivy-report-master.json
     CONTAINER_SCANNING_REPORT: gl-container-scanning-report-master.json
     CODE_QUALITY_REPORT: gl-code-quality-report-master.json
+    SBOM: gl-sbom-docker-master.cdx.json
   artifacts:
     paths:
     - gl-trivy-report-master.json
     - gl-container-scanning-report-master.json
     - gl-code-quality-report-master.json
+    - gl-sbom-docker-master.cdx.json
+    reports:
+      cyclonedx: gl-sbom-docker-master.cdx.json
 
 container_scanning_merge_reports:
   image: ${ci_image_name}/monitoring:${ci_image_tag}

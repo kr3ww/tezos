@@ -202,7 +202,14 @@ let enc_coverage : coverage_report -> value =
     ]
 
 let enc_report : reports -> value =
- fun {dotenv; junit; coverage_report; container_scanning; codequality} ->
+ fun {
+       dotenv;
+       junit;
+       coverage_report;
+       container_scanning;
+       codequality;
+       cyclonedx;
+     } ->
   obj_flatten
     [
       opt "dotenv" string dotenv;
@@ -210,6 +217,7 @@ let enc_report : reports -> value =
       opt "coverage_report" enc_coverage coverage_report;
       opt "container_scanning" string container_scanning;
       opt "codequality" string codequality;
+      opt "cyclonedx" string cyclonedx;
     ]
 
 let enc_artifacts : artifacts -> value =

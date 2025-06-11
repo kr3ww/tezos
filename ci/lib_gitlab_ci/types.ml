@@ -97,6 +97,7 @@ type reports = {
   coverage_report : coverage_report option;
   container_scanning : string option;
   codequality : string option;
+  cyclonedx : string option;
 }
 
 type image = Image of string

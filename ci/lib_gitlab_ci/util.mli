@@ -121,13 +121,15 @@ val artifacts :
     - [junit:] is omitted if [junit] is [None].
     - [coverage_report:] is omitted if [coverage_report] is [None].
     - [container_scanning:] is omitted if [container_scanning] is [None].
-    - [codequality:] is omitted if [codequality] is [None]. *)
+    - [codequality:] is omitted if [codequality] is [None].
+    - [cyclonedx:] is omitted if [cyclonedx] is [None]. *)
 val reports :
   ?dotenv:string ->
   ?junit:string ->
   ?coverage_report:coverage_report ->
   ?container_scanning:string ->
   ?codequality:string ->
+  ?cyclonedx:string ->
   unit ->
   reports
 
