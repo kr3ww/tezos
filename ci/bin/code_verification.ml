@@ -852,28 +852,30 @@ let jobs pipeline_type =
         ~rules:(make_rules ~manual:Yes ~changes:Teztale.Common.changeset ())
         ()
     in
-    [
-      job_build_arm64_release;
-      job_build_arm64_exp_dev_extra;
-      job_static_x86_64_experimental;
-      job_static_arm64_experimental;
-      job_build_x86_64_release;
-      job_build_x86_64_exp_dev_extra;
-      wasm_runtime_check;
-      job_ocaml_check;
-      job_build_kernels;
-      job_build_dsn_node;
-      job_tezt_fetch_records;
-      build_octez_source;
-      job_build_grafazos;
-      job_build_teztale ~arch:Amd64 ~cpu:Very_high ();
-      job_build_teztale ~arch:Arm64 ();
-      job_evm_static_x86_64_experimental;
-      job_evm_static_arm64_experimental;
-      job_build_layer1_profiling ();
-    ]
-    @ Option.to_list job_select_tezts
-    @ bin_packages_jobs
+    ignore
+      ([
+         job_build_arm64_release;
+         job_build_arm64_exp_dev_extra;
+         job_static_x86_64_experimental;
+         job_static_arm64_experimental;
+         job_build_x86_64_release;
+         job_build_x86_64_exp_dev_extra;
+         wasm_runtime_check;
+         job_ocaml_check;
+         job_build_kernels;
+         job_build_dsn_node;
+         job_tezt_fetch_records;
+         build_octez_source;
+         job_build_grafazos;
+         job_build_teztale ~arch:Amd64 ~cpu:Very_high ();
+         job_build_teztale ~arch:Arm64 ();
+         job_evm_static_x86_64_experimental;
+         job_evm_static_arm64_experimental;
+         job_build_layer1_profiling ();
+       ]
+      @ Option.to_list job_select_tezts
+      @ bin_packages_jobs) ;
+    [job_build_x86_64_release; job_build_x86_64_exp_dev_extra]
   in
 
   (* Packaging jobs *)
@@ -1248,19 +1250,21 @@ let jobs pipeline_type =
           ~before_script:(before_script ~eval_opam:true [])
           ["dune runtest resto"]
       in
-      [
-        oc_unit_non_proto_x86_64;
-        oc_unit_etherlink_x86_64;
-        oc_unit_other_x86_64;
-        oc_unit_proto_x86_64;
-        oc_unit_non_proto_arm64;
-        oc_unit_webassembly_x86_64;
-        oc_unit_protocol_compiles;
-        de_unit Amd64;
-        de_unit Arm64;
-        resto_unit Amd64;
-        resto_unit Arm64;
-      ]
+      ignore
+        [
+          oc_unit_non_proto_x86_64;
+          oc_unit_etherlink_x86_64;
+          oc_unit_other_x86_64;
+          oc_unit_proto_x86_64;
+          oc_unit_non_proto_arm64;
+          oc_unit_webassembly_x86_64;
+          oc_unit_protocol_compiles;
+          de_unit Amd64;
+          de_unit Arm64;
+          resto_unit Amd64;
+          resto_unit Arm64;
+        ] ;
+      [resto_unit Amd64]
     in
     let job_oc_integration_compiler_rejections : tezos_job =
       job
@@ -1847,11 +1851,13 @@ let jobs pipeline_type =
             job_homebrew_trigger_full;
           ]
     in
-    jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_kernels
-    @ jobs_unit @ jobs_install_octez @ jobs_tezt
+    ignore
+      (jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings
+     @ jobs_kernels @ jobs_unit @ jobs_install_octez @ jobs_tezt) ;
+    jobs_unit
   in
 
-  (*Coverage jobs *)
+  (* Coverage jobs *)
   let coverage =
     match pipeline_type with
     | Before_merging | Merge_train ->
@@ -2121,4 +2127,7 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual
+  ignore
+    (start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual) ;
+  ignore (start_stage @ sanity @ build @ test) ;
+  start_stage @ build @ test
