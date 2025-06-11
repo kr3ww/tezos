@@ -173,7 +173,7 @@ module Delegate = struct
   let pp fmt {manager_key; consensus_key; companion_key} =
     Format.fprintf
       fmt
-      "delegate %a@ with consensus key@ %a"
+      "%a@ with@ consensus key@ %a"
       Maybe_known_key.pp
       manager_key
       Key.pp
@@ -181,7 +181,7 @@ module Delegate = struct
     match companion_key with
     | None -> ()
     | Some companion_key ->
-        Format.fprintf fmt "@ and companion key@ %a" Key.pp companion_key
+        Format.fprintf fmt "@ and@ companion key@ %a" Key.pp companion_key
 
   let companion_key_is_not_in_wallet =
     let open Internal_event.Simple in
