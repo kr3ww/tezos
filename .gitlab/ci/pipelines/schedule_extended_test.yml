@@ -199,3 +199,4 @@ resto.unit:x86_64:
   - eval $(opam env)
   script:
   - dune runtest resto
+  parallel: 30
