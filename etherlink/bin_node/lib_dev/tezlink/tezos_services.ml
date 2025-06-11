@@ -177,9 +177,9 @@ module Mock = struct
   let mock_voting_period =
     Voting_period.
       {
-        index = 0l;
-        kind = Alpha_context.Voting_period.Cooldown;
-        start_position = 0l;
+        index = 1221l;
+        kind = Alpha_context.Voting_period.Proposal;
+        start_position = 13030448l;
       }
 
   let mock_voting_period_info () =
@@ -187,7 +187,7 @@ module Mock = struct
     let* voting_period = Voting_period.convert mock_voting_period in
     let voting_period_info =
       Imported_protocol.Alpha_context.Voting_period.
-        {voting_period; position = 0l; remaining = 0l}
+        {voting_period; position = 513l; remaining = 10_286l}
     in
     return voting_period_info
 
@@ -342,7 +342,7 @@ module Protocol_types = struct
   end
 
   module Chain = struct
-    let make_status chain ~l2_chain_id =
+    let _make_status chain ~l2_chain_id =
       let open Result_syntax in
       let* chain_id = tezlink_to_tezos_chain_id ~l2_chain_id chain in
       let* genesis =
@@ -359,31 +359,34 @@ module Protocol_types = struct
   end
 
   module Block = struct
-    let make_metadata chain ~l2_chain_id ~level_info =
+    let make_metadata ~constants ~level_info =
       let open Result_syntax in
-      let* chain_status = Chain.make_status chain ~l2_chain_id in
+      let chain_status = Test_chain_status.Not_running in
       let* level_info = Level.convert level_info in
       let* block_header_metadata = Mock.block_header_metadata ~level_info in
+      let open Alpha_context.Constants in
       return
         Block_services.
           {
             protocol_data = block_header_metadata;
             test_chain_status = chain_status;
-            max_operations_ttl = 0;
-            max_operation_data_length = 0;
-            max_block_header_length = 0;
+            max_operations_ttl =
+              constants.parametric.max_operations_time_to_live;
+            max_operation_data_length =
+              Imported_protocol.Constants_repr.max_operation_data_length;
+            max_block_header_length = 289;
             operation_list_quota = [];
           }
 
     let tezlink_block_to_block_info ~l2_chain_id
-        (level_info, version, block, chain) =
+        (constants, level_info, version, block, chain) =
       let open Result_syntax in
       let* chain_id = tezlink_to_tezos_chain_id ~l2_chain_id chain in
       let* hash =
         ethereum_to_tezos_block_hash block.L2_types.Tezos_block.hash
       in
       let* header = Block_header.tezlink_block_to_raw_block_header block in
-      let* metadata = make_metadata chain ~l2_chain_id ~level_info in
+      let* metadata = make_metadata ~constants ~level_info in
       let block_info : Block_services.block_info =
         {chain_id; hash; header; metadata = Some metadata; operations = []}
       in
@@ -476,12 +479,11 @@ module Tezlink_protocols = struct
 
   type protocols = Shell_impl.protocols
 
-  let current =
-    Shell_impl.
-      {
-        current_protocol = Imported_protocol.hash;
-        next_protocol = Imported_protocol.hash;
-      }
+  let current level =
+    let current_protocol =
+      if level = 0l then Protocol_hash.zero else Imported_protocol.hash
+    in
+    Shell_impl.{current_protocol; next_protocol = Imported_protocol.hash}
 end
 
 (* Copied from src/proto_alpha/lib_protocol/constants_services.ml. *)
@@ -766,7 +768,12 @@ let block_directory_path =
        chain_directory_path
        Tezos_shell_services.Block_services.path
 
-let protocols () = Lwt_result_syntax.return Tezlink_protocols.current
+let protocols level =
+  let open Lwt_result_syntax in
+  match level with
+  | `Genesis -> return (Tezlink_protocols.current 0l)
+  | `Level level -> return (Tezlink_protocols.current level)
+  | _ -> return (Tezlink_protocols.current 1l)
 
 let version () =
   (* TODO: #7857 need proper implementation *)
@@ -837,8 +844,8 @@ let build_block_static_directory ~l2_chain_id
        ~service:Imported_services.protocols
        ~impl:(fun {block; chain} _query () ->
          let*? `Main = check_chain chain in
-         let*? _block = check_block block in
-         protocols ())
+         let*? block = check_block block in
+         protocols block)
   |> register_with_conversion
        ~service:Imported_services.contract_info
        ~impl:(fun ({block; chain}, contract) _query () ->
@@ -928,7 +935,9 @@ let register_dynamic_block_services ~l2_chain_id
            let*? block = check_block block in
            let* tezlink_block = Backend.block chain block in
            let* level_info = Backend.current_level chain block ~offset:0l in
-           Lwt_result_syntax.return (level_info, q#version, tezlink_block, chain))
+           let* constants = Backend.constants chain block in
+           Lwt_result_syntax.return
+             (constants, level_info, q#version, tezlink_block, chain))
          ~convert_output:
            (Protocol_types.Block.tezlink_block_to_block_info ~l2_chain_id)
   in
