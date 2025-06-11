@@ -361,10 +361,9 @@ module Protocol_types = struct
   module Block = struct
     let make_metadata ~constants ~level_info =
       let open Result_syntax in
-      let chain_status = Test_chain_status.Not_running in
-      let* level_info = Level.convert level_info in
-      let* block_header_metadata = Mock.block_header_metadata ~level_info in
       let open Alpha_context.Constants in
+      let chain_status = Test_chain_status.Not_running in
+      let* block_header_metadata = Mock.block_header_metadata ~level_info in
       return
         Block_services.
           {
@@ -386,6 +385,7 @@ module Protocol_types = struct
         ethereum_to_tezos_block_hash block.L2_types.Tezos_block.hash
       in
       let* header = Block_header.tezlink_block_to_raw_block_header block in
+      let* level_info = Level.convert level_info in
       let* metadata = make_metadata ~constants ~level_info in
       let block_info : Block_services.block_info =
         {chain_id; hash; header; metadata = Some metadata; operations = []}
