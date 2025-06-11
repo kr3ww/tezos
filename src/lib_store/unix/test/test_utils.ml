@@ -153,7 +153,13 @@ let check_invariants ?(expected_checkpoint = None) ?(expected_savepoint = None)
 let dummy_patch_context ctxt =
   let open Lwt_result_syntax in
   let open Tezos_protocol_alpha in
-  let*! ctxt = Context_ops.add ctxt ["version"] (Bytes.of_string "genesis") in
+  let*! ctxt =
+    Context_ops.add
+      ~trace_it:()
+      ctxt
+      ["version"]
+      (Bytes.of_string "genesis")
+  in
   let open Tezos_protocol_alpha_parameters in
   let proto_params =
     let json =
@@ -162,7 +168,13 @@ let dummy_patch_context ctxt =
     in
     Data_encoding.Binary.to_bytes_exn Data_encoding.json json
   in
-  let*! ctxt = Context_ops.add ctxt ["protocol_parameters"] proto_params in
+  let*! ctxt =
+    Context_ops.add
+      ~trace_it:()
+      ctxt
+      ["protocol_parameters"]
+      proto_params
+  in
   let*! res =
     Protocol.Main.init
       Chain_id.zero
@@ -192,7 +204,10 @@ let register_gc store =
       Store.Block.resulting_context_hash chain_store block
     in
     let*! () =
-      Context_ops.gc (Store.context_index store) resulting_context_hash
+      Context_ops.gc
+        ~trace_it:()
+        (Store.context_index store)
+        resulting_context_hash
     in
     return_unit
   in
@@ -206,7 +221,9 @@ let register_split store =
   let split =
     Some
       (fun () ->
-        let*! () = Context_ops.split (Store.context_index store) in
+        let*! () =
+          Context_ops.split ~trace_it:() (Store.context_index store)
+        in
         return_unit)
   in
   Store.Chain.register_split_callback chain_store split
@@ -639,10 +656,14 @@ let append_blocks ?min_lpbl ?constants ?max_operations_ttl ?root ?(kind = `Full)
              some context internal values (such as the parent
              commits). *)
           let*! pred_ctxt =
-            Context_ops.checkout_exn context_index pred_resulting_context
+            Context_ops.checkout_exn
+              ~trace_it:()
+              context_index
+              pred_resulting_context
           in
           let*! new_ctxt =
             Context_ops.add
+              ~trace_it:()
               pred_ctxt
               ["level"]
               (Bytes.of_string (Format.asprintf "%ld" (Block_repr.level b)))
@@ -650,7 +671,8 @@ let append_blocks ?min_lpbl ?constants ?max_operations_ttl ?root ?(kind = `Full)
           let*! new_ctxt =
             match set_protocol with
             | None -> Lwt.return new_ctxt
-            | Some proto -> Context_ops.add_protocol new_ctxt proto
+            | Some proto ->
+                Context_ops.add_protocol ~trace_it:() new_ctxt proto
           in
           let shell =
             {
@@ -669,7 +691,10 @@ let append_blocks ?min_lpbl ?constants ?max_operations_ttl ?root ?(kind = `Full)
           in
           let hash = Block_header.hash header in
           let*! resulting_context =
-            Context_ops.commit ~time:Time.Protocol.epoch new_ctxt
+            Context_ops.commit
+              ~trace_it:()
+              ~time:Time.Protocol.epoch
+              new_ctxt
           in
           return
             ( resulting_context,
@@ -704,7 +729,9 @@ let append_blocks ?min_lpbl ?constants ?max_operations_ttl ?root ?(kind = `Full)
               Block_store.await_merging
                 (Store.Unsafe.get_block_store chain_store)
             in
-            let*! () = Context_ops.wait_gc_completion context_index in
+            let*! () =
+              Context_ops.wait_gc_completion ~trace_it:() context_index
+            in
             return_unit
           else return_unit
         in

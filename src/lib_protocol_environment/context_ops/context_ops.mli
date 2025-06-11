@@ -20,7 +20,7 @@ type index
     is enabled. The duo mode is a debug mode used to compare Irmin and Brassaia.
 
     Making any assumption about the internals of context_ops is a unforgivable mistake *)
-val do_not_use__is_duo : unit -> bool
+val do_not_use__is_duo : trace_it:unit -> unit -> bool
 
 (** Environment variable allowing to chose the
     context provider (Irmin/Brassaia/Duo) *)
@@ -35,17 +35,18 @@ val backend_variable : string
 
     This function should always be used when doing operations
     on the context directory. *)
-val context_dir : string -> string
+val context_dir : trace_it:unit -> string -> string
 
 (** [do_not_use__brassaia_dir root] will return "<root>/brassaia_context"
 
     This function should not be used in "normal" code as it is used when importing
     to copy the imported "context" to "brassaia_context" in duo mode *)
-val do_not_use__brassaia_dir : string -> string
+val do_not_use__brassaia_dir : trace_it:unit -> string -> string
 
 (** [init] uses an environment variable ('TEZOS_CONTEXT_BACKEND')
     to select the `Disk backend between `Shell and `Brassaia *)
 val init :
+  trace_it:unit ->
   kind:[< `Brassaia | `Brassaia_memory | `Disk | `Memory > `Disk `Memory] ->
   ?patch_context:(t -> (t, tztrace) result Lwt.t) ->
   ?readonly:bool ->
@@ -53,18 +54,18 @@ val init :
   string ->
   index Lwt.t
 
-val index : t -> index
+val index : trace_it:unit -> t -> index
 
 (** [mem t k] is an Lwt promise that resolves to [true] iff [k] is bound
       to a value in [t]. *)
-val mem : t -> Context.key -> bool Lwt.t
+val mem : trace_it:unit -> t -> Context.key -> bool Lwt.t
 
 (** [mem_tree t k] is like {!mem} but for trees. *)
-val mem_tree : t -> Context.key -> bool Lwt.t
+val mem_tree : trace_it:unit -> t -> Context.key -> bool Lwt.t
 
 (** [find t k] is an Lwt promise that resolves to [Some v] if [k] is
       bound to the value [v] in [t] and [None] otherwise. *)
-val find : t -> Context.key -> Context.value option Lwt.t
+val find : trace_it:unit -> t -> Context.key -> Context.value option Lwt.t
 
 (** [add t k v] is an Lwt promise that resolves to [c] such that:
 
@@ -74,7 +75,7 @@ val find : t -> Context.key -> Context.value option Lwt.t
     If [k] was already bound in [t] to a value that is physically equal
     to [v], the result of the function is a promise that resolves to
     [t]. Otherwise, the previous binding of [k] in [t] disappears. *)
-val add : t -> Context.key -> Context.value -> t Lwt.t
+val add : trace_it:unit -> t -> Context.key -> Context.value -> t Lwt.t
 
 (** [fold ?depth t root ~order ~init ~f] recursively folds over the trees
       and values of [t]. The [f] callbacks are called with a key relative
@@ -94,6 +95,7 @@ val add : t -> Context.key -> Context.value -> t Lwt.t
       lexicographic order of their keys. For large nodes, it is memory-consuming,
       use [`Undefined] for a more memory efficient [fold]. *)
 val fold_value :
+  trace_it:unit ->
   ?depth:Tezos_context_sigs__Context.depth ->
   t ->
   Context.key ->
@@ -102,26 +104,40 @@ val fold_value :
   f:(Context.key -> (unit -> Context.value option Lwt.t) -> 'a -> 'a Lwt.t) ->
   'a Lwt.t
 
-val add_protocol : t -> Protocol_hash.t -> t Lwt.t
+val add_protocol : trace_it:unit -> t -> Protocol_hash.t -> t Lwt.t
 
-val get_protocol : t -> Protocol_hash.t Lwt.t
+val get_protocol : trace_it:unit -> t -> Protocol_hash.t Lwt.t
 
-val add_predecessor_block_metadata_hash : t -> Block_metadata_hash.t -> t Lwt.t
+val add_predecessor_block_metadata_hash :
+  trace_it:unit -> t -> Block_metadata_hash.t -> t Lwt.t
 
 val add_predecessor_ops_metadata_hash :
-  t -> Operation_metadata_list_list_hash.t -> t Lwt.t
+  trace_it:unit -> t -> Operation_metadata_list_list_hash.t -> t Lwt.t
 
-val hash : time:Time.Protocol.t -> ?message:string -> t -> Context_hash.t
+val hash :
+  trace_it:unit ->
+  time:Time.Protocol.t ->
+  ?message:string ->
+  t ->
+  Context_hash.t
 
-val get_test_chain : t -> Test_chain_status.t Lwt.t
+val get_test_chain : trace_it:unit -> t -> Test_chain_status.t Lwt.t
 
-val add_test_chain : t -> Test_chain_status.t -> t Lwt.t
+val add_test_chain : trace_it:unit -> t -> Test_chain_status.t -> t Lwt.t
 
 val fork_test_chain :
-  t -> protocol:Protocol_hash.t -> expiration:Time.Protocol.t -> t Lwt.t
+  trace_it:unit ->
+  t ->
+  protocol:Protocol_hash.t ->
+  expiration:Time.Protocol.t ->
+  t Lwt.t
 
 val commit :
-  time:Time.Protocol.t -> ?message:string -> t -> Context_hash.t Lwt.t
+  trace_it:unit ->
+  time:Time.Protocol.t ->
+  ?message:string ->
+  t ->
+  Context_hash.t Lwt.t
 
 (** [gc index commit_hash] removes from disk all the data older than
       the [commit_hash]. Operations needing to checkout commits
@@ -133,7 +149,7 @@ val commit :
       [commit_hash] as a root commit. This prefix file is considered
       as standalone as all the data referenced by that commit is
       contained in that file. *)
-val gc : index -> Context_hash.t -> unit Lwt.t
+val gc : trace_it:unit -> index -> Context_hash.t -> unit Lwt.t
 
 (** [wait_gc_completion index] will return a blocking thread if an
       Irmin GC is currently ongoing.
@@ -141,13 +157,13 @@ val gc : index -> Context_hash.t -> unit Lwt.t
       {b Warning}: this currently only applies to GC started in the
       Irmin instance referenced as [index]; other opened instances
       will always return instantly. *)
-val wait_gc_completion : index -> unit Lwt.t
+val wait_gc_completion : trace_it:unit -> index -> unit Lwt.t
 
 (** [is_gc_allowed index] returns whether or not it is possible to
      run a GC on the given context tree. If false is returned, it
      means that the context was run, at least once, with the indexing
      strategy mode "always", which is not suitable for GC.*)
-val is_gc_allowed : index -> bool
+val is_gc_allowed : trace_it:unit -> index -> bool
 
 (** [split index] creates a new suffix file, also called "chunk",
       into the irmin's file hierarchy.
@@ -165,48 +181,56 @@ val is_gc_allowed : index -> bool
       partially needed data. This is not an issue, but it should be
       avoided to prevent storing unnecessary data and thus, to
       minimize the disk footprint. *)
-val split : index -> unit Lwt.t
+val split : trace_it:unit -> index -> unit Lwt.t
 
 (** Sync the context with disk. Only useful for read-only instances.
       Does not fail when the context is not in read-only mode. *)
-val sync : index -> unit Lwt.t
+val sync : trace_it:unit -> index -> unit Lwt.t
 
-val commit_test_chain_genesis : t -> Block_header.t -> Block_header.t Lwt.t
+val commit_test_chain_genesis :
+  trace_it:unit -> t -> Block_header.t -> Block_header.t Lwt.t
 
-val compute_testchain_genesis : t -> Block_hash.t -> Block_hash.t
+val compute_testchain_genesis :
+  trace_it:unit -> t -> Block_hash.t -> Block_hash.t
 
 val merkle_tree :
+  trace_it:unit ->
   t ->
   Tezos_context_sigs__Context.Proof_types.merkle_leaf_kind ->
   Context.key ->
   Tezos_context_sigs__Context.Proof_types.merkle_tree Lwt.t
 
 val merkle_tree_v2 :
+  trace_it:unit ->
   t ->
   Tezos_context_sigs__Context.Proof_types.merkle_leaf_kind ->
   Context.key ->
   Context.Proof.tree Context.Proof.t Lwt.t
 
 val commit_genesis :
+  trace_it:unit ->
   index ->
   chain_id:Chain_id.t ->
   time:Time.Protocol.t ->
   protocol:Protocol_hash.t ->
   Context_hash.t tzresult Lwt.t
 
-val checkout : index -> Context_hash.t -> t option Lwt.t
+val checkout : trace_it:unit -> index -> Context_hash.t -> t option Lwt.t
 
-val checkout_exn : index -> Context_hash.t -> t Lwt.t
+val checkout_exn : trace_it:unit -> index -> Context_hash.t -> t Lwt.t
 
-val exists : index -> Context_hash.t -> bool Lwt.t
+val exists : trace_it:unit -> index -> Context_hash.t -> bool Lwt.t
 
-val close : index -> unit Lwt.t
+val close : trace_it:unit -> index -> unit Lwt.t
 
-val compute_testchain_chain_id : t -> Block_hash.t -> Chain_id.t
+val compute_testchain_chain_id :
+  trace_it:unit -> t -> Block_hash.t -> Chain_id.t
 
-val export_snapshot : index -> Context_hash.t -> path:string -> unit Lwt.t
+val export_snapshot :
+  trace_it:unit -> index -> Context_hash.t -> path:string -> unit Lwt.t
 
 val integrity_check :
+  trace_it:unit ->
   ?ppf:Format.formatter ->
   root:string ->
   auto_repair:bool ->

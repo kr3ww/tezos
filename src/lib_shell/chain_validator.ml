@@ -197,10 +197,16 @@ let may_switch_test_chain w active_chains spawn_child chain_store block =
     let block_header = Store.Block.header block in
     let* context = Store.Block.context chain_store block in
     let genesis_hash =
-      Context_ops.compute_testchain_genesis context forking_block_hash
+      Context_ops.compute_testchain_genesis
+        ~trace_it:()
+        context
+        forking_block_hash
     in
     let testchain_id =
-      Context_ops.compute_testchain_chain_id context genesis_hash
+      Context_ops.compute_testchain_chain_id
+        ~trace_it:()
+        context
+        genesis_hash
     in
     let*! activated =
       match nv.child with
@@ -384,7 +390,7 @@ let register_garbage_collect_callback w =
   let gc_lockfile_path =
     Naming.(file_path (gc_lockfile (Store.Chain.chain_dir chain_store)))
   in
-  let is_gc_allowed = Context_ops.is_gc_allowed index in
+  let is_gc_allowed = Context_ops.is_gc_allowed ~trace_it:() index in
   let gc_callback =
     if is_gc_allowed then
       let gc_synchronous_call block_hash =
@@ -410,7 +416,9 @@ let register_garbage_collect_callback w =
         | Single_process ->
             (* If the GC is running in the same instance, we can directly
                wait for its completion. *)
-            let*! () = Context_ops.wait_gc_completion index in
+            let*! () =
+              Context_ops.wait_gc_completion ~trace_it:() index
+            in
             return_unit
         | External_process ->
             (* Otherwise, we wait for the lockfile, which is locked by the
@@ -442,7 +450,7 @@ let register_split_callback w =
   let nv = Worker.state w in
   let chain_store = nv.parameters.chain_store in
   let index = Store.(context_index (Chain.global_store chain_store)) in
-  let is_gc_allowed = Context_ops.is_gc_allowed index in
+  let is_gc_allowed = Context_ops.is_gc_allowed ~trace_it:() index in
   let split =
     if is_gc_allowed then
       Some
@@ -462,7 +470,7 @@ let may_synchronise_context synchronisation_state chain_store =
        context is synchronized. *)
     let store = Store.Chain.global_store chain_store in
     let context_index = Store.context_index store in
-    Context_ops.sync context_index
+    Context_ops.sync ~trace_it:() context_index
   else Lwt.return_unit
 
 let[@warning "-32"] reset_profilers =

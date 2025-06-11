@@ -179,7 +179,9 @@ module Term = struct
               Lwt_utils_unix.remove_dir (Data_version.store_dir data_dir)
             in
             Lwt_utils_unix.remove_dir
-              (Tezos_context_ops.Context_ops.context_dir data_dir)
+              (Tezos_context_ops.Context_ops.context_dir
+                 ~trace_it:()
+                 data_dir)
           else Lwt_utils_unix.remove_dir data_dir
         in
         let lock_file = Data_version.lock_file data_dir in

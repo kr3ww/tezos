@@ -732,6 +732,7 @@ let rec process_block state block_hash (block_header : Block_header.t)
       in
       let resulting_context_hash =
         Tezos_context_ops.Context_ops.hash
+          ~trace_it:()
           ~time:block_header.shell.timestamp
           ?message
           context

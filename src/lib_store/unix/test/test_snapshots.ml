@@ -710,7 +710,9 @@ let test_drag_after_import speed export_mode =
         let context_index =
           Store.context_index (Store.Chain.global_store chain_store)
         in
-        let*! () = Context_ops.wait_gc_completion context_index in
+        let*! () =
+          Context_ops.wait_gc_completion ~trace_it:() context_index
+        in
         let*! _, caboose_level = Store.Chain.caboose chain_store' in
         let*! _, savepoint_level = Store.Chain.savepoint chain_store' in
         let* () =

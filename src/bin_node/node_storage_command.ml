@@ -115,7 +115,9 @@ module Term = struct
      not. *)
   let ensure_context_dir context_root_dir =
     let context_dir =
-      Tezos_context_ops.Context_ops.context_dir context_root_dir
+      Tezos_context_ops.Context_ops.context_dir
+        ~trace_it:()
+        context_root_dir
     in
     let open Lwt_result_syntax in
     Lwt.catch
@@ -182,7 +184,9 @@ module Term = struct
                (Data_version.Invalid_data_dir
                   {
                     data_dir =
-                      Tezos_context_ops.Context_ops.context_dir context_root_dir;
+                      Tezos_context_ops.Context_ops.context_dir
+                        ~trace_it:()
+                        context_root_dir;
                     msg =
                       Some
                         (Format.sprintf
@@ -200,7 +204,10 @@ module Term = struct
        let*! () =
          Tezos_context.Context.Checks.Pack.Integrity_check.run
            ~ppf:Format.std_formatter
-           ~root:(Tezos_context_ops.Context_ops.context_dir context_root_dir)
+           ~root:
+             (Tezos_context_ops.Context_ops.context_dir
+                ~trace_it:()
+                context_root_dir)
            ~auto_repair
            ~always:false
            ~heads:(Some [context_hash_str])
@@ -213,7 +220,10 @@ module Term = struct
       (let open Lwt_result_syntax in
        let* {context_root_dir; _} = resolve_config config_file data_dir in
        Tezos_context.Context.Checks.Index.Stat.run
-         ~root:(Tezos_context_ops.Context_ops.context_dir context_root_dir) ;
+         ~root:
+           (Tezos_context_ops.Context_ops.context_dir
+              ~trace_it:()
+              context_root_dir) ;
        return_unit)
 
   let stat_pack config_file data_dir =
@@ -222,7 +232,10 @@ module Term = struct
        let* {context_root_dir; _} = resolve_config config_file data_dir in
        let*! () =
          Tezos_context.Context.Checks.Pack.Stat.run
-           ~root:(Tezos_context_ops.Context_ops.context_dir context_root_dir)
+           ~root:
+             (Tezos_context_ops.Context_ops.context_dir
+                ~trace_it:()
+                context_root_dir)
        in
        return_unit)
 
@@ -237,7 +250,9 @@ module Term = struct
       (let open Lwt_result_syntax in
        let* {context_root_dir; _} = resolve_config config_file data_dir in
        let context_dir =
-         Tezos_context_ops.Context_ops.context_dir context_root_dir
+         Tezos_context_ops.Context_ops.context_dir
+           ~trace_it:()
+           context_root_dir
        in
        let* () = index_dir_exists context_dir output in
        Tezos_context.Context.Checks.Pack.Reconstruct_index.run
@@ -270,7 +285,10 @@ module Term = struct
        in
        let*! () =
          Tezos_context.Context.Checks.Pack.Integrity_check_inodes.run
-           ~root:(Tezos_context_ops.Context_ops.context_dir context_root_dir)
+           ~root:
+             (Tezos_context_ops.Context_ops.context_dir
+                ~trace_it:()
+                context_root_dir)
            ~heads:(Some [context_hash_str])
        in
        return_unit)
@@ -280,7 +298,10 @@ module Term = struct
       (let open Lwt_result_syntax in
        let* {context_root_dir; _} = resolve_config config_file data_dir in
        Tezos_context.Context.Checks.Pack.Integrity_check_index.run
-         ~root:(Tezos_context_ops.Context_ops.context_dir context_root_dir)
+         ~root:
+           (Tezos_context_ops.Context_ops.context_dir
+              ~trace_it:()
+              context_root_dir)
          ~auto_repair
          () ;
        return_unit)

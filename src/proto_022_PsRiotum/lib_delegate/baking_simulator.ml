@@ -21,7 +21,13 @@ type incremental = {
 let load_context ~context_path =
   let open Lwt_result_syntax in
   protect (fun () ->
-      let*! index = Context_ops.init ~kind:`Disk ~readonly:true context_path in
+      let*! index =
+        Context_ops.init
+          ~trace_it:()
+          ~kind:`Disk
+          ~readonly:true
+          context_path
+      in
       return (Abstract_context_index.abstract index))
 
 let check_context_consistency (abstract_index : Abstract_context_index.t)
@@ -34,7 +40,9 @@ let check_context_consistency (abstract_index : Abstract_context_index.t)
       match context_opt with
       | None -> tzfail Failed_to_checkout_context
       | Some context -> (
-          let*! result = Context_ops.mem context version_key in
+          let*! result =
+            Context_ops.mem ~trace_it:() context version_key
+          in
           match result with
           | true -> return_unit
           | false -> tzfail Invalid_context))

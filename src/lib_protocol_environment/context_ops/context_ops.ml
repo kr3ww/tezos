@@ -76,7 +76,7 @@ let irmin_context_dir root = Filename.(concat root irmin_dir)
 
 let brassaia_context_dir root = Filename.(concat root brassaia_dir)
 
-let context_dir root =
+let context_dir ~trace_it:_ root =
   match Sys.getenv backend_variable |> String.lowercase_ascii with
   | "brassaia" -> brassaia_context_dir root
   | "irmin" | "duo" | (exception Not_found) -> irmin_context_dir root
@@ -86,9 +86,9 @@ let context_dir root =
          context. Try `irmin` or `brassaia`"
         s
 
-let do_not_use__brassaia_dir root = brassaia_context_dir root
+let do_not_use__brassaia_dir ~trace_it:_ root = brassaia_context_dir root
 
-let do_not_use__is_duo () =
+let do_not_use__is_duo ~trace_it:_ () =
   match Sys.getenv backend_variable |> String.lowercase_ascii with
   | "duo" -> true
   | _ | (exception Not_found) -> false
@@ -156,7 +156,8 @@ let init ~kind ?patch_context ?readonly ?index_log_size context_root_dir =
 
 (* Wrapper over init that uses an environment variable ('TEZOS_CONTEXT_BACKEND')
    to select the backend between Memory|Brassaia_memory and Disk|Brassaia *)
-let init ~kind ?patch_context ?readonly ?index_log_size context_root_dir =
+let init ~trace_it:_ ~kind ?patch_context ?readonly ?index_log_size
+    context_root_dir =
   let open Lwt_syntax in
   (* Gather the initialisation profiling otherwise aggregates will behave
      like records and create a section for each call *)
@@ -203,7 +204,7 @@ let init ~kind ?patch_context ?readonly ?index_log_size context_root_dir =
   | _ | (exception Not_found) ->
       init ~kind ?patch_context ?readonly ?index_log_size context_root_dir
 
-let index (context : Environment_context.t) =
+let index ~trace_it:_ (context : Environment_context.t) =
   match[@profiler.span_f {verbosity = Notice} ["context_ops"; "index"]]
     context
   with
@@ -221,7 +222,7 @@ let index (context : Environment_context.t) =
       Duo_memory_index (Context_wrapper.Memory_context.index ctxt)
   | Context t -> err_impl_mismatch ~got:t.impl_name
 
-let mem (context : Environment_context.t) key =
+let mem ~trace_it:_ (context : Environment_context.t) key =
   match[@profiler.span_s {verbosity = Notice} ["context_ops"; "mem"]]
     context
   with
@@ -235,7 +236,7 @@ let mem (context : Environment_context.t) key =
       Context_wrapper.Memory_context.mem ctxt key
   | Context t -> err_impl_mismatch ~got:t.impl_name
 
-let mem_tree (context : Environment_context.t) key =
+let mem_tree ~trace_it:_ (context : Environment_context.t) key =
   match[@profiler.span_s {verbosity = Notice} ["context_ops"; "mem_tree"]]
     context
   with
@@ -252,7 +253,7 @@ let mem_tree (context : Environment_context.t) key =
       Context_wrapper.Memory_context.mem_tree ctxt key
   | Context t -> err_impl_mismatch ~got:t.impl_name
 
-let find (context : Environment_context.t) key =
+let find ~trace_it:_ (context : Environment_context.t) key =
   match[@profiler.span_s {verbosity = Notice} ["context_ops"; "find"]]
     context
   with
@@ -268,7 +269,7 @@ let find (context : Environment_context.t) key =
       Context_wrapper.Memory_context.find ctxt key
   | Context t -> err_impl_mismatch ~got:t.impl_name
 
-let add (context : Environment_context.t) key data =
+let add ~trace_it:_ (context : Environment_context.t) key data =
   let open Lwt_syntax in
   match[@profiler.span_s {verbosity = Notice} ["context_ops"; "add"]]
     context
@@ -293,7 +294,8 @@ let add (context : Environment_context.t) key data =
       Duo_memory_context.wrap_memory_context ctxt
   | Context t -> err_impl_mismatch ~got:t.impl_name
 
-let fold_value ?depth (context : Environment_context.t) key ~order ~init ~f =
+let fold_value ~trace_it:_ ?depth (context : Environment_context.t) key ~order
+    ~init ~f =
   match[@profiler.span_f {verbosity = Notice} ["context_ops"; "fold_value"]]
     context
   with
@@ -336,7 +338,7 @@ let fold_value ?depth (context : Environment_context.t) key ~order ~init ~f =
           f k v acc)
   | Context t -> err_impl_mismatch ~got:t.impl_name
 
-let add_protocol (context : Environment_context.t) proto_hash =
+let add_protocol ~trace_it:_ (context : Environment_context.t) proto_hash =
   let open Lwt_syntax in
   match[@profiler.span_s {verbosity = Notice} ["context_ops"; "add_protocol"]]
     context
@@ -361,7 +363,7 @@ let add_protocol (context : Environment_context.t) proto_hash =
       Duo_memory_context.wrap_memory_context ctxt
   | Context t -> err_impl_mismatch ~got:t.impl_name
 
-let get_protocol (context : Environment_context.t) =
+let get_protocol ~trace_it:_ (context : Environment_context.t) =
   match[@profiler.span_s {verbosity = Notice} ["context_ops"; "get_protocol"]]
     context
   with
@@ -378,7 +380,8 @@ let get_protocol (context : Environment_context.t) =
       Context_wrapper.Memory_context.get_protocol ctxt
   | Context t -> err_impl_mismatch ~got:t.impl_name
 
-let add_predecessor_block_metadata_hash (context : Environment_context.t) hash =
+let add_predecessor_block_metadata_hash ~trace_it:_
+    (context : Environment_context.t) hash =
   let open Lwt_syntax in
   match[@profiler.span_s
          {verbosity = Notice}
@@ -417,7 +420,8 @@ let add_predecessor_block_metadata_hash (context : Environment_context.t) hash =
       Duo_memory_context.wrap_memory_context ctxt
   | Context t -> err_impl_mismatch ~got:t.impl_name
 
-let add_predecessor_ops_metadata_hash (context : Environment_context.t) hash =
+let add_predecessor_ops_metadata_hash ~trace_it:_
+    (context : Environment_context.t) hash =
   let open Lwt_syntax in
   match[@profiler.span_s
          {verbosity = Notice}
@@ -452,7 +456,7 @@ let add_predecessor_ops_metadata_hash (context : Environment_context.t) hash =
       Duo_memory_context.wrap_memory_context ctxt
   | Context t -> err_impl_mismatch ~got:t.impl_name
 
-let hash ~time ?message (context : Environment_context.t) =
+let hash ~trace_it:_ ~time ?message (context : Environment_context.t) =
   match[@profiler.span_f {verbosity = Notice} ["context_ops"; "hash"]]
     context
   with
@@ -470,7 +474,7 @@ let hash ~time ?message (context : Environment_context.t) =
       Context_wrapper.Memory_context.hash ~time ?message ctxt
   | Context t -> err_impl_mismatch ~got:t.impl_name
 
-let get_test_chain (context : Environment_context.t) =
+let get_test_chain ~trace_it:_ (context : Environment_context.t) =
   match[@profiler.span_s {verbosity = Notice} ["context_ops"; "get_test_chain"]]
     context
   with
@@ -488,7 +492,7 @@ let get_test_chain (context : Environment_context.t) =
       Context_wrapper.Memory_context.get_test_chain ctxt
   | Context t -> err_impl_mismatch ~got:t.impl_name
 
-let add_test_chain (context : Environment_context.t) status =
+let add_test_chain ~trace_it:_ (context : Environment_context.t) status =
   let open Lwt_syntax in
   match[@profiler.span_s {verbosity = Notice} ["context_ops"; "add_test_chain"]]
     context
@@ -513,7 +517,8 @@ let add_test_chain (context : Environment_context.t) status =
       Duo_memory_context.wrap_memory_context ctxt
   | Context t -> err_impl_mismatch ~got:t.impl_name
 
-let fork_test_chain (context : Environment_context.t) ~protocol ~expiration =
+let fork_test_chain ~trace_it:_ (context : Environment_context.t) ~protocol
+    ~expiration =
   let open Lwt_syntax in
   match[@profiler.span_s
          {verbosity = Notice} ["context_ops"; "fork_test_chain"]]
@@ -548,7 +553,7 @@ let fork_test_chain (context : Environment_context.t) ~protocol ~expiration =
       Duo_memory_context.wrap_memory_context ctxt
   | Context t -> err_impl_mismatch ~got:t.impl_name
 
-let commit ~time ?message (context : Environment_context.t) =
+let commit ~trace_it:_ ~time ?message (context : Environment_context.t) =
   match[@profiler.span_s {verbosity = Notice} ["context_ops"; "commit"]]
     context
   with
@@ -566,7 +571,7 @@ let commit ~time ?message (context : Environment_context.t) =
       Context_wrapper.Memory_context.commit ~time ?message ctxt
   | Context t -> err_impl_mismatch ~got:t.impl_name
 
-let gc context_index context_hash =
+let gc ~trace_it:_ context_index context_hash =
   match[@profiler.span_s {verbosity = Notice} ["context_ops"; "gc"]]
     context_index
   with
@@ -578,7 +583,7 @@ let gc context_index context_hash =
   | Duo_memory_index index ->
       Context_wrapper.Memory_context.gc index context_hash
 
-let wait_gc_completion context_index =
+let wait_gc_completion ~trace_it:_ context_index =
   match[@profiler.span_s
          {verbosity = Notice} ["context_ops"; "wait_gc_completion"]]
     context_index
@@ -591,7 +596,7 @@ let wait_gc_completion context_index =
   | Duo_memory_index index ->
       Context_wrapper.Memory_context.wait_gc_completion index
 
-let is_gc_allowed context_index =
+let is_gc_allowed ~trace_it:_ context_index =
   match[@profiler.span_f {verbosity = Notice} ["context_ops"; "is_gc_allowed"]]
     context_index
   with
@@ -602,7 +607,7 @@ let is_gc_allowed context_index =
   | Duo_index index -> Context_wrapper.Context.is_gc_allowed index
   | Duo_memory_index index -> Context_wrapper.Memory_context.is_gc_allowed index
 
-let split context_index =
+let split ~trace_it:_ context_index =
   match[@profiler.span_s {verbosity = Notice} ["context_ops"; "split"]]
     context_index
   with
@@ -613,7 +618,7 @@ let split context_index =
   | Duo_index index -> Context_wrapper.Context.split index
   | Duo_memory_index index -> Context_wrapper.Memory_context.split index
 
-let sync context_index =
+let sync ~trace_it:_ context_index =
   match[@profiler.span_s {verbosity = Notice} ["context_ops"; "sync"]]
     context_index
   with
@@ -624,7 +629,8 @@ let sync context_index =
   | Duo_index index -> Context_wrapper.Context.sync index
   | Duo_memory_index index -> Context_wrapper.Memory_context.sync index
 
-let commit_test_chain_genesis (context : Environment_context.t) block_header =
+let commit_test_chain_genesis ~trace_it:_ (context : Environment_context.t)
+    block_header =
   match[@profiler.span_s
          {verbosity = Notice} ["context_ops"; "commit_test_chain_genesis"]]
     context
@@ -643,7 +649,8 @@ let commit_test_chain_genesis (context : Environment_context.t) block_header =
       Context_wrapper.Memory_context.commit_test_chain_genesis ctxt block_header
   | Context t -> err_impl_mismatch ~got:t.impl_name
 
-let compute_testchain_genesis (context : Environment_context.t) block_hash =
+let compute_testchain_genesis ~trace_it:_ (context : Environment_context.t)
+    block_hash =
   match[@profiler.span_f
          {verbosity = Notice} ["context_ops"; "compute_testchain_genesis"]]
     context
@@ -662,7 +669,7 @@ let compute_testchain_genesis (context : Environment_context.t) block_hash =
       Context_wrapper.Memory_context.compute_testchain_genesis block_hash
   | Context t -> err_impl_mismatch ~got:t.impl_name
 
-let merkle_tree (context : Environment_context.t) leaf_kind path =
+let merkle_tree ~trace_it:_ (context : Environment_context.t) leaf_kind path =
   match[@profiler.span_s {verbosity = Notice} ["context_ops"; "merkle_tree"]]
     context
   with
@@ -680,7 +687,8 @@ let merkle_tree (context : Environment_context.t) leaf_kind path =
       Context_wrapper.Memory_context.merkle_tree ctxt leaf_kind path
   | Context t -> err_impl_mismatch ~got:t.impl_name
 
-let merkle_tree_v2 (context : Environment_context.t) leaf_kind path =
+let merkle_tree_v2 ~trace_it:_ (context : Environment_context.t) leaf_kind path
+    =
   match[@profiler.span_s {verbosity = Notice} ["context_ops"; "merkle_tree_v2"]]
     context
   with
@@ -698,7 +706,7 @@ let merkle_tree_v2 (context : Environment_context.t) leaf_kind path =
       Context_wrapper.Memory_context.merkle_tree_v2 ctxt leaf_kind path
   | Context t -> err_impl_mismatch ~got:t.impl_name
 
-let commit_genesis context_index ~chain_id ~time ~protocol =
+let commit_genesis ~trace_it:_ context_index ~chain_id ~time ~protocol =
   match[@profiler.span_s {verbosity = Notice} ["context_ops"; "commit_genesis"]]
     context_index
   with
@@ -722,7 +730,7 @@ let commit_genesis context_index ~chain_id ~time ~protocol =
         ~time
         ~protocol
 
-let checkout context_index context_hash =
+let checkout ~trace_it:_ context_index context_hash =
   let open Lwt_syntax in
   match[@profiler.span_s {verbosity = Notice} ["context_ops"; "checkout"]]
     context_index
@@ -742,7 +750,7 @@ let checkout context_index context_hash =
   | Duo_index index -> Duo_context.checkout index context_hash
   | Duo_memory_index index -> Duo_memory_context.checkout index context_hash
 
-let checkout_exn context_index context_hash =
+let checkout_exn ~trace_it:_ context_index context_hash =
   let open Lwt_syntax in
   match[@profiler.span_s {verbosity = Notice} ["context_ops"; "checkout_exn"]]
     context_index
@@ -764,7 +772,7 @@ let checkout_exn context_index context_hash =
   | Duo_index index -> Duo_context.checkout_exn index context_hash
   | Duo_memory_index index -> Duo_memory_context.checkout_exn index context_hash
 
-let exists context_index context_hash =
+let exists ~trace_it:_ context_index context_hash =
   match[@profiler.span_s {verbosity = Notice} ["context_ops"; "exists"]]
     context_index
   with
@@ -776,7 +784,7 @@ let exists context_index context_hash =
   | Duo_memory_index index ->
       Context_wrapper.Memory_context.exists index context_hash
 
-let close context_index =
+let close ~trace_it:_ context_index =
   match[@profiler.span_s {verbosity = Notice} ["context_ops"; "close"]]
     context_index
   with
@@ -787,7 +795,8 @@ let close context_index =
   | Duo_index index -> Context_wrapper.Context.close index
   | Duo_memory_index index -> Context_wrapper.Memory_context.close index
 
-let compute_testchain_chain_id (context : Environment_context.t) block_hash =
+let compute_testchain_chain_id ~trace_it:_ (context : Environment_context.t)
+    block_hash =
   match[@profiler.span_f
          {verbosity = Notice} ["context_ops"; "compute_testchain_chain_id"]]
     context
@@ -806,7 +815,7 @@ let compute_testchain_chain_id (context : Environment_context.t) block_hash =
       Context_wrapper.Memory_context.compute_testchain_chain_id block_hash
   | Context t -> err_impl_mismatch ~got:t.impl_name
 
-let export_snapshot context_index context_hash ~path =
+let export_snapshot ~trace_it:_ context_index context_hash ~path =
   match context_index with
   | Disk_index index -> Context.export_snapshot index context_hash ~path
   | Memory_index index ->
@@ -819,7 +828,8 @@ let export_snapshot context_index context_hash ~path =
   | Duo_memory_index index ->
       Context_wrapper.Memory_context.export_snapshot index context_hash ~path
 
-let integrity_check ?ppf ~root ~auto_repair ~always ~heads context_index =
+let integrity_check ~trace_it:_ ?ppf ~root ~auto_repair ~always ~heads
+    context_index =
   let open Lwt_syntax in
   match context_index with
   | Disk_index _ ->

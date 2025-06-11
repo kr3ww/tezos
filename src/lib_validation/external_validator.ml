@@ -102,6 +102,7 @@ module Processing = struct
     in
     let*! context_index =
       Context_ops.init
+        ~trace_it:()
         ~kind:`Disk
         ~patch_context:(fun ctxt ->
           Patch_context.patch_context genesis sandbox_parameters ctxt)
@@ -172,6 +173,7 @@ module Processing = struct
         let*! commit =
           Error_monad.catch_es (fun () ->
               Context_ops.commit_genesis
+                ~trace_it:()
                 context_index
                 ~chain_id
                 ~time:genesis.time
@@ -199,6 +201,7 @@ module Processing = struct
             Error_monad.catch_es (fun () ->
                 let*! o =
                   Context_ops.checkout
+                    ~trace_it:()
                     context_index
                     predecessor_resulting_context_hash
                 in
@@ -209,7 +212,9 @@ module Processing = struct
                       (Block_validator_errors.Failed_to_checkout_context
                          predecessor_resulting_context_hash))
           in
-          let*! protocol_hash = Context_ops.get_protocol predecessor_context in
+          let*! protocol_hash =
+            Context_ops.get_protocol ~trace_it:() predecessor_context
+          in
           let* () = load_protocol protocol_hash protocol_root in
           let env =
             {
@@ -285,6 +290,7 @@ module Processing = struct
             Error_monad.catch_es (fun () ->
                 let*! context =
                   Context_ops.checkout
+                    ~trace_it:()
                     context_index
                     predecessor_resulting_context_hash
                 in
@@ -295,7 +301,9 @@ module Processing = struct
                       (Block_validator_errors.Failed_to_checkout_context
                          predecessor_resulting_context_hash))
           in
-          let*! protocol_hash = Context_ops.get_protocol predecessor_context in
+          let*! protocol_hash =
+            Context_ops.get_protocol ~trace_it:() predecessor_context
+          in
           let* () = load_protocol protocol_hash protocol_root in
           let cache =
             match cache with
@@ -353,6 +361,7 @@ module Processing = struct
             Error_monad.catch_es (fun () ->
                 let*! o =
                   Context_ops.checkout
+                    ~trace_it:()
                     context_index
                     predecessor_resulting_context_hash
                 in
@@ -369,7 +378,9 @@ module Processing = struct
             | Some cache ->
                 `Inherited (cache, predecessor_resulting_context_hash)
           in
-          let*! protocol_hash = Context_ops.get_protocol predecessor_context in
+          let*! protocol_hash =
+            Context_ops.get_protocol ~trace_it:() predecessor_context
+          in
           let* () = load_protocol protocol_hash protocol_root in
           with_retry_to_load_protocol protocol_root (fun () ->
               Block_validation.validate
@@ -394,7 +405,9 @@ module Processing = struct
           (Some (report, profiler_report))
     | External_validation.Fork_test_chain
         {chain_id; context_hash; forked_header} ->
-        let*! context_opt = Context_ops.checkout context_index context_hash in
+        let*! context_opt =
+          Context_ops.checkout ~trace_it:() context_index context_hash
+        in
         let*! res =
           match context_opt with
           | Some ctxt ->
@@ -407,7 +420,9 @@ module Processing = struct
         continue res cache cached_result None
     | External_validation.Context_garbage_collection
         {context_hash; gc_lockfile_path} ->
-        let*! () = Context_ops.gc context_index context_hash in
+        let*! () =
+          Context_ops.gc ~trace_it:() context_index context_hash
+        in
         let*! lockfile =
           Lwt_unix.openfile
             gc_lockfile_path
@@ -424,7 +439,9 @@ module Processing = struct
         let gc_waiter () =
           Lwt.finalize
             (fun () ->
-              let*! () = Context_ops.wait_gc_completion context_index in
+              let*! () =
+                Context_ops.wait_gc_completion ~trace_it:() context_index
+              in
               let*! () = Lwt_unix.lockf lockfile Unix.F_ULOCK 0 in
               Lwt.return_unit)
             (fun () -> Lwt_unix.close lockfile)
@@ -432,7 +449,7 @@ module Processing = struct
         let () = Lwt.dont_wait gc_waiter (fun _exn -> ()) in
         continue (Ok ()) cache cached_result None
     | External_validation.Context_split ->
-        let*! () = Context_ops.split context_index in
+        let*! () = Context_ops.split ~trace_it:() context_index in
         continue (Ok ()) cache cached_result None
     | External_validation.Terminate ->
         let*! () = Lwt_io.flush_all () in

@@ -212,26 +212,30 @@ let check_proto_environment_version_increasing block_hash before after =
 
 let update_testchain_status ctxt ~predecessor_hash timestamp =
   let open Lwt_syntax in
-  let* tc = Context_ops.get_test_chain ctxt in
+  let* tc = Context_ops.get_test_chain ~trace_it:() ctxt in
   match tc with
   | Not_running -> Lwt.return ctxt
   | Running {expiration; _} ->
       if Time.Protocol.(expiration <= timestamp) then
-        Context_ops.add_test_chain ctxt Not_running
+        Context_ops.add_test_chain ~trace_it:() ctxt Not_running
       else Lwt.return ctxt
   | Forking {protocol; expiration} ->
       let genesis =
-        Context_ops.compute_testchain_genesis ctxt predecessor_hash
+        Context_ops.compute_testchain_genesis
+          ~trace_it:()
+          ctxt
+          predecessor_hash
       in
       let chain_id = Chain_id.of_block_hash genesis in
       (* legacy semantics *)
       Context_ops.add_test_chain
+        ~trace_it:()
         ctxt
         (Running {chain_id; genesis; protocol; expiration})
 
 let init_test_chain chain_id ctxt forked_header =
   let open Lwt_result_syntax in
-  let*! tc = Context_ops.get_test_chain ctxt in
+  let*! tc = Context_ops.get_test_chain ~trace_it:() ctxt in
   match tc with
   | Not_running | Running _ -> assert false
   | Forking {protocol; _} ->
@@ -247,10 +251,17 @@ let init_test_chain chain_id ctxt forked_header =
       let* {context = test_ctxt; _} =
         Proto_test.init chain_id test_ctxt forked_header.Block_header.shell
       in
-      let*! test_ctxt = Context_ops.add_test_chain test_ctxt Not_running in
-      let*! test_ctxt = Context_ops.add_protocol test_ctxt protocol in
+      let*! test_ctxt =
+        Context_ops.add_test_chain ~trace_it:() test_ctxt Not_running
+      in
+      let*! test_ctxt =
+        Context_ops.add_protocol ~trace_it:() test_ctxt protocol
+      in
       Lwt_result.ok
-      @@ Context_ops.commit_test_chain_genesis test_ctxt forked_header
+      @@ Context_ops.commit_test_chain_genesis
+           ~trace_it:()
+           test_ctxt
+           forked_header
 
 let result_encoding =
   let open Data_encoding in
@@ -316,7 +327,7 @@ let may_patch_protocol ~user_activated_upgrades
     (validation_result : Tezos_protocol_environment.validation_result) =
   let open Lwt_syntax in
   let context = validation_result.context in
-  let* protocol = Context_ops.get_protocol context in
+  let* protocol = Context_ops.get_protocol ~trace_it:() context in
   let next_protocol =
     match
       Block_header.get_forced_protocol_upgrade ~user_activated_upgrades ~level
@@ -597,12 +608,19 @@ module Make (Proto : Protocol_plugin.T) = struct
       match predecessor_block_metadata_hash with
       | None -> Lwt.return context
       | Some hash ->
-          Context_ops.add_predecessor_block_metadata_hash context hash
+          Context_ops.add_predecessor_block_metadata_hash
+            ~trace_it:()
+            context
+            hash
     in
     let*! context =
       match predecessor_ops_metadata_hash with
       | None -> Lwt.return context
-      | Some hash -> Context_ops.add_predecessor_ops_metadata_hash context hash
+      | Some hash ->
+          Context_ops.add_predecessor_ops_metadata_hash
+            ~trace_it:()
+            context
+            hash
     in
     return context
 
@@ -726,11 +744,13 @@ module Make (Proto : Protocol_plugin.T) = struct
           if simulate then
             Lwt.return
             @@ Context_ops.hash
+                 ~trace_it:()
                  ~time:block_header.shell.timestamp
                  ?message:result.validation_store.message
                  context
           else
             Context_ops.commit
+              ~trace_it:()
               ~time:block_header.shell.timestamp
               ?message:result.validation_store.message
               context
@@ -787,7 +807,9 @@ module Make (Proto : Protocol_plugin.T) = struct
              validation_result
          in
          let context = validation_result.context in
-         let*! new_protocol = Context_ops.get_protocol context in
+         let*! new_protocol =
+           Context_ops.get_protocol ~trace_it:() context
+         in
          let expected_proto_level =
            if Protocol_hash.equal new_protocol Proto.hash then
              predecessor_block_header.shell.proto_level
@@ -845,11 +867,13 @@ module Make (Proto : Protocol_plugin.T) = struct
            (if simulate then
               Lwt.return
               @@ Context_ops.hash
+                   ~trace_it:()
                    ~time:block_header.shell.timestamp
                    ?message:validation_result.message
                    context
             else
               Context_ops.commit
+                ~trace_it:()
                 ~time:block_header.shell.timestamp
                 ?message:validation_result.message
                 context [@time.duration_lwt context_commitment] [@time.flush])
@@ -930,7 +954,7 @@ module Make (Proto : Protocol_plugin.T) = struct
         operations
     in
     let context = validation_result.context in
-    let*! new_protocol = Context_ops.get_protocol context in
+    let*! new_protocol = Context_ops.get_protocol ~trace_it:() context in
     let* _validation_result, new_protocol_env_version, _expected_context_hash =
       may_init_new_protocol
         chain_id
@@ -1055,7 +1079,10 @@ module Make (Proto : Protocol_plugin.T) = struct
           else return context
       | Some hash ->
           Lwt_result.ok
-          @@ Context_ops.add_predecessor_block_metadata_hash context hash
+          @@ Context_ops.add_predecessor_block_metadata_hash
+               ~trace_it:()
+               context
+               hash
     in
     let* context =
       match predecessor_ops_metadata_hash with
@@ -1065,7 +1092,10 @@ module Make (Proto : Protocol_plugin.T) = struct
           else return context
       | Some hash ->
           Lwt_result.ok
-          @@ Context_ops.add_predecessor_ops_metadata_hash context hash
+          @@ Context_ops.add_predecessor_ops_metadata_hash
+               ~trace_it:()
+               context
+               hash
     in
     let mode =
       Proto.Construction
@@ -1262,6 +1292,7 @@ module Make (Proto : Protocol_plugin.T) = struct
     let context = validation_result.context in
     let resulting_context_hash =
       Context_ops.hash
+        ~trace_it:()
         ?message:validation_result.message
         ~time:timestamp
         context
@@ -1466,7 +1497,9 @@ let recompute_metadata chain_id ~predecessor_block_header ~predecessor_context
     ~predecessor_block_metadata_hash ~predecessor_ops_metadata_hash ~cache
     block_hash block_header operations =
   let open Lwt_result_syntax in
-  let*! pred_protocol_hash = Context_ops.get_protocol predecessor_context in
+  let*! pred_protocol_hash =
+    Context_ops.get_protocol ~trace_it:() predecessor_context
+  in
   let* (module Proto) =
     Protocol_plugin.proto_with_validation_plugin ~block_hash pred_protocol_hash
   in
@@ -1508,7 +1541,9 @@ let validate ~chain_id ~predecessor_block_header ~predecessor_block_hash
     operations =
   let open Lwt_result_syntax in
   let block_hash = Block_header.hash block_header in
-  let*! pred_protocol_hash = Context_ops.get_protocol predecessor_context in
+  let*! pred_protocol_hash =
+    Context_ops.get_protocol ~trace_it:() predecessor_context
+  in
   let* (module Proto) =
     Protocol_plugin.proto_with_validation_plugin ~block_hash pred_protocol_hash
   in
@@ -1537,7 +1572,9 @@ let apply ?simulate ?cached_result ?(should_validate = true)
       predecessor_resulting_context_hash;
     } ~cache block_hash block_header operations =
   let open Lwt_result_syntax in
-  let*! pred_protocol_hash = Context_ops.get_protocol predecessor_context in
+  let*! pred_protocol_hash =
+    Context_ops.get_protocol ~trace_it:() predecessor_context
+  in
   let* (module Proto) =
     Protocol_plugin.proto_with_validation_plugin ~block_hash pred_protocol_hash
   in
@@ -1618,7 +1655,9 @@ let preapply ~chain_id ~user_activated_upgrades
     ~predecessor_block_metadata_hash ~predecessor_ops_metadata_hash ~cache
     operations =
   let open Lwt_result_syntax in
-  let*! protocol = Context_ops.get_protocol predecessor_context in
+  let*! protocol =
+    Context_ops.get_protocol ~trace_it:() predecessor_context
+  in
   let* (module Proto) =
     Protocol_plugin.proto_with_validation_plugin
       ~block_hash:predecessor_hash

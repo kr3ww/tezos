@@ -152,7 +152,9 @@ let applied_blocks
         | None -> Lwt.return_false (* won't happen *)
         | Some pred ->
             let* context = Store.Block.context_exn chain_store pred in
-            let* protocol = Context_ops.get_protocol context in
+            let* protocol =
+              Context_ops.get_protocol ~trace_it:() context
+            in
             Lwt.return (List.exists (Protocol_hash.equal protocol) protocols))
   in
   let in_next_protocols (chain_store, block) =
@@ -160,7 +162,9 @@ let applied_blocks
     | [] -> Lwt.return_true
     | protocols ->
         let* context = Store.Block.context_exn chain_store block in
-        let* next_protocol = Context_ops.get_protocol context in
+        let* next_protocol =
+          Context_ops.get_protocol ~trace_it:() context
+        in
         Lwt.return (List.exists (Protocol_hash.equal next_protocol) protocols)
   in
   let stream =

@@ -448,8 +448,16 @@ let patch_context ctxt ~json =
   let proto_params =
     Data_encoding.Binary.to_bytes_exn Data_encoding.json json
   in
-  let* ctxt = Context_ops.add ctxt ["version"] (Bytes.of_string "genesis") in
-  let* ctxt = Context_ops.add ctxt protocol_param_key proto_params in
+  let* ctxt =
+    Context_ops.add
+      ~trace_it:()
+      ctxt
+      ["version"]
+      (Bytes.of_string "genesis")
+  in
+  let* ctxt =
+    Context_ops.add ~trace_it:() ctxt protocol_param_key proto_params
+  in
   let* r = Main.init Chain_id.zero ctxt shell in
   match r with
   | Error e -> failwith "%a" Environment.Error_monad.pp_trace e
@@ -527,12 +535,19 @@ let apply pred_resulting_ctxt chain_id ~policy ?(operations = empty_operations)
     match Store.Block.block_metadata_hash pred with
     | None -> Lwt.return pred_resulting_ctxt
     | Some hash ->
-        Context_ops.add_predecessor_block_metadata_hash pred_resulting_ctxt hash
+        Context_ops.add_predecessor_block_metadata_hash
+          ~trace_it:()
+          pred_resulting_ctxt
+          hash
   in
   let*! ctxt =
     match Store.Block.all_operations_metadata_hash pred with
     | None -> Lwt.return ctxt
-    | Some hash -> Context_ops.add_predecessor_ops_metadata_hash ctxt hash
+    | Some hash ->
+        Context_ops.add_predecessor_ops_metadata_hash
+          ~trace_it:()
+          ctxt
+          hash
   in
   let* element_of_key =
     element_of_key
@@ -727,7 +742,9 @@ let apply_and_store chain_store ?(synchronous_merge = true) ?policy
         let context_index =
           Store.context_index (Store.Chain.global_store chain_store)
         in
-        let*! () = Context_ops.wait_gc_completion context_index in
+        let*! () =
+          Context_ops.wait_gc_completion ~trace_it:() context_index
+        in
         (match Block_store.get_merge_status block_store with
         | Merge_failed err -> Assert.fail_msg "%a" pp_print_trace err
         | Running | Not_running -> ()) ;

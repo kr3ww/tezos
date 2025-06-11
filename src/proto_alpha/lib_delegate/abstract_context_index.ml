@@ -15,7 +15,7 @@ type t = {
 
 let abstract index =
   {
-    sync_fun = (fun () -> Context_ops.sync index);
-    checkout_fun = Context_ops.checkout index;
-    finalize_fun = (fun () -> Context_ops.close index);
+    sync_fun = (fun () -> Context_ops.sync ~trace_it:() index);
+    checkout_fun = Context_ops.checkout ~trace_it:() index;
+    finalize_fun = (fun () -> Context_ops.close ~trace_it:() index);
   }

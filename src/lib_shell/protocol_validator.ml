@@ -159,7 +159,9 @@ let fetch_and_compile_protocols pv ?peer ?timeout (block : Store.Block.t) =
   | Some chain_store ->
       let* context = Store.Block.context chain_store block in
       let protocol =
-        let*! protocol_hash = Context_ops.get_protocol context in
+        let*! protocol_hash =
+          Context_ops.get_protocol ~trace_it:() context
+        in
         let* (module Proto) =
           fetch_and_compile_protocol pv ?peer ?timeout protocol_hash
         in
@@ -170,7 +172,7 @@ let fetch_and_compile_protocols pv ?peer ?timeout (block : Store.Block.t) =
             (Proto.expected_context_hash = Predecessor_resulting_context)
           (block, protocol_hash)
       and test_protocol =
-        let*! v = Context_ops.get_test_chain context in
+        let*! v = Context_ops.get_test_chain ~trace_it:() context in
         match v with
         | Not_running -> return_unit
         | Forking {protocol; _} | Running {protocol; _} -> (

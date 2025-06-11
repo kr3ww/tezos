@@ -50,13 +50,23 @@ let fork_testchain chain_store (blocks, forked_block) =
     Store.Block.resulting_context_hash chain_store forked_block
   in
   let*! context =
-    Context_ops.checkout_exn context_index resulting_context_hash
+    Context_ops.checkout_exn
+      ~trace_it:()
+      context_index
+      resulting_context_hash
   in
   let*! context =
-    Context_ops.fork_test_chain context ~protocol:test_protocol ~expiration
+    Context_ops.fork_test_chain
+      ~trace_it:()
+      context
+      ~protocol:test_protocol
+      ~expiration
   in
   let*! context_hash =
-    Context_ops.commit ~time:head_header.shell.timestamp context
+    Context_ops.commit
+      ~trace_it:()
+      ~time:head_header.shell.timestamp
+      context
   in
   let genesis_header =
     let shell =

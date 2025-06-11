@@ -37,12 +37,13 @@ let read_partial_context =
            folding over a value is a no-op".
          Therefore, we first need to check that whether its a value.
       *)
-      let* o = Context_ops.find context path in
+      let* o = Context_ops.find ~trace_it:() context path in
       match o with
       | Some v -> Lwt.return (Proof.Key v)
       | None ->
           (* try to read as directory *)
           Context_ops.fold_value
+            ~trace_it:()
             ~depth:(`Le depth)
             context
             path
@@ -376,7 +377,8 @@ let build_raw_rpc_directory_without_validator
     let* predecessor_context =
       let*! ctxt =
         Context_ops.checkout
-          (Context_ops.index context)
+          ~trace_it:()
+          (Context_ops.index ~trace_it:() context)
           predecessor_resulting_context
       in
       match ctxt with Some c -> return c | None -> fail_with_exn Not_found
@@ -632,8 +634,8 @@ let build_raw_rpc_directory_without_validator
       let*! _, savepoint_level = Store.Chain.savepoint chain_store in
       if Store.Block.level block >= savepoint_level then
         let* context = Store.Block.context chain_store block in
-        let*! mem = Context_ops.mem context path in
-        let*! dir_mem = Context_ops.mem_tree context path in
+        let*! mem = Context_ops.mem ~trace_it:() context path in
+        let*! dir_mem = Context_ops.mem_tree ~trace_it:() context path in
         if not (mem || dir_mem) then Lwt.fail Not_found
         else
           let*! v = read_partial_context context path depth in
@@ -651,7 +653,9 @@ let build_raw_rpc_directory_without_validator
               let open Proof in
               if holey then Hole else Raw_context
             in
-            let*! v = Context_ops.merkle_tree context leaf_kind path in
+            let*! v =
+              Context_ops.merkle_tree ~trace_it:() context leaf_kind path
+            in
             return_some v
       else Lwt.fail Not_found) ;
   register1 S.Context.merkle_tree_v2 (fun (chain_store, block) path query () ->
@@ -664,7 +668,13 @@ let build_raw_rpc_directory_without_validator
             let open Proof in
             if holey then Hole else Raw_context
           in
-          let*! v = Context_ops.merkle_tree_v2 context leaf_kind path in
+          let*! v =
+            Context_ops.merkle_tree_v2
+              ~trace_it:()
+              context
+              leaf_kind
+              path
+          in
           return_some v) ;
   (* info *)
   opt_register0 S.info (fun (chain_store, block) q () ->

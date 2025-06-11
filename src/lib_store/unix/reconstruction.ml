@@ -182,7 +182,10 @@ let apply_context context_index chain_id ~user_activated_upgrades
     else Store.Block.context_hash block
   in
   let*! predecessor_context =
-    Context_ops.checkout_exn context_index predecessor_resulting_context_hash
+    Context_ops.checkout_exn
+      ~trace_it:()
+      context_index
+      predecessor_resulting_context_hash
   in
   let apply_environment =
     {
@@ -972,6 +975,7 @@ let may_commit_genesis chain_store context_index genesis =
   | None ->
       let* _ctxt_hash =
         Context_ops.commit_genesis
+          ~trace_it:()
           context_index
           ~chain_id
           ~time:genesis.time

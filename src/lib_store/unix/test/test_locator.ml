@@ -61,7 +61,13 @@ let state_genesis_block =
 
 let patch_context ctxt =
   let open Lwt_syntax in
-  let* v = Context_ops.add ctxt ["version"] (Bytes.of_string "demo_noops") in
+  let* v =
+    Context_ops.add
+      ~trace_it:()
+      ctxt
+      ["version"]
+      (Bytes.of_string "demo_noops")
+  in
   return_ok v
 
 (** [init_chain base_dir] with working directory [base_dir] returns a new state
@@ -95,9 +101,14 @@ let make_empty_chain chain_store n : Block_hash.t Lwt.t =
   let*! empty_context = Store.Block.context_exn chain_store genesis in
   let header = Store.Block.header genesis in
   let timestamp = Store.Block.timestamp genesis in
-  let empty_context_hash = Context_ops.hash ~time:timestamp empty_context in
+  let empty_context_hash =
+    Context_ops.hash ~trace_it:() ~time:timestamp empty_context
+  in
   let*! context =
-    Context_ops.commit ~time:header.shell.timestamp empty_context
+    Context_ops.commit
+      ~trace_it:()
+      ~time:header.shell.timestamp
+      empty_context
   in
   let header = {header with shell = {header.shell with context}} in
   let resulting_context_hash = empty_context_hash in
@@ -155,7 +166,10 @@ let make_multiple_protocol_chain (chain_store : Store.Chain.t)
   let*! empty_context = Store.Block.context_exn chain_store genesis in
   let header = Store.Block.header genesis in
   let*! context =
-    Context_ops.commit ~time:header.shell.timestamp empty_context
+    Context_ops.commit
+      ~trace_it:()
+      ~time:header.shell.timestamp
+      empty_context
   in
   let genesis_header = {header with shell = {header.shell with context}} in
   let empty_result =

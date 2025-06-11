@@ -155,7 +155,9 @@ let check_protocol_changed ~user_activated_upgrades ~level
                 (Voting_period.is_last_block context))
       | Some validation_result ->
           let*! next_protocol =
-            Context_ops.get_protocol validation_result.context
+            Context_ops.get_protocol
+              ~trace_it:()
+              validation_result.context
           in
           return Protocol_hash.(Protocol.hash <> next_protocol))
   | Some next_protocol -> return Protocol_hash.(Protocol.hash <> next_protocol)

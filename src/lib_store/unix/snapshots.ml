@@ -1569,6 +1569,7 @@ module Raw_exporter : EXPORTER = struct
     in
     let*! () =
       Context_ops.export_snapshot
+        ~trace_it:()
         context_index
         context_hash
         ~path:tmp_context_path
@@ -1818,6 +1819,7 @@ module Tar_exporter : EXPORTER = struct
     in
     let*! () =
       Context_ops.export_snapshot
+        ~trace_it:()
         context_index
         context_hash
         ~path:tmp_context_path
@@ -2465,9 +2467,15 @@ module Make_snapshot_exporter (Exporter : EXPORTER) : Snapshot_exporter = struct
     let open Lwt_result_syntax in
     let*! () = Event.(emit exporting_context) () in
     let*! context_index =
-      Context_ops.init ~kind:`Disk ~readonly:true context_root_dir
+      Context_ops.init
+        ~trace_it:()
+        ~kind:`Disk
+        ~readonly:true
+        context_root_dir
     in
-    let is_gc_allowed = Context_ops.is_gc_allowed context_index in
+    let is_gc_allowed =
+      Context_ops.is_gc_allowed ~trace_it:() context_index
+    in
     let* () =
       if not is_gc_allowed then tzfail Cannot_export_snapshot_format
       else
@@ -2478,7 +2486,7 @@ module Make_snapshot_exporter (Exporter : EXPORTER) : Snapshot_exporter = struct
         Lwt.finalize
           (fun () ->
             Exporter.export_context snapshot_exporter context_index context_hash)
-          (fun () -> Context_ops.close context_index)
+          (fun () -> Context_ops.close ~trace_it:() context_index)
     in
     let*! () = Event.(emit context_exported) () in
     return_unit
@@ -3084,7 +3092,9 @@ module Raw_importer : IMPORTER = struct
     let*! () =
       Lwt_utils_unix.copy_dir
         context_file_path
-        (Tezos_context_ops.Context_ops.context_dir dst_context_root_dir)
+        (Tezos_context_ops.Context_ops.context_dir
+           ~trace_it:()
+           dst_context_root_dir)
     in
     return_unit
 
@@ -3410,12 +3420,16 @@ module Tar_importer : IMPORTER = struct
     let open Lwt_result_syntax in
     let*! () =
       Lwt_unix.mkdir
-        (Tezos_context_ops.Context_ops.context_dir dst_context_root_dir)
+        (Tezos_context_ops.Context_ops.context_dir
+           ~trace_it:()
+           dst_context_root_dir)
         snapshot_dir_perm
     in
     let index =
       Filename.concat
-        (Tezos_context_ops.Context_ops.context_dir dst_context_root_dir)
+        (Tezos_context_ops.Context_ops.context_dir
+           ~trace_it:()
+           dst_context_root_dir)
         "index"
     in
     let*! () = Lwt_unix.mkdir index snapshot_dir_perm in
@@ -3423,7 +3437,9 @@ module Tar_importer : IMPORTER = struct
       Onthefly.find_files_with_common_path t.tar ~pattern:"context"
     in
     let dst_dir =
-      Tezos_context_ops.Context_ops.context_dir dst_context_root_dir
+      Tezos_context_ops.Context_ops.context_dir
+        ~trace_it:()
+        dst_context_root_dir
     in
     let*! () =
       List.iter_s
@@ -3859,7 +3875,12 @@ module Make_snapshot_importer (Importer : IMPORTER) : Snapshot_importer = struct
       ~user_activated_protocol_overrides ~operation_metadata_size_limit =
     let open Lwt_result_syntax in
     let* predecessor_context =
-      let*! o = Context_ops.checkout context_index imported_context_hash in
+      let*! o =
+        Context_ops.checkout
+          ~trace_it:()
+          context_index
+          imported_context_hash
+      in
       match o with
       | Some ch -> return ch
       | None -> tzfail (Inconsistent_context imported_context_hash)
@@ -3959,19 +3980,23 @@ module Make_snapshot_importer (Importer : IMPORTER) : Snapshot_importer = struct
         Importer.restore_context snapshot_importer ~dst_context_root_dir
       in
       let*! () =
-        if Context_ops.do_not_use__is_duo () then
+        if Context_ops.do_not_use__is_duo ~trace_it:() () then
           (* The way the context is imported make it so that only one context is created
              In duo mode this will always be the default one "context". We copy this directory
              in "brassaia_context" *)
           Lwt_utils_unix.copy_dir
             (* Copy the context directory in the brassaia_context directory *)
-            (Tezos_context_ops.Context_ops.context_dir dst_context_root_dir)
+            (Tezos_context_ops.Context_ops.context_dir
+               ~trace_it:()
+               dst_context_root_dir)
             (Tezos_context_ops.Context_ops.do_not_use__brassaia_dir
+               ~trace_it:()
                dst_context_root_dir)
         else Lwt.return_unit
       in
       let*! context_index =
         Context_ops.init
+          ~trace_it:()
           ~kind:`Disk
           ~readonly:false
           ~index_log_size:default_index_log_size
@@ -3980,6 +4005,7 @@ module Make_snapshot_importer (Importer : IMPORTER) : Snapshot_importer = struct
       in
       let* genesis_ctxt_hash =
         Context_ops.commit_genesis
+          ~trace_it:()
           context_index
           ~chain_id
           ~time:genesis.Genesis.time
@@ -3993,9 +4019,12 @@ module Make_snapshot_importer (Importer : IMPORTER) : Snapshot_importer = struct
           @@ fun () ->
           let*! () =
             Context_ops.integrity_check
+              ~trace_it:()
               ?ppf:None
               ~root:
-                (Tezos_context_ops.Context_ops.context_dir dst_context_root_dir)
+                (Tezos_context_ops.Context_ops.context_dir
+                   ~trace_it:()
+                   dst_context_root_dir)
               ~auto_repair:false
               ~always:false
               ~heads:(Some [Context_hash.to_b58check imported_context_hash])
@@ -4018,7 +4047,7 @@ module Make_snapshot_importer (Importer : IMPORTER) : Snapshot_importer = struct
           ~user_activated_protocol_overrides
           ~operation_metadata_size_limit
       in
-      let*! () = Context_ops.close context_index in
+      let*! () = Context_ops.close ~trace_it:() context_index in
       return (genesis_ctxt_hash, block_validation_result)
     in
     let* () =

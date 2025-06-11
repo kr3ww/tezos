@@ -295,7 +295,10 @@ module Internal_validator_process = struct
     let context_index = get_context_index chain_store in
     let* predecessor_context =
       let*! o =
-        Context_ops.checkout context_index predecessor_resulting_context_hash
+        Context_ops.checkout
+          ~trace_it:()
+          context_index
+          predecessor_resulting_context_hash
       in
       match o with
       | None ->
@@ -386,7 +389,10 @@ module Internal_validator_process = struct
     in
     let* predecessor_context =
       let*! o =
-        Context_ops.checkout context_index predecessor_resulting_context_hash
+        Context_ops.checkout
+          ~trace_it:()
+          context_index
+          predecessor_resulting_context_hash
       in
       match o with
       | None ->
@@ -445,7 +451,10 @@ module Internal_validator_process = struct
     in
     let* predecessor_context =
       let*! o =
-        Context_ops.checkout context_index predecessor_resulting_context_hash
+        Context_ops.checkout
+          ~trace_it:()
+          context_index
+          predecessor_resulting_context_hash
       in
       match o with
       | None ->
@@ -478,18 +487,19 @@ module Internal_validator_process = struct
   let context_garbage_collection _validator context_index context_hash
       ~gc_lockfile_path:_ =
     let open Lwt_result_syntax in
-    let*! () = Context_ops.gc context_index context_hash in
+    let*! () = Context_ops.gc ~trace_it:() context_index context_hash in
     return_unit
 
   let context_split _validator context_index =
     let open Lwt_result_syntax in
-    let*! () = Context_ops.split context_index in
+    let*! () = Context_ops.split ~trace_it:() context_index in
     return_unit
 
   let commit_genesis validator ~chain_id =
     let context_index = get_context_index validator.chain_store in
     let genesis = Store.Chain.genesis validator.chain_store in
     Context_ops.commit_genesis
+      ~trace_it:()
       context_index
       ~chain_id
       ~time:genesis.time

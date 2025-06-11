@@ -50,19 +50,22 @@ module Init = struct
       unit tzresult Lwt.t =
     Lwt_utils_unix.with_tempdir "tezos_test_" (fun base_dir ->
         let open Lwt_result_syntax in
-        let*! idx = Context_ops.init ~kind:`Disk base_dir in
+        let*! idx = Context_ops.init ~trace_it:() ~kind:`Disk base_dir in
         let* genesis =
           Context_ops.commit_genesis
+            ~trace_it:()
             idx
             ~chain_id
             ~time:Shell_test_helpers.genesis_time
             ~protocol:Shell_test_helpers.genesis_protocol_hash
         in
-        let*! v = Context_ops.checkout_exn idx genesis in
+        let*! v = Context_ops.checkout_exn ~trace_it:() idx genesis in
         f v)
 
   let genesis_block ~timestamp ctxt =
-    let context_hash = Context_ops.hash ~time:timestamp ctxt in
+    let context_hash =
+      Context_ops.hash ~trace_it:() ~time:timestamp ctxt
+    in
     let repr =
       Block_repr.create_genesis_block
         ~genesis:Shell_test_helpers.genesis

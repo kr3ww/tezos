@@ -191,7 +191,7 @@ let test_protocol_level_consistency_drop_one history_mode nth
                 (Store.Block.proto_level b)
         in
         let* ctxt = Store.Block.context chain_store b in
-        let*! proto_block = Context_ops.get_protocol ctxt in
+        let*! proto_block = Context_ops.get_protocol ~trace_it:() ctxt in
         Assert.equal
           ~eq:Protocol_hash.equal
           ~pp:Protocol_hash.pp
@@ -271,7 +271,7 @@ let test_protocol_level_consistency_remove_file history_mode
                 (Store.Block.proto_level b)
         in
         let*! ctxt = Store.Block.context_exn chain_store b in
-        let*! proto_block = Context_ops.get_protocol ctxt in
+        let*! proto_block = Context_ops.get_protocol ~trace_it:() ctxt in
         assert (Protocol_hash.(proto = proto_block)) ;
         return_unit)
       (Int32.to_int savepoint_level

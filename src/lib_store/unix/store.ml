@@ -658,12 +658,15 @@ module Block = struct
                protect (fun () ->
                    let*! c =
                      Context_ops.checkout_exn
+                       ~trace_it:()
                        context_index
                        resulting_context_hash
                    in
                    return c)
              in
-             let*! protocol_hash = Context_ops.get_protocol resulting_context in
+             let*! protocol_hash =
+               Context_ops.get_protocol ~trace_it:() resulting_context
+             in
              let* (module NewProto) =
                Registered_protocol.get_result protocol_hash
              in
@@ -794,7 +797,10 @@ module Block = struct
             pp_block_descriptor
             (Block_repr.descriptor block)
     in
-    Context_ops.checkout_exn context_index context_to_checkout
+    Context_ops.checkout_exn
+      ~trace_it:()
+      context_index
+      context_to_checkout
 
   let context_opt chain_store block =
     let open Lwt_syntax in
@@ -816,7 +822,10 @@ module Block = struct
 
   let context_exists chain_store block =
     let context_index = chain_store.global_store.context_index in
-    Context_ops.exists context_index (Block_repr.context block)
+    Context_ops.exists
+      ~trace_it:()
+      context_index
+      (Block_repr.context block)
 
   let testchain_status chain_store block =
     let open Lwt_result_syntax in
@@ -829,7 +838,7 @@ module Block = struct
             (Cannot_checkout_context
                (Block_repr.hash block, Block_repr.context block))
     in
-    let*! status = Context_ops.get_test_chain context in
+    let*! status = Context_ops.get_test_chain ~trace_it:() context in
     match status with
     | Running {genesis; _} ->
         Shared.use chain_store.chain_state (fun chain_state ->
@@ -837,7 +846,10 @@ module Block = struct
               Stored_data.get chain_state.forked_chains_data
             in
             let testchain_id =
-              Context_ops.compute_testchain_chain_id context genesis
+              Context_ops.compute_testchain_chain_id
+                ~trace_it:()
+                context
+                genesis
             in
             let forked_hash_opt =
               Chain_id.Map.find testchain_id forked_chains
@@ -2661,7 +2673,10 @@ module Chain = struct
     let forked_block_hash = Block.hash forked_block in
     let* context = Block.context chain_store forked_block in
     let genesis_hash' =
-      Context_ops.compute_testchain_genesis context forked_block_hash
+      Context_ops.compute_testchain_genesis
+        ~trace_it:()
+        context
+        forked_block_hash
     in
     assert (Block_hash.equal genesis_hash genesis_hash') ;
     let* () =
@@ -2854,7 +2869,9 @@ module Chain = struct
         let protocol_level = Block.proto_level head in
         (* The head must have an associated context stored. *)
         let* context = Block.context chain_store head in
-        let*! activated_protocol = Context_ops.get_protocol context in
+        let*! activated_protocol =
+          Context_ops.get_protocol ~trace_it:() context
+        in
         let* (module Proto) =
           Registered_protocol.get_result activated_protocol
         in
@@ -3137,6 +3154,7 @@ let init ?patch_context ?commit_genesis ?history_mode ?(readonly = false)
     | Some commit_genesis ->
         let*! context_index =
           Context_ops.init
+            ~trace_it:()
             ~kind:`Disk
             ~readonly:true
             ?patch_context
@@ -3145,10 +3163,16 @@ let init ?patch_context ?commit_genesis ?history_mode ?(readonly = false)
         Lwt.return (context_index, commit_genesis)
     | None ->
         let*! context_index =
-          Context_ops.init ~kind:`Disk ~readonly ?patch_context context_root_dir
+          Context_ops.init
+            ~trace_it:()
+            ~kind:`Disk
+            ~readonly
+            ?patch_context
+            context_root_dir
         in
         let commit_genesis ~chain_id =
           Context_ops.commit_genesis
+            ~trace_it:()
             context_index
             ~chain_id
             ~time:genesis.time
@@ -3194,7 +3218,7 @@ let init ?patch_context ?commit_genesis ?history_mode ?(readonly = false)
   let*! () =
     if
       (not (Chain.history_mode main_chain_store = Archive))
-      && not (Context_ops.is_gc_allowed context_index)
+      && not (Context_ops.is_gc_allowed ~trace_it:() context_index)
     then Store_events.(emit context_gc_is_not_allowed) ()
     else Lwt.return_unit
   in
@@ -3302,7 +3326,7 @@ let close_store global_store =
     WithExceptions.Option.get ~loc:__LOC__ global_store.main_chain_store
   in
   let* () = Chain.close_chain_store main_chain_store in
-  Context_ops.close global_store.context_index
+  Context_ops.close ~trace_it:() global_store.context_index
 
 let may_switch_history_mode ~store_dir ~context_root_dir genesis
     ~new_history_mode =
@@ -3317,7 +3341,11 @@ let may_switch_history_mode ~store_dir ~context_root_dir genesis
     return_unit
   else
     let*! context_index =
-      Context_ops.init ~kind:`Disk ~readonly:false context_root_dir
+      Context_ops.init
+        ~trace_it:()
+        ~kind:`Disk
+        ~readonly:false
+        context_root_dir
     in
     let* store =
       load_store
@@ -3715,7 +3743,11 @@ module Unsafe = struct
     protect
       (fun () ->
         let*! context_index =
-          Context_ops.init ~kind:`Disk ~readonly:true context_root_dir
+          Context_ops.init
+            ~trace_it:()
+            ~kind:`Disk
+            ~readonly:true
+            context_root_dir
         in
         let* store =
           load_store
