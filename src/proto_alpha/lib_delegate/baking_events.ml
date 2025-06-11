@@ -1149,16 +1149,18 @@ module Actions = struct
       ~pp2:Error_monad.pp_print_trace
 
   let signing_consensus_vote =
-    declare_2
+    declare_1
       ~section
       ~name:"signing_consensus_vote"
       ~level:Info
-      ~msg:"signing {vote_kind} for {delegate}"
-      ~pp1:Baking_state.pp_consensus_vote_kind
-      ("vote_kind", Baking_state.consensus_vote_kind_encoding)
-      ~pp2:Baking_state_types.Delegate.pp
-      ( "delegate",
-        Baking_state_types.Delegate.encoding_for_logging__cannot_decode )
+      ~msg:"signing {operation_information}"
+      ~pp1:Op_info_for_logging.pp
+      ("operation_information", Op_info_for_logging.encoding)
+
+  let emit_signing_consensus_vote unsigned_consensus_op =
+    emit
+      signing_consensus_vote
+      (Op_info_for_logging.of_unsigned_consensus_vote unsigned_consensus_op)
 
   let invalid_json_file =
     declare_1
