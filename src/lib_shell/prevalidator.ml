@@ -59,7 +59,14 @@ module type T = sig
 end
 
 open Shell_operation
-module Events = Prevalidator_events
+
+module Events = struct
+  include Prevalidator_events
+
+  (* Detach event emission in the hive's lwt worker *)
+  let emit event param = Tezos_bees.Hive.async_lwt @@ fun () -> emit event param
+end
+
 module Classification = Prevalidator_classification
 
 (** This module encapsulates pending operations to maintain them in two
@@ -310,9 +317,7 @@ module Make_s
        (* In order to avoid data-races (for instance in
           [may_fetch_operation]), this event is triggered
           asynchronously which may lead to misordered events. *)
-       ignore
-         (Unit.catch_s (fun () ->
-              Events.(emit ban_operation_encountered) (origin, oph))) ;
+       Events.(emit ban_operation_encountered) (origin, oph) ;
        true)
      else if Classification.is_in_mempool oph shell.classification <> None then
        true [@profiler.mark {verbosity = Debug} ["is_classified"]]
@@ -370,8 +375,7 @@ module Make_s
     | (`Branch_delayed _ | `Branch_refused _ | `Refused _ | `Outdated _) as errs
       ->
         handle_classification ~notifier pv.shell (parsed_op, errs) ;
-        Events.(emit__dont_wait__use_with_care operation_classified)
-          parsed_op.hash ;
+        Events.(emit operation_classified) parsed_op.hash ;
         Drop
     | `Passed_prefilter priority -> Priority priority
 
@@ -583,7 +587,7 @@ module Make_s
                 op
             in
             List.iter (handle_classification ~notifier shell) to_handle ;
-            let+ () = Events.(emit operation_classified) oph in
+            let () = Events.(emit operation_classified) oph in
             let advertisable_mempool, validated_mempool =
               match validated_operation with
               | None -> (advertisable_mempool, validated_mempool)
@@ -594,7 +598,7 @@ module Make_s
                   ( advertisable_mempool,
                     Mempool.cons_valid oph validated_mempool )
             in
-            Ok
+            Lwt.return_ok
               ( new_validation_state,
                 advertisable_mempool,
                 validated_mempool,
@@ -828,7 +832,7 @@ module Make_s
     let notifier = mk_notifier pv.operation_stream in
     if Pending_ops.is_empty pv.shell.pending then Lwt.return_unit
     else
-      let* () = Events.(emit processing_operations) () in
+      let () = Events.(emit processing_operations) () in
       let* validation_state, advertisable_mempool, validated_mempool =
         (classify_pending_operations
            ~notifier
@@ -850,7 +854,7 @@ module Make_s
   let fetch_operation ~notify_arrival
       (shell : ('operation_data, _) types_state_shell) ?peer oph =
     let open Lwt_syntax in
-    let* () = Events.(emit fetching_operation) oph in
+    let () = Events.(emit fetching_operation) oph in
     let* r =
       protect @@ fun () ->
       shell.parameters.tools.fetch
@@ -858,10 +862,11 @@ module Make_s
         ?peer
         oph
     in
+    Lwt.return
+    @@
     match r with
     | Ok op ->
-        if notify_arrival then shell.worker.push_request_now (Arrived (oph, op)) ;
-        Lwt.return_unit
+        if notify_arrival then shell.worker.push_request_now (Arrived (oph, op))
     | Error err -> (
         (* Make sure to remove the operation from fetching if the
            retrieval fails. This only needs to be done once. *)
@@ -924,7 +929,7 @@ module Make_s
             ()
             [@profiler.overwrite
               Opentelemetry_profiler.add_event "parse_operation failed"] ;
-            let* () = Events.(emit unparsable_operation) oph in
+            let () = Events.(emit unparsable_operation) oph in
             Prevalidator_classification.add_unparsable
               oph
               pv.shell.classification ;
@@ -998,7 +1003,7 @@ module Make_s
               in
               pv.shell.pending <-
                 Pending_ops.add parsed_op status_and_priority pv.shell.pending ;
-              let*! () = Events.(emit operation_injected) oph in
+              Events.(emit operation_injected) oph ;
               return_unit)
             else if
               not
@@ -1053,7 +1058,7 @@ module Make_s
                   in
                   (* Call handle & update_advertised_mempool only if op is accepted *)
                   List.iter (handle_classification ~notifier pv.shell) to_handle ;
-                  let*! () = Events.(emit operation_classified) oph in
+                  Events.(emit operation_classified) oph ;
                   pv.validation_state <- validation_state ;
                   (* Note that in this case, we may advertise an operation and bypass
                      the prioritirization strategy. *)
@@ -1068,7 +1073,7 @@ module Make_s
                            else Mempool.empty)
                           (Mempool.cons_valid oph Mempool.empty)
                   in
-                  let*! () = Events.(emit operation_injected) oph in
+                  Events.(emit operation_injected) oph ;
                   return_unit
               | Some
                   ( _h,
@@ -1164,7 +1169,7 @@ module Make_s
           new_pending_operations
           (Pending_ops.empty, 0)
       in
-      let*! () = Events.(emit operations_to_reclassify) nb_pending in
+      Events.(emit operations_to_reclassify) nb_pending ;
       pv.shell.pending <- new_pending_operations ;
       set_mempool pv.shell Mempool.empty
 
@@ -1225,7 +1230,7 @@ module Make_s
       pv.shell.banned_operations <-
         Operation_hash.Set.add oph_to_ban pv.shell.banned_operations ;
       let* res = remove ~flush_if_validated:true pv oph_to_ban in
-      let*! () = Events.(emit operation_banned) oph_to_ban in
+      Events.(emit operation_banned) oph_to_ban ;
       return res
   end
 end
@@ -1311,7 +1316,7 @@ module Make
     in
     match ctxt_e with
     | Error errs ->
-        let*! () = Events.(emit pending_operation_context_error) errs in
+        Events.(emit pending_operation_context_error) errs ;
         Lwt.return_none
     | Ok ctxt -> Lwt.return_some ctxt
 
@@ -1358,15 +1363,14 @@ module Make
            (Proto_services.S.Mempool.set_filter Tezos_rpc.Path.open_root)
            (fun pv () obj ->
              let open Lwt_syntax in
-             let* () =
+             let () =
                try
                  let config =
                    Data_encoding.Json.destruct
                      Prevalidation_t.config_encoding
                      obj
                  in
-                 pv.config <- config ;
-                 Lwt.return_unit
+                 pv.config <- config
                with _ -> Events.(emit invalid_mempool_filter_configuration) ()
              in
              (* We return [get_config_json pv] rather than [obj] in
@@ -1862,11 +1866,10 @@ module Make
     let on_error (type a b) _w st (request : (a, b) Request.t) (errs : b) :
         [`Continue | `Shutdown] tzresult Lwt.t =
       Prometheus.Counter.inc_one metrics.worker_counters.worker_error_count ;
-      let open Lwt_syntax in
       let return_ok_unit = Lwt.return_ok `Continue in
       match request with
       | Request.(Inject _) as r ->
-          let* () = Events.(emit request_failed) (Request.view r, st, errs) in
+          Events.(emit request_failed) (Request.view r, st, errs) ;
           return_ok_unit
       | Request.Notify _ -> ( match errs with _ -> .)
       | Request.Leftover -> ( match errs with _ -> .)
@@ -1874,15 +1877,17 @@ module Make
       | Request.Advertise -> ( match errs with _ -> .)
       | Request.Flush _ ->
           let request_view = Request.view request in
-          let* () = Events.(emit request_failed) (request_view, st, errs) in
+          Events.(emit request_failed) (request_view, st, errs) ;
           Lwt.return_error errs
       | Request.Ban _ ->
           let request_view = Request.view request in
-          let* () = Events.(emit request_failed) (request_view, st, errs) in
+          Events.(emit request_failed) (request_view, st, errs) ;
           Lwt.return_error errs
 
     let on_completion _w r _ st =
       Prometheus.Counter.inc_one metrics.worker_counters.worker_completion_count ;
+      Lwt.return
+      @@
       match Request.view r with
       | View (Inject _) | View (Ban _) | Request.View (Flush _) ->
           Events.(emit request_completed_info) (Request.view r, st)
