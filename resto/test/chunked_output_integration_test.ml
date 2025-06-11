@@ -155,9 +155,18 @@ let directory =
   in
   dir
 
-let port = 8001
+(* copy-pasted from tezt/lib_tezos/port.ml *)
+(* TODO port resto tests to Tezt *)
+let fresh_port () =
+  let dummy_socket = Unix.(socket PF_INET SOCK_STREAM 0) in
+  Fun.protect ~finally:(fun () -> Unix.close dummy_socket) @@ fun () ->
+  Unix.bind dummy_socket Unix.(ADDR_INET (inet_addr_loopback, 0)) ;
+  let addr = Unix.getsockname dummy_socket in
+  match addr with ADDR_INET (_, port) -> port | _ -> assert false
 
-let uri = "http://localhost:8001"
+let port = fresh_port ()
+
+let uri = "http://localhost:" ^ string_of_int port
 
 let is_ok_result r v =
   match r with `Ok (Some w) -> assert (v = w) | _ -> assert false
