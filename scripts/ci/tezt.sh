@@ -7,6 +7,8 @@ if [ "$1" = "--send-junit" ]; then
   shift
 fi
 
+export OCAMLRUNPARAM=''
+
 if [ "$1" = "--with-select-tezts" ]; then
   shift
 
