@@ -1241,7 +1241,7 @@ let jobs pipeline_type =
           ~arch
           ~image:Images.CI.test
           ~stage:Stages.test
-          ~parallel:(Vector 30)
+          ~parallel:(Vector 100)
           ~rules:
             (make_rules
                ~changes:
