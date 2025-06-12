@@ -65,8 +65,10 @@ echo "client_libs_dependencies_image_tag=$image_tag" > client_libs_dependencies_
 # Enforce image rebuild ignoring inputs changes (i.e. rebuild the image
 # for security updates purposes)
 skip_registry_cache_check=${DOCKER_FORCE_BUILD:-"false"}
+docker_no_cache_option_placeholder="--no-cache"
 
 if [ "$skip_registry_cache_check" != "true" ]; then
+  docker_no_cache_option_placeholder=""
   if docker manifest inspect "${image_name}" > /dev/null; then
     echo "Image ${image_name} already exists in the registry, update tag ${image_base}:${docker_image_ref_tag}."
     regctl image copy "${image_name}" "${image_base}:${docker_image_ref_tag}"
@@ -89,7 +91,8 @@ echo "Build ${image_name}"
   --label "com.tezos.build-job-id"="${CI_JOB_ID}" \
   --label "com.tezos.build-job-url"="${CI_JOB_URL}" \
   --label "com.tezos.build-tezos-revision"="${CI_COMMIT_SHA}" \
-  -t "${image_base}:${docker_image_ref_tag}"
+  -t "${image_base}:${docker_image_ref_tag}" \
+  $docker_no_cache_option_placeholder
 
 ./images/client-libs-dependencies/check_versions.sh "${image_base}" "${image_tag}"
 
