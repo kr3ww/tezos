@@ -191,6 +191,23 @@ module Mock = struct
     in
     return voting_period_info
 
+  let balance_udpdate_proposer ~proposer =
+    let open Alpha_context.Receipt in
+    let migration =
+      item
+        Bootstrap
+        (Debited (Alpha_context.Tez.of_mutez_exn 200000000000L))
+        Protocol_migration
+    in
+    let baker = frozen_baker proposer in
+    let deposit =
+      item
+        (Deposits baker)
+        (Credited (Alpha_context.Tez.of_mutez_exn 200000000000L))
+        Protocol_migration
+    in
+    [migration; deposit]
+
   let block_header_metadata ~level_info :
       Imported_protocol.Apply_results.block_metadata tzresult =
     let open Imported_protocol.Apply_results in
@@ -200,6 +217,13 @@ module Mock = struct
         {delegate = public_key_hash; consensus_pkh = public_key_hash}
     in
     let* voting_period_info = mock_voting_period_info () in
+    let balance_updates =
+      if
+        Alpha_context.Raw_level.(
+          equal level_info.Alpha_context.Level.level (of_int32_exn 2l))
+      then balance_udpdate_proposer ~proposer:proposer.consensus_pkh
+      else []
+    in
     return
       {
         proposer;
@@ -209,7 +233,7 @@ module Mock = struct
         nonce_hash = None;
         consumed_gas = Alpha_context.Gas.Arith.zero;
         deactivated = [];
-        balance_updates = [];
+        balance_updates;
         liquidity_baking_toggle_ema =
           Imported_protocol.Alpha_context.Per_block_votes
           .Liquidity_baking_toggle_EMA
