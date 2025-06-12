@@ -6750,6 +6750,76 @@ let test_sequencer_upgrade =
   in
   unit
 
+(** This tests the situation where the kernel has an upgrade and
+    - the sequencer upgrade by following the event of the kernel,
+    - and the observer not tracking the rollup upgrade by following
+    the event propagated by the sequencer . *)
+let test_sequencer_upgrade_observer_follow =
+  register_all
+    ~sequencer:Constant.bootstrap1
+    ~time_between_blocks:Nothing
+    ~tags:["evm"; "sequencer"; "sequencer_upgrade"; "auto"; "sync"; Tag.flaky]
+    ~title:
+      "Rollup-node sequencer upgrade is applied to the sequencer and to the \
+       observer local state when the observer is not tracking the rollup node \
+       but the sequencer."
+    ~use_multichain:
+      (* TODO #7843: Adapt this test to multichain context *)
+      Register_without_feature
+  @@ fun {
+           sc_rollup_node;
+           l1_contracts;
+           sc_rollup_address;
+           client;
+           sequencer;
+           proxy;
+           observer;
+           enable_dal = _;
+           _;
+         }
+             _protocol ->
+  (* produce an initial block *)
+  let*@ _lvl = produce_block sequencer in
+  (* stop and restart observer in no tracking mode  *)
+  let* () = Evm_node.terminate observer in
+  let* () =
+    Evm_node.run ~extra_arguments:["--dont-track-rollup-node"] observer
+  in
+  let* () = bake_until_sync ~proxy ~sequencer ~sc_rollup_node ~client () in
+  let* () =
+    check_head_consistency
+      ~left:observer
+      ~right:sequencer
+      ~error_msg:
+        "The head should be the same before the upgrade: sequencer is %%L \
+         while observer is %%R"
+      ()
+  in
+  (* Sends the upgrade to L1. *)
+  Log.info "Sending the sequencer upgrade to the L1 contract" ;
+  let new_sequencer_key = Constant.bootstrap2.alias in
+  let* _upgrade_info = Evm_node.wait_for_evm_event Sequencer_upgrade sequencer
+  and* _upgrade_info_observer =
+    Evm_node.wait_for_evm_event Sequencer_upgrade observer
+  and* () =
+    let* () =
+      sequencer_upgrade
+        ~sc_rollup_address
+        ~sequencer_admin:Constant.bootstrap2.alias
+        ~sequencer_governance_contract:l1_contracts.sequencer_governance
+        ~pool_address:Eth_account.bootstrap_accounts.(0).address
+        ~client
+        ~upgrade_to:new_sequencer_key
+        ~activation_timestamp:"0"
+    in
+    (* 2 block so the sequencer (resp. the observer) see the event from
+       the rollup node (resp. the sequencer). *)
+    repeat 2 (fun () ->
+        let* _ = next_rollup_node_level ~client ~sc_rollup_node in
+        unit)
+  in
+  unit
+
 (** this test the situation where a sequencer diverged from it
     source. To obtain that we create two sequencers, one is going to
     diverged from the other. *)
@@ -13664,6 +13734,7 @@ let () =
   test_no_automatic_block_production protocols ;
   test_non_increasing_timestamp protocols ;
   test_timestamp_from_the_future protocols ;
+  test_sequencer_upgrade_observer_follow protocols ;
   test_sequencer_upgrade protocols ;
   test_sequencer_diverge protocols ;
   test_sequencer_can_catch_up_on_event protocols ;
