@@ -61,14 +61,15 @@ let close index = Storage.close index.repo
 
 let readonly (index : [> `Read] index) = (index :> [`Read] index)
 
-let checkout index hash =
+let checkout ?scope:_ index hash =
   let open Lwt_syntax in
   let* tree = Storage.checkout index.repo hash in
   Lwt.return (Option.bind tree (fun tree -> Some {index; tree}))
 
 let empty index = {index; tree = Storage.empty ()}
 
-let commit ?message ctxt = Storage.commit ?message ctxt.index.repo ctxt.tree
+let commit ?scope:_ ?message ctxt =
+  Storage.commit ?message ctxt.index.repo ctxt.tree
 
 let is_gc_finished index = Storage.is_gc_finished index.repo
 
@@ -90,11 +91,11 @@ module PVMState = struct
 
   let empty () = Storage.empty ()
 
-  let find ctxt = Storage.find ctxt.tree Storage.pvm_state_key
+  let find ?scope:_ ctxt = Storage.find ctxt.tree Storage.pvm_state_key
 
-  let lookup tree path = Storage.lookup tree path
+  let lookup ?scope:_ tree path = Storage.lookup tree path
 
-  let set ctxt state =
+  let set ?scope:_ ctxt state =
     let open Lwt_syntax in
     let+ tree = Storage.set ctxt.tree Storage.pvm_state_key state in
     {ctxt with tree}

@@ -107,14 +107,19 @@ module type S = sig
     hash [hash] in the repository [ctxt] and returns the corresponding
     context. If there is no commit that corresponds to [hash], it returns
     [None].  *)
-  val checkout : 'a index -> hash -> 'a t option Lwt.t
+  val checkout :
+    ?scope:Opentelemetry.Scope.t -> 'a index -> hash -> 'a t option Lwt.t
 
   (** [empty ctxt] is the context with an empty content for the repository [ctxt]. *)
   val empty : 'a index -> 'a t
 
   (** [commit ?message context] commits content of the context [context] on disk,
     and return the commit hash. *)
-  val commit : ?message:string -> [> `Write] t -> hash Lwt.t
+  val commit :
+    ?scope:Opentelemetry.Scope.t ->
+    ?message:string ->
+    [> `Write] t ->
+    hash Lwt.t
 
   (** [is_gc_finished index] returns true if a GC is finished (or idle) and false
     if a GC is running for [index]. *)
@@ -156,16 +161,17 @@ module type S = sig
     val empty : unit -> value
 
     (** [find context] returns the PVM state stored in the [context], if any. *)
-    val find : _ t -> value option Lwt.t
+    val find : ?scope:Opentelemetry.Scope.t -> _ t -> value option Lwt.t
 
     (** [lookup state path] returns the data stored for the path [path] in the PVM
       state [state].  *)
-    val lookup : value -> string list -> bytes option Lwt.t
+    val lookup :
+      ?scope:Opentelemetry.Scope.t -> value -> string list -> bytes option Lwt.t
 
     (** [set context state] saves the PVM state [state] in the context and returns
       the updated context. Note: [set] does not perform any write on disk, this
       information must be committed using {!val:commit}. *)
-    val set : 'a t -> value -> 'a t Lwt.t
+    val set : ?scope:Opentelemetry.Scope.t -> 'a t -> value -> 'a t Lwt.t
   end
 
   module Internal_for_tests : sig

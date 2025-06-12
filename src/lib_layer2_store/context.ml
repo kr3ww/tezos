@@ -90,12 +90,15 @@ let readonly (type a)
       a t) : ro =
   Context {o with index = Pvm_Context_Impl.readonly index}
 
-let checkout (type a)
+let checkout (type a) ?scope
     (Context ({pvm_context_impl = (module Pvm_Context_Impl); index; _} as o) :
       a t) hash : a t option Lwt.t =
   let open Lwt_syntax in
   let+ ctx =
-    Pvm_Context_Impl.checkout index (Pvm_Context_Impl.hash_of_context_hash hash)
+    Pvm_Context_Impl.checkout
+      ?scope
+      index
+      (Pvm_Context_Impl.hash_of_context_hash hash)
   in
   match ctx with
   | None -> None
@@ -107,11 +110,11 @@ let empty (type a)
   let {index; tree} = Pvm_Context_Impl.empty index in
   Context {o with index; tree}
 
-let commit ?message
+let commit ?scope ?message
     (Context {pvm_context_impl = (module Pvm_Context_Impl); index; tree; _} :
       [> `Write] t) =
   let open Lwt_syntax in
-  let+ hash = Pvm_Context_Impl.commit ?message {index; tree} in
+  let+ hash = Pvm_Context_Impl.commit ?scope ?message {index; tree} in
   Pvm_Context_Impl.context_hash_of_hash hash
 
 let is_gc_finished
@@ -178,8 +181,9 @@ module PVMState = struct
       ~pvmstate:(Pvm_Context_Impl.PVMState.empty ())
       ~impl_name
 
-  let find : type a. a t -> value option Lwt.t =
-   fun (Context
+  let find : type a. ?scope:_ -> a t -> value option Lwt.t =
+   fun ?scope
+       (Context
          {
            pvm_context_impl = (module Pvm_Context_Impl);
            index;
@@ -189,7 +193,7 @@ module PVMState = struct
            _;
          }) ->
     let open Lwt_syntax in
-    let+ pvmstate = Pvm_Context_Impl.PVMState.find {index; tree} in
+    let+ pvmstate = Pvm_Context_Impl.PVMState.find ?scope {index; tree} in
     match pvmstate with
     | None -> None
     | Some pvmstate ->
@@ -200,28 +204,32 @@ module PVMState = struct
              ~pvmstate
              ~impl_name)
 
-  let get ctxt =
+  let get ?scope ctxt =
     let open Lwt_result_syntax in
-    let*! pvm_state = find ctxt in
+    let*! pvm_state = find ?scope ctxt in
     match pvm_state with
     | None ->
         failwith
           "Could not retrieve PVM state from context, this shouldn't happen."
     | Some pvm_state -> return pvm_state
 
-  let lookup : value -> string list -> bytes option Lwt.t =
-   fun (PVMState {pvm_context_impl = (module Pvm_Context_Impl); pvmstate; _})
+  let lookup : ?scope:_ -> value -> string list -> bytes option Lwt.t =
+   fun ?scope
+       (PVMState {pvm_context_impl = (module Pvm_Context_Impl); pvmstate; _})
        path ->
-    Pvm_Context_Impl.PVMState.lookup pvmstate path
+    Pvm_Context_Impl.PVMState.lookup ?scope pvmstate path
 
-  let set : type a. a t -> value -> a t Lwt.t =
-   fun (Context
+  let set : type a. ?scope:_ -> a t -> value -> a t Lwt.t =
+   fun ?scope
+       (Context
          ({pvm_context_impl = (module Pvm_Context_Impl); index; tree; _} as o1))
        (PVMState o2) ->
     let open Lwt_syntax in
     match equiv o1.equality_witness o2.equality_witness with
     | Some Refl, Some Refl ->
-        let+ ctxt = Pvm_Context_Impl.PVMState.set {index; tree} o2.pvmstate in
+        let+ ctxt =
+          Pvm_Context_Impl.PVMState.set ?scope {index; tree} o2.pvmstate
+        in
         Context {o1 with index = ctxt.index; tree = ctxt.tree}
     | _ -> err_implementation_mismatch ~expected:o1.impl_name ~got:o2.impl_name
 end

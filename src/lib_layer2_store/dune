@@ -19,7 +19,8 @@
   octez-libs.cohttp-lwt-unix
   camlzip
   tar
-  tar-unix)
+  tar-unix
+  opentelemetry-lwt)
  (library_flags (:standard -linkall))
  (flags
   (:standard)

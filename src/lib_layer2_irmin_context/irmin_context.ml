@@ -132,15 +132,17 @@ let raw_commit ?(message = "") index tree =
   let info = IStore.Info.v ~author:"Tezos" 0L ~message in
   IStore.Commit.v index.repo ~info ~parents:[] tree
 
-let commit ?message ctxt =
+let commit ?scope ?message ctxt =
   let open Lwt_syntax in
-  Opentelemetry_lwt.Trace.with_ ~service_name:"Irmin" "commit" @@ fun _ ->
+  Opentelemetry_lwt.Trace.with_ ?scope ~service_name:"Irmin" "commit"
+  @@ fun _ ->
   let+ commit = raw_commit ?message ctxt.index ctxt.tree in
   IStore.Commit.hash commit
 
-let checkout index key =
+let checkout ?scope index key =
   let open Lwt_syntax in
-  Opentelemetry_lwt.Trace.with_ ~service_name:"Irmin" "checkout" @@ fun _ ->
+  Opentelemetry_lwt.Trace.with_ ?scope ~service_name:"Irmin" "checkout"
+  @@ fun _ ->
   let* o = IStore.Commit.of_hash index.repo key in
   match o with
   | None -> return_none
@@ -148,9 +150,9 @@ let checkout index key =
       let tree = IStore.Commit.tree commit in
       return_some {index; tree}
 
-let checkout_exn index key =
+let checkout_exn ?scope index key =
   let open Lwt_syntax in
-  let* context = checkout index key in
+  let* context = checkout ?scope index key in
   match context with
   | Some context -> return context
   | None -> Lwt.fail_with "No store found"
@@ -298,22 +300,24 @@ module PVMState = struct
 
   let empty () = IStore.Tree.empty ()
 
-  let find ctxt =
-    Opentelemetry_lwt.Trace.with_ ~service_name:"Irmin" "PVMState.find"
+  let find ?scope ctxt =
+    Opentelemetry_lwt.Trace.with_ ?scope ~service_name:"Irmin" "PVMState.find"
     @@ fun _ -> IStore.Tree.find_tree ctxt.tree key
 
-  let get ctxt =
+  let get ?scope ctxt =
     let open Lwt_syntax in
-    let* pvm_state = find ctxt in
+    let* pvm_state = find ?scope ctxt in
     match pvm_state with
     | Some store -> return store
     | None -> Lwt.fail_with "No pvm_state found"
 
-  let lookup tree path = IStore.Tree.find tree path
+  let lookup ?scope tree path =
+    Opentelemetry_lwt.Trace.with_ ?scope ~service_name:"Irmin" "PVMState.lookup"
+    @@ fun _ -> IStore.Tree.find tree path
 
-  let set ctxt state =
+  let set ?scope ctxt state =
     let open Lwt_syntax in
-    Opentelemetry_lwt.Trace.with_ ~service_name:"Irmin" "PVMState.set"
+    Opentelemetry_lwt.Trace.with_ ?scope ~service_name:"Irmin" "PVMState.set"
     @@ fun _ ->
     let+ tree = IStore.Tree.add_tree ctxt.tree key state in
     {ctxt with tree}

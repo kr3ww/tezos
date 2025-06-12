@@ -99,15 +99,18 @@ val raw_commit : ?message:string -> [> `Write] index -> tree -> commit Lwt.t
 
 (** [commit ?message context] commits content of the context [context] on disk,
     and return the commit hash. *)
-val commit : ?message:string -> [> `Write] t -> hash Lwt.t
+val commit :
+  ?scope:Opentelemetry.Scope.t -> ?message:string -> [> `Write] t -> hash Lwt.t
 
 (** [checkout ctxt hash] checkouts the content that corresponds to the commit
     hash [hash] in the repository [ctxt] and returns the corresponding
     context. If there is no commit that corresponds to [hash], it returns
     [None].  *)
-val checkout : 'a index -> hash -> 'a t option Lwt.t
+val checkout :
+  ?scope:Opentelemetry.Scope.t -> 'a index -> hash -> 'a t option Lwt.t
 
-val checkout_exn : 'a index -> hash -> 'a t Lwt.t
+val checkout_exn :
+  ?scope:Opentelemetry.Scope.t -> 'a index -> hash -> 'a t Lwt.t
 
 (** [empty ctxt] is the context with an empty content for the repository [ctxt]. *)
 val empty : 'a index -> 'a t
@@ -215,18 +218,19 @@ module PVMState : sig
   val empty : unit -> value
 
   (** [find context] returns the PVM state stored in the [context], if any. *)
-  val find : _ t -> value option Lwt.t
+  val find : ?scope:Opentelemetry.Scope.t -> _ t -> value option Lwt.t
 
-  val get : _ t -> value Lwt.t
+  val get : ?scope:Opentelemetry.Scope.t -> _ t -> value Lwt.t
 
   (** [lookup state path] returns the data stored for the path [path] in the PVM
       state [state].  *)
-  val lookup : value -> string list -> bytes option Lwt.t
+  val lookup :
+    ?scope:Opentelemetry.Scope.t -> value -> string list -> bytes option Lwt.t
 
   (** [set context state] saves the PVM state [state] in the context and returns
       the updated context. Note: [set] does not perform any write on disk, this
       information must be committed using {!val:commit}. *)
-  val set : 'a t -> value -> 'a t Lwt.t
+  val set : ?scope:Opentelemetry.Scope.t -> 'a t -> value -> 'a t Lwt.t
 end
 
 module Internal_for_tests : sig

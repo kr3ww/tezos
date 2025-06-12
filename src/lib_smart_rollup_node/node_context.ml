@@ -182,9 +182,9 @@ let make_kernel_logger event ?log_kernel_debug_file logs_dir =
   in
   return (kernel_debug, fun () -> Lwt_io.close chan)
 
-let checkout_context node_ctxt block_hash =
+let checkout_context ({store; scope; _} as node_ctxt) block_hash =
   let open Lwt_result_syntax in
-  let* context_hash = Store.L2_blocks.find_context node_ctxt.store block_hash in
+  let* context_hash = Store.L2_blocks.find_context ?scope store block_hash in
   let*? context_hash =
     let open Result_syntax in
     match context_hash with
@@ -192,7 +192,7 @@ let checkout_context node_ctxt block_hash =
         tzfail (Rollup_node_errors.Cannot_checkout_context (block_hash, None))
     | Some context -> return context
   in
-  let*! ctxt = Context.checkout node_ctxt.context context_hash in
+  let*! ctxt = Context.checkout ?scope node_ctxt.context context_hash in
   match ctxt with
   | None ->
       tzfail
@@ -807,7 +807,9 @@ let get_full_l2_block ?get_outbox_messages node_ctxt block_hash =
         | None -> return_none
         | Some get_outbox_messages -> (
             let* ctxt = checkout_context node_ctxt block_hash in
-            let*! pvm_state = Context.PVMState.find ctxt in
+            let*! pvm_state =
+              Context.PVMState.find ?scope:node_ctxt.scope ctxt
+            in
             match pvm_state with
             | None -> return_none
             | Some pvm_state ->

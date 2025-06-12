@@ -117,7 +117,9 @@ let maybe_split_context node_ctxt commitment_hash head_level =
 let register_outbox_messages (module Plugin : Protocol_plugin_sig.S) node_ctxt
     ctxt level =
   let open Lwt_result_syntax in
-  let* pvm_state = Context.PVMState.get ctxt in
+  let* pvm_state =
+    Context.PVMState.get ?scope:node_ctxt.Node_context.scope ctxt
+  in
   let*! outbox_messages =
     Plugin.Pvm.get_outbox_messages node_ctxt pvm_state ~outbox_level:level
   in
@@ -168,7 +170,7 @@ let process_unseen_head ({node_ctxt; _} as state) ~catching_up ~predecessor
       (Layer1.head_of_header head)
       (inbox, messages)
   in
-  let*! context_hash = Context.commit ctxt in
+  let*! context_hash = Context.commit ?scope:node_ctxt.scope ctxt in
   let* commitment_hash =
     Publisher.process_head
       state.plugin
@@ -769,7 +771,7 @@ module Internal_for_tests = struct
         (Layer1.head_of_header head)
         (inbox, messages)
     in
-    let*! context_hash = Context.commit ctxt in
+    let*! context_hash = Context.commit ?scope:node_ctxt.scope ctxt in
     let* commitment_hash =
       Publisher.process_head
         (module Plugin)

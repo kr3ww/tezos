@@ -5125,6 +5125,7 @@ let octez_layer2_store =
         camlzip;
         tar;
         tar_unix;
+        opentelemetry_lwt;
       ]
     ~linkall:true
     ~conflicts:[Conflicts.checkseum]
