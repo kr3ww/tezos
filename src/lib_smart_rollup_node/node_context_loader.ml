@@ -164,6 +164,7 @@ let init (cctxt : #Client_context.full) ~data_dir ~irmin_cache_size
       current_protocol = Reference.new_ current_protocol;
       global_block_watcher;
       sync;
+      scope = None;
     }
   in
   let* l2_head = Node_context.last_processed_head_opt node_ctxt in
@@ -303,6 +304,7 @@ module For_snapshots = struct
         current_protocol = Reference.new_ current_protocol;
         global_block_watcher;
         sync;
+        scope = None;
       }
 end
 
@@ -419,6 +421,7 @@ module Internal_for_tests = struct
         finaliser = (fun () -> Lwt.return_unit);
         global_block_watcher;
         sync;
+        scope = None;
       }
 
   let openapi_context cctxt protocol =

@@ -111,6 +111,7 @@ type 'a t = {
   current_protocol : current_protocol Reference.rw;
   global_block_watcher : Sc_rollup_block.t Lwt_watcher.input;
   sync : sync_info;
+  scope : Opentelemetry.Scope.t option;
 }
   constraint 'a = < store : 'store ; context : 'context >
 
@@ -1175,6 +1176,29 @@ let is_synchronized node_ctxt =
 let wait_synchronized node_ctxt =
   if is_synchronized node_ctxt then Lwt.return_unit
   else Lwt_condition.wait node_ctxt.sync.on_synchronized
+
+(** {2 Profiling} *)
+
+let trace_with ?force_new_trace_id ?trace_state ?service_name ?attrs ?kind
+    ?trace_id ?parent ?(inherit_scope = true) ?links node_ctxt name f =
+  let scope = if inherit_scope then node_ctxt.scope else None in
+  Opentelemetry_lwt.Trace.with_
+    ?force_new_trace_id
+    ?trace_state
+    ?service_name
+    ?attrs
+    ?kind
+    ?trace_id
+    ?parent
+    ?scope
+    ?links
+    name
+  @@ fun scope -> f {node_ctxt with scope = Some scope}
+
+let add_scope_attrs {scope; _} add =
+  match scope with
+  | None -> ()
+  | Some scope -> Opentelemetry.Scope.add_attrs scope add
 
 (**/**)
 

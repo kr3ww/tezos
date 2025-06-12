@@ -128,6 +128,8 @@ type 'a t = {
       (** Watcher for the L2 chain, which enables RPC services to access
           a stream of L2 blocks. *)
   sync : sync_info;  (** Synchronization status with respect to the L1 node.  *)
+  scope : Opentelemetry.Scope.t option;
+      (** Scope for the current Opentelemetry span, if there is any. *)
 }
   constraint 'a = < store : 'store ; context : 'context >
 
@@ -652,6 +654,41 @@ val is_synchronized : _ t -> bool
     node whose state is [node_ctxt] is synchronized with L1. If the node is
     already synchronized, it resolves immediately. *)
 val wait_synchronized : _ t -> unit Lwt.t
+
+(** {2 Profiling} *)
+
+(** [trace_with ?force_new_trace_id ?trace_state ?service_name ?attrs ?kind
+    ?trace_id ?parent ?inherit_scope ?links node_ctxt name f] creates a new
+    OpenTelemetry trace span with [name] and executes [f] within that span.
+
+    This function is used for performance monitoring and distributed tracing
+    throughout the rollup node. The created scope is automatically stored in the
+    node context and propagated to child functions, allowing for proper span
+    hierarchy without explicitly passing span IDs.
+
+    When a span is created, it becomes the active span in the node context.  Any
+    nested calls to [trace_with] using the same node context will automatically
+    become children of this span, creating a proper trace hierarchy that
+    reflects the execution flow, unless [inherit_scope] is [false].
+
+    See {!Opentelemetry_lwt.Trace.with_} for description of the other
+    arguments. *)
+val trace_with :
+  ?force_new_trace_id:bool ->
+  ?trace_state:string ->
+  ?service_name:string ->
+  ?attrs:(string * Opentelemetry.value) trace ->
+  ?kind:Opentelemetry_proto.Trace.span_span_kind ->
+  ?trace_id:Opentelemetry.Trace_id.t ->
+  ?parent:Opentelemetry.Span_id.t ->
+  ?inherit_scope:bool ->
+  ?links:Opentelemetry_proto.Trace.span_link trace ->
+  'a t ->
+  string ->
+  ('a t -> 'b Lwt.t) ->
+  'b Lwt.t
+
+val add_scope_attrs : _ t -> (unit -> Opentelemetry.key_value trace) -> unit
 
 module Internal_for_tests : sig
   val write_protocols_in_store :
