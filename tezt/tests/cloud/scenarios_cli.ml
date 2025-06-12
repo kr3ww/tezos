@@ -93,6 +93,8 @@ module type Dal = sig
   val ppx_profiling : bool
 
   val ppx_profiling_backends : string list
+
+  val tezlink : bool
 end
 
 module Dal () : Dal = struct
@@ -492,6 +494,14 @@ module Dal () : Dal = struct
          selection: always `txt` and `json`, and also `prometheus` if \
          `--prometheus` and `opentelemetry` if `--opentelemetry`."
       ()
+
+  let tezlink =
+    Clap.flag
+      ~section
+      ~set_long:"tezlink"
+      ~unset_long:"no-tezlink"
+      ~description:"Run Tezlink"
+      false
 end
 
 module type Layer1 = sig
