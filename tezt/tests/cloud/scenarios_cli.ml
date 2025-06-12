@@ -91,6 +91,8 @@ module type Dal = sig
   val ignore_pkhs : string list
 
   val ppx_profiling : bool
+
+  val tezlink : bool
 end
 
 module Dal () : Dal = struct
@@ -479,6 +481,14 @@ module Dal () : Dal = struct
       ~description:
         "Enable PPX profiling on all components. The level of verbosity is by \
          default `Debug` and the format of the output is `txt`. "
+      false
+
+  let tezlink =
+    Clap.flag
+      ~section
+      ~set_long:"tezlink"
+      ~unset_long:"no-tezlink"
+      ~description:"Run Tezlink"
       false
 end
 
