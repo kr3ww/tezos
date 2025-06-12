@@ -135,7 +135,8 @@ let transition_pvm (module Plugin : Protocol_plugin_sig.PARTIAL) node_ctxt ctxt
          num_messages;
          num_ticks;
        } =
-    Opentelemetry_lwt.Trace.with_ ~service_name:"Pvm" "eval_block" @@ fun _ ->
+    Node_context.trace_with node_ctxt ~service_name:"Pvm" "eval_block"
+    @@ fun node_ctxt ->
     Plugin.Pvm.Fueled.Free.eval_block_inbox
       ~fuel:(Fuel.Free.of_ticks 0L)
       node_ctxt
