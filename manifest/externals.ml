@@ -29,6 +29,9 @@ module V = Version
 let sf = Printf.sprintf
 
 (* EXTERNAL LIBS *)
+let csv = external_lib "csv" V.True
+
+let gnuplot = external_lib "gnuplot" V.True
 
 let rope = external_lib "rope" V.(at_least "0.6.2")
 

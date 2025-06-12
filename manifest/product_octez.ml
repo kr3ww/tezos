@@ -8293,6 +8293,26 @@ let _yes_wallet_test =
       ]
     ~bisect_ppx:No
 
+let _rights_generator =
+  private_exe
+    "baking_rights"
+    ~path:("devtools" // "rights_generator")
+    ~release_status:Unreleased
+    ~with_macos_security_framework:true
+    ~synopsis:"A tool  assess the noise in the rights distribution."
+    ~opam:""
+    ~deps:
+      ([
+         csv;
+         gnuplot;
+         zarith;
+         bls12_381_archive;
+         octez_base |> open_ ~m:"TzPervasives";
+         yes_wallet_lib |> open_;
+       ]
+      @ List.map Protocol.main Protocol.active)
+    ~bisect_ppx:No
+
 let _testnet_experiment_tools =
   private_exe
     "testnet_experiment_tools"
