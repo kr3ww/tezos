@@ -388,7 +388,13 @@ module Protocol_types = struct
       let* level_info = Level.convert level_info in
       let* metadata = make_metadata ~constants ~level_info in
       let block_info : Block_services.block_info =
-        {chain_id; hash; header; metadata = Some metadata; operations = []}
+        {
+          chain_id;
+          hash;
+          header;
+          metadata = Some metadata;
+          operations = [[]; []; []; []];
+        }
       in
       return (version, block_info)
   end
