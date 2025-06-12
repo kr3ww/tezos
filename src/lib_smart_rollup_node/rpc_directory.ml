@@ -62,6 +62,11 @@ module Root_directory = Make_directory (struct
 
   type subcontext = Node_context.ro
 
+  let trace_with ?service_name ?kind node_ctxt name =
+    Node_context.trace_with ?service_name ?kind node_ctxt name
+
+  let scope_of_subcontext node_ctxt = node_ctxt.Node_context.scope
+
   let context_of_prefix node_ctxt () =
     Lwt_result.return (Node_context.readonly node_ctxt)
 end)
@@ -73,6 +78,11 @@ module Global_directory = Make_directory (struct
 
   type subcontext = Node_context.ro
 
+  let trace_with ?service_name ?kind node_ctxt name =
+    Node_context.trace_with ?service_name ?kind node_ctxt name
+
+  let scope_of_subcontext node_ctxt = node_ctxt.Node_context.scope
+
   let context_of_prefix node_ctxt () =
     Lwt_result.return (Node_context.readonly node_ctxt)
 end)
@@ -83,6 +93,12 @@ module Make_block_directory (X : sig end) = Make_sub_directory (struct
   type context = Node_context.rw
 
   type subcontext = Node_context.ro * Block_hash.t
+
+  let trace_with ?service_name ?kind (node_ctxt, block) name f =
+    Node_context.trace_with ?service_name ?kind node_ctxt name
+    @@ fun node_ctxt -> f (node_ctxt, block)
+
+  let scope_of_subcontext (node_ctxt, _) = node_ctxt.Node_context.scope
 
   let context_of_prefix node_ctxt (((), block) : prefix) =
     let open Lwt_result_syntax in
@@ -104,6 +120,12 @@ module Make_block_helpers_directory (X : sig end) = Make_sub_directory (struct
      commit on disk to generate the proofs. *)
   type subcontext = Node_context.rw * Block_hash.t
 
+  let trace_with ?service_name ?kind (node_ctxt, block) name f =
+    Node_context.trace_with ?service_name ?kind node_ctxt name
+    @@ fun node_ctxt -> f (node_ctxt, block)
+
+  let scope_of_subcontext (node_ctxt, _) = node_ctxt.Node_context.scope
+
   let context_of_prefix node_ctxt (((), block) : prefix) =
     let open Lwt_result_syntax in
     let+ block = Block_directory_helpers.block_of_prefix node_ctxt block in
@@ -120,6 +142,11 @@ module Local_directory = Make_directory (struct
 
   type subcontext = Node_context.ro
 
+  let trace_with ?service_name ?kind node_ctxt name =
+    Node_context.trace_with ?service_name ?kind node_ctxt name
+
+  let scope_of_subcontext node_ctxt = node_ctxt.Node_context.scope
+
   let context_of_prefix node_ctxt () =
     Lwt_result.return (Node_context.readonly node_ctxt)
 end)
@@ -130,6 +157,11 @@ module Admin_directory = Make_directory (struct
   type context = Node_context.rw
 
   type subcontext = Node_context.rw
+
+  let trace_with ?service_name ?kind node_ctxt name =
+    Node_context.trace_with ?service_name ?kind node_ctxt name
+
+  let scope_of_subcontext node_ctxt = node_ctxt.Node_context.scope
 
   let context_of_prefix node_ctxt () = Lwt_result.return node_ctxt
 end)

@@ -35,6 +35,16 @@ module type PARAM = sig
 
   type subcontext
 
+  val trace_with :
+    ?service_name:string ->
+    ?kind:Opentelemetry_proto.Trace.span_span_kind ->
+    subcontext ->
+    string ->
+    (subcontext -> 'b Lwt.t) ->
+    'b Lwt.t
+
+  val scope_of_subcontext : subcontext -> Opentelemetry.Scope.t option
+
   val context_of_prefix : context -> prefix -> subcontext tzresult Lwt.t
 end
 
@@ -75,7 +85,7 @@ module type SUBDIRECTORY = sig
   val build_sub_directory : context -> prefix Directory.t
 end
 
-module Make_sub_directory (S : PARAM) = struct
+module Make_sub_directory (S : PARAM_PREFIX) = struct
   open S
 
   let directory : subcontext tzresult Tezos_rpc.Directory.t ref =
@@ -83,47 +93,58 @@ module Make_sub_directory (S : PARAM) = struct
 
   let service_name = "Rpc_server"
 
-  let register service f =
-    let route = Tezos_rpc.Service.path service |> Resto.Path.to_string in
+  let trace_name service =
+    let prefix = Resto.Path.to_string prefix in
+    let path = Tezos_rpc.Service.path service |> Resto.Path.to_string in
+    let route = prefix ^ path in
     let meth =
       Tezos_rpc.Service.meth service |> Tezos_rpc.Service.string_of_meth
     in
-    let trace_name = String.concat " " [meth; route] in
-    let f a q i =
-      Opentelemetry_lwt.Trace.with_
-        ~kind:Span_kind_server
-        ~service_name
-        trace_name
-      @@ fun scope ->
-      Opentelemetry.Scope.add_attrs scope (fun () ->
-          let req = Service.forge_partial_request service a q in
-          let path, query =
-            match String.split_on_char '?' (Uri.path_and_query req.uri) with
-            | [] -> ("", "")
-            | [p] -> (p, "")
-            | p :: q :: _ -> (p, q)
-          in
-          [
-            ("http.request.method", `String meth);
-            ("http.route", `String route);
-            ("url.path", `String path);
-            ("url.query", `String query);
-          ]) ;
-      f a q i
-    in
+    (meth, route, String.concat " " [meth; route])
+
+  let trace_with trace_name ctx =
+    trace_with ~kind:Span_kind_server ~service_name ctx trace_name
+
+  let add_scope_attrs scope service a q meth route =
+    match scope with
+    | None -> ()
+    | Some scope ->
+        Opentelemetry.Scope.add_attrs scope (fun () ->
+            let req = Tezos_rpc.Service.forge_partial_request service a q in
+            let path, query =
+              match String.split_on_char '?' (Uri.path_and_query req.uri) with
+              | [] -> ("", "")
+              | [p] -> (p, "")
+              | p :: q :: _ -> (p, q)
+            in
+            [
+              ("http.request.method", `String meth);
+              ("http.route", `String route);
+              ("url.path", `String path);
+              ("url.query", `String query);
+            ])
+
+  let register service f =
     directory := Tezos_rpc.Directory.register !directory service f
 
   let register0 service f =
     let open Lwt_result_syntax in
-    register (Tezos_rpc.Service.subst0 service) @@ fun ctxt query input ->
+    let service = Tezos_rpc.Service.subst0 service in
+    let meth, route, trace_name = trace_name service in
+    register service @@ fun (ctxt as a) query input ->
     let*? ctxt in
+    trace_with trace_name ctxt @@ fun ctxt ->
+    add_scope_attrs (scope_of_subcontext ctxt) service a query meth route ;
     f ctxt query input
 
   let register1 service f =
     let open Lwt_result_syntax in
-    register (Tezos_rpc.Service.subst1 service)
-    @@ fun (ctxt, arg) query input ->
+    let service = Tezos_rpc.Service.subst1 service in
+    let meth, route, trace_name = trace_name service in
+    register service @@ fun ((ctxt, arg) as a) query input ->
     let*? ctxt in
+    trace_with trace_name ctxt @@ fun ctxt ->
+    add_scope_attrs (scope_of_subcontext ctxt) service a query meth route ;
     f ctxt arg query input
 
   let build_sub_directory node_ctxt =
@@ -135,10 +156,15 @@ module Make_sub_directory (S : PARAM) = struct
     directory := Tezos_rpc.Directory.gen_register !directory service f
 
   let gen_register0 service f =
-    gen_register (Tezos_rpc.Service.subst0 service) @@ fun ctxt query input ->
+    let service = Tezos_rpc.Service.subst0 service in
+    let meth, route, trace_name = trace_name service in
+    gen_register service @@ fun (ctxt as a) query input ->
     match ctxt with
     | Error e -> Tezos_rpc.Answer.fail e
-    | Ok ctxt -> f ctxt query input
+    | Ok ctxt ->
+        trace_with trace_name ctxt @@ fun ctxt ->
+        add_scope_attrs (scope_of_subcontext ctxt) service a query meth route ;
+        f ctxt query input
 end
 
 module Make_directory (S : PARAM_PREFIX) = struct

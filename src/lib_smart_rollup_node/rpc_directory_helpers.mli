@@ -35,6 +35,16 @@ module type PARAM = sig
 
   type subcontext
 
+  val trace_with :
+    ?service_name:string ->
+    ?kind:Opentelemetry_proto.Trace.span_span_kind ->
+    subcontext ->
+    string ->
+    (subcontext -> 'b Lwt.t) ->
+    'b Lwt.t
+
+  val scope_of_subcontext : subcontext -> Opentelemetry.Scope.t option
+
   val context_of_prefix : context -> prefix -> subcontext tzresult Lwt.t
 end
 
@@ -85,7 +95,7 @@ end
 
 (** This module is a helper to register your endpoints and
     build a resulting subdirectory eventually. *)
-module Make_sub_directory (S : PARAM) :
+module Make_sub_directory (S : PARAM_PREFIX) :
   SUBDIRECTORY
     with type prefix := S.prefix
      and type context := S.context
