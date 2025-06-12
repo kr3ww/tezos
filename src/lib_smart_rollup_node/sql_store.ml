@@ -408,27 +408,28 @@ module Commitments = struct
       |sql}
   end
 
-  let store ?conn store commitment =
+  let store ?scope ?conn store commitment =
     let open Lwt_result_syntax in
     with_connection store conn @@ fun conn ->
     let hash = Commitment.hash commitment in
-    let+ () = Sqlite.Db.exec conn Q.insert (hash, commitment) in
+    let+ () = Sqlite.Db.exec ?scope conn Q.insert (hash, commitment) in
     hash
 
-  let find ?conn store commitment_hash =
+  let find ?scope ?conn store commitment_hash =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.find_opt conn Q.select commitment_hash
+    Sqlite.Db.find_opt ?scope conn Q.select commitment_hash
 
-  let find_lcc ?conn store commitment_hash =
+  let find_lcc ?scope ?conn store commitment_hash =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.find_opt conn Q.lcc commitment_hash
+    Sqlite.Db.find_opt ?scope conn Q.lcc commitment_hash
 
-  let find_lpc ?conn store =
-    with_connection store conn @@ fun conn -> Sqlite.Db.find_opt conn Q.lpc ()
-
-  let delete_before ?conn store ~level =
+  let find_lpc ?scope ?conn store =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.exec conn Q.delete_before level
+    Sqlite.Db.find_opt ?scope conn Q.lpc ()
+
+  let delete_before ?scope ?conn store ~level =
+    with_connection store conn @@ fun conn ->
+    Sqlite.Db.exec ?scope conn Q.delete_before level
 end
 
 module Commitments_published_at_levels = struct
@@ -482,21 +483,21 @@ module Commitments_published_at_levels = struct
       |sql}
   end
 
-  let register ?conn store commitment levels =
+  let register ?scope ?conn store commitment levels =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.exec conn Q.register (commitment, levels)
+    Sqlite.Db.exec ?scope conn Q.register (commitment, levels)
 
-  let get ?conn store commitment =
+  let get ?scope ?conn store commitment =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.find_opt conn Q.select commitment
+    Sqlite.Db.find_opt ?scope conn Q.select commitment
 
-  let get_first_published_level ?conn store commitment =
+  let get_first_published_level ?scope ?conn store commitment =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.find_opt conn Q.first_published commitment
+    Sqlite.Db.find_opt ?scope conn Q.first_published commitment
 
-  let delete_before ?conn store ~level =
+  let delete_before ?scope ?conn store ~level =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.exec conn Q.delete_before level
+    Sqlite.Db.exec ?scope conn Q.delete_before level
 end
 
 module Inboxes = struct
@@ -537,24 +538,24 @@ module Inboxes = struct
       |sql}
   end
 
-  let store ?conn store inbox =
+  let store ?scope ?conn store inbox =
     let open Lwt_result_syntax in
     with_connection store conn @@ fun conn ->
     let hash = Inbox.hash inbox in
-    let+ () = Sqlite.Db.exec conn Q.insert (hash, inbox) in
+    let+ () = Sqlite.Db.exec ?scope conn Q.insert (hash, inbox) in
     hash
 
-  let find ?conn store inbox_hash =
+  let find ?scope ?conn store inbox_hash =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.find_opt conn Q.select inbox_hash
+    Sqlite.Db.find_opt ?scope conn Q.select inbox_hash
 
-  let find_by_block_hash ?conn store inbox_hash =
+  let find_by_block_hash ?scope ?conn store inbox_hash =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.find_opt conn Q.select_by_block_hash inbox_hash
+    Sqlite.Db.find_opt ?scope conn Q.select_by_block_hash inbox_hash
 
-  let delete_before ?conn store ~level =
+  let delete_before ?scope ?conn store ~level =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.exec conn Q.delete_before level
+    Sqlite.Db.exec ?scope conn Q.delete_before level
 end
 
 module Messages = struct
@@ -588,17 +589,17 @@ module Messages = struct
       |sql}
   end
 
-  let store ?conn store ~level payload_hashes_hash messages =
+  let store ?scope ?conn store ~level payload_hashes_hash messages =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.exec conn Q.insert (payload_hashes_hash, level, messages)
+    Sqlite.Db.exec ?scope conn Q.insert (payload_hashes_hash, level, messages)
 
-  let find ?conn store hash =
+  let find ?scope ?conn store hash =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.find_opt conn Q.select hash
+    Sqlite.Db.find_opt ?scope conn Q.select hash
 
-  let delete_before ?conn store ~level =
+  let delete_before ?scope ?conn store ~level =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.exec conn Q.delete_before level
+    Sqlite.Db.exec ?scope conn Q.delete_before level
 end
 
 module Outbox_messages = struct
@@ -657,9 +658,10 @@ module Outbox_messages = struct
       |sql}
   end
 
-  let pending ?conn store ~min_level ~max_level =
+  let pending ?scope ?conn store ~min_level ~max_level =
     with_connection store conn @@ fun conn ->
     Sqlite.Db.fold
+      ?scope
       conn
       Q.range
       (fun (outbox_level, {messages; executed_messages}) acc ->
@@ -669,19 +671,19 @@ module Outbox_messages = struct
       (min_level, max_level)
       []
 
-  let register_outbox_messages ?conn store ~outbox_level ~indexes =
+  let register_outbox_messages ?scope ?conn store ~outbox_level ~indexes =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.exec conn Q.register (outbox_level, indexes)
+    Sqlite.Db.exec ?scope conn Q.register (outbox_level, indexes)
 
-  let delete_outbox_messages ?conn store ~outbox_level =
+  let delete_outbox_messages ?scope ?conn store ~outbox_level =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.exec conn Q.delete outbox_level
+    Sqlite.Db.exec ?scope conn Q.delete outbox_level
 
-  let set_outbox_message_executed ?conn store ~outbox_level ~index =
+  let set_outbox_message_executed ?scope ?conn store ~outbox_level ~index =
     let open Lwt_result_syntax in
     with_connection store conn @@ fun conn ->
     let* executed_messages =
-      Sqlite.Db.find_opt conn Q.select_executed outbox_level
+      Sqlite.Db.find_opt ?scope conn Q.select_executed outbox_level
     in
     match executed_messages with
     | None ->
@@ -689,7 +691,11 @@ module Outbox_messages = struct
         return_unit
     | Some executed_messages ->
         let*? executed_messages = Bitset.add executed_messages index in
-        Sqlite.Db.exec conn Q.update_executed (outbox_level, executed_messages)
+        Sqlite.Db.exec
+          ?scope
+          conn
+          Q.update_executed
+          (outbox_level, executed_messages)
 end
 
 module Protocols = struct
@@ -756,19 +762,21 @@ module Protocols = struct
       |sql}
   end
 
-  let store ?conn store proto =
-    with_connection store conn @@ fun conn -> Sqlite.Db.exec conn Q.insert proto
-
-  let find ?conn store inbox_hash =
+  let store ?scope ?conn store proto =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.find_opt conn Q.select inbox_hash
+    Sqlite.Db.exec ?scope conn Q.insert proto
 
-  let proto_of_level ?conn store level =
+  let find ?scope ?conn store inbox_hash =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.find_opt conn Q.proto_of_level level
+    Sqlite.Db.find_opt ?scope conn Q.select inbox_hash
 
-  let last ?conn store =
-    with_connection store conn @@ fun conn -> Sqlite.Db.find_opt conn Q.last ()
+  let proto_of_level ?scope ?conn store level =
+    with_connection store conn @@ fun conn ->
+    Sqlite.Db.find_opt ?scope conn Q.proto_of_level level
+
+  let last ?scope ?conn store =
+    with_connection store conn @@ fun conn ->
+    Sqlite.Db.find_opt ?scope conn Q.last ()
 end
 
 module Dal_slots_headers = struct
@@ -821,21 +829,21 @@ module Dal_slots_headers = struct
       |sql}
   end
 
-  let store ?conn store block slot_header =
+  let store ?scope ?conn store block slot_header =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.exec conn Q.insert (block, slot_header)
+    Sqlite.Db.exec ?scope conn Q.insert (block, slot_header)
 
-  let find_slot_header ?conn store block ~slot_index =
+  let find_slot_header ?scope ?conn store block ~slot_index =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.find_opt conn Q.find_slot_header (block, slot_index)
+    Sqlite.Db.find_opt ?scope conn Q.find_slot_header (block, slot_index)
 
-  let list_slot_headers ?conn store block =
+  let list_slot_headers ?scope ?conn store block =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.rev_collect_list conn Q.select_slot_headers block
+    Sqlite.Db.rev_collect_list ?scope conn Q.select_slot_headers block
 
-  let list_slot_indexes ?conn store block =
+  let list_slot_indexes ?scope ?conn store block =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.rev_collect_list conn Q.select_slot_indexes block
+    Sqlite.Db.rev_collect_list ?scope conn Q.select_slot_indexes block
 end
 
 module Dal_slots_statuses = struct
@@ -876,17 +884,17 @@ module Dal_slots_statuses = struct
       |sql}
   end
 
-  let store ?conn store block slot_index slot_status =
+  let store ?scope ?conn store block slot_index slot_status =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.exec conn Q.insert (block, slot_index, slot_status)
+    Sqlite.Db.exec ?scope conn Q.insert (block, slot_index, slot_status)
 
-  let find_slot_status ?conn store block ~slot_index =
+  let find_slot_status ?scope ?conn store block ~slot_index =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.find_opt conn Q.find_slot_status (block, slot_index)
+    Sqlite.Db.find_opt ?scope conn Q.find_slot_status (block, slot_index)
 
-  let list_slot_statuses ?conn store block =
+  let list_slot_statuses ?scope ?conn store block =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.rev_collect_list conn Q.select_slot_statuses block
+    Sqlite.Db.rev_collect_list ?scope conn Q.select_slot_statuses block
 end
 
 module L2_levels = struct
@@ -918,17 +926,17 @@ module L2_levels = struct
       |sql}
   end
 
-  let store ?conn store level block =
+  let store ?scope ?conn store level block =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.exec conn Q.insert (level, block)
+    Sqlite.Db.exec ?scope conn Q.insert (level, block)
 
-  let find ?conn store level =
+  let find ?scope ?conn store level =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.find_opt conn Q.select level
+    Sqlite.Db.find_opt ?scope conn Q.select level
 
-  let delete_before ?conn store ~level =
+  let delete_before ?scope ?conn store ~level =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.exec conn Q.delete_before level
+    Sqlite.Db.exec ?scope conn Q.delete_before level
 end
 
 module L2_blocks = struct
@@ -1089,49 +1097,49 @@ module L2_blocks = struct
       |sql}
   end
 
-  let store ?conn store l2_block =
+  let store ?scope ?conn store l2_block =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.exec conn Q.insert l2_block
+    Sqlite.Db.exec ?scope conn Q.insert l2_block
 
-  let find ?conn store block_hash =
+  let find ?scope ?conn store block_hash =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.find_opt conn Q.select block_hash
+    Sqlite.Db.find_opt ?scope conn Q.select block_hash
 
-  let find_by_level ?conn store level =
+  let find_by_level ?scope ?conn store level =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.find_opt conn Q.select_by_level level
+    Sqlite.Db.find_opt ?scope conn Q.select_by_level level
 
-  let find_level ?conn store block_hash =
+  let find_level ?scope ?conn store block_hash =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.find_opt conn Q.select_level block_hash
+    Sqlite.Db.find_opt ?scope conn Q.select_level block_hash
 
-  let find_context ?conn store block_hash =
+  let find_context ?scope ?conn store block_hash =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.find_opt conn Q.select_context block_hash
+    Sqlite.Db.find_opt ?scope conn Q.select_context block_hash
 
-  let find_head ?conn store =
+  let find_head ?scope ?conn store =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.find_opt conn Q.select_head ()
+    Sqlite.Db.find_opt ?scope conn Q.select_head ()
 
-  let find_finalized ?conn store =
+  let find_finalized ?scope ?conn store =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.find_opt conn Q.select_finalized ()
+    Sqlite.Db.find_opt ?scope conn Q.select_finalized ()
 
-  let find_predecessor ?conn store block_hash =
+  let find_predecessor ?scope ?conn store block_hash =
     let open Lwt_result_syntax in
     let+ level_pred =
       with_connection store conn @@ fun conn ->
-      Sqlite.Db.find_opt conn Q.select_level_and_predecessor block_hash
+      Sqlite.Db.find_opt ?scope conn Q.select_level_and_predecessor block_hash
     in
     Option.map
       (fun (level, predecessor) -> (predecessor, Int32.pred level))
       level_pred
 
-  let find_full ?conn store block_hash =
+  let find_full ?scope ?conn store block_hash =
     let open Lwt_result_syntax in
     let+ res =
       with_connection store conn @@ fun conn ->
-      Sqlite.Db.find_opt conn Q.select_full block_hash
+      Sqlite.Db.find_opt ?scope conn Q.select_full block_hash
     in
     match res with
     | None -> None
@@ -1143,9 +1151,9 @@ module L2_blocks = struct
               content = {inbox; messages; commitment; outbox = None};
             }
 
-  let delete_before ?conn store ~level =
+  let delete_before ?scope ?conn store ~level =
     with_connection store conn @@ fun conn ->
-    Sqlite.Db.exec conn Q.delete_before level
+    Sqlite.Db.exec ?scope conn Q.delete_before level
 end
 
 module State = struct
@@ -1206,9 +1214,18 @@ module State = struct
   module type S = sig
     type value
 
-    val set : ?conn:Sqlite.conn -> rw -> value -> unit tzresult Lwt.t
+    val set :
+      ?scope:Opentelemetry.Scope.t ->
+      ?conn:Sqlite.conn ->
+      rw ->
+      value ->
+      unit tzresult Lwt.t
 
-    val get : ?conn:Sqlite.conn -> _ t -> value option tzresult Lwt.t
+    val get :
+      ?scope:Opentelemetry.Scope.t ->
+      ?conn:Sqlite.conn ->
+      _ t ->
+      value option tzresult Lwt.t
   end
 
   module Make_level (N : sig
@@ -1218,13 +1235,13 @@ module State = struct
 
     module Q = Q (N)
 
-    let set ?conn store level =
+    let set ?scope ?conn store level =
       with_connection store conn @@ fun conn ->
-      Sqlite.Db.exec conn Q.set_level level
+      Sqlite.Db.exec ?scope conn Q.set_level level
 
-    let get ?conn store =
+    let get ?scope ?conn store =
       with_connection store conn @@ fun conn ->
-      Sqlite.Db.find_opt conn Q.get_level ()
+      Sqlite.Db.find_opt ?scope conn Q.get_level ()
   end
 
   module Make_value (N : sig
@@ -1240,13 +1257,15 @@ module State = struct
 
     let set = Q.set_value N.type_
 
-    let set ?conn store value =
-      with_connection store conn @@ fun conn -> Sqlite.Db.exec conn set value
+    let set ?scope ?conn store value =
+      with_connection store conn @@ fun conn ->
+      Sqlite.Db.exec ?scope conn set value
 
     let get = Q.get_value N.type_
 
-    let get ?conn store =
-      with_connection store conn @@ fun conn -> Sqlite.Db.find_opt conn get ()
+    let get ?scope ?conn store =
+      with_connection store conn @@ fun conn ->
+      Sqlite.Db.find_opt ?scope conn get ()
   end
 
   module Make_both (N : sig
@@ -1263,17 +1282,19 @@ module State = struct
 
     let set = Q.set_both N.type_
 
-    let set ?conn store (value, level) =
+    let set ?scope ?conn store (value, level) =
       with_connection store conn @@ fun conn ->
-      Sqlite.Db.exec conn set (value, level)
+      Sqlite.Db.exec ?scope conn set (value, level)
 
     let get = Q.get_both N.type_
 
-    let get ?conn store =
-      with_connection store conn @@ fun conn -> Sqlite.Db.find_opt conn get ()
+    let get ?scope ?conn store =
+      with_connection store conn @@ fun conn ->
+      Sqlite.Db.find_opt ?scope conn get ()
 
-    let delete ?conn store =
-      with_connection store conn @@ fun conn -> Sqlite.Db.exec conn Q.delete ()
+    let delete ?scope ?conn store =
+      with_connection store conn @@ fun conn ->
+      Sqlite.Db.exec ?scope conn Q.delete ()
   end
 
   module Finalized_level = Make_both (struct

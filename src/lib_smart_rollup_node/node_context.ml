@@ -226,14 +226,14 @@ module Lwt_result_option_syntax = struct
     match a with None -> return_none | Some a -> f a
 end
 
-let get_history_mode {store; _} =
+let get_history_mode {store; scope; _} =
   let open Lwt_result_syntax in
-  let+ mode = Store.State.History_mode.get store in
+  let+ mode = Store.State.History_mode.get ?scope store in
   Option.value mode ~default:Configuration.default_history_mode
 
-let hash_of_level_opt {store; cctxt; _} level =
+let hash_of_level_opt {store; cctxt; scope; _} level =
   let open Lwt_result_syntax in
-  let* hash = Store.L2_levels.find store level in
+  let* hash = Store.L2_levels.find ?scope store level in
   match hash with
   | Some hash -> return_some hash
   | None ->
@@ -253,20 +253,20 @@ let hash_of_level node_ctxt level =
   | Some h -> return h
   | None -> failwith "Cannot retrieve hash of level %ld" level
 
-let level_of_hash {l1_ctxt; store; _} hash =
+let level_of_hash {l1_ctxt; store; scope; _} hash =
   let open Lwt_result_syntax in
-  let* level = Store.L2_blocks.find_level store hash in
+  let* level = Store.L2_blocks.find_level ?scope store hash in
   match level with
   | Some level -> return level
   | None ->
       let+ {level; _} = Layer1.fetch_tezos_shell_header l1_ctxt hash in
       level
 
-let save_level {store; _} Layer1.{hash; level} =
-  Store.L2_levels.store store level hash
+let save_level {store; scope; _} Layer1.{hash; level} =
+  Store.L2_levels.store ?scope store level hash
 
-let save_l2_block {store; _} (head : Sc_rollup_block.t) =
-  Store.L2_blocks.store store head
+let save_l2_block {store; scope; _} (head : Sc_rollup_block.t) =
+  Store.L2_blocks.store ?scope store head
 
 let notify_processed_tezos_level node_ctxt level =
   node_ctxt.sync.processed_level <- level ;
@@ -276,6 +276,7 @@ let set_l2_head node_ctxt (head : Sc_rollup_block.t) =
   let open Lwt_result_syntax in
   let+ () =
     Store.State.L2_head.set
+      ?scope:node_ctxt.scope
       node_ctxt.store
       (head.header.block_hash, head.header.level)
   in
@@ -283,22 +284,24 @@ let set_l2_head node_ctxt (head : Sc_rollup_block.t) =
   Metrics.wrap (fun () -> Metrics.Inbox.set_head_level head.header.level) ;
   Lwt_watcher.notify node_ctxt.global_block_watcher head
 
-let is_processed {store; _} head =
+let is_processed {store; scope; _} head =
   let open Lwt_result_syntax in
-  let+ level = Store.L2_blocks.find_level store head in
+  let+ level = Store.L2_blocks.find_level ?scope store head in
   Option.is_some level
 
-let last_processed_head_opt {store; _} = Store.L2_blocks.find_head store
+let last_processed_head_opt {store; scope; _} =
+  Store.L2_blocks.find_head ?scope store
 
-let set_finalized {store; _} hash level =
-  Store.State.Finalized_level.set store (hash, level)
+let set_finalized {store; scope; _} hash level =
+  Store.State.Finalized_level.set ?scope store (hash, level)
 
-let get_finalized_level {store; _} =
+let get_finalized_level {store; scope; _} =
   let open Lwt_result_syntax in
-  let+ f = Store.State.Finalized_level.get store in
+  let+ f = Store.State.Finalized_level.get ?scope store in
   match f with None -> 0l | Some (_h, l) -> l
 
-let find_l2_block {store; _} block_hash = Store.L2_blocks.find store block_hash
+let find_l2_block {store; scope; _} block_hash =
+  Store.L2_blocks.find ?scope store block_hash
 
 let get_l2_block node_ctxt block_hash =
   let open Lwt_result_syntax in
@@ -321,14 +324,15 @@ let find_l2_block_by_level node_ctxt level =
   | None -> return_none
   | Some block_hash -> find_l2_block node_ctxt block_hash
 
-let get_finalized_head_opt {store; _} = Store.L2_blocks.find_finalized store
+let get_finalized_head_opt {store; scope; _} =
+  Store.L2_blocks.find_finalized ?scope store
 
 let head_of_block_level (hash, level) = {Layer1.hash; level}
 
 let block_level_of_head Layer1.{hash; level} = (hash, level)
 
-let get_l2_block_predecessor {store; _} hash =
-  Store.L2_blocks.find_predecessor store hash
+let get_l2_block_predecessor {store; scope; _} hash =
+  Store.L2_blocks.find_predecessor ?scope store hash
 
 let get_predecessor_opt node_ctxt (hash, level) =
   let open Lwt_result_syntax in
@@ -407,7 +411,9 @@ let tick_search ~big_step_blocks node_ctxt ?min_level head tick =
       (* The starting block contains the tick we want, we are done. *)
       return_some head
   else
-    let* last_gc_target = Store.State.Last_gc_target.get node_ctxt.store in
+    let* last_gc_target =
+      Store.State.Last_gc_target.get ?scope:node_ctxt.scope node_ctxt.store
+    in
     let first_available_level =
       Option.value last_gc_target ~default:node_ctxt.genesis_info.level
     in
@@ -492,8 +498,8 @@ let block_with_tick node_ctxt ?min_level ~max_level tick =
      in
      tick_search ~big_step_blocks:4096 node_ctxt ?min_level head tick
 
-let find_commitment {store; _} commitment_hash =
-  Store.Commitments.find store commitment_hash
+let find_commitment {store; scope; _} commitment_hash =
+  Store.Commitments.find ?scope store commitment_hash
 
 let get_commitment node_ctxt commitment_hash =
   let open Lwt_result_syntax in
@@ -511,8 +517,8 @@ let commitment_exists node_ctxt hash =
   let+ c = find_commitment node_ctxt hash in
   Option.is_some c
 
-let save_commitment {store; _} commitment =
-  Store.Commitments.store store commitment
+let save_commitment {store; scope; _} commitment =
+  Store.Commitments.store ?scope store commitment
 
 let tick_offset_of_commitment_period node_ctxt (commitment : Commitment.t) =
   let open Lwt_result_syntax in
@@ -527,11 +533,11 @@ let tick_offset_of_commitment_period node_ctxt (commitment : Commitment.t) =
      period *)
   Z.sub commitment_final_tick (Z.of_int64 commitment.number_of_ticks)
 
-let commitment_published_at_level {store; _} commitment =
-  Store.Commitments_published_at_levels.get store commitment
+let commitment_published_at_level {store; scope; _} commitment =
+  Store.Commitments_published_at_levels.get ?scope store commitment
 
-let set_commitment_published_at_level {store; _} hash levels =
-  Store.Commitments_published_at_levels.register store hash levels
+let set_commitment_published_at_level {store; scope; _} hash levels =
+  Store.Commitments_published_at_levels.register ?scope store hash levels
 
 type commitment_source = Anyone | Us
 
@@ -548,7 +554,12 @@ let commitment_was_published node_ctxt ~source commitment_hash =
 let set_lcc node_ctxt lcc =
   let open Lwt_result_syntax in
   let lcc_l1 = Reference.get node_ctxt.lcc in
-  let* () = Store.State.LCC.set node_ctxt.store (lcc.commitment, lcc.level) in
+  let* () =
+    Store.State.LCC.set
+      ?scope:node_ctxt.scope
+      node_ctxt.store
+      (lcc.commitment, lcc.level)
+  in
   Metrics.wrap (fun () -> Metrics.Info.set_lcc_level_local lcc.level) ;
   if lcc.level > lcc_l1.level then (
     Reference.set node_ctxt.lcc lcc ;
@@ -558,9 +569,9 @@ let set_lcc node_ctxt lcc =
   in
   return_unit
 
-let last_seen_lcc {store; genesis_info; _} =
+let last_seen_lcc {store; genesis_info; scope; _} =
   let open Lwt_result_syntax in
-  let+ lcc = Store.State.LCC.get store in
+  let+ lcc = Store.State.LCC.get ?scope store in
   match lcc with
   | Some (commitment, level) -> {commitment; level}
   | None ->
@@ -571,7 +582,10 @@ let register_published_commitment node_ctxt commitment ~first_published_at_level
   let open Lwt_result_syntax in
   let commitment_hash = Commitment.hash commitment in
   let* prev_publication =
-    Store.Commitments_published_at_levels.get node_ctxt.store commitment_hash
+    Store.Commitments_published_at_levels.get
+      ?scope:node_ctxt.scope
+      node_ctxt.store
+      commitment_hash
   in
   let published_at_level = if published_by_us then Some level else None in
   let* () =
@@ -587,7 +601,10 @@ let register_published_commitment node_ctxt commitment ~first_published_at_level
       else Metrics.Info.set_lpc_level_l1 level) ;
   when_ published_by_us @@ fun () ->
   let* () =
-    Store.State.LPC.set node_ctxt.store (commitment_hash, commitment.inbox_level)
+    Store.State.LPC.set
+      ?scope:node_ctxt.scope
+      node_ctxt.store
+      (commitment_hash, commitment.inbox_level)
   in
   let update_lpc_ref =
     match Reference.get node_ctxt.lpc with
@@ -597,7 +614,8 @@ let register_published_commitment node_ctxt commitment ~first_published_at_level
   if update_lpc_ref then Reference.set node_ctxt.lpc (Some commitment) ;
   return_unit
 
-let find_inbox {store; _} inbox_hash = Store.Inboxes.find store inbox_hash
+let find_inbox {store; scope; _} inbox_hash =
+  Store.Inboxes.find ?scope store inbox_hash
 
 let get_inbox node_ctxt inbox_hash =
   let open Lwt_result_syntax in
@@ -610,10 +628,10 @@ let get_inbox node_ctxt inbox_hash =
         inbox_hash
   | Some i -> return i
 
-let save_inbox {store; _} inbox = Store.Inboxes.store store inbox
+let save_inbox {store; scope; _} inbox = Store.Inboxes.store ?scope store inbox
 
-let find_inbox_by_block_hash {store; _} block_hash =
-  Store.Inboxes.find_by_block_hash store block_hash
+let find_inbox_by_block_hash {store; scope; _} block_hash =
+  Store.Inboxes.find_by_block_hash ?scope store block_hash
 
 let inbox_of_head node_ctxt Layer1.{hash = block_hash; level = block_level} =
   let open Lwt_result_syntax in
@@ -646,8 +664,8 @@ let get_inbox_by_block_hash node_ctxt hash =
   let* level = level_of_hash node_ctxt hash in
   inbox_of_head node_ctxt {hash; level}
 
-let find_messages {store; _} payload_hash =
-  Store.Messages.find store payload_hash
+let find_messages {store; scope; _} payload_hash =
+  Store.Messages.find ?scope store payload_hash
 
 let get_messages node_ctxt messages_hash =
   let open Lwt_result_syntax in
@@ -665,25 +683,33 @@ let get_num_messages node_ctxt hash =
   let+ messages = get_messages node_ctxt hash in
   List.length messages
 
-let save_messages {store; _} key ~level messages =
-  Store.Messages.store store ~level key (messages :> string list)
+let save_messages {store; scope; _} key ~level messages =
+  Store.Messages.store ?scope store ~level key (messages :> string list)
 
-let set_outbox_message_executed {store; _} ~outbox_level ~index =
-  Store.Outbox_messages.set_outbox_message_executed store ~outbox_level ~index
+let set_outbox_message_executed {store; scope; _} ~outbox_level ~index =
+  Store.Outbox_messages.set_outbox_message_executed
+    ?scope
+    store
+    ~outbox_level
+    ~index
 
-let register_outbox_messages {store; _} ~outbox_level ~indexes =
+let register_outbox_messages {store; scope; _} ~outbox_level ~indexes =
   let open Lwt_result_syntax in
   if indexes = [] then
     (* Remove any previously added messages for this level (e.g. in case of
        reorg) because there aren't any in this level. *)
-    Store.Outbox_messages.delete_outbox_messages store ~outbox_level
+    Store.Outbox_messages.delete_outbox_messages ?scope store ~outbox_level
   else
     (* Overwrite (or add) messages for this level. *)
     let*? indexes = Bitset.from_list indexes in
-    Store.Outbox_messages.register_outbox_messages store ~outbox_level ~indexes
+    Store.Outbox_messages.register_outbox_messages
+      ?scope
+      store
+      ~outbox_level
+      ~indexes
 
 let get_executable_pending_outbox_messages ?outbox_level
-    {store; lcc; current_protocol; _} =
+    {store; lcc; current_protocol; scope; _} =
   let open Lwt_result_syntax in
   let max_level = (Reference.get lcc).level in
   let constants = (Reference.get current_protocol).constants.sc_rollup in
@@ -694,7 +720,7 @@ let get_executable_pending_outbox_messages ?outbox_level
        src/proto_alpha/lib_protocol/sc_rollup_operations.ml. *)
   in
   match outbox_level with
-  | None -> Store.Outbox_messages.pending store ~min_level ~max_level
+  | None -> Store.Outbox_messages.pending ?scope store ~min_level ~max_level
   | Some outbox_level when outbox_level > max_level || outbox_level < min_level
     ->
       return_nil
@@ -705,7 +731,7 @@ let get_executable_pending_outbox_messages ?outbox_level
         ~max_level:outbox_level
 
 let get_unexecutable_pending_outbox_messages ?outbox_level
-    ({store; lcc; _} as node_ctxt) =
+    ({store; lcc; scope; _} as node_ctxt) =
   let open Lwt_result_syntax in
   let* head = last_processed_head_opt node_ctxt in
   let*? max_level =
@@ -715,18 +741,19 @@ let get_unexecutable_pending_outbox_messages ?outbox_level
   in
   let min_level = Int32.succ (Reference.get lcc).level in
   match outbox_level with
-  | None -> Store.Outbox_messages.pending store ~min_level ~max_level
+  | None -> Store.Outbox_messages.pending ?scope store ~min_level ~max_level
   | Some outbox_level when outbox_level > max_level || outbox_level < min_level
     ->
       return_nil
   | Some outbox_level ->
       Store.Outbox_messages.pending
+        ?scope
         store
         ~min_level:outbox_level
         ~max_level:outbox_level
 
 let get_pending_outbox_messages ?outbox_level
-    ({store; lcc; current_protocol; _} as node_ctxt) =
+    ({store; lcc; current_protocol; scope; _} as node_ctxt) =
   let open Lwt_result_syntax in
   let* head = last_processed_head_opt node_ctxt in
   let*? max_level =
@@ -745,10 +772,12 @@ let get_pending_outbox_messages ?outbox_level
 
   let+ messages =
     match outbox_level with
-    | None -> Store.Outbox_messages.pending store ~min_level:0l ~max_level
+    | None ->
+        Store.Outbox_messages.pending ?scope store ~min_level:0l ~max_level
     | Some outbox_level when outbox_level > max_level -> return_nil
     | Some outbox_level ->
         Store.Outbox_messages.pending
+          ?scope
           store
           ~min_level:outbox_level
           ~max_level:outbox_level
@@ -766,7 +795,9 @@ let get_pending_outbox_messages ?outbox_level
 
 let get_full_l2_block ?get_outbox_messages node_ctxt block_hash =
   let open Lwt_result_syntax in
-  let* block = Store.L2_blocks.find_full node_ctxt.store block_hash in
+  let* block =
+    Store.L2_blocks.find_full ?scope:node_ctxt.scope node_ctxt.store block_hash
+  in
   match block with
   | None ->
       failwith "Could not retrieve L2 block for %a" Block_hash.pp block_hash
@@ -796,9 +827,9 @@ type proto_info = {
   protocol : Protocol_hash.t;
 }
 
-let protocol_of_level_with_store (store : _ Store.t) level =
+let protocol_of_level_with_store ?scope (store : _ Store.t) level =
   let open Lwt_result_syntax in
-  let* p = Store.Protocols.proto_of_level store level in
+  let* p = Store.Protocols.proto_of_level ?scope store level in
   match p with
   | None ->
       failwith
@@ -814,7 +845,7 @@ let protocol_of_level_with_store (store : _ Store.t) level =
 
 let protocol_of_level node_ctxt level =
   assert (level >= node_ctxt.genesis_info.level) ;
-  protocol_of_level_with_store node_ctxt.store level
+  protocol_of_level_with_store ?scope:node_ctxt.scope node_ctxt.store level
 
 let last_seen_protocol node_ctxt =
   let open Lwt_result_syntax in
@@ -823,7 +854,9 @@ let last_seen_protocol node_ctxt =
 
 let protocol_activation_level node_ctxt protocol_hash =
   let open Lwt_result_syntax in
-  let* p = Store.Protocols.find node_ctxt.store protocol_hash in
+  let* p =
+    Store.Protocols.find ?scope:node_ctxt.scope node_ctxt.store protocol_hash
+  in
   match p with
   | Some p -> return p.level
   | None ->
@@ -837,7 +870,10 @@ let save_protocol_info node_ctxt (block : Layer1.header)
     ~(predecessor : Layer1.header) =
   let open Lwt_result_syntax in
   let* pred_proto =
-    Store.Protocols.proto_of_level node_ctxt.store predecessor.level
+    Store.Protocols.proto_of_level
+      ?scope:node_ctxt.scope
+      node_ctxt.store
+      predecessor.level
   in
   match pred_proto with
   | Some {proto_level; _} when proto_level = block.header.proto_level ->
@@ -906,7 +942,9 @@ let save_protocol_info node_ctxt (block : Layer1.header)
           ~block:(`Hash (block.hash, 0))
           ()
       in
-      let* cur_proto_info = Store.Protocols.find node_ctxt.store protocol in
+      let* cur_proto_info =
+        Store.Protocols.find ?scope:node_ctxt.scope node_ctxt.store protocol
+      in
       let to_save =
         (* Save the protocol information if we are looking at a migration block,
            or if we had protocol information that we missed (e.g. in degraded
@@ -931,7 +969,7 @@ let save_protocol_info node_ctxt (block : Layer1.header)
         in
         Store.Protocols.store node_ctxt.store proto_info
 
-let save_protocols_from_l1 {cctxt; store; _} =
+let save_protocols_from_l1 {cctxt; store; scope; _} =
   let open Lwt_result_syntax in
   let open Tezos_shell_services.Chain_services in
   let*! protocols = Protocols.list cctxt () in
@@ -947,10 +985,10 @@ let save_protocols_from_l1 {cctxt; store; _} =
             Store.Protocols.
               {protocol; proto_level; level = Activation_level level}
           in
-          Store.Protocols.store store proto_info)
+          Store.Protocols.store ?scope store proto_info)
         protocols
 
-let get_slot_header {store; _} ~published_in_block_hash slot_index =
+let get_slot_header {store; scope; _} ~published_in_block_hash slot_index =
   Error.trace_lwt_result_with
     "Could not retrieve slot header for slot index %d published in block %a"
     slot_index
@@ -960,6 +998,7 @@ let get_slot_header {store; _} ~published_in_block_hash slot_index =
   let open Lwt_result_syntax in
   let* sh =
     Store.Dal_slots_headers.find_slot_header
+      ?scope
       store
       published_in_block_hash
       ~slot_index
@@ -972,45 +1011,55 @@ let get_slot_header {store; _} ~published_in_block_hash slot_index =
         published_in_block_hash
   | Some sh -> return sh
 
-let get_all_slot_headers {store; _} ~published_in_block_hash =
-  Store.Dal_slots_headers.list_slot_headers store published_in_block_hash
+let get_all_slot_headers {store; scope; _} ~published_in_block_hash =
+  Store.Dal_slots_headers.list_slot_headers ?scope store published_in_block_hash
 
-let get_slot_indexes {store; _} ~published_in_block_hash =
-  Store.Dal_slots_headers.list_slot_indexes store published_in_block_hash
+let get_slot_indexes {store; scope; _} ~published_in_block_hash =
+  Store.Dal_slots_headers.list_slot_indexes ?scope store published_in_block_hash
 
-let save_slot_header {store; _} ~published_in_block_hash
+let save_slot_header {store; scope; _} ~published_in_block_hash
     (slot_header : Dal.Slot_header.t) =
-  Store.Dal_slots_headers.store store published_in_block_hash slot_header
+  Store.Dal_slots_headers.store ?scope store published_in_block_hash slot_header
 
-let find_slot_status {store; _} ~confirmed_in_block_hash slot_index =
+let find_slot_status {store; scope; _} ~confirmed_in_block_hash slot_index =
   (* DAL/FIXME: https://gitlab.com/tezos/tezos/-/issues/7604
 
      Remove Dal_slots_statuses if MR
      https://gitlab.com/tezos/tezos/-/merge_requests/15640 is merged. *)
   Store.Dal_slots_statuses.find_slot_status
+    ?scope
     store
     confirmed_in_block_hash
     ~slot_index
 
-let list_slots_statuses {store; _} ~confirmed_in_block_hash =
-  Store.Dal_slots_statuses.list_slot_statuses store confirmed_in_block_hash
+let list_slots_statuses {store; scope; _} ~confirmed_in_block_hash =
+  Store.Dal_slots_statuses.list_slot_statuses
+    ?scope
+    store
+    confirmed_in_block_hash
 
-let save_slot_status {store; _} current_block_hash slot_index status =
-  Store.Dal_slots_statuses.store store current_block_hash slot_index status
+let save_slot_status {store; scope; _} current_block_hash slot_index status =
+  Store.Dal_slots_statuses.store
+    ?scope
+    store
+    current_block_hash
+    slot_index
+    status
 
 type gc_level = {gc_triggered_at : int32; gc_target : int32}
 
-let get_gc_info_aux {store; _} step =
+let get_gc_info_aux {store; scope; _} step =
   let open Lwt_result_syntax in
   let* gc_triggered_at =
     match step with
-    | `Started -> Store.State.Last_gc_triggered_at.get store
-    | `Successful -> Store.State.Last_successful_gc_triggered_at.get store
+    | `Started -> Store.State.Last_gc_triggered_at.get ?scope store
+    | `Successful ->
+        Store.State.Last_successful_gc_triggered_at.get ?scope store
   in
   let* gc_target =
     match step with
-    | `Started -> Store.State.Last_gc_target.get store
-    | `Successful -> Store.State.Last_successful_gc_target.get store
+    | `Started -> Store.State.Last_gc_target.get ?scope store
+    | `Successful -> Store.State.Last_successful_gc_target.get ?scope store
   in
   match (gc_triggered_at, gc_target) with
   | None, _ | _, None -> return_none
@@ -1030,23 +1079,27 @@ let get_gc_info node_ctxt step =
 
 let first_available_level node_ctxt =
   let open Lwt_result_syntax in
-  let+ last_gc_target = Store.State.Last_gc_target.get node_ctxt.store in
+  let+ last_gc_target =
+    Store.State.Last_gc_target.get ?scope:node_ctxt.scope node_ctxt.store
+  in
   Option.value last_gc_target ~default:node_ctxt.genesis_info.level
 
 let get_last_context_split_level node_ctxt =
-  Store.State.Last_context_split.get node_ctxt.store
+  Store.State.Last_context_split.get ?scope:node_ctxt.scope node_ctxt.store
 
-let save_gc_info {store; _} step ~at_level ~gc_level =
+let save_gc_info {store; scope; _} step ~at_level ~gc_level =
   let open Lwt_syntax in
   let* res =
     let open Lwt_result_syntax in
     match step with
     | `Started ->
-        let* () = Store.State.Last_gc_target.set store gc_level in
-        Store.State.Last_gc_triggered_at.set store at_level
+        let* () = Store.State.Last_gc_target.set ?scope store gc_level in
+        Store.State.Last_gc_triggered_at.set ?scope store at_level
     | `Successful ->
-        let* () = Store.State.Last_successful_gc_target.set store gc_level in
-        Store.State.Last_successful_gc_triggered_at.set store at_level
+        let* () =
+          Store.State.Last_successful_gc_target.set ?scope store gc_level
+        in
+        Store.State.Last_successful_gc_triggered_at.set ?scope store at_level
   in
   match res with
   | Error _ -> Event.gc_levels_storage_failure ()
@@ -1066,7 +1119,10 @@ let splitting_period node_ctxt =
   Option.value node_ctxt.config.gc_parameters.context_splitting_period ~default
 
 let save_context_split_level node_ctxt level =
-  Store.State.Last_context_split.set node_ctxt.store level
+  Store.State.Last_context_split.set
+    ?scope:node_ctxt.scope
+    node_ctxt.store
+    level
 
 let candidate_gc_level node_ctxt =
   let open Lwt_result_syntax in
@@ -1086,7 +1142,9 @@ let gc ?(wait_finished = false) ?(force = false) node_ctxt ~(level : int32) =
      called. *)
   let* gc_level = candidate_gc_level node_ctxt in
   let* last_gc_target =
-    Store.State.Last_successful_gc_target.get node_ctxt.store
+    Store.State.Last_successful_gc_target.get
+      ?scope:node_ctxt.scope
+      node_ctxt.store
   in
   let last_gc_target =
     Option.value last_gc_target ~default:node_ctxt.genesis_info.level
@@ -1102,7 +1160,9 @@ let gc ?(wait_finished = false) ?(force = false) node_ctxt ~(level : int32) =
     when (force || Int32.(sub gc_level last_gc_target >= frequency))
          && Context.is_gc_finished node_ctxt.context -> (
       let* hash = hash_of_level node_ctxt gc_level in
-      let* context = Store.L2_blocks.find_context node_ctxt.store hash in
+      let* context =
+        Store.L2_blocks.find_context ?scope:node_ctxt.scope node_ctxt.store hash
+      in
       match context with
       | None ->
           failwith

@@ -63,10 +63,15 @@ module Commitments : sig
   (** [store ?conn s commitment] stores a new [commitment] associated to its
       hash and returns it. *)
   val store :
-    ?conn:Sqlite.conn -> rw -> Commitment.t -> Commitment.Hash.t tzresult Lwt.t
+    ?scope:Opentelemetry.Scope.t ->
+    ?conn:Sqlite.conn ->
+    rw ->
+    Commitment.t ->
+    Commitment.Hash.t tzresult Lwt.t
 
   (** Retrieve a commitment by its hash. *)
   val find :
+    ?scope:Opentelemetry.Scope.t ->
     ?conn:Sqlite.conn ->
     _ t ->
     Commitment.Hash.t ->
@@ -75,11 +80,19 @@ module Commitments : sig
   (** Retrieve a commitment corresponding to the LCC, the last cemented
       commitment. *)
   val find_lcc :
-    ?conn:Sqlite.conn -> _ t -> unit -> Commitment.t option tzresult Lwt.t
+    ?scope:Opentelemetry.Scope.t ->
+    ?conn:Sqlite.conn ->
+    _ t ->
+    unit ->
+    Commitment.t option tzresult Lwt.t
 
   (** Retrieve the last commitment published by the rollup node
       (as known from the handled L1 blocks). *)
-  val find_lpc : ?conn:Sqlite.conn -> _ t -> Commitment.t option tzresult Lwt.t
+  val find_lpc :
+    ?scope:Opentelemetry.Scope.t ->
+    ?conn:Sqlite.conn ->
+    _ t ->
+    Commitment.t option tzresult Lwt.t
 end
 
 (** Storage mapping commitment hashes to the level when they were published by
@@ -97,6 +110,7 @@ module Commitments_published_at_levels : sig
   (** [register ?conn s hash levels] stores the publication levels for
       commitment whose hash is [hash].  *)
   val register :
+    ?scope:Opentelemetry.Scope.t ->
     ?conn:Sqlite.conn ->
     rw ->
     Commitment.Hash.t ->
@@ -105,6 +119,7 @@ module Commitments_published_at_levels : sig
 
   (** Retrieve the publication levels for a commitment by its hash. *)
   val get :
+    ?scope:Opentelemetry.Scope.t ->
     ?conn:Sqlite.conn ->
     _ t ->
     Commitment.Hash.t ->
@@ -112,22 +127,39 @@ module Commitments_published_at_levels : sig
 
   (** Retrieve the level at which a commitment was first published. *)
   val get_first_published_level :
-    ?conn:Sqlite.conn -> _ t -> Commitment.Hash.t -> int32 option tzresult Lwt.t
+    ?scope:Opentelemetry.Scope.t ->
+    ?conn:Sqlite.conn ->
+    _ t ->
+    Commitment.Hash.t ->
+    int32 option tzresult Lwt.t
 end
 
 (** Aggregated collection of messages from the L1 inbox *)
 module Inboxes : sig
   (** [store ?conn s inbox] stores the [inbox], associated to its hash and
       returns it. *)
-  val store : ?conn:Sqlite.conn -> rw -> Inbox.t -> Inbox_hash.t tzresult Lwt.t
+  val store :
+    ?scope:Opentelemetry.Scope.t ->
+    ?conn:Sqlite.conn ->
+    rw ->
+    Inbox.t ->
+    Inbox_hash.t tzresult Lwt.t
 
   (** Retrieve an inbox by its hash. *)
   val find :
-    ?conn:Sqlite.conn -> _ t -> Inbox_hash.t -> Inbox.t option tzresult Lwt.t
+    ?scope:Opentelemetry.Scope.t ->
+    ?conn:Sqlite.conn ->
+    _ t ->
+    Inbox_hash.t ->
+    Inbox.t option tzresult Lwt.t
 
   (** Retrieve an inbox by its the block hash in which it appeared. *)
   val find_by_block_hash :
-    ?conn:Sqlite.conn -> _ t -> Block_hash.t -> Inbox.t option tzresult Lwt.t
+    ?scope:Opentelemetry.Scope.t ->
+    ?conn:Sqlite.conn ->
+    _ t ->
+    Block_hash.t ->
+    Inbox.t option tzresult Lwt.t
 end
 
 (** Storage for persisting messages downloaded from the L1 node. *)
@@ -135,6 +167,7 @@ module Messages : sig
   (** [store ?conn s ~level hash messages] stores the [messages] who's payload
       hash is [hash] that appeared in inbox level [~level]. *)
   val store :
+    ?scope:Opentelemetry.Scope.t ->
     ?conn:Sqlite.conn ->
     rw ->
     level:int32 ->
@@ -144,6 +177,7 @@ module Messages : sig
 
   (** Retrieve messages by their payload hash. *)
   val find :
+    ?scope:Opentelemetry.Scope.t ->
     ?conn:Sqlite.conn ->
     _ t ->
     Merkelized_payload_hashes_hash.t ->
@@ -157,6 +191,7 @@ module Outbox_messages : sig
       [max_level]. The result is given as a list of pairs whose first component
       is the outbox level and the second is the message indexes list. *)
   val pending :
+    ?scope:Opentelemetry.Scope.t ->
     ?conn:Sqlite.conn ->
     _ t ->
     min_level:int32 ->
@@ -165,6 +200,7 @@ module Outbox_messages : sig
 
   (** Register outbox messages for a given outbox level by its indexes. *)
   val register_outbox_messages :
+    ?scope:Opentelemetry.Scope.t ->
     ?conn:Sqlite.conn ->
     rw ->
     outbox_level:int32 ->
@@ -173,11 +209,16 @@ module Outbox_messages : sig
 
   (** Delete outbox messages for a given outbox level. *)
   val delete_outbox_messages :
-    ?conn:Sqlite.conn -> rw -> outbox_level:int32 -> unit tzresult Lwt.t
+    ?scope:Opentelemetry.Scope.t ->
+    ?conn:Sqlite.conn ->
+    rw ->
+    outbox_level:int32 ->
+    unit tzresult Lwt.t
 
   (** Register an outbox message as executed by its outbox level and its index
       in the outbox. *)
   val set_outbox_message_executed :
+    ?scope:Opentelemetry.Scope.t ->
     ?conn:Sqlite.conn ->
     rw ->
     outbox_level:int32 ->
@@ -204,10 +245,16 @@ module Protocols : sig
 
   (** Store a new protocol with its activation level. NOTE: if the protocol hash
       is already registered, it will be overwritten.  *)
-  val store : ?conn:Sqlite.conn -> rw -> proto_info -> unit tzresult Lwt.t
+  val store :
+    ?scope:Opentelemetry.Scope.t ->
+    ?conn:Sqlite.conn ->
+    rw ->
+    proto_info ->
+    unit tzresult Lwt.t
 
   (** Retrieve protocol information by protocol hash. *)
   val find :
+    ?scope:Opentelemetry.Scope.t ->
     ?conn:Sqlite.conn ->
     _ t ->
     Protocol_hash.t ->
@@ -217,10 +264,18 @@ module Protocols : sig
       appears. It returns [None] if [level] is before the activation of the
       first known protocol. *)
   val proto_of_level :
-    ?conn:Sqlite.conn -> _ t -> int32 -> proto_info option tzresult Lwt.t
+    ?scope:Opentelemetry.Scope.t ->
+    ?conn:Sqlite.conn ->
+    _ t ->
+    int32 ->
+    proto_info option tzresult Lwt.t
 
   (** Returns the last protocol by activation level. *)
-  val last : ?conn:Sqlite.conn -> _ t -> proto_info option tzresult Lwt.t
+  val last :
+    ?scope:Opentelemetry.Scope.t ->
+    ?conn:Sqlite.conn ->
+    _ t ->
+    proto_info option tzresult Lwt.t
 end
 
 (* FIXME: https://gitlab.com/tezos/tezos/-/issues/7952
@@ -235,6 +290,7 @@ module Dal_slots_headers : sig
   (** [store ?conn s block slot_header] stores the slot header [slot_header] as
       being published in the L1 block whose hash is [block]. *)
   val store :
+    ?scope:Opentelemetry.Scope.t ->
     ?conn:Sqlite.conn ->
     rw ->
     Block_hash.t ->
@@ -244,6 +300,7 @@ module Dal_slots_headers : sig
   (** Retrieve a published slot header by its publication block and slot
       index. *)
   val find_slot_header :
+    ?scope:Opentelemetry.Scope.t ->
     ?conn:Sqlite.conn ->
     _ t ->
     Block_hash.t ->
@@ -252,6 +309,7 @@ module Dal_slots_headers : sig
 
   (** List all slot headers published in a block. *)
   val list_slot_headers :
+    ?scope:Opentelemetry.Scope.t ->
     ?conn:Sqlite.conn ->
     _ t ->
     Block_hash.t ->
@@ -259,6 +317,7 @@ module Dal_slots_headers : sig
 
   (** List all indexes of slot headers published in a block. *)
   val list_slot_indexes :
+    ?scope:Opentelemetry.Scope.t ->
     ?conn:Sqlite.conn ->
     _ t ->
     Block_hash.t ->
@@ -275,6 +334,7 @@ module Dal_slots_statuses : sig
   (** [store ?conn s block slot_index status] store the attestation status of
       slot published in [block] and index [slot_index]. *)
   val store :
+    ?scope:Opentelemetry.Scope.t ->
     ?conn:Sqlite.conn ->
     rw ->
     Block_hash.t ->
@@ -284,6 +344,7 @@ module Dal_slots_statuses : sig
 
   (** Retrieve the attestation status of a DAL slot. *)
   val find_slot_status :
+    ?scope:Opentelemetry.Scope.t ->
     ?conn:Sqlite.conn ->
     _ t ->
     Block_hash.t ->
@@ -292,6 +353,7 @@ module Dal_slots_statuses : sig
 
   (** List attestation statuses of all slots published in a given L1 block. *)
   val list_slot_statuses :
+    ?scope:Opentelemetry.Scope.t ->
     ?conn:Sqlite.conn ->
     _ t ->
     Block_hash.t ->
@@ -303,21 +365,35 @@ module L2_levels : sig
   (** [store ?conn s level block] associates the block hash [block] to
       [level]. *)
   val store :
-    ?conn:Sqlite.conn -> rw -> int32 -> Block_hash.t -> unit tzresult Lwt.t
+    ?scope:Opentelemetry.Scope.t ->
+    ?conn:Sqlite.conn ->
+    rw ->
+    int32 ->
+    Block_hash.t ->
+    unit tzresult Lwt.t
 
   (** Retrieve the block hash associated to a given level. *)
   val find :
-    ?conn:Sqlite.conn -> _ t -> int32 -> Block_hash.t option tzresult Lwt.t
+    ?scope:Opentelemetry.Scope.t ->
+    ?conn:Sqlite.conn ->
+    _ t ->
+    int32 ->
+    Block_hash.t option tzresult Lwt.t
 end
 
 (** Storage for L2 blocks contracted by the rollup node. *)
 module L2_blocks : sig
   (** Store an L2 block. *)
   val store :
-    ?conn:Sqlite.conn -> rw -> Sc_rollup_block.t -> unit tzresult Lwt.t
+    ?scope:Opentelemetry.Scope.t ->
+    ?conn:Sqlite.conn ->
+    rw ->
+    Sc_rollup_block.t ->
+    unit tzresult Lwt.t
 
   (** Retrieve an L2 block by the L1 block hash. *)
   val find :
+    ?scope:Opentelemetry.Scope.t ->
     ?conn:Sqlite.conn ->
     _ t ->
     Block_hash.t ->
@@ -325,14 +401,23 @@ module L2_blocks : sig
 
   (** Retrieve an L2 block by its level. *)
   val find_by_level :
-    ?conn:Sqlite.conn -> _ t -> int32 -> Sc_rollup_block.t option tzresult Lwt.t
+    ?scope:Opentelemetry.Scope.t ->
+    ?conn:Sqlite.conn ->
+    _ t ->
+    int32 ->
+    Sc_rollup_block.t option tzresult Lwt.t
 
   (** Retrieve the level of an L2 block with its hash. *)
   val find_level :
-    ?conn:Sqlite.conn -> _ t -> Block_hash.t -> int32 option tzresult Lwt.t
+    ?scope:Opentelemetry.Scope.t ->
+    ?conn:Sqlite.conn ->
+    _ t ->
+    Block_hash.t ->
+    int32 option tzresult Lwt.t
 
   (** Retrieve the context hash for an L2 block with its hash. *)
   val find_context :
+    ?scope:Opentelemetry.Scope.t ->
     ?conn:Sqlite.conn ->
     _ t ->
     Block_hash.t ->
@@ -340,14 +425,21 @@ module L2_blocks : sig
 
   (** Retrieve the current head of the L2 chain. *)
   val find_head :
-    ?conn:Sqlite.conn -> _ t -> Sc_rollup_block.t option tzresult Lwt.t
+    ?scope:Opentelemetry.Scope.t ->
+    ?conn:Sqlite.conn ->
+    _ t ->
+    Sc_rollup_block.t option tzresult Lwt.t
 
   (** Retrieve the currently last finalized block of the L2 chain. *)
   val find_finalized :
-    ?conn:Sqlite.conn -> _ t -> Sc_rollup_block.t option tzresult Lwt.t
+    ?scope:Opentelemetry.Scope.t ->
+    ?conn:Sqlite.conn ->
+    _ t ->
+    Sc_rollup_block.t option tzresult Lwt.t
 
   (** Returns the predecessor, and its level, of an L2 block. *)
   val find_predecessor :
+    ?scope:Opentelemetry.Scope.t ->
     ?conn:Sqlite.conn ->
     _ t ->
     Block_hash.t ->
@@ -356,6 +448,7 @@ module L2_blocks : sig
   (** Returns a full L2 block (i.e. with all information) with a single database
       query. NOTE: The result does not contain the outbox. *)
   val find_full :
+    ?scope:Opentelemetry.Scope.t ->
     ?conn:Sqlite.conn ->
     _ t ->
     Block_hash.t ->
@@ -367,9 +460,18 @@ module State : sig
   module type S = sig
     type value
 
-    val set : ?conn:Sqlite.conn -> rw -> value -> unit tzresult Lwt.t
+    val set :
+      ?scope:Opentelemetry.Scope.t ->
+      ?conn:Sqlite.conn ->
+      rw ->
+      value ->
+      unit tzresult Lwt.t
 
-    val get : ?conn:Sqlite.conn -> _ t -> value option tzresult Lwt.t
+    val get :
+      ?scope:Opentelemetry.Scope.t ->
+      ?conn:Sqlite.conn ->
+      _ t ->
+      value option tzresult Lwt.t
   end
 
   type history_mode =

@@ -504,7 +504,10 @@ val get_pending_outbox_messages :
 
 (** [protocol_of_level_with_store store level] returns the protocol of block level [level]. *)
 val protocol_of_level_with_store :
-  _ Store.t -> int32 -> proto_info tzresult Lwt.t
+  ?scope:Opentelemetry.Scope.t ->
+  _ Store.t ->
+  int32 ->
+  proto_info tzresult Lwt.t
 
 (** [protocol_of_level t level] returns the protocol of block level [level]. *)
 val protocol_of_level : _ t -> int32 -> proto_info tzresult Lwt.t
