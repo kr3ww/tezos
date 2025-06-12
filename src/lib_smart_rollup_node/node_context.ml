@@ -90,7 +90,7 @@ type sync_info = {
 
 type 'a t = {
   config : Configuration.t;
-  cctxt : Client_context.full;
+  cctxt : Layer_1.client_context;
   degraded : bool Reference.rw;
   dal_cctxt : Tezos_dal_node_lib.Dal_node_client.cctxt option;
   data_dir : string;
@@ -1253,7 +1253,15 @@ let trace_with ?force_new_trace_id ?trace_state ?service_name ?attrs ?kind
     ?scope
     ?links
     name
-  @@ fun scope -> f {node_ctxt with scope = Some scope}
+  @@ fun scope ->
+  let old_scope = node_ctxt.scope in
+  let node_ctxt = {node_ctxt with scope = Some scope} in
+  node_ctxt.cctxt#set_scope (Some scope) ;
+  Lwt.finalize
+    (fun () -> f node_ctxt)
+    (fun () ->
+      node_ctxt.cctxt#set_scope old_scope ;
+      Lwt.return_unit)
 
 let add_scope_attrs {scope; _} add =
   match scope with

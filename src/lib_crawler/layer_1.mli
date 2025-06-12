@@ -134,12 +134,18 @@ val get_tezos_reorg_for_new_head :
   Block_hash.t * int32 ->
   (Block_hash.t * int32) Reorg.t tzresult Lwt.t
 
+class type client_context = object
+  inherit Client_context.full
+
+  method set_scope : Opentelemetry.Scope.t option -> unit
+end
+
 (** [client_context_with_timeout ctxt timeout] creates a client context where
     RPCs will be made with timeout [timeout] seconds. Calls that timeout will
     resolve with an error [RPC_timeout] which will trigger a reconnection in
     {!iter_heads}.  *)
 val client_context_with_timeout :
-  #Client_context.full -> float -> Client_context.full
+  #Client_context.full -> float -> client_context
 
 (** Returns true iff a connection error is present in the given error trace. *)
 val is_connection_error : error trace -> bool

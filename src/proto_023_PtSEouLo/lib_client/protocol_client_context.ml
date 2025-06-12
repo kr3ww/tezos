@@ -97,7 +97,7 @@ end
 
 (** From a [Client_context.full], the class allows to call RPCs from
     the node and those defined by the protocol. *)
-class wrap_full (t : Client_context.full) : full =
+class wrap_full (t : #Client_context.full) : full =
   object
     inherit Client_context.proxy_context t
 

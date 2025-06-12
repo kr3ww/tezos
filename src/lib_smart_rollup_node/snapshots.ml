@@ -498,6 +498,7 @@ let with_modify_data_dir cctxt ~data_dir ~apply_unsafe_patches
   let* () = check_store_version store_dir in
   let* store = Store.init Read_write ~data_dir in
   let* head = get_head store in
+  let cctxt = Layer_1.client_context_with_timeout cctxt 30. in
   let* (module Plugin) =
     Protocol_plugins.proto_plugin_for_level_with_store store head.header.level
   in
@@ -797,6 +798,7 @@ let export ?rollup_node_endpoint cctxt ~no_checks ~compression ~data_dir ~dest
     ~filename =
   let open Lwt_result_syntax in
   let* unlock = lock_all ~data_dir ~rollup_node_endpoint in
+  let cctxt = Layer_1.client_context_with_timeout cctxt 30. in
   let* snapshot_header =
     pre_export_checks_and_get_snapshot_header cctxt ~no_checks ~data_dir
   in
@@ -809,6 +811,7 @@ let export ?rollup_node_endpoint cctxt ~no_checks ~compression ~data_dir ~dest
 let export_compact cctxt ~no_checks ~compression ~data_dir ~dest ~filename =
   let open Lwt_result_syntax in
   let* unlock = lock_processing ~data_dir in
+  let cctxt = Layer_1.client_context_with_timeout cctxt 30. in
   let* snapshot_header =
     pre_export_checks_and_get_snapshot_header cctxt ~no_checks ~data_dir
   in
@@ -978,6 +981,7 @@ let import ~apply_unsafe_patches ~no_checks ~force cctxt ~data_dir
     ~when_locked:(`Fail (Rollup_node_errors.Could_not_acquire_lock lockfile))
     ~filename:lockfile
   @@ fun () ->
+  let cctxt = Layer_1.client_context_with_timeout cctxt 30. in
   let* snapshot_header, original_history_mode =
     with_open_snapshot ~progress:true snapshot_file
     @@ fun header snapshot_input ->

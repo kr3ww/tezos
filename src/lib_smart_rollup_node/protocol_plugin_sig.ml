@@ -259,7 +259,7 @@ module type REFUTATION_GAME_HELPERS = sig
   (** [get_conflicts cctxt rollup signer] returns the conflicts for commitments
     staked on by [signer]. *)
   val get_conflicts :
-    Client_context.full ->
+    #Client_context.full ->
     Address.t ->
     Signature.public_key_hash ->
     Game.conflict list tzresult Lwt.t
@@ -267,7 +267,7 @@ module type REFUTATION_GAME_HELPERS = sig
   (** [get_ongoing_games cctxt rollup signer] returns the games that [signer] is
     currently playing. *)
   val get_ongoing_games :
-    Client_context.full ->
+    #Client_context.full ->
     Address.t ->
     Signature.public_key_hash ->
     (Game.t * Signature.public_key_hash * Signature.public_key_hash) list

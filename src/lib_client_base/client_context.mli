@@ -183,6 +183,6 @@ end
     in class [Client_context_unix.unix_logger]. *)
 class simple_printer : (string -> string -> unit Lwt.t) -> printer
 
-class proxy_context : full -> full
+class proxy_context : #full -> full
 
 val null_printer : printer

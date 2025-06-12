@@ -36,7 +36,7 @@ val lock : data_dir:string -> Lwt_unix.file_descr tzresult Lwt.t
     requests.
 *)
 val init :
-  #Client_context.full ->
+  #Layer_1.client_context ->
   data_dir:string ->
   irmin_cache_size:int ->
   ?log_kernel_debug_file:string ->
@@ -61,7 +61,7 @@ module For_snapshots : sig
       L1 chain but which can be used to reconstruct the context from historical
       data. This function is used by the {!Snapshots} module. *)
   val create_node_context :
-    #Client_context.full ->
+    #Layer_1.client_context ->
     current_protocol ->
     'store Store.t ->
     'context Context.t ->

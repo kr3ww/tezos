@@ -143,7 +143,7 @@ class type full = object
   inherit ux_options
 end
 
-class proxy_context (obj : full) =
+class proxy_context (obj : #full) =
   object
     method load_passwords = obj#load_passwords
 

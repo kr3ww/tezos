@@ -130,7 +130,7 @@ let process_unseen_head ({node_ctxt; _} as state) ~catching_up ~predecessor
     (head : Layer1.header) =
   let open Lwt_result_syntax in
   let level = head.level in
-  Node_context.trace_with node_ctxt "process_block" @@ fun node_ctxt ->
+  Node_context.trace_with node_ctxt "process_unseen_block" @@ fun node_ctxt ->
   Node_context.add_scope_attrs node_ctxt (fun () ->
       [
         ("rollup_node.block_hash", `String (Block_hash.to_b58check head.hash));
@@ -376,12 +376,13 @@ let on_layer_1_head ({node_ctxt; _} as state) (head : Layer1.header) =
     List.iter_es
       (fun (block, to_prefetch) ->
         let module Plugin = (val state.plugin) in
+        Node_context.trace_with node_ctxt "process_block" @@ fun node_ctxt ->
         Plugin.Layer1_helpers.prefetch_tezos_blocks
           node_ctxt.l1_ctxt
           to_prefetch ;
         let* header = get_header block in
         let catching_up = block.level < head.level in
-        update_l2_chain state ~catching_up header)
+        update_l2_chain {state with node_ctxt} ~catching_up header)
       new_chain_prefetching
   in
   notify_synchronization node_ctxt head.level ;
@@ -1027,6 +1028,9 @@ module Replay = struct
         ~apply_unsafe_patches:false
         ~bail_on_disagree:false
         ~profiling
+    in
+    let cctxt =
+      Layer_1.client_context_with_timeout cctxt configuration.l1_rpc_timeout
     in
     setup_opentelemetry configuration ;
     Node_context_loader.init

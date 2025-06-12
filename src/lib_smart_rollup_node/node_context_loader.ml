@@ -63,7 +63,7 @@ let create_sync_info () =
     sync_level_input = Lwt_watcher.create_input ();
   }
 
-let init (cctxt : #Client_context.full) ~data_dir ~irmin_cache_size
+let init (cctxt : #Layer_1.client_context) ~data_dir ~irmin_cache_size
     ?log_kernel_debug_file ?last_whitelist_update
     ~(store_access : 'store Store_sigs.mode)
     ~(context_access : 'context Store_sigs.mode) l1_ctxt genesis_info
@@ -143,7 +143,7 @@ let init (cctxt : #Client_context.full) ~data_dir ~irmin_cache_size
   let node_ctxt =
     {
       config = configuration;
-      cctxt :> Client_context.full;
+      cctxt :> Layer_1.client_context;
       degraded = Reference.new_ false;
       dal_cctxt;
       data_dir;
@@ -283,7 +283,7 @@ module For_snapshots = struct
     return
       {
         config;
-        cctxt :> Client_context.full;
+        cctxt :> Layer_1.client_context;
         degraded = Reference.new_ false;
         dal_cctxt = None;
         data_dir;
@@ -365,6 +365,9 @@ module Internal_for_tests = struct
           otel_profiling = Configuration.default_otel_profiling;
         }
     in
+    let cctxt =
+      Layer_1.client_context_with_timeout cctxt config.l1_rpc_timeout
+    in
     let* lockfile = lock ~data_dir in
     let genesis_info = {level = 0l; commitment_hash = Commitment.Hash.zero} in
     let* store = Node_context.Node_store.init Read_write ~data_dir in
@@ -400,7 +403,7 @@ module Internal_for_tests = struct
     return
       {
         config;
-        cctxt :> Client_context.full;
+        cctxt :> Layer_1.client_context;
         degraded = Reference.new_ false;
         dal_cctxt = None;
         data_dir;

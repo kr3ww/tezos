@@ -555,11 +555,21 @@ let trace_name service =
   let path = Tezos_rpc.Service.path service |> Resto.Path.to_string in
   String.concat " " [meth; path]
 
+class type client_context = object
+  inherit Client_context.full
+
+  method set_scope : Opentelemetry.Scope.t option -> unit
+end
+
 let client_context_with_timeout (obj : #Client_context.full) timeout :
-    Client_context.full =
+    client_context =
   let open Lwt_syntax in
   object
     inherit Client_context.proxy_context (obj :> Client_context.full)
+
+    val mutable scope = None
+
+    method set_scope s = scope <- s
 
     method! call_service
         : 'm 'p 'q 'i 'o.
@@ -573,6 +583,7 @@ let client_context_with_timeout (obj : #Client_context.full) timeout :
         Opentelemetry_lwt.Trace.with_
           ~service_name:"L1_rpc_client"
           ~kind:Span_kind_client
+          ?scope
           trace_name
         @@ fun _ ->
         Lwt.pick
@@ -595,6 +606,7 @@ let client_context_with_timeout (obj : #Client_context.full) timeout :
         Opentelemetry_lwt.Trace.with_
           ~service_name:"L1_rpc_client"
           ~kind:Span_kind_client
+          ?scope
           trace_name
         @@ fun _ ->
         Lwt.pick
@@ -621,6 +633,7 @@ let client_context_with_timeout (obj : #Client_context.full) timeout :
       Opentelemetry_lwt.Trace.with_
         ~service_name:"L1_rpc_client"
         ~kind:Span_kind_client
+        ?scope
         trace_name
       @@ fun _ ->
       Lwt.pick [obj#generic_media_type_call meth ?body uri; timeout_promise]
