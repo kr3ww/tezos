@@ -628,6 +628,19 @@ module Adaptive_issuance_services = struct
       expected_issuance_path
 end
 
+module Raw_services = struct
+  let custom_root : tezlink_rpc_context Tezos_rpc.Path.context =
+    Tezos_rpc.Path.(open_root / "context" / "raw" / "json")
+
+  let cycle =
+    let open Tezos_rpc in
+    Service.get_service
+      ~query:Query.empty
+      ~output:Storage_repr.Cycle.encoding
+      Imported_env.RPC_path.(
+        custom_root / "cycle" /: Imported_protocol.Cycle_repr.rpc_arg)
+end
+
 (* This is where we import service declarations from the protocol. *)
 module Imported_services = struct
   module Protocol_plugin_services = Imported_protocol_plugin.RPC.S
