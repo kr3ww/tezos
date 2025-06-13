@@ -95,6 +95,14 @@ let on_new_blueprint (tx_container : (module Services_backend_sig.Tx_container))
     in
     return (`Restart_from next_blueprint_number)
 
+(** [on_sequencer_upgrade upgrade] applies the sequence [upgrade]
+    event. Enabled when the observer is not tracking a rollup node in
+    order to know about sequencer upgrades. *)
+let on_sequencer_upgrade ~rollup_node_tracking =
+  if not rollup_node_tracking then fun upgrade ->
+    Evm_context.apply_evm_events [Evm_events.Sequencer_upgrade_event upgrade]
+  else fun _upgrade -> Lwt_result_syntax.return_unit
+
 let install_finalizer_observer ~rollup_node_tracking finalizer_public_server
     finalizer_private_server finalizer_rpc_process
     (module Tx_container : Services_backend_sig.Tx_container) =
@@ -352,7 +360,9 @@ let main ?network ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync
         ~time_between_blocks
         ~evm_node_endpoint
         ~next_blueprint_number
-        (on_new_blueprint tx_container evm_node_endpoint)
+        ~on_new_blueprint:(on_new_blueprint tx_container evm_node_endpoint)
+        ~on_sequencer_upgrade:(on_sequencer_upgrade ~rollup_node_tracking)
+        ()
     and* () =
       Drift_monitor.run ~evm_node_endpoint Evm_context.next_blueprint_number
     and* () =

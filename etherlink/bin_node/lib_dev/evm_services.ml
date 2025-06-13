@@ -240,7 +240,7 @@ let get_blueprints ~keep_alive ~evm_node_endpoint ~count
     {from_level = Z.to_int64 level; count}
     ()
 
-let monitor_blueprints ~evm_node_endpoint Ethereum_types.(Qty level) =
+let monitor_messages ~evm_node_endpoint Ethereum_types.(Qty level) =
   let open Lwt_result_syntax in
   let stream, push = Lwt_stream.create () in
   let on_chunk v = push (Some v) and on_close () = push None in
@@ -248,7 +248,7 @@ let monitor_blueprints ~evm_node_endpoint Ethereum_types.(Qty level) =
     Tezos_rpc_http_client_unix.RPC_client_unix.call_streamed_service
       [Media_type.octet_stream]
       ~base:evm_node_endpoint
-      blueprint_watcher_service
+      message_watcher_service
       ~on_chunk
       ~on_close
       ()

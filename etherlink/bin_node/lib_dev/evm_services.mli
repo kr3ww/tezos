@@ -37,7 +37,7 @@ val register :
   Evm_directory.t ->
   Evm_directory.t
 
-val monitor_blueprints :
+val monitor_messages :
   evm_node_endpoint:Uri.t ->
   Ethereum_types.quantity ->
-  Blueprint_types.with_events Lwt_stream.t tzresult Lwt.t
+  Broadcast.message Lwt_stream.t tzresult Lwt.t
