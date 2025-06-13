@@ -1047,6 +1047,7 @@ module State = struct
         let*! () = Events.pending_upgrade upgrade in
         return (evm_state, latest_finalized_level)
     | Sequencer_upgrade_event sequencer_upgrade ->
+        let () = Broadcast.(notify (Sequencer_upgrade sequencer_upgrade)) in
         let payload =
           Evm_events.Sequencer_upgrade.to_bytes sequencer_upgrade
           |> String.of_bytes
