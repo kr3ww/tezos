@@ -295,7 +295,7 @@ let main ?network ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync
               | New_delayed_transaction _ | Upgrade_event _
               | Flush_delayed_inbox _ ->
                   false
-              | _ -> true);
+              | Blueprint_applied _ | Sequencer_upgrade_event _ -> true);
           }
       in
       let () =
