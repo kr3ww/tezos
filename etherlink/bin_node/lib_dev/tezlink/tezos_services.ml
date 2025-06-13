@@ -86,8 +86,18 @@ module Mock = struct
   let signature : Imported_protocol.Alpha_context.signature =
     Unknown (Bytes.make Tezos_crypto.Signature.Ed25519.size '\000')
 
+  let public_key_internal =
+    let pk_opt =
+      Tezos_crypto.Signature.Ed25519.Public_key.of_bytes_without_validation
+        (Bytes.make 32 '\000')
+    in
+    match pk_opt with None -> Stdlib.failwith "" | Some pk -> pk
+
+  let public_key : Imported_protocol.Alpha_context.public_key =
+    Ed25519 public_key_internal
+
   let public_key_hash : Imported_protocol.Alpha_context.public_key_hash =
-    Ed25519 Tezos_crypto.Signature.Ed25519.Public_key_hash.zero
+    Ed25519 (Tezos_crypto.Signature.Ed25519.Public_key.hash public_key_internal)
 
   let protocol_data : Imported_protocol.Block_header_repr.protocol_data =
     {contents; signature}
@@ -530,6 +540,69 @@ module Constants_services = struct
       ~query:Query.empty
       ~output:Alpha_context.Constants.encoding
       custom_root
+end
+
+module Storage_repr = struct
+  module Cycle = struct
+    let delegate_sampler_state_encoding =
+      Imported_protocol.Sampler.encoding
+        Imported_protocol.Raw_context.consensus_pk_encoding
+
+    let create_sample_state ~consensus_pks =
+      Imported_protocol.Sampler.create consensus_pks
+
+    let selected_stake_distribution_encoding =
+      Data_encoding.(
+        Variable.list
+          (obj2
+             (req "baker" Signature.Public_key_hash.encoding)
+             (req "active_stake" Imported_protocol.Stake_repr.encoding)))
+
+    type storage_cycle = {
+      selected_stake_distribution :
+        (Signature.public_key_hash * Imported_protocol.Stake_repr.t) list;
+      delegate_sampler_state :
+        Imported_protocol.Raw_context.consensus_pk Imported_protocol.Sampler.t;
+    }
+
+    let encoding =
+      let open Data_encoding in
+      conv
+        (fun {delegate_sampler_state; selected_stake_distribution} ->
+          ( (),
+            (),
+            delegate_sampler_state,
+            (),
+            (),
+            (),
+            (),
+            selected_stake_distribution,
+            () ))
+        (fun ( (),
+               (),
+               delegate_sampler_state,
+               (),
+               (),
+               (),
+               (),
+               selected_stake_distribution,
+               () ) -> {delegate_sampler_state; selected_stake_distribution})
+        (obj9
+           (req "already_denounced" empty)
+           (req "dal_already_denounced" empty)
+           (req "delegate_sampler_state" delegate_sampler_state_encoding)
+           (req "nonces" empty)
+           (req "pending_consensus_keys" empty)
+           (req "pending_staking_parameters" empty)
+           (req
+              "random_seed"
+              (constant
+                 "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8"))
+           (req
+              "selected_stake_distribution"
+              selected_stake_distribution_encoding)
+           (req "total_active_stake" empty))
+  end
 end
 
 (* Copied from src/proto_alpha/lib_plugin/adaptive_issuance_services.ml. *)
