@@ -472,6 +472,8 @@ let wrap conv impl p q i =
     types in the signature of the service [s]. *)
 let import_service s = Tezos_rpc.Service.subst0 s
 
+let import_service_with_arg s = Tezos_rpc.Service.subst1 s
+
 let register_with_conversion ~service ~impl ~convert_output dir =
   Tezos_rpc.Directory.register dir service (wrap convert_output impl)
 
@@ -874,6 +876,16 @@ module Imported_services = struct
         Tezlink_protocols.Shell_impl.version * Block_services.block_info )
       Tezos_rpc.Service.t =
     import_service Block_services.S.info
+
+  let raw_json_cycle :
+      ( [`GET],
+        tezlink_rpc_context,
+        tezlink_rpc_context * Imported_protocol.Cycle_repr.t,
+        unit,
+        unit,
+        Storage_repr.Cycle.storage_cycle )
+      Tezos_rpc.Service.t =
+    import_service_with_arg Raw_services.cycle
 end
 
 let chain_directory_path = Tezos_shell_services.Chain_services.path
@@ -1020,6 +1032,25 @@ let build_block_static_directory ~l2_chain_id
          let*? block = check_block block in
          let* level = Backend.current_level chain block ~offset:0l in
          Lwt.return @@ Adaptive_issuance_services.dummy_rewards level.cycle)
+  |> register
+       ~service:Imported_services.raw_json_cycle
+       ~impl:(fun ({block; chain}, _cycle) () () ->
+         let open Storage_repr.Cycle in
+         let*? _chain = check_chain chain in
+         let*? _block = check_block block in
+         let consensus_pk =
+           Imported_protocol.Raw_context.
+             {
+               delegate = Mock.public_key_hash;
+               consensus_pk = Mock.public_key;
+               consensus_pkh = Mock.public_key_hash;
+             }
+         in
+         let delegate_sampler_state =
+           create_sample_state ~consensus_pks:[(consensus_pk, 200000000000L)]
+         in
+         let selected_stake_distribution = [] in
+         Lwt_result.return {delegate_sampler_state; selected_stake_distribution})
   |> register
      (* TODO: https://gitlab.com/tezos/tezos/-/issues/7965 *)
      (* We need a proper implementation *)
