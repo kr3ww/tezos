@@ -12,7 +12,9 @@ val create_blueprint_stream :
   unit -> Blueprint_types.with_events Lwt_stream.t * Lwt_watcher.stopper
 
 (** Type of messages that are broadcasted to all evm nodes. *)
-type message = Blueprint of Blueprint_types.with_events
+type message =
+  | Blueprint of Blueprint_types.with_events
+  | Sequencer_upgrade of Evm_events.Sequencer_upgrade.t
 
 val message_encoding : message Data_encoding.t
 

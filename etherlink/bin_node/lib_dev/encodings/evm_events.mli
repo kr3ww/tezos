@@ -48,6 +48,8 @@ module Sequencer_upgrade : sig
   val of_bytes : bytes -> t option
 
   val to_bytes : t -> bytes
+
+  val encoding : t Data_encoding.t
 end
 
 module Blueprint_applied : sig
