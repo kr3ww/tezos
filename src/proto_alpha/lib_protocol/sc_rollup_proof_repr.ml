@@ -440,9 +440,14 @@ let valid (type state proof output)
   let input =
     Option.bind input (cut_at_level ~origination_level ~commit_inbox_level)
   in
+
   let* input_requested =
     P.verify_proof ~is_reveal_enabled input proof.pvm_step
   in
+
+  (* let input_requested = Sc_rollup_PVM_sig.No_input_required in *)
+  (* honest proof accepted when bypassing P.verify_proof *)
+
   let* () =
     match (proof.input_proof, input_requested) with
     | None, No_input_required -> return_unit

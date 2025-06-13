@@ -25,7 +25,7 @@ let test_advance_dummy_kernel () =
     step_counts
 
 let test_jstz_proof_regression () =
-  let hex_dump_bytes bytes = Hex.hexdump_s (Hex.of_bytes bytes) in
+  (* let hex_dump_bytes bytes = Hex.hexdump_s (Hex.of_bytes bytes) in *)
 
   let open Lwt_syntax in
   let state = Storage.empty () in
@@ -42,25 +42,22 @@ let test_jstz_proof_regression () =
       let expected_proof_string =
         Utils.read_riscv_jstz_proof_first_step () |> String.trim
       in
+
       let expected_proof_bytes =
         Hex.to_bytes_exn (`Hex expected_proof_string)
       in
 
-      let _ =
-        let open Result_syntax in
-        print_string
-          ">>  FROM DESERIALISED PROOF\n\
-          \ Initial state hash computation on ocaml using library: \n" ;
-        let* _expected_proof_deser =
-          Backend.deserialise_proof expected_proof_bytes
-        in
-        (* let _initial_proof_hash_expected = *)
-        (* print_string ">> Proof start state from expected proof file: \n" ; *)
-        (* Backend.proof_start_state expected_proof_deser *)
-        (* in *)
-        print_string "\n" ;
-        return_unit
+      let _expected_proof_deser =
+        Backend.deserialise_proof expected_proof_bytes
       in
+
+      let proof_deser = Backend.deserialise_proof proof_bytes in
+      (match proof_deser with
+      | Ok(proof) ->
+        let input_request = Backend.verify_proof None proof in
+        assert (input_request = Some(No_input_required))
+      | Error(s) -> print_string s);
+
 
       print_string @@ "Lengths "
       ^ Int.to_string (Bytes.length proof_bytes)
@@ -85,10 +82,10 @@ let test_jstz_proof_regression () =
       assert (Bytes.length proof_bytes = Bytes.length expected_proof_bytes) ;
 
       (* Print the two byte arrays *)
-      print_string @@ "Proof bytes: " ^ hex_dump_bytes proof_bytes ^ "\n" ;
-      print_string @@ "Expected proof bytes: "
-      ^ hex_dump_bytes expected_proof_bytes
-      ^ "\n" ;
+      (* print_string @@ "Proof bytes: " ^ hex_dump_bytes proof_bytes ^ "\n" ; *)
+      (* print_string @@ "Expected proof bytes: " *)
+      (* ^ hex_dump_bytes expected_proof_bytes *)
+      (* ^ "\n" ; *)
 
       assert (proof_bytes = expected_proof_bytes) ;
 

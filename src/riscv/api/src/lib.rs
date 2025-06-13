@@ -109,13 +109,20 @@ impl From<Status> for PvmStatus {
 
 /// Wrapper to convert a Rust allocated byte-array to an OCaml allocated Bytes type
 #[derive(Debug)]
-pub struct BytesWrapper(Box<[u8]>);
+pub struct BytesWrapper {
+    v: Box<[u8]>,
+    origin: String,
+}
 
 unsafe impl ocaml::ToValue for BytesWrapper {
     fn to_value(&self, _rt: &ocaml::Runtime) -> ocaml::Value {
         unsafe {
-            println!("Byteswrapper: length: {}", self.0.len());
-            ocaml::Value::bytes(&self.0)
+            println!(
+                "Byteswrapper: length: {} origin: {}",
+                self.v.len(),
+                self.origin
+            );
+            ocaml::Value::bytes(&self.v)
         }
     }
 }
@@ -171,13 +178,14 @@ impl From<octez_riscv::pvm::InputRequest> for InputRequest {
                 InputRequest::FirstAfter(inbox_level, message_counter)
             }
             octez_riscv::pvm::InputRequest::NeedsReveal(data) => {
-                InputRequest::NeedsReveal(BytesWrapper(data))
+                InputRequest::NeedsReveal(BytesWrapper {
+                    v: data,
+                    origin: "from_input_request".to_string(),
+                })
             }
         }
     }
 }
-
-ocaml::custom!(InputRequest);
 
 // This representation guarantees that on the OCaml side, when converting to `Raw_level_repr.t`
 // no runtime exceptions will be thrown.
@@ -393,13 +401,17 @@ pub fn octez_riscv_mut_compute_step_many_with_debug(
 #[ocaml::func]
 #[ocaml::sig("state -> int64")]
 pub fn octez_riscv_get_tick(state: Pointer<State>) -> u64 {
-    state.apply_ro(NodePvm::get_tick)
+    let tick = state.apply_ro(NodePvm::get_tick);
+    println!("Getting tick {tick}");
+    tick
 }
 
 #[ocaml::func]
 #[ocaml::sig("mut_state -> int64")]
 pub fn octez_riscv_mut_get_tick(state: Pointer<MutState>) -> u64 {
-    state.apply_ro(NodePvm::get_tick)
+    let tick = state.apply_ro(NodePvm::get_tick);
+    println!("Getting tick {tick}");
+    tick
 }
 
 #[ocaml::func]
@@ -534,10 +546,13 @@ ocaml::custom!(Proof);
 #[ocaml::sig("proof -> bytes")]
 pub fn octez_riscv_proof_start_state(proof: Pointer<Proof>) -> [u8; 32] {
     match proof.as_ref() {
-        Proof::Protocol(_) => todo!("RV-XXX: Protocol can't obtain start state of proof"),
+        Proof::Protocol(proof) => match &proof.proof_tree {
+            OwnedProofPart::Absent => unimplemented!("start state: absent proof tree"),
+            OwnedProofPart::Present(mproof) => mproof.root_hash().unwrap().into(),
+        },
         Proof::RollupNode(proof) => {
             let p = proof.initial_state_hash().into();
-            eprintln!("Start state hash: {:?} --- \n", p);
+            println!("Start state hash: {:?} --- \n", p);
             p
         }
     }
@@ -546,10 +561,12 @@ pub fn octez_riscv_proof_start_state(proof: Pointer<Proof>) -> [u8; 32] {
 #[ocaml::func]
 #[ocaml::sig("proof -> bytes")]
 pub fn octez_riscv_proof_stop_state(proof: Pointer<Proof>) -> [u8; 32] {
-    match proof.as_ref() {
+    let res = match proof.as_ref() {
         Proof::Protocol(proof) => proof.final_state_hash.into(),
         Proof::RollupNode(proof) => proof.final_state_hash().into(),
-    }
+    };
+    println!("Stop state hash: {:?} --- \n", res);
+    res
 }
 
 #[ocaml::func]
@@ -558,9 +575,17 @@ pub fn octez_riscv_produce_proof(
     input: Option<Input>,
     state: Pointer<State>,
 ) -> Option<Pointer<Proof>> {
+    let hash: [u8; 32] = state.apply_ro(NodePvm::hash).into();
+    println!(
+        "Produce proof for tick {} with hash {:?}",
+        state.apply_ro(NodePvm::get_tick),
+        hash
+    );
     let input = input.map(|i| i.into());
     let proof = state.apply_ro(|pvm| NodePvm::produce_proof(pvm, input, &mut PvmHooks::default()));
-    proof.map(|proof| Pointer::from(Proof::RollupNode(proof)))
+    let p = proof.map(|proof| Pointer::from(Proof::RollupNode(proof)));
+    println!("Produced proof");
+    p
 }
 
 #[ocaml::func]
@@ -573,8 +598,9 @@ pub fn octez_riscv_produce_proof(
 pub fn octez_riscv_verify_proof(
     input: Option<Input>,
     proof: Pointer<Proof>,
-) -> Option<Pointer<InputRequest>> {
+) -> Option<InputRequest> {
     // TODO: Get rid of clone on the proof by passing the ref directly
+    println!("Verify proof");
     let (mut pvm, final_state_hash, proof_tree) = match proof.as_ref() {
         Proof::RollupNode(proof) => unimplemented!("Rollup node is not able to verify proofs"),
         Proof::Protocol(proof) => (
@@ -613,7 +639,7 @@ pub fn octez_riscv_verify_proof(
 
     println!("Computed input request: {:?}", input_request);
 
-    Some(input_request.into())
+    Some(input_request)
 }
 
 #[ocaml::func]
@@ -627,26 +653,33 @@ pub unsafe fn octez_riscv_serialise_proof(proof: Pointer<Proof>) -> BytesWrapper
         Proof::RollupNode(proof) => serialise_proof(proof).collect(),
     };
     println!("Length of serialised proof: {}\n", bytes.len());
-    BytesWrapper(bytes)
+    BytesWrapper {
+        v: bytes,
+        origin: "serialise_proof".to_string(),
+    }
 }
 
 #[ocaml::func]
-#[ocaml::sig("bytes -> (proof, string) Result.t")]
-pub fn octez_riscv_deserialise_proof(bytes: &[u8]) -> Result<Pointer<Proof>, String> {
+#[ocaml::sig("bytes -> proof option")]
+pub fn octez_riscv_deserialise_proof(bytes: &[u8]) -> Option<Pointer<Proof>> {
     let iter = bytes.iter().cloned();
 
     let parser = ProofParserStart::from_bytes_iter(iter);
 
-    let (final_state_hash, parser) = parser.parse_final_state_hash().map_err(|e| e.to_string())?;
+    let (final_state_hash, parser) = parser
+        .parse_final_state_hash()
+        .map_err(|e| e.to_string())
+        .ok()?;
 
     let (space, proof_tree) = parser
         .parse_into_backend::<NodePvmLayout>()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.to_string())
+        .ok()?;
 
     let pvm = NodePvm::bind(space);
 
     let OwnedProofPart::Present(ref merkle_tree) = proof_tree else {
-        return Err("Deserialised proof tree is absent".to_string());
+        return None;
     };
 
     let initial_state_hash = pvm.partial_state_hash(ProofTree::Present(&merkle_tree));
@@ -666,7 +699,7 @@ pub fn octez_riscv_deserialise_proof(bytes: &[u8]) -> Result<Pointer<Proof>, Str
 
     println!("RISCV: Proof for the protocol created\n");
 
-    Ok(proof)
+    Some(proof)
 }
 
 #[ocaml::func]
@@ -709,14 +742,20 @@ pub fn octez_riscv_deserialise_output_proof(_bytes: &[u8]) -> Result<Pointer<Out
 #[ocaml::sig("state -> bytes")]
 pub fn octez_riscv_get_reveal_request(state: Pointer<State>) -> BytesWrapper {
     let serialised_reveal_request: Vec<u8> = state.apply_ro(NodePvm::get_reveal_request);
-    BytesWrapper(serialised_reveal_request.into_boxed_slice())
+    BytesWrapper {
+        v: serialised_reveal_request.into_boxed_slice(),
+        origin: "get_reveal_request".to_string(),
+    }
 }
 
 #[ocaml::func]
 #[ocaml::sig("mut_state -> bytes")]
 pub fn octez_riscv_mut_get_reveal_request(state: Pointer<MutState>) -> BytesWrapper {
     let serialised_reveal_request: Vec<u8> = state.apply_ro(NodePvm::get_reveal_request);
-    BytesWrapper(serialised_reveal_request.into_boxed_slice())
+    BytesWrapper {
+        v: serialised_reveal_request.into_boxed_slice(),
+        origin: "get_reveal_request_mut".to_string(),
+    }
 }
 
 #[ocaml::func]

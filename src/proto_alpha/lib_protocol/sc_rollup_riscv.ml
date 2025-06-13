@@ -54,7 +54,7 @@ type proof = Riscv.proof
 let make_empty_state = Riscv.empty_state
 
 (** If [None] is returned, converting from raw data encoded strings / PVM raw data to Protocol types failed  *)
-let from_riscv_input_request (input_request : Riscv.input_request) :
+let _from_riscv_input_request (input_request : Riscv.input_request) :
     PS.input_request option =
   let open Option_syntax in
   match input_request with
@@ -70,7 +70,7 @@ let from_riscv_input_request (input_request : Riscv.input_request) :
       return @@ PS.Needs_reveal reveal_data
 
 (** If [None] is returned, converting from raw data encoded strings / protocol raw data to Riscv types failed  *)
-let to_riscv_input (input : PS.input) : Riscv.input option =
+let _to_riscv_input (input : PS.input) : Riscv.input option =
   let open Option_syntax in
   match input with
   | PS.Inbox_message {inbox_level; message_counter; payload} ->
@@ -139,15 +139,14 @@ module Protocol_implementation :
     Riscv.install_boot_sector state boot_sector
 
   let verify_proof ~is_reveal_enabled:_ input proof =
-    let input_request =
-      let open Option_syntax in
-      let* input = Option.map to_riscv_input input in
-      let* input_request = Riscv.verify_proof input proof in
-      from_riscv_input_request input_request
-    in
-    match input_request with
-    | None -> tzfail RISCV_proof_verification_failed
-    | Some input_request -> return input_request
+    (* only deal with no input *)
+    match input with
+    | None -> begin
+        match Riscv.verify_proof None proof with
+        | Some Riscv.No_input_required -> return (PS.No_input_required)
+        | _ -> tzfail RISCV_proof_verification_failed
+      end
+    | Some _input -> tzfail RISCV_proof_verification_failed
 
   let output_proof_encoding =
     let open Data_encoding in

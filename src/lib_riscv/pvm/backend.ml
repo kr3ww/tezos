@@ -68,11 +68,11 @@ let to_api_input : input -> Api.input =
 let from_api_input_request : Api.input_request -> input_request =
  fun input_request ->
   match input_request with
-  | Api.No_input_required -> No_input_required
-  | Api.Initial -> Initial
+  | Api.No_input_required -> print_string "no_input\n"; No_input_required
+  | Api.Initial -> print_string "initial\n"; Initial
   | Api.First_after (outbox_level, message_index) ->
-      First_after (outbox_level, message_index)
-  | Api.Needs_reveal raw_reveal -> Needs_reveal (String.of_bytes raw_reveal)
+      print_string "first after\n"; First_after (outbox_level, message_index)
+  | Api.Needs_reveal raw_reveal -> print_string "needs reveal\n"; Needs_reveal (String.of_bytes raw_reveal)
 
 (* The kernel debug logging function (`string -> unit Lwt.t`) passed by the node
  * to [compute_step] and [compute_step_many] cannot be passed directly
@@ -172,16 +172,14 @@ let set_input state input =
   Lwt.return (Api.octez_riscv_set_input state (to_api_input input))
 
 let proof_start_state proof =
-  riscv_hash_to_rollup_state_hash
-  @@
-  let bytes = Api.octez_riscv_proof_start_state proof in
-  print_string @@ "Proof start state: "
-  ^ Hex.hexdump_s (Hex.of_bytes bytes)
-  ^ "\n" ;
-  bytes
+  let hash = riscv_hash_to_rollup_state_hash @@ Api.octez_riscv_proof_start_state proof in
+  print_string (Format.asprintf "Proof start state: %a\n" Tezos_crypto.Hashed.Smart_rollup_state_hash.pp hash);
+  hash
 
 let proof_stop_state proof =
-  riscv_hash_to_rollup_state_hash @@ Api.octez_riscv_proof_stop_state proof
+  let hash = riscv_hash_to_rollup_state_hash @@ Api.octez_riscv_proof_stop_state proof in
+  print_string (Format.asprintf "Proof stop state %a\n" Tezos_crypto.Hashed.Smart_rollup_state_hash.pp hash);
+  hash
 
 let verify_proof input proof =
   let input = Option.map to_api_input input in
@@ -189,11 +187,17 @@ let verify_proof input proof =
   Option.map from_api_input_request input_request
 
 let produce_proof input state =
-  Api.octez_riscv_produce_proof (Option.map to_api_input input) state
+  let proof = Api.octez_riscv_produce_proof (Option.map to_api_input input) state in
+  let _ = Option.map proof_start_state proof in
+  let _ = Option.map proof_stop_state proof in
+  proof
 
 let serialise_proof proof = Api.octez_riscv_serialise_proof proof
 
-let deserialise_proof proof = Api.octez_riscv_deserialise_proof proof
+let deserialise_proof proof =
+  match Api.octez_riscv_deserialise_proof proof with
+  | Some proof -> Ok(proof)
+  | None -> Error("could not deserialise proof")
 
 let output_info_of_output_proof output_proof =
   from_api_output_info

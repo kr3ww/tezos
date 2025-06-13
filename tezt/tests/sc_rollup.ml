@@ -7218,8 +7218,8 @@ let register_riscv_jstz ~protocols =
                 ~path:"tezt/tests/riscv-tests/jstz-inbox.json"
                 ())))
        ~input_format:`Hex
-       ~final_level:500
-       ~priority:`No_priority)
+       ~final_level:5000
+       ~priority:`Priority_honest)
     protocols
 
 let register ~kind ~protocols =

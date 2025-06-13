@@ -30,9 +30,11 @@ let to_pvm_input (input : Sc_rollup.input) : Backend.input =
       let reveal_data_bytes = Sc_rollup.reveal_response_to_bytes reveal_data in
       Reveal (String.of_bytes reveal_data_bytes)
 
-let of_pvm_input_request (_input_request : Backend.input_request) :
+let of_pvm_input_request (input_request : Backend.input_request) :
     Sc_rollup.input_request =
-  raise (Invalid_argument "input_request not implemented")
+  match input_request with
+  | No_input_required -> Sc_rollup.No_input_required
+  | _ -> raise (Invalid_argument "input_request not implemented")
 
 let make_is_input_state (get_status : 'a -> Backend.status Lwt.t)
     (get_current_level : 'a -> int32 option Lwt.t)
