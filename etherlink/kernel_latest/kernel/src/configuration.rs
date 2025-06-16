@@ -11,8 +11,8 @@ use crate::{
     storage::{
         dal_slots, enable_dal, evm_node_flag, is_enable_fa_bridge,
         max_blueprint_lookahead_in_seconds, read_admin, read_chain_family,
-        read_delayed_transaction_bridge, read_kernel_governance,
-        read_kernel_security_governance, read_maximum_allowed_ticks,
+        read_delayed_transaction_bridge, read_kernel_slow_governance,
+        read_kernel_fast_governance, read_maximum_allowed_ticks,
         read_or_set_maximum_gas_per_transaction, read_sequencer_governance, sequencer,
     },
     tick_model::constants::{MAXIMUM_GAS_LIMIT, MAX_ALLOWED_TICKS},
@@ -110,13 +110,13 @@ impl std::fmt::Display for TezosContracts {
             ticketer,
             admin,
             sequencer_governance,
-            kernel_governance,
-            kernel_security_governance,
+            kernel_slow_governance,
+            kernel_fast_governance,
         } = self;
         write!(
             f,
-            "Ticketer is {:?}. Administrator is {:?}. Sequencer governance is {:?}. Kernel governance is {:?}. Kernel security governance is {:?}.",
-            ticketer, admin, sequencer_governance, kernel_governance, kernel_security_governance
+            "Ticketer is {:?}. Administrator is {:?}. Sequencer governance is {:?}. Kernel slow governance is {:?}. Kernel fast governance is {:?}.",
+            ticketer, admin, sequencer_governance, kernel_slow_governance, kernel_fast_governance
         )
     }
 }
@@ -135,11 +135,11 @@ impl TezosContracts {
         contains(&self.ticketer, contract)
     }
     pub fn is_kernel_slow_governance(&self, contract: &ContractKt1Hash) -> bool {
-        contains(&self.kernel_governance, contract)
+        contains(&self.kernel_slow_governance, contract)
     }
 
     pub fn is_kernel_fast_governance(&self, contract: &ContractKt1Hash) -> bool {
-        contains(&self.kernel_security_governance, contract)
+        contains(&self.kernel_fast_governance, contract)
     }
 }
 
@@ -153,19 +153,19 @@ fn fetch_tezos_contracts(host: &mut impl Runtime) -> TezosContracts {
     // 3. Fetch the sequencer governance, returns `None` if it is badly
     //    encoded or absent.
     let sequencer_governance = read_sequencer_governance(host);
-    // 4. Fetch the kernel_governance contract, returns `None` if it is badly
+    // 4. Fetch the kernel_slow_governance contract, returns `None` if it is badly
     //    encoded or absent.
-    let kernel_governance = read_kernel_governance(host);
-    // 5. Fetch the kernel_security_governance contract, returns `None` if it is badly
+    let kernel_slow_governance = read_kernel_slow_governance(host);
+    // 5. Fetch the kernel_fast_governance contract, returns `None` if it is badly
     //    encoded or absent.
-    let kernel_security_governance = read_kernel_security_governance(host);
+    let kernel_fast_governance = read_kernel_fast_governance(host);
 
     TezosContracts {
         ticketer,
         admin,
         sequencer_governance,
-        kernel_governance,
-        kernel_security_governance,
+        kernel_slow_governance,
+        kernel_fast_governance,
     }
 }
 
