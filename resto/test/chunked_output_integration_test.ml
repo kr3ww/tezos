@@ -164,21 +164,19 @@ let fresh_port () =
   let addr = Unix.getsockname dummy_socket in
   match addr with ADDR_INET (_, port) -> port | _ -> assert false
 
-let port = fresh_port ()
-
-let uri = "http://localhost:" ^ string_of_int port
+let uri port = "http://localhost:" ^ string_of_int port
 
 let is_ok_result r v =
   match r with `Ok (Some w) -> assert (v = w) | _ -> assert false
 
-let child () =
+let child port () =
   let module Client =
     Resto_cohttp_client.Client.Make
       (Encoding)
       (Resto_cohttp_client.Client.OfCohttp (Cohttp_lwt_unix.Client))
   in
   let logger = Client.full_logger Format.err_formatter in
-  let base = Uri.of_string uri in
+  let base = port |> uri |> Uri.of_string in
   let media_types = media_types 1 in
   let open Lwt.Infix in
   Client.call_service media_types ~base ~logger get_foo_bar () () ()
@@ -194,7 +192,7 @@ let child () =
 
 module Server = Resto_cohttp_server.Server.Make (Encoding) (Logger)
 
-let parent pid chunk_size =
+let parent pid port chunk_size =
   let media_types = media_types chunk_size in
   Server.init_and_launch ~media_types directory (`TCP (`Port port))
   >>= fun () ->
@@ -203,13 +201,14 @@ let parent pid chunk_size =
   | _ -> assert false
 
 let test_one_size chunk_size =
+  let port = fresh_port () in
   match Lwt_unix.fork () with
   | 0 -> (
       match Lwt_unix.fork () with
       | 0 ->
           Lwt_unix.sleep 2.0 (* leave time for the server to start *)
-          >>= fun () -> child ()
-      | pid -> parent pid chunk_size)
+          >>= fun () -> child port ()
+      | pid -> parent pid port chunk_size)
   | pid -> (
       Lwt_unix.waitpid [] pid >>= function
       | _, WEXITED 0 -> Lwt.return ()
