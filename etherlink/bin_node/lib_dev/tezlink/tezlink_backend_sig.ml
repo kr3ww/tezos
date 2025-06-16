@@ -8,6 +8,8 @@
 module type S = sig
   type block_param = [`Genesis | `Head of int32 | `Level of int32]
 
+  val shell_block_param_to_block_number : block_param -> int32 tzresult Lwt.t
+
   val current_level :
     [`Main] -> block_param -> offset:int32 -> Tezos_types.level tzresult Lwt.t
 
