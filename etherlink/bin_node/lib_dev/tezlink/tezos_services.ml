@@ -256,6 +256,47 @@ module Mock = struct
         implicit_operations_results = [];
         dal_attestation = Imported_protocol.Alpha_context.Dal.Attestation.empty;
       }
+
+  let zero_block_header_data :
+      Tezlink_imports.Zero_protocol.block_header_data tzresult =
+    Tezos_types.convert_using_serialization
+      ~name:"block_header_data"
+      ~dst:Tezlink_imports.Zero_protocol.block_header_data_encoding
+      ~src:Data_encoding.empty
+      ()
+
+  let genesis_block_header_data :
+      Tezlink_imports.Genesis_protocol.block_header_data =
+    let block_header_data =
+      Genesis_protocol.
+        {
+          command =
+            Genesis_protocol.Data.Command.Activate
+              {
+                protocol = Imported_protocol.hash;
+                fitness = [];
+                protocol_parameters = Bytes.empty;
+              };
+          signature = Signature.V0.zero;
+        }
+    in
+    block_header_data
+
+  let genesis_block_header_metadata :
+      Tezlink_imports.Genesis_protocol.block_header_metadata tzresult =
+    Tezos_types.convert_using_serialization
+      ~name:"block_header_metadata"
+      ~dst:Tezlink_imports.Genesis_protocol.block_header_metadata_encoding
+      ~src:Data_encoding.unit
+      ()
+
+  let zero_block_header_metadata :
+      Tezlink_imports.Zero_protocol.block_header_metadata tzresult =
+    Tezos_types.convert_using_serialization
+      ~name:"block_header_metadata"
+      ~dst:Tezlink_imports.Zero_protocol.block_header_metadata_encoding
+      ~src:Data_encoding.unit
+      ()
 end
 
 (* Module importing, amending, and converting, protocol types. Those types
@@ -373,6 +414,24 @@ module Protocol_types = struct
         {shell; protocol_data}
       in
       return raw_block_header
+
+    let tezlink_block_to_zero_raw_block_header block =
+      let open Result_syntax in
+      let* protocol_data = Mock.zero_block_header_data in
+      let* shell = tezlink_block_to_shell_header block in
+      let raw_block_header : Zero_block_services.raw_block_header =
+        {shell; protocol_data}
+      in
+      return raw_block_header
+
+    let tezlink_block_to_genesis_raw_block_header block =
+      let open Result_syntax in
+      let protocol_data = Mock.genesis_block_header_data in
+      let* shell = tezlink_block_to_shell_header block in
+      let raw_block_header : Genesis_block_services.raw_block_header =
+        {shell; protocol_data}
+      in
+      return raw_block_header
   end
 
   module Chain = struct
@@ -393,7 +452,7 @@ module Protocol_types = struct
   end
 
   module Block = struct
-    let make_metadata ~constants ~level_info =
+    let imported_make_metadata ~constants ~level_info =
       let open Result_syntax in
       let open Alpha_context.Constants in
       let chain_status = Test_chain_status.Not_running in
@@ -411,16 +470,53 @@ module Protocol_types = struct
             operation_list_quota = [];
           }
 
-    let tezlink_block_to_block_info ~l2_chain_id
-        (constants, level_info, version, block, chain) =
+    let genesis_make_metadata : Genesis_block_services.block_metadata tzresult =
+      let open Result_syntax in
+      let chain_status = Test_chain_status.Not_running in
+      let* block_header_metadata = Mock.genesis_block_header_metadata in
+      return
+        Genesis_block_services.
+          {
+            protocol_data = block_header_metadata;
+            test_chain_status = chain_status;
+            max_operations_ttl = 0;
+            max_operation_data_length =
+              Genesis_protocol.max_operation_data_length;
+            max_block_header_length = 0;
+            operation_list_quota = [];
+          }
+
+    let zero_make_metadata : Zero_block_services.block_metadata tzresult =
+      let open Result_syntax in
+      let chain_status = Test_chain_status.Not_running in
+      let* block_header_metadata = Mock.zero_block_header_metadata in
+      return
+        Zero_block_services.
+          {
+            protocol_data = block_header_metadata;
+            test_chain_status = chain_status;
+            max_operations_ttl = 0;
+            max_operation_data_length =
+              Genesis_protocol.max_operation_data_length;
+            max_block_header_length = 0;
+            operation_list_quota = [];
+          }
+
+    let convert_tezlink_info ~l2_chain_id block chain =
       let open Result_syntax in
       let* chain_id = tezlink_to_tezos_chain_id ~l2_chain_id chain in
       let* hash =
         ethereum_to_tezos_block_hash block.L2_types.Tezos_block.hash
       in
-      let* header = Block_header.tezlink_block_to_raw_block_header block in
+      return (chain_id, hash)
+
+    let tezlink_block_to_imported_block_info ~l2_chain_id
+        (constants, level_info, version, block, chain) =
+      let open Result_syntax in
+      let* chain_id, hash = convert_tezlink_info ~l2_chain_id block chain in
       let* level_info = Level.convert level_info in
-      let* metadata = make_metadata ~constants ~level_info in
+      let* header = Block_header.tezlink_block_to_raw_block_header block in
+      let* metadata = imported_make_metadata ~constants ~level_info in
       let block_info : Block_services.block_info =
         {
           chain_id;
@@ -429,6 +525,29 @@ module Protocol_types = struct
           metadata = Some metadata;
           operations = [[]; []; []; []];
         }
+      in
+      return (version, block_info)
+
+    let tezlink_block_to_genesis_block_info ~l2_chain_id (version, block, chain)
+        =
+      let open Result_syntax in
+      let* chain_id, hash = convert_tezlink_info ~l2_chain_id block chain in
+      let* header =
+        Block_header.tezlink_block_to_genesis_raw_block_header block
+      in
+      let* metadata = genesis_make_metadata in
+      let block_info : Genesis_block_services.block_info =
+        {chain_id; hash; header; metadata = Some metadata; operations = []}
+      in
+      return (version, block_info)
+
+    let tezlink_block_to_zero_block_info ~l2_chain_id (version, block, chain) =
+      let open Result_syntax in
+      let* chain_id, hash = convert_tezlink_info ~l2_chain_id block chain in
+      let* header = Block_header.tezlink_block_to_zero_raw_block_header block in
+      let* metadata = zero_make_metadata in
+      let block_info : Zero_block_services.block_info =
+        {chain_id; hash; header; metadata = Some metadata; operations = []}
       in
       return (version, block_info)
   end
@@ -1069,36 +1188,74 @@ let build_block_static_directory ~l2_chain_id
          let*? mock_result = Mock.Operation_metadata.operation_metadata op in
          return (op, mock_result))
 
+let register_block_info ~l2_chain_id (module Backend : Tezlink_backend_sig.S)
+    dir level =
+  if level = 0l then
+    register_with_conversion
+      ~service:(Tezos_rpc.Service.subst0 Zero_block_services.S.info)
+      ~impl:(fun {chain; block} q () ->
+        let open Lwt_result_syntax in
+        let*? chain = check_chain chain in
+        let*? block = check_block block in
+        let* tezlink_block = Backend.block chain block in
+        Lwt_result_syntax.return (q#version, tezlink_block, chain))
+      ~convert_output:
+        (Protocol_types.Block.tezlink_block_to_zero_block_info ~l2_chain_id)
+      dir
+  else if level = 1l then
+    register_with_conversion
+      ~service:(Tezos_rpc.Service.subst0 Genesis_block_services.S.info)
+      ~impl:(fun {chain; block} q () ->
+        let open Lwt_result_syntax in
+        let*? chain = check_chain chain in
+        let*? block = check_block block in
+        let* tezlink_block = Backend.block chain block in
+        Lwt_result_syntax.return (q#version, tezlink_block, chain))
+      ~convert_output:
+        (Protocol_types.Block.tezlink_block_to_genesis_block_info ~l2_chain_id)
+      dir
+  else
+    register_with_conversion
+      ~service:Imported_services.block_info
+      ~impl:(fun {chain; block} q () ->
+        let open Lwt_result_syntax in
+        let*? chain = check_chain chain in
+        let*? block = check_block block in
+        let* tezlink_block = Backend.block chain block in
+        let* level_info = Backend.current_level chain block ~offset:0l in
+        let* constants = Backend.constants chain block in
+        Lwt_result_syntax.return
+          (constants, level_info, q#version, tezlink_block, chain))
+      ~convert_output:
+        (Protocol_types.Block.tezlink_block_to_imported_block_info ~l2_chain_id)
+      dir
+
 let register_dynamic_block_services ~l2_chain_id
     (module Backend : Tezlink_backend_sig.S) base_dir =
-  let open Lwt_result_syntax in
   let static_dir = build_block_static_directory ~l2_chain_id (module Backend) in
-  let dynamic_dir_current_proto =
-    static_dir
-    (* TODO: https://gitlab.com/tezos/tezos/-/issues/7993 *)
-    (* RPCs at directory level doesn't appear properly in the describe RPC *)
-    |> register_with_conversion
-         ~service:Imported_services.block_info
-         ~impl:(fun {block; chain} q () ->
-           let*? chain = check_chain chain in
-           let*? block = check_block block in
-           let* tezlink_block = Backend.block chain block in
-           let* level_info = Backend.current_level chain block ~offset:0l in
-           let* constants = Backend.constants chain block in
-           Lwt_result_syntax.return
-             (constants, level_info, q#version, tezlink_block, chain))
-         ~convert_output:
-           (Protocol_types.Block.tezlink_block_to_block_info ~l2_chain_id)
-  in
   let dynamic_dir =
     register_dynamic
       ~root_dir:Tezos_rpc.Directory.empty
       ~path:block_directory_path
       (fun (((), _chain), _block) ->
-        Lwt.return
-        @@ Tezos_rpc.Directory.map
-             (fun (((), chain), block) -> make_env chain block)
-             dynamic_dir_current_proto)
+        let dir =
+          Tezos_rpc.Directory.map
+            (fun (((), chain), block) -> make_env chain block)
+            static_dir
+        in
+        let block_dir =
+          register_block_info
+            ~l2_chain_id
+            (module Backend)
+            Tezos_rpc.Directory.empty
+            0l
+        in
+        let block_dir =
+          Tezos_rpc.Directory.map
+            (fun (((), chain), block) -> make_env chain block)
+            block_dir
+        in
+        Lwt.return (Tezos_rpc.Directory.merge dir block_dir))
   in
   Tezos_rpc.Directory.merge base_dir dynamic_dir
 
