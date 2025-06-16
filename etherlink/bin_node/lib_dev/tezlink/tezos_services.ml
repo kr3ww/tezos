@@ -86,18 +86,28 @@ module Mock = struct
   let signature : Imported_protocol.Alpha_context.signature =
     Unknown (Bytes.make Tezos_crypto.Signature.Ed25519.size '\000')
 
-  let public_key_internal =
-    let pk_opt =
-      Tezos_crypto.Signature.Ed25519.Public_key.of_bytes_without_validation
-        (Bytes.make 32 '\000')
+  let bootstrap_account =
+    let public_key_internal =
+      let pk_opt =
+        Tezos_crypto.Signature.Ed25519.Public_key.of_bytes_without_validation
+          (Bytes.make 32 '\000')
+      in
+      match pk_opt with None -> Stdlib.failwith "" | Some pk -> pk
     in
-    match pk_opt with None -> Stdlib.failwith "" | Some pk -> pk
 
-  let public_key : Imported_protocol.Alpha_context.public_key =
-    Ed25519 public_key_internal
-
-  let public_key_hash : Imported_protocol.Alpha_context.public_key_hash =
-    Ed25519 (Tezos_crypto.Signature.Ed25519.Public_key.hash public_key_internal)
+    let public_key : Imported_protocol.Alpha_context.public_key =
+      Ed25519 public_key_internal
+    in
+    let public_key_hash : Imported_protocol.Alpha_context.public_key_hash =
+      Ed25519
+        (Tezos_crypto.Signature.Ed25519.Public_key.hash public_key_internal)
+    in
+    Imported_protocol_parameters.Default_parameters.make_bootstrap_account
+      ( public_key_hash,
+        public_key,
+        Alpha_context.Tez.of_mutez_exn 200000000000L,
+        None,
+        None )
 
   let protocol_data : Imported_protocol.Block_header_repr.protocol_data =
     {contents; signature}
@@ -201,37 +211,51 @@ module Mock = struct
     in
     return voting_period_info
 
-  let balance_udpdate_proposer ~proposer =
+  let balance_udpdate_proposer
+      ~(proposer : Alpha_context.Parameters.bootstrap_account) =
     let open Alpha_context.Receipt in
     let migration =
-      item
-        Bootstrap
-        (Debited (Alpha_context.Tez.of_mutez_exn 200000000000L))
-        Protocol_migration
+      item Bootstrap (Debited proposer.amount) Protocol_migration
     in
-    let baker = frozen_baker proposer in
+    let baker = frozen_baker proposer.public_key_hash in
     let deposit =
-      item
-        (Deposits baker)
-        (Credited (Alpha_context.Tez.of_mutez_exn 200000000000L))
-        Protocol_migration
+      item (Deposits baker) (Credited proposer.amount) Protocol_migration
     in
     [migration; deposit]
+
+  let proposer_of_bootstrap
+      (bootstrap : Alpha_context.Parameters.bootstrap_account) =
+    Imported_protocol.Alpha_context.Consensus_key.
+      {
+        delegate = bootstrap.public_key_hash;
+        consensus_pkh = bootstrap.public_key_hash;
+      }
+
+  let consensus_pk_of_bootstrap
+      (bootstrap : Alpha_context.Parameters.bootstrap_account) =
+    let public_key =
+      match bootstrap.public_key with
+      | None -> (* Bootstrap account should be revealed *) assert false
+      | Some pk -> pk
+    in
+    Imported_protocol.Raw_context.
+      {
+        delegate = bootstrap.public_key_hash;
+        consensus_pk = public_key;
+        consensus_pkh = bootstrap.public_key_hash;
+      }
 
   let block_header_metadata ~level_info :
       Imported_protocol.Apply_results.block_metadata tzresult =
     let open Imported_protocol.Apply_results in
     let open Result_syntax in
-    let proposer =
-      Imported_protocol.Alpha_context.Consensus_key.
-        {delegate = public_key_hash; consensus_pkh = public_key_hash}
-    in
+    let proposer = proposer_of_bootstrap bootstrap_account in
     let* voting_period_info = mock_voting_period_info () in
     let balance_updates =
       if
         Alpha_context.Raw_level.(
           equal level_info.Alpha_context.Level.level (of_int32_exn 2l))
-      then balance_udpdate_proposer ~proposer:proposer.consensus_pkh
+      then balance_udpdate_proposer ~proposer:bootstrap_account
       else []
     in
     return
@@ -1162,15 +1186,15 @@ let build_block_static_directory ~l2_chain_id
          let*? _chain = check_chain chain in
          let*? _block = check_block block in
          let consensus_pk =
-           Imported_protocol.Raw_context.
-             {
-               delegate = Mock.public_key_hash;
-               consensus_pk = Mock.public_key;
-               consensus_pkh = Mock.public_key_hash;
-             }
+           Mock.consensus_pk_of_bootstrap Mock.bootstrap_account
          in
          let delegate_sampler_state =
-           create_sample_state ~consensus_pks:[(consensus_pk, 200000000000L)]
+           create_sample_state
+             ~consensus_pks:
+               [
+                 ( consensus_pk,
+                   Alpha_context.Tez.to_mutez Mock.bootstrap_account.amount );
+               ]
          in
          let selected_stake_distribution = [] in
          Lwt_result.return {delegate_sampler_state; selected_stake_distribution})
