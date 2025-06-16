@@ -110,6 +110,14 @@ tar -Oxf "${source_tarball}" "${gitlab_octez_source_package_name}/src/lib_versio
 sha256sum "${source_tarball}" > "${source_tarball}.sha256"
 sha512sum "${source_tarball}" > "${source_tarball}.sha512"
 
+# Retrieve GPG keys for repository
+. scripts/ci/repository-keys.sh
+# GPG Signatures
+echo "$GPG_PRIVATE_KEY" | base64 --decode | gpg --batch --import --
+cp "$GPG_PUBLIC_KEY" octez.asc
+gpg --detach-sig "${source_tarball}"
+
 gitlab_upload "${source_tarball}" "${source_tarball}" "${gitlab_octez_source_package_url}"
 gitlab_upload "${source_tarball}.sha256" "${source_tarball}.sha256" "${gitlab_octez_source_package_url}"
 gitlab_upload "${source_tarball}.sha512" "${source_tarball}.sha512" "${gitlab_octez_source_package_url}"
+gitlab_upload "${source_tarball}.sig" "${source_tarball}.sig" "${gitlab_octez_source_package_url}"
