@@ -310,6 +310,11 @@ let main ?network ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync
       return_unit
   in
 
+  let on_new_finalized_number ~finalized_number =
+    Broadcast.notify_latest_finalized_number ~finalized_number ;
+    return_unit
+  in
+
   let finalizer_rpc_process =
     Option.map
       (fun port ->
@@ -352,7 +357,9 @@ let main ?network ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync
         ~time_between_blocks
         ~evm_node_endpoint
         ~next_blueprint_number
-        (on_new_blueprint tx_container evm_node_endpoint)
+        ~on_new_blueprint:(on_new_blueprint tx_container evm_node_endpoint)
+        ~on_new_finalized_number
+        ()
     and* () =
       Drift_monitor.run ~evm_node_endpoint Evm_context.next_blueprint_number
     and* () =

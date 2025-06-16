@@ -1144,6 +1144,8 @@ module State = struct
         in
         (* Process the new `latest_finalized_number`. *)
         ctxt.session.finalized_number <- Qty latest_finalized_number ;
+        Broadcast.notify_latest_finalized_number
+          ~finalized_number:(Z.to_int32 latest_finalized_number) ;
         let* () =
           Option.iter_es
             (fun l1_level ->

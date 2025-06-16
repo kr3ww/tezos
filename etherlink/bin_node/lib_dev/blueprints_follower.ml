@@ -7,13 +7,17 @@
 
 open Ethereum_types
 
-type handler =
+type on_new_blueprint_handler =
   quantity ->
   Blueprint_types.with_events ->
   [`Restart_from of quantity | `Continue] tzresult Lwt.t
 
+type on_new_finalized_number_handler =
+  finalized_number:int32 -> unit tzresult Lwt.t
+
 type parameters = {
-  on_new_blueprint : handler;
+  on_new_blueprint : on_new_blueprint_handler;
+  on_new_finalized_number : on_new_finalized_number_handler;
   time_between_blocks : Configuration.time_between_blocks;
   evm_node_endpoint : Uri.t;
   ping_tx_pool : bool;
@@ -268,14 +272,21 @@ and stream_loop ~multichain (Qty next_blueprint_number) params stream =
   | Error err -> fail err
 
 let start ?(ping_tx_pool = true) ~multichain ~time_between_blocks
-    ~evm_node_endpoint ~next_blueprint_number on_new_blueprint =
+    ~evm_node_endpoint ~next_blueprint_number ~on_new_blueprint
+    ~on_new_finalized_number () =
   let open Lwt_result_syntax in
   let*! res =
     catchup
       ~multichain
       ~next_blueprint_number
       ~first_connection:true
-      {time_between_blocks; evm_node_endpoint; on_new_blueprint; ping_tx_pool}
+      {
+        time_between_blocks;
+        evm_node_endpoint;
+        on_new_blueprint;
+        on_new_finalized_number;
+        ping_tx_pool;
+      }
   in
   (* The blueprint follower should never fail. If it does, we better exit with
      an error. *)
