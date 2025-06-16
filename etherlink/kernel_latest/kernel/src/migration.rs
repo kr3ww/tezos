@@ -15,9 +15,8 @@ use crate::error::UpgradeProcessError;
 use crate::storage::{
     is_revm_enabled, read_chain_id, read_storage_version, store_backlog, store_dal_slots,
     store_storage_version, tweak_dal_activation, StorageVersion, DELAYED_BRIDGE,
-    ENABLE_FA_BRIDGE, KERNEL_GOVERNANCE, KERNEL_SECURITY_GOVERNANCE,
-    KERNEL_SLOW_GOVERNANCE, KERNEL_FAST_GOVERNANCE,
-    SEQUENCER_GOVERNANCE,
+    ENABLE_FA_BRIDGE, KERNEL_FAST_GOVERNANCE, KERNEL_GOVERNANCE,
+    KERNEL_SECURITY_GOVERNANCE, KERNEL_SLOW_GOVERNANCE, SEQUENCER_GOVERNANCE,
 };
 use evm_execution::account_storage::account_path;
 use evm_execution::account_storage::init_account_storage;
