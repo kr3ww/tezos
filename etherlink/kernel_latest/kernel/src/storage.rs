@@ -69,6 +69,7 @@ pub enum StorageVersion {
     V33,
     V34,
     V35,
+    V36,
 }
 
 impl From<StorageVersion> for u64 {
@@ -83,7 +84,7 @@ impl StorageVersion {
     }
 }
 
-pub const STORAGE_VERSION: StorageVersion = StorageVersion::V35;
+pub const STORAGE_VERSION: StorageVersion = StorageVersion::V36;
 
 pub const PRIVATE_FLAG_PATH: RefPath = RefPath::assert_from(b"/evm/remove_whitelist");
 
@@ -97,6 +98,10 @@ pub const SEQUENCER_GOVERNANCE: RefPath =
 pub const KERNEL_GOVERNANCE: RefPath = RefPath::assert_from(b"/evm/kernel_governance");
 pub const KERNEL_SECURITY_GOVERNANCE: RefPath =
     RefPath::assert_from(b"/evm/kernel_security_governance");
+pub const KERNEL_SLOW_GOVERNANCE: RefPath =
+    RefPath::assert_from(b"/evm/kernel_slow_governance");
+pub const KERNEL_FAST_GOVERNANCE: RefPath =
+    RefPath::assert_from(b"/evm/kernel_fast_governance");
 pub const DELAYED_BRIDGE: RefPath = RefPath::assert_from(b"/evm/delayed_bridge");
 
 pub const MAXIMUM_ALLOWED_TICKS: RefPath =
