@@ -606,7 +606,9 @@ pub fn read_sequencer_governance<Host: Runtime>(
     read_b58_kt1(host, &SEQUENCER_GOVERNANCE)
 }
 
-pub fn read_kernel_slow_governance<Host: Runtime>(host: &mut Host) -> Option<ContractKt1Hash> {
+pub fn read_kernel_slow_governance<Host: Runtime>(
+    host: &mut Host,
+) -> Option<ContractKt1Hash> {
     read_b58_kt1(host, &KERNEL_SLOW_GOVERNANCE)
 }
 

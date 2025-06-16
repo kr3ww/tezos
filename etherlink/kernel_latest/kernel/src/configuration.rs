@@ -11,8 +11,8 @@ use crate::{
     storage::{
         dal_slots, enable_dal, evm_node_flag, is_enable_fa_bridge,
         max_blueprint_lookahead_in_seconds, read_admin, read_chain_family,
-        read_delayed_transaction_bridge, read_kernel_slow_governance,
-        read_kernel_fast_governance, read_maximum_allowed_ticks,
+        read_delayed_transaction_bridge, read_kernel_fast_governance,
+        read_kernel_slow_governance, read_maximum_allowed_ticks,
         read_or_set_maximum_gas_per_transaction, read_sequencer_governance, sequencer,
     },
     tick_model::constants::{MAXIMUM_GAS_LIMIT, MAX_ALLOWED_TICKS},
