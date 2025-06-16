@@ -16,6 +16,7 @@ use crate::storage::{
     is_revm_enabled, read_chain_id, read_storage_version, store_backlog, store_dal_slots,
     store_storage_version, tweak_dal_activation, StorageVersion, DELAYED_BRIDGE,
     ENABLE_FA_BRIDGE, KERNEL_GOVERNANCE, KERNEL_SECURITY_GOVERNANCE,
+    KERNEL_SLOW_GOVERNANCE, KERNEL_FAST_GOVERNANCE,
     SEQUENCER_GOVERNANCE,
 };
 use evm_execution::account_storage::account_path;
@@ -371,6 +372,26 @@ fn migrate_to<Host: Runtime>(
             // Dummy migration allowing to version-gate the gas limit
             // validation in the EVM node
             Ok(MigrationStatus::Done)
+        }
+        StorageVersion::V36 => {
+            if is_etherlink_network(host, MAINNET_CHAIN_ID)? {
+                match host.store_read_all(&KERNEL_GOVERNANCE) {
+                    Err(_) => {}
+                    Ok(mut kt) => {
+                        host.store_write_all(&KERNEL_SLOW_GOVERNANCE, kt.as_mut_slice())?;
+                    }
+                };
+                match host.store_read_all(&KERNEL_SECURITY_GOVERNANCE) {
+                    Err(_) => {}
+                    Ok(mut kt) => {
+                        host.store_write_all(&KERNEL_FAST_GOVERNANCE, kt.as_mut_slice())?;
+                    }
+                };
+
+                Ok(MigrationStatus::Done)
+            } else {
+                Ok(MigrationStatus::None)
+            }
         }
     }
 }
