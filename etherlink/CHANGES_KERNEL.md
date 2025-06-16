@@ -20,6 +20,10 @@ Its storage version is 35.
 
 ### Internal
 
+- Rename the governance processes: regular to slow, security to fast. (#7999)
+
+Its storage version is 36.
+
 ## Dionysus (1f47de0)
 
 This kernel has been activated on Etherlink Testnet on block
