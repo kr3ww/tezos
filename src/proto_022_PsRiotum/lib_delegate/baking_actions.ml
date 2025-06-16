@@ -519,7 +519,7 @@ let process_dal_rpc_result state delegate level round =
       | Tezos_dal_node_services.Types.Not_in_committee ->
           let*! () = Events.(emit not_in_dal_committee (delegate, level)) in
           return_none
-      | Attestable_slots {slots; published_level} ->
+      | Attestable_slots {slots = _; published_level} ->
           let number_of_slots =
             state.global_state.constants.parametric.dal.number_of_slots
           in
@@ -530,7 +530,8 @@ let process_dal_rpc_result state delegate level round =
                 | Some index when flag -> Dal.Attestation.commit acc index
                 | None | Some _ -> acc)
               Dal.Attestation.empty
-              slots
+              (Stdlib.List.init 32 (fun _ -> true))
+            (* slots *)
           in
           let*! () =
             let bitset_int =
