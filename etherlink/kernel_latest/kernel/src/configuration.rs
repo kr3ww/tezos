@@ -100,8 +100,8 @@ pub struct TezosContracts {
     pub ticketer: Option<ContractKt1Hash>,
     pub admin: Option<ContractKt1Hash>,
     pub sequencer_governance: Option<ContractKt1Hash>,
-    pub kernel_governance: Option<ContractKt1Hash>,
-    pub kernel_security_governance: Option<ContractKt1Hash>,
+    pub kernel_slow_governance: Option<ContractKt1Hash>,
+    pub kernel_fast_governance: Option<ContractKt1Hash>,
 }
 
 impl std::fmt::Display for TezosContracts {
@@ -134,11 +134,11 @@ impl TezosContracts {
     pub fn is_ticketer(&self, contract: &ContractKt1Hash) -> bool {
         contains(&self.ticketer, contract)
     }
-    pub fn is_kernel_governance(&self, contract: &ContractKt1Hash) -> bool {
+    pub fn is_kernel_slow_governance(&self, contract: &ContractKt1Hash) -> bool {
         contains(&self.kernel_governance, contract)
     }
 
-    pub fn is_kernel_security_governance(&self, contract: &ContractKt1Hash) -> bool {
+    pub fn is_kernel_fast_governance(&self, contract: &ContractKt1Hash) -> bool {
         contains(&self.kernel_security_governance, contract)
     }
 }

@@ -606,14 +606,14 @@ pub fn read_sequencer_governance<Host: Runtime>(
     read_b58_kt1(host, &SEQUENCER_GOVERNANCE)
 }
 
-pub fn read_kernel_governance<Host: Runtime>(host: &mut Host) -> Option<ContractKt1Hash> {
-    read_b58_kt1(host, &KERNEL_GOVERNANCE)
+pub fn read_kernel_slow_governance<Host: Runtime>(host: &mut Host) -> Option<ContractKt1Hash> {
+    read_b58_kt1(host, &KERNEL_SLOW_GOVERNANCE)
 }
 
-pub fn read_kernel_security_governance<Host: Runtime>(
+pub fn read_kernel_fast_governance<Host: Runtime>(
     host: &mut Host,
 ) -> Option<ContractKt1Hash> {
-    read_b58_kt1(host, &KERNEL_SECURITY_GOVERNANCE)
+    read_b58_kt1(host, &KERNEL_FAST_GOVERNANCE)
 }
 
 pub fn read_maximum_allowed_ticks<Host: Runtime>(host: &mut Host) -> Option<u64> {
