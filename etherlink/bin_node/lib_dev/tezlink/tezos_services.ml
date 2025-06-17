@@ -66,7 +66,7 @@ module Mock = struct
       Bytes.make 4 '\255';
       Bytes.make 4 '\255';
       Bytes.make 4 '\255';
-      Bytes.make 4 '\255';
+      Bytes.make 4 '\000';
     ]
 
   (* TODO #7866
@@ -230,6 +230,17 @@ module Mock = struct
     in
     [migration; deposit]
 
+  let balance_udpdate_rewards ~(baker : Alpha_context.public_key_hash) ~amount =
+    let open Alpha_context.Receipt in
+    let debited_rewards =
+      item Baking_rewards (Debited amount) Block_application
+    in
+    let baker = frozen_baker baker in
+    let credited_rewards =
+      item (Deposits baker) (Credited amount) Block_application
+    in
+    [debited_rewards; credited_rewards]
+
   let proposer_of_bootstrap
       (bootstrap : Alpha_context.Parameters.bootstrap_account) =
     Imported_protocol.Alpha_context.Consensus_key.
@@ -263,7 +274,9 @@ module Mock = struct
         Alpha_context.Raw_level.(
           equal level_info.Alpha_context.Level.level (of_int32_exn 2l))
       then balance_udpdate_proposer ~proposer:bootstrap_account
-      else []
+      else
+        let amount = Alpha_context.Tez.of_mutez_exn 0L in
+        balance_udpdate_rewards ~baker:bootstrap_account.public_key_hash ~amount
     in
     return
       {
@@ -301,10 +314,6 @@ module Mock = struct
   let lqt_address = "KT1AafHA1C1vk959wvHWBispY9Y2f3fxBUUo"
 
   let lq_fallback_token = "KT1VqarPDicMFn1ejmQqqshUkUXTCTXwmkCN"
-
-  let _null_address =
-    Bytes.of_string
-      "\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000"
 
   let liquidity_baking_cpmm_mock : Alpha_context.Parameters.bootstrap_contract =
     let cpmm_storage =

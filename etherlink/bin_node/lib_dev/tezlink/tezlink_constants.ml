@@ -16,7 +16,9 @@ let parametric_repr : Imported_protocol.Constants_parametric_repr.t =
       ~src:Alpha_context.Constants.Parametric.encoding
       Imported_protocol_parameters.Default_parameters.constants_mainnet
   with
-  | Ok param -> param
+  | Ok param ->
+      let tezlink_constant = {param with consensus_committee_size = 3} in
+      tezlink_constant
   | Error _ -> assert false
 
 let all_constants_repr : Imported_protocol.Constants_repr.t =
