@@ -157,13 +157,14 @@ let directory =
 
 (* copy-pasted from tezt/lib_tezos/port.ml *)
 (* TODO port resto tests to Tezt *)
-let fresh_port () =
+let fresh_port_socket () =
   let dummy_socket = Unix.(socket PF_INET SOCK_STREAM 0) in
   Unix.setsockopt dummy_socket Unix.SO_REUSEADDR true ;
-  Fun.protect ~finally:(fun () -> Unix.close dummy_socket) @@ fun () ->
   Unix.bind dummy_socket Unix.(ADDR_INET (inet_addr_loopback, 0)) ;
   let addr = Unix.getsockname dummy_socket in
-  match addr with ADDR_INET (_, port) -> port | _ -> assert false
+  match addr with
+  | ADDR_INET (_, port) -> (port, dummy_socket)
+  | _ -> assert false
 
 let uri port = "http://localhost:" ^ string_of_int port
 
@@ -193,23 +194,26 @@ let child port () =
 
 module Server = Resto_cohttp_server.Server.Make (Encoding) (Logger)
 
-let parent pid port chunk_size =
+let parent pid port socket chunk_size =
   let media_types = media_types chunk_size in
-  Server.init_and_launch ~media_types directory (`TCP (`Port port))
-  >>= fun () ->
+  let server_started =
+    Server.init_and_launch ~media_types directory (`TCP (`Port port))
+  in
+  Unix.close socket ;
+  server_started >>= fun () ->
   Lwt_unix.waitpid [] pid >>= function
   | _, WEXITED 0 -> Lwt.return ()
   | _ -> assert false
 
 let test_one_size chunk_size =
-  let port = fresh_port () in
+  let port, reserved_socket = fresh_port_socket () in
   match Lwt_unix.fork () with
   | 0 -> (
       match Lwt_unix.fork () with
       | 0 ->
           Lwt_unix.sleep 2.0 (* leave time for the server to start *)
           >>= fun () -> child port ()
-      | pid -> parent pid port chunk_size)
+      | pid -> parent pid port reserved_socket chunk_size)
   | pid -> (
       Lwt_unix.waitpid [] pid >>= function
       | _, WEXITED 0 -> Lwt.return ()
