@@ -337,15 +337,7 @@ let jobs pipeline_type =
             ~__POS__
             ~image:Images.datadog_ci
             ~stage:Stages.start
-            ~rules:
-              [
-                job_rule
-                  ~if_:(If.not Rules.is_final_pipeline)
-                  ~allow_failure:No
-                  ~when_:Manual
-                  ();
-                job_rule ~when_:Always ();
-              ]
+            ~rules:[job_rule ~when_:Always ()]
             ~timeout:(Minutes 10)
             ~name:"trigger"
             [
