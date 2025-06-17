@@ -602,11 +602,11 @@ module Delegates = struct
       ~alternative_color:Internal_event.Cyan
       ~name:"delegates_used"
       ~level:Notice
-      ~msg:"Baker will run with the following delegates:{delegates}"
+      ~msg:"Baker will run with the following keys:{delegates}"
       ~pp1:(fun ppf delegates ->
         Format.fprintf
           ppf
-          "@[<v 2>@,%a@]"
+          "@,@[<v 2>  %a@]"
           Format.(pp_print_list ~pp_sep:pp_print_cut Baking_state_types.Key.pp)
           delegates)
       ( "delegates",

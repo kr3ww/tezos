@@ -42,6 +42,7 @@ type prequorum = {
 type block_info = {
   hash : Block_hash.t;
   shell : Block_header.shell_header;
+  level : Level.t;
   payload_hash : Block_payload_hash.t;
   payload_round : Round.t;
   round : Round.t;
@@ -80,6 +81,7 @@ let block_info_encoding =
     (fun {
            hash;
            shell;
+           level;
            payload_hash;
            payload_round;
            round;
@@ -90,6 +92,7 @@ let block_info_encoding =
          } ->
       ( hash,
         shell,
+        level,
         payload_hash,
         payload_round,
         round,
@@ -99,6 +102,7 @@ let block_info_encoding =
         grandparent ))
     (fun ( hash,
            shell,
+           level,
            payload_hash,
            payload_round,
            round,
@@ -109,6 +113,7 @@ let block_info_encoding =
       {
         hash;
         shell;
+        level;
         grandparent;
         payload_hash;
         payload_round;
@@ -117,9 +122,10 @@ let block_info_encoding =
         quorum = List.filter_map Operation_pool.unpack_attestation quorum;
         payload;
       })
-    (obj9
+    (obj10
        (req "hash" Block_hash.encoding)
        (req "shell" Block_header.shell_header_encoding)
+       (req "level" Level.encoding)
        (req "payload_hash" Block_payload_hash.encoding)
        (req "payload_round" Round.encoding)
        (req "round" Round.encoding)
@@ -260,6 +266,7 @@ type level_state = {
   next_level_latest_forge_request : Round.t option;
   dal_attestable_slots : dal_attestable_slots;
   next_level_dal_attestable_slots : dal_attestable_slots;
+  relevant_delegate_ids : Delegate_id.Set.t;
 }
 
 type phase =
@@ -550,10 +557,16 @@ type global_state = {
   dal_node_rpc_ctxt : Tezos_rpc.Context.generic option;
 }
 
+type cycle_state = {
+  current_cycle : Cycle.t;
+  committees_by_cycle : committees_by_cycle option;
+}
+
 type state = {
   global_state : global_state;
   level_state : level_state;
   round_state : round_state;
+  cycle_state : cycle_state;
 }
 
 type t = state
@@ -970,6 +983,23 @@ let may_load_attestable_data state =
 
 (* Helpers *)
 
+let update_cycle_state cctxt chain ~old_cycle_state ~new_level_proposal =
+  let open Lwt_syntax in
+  let current_cycle = new_level_proposal.block.level.cycle in
+  match old_cycle_state with
+  | Some old_cycle_state
+    when Cycle.equal current_cycle old_cycle_state.current_cycle ->
+      return old_cycle_state
+  | Some _ | None ->
+      let* committees_by_cycle =
+        (compute_committees_by_cycle
+           cctxt
+           chain
+           ~current_cycle
+         [@profiler.record_s {verbosity = Debug} "compute committees_by_cycle"])
+      in
+      return {current_cycle; committees_by_cycle}
+
 let delegate_slots attesting_rights delegates =
   let open Lwt_syntax in
   let known_keys = Key.Set.of_list delegates in
@@ -1023,6 +1053,25 @@ let compute_delegate_slots (cctxt : Protocol_client_context.full)
        delegates [@profiler.record_f {verbosity = Debug} "delegate_slots"])
   in
   return delegate_slots
+
+let update_relevant_delegate_ids_and_emit_key_management_events cctxt chain
+    ~known_keys ~new_cycle_state ~new_level_proposal
+    ~delegate_slots_at_new_level ~previous_relevant_delegate_ids =
+  let own_delegate_slots_at_new_level =
+    List.map
+      (fun {delegate; first_slot = _; attesting_power} ->
+        (delegate, attesting_power))
+      delegate_slots_at_new_level.Delegate_slots.own_delegates
+  in
+  update_relevant_delegate_ids_and_emit_key_management_events
+    cctxt
+    chain
+    ~new_level:new_level_proposal.block.level
+    ~new_level_proposal_timestamp:new_level_proposal.block.shell.timestamp
+    ~known_keys
+    ~committees_by_cycle:new_cycle_state.committees_by_cycle
+    ~own_delegate_slots_at_new_level
+    ~previous_relevant_delegate_ids
 
 let round_proposer state ~level round =
   let slots =
@@ -1130,7 +1179,8 @@ let pp_prequorum fmt {level; round; block_payload_hash; preattestations} =
 let pp_block_info fmt
     {
       hash;
-      shell;
+      shell = _;
+      level;
       grandparent = _;
       payload_hash;
       round;
@@ -1141,13 +1191,14 @@ let pp_block_info fmt
     } =
   Format.fprintf
     fmt
-    "@[<v 2>Block:@ hash: %a@ payload_hash: %a@ level: %ld@ round: %a@ \
+    "@[<v 2>Block:@ hash: %a@ payload_hash: %a@ level: %a@ round: %a@ \
      prequorum: %a@ quorum: %d attestations@ payload: %a@ payload round: %a@]"
     Block_hash.pp
     hash
     Block_payload_hash.pp_short
     payload_hash
-    shell.level
+    Level.pp_full
+    level
     Round.pp
     round
     (pp_option pp_prequorum)
@@ -1257,6 +1308,7 @@ let pp_level_state fmt
       next_level_latest_forge_request;
       dal_attestable_slots = _;
       next_level_dal_attestable_slots = _;
+      relevant_delegate_ids = _;
     } =
   Format.fprintf
     fmt
@@ -1308,16 +1360,18 @@ let pp_round_state fmt
     (List.length early_attestations)
     awaiting_unlocking_pqc
 
-let pp fmt {global_state; level_state; round_state} =
+let pp fmt {global_state; level_state; round_state; cycle_state} =
   Format.fprintf
     fmt
-    "@[<v 2>State:@ %a@ %a@ %a@]"
+    "@[<v 2>State:@ %a@ %a@ %a,@ current cycle: %a@]"
     pp_global_state
     global_state
     pp_level_state
     level_state
     pp_round_state
     round_state
+    Cycle.pp
+    cycle_state.current_cycle
 
 let pp_timeout_kind fmt = function
   | End_of_round {ending_round} ->

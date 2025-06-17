@@ -148,8 +148,10 @@ and level_update = {
     current_round:Round.t ->
     delegate_slots:delegate_slots ->
     next_level_delegate_slots:delegate_slots ->
+    relevant_delegate_ids:Baking_state_types.Delegate_id.Set.t ->
     dal_attestable_slots:dal_attestable_slots ->
     next_level_dal_attestable_slots:dal_attestable_slots ->
+    new_cycle_state:cycle_state ->
     (state * action) Lwt.t;
 }
 
@@ -1091,7 +1093,10 @@ let notice_delegates_without_slots all_delegates delegate_slots level =
   in
   match delegates_without_slots with
   | [] -> Lwt.return_unit
-  | delegates -> Events.(emit delegates_without_slots (delegates, level))
+  | delegates ->
+      (* Events.(emit delegates_without_slots (delegates, level)) *)
+      let _ = (level, delegates) in
+      Lwt.return_unit
 
 let update_to_level state level_update =
   let open Lwt_result_syntax in
@@ -1125,6 +1130,24 @@ let update_to_level state level_update =
        ~level:(Int32.succ new_level)
        ~chain
      [@profiler.record_s {verbosity = Debug} "compute current delegate slots"])
+  in
+  let*! new_cycle_state =
+    update_cycle_state
+      cctxt
+      chain
+      ~old_cycle_state:(Some state.cycle_state)
+      ~new_level_proposal
+  in
+  let*! relevant_delegate_ids =
+    Baking_state.update_relevant_delegate_ids_and_emit_key_management_events
+      cctxt
+      chain
+      ~known_keys:(Key.Set.of_list delegates)
+      ~new_cycle_state
+      ~new_level_proposal
+      ~delegate_slots_at_new_level:delegate_slots
+      ~previous_relevant_delegate_ids:
+        (Some state.level_state.relevant_delegate_ids)
   in
   let*! () =
     notice_delegates_without_slots delegates delegate_slots new_level
@@ -1162,8 +1185,10 @@ let update_to_level state level_update =
        ~current_round
        ~delegate_slots
        ~next_level_delegate_slots
+       ~relevant_delegate_ids
        ~dal_attestable_slots
        ~next_level_dal_attestable_slots
+       ~new_cycle_state
      [@profiler.record_s {verbosity = Debug} "compute new state"])
   in
   return new_state

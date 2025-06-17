@@ -4086,6 +4086,33 @@ module Validators = struct
       ()
 end
 
+module Context_raw_json = struct
+  let path = RPC_path.(open_root / "context" / "raw" / "json")
+
+  type selected_stake_distribution = (public_key_hash * Stake_repr.t) list
+
+  let cycle_selected_stake_distribution cctxt block cycle =
+    let output =
+      (* Copied from [Cycle.Selected_stake_distribution] in
+         [lib_protocol/storage.ml] *)
+      let open Data_encoding in
+      Variable.list
+        (obj2
+           (req "baker" Signature.Public_key_hash.encoding)
+           (req "active_stake" Stake_repr.encoding))
+    in
+    let service =
+      RPC_service.get_service
+        ~description:
+          "Fake service used to call context/raw/json/... RPC internally"
+        ~query:RPC_query.empty
+        ~output
+        RPC_path.(
+          path / "cycle" /: Cycle.rpc_arg / "selected_stake_distribution")
+    in
+    RPC_context.make_call1 service cctxt block cycle () ()
+end
+
 let get_blocks_preservation_cycles ~get_context =
   let open Lwt_option_syntax in
   let constants_key = [Constants_repr.version; "constants"] in
