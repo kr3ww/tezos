@@ -1624,6 +1624,8 @@ let estimated_shared_pending_slashed_amount ctxt block pkh =
     ()
     ()
 
+let new_info ctxt block pkh = RPC_context.make_call1 S.info ctxt block pkh () ()
+
 let info ctxt block pkh =
   let open Lwt_result_syntax in
   let* {
@@ -1660,7 +1662,7 @@ let info ctxt block pkh =
          stakers = _;
          delegators;
        } =
-    RPC_context.make_call1 S.info ctxt block pkh () ()
+    new_info ctxt block pkh
   in
   let* frozen_deposits = frozen_deposits ctxt block pkh in
   let*? staking_balance =

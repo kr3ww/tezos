@@ -22,6 +22,10 @@ module Key_id : sig
 
   val pp : Format.formatter -> t -> unit
 
+  module Set : Set.S with type elt = t
+
+  module Map : Map.S with type key = t
+
   module Table : sig
     include Hashtbl.SeededS with type key = t
 
@@ -53,6 +57,9 @@ module Key : sig
   val encoding_for_logging__cannot_decode : t Data_encoding.t
 
   val pp : Format.formatter -> t -> unit
+
+  (** Only use at library frontiers *)
+  val pkh : t -> Signature.public_key_hash
 
   module Set : Set.S with type elt = t
 end
@@ -91,4 +98,33 @@ module Delegate : sig
       {!t} where [companion_key = None]. (This function is in Lwt to
       be able to emit this event.) *)
   val of_validator : known_keys:Key.Set.t -> RPC.Validators.t -> t option Lwt.t
+
+  module Set : Set.S with type elt = t
 end
+
+module Maybe_known_key : sig
+  type t
+
+  val of_key : Key.t -> t
+
+  val make : known_keys:Key.Set.t -> Signature.public_key_hash -> t
+end
+
+type committees_by_cycle
+
+val compute_committees_by_cycle :
+  Protocol_client_context.full ->
+  Chain_services.chain ->
+  current_cycle:Protocol.Alpha_context.Cycle.t ->
+  committees_by_cycle option Lwt.t
+
+val update_relevant_delegate_ids_and_emit_key_management_events :
+  Protocol_client_context.full ->
+  Chain_services.chain ->
+  new_level:Protocol.Alpha_context.Level.t ->
+  new_level_proposal_timestamp:Protocol.Alpha_context.Timestamp.t ->
+  known_keys:Key.Set.t ->
+  committees_by_cycle:committees_by_cycle option ->
+  own_delegate_slots_at_new_level:(Delegate.t * int) list ->
+  previous_relevant_delegate_ids:Delegate_id.Set.t option ->
+  Delegate_id.Set.t Lwt.t

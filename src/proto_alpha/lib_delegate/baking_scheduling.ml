@@ -619,7 +619,7 @@ let create_round_durations constants =
 
 let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
     config operation_worker ~(current_proposal : Baking_state.proposal)
-    ?constants delegates =
+    ?constants known_keys =
   let open Lwt_result_syntax in
   (* FIXME: https://gitlab.com/tezos/tezos/-/issues/7391
      consider saved attestable value *)
@@ -656,7 +656,7 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
           cancel_all_pending_tasks = (fun _ -> assert false);
         };
       validation_mode;
-      delegates;
+      delegates = known_keys;
       cache;
       dal_node_rpc_ctxt;
     }
@@ -677,16 +677,34 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
   let* delegate_slots =
     Baking_state.compute_delegate_slots
       cctxt
-      delegates
+      known_keys
       ~level:current_level
       ~chain
   in
   let* next_level_delegate_slots =
     Baking_state.compute_delegate_slots
       cctxt
-      delegates
+      known_keys
       ~level:(Int32.succ current_level)
       ~chain
+  in
+  let*! cycle_state =
+    update_cycle_state
+      cctxt
+      chain
+      ~old_cycle_state:None
+      ~new_level_proposal:current_proposal
+  in
+  let known_keys = Key.Set.of_list known_keys in
+  let*! relevant_delegate_ids =
+    Baking_state.update_relevant_delegate_ids_and_emit_key_management_events
+      cctxt
+      chain
+      ~known_keys
+      ~new_cycle_state:cycle_state
+      ~new_level_proposal:current_proposal
+      ~delegate_slots_at_new_level:delegate_slots
+      ~previous_relevant_delegate_ids:None
   in
   let elected_block =
     if Baking_state.is_first_block_in_protocol current_proposal then
@@ -695,7 +713,6 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
       Some {proposal = current_proposal; attestation_qc = []}
     else None
   in
-  let current_level = current_proposal.block.shell.level in
   let dal_attestable_slots =
     Option.fold
       ~none:[]
@@ -730,6 +747,7 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
       next_level_latest_forge_request = None;
       dal_attestable_slots;
       next_level_dal_attestable_slots;
+      relevant_delegate_ids;
     }
   in
   let* round_state =
@@ -756,7 +774,7 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
           awaiting_unlocking_pqc = false;
         }
   in
-  let state = {global_state; level_state; round_state} in
+  let state = {global_state; level_state; round_state; cycle_state} in
   (* Try loading locked round and attestable round from disk *)
   let* state = Baking_state.may_load_attestable_data state in
   may_initialise_with_latest_proposal_pqc state

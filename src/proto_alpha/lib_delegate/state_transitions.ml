@@ -420,8 +420,8 @@ let rec handle_proposal ~is_proposal_applied state (new_proposal : proposal) =
     let* () = Events.(emit new_head_with_increasing_level ()) in
     let new_level = new_proposal.block.shell.level in
     let compute_new_state ~current_round ~delegate_slots
-        ~next_level_delegate_slots ~dal_attestable_slots
-        ~next_level_dal_attestable_slots =
+        ~next_level_delegate_slots ~relevant_delegate_ids ~dal_attestable_slots
+        ~next_level_dal_attestable_slots ~new_cycle_state =
       let round_state =
         {
           current_round;
@@ -445,13 +445,14 @@ let rec handle_proposal ~is_proposal_applied state (new_proposal : proposal) =
           next_level_latest_forge_request = None;
           dal_attestable_slots;
           next_level_dal_attestable_slots;
+          relevant_delegate_ids;
         }
       in
       (* recursive call with the up-to-date state to handle the new
          level proposals *)
       (handle_proposal
          ~is_proposal_applied
-         {state with level_state; round_state}
+         {state with level_state; round_state; cycle_state = new_cycle_state}
          new_proposal [@profiler.record_s {verbosity = Debug} "handle proposal"])
     in
     let action =

@@ -205,6 +205,7 @@ type prequorum = {
 type block_info = {
   hash : Block_hash.t;
   shell : Block_header.shell_header;
+  level : Level.t;
   payload_hash : Block_payload_hash.t;
   payload_round : Round.t;
   round : Round.t;
@@ -298,6 +299,7 @@ type level_state = {
           a promise to obtain the attestable slots for that level. *)
   next_level_dal_attestable_slots : dal_attestable_slots;
       (** and similarly for the next level *)
+  relevant_delegate_ids : Delegate_id.Set.t;
 }
 
 val pp_level_state : Format.formatter -> level_state -> unit
@@ -453,10 +455,16 @@ type global_state = {
 
 val pp_global_state : Format.formatter -> global_state -> unit
 
+type cycle_state = {
+  current_cycle : Cycle.t;
+  committees_by_cycle : committees_by_cycle option;
+}
+
 type state = {
   global_state : global_state;
   level_state : level_state;
   round_state : round_state;
+  cycle_state : cycle_state;
 }
 
 type t = state
@@ -484,6 +492,23 @@ val timestamp_of_round :
 (** From the current [state], the function returns an optional association pair,
     which consists of the next round timestamp and its round. *)
 val compute_next_round_time : state -> (Time.Protocol.t * Round.t) option
+
+val update_cycle_state :
+  Protocol_client_context.full ->
+  Chain_services.chain ->
+  old_cycle_state:cycle_state option ->
+  new_level_proposal:proposal ->
+  cycle_state Lwt.t
+
+val update_relevant_delegate_ids_and_emit_key_management_events :
+  Protocol_client_context.full ->
+  Chain_services.chain ->
+  known_keys:Key.Set.t ->
+  new_cycle_state:cycle_state ->
+  new_level_proposal:proposal ->
+  delegate_slots_at_new_level:delegate_slots ->
+  previous_relevant_delegate_ids:Delegate_id.Set.t option ->
+  Delegate_id.Set.t Lwt.t
 
 (** {2 Timeout type and functions} *)
 
