@@ -1234,6 +1234,7 @@ let jobs pipeline_type =
           ~image:Images.CI.test
           ~stage:Stages.test
           ~parallel:(Vector 100)
+          ~timeout:(Minutes 20)
           ~rules:
             (make_rules
                ~changes:

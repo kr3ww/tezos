@@ -192,7 +192,7 @@ resto.unit:x86_64:
   - oc.build_x86_64-exp-dev-extra
   dependencies:
   - oc.docker:ci:amd64
-  timeout: 60 minutes
+  timeout: 20 minutes
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
