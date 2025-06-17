@@ -564,8 +564,6 @@ module Stages : sig
 
   val images : Stage.t
 
-  val sanity : Stage.t
-
   val build : Stage.t
 
   val test : Stage.t

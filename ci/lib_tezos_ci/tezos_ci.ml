@@ -1313,8 +1313,6 @@ module Stages = struct
   (* All automatic image creation is done in the stage [images]. *)
   let images = Stage.register "images"
 
-  let sanity = Stage.register "sanity"
-
   let build = Stage.register "build"
 
   let test = Stage.register "test"
