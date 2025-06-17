@@ -4,7 +4,6 @@
 stages:
 - start
 - images
-- sanity
 - build
 - test
 - packaging
@@ -155,7 +154,7 @@ datadog_pipeline_trace:
 
 sanity_ci:
   image: ${ci_image_name}/build:${ci_image_tag}
-  stage: sanity
+  stage: test
   tags:
   - gcp
   dependencies:
@@ -172,7 +171,7 @@ sanity_ci:
 
 docker:hadolint:
   image: hadolint/hadolint:2.12.0-alpine
-  stage: sanity
+  stage: test
   tags:
   - gcp
   rules:
@@ -188,7 +187,7 @@ docker:hadolint:
 
 oc.ocaml_fmt:
   image: ${ci_image_name}/build:${ci_image_tag}
-  stage: sanity
+  stage: test
   tags:
   - gcp
   rules:
@@ -220,7 +219,7 @@ oc.ocaml_fmt:
 
 oc.semgrep:
   image: returntocorp/semgrep-agent:sha-c6cd7cf
-  stage: sanity
+  stage: test
   tags:
   - gcp
   rules:
@@ -237,7 +236,7 @@ oc.semgrep:
 
 oc.misc_checks:
   image: ${ci_image_name}/test:${ci_image_tag}
-  stage: sanity
+  stage: test
   tags:
   - gcp
   rules:
@@ -261,7 +260,7 @@ oc.misc_checks:
 
 check_jsonnet:
   image: ${jsonnet_image_name}:${jsonnet_image_tag}
-  stage: sanity
+  stage: test
   tags:
   - gcp
   rules:
@@ -281,7 +280,7 @@ check_jsonnet:
 
 check_rust_fmt:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
-  stage: sanity
+  stage: test
   tags:
   - gcp
   rules:
@@ -297,7 +296,7 @@ check_rust_fmt:
 
 documentation:rst-check:
   image: ${ci_image_name}/test:${ci_image_tag}
-  stage: sanity
+  stage: test
   tags:
   - gcp
   rules:
@@ -2371,7 +2370,7 @@ test_etherlink_firehose:
 
 audit_riscv_deps:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
-  stage: sanity
+  stage: test
   tags:
   - gcp
   rules:

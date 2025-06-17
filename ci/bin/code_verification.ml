@@ -363,7 +363,7 @@ let jobs pipeline_type =
   in
   (* Sanity jobs *)
   let sanity =
-    let stage = Stages.sanity in
+    let stage = Stages.test in
     let dependencies =
       make_dependencies
         ~before_merging:(fun job_start -> Dependent [Job job_start])
@@ -1758,7 +1758,6 @@ let jobs pipeline_type =
       in
       let job_audit_riscv_deps : tezos_job =
         make_job_kernel
-          ~stage:Stages.sanity
           ~__POS__
           ~name:"audit_riscv_deps"
           ~changes:changeset_riscv_kernels
