@@ -145,3 +145,6 @@ val copy :
   t ->
   source:string ->
   string Lwt.t
+
+(** [enable_ssh_multiplexing agent] enables SSH-multiplexing on [agent]’s host. *)
+val enable_ssh_multiplexing : t -> unit Lwt.t

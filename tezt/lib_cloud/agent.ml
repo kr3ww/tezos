@@ -374,3 +374,20 @@ let copy =
           in
           Hashtbl.replace already_copied (agent, destination) p ;
           p
+
+let enable_ssh_multiplexing agent =
+  let cmd =
+    {|
+      set -euo pipefail
+      mkdir -p ~/.ssh
+      grep -q "ControlMaster auto" ~/.ssh/config 2>/dev/null || cat >>~/.ssh/config <<'EOF'
+      Host *
+        ControlMaster auto
+        ControlPath ~/.ssh/master-%r@%h:%p
+        ControlPersist 120
+      EOF
+      chmod 600 ~/.ssh/config
+      echo "SSH multiplexing enabled"
+    |}
+  in
+  host_run_command agent "bash" ["-c"; cmd] |> Process.check

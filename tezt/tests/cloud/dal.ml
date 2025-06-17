@@ -417,6 +417,7 @@ module Dal_reverse_proxy = struct
        nodes based on the requested slot index. *)
     let name = name_of Reverse_proxy in
     let* agent = next_agent ~name in
+    let* () = Agent.enable_ssh_multiplexing agent in
     let runner = Agent.runner agent in
     let port = Agent.next_available_port agent in
     let () = toplog "Launching reverse proxy" in
