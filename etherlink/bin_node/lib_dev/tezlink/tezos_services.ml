@@ -60,7 +60,14 @@ module Mock = struct
   let operations_hash =
     Operation_list_list_hash.of_bytes_exn (Bytes.make 32 '\000')
 
-  let fitness = [Bytes.make 32 '\255']
+  let fitness =
+    [
+      Bytes.make 4 '\255';
+      Bytes.make 4 '\255';
+      Bytes.make 4 '\255';
+      Bytes.make 4 '\255';
+      Bytes.make 4 '\255';
+    ]
 
   (* TODO #7866
      When blocks are populated, this mock value will be unnecessary,
@@ -197,9 +204,9 @@ module Mock = struct
   let mock_voting_period =
     Voting_period.
       {
-        index = 1221l;
+        index = 0l;
         kind = Alpha_context.Voting_period.Proposal;
-        start_position = 13030448l;
+        start_position = 0l;
       }
 
   let mock_voting_period_info () =
@@ -289,6 +296,106 @@ module Mock = struct
       ~src:Data_encoding.empty
       ()
 
+  let cpmm_address = "KT1TxqZ8QtKvLu3V3JH7Gx58n7Co8pgtpQU5"
+
+  let lqt_address = "KT1AafHA1C1vk959wvHWBispY9Y2f3fxBUUo"
+
+  let lq_fallback_token = "KT1VqarPDicMFn1ejmQqqshUkUXTCTXwmkCN"
+
+  let _null_address =
+    Bytes.of_string
+      "\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000"
+
+  let liquidity_baking_cpmm_mock : Alpha_context.Parameters.bootstrap_contract =
+    let cpmm_storage =
+      let open Imported_protocol in
+      Script_repr.lazy_expr
+        (Imported_env.Micheline.strip_locations
+           (Prim
+              ( 0,
+                Michelson_v1_primitives.D_Pair,
+                [
+                  Int (1, Z.one);
+                  Int (2, Z.of_int 100);
+                  Int (3, Z.of_int 100);
+                  String (4, lq_fallback_token);
+                  String (5, lqt_address);
+                ],
+                [] )))
+    in
+    {
+      delegate = None;
+      amount = Alpha_context.Tez.of_mutez_exn 100L;
+      script =
+        {
+          code =
+            Imported_protocol.(
+              Script_repr.lazy_expr Liquidity_baking_cpmm.script);
+          storage = cpmm_storage;
+        };
+      hash = Some (Imported_protocol.Contract_hash.of_b58check_exn cpmm_address);
+    }
+
+  let liquidity_baking_token_mock : Alpha_context.Parameters.bootstrap_contract
+      =
+    let open Imported_protocol in
+    let lqt_storage =
+      Script_repr.lazy_expr
+        (Imported_env.Micheline.strip_locations
+           (Prim
+              ( 0,
+                Michelson_v1_primitives.D_Pair,
+                [
+                  Int (1, Z.of_int 2);
+                  Int (2, Z.of_int 3);
+                  String (3, cpmm_address);
+                  Int (4, Z.of_int 100);
+                ],
+                [] )))
+    in
+    {
+      delegate = None;
+      amount = Alpha_context.Tez.of_mutez_exn 100L;
+      script =
+        {
+          code =
+            Imported_protocol.(
+              Script_repr.lazy_expr Liquidity_baking_lqt.script);
+          storage = lqt_storage;
+        };
+      hash = Some (Imported_protocol.Contract_hash.of_b58check_exn lqt_address);
+    }
+
+  let liquidity_fallback : Alpha_context.Parameters.bootstrap_contract =
+    let open Imported_protocol in
+    let fallback_token_storage =
+      Script_repr.lazy_expr
+        (Imported_env.Micheline.strip_locations
+           (Prim
+              ( 0,
+                Michelson_v1_primitives.D_Pair,
+                [
+                  Int (1, Z.of_int 0);
+                  Int (2, Z.of_int 1);
+                  String (3, "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx");
+                  Int (4, Z.of_int 10_000);
+                ],
+                [] )))
+    in
+    {
+      delegate = None;
+      amount = Alpha_context.Tez.of_mutez_exn 100L;
+      script =
+        {
+          code =
+            Imported_protocol.(
+              Script_repr.lazy_expr Liquidity_baking_lqt.script);
+          storage = fallback_token_storage;
+        };
+      hash =
+        Some (Imported_protocol.Contract_hash.of_b58check_exn lq_fallback_token);
+    }
+
   let genesis_block_header_data ~constants :
       Tezlink_imports.Genesis_protocol.block_header_data =
     let test =
@@ -304,6 +411,10 @@ module Mock = struct
     let rio_parameter =
       Data_encoding.Binary.to_bytes_exn Data_encoding.json parameter_format_json
     in
+    Format.eprintf
+      "PARAMETRE DE RIO: %a@."
+      Data_encoding.Json.pp
+      parameter_format_json ;
     let block_header_data =
       Genesis_protocol.
         {
@@ -601,17 +712,28 @@ module Protocol_types = struct
         ~src:Data_encoding.z
   end
 
+  let bootstrap_script (contract : Alpha_context.Contract.t) =
+    let address = Alpha_context.Contract.to_b58check contract in
+    if address = Mock.cpmm_address then
+      Some Mock.liquidity_baking_cpmm_mock.script
+    else if address = Mock.lqt_address then
+      Some Mock.liquidity_baking_token_mock.script
+    else if address = Mock.lq_fallback_token then
+      Some Mock.liquidity_fallback.script
+    else None
+
   module Contract = struct
-    let make_info (contract_balance, counter_z) =
+    let make_info (contract, contract_balance, counter_z) =
       let open Result_syntax in
       let open Imported_protocol_plugin.Contract_services in
       let* counter = Counter.of_z counter_z in
+      let script = bootstrap_script contract in
       return
         {
           balance = contract_balance;
           delegate = None;
           counter = Some counter;
-          script = None;
+          script;
         }
   end
 end
@@ -1137,7 +1259,7 @@ let build_block_static_directory ~l2_chain_id
          let*? block = check_block block in
          let* balance = Backend.balance chain block contract in
          let* counter = Backend.counter chain block contract in
-         return (balance, counter))
+         return (contract, balance, counter))
        ~convert_output:Protocol_types.Contract.make_info
   |> register
        ~service:Imported_services.balance
