@@ -380,7 +380,7 @@ let () =
     "schedule_documentation"
     schedule_documentation
     ~jobs:
-      (Common.job_datadog_pipeline_trace :: Master_branch.job_static_x86_64
+      (Tezos_ci.job_datadog_pipeline_trace :: Master_branch.job_static_x86_64
        :: Master_branch.jobs_documentation
       |> List.map (with_interruptible false))
     ~description:
@@ -411,7 +411,7 @@ let () =
     If.(api_release_page && on_tezos_namespace)
     ~jobs:
       [
-        Common.job_datadog_pipeline_trace;
+        Tezos_ci.job_datadog_pipeline_trace;
         Release_tag.job_release_page ~test:false ();
       ]
     ~description:"Pipeline that updates and publishes the release page."
