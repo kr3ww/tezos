@@ -165,7 +165,6 @@ sanity_ci:
   - gcp
   needs:
   - oc.docker:ci:amd64
-  - trigger
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -187,8 +186,7 @@ docker:hadolint:
     - Dockerfile
     - build.Dockerfile
     when: on_success
-  needs:
-  - trigger
+  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -212,7 +210,6 @@ oc.ocaml_fmt:
     when: on_success
   needs:
   - oc.docker:ci:amd64
-  - trigger
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -251,8 +248,7 @@ oc.semgrep:
     - src/**/*
     - tezt/**/*
     when: on_success
-  needs:
-  - trigger
+  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -282,7 +278,6 @@ oc.misc_checks:
     when: on_success
   needs:
   - oc.docker:ci:amd64
-  - trigger
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -311,7 +306,6 @@ check_jsonnet:
     when: on_success
   needs:
   - oc.docker:jsonnet:amd64
-  - trigger
   dependencies:
   - oc.docker:jsonnet:amd64
   timeout: 60 minutes
@@ -337,7 +331,6 @@ check_rust_fmt:
     when: on_success
   needs:
   - oc.docker:rust-toolchain:amd64
-  - trigger
   dependencies:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
@@ -377,8 +370,7 @@ nix:
     - flake.lock
     - scripts/version.sh
     when: on_success
-  needs:
-  - trigger
+  needs: []
   dependencies: []
   timeout: 60 minutes
   cache:
@@ -404,7 +396,6 @@ commit_titles:
   - gcp
   needs:
   - oc.docker:ci:amd64
-  - trigger
   dependencies:
   - oc.docker:ci:amd64
   allow_failure: false
