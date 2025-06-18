@@ -29,6 +29,7 @@
 module Baker : sig
   val run :
     Protocol_client_context.full ->
+    ?source_cctxt:Protocol_client_context.rpc_context ->
     ?dal_node_rpc_ctxt:Tezos_rpc.Context.generic ->
     ?minimal_fees:Protocol.Alpha_context.Tez.t ->
     ?minimal_nanotez_per_gas_unit:Q.t ->

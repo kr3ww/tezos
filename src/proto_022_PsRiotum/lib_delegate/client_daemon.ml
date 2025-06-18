@@ -65,12 +65,14 @@ let[@warning "-32"] may_start_profiler baking_dir =
   | None -> ()
 
 module Baker = struct
-  let run (cctxt : Protocol_client_context.full) ?dal_node_rpc_ctxt
-      ?minimal_fees ?minimal_nanotez_per_gas_unit ?minimal_nanotez_per_byte
-      ?votes ?extra_operations ?pre_emptive_forge_time ?force_apply_from_round
-      ?remote_calls_timeout ?context_path ?state_recorder ~chain ~keep_alive
-      delegates =
+  let run (cctxt : Protocol_client_context.full)
+      ?(source_cctxt : Protocol_client_context.rpc_context option)
+      ?dal_node_rpc_ctxt ?minimal_fees ?minimal_nanotez_per_gas_unit
+      ?minimal_nanotez_per_byte ?votes ?extra_operations ?pre_emptive_forge_time
+      ?force_apply_from_round ?remote_calls_timeout ?context_path
+      ?state_recorder ~chain ~keep_alive delegates =
     let open Lwt_result_syntax in
+    ignore source_cctxt ;
     let process () =
       let* user_activated_upgrades =
         Config_services.user_activated_upgrades cctxt

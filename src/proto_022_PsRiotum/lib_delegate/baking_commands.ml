@@ -271,6 +271,16 @@ let dal_node_endpoint_arg =
     ~doc:"endpoint of the DAL node, e.g. 'http://localhost:8933'"
     (Tezos_clic.parameter (fun _ s -> return @@ Uri.of_string s))
 
+let source_endpoint_arg =
+  let open Lwt_result_syntax in
+  Tezos_clic.arg
+    ~long:"source-endpoint"
+    ~placeholder:"uri"
+    ~doc:
+      "endpoint of the octez-node plug to source net, e.g. \
+       'http://localhost:8933'"
+    (Tezos_clic.parameter (fun _ s -> return @@ Uri.of_string s))
+
 let without_dal_arg =
   Tezos_clic.switch
     ~long:"without-dal"
@@ -642,7 +652,7 @@ let check_dal_node without_dal dal_node_rpc_ctxt =
 type baking_mode = Local of {local_data_dir_path : string} | Remote
 
 let baker_args =
-  Tezos_clic.args17
+  Tezos_clic.args18
     pidfile_arg
     node_version_check_bypass_arg
     node_version_allowed_arg
@@ -655,6 +665,7 @@ let baker_args =
     adaptive_issuance_vote_arg
     per_block_vote_file_arg
     operations_arg
+    source_endpoint_arg
     dal_node_endpoint_arg
     without_dal_arg
     state_recorder_switch_arg
@@ -679,11 +690,28 @@ let run_baker ?(recommend_agnostic_baker = true)
       adaptive_issuance_vote,
       per_block_vote_file,
       extra_operations,
+      source_endpoint,
       dal_node_endpoint,
       without_dal,
       state_recorder,
       pre_emptive_forge_time,
       remote_calls_timeout ) baking_mode sources cctxt =
+  let source_cctxt =
+    Option.map
+      (fun endpoint ->
+        let media_type = Tezos_rpc_http.Media_type.Command_line.Json in
+        new Protocol_client_context.wrap_rpc_context
+          (new Tezos_rpc_http_client_unix.RPC_client_unix.http_ctxt
+             {
+               endpoint;
+               media_type;
+               logger =
+                 Tezos_rpc_http_client_unix.RPC_client_unix.default_config
+                   .logger;
+             }
+             [Tezos_rpc_http.Media_type.bson; Tezos_rpc_http.Media_type.json]))
+      source_endpoint
+  in
   let open Lwt_result_syntax in
   Command_run.may_lock_pidfile pidfile @@ fun () ->
   let*! () =
@@ -755,6 +783,7 @@ let run_baker ?(recommend_agnostic_baker = true)
   in
   Client_daemon.Baker.run
     cctxt
+    ?source_cctxt
     ?dal_node_rpc_ctxt
     ~minimal_fees
     ~minimal_nanotez_per_gas_unit

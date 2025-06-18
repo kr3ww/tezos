@@ -45,6 +45,7 @@ val run_baker :
   * string option
   * Baking_configuration.Operations_source.t option
   * Uri.t option
+  * Uri.t option
   * bool
   * Baking_configuration.state_recorder_config
   * Q.t option
