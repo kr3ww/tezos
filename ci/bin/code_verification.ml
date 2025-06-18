@@ -366,7 +366,7 @@ let jobs pipeline_type =
     let stage = Stages.sanity in
     let dependencies =
       make_dependencies
-        ~before_merging:(fun job_start -> Dependent [Job job_start])
+        ~before_merging:(fun _ -> Dependent [])
         ~schedule_extended_test:(fun () -> Staged [])
     in
     let job_sanity_ci : tezos_job =
