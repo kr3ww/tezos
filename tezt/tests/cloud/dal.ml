@@ -520,6 +520,7 @@ type configuration = {
   disable_shard_validation : bool;
   ignore_pkhs : string list;
   ppx_profiling : bool;
+  ppx_profiler_backends : string list;
 }
 
 type bootstrap = {
@@ -3912,6 +3913,7 @@ let register (module Cli : Scenarios_cli.Dal) =
     let external_rpc = Cli.node_external_rpc_server in
     let disable_shard_validation = Cli.disable_shard_validation in
     let ppx_profiling = Cli.ppx_profiling in
+    let ppx_profiler_backends = Cli.ppx_profiler_backends in
     let t =
       {
         with_dal;
@@ -3940,6 +3942,7 @@ let register (module Cli : Scenarios_cli.Dal) =
         disable_shard_validation;
         ignore_pkhs;
         ppx_profiling;
+        ppx_profiler_backends;
       }
     in
     (t, etherlink)
