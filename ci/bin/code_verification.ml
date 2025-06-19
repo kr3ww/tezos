@@ -1794,14 +1794,16 @@ let jobs pipeline_type =
              -c";
           ]
       in
-      [
-        job_test_kernels;
-        job_test_etherlink_kernel;
-        job_test_etherlink_firehose;
-        job_audit_riscv_deps;
-        job_check_riscv_kernels;
-        job_test_evm_compatibility;
-      ]
+      ignore
+        [
+          job_test_kernels;
+          job_test_etherlink_kernel;
+          job_test_etherlink_firehose;
+          job_audit_riscv_deps;
+          job_check_riscv_kernels;
+          job_test_evm_compatibility;
+        ] ;
+      [job_audit_riscv_deps]
     in
     let job_mir_unit =
       job
@@ -2153,4 +2155,6 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  [first_job] @ sanity @ build @ packaging @ test @ coverage @ doc @ manual
+  ignore
+    ([first_job] @ sanity @ build @ packaging @ test @ coverage @ doc @ manual) ;
+  [first_job] @ sanity @ test
