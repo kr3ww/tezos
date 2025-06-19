@@ -1571,6 +1571,11 @@ module Images = struct
       ~image_path
       ()
 
+  let rust_toolchain_master =
+    let image_path = "${client_libs_dependencies_image_name}:amd64--master" in
+
+    Image.mk_external ~image_path
+
   (** The image containing all dependencies required for Rust SDK bindings *)
   let rust_sdk_bindings =
     (* The job that builds the rust-sdk-bindings image.
