@@ -487,6 +487,7 @@ let jobs pipeline_type =
         | Schedule_extended_test -> [])
     in
     let job_check_jsonnet =
+      (* Note: this job's script includes a copy-paste of the script of [grafazos.build]. *)
       job
         ~__POS__
         ~name:"check_jsonnet"
@@ -806,25 +807,6 @@ let jobs pipeline_type =
         ]
       |> enable_cargo_cache |> enable_sccache
     in
-    let job_build_grafazos =
-      match pipeline_type with
-      | Merge_train | Before_merging ->
-          Grafazos_ci.Common.job_build_grafazos
-            ~rules:
-              [
-                job_rule
-                  ~when_:Always
-                  ~changes:
-                    (Changeset.encode Grafazos_ci.Common.changeset_grafazos)
-                  ();
-                job_rule ~when_:Manual ();
-              ]
-            ()
-      | Schedule_extended_test ->
-          Grafazos_ci.Common.job_build_grafazos
-            ~rules:[job_rule ~when_:Always ()]
-            ()
-    in
     let job_build_teztale ?cpu ~arch ?storage () =
       Teztale.Common.job_build
         ~arch
@@ -845,7 +827,6 @@ let jobs pipeline_type =
       job_build_dsn_node;
       job_tezt_fetch_records;
       build_octez_source;
-      job_build_grafazos;
       job_build_teztale ~arch:Amd64 ~cpu:Very_high ();
       job_build_teztale ~arch:Arm64 ~storage:Ramfs ();
       job_evm_static_x86_64_experimental;

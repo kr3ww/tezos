@@ -184,7 +184,7 @@ let convert_stage (stage : stage) : Tezos_ci.Stage.t =
   match stage with
   | Build -> Tezos_ci.Stages.build
   | Test -> Tezos_ci.Stages.test
-  | Publish -> Tezos_ci.Stages.publishing
+  | Publish -> Tezos_ci.Stages.publish
 
 type tezos_job_graph = Tezos_ci.tezos_job UID_map.t
 
