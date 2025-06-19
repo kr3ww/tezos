@@ -376,7 +376,7 @@ let jobs pipeline_type =
       job
         ~__POS__
         ~name:"sanity_ci"
-        ~image:Images.CI.build
+        ~image:Images.CI.build_master
         ~stage
         ~dependencies
         ~before_script:(before_script ~take_ownership:true ~eval_opam:true [])
@@ -423,7 +423,7 @@ let jobs pipeline_type =
       job
         ~__POS__
         ~name:"oc.ocaml_fmt"
-        ~image:Images.CI.build
+        ~image:Images.CI.build_master
         ~stage
         ~dependencies
         ~rules:(make_rules ~changes:changeset_ocaml_fmt_files ())
@@ -459,7 +459,7 @@ let jobs pipeline_type =
       job
         ~__POS__
         ~name:"oc.misc_checks"
-        ~image:Images.CI.test
+        ~image:Images.CI.test_master
         ~stage
         ~dependencies
         ~rules:(make_rules ~changes:changeset_lint_files ())
@@ -490,7 +490,7 @@ let jobs pipeline_type =
       job
         ~__POS__
         ~name:"check_jsonnet"
-        ~image:Images.jsonnet
+        ~image:Images.jsonnet_master
         ~stage
         ~dependencies
         ~rules:
@@ -513,7 +513,7 @@ let jobs pipeline_type =
       job
         ~__POS__
         ~name:"check_rust_fmt"
-        ~image:Images.rust_toolchain
+        ~image:Images.rust_toolchain_master
         ~stage
         ~dependencies
         ~rules:(make_rules ~dependent:true ~changes:changeset_rust_fmt_files ())
@@ -523,7 +523,8 @@ let jobs pipeline_type =
       job
         ~__POS__
         ~name:"documentation:rst-check"
-        ~image:Images.CI.test
+        ~image:Images.CI.test_master
+        ~dependencies:(Dependent [])
         ~stage
         ~rules:(make_rules ~changes:changeset_octez_docs_rst ())
         ~before_script:(before_script ~init_python_venv:true [])
@@ -536,7 +537,7 @@ let jobs pipeline_type =
       job
         ~__POS__
         ~name:"commit_titles"
-        ~image:Images.CI.prebuild
+        ~image:Images.CI.prebuild_master
         ~stage
         ~dependencies
         (* ./scripts/ci/check_commit_messages.sh exits with code 65 when a git history contains
@@ -1717,13 +1718,13 @@ let jobs pipeline_type =
       [job_test_sdk_bindings]
     in
     let jobs_kernels : tezos_job list =
-      let make_job_kernel ?dependencies ?(stage = Stages.test) ~__POS__ ~name
-          ~changes script =
+      let make_job_kernel ?dependencies ?(image = Images.rust_toolchain)
+          ?(stage = Stages.test) ~__POS__ ~name ~changes script =
         job
           ?dependencies
           ~__POS__
           ~name
-          ~image:Images.rust_toolchain
+          ~image
           ~stage
           ~rules:(make_rules ~dependent:true ~changes ())
           script
@@ -1756,6 +1757,8 @@ let jobs pipeline_type =
       let job_audit_riscv_deps : tezos_job =
         make_job_kernel
           ~stage:Stages.sanity
+          ~image:Images.rust_toolchain_master
+          ~dependencies:(Dependent [])
           ~__POS__
           ~name:"audit_riscv_deps"
           ~changes:changeset_riscv_kernels
@@ -1867,7 +1870,7 @@ let jobs pipeline_type =
     jobs_kernels
   in
 
-  (*Coverage jobs *)
+  (* Coverage jobs *)
   let coverage =
     match pipeline_type with
     | Before_merging | Merge_train ->
