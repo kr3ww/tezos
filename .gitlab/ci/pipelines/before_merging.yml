@@ -291,7 +291,7 @@ oc.misc_checks:
   - ./scripts/ci/lint_check_licenses.sh
 
 check_jsonnet:
-  image: ${jsonnet_image_name}:master
+  image: ${jsonnet_image_name_protected}:master
   stage: sanity
   tags:
   - gcp
@@ -312,7 +312,7 @@ check_jsonnet:
   - scripts/lint.sh --check-jsonnet-lint
 
 check_rust_fmt:
-  image: ${rust_toolchain_image_name}:master
+  image: ${rust_toolchain_image_name_protected}:master
   stage: sanity
   tags:
   - gcp
@@ -2294,7 +2294,7 @@ test_etherlink_firehose:
     SCCACHE_CACHE_SIZE: 5G
 
 audit_riscv_deps:
-  image: ${rust_toolchain_image_name}:master
+  image: ${rust_toolchain_image_name_protected}:master
   stage: sanity
   tags:
   - gcp
