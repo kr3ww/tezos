@@ -490,7 +490,7 @@ let jobs pipeline_type =
       job
         ~__POS__
         ~name:"check_jsonnet"
-        ~image:Images.jsonnet
+        ~image:Images.jsonnet_master
         ~stage
         ~dependencies
         ~rules:
