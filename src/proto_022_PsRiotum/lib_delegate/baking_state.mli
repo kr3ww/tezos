@@ -493,7 +493,9 @@ val create_cache : unit -> cache
 
 (** A global state contains all information related to the chain and baker
     configuration. *)
+
 type global_state = {
+  source_cctxt : Protocol_client_context.rpc_context option;
   cctxt : Protocol_client_context.full;
   chain_id : Chain_id.t;
   config : Baking_configuration.t;

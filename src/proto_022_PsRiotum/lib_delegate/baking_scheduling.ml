@@ -50,6 +50,7 @@ module Profiler = struct
 end
 
 type loop_state = {
+  source_heads_stream : Baking_state.proposal Lwt_stream.t option;
   heads_stream : Baking_state.proposal Lwt_stream.t;
   get_valid_blocks_stream : Baking_state.proposal Lwt_stream.t Lwt.t;
   qc_stream : Operation_worker.event Lwt_stream.t;
@@ -85,8 +86,8 @@ type events =
   | `Timeout of timeout_kind ]
   Lwt.t
 
-let create_loop_state ?get_valid_blocks_stream ~heads_stream ~forge_event_stream
-    operation_worker =
+let create_loop_state ?get_valid_blocks_stream ?source_heads_stream
+    ~heads_stream ~forge_event_stream operation_worker =
   let future_block_stream, push_future_block = Lwt_stream.create () in
   let get_valid_blocks_stream =
     match get_valid_blocks_stream with
@@ -94,6 +95,7 @@ let create_loop_state ?get_valid_blocks_stream ~heads_stream ~forge_event_stream
     | Some vbs_t -> vbs_t
   in
   {
+    source_heads_stream;
     heads_stream;
     get_valid_blocks_stream;
     qc_stream = Operation_worker.get_quorum_event_stream operation_worker;
@@ -605,8 +607,9 @@ let create_round_durations constants =
   Environment.wrap_tzresult
     (Round.Durations.create ~first_round_duration ~delay_increment_per_round)
 
-let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
-    config operation_worker ~(current_proposal : Baking_state.proposal)
+let create_initial_state ~source_cctxt cctxt ?dal_node_rpc_ctxt
+    ?(synchronize = true) ~chain config operation_worker
+    ?source_current_proposal ~(current_proposal : Baking_state.proposal)
     ?constants delegates =
   let open Lwt_result_syntax in
   (* FIXME: https://gitlab.com/tezos/tezos/-/issues/7391
@@ -632,6 +635,7 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
   let cache = Baking_state.create_cache () in
   let global_state =
     {
+      source_cctxt;
       cctxt;
       chain_id;
       config;
@@ -967,13 +971,26 @@ let register_dal_profiles cctxt dal_node_rpc_ctxt delegates =
         ())
     dal_node_rpc_ctxt
 
-let run cctxt ?dal_node_rpc_ctxt ?canceler ?(stop_on_event = fun _ -> false)
+let run ?source_cctxt cctxt ?dal_node_rpc_ctxt ?canceler
+    ?(stop_on_event = fun _ -> false)
     ?(on_error = fun _ -> Lwt_result_syntax.return_unit) ?constants ~chain
     config delegates =
   let open Lwt_result_syntax in
   let*! () = Events.(emit Baking_events.Delegates.delegates_used delegates) in
   let* chain_id = Shell_services.Chain.chain_id cctxt ~chain () in
   let*! () = Events.emit Baking_events.Node_rpc.chain_id chain_id in
+
+  let* source_chain_id =
+    Option.map_es
+      (fun source_cctxt -> Shell_services.Chain.chain_id source_cctxt ~chain ())
+      source_cctxt
+  in
+  let*! () =
+    Option.iter_s
+      (fun source_cctxt ->
+        Events.emit Baking_events.Node_rpc.chain_id source_cctxt)
+      source_chain_id
+  in
   let* constants =
     match constants with
     | Some c -> return c
@@ -985,11 +1002,30 @@ let run cctxt ?dal_node_rpc_ctxt ?canceler ?(stop_on_event = fun _ -> false)
   let* heads_stream, _block_stream_stopper =
     Node_rpc.monitor_heads cctxt ~cache ~chain ()
   in
+  let* source_heads_stream =
+    Option.map_es
+      (fun source_cctxt ->
+        let* r, _ =
+          let source_cache = Baking_cache.Block_cache.create 10 in
+          Node_rpc.monitor_heads source_cctxt ~cache:source_cache ~chain ()
+        in
+        return r)
+      source_cctxt
+  in
   let* current_proposal =
     let*! proposal = Lwt_stream.get heads_stream in
     match proposal with
     | Some current_head -> return current_head
     | None -> failwith "head stream unexpectedly ended"
+  in
+  let* source_current_proposal =
+    Option.map_es
+      (fun source_heads_stream ->
+        let*! proposal = Lwt_stream.get source_heads_stream in
+        match proposal with
+        | Some current_head -> return current_head
+        | None -> failwith "head stream unexpectedly ended")
+      source_heads_stream
   in
   let*! operation_worker = Operation_worker.run ~constants cctxt in
   Option.iter
@@ -1000,11 +1036,13 @@ let run cctxt ?dal_node_rpc_ctxt ?canceler ?(stop_on_event = fun _ -> false)
     canceler ;
   let* initial_state =
     create_initial_state
+      ~source_cctxt
       cctxt
       ?dal_node_rpc_ctxt
       ~chain
       config
       operation_worker
+      ~source_current_proposal
       ~current_proposal
       ~constants
       delegates

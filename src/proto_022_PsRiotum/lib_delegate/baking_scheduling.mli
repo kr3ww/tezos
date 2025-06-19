@@ -73,6 +73,7 @@ val retry :
 
     - run the automaton loop, see {!automaton_loop} *)
 val run :
+  ?source_cctxt:Protocol_client_context.rpc_context ->
   Protocol_client_context.full ->
   ?dal_node_rpc_ctxt:Tezos_rpc.Context.generic ->
   ?canceler:Lwt_canceler.t ->

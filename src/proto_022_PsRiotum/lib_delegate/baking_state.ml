@@ -619,6 +619,8 @@ type forge_worker_hooks = {
 }
 
 type global_state = {
+  (* source client context *)
+  source_cctxt : Protocol_client_context.rpc_context option;
   (* client context *)
   cctxt : Protocol_client_context.full;
   (* chain id *)

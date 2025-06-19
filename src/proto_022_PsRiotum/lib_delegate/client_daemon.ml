@@ -137,6 +137,12 @@ module Baker = struct
           Protocol_hash.pp_short
           Protocol.hash
       in
+      let*! () =
+        Option.iter_s
+          (fun source_cctxt ->
+            cctxt#message "Mirroring %a." Uri.pp_hum source_cctxt#base)
+          source_cctxt
+      in
       let canceler = Lwt_canceler.create () in
       let _ =
         Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _ ->
@@ -148,6 +154,7 @@ module Baker = struct
       let consumer = Protocol_logging.make_log_message_consumer () in
       Lifted_protocol.set_log_message_consumer consumer ;
       Baking_scheduling.run
+        ?source_cctxt
         cctxt
         ?dal_node_rpc_ctxt
         ~canceler
