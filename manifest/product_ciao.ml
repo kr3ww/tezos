@@ -35,6 +35,15 @@ let ci_lib_tezos_ci =
     ~deps:[ci_lib_gitlab_ci_main |> open_ ~m:"Base"]
     ~release_status:Unreleased
 
+let ci_lib_capiche =
+  private_lib
+    "capiche"
+    ~opam:""
+    ~path:"ci/lib_capiche"
+    ~bisect_ppx:No
+    ~deps:[ci_lib_gitlab_ci_main; ci_lib_tezos_ci]
+    ~release_status:Unreleased
+
 let ci_grafazos =
   private_lib
     "grafazos_ci"
