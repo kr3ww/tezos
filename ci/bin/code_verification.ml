@@ -1808,15 +1808,17 @@ let jobs pipeline_type =
              -c";
           ]
       in
-      [
-        job_test_kernels;
-        job_test_etherlink_kernel;
-        job_test_etherlink_firehose;
-        job_audit_riscv_deps;
-        job_check_riscv_kernels;
-        job_test_riscv_kernels;
-        job_test_evm_compatibility;
-      ]
+      ignore
+        [
+          job_test_kernels;
+          job_test_etherlink_kernel;
+          job_test_etherlink_firehose;
+          job_audit_riscv_deps;
+          job_check_riscv_kernels;
+          job_test_riscv_kernels;
+          job_test_evm_compatibility;
+        ] ;
+      [job_audit_riscv_deps]
     in
     let job_mir_unit =
       job
@@ -1876,11 +1878,13 @@ let jobs pipeline_type =
             job_base_images_trigger;
           ]
     in
-    jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_kernels
-    @ jobs_unit @ jobs_install_octez @ jobs_tezt
+    ignore
+      (jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings
+     @ jobs_kernels @ jobs_unit @ jobs_install_octez @ jobs_tezt) ;
+    jobs_kernels
   in
 
-  (*Coverage jobs *)
+  (* Coverage jobs *)
   let coverage =
     match pipeline_type with
     | Before_merging | Merge_train ->
@@ -2170,4 +2174,4 @@ let jobs pipeline_type =
   in
   ignore
     (start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual) ;
-  start_stage @ sanity
+  start_stage @ sanity @ test
