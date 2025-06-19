@@ -32,12 +32,13 @@ let systemd_test_debian_packages_image = build_debian_packages_image
     If [release_pipeline] is false, we only tests a subset of the matrix,
     one release, and one architecture. *)
 let debian_package_release_matrix = function
-  | Partial -> [[("RELEASE", ["bookworm"]); ("TAGS", ["gcp_very_high_cpu"])]]
+  | Partial ->
+      [[("RELEASE", ["bookworm"]); ("TAGS", ["gcp_very_high_cpu_ramfs"])]]
   | Full | Release ->
       [
         [
           ("RELEASE", ["unstable"; "bookworm"]);
-          ("TAGS", ["gcp_very_high_cpu"; "gcp_arm64"]);
+          ("TAGS", ["gcp_very_high_cpu_ramfs"; "gcp_arm64"]);
         ];
       ]
 
@@ -49,12 +50,12 @@ let debian_package_release_matrix = function
     If [release_pipeline] is false, we only tests a subset of the matrix,
     one release, and one architecture. *)
 let ubuntu_package_release_matrix = function
-  | Partial -> [[("RELEASE", ["jammy"]); ("TAGS", ["gcp_very_high_cpu"])]]
+  | Partial -> [[("RELEASE", ["jammy"]); ("TAGS", ["gcp_very_high_cpu_ramfs"])]]
   | Full | Release ->
       [
         [
           ("RELEASE", ["noble"; "jammy"]);
-          ("TAGS", ["gcp_very_high_cpu"; "gcp_arm64"]);
+          ("TAGS", ["gcp_very_high_cpu_ramfs"; "gcp_arm64"]);
         ];
       ]
 
