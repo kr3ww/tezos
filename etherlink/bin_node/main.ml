@@ -1014,16 +1014,28 @@ let start_proxy ~data_dir ~config_file ~keep_alive ?rpc_addr ?rpc_port
   return_unit
 
 let register_wallet ?password_filename ~wallet_dir () =
+  let open Lwt_result_syntax in
   let wallet_ctxt =
     new Client_context_unix.unix_io_wallet
       ~base_dir:wallet_dir
       ~password_filename
   in
+  let config_file = Filename.concat wallet_dir "config.json" in
+  let*! exists = Lwt_unix.file_exists config_file in
+  let* other_registrations =
+    if not exists then return_none
+    else
+      let* config = Client_config.read_config_file config_file in
+      match Client_config.other_registrations with
+      | None -> return_none
+      | Some r -> return_some (r config)
+  in
   let () =
     Client_main_run.register_default_signer
+      ?other_registrations
       (wallet_ctxt :> Client_context.io_wallet)
   in
-  wallet_ctxt
+  return wallet_ctxt
 
 let sequencer_disable_native_execution configuration =
   let open Lwt_syntax in
@@ -1079,7 +1091,7 @@ let start_sequencer ?password_filename ~wallet_dir ~data_dir ?rpc_addr ?rpc_port
     ?restricted_rpcs ?kernel ?dal_slots ?sandbox_config ~finalized_view
     config_file =
   let open Lwt_result_syntax in
-  let wallet_ctxt = register_wallet ?password_filename ~wallet_dir () in
+  let* wallet_ctxt = register_wallet ?password_filename ~wallet_dir () in
   let* sequencer_key =
     match sandbox_config with
     | Some Evm_node_lib_dev.Sequencer.{secret_key = sk; _} ->
@@ -1439,7 +1451,9 @@ let chunker_command =
             | Some k -> Lwt.return k
             | None -> Lwt.fail_with "missing sequencer key"
           in
-          let wallet_ctxt = register_wallet ?password_filename ~wallet_dir () in
+          let* wallet_ctxt =
+            register_wallet ?password_filename ~wallet_dir ()
+          in
           let+ sequencer_key =
             Client_keys.Secret_key.parse_source_string wallet_ctxt sequencer_str
           in
@@ -1511,7 +1525,7 @@ let make_sequencer_upgrade_command =
          Params.timestamp
     @@ prefix "for" @@ Params.sequencer_key @@ stop)
     (fun wallet_dir pool_address activation_timestamp sequencer_str () ->
-      let wallet_ctxt = register_wallet ~wallet_dir () in
+      let* wallet_ctxt = register_wallet ~wallet_dir () in
       let* _pk_uri, sequencer_sk_opt =
         Client_keys.Public_key.parse_source_string wallet_ctxt sequencer_str
       in
@@ -1889,7 +1903,7 @@ let init_config_command =
       let* sequencer_key =
         Option.map_es
           (fun str ->
-            let wallet_ctxt = register_wallet ~wallet_dir () in
+            let* wallet_ctxt = register_wallet ~wallet_dir () in
             Client_keys.Secret_key.parse_source_string wallet_ctxt str)
           sequencer_str
       in
