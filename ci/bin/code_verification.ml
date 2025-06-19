@@ -1760,6 +1760,7 @@ let jobs pipeline_type =
         make_job_kernel
           ~stage:Stages.sanity
           ~image:Images.rust_toolchain_master
+          ~dependencies:(Dependent [])
           ~__POS__
           ~name:"audit_riscv_deps"
           ~changes:changeset_riscv_kernels
