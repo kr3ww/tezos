@@ -167,7 +167,7 @@ check_jsonnet:
   - scripts/lint.sh --check-jsonnet-lint
 
 check_rust_fmt:
-  image: ${client_libs_dependencies_image_name}:amd64--master
+  image: ${rust_toolchain_image_name}:amd64--master
   stage: sanity
   tags:
   - gcp
@@ -198,7 +198,7 @@ documentation:rst-check:
   - make --silent -C docs sphinx-check
 
 audit_riscv_deps:
-  image: ${client_libs_dependencies_image_name}:amd64--master
+  image: ${rust_toolchain_image_name}:amd64--master
   stage: sanity
   tags:
   - gcp

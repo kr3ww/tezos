@@ -203,7 +203,7 @@ check_jsonnet:
   - scripts/lint.sh --check-jsonnet-lint
 
 check_rust_fmt:
-  image: ${client_libs_dependencies_image_name}:amd64--master
+  image: ${rust_toolchain_image_name}:amd64--master
   stage: sanity
   tags:
   - gcp
@@ -285,7 +285,7 @@ commit_titles:
   - ./scripts/ci/check_commit_messages.sh || exit $?
 
 audit_riscv_deps:
-  image: ${client_libs_dependencies_image_name}:amd64--master
+  image: ${rust_toolchain_image_name}:amd64--master
   stage: sanity
   tags:
   - gcp
