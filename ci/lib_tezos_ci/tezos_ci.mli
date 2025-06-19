@@ -662,6 +662,8 @@ module Images : sig
 
   val jsonnet : Image.t
 
+  val jsonnet_master : Image.t
+
   module CI : sig
     val job_docker_ci : arch -> ?storage:storage -> unit -> tezos_job
 
