@@ -64,7 +64,7 @@ datadog_pipeline_trace:
     --tags mr_number:$CI_MERGE_REQUEST_IID
 
 sanity_ci:
-  image: ${ci_image_name_protected}/build:master
+  image: ${ci_image_name_protected}/build:amd64--master
   stage: sanity
   tags:
   - gcp
@@ -96,7 +96,7 @@ docker:hadolint:
   - hadolint Dockerfile
 
 oc.ocaml_fmt:
-  image: ${ci_image_name_protected}/build:master
+  image: ${ci_image_name_protected}/build:amd64--master
   stage: sanity
   tags:
   - gcp
@@ -144,7 +144,7 @@ oc.semgrep:
   - sh ./scripts/semgrep/lint-all-ocaml-sources.sh
 
 oc.misc_checks:
-  image: ${ci_image_name_protected}/test:master
+  image: ${ci_image_name_protected}/test:amd64--master
   stage: sanity
   tags:
   - gcp
@@ -203,7 +203,7 @@ check_rust_fmt:
   - scripts/check-format-rust.sh
 
 documentation:rst-check:
-  image: ${ci_image_name_protected}/test:master
+  image: ${ci_image_name_protected}/test:amd64--master
   stage: sanity
   tags:
   - gcp

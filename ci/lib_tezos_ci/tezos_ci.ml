@@ -1676,13 +1676,16 @@ module Images = struct
     (* master CI images - only ones used in sanity jobs *)
     (* TODO: jsonnet, rust-toolchain *)
     let prebuild_master =
-      Image.mk_external ~image_path:"${ci_image_name_protected}/prebuild:master"
+      Image.mk_external
+        ~image_path:"${ci_image_name_protected}/prebuild:amd64--master"
 
     let build_master =
-      Image.mk_external ~image_path:"${ci_image_name_protected}/build:master"
+      Image.mk_external
+        ~image_path:"${ci_image_name_protected}/build:amd64--master"
 
     let test_master =
-      Image.mk_external ~image_path:"${ci_image_name_protected}/test:master"
+      Image.mk_external
+        ~image_path:"${ci_image_name_protected}/test:amd64--master"
   end
 end
 
