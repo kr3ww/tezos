@@ -1652,6 +1652,10 @@ module Images = struct
         ~image_path
         ()
 
+    let mk_ci_image_master name =
+      Image.mk_external
+        ~image_path:("${ci_image_name_protected}/" ^ name ^ ":amd64--master")
+
     (* Reuse the same image_builder job [job_docker_ci] for all
        the below images, since they're all produced in that same job.
 
@@ -1675,17 +1679,11 @@ module Images = struct
 
     (* master CI images - only ones used in sanity jobs *)
     (* TODO: jsonnet, rust-toolchain *)
-    let prebuild_master =
-      Image.mk_external
-        ~image_path:"${ci_image_name_protected}/prebuild:amd64--master"
+    let prebuild_master = mk_ci_image_master "prebuild"
 
-    let build_master =
-      Image.mk_external
-        ~image_path:"${ci_image_name_protected}/build:amd64--master"
+    let build_master = mk_ci_image_master "build"
 
-    let test_master =
-      Image.mk_external
-        ~image_path:"${ci_image_name_protected}/test:amd64--master"
+    let test_master = mk_ci_image_master "test"
   end
 end
 
