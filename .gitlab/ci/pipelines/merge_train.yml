@@ -27,26 +27,6 @@ oc.docker:jsonnet:amd64:
     reports:
       dotenv: jsonnet_image_tag.env
 
-oc.docker:rust-toolchain:amd64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
-  stage: images
-  tags:
-  - gcp
-  dependencies: []
-  timeout: 60 minutes
-  before_script:
-  - . ./scripts/ci/datadog_send_job_info.sh
-  script:
-  - ./scripts/ci/docker_rust_toolchain_build.sh
-  services:
-  - docker:${DOCKER_VERSION}-dind
-  variables:
-    DOCKER_VERSION: 24.0.7
-    CI_DOCKER_HUB: "false"
-  artifacts:
-    reports:
-      dotenv: rust_toolchain_image_tag.env
-
 trigger:
   image: datadog/ci:v2.44.0
   stage: start
@@ -223,7 +203,7 @@ check_jsonnet:
   - scripts/lint.sh --check-jsonnet-lint
 
 check_rust_fmt:
-  image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
+  image: ${client_libs_dependencies_image_name}:amd64--master
   stage: sanity
   tags:
   - gcp
@@ -233,10 +213,8 @@ check_rust_fmt:
     - .gitlab-ci.yml
     - .gitlab/**/*
     when: on_success
-  needs:
-  - oc.docker:rust-toolchain:amd64
-  dependencies:
-  - oc.docker:rust-toolchain:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -307,7 +285,7 @@ commit_titles:
   - ./scripts/ci/check_commit_messages.sh || exit $?
 
 audit_riscv_deps:
-  image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
+  image: ${client_libs_dependencies_image_name}:amd64--master
   stage: sanity
   tags:
   - gcp
@@ -320,8 +298,7 @@ audit_riscv_deps:
     - src/kernel_sdk/**/*
     - src/riscv/**/*
     when: on_success
-  dependencies:
-  - oc.docker:rust-toolchain:amd64
+  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
