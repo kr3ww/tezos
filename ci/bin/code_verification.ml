@@ -319,13 +319,13 @@ let jobs pipeline_type =
   in
 
   (* Stages *)
-  let start_stage, make_dependencies =
+  let first_job, make_dependencies =
     match pipeline_type with
     | Schedule_extended_test ->
         let make_dependencies ~before_merging:_ ~schedule_extended_test =
           schedule_extended_test ()
         in
-        ([job_datadog_pipeline_trace], make_dependencies)
+        (job_datadog_pipeline_trace, make_dependencies)
     | Before_merging | Merge_train ->
         (* Define the [start] job.
 
@@ -359,7 +359,7 @@ let jobs pipeline_type =
         let make_dependencies ~before_merging ~schedule_extended_test:_ =
           before_merging job_start
         in
-        ([job_start], make_dependencies)
+        (job_start, make_dependencies)
   in
   (* Sanity jobs *)
   let sanity =
@@ -2153,4 +2153,4 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual
+  [first_job] @ sanity @ build @ packaging @ test @ coverage @ doc @ manual
