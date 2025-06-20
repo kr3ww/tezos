@@ -181,7 +181,8 @@ audit_riscv_deps:
   - gcp
   rules:
   - when: on_success
-  needs: []
+  needs:
+  - datadog_pipeline_trace
   dependencies: []
   timeout: 60 minutes
   cache:

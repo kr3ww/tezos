@@ -285,7 +285,8 @@ audit_riscv_deps:
     - src/kernel_sdk/**/*
     - src/riscv/**/*
     when: on_success
-  needs: []
+  needs:
+  - trigger
   dependencies: []
   timeout: 60 minutes
   cache:
