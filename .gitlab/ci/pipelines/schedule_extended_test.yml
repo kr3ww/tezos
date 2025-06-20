@@ -165,8 +165,6 @@ documentation:rst-check:
   - gcp
   rules:
   - when: always
-  needs:
-  - datadog_pipeline_trace
   dependencies: []
   timeout: 60 minutes
   interruptible: false
