@@ -1797,16 +1797,14 @@ let jobs pipeline_type =
              -c";
           ]
       in
-      ignore
-        [
-          job_test_kernels;
-          job_test_etherlink_kernel;
-          job_test_etherlink_firehose;
-          job_audit_riscv_deps;
-          job_check_riscv_kernels;
-          job_test_evm_compatibility;
-        ] ;
-      [job_audit_riscv_deps]
+      [
+        job_test_kernels;
+        job_test_etherlink_kernel;
+        job_test_etherlink_firehose;
+        job_audit_riscv_deps;
+        job_check_riscv_kernels;
+        job_test_evm_compatibility;
+      ]
     in
     let job_mir_unit =
       job
@@ -1866,10 +1864,8 @@ let jobs pipeline_type =
             job_base_images_trigger;
           ]
     in
-    ignore
-      (jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings
-     @ jobs_kernels @ jobs_unit @ jobs_install_octez @ jobs_tezt) ;
-    jobs_kernels
+    jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_kernels
+    @ jobs_unit @ jobs_install_octez @ jobs_tezt
   in
 
   (* Coverage jobs *)
@@ -2160,6 +2156,4 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  ignore
-    ([first_job] @ sanity @ build @ packaging @ test @ coverage @ doc @ manual) ;
-  [first_job] @ sanity @ test
+  [first_job] @ sanity @ build @ packaging @ test @ coverage @ doc @ manual
