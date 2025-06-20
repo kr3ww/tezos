@@ -184,70 +184,16 @@ module Make (Backend : Backend) (Block_storage : Tezlink_block_storage_sig.S) :
     let* number = shell_block_param_to_block_number block in
     Block_storage.nth_block_hash (Z.of_int32 number)
 
-  let operations ~chain_id chain block_param =
+  let operations chain block_param =
     let open Lwt_result_syntax in
     let `Main = chain in
     let* block = block chain block_param in
     let operations =
       Data_encoding.Binary.to_bytes_exn Data_encoding.bytes block.operations
     in
-    let () =
-      Format.eprintf
-        "MYDEBUG: %s, decoding operation list from 0x%a@.%!"
-        __LOC__
-        Hex.pp
-        (Hex.of_bytes operations)
-    in
     let operations =
       Data_encoding.Binary.of_bytes_exn
         Data_encoding.(list (tup3 Operation_hash.encoding bytes bytes))
-        operations
-    in
-    let () =
-      Format.eprintf
-        "MYDEBUG: %s, operation hashes: %a@.%!"
-        __LOC__
-        (Format.pp_print_list Operation_hash.pp)
-        (List.map (fun (h, _, _) -> h) operations)
-    in
-    let operations =
-      List.map
-        (fun (hash, op, receipt) ->
-          let () =
-            Format.eprintf
-              "MYDEBUG: %s, decoding operation of hash: %a from %a@.%!"
-              __LOC__
-              Operation_hash.pp
-              hash
-              Hex.pp
-              (Hex.of_bytes op)
-          in
-          let op =
-            Data_encoding.Binary.of_bytes_exn Tezos_base.Operation.encoding op
-          in
-          let () =
-            Format.eprintf
-              "MYDEBUG: %s, shell header for operation of hash: %a is %a@.%!"
-              __LOC__
-              Operation_hash.pp
-              hash
-              Tezos_crypto.Hashed.Block_hash.pp
-              op.shell.branch
-          in
-          let protocol_data, receipt =
-            Data_encoding.Binary.of_bytes_exn
-              Tezlink_imports.Imported_protocol
-              .operation_data_and_receipt_encoding
-              receipt
-          in
-          ({
-             chain_id;
-             hash;
-             shell = op.shell;
-             protocol_data;
-             receipt = Receipt receipt;
-           }
-            : Tezlink_imports.Block_services.operation))
         operations
     in
     return operations
