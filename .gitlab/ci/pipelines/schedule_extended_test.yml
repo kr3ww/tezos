@@ -189,7 +189,9 @@ audit_riscv_deps:
   - gcp
   rules:
   - when: on_success
-  needs: []
+  needs:
+  - job: trigger
+    optional: true
   dependencies: []
   timeout: 60 minutes
   cache:
