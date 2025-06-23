@@ -941,7 +941,7 @@ module Make (C : Gossipsub_intf.WORKER_CONFIGURATION) :
     let events_stream = t.state.events_stream in
     let events_logging = t.state.events_logging in
     let rec loop t =
-      let* event = Stream.pop events_stream in
+      let* event, _metadata = Stream.pop events_stream in
       if !shutdown then return ()
       else
         let* () = events_logging event in

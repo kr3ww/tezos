@@ -109,10 +109,12 @@ module Worker_config :
     maybe_reachable_point
 
   module Stream = struct
+    type metadata = {scope : Opentelemetry.Scope.t option}
+
     type 'a t = {
       (* In principle [Seq_s] could also be used instead. *)
-      stream : 'a Lwt_stream.t;
-      pusher : 'a option -> unit;
+      stream : ('a * metadata) Lwt_stream.t;
+      pusher : ('a * metadata) option -> unit;
       mutable length : int;
           (* The [length] field counts the number of elements in the stream. It
              is incremented on calls to {!push}, decremented on succesful calls to
@@ -123,8 +125,8 @@ module Worker_config :
       let stream, pusher = Lwt_stream.create () in
       {stream; pusher; length = 0}
 
-    let push e t =
-      t.pusher (Some e) ;
+    let push ?(metadata = {scope = None}) e t =
+      t.pusher (Some (e, metadata)) ;
       t.length <- t.length + 1
 
     let pop t =

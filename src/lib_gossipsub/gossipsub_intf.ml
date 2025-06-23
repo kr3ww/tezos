@@ -1081,16 +1081,18 @@ module type WORKER_CONFIGURATION = sig
     (** Create a new empty stream. *)
     val empty : unit -> 'a t
 
+    type metadata = {scope : Opentelemetry.Scope.t option}
+
     (** Push the given value into the stream. *)
-    val push : 'a -> 'a t -> unit
+    val push : ?metadata:metadata -> 'a -> 'a t -> unit
 
     (** Pops the oldest value that has been pushed to the stream. In case the
         stream is empty, the function will wait until some value is pushed. *)
-    val pop : 'a t -> 'a Monad.t
+    val pop : 'a t -> ('a * metadata) Monad.t
 
     (** Returns and removes all available elements of the stream l without
         blocking. *)
-    val get_available : 'a t -> 'a list
+    val get_available : 'a t -> ('a * metadata) list
 
     (** Returns the number of elements in the stream. *)
     val length : 'a t -> int

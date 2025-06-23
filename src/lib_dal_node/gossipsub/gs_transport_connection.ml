@@ -216,7 +216,7 @@ let gs_worker_p2p_output_handler gs_worker p2p_layer =
     | _ -> true
   in
   let rec loop output_stream =
-    let* p2p_output = Worker.Stream.pop output_stream in
+    let* p2p_output, _metadata = Worker.Stream.pop output_stream in
     let* () =
       match p2p_output with
       | Worker.Out_message {to_peer; p2p_message} -> (
@@ -281,7 +281,7 @@ let transport_layer_inputs_handler gs_worker p2p_layer =
 let app_messages_handler gs_worker ~app_messages_callback ~verbose =
   let open Lwt_syntax in
   let rec loop app_output_stream =
-    let* Worker.{message; message_id; topic = _} =
+    let* Worker.{message; message_id; topic = _}, _metadata =
       Worker.Stream.pop app_output_stream
     in
     let* res = app_messages_callback message message_id in
