@@ -267,13 +267,13 @@ struct
     let (`Value hash | `Node hash) = proof.IStoreProof.Proof.after in
     Hash.of_context_hash hash
 
-  let produce_proof index tree step =
+  let produce_proof ~trace_it index tree step =
     let open Lwt_syntax in
     (* Committing the context is required by Irmin to produce valid proofs. *)
     let* _commit_key = raw_commit index tree in
-    match Tree.kinded_key tree with
+    match Tree.kinded_key ~trace_it tree with
     | Some k ->
-        let* p = IStoreProof.produce_tree_proof index.repo k step in
+        let* p = IStoreProof.produce_tree_proof ~trace_it index.repo k step in
         return_some p
     | None -> return_none
 

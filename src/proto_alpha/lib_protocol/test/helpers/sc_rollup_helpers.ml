@@ -67,16 +67,16 @@ struct
   let verify_proof p f =
     Lwt.map Result.to_option (Context.verify_tree_proof p f)
 
-  let produce_proof context state step =
+  let produce_proof ~trace_it context state step =
     let open Lwt_syntax in
     let* context = Context.add_tree context [] state in
     let* h = Context.commit ~time:Time.Protocol.epoch context in
     let index = Context.index context in
     let* context = Context.checkout_exn index h in
-    match Tree.kinded_key state with
+    match Tree.kinded_key ~trace_it state with
     | Some k ->
         let index = Context.index context in
-        let* p = Context.produce_tree_proof index k step in
+        let* p = Context.produce_tree_proof ~trace_it index k step in
         return_some p
     | None -> return_none
 

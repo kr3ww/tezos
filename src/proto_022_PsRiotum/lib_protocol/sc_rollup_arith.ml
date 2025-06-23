@@ -1634,10 +1634,10 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_pvm_context_sig) :
     | None -> tzfail Arith_proof_verification_failed
     | Some (_state, request) -> return request
 
-  let produce_proof context ~is_reveal_enabled input_given state =
+  let produce_proof ~trace_it context ~is_reveal_enabled input_given state =
     let open Lwt_result_syntax in
     let*! result =
-      Context.produce_proof
+      Context.produce_proof ~trace_it
         context
         state
         (step_transition ~is_reveal_enabled input_given)
@@ -1722,7 +1722,7 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_pvm_context_sig) :
     let message_index = output_proof_output.message_index in
     let message = output_proof_output.message in
     let*! result =
-      Context.produce_proof context state
+      Context.produce_proof ~trace_it:() context state
       @@ get_output ~outbox_level ~message_index ~message
     in
     match result with
@@ -1767,7 +1767,7 @@ module Protocol_implementation = Make (struct
     let*? () = Result.to_option (Context_binary_proof.check_is_binary p) in
     Lwt.map Result.to_option (Context.verify_tree_proof p f)
 
-  let produce_proof _context _state _f =
+  let produce_proof ~trace_it:_ _context _state _f =
     (* Can't produce proof without full context*)
     Lwt.return_none
 

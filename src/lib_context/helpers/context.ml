@@ -207,7 +207,7 @@ module Make_tree (Conf : Conf) (Store : DB) = struct
     in
     fun () -> Store.Repo.v @@ Irmin_pack.config @@ random_store_name ()
 
-  let kinded_key t =
+  let kinded_key ~trace_it:_ t =
     match Store.Tree.key t with
     | (None | Some (`Node _)) as r -> r
     | Some (`Contents (v, ())) -> Some (`Value v)
@@ -365,12 +365,12 @@ struct
     let of_stream = to_proof State.of_stream
   end
 
-  let produce_tree_proof repo key f =
+  let produce_tree_proof ~trace_it repo key f =
     let open Lwt_syntax in
     let key =
       match key with `Node n -> `Node n | `Value v -> `Contents (v, ())
     in
-    let+ p, r = Store.Tree.produce_proof repo key f in
+    let+ p, r = Store.Tree.produce_proof ~trace_it repo key f in
     (Proof.to_tree p, r)
 
   let verify_tree_proof proof f =

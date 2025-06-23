@@ -560,7 +560,7 @@ module type TEZOS_CONTEXT = sig
 
     val is_shallow : tree -> bool
 
-    val kinded_key : tree -> kinded_key option
+    val kinded_key : trace_it:unit -> tree -> kinded_key option
   end
 
   (** [produce r h f] runs [f] on top of a real store [r], producing a proof and
@@ -631,7 +631,7 @@ module type TEZOS_CONTEXT = sig
   type tree_proof := Proof.tree Proof.t
 
   (** [produce_tree_proof] is the producer of tree proofs. *)
-  val produce_tree_proof : (tree_proof, 'a) producer
+  val produce_tree_proof : trace_it:unit -> (tree_proof, 'a) producer
 
   (** [verify_tree_proof] is the verifier of tree proofs. *)
   val verify_tree_proof : (tree_proof, 'a) verifier

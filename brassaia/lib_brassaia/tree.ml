@@ -2839,7 +2839,7 @@ module Make (P : Backend.S) = struct
       tree
   end
 
-  let produce_proof repo kinded_key f =
+  let produce_proof ~trace_it:_ repo kinded_key f =
     Env.with_set_produce @@ fun env ~start_serialise ->
     let tree = import_with_env ~env repo kinded_key in
     let+ tree_after, result = f tree in

@@ -66,7 +66,7 @@ module Make (Encoding : module type of Tezos_context_encoding.Context) = struct
   module Tree = struct
     include Tezos_context_helpers.Context.Make_tree (Conf) (Store)
 
-    let kinded_key tree =
+    let kinded_key ~trace_it:_ tree =
       match Store.Tree.key tree with
       | None -> None
       | Some h ->
@@ -355,8 +355,9 @@ module Make (Encoding : module type of Tezos_context_encoding.Context) = struct
   include Tezos_context_helpers.Context.Make_proof (Store) (Conf)
   include Tezos_context_helpers.Context.Make_config (Conf)
 
-  let produce_tree_proof (t : index) key =
+  let produce_tree_proof ~trace_it (t : index) key =
     produce_tree_proof
+      ~trace_it
       t.repo
       (match key with
       | `Node hash -> `Node (Hash.of_context_hash hash)
@@ -388,12 +389,13 @@ module Make (Encoding : module type of Tezos_context_encoding.Context) = struct
 
   let merkle_tree_v2 ctx leaf_kind key =
     let open Lwt_syntax in
-    match Tree.kinded_key ctx.tree with
+    match Tree.kinded_key ~trace_it:() ctx.tree with
     | None ->
         raise (Invalid_argument "In-memory context.tree has no kinded_key")
     | Some kinded_key ->
         let* proof, _ =
           produce_tree_proof
+            ~trace_it:()
             ctx.index
             kinded_key
             (Get_data.get_data leaf_kind [key])

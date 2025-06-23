@@ -62,16 +62,16 @@ module Wasm_context = struct
   let verify_proof p f =
     Lwt.map Result.to_option (Context.verify_tree_proof p f)
 
-  let produce_proof context tree step =
+  let produce_proof ~trace_it context tree step =
     let open Lwt_syntax in
     let* context = Context.add_tree context [] tree in
     let* (_hash : Context_hash.t) =
       Context.commit ~time:Time.Protocol.epoch context
     in
     let index = Context.index context in
-    match Context.Tree.kinded_key tree with
+    match Context.Tree.kinded_key ~trace_it tree with
     | Some k ->
-        let* p = Context.produce_tree_proof index k step in
+        let* p = Context.produce_tree_proof ~trace_it index k step in
         return_some p
     | None -> return_none
 

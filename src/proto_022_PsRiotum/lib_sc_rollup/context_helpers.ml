@@ -45,16 +45,16 @@ module In_memory = struct
   let verify_proof p f =
     Lwt.map Result.to_option (Context_binary.verify_tree_proof p f)
 
-  let produce_proof context state step =
+  let produce_proof ~trace_it context state step =
     let open Lwt_syntax in
     let* context = Context_binary.add_tree context [] state in
     let* h = Context_binary.commit ~time:Time.Protocol.epoch context in
     let index = Context_binary.index context in
     let* context = Context_binary.checkout_exn index h in
-    match Tree.kinded_key state with
+    match Tree.kinded_key ~trace_it state with
     | Some k ->
         let index = Context_binary.index context in
-        let* p = Context_binary.produce_tree_proof index k step in
+        let* p = Context_binary.produce_tree_proof ~trace_it index k step in
         return_some p
     | None -> return_none
 

@@ -84,7 +84,7 @@ let merkle_proof_gen =
      Lwt.return store)
     |> Lwt_main.run
   in
-  match Store.Tree.kinded_key tree with
+  match Store.Tree.kinded_key ~trace_it:() tree with
   | None ->
       raise
         (Invalid_argument

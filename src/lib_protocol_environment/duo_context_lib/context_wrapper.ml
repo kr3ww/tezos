@@ -763,21 +763,25 @@ end = struct
         "Tree.is_shallow"
         bool1
 
-    let kinded_key : tree -> kinded_key option =
-     fun t ->
+    let kinded_key : trace_it:unit -> tree -> kinded_key option =
+     fun ~trace_it t ->
       let kinded_key = function
         | Irmin_disk_tree t ->
-            Option.map (fun k -> Irmin_disk_kk k) (Irmin_disk.Tree.kinded_key t)
+            Option.map
+              (fun k -> Irmin_disk_kk k)
+              (Irmin_disk.Tree.kinded_key ~trace_it t)
         | Irmin_mem_tree t ->
-            Option.map (fun k -> Irmin_mem_kk k) (Irmin_mem.Tree.kinded_key t)
+            Option.map
+              (fun k -> Irmin_mem_kk k)
+              (Irmin_mem.Tree.kinded_key ~trace_it t)
         | Brassaia_disk_tree t ->
             Option.map
               (fun k -> Brassaia_disk_kk k)
-              (Brassaia_disk.Tree.kinded_key t)
+              (Brassaia_disk.Tree.kinded_key ~trace_it t)
         | Brassaia_mem_tree t ->
             Option.map
               (fun k -> Brassaia_mem_kk k)
-              (Brassaia_mem.Tree.kinded_key t)
+              (Brassaia_mem.Tree.kinded_key ~trace_it t)
       in
       let kinded_key _name t =
         (kinded_key

@@ -492,7 +492,7 @@ module type Sigs = sig
 
     type tree_proof := Proof.tree Proof.t
 
-    val produce_proof : (tree_proof, 'a) producer
+    val produce_proof : trace_it:unit -> (tree_proof, 'a) producer
     val verify_proof : (tree_proof, 'a) verifier
     val hash_of_proof_state : Proof.tree -> kinded_hash
 

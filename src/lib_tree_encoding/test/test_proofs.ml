@@ -64,14 +64,14 @@ let prepare_context () =
   let tree = Context.Tree.empty context in
   (context, tree)
 
-let produce_proof context tree k =
+let produce_proof ~trace_it context tree k =
   let open Lwt_syntax in
   let* context = Context.add_tree context [] tree in
   let* _hash = Context.commit ~time:Time.Protocol.epoch context in
   let index = Context.index context in
   (* produce a proof for the next steps *)
   let+ proof, _ =
-    match Context.Tree.kinded_key tree with
+    match Context.Tree.kinded_key ~trace_it tree with
     | Some key -> Context.produce_tree_proof index key k
     | None ->
         Stdlib.failwith "could not produce the inputs of produce_tree_proof"

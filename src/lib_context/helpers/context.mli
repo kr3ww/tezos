@@ -63,7 +63,7 @@ module Make_tree (Conf : Conf) (DB : DB) : sig
 
   val make_repo : unit -> DB.repo Lwt.t
 
-  val kinded_key : DB.tree -> kinded_key option
+  val kinded_key : trace_it:unit -> DB.tree -> kinded_key option
 
   val is_shallow : DB.tree -> bool
 
@@ -101,7 +101,7 @@ module Make_proof
     result
     Lwt.t
 
-  val produce_tree_proof : (tree_proof, 'a) producer
+  val produce_tree_proof : trace_it:unit -> (tree_proof, 'a) producer
 
   val verify_tree_proof : (tree_proof, 'a) verifier
 

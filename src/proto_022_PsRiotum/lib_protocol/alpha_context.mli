@@ -3681,6 +3681,7 @@ module Sc_rollup : sig
       proof -> (tree -> (tree * 'a) Lwt.t) -> (tree * 'a) option Lwt.t
 
     val produce_proof :
+      trace_it:unit ->
       Tree.t -> tree -> (tree -> (tree * 'a) Lwt.t) -> (proof * 'a) option Lwt.t
   end
 
@@ -3753,6 +3754,7 @@ module Sc_rollup : sig
       val eval : state -> state Lwt.t
 
       val produce_proof :
+        trace_it:unit ->
         context ->
         is_reveal_enabled:is_reveal_enabled ->
         input option ->
@@ -3864,6 +3866,7 @@ module Sc_rollup : sig
       val get_outbox : Raw_level.t -> state -> output list Lwt.t
 
       val produce_proof :
+        trace_it:unit ->
         context ->
         is_reveal_enabled:is_reveal_enabled ->
         input option ->

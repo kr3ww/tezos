@@ -671,7 +671,7 @@ let produce ~metadata pvm_and_state commit_inbox_level ~is_reveal_enabled =
       (cut_at_level ~origination_level ~commit_inbox_level)
   in
   let* pvm_step_proof =
-    P.produce_proof P.context ~is_reveal_enabled input_given P.state
+    P.produce_proof ~trace_it:() P.context ~is_reveal_enabled input_given P.state
   in
   let*? pvm_step = serialize_pvm_step ~pvm:(module P) pvm_step_proof in
   return {pvm_step; input_proof}

@@ -463,10 +463,10 @@ module V2_0_0 = struct
       | None -> tzfail WASM_proof_verification_failed
       | Some (_state, request) -> return request
 
-    let produce_proof context ~is_reveal_enabled input_given state =
+    let produce_proof ~trace_it context ~is_reveal_enabled input_given state =
       let open Lwt_result_syntax in
       let*! result =
-        Context.produce_proof
+        Context.produce_proof ~trace_it
           context
           state
           (step_transition ~is_reveal_enabled input_given)
@@ -537,7 +537,7 @@ module V2_0_0 = struct
     let produce_output_proof context state output_proof_output =
       let open Lwt_result_syntax in
       let*! result =
-        Context.produce_proof context state
+        Context.produce_proof ~trace_it:() context state
         @@ run
         @@ get_output output_proof_output
       in
@@ -714,7 +714,7 @@ module V2_0_0 = struct
           in
           Lwt.map Result.to_option (Context.verify_tree_proof p f)
 
-        let produce_proof _context _state _f =
+        let produce_proof ~trace_it:_ _context _state _f =
           (* Can't produce proof without full context*)
           Lwt.return_none
 

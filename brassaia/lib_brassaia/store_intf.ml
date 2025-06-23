@@ -533,7 +533,7 @@ module type S_generic_key = sig
         Guarantee that the given computation performs exactly the same state
         operations as the generating computation, *in some order*. *)
 
-    val produce_proof : (tree_proof, 'a) producer
+    val produce_proof : trace_it:unit -> (tree_proof, 'a) producer
     (** [produce_proof] is the producer of tree proofs. *)
 
     val verify_proof : (tree_proof, 'a) verifier

@@ -181,7 +181,7 @@ module type CONTEXT = sig
 
     val is_shallow : tree -> bool
 
-    val kinded_key : tree -> kinded_key option
+    val kinded_key : trace_it:unit -> tree -> kinded_key option
   end
 
   module Proof = Tezos_context_sigs.Context.Proof_types

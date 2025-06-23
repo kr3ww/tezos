@@ -716,6 +716,7 @@ module type S = sig
         - the [context] for this instance of the PVM doesn't have access
         to enough of the [state] to build the proof. *)
   val produce_proof :
+    trace_it:unit ->
     context ->
     is_reveal_enabled:is_reveal_enabled ->
     input option ->
@@ -751,5 +752,6 @@ module type Generic_pvm_context_sig = sig
     proof -> (tree -> (tree * 'a) Lwt.t) -> (tree * 'a) option Lwt.t
 
   val produce_proof :
+    trace_it:unit ->
     Tree.t -> tree -> (tree -> (tree * 'a) Lwt.t) -> (proof * 'a) option Lwt.t
 end

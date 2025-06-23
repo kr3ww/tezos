@@ -1488,7 +1488,7 @@ module Make (S : Generic_key) = struct
           in
           Lwt_list.iter_s (fun (s, v) -> aux (p @ [ s ]) v) bindings
         in
-        S.Tree.produce_proof repo key (fun t ->
+        S.Tree.produce_proof ~trace_it:() repo key (fun t ->
             let+ () = aux [] t in
             (t, ()))
       in
@@ -1632,18 +1632,18 @@ module Make (S : Generic_key) = struct
         Lwt.return (t, ())
       in
       let f1 t0 =
-        let* p0, () = S.Tree.produce_proof repo key f0 in
+        let* p0, () = S.Tree.produce_proof ~trace_it:() repo key f0 in
         let* () = check_proof_f0 p0 in
         let+ v = S.Tree.get t0 [ "foo"; "version" ] in
         Alcotest.(check string) "foo/version" "1" v;
         (t0, ())
       in
-      let* p, () = S.Tree.produce_proof repo key f1 in
+      let* p, () = S.Tree.produce_proof ~trace_it:() repo key f1 in
 
       let* () = check_proof_f1 p in
 
       let check_proof f =
-        let* p, () = S.Tree.produce_proof repo key f in
+        let* p, () = S.Tree.produce_proof ~trace_it:() repo key f in
         (* [%log.debug "Verifying proof %a" pp_proof p]; *)
         let+ r = S.Tree.verify_proof p f in
         match r with
@@ -1674,7 +1674,7 @@ module Make (S : Generic_key) = struct
       in
       let x = ref None in
       let* _ =
-        S.Tree.produce_proof repo key (fun t ->
+        S.Tree.produce_proof ~trace_it:() repo key (fun t ->
             check_env_empty "env should be set inside the proof" t false;
             x := Some t;
 
@@ -1726,7 +1726,7 @@ module Make (S : Generic_key) = struct
         | Error _ -> ()
       in
 
-      let* p0, () = S.Tree.produce_proof repo key f0 in
+      let* p0, () = S.Tree.produce_proof ~trace_it:() repo key f0 in
       let proof ?(before = S.Tree.Proof.before p0)
           ?(after = S.Tree.Proof.after p0) ?(state = S.Tree.Proof.state p0) () =
         S.Tree.Proof.v ~before ~after state

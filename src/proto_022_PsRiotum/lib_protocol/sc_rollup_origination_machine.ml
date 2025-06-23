@@ -44,7 +44,7 @@ module Context_no_proofs = struct
 
   let verify_proof = function (_ : proof) -> .
 
-  let produce_proof _context _state _step = assert false
+  let produce_proof ~trace_it:_ _context _state _step = assert false
 
   let proof_before = function (_ : proof) -> .
 

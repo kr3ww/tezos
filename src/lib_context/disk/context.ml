@@ -551,7 +551,8 @@ module Make (Encoding : module type of Tezos_context_encoding.Context) = struct
         in
         key_to_merkle_tree subtree key
 
-  let produce_tree_proof index = produce_tree_proof index.repo
+  let produce_tree_proof ~trace_it index =
+    produce_tree_proof ~trace_it index.repo
 
   let produce_stream_proof index = produce_stream_proof index.repo
 
@@ -574,11 +575,12 @@ module Make (Encoding : module type of Tezos_context_encoding.Context) = struct
 
   let merkle_tree_v2 ctx leaf_kind key =
     let open Lwt_syntax in
-    match Tree.kinded_key ctx.tree with
+    match Tree.kinded_key ~trace_it:() ctx.tree with
     | None -> raise (Invalid_argument "On-disk context.tree has no kinded_key")
     | Some kinded_key ->
         let* proof, _ =
           produce_tree_proof
+            ~trace_it:()
             ctx.index
             kinded_key
             (Get_data.get_data leaf_kind [key])

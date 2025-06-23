@@ -196,7 +196,11 @@ end) : sig
   (** [produce_proof ctxt tree f] produces and returns a proof for the execution
       of [f] on the state [tree]. *)
   val produce_proof :
-    rw_index -> tree -> (tree -> (tree * 'a) Lwt.t) -> (proof * 'a) option Lwt.t
+    trace_it:unit ->
+    rw_index ->
+    tree ->
+    (tree -> (tree * 'a) Lwt.t) ->
+    (proof * 'a) option Lwt.t
 
   (** [verify_proof proof f] verifies that [f] produces the proof [proof] and
       returns the resulting [tree], or [None] if the proof cannot be

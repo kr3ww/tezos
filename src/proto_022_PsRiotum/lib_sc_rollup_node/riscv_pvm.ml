@@ -118,7 +118,8 @@ module PVM :
     | None -> tzfail Sc_rollup_riscv.RISCV_proof_verification_failed
     | Some request -> return (of_pvm_input_request request)
 
-  let produce_proof _context ~is_reveal_enabled:_ input_given state =
+  let produce_proof ~trace_it:_ _context ~is_reveal_enabled:_ input_given state
+      =
     let open Environment.Error_monad.Lwt_result_syntax in
     match Backend.produce_proof (Option.map to_pvm_input input_given) state with
     | None -> tzfail Sc_rollup_riscv.RISCV_proof_production_failed
