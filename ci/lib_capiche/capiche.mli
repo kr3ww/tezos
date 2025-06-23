@@ -54,6 +54,7 @@ type job
 (** How a job is triggered.
 
     - [Auto]: the job is triggered automatically once all of its dependencies succeed.
+      This includes the [trigger] job for pipelines that have one.
     - [Manual]: the job can be triggered manually once all of its dependencies succeed.
 
     If a job [dep] is needed by a job with trigger [Auto],

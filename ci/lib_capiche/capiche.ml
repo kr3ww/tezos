@@ -357,6 +357,22 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
     }
 
   let register_before_merging_jobs jobs =
+    (* Add [trigger] as a dependency of all [jobs]. *)
+    let jobs =
+      (* The actual [trigger] job is defined deep inside [code_verification.ml]
+         (look for [job_start]). CIAO only really cares about the name of the job,
+         so we hackishly redefine it here. *)
+      let job_trigger =
+        Tezos_ci.job ~__POS__ ~stage:Tezos_ci.Stages.start ~name:"trigger" []
+      in
+      (* Here we re-allocate the jobs with the same UID to override [needs_legacy].
+         But those duplicates are immediately converted, so it is safe. *)
+      Fun.flip List.map jobs @@ fun (need, job) ->
+      let job =
+        {job with needs_legacy = (Job, job_trigger) :: job.needs_legacy}
+      in
+      (need, job)
+    in
     let jobs = convert_jobs ~with_changes:true jobs in
     Tezos_ci.Hooks.before_merging := jobs @ !Tezos_ci.Hooks.before_merging
 
