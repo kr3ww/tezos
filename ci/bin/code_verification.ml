@@ -367,7 +367,7 @@ let jobs pipeline_type =
     let dependencies =
       make_dependencies
         ~before_merging:(fun job_start -> Dependent [Job job_start])
-        ~schedule_extended_test:(fun () -> Staged [])
+        ~schedule_extended_test:(fun () -> Dependent [])
     in
     let job_sanity_ci : tezos_job =
       (* Quick, CI-related sanity checks.
@@ -1797,14 +1797,14 @@ let jobs pipeline_type =
           ]
       in
       ignore
-      [
-        job_test_kernels;
-        job_test_etherlink_kernel;
-        job_test_etherlink_firehose;
-        job_audit_riscv_deps;
-        job_check_riscv_kernels;
-        job_test_evm_compatibility;
-      ] ;
+        [
+          job_test_kernels;
+          job_test_etherlink_kernel;
+          job_test_etherlink_firehose;
+          job_audit_riscv_deps;
+          job_check_riscv_kernels;
+          job_test_evm_compatibility;
+        ] ;
       [job_audit_riscv_deps]
     in
     let job_mir_unit =
@@ -1865,8 +1865,9 @@ let jobs pipeline_type =
             job_base_images_trigger;
           ]
     in
-    ignore (jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_kernels
-    @ jobs_unit @ jobs_install_octez @ jobs_tezt) ;
+    ignore
+      (jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings
+     @ jobs_kernels @ jobs_unit @ jobs_install_octez @ jobs_tezt) ;
     jobs_kernels
   in
 
