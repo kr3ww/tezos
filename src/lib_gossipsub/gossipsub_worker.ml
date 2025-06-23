@@ -871,7 +871,7 @@ module Make (C : Gossipsub_intf.WORKER_CONFIGURATION) :
   (** This is the main function of the worker. It interacts with the Gossipsub
       automaton given an event. The function possibly sends messages to the P2P
       and application layers and returns the new worker's state. *)
-  let apply_event ~self ({gossip_state; _} as state) = function
+  let apply_event ~self ({gossip_state; _} as state) _metadata = function
     (* FIXME: https://gitlab.com/tezos/tezos/-/issues/5326
 
        Notify the GS worker about the status of messages sent to peers. *)
@@ -894,6 +894,11 @@ module Make (C : Gossipsub_intf.WORKER_CONFIGURATION) :
           state
           event
         [@profiler.span_f {verbosity = Notice} ["apply_event"; "App_input"]]
+        [@profiler.wrap_f
+          {driver_ids = [Opentelemetry]}
+            (Opentelemetry_profiler.trace
+               ?scope:_metadata.Stream.scope
+               "apply_event.app_input")]
     | Check_unknown_messages ->
         check_unknown_messages_id
           state
@@ -961,16 +966,22 @@ module Make (C : Gossipsub_intf.WORKER_CONFIGURATION) :
     let events_stream = t.state.events_stream in
     let events_logging = t.state.events_logging in
     let rec loop t =
+      (* metadata needs to be prefixed by `_`, to avoid triggering the unused
+         variable warning when compiling without the ppx. *)
       let* event, _metadata = Stream.pop events_stream in
-      if !shutdown then return ()
-      else
-        let* () = events_logging event in
-        t.state <-
-          (apply_event
-             ~self:t.self
-             t.state
-             event [@profiler.span_f {verbosity = Notice} ["apply_event"]]) ;
-        loop t
+      (if !shutdown then return ()
+       else
+         let* () = events_logging event in
+         t.state <-
+           (apply_event
+              ~self:t.self
+              t.state
+              _metadata
+              event [@profiler.span_f {verbosity = Notice} ["apply_event"]]) ;
+         loop t)
+      [@profiler.wrap_f
+        {driver_ids = [Opentelemetry]}
+          (Opentelemetry_profiler.update_scope _metadata.scope)]
     in
     let promise = loop t in
     let schedule_cancellation () =
