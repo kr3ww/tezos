@@ -900,8 +900,28 @@ module Make (C : Gossipsub_intf.WORKER_CONFIGURATION) :
         [@profiler.span_f
           {verbosity = Notice} ["apply_event"; "Check_unknown_messages"]]
 
+  (* See lib_workers/worker.ml for the rationale. *)
+  let make_metadata () =
+    (* This pattern is equivalent to:
+       ```
+       let scope =
+         if "ppx is enabled" then
+           Opentelemetry.Scope.get_ambient_scope ()
+         else
+           None
+       ```
+    *)
+    let scope =
+      (None
+      [@profiler.overwrite
+        {driver_ids = [Opentelemetry]}
+          (Opentelemetry.Scope.get_ambient_scope ())])
+    in
+    Stream.{scope}
+
   (** A helper function that pushes events in the state *)
-  let push e {status = _; state; self = _} = Stream.push e state.events_stream
+  let push e {status = _; state; self = _} =
+    Stream.push ~metadata:(make_metadata ()) e state.events_stream
 
   let app_input t input = push (App_input input) t
 
