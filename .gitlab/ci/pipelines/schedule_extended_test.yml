@@ -89,6 +89,8 @@ sanity_ci:
   stage: sanity
   tags:
   - gcp
+  needs:
+  - oc.docker:ci:amd64
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -108,6 +110,7 @@ docker:hadolint:
   - gcp
   rules:
   - when: always
+  needs: []
   dependencies: []
   timeout: 60 minutes
   interruptible: false
@@ -124,6 +127,8 @@ oc.ocaml_fmt:
   - gcp
   rules:
   - when: always
+  needs:
+  - oc.docker:ci:amd64
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -156,6 +161,7 @@ oc.semgrep:
   - gcp
   rules:
   - when: always
+  needs: []
   dependencies: []
   timeout: 60 minutes
   interruptible: false
@@ -173,6 +179,8 @@ oc.misc_checks:
   - gcp
   rules:
   - when: always
+  needs:
+  - oc.docker:ci:amd64
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -197,6 +205,8 @@ check_jsonnet:
   - gcp
   rules:
   - when: on_success
+  needs:
+  - oc.docker:jsonnet:amd64
   dependencies:
   - oc.docker:jsonnet:amd64
   timeout: 60 minutes
@@ -217,6 +227,8 @@ check_rust_fmt:
   - gcp
   rules:
   - when: on_success
+  needs:
+  - oc.docker:rust-toolchain:amd64
   dependencies:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
