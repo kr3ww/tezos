@@ -62,7 +62,7 @@ let eth_call_obj ~to_ ~data = `O [("to", `String to_); ("data", `String data)]
 module Request = struct
   open Evm_node
 
-  let eth_blockNumber = {method_ = "eth_blockNumber"; parameters = `A []}
+  let tez_blockNumber = {method_ = "tez_blockNumber"; parameters = `A []}
 
   let eth_getBlockByNumber ~block ~full_tx_objects =
     {
@@ -399,12 +399,12 @@ let get_logs ?websocket ?from_block ?to_block ?address ?topics ?block_hash
        json)
 
 let block_number ?websocket evm_node =
-  let* json = Evm_node.jsonrpc ?websocket evm_node Request.eth_blockNumber in
+  let* json = Evm_node.jsonrpc ?websocket evm_node Request.tez_blockNumber in
   return
     (decode_or_error (fun json -> JSON.(json |-> "result" |> as_int32)) json)
 
 let block_number_opt ?websocket evm_node =
-  let* json = Evm_node.jsonrpc ?websocket evm_node Request.eth_blockNumber in
+  let* json = Evm_node.jsonrpc ?websocket evm_node Request.tez_blockNumber in
   return
     (decode_or_error
        (fun json -> JSON.(json |-> "result" |> as_opt |> Option.map as_int32))
