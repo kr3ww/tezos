@@ -2893,6 +2893,7 @@ let octez_gossipsub =
         octez_stdlib |> open_;
         octez_version;
         octez_profiler |> open_;
+        octez_profiler_complex_backends |> open_;
       ]
     ~preprocess
     ~preprocessor_deps

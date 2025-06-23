@@ -15,7 +15,8 @@
   octez-libs.stdlib-unix
   octez-libs.stdlib
   octez-libs.version
-  octez-libs.octez-profiler)
+  octez-libs.octez-profiler
+  octez-libs.octez-profiler.complex_backends)
  (preprocess (pps octez-libs.ppx_profiler))
  (preprocessor_deps (env_var TEZOS_PPX_PROFILER))
  (flags
@@ -26,4 +27,5 @@
   -open Tezos_base_unix
   -open Tezos_stdlib_unix
   -open Tezos_stdlib
-  -open Tezos_profiler))
+  -open Tezos_profiler
+  -open Tezos_profiler_complex_backends))
