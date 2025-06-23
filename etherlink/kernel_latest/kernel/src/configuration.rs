@@ -11,7 +11,7 @@ use crate::{
     storage::{
         dal_slots, enable_dal, evm_node_flag, is_enable_fa_bridge,
         max_blueprint_lookahead_in_seconds, read_admin, read_chain_family,
-        read_delayed_transaction_bridge, read_kernel_governance,
+        read_delayed_transaction_bridge, read_kernel_slow_governance,
         read_kernel_security_governance, read_maximum_allowed_ticks,
         read_or_set_maximum_gas_per_transaction, read_sequencer_governance, sequencer,
     },
@@ -155,7 +155,7 @@ fn fetch_tezos_contracts(host: &mut impl Runtime) -> TezosContracts {
     let sequencer_governance = read_sequencer_governance(host);
     // 4. Fetch the kernel_governance contract, returns `None` if it is badly
     //    encoded or absent.
-    let kernel_governance = read_kernel_governance(host);
+    let kernel_governance = read_kernel_slow_governance(host);
     // 5. Fetch the kernel_security_governance contract, returns `None` if it is badly
     //    encoded or absent.
     let kernel_security_governance = read_kernel_security_governance(host);
