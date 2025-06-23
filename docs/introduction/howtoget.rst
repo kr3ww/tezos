@@ -234,6 +234,16 @@ However, note that, by embedding all dependencies, static binary executables are
 For upgrading to a newer release, you just have to download and run the new
 versions of the binaries.
 
+Octez static binaries are signed via GPG. To verify that the binary was not tampered,
+you can download and import our public gpg key and user ``gpg`` to verify the signature associated to the binary.
+
+::
+
+  curl -O https://packages.nomadic-labs.com/octez.asc
+  gpg --import octez.asc
+  # download the static binary you want to verify and the associated sig file
+  gpg --verify <bin>.sig <bin>
+
 .. _using_homebrew:
 
 Using Homebrew
