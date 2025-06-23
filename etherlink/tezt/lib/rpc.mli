@@ -19,8 +19,6 @@ type block_param =
   | Block_hash of {hash : string; require_canonical : bool}
 
 module Request : sig
-  val eth_blockNumber : Evm_node.request
-
   val eth_getBlockByNumber :
     block:string -> full_tx_objects:bool -> Evm_node.request
 
