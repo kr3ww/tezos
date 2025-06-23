@@ -30,8 +30,10 @@ impl NomReader<'_> for AppliedOperation {
     fn nom_read(input: &'_ [u8]) -> NomResult<'_, Self> {
         // OperationHash are 32 bytes long
         let size = HashType::OperationHash.size();
-        let (input, hash) =
-            tezos_nom::dynamic(map(take::<usize, &[u8], NomError>(size), H256::from_slice))(input)?;
+        let (input, hash) = tezos_nom::dynamic(map(
+            take::<usize, &[u8], NomError>(size),
+            H256::from_slice,
+        ))(input)?;
         let (input, operation) = tezos_nom::dynamic(Operation::nom_read)(input)?;
         let (input, receipt) = tezos_nom::dynamic(OperationResultSum::nom_read)(input)?;
         let applied_op = Self {
