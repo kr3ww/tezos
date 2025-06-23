@@ -215,7 +215,8 @@ documentation:rst-check:
     - .gitlab-ci.yml
     - .gitlab/**/*
     when: on_success
-  needs: []
+  needs:
+  - trigger
   dependencies: []
   timeout: 60 minutes
   before_script:

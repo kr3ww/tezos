@@ -524,7 +524,7 @@ let jobs pipeline_type =
         ~__POS__
         ~name:"documentation:rst-check"
         ~image:Images.CI.test_master
-        ~dependencies:(Dependent [])
+        ~dependencies
         ~stage
         ~rules:(make_rules ~changes:changeset_octez_docs_rst ())
         ~before_script:(before_script ~init_python_venv:true [])
