@@ -525,6 +525,7 @@ let jobs pipeline_type =
         ~name:"documentation:rst-check"
         ~image:Images.CI.test
         ~stage
+        ~dependencies
         ~rules:(make_rules ~changes:changeset_octez_docs_rst ())
         ~before_script:(before_script ~init_python_venv:true [])
         ["make --silent -C docs sphinx-check"]
@@ -1863,10 +1864,10 @@ let jobs pipeline_type =
             job_base_images_trigger;
           ]
     in
-    ignore(jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_kernels
-           @ jobs_unit @ jobs_install_octez @ jobs_tezt) ;
+    ignore
+      (jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings
+     @ jobs_kernels @ jobs_unit @ jobs_install_octez @ jobs_tezt) ;
     jobs_kernels
-                                                  
   in
 
   (*Coverage jobs *)

@@ -288,6 +288,9 @@ documentation:rst-check:
     - .gitlab-ci.yml
     - .gitlab/**/*
     when: on_success
+  needs:
+  - oc.docker:ci:amd64
+  - trigger
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
