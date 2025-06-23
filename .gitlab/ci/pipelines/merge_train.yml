@@ -362,6 +362,10 @@ audit_riscv_deps:
     - src/kernel_sdk/**/*
     - src/riscv/**/*
     when: on_success
+  needs:
+  - job: oc.docker:rust-toolchain:amd64
+  - job: trigger
+    optional: true
   dependencies:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes

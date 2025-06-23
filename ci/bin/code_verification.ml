@@ -319,6 +319,30 @@ let jobs pipeline_type =
   in
 
   (* Stages *)
+  let job_start =
+    job
+      ~__POS__
+      ~image:Images.datadog_ci
+      ~stage:Stages.start
+      ~rules:
+        [
+          job_rule
+            ~if_:(If.not Rules.is_final_pipeline)
+            ~allow_failure:No
+            ~when_:Manual
+            ();
+          job_rule ~when_:Always ();
+        ]
+      ~timeout:(Minutes 10)
+      ~name:"trigger"
+      [
+        "echo 'Trigger pipeline!'";
+        "CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}";
+        "DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags \
+         pipeline_type:$PIPELINE_TYPE --tags mr_number:$CI_MERGE_REQUEST_IID";
+      ]
+  in
+
   let start_stage, make_dependencies =
     match pipeline_type with
     | Schedule_extended_test ->
@@ -332,30 +356,6 @@ let jobs pipeline_type =
            The purpose of this job is to implement a manual trigger
            for [Before_merging] pipelines, instead of running it on
            each update to the merge request. *)
-        let job_start =
-          job
-            ~__POS__
-            ~image:Images.datadog_ci
-            ~stage:Stages.start
-            ~rules:
-              [
-                job_rule
-                  ~if_:(If.not Rules.is_final_pipeline)
-                  ~allow_failure:No
-                  ~when_:Manual
-                  ();
-                job_rule ~when_:Always ();
-              ]
-            ~timeout:(Minutes 10)
-            ~name:"trigger"
-            [
-              "echo 'Trigger pipeline!'";
-              "CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}";
-              "DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline \
-               --tags pipeline_type:$PIPELINE_TYPE --tags \
-               mr_number:$CI_MERGE_REQUEST_IID";
-            ]
-        in
         let make_dependencies ~before_merging ~schedule_extended_test:_ =
           before_merging job_start
         in
@@ -1760,6 +1760,7 @@ let jobs pipeline_type =
           ~stage:Stages.sanity
           ~__POS__
           ~name:"audit_riscv_deps"
+          ~dependencies:(Dependent [Optional job_start])
           ~changes:changeset_riscv_kernels
           ["make -C src/riscv audit"]
       in
