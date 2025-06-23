@@ -19,8 +19,6 @@ type block_param =
   | Block_hash of {hash : string; require_canonical : bool}
 
 module Request : sig
-  val eth_blockNumber : Evm_node.request
-
   val eth_getBlockByNumber :
     block:string -> full_tx_objects:bool -> Evm_node.request
 
@@ -126,14 +124,21 @@ val get_logs :
   Evm_node.t ->
   (Transaction.tx_log list, error) result Lwt.t
 
-(** [block_number evm_node] calls [eth_blockNumber]. *)
+(** [block_number ?chain_family evm_node] calls [eth_blockNumber] (if
+    [chain_family] is "EVM" or omitted) or [tez_blockNumber]. *)
 val block_number :
-  ?websocket:Websocket.t -> Evm_node.t -> (int32, error) result Lwt.t
+  ?chain_family:string ->
+  ?websocket:Websocket.t ->
+  Evm_node.t ->
+  (int32, error) result Lwt.t
 
-(** [block_number_opt evm_node] calls [eth_blockNumber]. allows None
-    when no block have been produced yet.  *)
+(** same as [block_numer] but allows None when no block have been
+    produced yet.  *)
 val block_number_opt :
-  ?websocket:Websocket.t -> Evm_node.t -> (int32 option, error) result Lwt.t
+  ?chain_family:string ->
+  ?websocket:Websocket.t ->
+  Evm_node.t ->
+  (int32 option, error) result Lwt.t
 
 (** [get_block_by_number ?full_tx_objets ~block evm_node] calls
     [eth_getBlockByNumber]. [full_tx_objects] is false by default, so

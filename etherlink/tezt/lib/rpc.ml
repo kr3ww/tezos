@@ -64,6 +64,8 @@ module Request = struct
 
   let eth_blockNumber = {method_ = "eth_blockNumber"; parameters = `A []}
 
+  let tez_blockNumber = {method_ = "tez_blockNumber"; parameters = `A []}
+
   let eth_getBlockByNumber ~block ~full_tx_objects =
     {
       method_ = "eth_getBlockByNumber";
@@ -398,13 +400,21 @@ let get_logs ?websocket ?from_block ?to_block ?address ?topics ?block_hash
            |> List.map (fun json -> Transaction.logs_of_json json)))
        json)
 
-let block_number ?websocket evm_node =
-  let* json = Evm_node.jsonrpc ?websocket evm_node Request.eth_blockNumber in
+let block_number ?(chain_family = "EVM") ?websocket evm_node =
+  let request =
+    if chain_family = "EVM" then Request.eth_blockNumber
+    else Request.tez_blockNumber
+  in
+  let* json = Evm_node.jsonrpc ?websocket evm_node request in
   return
     (decode_or_error (fun json -> JSON.(json |-> "result" |> as_int32)) json)
 
-let block_number_opt ?websocket evm_node =
-  let* json = Evm_node.jsonrpc ?websocket evm_node Request.eth_blockNumber in
+let block_number_opt ?(chain_family = "EVM") ?websocket evm_node =
+  let request =
+    if chain_family = "EVM" then Request.eth_blockNumber
+    else Request.tez_blockNumber
+  in
+  let* json = Evm_node.jsonrpc ?websocket evm_node request in
   return
     (decode_or_error
        (fun json -> JSON.(json |-> "result" |> as_opt |> Option.map as_int32))
