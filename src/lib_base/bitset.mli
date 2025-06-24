@@ -34,11 +34,21 @@ val mem : t -> int -> bool tzresult
     This functions returns [Invalid_position i] if [i] is negative. *)
 val add : t -> int -> t tzresult
 
+(** [add_many bitset i length] returns a new bitset which contains
+    [i], [i+1], ..., [i+length-1] in addition to the previous integers
+    of [bitset]. *)
+val add_many : t -> int -> int -> t
+
 (** [remove bitset i] returns a new bitset in which [i] is
     removed from [bitset].
 
     This functions returns [Invalid_position i] if [i] is negative. *)
 val remove : t -> int -> t tzresult
+
+(** [remove_many bitset i length] returns a new bitset in which [i],
+    [i+1], ... [i+length-1] are removed from [bitset].
+ *)
+val remove_many : t -> int -> int -> t
 
 (** [shift_right bitset ~offset] returns a new bitset [bitset'] such
     that for any [i] we have:

@@ -50,10 +50,24 @@ let add field pos =
   let* () = error_when Compare.Int.(pos < 0) (Invalid_position pos) in
   return @@ Z.logor field Z.(shift_left one pos)
 
+let add_many field pos length =
+  (* Silently drop negative positions *)
+  let pos, length =
+    if Compare.Int.(pos >= 0) then (pos, length) else (0, pos + length)
+  in
+  Z.(logor field (shift_left (pred (shift_left one length)) pos))
+
 let remove field pos =
   let open Result_syntax in
   let* () = error_when Compare.Int.(pos < 0) (Invalid_position pos) in
   return @@ Z.logand field Z.(lognot (shift_left one pos))
+
+let remove_many field pos length =
+  (* Silently drop negative positions *)
+  let pos, length =
+    if Compare.Int.(pos >= 0) then (pos, length) else (0, pos + length)
+  in
+  Z.(logand field (lognot (shift_left (pred (shift_left one length)) pos)))
 
 let shift_right field ~offset =
   let open Result_syntax in
