@@ -20,7 +20,7 @@ module type L2_transaction = sig
 
   val from_address_of_tx_object : legacy -> address
 
-  val nonce_of_tx_object : legacy -> Ethereum_types.quantity
+  val nonces_of_tx_object : legacy -> Z.t * int
 
   val transaction_object_from_legacy : legacy -> t
 

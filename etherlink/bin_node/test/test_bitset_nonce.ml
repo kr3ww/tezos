@@ -68,7 +68,7 @@ let create ~__LOC__ ~next_nonce =
 let add ~__LOC__ bitset ~nonce ~expected =
   let bitset =
     WithExceptions.Result.get_ok ~loc:__LOC__
-    @@ Nonce_bitset.add bitset ~nonce:Z.(of_int nonce)
+    @@ Nonce_bitset.add bitset ~nonce:Z.(of_int nonce) ~length:1
   in
   check_bitset ~__LOC__ bitset ~expected ;
   bitset
@@ -84,7 +84,7 @@ let shift ~__LOC__ bitset ~nonce ~expected =
 let remove ~__LOC__ bitset ~nonce ~expected =
   let bitset =
     WithExceptions.Result.get_ok ~loc:__LOC__
-    @@ Nonce_bitset.remove bitset ~nonce:Z.(of_int nonce)
+    @@ Nonce_bitset.remove bitset ~nonce:Z.(of_int nonce) ~length:1
   in
   check_bitset ~__LOC__ bitset ~expected ;
   bitset
@@ -195,6 +195,7 @@ module Address_nonce_helpers = struct
          ~addr
          ~next_nonce:(Z.of_int next_nonce)
          ~nonce:(Z.of_int nonce)
+         ~length:1
 
   let next_gap_nonce nonces ~addr ~__LOC__ ~next_nonce =
     WithExceptions.Result.get_ok ~loc:__LOC__
@@ -202,11 +203,15 @@ module Address_nonce_helpers = struct
 
   let confirm_nonce nonces ~addr ~__LOC__ ~nonce =
     WithExceptions.Result.get_ok ~loc:__LOC__
-    @@ Address_nonce.confirm_nonce nonces ~addr ~nonce:(Z.of_int nonce)
+    @@ Address_nonce.confirm_nonce
+         nonces
+         ~addr
+         ~nonce:(Z.of_int nonce)
+         ~length:1
 
   let remove_nonce nonces ~addr ~__LOC__ ~nonce =
     WithExceptions.Result.get_ok ~loc:__LOC__
-    @@ Address_nonce.remove nonces ~addr ~nonce:(Z.of_int nonce)
+    @@ Address_nonce.remove nonces ~addr ~nonce:(Z.of_int nonce) ~length:1
 
   let add nonces ~addr ~__LOC__ ~next_nonce ~nonce ~expected =
     add_nonce nonces ~addr ~__LOC__ ~next_nonce ~nonce ;
