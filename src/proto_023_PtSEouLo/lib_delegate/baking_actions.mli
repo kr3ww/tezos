@@ -56,8 +56,10 @@ and level_update = {
     current_round:Round.t ->
     delegate_slots:delegate_slots ->
     next_level_delegate_slots:delegate_slots ->
+    relevant_delegate_ids:Baking_state_types.Delegate_id.Set.t ->
     dal_attestable_slots:dal_attestable_slots ->
     next_level_dal_attestable_slots:dal_attestable_slots ->
+    new_cycle_state:cycle_state ->
     (state * action) Lwt.t;
 }
 

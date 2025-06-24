@@ -148,8 +148,10 @@ and level_update = {
     current_round:Round.t ->
     delegate_slots:delegate_slots ->
     next_level_delegate_slots:delegate_slots ->
+    relevant_delegate_ids:Baking_state_types.Delegate_id.Set.t ->
     dal_attestable_slots:dal_attestable_slots ->
     next_level_dal_attestable_slots:dal_attestable_slots ->
+    new_cycle_state:cycle_state ->
     (state * action) Lwt.t;
 }
 
@@ -562,10 +564,11 @@ let may_get_dal_content state consensus_vote =
     ( Raw_level.to_int32 vote_consensus_content.level,
       vote_consensus_content.round )
   in
+  let delegate_id = Delegate.delegate_id delegate in
   let promise_opt =
     List.assoc_opt
       ~equal:Delegate_id.equal
-      delegate.delegate_id
+      delegate_id
       state.level_state.dal_attestable_slots
   in
   match promise_opt with
@@ -585,7 +588,7 @@ let may_get_dal_content state consensus_vote =
              Lwt.return (`RPC_result tz_res));
           ]
       in
-      process_dal_rpc_result state delegate.delegate_id level round res
+      process_dal_rpc_result state delegate_id level round res
 
 let is_authorized (global_state : global_state) highwatermarks consensus_vote =
   let {delegate; vote_consensus_content; _} = consensus_vote in
@@ -718,7 +721,7 @@ let forge_and_sign_consensus_vote global_state ~branch unsigned_consensus_vote :
                       Events.(
                         emit
                           missing_companion_key_for_dal_with_bls
-                          ( delegate.delegate_id,
+                          ( Delegate.delegate_id delegate,
                             Raw_level.to_int32 vote_consensus_content.level ))
                     in
                     return (None, None)
@@ -835,7 +838,7 @@ let sign_consensus_votes (global_state : global_state)
     List.filter_map_es
       (fun ({delegate; vote_kind; vote_consensus_content; _} as
             unsigned_consensus_vote) ->
-        let*! () = Events.(emit signing_consensus_vote (vote_kind, delegate)) in
+        let*! () = Events.emit_signing_consensus_vote unsigned_consensus_vote in
         let*! signed_consensus_vote_r =
           (forge_and_sign_consensus_vote
              global_state
@@ -876,11 +879,6 @@ let inject_consensus_vote state (signed_consensus_vote : signed_consensus_vote)
   let chain_id = state.global_state.chain_id in
   let unsigned_consensus_vote = signed_consensus_vote.unsigned_consensus_vote in
   let delegate = unsigned_consensus_vote.delegate in
-  let vote_consensus_content = unsigned_consensus_vote.vote_consensus_content in
-  let level, round =
-    ( Raw_level.to_int32 vote_consensus_content.level,
-      vote_consensus_content.round )
-  in
   protect
     ~on_error:(fun err ->
       let*! () =
@@ -905,10 +903,7 @@ let inject_consensus_vote state (signed_consensus_vote : signed_consensus_vote)
                 | Attestation -> "attestation"))])
       in
       let*! () =
-        Events.(
-          emit
-            consensus_vote_injected
-            (unsigned_consensus_vote.vote_kind, oph, delegate, level, round))
+        Events.emit_consensus_operation_injected unsigned_consensus_vote oph
       in
       return_unit)
 
@@ -1090,7 +1085,10 @@ let notice_delegates_without_slots all_delegates delegate_slots level =
   in
   match delegates_without_slots with
   | [] -> Lwt.return_unit
-  | delegates -> Events.(emit delegates_without_slots (delegates, level))
+  | delegates ->
+      (* Events.(emit delegates_without_slots (delegates, level)) *)
+      let _ = (level, delegates) in
+      Lwt.return_unit
 
 let update_to_level state level_update =
   let open Lwt_result_syntax in
@@ -1124,6 +1122,24 @@ let update_to_level state level_update =
        ~level:(Int32.succ new_level)
        ~chain
      [@profiler.record_s {verbosity = Debug} "compute current delegate slots"])
+  in
+  let*! new_cycle_state =
+    update_cycle_state
+      cctxt
+      chain
+      ~old_cycle_state:(Some state.cycle_state)
+      ~new_level_proposal
+  in
+  let*! relevant_delegate_ids =
+    Baking_state.update_relevant_delegate_ids_and_emit_key_management_events
+      cctxt
+      chain
+      ~known_keys:(Key.Set.of_list delegates)
+      ~new_cycle_state
+      ~new_level_proposal
+      ~delegate_slots_at_new_level:delegate_slots
+      ~previous_relevant_delegate_ids:
+        (Some state.level_state.relevant_delegate_ids)
   in
   let*! () =
     notice_delegates_without_slots delegates delegate_slots new_level
@@ -1161,8 +1177,10 @@ let update_to_level state level_update =
        ~current_round
        ~delegate_slots
        ~next_level_delegate_slots
+       ~relevant_delegate_ids
        ~dal_attestable_slots
        ~next_level_dal_attestable_slots
+       ~new_cycle_state
      [@profiler.record_s {verbosity = Debug} "compute new state"])
   in
   return new_state

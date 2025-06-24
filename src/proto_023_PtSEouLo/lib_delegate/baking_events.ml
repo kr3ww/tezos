@@ -34,6 +34,148 @@ let pp_int64 fmt n = Format.fprintf fmt "%Ld" n
 
 let waiting_color = Internal_event.Magenta
 
+module Op_info_for_event_logging = struct
+  open Baking_state_types
+  open Baking_state
+
+  type kind = Preattestation | Attestation_without_dal | Attestation_with_dal
+
+  type t = {
+    kind : kind;
+    level : Protocol.Alpha_context.Raw_level.t;
+    round : Protocol.Alpha_context.Round.t;
+    delegate : Delegate.t;
+  }
+
+  let pp_kind fmt = function
+    | Preattestation -> Format.fprintf fmt "preattestation"
+    | Attestation_without_dal -> Format.fprintf fmt "attestation (without DAL)"
+    | Attestation_with_dal -> Format.fprintf fmt "attestation (with DAL)"
+
+  let pp fmt {kind; delegate; level; round} =
+    Format.fprintf
+      fmt
+      "%a@ for level %a, round %a@ for delegate@ %a"
+      pp_kind
+      kind
+      Protocol.Alpha_context.Raw_level.pp
+      level
+      Protocol.Alpha_context.Round.pp
+      round
+      Delegate.pp
+      delegate
+
+  let kind_encoding =
+    Data_encoding.string_enum
+      [
+        ("preattestation", Preattestation);
+        ("attestation_without_dal", Attestation_without_dal);
+        ("attestation_with_dal", Attestation_with_dal);
+      ]
+
+  let encoding : t Data_encoding.t =
+    let open Data_encoding in
+    conv
+      (fun {kind; level; round; delegate} -> (kind, level, round, delegate))
+      (fun (kind, level, round, delegate) -> {kind; level; round; delegate})
+      (obj4
+         (req "op_kind" kind_encoding)
+         (req "level" Protocol.Alpha_context.Raw_level.encoding)
+         (req "round" Protocol.Alpha_context.Round.encoding)
+         (req "delegate" Delegate.encoding_for_event_logging__cannot_decode))
+
+  let has_tz4_consensus_key (delegate : Delegate.t) =
+    match delegate.consensus_key.public_key with
+    | Bls _ -> true
+    | Ed25519 _ | Secp256k1 _ | P256 _ -> false
+
+  let of_unsigned_consensus_vote
+      (unsigned_consensus_vote : unsigned_consensus_vote) =
+    let kind =
+      match unsigned_consensus_vote.vote_kind with
+      | Preattestation -> Preattestation
+      | Attestation ->
+          if Option.is_some unsigned_consensus_vote.dal_content then
+            Attestation_with_dal
+          else Attestation_without_dal
+    in
+    let delegate = unsigned_consensus_vote.delegate in
+    let delegate =
+      match kind with
+      | Attestation_with_dal when has_tz4_consensus_key delegate -> delegate
+      | Attestation_with_dal | Attestation_without_dal | Preattestation ->
+          Delegate.remove_companion_key delegate
+    in
+    {
+      kind;
+      delegate;
+      level = unsigned_consensus_vote.vote_consensus_content.level;
+      round = unsigned_consensus_vote.vote_consensus_content.round;
+    }
+end
+
+let pp_unsigned_consensus_vote fmt unsigned_consensus_vote =
+  Op_info_for_event_logging.(
+    pp fmt (of_unsigned_consensus_vote unsigned_consensus_vote))
+
+let pp_signed_consensus_vote fmt {Baking_state.unsigned_consensus_vote; _} =
+  pp_unsigned_consensus_vote fmt unsigned_consensus_vote
+
+let pp_forge_event fmt =
+  let open Baking_state_types in
+  let open Baking_state in
+  let open Format in
+  function
+  | Block_ready {signed_block_header; round; delegate; _} ->
+      fprintf
+        fmt
+        "block ready@ at level %ld, round %a@ for@ delegate@ %a "
+        signed_block_header.shell.level
+        Round.pp
+        round
+        Delegate.pp
+        delegate
+  | Preattestation_ready signed_op | Attestation_ready signed_op ->
+      fprintf fmt "operation ready:@ %a" pp_signed_consensus_vote signed_op
+
+let pp_event fmt =
+  let open Baking_state in
+  function
+  | New_valid_proposal proposal ->
+      Format.fprintf
+        fmt
+        "new valid proposal received: %a"
+        pp_block_info
+        proposal.block
+  | New_head_proposal proposal ->
+      Format.fprintf
+        fmt
+        "new head proposal received: %a"
+        pp_block_info
+        proposal.block
+  | Prequorum_reached (candidate, preattestations) ->
+      Format.fprintf
+        fmt
+        "prequorum reached with %d preattestations for %a at round %a"
+        (List.length preattestations)
+        Block_hash.pp
+        candidate.Operation_worker.hash
+        Round.pp
+        candidate.round_watched
+  | Quorum_reached (candidate, attestations) ->
+      Format.fprintf
+        fmt
+        "quorum reached with %d attestations for %a at round %a"
+        (List.length attestations)
+        Block_hash.pp
+        candidate.Operation_worker.hash
+        Round.pp
+        candidate.round_watched
+  | New_forge_event forge_event ->
+      Format.fprintf fmt "new forge event: %a" pp_forge_event forge_event
+  | Timeout kind ->
+      Format.fprintf fmt "timeout reached: %a" pp_timeout_kind kind
+
 module Commands = struct
   include Internal_event.Simple
 
@@ -154,7 +296,7 @@ module State_transitions = struct
       ~level:Notice
       ~msg:"received new forge event: {event}"
       ~pp1:pp_forge_event
-      ("event", forge_event_encoding)
+      ("event", forge_event_encoding_for_event_logging__cannot_decode)
 
   let no_proposal_slot =
     declare_3
@@ -186,7 +328,8 @@ module State_transitions = struct
       ~pp3:Round.pp
       ("next_round", Round.encoding)
       ~pp4:Baking_state_types.Delegate.pp
-      ("delegate", Baking_state_types.Delegate.encoding)
+      ( "delegate",
+        Baking_state_types.Delegate.encoding_for_event_logging__cannot_decode )
 
   let new_head_while_waiting_for_qc =
     declare_0
@@ -382,7 +525,8 @@ module State_transitions = struct
       ~level:Info
       ~msg:"preparing fresh block for {delegate} at round {round}"
       ~pp1:Baking_state_types.Delegate.pp
-      ("delegate", Baking_state_types.Delegate.encoding)
+      ( "delegate",
+        Baking_state_types.Delegate.encoding_for_event_logging__cannot_decode )
       ~pp2:Round.pp
       ("round", Round.encoding)
 
@@ -437,8 +581,8 @@ module State_transitions = struct
       ~msg:"automaton step: current phase {phase}, event {event}"
       ~pp1:Baking_state.pp_phase
       ("phase", Baking_state.phase_encoding)
-      ~pp2:Baking_state.pp_event
-      ("event", Baking_state.event_encoding)
+      ~pp2:pp_event
+      ("event", Baking_state.event_encoding_for_event_logging__cannot_decode)
 
   let discarding_preattestation =
     declare_3
@@ -449,7 +593,8 @@ module State_transitions = struct
         "discarding outdated preattestation for {delegate} at level {level}, \
          round {round}"
       ~pp1:Baking_state_types.Delegate.pp
-      ("delegate", Baking_state_types.Delegate.encoding)
+      ( "delegate",
+        Baking_state_types.Delegate.encoding_for_event_logging__cannot_decode )
       ~pp2:pp_int32
       ("level", Data_encoding.int32)
       ~pp3:Round.pp
@@ -464,7 +609,8 @@ module State_transitions = struct
         "discarding outdated attestation for {delegate} at level {level}, \
          round {round}"
       ~pp1:Baking_state_types.Delegate.pp
-      ("delegate", Baking_state_types.Delegate.encoding)
+      ( "delegate",
+        Baking_state_types.Delegate.encoding_for_event_logging__cannot_decode )
       ~pp2:pp_int32
       ("level", Data_encoding.int32)
       ~pp3:Round.pp
@@ -480,7 +626,8 @@ module State_transitions = struct
          level {level}, round {round} where the prequorum was locked on a \
          different payload {state_payload}."
       ~pp1:Baking_state_types.Delegate.pp
-      ("delegate", Baking_state_types.Delegate.encoding)
+      ( "delegate",
+        Baking_state_types.Delegate.encoding_for_event_logging__cannot_decode )
       ~pp2:Block_payload_hash.pp
       ("payload", Block_payload_hash.encoding)
       ~pp3:pp_int32
@@ -499,7 +646,8 @@ module State_transitions = struct
         "discarding attestation for {delegate} at level {level}, round {round} \
          where no prequorum was reached."
       ~pp1:Baking_state_types.Delegate.pp
-      ("delegate", Baking_state_types.Delegate.encoding)
+      ( "delegate",
+        Baking_state_types.Delegate.encoding_for_event_logging__cannot_decode )
       ~pp2:pp_int32
       ("level", Data_encoding.int32)
       ~pp3:Round.pp
@@ -515,7 +663,8 @@ module State_transitions = struct
          {level}, round {round} where the prequorum was on a different payload \
          {state_payload}."
       ~pp1:Baking_state_types.Delegate.pp
-      ("delegate", Baking_state_types.Delegate.encoding)
+      ( "delegate",
+        Baking_state_types.Delegate.encoding_for_event_logging__cannot_decode )
       ~pp2:Block_payload_hash.pp
       ("payload", Block_payload_hash.encoding)
       ~pp3:pp_int32
@@ -595,17 +744,16 @@ module Delegates = struct
       ~alternative_color:Internal_event.Cyan
       ~name:"delegates_used"
       ~level:Notice
-      ~msg:"Baker will run with the following delegates:{delegates}"
+      ~msg:"Baker will run with the following keys:{delegates}"
       ~pp1:(fun ppf delegates ->
         Format.fprintf
           ppf
-          "@[<v 2>@,%a@]"
+          "@,@[<v 2>  %a@]"
           Format.(pp_print_list ~pp_sep:pp_print_cut Baking_state_types.Key.pp)
           delegates)
       ( "delegates",
         Data_encoding.list
-          Baking_state_types.Key
-          .consensus_key_without_sk_encoding__cannot_decode )
+          Baking_state_types.Key.encoding_for_event_logging__cannot_decode )
 end
 
 module Scheduling = struct
@@ -659,7 +807,8 @@ module Scheduling = struct
       ~pp3:Timestamp.pp
       ("timestamp", Timestamp.encoding)
       ~pp4:Baking_state_types.Delegate.pp
-      ("delegate", Baking_state_types.Delegate.encoding)
+      ( "delegate",
+        Baking_state_types.Delegate.encoding_for_event_logging__cannot_decode )
 
   let waiting_end_of_round =
     declare_3
@@ -828,7 +977,8 @@ module Actions = struct
       ~pp1:Baking_state.pp_consensus_vote_kind
       ("vote_kind", Baking_state.consensus_vote_kind_encoding)
       ~pp2:Baking_state_types.Delegate.pp
-      ("delegate", Baking_state_types.Delegate.encoding)
+      ( "delegate",
+        Baking_state_types.Delegate.encoding_for_event_logging__cannot_decode )
       ~pp3:pp_int32
       ("level", Data_encoding.int32)
       ~pp4:Round.pp
@@ -863,7 +1013,8 @@ module Actions = struct
       ~pp1:Baking_state.pp_consensus_vote_kind
       ("vote_kind", Baking_state.consensus_vote_kind_encoding)
       ~pp2:Baking_state_types.Delegate.pp
-      ("delegate", Baking_state_types.Delegate.encoding)
+      ( "delegate",
+        Baking_state_types.Delegate.encoding_for_event_logging__cannot_decode )
       ~pp3:Error_monad.pp_print_trace
       ("trace", Error_monad.trace_encoding)
 
@@ -874,7 +1025,8 @@ module Actions = struct
       ~level:Error
       ~msg:"failed to forge block for {delegate} -- {trace}"
       ~pp1:Baking_state_types.Delegate.pp
-      ("delegate", Baking_state_types.Delegate.encoding)
+      ( "delegate",
+        Baking_state_types.Delegate.encoding_for_event_logging__cannot_decode )
       ~pp2:Error_monad.pp_print_trace
       ("trace", Error_monad.trace_encoding)
 
@@ -889,24 +1041,24 @@ module Actions = struct
       ("level", Data_encoding.int32)
       ("round", Round.encoding)
 
-  let consensus_vote_injected =
-    declare_5
+  let consensus_operation_injected =
+    declare_2
       ~section
-      ~name:"consensus_vote_injected"
+      ~name:"consensus_operation_injected"
       ~level:Notice
-      ~msg:
-        "injected {vote_kind} {ophash} for {delegate} for level {level}, round \
-         {round}"
-      ~pp1:Baking_state.pp_consensus_vote_kind
-      ("vote_kind", Baking_state.consensus_vote_kind_encoding)
-      ~pp2:Operation_hash.pp
-      ("ophash", Operation_hash.encoding)
-      ~pp3:Baking_state_types.Delegate.pp
-      ("delegate", Baking_state_types.Delegate.encoding)
-      ~pp4:pp_int32
-      ("level", Data_encoding.int32)
-      ~pp5:Round.pp
-      ("round", Round.encoding)
+      ~msg:"injected {operation_information}{operation_hash}"
+      ~pp1:Op_info_for_event_logging.pp
+      ("operation_information", Op_info_for_event_logging.encoding)
+      ~pp2:(fun fmt oph ->
+        Format.fprintf fmt "@ (operation hash: %a)" Operation_hash.pp oph)
+      ("operation_hash", Operation_hash.encoding)
+
+  let emit_consensus_operation_injected unsigned_consensus_op ophash =
+    emit
+      consensus_operation_injected
+      ( Op_info_for_event_logging.of_unsigned_consensus_vote
+          unsigned_consensus_op,
+        ophash )
 
   let attach_dal_attestation =
     declare_5
@@ -966,7 +1118,8 @@ module Actions = struct
       ~pp3:Baking_state_types.Delegate.pp
       ("level", Data_encoding.int32)
       ("round", Round.encoding)
-      ("delegate", Baking_state_types.Delegate.encoding)
+      ( "delegate",
+        Baking_state_types.Delegate.encoding_for_event_logging__cannot_decode )
 
   let forging_block =
     declare_4
@@ -981,7 +1134,8 @@ module Actions = struct
       ~pp3:Baking_state_types.Delegate.pp
       ("level", Data_encoding.int32)
       ("round", Round.encoding)
-      ("delegate", Baking_state_types.Delegate.encoding)
+      ( "delegate",
+        Baking_state_types.Delegate.encoding_for_event_logging__cannot_decode )
       ("force_apply", Data_encoding.bool)
 
   let delayed_block_injection =
@@ -998,7 +1152,8 @@ module Actions = struct
       ~pp2:pp_int32
       ("round", Round.encoding)
       ~pp3:Round.pp
-      ("delegate", Baking_state_types.Delegate.encoding)
+      ( "delegate",
+        Baking_state_types.Delegate.encoding_for_event_logging__cannot_decode )
       ~pp4:Baking_state_types.Delegate.pp
 
   let injecting_block =
@@ -1012,7 +1167,8 @@ module Actions = struct
       ~pp3:Baking_state_types.Delegate.pp
       ("level", Data_encoding.int32)
       ("round", Round.encoding)
-      ("delegate", Baking_state_types.Delegate.encoding)
+      ( "delegate",
+        Baking_state_types.Delegate.encoding_for_event_logging__cannot_decode )
 
   let block_injected =
     declare_5
@@ -1039,7 +1195,8 @@ module Actions = struct
       ("block", Block_hash.encoding)
       ("level", Data_encoding.int32)
       ("round", Round.encoding)
-      ("delegate", Baking_state_types.Delegate.encoding)
+      ( "delegate",
+        Baking_state_types.Delegate.encoding_for_event_logging__cannot_decode )
       ( "manager_operations_infos",
         Data_encoding.option Baking_state.manager_operations_infos_encoding )
 
@@ -1055,15 +1212,19 @@ module Actions = struct
       ~pp2:Error_monad.pp_print_trace
 
   let signing_consensus_vote =
-    declare_2
+    declare_1
       ~section
       ~name:"signing_consensus_vote"
       ~level:Info
-      ~msg:"signing {vote_kind} for {delegate}"
-      ~pp1:Baking_state.pp_consensus_vote_kind
-      ("vote_kind", Baking_state.consensus_vote_kind_encoding)
-      ~pp2:Baking_state_types.Delegate.pp
-      ("delegate", Baking_state_types.Delegate.encoding)
+      ~msg:"signing {operation_information}"
+      ~pp1:Op_info_for_event_logging.pp
+      ("operation_information", Op_info_for_event_logging.encoding)
+
+  let emit_signing_consensus_vote unsigned_consensus_op =
+    emit
+      signing_consensus_vote
+      (Op_info_for_event_logging.of_unsigned_consensus_vote
+         unsigned_consensus_op)
 
   let invalid_json_file =
     declare_1
@@ -1134,7 +1295,9 @@ module Actions = struct
         "The following delegates have no attesting rights at level {level}: \
          {delegates}"
       ~pp1:(Format.pp_print_list Baking_state_types.Key.pp)
-      ("delegates", Data_encoding.list Baking_state_types.Key.encoding)
+      ( "delegates",
+        Data_encoding.list
+          Baking_state_types.Key.encoding_for_event_logging__cannot_decode )
       ~pp2:pp_int32
       ("level", Data_encoding.int32)
 

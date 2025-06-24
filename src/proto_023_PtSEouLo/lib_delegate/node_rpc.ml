@@ -87,7 +87,7 @@ let extract_prequorum preattestations =
         }
   | _ -> None
 
-let info_of_header_and_ops ~in_protocol ~grandparent block_hash block_header
+let build_block_info ~in_protocol ~grandparent block_hash block_header level
     operations =
   let open Result_syntax in
   let shell = block_header.Tezos_base.Block_header.shell in
@@ -127,6 +127,7 @@ let info_of_header_and_ops ~in_protocol ~grandparent block_hash block_header
     {
       hash = block_hash;
       shell;
+      level;
       payload_hash;
       payload_round;
       round;
@@ -190,12 +191,20 @@ let compute_block_info cctxt ~in_protocol ?operations ~chain block_hash
                         (Printf.sprintf "parse operations (pass : %d)" i)])
               operations)
    in
+   let* level =
+     (Plugin.RPC.current_level
+        cctxt
+        (chain, `Hash (grandparent, 0))
+        ~offset:2l
+      [@profiler.record_s {verbosity = Debug} "retrieve full level"])
+   in
    let*? block_info =
-     info_of_header_and_ops
+     build_block_info
        ~in_protocol
        ~grandparent
        block_hash
        block_header
+       level
        operations
    in
    return block_info)
@@ -416,7 +425,9 @@ let dal_attestable_slots (dal_node_rpc_ctxt : Tezos_rpc.Context.generic)
   let attested_level = Int32.succ attestation_level in
   List.map
     (fun (delegate_slot : delegate_slot) ->
-      let delegate_id = delegate_slot.delegate.delegate_id in
+      let delegate_id =
+        Baking_state_types.Delegate.delegate_id delegate_slot.delegate
+      in
       ( delegate_id,
         get_attestable_slots dal_node_rpc_ctxt delegate_id ~attested_level ))
     delegate_slots

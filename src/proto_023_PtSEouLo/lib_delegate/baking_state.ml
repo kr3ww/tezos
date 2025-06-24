@@ -42,6 +42,7 @@ type prequorum = {
 type block_info = {
   hash : Block_hash.t;
   shell : Block_header.shell_header;
+  level : Level.t;
   payload_hash : Block_payload_hash.t;
   payload_round : Round.t;
   round : Round.t;
@@ -80,6 +81,7 @@ let block_info_encoding =
     (fun {
            hash;
            shell;
+           level;
            payload_hash;
            payload_round;
            round;
@@ -90,6 +92,7 @@ let block_info_encoding =
          } ->
       ( hash,
         shell,
+        level,
         payload_hash,
         payload_round,
         round,
@@ -99,6 +102,7 @@ let block_info_encoding =
         grandparent ))
     (fun ( hash,
            shell,
+           level,
            payload_hash,
            payload_round,
            round,
@@ -109,6 +113,7 @@ let block_info_encoding =
       {
         hash;
         shell;
+        level;
         grandparent;
         payload_hash;
         payload_round;
@@ -117,9 +122,10 @@ let block_info_encoding =
         quorum = List.filter_map Operation_pool.unpack_attestation quorum;
         payload;
       })
-    (obj9
+    (obj10
        (req "hash" Block_hash.encoding)
        (req "shell" Block_header.shell_header_encoding)
+       (req "level" Level.encoding)
        (req "payload_hash" Block_payload_hash.encoding)
        (req "payload_round" Round.encoding)
        (req "round" Round.encoding)
@@ -260,6 +266,7 @@ type level_state = {
   next_level_latest_forge_request : Round.t option;
   dal_attestable_slots : dal_attestable_slots;
   next_level_dal_attestable_slots : dal_attestable_slots;
+  relevant_delegate_ids : Delegate_id.Set.t;
 }
 
 type phase =
@@ -550,10 +557,16 @@ type global_state = {
   dal_node_rpc_ctxt : Tezos_rpc.Context.generic option;
 }
 
+type cycle_state = {
+  current_cycle : Cycle.t;
+  committees_by_cycle : committees_by_cycle option;
+}
+
 type state = {
   global_state : global_state;
   level_state : level_state;
   round_state : round_state;
+  cycle_state : cycle_state;
 }
 
 type t = state
@@ -618,7 +631,7 @@ let vote_kind_encoding =
         (fun () -> Attestation);
     ]
 
-let unsigned_consensus_vote_encoding =
+let unsigned_consensus_vote_encoding_for_event_logging__cannot_decode =
   let open Data_encoding in
   let dal_content_encoding : dal_content encoding =
     conv
@@ -634,10 +647,10 @@ let unsigned_consensus_vote_encoding =
     (obj4
        (req "vote_kind" vote_kind_encoding)
        (req "vote_consensus_content" consensus_content_encoding)
-       (req "delegate" Delegate.encoding)
+       (req "delegate" Delegate.encoding_for_event_logging__cannot_decode)
        (opt "dal_content" dal_content_encoding))
 
-let signed_consensus_vote_encoding =
+let signed_consensus_vote_encoding_for_event_logging__cannot_decode =
   let open Data_encoding in
   conv
     (fun {unsigned_consensus_vote; signed_operation} ->
@@ -645,7 +658,9 @@ let signed_consensus_vote_encoding =
     (fun (unsigned_consensus_vote, signed_operation) ->
       {unsigned_consensus_vote; signed_operation})
     (obj2
-       (req "unsigned_consensus_vote" unsigned_consensus_vote_encoding)
+       (req
+          "unsigned_consensus_vote"
+          unsigned_consensus_vote_encoding_for_event_logging__cannot_decode)
        (req "signed_operation" (dynamic_size Operation.encoding)))
 
 let manager_operations_infos_encoding =
@@ -657,7 +672,7 @@ let manager_operations_infos_encoding =
       {manager_operation_number; total_fees})
     (obj2 (req "manager_operation_number" int31) (req "total_fees" int64))
 
-let forge_event_encoding =
+let forge_event_encoding_for_event_logging__cannot_decode =
   let open Data_encoding in
   let prepared_block_encoding =
     conv
@@ -692,7 +707,7 @@ let forge_event_encoding =
       (obj6
          (req "header" (dynamic_size Block_header.encoding))
          (req "round" Round.encoding)
-         (req "delegate" Delegate.encoding)
+         (req "delegate" Delegate.encoding_for_event_logging__cannot_decode)
          (req
             "operations"
             (list (list (dynamic_size Tezos_base.Operation.encoding))))
@@ -711,7 +726,10 @@ let forge_event_encoding =
       case
         (Tag 1)
         ~title:"Preattestation_ready"
-        (obj1 (req "signed_preattestation" signed_consensus_vote_encoding))
+        (obj1
+           (req
+              "signed_preattestation"
+              signed_consensus_vote_encoding_for_event_logging__cannot_decode))
         (function
           | Preattestation_ready signed_preattestation ->
               Some signed_preattestation
@@ -721,14 +739,17 @@ let forge_event_encoding =
       case
         (Tag 2)
         ~title:"Attestation_ready"
-        (obj1 (req "signed_attestation" signed_consensus_vote_encoding))
+        (obj1
+           (req
+              "signed_attestation"
+              signed_consensus_vote_encoding_for_event_logging__cannot_decode))
         (function
           | Attestation_ready signed_attestation -> Some signed_attestation
           | _ -> None)
         (fun signed_attestation -> Attestation_ready signed_attestation);
     ]
 
-let event_encoding =
+let event_encoding_for_event_logging__cannot_decode =
   let open Data_encoding in
   union
     [
@@ -780,7 +801,9 @@ let event_encoding =
       case
         (Tag 5)
         ~title:"New_forge_event"
-        (tup2 (constant "New_forge_event") forge_event_encoding)
+        (tup2
+           (constant "New_forge_event")
+           forge_event_encoding_for_event_logging__cannot_decode)
         (function New_forge_event event -> Some ((), event) | _ -> None)
         (fun ((), event) -> New_forge_event event);
     ]
@@ -799,17 +822,6 @@ module Events = struct
       ~level:Warning
       ~msg:"found an outdated or corrupted baking state: discarding it"
       ()
-
-  let companion_key_is_not_in_wallet =
-    declare_2
-      ~section:[Protocol.name; "baker"; "delegates"]
-      ~name:"companion_key_is_not_in_wallet"
-      ~level:Error
-      ~msg:
-        "Companion key {companion_key} is not provided in the wallet but \
-         registered in the protocol for {delegate}"
-      ("delegate", Baking_state_types.Delegate_id.encoding)
-      ("companion_key", Environment.Bls.Public_key_hash.encoding)
 end
 
 type state_data = {
@@ -971,81 +983,39 @@ let may_load_attestable_data state =
 
 (* Helpers *)
 
-module DelegateSet = struct
-  include Set.Make (struct
-    type t = Baking_state_types.Key.t
-
-    let compare Baking_state_types.Key.{id = pkh; _}
-        Baking_state_types.Key.{id = pkh'; _} =
-      Baking_state_types.Key_id.compare pkh pkh'
-  end)
-
-  let find_pkh pkh s =
-    let exception Found of elt in
-    try
-      iter
-        (fun ({id; _} as delegate) ->
-          if
-            Signature.Public_key_hash.equal
-              pkh
-              (Baking_state_types.Key_id.to_pkh id)
-          then raise (Found delegate)
-          else ())
-        s ;
-      None
-    with Found d -> Some d
-end
+let update_cycle_state cctxt chain ~old_cycle_state ~new_level_proposal =
+  let open Lwt_syntax in
+  let current_cycle = new_level_proposal.block.level.cycle in
+  match old_cycle_state with
+  | Some old_cycle_state
+    when Cycle.equal current_cycle old_cycle_state.current_cycle ->
+      return old_cycle_state
+  | Some _ | None ->
+      let* committees_by_cycle =
+        (compute_committees_by_cycle
+           cctxt
+           chain
+           ~current_cycle
+         [@profiler.record_s {verbosity = Debug} "compute committees_by_cycle"])
+      in
+      return {current_cycle; committees_by_cycle}
 
 let delegate_slots attesting_rights delegates =
   let open Lwt_syntax in
-  let own_delegates = DelegateSet.of_list delegates in
+  let known_keys = Key.Set.of_list delegates in
   let* own_delegate_first_slots, own_delegate_slots, all_delegate_voting_power =
     Lwt_list.fold_left_s
-      (fun (own_list, own_map, all_map) slot ->
-        let {
-          Plugin.RPC.Validators.consensus_key;
-          companion_key;
-          delegate;
-          slots;
-          level = _;
-        } =
-          slot
-        in
+      (fun (own_list, own_map, all_map) validator ->
+        let {Plugin.RPC.Validators.slots; _} = validator in
         let first_slot = Stdlib.List.hd slots in
         let attesting_power = List.length slots in
         let all_map = SlotMap.add first_slot attesting_power all_map in
         let* own_list, own_map =
-          match DelegateSet.find_pkh consensus_key own_delegates with
-          | Some consensus_key ->
-              let* companion_key =
-                match companion_key with
-                | None -> return None
-                | Some companion_key -> (
-                    match
-                      DelegateSet.find_pkh (Bls companion_key) own_delegates
-                    with
-                    | None ->
-                        let* () =
-                          Events.(
-                            emit
-                              companion_key_is_not_in_wallet
-                              (Delegate_id.of_pkh delegate, companion_key))
-                        in
-                        return None
-                    | Some companion_key -> return (Some companion_key))
-              in
-              let attesting_slot =
-                {
-                  delegate =
-                    {
-                      consensus_key;
-                      delegate_id = Delegate_id.of_pkh delegate;
-                      companion_key;
-                    };
-                  first_slot;
-                  attesting_power;
-                }
-              in
+          let* delegate_opt = Delegate.of_validator ~known_keys validator in
+          match delegate_opt with
+          | None -> return (own_list, own_map)
+          | Some delegate ->
+              let attesting_slot = {delegate; first_slot; attesting_power} in
               return
                 ( attesting_slot :: own_list,
                   List.fold_left
@@ -1053,7 +1023,6 @@ let delegate_slots attesting_rights delegates =
                       SlotMap.add slot attesting_slot own_map)
                     own_map
                     slots )
-          | None -> return (own_list, own_map)
         in
         return (own_list, own_map, all_map))
       ([], SlotMap.empty, SlotMap.empty)
@@ -1084,6 +1053,25 @@ let compute_delegate_slots (cctxt : Protocol_client_context.full)
        delegates [@profiler.record_f {verbosity = Debug} "delegate_slots"])
   in
   return delegate_slots
+
+let update_relevant_delegate_ids_and_emit_key_management_events cctxt chain
+    ~known_keys ~new_cycle_state ~new_level_proposal
+    ~delegate_slots_at_new_level ~previous_relevant_delegate_ids =
+  let own_delegate_slots_at_new_level =
+    List.map
+      (fun {delegate; first_slot = _; attesting_power} ->
+        (delegate, attesting_power))
+      delegate_slots_at_new_level.Delegate_slots.own_delegates
+  in
+  update_relevant_delegate_ids_and_emit_key_management_events
+    cctxt
+    chain
+    ~new_level:new_level_proposal.block.level
+    ~new_level_proposal_timestamp:new_level_proposal.block.shell.timestamp
+    ~known_keys
+    ~committees_by_cycle:new_cycle_state.committees_by_cycle
+    ~own_delegate_slots_at_new_level
+    ~previous_relevant_delegate_ids
 
 let round_proposer state ~level round =
   let slots =
@@ -1191,7 +1179,8 @@ let pp_prequorum fmt {level; round; block_payload_hash; preattestations} =
 let pp_block_info fmt
     {
       hash;
-      shell;
+      shell = _;
+      level;
       grandparent = _;
       payload_hash;
       round;
@@ -1202,13 +1191,14 @@ let pp_block_info fmt
     } =
   Format.fprintf
     fmt
-    "@[<v 2>Block:@ hash: %a@ payload_hash: %a@ level: %ld@ round: %a@ \
+    "@[<v 2>Block:@ hash: %a@ payload_hash: %a@ level: %a@ round: %a@ \
      prequorum: %a@ quorum: %d attestations@ payload: %a@ payload round: %a@]"
     Block_hash.pp
     hash
     Block_payload_hash.pp_short
     payload_hash
-    shell.level
+    Level.pp_full
+    level
     Round.pp
     round
     (pp_option pp_prequorum)
@@ -1318,6 +1308,7 @@ let pp_level_state fmt
       next_level_latest_forge_request;
       dal_attestable_slots = _;
       next_level_dal_attestable_slots = _;
+      relevant_delegate_ids = _;
     } =
   Format.fprintf
     fmt
@@ -1369,16 +1360,18 @@ let pp_round_state fmt
     (List.length early_attestations)
     awaiting_unlocking_pqc
 
-let pp fmt {global_state; level_state; round_state} =
+let pp fmt {global_state; level_state; round_state; cycle_state} =
   Format.fprintf
     fmt
-    "@[<v 2>State:@ %a@ %a@ %a@]"
+    "@[<v 2>State:@ %a@ %a@ %a,@ current cycle: %a@]"
     pp_global_state
     global_state
     pp_level_state
     level_state
     pp_round_state
     round_state
+    Cycle.pp
+    cycle_state.current_cycle
 
 let pp_timeout_kind fmt = function
   | End_of_round {ending_round} ->
@@ -1389,77 +1382,6 @@ let pp_timeout_kind fmt = function
         "time to prepare next level block at round %a"
         Round.pp
         at_round
-
-let pp_forge_event fmt =
-  let open Format in
-  let pp_signed_consensus_vote fmt {unsigned_consensus_vote; _} =
-    fprintf
-      fmt
-      "for delegate %a at level %ld (round %a)"
-      Delegate.pp
-      unsigned_consensus_vote.delegate
-      (Raw_level.to_int32 unsigned_consensus_vote.vote_consensus_content.level)
-      Round.pp
-      unsigned_consensus_vote.vote_consensus_content.round
-  in
-  function
-  | Block_ready {signed_block_header; round; delegate; _} ->
-      fprintf
-        fmt
-        "block ready for delegate: %a at level %ld (round: %a)"
-        Delegate.pp
-        delegate
-        signed_block_header.shell.level
-        Round.pp
-        round
-  | Preattestation_ready signed_preattestation ->
-      fprintf
-        fmt
-        "preattestation ready %a"
-        pp_signed_consensus_vote
-        signed_preattestation
-  | Attestation_ready signed_attestation ->
-      fprintf
-        fmt
-        "attestation ready %a"
-        pp_signed_consensus_vote
-        signed_attestation
-
-let pp_event fmt = function
-  | New_valid_proposal proposal ->
-      Format.fprintf
-        fmt
-        "new valid proposal received: %a"
-        pp_block_info
-        proposal.block
-  | New_head_proposal proposal ->
-      Format.fprintf
-        fmt
-        "new head proposal received: %a"
-        pp_block_info
-        proposal.block
-  | Prequorum_reached (candidate, preattestations) ->
-      Format.fprintf
-        fmt
-        "prequorum reached with %d preattestations for %a at round %a"
-        (List.length preattestations)
-        Block_hash.pp
-        candidate.Operation_worker.hash
-        Round.pp
-        candidate.round_watched
-  | Quorum_reached (candidate, attestations) ->
-      Format.fprintf
-        fmt
-        "quorum reached with %d attestations for %a at round %a"
-        (List.length attestations)
-        Block_hash.pp
-        candidate.Operation_worker.hash
-        Round.pp
-        candidate.round_watched
-  | New_forge_event forge_event ->
-      Format.fprintf fmt "new forge event: %a" pp_forge_event forge_event
-  | Timeout kind ->
-      Format.fprintf fmt "timeout reached: %a" pp_timeout_kind kind
 
 let pp_short_event fmt =
   let open Format in

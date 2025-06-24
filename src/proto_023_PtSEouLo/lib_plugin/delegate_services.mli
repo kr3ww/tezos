@@ -220,6 +220,46 @@ val estimated_shared_pending_slashed_amount :
 val info :
   'a #RPC_context.simple -> 'a -> public_key_hash -> info shell_tzresult Lwt.t
 
+type pending_staking_parameters = Cycle.t * Staking_parameters_repr.t
+
+type unstaked_per_cycle = deposit_per_cycle list
+
+type new_info = {
+  deactivated : bool;
+  is_forbidden : bool;
+  participation : Delegate.For_RPC.participation_info;
+  dal_participation : Delegate.For_RPC.dal_participation_info option;
+  grace_period : Cycle.t;
+  active_staking_parameters : Staking_parameters_repr.t;
+  pending_staking_parameters : pending_staking_parameters list;
+  baking_power : int64;
+  total_staked : Tez.t;
+  total_delegated : Tez.t;
+  min_delegated_in_current_cycle : Tez.t * Level_repr.t option;
+  own_full_balance : Tez.t;
+  own_staked : Tez.t;
+  own_delegated : Tez.t;
+  external_staked : Tez.t;
+  external_delegated : Tez.t;
+  total_unstaked_per_cycle : unstaked_per_cycle;
+  denunciations : Denunciations_repr.t;
+  estimated_shared_pending_slashed_amount : Tez.t;
+  staking_denominator : Staking_pseudotoken.t;
+  current_voting_power : int64;
+  voting_power : int64;
+  voting_info : Vote.delegate_info;
+  consensus_key : consensus_keys_info;
+  companion_key : companion_keys_info;
+  stakers : (public_key_hash * Tez.t) list;
+  delegators : Contract.t list;
+}
+
+val new_info :
+  'a #RPC_context.simple ->
+  'a ->
+  public_key_hash ->
+  new_info shell_tzresult Lwt.t
+
 val register : unit -> unit
 
 (** Functions used in the implementation of this file's RPCs, but also
