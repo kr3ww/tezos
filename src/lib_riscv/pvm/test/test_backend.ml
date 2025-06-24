@@ -38,12 +38,23 @@ let test_jstz_proof_regression () =
       in
       assert (proof_bytes = Hex.to_bytes_exn (`Hex expected_proof_bytes)) ;
 
-      (* TODO RV-698: Also check initial state hash *)
+      let initial_proof_hash = Backend.proof_start_state proof in
       let final_proof_hash = Backend.proof_stop_state proof in
+
+      let initial_hash = Backend.state_hash state in
       let* state = Backend.compute_step state in
       let final_hash = Backend.state_hash state in
       assert (final_hash = final_proof_hash) ;
 
-      (* TODO RV-698: Also check proof verification and input request *)
+      assert (initial_hash = initial_proof_hash) ;
+      assert (final_hash = final_proof_hash) ;
+
+      (** First step after installing boot sector should not require any input.
+          Similarly, the input request generated for the next step should be No_input_required.
+          We expect this to happen because right after installing the boot sector we expect 
+          rust / compiler internals to still have to do preparatory steps before launching the user kernel *)
+      let input_request = Backend.verify_proof None proof in
+      assert (input_request = Some Backend.No_input_required) ;
+
       return_unit
   | None -> Lwt.fail_with "Could not produce proof"

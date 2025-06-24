@@ -550,9 +550,25 @@ ocaml::custom!(Proof);
 
 #[ocaml::func]
 #[ocaml::sig("proof -> bytes")]
-pub fn octez_riscv_proof_start_state(_proof: Pointer<Proof>) -> [u8; 32] {
-    // TODO: RV-690 Proof start state is not implemented yet
-    todo!()
+pub fn octez_riscv_proof_start_state(mut proof: Pointer<Proof>) -> [u8; 32] {
+    // Ensure that the proof has been deserialised and contains the verifier backend.
+    let hash = proof
+        .as_mut()
+        .with_verifier(|_, merkle_proof| {
+            // The start state is given by the merkle tree contained in the proof
+            // as it encodes the state of the PVM at the start of the execution.
+            let hash = merkle_proof.root_hash().map_err(|e| {
+                format!("Unexpected error computing hash of start state: {e}").to_string()
+            })?;
+
+            Ok(hash.into())
+        })
+        .and_then(|r| r);
+
+    match hash {
+        Ok(hash) => hash,
+        Err(e) => panic!("Error getting start state hash from proof: {e}"),
+    }
 }
 
 #[ocaml::func]
