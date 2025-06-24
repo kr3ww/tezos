@@ -47,9 +47,9 @@ module Internal_for_tests : sig
 
     val offset : nonce1:Z.t -> nonce2:Z.t -> int tzresult
 
-    val add : t -> nonce:Z.t -> t tzresult
+    val add : t -> nonce:Z.t -> length:int -> t tzresult
 
-    val remove : t -> nonce:Z.t -> t tzresult
+    val remove : t -> nonce:Z.t -> length:int -> t tzresult
 
     val shift : t -> nonce:Z.t -> t tzresult
 
@@ -65,13 +65,20 @@ module Internal_for_tests : sig
 
     val empty : start_size:int -> t
 
-    val add : t -> addr:string -> next_nonce:Z.t -> nonce:Z.t -> unit tzresult
+    val add :
+      t ->
+      addr:string ->
+      next_nonce:Z.t ->
+      nonce:Z.t ->
+      length:int ->
+      unit tzresult
 
     val find : t -> addr:string -> Nonce_bitset.t option
 
-    val confirm_nonce : t -> addr:string -> nonce:Z.t -> unit tzresult
+    val confirm_nonce :
+      t -> addr:string -> nonce:Z.t -> length:int -> unit tzresult
 
-    val remove : t -> addr:string -> nonce:Z.t -> unit tzresult
+    val remove : t -> addr:string -> nonce:Z.t -> length:int -> unit tzresult
 
     val next_gap : t -> addr:string -> next_nonce:Z.t -> Z.t tzresult
   end

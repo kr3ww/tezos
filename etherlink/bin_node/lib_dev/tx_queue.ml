@@ -97,26 +97,28 @@ module Nonce_bitset = struct
         error_with
           "Internal: invalid nonce offset, it's too large to fit in an integer."
 
-  (** [add bitset_nonce ~nonce] adds the nonce [nonce] to [bitset_nonce]. *)
-  let add {next_nonce; bitset} ~nonce =
+  (** [add bitset_nonce ~nonce ~length] adds the nonces [nonce],
+      [nonce+1], ..., [nonce+length-1] to [bitset_nonce]. *)
+  let add {next_nonce; bitset} ~nonce ~length =
     let open Result_syntax in
     let* offset_position = offset ~nonce1:nonce ~nonce2:next_nonce in
-    let* bitset = Bitset.add bitset offset_position in
+    let bitset = Bitset.add_many bitset offset_position length in
     return {next_nonce; bitset}
 
-  (** [remove bitset_nonce ~nonce] removes the nonce [nonce] from
-      [bitset_nonce].
+  (** [remove bitset_nonce ~nonce ~length] removes the nonces [nonce],
+      [nonce+1], ..., [nonce+length-1] from [bitset_nonce].
 
-      If [nonce] is strictly inferior to [bitset_nonce.next_nonce] then
-      it's a no-op because nonce can't exist in the bitset. *)
-  let remove {next_nonce; bitset} ~nonce =
+      If [nonce+length-1] is strictly inferior to
+      [bitset_nonce.next_nonce] then it's a no-op because nonce can't
+      exist in the bitset. *)
+  let remove {next_nonce; bitset} ~nonce ~length =
     let open Result_syntax in
-    if Z.lt nonce next_nonce then
+    if Z.(leq (add nonce (of_int length)) next_nonce) then
       (* no need to remove a nonce that can't exist in the bitset *)
       return {next_nonce; bitset}
     else
       let* offset_position = offset ~nonce1:nonce ~nonce2:next_nonce in
-      let* bitset = Bitset.remove bitset offset_position in
+      let bitset = Bitset.remove_many bitset offset_position length in
       return {next_nonce; bitset}
 
   (** [shift bitset_nonce ~nonce] shifts the bitset of [bitset_nonce]
@@ -166,7 +168,7 @@ module Address_nonce = struct
     if Nonce_bitset.is_empty nonce_bitset then S.remove nonces addr
     else S.replace nonces addr nonce_bitset
 
-  let add nonces ~addr ~next_nonce ~nonce =
+  let add nonces ~addr ~next_nonce ~nonce ~length =
     let open Result_syntax in
     let nonce_bitset = S.find nonces addr in
     let* nonce_bitset =
@@ -191,30 +193,16 @@ module Address_nonce = struct
           else Nonce_bitset.shift nonce_bitset ~nonce:next_nonce
       | None -> return @@ Nonce_bitset.create ~next_nonce
     in
-    let* nonce_bitset =
-      (* Only adds [nonce] if [bitset_nonce.next_nonce] is inferior or
-         equal. If [nonce_bitset.next_nonce > nonce] then there is no
-         need to add because [nonce] is already in the past.
-
-         This is follow-up to the previous comment where we are in a
-         rare ce condition of the transaction is being validated while
-         a transaction with a superior nonce is being confirmed. In
-         such case we simply don't register the nonce, and the
-         transaction will be dropped by the upstream node when
-         receiving it. *)
-      if Z.gt nonce_bitset.Nonce_bitset.next_nonce nonce then
-        return nonce_bitset
-      else Nonce_bitset.add nonce_bitset ~nonce
-    in
+    let* nonce_bitset = Nonce_bitset.add nonce_bitset ~nonce ~length in
     let () = S.replace nonces addr nonce_bitset in
     return_unit
 
-  let confirm_nonce nonces ~addr ~nonce =
+  let confirm_nonce nonces ~addr ~nonce ~length =
     let open Result_syntax in
     let nonce_bitset = S.find nonces addr in
     match nonce_bitset with
     | Some nonce_bitset ->
-        let next_nonce = Z.succ nonce in
+        let next_nonce = Z.add nonce (Z.of_int length) in
         if Z.gt nonce_bitset.Nonce_bitset.next_nonce next_nonce then
           (* A tx with a superior nonce was already confirmed, nothing
              to confirm.
@@ -230,12 +218,12 @@ module Address_nonce = struct
           return_unit
     | None -> return_unit
 
-  let remove nonces ~addr ~nonce =
+  let remove nonces ~addr ~nonce ~length =
     let open Result_syntax in
     let nonce_bitset = S.find nonces addr in
     match nonce_bitset with
     | Some nonce_bitset ->
-        let* nonce_bitset = Nonce_bitset.remove nonce_bitset ~nonce in
+        let* nonce_bitset = Nonce_bitset.remove nonce_bitset ~nonce ~length in
         update nonces addr nonce_bitset ;
         return_unit
     | None -> return_unit
@@ -737,7 +725,7 @@ struct
           let addr =
             Tx.address_to_string (Tx.from_address_of_tx_object tx_object)
           in
-          let (Qty tx_nonce) = Tx.nonce_of_tx_object tx_object in
+          let first_tx_nonce, length = Tx.nonces_of_tx_object tx_object in
           let pending_callback (reason : pending_variant) =
             let open Lwt_syntax in
             let* res =
@@ -751,7 +739,8 @@ struct
                   @@ Address_nonce.remove
                        state.address_nonce
                        ~addr
-                       ~nonce:tx_nonce
+                       ~nonce:first_tx_nonce
+                       ~length
               | `Confirmed ->
                   let* () =
                     Tx_queue_events.transaction_confirmed
@@ -761,7 +750,8 @@ struct
                   @@ Address_nonce.confirm_nonce
                        state.address_nonce
                        ~addr
-                       ~nonce:tx_nonce
+                       ~nonce:first_tx_nonce
+                       ~length
             in
             let* () =
               match res with
@@ -802,7 +792,8 @@ struct
                   @@ Address_nonce.remove
                        state.address_nonce
                        ~addr
-                       ~nonce:tx_nonce
+                       ~nonce:first_tx_nonce
+                       ~length
             in
             let* () =
               match res with
@@ -846,13 +837,14 @@ struct
                   state.tx_per_address
                   (Tx.from_address_of_tx_object tx_object) ;
                 Transaction_objects.add state.tx_object tx_object ;
-                let Ethereum_types.(Qty next_nonce) = next_nonce in
+                let (Qty next_nonce) = next_nonce in
                 let*? () =
                   Address_nonce.add
                     state.address_nonce
                     ~addr
                     ~next_nonce
-                    ~nonce:tx_nonce
+                    ~nonce:first_tx_nonce
+                    ~length
                 in
                 Queue.add
                   {
@@ -920,7 +912,7 @@ struct
           return_unit
       | Nonce {next_nonce; address} ->
           protect @@ fun () ->
-          let Ethereum_types.(Qty next_nonce) = next_nonce in
+          let (Qty next_nonce) = next_nonce in
           let*? next_gap =
             Address_nonce.next_gap
               state.address_nonce
@@ -935,7 +927,6 @@ struct
       | Is_locked -> protect @@ fun () -> return (is_locked state)
       | Content ->
           protect @@ fun () ->
-          let open Ethereum_types in
           let process_transactions tx_map lookup_fn acc =
             String.Hashtbl.fold
               (fun hash value acc ->
@@ -947,9 +938,13 @@ struct
                         acc
                       |> Option.value ~default:Ethereum_types.NonceMap.empty
                     in
+                    let first_tx_nonce, length = Tx.nonces_of_tx_object obj in
+                    (* The `Content` request is never called on Tezlink and
+                       Etherlink transactions cannot have several nonces. *)
+                    assert (length = 1) ;
                     let updated_nonce_map =
                       Ethereum_types.NonceMap.add
-                        (Qty.to_z (Tx.nonce_of_tx_object obj))
+                        first_tx_nonce
                         obj
                         existing_nonce_map
                     in
