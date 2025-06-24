@@ -87,7 +87,8 @@ module Tezlink_operation :
 
   let from_address_of_tx_object (op : Tezos_types.Operation.t) = op.source
 
-  let nonces_of_tx_object (op : Tezos_types.Operation.t) = (op.counter, 1)
+  let nonces_of_tx_object (op : Tezos_types.Operation.t) =
+    (op.first_counter, op.length)
 
   let transaction_object_from_legacy op = op
 
