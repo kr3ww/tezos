@@ -12,10 +12,11 @@ use mir::{
 use num_bigint::BigInt;
 use num_traits::ops::checked::CheckedSub;
 use tezos_crypto_rs::{base58::FromBase58CheckError, PublicKeyWithHash};
-use tezos_data_encoding::types::{Narith, Zarith};
+use tezos_data_encoding::types::{Narith};
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup::types::{Contract, PublicKey, PublicKeyHash};
+use tezos_tezlink::operation_result::{TransferTarget, UpdateOrigin};
 use tezos_tezlink::{
     operation::{
         ManagerOperation, OperationContent, Parameter, RevealContent, TransferContent,
@@ -161,7 +162,7 @@ pub fn transfer<Host: Runtime>(
     amount: &Narith,
     dest: &Contract,
     parameter: &Option<Parameter>,
-) -> ExecutionResult<TransferSuccess> {
+) -> ExecutionResult<TransferTarget> {
     log!(
         host,
         Debug,
@@ -249,7 +250,7 @@ pub fn transfer<Host: Runtime>(
         }
     };
 
-    Ok(Ok(success))
+    Ok(Ok(TransferTarget::ToContrat(success)))
 }
 
 /// Prepares balance updates in the format expected by the Tezos operation.
@@ -263,12 +264,18 @@ fn compute_balance_updates(
 
     let src_update = BalanceUpdate {
         balance: Balance::Account(src.clone()),
-        changes: Zarith(src_delta),
+        changes: src_delta
+            .try_into()
+            .expect("Balance delta should fit into i64"),
+        update_origin: UpdateOrigin::BlockApplication,
     };
 
     let dest_update = BalanceUpdate {
         balance: Balance::Account(dest.clone()),
-        changes: Zarith(dest_delta),
+        changes: dest_delta
+            .try_into()
+            .expect("Balance delta should fit into i64"),
+        update_origin: UpdateOrigin::BlockApplication,
     };
 
     (src_update, dest_update)
@@ -392,7 +399,6 @@ pub fn apply_operation<Host: Runtime>(
 #[cfg(test)]
 mod tests {
     use crate::TezlinkImplicitAccount;
-    use num_bigint::BigInt;
     use tezos_crypto_rs::hash::UnknownSignature;
     use tezos_data_encoding::types::{Narith, Zarith};
     use tezos_evm_runtime::runtime::{MockKernelHost, Runtime};
@@ -405,7 +411,8 @@ mod tests {
         },
         operation_result::{
             Balance, BalanceUpdate, ContentResult, OperationResult, OperationResultSum,
-            RevealError, RevealSuccess, TransferError, TransferSuccess,
+            RevealError, RevealSuccess, TransferError, TransferSuccess, TransferTarget,
+            UpdateOrigin,
         },
     };
 
@@ -541,6 +548,7 @@ mod tests {
             result: ContentResult::Failed(vec![OperationError::Validation(
                 ValidityError::EmptyImplicitContract,
             )]),
+            internal_operation_results: vec![],
         });
 
         assert_eq!(receipt, expected_receipt);
@@ -576,6 +584,7 @@ mod tests {
             result: ContentResult::Failed(vec![OperationError::Validation(
                 ValidityError::CantPayFees(50_u64.into()),
             )]),
+            internal_operation_results: vec![],
         });
 
         assert_eq!(receipt, expected_receipt);
@@ -611,6 +620,7 @@ mod tests {
             result: ContentResult::Failed(vec![OperationError::Validation(
                 ValidityError::InvalidCounter(0_u64.into()),
             )]),
+            internal_operation_results: vec![],
         });
         assert_eq!(receipt, expected_receipt);
     }
@@ -652,6 +662,7 @@ mod tests {
             result: ContentResult::Failed(vec![OperationError::Apply(
                 RevealError::PreviouslyRevealedKey(pk).into(),
             )]),
+            internal_operation_results: vec![],
         });
         assert_eq!(receipt, expected_receipt);
     }
@@ -695,6 +706,7 @@ mod tests {
             result: ContentResult::Failed(vec![OperationError::Apply(
                 RevealError::InconsistentHash(inconsistent_pkh).into(),
             )]),
+            internal_operation_results: vec![],
         });
 
         assert_eq!(receipt, expected_receipt);
@@ -731,6 +743,7 @@ mod tests {
             result: ContentResult::Failed(vec![OperationError::Apply(
                 RevealError::InconsistentPublicKey(src).into(),
             )]),
+            internal_operation_results: vec![],
         });
 
         assert_eq!(receipt, expected_receipt);
@@ -771,6 +784,7 @@ mod tests {
             result: ContentResult::Applied(RevealSuccess {
                 consumed_gas: 0_u64.into(),
             }),
+            internal_operation_results: vec![],
         });
 
         assert_eq!(receipt, expected_receipt);
@@ -825,6 +839,7 @@ mod tests {
                 }
                 .into(),
             )]),
+            internal_operation_results: vec![],
         });
 
         // Verify that source and destination balances are unchanged
@@ -869,7 +884,7 @@ mod tests {
 
         let expected_receipt = OperationResultSum::Transfer(OperationResult {
             balance_updates: vec![],
-            result: ContentResult::Applied(TransferSuccess {
+            result: ContentResult::Applied(TransferTarget::ToContrat(TransferSuccess {
                 storage: None,
                 lazy_storage_diff: None,
                 balance_updates: vec![
@@ -877,19 +892,15 @@ mod tests {
                         balance: Balance::Account(
                             Contract::from_b58check(BOOTSTRAP_1).unwrap(),
                         ),
-                        changes: Zarith(BigInt::from_biguint(
-                            num_bigint::Sign::Minus,
-                            30_u64.into(),
-                        )),
+                        changes: -30,
+                        update_origin: UpdateOrigin::BlockApplication,
                     },
                     BalanceUpdate {
                         balance: Balance::Account(
                             Contract::from_b58check(BOOTSTRAP_2).unwrap(),
                         ),
-                        changes: Zarith(BigInt::from_biguint(
-                            num_bigint::Sign::Plus,
-                            30_u64.into(),
-                        )),
+                        changes: 30,
+                        update_origin: UpdateOrigin::BlockApplication,
                     },
                 ],
                 ticket_receipt: vec![],
@@ -898,7 +909,8 @@ mod tests {
                 storage_size: 0_u64.into(),
                 paid_storage_size_diff: 0_u64.into(),
                 allocated_destination_contract: true,
-            }),
+            })),
+            internal_operation_results: vec![],
         });
 
         // Verify that source and destination balances changed

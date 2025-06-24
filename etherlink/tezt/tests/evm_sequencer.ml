@@ -1514,11 +1514,9 @@ let test_tezlink_transfer =
   unit
 
 let test_tezlink_transfer_and_wait =
-  let bootstrap_balance = Tez.of_mutez_int 3_800_000_000_000 in
   register_tezlink_test
     ~title:"Test Tezlink transfer and wait for inclusion"
     ~tags:["kernel"; "transfer"; "wait"]
-    ~bootstrap_balance
     ~bootstrap_accounts:[Constant.bootstrap1]
   @@ fun {sequencer; client; _} _protocol ->
   (* call the balance rpc and parse the result *)
@@ -1550,10 +1548,7 @@ let test_tezlink_transfer_and_wait =
   let* balance2 =
     Client.get_balance_for ~endpoint ~account:Constant.bootstrap2.alias client
   in
-  Check.(
-    (Tez.to_mutez balance1
-    = Tez.to_mutez bootstrap_balance - Tez.to_mutez amount)
-      int)
+  Check.((Tez.to_mutez balance1 = 3_800_000_000_000 - Tez.to_mutez amount) int)
     ~error_msg:"Wrong balance for bootstrap1: exptected %R, actual %L" ;
   Check.((Tez.to_mutez balance2 = Tez.to_mutez amount) int)
     ~error_msg:"Wrong balance for bootstrap2: exptected %R, actual %L" ;
@@ -1587,11 +1582,9 @@ let test_tezlink_reveal =
   unit
 
 let test_tezlink_reveal_transfer_batch =
-  let bootstrap_balance = Tez.of_mutez_int 3_800_000_000_000 in
   register_tezlink_test
     ~title:"Test Tezlink reveal+transfer batch"
     ~tags:["kernel"; "reveal"; "transfer"; "batch"]
-    ~bootstrap_balance
     ~bootstrap_accounts:[Constant.bootstrap1]
   @@ fun {sequencer; client; _} _protocol ->
   (* call the balance rpc and parse the result *)
@@ -1623,10 +1616,7 @@ let test_tezlink_reveal_transfer_batch =
   let* balance2 =
     Client.get_balance_for ~endpoint ~account:Constant.bootstrap2.alias client
   in
-  Check.(
-    (Tez.to_mutez balance1
-    = Tez.to_mutez bootstrap_balance - Tez.to_mutez amount1)
-      int)
+  Check.((Tez.to_mutez balance1 = 3_800_000_000_000 - Tez.to_mutez amount1) int)
     ~error_msg:"Wrong balance for bootstrap1: exptected %R, actual %L" ;
   Check.((Tez.to_mutez balance2 = Tez.to_mutez amount1) int)
     ~error_msg:"Wrong balance for bootstrap2: exptected %R, actual %L" ;
@@ -1657,10 +1647,7 @@ let test_tezlink_reveal_transfer_batch =
   let* balance2 =
     Client.get_balance_for ~endpoint ~account:Constant.bootstrap2.alias client
   in
-  Check.(
-    (Tez.to_mutez balance1
-    = Tez.to_mutez bootstrap_balance - Tez.to_mutez amount1)
-      int)
+  Check.((Tez.to_mutez balance1 = 3_800_000_000_000 - Tez.to_mutez amount1) int)
     ~error_msg:"Wrong balance for bootstrap1: exptected %R, actual %L" ;
   Check.((Tez.to_mutez balance2 = Tez.to_mutez amount1) int)
     ~error_msg:"Wrong balance for bootstrap2: exptected %R, actual %L" ;
@@ -1686,8 +1673,7 @@ let test_tezlink_reveal_transfer_batch =
   in
   Check.(
     (Tez.to_mutez balance1
-    = Tez.to_mutez bootstrap_balance
-      - Tez.to_mutez amount1 + Tez.to_mutez amount2)
+    = 3_800_000_000_000 - Tez.to_mutez amount1 + Tez.to_mutez amount2)
       int)
     ~error_msg:"Wrong balance for bootstrap1: exptected %R, actual %L" ;
   Check.(

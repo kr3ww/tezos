@@ -206,6 +206,7 @@ mod tests {
             result: crate::operation_result::ContentResult::Applied(RevealSuccess {
                 consumed_gas: 0u64.into(),
             }),
+            internal_operation_results: vec![],
         });
         AppliedOperation {
             hash,
