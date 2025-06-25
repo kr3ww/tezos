@@ -49,9 +49,9 @@ let test_jstz_proof_regression () =
       assert (initial_hash = initial_proof_hash) ;
       assert (final_hash = final_proof_hash) ;
 
-      (** First step after installing boot sector should not require any input.
+      (* First step after installing boot sector should not require any input.
           Similarly, the input request generated for the next step should be No_input_required.
-          We expect this to happen because right after installing the boot sector we expect 
+          We expect this to happen because right after installing the boot sector we expect
           rust / compiler internals to still have to do preparatory steps before launching the user kernel *)
       let input_request = Backend.verify_proof None proof in
       assert (input_request = Some Backend.No_input_required) ;
