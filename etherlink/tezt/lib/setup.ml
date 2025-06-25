@@ -663,15 +663,23 @@ let setup_sequencer_internal ?max_delayed_inbox_blueprint_length
   in
   let* observers =
     Lwt_list.map_s
-      (fun _l2 ->
-        run_new_observer_node
-          ~patch_config:obs_patch_config
-          ~sc_rollup_node
-          ?rpc_server
-          ?websockets
-          ?history_mode
-          ?enable_tx_queue
-          sequencer)
+      (fun (l2 : Evm_node.l2_setup) ->
+        match l2.l2_chain_family with
+        | "EVM" ->
+            run_new_observer_node
+              ~patch_config:obs_patch_config
+              ~sc_rollup_node
+              ?rpc_server
+              ?websockets
+              ?history_mode
+              ?enable_tx_queue
+              sequencer
+        | "Michelson" -> return sequencer
+        | _ ->
+            Test.fail
+              "At %s, unexpected chain family: %s"
+              __LOC__
+              l2.l2_chain_family)
       l2_chains
   in
   (* Launching the sequencer made it produced the first blueprint, we
