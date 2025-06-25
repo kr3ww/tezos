@@ -206,6 +206,17 @@ let main ?network ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync
       init_from_snapshot
   in
 
+  (* TODO: https://gitlab.com/tezos/tezos/-/issues/8012
+     Add support for Tezlink
+  *)
+  let* () =
+    match config.experimental_features.l2_chains with
+    | None -> return_unit
+    | Some [l2_chain] when l2_chain.chain_family = Ex_chain_family EVM ->
+        return_unit
+    | _ -> tzfail Node_error.Observer_tezlink
+  in
+
   let start_tx_container, tx_container, ping_tx_pool =
     match config.experimental_features.enable_tx_queue with
     | Some tx_queue_config ->

@@ -40,6 +40,7 @@ type error +=
       node_family : L2_types.ex_chain_family;
       kernel_family : L2_types.ex_chain_family;
     }
+  | Observer_tezlink
   | Dream_rpc_tezlink
 
 let () =
@@ -185,4 +186,12 @@ let () =
           Some (chain_id, node_family, kernel_family)
       | _ -> None)
     (fun (chain_id, node_family, kernel_family) ->
-      Mismatched_chain_family {chain_id; node_family; kernel_family})
+      Mismatched_chain_family {chain_id; node_family; kernel_family}) ;
+  register_error_kind
+    `Permanent
+    ~id:"observer_tezlink"
+    ~title:"Observer mode with Tezlink"
+    ~description:"Observer mode does not support Tezlink."
+    Data_encoding.empty
+    (function Observer_tezlink -> Some () | _ -> None)
+    (fun () -> Observer_tezlink)
