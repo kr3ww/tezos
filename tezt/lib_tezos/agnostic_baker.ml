@@ -45,6 +45,7 @@ module Parameters = struct
     node_version_check_bypass : bool;
     node_version_allowed : string option;
     keep_alive : bool;
+    attest_only : bool;
   }
 
   type session_state = {mutable ready : bool}
@@ -94,8 +95,9 @@ let create_from_uris ?runner ?(path = Uses.path Constant.octez_agnostic_baker)
     ?(liquidity_baking_toggle_vote = Some Pass) ?force_apply_from_round
     ?remote_mode ?operations_pool ?dal_node_rpc_endpoint
     ?dal_node_timeout_percentage ?(state_recorder = false)
-    ?(node_version_check_bypass = false) ?node_version_allowed ~base_dir
-    ~node_data_dir ~node_rpc_endpoint ?(keep_alive = false) () =
+    ?(node_version_check_bypass = false) ?node_version_allowed
+    ~base_dir ~node_data_dir ~node_rpc_endpoint ?(keep_alive = false)
+    ?(attest_only = false) () =
   let remote_mode =
     Option.value
       remote_mode
@@ -126,6 +128,7 @@ let create_from_uris ?runner ?(path = Uses.path Constant.octez_agnostic_baker)
         node_version_check_bypass;
         node_version_allowed;
         keep_alive;
+        attest_only;
       }
   in
   agnostic_baker
@@ -137,8 +140,8 @@ let create ?runner ?path ?name ?color ?event_pipe ?(delegates = []) ?votefile
     ?(liquidity_baking_toggle_vote = Some Pass) ?force_apply_from_round
     ?remote_mode ?operations_pool ?dal_node_rpc_endpoint
     ?dal_node_timeout_percentage ?(state_recorder = false)
-    ?(node_version_check_bypass = false) ?node_version_allowed ?keep_alive node
-    client =
+    ?(node_version_check_bypass = false) ?node_version_allowed ?keep_alive
+    ?(attest_only = false) node client =
   let agnostic_baker =
     create_from_uris
       ?runner
@@ -161,6 +164,7 @@ let create ?runner ?path ?name ?color ?event_pipe ?(delegates = []) ?votefile
       ~node_data_dir:(Node.data_dir node)
       ~node_rpc_endpoint:(Node.as_rpc_endpoint node)
       ?keep_alive
+      ~attest_only
       ()
   in
   on_event agnostic_baker (handle_event agnostic_baker) ;
@@ -238,6 +242,11 @@ let run_args agnostic_baker =
       "keep-alive"
       agnostic_baker.persistent_state.keep_alive
   in
+  let attest_only =
+    Cli_arg.optional_switch
+      "attest-only"
+      agnostic_baker.persistent_state.attest_only
+  in
   let run_args =
     if agnostic_baker.persistent_state.remote_mode then ["remotely"]
     else ["with"; "local"; "node"; node_data_dir]
@@ -246,7 +255,7 @@ let run_args agnostic_baker =
   @ run_args @ delegates @ liquidity_baking_toggle_vote @ votefile
   @ force_apply_from_round @ operations_pool @ dal_node_endpoint @ without_dal
   @ dal_node_timeout_percentage @ state_recorder @ node_version_check_bypass
-  @ node_version_allowed @ keep_alive
+  @ node_version_allowed @ keep_alive @ attest_only
 
 let run ?env ?event_level ?event_sections_levels ?(extra_arguments = [])
     (agnostic_baker : t) =
@@ -303,7 +312,7 @@ let init ?env ?runner ?(path = Uses.path Constant.octez_agnostic_baker) ?name
     ?votefile ?liquidity_baking_toggle_vote ?force_apply_from_round ?remote_mode
     ?operations_pool ?dal_node_rpc_endpoint ?dal_node_timeout_percentage
     ?state_recorder ?node_version_check_bypass ?node_version_allowed ?keep_alive
-    node client =
+    ?(attest_only = false) node client =
   let* () = Node.wait_for_ready node in
   let agnostic_baker =
     create
@@ -324,6 +333,7 @@ let init ?env ?runner ?(path = Uses.path Constant.octez_agnostic_baker) ?name
       ?node_version_allowed
       ~delegates
       ?keep_alive
+      ~attest_only
       node
       client
   in

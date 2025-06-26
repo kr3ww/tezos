@@ -741,6 +741,9 @@ let end_of_round state current_round =
         (* Do not inject a block for the previous protocol! (Let the
            baker of the previous protocol do it.) *)
         do_nothing new_state
+      else if state.global_state.attest_only then
+        (* The baker is in attest_only mode, so it should not propose blocks *)
+        do_nothing new_state
       else
         let* () =
           Events.(

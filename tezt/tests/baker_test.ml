@@ -1133,6 +1133,146 @@ let attestations_aggregation_on_reproposal =
   in
   unit
 
+let attest_only_baker =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"attest-only baker"
+    ~tags:[team; "baker"; "attest_only"]
+    ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
+  @@ fun protocol ->
+  log_step 1 "Initialize node and client" ;
+  let* node, client =
+    Client.init_with_protocol `Client ~protocol () ~timestamp:Now
+  in
+  let* _ = Node.wait_for_level node 1 in
+  let normal_baker_account = bootstrap1 in
+  let attest_only_baker_account = bootstrap2 in
+  log_step 2 "Start a normal baker for %s" normal_baker_account.alias ;
+  let* _normal_baker =
+    Agnostic_baker.init
+      ~delegates:[normal_baker_account.public_key_hash]
+      node
+      client
+  in
+  log_step 3 "Start an attest-only baker for %s" attest_only_baker_account.alias ;
+  let* _attest_only_baker =
+    Agnostic_baker.init
+      ~attest_only:true
+      ~delegates:[attest_only_baker_account.public_key_hash]
+      node
+      client
+  in
+  let target_level = 5 in
+  log_step 4 "Wait for level %d" target_level ;
+  let* _ = Node.wait_for_level node target_level in
+  log_step 5 "Check that attest-only baker did not bake" ;
+  let* () =
+    Lwt_list.iter_s
+      (fun level ->
+        let* metadata =
+          Client.RPC.call client
+          @@ RPC.get_chain_block_metadata ~block:(string_of_int level) ()
+        in
+        let baker_pkh = metadata.proposer in
+        if String.equal baker_pkh attest_only_baker_account.public_key_hash then
+          Test.fail
+            "Block at level %d was baked by attest-only baker %s, but it \
+             should not have."
+            level
+            attest_only_baker_account.alias
+        else unit)
+      (range 2 target_level)
+  in
+  log_step 6 "Check that attest-only baker did attest" ;
+  let* attestations_count =
+    Lwt_list.fold_left_s
+      (fun count level ->
+        let* consensus_ops =
+          fetch_consensus_operations ~block:(string_of_int level) client
+        in
+        let ( attestations_aggregates,
+              _preattestations_aggregates,
+              attestations,
+              _preattestations ) =
+          List.fold_left
+            (fun ( attestations_aggregates,
+                   preattestations_aggregates,
+                   attestations,
+                   preattestations )
+                 operation ->
+              let kind =
+                let open JSON in
+                List.hd (as_list (operation |-> "contents"))
+                |-> "kind" |> as_string
+              in
+              match kind with
+              | "attestations_aggregate" ->
+                  ( operation :: attestations_aggregates,
+                    preattestations_aggregates,
+                    attestations,
+                    preattestations )
+              | "preattestations_aggregate" ->
+                  ( attestations_aggregates,
+                    operation :: preattestations_aggregates,
+                    attestations,
+                    preattestations )
+              | "attestation" | "attestation_with_dal" ->
+                  ( attestations_aggregates,
+                    preattestations_aggregates,
+                    operation :: attestations,
+                    preattestations )
+              | "preattestation" ->
+                  ( attestations_aggregates,
+                    preattestations_aggregates,
+                    attestations,
+                    operation :: preattestations )
+              | _ ->
+                  ( attestations_aggregates,
+                    preattestations_aggregates,
+                    attestations,
+                    preattestations ))
+            ([], [], [], [])
+            consensus_ops
+        in
+        let get_delegate op =
+          JSON.(
+            op |-> "contents" |> as_list |> List.hd |-> "metadata"
+            |-> "delegate" |> as_string)
+        in
+        let get_committee_delegates op =
+          let contents = JSON.(op |-> "contents" |> as_list |> List.hd) in
+          JSON.(contents |-> "metadata" |-> "committee" |> as_list)
+          |> List.map (fun c -> JSON.(c |-> "delegate" |> as_string))
+        in
+        let aggregated_delegates =
+          List.concat_map get_committee_delegates attestations_aggregates
+        in
+        let all_delegates =
+          List.map get_delegate attestations @ aggregated_delegates
+        in
+        if List.mem attest_only_baker_account.public_key_hash all_delegates then (
+          Log.info
+            "Attestation from %s found at level %d."
+            attest_only_baker_account.alias
+            level ;
+          return (count + 1))
+        else (
+          Log.info
+            "No attestation from %s found at level %d."
+            attest_only_baker_account.alias
+            level ;
+          return count))
+      0
+      (range 2 target_level)
+  in
+  if attestations_count = 0 then
+    Test.fail
+      "No attestation from attest-only baker %s found in levels 2 to %d"
+      attest_only_baker_account.alias
+      target_level ;
+  Log.info "Found %d attestations from attest-only baker." attestations_count ;
+  unit
+
 let register ~protocols =
   check_node_version_check_bypass_test protocols ;
   check_node_version_allowed_test protocols ;
@@ -1147,4 +1287,5 @@ let register ~protocols =
   force_apply_from_round protocols ;
   simple_attestations_aggregation protocols ;
   prequorum_check_levels protocols ;
-  attestations_aggregation_on_reproposal protocols
+  attestations_aggregation_on_reproposal protocols ;
+  attest_only_baker protocols

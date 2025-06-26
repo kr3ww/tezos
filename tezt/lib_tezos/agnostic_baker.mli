@@ -148,6 +148,7 @@ val create :
   ?node_version_check_bypass:bool ->
   ?node_version_allowed:string ->
   ?keep_alive:bool ->
+  ?attest_only:bool ->
   Node.t ->
   Client.t ->
   t
@@ -188,6 +189,7 @@ val create_from_uris :
   node_data_dir:string ->
   node_rpc_endpoint:Endpoint.t ->
   ?keep_alive:bool ->
+  ?attest_only:bool ->
   unit ->
   t
 
@@ -248,6 +250,7 @@ val init :
   ?node_version_check_bypass:bool ->
   ?node_version_allowed:string ->
   ?keep_alive:bool ->
+  ?attest_only:bool ->
   Node.t ->
   Client.t ->
   t Lwt.t
