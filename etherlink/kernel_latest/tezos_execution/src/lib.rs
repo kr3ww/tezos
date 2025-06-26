@@ -19,7 +19,8 @@ use tezos_smart_rollup::types::{Contract, PublicKey, PublicKeyHash};
 use tezos_tezlink::operation_result::{TransferTarget, UpdateOrigin, VecEmpty};
 use tezos_tezlink::{
     operation::{
-        ManagerOperation, OperationContent, Parameter, RevealContent, TransferContent,
+        ManagerOperation, ManagerOperationContent, OperationContent, Parameter,
+        RevealContent, TransferContent,
     },
     operation_result::{
         produce_operation_result, Balance, BalanceUpdate, OperationError,
@@ -344,7 +345,7 @@ fn execute_smart_contract<Host: Runtime>(
 pub fn apply_operation<Host: Runtime>(
     host: &mut Host,
     context: &context::Context,
-    operation: ManagerOperation<OperationContent>,
+    operations: Vec<ManagerOperationContent>,
 ) -> Result<OperationResultSum, ApplyKernelError> {
     let ManagerOperation {
         source,
@@ -353,7 +354,7 @@ pub fn apply_operation<Host: Runtime>(
         gas_limit: _,
         storage_limit: _,
         operation: content,
-    } = operation;
+    } = operations.first().unwrap().clone().into();
 
     log!(
         host,
@@ -442,7 +443,7 @@ mod tests {
         let signature = UnknownSignature::from_base58_check("sigSPESPpW4p44JK181SmFCFgZLVvau7wsJVN85bv5ciigMu7WSRnxs9H2NydN5ecxKHJBQTudFPrUccktoi29zHYsuzpzBX").unwrap();
         Operation {
             branch,
-            content: ManagerOperation {
+            content: vec![ManagerOperation {
                 source,
                 fee: fee.into(),
                 counter: counter.into(),
@@ -450,7 +451,7 @@ mod tests {
                 gas_limit: gas_limit.into(),
                 storage_limit: storage_limit.into(),
             }
-            .into(),
+            .into()],
             signature,
         }
     }

@@ -660,7 +660,7 @@ mod tests {
         let signature = UnknownSignature::from_base58_check("sigSPESPpW4p44JK181SmFCFgZLVvau7wsJVN85bv5ciigMu7WSRnxs9H2NydN5ecxKHJBQTudFPrUccktoi29zHYsuzpzBX").unwrap();
         Operation {
             branch,
-            content: ManagerOperation {
+            content: vec![ManagerOperation {
                 source,
                 fee: fee.into(),
                 counter: counter.into(),
@@ -668,7 +668,7 @@ mod tests {
                 gas_limit: gas_limit.into(),
                 storage_limit: storage_limit.into(),
             }
-            .into(),
+            .into()],
             signature,
         }
     }
