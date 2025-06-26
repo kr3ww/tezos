@@ -70,6 +70,7 @@ type t = {
   extra_operations : Operations_source.t option;
   pre_emptive_forge_time : Time.System.Span.t;
   remote_calls_timeout : float option;
+  attest_only : bool;
 }
 
 val default_fees_config : fees_config
@@ -113,6 +114,7 @@ val make :
   ?extra_operations:Operations_source.t ->
   ?pre_emptive_forge_time:Time.System.Span.t ->
   ?remote_calls_timeout:float ->
+  ?attest_only:bool ->
   unit ->
   t
 

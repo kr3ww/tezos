@@ -319,8 +319,20 @@ let remote_calls_timeout_arg =
          try return (Q.of_string s)
          with _ -> failwith "remote-calls-timeout expected int or float."))
 
+let attest_only_arg :
+    (bool, Tezos_client_base.Client_context.full) Tezos_clic.arg =
+  Tezos_clic.switch
+    ~long:"attest-only"
+    ~doc:
+      "If set, the baker will only attest blocks and not forge them. This is \
+       useful for bakers that only want to participate in attestation without \
+       forging blocks."
+    ()
+
+(* Baker arguments *)
+
 let baker_args =
-  Tezos_clic.args17
+  Tezos_clic.args18
     pidfile_arg
     node_version_check_bypass_arg
     node_version_allowed_arg
@@ -338,6 +350,7 @@ let baker_args =
     state_recorder_switch_arg
     pre_emptive_forge_time_arg
     remote_calls_timeout_arg
+    attest_only_arg
 
 let directory_parameter =
   let open Lwt_result_syntax in
@@ -388,6 +401,7 @@ type t = {
   state_recorder : bool;
   pre_emptive_forge_time : Q.t option;
   remote_calls_timeout : Q.t option;
+  attest_only : bool;
 }
 
 (** Create the configuration from the given arguments. *)
@@ -408,7 +422,8 @@ let create_config
       without_dal,
       state_recorder,
       pre_emptive_forge_time,
-      remote_calls_timeout ) =
+      remote_calls_timeout,
+      attest_only ) =
   {
     pidfile;
     node_version_check_bypass;
@@ -427,6 +442,7 @@ let create_config
     state_recorder;
     pre_emptive_forge_time;
     remote_calls_timeout;
+    attest_only;
   }
 
 type per_block_votes_config = {

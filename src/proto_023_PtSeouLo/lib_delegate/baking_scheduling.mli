@@ -147,6 +147,7 @@ val create_initial_state :
   Operation_worker.t ->
   current_proposal:proposal ->
   ?constants:Constants.t ->
+  attest_only:bool ->
   Baking_state_types.Key.t list ->
   state tzresult Lwt.t
 

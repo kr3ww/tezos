@@ -349,62 +349,64 @@ let compute_next_potential_baking_time_at_next_level state =
   let open Lwt_option_syntax in
   let open Protocol.Alpha_context in
   let open Baking_state in
-  match state.level_state.elected_block with
-  | None -> Lwt.return_none
-  | Some elected_block ->
-      let*! () =
-        Events.(
-          emit
-            compute_next_timeout_elected_block
-            ( elected_block.proposal.block.shell.level,
-              elected_block.proposal.block.round ))
-      in
-      let predecessor_timestamp =
-        elected_block.proposal.block.shell.timestamp
-      in
-      let predecessor_round = elected_block.proposal.block.round in
-      let round_durations = state.global_state.round_durations in
-      (* Converts the current system timestamp into the corresponding round at
-         the next level. *)
-      let*? current_round_at_next_level =
-        current_round_at_next_level
-          ~round_durations
-          ~predecessor_timestamp
-          ~predecessor_round
-        |> Result.to_option
-      in
-      (* Compute the maximum of [current_round_at_next_level] and
-         [next_level_latest_forge_request + 1]. It is the smallest round at next
-         level that is not expired and not already sent to the forge worker. *)
-      let earliest_round =
-        match state.level_state.next_level_latest_forge_request with
-        | None -> current_round_at_next_level
-        | Some latest_forged_round ->
-            Round.(max current_round_at_next_level (succ latest_forged_round))
-      in
-      (* Find the first baking round we own at next level that is greater or
-         equal than [earliest_round] *)
-      let*? first_potential_round, delegate =
-        first_potential_round_at_next_level state ~earliest_round
-      in
-      let*? first_potential_baking_time =
-        timestamp_of_round
-          state
-          ~predecessor_timestamp
-          ~predecessor_round
-          ~round:first_potential_round
-        |> Result.to_option
-      in
-      let*! () =
-        Events.(
-          emit
-            next_potential_slot
-            ( Int32.succ state.level_state.current_level,
-              first_potential_round,
-              first_potential_baking_time,
-              delegate ))
-      in
-      return (first_potential_baking_time, first_potential_round)
+  if state.global_state.attest_only then Lwt.return_none
+  else
+    match state.level_state.elected_block with
+    | None -> Lwt.return_none
+    | Some elected_block ->
+        let*! () =
+          Events.(
+            emit
+              compute_next_timeout_elected_block
+              ( elected_block.proposal.block.shell.level,
+                elected_block.proposal.block.round ))
+        in
+        let predecessor_timestamp =
+          elected_block.proposal.block.shell.timestamp
+        in
+        let predecessor_round = elected_block.proposal.block.round in
+        let round_durations = state.global_state.round_durations in
+        (* Converts the current system timestamp into the corresponding round at
+           the next level. *)
+        let*? current_round_at_next_level =
+          current_round_at_next_level
+            ~round_durations
+            ~predecessor_timestamp
+            ~predecessor_round
+          |> Result.to_option
+        in
+        (* Compute the maximum of [current_round_at_next_level] and
+           [next_level_latest_forge_request + 1]. It is the smallest round at next
+           level that is not expired and not already sent to the forge worker. *)
+        let earliest_round =
+          match state.level_state.next_level_latest_forge_request with
+          | None -> current_round_at_next_level
+          | Some latest_forged_round ->
+              Round.(max current_round_at_next_level (succ latest_forged_round))
+        in
+        (* Find the first baking round we own at next level that is greater or
+           equal than [earliest_round] *)
+        let*? first_potential_round, delegate =
+          first_potential_round_at_next_level state ~earliest_round
+        in
+        let*? first_potential_baking_time =
+          timestamp_of_round
+            state
+            ~predecessor_timestamp
+            ~predecessor_round
+            ~round:first_potential_round
+          |> Result.to_option
+        in
+        let*! () =
+          Events.(
+            emit
+              next_potential_slot
+              ( Int32.succ state.level_state.current_level,
+                first_potential_round,
+                first_potential_baking_time,
+                delegate ))
+        in
+        return (first_potential_baking_time, first_potential_round)
 
 (** From the current [state], the function returns an Lwt promise that
     fulfills once the nearest timeout is expired and at which the state
@@ -609,7 +611,7 @@ let create_round_durations constants =
 
 let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
     config operation_worker ~(current_proposal : Baking_state.proposal)
-    ?constants delegates =
+    ?constants ~attest_only delegates =
   let open Lwt_result_syntax in
   (* FIXME: https://gitlab.com/tezos/tezos/-/issues/7391
      consider saved attestable value *)
@@ -649,6 +651,7 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
       delegates;
       cache;
       dal_node_rpc_ctxt;
+      attest_only;
     }
   in
   (* Trick to provide the global state to the forge worker without
@@ -1013,6 +1016,7 @@ let run cctxt ?dal_node_rpc_ctxt ?canceler ?(stop_on_event = fun _ -> false)
       operation_worker
       ~current_proposal
       ~constants
+      ~attest_only:config.attest_only
       delegates
   in
   let _promise =

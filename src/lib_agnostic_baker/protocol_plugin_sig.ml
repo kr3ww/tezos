@@ -31,6 +31,7 @@ module type BAKER_COMMANDS_HELPERS = sig
     chain:Shell_services.chain ->
     keep_alive:bool ->
     Signature.V_latest.public_key_hash list ->
+    attest_only:bool ->
     unit tzresult Lwt.t
 
   val run_vdf_daemon :

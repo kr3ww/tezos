@@ -69,6 +69,7 @@ let create_state cctxt ?dal_node_rpc_ctxt ?synchronize ?monitor_node_mempool
     operation_worker
     ~current_proposal
     ~constants
+    ~attest_only:config.attest_only
     delegates
 
 let get_current_proposal cctxt ?cache () =
@@ -88,7 +89,7 @@ let preattest (cctxt : Protocol_client_context.full) ?(force = false) delegates
   let*! () = Events.(emit Baking_events.Delegates.delegates_used delegates) in
   let cache = Baking_cache.Block_cache.create 10 in
   let* _, current_proposal = get_current_proposal cctxt ~cache () in
-  let config = Baking_configuration.make ~force () in
+  let config = Baking_configuration.make ~force ~attest_only:false () in
   let* state = create_state cctxt ~config ~current_proposal delegates in
   let proposal = state.level_state.latest_proposal in
   let*! () =
@@ -131,7 +132,7 @@ let attest (cctxt : Protocol_client_context.full) ?(force = false) delegates =
   let*! () = Events.(emit Baking_events.Delegates.delegates_used delegates) in
   let cache = Baking_cache.Block_cache.create 10 in
   let* _, current_proposal = get_current_proposal cctxt ~cache () in
-  let config = Baking_configuration.make ~force () in
+  let config = Baking_configuration.make ~force ~attest_only:false () in
   let* state = create_state cctxt ~config ~current_proposal delegates in
   let proposal = state.level_state.latest_proposal in
   let*! () =
@@ -382,6 +383,7 @@ let propose (cctxt : Protocol_client_context.full) ?minimal_fees
       ~force
       ?extra_operations
       ?state_recorder
+      ~attest_only:false
       ()
   in
   let* state = create_state cctxt ~config ~current_proposal delegates in
@@ -517,7 +519,7 @@ let repropose (cctxt : Protocol_client_context.full) ?(force = false)
   let*! () = Events.(emit Baking_events.Delegates.delegates_used delegates) in
   let cache = Baking_cache.Block_cache.create 10 in
   let* _block_stream, current_proposal = get_current_proposal cctxt ~cache () in
-  let config = Baking_configuration.make ~force () in
+  let config = Baking_configuration.make ~force ~attest_only:false () in
   let* state = create_state cctxt ~config ~current_proposal delegates in
   (* Make sure the operation worker is populated to avoid empty blocks
      being proposed. *)
@@ -789,6 +791,7 @@ let bake (cctxt : Protocol_client_context.full) ?dal_node_rpc_ctxt ?minimal_fees
       ?extra_operations
       ?votes
       ?state_recorder
+      ~attest_only:false
       ()
   in
   let cache = Baking_cache.Block_cache.create 10 in

@@ -442,6 +442,7 @@ type global_state = {
   delegates : Key.t list;
   cache : cache;
   dal_node_rpc_ctxt : Tezos_rpc.Context.generic option;
+  attest_only : bool;
 }
 
 val pp_global_state : Format.formatter -> global_state -> unit

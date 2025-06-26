@@ -72,7 +72,7 @@ module Baker = struct
       ?minimal_fees ?minimal_nanotez_per_gas_unit ?minimal_nanotez_per_byte
       ?votes ?extra_operations ?pre_emptive_forge_time ?force_apply_from_round
       ?remote_calls_timeout ?data_dir ?state_recorder ~chain ~keep_alive
-      delegates =
+      ~attest_only delegates =
     let open Lwt_result_syntax in
     let process () =
       let* user_activated_upgrades =
@@ -127,6 +127,7 @@ module Baker = struct
           ?data_dir
           ~user_activated_upgrades
           ?state_recorder
+          ~attest_only
           ()
       in
       let*! () =
@@ -137,6 +138,13 @@ module Baker = struct
           Tezos_version_value.Current_git_info.abbreviated_commit_hash
           Protocol_hash.pp_short
           Protocol.hash
+      in
+      let*! () =
+        if attest_only then
+          cctxt#warning
+            "The baker is running in attest-only mode. It will not propose \
+             blocks, but will attest to blocks proposed by other bakers."
+        else Lwt.return_unit
       in
       let canceler = Lwt_canceler.create () in
       let _ =

@@ -95,6 +95,7 @@ type t = {
   extra_operations : Operations_source.t option;
   pre_emptive_forge_time : Time.System.Span.t;
   remote_calls_timeout : float option;
+  attest_only : bool;
 }
 
 let default_fees_config =
@@ -136,6 +137,8 @@ let default_pre_emptive_forge_time = Time.System.Span.of_seconds_exn 0.
 
 let default_remote_calls_timeout = None
 
+let default_attest_only = false
+
 let default_config =
   {
     fees = default_fees_config;
@@ -150,6 +153,7 @@ let default_config =
     extra_operations = default_extra_operations;
     pre_emptive_forge_time = default_pre_emptive_forge_time;
     remote_calls_timeout = default_remote_calls_timeout;
+    attest_only = default_attest_only;
   }
 
 let make ?(minimal_fees = default_fees_config.minimal_fees)
@@ -162,7 +166,7 @@ let make ?(minimal_fees = default_fees_config.minimal_fees)
     ?(votes = default_votes_config) ?force_apply_from_round
     ?(force = default_force) ?(state_recorder = default_state_recorder_config)
     ?extra_operations ?(pre_emptive_forge_time = default_pre_emptive_forge_time)
-    ?remote_calls_timeout () =
+    ?remote_calls_timeout ?(attest_only = false) () =
   let fees =
     {minimal_fees; minimal_nanotez_per_gas_unit; minimal_nanotez_per_byte}
   in
@@ -190,6 +194,7 @@ let make ?(minimal_fees = default_fees_config.minimal_fees)
     extra_operations;
     pre_emptive_forge_time;
     remote_calls_timeout;
+    attest_only;
   }
 
 let fees_config_encoding : fees_config Data_encoding.t =
@@ -315,6 +320,7 @@ let encoding : t Data_encoding.t =
               extra_operations;
               pre_emptive_forge_time;
               remote_calls_timeout;
+              attest_only;
             } ->
          ( ( fees,
              validation,
@@ -326,7 +332,7 @@ let encoding : t Data_encoding.t =
              force,
              state_recorder,
              pre_emptive_forge_time ),
-           (extra_operations, remote_calls_timeout) ))
+           (extra_operations, remote_calls_timeout, attest_only) ))
        (fun ( ( fees,
                 validation,
                 nonce,
@@ -337,7 +343,7 @@ let encoding : t Data_encoding.t =
                 force,
                 state_recorder,
                 pre_emptive_forge_time ),
-              (extra_operations, remote_calls_timeout) ) ->
+              (extra_operations, remote_calls_timeout, attest_only) ) ->
          {
            fees;
            validation;
@@ -351,6 +357,7 @@ let encoding : t Data_encoding.t =
            extra_operations;
            pre_emptive_forge_time;
            remote_calls_timeout;
+           attest_only;
          })
        (merge_objs
           (obj10
@@ -368,9 +375,10 @@ let encoding : t Data_encoding.t =
              (req "force" force_config_encoding)
              (req "state_recorder" state_recorder_config_encoding)
              (req "pre_emptive_forge_time" Time.System.Span.encoding))
-          (obj2
+          (obj3
              (opt "extra_operations" Operations_source.encoding)
-             (opt "remote_calls_timeout" float)))
+             (opt "remote_calls_timeout" float)
+             (req "attest_only" bool)))
 
 let pp fmt t =
   let json = Data_encoding.Json.construct encoding t in

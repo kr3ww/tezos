@@ -163,6 +163,7 @@ let run_baker (module Plugin : Protocol_plugin_sig.S)
         state_recorder;
         pre_emptive_forge_time;
         remote_calls_timeout;
+        attest_only;
       } baking_mode sources cctxt =
   let open Lwt_result_syntax in
   may_lock_pidfile pidfile @@ fun () ->
@@ -208,4 +209,5 @@ let run_baker (module Plugin : Protocol_plugin_sig.S)
     ?data_dir:baking_mode
     ~keep_alive
     ~state_recorder
+    ~attest_only
     sources
