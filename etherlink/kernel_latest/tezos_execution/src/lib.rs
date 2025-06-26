@@ -12,10 +12,11 @@ use mir::{
 use num_bigint::BigInt;
 use num_traits::ops::checked::CheckedSub;
 use tezos_crypto_rs::{base58::FromBase58CheckError, PublicKeyWithHash};
-use tezos_data_encoding::types::{Narith, Zarith};
+use tezos_data_encoding::types::Narith;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup::types::{Contract, PublicKey, PublicKeyHash};
+use tezos_tezlink::operation_result::UpdateOrigin;
 use tezos_tezlink::operation_result::VecEmpty;
 use tezos_tezlink::{
     operation::{
@@ -264,12 +265,18 @@ fn compute_balance_updates(
 
     let src_update = BalanceUpdate {
         balance: Balance::Account(src.clone()),
-        changes: Zarith(src_delta),
+        changes: src_delta
+            .try_into()
+            .expect("Balance delta should fit into i64"),
+        update_origin: UpdateOrigin::BlockApplication,
     };
 
     let dest_update = BalanceUpdate {
         balance: Balance::Account(dest.clone()),
-        changes: Zarith(dest_delta),
+        changes: dest_delta
+            .try_into()
+            .expect("Balance delta should fit into i64"),
+        update_origin: UpdateOrigin::BlockApplication,
     };
 
     (src_update, dest_update)
@@ -393,9 +400,8 @@ pub fn apply_operation<Host: Runtime>(
 #[cfg(test)]
 mod tests {
     use crate::TezlinkImplicitAccount;
-    use num_bigint::BigInt;
     use tezos_crypto_rs::hash::UnknownSignature;
-    use tezos_data_encoding::types::{Narith, Zarith};
+    use tezos_data_encoding::types::Narith;
     use tezos_evm_runtime::runtime::{MockKernelHost, Runtime};
     use tezos_smart_rollup::types::{Contract, PublicKey, PublicKeyHash};
     use tezos_tezlink::{
@@ -406,7 +412,7 @@ mod tests {
         },
         operation_result::{
             Balance, BalanceUpdate, ContentResult, OperationResult, OperationResultSum,
-            RevealError, RevealSuccess, TransferError, TransferSuccess, VecEmpty,
+            RevealError, RevealSuccess, TransferError, TransferSuccess, UpdateOrigin, VecEmpty,
         },
     };
 
@@ -886,19 +892,15 @@ mod tests {
                         balance: Balance::Account(
                             Contract::from_b58check(BOOTSTRAP_1).unwrap(),
                         ),
-                        changes: Zarith(BigInt::from_biguint(
-                            num_bigint::Sign::Minus,
-                            30_u64.into(),
-                        )),
+                        changes: -30,
+                        update_origin: UpdateOrigin::BlockApplication,
                     },
                     BalanceUpdate {
                         balance: Balance::Account(
                             Contract::from_b58check(BOOTSTRAP_2).unwrap(),
                         ),
-                        changes: Zarith(BigInt::from_biguint(
-                            num_bigint::Sign::Plus,
-                            30_u64.into(),
-                        )),
+                        changes: 30,
+                        update_origin: UpdateOrigin::BlockApplication,
                     },
                 ],
                 ticket_receipt: VecEmpty,
