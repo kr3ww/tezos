@@ -132,7 +132,7 @@ where
         // "0c22d28f" is the function selector for `push_withdrawal_to_outbox(bytes22,bytes22,uint256)`
         [0x0c, 0x22, 0xd2, 0x8f, input_data @ ..] => {
             // Decode
-            let (target, ticketer, amount) =
+            let (ticketer, target, amount) =
                 SendWithdrawalInput::abi_decode_data(input_data, true)
                     .map_err(|e| e.to_string())?;
             let (_, target) =

@@ -5,7 +5,8 @@
     "constant": false,
     "payable": true,
     "inputs": [
-      { "type": "string", "name": "target" }
+      { "type": "bytes22", "name": "ticketer" },
+      { "type": "bytes22", "name": "target" }
     ]
   }
 ]

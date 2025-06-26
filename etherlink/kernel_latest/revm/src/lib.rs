@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+use crate::account_init::init_withdrawal_account;
 use crate::{database::PrecompileDatabase, send_outbox_message::Withdrawal};
 use database::EtherlinkVMDB;
 use precompile_provider::EtherlinkPrecompiles;
@@ -25,6 +26,8 @@ use tezos_smart_rollup_host::runtime::RuntimeError;
 use thiserror::Error;
 use world_state_handler::{account_path, WorldStateHandler};
 
+pub mod account_init;
+pub mod constants;
 pub mod precompile_provider;
 pub mod send_outbox_message;
 pub mod world_state_handler;
@@ -43,6 +46,10 @@ pub enum Error {
 }
 
 impl DBErrorMarker for Error {}
+
+pub(crate) fn custom<E: std::fmt::Display>(e: E) -> Error {
+    Error::Custom(e.to_string())
+}
 
 #[derive(Debug, Eq, PartialEq)]
 pub struct ExecutionOutcome {
@@ -181,6 +188,8 @@ pub fn run_transaction<'a, Host: Runtime>(
     value: U256,
     access_list: AccessList,
 ) -> Result<ExecutionOutcome, EVMError<Error>> {
+    init_withdrawal_account(host, world_state_handler)?;
+
     let mut commit_status = true;
     let block_env = block_env(block_constants)?;
     let tx = tx_env(
@@ -567,13 +576,20 @@ mod test {
         // Call the created address with data generated from:
         // $ cast calldata "withdraw_base58(bytes22,bytes22)" 0x012c895aa0a61697411ffc877120556a6c2b83ca5100 0x0000ff017f06e07213afbc546091d39c68e4028e091a
         //
-        // Hex encoded values can be retrieved from the following contracts:
+        // Hex encoded values can be retrieved from the following contracts (via `tezos_data_encoding::enc::BinWriter`):
         // let ticketer = Contract::from_b58check("KT1CeFqjJRJPNVvhvznQrWfHad2jCiDZ6Lyj");
         // let target = Contract::from_b58check("tz1itNnzav2CCQPe1za8924GhtqgWjjNRG4G");
 
         let calldata = "0x081952b3012c895aa0a61697411ffc877120556a6c2b83ca5100000000000000000000000000ff017f06e07213afbc546091d39c68e4028e091a00000000000000000000";
         let addr = result.created_address();
         let withdrawn_amount = U256::from(1_000_000_000_000u64);
+
+        // WITHDRAWAL CONSTANT GENERATOR
+        // let created_account = world_state_handler
+        //     .get_or_create(&host, &account_path(&addr.unwrap()))
+        //     .unwrap();
+        // let code = created_account.code(&host).unwrap();
+        // println!("STORED = {:?}", code.clone());
 
         let ExecutionOutcome {
             result,

@@ -309,7 +309,7 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
     ?(force_install_kernel = true) ?whitelist ?maximum_allowed_ticks
     ?maximum_gas_per_transaction ?restricted_rpcs ?(enable_dal = false)
     ?dal_slots ?(enable_multichain = false) ?websockets
-    ?(enable_fast_withdrawal = false) ?enable_tx_queue protocol =
+    ?(enable_fast_withdrawal = false) ?enable_tx_queue ?enable_revm protocol =
   let _, kernel_installee = Kernel.to_uses_and_tags kernel in
   let* node, client =
     setup_l1 ?commitment_period ?challenge_window ?timestamp protocol
@@ -387,6 +387,7 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
         ~enable_fast_withdrawal
         ?dal_slots
         ?evm_version
+        ?enable_revm
         ()
     in
     match additional_config with
@@ -527,8 +528,8 @@ let register_test ~title ~tags ?(kernels = Kernel.all) ?additional_config ?admin
     ?minimum_base_fee_per_gas ?rollup_operator_key ?maximum_allowed_ticks
     ?maximum_gas_per_transaction ?restricted_rpcs ~setup_mode ~enable_dal
     ?(dal_slots = if enable_dal then Some [4] else None) ~enable_multichain
-    ?websockets ?enable_fast_withdrawal ?evm_version ?enable_tx_queue f
-    protocols =
+    ?websockets ?enable_fast_withdrawal ?evm_version ?enable_tx_queue
+    ?(enable_revm = false) f protocols =
   let extra_tag =
     match setup_mode with
     | Setup_proxy -> "proxy"
@@ -547,50 +548,55 @@ let register_test ~title ~tags ?(kernels = Kernel.all) ?additional_config ?admin
         @ (if enable_dal then [Constant.octez_dal_node] else [])
         @ additional_uses
       in
-      Protocol.register_test
-        ~__FILE__
-        ~tags:
-          ((if enable_dal then ["dal"; Tag.ci_disabled] else [])
-          @ (if enable_multichain then ["multichain_enabled"; Tag.ci_disabled]
-             else [])
-          @ (kernel_tag :: extra_tag :: tags))
-        ~uses
-        ~title:
-          (sf
-             "%s (%s, %s, %s, %s)"
-             title
-             extra_tag
-             kernel_tag
-             (if enable_dal then "with dal" else "without dal")
-             (if enable_multichain then "multichain" else "single chain"))
-        (fun protocol ->
-          let* evm_setup =
-            setup_evm_kernel
-              ~kernel
-              ?additional_config
-              ?whitelist
-              ?commitment_period
-              ?challenge_window
-              ?eth_bootstrap_accounts
-              ?da_fee_per_byte
-              ?minimum_base_fee_per_gas
-              ?rollup_operator_key
-              ?maximum_allowed_ticks
-              ?maximum_gas_per_transaction
-              ?restricted_rpcs
-              ~admin
-              ~setup_mode
-              ~enable_dal
-              ?dal_slots
-              ~enable_multichain
-              ?websockets
-              ?enable_fast_withdrawal
-              ?evm_version
-              ?enable_tx_queue
-              protocol
-          in
-          f ~protocol ~evm_setup)
-        protocols)
+      if (not enable_revm) || Kernel.supports_revm kernel then
+        Protocol.register_test
+          ~__FILE__
+          ~tags:
+            ((if enable_dal then ["dal"; Tag.ci_disabled] else [])
+            @ (if enable_multichain then ["multichain_enabled"; Tag.ci_disabled]
+               else [])
+            @ (if enable_revm then ["revm"] (* Activate CI for REVM tests *)
+               else [])
+            @ (kernel_tag :: extra_tag :: tags))
+          ~uses
+          ~title:
+            (sf
+               "%s (%s, %s, %s, %s, %s)"
+               title
+               extra_tag
+               kernel_tag
+               (if enable_dal then "with dal" else "without dal")
+               (if enable_multichain then "multichain" else "single chain")
+               (if enable_revm then "with revm" else "without revm"))
+          (fun protocol ->
+            let* evm_setup =
+              setup_evm_kernel
+                ~kernel
+                ?additional_config
+                ?whitelist
+                ?commitment_period
+                ?challenge_window
+                ?eth_bootstrap_accounts
+                ?da_fee_per_byte
+                ?minimum_base_fee_per_gas
+                ?rollup_operator_key
+                ?maximum_allowed_ticks
+                ?maximum_gas_per_transaction
+                ?restricted_rpcs
+                ~admin
+                ~setup_mode
+                ~enable_dal
+                ?dal_slots
+                ~enable_multichain
+                ?websockets
+                ?enable_fast_withdrawal
+                ?evm_version
+                ?enable_tx_queue
+                ~enable_revm
+                protocol
+            in
+            f ~protocol ~evm_setup)
+          protocols)
     kernels
 
 let register_proxy ~title ~tags ?kernels ?additional_uses ?additional_config
@@ -2533,11 +2539,22 @@ let deposit ~amount_mutez ~bridge ~depositor ~receiver ~produce_block
   let* _ = produce_block () in
   unit
 
-let call_withdraw ?expect_failure ~sender ~endpoint ~value ~produce_block
-    ~receiver () =
-  let* () =
-    Eth_cli.add_abi ~label:"withdraw" ~abi:(withdrawal_abi_path ()) ()
+let encode_layer1_address addr =
+  let open Tezos_protocol_alpha.Protocol.Alpha_context.Contract in
+  let contract =
+    match of_b58check addr with
+    | Ok c -> c
+    | _ -> failwith "Address must be TZ or KT"
   in
+  let raw_bytes = Data_encoding.Binary.to_bytes_exn encoding contract in
+  "0x" ^ (Hex.of_bytes raw_bytes |> Hex.show)
+
+let call_withdraw ?expect_failure ~sender ~endpoint ~value ~produce_block
+    ~ticketer ~receiver () =
+  let* () =
+    Eth_cli.update_abi ~label:"withdraw" ~abi:(withdrawal_abi_path ()) ()
+  in
+
   let call_withdraw =
     Eth_cli.contract_send
       ?expect_failure
@@ -2545,7 +2562,11 @@ let call_withdraw ?expect_failure ~sender ~endpoint ~value ~produce_block
       ~endpoint
       ~abi_label:"withdraw"
       ~address:Solidity_contracts.Precompile.withdrawal
-      ~method_call:(sf {|withdraw_base58("%s")|} receiver)
+      ~method_call:
+        (sf
+           {|withdraw_base58("%s", "%s")|}
+           (encode_layer1_address ticketer)
+           (encode_layer1_address receiver))
       ~value
       ~gas:16_000_000
   in
@@ -2553,7 +2574,7 @@ let call_withdraw ?expect_failure ~sender ~endpoint ~value ~produce_block
 
 let withdraw ~commitment_period ~challenge_window ~amount_wei ~sender ~receiver
     ~produce_block ~evm_node ~sc_rollup_node ~sc_rollup_address ~client
-    ~endpoint =
+    ~endpoint ~ticketer =
   let* withdrawal_level = Client.level client in
   (* Call the withdrawal precompiled contract. *)
   let* _tx =
@@ -2563,6 +2584,7 @@ let withdraw ~commitment_period ~challenge_window ~amount_wei ~sender ~receiver
       ~endpoint
       ~value:amount_wei
       ~receiver
+      ~ticketer
       ()
   in
   let* _ =
@@ -2588,12 +2610,16 @@ let check_balance ~receiver ~endpoint expected_balance =
 let test_deposit_and_withdraw =
   let admin = Constant.bootstrap5 in
   let commitment_period = 5 and challenge_window = 5 in
-  register_proxy
+  register_test
     ~tags:["evm"; "deposit"; "withdraw"]
     ~title:"Deposit and withdraw tez"
     ~admin
     ~commitment_period
     ~challenge_window
+    ~enable_dal:false
+    ~enable_multichain:false
+    ~enable_revm:true
+    ~setup_mode:Setup_proxy
   @@ fun ~protocol:_
              ~evm_setup:
                {
@@ -2610,14 +2636,14 @@ let test_deposit_and_withdraw =
     bridge;
     admin = _;
     kernel_governance = _;
-    exchanger = _;
+    exchanger;
     sequencer_governance = _;
     kernel_security_governance = _;
     _;
   } =
     match l1_contracts with
     | Some x -> x
-    | None -> Test.fail ~__LOC__ "The test needs the L1 bridge"
+    | None -> Test.fail ~__LOC__ "The test needs L1 contracts"
   in
 
   let amount_mutez = Tez.of_mutez_int 100_000_000 in
@@ -2660,6 +2686,7 @@ let test_deposit_and_withdraw =
       ~sc_rollup_node
       ~client
       ~endpoint
+      ~ticketer:exchanger
   in
 
   let* balance = Client.get_balance_for ~account:withdraw_receiver client in
@@ -2677,8 +2704,13 @@ let test_withdraw_amount =
     ~tags:["evm"; "withdraw"; "wei"; "mutez"]
     ~title:"Minimum amout to withdraw"
     ~admin
-  @@ fun ~protocol:_ ~evm_setup:{endpoint; produce_block; _} ->
+  @@ fun ~protocol:_ ~evm_setup:{endpoint; produce_block; l1_contracts; _} ->
   let sender = Eth_account.bootstrap_accounts.(0) in
+  let {exchanger; _} =
+    match l1_contracts with
+    | Some x -> x
+    | None -> Test.fail ~__LOC__ "The test needs the L1 bridge"
+  in
   (* Minimal amount of Wei fails with revert. *)
   let* _err =
     call_withdraw
@@ -2688,6 +2720,7 @@ let test_withdraw_amount =
       ~endpoint
       ~receiver:"tz1fp5ncDmqYwYC568fREYz9iwQTgGQuKZqX"
       ~value:Wei.one
+      ~ticketer:exchanger
       ()
   in
   (* 1mutez is 10^12wei. The minimal accepted value is then 10^12 *)
@@ -2698,6 +2731,7 @@ let test_withdraw_amount =
       ~endpoint
       ~receiver:"tz1fp5ncDmqYwYC568fREYz9iwQTgGQuKZqX"
       ~value:(Wei.of_string "1000000000000")
+      ~ticketer:exchanger
       ()
   in
   let* _err =
@@ -2708,6 +2742,7 @@ let test_withdraw_amount =
       ~produce_block
       ~receiver:"tz1fp5ncDmqYwYC568fREYz9iwQTgGQuKZqX"
       ~value:(Wei.of_string "99999999999")
+      ~ticketer:exchanger
       ()
   in
   (* 1000000000001 must be refused, as 1 wei will be lost during the conversion
@@ -2720,6 +2755,7 @@ let test_withdraw_amount =
       ~produce_block
       ~receiver:"tz1fp5ncDmqYwYC568fREYz9iwQTgGQuKZqX"
       ~value:(Wei.of_string "1000000000001")
+      ~ticketer:exchanger
       ()
   in
   unit
