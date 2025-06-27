@@ -515,7 +515,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
             )?;
 
             // Compute the hash of the operation
-            let hash = operation.hash()?;
+            let hash = operation.hash()?.into();
 
             // Add the applied operation in the block in progress
             let applied_operation = AppliedOperation {
@@ -524,7 +524,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
                 op_and_receipt: OperationDataAndMetadata::OperationWithMetadata(
                     OperationBatchWithMetadata {
                         operations: vec![OperationWithMetadata {
-                            content: operation.content,
+                            content: operation.content.first().unwrap().clone(),
                             receipt,
                         }],
                         signature: operation.signature,

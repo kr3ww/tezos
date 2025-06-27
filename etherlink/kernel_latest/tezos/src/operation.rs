@@ -12,10 +12,10 @@ use nom::{bytes::complete::take, Finish};
 use primitive_types::H256;
 use rlp::Decodable;
 use tezos_crypto_rs::blake2b::digest_256;
-use tezos_crypto_rs::hash::UnknownSignature;
+use tezos_crypto_rs::hash::{HashType, UnknownSignature};
 use tezos_data_encoding::types::Narith;
 use tezos_data_encoding::{
-    enc::{BinError, BinResult, BinWriter},
+    enc::{put_bytes, BinError, BinResult, BinWriter},
     nom::{error::DecodeError, NomError, NomReader},
 };
 use tezos_smart_rollup::types::{Contract, PublicKey, PublicKeyHash};
@@ -105,6 +105,31 @@ impl Decodable for Operation {
         let raw: Vec<u8> = rlp.as_val()?;
         Operation::try_from_bytes(&raw)
             .map_err(|_| rlp::DecoderError::Custom("Operation::try_from_bytes failed"))
+    }
+}
+
+#[derive(PartialEq, Debug)]
+pub struct OperationHash(H256);
+
+impl NomReader<'_> for OperationHash {
+    fn nom_read(bytes: &[u8]) -> tezos_data_encoding::nom::NomResult<Self> {
+        let size = HashType::OperationHash.size();
+        let (bytes, hash) =
+            map(take::<usize, &[u8], NomError>(size), H256::from_slice)(bytes)?;
+        Ok((bytes, Self(hash)))
+    }
+}
+
+impl BinWriter for OperationHash {
+    fn bin_write(&self, data: &mut Vec<u8>) -> BinResult {
+        put_bytes(self.0.as_bytes(), data);
+        Ok(())
+    }
+}
+
+impl From<H256> for OperationHash {
+    fn from(hash: H256) -> Self {
+        Self(hash)
     }
 }
 

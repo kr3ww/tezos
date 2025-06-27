@@ -2,8 +2,10 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::operation::BlockHash;
-use crate::operation_result::OperationDataAndMetadata;
+use crate::{
+    operation::{BlockHash, OperationHash},
+    operation_result::OperationDataAndMetadata,
+};
 use nom::bytes::complete::take;
 use nom::combinator::map;
 use nom::error::ParseError;
@@ -21,16 +23,14 @@ use tezos_smart_rollup::types::Timestamp;
 #[derive(PartialEq, Debug)]
 pub struct AppliedOperation {
     // OperationHash are 32 bytes long
-    pub hash: H256,
+    pub hash: OperationHash,
     pub branch: BlockHash,
     pub op_and_receipt: OperationDataAndMetadata,
 }
 
 impl NomReader<'_> for AppliedOperation {
     fn nom_read(input: &'_ [u8]) -> NomResult<'_, Self> {
-        let (remaining, hash) =
-            map(take::<usize, &[u8], NomError>(32_usize), H256::from_slice)(input)?;
-
+        let (remaining, hash) = OperationHash::nom_read(input)?;
         let (remaining, branch) = BlockHash::nom_read(remaining)?;
         let (remaining, op_and_receipt) =
             tezos_nom::dynamic(OperationDataAndMetadata::nom_read)(remaining)?;
@@ -53,8 +53,7 @@ impl BinWriter for AppliedOperation {
             branch,
             op_and_receipt,
         } = self;
-        // Encode all fields of the AppliedOperation
-        tezos_enc::put_bytes(&hash.to_fixed_bytes(), output);
+        hash.bin_write(output)?;
         branch.bin_write(output)?;
         tezos_enc::dynamic(OperationDataAndMetadata::bin_write)(op_and_receipt, output)?;
         Ok(())
@@ -204,7 +203,7 @@ mod tests {
     }
 
     fn dummy_applied_operation() -> AppliedOperation {
-        let hash = H256::random();
+        let hash = H256::random().into();
         let data = crate::operation::make_dummy_reveal_operation();
         let receipt = OperationResultSum::Reveal(OperationResult {
             balance_updates: vec![],
@@ -219,7 +218,7 @@ mod tests {
             op_and_receipt: OperationDataAndMetadata::OperationWithMetadata(
                 OperationBatchWithMetadata {
                     operations: vec![OperationWithMetadata {
-                        content: data.content,
+                        content: data.content.first().unwrap().clone(),
                         receipt,
                     }],
                     signature: data.signature,
