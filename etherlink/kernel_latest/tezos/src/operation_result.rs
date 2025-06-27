@@ -278,15 +278,11 @@ impl BinWriter for OperationResultSum {
     }
 }
 
+// WIP
 impl NomReader<'_> for OperationResultSum {
     fn nom_read(input: &'_ [u8]) -> tezos_nom::NomResult<'_, Self> {
-        let (input, kind) = tezos_nom::short_size(input)?;
-        match kind {
-            _ => {
-                let (input, result) = OperationResult::<Transfer>::nom_read(input)?;
-                Ok((input, Self::Transfer(result)))
-            }
-        }
+        let (input, result) = OperationResult::<Transfer>::nom_read(input)?;
+        Ok((input, Self::Transfer(result)))
     }
 }
 
@@ -324,8 +320,6 @@ pub struct OperationWithMetadata {
     pub content: ManagerOperationContent,
     pub receipt: OperationResultSum,
 }
-
-
 
 #[cfg(test)]
 mod tests {
