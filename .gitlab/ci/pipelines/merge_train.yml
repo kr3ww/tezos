@@ -1521,7 +1521,7 @@ select_tezts:
     when: always
 
 trigger:debian_repository_partial_auto:
-  stage: test
+  stage: start
   variables:
     PIPELINE_TYPE: debian_repository_partial_auto
   rules:
@@ -1547,7 +1547,7 @@ trigger:debian_repository_partial_auto:
     strategy: depend
 
 trigger:rpm_repository_partial_auto:
-  stage: test
+  stage: start
   variables:
     PIPELINE_TYPE: rpm_repository_partial_auto
   rules:
@@ -1570,7 +1570,7 @@ trigger:rpm_repository_partial_auto:
     strategy: depend
 
 trigger:homebrew_auto:
-  stage: test
+  stage: start
   variables:
     PIPELINE_TYPE: homebrew_auto
   rules:
