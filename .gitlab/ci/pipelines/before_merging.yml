@@ -1541,7 +1541,7 @@ trigger_debian
     - scripts/packaging/octez/debian/*
     - scripts/version.sh
     when: on_success
-  needs:[]
+  needs: []
 
 oc.docker-systemd_tests_debian:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
