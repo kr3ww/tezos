@@ -16,7 +16,9 @@ use tezos_data_encoding::types::Narith;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup::types::{Contract, PublicKey, PublicKeyHash};
-use tezos_tezlink::operation_result::{TransferTarget, UpdateOrigin, VecEmpty};
+use tezos_tezlink::operation_result::{
+    OperationWithMetadata, TransferTarget, UpdateOrigin, VecEmpty,
+};
 use tezos_tezlink::{
     operation::{
         ManagerOperation, ManagerOperationContent, OperationContent, Parameter,
@@ -24,7 +26,7 @@ use tezos_tezlink::{
     },
     operation_result::{
         produce_operation_result, Balance, BalanceUpdate, OperationError,
-        OperationResultSum, Reveal, RevealError, RevealSuccess, TransferError,
+        OperationResultSum, Reveal, RevealError, RevealSuccess, Transfer, TransferError,
         TransferSuccess, ValidityError,
     },
 };
@@ -342,10 +344,27 @@ fn execute_smart_contract<Host: Runtime>(
     Ok(new_storage)
 }
 
-pub fn apply_operation<Host: Runtime>(
+pub fn apply_operations<Host: Runtime>(
     host: &mut Host,
     context: &context::Context,
-    operations: Vec<ManagerOperationContent>,
+    operations: &[ManagerOperationContent],
+) -> Result<Vec<OperationWithMetadata>, ApplyKernelError> {
+    // let mut revert_batch = false;
+    let mut res = vec![];
+    for operation in operations {
+        let receipt = apply_operation(host, context, operation)?;
+        res.push(OperationWithMetadata {
+            content: operation.clone(),
+            receipt,
+        });
+    }
+    Ok(res)
+}
+
+fn apply_operation<Host: Runtime>(
+    host: &mut Host,
+    context: &context::Context,
+    operation: &ManagerOperationContent,
 ) -> Result<OperationResultSum, ApplyKernelError> {
     let ManagerOperation {
         source,
@@ -354,7 +373,7 @@ pub fn apply_operation<Host: Runtime>(
         gas_limit: _,
         storage_limit: _,
         operation: content,
-    } = operations.first().unwrap().clone().into();
+    } = operation.clone().into();
 
     log!(
         host,
@@ -383,7 +402,7 @@ pub fn apply_operation<Host: Runtime>(
     let receipt = match content {
         OperationContent::Reveal(RevealContent { pk }) => {
             let reveal_result = reveal(host, &source, &mut account, &pk)?;
-            let manager_result = produce_operation_result(reveal_result);
+            let manager_result = produce_operation_result::<Reveal>(reveal_result);
             OperationResultSum::Reveal(manager_result)
         }
         OperationContent::Transfer(TransferContent {
@@ -393,7 +412,7 @@ pub fn apply_operation<Host: Runtime>(
         }) => {
             let transfer_result =
                 transfer(host, context, &source, &amount, &destination, &parameters)?;
-            let manager_result = produce_operation_result(transfer_result);
+            let manager_result = produce_operation_result::<Transfer>(transfer_result);
             OperationResultSum::Transfer(manager_result)
         }
     };
@@ -416,14 +435,14 @@ mod tests {
         },
         operation_result::{
             Balance, BalanceUpdate, ContentResult, OperationResult, OperationResultSum,
-            RevealError, RevealSuccess, TransferError, TransferSuccess, TransferTarget,
-            UpdateOrigin, VecEmpty,
+            OperationWithMetadata, RevealError, RevealSuccess, TransferError,
+            TransferSuccess, TransferTarget, UpdateOrigin, VecEmpty,
         },
     };
 
     use crate::{
         account_storage::{Manager, TezlinkAccount},
-        apply_operation, context, OperationError, ValidityError,
+        apply_operations, context, OperationError, ValidityError,
     };
 
     const BOOTSTRAP_1: &str = "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx";
@@ -541,20 +560,23 @@ mod tests {
 
         let operation = make_reveal_operation(15, 1, 4, 5, src, pk);
 
-        let receipt = apply_operation(
+        let receipt = apply_operations(
             &mut host,
             &context::Context::init_context(),
-            operation.content.into(),
+            &operation.content,
         )
         .expect("apply_operation should not have failed with a kernel error");
 
-        let expected_receipt = OperationResultSum::Reveal(OperationResult {
-            balance_updates: vec![],
-            result: ContentResult::Failed(vec![OperationError::Validation(
-                ValidityError::EmptyImplicitContract,
-            )]),
-            internal_operation_results: VecEmpty,
-        });
+        let expected_receipt = vec![OperationWithMetadata {
+            content: operation.content.first().unwrap().clone(),
+            receipt: OperationResultSum::Reveal(OperationResult {
+                balance_updates: vec![],
+                result: ContentResult::Failed(vec![OperationError::Validation(
+                    ValidityError::EmptyImplicitContract,
+                )]),
+                internal_operation_results: VecEmpty,
+            }),
+        }];
 
         assert_eq!(receipt, expected_receipt);
     }
@@ -577,20 +599,23 @@ mod tests {
         // Fees are too high for source's balance
         let operation = make_reveal_operation(100, 1, 4, 5, src, pk);
 
-        let receipt = apply_operation(
+        let receipt = apply_operations(
             &mut host,
             &context::Context::init_context(),
-            operation.content.into(),
+            &operation.content,
         )
         .expect("apply_operation should not have failed with a kernel error");
 
-        let expected_receipt = OperationResultSum::Reveal(OperationResult {
-            balance_updates: vec![],
-            result: ContentResult::Failed(vec![OperationError::Validation(
-                ValidityError::CantPayFees(50_u64.into()),
-            )]),
-            internal_operation_results: VecEmpty,
-        });
+        let expected_receipt = vec![OperationWithMetadata {
+            content: operation.content.first().unwrap().clone(),
+            receipt: OperationResultSum::Reveal(OperationResult {
+                balance_updates: vec![],
+                result: ContentResult::Failed(vec![OperationError::Validation(
+                    ValidityError::CantPayFees(50_u64.into()),
+                )]),
+                internal_operation_results: VecEmpty,
+            }),
+        }];
 
         assert_eq!(receipt, expected_receipt);
     }
@@ -613,20 +638,23 @@ mod tests {
         // Counter is incoherent for source's counter
         let operation = make_reveal_operation(15, 15, 4, 5, src, pk);
 
-        let receipt = apply_operation(
+        let receipt = apply_operations(
             &mut host,
             &context::Context::init_context(),
-            operation.content.into(),
+            &operation.content,
         )
         .expect("apply_operation should not have failed with a kernel error");
 
-        let expected_receipt = OperationResultSum::Reveal(OperationResult {
-            balance_updates: vec![],
-            result: ContentResult::Failed(vec![OperationError::Validation(
-                ValidityError::InvalidCounter(0_u64.into()),
-            )]),
-            internal_operation_results: VecEmpty,
-        });
+        let expected_receipt = vec![OperationWithMetadata {
+            content: operation.content.first().unwrap().clone(),
+            receipt: OperationResultSum::Reveal(OperationResult {
+                balance_updates: vec![],
+                result: ContentResult::Failed(vec![OperationError::Validation(
+                    ValidityError::InvalidCounter(0_u64.into()),
+                )]),
+                internal_operation_results: VecEmpty,
+            }),
+        }];
         assert_eq!(receipt, expected_receipt);
     }
 
@@ -654,21 +682,24 @@ mod tests {
 
         // Applying the operation
         let operation = make_reveal_operation(15, 1, 4, 5, src, pk.clone());
-        let receipt = apply_operation(
+        let receipt = apply_operations(
             &mut host,
             &context::Context::init_context(),
-            operation.content.into(),
+            &operation.content,
         )
         .expect("apply_operation should not have failed with a kernel error");
 
         // Reveal operation should fail
-        let expected_receipt = OperationResultSum::Reveal(OperationResult {
-            balance_updates: vec![],
-            result: ContentResult::Failed(vec![OperationError::Apply(
-                RevealError::PreviouslyRevealedKey(pk).into(),
-            )]),
-            internal_operation_results: VecEmpty,
-        });
+        let expected_receipt = vec![OperationWithMetadata {
+            content: operation.content.first().unwrap().clone(),
+            receipt: OperationResultSum::Reveal(OperationResult {
+                balance_updates: vec![],
+                result: ContentResult::Failed(vec![OperationError::Apply(
+                    RevealError::PreviouslyRevealedKey(pk).into(),
+                )]),
+                internal_operation_results: VecEmpty,
+            }),
+        }];
         assert_eq!(receipt, expected_receipt);
     }
 
@@ -699,20 +730,23 @@ mod tests {
 
         let operation = make_reveal_operation(15, 1, 4, 5, src, pk);
 
-        let receipt = apply_operation(
+        let receipt = apply_operations(
             &mut host,
             &context::Context::init_context(),
-            operation.content.into(),
+            &operation.content,
         )
         .expect("apply_operation should not have failed with a kernel error");
 
-        let expected_receipt = OperationResultSum::Reveal(OperationResult {
-            balance_updates: vec![],
-            result: ContentResult::Failed(vec![OperationError::Apply(
-                RevealError::InconsistentHash(inconsistent_pkh).into(),
-            )]),
-            internal_operation_results: VecEmpty,
-        });
+        let expected_receipt = vec![OperationWithMetadata {
+            content: operation.content.first().unwrap().clone(),
+            receipt: OperationResultSum::Reveal(OperationResult {
+                balance_updates: vec![],
+                result: ContentResult::Failed(vec![OperationError::Apply(
+                    RevealError::InconsistentHash(inconsistent_pkh).into(),
+                )]),
+                internal_operation_results: VecEmpty,
+            }),
+        }];
 
         assert_eq!(receipt, expected_receipt);
     }
@@ -736,20 +770,23 @@ mod tests {
 
         let operation = make_reveal_operation(15, 1, 4, 5, src.clone(), pk);
 
-        let receipt = apply_operation(
+        let receipt = apply_operations(
             &mut host,
             &context::Context::init_context(),
-            operation.content.into(),
+            &operation.content,
         )
         .expect("apply_operation should not have failed with a kernel error");
 
-        let expected_receipt = OperationResultSum::Reveal(OperationResult {
-            balance_updates: vec![],
-            result: ContentResult::Failed(vec![OperationError::Apply(
-                RevealError::InconsistentPublicKey(src).into(),
-            )]),
-            internal_operation_results: VecEmpty,
-        });
+        let expected_receipt = vec![OperationWithMetadata {
+            content: operation.content.first().unwrap().clone(),
+            receipt: OperationResultSum::Reveal(OperationResult {
+                balance_updates: vec![],
+                result: ContentResult::Failed(vec![OperationError::Apply(
+                    RevealError::InconsistentPublicKey(src).into(),
+                )]),
+                internal_operation_results: VecEmpty,
+            }),
+        }];
 
         assert_eq!(receipt, expected_receipt);
     }
@@ -777,20 +814,23 @@ mod tests {
 
         let operation = make_reveal_operation(15, 1, 4, 5, src, pk.clone());
 
-        let receipt = apply_operation(
+        let receipt = apply_operations(
             &mut host,
             &context::Context::init_context(),
-            operation.content.into(),
+            &operation.content,
         )
         .expect("apply_operation should not have failed with a kernel error");
 
-        let expected_receipt = OperationResultSum::Reveal(OperationResult {
-            balance_updates: vec![],
-            result: ContentResult::Applied(RevealSuccess {
-                consumed_gas: 0_u64.into(),
+        let expected_receipt = vec![OperationWithMetadata {
+            content: operation.content.first().unwrap().clone(),
+            receipt: OperationResultSum::Reveal(OperationResult {
+                balance_updates: vec![],
+                result: ContentResult::Applied(RevealSuccess {
+                    consumed_gas: 0_u64.into(),
+                }),
+                internal_operation_results: VecEmpty,
             }),
-            internal_operation_results: VecEmpty,
-        });
+        }];
 
         assert_eq!(receipt, expected_receipt);
 
@@ -827,25 +867,28 @@ mod tests {
             None,
         );
 
-        let receipt = apply_operation(
+        let receipt = apply_operations(
             &mut host,
             &context::Context::init_context(),
-            operation.content.into(),
+            &operation.content,
         )
         .expect("apply_operation should not have failed with a kernel error");
 
-        let expected_receipt = OperationResultSum::Transfer(OperationResult {
-            balance_updates: vec![],
-            result: ContentResult::Failed(vec![OperationError::Apply(
-                TransferError::BalanceTooLow {
-                    contract: Contract::from_b58check(BOOTSTRAP_1).unwrap(),
-                    balance: 50_u64.into(),
-                    amount: 100_u64.into(),
-                }
-                .into(),
-            )]),
-            internal_operation_results: VecEmpty,
-        });
+        let expected_receipt = vec![OperationWithMetadata {
+            content: operation.content.first().unwrap().clone(),
+            receipt: OperationResultSum::Transfer(OperationResult {
+                balance_updates: vec![],
+                result: ContentResult::Failed(vec![OperationError::Apply(
+                    TransferError::BalanceTooLow {
+                        contract: Contract::from_b58check(BOOTSTRAP_1).unwrap(),
+                        balance: 50_u64.into(),
+                        amount: 100_u64.into(),
+                    }
+                    .into(),
+                )]),
+                internal_operation_results: VecEmpty,
+            }),
+        }];
 
         // Verify that source and destination balances are unchanged
         assert_eq!(source.balance(&host).unwrap(), 50_u64.into());
@@ -880,43 +923,48 @@ mod tests {
             None,
         );
 
-        let receipt = apply_operation(
+        let receipt = apply_operations(
             &mut host,
             &context::Context::init_context(),
-            operation.content.into(),
+            &operation.content,
         )
         .expect("apply_operation should not have failed with a kernel error");
 
-        let expected_receipt = OperationResultSum::Transfer(OperationResult {
-            balance_updates: vec![],
-            result: ContentResult::Applied(TransferTarget::ToContrat(TransferSuccess {
-                storage: None,
-                lazy_storage_diff: None,
-                balance_updates: vec![
-                    BalanceUpdate {
-                        balance: Balance::Account(
-                            Contract::from_b58check(BOOTSTRAP_1).unwrap(),
-                        ),
-                        changes: -30,
-                        update_origin: UpdateOrigin::BlockApplication,
+        let expected_receipt = vec![OperationWithMetadata {
+            content: operation.content.first().unwrap().clone(),
+            receipt: OperationResultSum::Transfer(OperationResult {
+                balance_updates: vec![],
+                result: ContentResult::Applied(TransferTarget::ToContrat(
+                    TransferSuccess {
+                        storage: None,
+                        lazy_storage_diff: None,
+                        balance_updates: vec![
+                            BalanceUpdate {
+                                balance: Balance::Account(
+                                    Contract::from_b58check(BOOTSTRAP_1).unwrap(),
+                                ),
+                                changes: -30,
+                                update_origin: UpdateOrigin::BlockApplication,
+                            },
+                            BalanceUpdate {
+                                balance: Balance::Account(
+                                    Contract::from_b58check(BOOTSTRAP_2).unwrap(),
+                                ),
+                                changes: 30,
+                                update_origin: UpdateOrigin::BlockApplication,
+                            },
+                        ],
+                        ticket_receipt: VecEmpty,
+                        originated_contracts: VecEmpty,
+                        consumed_gas: 0_u64.into(),
+                        storage_size: 0_u64.into(),
+                        paid_storage_size_diff: 0_u64.into(),
+                        allocated_destination_contract: true,
                     },
-                    BalanceUpdate {
-                        balance: Balance::Account(
-                            Contract::from_b58check(BOOTSTRAP_2).unwrap(),
-                        ),
-                        changes: 30,
-                        update_origin: UpdateOrigin::BlockApplication,
-                    },
-                ],
-                ticket_receipt: VecEmpty,
-                originated_contracts: VecEmpty,
-                consumed_gas: 0_u64.into(),
-                storage_size: 0_u64.into(),
-                paid_storage_size_diff: 0_u64.into(),
-                allocated_destination_contract: true,
-            })),
-            internal_operation_results: VecEmpty,
-        });
+                )),
+                internal_operation_results: VecEmpty,
+            }),
+        }];
 
         // Verify that source and destination balances changed
         assert_eq!(source.balance(&host).unwrap(), 20_u64.into());

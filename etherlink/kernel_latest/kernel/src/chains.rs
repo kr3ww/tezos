@@ -38,9 +38,6 @@ use tezos_smart_rollup_host::path::{Path, RefPath};
 use tezos_tezlink::{
     block::{AppliedOperation, TezBlock},
     operation::Operation,
-    operation_result::{
-        OperationBatchWithMetadata, OperationDataAndMetadata, OperationWithMetadata,
-    },
 };
 
 pub const ETHERLINK_SAFE_STORAGE_ROOT_PATH: RefPath =
@@ -508,29 +505,14 @@ impl ChainConfigTrait for MichelsonChainConfig {
 
             // Try to apply the operation with the tezos_execution crate, return a receipt
             // on whether it failed or not
-            let receipt = tezos_execution::apply_operation(
-                host,
-                &context,
-                operation.content.clone().into(),
-            )?;
+            let receipt =
+                tezos_execution::apply_operations(host, &context, &operation.content)?;
 
             // Compute the hash of the operation
             let hash = operation.hash()?.into();
 
             // Add the applied operation in the block in progress
-            let applied_operation = AppliedOperation {
-                hash,
-                branch: operation.branch,
-                op_and_receipt: OperationDataAndMetadata::OperationWithMetadata(
-                    OperationBatchWithMetadata {
-                        operations: vec![OperationWithMetadata {
-                            content: operation.content.first().unwrap().clone(),
-                            receipt,
-                        }],
-                        signature: operation.signature,
-                    },
-                ),
-            };
+            let applied_operation = AppliedOperation { hash, receipt };
             applied.push(applied_operation);
         }
 

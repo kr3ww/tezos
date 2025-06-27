@@ -2,10 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::{
-    operation::{BlockHash, OperationHash},
-    operation_result::OperationDataAndMetadata,
-};
+use crate::{operation::OperationHash, operation_result::OperationWithMetadata};
 use nom::bytes::complete::take;
 use nom::combinator::map;
 use nom::error::ParseError;
@@ -20,44 +17,12 @@ use tezos_enc::{BinError, BinWriter};
 use tezos_nom::{NomReader, NomResult};
 use tezos_smart_rollup::types::Timestamp;
 
-#[derive(PartialEq, Debug)]
+#[derive(PartialEq, Debug, NomReader, BinWriter)]
 pub struct AppliedOperation {
     // OperationHash are 32 bytes long
     pub hash: OperationHash,
-    pub branch: BlockHash,
-    pub op_and_receipt: OperationDataAndMetadata,
-}
-
-impl NomReader<'_> for AppliedOperation {
-    fn nom_read(input: &'_ [u8]) -> NomResult<'_, Self> {
-        let (remaining, hash) = OperationHash::nom_read(input)?;
-        let (remaining, branch) = BlockHash::nom_read(remaining)?;
-        let (remaining, op_and_receipt) =
-            tezos_nom::dynamic(OperationDataAndMetadata::nom_read)(remaining)?;
-
-        Ok((
-            remaining,
-            Self {
-                hash,
-                branch,
-                op_and_receipt,
-            },
-        ))
-    }
-}
-
-impl BinWriter for AppliedOperation {
-    fn bin_write(&self, output: &mut Vec<u8>) -> Result<(), BinError> {
-        let Self {
-            hash,
-            branch,
-            op_and_receipt,
-        } = self;
-        hash.bin_write(output)?;
-        branch.bin_write(output)?;
-        tezos_enc::dynamic(OperationDataAndMetadata::bin_write)(op_and_receipt, output)?;
-        Ok(())
-    }
+    #[encoding(dynamic, list)]
+    pub receipt: Vec<OperationWithMetadata>,
 }
 
 // WIP: This structure will evolve to look like Tezos block
@@ -187,8 +152,8 @@ mod tests {
     use tezos_smart_rollup::types::Timestamp;
 
     use crate::operation_result::{
-        OperationBatchWithMetadata, OperationDataAndMetadata, OperationResult,
-        OperationResultSum, OperationWithMetadata, RevealSuccess, VecEmpty,
+        OperationResult, OperationResultSum, OperationWithMetadata, RevealSuccess,
+        VecEmpty,
     };
 
     use super::{AppliedOperation, TezBlock};
@@ -205,6 +170,8 @@ mod tests {
     fn dummy_applied_operation() -> AppliedOperation {
         let hash = H256::random().into();
         let data = crate::operation::make_dummy_reveal_operation();
+        let content = data.content.first().unwrap().clone();
+
         let receipt = OperationResultSum::Reveal(OperationResult {
             balance_updates: vec![],
             result: crate::operation_result::ContentResult::Applied(RevealSuccess {
@@ -214,16 +181,7 @@ mod tests {
         });
         AppliedOperation {
             hash,
-            branch: data.branch,
-            op_and_receipt: OperationDataAndMetadata::OperationWithMetadata(
-                OperationBatchWithMetadata {
-                    operations: vec![OperationWithMetadata {
-                        content: data.content.first().unwrap().clone(),
-                        receipt,
-                    }],
-                    signature: data.signature,
-                },
-            ),
+            receipt: vec![OperationWithMetadata { content, receipt }],
         }
     }
 

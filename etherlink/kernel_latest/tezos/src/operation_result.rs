@@ -220,11 +220,16 @@ pub struct TransferSuccess {
     pub lazy_storage_diff: Option<Empty>,
 }
 
+pub enum OperationSuccess {
+    Reveal(RevealSuccess),
+    Transfer(TransferTarget),
+}
+
 // Inspired from `operation_result` in `src/proto_alpha/lib_protocol/apply_operation_result.ml`
 // Still need to implement Backtracked and Skipped
 #[derive(PartialEq, Debug, BinWriter, NomReader)]
-pub enum ContentResult<M: OperationKind> {
-    Applied(M::Success),
+pub enum ContentResult<Success> {
+    Applied(Success),
     Failed(Vec<OperationError>),
 }
 
@@ -254,22 +259,86 @@ pub struct BalanceUpdate {
 // from `src/proto_alpha/lib_protocol/apply_results.ml` file.
 // Still need to implement internal_results
 #[derive(PartialEq, Debug, NomReader, BinWriter)]
-pub struct OperationResult<M: OperationKind> {
+pub struct OperationResult<Success> {
     #[encoding(dynamic, list)]
     pub balance_updates: Vec<BalanceUpdate>,
-    pub result: ContentResult<M>,
+    pub result: ContentResult<Success>,
     //TODO Placeholder for internal operations : #8018
     pub internal_operation_results: VecEmpty,
 }
 #[derive(PartialEq, Debug)]
 pub enum OperationResultSum {
-    Reveal(OperationResult<Reveal>),
-    Transfer(OperationResult<Transfer>),
+    Reveal(OperationResult<RevealSuccess>),
+    Transfer(OperationResult<TransferTarget>),
+}
+
+impl From<OperationResultSum> for OperationResult<OperationSuccess> {
+    fn from(op: OperationResultSum) -> Self {
+        match op {
+            OperationResultSum::Reveal(OperationResult {
+                balance_updates,
+                result: ContentResult::Applied(success),
+                internal_operation_results,
+            }) => OperationResult {
+                balance_updates,
+                result: ContentResult::Applied(OperationSuccess::Reveal(success)),
+                internal_operation_results,
+            },
+            OperationResultSum::Reveal(OperationResult {
+                balance_updates,
+                result: ContentResult::Failed(errors),
+                internal_operation_results,
+            }) => OperationResult {
+                balance_updates,
+                result: ContentResult::Failed(errors),
+                internal_operation_results,
+            },
+            OperationResultSum::Transfer(OperationResult {
+                balance_updates,
+                result: ContentResult::Applied(success),
+                internal_operation_results,
+            }) => OperationResult {
+                balance_updates,
+                result: ContentResult::Applied(OperationSuccess::Transfer(success)),
+                internal_operation_results,
+            },
+            OperationResultSum::Transfer(OperationResult {
+                balance_updates,
+                result: ContentResult::Failed(errors),
+                internal_operation_results,
+            }) => OperationResult {
+                balance_updates,
+                result: ContentResult::Failed(errors),
+                internal_operation_results,
+            },
+        }
+    }
+}
+
+impl BinWriter for OperationResultSum {
+    fn bin_write(&self, output: &mut Vec<u8>) -> tezos_enc::BinResult {
+        match self {
+            Self::Reveal(result) => result.bin_write(output),
+            Self::Transfer(result) => result.bin_write(output),
+        }
+    }
+}
+
+impl NomReader<'_> for OperationResultSum {
+    fn nom_read(input: &'_ [u8]) -> tezos_nom::NomResult<'_, Self> {
+        let (input, kind) = tezos_nom::short_size(input)?;
+        match kind {
+            _ => {
+                let (input, result) = OperationResult::<TransferTarget>::nom_read(input)?;
+                Ok((input, Self::Transfer(result)))
+            }
+        }
+    }
 }
 
 pub fn produce_operation_result<M: OperationKind>(
     result: Result<M::Success, OperationError>,
-) -> OperationResult<M> {
+) -> OperationResult<M::Success> {
     match result {
         Ok(success) => OperationResult {
             balance_updates: vec![],
@@ -307,11 +376,12 @@ impl NomReader<'_> for OperationWithMetadata {
         let (input, content) = ManagerOperationContent::nom_read(input)?;
         let (input, receipt) = match content {
             ManagerOperationContent::Transfer(_) => {
-                let (input, receipt) = OperationResult::<Transfer>::nom_read(input)?;
+                let (input, receipt) =
+                    OperationResult::<TransferTarget>::nom_read(input)?;
                 (input, OperationResultSum::Transfer(receipt))
             }
             ManagerOperationContent::Reveal(_) => {
-                let (input, receipt) = OperationResult::<Reveal>::nom_read(input)?;
+                let (input, receipt) = OperationResult::<RevealSuccess>::nom_read(input)?;
                 (input, OperationResultSum::Reveal(receipt))
             }
         };
