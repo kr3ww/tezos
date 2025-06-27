@@ -9,6 +9,7 @@ stages:
 - test
 - test_coverage
 - manual
+- publish
 
 oc.docker:ci:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
