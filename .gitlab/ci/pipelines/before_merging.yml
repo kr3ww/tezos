@@ -1521,10 +1521,10 @@ select_tezts:
     - selected_tezts.tsl
     when: always
 
-trigger_debian
+trigger_debian:
+  image: datadog/ci:v2.44.0
   stage: start
-  variables:
-    PIPELINE_TYPE: debian_repository_partial_auto
+  needs: []
   rules:
   - changes:
     - debian-deps-build.Dockerfile
@@ -1541,7 +1541,7 @@ trigger_debian
     - scripts/packaging/octez/debian/*
     - scripts/version.sh
     when: on_success
-  needs: []
+
 
 oc.docker-systemd_tests_debian:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
