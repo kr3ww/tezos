@@ -1526,24 +1526,26 @@ select_tezts:
 trigger_debian:
   image: datadog/ci:v2.44.0
   stage: start
+  tags:
+  - gcp
   needs: []
-  when: manual
   rules:
-  - changes:
-    - debian-deps-build.Dockerfile
-    - docs/introduction/install-bin-deb.sh
-    - docs/introduction/upgrade-bin-deb.sh
-    - manifest/**/*.ml*
-    - scripts/ci/build-debian-packages.sh
-    - scripts/ci/build-debian-packages_current.sh
-    - scripts/ci/build-packages-dependencies.sh
-    - scripts/ci/create_debian_repo.sh
-    - scripts/ci/prepare-apt-repo.sh
-    - scripts/packaging/Release.conf
-    - scripts/packaging/build-deb-local.sh
-    - scripts/packaging/octez/debian/*
-    - scripts/version.sh
-    when: on_success
+  - when: manual
+  # - changes:
+  #   - debian-deps-build.Dockerfile
+  #   - docs/introduction/install-bin-deb.sh
+  #   - docs/introduction/upgrade-bin-deb.sh
+  #   - manifest/**/*.ml*
+  #   - scripts/ci/build-debian-packages.sh
+  #   - scripts/ci/build-debian-packages_current.sh
+  #   - scripts/ci/build-packages-dependencies.sh
+  #   - scripts/ci/create_debian_repo.sh
+  #   - scripts/ci/prepare-apt-repo.sh
+  #   - scripts/packaging/Release.conf
+  #   - scripts/packaging/build-deb-local.sh
+  #   - scripts/packaging/octez/debian/*
+  #   - scripts/version.sh
+  #   when: on_success
   script:
     - echo "Trigger Debian jobs!"
 
