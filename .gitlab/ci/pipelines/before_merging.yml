@@ -1527,6 +1527,7 @@ trigger_debian:
   image: datadog/ci:v2.44.0
   stage: start
   needs: []
+  when: manual
   rules:
   - changes:
     - debian-deps-build.Dockerfile
