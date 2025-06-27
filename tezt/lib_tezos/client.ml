@@ -1154,7 +1154,7 @@ let spawn_transfer ?env ?hooks ?log_output ?endpoint ?(wait = "none") ?burn_cap
     ?endpoint
     ?hooks
     client
-    (["--wait"; wait]
+    (["-l"; "--wait"; wait]
     @ ["transfer"; Tez.to_string amount; "from"; giver; "to"; receiver]
     @ Option.fold
         ~none:[]

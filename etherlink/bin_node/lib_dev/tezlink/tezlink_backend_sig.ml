@@ -50,6 +50,7 @@ module type S = sig
 
   val operations :
     [`Main] ->
+    chain_id:Chain_id.t ->
     block_param ->
-    (Operation_hash.t * bytes * bytes) list tzresult Lwt.t
+    Tezos_services.Block_services.operation list tzresult Lwt.t
 end

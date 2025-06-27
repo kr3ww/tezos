@@ -1574,6 +1574,10 @@ let test_tezlink_transfer_and_wait =
           {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
   in
   let amount = Tez.one in
+  let*@ _ = produce_block sequencer in
+  let*@ _ = produce_block sequencer in
+  let*@ _ = produce_block sequencer in
+  let*@ _ = produce_block sequencer in
   let* () =
     Client.transfer
       ~wait:"2"
