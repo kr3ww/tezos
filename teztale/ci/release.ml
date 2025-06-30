@@ -25,5 +25,5 @@ let jobs ~test () =
   (if test then [] else [job_datadog_pipeline_trace])
   @ [
       Common.job_build ~expire_in:Never ~arch:Amd64 ();
-      Common.job_build ~expire_in:Never ~arch:Arm64 ();
+      Common.job_build ~expire_in:Never ~arch:Arm64 ~storage:Ramfs ();
     ]

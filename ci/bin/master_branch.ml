@@ -1,4 +1,4 @@
-(*****************************************************************************)
+(*****************************************************************************)
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
 (* Copyright (c) 2024 Nomadic Labs. <contact@nomadic-labs.com>               *)
@@ -112,7 +112,12 @@ let jobs =
     job_docker_build ~__POS__ ~rules:rules_always ~arch:Amd64 Experimental
   in
   let job_docker_arm64_experimental : tezos_job =
-    job_docker_build ~__POS__ ~rules:rules_always ~arch:Arm64 Experimental
+    job_docker_build
+      ~__POS__
+      ~rules:rules_always
+      ~arch:Arm64
+      ~storage:Ramfs
+      Experimental
   in
   let job_docker_merge_manifests =
     job_docker_merge_manifests

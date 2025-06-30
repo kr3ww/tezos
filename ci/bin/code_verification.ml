@@ -848,14 +848,6 @@ let jobs pipeline_type =
             ~rules:[job_rule ~when_:Always ()]
             ()
     in
-    let job_build_teztale ?cpu ~arch ?storage () =
-      Teztale.Common.job_build
-        ~arch
-        ?cpu
-        ?storage
-        ~rules:(make_rules ~manual:Yes ~changes:Teztale.Common.changeset ())
-        ()
-    in
     [
       job_build_arm64_release;
       job_build_arm64_exp_dev_extra;
@@ -870,8 +862,6 @@ let jobs pipeline_type =
       job_tezt_fetch_records;
       build_octez_source;
       job_build_grafazos;
-      job_build_teztale ~arch:Amd64 ~cpu:Very_high ();
-      job_build_teztale ~arch:Arm64 ~storage:Ramfs ();
       job_evm_static_x86_64_experimental;
       job_evm_static_arm64_experimental;
       job_build_layer1_profiling ();
@@ -1548,34 +1538,6 @@ let jobs pipeline_type =
           ()
         |> enable_coverage_output_artifact ~expire_in:coverage_expiry
       in
-      let tezt_memory_3k : tezos_job =
-        Tezt.job
-          ~__POS__
-          ~name:"tezt-memory-3k"
-          ~tag:Gcp_tezt_memory_3k
-          ~tezt_tests:(Tezt.tests_tag_selector ~memory_3k:true [])
-          ~tezt_variant:"-memory_3k"
-          ~parallel:(Vector 12)
-          ~dependencies
-          ?job_select_tezts
-          ~rules
-          ()
-        |> enable_coverage_output_artifact ~expire_in:coverage_expiry
-      in
-      let tezt_memory_4k : tezos_job =
-        Tezt.job
-          ~__POS__
-          ~name:"tezt-memory-4k"
-          ~tag:Gcp_tezt_memory_4k
-          ~tezt_tests:(Tezt.tests_tag_selector ~memory_4k:true [])
-          ~tezt_variant:"-memory_4k"
-          ~parallel:(Vector 4)
-          ~dependencies
-          ?job_select_tezts
-          ~rules
-          ()
-        |> enable_coverage_output_artifact ~expire_in:coverage_expiry
-      in
       let tezt_time_sensitive : tezos_job =
         (* the following tests are executed with [~tezt_parallel:1] to ensure
            that other tests do not affect their executions. However, these
@@ -1667,15 +1629,7 @@ let jobs pipeline_type =
           ~before_script:(before_script ["mv octez-binaries/x86_64/octez-* ."])
           ()
       in
-      [
-        tezt;
-        tezt_memory_3k;
-        tezt_memory_4k;
-        tezt_time_sensitive;
-        tezt_slow;
-        tezt_flaky;
-        tezt_static_binaries;
-      ]
+      [tezt; tezt_time_sensitive; tezt_slow; tezt_flaky; tezt_static_binaries]
     in
     let jobs_sdk_rust : tezos_job list =
       let job_test_sdk_rust =

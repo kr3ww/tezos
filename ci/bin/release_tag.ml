@@ -53,7 +53,6 @@ let monitoring_child_pipeline =
         job_datadog_pipeline_trace;
         Grafazos_ci.Common.job_build_grafazos ();
         job_build_layer1_profiling ~expire_in:Never ();
-        Teztale.Common.job_build ~expire_in:Never ~arch:Arm64 ~storage:Ramfs ();
         Teztale.Common.job_build ~expire_in:Never ~arch:Amd64 ();
       ]
 
