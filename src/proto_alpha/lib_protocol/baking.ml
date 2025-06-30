@@ -85,28 +85,31 @@ type ordered_slots = {
 let attesting_rights (ctxt : t) level =
   let consensus_committee_size = Constants.consensus_committee_size ctxt in
   let open Lwt_result_syntax in
-  let*? slots = Slot.Range.create ~min:0 ~count:consensus_committee_size in
-  Slot.Range.rev_fold_es
-    (fun (ctxt, map) slot ->
-      let* ctxt, consensus_pk = Stake_distribution.slot_owner ctxt level slot in
-      let map =
-        Signature.Public_key_hash.Map.update
-          consensus_pk.delegate
-          (function
-            | None ->
-                Some
-                  {
-                    delegate = consensus_pk.delegate;
-                    consensus_key = consensus_pk.consensus_pkh;
-                    companion_key = consensus_pk.companion_pkh;
-                    slots = [slot];
-                  }
-            | Some slots -> Some {slots with slots = slot :: slots.slots})
-          map
-      in
-      return (ctxt, map))
-    (ctxt, Signature.Public_key_hash.Map.empty)
-    slots
+  (let*? slots = Slot.Range.create ~min:0 ~count:consensus_committee_size in
+   Slot.Range.rev_fold_es
+     (fun (ctxt, map) slot ->
+       let* ctxt, consensus_pk =
+         Stake_distribution.slot_owner ctxt level slot
+       in
+       let map =
+         Signature.Public_key_hash.Map.update
+           consensus_pk.delegate
+           (function
+             | None ->
+                 Some
+                   {
+                     delegate = consensus_pk.delegate;
+                     consensus_key = consensus_pk.consensus_pkh;
+                     companion_key = consensus_pk.companion_pkh;
+                     slots = [slot];
+                   }
+             | Some slots -> Some {slots with slots = slot :: slots.slots})
+           map
+       in
+       return (ctxt, map))
+     (ctxt, Signature.Public_key_hash.Map.empty)
+     slots)
+  [@profiler.record_s {verbosity = Notice} "attesting_rights_by_first_slot"]
 
 let attesting_rights_by_first_slot ctxt level =
   let open Lwt_result_syntax in
