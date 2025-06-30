@@ -10,11 +10,15 @@ contract XTZWithdrawal {
     event StandardWithdrawalEvent(
         uint256 amount,
         address indexed sender,
-        // bytes22 receiver,
         uint256 withdrawalId
     );
 
     function withdraw_base58(string memory target) external payable {
+        // Guard
+        address self = 0xff00000000000000000000000000000000000001;
+        require(msg.sender != address(this), "Contract cannot call itself");
+        require(address(this) == self, "Delegatecall is not allowed");
+
         // Outbox precompile is known
         address outboxSender = 0xFF00000000000000000000000000000000000003;
 
@@ -47,7 +51,7 @@ contract XTZWithdrawal {
         emit StandardWithdrawalEvent(
             weiAmount,
             msg.sender,
-            // TODO: FIX THIS
+            // TODO: 
             // target,
             withdrawalCounter
         );
