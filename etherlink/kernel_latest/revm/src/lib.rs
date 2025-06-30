@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+use crate::account_init::init_withdrawal_account;
 use crate::{database::PrecompileDatabase, send_outbox_message::Withdrawal};
 use database::EtherlinkVMDB;
 use precompile_provider::EtherlinkPrecompiles;
@@ -29,8 +30,10 @@ pub mod precompile_provider;
 pub mod send_outbox_message;
 pub mod world_state_handler;
 
+mod account_init;
 mod block_storage;
 mod code_storage;
+mod constants;
 mod database;
 mod storage_helpers;
 
@@ -40,6 +43,10 @@ pub enum Error {
     Runtime(#[from] RuntimeError),
     #[error("Execution error: {0}")]
     Custom(String),
+}
+
+pub(crate) fn custom<E: std::fmt::Display>(e: E) -> Error {
+    Error::Custom(e.to_string())
 }
 
 impl DBErrorMarker for Error {}
@@ -181,6 +188,8 @@ pub fn run_transaction<'a, Host: Runtime>(
     value: U256,
     access_list: AccessList,
 ) -> Result<ExecutionOutcome, EVMError<Error>> {
+    init_withdrawal_account(host, world_state_handler)?;
+
     let mut commit_status = true;
     let block_env = block_env(block_constants)?;
     let tx = tx_env(
@@ -248,11 +257,15 @@ mod test {
     };
     use serde_json::Value;
     use tezos_evm_runtime::runtime::MockKernelHost;
+    use tezos_smart_rollup_host::runtime::Runtime;
     use utilities::{
         block_constants_with_fees, block_constants_with_no_fees, DEFAULT_SPEC_ID,
     };
 
-    use crate::world_state_handler::new_world_state_handler;
+    use crate::{
+        constants::WITHDRAWAL_SOL_ADDR,
+        world_state_handler::{new_world_state_handler, WITHDRAWALS_TICKETER_PATH},
+    };
     use crate::{
         precompile_provider::EtherlinkPrecompiles, run_transaction,
         world_state_handler::account_path, ExecutionOutcome,
@@ -519,6 +532,85 @@ mod test {
         let mut world_state_handler = new_world_state_handler().unwrap();
         let block_constants = block_constants_with_no_fees();
 
+        // Insert account information
+        let caller =
+            Address::from_hex("1111111111111111111111111111111111111111").unwrap();
+        let caller_info = AccountInfo {
+            balance: U256::MAX,
+            nonce: 0,
+            code_hash: Default::default(),
+            code: None,
+        };
+        let mut storage_account = world_state_handler
+            .get_or_create(&host, &account_path(&caller).unwrap())
+            .unwrap();
+        storage_account.set_info(&mut host, caller_info).unwrap();
+
+        // Store the ticketer address required to build the outbox message
+        host.store_write_all(
+            &WITHDRAWALS_TICKETER_PATH,
+            "KT1BjtrJYcknDALNGhUqtdHwbrFW1AcsUJo4".as_bytes(),
+        )
+        .unwrap();
+
+        // Call the created address with data generated from:
+        // $ cast calldata "withdraw_base58(string)" "tz1fp5ncDmqYwYC568fREYz9iwQTgGQuKZqX"
+
+        let calldata = "0xcda4fee200000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000024747a316670356e63446d7159775943353638665245597a3969775154674751754b5a715800000000000000000000000000000000000000000000000000000000";
+        let withdrawn_amount = U256::from(1_000_000_000_000u64);
+        let withdrawal_addr = Address::from_hex(WITHDRAWAL_SOL_ADDR).ok();
+
+        let ExecutionOutcome {
+            result,
+            withdrawals,
+        } = run_transaction(
+            &mut host,
+            DEFAULT_SPEC_ID,
+            &block_constants,
+            &mut world_state_handler,
+            EtherlinkPrecompiles::new(),
+            caller,
+            withdrawal_addr,
+            Bytes::from_hex(calldata).unwrap(),
+            10_000_000,
+            0,
+            withdrawn_amount,
+            AccessList(vec![]),
+        )
+        .unwrap();
+
+        // Verify that:
+        //  - caller is deducted
+        //  - withdrawal contract burned the received amount
+        //  - zero address received the burned amound
+        //  - outbox message has been built and sent
+        assert!(result.is_success());
+        assert_eq!(
+            storage_account.balance(&host).unwrap(),
+            U256::MAX.saturating_sub(withdrawn_amount)
+        );
+        let created_account = world_state_handler
+            .get_or_create(&host, &account_path(&withdrawal_addr.unwrap()).unwrap())
+            .unwrap();
+        assert_eq!(created_account.balance(&host).unwrap(), U256::ZERO);
+        let zero_account = world_state_handler
+            .get_or_create(&host, &account_path(&Address::ZERO).unwrap())
+            .unwrap();
+        assert_eq!(zero_account.balance(&host).unwrap(), withdrawn_amount);
+        let raw_expected_withdrawals = r#"[Standard(AtomicTransactionBatch(OutboxMessageTransactionBatch { batch: [OutboxMessageTransaction { parameters: MichelsonPair(MichelsonContract(Implicit(Ed25519(ContractTz1Hash("tz1fp5ncDmqYwYC568fREYz9iwQTgGQuKZqX")))), Ticket(MichelsonPair(MichelsonContract(Originated(ContractKt1Hash("KT1BjtrJYcknDALNGhUqtdHwbrFW1AcsUJo4"))), MichelsonPair(MichelsonPair(MichelsonNat(Zarith(0)), MichelsonOption(None)), MichelsonInt(Zarith(1)))))), destination: Originated(ContractKt1Hash("KT1BjtrJYcknDALNGhUqtdHwbrFW1AcsUJo4")), entrypoint: Entrypoint { name: "burn" } }] }))]"#;
+        assert_eq!(format!("{:?}", withdrawals), raw_expected_withdrawals);
+    }
+
+    #[test]
+    #[ignore]
+    fn create_withdrawal_contract() {
+        // This contract sole purpose is generating the result of a CREATE operation
+        // Do not remove `#[ignore]`
+
+        let mut host = MockKernelHost::default();
+        let mut world_state_handler = new_world_state_handler().unwrap();
+        let block_constants = block_constants_with_no_fees();
+
         // TODO: use foundry-compilers here when kernel rust version is bumped to 1.87
         // For the moment if you need to rebuild you can run:
         // $ forge build etherlink/kernel_latest/revm/contracts/withdrawal.sol --out etherlink/kernel_latest/revm/contracts/out
@@ -531,7 +623,7 @@ mod test {
         let hex = json["bytecode"]["object"].as_str().unwrap();
         let deployed = Bytes::from_hex(hex).unwrap();
 
-        // Insert account information for caller of both transactions
+        // Insert account information
         let caller =
             Address::from_hex("1111111111111111111111111111111111111111").unwrap();
         let caller_info = AccountInfo {
@@ -562,57 +654,14 @@ mod test {
         )
         .unwrap();
 
+        // Read and display the written bytecode
         assert!(result.is_success());
-
-        // Call the created address with data generated from:
-        // $ cast calldata "withdraw_base58(bytes22,bytes22)" 0x012c895aa0a61697411ffc877120556a6c2b83ca5100 0x0000ff017f06e07213afbc546091d39c68e4028e091a
-        //
-        // Hex encoded values can be retrieved from the following contracts:
-        // let ticketer = Contract::from_b58check("KT1CeFqjJRJPNVvhvznQrWfHad2jCiDZ6Lyj");
-        // let target = Contract::from_b58check("tz1itNnzav2CCQPe1za8924GhtqgWjjNRG4G");
-
-        let calldata = "0x081952b3012c895aa0a61697411ffc877120556a6c2b83ca5100000000000000000000000000ff017f06e07213afbc546091d39c68e4028e091a00000000000000000000";
-        let addr = result.created_address();
-        let withdrawn_amount = U256::from(1_000_000_000_000u64);
-
-        let ExecutionOutcome {
-            result,
-            withdrawals,
-        } = run_transaction(
-            &mut host,
-            DEFAULT_SPEC_ID,
-            &block_constants,
-            &mut world_state_handler,
-            EtherlinkPrecompiles::new(),
-            caller,
-            addr,
-            Bytes::from_hex(calldata).unwrap(),
-            10_000_000,
-            0,
-            withdrawn_amount,
-            AccessList(vec![]),
-        )
-        .unwrap();
-
-        // Verify that:
-        //  - caller is deducted
-        //  - withdrawal contract burned the received amount
-        //  - zero address received the burned amound
-        //  - outbox message has been built and sent
-        assert!(result.is_success());
-        assert_eq!(
-            storage_account.balance(&host).unwrap(),
-            U256::MAX.saturating_sub(withdrawn_amount)
-        );
+        let created_address = result.created_address().unwrap();
         let created_account = world_state_handler
-            .get_or_create(&host, &account_path(&addr.unwrap()).unwrap())
+            .get_or_create(&host, &account_path(&created_address).unwrap())
             .unwrap();
-        assert_eq!(created_account.balance(&host).unwrap(), U256::ZERO);
-        let zero_account = world_state_handler
-            .get_or_create(&host, &account_path(&Address::ZERO).unwrap())
-            .unwrap();
-        assert_eq!(zero_account.balance(&host).unwrap(), withdrawn_amount);
-        assert!(!withdrawals.is_empty());
+        let code = created_account.code(&host).unwrap();
+        println!("Create output = {:?}", code.clone());
     }
 
     #[test]
