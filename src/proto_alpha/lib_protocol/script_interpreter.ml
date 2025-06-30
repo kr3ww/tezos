@@ -1811,128 +1811,132 @@ type execution_result = {
 let execute_any_arg logger ctxt mode step_constants ~entrypoint ~internal
     unparsed_script cached_script arg =
   let open Lwt_result_syntax in
-  let elab_conf =
-    Script_ir_translator_config.make
-      ~legacy:true
-      ~keep_extra_types_for_interpreter_logging:(Option.is_some logger)
-      ()
-  in
-  let* ( Ex_script
-           (Script
-             {
-               code_size;
-               code;
-               arg_type;
-               storage = old_storage;
-               storage_type;
-               entrypoints;
-               views;
-             }),
-         ctxt ) =
-    match cached_script with
-    | None ->
-        parse_script
-          ctxt
-          unparsed_script
-          ~elab_conf
-          ~allow_forged_tickets_in_storage:true
-          ~allow_forged_lazy_storage_id_in_storage:true
-    | Some ex_script -> return (ex_script, ctxt)
-  in
-  let*? r, ctxt =
-    Gas_monad.run
-      ctxt
-      (find_entrypoint
-         ~error_details:(Informative ())
-         arg_type
-         entrypoints
-         entrypoint)
-  in
-  let self_contract = Contract.Originated step_constants.self in
-  let*? (Ex_ty_cstr {ty = entrypoint_ty; construct; original_type_expr = _}) =
-    record_trace (Bad_contract_parameter self_contract) r
-  in
-  let* arg, ctxt =
-    trace
-      (Bad_contract_parameter self_contract)
-      (lift_execution_arg ctxt ~internal entrypoint_ty construct arg)
-  in
-  let*? to_duplicate, ctxt =
-    Script_ir_translator.collect_lazy_storage ctxt arg_type arg
-  in
-  let*? to_update, ctxt =
-    Script_ir_translator.collect_lazy_storage ctxt storage_type old_storage
-  in
-  let* (ops, new_storage), ctxt =
-    trace
-      (Runtime_contract_error step_constants.self)
-      (interp logger (ctxt, step_constants) code (arg, old_storage))
-  in
-  let* storage, lazy_storage_diff, ctxt =
-    Script_ir_translator.extract_lazy_storage_diff
-      ctxt
-      mode
-      ~temporary:false
-      ~to_duplicate
-      ~to_update
-      storage_type
-      new_storage
-  in
-  let* unparsed_storage, ctxt =
-    trace Cannot_serialize_storage (unparse_data ctxt mode storage_type storage)
-  in
-  let op_to_couple op = (op.piop, op.lazy_storage_diff) in
-  let operations, op_diffs =
-    ops.elements |> List.map op_to_couple |> List.split
-  in
-  let lazy_storage_diff_all =
-    match
-      List.flatten
-        (List.map (Option.value ~default:[]) (op_diffs @ [lazy_storage_diff]))
-    with
-    | [] -> None
-    | diff -> Some diff
-  in
-  let script =
-    Ex_script
-      (Script
-         {code_size; code; arg_type; storage; storage_type; entrypoints; views})
-  in
-  let*? arg_type_has_tickets, ctxt =
-    Ticket_scanner.type_has_tickets ctxt arg_type
-  in
-  let*? storage_type_has_tickets, ctxt =
-    Ticket_scanner.type_has_tickets ctxt storage_type
-  in
-  (* Collect the ticket diffs *)
-  let* ticket_diffs, ticket_receipt, ctxt =
-    Ticket_accounting.ticket_diffs
-      ctxt
-      ~self_contract
-      ~arg_type_has_tickets
-      ~storage_type_has_tickets
-      ~arg
-      ~old_storage
-      ~new_storage
-      ~lazy_storage_diff:(Option.value ~default:[] lazy_storage_diff)
-  in
-  (* We consume gas after the fact in order to not have to instrument
-     [script_size] (for efficiency).
-     This is safe, as we already pay gas proportional to storage size
-     in [unparse_data]. *)
-  let size, cost = Script_ir_translator.script_size script in
-  let*? ctxt = Gas.consume ctxt cost in
-  return
-    ( {
-        script;
-        code_size = size;
-        storage = unparsed_storage;
-        lazy_storage_diff = lazy_storage_diff_all;
-        operations;
-        ticket_diffs;
-        ticket_receipt;
-      },
-      ctxt )
+  (let elab_conf =
+     Script_ir_translator_config.make
+       ~legacy:true
+       ~keep_extra_types_for_interpreter_logging:(Option.is_some logger)
+       ()
+   in
+   let* ( Ex_script
+            (Script
+              {
+                code_size;
+                code;
+                arg_type;
+                storage = old_storage;
+                storage_type;
+                entrypoints;
+                views;
+              }),
+          ctxt ) =
+     match cached_script with
+     | None ->
+         parse_script
+           ctxt
+           unparsed_script
+           ~elab_conf
+           ~allow_forged_tickets_in_storage:true
+           ~allow_forged_lazy_storage_id_in_storage:true
+     | Some ex_script -> return (ex_script, ctxt)
+   in
+   let*? r, ctxt =
+     Gas_monad.run
+       ctxt
+       (find_entrypoint
+          ~error_details:(Informative ())
+          arg_type
+          entrypoints
+          entrypoint)
+   in
+   let self_contract = Contract.Originated step_constants.self in
+   let*? (Ex_ty_cstr {ty = entrypoint_ty; construct; original_type_expr = _}) =
+     record_trace (Bad_contract_parameter self_contract) r
+   in
+   let* arg, ctxt =
+     trace
+       (Bad_contract_parameter self_contract)
+       (lift_execution_arg ctxt ~internal entrypoint_ty construct arg)
+   in
+   let*? to_duplicate, ctxt =
+     Script_ir_translator.collect_lazy_storage ctxt arg_type arg
+   in
+   let*? to_update, ctxt =
+     Script_ir_translator.collect_lazy_storage ctxt storage_type old_storage
+   in
+   let* (ops, new_storage), ctxt =
+     (trace
+        (Runtime_contract_error step_constants.self)
+        (interp logger (ctxt, step_constants) code (arg, old_storage))
+      [@profiler.record_s {verbosity = Notice} "interprete"])
+   in
+   let* storage, lazy_storage_diff, ctxt =
+     Script_ir_translator.extract_lazy_storage_diff
+       ctxt
+       mode
+       ~temporary:false
+       ~to_duplicate
+       ~to_update
+       storage_type
+       new_storage
+   in
+   let* unparsed_storage, ctxt =
+     trace
+       Cannot_serialize_storage
+       (unparse_data ctxt mode storage_type storage)
+   in
+   let op_to_couple op = (op.piop, op.lazy_storage_diff) in
+   let operations, op_diffs =
+     ops.elements |> List.map op_to_couple |> List.split
+   in
+   let lazy_storage_diff_all =
+     match
+       List.flatten
+         (List.map (Option.value ~default:[]) (op_diffs @ [lazy_storage_diff]))
+     with
+     | [] -> None
+     | diff -> Some diff
+   in
+   let script =
+     Ex_script
+       (Script
+          {code_size; code; arg_type; storage; storage_type; entrypoints; views})
+   in
+   let*? arg_type_has_tickets, ctxt =
+     Ticket_scanner.type_has_tickets ctxt arg_type
+   in
+   let*? storage_type_has_tickets, ctxt =
+     Ticket_scanner.type_has_tickets ctxt storage_type
+   in
+   (* Collect the ticket diffs *)
+   let* ticket_diffs, ticket_receipt, ctxt =
+     Ticket_accounting.ticket_diffs
+       ctxt
+       ~self_contract
+       ~arg_type_has_tickets
+       ~storage_type_has_tickets
+       ~arg
+       ~old_storage
+       ~new_storage
+       ~lazy_storage_diff:(Option.value ~default:[] lazy_storage_diff)
+   in
+   (* We consume gas after the fact in order to not have to instrument
+      [script_size] (for efficiency).
+      This is safe, as we already pay gas proportional to storage size
+      in [unparse_data]. *)
+   let size, cost = Script_ir_translator.script_size script in
+   let*? ctxt = Gas.consume ctxt cost in
+   return
+     ( {
+         script;
+         code_size = size;
+         storage = unparsed_storage;
+         lazy_storage_diff = lazy_storage_diff_all;
+         operations;
+         ticket_diffs;
+         ticket_receipt;
+       },
+       ctxt ))
+  [@profiler.record_s {verbosity = Notice} "execute"]
 
 let execute_with_typed_parameter ?logger ctxt ~cached_script mode step_constants
     ~script ~entrypoint ~parameter_ty ~location ~parameter ~internal =
