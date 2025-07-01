@@ -54,7 +54,7 @@ fn main() -> Result<(), ClientError> {
             let output_path = Path::new(&output);
             let encoded_yaml_config = merge_install_configs(setup_files)?;
             write(output_path, encoded_yaml_config)
-                .map_err(ClientError::SaveMergedConfig)?;
+                .map_err(|error| {ClientError::SaveMergedConfig(format!("{}", output_path.display()), error)})?;
         }
     }
 
@@ -69,6 +69,6 @@ enum ClientError {
     ConfigError(#[from] ConfigurationError),
     #[error("Unable to save installer kernel: {0}")]
     SaveInstaller(std::io::Error),
-    #[error("Unable to save the merged config: {0}")]
-    SaveMergedConfig(std::io::Error),
+    #[error("Unable to save the merged config at {0}: {1}")]
+    SaveMergedConfig(String, std::io::Error),
 }
