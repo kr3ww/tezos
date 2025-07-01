@@ -410,10 +410,10 @@ mod tests {
     use tezos_smart_rollup::types::{Contract, PublicKey, PublicKeyHash};
     use tezos_tezlink::{
         block::TezBlock,
-        enc_wrappers::VecEmpty,
+        enc_wrappers::{BlockHash, VecEmpty},
         operation::{
-            BlockHash, ManagerOperation, Operation, OperationContent, Parameter,
-            RevealContent, TransferContent,
+            ManagerOperation, Operation, OperationContent, Parameter, RevealContent,
+            TransferContent,
         },
         operation_result::{
             Balance, BalanceUpdate, ContentResult, OperationResult, OperationResultSum,
