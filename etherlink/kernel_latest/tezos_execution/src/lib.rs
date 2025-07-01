@@ -16,7 +16,8 @@ use tezos_data_encoding::types::Narith;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup::types::{Contract, PublicKey, PublicKeyHash};
-use tezos_tezlink::operation_result::{TransferTarget, UpdateOrigin, VecEmpty};
+use tezos_tezlink::enc_wrappers::VecEmpty;
+use tezos_tezlink::operation_result::{TransferTarget, UpdateOrigin};
 use tezos_tezlink::{
     operation::{
         ManagerOperation, OperationContent, Parameter, RevealContent, TransferContent,
@@ -409,6 +410,7 @@ mod tests {
     use tezos_smart_rollup::types::{Contract, PublicKey, PublicKeyHash};
     use tezos_tezlink::{
         block::TezBlock,
+        enc_wrappers::VecEmpty,
         operation::{
             BlockHash, ManagerOperation, Operation, OperationContent, Parameter,
             RevealContent, TransferContent,
@@ -416,7 +418,7 @@ mod tests {
         operation_result::{
             Balance, BalanceUpdate, ContentResult, OperationResult, OperationResultSum,
             RevealError, RevealSuccess, TransferError, TransferSuccess, TransferTarget,
-            UpdateOrigin, VecEmpty,
+            UpdateOrigin,
         },
     };
 

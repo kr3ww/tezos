@@ -187,9 +187,12 @@ mod tests {
     use primitive_types::{H256, U256};
     use tezos_smart_rollup::types::Timestamp;
 
-    use crate::operation_result::{
-        OperationBatchWithMetadata, OperationDataAndMetadata, OperationResult,
-        OperationResultSum, OperationWithMetadata, RevealSuccess, VecEmpty,
+    use crate::{
+        enc_wrappers::VecEmpty,
+        operation_result::{
+            OperationBatchWithMetadata, OperationDataAndMetadata, OperationResult,
+            OperationResultSum, OperationWithMetadata, RevealSuccess,
+        },
     };
 
     use super::{AppliedOperation, TezBlock};

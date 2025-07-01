@@ -19,6 +19,7 @@ use tezos_nom::NomReader;
 use tezos_smart_rollup::types::Contract;
 use tezos_smart_rollup::types::{PublicKey, PublicKeyHash};
 
+use crate::enc_wrappers::{Empty, VecEmpty};
 use crate::operation::ManagerOperationContent;
 
 #[derive(Debug, PartialEq, Eq, NomReader, BinWriter)]
@@ -168,39 +169,6 @@ pub enum TransferTarget {
 #[derive(PartialEq, Debug, NomReader, BinWriter)]
 pub struct RevealSuccess {
     pub consumed_gas: Narith,
-}
-
-// PlaceHolder Type for temporary unused fields
-#[derive(PartialEq, Debug, Clone)]
-pub struct Empty;
-
-impl BinWriter for Empty {
-    fn bin_write(&self, _: &mut Vec<u8>) -> tezos_enc::BinResult {
-        Ok(())
-    }
-}
-
-impl NomReader<'_> for Empty {
-    fn nom_read(input: &'_ [u8]) -> tezos_nom::NomResult<'_, Self> {
-        Ok((input, Self))
-    }
-}
-
-// PlaceHolder Type for temporary unused fields that encode as vectors
-#[derive(PartialEq, Debug)]
-pub struct VecEmpty;
-
-impl BinWriter for VecEmpty {
-    fn bin_write(&self, output: &mut Vec<u8>) -> tezos_enc::BinResult {
-        tezos_enc::u32(&0, output)
-    }
-}
-impl NomReader<'_> for VecEmpty {
-    fn nom_read(input: &'_ [u8]) -> tezos_nom::NomResult<'_, Self> {
-        // We expect an empty vector, so we just consume the size of the vector
-        let (input, _) = tezos_nom::size(input)?;
-        Ok((input, Self))
-    }
 }
 
 #[derive(PartialEq, Debug, BinWriter, NomReader)]
