@@ -598,6 +598,7 @@ mod tests {
     };
     use crate::fees::DA_FEE_PER_BYTE;
     use crate::fees::MINIMUM_BASE_FEE_PER_GAS;
+    use crate::retrieve_block_fees;
     use crate::storage::read_block_in_progress;
     use crate::storage::read_last_info_per_level_timestamp;
     use crate::storage::{read_transaction_receipt, read_transaction_receipt_status};
@@ -606,7 +607,6 @@ mod tests {
     use crate::transaction::TransactionContent::Ethereum;
     use crate::transaction::TransactionContent::EthereumDelayed;
     use crate::transaction::Transactions;
-    use crate::{retrieve_block_fees, retrieve_chain_id};
     use evm_execution::account_storage::{
         account_path, init_account_storage, EthereumAccountStorage,
     };
@@ -1606,13 +1606,12 @@ mod tests {
         let timestamp =
             read_last_info_per_level_timestamp(host).unwrap_or(Timestamp::from(0));
         let timestamp = U256::from(timestamp.as_u64());
-        let chain_id = retrieve_chain_id(host);
+        let chain_id = crate::CHAIN_ID.into();
         let block_fees = retrieve_block_fees(host);
-        assert!(chain_id.is_ok(), "chain_id should be defined");
         assert!(block_fees.is_ok(), "block fees should be defined");
         BlockConstants::first_block(
             timestamp,
-            chain_id.unwrap(),
+            chain_id,
             block_fees.unwrap(),
             crate::block::GAS_LIMIT,
             H160::zero(),

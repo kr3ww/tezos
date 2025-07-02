@@ -462,6 +462,7 @@ pub fn create_chunked_transaction<Host: Runtime>(
     Ok(())
 }
 
+#[cfg(test)]
 pub fn store_chain_id<Host: Runtime>(
     host: &mut Host,
     chain_id: U256,
