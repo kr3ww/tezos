@@ -419,14 +419,15 @@ let jobs pipeline_type =
         ~stage
         ["hadolint build.Dockerfile"; "hadolint Dockerfile"]
     in
-    let job_oc_ocaml_fmt : tezos_job =
+    let job_oc_ocaml_fmt name : tezos_job =
       job
         ~__POS__
-        ~name:"oc.ocaml_fmt"
+        ~name
         ~image:Images.CI.build_master
         ~stage
         ~dependencies
         ~rules:(make_rules ~changes:changeset_ocaml_fmt_files ())
+        ~parallel:(Vector 10)
         ~before_script:
           (before_script
              ~take_ownership:true
@@ -439,7 +440,9 @@ let jobs pipeline_type =
           (* Check actual formatting. *)
           "dune build --profile=dev @fmt";
         ]
-      |> enable_dune_cache
+    in
+    let job_oc_ocaml_fmt_with_cache name : tezos_job =
+      job_oc_ocaml_fmt name |> enable_dune_cache
     in
     let job_semgrep : tezos_job =
       job
@@ -559,17 +562,22 @@ let jobs pipeline_type =
           ]
       | Schedule_extended_test -> []
     in
+    ignore
+      ([
+         job_sanity_ci;
+         job_docker_hadolint;
+         job_oc_ocaml_fmt "oc.ocaml_fmt";
+         job_semgrep;
+         job_oc_misc_checks;
+         job_check_jsonnet;
+         job_check_rust_fmt;
+         job_check_rst;
+       ]
+      @ mr_only_jobs) ;
     [
-      job_sanity_ci;
-      job_docker_hadolint;
-      job_oc_ocaml_fmt;
-      job_semgrep;
-      job_oc_misc_checks;
-      job_check_jsonnet;
-      job_check_rust_fmt;
-      job_check_rst;
+      job_oc_ocaml_fmt "oc.ocaml_fmt";
+      job_oc_ocaml_fmt_with_cache "oc.ocaml_fmt_cache";
     ]
-    @ mr_only_jobs
   in
   (* Short-cut for jobs that have no dependencies except [job_start] on
      [Before_merging] pipelines. These jobs must also depend on all
