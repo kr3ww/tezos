@@ -389,6 +389,7 @@ fn apply_operation<Host: Runtime>(
     let validity_result = is_valid_tezlink_operation(host, &account, &fee, &counter)?;
 
     if let Err(validity_err) = validity_result {
+        log!(host, Error, "Invalid operation: {:?}", validity_err);
         log!(host, Debug, "Operation is invalid, exiting apply_operation");
         // TODO: Don't force the receipt to a reveal receipt
         let receipt = produce_operation_result::<Reveal>(Err(
