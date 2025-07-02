@@ -933,6 +933,7 @@ let test_tezlink_reveal_transfer_batch =
   let*@ _ = produce_block sequencer in
   let* () =
     Client.transfer
+      ~log_requests:true
       ~endpoint
       ~amount:Tez.one
       ~giver:Constant.bootstrap2.alias
