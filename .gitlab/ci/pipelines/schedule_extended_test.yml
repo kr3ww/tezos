@@ -21,8 +21,12 @@ oc.ocaml_fmt:
   - . ./scripts/version.sh
   - eval $(opam env)
   script:
+  - dune cache size
+  - du -hs _build/
   - scripts/lint.sh --check-ocamlformat
   - dune build --profile=dev @fmt
+  - dune cache size
+  - du -hs _build/
   parallel: 10
 
 oc.ocaml_fmt_cache:
@@ -47,8 +51,12 @@ oc.ocaml_fmt_cache:
   - . ./scripts/version.sh
   - eval $(opam env)
   script:
+  - dune cache size
+  - du -hs _build/
   - scripts/lint.sh --check-ocamlformat
   - dune build --profile=dev @fmt
+  - dune cache size
+  - du -hs _build/
   after_script:
   - eval $(opam env)
   - dune cache trim --size=5GB

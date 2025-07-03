@@ -435,10 +435,16 @@ let jobs pipeline_type =
              ~eval_opam:true
              [])
         [
+          (* debug *)
+          "dune cache size";
+          "du -hs _build/";
           (* Check .ocamlformat files. *)
           "scripts/lint.sh --check-ocamlformat";
           (* Check actual formatting. *)
           "dune build --profile=dev @fmt";
+          (* debug *)
+          "dune cache size";
+          "du -hs _build/";
         ]
     in
     let job_oc_ocaml_fmt_with_cache name : tezos_job =
