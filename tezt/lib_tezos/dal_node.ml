@@ -712,7 +712,8 @@ module Mockup_for_baker = struct
                ]
            in
            let body = value_to_string mocked_json in
-           Lwt.return_some (`Response body)));
+           if List.mem attester attesters then Lwt.return_some (`Response body)
+           else Lwt.return_none));
       (let path_pattern = "^/profiles/?$" in
        Mockup.route ~path_pattern ~callback:(fun ~path:_ ->
            let open Ezjsonm in
