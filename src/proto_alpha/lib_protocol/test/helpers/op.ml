@@ -414,6 +414,28 @@ let preattestations_aggregate ?committee ?level ?round ?block_payload_hash
   in
   return (Operation.pack op)
 
+type attester = {pkh : public_key_hash; slot : Slot.t}
+
+type consensus_op_kind_arg =
+  | Standalone_preattestation of attester
+  | Standalone_attestation of attester * dal_content option
+  | Aggregagated_preattestations of attester list
+  | Aggregagated_attestations of (attester * dal_content option) list
+
+let consensus_op ~attested_block = function
+  | Standalone_preattestation attester ->
+      preattestation ~delegate:attester.pkh ~slot:attester.slot attested_block
+  | Standalone_attestation (attester, dal_content) ->
+      attestation
+        ~delegate:attester.pkh
+        ~slot:attester.slot
+        ?dal_content
+        attested_block
+  | Aggregagated_preattestations committee ->
+      let committee = List.map (fun attester -> attester.pkh) committee in
+      preattestations_aggregate ~committee attested_block
+  | _ -> todo
+
 let sign ?watermark ctxt sk branch (Contents_list contents) =
   let open Lwt_result_syntax in
   let* op = sign ctxt ?watermark sk branch contents in

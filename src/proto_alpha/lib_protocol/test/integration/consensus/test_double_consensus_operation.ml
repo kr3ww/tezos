@@ -21,6 +21,7 @@
 
 open Protocol
 open Alpha_context
+open Lwt_result_syntax
 
 let register_test ~title =
   Tezt_helpers.register_test_es
@@ -255,6 +256,119 @@ let check_ok ~loc predecessor delegate op1 op2 =
     ~predecessor
     (double_consensus_operation (B predecessor) op1 op2)
 
+(* ----------- *)
+
+let dal_content_variations =
+  let number_of_slots = Default_parameters.constants_test.dal.number_of_slots in
+  let of_attested_slots_int_list attested_slots =
+    let dal_attestation =
+      List.fold_left
+        (fun dal_attestation slot ->
+          match Dal.Slot_index.of_int_opt ~number_of_slots slot with
+          | None -> dal_attestation
+          | Some slot_index -> Dal.Attestation.commit dal_attestation slot_index)
+        Dal.Attestation.empty
+        attested_slots
+    in
+    Some {attestation = dal_attestation}
+  in
+  None
+  :: List.map
+       of_attested_slots_int_list
+       [[]; [0]; [1]; Misc.(0 --> (number_of_slots - 1))]
+
+type attester = {pkh : public_key_hash; slot : Slot.t}
+
+type consensus_op_kind_arg =
+  | Standalone_preattestation of attester
+  | Standalone_attestation of attester * dal_content option
+  | Aggregagated_preattestations of attester list
+  | Aggregagated_attestations of (attester * dal_content option) list
+
+let consensus_op ~attested_block ~branch = function
+  | Standalone_preattestation attester ->
+      Op.preattestation
+        ~delegate:attester.pkh
+        ~slot:attester.slot
+        ~branch
+        attested_block
+  | Standalone_attestation (attester, dal_content) ->
+      Op.attestation
+        ~delegate:attester.pkh
+        ~slot:attester.slot
+        ?dal_content
+        ~branch
+        attested_block
+  | Aggregagated_preattestations committee ->
+      let committee = List.map (fun attester -> attester.pkh) committee in
+      Op.preattestations_aggregate ~committee ~branch attested_block
+  | _ -> todo
+
+type preattestation_or_attestation = Preattestation | Attestation
+
+let consensus_operation_variations ~all_bls_attesters ~attester ~kind
+    ~attested_block ~branch =
+  let open Lwt_result_syntax in
+  let* standalone_variations =
+    match kind with
+    | Preattestation ->
+        let* op =
+          consensus_op
+            ~attested_block
+            ~branch
+            (Standalone_preattestation attester)
+        in
+        return [op]
+    | Attestation ->
+        List.map_es
+          (fun dal_content ->
+            consensus_op
+              ~attested_block
+              ~branch
+              (Standalone_attestation (attester, dal_content)))
+          dal_content_variations
+  in
+  let committees =
+    if is_bls attester.pkh then [[attester]; [all_bls_attesters]] else []
+  in
+
+  if is_bls attester.pkh then
+    let* agg_just_delegate = todo in
+    let* agg_all = todo in
+    todo
+  else return [standalone]
+
+(* ?delegate:public_key_hash -> *)
+(* ?slot:Slot.t -> *)
+(* ?level:Raw_level.t -> *)
+(* ?round:Round.t -> *)
+(* ?block_payload_hash:Block_payload_hash.t -> *)
+(* ?dal_content:dal_content -> *)
+(* ?branch:Block_hash.t -> *)
+(* Block.t -> Kind.attestation Alpha_context.operation tzresult Lwt.t *)
+
+let double_consensus_evidence_variations ?(force_correct_order = true)
+    (block : Block.t) =
+  let* b1, b2 = actual_block_fork block in
+  let* op1_variations = consensus_operation_variations x in
+  let* op2_variations = consensus_operation_variations x in
+  let slot = todo in
+  List.product op1_variations op2_variations
+  |> List.map (fun (op1, op2) ->
+         let contents =
+           if
+             (not force_correct_order)
+             || Operation_hash.(Operation.hash op1 < Operation.hash op2)
+           then Double_consensus_operation_evidence {slot; op1; op2}
+           else Double_consensus_operation_evidence {slot; op1 = op2; op2 = op1}
+         in
+         {
+           shell = {branch = block.hash};
+           protocol_data =
+             Operation_data {contents = Single contents; signature = None};
+         })
+  |> return
+
 let () =
   register_test ~title:"ok" @@ fun () ->
   let open Lwt_result_syntax in
@@ -286,3 +400,55 @@ let () =
   let* () = check_ok ~loc:__LOC__ predecessor delegate op1 op2_agg in
   let* () = check_ok ~loc:__LOC__ predecessor delegate op1_agg op2_agg in
   return_unit
+
+let various_attestations attested_block =
+  let* bls_attesters = Context.get_attesters_with_bls_key (B attested_block) in
+  let bls_attester, other_bls_attester =
+    match bls_attesters with x1 :: x2 :: _ -> (x1, x2) | _ -> assert false
+  in
+  return
+    [
+      standalone_non_bls;
+      standalone_bls;
+      aggregation_alone;
+      aggregation_first;
+      aggregation_last;
+    ]
+
+let x blk1 blk2 ~other_attesters =
+  let* attester = Context.get_attester (B blk1) in
+  x
+
+let () =
+  register_test ~title:"ko inconsistent kinds" @@ fun () ->
+  let open Lwt_result_syntax in
+  let* genesis, _contracts = Context.init2 ~consensus_threshold_size:0 () in
+  let* blk_1, blk_2 = block_fork genesis in
+  let* blk_a = Block.bake blk_1 in
+  let* blk_b = Block.bake blk_2 in
+  let* delegate, _ = Context.get_attester (B blk_a) in
+  let* op1 = Op.raw_attestation ~delegate blk_a in
+  let* op2 = Op.raw_preattestation ~delegate blk_b in
+  check_invalid_denunciation blk_a op1 op2
+
+(*
+Observables
+denounced slot is punished, other slots are not punished (whether or not they are present in one or both evidence operations)
+Cases
+validity
+KO preattestations (aggregated or not) + attestation (aggregated or not)
+KO inconsistent slot, different levels, different rounds
+KO invalid signature of aggregate
+KO same branch & payload hash (2 standalone ops / 2 aggregates / one of each)
+denounced operation is invalid but correctly signed
+OK slot is not minimal
+KO denounced operation contains duplicate slot
+conflicts
+in same block
+in different blocks
+denounce in same cycle then again next cycle
+multiple misbehaviours from the same level at same level and round (e.g. one pair of ops with different branches and one pair with different payload hashes)
+non-conflicts
+multiple delegates double attest the same level and round → each of them can be successfully denounced, even if they are part of the committee in multiple denunciations (but they are the denounced slot field in only one denunciation)
+with aggregate_attestation disabled
+*)
