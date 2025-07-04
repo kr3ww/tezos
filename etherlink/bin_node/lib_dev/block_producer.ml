@@ -146,29 +146,31 @@ let produce_block_with_transactions ~signer ~timestamp ~smart_rollup_address
     (Blueprint_events.blueprint_production
        head_info.Evm_context.next_blueprint_number)
   @@ fun () ->
-  let* blueprint_chunks =
-    Misc.with_timing
-      (Blueprint_events.blueprint_proposal
-         head_info.Evm_context.next_blueprint_number)
-    @@ fun () ->
-    let chunks =
-      Sequencer_blueprint.make_blueprint_chunks
-        {
-          parent_hash = head_info.current_block_hash;
-          delayed_transactions = delayed_hashes;
-          transactions;
-          timestamp;
-        }
-    in
-    Sequencer_blueprint.prepare
-      ~signer
-      ~number:head_info.next_blueprint_number
-      ~chunks
+  let unsigned_chunks =
+    Sequencer_blueprint.make_blueprint_chunks
+      {
+        parent_hash = head_info.current_block_hash;
+        delayed_transactions = delayed_hashes;
+        transactions;
+        timestamp;
+      }
   in
-  let blueprint_payload =
-    Sequencer_blueprint.create_inbox_payload
-      ~smart_rollup_address
-      ~chunks:blueprint_chunks
+  let payload_promise =
+    let* blueprint_chunks =
+      Misc.with_timing
+        (Blueprint_events.blueprint_proposal
+           head_info.Evm_context.next_blueprint_number)
+      @@ fun () ->
+      Sequencer_blueprint.prepare
+        ~signer
+        ~number:head_info.next_blueprint_number
+        ~chunks:unsigned_chunks
+    in
+    return
+      ( blueprint_chunks,
+        Sequencer_blueprint.create_inbox_payload
+          ~smart_rollup_address
+          ~chunks:blueprint_chunks )
   in
   (* Resolve the content of delayed transactions. *)
   let* delayed_transactions =
@@ -179,11 +181,11 @@ let produce_block_with_transactions ~signer ~timestamp ~smart_rollup_address
   in
   let* confirmed_txs =
     Evm_context.apply_blueprint
-      ~skip_stage_one:true
       timestamp
-      blueprint_payload
+      (Evm_state.Delayed {unsigned_chunks; payload_promise})
       delayed_transactions
   in
+  let* blueprint_chunks, blueprint_payload = payload_promise in
   let (Qty number) = head_info.next_blueprint_number in
   let* () =
     Blueprints_publisher.publish

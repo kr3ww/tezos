@@ -88,6 +88,18 @@ val current_block_hash :
   t ->
   Ethereum_types.block_hash tzresult Lwt.t
 
+type apply_input =
+  | Complete of Blueprint_types.payload
+  | Delayed of {
+      unsigned_chunks : string list;
+      payload_promise :
+        (Sequencer_blueprint.t list * Blueprint_types.payload) tzresult Lwt.t;
+    }
+
+val apply_input_encoding : apply_input Data_encoding.t
+
+val payload_promise : apply_input -> Blueprint_types.payload tzresult Lwt.t
+
 type apply_result =
   | Apply_success of {
       evm_state : t;
@@ -111,9 +123,8 @@ val apply_blueprint :
   chain_family:_ L2_types.chain_family ->
   config:Wasm_debugger.config ->
   native_execution_policy:Configuration.native_execution_policy ->
-  skip_stage_one:bool ->
   t ->
-  Blueprint_types.payload ->
+  apply_input ->
   apply_result tzresult Lwt.t
 
 (** [flag_local_exec evm_state] adds a flag telling the kernel it is executed

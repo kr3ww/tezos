@@ -510,7 +510,6 @@ let replay ctxt ?(log_file = "replay") ?profile
         Lwt.return_unit)
     @@ fun () ->
     Evm_state.apply_blueprint
-      ~skip_stage_one:false
       ~log_file
       ?profile
       ~data_dir:ctxt.data_dir
@@ -518,7 +517,7 @@ let replay ctxt ?(log_file = "replay") ?profile
       ~config:(pvm_config ctxt)
       ~native_execution_policy:ctxt.native_execution_policy
       evm_state
-      blueprint.blueprint.payload
+      (Evm_state.Complete blueprint.blueprint.payload)
   in
   match apply_result with
   | Apply_success {block; evm_state} ->

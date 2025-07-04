@@ -17,9 +17,8 @@ module Request = struct
     | Apply_blueprint : {
         events : Evm_events.t list option;
         timestamp : Time.Protocol.t;
-        payload : Blueprint_types.payload;
+        payload : Evm_state.apply_input;
         delayed_transactions : Evm_events.Delayed_transaction.t list;
-        skip_stage_one : bool;
       }
         -> (Ethereum_types.hash Seq.t, tztrace) t
     | Last_known_L1_level : (int32 option, tztrace) t
@@ -79,48 +78,24 @@ module Request = struct
         case
           (Tag 1)
           ~title:"Apply_blueprint"
-          (obj6
+          (obj5
              (req "request" (constant "apply_blueprint"))
              (opt "events" (list Evm_events.encoding))
              (req "timestamp" Time.Protocol.encoding)
-             (req "payload" Blueprint_types.payload_encoding)
+             (req "payload" Evm_state.apply_input_encoding)
              (req
                 "delayed_transactions"
-                (list Evm_events.Delayed_transaction.encoding))
-             (req "skip_stage_one" bool))
+                (list Evm_events.Delayed_transaction.encoding)))
           (function
             | View
                 (Apply_blueprint
-                  {
-                    events;
-                    timestamp;
-                    payload;
-                    delayed_transactions;
-                    skip_stage_one;
-                  }) ->
-                Some
-                  ( (),
-                    events,
-                    timestamp,
-                    payload,
-                    delayed_transactions,
-                    skip_stage_one )
+                  {events; timestamp; payload; delayed_transactions}) ->
+                Some ((), events, timestamp, payload, delayed_transactions)
             | _ -> None)
-          (fun ( (),
-                 events,
-                 timestamp,
-                 payload,
-                 delayed_transactions,
-                 skip_stage_one ) ->
+          (fun ((), events, timestamp, payload, delayed_transactions) ->
             View
               (Apply_blueprint
-                 {
-                   events;
-                   timestamp;
-                   payload;
-                   delayed_transactions;
-                   skip_stage_one;
-                 }));
+                 {events; timestamp; payload; delayed_transactions}));
         case
           (Tag 2)
           ~title:"Last_known_L1_level"

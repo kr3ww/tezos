@@ -372,9 +372,8 @@ let main ~data_dir ~cctxt ?signer ?(genesis_timestamp = Misc.now ())
       in
       let* _tx_hashes =
         Evm_context.apply_blueprint
-          ~skip_stage_one:false
           genesis_timestamp
-          genesis_payload
+          (Evm_state.Complete genesis_payload)
           []
       in
       Blueprints_publisher.publish
