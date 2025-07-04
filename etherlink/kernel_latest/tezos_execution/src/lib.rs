@@ -303,6 +303,7 @@ fn apply_balance_changes(
 /// Executes the entrypoint logic of an originated smart contract and returns the new storage and consumed gas.
 fn execute_smart_contract<Host: Runtime>(
     host: &mut Host,
+    source: &impl TezlinkAccount,
     destination: &mut TezlinkOriginatedAccount,
     parameter: &Option<Parameter>,
 ) -> Result<Vec<u8>, ApplyKernelError> {
@@ -367,7 +368,12 @@ pub fn apply_operation<Host: Runtime>(
     let validity_result = is_valid_tezlink_operation(host, &account, &fee, &counter)?;
 
     if let Err(validity_err) = validity_result {
-        log!(host, Debug, "Operation is invalid, exiting apply_operation");
+        log!(
+            host,
+            Debug,
+            "Operation is invalid, exiting apply_operation: {:?}",
+            validity_err
+        );
         // TODO: Don't force the receipt to a reveal receipt
         let receipt = produce_operation_result::<Reveal>(Err(
             OperationError::Validation(validity_err),
