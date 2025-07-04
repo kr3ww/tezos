@@ -77,12 +77,7 @@ pub trait TezlinkAccount {
 #[derive(Debug, PartialEq)]
 pub struct TezlinkImplicitAccount {
     path: OwnedPath,
-}
-
-impl From<OwnedPath> for TezlinkImplicitAccount {
-    fn from(path: OwnedPath) -> Self {
-        Self { path }
-    }
+    pub public_key_hash: PublicKeyHash,
 }
 
 impl TezlinkAccount for TezlinkImplicitAccount {
@@ -99,10 +94,13 @@ impl TezlinkImplicitAccount {
         contract: &Contract,
     ) -> Result<Self, tezos_storage::error::Error> {
         match contract {
-            Contract::Implicit(_) => {
+            Contract::Implicit(public_key_hash) => {
                 let index = context::contracts::index(context)?;
                 let path = concat(&index, &account_path(contract)?)?;
-                Ok(path.into())
+                Ok(Self {
+                    path,
+                    public_key_hash: public_key_hash.clone(),
+                })
             }
             _ => Err(tezos_storage::error::Error::OriginatedToImplicit),
         }
@@ -116,7 +114,10 @@ impl TezlinkImplicitAccount {
         // The conversion from pkh to contract should always succeed
         let contract = Contract::Implicit(pkh.clone());
         let path = concat(&index, &account_path(&contract)?)?;
-        Ok(path.into())
+        Ok(Self {
+            path,
+            public_key_hash: pkh.clone(),
+        })
     }
 
     /// Get the **counter** for the Tezlink account.

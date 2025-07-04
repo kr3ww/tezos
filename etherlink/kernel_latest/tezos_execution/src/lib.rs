@@ -5,14 +5,17 @@
 use account_storage::TezlinkAccount;
 use account_storage::{Manager, TezlinkImplicitAccount, TezlinkOriginatedAccount};
 use mir::{
-    ast::{annotations::FieldAnnotation, entrypoint, IntoMicheline, Micheline},
+    ast::{
+        address_hash::AddressHash, annotations::FieldAnnotation, entrypoint,
+        michelson_key_hash::KeyHash, ByteReprTrait, IntoMicheline, Micheline,
+    },
     context::Ctx,
     parser::Parser,
 };
 use num_bigint::BigInt;
 use num_traits::ops::checked::CheckedSub;
 use tezos_crypto_rs::{base58::FromBase58CheckError, PublicKeyWithHash};
-use tezos_data_encoding::types::Narith;
+use tezos_data_encoding::{enc::BinWriter, types::Narith};
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup::types::{Contract, PublicKey, PublicKeyHash};
@@ -236,8 +239,12 @@ pub fn transfer<Host: Runtime>(
                 &amount.0,
             )?;
 
-            let new_storage =
-                execute_smart_contract(host, &mut dest_contract, parameter)?;
+            let new_storage = execute_smart_contract(
+                host,
+                &src_account,
+                &mut dest_contract,
+                parameter,
+            )?;
 
             TransferTarget::ToContrat(TransferSuccess {
                 storage: Some(new_storage),
@@ -303,7 +310,7 @@ fn apply_balance_changes(
 /// Executes the entrypoint logic of an originated smart contract and returns the new storage and consumed gas.
 fn execute_smart_contract<Host: Runtime>(
     host: &mut Host,
-    source: &impl TezlinkAccount,
+    source: &TezlinkImplicitAccount,
     destination: &mut TezlinkOriginatedAccount,
     parameter: &Option<Parameter>,
 ) -> Result<Vec<u8>, ApplyKernelError> {
@@ -320,7 +327,13 @@ fn execute_smart_contract<Host: Runtime>(
         None => (entrypoint::Entrypoint::default(), Micheline::from(())),
     };
 
+    let mut source_bytes = vec![];
+    source.public_key_hash.bin_write(&mut source_bytes).unwrap();
+    let source = AddressHash::Implicit(KeyHash::from_bytes(&source_bytes).unwrap());
+
     let mut ctx = Ctx::default();
+    ctx.sender = source.clone();
+    ctx.source = source;
     let contract_typechecked = contract_micheline.typecheck_script(&mut ctx)?;
 
     let storage = Micheline::decode_raw(&parser.arena, &storage)?;
