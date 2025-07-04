@@ -5,6 +5,8 @@ Documenting
 This documentation is available online at :doc:`https://octez.tezos.com/docs/ <./index>`,
 and always up to date with branch ``master`` on `GitLab <https://gitlab.com/tezos/tezos>`_.
 
+Dummy change to test merge-train pipeline created after touching only this file docs/README.rst.
+
 Building the documentation
 ==========================
 
