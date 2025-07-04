@@ -1,0 +1,23 @@
+parameter (or (unit %default) (mutez %fund));
+storage unit;
+code
+  {
+    CAR;
+    NIL operation;
+    SWAP;
+    IF_LEFT {
+              DROP;
+            }
+            {
+              SENDER;
+              CONTRACT unit;
+              ASSERT_SOME;
+              SWAP;
+              UNIT;
+              TRANSFER_TOKENS;
+              CONS
+            };
+    UNIT;
+    SWAP;
+    PAIR
+  }

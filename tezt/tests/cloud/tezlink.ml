@@ -18,12 +18,37 @@ let init_tezlink_sequencer (cloud : Cloud.t) (name : string) agent =
   let () = toplog "Initializing the tezlink scenario" in
   let tezlink_config = Temp.file "l2-tezlink-config.yaml" in
   let tez_bootstrap_accounts = Account.Bootstrap.keys |> Array.to_list in
+  let* client = Client.init_mockup ~protocol:Alpha () in
+  let* tez_bootstrap_contracts =
+    let Evm_node.{address; path; initial_storage} =
+      Tezt_etherlink.Michelson_contracts.faucet_contract ()
+    in
+    let script = Tezt_core.Base.read_file path in
+    let* code =
+      Client.convert_script
+        ~script
+        ~src_format:`Michelson
+        ~dst_format:`Binary
+        client
+    in
+    let* storage =
+      Client.convert_data
+        ~data:initial_storage
+        ~src_format:`Michelson
+        ~dst_format:`Binary
+        client
+    in
+    return
+      [String.trim address ^ "," ^ String.trim code ^ "," ^ String.trim storage]
+  in
+
   let*! () =
     Evm_node.make_l2_kernel_installer_config
       ~chain_id
       ~chain_family:"Michelson"
       ~eth_bootstrap_accounts:[]
       ~tez_bootstrap_accounts
+      ~tez_bootstrap_contracts
       ~output:tezlink_config
       ()
   in
