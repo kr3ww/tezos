@@ -365,6 +365,13 @@ pub fn apply_operation<Host: Runtime>(
 
     log!(host, Debug, "Verifying that the operation is valid");
 
+    // Hack: allocate the account before validation to allow reveal of unallocated account
+    TezlinkImplicitAccount::allocate(
+        host,
+        &context,
+        &Contract::Implicit(source.clone()),
+    )?;
+
     let validity_result = is_valid_tezlink_operation(host, &account, &fee, &counter)?;
 
     if let Err(validity_err) = validity_result {
@@ -529,7 +536,6 @@ mod tests {
     }
 
     // Test an operation on an account that has no entry in `/context/contracts/index`
-    // This should fail as an EmptyImplicitContract
     #[test]
     fn apply_operation_empty_account() {
         let mut host = MockKernelHost::default();
@@ -554,7 +560,7 @@ mod tests {
         let expected_receipt = OperationResultSum::Reveal(OperationResult {
             balance_updates: vec![],
             result: ContentResult::Failed(vec![OperationError::Validation(
-                ValidityError::EmptyImplicitContract,
+                ValidityError::CantPayFees(0u64.into()),
             )]),
             internal_operation_results: VecEmpty,
         });
