@@ -13,17 +13,11 @@ val chunk_encoding : t Data_encoding.t
 (** [chunk_to_rlp chunk] encodes a chunk into its RLP format. *)
 val chunk_to_rlp : t -> Rlp.item
 
-(** [prepare ~signer ~timestamp ~number ~parent_hash ~delayed_transactions
-    ~transactions] creates a sequencer blueprint at [timestamp] with a given
-    [number] containing [transactions], signed with [signer]. Returns the list
-    of prepared chunks. *)
+(** [prepare ~signer ~number ~chunks] creates a sequencer blueprint at with a given [number] containing [chunks] and signed with [signer]. Returns the list of prepared chunks. *)
 val prepare :
   signer:Signer.t ->
-  timestamp:Time.Protocol.t ->
   number:Ethereum_types.quantity ->
-  parent_hash:Ethereum_types.block_hash ->
-  delayed_transactions:Ethereum_types.hash list ->
-  transactions:string list ->
+  chunks:string list ->
   t list tzresult Lwt.t
 
 (** [create_inbox_payload ~smart_rollup_address ~chunks] encodes the chunks into
@@ -50,6 +44,8 @@ type kernel_blueprint = {
   transactions : string list;
   timestamp : Time.Protocol.t;
 }
+
+val make_blueprint_chunks : kernel_blueprint -> string list
 
 (** [kernel_blueprint_parent_hash_of_payload sequencer bytes]
     partially decodes fields of a {!kernel_blueprint} and return the

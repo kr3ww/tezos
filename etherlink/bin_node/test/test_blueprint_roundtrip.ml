@@ -59,14 +59,21 @@ let smart_rollup_address =
 
 let make_blueprint ~delayed_transactions ~transactions =
   let cctxt = wallet () in
+  let chunks =
+    Sequencer_blueprint.make_blueprint_chunks
+      {
+        parent_hash = zero_hash;
+        delayed_transactions;
+        transactions;
+        timestamp = Time.Protocol.epoch;
+      }
+  in
+
   let* chunks =
     Sequencer_blueprint.prepare
       ~signer:(Signer.wallet cctxt sequencer_key)
-      ~timestamp:Time.Protocol.epoch
       ~number:(Qty Z.zero)
-      ~parent_hash:zero_hash
-      ~delayed_transactions
-      ~transactions
+      ~chunks
   in
   let blueprint =
     Sequencer_blueprint.create_inbox_payload

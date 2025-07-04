@@ -350,14 +350,20 @@ let main ~data_dir ~cctxt ?signer ?(genesis_timestamp = Misc.now ())
   let* () =
     if status = Created then
       (* Create the first empty block. *)
+      let chunks =
+        Sequencer_blueprint.make_blueprint_chunks
+          {
+            parent_hash = L2_types.genesis_parent_hash ~chain_family;
+            delayed_transactions = [];
+            transactions = [];
+            timestamp = genesis_timestamp;
+          }
+      in
       let* genesis_chunks =
         Sequencer_blueprint.prepare
           ~signer
-          ~timestamp:genesis_timestamp
-          ~transactions:[]
-          ~delayed_transactions:[]
           ~number:Ethereum_types.(Qty Z.zero)
-          ~parent_hash:(L2_types.genesis_parent_hash ~chain_family)
+          ~chunks
       in
       let genesis_payload =
         Sequencer_blueprint.create_inbox_payload

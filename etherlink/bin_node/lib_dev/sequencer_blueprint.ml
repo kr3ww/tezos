@@ -181,14 +181,9 @@ let chunk_of_rlp s =
         (Signature.of_bytes_opt signature)
   | _ -> None
 
-let prepare ~signer ~timestamp ~number ~parent_hash
-    ~(delayed_transactions : Ethereum_types.hash list) ~transactions =
+let prepare ~signer ~number ~chunks =
   let open Lwt_result_syntax in
   let open Rlp in
-  let chunks =
-    make_blueprint_chunks
-      {parent_hash; delayed_transactions; transactions; timestamp}
-  in
   let nb_chunks = List.length chunks in
   let message_from_chunk nb_chunks chunk_index chunk =
     let value = Bytes.of_string chunk in

@@ -1090,14 +1090,17 @@ module State = struct
           failwith "Only sequencer is capable to handle the flushed blueprint"
       | Some signer -> return signer
     in
+    let chunks =
+      Sequencer_blueprint.make_blueprint_chunks
+        {
+          parent_hash;
+          delayed_transactions = hashes;
+          transactions = [];
+          timestamp;
+        }
+    in
     let* blueprint_chunks =
-      Sequencer_blueprint.prepare
-        ~signer
-        ~timestamp
-        ~transactions:[]
-        ~delayed_transactions:hashes
-        ~parent_hash
-        ~number:flushed_level
+      Sequencer_blueprint.prepare ~signer ~number:flushed_level ~chunks
     in
     let payload =
       Sequencer_blueprint.create_inbox_payload
