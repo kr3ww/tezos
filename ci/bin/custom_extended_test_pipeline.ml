@@ -29,10 +29,13 @@ open Common
    under the 1GB hard limit set by GitLab. *)
 (* [job_build_x86_64_release] builds the released executables. *)
 let job_build_x86_64_release =
-  job_build_dynamic_binaries ~__POS__ ~arch:Amd64 ~release:true ()
+  job_build_dynamic_binaries ~__POS__ ~arch:Amd64 ~executables:Release ()
 
-let job_build_x86_64_exp_dev_extra =
-  job_build_dynamic_binaries ~__POS__ ~arch:Amd64 ~release:false ()
+let job_build_x86_64_experimental =
+  job_build_dynamic_binaries ~__POS__ ~arch:Amd64 ~executables:Experimental ()
+
+let job_build_x86_64_dev =
+  job_build_dynamic_binaries ~__POS__ ~arch:Amd64 ~executables:Dev ()
 
 let jobs =
   (* Tezt jobs.
@@ -51,7 +54,8 @@ let jobs =
     Dependent
       [
         Artifacts job_build_x86_64_release;
-        Artifacts job_build_x86_64_exp_dev_extra;
+        Artifacts job_build_x86_64_experimental;
+        Artifacts job_build_x86_64_dev;
         Artifacts job_build_kernels;
         Artifacts job_tezt_fetch_records;
       ]
@@ -151,7 +155,8 @@ let jobs =
     tezt_extra;
     tezt_flaky;
     job_build_x86_64_release;
-    job_build_x86_64_exp_dev_extra;
+    job_build_x86_64_experimental;
+    job_build_x86_64_dev;
     job_build_kernels;
     job_tezt_fetch_records;
     job_datadog_pipeline_trace;

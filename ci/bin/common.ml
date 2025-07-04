@@ -724,23 +724,26 @@ type bin_package_group = A | B
 
 let bin_package_image = Image.mk_external ~image_path:"$DISTRIBUTION"
 
+type executables = Release | Experimental | Dev
+
+let executable_file = function
+  | Release -> "script-inputs/released-executables"
+  | Experimental -> "script-inputs/experimental-executables"
+  | Dev -> "script-inputs/dev-executables"
+
+let executable_suffix = function
+  | Release -> "released"
+  | Experimental -> "experimental"
+  | Dev -> "dev"
+
 let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?retry ?cpu ?storage
-    ?(release = false) ?dependencies ?(sccache_size = "5G") () =
+    ~executables ?dependencies ?(sccache_size = "5G") () =
   let arch_string = arch_to_string arch in
-  let name =
-    sf
-      "oc.build_%s-%s"
-      arch_string
-      (if release then "released" else "exp-dev-extra")
-  in
-  let executable_files =
-    if release then "script-inputs/released-executables"
-    else "script-inputs/experimental-executables script-inputs/dev-executables"
-  in
+  let name = sf "oc.build_%s-%s" arch_string (executable_suffix executables) in
   let build_extra =
-    match (release, arch) with
-    | true, _ -> None
-    | false, Amd64 ->
+    match (executables, arch) with
+    | Release, _ -> None
+    | (Experimental | Dev), Amd64 ->
         Some
           [
             "src/bin_tps_evaluation/main_tps_evaluation.exe";
@@ -748,7 +751,7 @@ let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?retry ?cpu ?storage
             "tezt/tests/main.exe";
             "contrib/octez_injector_server/octez_injector_server.exe";
           ]
-    | false, Arm64 ->
+    | (Experimental | Dev), Arm64 ->
         Some
           [
             "src/bin_tps_evaluation/main_tps_evaluation.exe";
@@ -756,7 +759,7 @@ let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?retry ?cpu ?storage
           ]
   in
   let variables =
-    [("ARCH", arch_string); ("EXECUTABLE_FILES", executable_files)]
+    [("ARCH", arch_string); ("EXECUTABLE_FILES", executable_file executables)]
     @
     match build_extra with
     | Some build_extra -> [("BUILD_EXTRA", String.concat " " build_extra)]
@@ -814,17 +817,26 @@ let job_build_arm64_release ?rules () : tezos_job =
     ~__POS__
     ~arch:Arm64
     ~storage:Ramfs
-    ~release:true
+    ~executables:Release
     ()
 
-let job_build_arm64_exp_dev_extra ?rules () : tezos_job =
+let job_build_arm64_experimental ?rules () : tezos_job =
   job_build_dynamic_binaries
     ?rules
     ~__POS__
     ~arch:Arm64
     ~storage:Ramfs
-    ~release:false
+    ~executables:Experimental
     ~sccache_size:"2G"
+    ()
+
+let job_build_arm64_dev ?rules () : tezos_job =
+  job_build_dynamic_binaries
+    ?rules
+    ~__POS__
+    ~arch:Arm64
+    ~storage:Ramfs
+    ~executables:Dev
     ()
 
 let job_build_kernels ?rules () : tezos_job =

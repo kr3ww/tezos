@@ -602,7 +602,7 @@ let jobs pipeline_type =
       ~retry:
         {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
       ~dependencies:dependencies_needs_start
-      ~release:true
+      ~executables:Release
       ~rules:(make_rules ~changes:changeset_octez_or_doc ())
       ~sccache_size:"2G"
       ()
@@ -613,7 +613,7 @@ let jobs pipeline_type =
   let build_cache_key =
     "dune-build-cache-" ^ Gitlab_ci.Predefined_vars.(show ci_pipeline_id)
   in
-  let job_build_x86_64_exp_dev_extra =
+  let job_build_x86_64_experimental =
     job_build_dynamic_binaries
       ~__POS__
       ~arch:Amd64
@@ -621,7 +621,21 @@ let jobs pipeline_type =
       ~retry:
         {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
       ~dependencies:dependencies_needs_start
-      ~release:false
+      ~executables:Experimental
+      ~rules:(make_rules ~changes:changeset_octez_or_doc ())
+      ()
+    |> enable_dune_cache ~key:build_cache_key ~policy:Push
+  in
+
+  let job_build_x86_64_dev =
+    job_build_dynamic_binaries
+      ~__POS__
+      ~arch:Amd64
+      ~cpu:Very_high
+      ~retry:
+        {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
+      ~dependencies:dependencies_needs_start
+      ~executables:Dev
       ~rules:(make_rules ~changes:changeset_octez_or_doc ())
       ()
     |> enable_dune_cache ~key:build_cache_key ~policy:Push
@@ -631,8 +645,11 @@ let jobs pipeline_type =
   let job_build_arm64_release : Tezos_ci.tezos_job =
     job_build_arm64_release ~rules:build_arm_rules ()
   in
-  let job_build_arm64_exp_dev_extra : Tezos_ci.tezos_job =
-    job_build_arm64_exp_dev_extra ~rules:build_arm_rules ()
+  let job_build_arm64_experimental : Tezos_ci.tezos_job =
+    job_build_arm64_experimental ~rules:build_arm_rules ()
+  in
+  let job_build_arm64_dev : Tezos_ci.tezos_job =
+    job_build_arm64_dev ~rules:build_arm_rules ()
   in
   let job_build_kernels =
     job_build_kernels
@@ -837,11 +854,13 @@ let jobs pipeline_type =
     in
     [
       job_build_arm64_release;
-      job_build_arm64_exp_dev_extra;
+      job_build_arm64_experimental;
+      job_build_arm64_dev;
       job_static_x86_64_experimental;
       job_static_arm64_experimental;
       job_build_x86_64_release;
-      job_build_x86_64_exp_dev_extra;
+      job_build_x86_64_experimental;
+      job_build_x86_64_dev;
       wasm_runtime_check;
       job_build_kernels;
       job_build_dsn_node;
@@ -886,7 +905,8 @@ let jobs pipeline_type =
           (Job job_start
           :: [
                Optional job_build_x86_64_release;
-               Optional job_build_x86_64_exp_dev_extra;
+               Optional job_build_x86_64_experimental;
+               Optional job_build_x86_64_dev;
              ]))
       ~schedule_extended_test:(fun () -> Staged [])
   in
@@ -1075,10 +1095,18 @@ let jobs pipeline_type =
       let build_dependencies = function
         | Amd64 ->
             Dependent
-              [Job job_build_x86_64_release; Job job_build_x86_64_exp_dev_extra]
+              [
+                Job job_build_x86_64_release;
+                Job job_build_x86_64_experimental;
+                Job job_build_x86_64_dev;
+              ]
         | Arm64 ->
             Dependent
-              [Job job_build_arm64_release; Job job_build_arm64_exp_dev_extra]
+              [
+                Job job_build_arm64_release;
+                Job job_build_arm64_experimental;
+                Job job_build_arm64_dev;
+              ]
       in
       let rules =
         (* TODO: Note that all jobs defined here are
@@ -1299,7 +1327,11 @@ let jobs pipeline_type =
         ~rules:(make_rules ~changes:changeset_octez ())
         ~dependencies:
           (Dependent
-             [Job job_build_x86_64_release; Job job_build_x86_64_exp_dev_extra])
+             [
+               Job job_build_x86_64_release;
+               Job job_build_x86_64_experimental;
+               Job job_build_x86_64_dev;
+             ])
         ~before_script:(before_script ~source_version:true ~eval_opam:true [])
         ["dune build @runtest_rejections"]
       |> enable_cargo_cache |> enable_sccache
@@ -1346,7 +1378,11 @@ let jobs pipeline_type =
         ~image:Images.CI.build
         ~dependencies:
           (Dependent
-             [Job job_build_x86_64_release; Job job_build_x86_64_exp_dev_extra])
+             [
+               Job job_build_x86_64_release;
+               Job job_build_x86_64_experimental;
+               Job job_build_x86_64_dev;
+             ])
           (* Since the above dependencies are only for ordering, we do not set [dependent] *)
         ~rules:(make_rules ~changes:changeset_octez ())
         ~before_script:
@@ -1386,7 +1422,8 @@ let jobs pipeline_type =
           (Dependent
              [
                Artifacts job_build_x86_64_release;
-               Artifacts job_build_x86_64_exp_dev_extra;
+               Artifacts job_build_x86_64_experimental;
+               Artifacts job_build_x86_64_dev;
              ])
         ~rules:
           (make_rules
@@ -1532,7 +1569,8 @@ let jobs pipeline_type =
         Dependent
           [
             Artifacts job_build_x86_64_release;
-            Artifacts job_build_x86_64_exp_dev_extra;
+            Artifacts job_build_x86_64_experimental;
+            Artifacts job_build_x86_64_dev;
             Artifacts job_build_kernels;
             Artifacts job_build_dsn_node;
             Artifacts job_tezt_fetch_records;
@@ -1674,7 +1712,8 @@ let jobs pipeline_type =
           ~dependencies:
             (Dependent
                [
-                 Artifacts job_build_x86_64_exp_dev_extra;
+                 Artifacts job_build_x86_64_experimental;
+                 Artifacts job_build_x86_64_dev;
                  Artifacts job_static_x86_64_experimental;
                  Artifacts job_tezt_fetch_records;
                ])
@@ -2007,7 +2046,8 @@ let jobs pipeline_type =
             (Dependent
                [
                  Artifacts job_build_x86_64_release;
-                 Artifacts job_build_x86_64_exp_dev_extra;
+                 Artifacts job_build_x86_64_experimental;
+                 Artifacts job_build_x86_64_dev;
                  Artifacts job_build_kernels;
                  Artifacts job_build_dsn_node;
                ])
