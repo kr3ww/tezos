@@ -95,7 +95,7 @@ type apply_result =
     }
   | Apply_failure
 
-(** [apply_blueprint ~data-dir ~config state payload] applies the
+(** [apply_blueprint ~data-dir ~config ~skip_stage_one state payload] applies the
     blueprint [payload] on top of [evm_state]. If the payload produces
     a block, the new updated EVM state is returned along with the new
     block’s height.
@@ -111,6 +111,7 @@ val apply_blueprint :
   chain_family:_ L2_types.chain_family ->
   config:Wasm_debugger.config ->
   native_execution_policy:Configuration.native_execution_policy ->
+  skip_stage_one:bool ->
   t ->
   Blueprint_types.payload ->
   apply_result tzresult Lwt.t

@@ -325,17 +325,80 @@ type apply_result =
     }
   | Apply_failure
 
+let store_blueprint_chunk evm_state (`External chunk) =
+  let open Lwt_result_syntax in
+  let length = String.length chunk in
+  let unframed = String.sub chunk 22 (length - 22) in
+  let*? decoded = Rlp.decode (Bytes.of_string unframed) in
+  match decoded with
+  | Rlp.List
+      [
+        chunk;
+        Rlp.Value blueprint_number;
+        number_of_chunks;
+        Rlp.Value chunk_index;
+        signature;
+      ]
+  | Rlp.List
+      [
+        chunk;
+        Rlp.Value blueprint_number;
+        number_of_chunks;
+        Rlp.Value chunk_index;
+        _;
+        signature;
+      ] ->
+      let _ = number_of_chunks in
+      let _ = signature in
+      let blueprint_number = blueprint_number |> Bytes.to_string |> Z.of_bits in
+      let chunk_index = chunk_index |> Bytes.to_string |> Z.of_bits in
+      let key =
+        Durable_storage_path.Blueprint.chunk ~blueprint_number ~chunk_index
+      in
+      let value =
+        Rlp.List [Rlp.Value (Bytes.of_string ""); chunk]
+        |> Rlp.encode |> Bytes.to_string
+      in
+      let*! evm_state = modify ~key ~value evm_state in
+      return evm_state
+  | _ -> failwith "Bad RLP structure at %s" __LOC__
+
+let store_blueprint blueprint ~blueprint_number evm_state =
+  let open Lwt_result_syntax in
+  let nb_chunks = List.length blueprint in
+  let* evm_state =
+    List.fold_left_es store_blueprint_chunk evm_state blueprint
+  in
+  let*! evm_state =
+    modify
+      ~key:(Durable_storage_path.Blueprint.nb_chunks ~blueprint_number)
+      ~value:(Z.to_bits (Z.of_int nb_chunks))
+      evm_state
+  in
+  return evm_state
+
 let apply_blueprint ?wasm_pvm_fallback ?log_file ?profile ~data_dir
-    ~chain_family ~config ~native_execution_policy evm_state
+    ~chain_family ~config ~native_execution_policy ~skip_stage_one evm_state
     (blueprint : Blueprint_types.payload) =
   let open Lwt_result_syntax in
   let root = Durable_storage_path.root_of_chain_family chain_family in
-  let exec_inputs =
-    List.map
-      (function `External payload -> `Input ("\001" ^ payload))
-      blueprint
-  in
   let*! (Qty before_height) = current_block_height ~root evm_state in
+  let* evm_state, exec_inputs =
+    if skip_stage_one then
+      let* evm_state =
+        store_blueprint
+          blueprint
+          ~blueprint_number:(Z.succ before_height)
+          evm_state
+      in
+      return (evm_state, [])
+    else
+      return
+        ( evm_state,
+          List.map
+            (function `External payload -> `Input ("\001" ^ payload))
+            blueprint )
+  in
   let* evm_state =
     execute
       ~native_execution:(native_execution_policy = Configuration.Always)

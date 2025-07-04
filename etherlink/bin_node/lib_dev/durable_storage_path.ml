@@ -166,6 +166,16 @@ module Block = struct
   let current_hash ~root = blocks ~root ^ "/current/hash"
 end
 
+module Blueprint = struct
+  let blueprint blueprint_number =
+    EVM.make "/blueprints/" ^ Z.to_string blueprint_number
+
+  let chunk ~blueprint_number ~chunk_index =
+    blueprint blueprint_number ^ "/" ^ Z.to_string chunk_index
+
+  let nb_chunks ~blueprint_number = blueprint blueprint_number ^ "/nb_chunks"
+end
+
 module Indexes = struct
   let indexes ~root = root ^ "/indexes"
 

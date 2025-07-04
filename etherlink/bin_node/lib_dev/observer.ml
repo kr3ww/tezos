@@ -43,6 +43,7 @@ let on_new_blueprint (type f)
     (* Apply blueprint is allowed to fail. *)
     let*! res =
       Evm_context.apply_blueprint
+        ~skip_stage_one:false
         ~events
         blueprint.timestamp
         blueprint.payload

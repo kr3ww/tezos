@@ -365,7 +365,11 @@ let main ~data_dir ~cctxt ?signer ?(genesis_timestamp = Misc.now ())
           ~chunks:genesis_chunks
       in
       let* _tx_hashes =
-        Evm_context.apply_blueprint genesis_timestamp genesis_payload []
+        Evm_context.apply_blueprint
+          ~skip_stage_one:false
+          genesis_timestamp
+          genesis_payload
+          []
       in
       Blueprints_publisher.publish
         Z.zero

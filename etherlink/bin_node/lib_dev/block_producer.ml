@@ -172,7 +172,11 @@ let produce_block_with_transactions ~signer ~timestamp ~smart_rollup_address
       delayed_hashes
   in
   let* confirmed_txs =
-    Evm_context.apply_blueprint timestamp blueprint_payload delayed_transactions
+    Evm_context.apply_blueprint
+      ~skip_stage_one:true
+      timestamp
+      blueprint_payload
+      delayed_transactions
   in
   let (Qty number) = head_info.next_blueprint_number in
   let* () =

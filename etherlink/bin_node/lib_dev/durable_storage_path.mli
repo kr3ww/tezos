@@ -104,6 +104,12 @@ module Block : sig
   val current_hash : root:path -> path
 end
 
+module Blueprint : sig
+  val chunk : blueprint_number:Z.t -> chunk_index:Z.t -> path
+
+  val nb_chunks : blueprint_number:Z.t -> path
+end
+
 module Indexes : sig
   (** Make the path to the indexed block hash. *)
   val block_by_number : root:path -> Block.number -> path

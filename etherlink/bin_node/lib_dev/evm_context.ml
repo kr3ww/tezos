@@ -800,7 +800,7 @@ module State = struct
       This is because [apply_blueprint_store_unsafe] is expected to be called
       within a SQL transaction to make sure the node’s store is not left in an
       inconsistent state in case of error. *)
-  let apply_blueprint_store_unsafe ctxt conn timestamp payload
+  let apply_blueprint_store_unsafe ~skip_stage_one ctxt conn timestamp payload
       delayed_transactions =
     let open Lwt_result_syntax in
     Evm_store.assert_in_transaction conn ;
@@ -879,6 +879,7 @@ module State = struct
             ~data_dir
             ~chain_family
             ~config
+            ~skip_stage_one
             evm_state
             payload)
     in
@@ -1115,8 +1116,8 @@ module State = struct
     ctxt.session.evm_state <- cleaned_evm_state ;
     return_unit
 
-  let rec apply_blueprint ?(events = []) ctxt conn timestamp payload
-      delayed_transactions : 'a L2_types.block tzresult Lwt.t =
+  let rec apply_blueprint ?(events = []) ~skip_stage_one ctxt conn timestamp
+      payload delayed_transactions : 'a L2_types.block tzresult Lwt.t =
     let open Lwt_result_syntax in
     let+ current_block, _execution_gas =
       Misc.with_timing_f_e (fun (block, execution_gas) ->
@@ -1131,6 +1132,7 @@ module State = struct
              execution_gas ) =
         let* () = apply_evm_events conn ctxt events in
         apply_blueprint_store_unsafe
+          ~skip_stage_one
           ctxt
           conn
           timestamp
@@ -1404,7 +1406,14 @@ module State = struct
     in
     (* Apply the blueprint. *)
     let* _block =
-      apply_blueprint ~events ctxt conn timestamp payload delayed_transactions
+      apply_blueprint
+        ~skip_stage_one:false
+        ~events
+        ctxt
+        conn
+        timestamp
+        payload
+        delayed_transactions
     in
     return ctxt.session.evm_state
 
@@ -1863,6 +1872,7 @@ module State = struct
         in
         let* _block =
           apply_blueprint
+            ~skip_stage_one:false
             ~events
             ctxt
             conn
@@ -2048,13 +2058,15 @@ module Handlers = struct
         let ctxt = Worker.state self in
         State.Transaction.run ctxt @@ fun ctxt conn ->
         State.apply_evm_events ?finalized_level conn ctxt events
-    | Apply_blueprint {events; timestamp; payload; delayed_transactions} ->
+    | Apply_blueprint
+        {events; timestamp; payload; delayed_transactions; skip_stage_one} ->
         protect @@ fun () ->
         let ctxt = Worker.state self in
         State.Transaction.run ctxt @@ fun ctxt conn ->
         let* block =
           State.apply_blueprint
             ?events
+            ~skip_stage_one
             ctxt
             conn
             timestamp
@@ -2427,9 +2439,11 @@ let init_from_rollup_node ~configuration ~omit_delayed_tx_events ~data_dir
     (Apply_evm_events
        {finalized_level = Some finalized_level; events = evm_events})
 
-let apply_blueprint ?events timestamp payload delayed_transactions =
+let apply_blueprint ?events ~skip_stage_one timestamp payload
+    delayed_transactions =
   worker_wait_for_request
-    (Apply_blueprint {events; timestamp; payload; delayed_transactions})
+    (Apply_blueprint
+       {events; timestamp; payload; delayed_transactions; skip_stage_one})
 
 let apply_finalized_levels ~l1_level ~start_l2_level ~end_l2_level =
   worker_wait_for_request

@@ -510,6 +510,7 @@ let replay ctxt ?(log_file = "replay") ?profile
         Lwt.return_unit)
     @@ fun () ->
     Evm_state.apply_blueprint
+      ~skip_stage_one:false
       ~log_file
       ?profile
       ~data_dir:ctxt.data_dir
