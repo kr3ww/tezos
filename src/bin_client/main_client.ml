@@ -170,6 +170,44 @@ let get_commands_for_version ~timeout ctxt network chain block protocol =
             (Some version, Client_commands.commands_for_version version network)
       )
 
+let test_commands =
+  let test total (cctxt : #Client_context.full) =
+    let open Lwt_result_syntax in
+    let total = int_of_string total in
+    let rec loop n =
+      if n > total then return_unit
+      else
+        let* _heads, stopper =
+          Tezos_shell_services.Monitor_services.heads cctxt cctxt#chain
+        in
+        Format.eprintf "%d. Connection established... %!" n ;
+        stopper () ;
+        (* Making sure stream is closed, just in case. *)
+        let*! () = Lwt_stream.closed _heads in
+        Format.eprintf "stopped.@." ;
+        loop (n + 1)
+    in
+    let* () = loop 1 in
+    Format.eprintf "@." ;
+    let*! () = Lwt_unix.sleep 2. in
+    let (_ : int) =
+      Format.ksprintf Sys.command "lsof -i -a -p %d" (Unix.getpid ())
+    in
+    Format.eprintf "\nPlease kill me :(@." ;
+    Lwt_utils.never_ending ()
+  in
+  let open Tezos_clic in
+  [
+    command
+      ~group:{name = "test"; title = "test"}
+      ~desc:"Test repeat monitoring."
+      no_options
+      (prefixes ["test"; "monitor"]
+      @@ string ~name:"repeat" ~desc:"number of connections to repeat"
+      @@ stop)
+      (fun () -> test);
+  ]
+
 let select_commands ctxt {chain; block; protocol; _} =
   let open Lwt_syntax in
   let timeout = timeout_seconds () in
@@ -185,6 +223,6 @@ let select_commands ctxt {chain; block; protocol; _} =
     @ Mockup_commands.commands ()
     @ Tezos_proxy.Proxy_commands.commands ()
     @ Client_smart_rollup_commands.commands ()
-    @ commands_for_version)
+    @ commands_for_version @ test_commands)
 
 let () = Client_main_run.run (module Client_config) ~select_commands
