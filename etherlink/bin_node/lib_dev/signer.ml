@@ -55,4 +55,4 @@ let sequencer_key = function
 
 let sign = function
   | Wallet (cctxt, sk) -> Client_keys.sign cctxt sk
-  | Gcp_kms kms -> Gcp_kms.sign kms
+  | Gcp_kms kms -> Gcp_kms.sign kms Blake2B

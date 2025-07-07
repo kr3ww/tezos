@@ -12,6 +12,14 @@ type t = {
   mutable auth_token : string;
 }
 
+type signature_algorithm = EC_SIGN_P256_SHA256
+
+type hash_algorithm = Blake2B
+
+let signature_algorithm_of_string = function
+  | "EC_SIGN_P256_SHA256" -> Some EC_SIGN_P256_SHA256
+  | _ -> None
+
 let service_name = "Gcp_kms"
 
 let kms_uri = Uri.of_string "https://cloudkms.googleapis.com/"
@@ -167,12 +175,16 @@ let get_public_key kms_handler =
   if Cohttp.Response.status response = `OK then
     match Ezjsonm.value_from_string_result body_str with
     | Ok json -> (
-        match Ezjsonm.find_opt json ["pem"] with
-        | Some (`String pem) -> (
-            match X509.Public_key.decode_pem pem with
-            | Ok pem -> return pem
-            | Error (`Msg err) ->
-                failwith "Could not decode pem public key (%s)" err)
+        match
+          (Ezjsonm.find_opt json ["algorithm"], Ezjsonm.find_opt json ["pem"])
+        with
+        | Some (`String algo), Some (`String pem) ->
+            let*? t =
+              Option.to_result
+                ~none:[error_of_fmt "Unsupported algorithm %s" algo]
+                (signature_algorithm_of_string algo)
+            in
+            return (t, pem)
         | _ ->
             failwith
               "Could not fetch the public key from the KMS response (%s)"
@@ -192,17 +204,30 @@ let extract_tail der_str n =
   if len < n then error_with "input is too short"
   else Result.return (String.sub der_str (len - n) n)
 
+let key_of_pem algo pem =
+  let open Result_syntax in
+  match algo with
+  | EC_SIGN_P256_SHA256 -> (
+      let* pem =
+        match X509.Public_key.decode_pem pem with
+        | Ok pem -> return pem
+        | Error (`Msg err) ->
+            error_with "Could not decode pem public key (%s)" err
+      in
+      let key_str = X509.Public_key.encode_der pem in
+      let* key_str = extract_tail key_str 65 in
+      match
+        Signature.Public_key.of_bytes_without_validation
+          (Bytes.unsafe_of_string (Format.sprintf "\x02%s" key_str))
+      with
+      | Some res -> return res
+      | _ -> error_with "Not a valid public key")
+
 let public_key kms_handler =
   let open Lwt_result_syntax in
-  let* pem = get_public_key kms_handler in
-  let key_str = X509.Public_key.encode_der pem in
-  let*? key_str = extract_tail key_str 65 in
-  match
-    Signature.Public_key.of_bytes_without_validation
-      (Bytes.unsafe_of_string (Format.sprintf "\x02%s" key_str))
-  with
-  | Some res -> return res
-  | _ -> failwith "Not a valid public key"
+  let* algo, pem = get_public_key kms_handler in
+  let*? key = key_of_pem algo pem in
+  return key
 
 let ecdsa_sig =
   Asn.S.(
@@ -215,9 +240,12 @@ let pad32 s =
   else if String.length s = 32 then Ok s
   else error_with "Unexpected length for r or s: %d" (String.length s)
 
-let digest payload =
-  Tezos_crypto.(
-    Base64.encode_string @@ Blake2B.to_string @@ Blake2B.hash_bytes [payload])
+let digest hash payload =
+  match hash with
+  | Blake2B ->
+      Tezos_crypto.(
+        Base64.encode_string @@ Blake2B.to_string
+        @@ Blake2B.hash_bytes [payload])
 
 let sign_rpc kms_handler digest =
   let open Lwt_result_syntax in
@@ -270,9 +298,9 @@ let signature_of_b64encoded b64_sig =
   let*? p256_sig = Signature.P256.of_string signature in
   return (Signature.of_p256 p256_sig)
 
-let sign kms_handler payload =
+let sign kms_handler hash payload =
   let open Lwt_result_syntax in
-  let digest = digest payload in
+  let digest = digest hash payload in
   let* b64_sig = sign_rpc kms_handler digest in
   signature_of_b64encoded b64_sig
 
