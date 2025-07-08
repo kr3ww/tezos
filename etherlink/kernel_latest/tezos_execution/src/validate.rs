@@ -2,7 +2,6 @@
 //
 // SPDX-License-Identifier: MIT
 
-use tezos_data_encoding::types::Narith;
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_tezlink::{
     operation::{ManagerOperation, OperationContent},
@@ -24,21 +23,17 @@ pub fn is_valid_tezlink_operation<Host: Runtime>(
         return Ok(Err(ValidityError::EmptyImplicitContract));
     }
 
+    if let Err(err) = account.check_counter_increment(host, &operation.counter)? {
+        // Counter verification failed, return the error
+        return Ok(Err(err));
+    }
+
     // The manager account must be solvent to pay the announced fees.
     // TODO: account balance should not be stored as U256
     let balance = account.balance(host)?;
 
     if balance.0 < operation.fee.0 {
         return Ok(Err(ValidityError::CantPayFees(balance)));
-    }
-
-    let previous_counter = account.counter(host)?;
-
-    // The provided counter value must be the successor of the manager's counter.
-    let succ_counter = Narith(&previous_counter.0 + 1_u64);
-
-    if succ_counter != operation.counter {
-        return Ok(Err(ValidityError::InvalidCounter(previous_counter)));
     }
 
     Ok(Ok(()))

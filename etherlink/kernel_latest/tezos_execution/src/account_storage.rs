@@ -14,6 +14,7 @@ use tezos_smart_rollup::{
 };
 use tezos_smart_rollup_host::path::{concat, OwnedPath, RefPath};
 use tezos_storage::{read_nom_value, read_optional_nom_value, store_bin};
+use tezos_tezlink::operation_result::{CounterError, ValidityError};
 
 // This enum is inspired of `src/proto_alpha/lib_protocol/manager_repr.ml`
 // A manager can be:
@@ -191,15 +192,6 @@ impl TezlinkImplicitAccount {
         Ok(())
     }
 
-    /// Verify if an account is allocated by attempting to read its balance
-    pub fn allocated(
-        &self,
-        host: &impl Runtime,
-    ) -> Result<bool, tezos_storage::error::Error> {
-        let path = concat(&self.path, &BALANCE_PATH)?;
-        Ok(Some(ValueType::Value) == host.store_has(&path)?)
-    }
-
     /// Allocate an account in the durable storage. Does nothing if account was
     /// already allocated.
     pub fn allocate(
@@ -219,6 +211,47 @@ impl TezlinkImplicitAccount {
             account.set_manager_public_key_hash(host, pkh)?;
         }
         Ok(false)
+    }
+
+    // Below this comment is multiple functions useful for validate an operation
+
+    /// Verify if an account is allocated by attempting to read its balance
+    pub fn allocated(
+        &self,
+        host: &impl Runtime,
+    ) -> Result<bool, tezos_storage::error::Error> {
+        let path = concat(&self.path, &BALANCE_PATH)?;
+        Ok(Some(ValueType::Value) == host.store_has(&path)?)
+    }
+
+    /// Inspired from `contract_storage.ml` in the Tezos protocol
+    /// This function verifies that the counter given in argument is the
+    /// successor of the stored counter. If not, it returns the appropriate
+    /// error.
+    pub fn check_counter_increment(
+        &self,
+        host: &impl Runtime,
+        counter: &Narith,
+    ) -> Result<Result<(), ValidityError>, tezos_storage::error::Error> {
+        let contract_counter = self.counter(host)?;
+        // The provided counter value must be the successor of the manager's counter.
+        let expected_counter = Narith(&contract_counter.0 + 1_u64);
+
+        if &expected_counter == counter {
+            Ok(Ok(()))
+        } else if expected_counter.0 > counter.0 {
+            let error = CounterError {
+                expected: expected_counter,
+                found: counter.clone(),
+            };
+            Ok(Err(ValidityError::CounterInThePast(error)))
+        } else {
+            let error = CounterError {
+                expected: expected_counter,
+                found: counter.clone(),
+            };
+            Ok(Err(ValidityError::CounterInTheFuture(error)))
+        }
     }
 }
 
