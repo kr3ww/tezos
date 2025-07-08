@@ -57,14 +57,14 @@ tezt:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   - oc.build_kernels
   - oc.tezt:fetch-records
   dependencies:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   - oc.build_kernels
   - oc.tezt:fetch-records
   timeout: 40 minutes
@@ -118,14 +118,14 @@ tezt-time-sensitive:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   - oc.build_kernels
   - oc.tezt:fetch-records
   dependencies:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   - oc.build_kernels
   - oc.tezt:fetch-records
   timeout: 60 minutes
@@ -178,14 +178,14 @@ tezt-slow:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   - oc.build_kernels
   - oc.tezt:fetch-records
   dependencies:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   - oc.build_kernels
   - oc.tezt:fetch-records
   timeout: 60 minutes
@@ -239,14 +239,14 @@ tezt-extra:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   - oc.build_kernels
   - oc.tezt:fetch-records
   dependencies:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   - oc.build_kernels
   - oc.tezt:fetch-records
   timeout: 60 minutes
@@ -300,14 +300,14 @@ tezt-flaky:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   - oc.build_kernels
   - oc.tezt:fetch-records
   dependencies:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   - oc.build_kernels
   - oc.tezt:fetch-records
   allow_failure: true
@@ -442,8 +442,6 @@ oc.build_x86_64-experimental:
   variables:
     ARCH: x86_64
     EXECUTABLE_FILES: script-inputs/experimental-executables
-    BUILD_EXTRA: src/bin_tps_evaluation/main_tps_evaluation.exe src/bin_octogram/octogram_main.exe
-      tezt/tests/main.exe contrib/octez_injector_server/octez_injector_server.exe
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
     SCCACHE_CACHE_SIZE: 5G
@@ -464,7 +462,7 @@ oc.build_x86_64-experimental:
     - etherlink-governance-observer
     when: on_success
 
-oc.build_x86_64-dev:
+oc.build_x86_64-dev-extra:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:

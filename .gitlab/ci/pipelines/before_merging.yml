@@ -492,8 +492,6 @@ oc.build_arm64-experimental:
   variables:
     ARCH: arm64
     EXECUTABLE_FILES: script-inputs/experimental-executables
-    BUILD_EXTRA: src/bin_tps_evaluation/main_tps_evaluation.exe src/bin_octogram/octogram_main.exe
-      tezt/tests/main.exe
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
     SCCACHE_CACHE_SIZE: 2G
@@ -513,7 +511,7 @@ oc.build_arm64-experimental:
     - etherlink-governance-observer
     when: on_success
 
-oc.build_arm64-dev:
+oc.build_arm64-dev-extra:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
@@ -894,8 +892,6 @@ oc.build_x86_64-experimental:
   variables:
     ARCH: x86_64
     EXECUTABLE_FILES: script-inputs/experimental-executables
-    BUILD_EXTRA: src/bin_tps_evaluation/main_tps_evaluation.exe src/bin_octogram/octogram_main.exe
-      tezt/tests/main.exe contrib/octez_injector_server/octez_injector_server.exe
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
     SCCACHE_CACHE_SIZE: 5G
@@ -924,7 +920,7 @@ oc.build_x86_64-experimental:
     - stuck_or_timeout_failure
     - runner_system_failure
 
-oc.build_x86_64-dev:
+oc.build_x86_64-dev-extra:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
@@ -1931,7 +1927,7 @@ oc.integration:compiler-rejections:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -2024,7 +2020,7 @@ oc.script:snapshot_alpha_and_link:
     optional: true
   - job: oc.build_x86_64-experimental
     optional: true
-  - job: oc.build_x86_64-dev
+  - job: oc.build_x86_64-dev-extra
     optional: true
   dependencies:
   - oc.docker:ci:amd64
@@ -2103,7 +2099,7 @@ oc.script:test_octez_release_versions:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -2159,12 +2155,12 @@ oc.test-liquidity-baking-scripts:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   dependencies:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   timeout: 60 minutes
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -2690,7 +2686,7 @@ oc.unit:non-proto-x86_64:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -2759,7 +2755,7 @@ oc.unit:etherlink-x86_64:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -2846,7 +2842,7 @@ oc.unit:other-x86_64:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -2933,7 +2929,7 @@ oc.unit:proto-x86_64:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -3020,7 +3016,7 @@ oc.unit:non-proto-arm64:
   - oc.docker:ci:arm64
   - oc.build_arm64-released
   - oc.build_arm64-experimental
-  - oc.build_arm64-dev
+  - oc.build_arm64-dev-extra
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
@@ -3096,7 +3092,7 @@ oc.unit:webassembly-x86_64:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   dependencies:
   - oc.docker:ci:amd64
   timeout: 20 minutes
@@ -3143,7 +3139,7 @@ oc.unit:protocol_compiles:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -3190,7 +3186,7 @@ de.unit:x86_64:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -3215,7 +3211,7 @@ de.unit:arm64:
   - oc.docker:ci:arm64
   - oc.build_arm64-released
   - oc.build_arm64-experimental
-  - oc.build_arm64-dev
+  - oc.build_arm64-dev-extra
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
@@ -3240,7 +3236,7 @@ resto.unit:x86_64:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   dependencies:
   - oc.docker:ci:amd64
   timeout: 10 minutes
@@ -3265,7 +3261,7 @@ resto.unit:arm64:
   - oc.docker:ci:arm64
   - oc.build_arm64-released
   - oc.build_arm64-experimental
-  - oc.build_arm64-dev
+  - oc.build_arm64-dev-extra
   dependencies:
   - oc.docker:ci:arm64
   timeout: 10 minutes
@@ -3361,7 +3357,7 @@ tezt:
   - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   - oc.build_kernels
   - oc.build_dsn_node
   - oc.tezt:fetch-records
@@ -3370,7 +3366,7 @@ tezt:
   - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   - oc.build_kernels
   - oc.build_dsn_node
   - oc.tezt:fetch-records
@@ -3456,7 +3452,7 @@ tezt-time-sensitive:
   - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   - oc.build_kernels
   - oc.build_dsn_node
   - oc.tezt:fetch-records
@@ -3465,7 +3461,7 @@ tezt-time-sensitive:
   - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   - oc.build_kernels
   - oc.build_dsn_node
   - oc.tezt:fetch-records
@@ -3551,7 +3547,7 @@ tezt-slow:
   - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   - oc.build_kernels
   - oc.build_dsn_node
   - oc.tezt:fetch-records
@@ -3560,7 +3556,7 @@ tezt-slow:
   - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   - oc.build_kernels
   - oc.build_dsn_node
   - oc.tezt:fetch-records
@@ -3643,7 +3639,7 @@ tezt-extra:
   - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   - oc.build_kernels
   - oc.build_dsn_node
   - oc.tezt:fetch-records
@@ -3652,7 +3648,7 @@ tezt-extra:
   - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   - oc.build_kernels
   - oc.build_dsn_node
   - oc.tezt:fetch-records
@@ -3735,7 +3731,7 @@ tezt-flaky:
   - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   - oc.build_kernels
   - oc.build_dsn_node
   - oc.tezt:fetch-records
@@ -3744,7 +3740,7 @@ tezt-flaky:
   - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   - oc.build_kernels
   - oc.build_dsn_node
   - oc.tezt:fetch-records
@@ -3829,14 +3825,14 @@ tezt:static-binaries:
   - oc.docker:ci:amd64
   - select_tezts
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   - oc.build:static-x86_64-linux-binaries
   - oc.tezt:fetch-records
   dependencies:
   - oc.docker:ci:amd64
   - select_tezts
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   - oc.build:static-x86_64-linux-binaries
   - oc.tezt:fetch-records
   timeout: 60 minutes
@@ -4067,14 +4063,14 @@ documentation:manuals:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   - oc.build_kernels
   - oc.build_dsn_node
   dependencies:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-experimental
-  - oc.build_x86_64-dev
+  - oc.build_x86_64-dev-extra
   - oc.build_kernels
   - oc.build_dsn_node
   timeout: 60 minutes

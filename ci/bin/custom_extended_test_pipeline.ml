@@ -34,8 +34,8 @@ let job_build_x86_64_release =
 let job_build_x86_64_experimental =
   job_build_dynamic_binaries ~__POS__ ~arch:Amd64 ~executables:Experimental ()
 
-let job_build_x86_64_dev =
-  job_build_dynamic_binaries ~__POS__ ~arch:Amd64 ~executables:Dev ()
+let job_build_x86_64_dev_extra =
+  job_build_dynamic_binaries ~__POS__ ~arch:Amd64 ~executables:Dev_extra ()
 
 let jobs =
   (* Tezt jobs.
@@ -55,7 +55,7 @@ let jobs =
       [
         Artifacts job_build_x86_64_release;
         Artifacts job_build_x86_64_experimental;
-        Artifacts job_build_x86_64_dev;
+        Artifacts job_build_x86_64_dev_extra;
         Artifacts job_build_kernels;
         Artifacts job_tezt_fetch_records;
       ]
@@ -156,7 +156,7 @@ let jobs =
     tezt_flaky;
     job_build_x86_64_release;
     job_build_x86_64_experimental;
-    job_build_x86_64_dev;
+    job_build_x86_64_dev_extra;
     job_build_kernels;
     job_tezt_fetch_records;
     job_datadog_pipeline_trace;

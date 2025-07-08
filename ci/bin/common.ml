@@ -724,17 +724,17 @@ type bin_package_group = A | B
 
 let bin_package_image = Image.mk_external ~image_path:"$DISTRIBUTION"
 
-type executables = Release | Experimental | Dev
+type executables = Release | Experimental | Dev_extra
 
 let executable_file = function
   | Release -> "script-inputs/released-executables"
   | Experimental -> "script-inputs/experimental-executables"
-  | Dev -> "script-inputs/dev-executables"
+  | Dev_extra -> "script-inputs/dev-executables"
 
 let executable_suffix = function
   | Release -> "released"
   | Experimental -> "experimental"
-  | Dev -> "dev"
+  | Dev_extra -> "dev-extra"
 
 let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?retry ?cpu ?storage
     ~executables ?dependencies ?(sccache_size = "5G") () =
@@ -742,8 +742,8 @@ let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?retry ?cpu ?storage
   let name = sf "oc.build_%s-%s" arch_string (executable_suffix executables) in
   let build_extra =
     match (executables, arch) with
-    | Release, _ -> None
-    | (Experimental | Dev), Amd64 ->
+    | (Release | Experimental), _ -> None
+    | Dev_extra, Amd64 ->
         Some
           [
             "src/bin_tps_evaluation/main_tps_evaluation.exe";
@@ -751,7 +751,7 @@ let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?retry ?cpu ?storage
             "tezt/tests/main.exe";
             "contrib/octez_injector_server/octez_injector_server.exe";
           ]
-    | (Experimental | Dev), Arm64 ->
+    | Dev_extra, Arm64 ->
         Some
           [
             "src/bin_tps_evaluation/main_tps_evaluation.exe";
@@ -830,13 +830,13 @@ let job_build_arm64_experimental ?rules () : tezos_job =
     ~sccache_size:"2G"
     ()
 
-let job_build_arm64_dev ?rules () : tezos_job =
+let job_build_arm64_dev_extra ?rules () : tezos_job =
   job_build_dynamic_binaries
     ?rules
     ~__POS__
     ~arch:Arm64
     ~storage:Ramfs
-    ~executables:Dev
+    ~executables:Dev_extra
     ()
 
 let job_build_kernels ?rules () : tezos_job =

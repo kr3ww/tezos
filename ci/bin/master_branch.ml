@@ -184,14 +184,16 @@ let jobs =
   let job_build_arm64_experimental =
     job_build_arm64_experimental ~rules:build_arm_rules ()
   in
-  let job_build_arm64_dev = job_build_arm64_dev ~rules:build_arm_rules () in
+  let job_build_arm64_dev_extra =
+    job_build_arm64_dev_extra ~rules:build_arm_rules ()
+  in
   [
     (* Stage: build *)
     job_static_x86_64;
     job_static_arm64;
     job_build_arm64_release;
     job_build_arm64_experimental;
-    job_build_arm64_dev;
+    job_build_arm64_dev_extra;
     (* Stage: sanity *)
     job_datadog_pipeline_trace;
     (* Stage: test_coverage *)

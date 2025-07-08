@@ -263,8 +263,6 @@ oc.build_arm64-experimental:
   variables:
     ARCH: arm64
     EXECUTABLE_FILES: script-inputs/experimental-executables
-    BUILD_EXTRA: src/bin_tps_evaluation/main_tps_evaluation.exe src/bin_octogram/octogram_main.exe
-      tezt/tests/main.exe
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
     SCCACHE_CACHE_SIZE: 2G
@@ -284,7 +282,7 @@ oc.build_arm64-experimental:
     - etherlink-governance-observer
     when: on_success
 
-oc.build_arm64-dev:
+oc.build_arm64-dev-extra:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
