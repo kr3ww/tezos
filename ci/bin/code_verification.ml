@@ -2207,4 +2207,4 @@ let jobs pipeline_type =
   in
   ignore
     (start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual) ;
-  start_stage @ build
+  start_stage @ [job_build_x86_64_experimental; job_build_x86_64_dev_extra]
