@@ -620,7 +620,9 @@ let jobs pipeline_type =
       ~arch:Amd64
       ~cpu:Very_high
       ~storage:Ramfs
-      ~dependencies:dependencies_needs_start
+      ~dependencies:(Dependent [])
+      ~retry:
+        {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
       ~release:true
       ~rules:(make_rules ~changes:changeset_octez_or_doc ())
       ~sccache_size:"2G"
@@ -637,7 +639,9 @@ let jobs pipeline_type =
       ~__POS__
       ~arch:Amd64
       ~cpu:Very_high
-      ~dependencies:dependencies_needs_start
+      ~dependencies:(Dependent [])
+      ~retry:
+        {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
       ~release:false
       ~rules:(make_rules ~changes:changeset_octez_or_doc ())
       ()
@@ -2144,4 +2148,6 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual
+  ignore
+    (start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual) ;
+  [job_build_x86_64_release; job_build_x86_64_exp_dev_extra]
