@@ -620,7 +620,7 @@ let jobs pipeline_type =
       ~cpu:Very_high
       ~retry:
         {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
-      ~dependencies:dependencies_needs_start
+      ~dependencies:(Dependent [])
       ~executables:Experimental
       ~rules:(make_rules ~changes:changeset_octez_or_doc ())
       ()
@@ -634,7 +634,7 @@ let jobs pipeline_type =
       ~cpu:Very_high
       ~retry:
         {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
-      ~dependencies:dependencies_needs_start
+      ~dependencies:(Dependent [])
       ~executables:Dev_extra
       ~rules:(make_rules ~changes:changeset_octez_or_doc ())
       ()
@@ -2207,4 +2207,4 @@ let jobs pipeline_type =
   in
   ignore
     (start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual) ;
-  start_stage @ [job_build_x86_64_experimental; job_build_x86_64_dev_extra]
+  [job_build_x86_64_experimental; job_build_x86_64_dev_extra]

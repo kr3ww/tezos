@@ -2,7 +2,6 @@
 # Edit file ci/bin/main.ml instead.
 
 stages:
-- start
 - images
 - build
 
@@ -26,27 +25,6 @@ oc.docker:ci:amd64:
   artifacts:
     reports:
       dotenv: ci_image_tag.env
-
-trigger:
-  image: datadog/ci:v2.44.0
-  stage: start
-  tags:
-  - gcp
-  rules:
-  - if: $GITLAB_USER_LOGIN != "nomadic-margebot" && $CI_MERGE_REQUEST_ASSIGNEES !~
-      /nomadic-margebot/ && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train"
-    when: manual
-    allow_failure: false
-  - when: always
-  dependencies: []
-  timeout: 10 minutes
-  before_script:
-  - . ./scripts/ci/datadog_send_job_info.sh
-  script:
-  - echo 'Trigger pipeline!'
-  - CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
-  - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
-    --tags mr_number:$CI_MERGE_REQUEST_IID
 
 oc.build_x86_64-experimental:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -87,7 +65,6 @@ oc.build_x86_64-experimental:
     when: on_success
   needs:
   - oc.docker:ci:amd64
-  - trigger
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -190,7 +167,6 @@ oc.build_x86_64-dev-extra:
     when: on_success
   needs:
   - oc.docker:ci:amd64
-  - trigger
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
