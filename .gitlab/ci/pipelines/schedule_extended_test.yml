@@ -98,6 +98,7 @@ oc.build_x86_64-experimental:
     when:
     - stuck_or_timeout_failure
     - runner_system_failure
+  parallel: 20
 
 oc.build_x86_64-dev-extra:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -173,3 +174,4 @@ oc.build_x86_64-dev-extra:
     when:
     - stuck_or_timeout_failure
     - runner_system_failure
+  parallel: 20

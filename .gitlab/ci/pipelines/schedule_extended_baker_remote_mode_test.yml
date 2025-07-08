@@ -406,6 +406,7 @@ oc.build_x86_64-released:
     - _build/default/contrib/octez_injector_server/octez_injector_server.exe
     - etherlink-governance-observer
     when: on_success
+  parallel: 20
 
 oc.build_x86_64-experimental:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -461,6 +462,7 @@ oc.build_x86_64-experimental:
     - _build/default/contrib/octez_injector_server/octez_injector_server.exe
     - etherlink-governance-observer
     when: on_success
+  parallel: 20
 
 oc.build_x86_64-dev-extra:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -518,6 +520,7 @@ oc.build_x86_64-dev-extra:
     - _build/default/contrib/octez_injector_server/octez_injector_server.exe
     - etherlink-governance-observer
     when: on_success
+  parallel: 20
 
 oc.build_kernels:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}

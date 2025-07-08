@@ -801,6 +801,7 @@ let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?retry ?cpu ?storage
            [])
       ~variables
       ~artifacts
+      ~parallel:(Vector 20)
       ["./scripts/ci/build_full_unreleased.sh"]
     |> enable_cargo_cache
     |> enable_sccache ~cache_size:sccache_size
