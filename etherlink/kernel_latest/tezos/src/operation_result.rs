@@ -241,7 +241,7 @@ pub enum ContentResult<M: OperationKind> {
 #[derive(PartialEq, Debug, NomReader, BinWriter)]
 pub enum Balance {
     Account(Contract),
-    Block,
+    BlockFees,
 }
 
 /// Inspired from update_origin_encoding src/proto_alpha/lib_protocol/receipt_repr.ml
@@ -277,16 +277,17 @@ pub enum OperationResultSum {
 }
 
 pub fn produce_operation_result<M: OperationKind>(
+    balance_updates: Vec<BalanceUpdate>,
     result: Result<M::Success, OperationError>,
 ) -> OperationResult<M> {
     match result {
         Ok(success) => OperationResult {
-            balance_updates: vec![],
+            balance_updates,
             result: ContentResult::Applied(success),
             internal_operation_results: VecEmpty,
         },
         Err(operation_error) => OperationResult {
-            balance_updates: vec![],
+            balance_updates,
             result: ContentResult::Failed(vec![operation_error]),
             internal_operation_results: VecEmpty,
         },
