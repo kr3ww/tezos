@@ -45,7 +45,7 @@ EVM_EXECUTABLES := $(shell cat script-inputs/etherlink-experimental-executables)
 # Set of Dune targets to build, in addition to OCTEZ_EXECUTABLES, in
 # the `build` target's Dune invocation. This is used in the CI to
 # build the TPS evaluation tool, Octogram and the Tezt test suite in the
-# 'build_x86_64-dev-exp-misc' job.
+# 'build_x86_64-dev-extra' job.
 BUILD_EXTRA ?=
 
 # See first mention of TEZOS_WITHOUT_OPAM.
