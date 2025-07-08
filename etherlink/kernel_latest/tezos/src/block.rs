@@ -96,12 +96,9 @@ mod tests {
     use primitive_types::{H256, U256};
     use tezos_smart_rollup::types::Timestamp;
 
-    use crate::{
-        enc_wrappers::VecEmpty,
-        operation_result::{
-            OperationBatchWithMetadata, OperationDataAndMetadata, OperationResult,
-            OperationResultSum, OperationWithMetadata, RevealSuccess,
-        },
+    use crate::operation_result::{
+        OperationBatchWithMetadata, OperationDataAndMetadata, OperationResult,
+        OperationResultSum, OperationWithMetadata, RevealSuccess,
     };
 
     use super::{AppliedOperation, TezBlock};
@@ -123,7 +120,7 @@ mod tests {
             result: crate::operation_result::ContentResult::Applied(RevealSuccess {
                 consumed_gas: 0u64.into(),
             }),
-            internal_operation_results: VecEmpty,
+            internal_operation_results: vec![],
         });
         AppliedOperation {
             hash,

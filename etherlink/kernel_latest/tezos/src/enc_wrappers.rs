@@ -1,7 +1,6 @@
 use nom::{bytes::complete::take, combinator::map};
 use primitive_types::{H256, U256};
 use tezos_data_encoding::enc as tezos_enc;
-use tezos_data_encoding::nom as tezos_nom;
 use tezos_data_encoding::{
     enc::{BinResult, BinWriter},
     nom::{NomError, NomReader, NomResult},
@@ -82,22 +81,5 @@ impl From<H256> for BlockHash {
 impl From<BlockHash> for H256 {
     fn from(hash: BlockHash) -> Self {
         hash.0
-    }
-}
-
-// PlaceHolder Type for temporary unused fields that encode as vectors
-#[derive(PartialEq, Debug)]
-pub struct VecEmpty;
-
-impl BinWriter for VecEmpty {
-    fn bin_write(&self, output: &mut Vec<u8>) -> BinResult {
-        tezos_enc::u32(&0, output)
-    }
-}
-impl NomReader<'_> for VecEmpty {
-    fn nom_read(input: &'_ [u8]) -> NomResult<'_, Self> {
-        // We expect an empty vector, so we just consume the size of the vector
-        let (input, _) = tezos_nom::size(input)?;
-        Ok((input, Self))
     }
 }

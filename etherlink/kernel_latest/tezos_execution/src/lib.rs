@@ -16,7 +16,6 @@ use tezos_data_encoding::types::Narith;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup::types::{Contract, PublicKey, PublicKeyHash};
-use tezos_tezlink::enc_wrappers::VecEmpty;
 use tezos_tezlink::operation_result::{BalanceTooLow, TransferTarget, UpdateOrigin};
 use tezos_tezlink::{
     operation::{
@@ -218,8 +217,8 @@ pub fn transfer<Host: Runtime>(
                 storage: None,
                 lazy_storage_diff: None,
                 balance_updates: vec![src_update, dest_update],
-                ticket_receipt: VecEmpty,
-                originated_contracts: VecEmpty,
+                ticket_receipt: vec![],
+                originated_contracts: vec![],
                 consumed_gas: 0_u64.into(),
                 storage_size: 0_u64.into(),
                 paid_storage_size_diff: 0_u64.into(),
@@ -245,8 +244,8 @@ pub fn transfer<Host: Runtime>(
                 storage: Some(new_storage),
                 lazy_storage_diff: None,
                 balance_updates: vec![src_update, dest_update],
-                ticket_receipt: VecEmpty,
-                originated_contracts: VecEmpty,
+                ticket_receipt: vec![],
+                originated_contracts: vec![],
                 consumed_gas: 0_u64.into(),
                 storage_size: 0_u64.into(),
                 paid_storage_size_diff: 0_u64.into(),
@@ -410,7 +409,7 @@ mod tests {
     use tezos_smart_rollup::types::{Contract, PublicKey, PublicKeyHash};
     use tezos_tezlink::{
         block::TezBlock,
-        enc_wrappers::{BlockHash, VecEmpty},
+        enc_wrappers::BlockHash,
         operation::{
             ManagerOperation, Operation, OperationContent, Parameter, RevealContent,
             TransferContent,
@@ -554,7 +553,7 @@ mod tests {
             result: ContentResult::Failed(vec![OperationError::Validation(
                 ValidityError::EmptyImplicitContract,
             )]),
-            internal_operation_results: VecEmpty,
+            internal_operation_results: vec![],
         });
 
         assert_eq!(receipt, expected_receipt);
@@ -590,7 +589,7 @@ mod tests {
             result: ContentResult::Failed(vec![OperationError::Validation(
                 ValidityError::CantPayFees(50_u64.into()),
             )]),
-            internal_operation_results: VecEmpty,
+            internal_operation_results: vec![],
         });
 
         assert_eq!(receipt, expected_receipt);
@@ -626,7 +625,7 @@ mod tests {
             result: ContentResult::Failed(vec![OperationError::Validation(
                 ValidityError::InvalidCounter(0_u64.into()),
             )]),
-            internal_operation_results: VecEmpty,
+            internal_operation_results: vec![],
         });
         assert_eq!(receipt, expected_receipt);
     }
@@ -668,7 +667,7 @@ mod tests {
             result: ContentResult::Failed(vec![OperationError::Apply(
                 RevealError::PreviouslyRevealedKey(pk).into(),
             )]),
-            internal_operation_results: VecEmpty,
+            internal_operation_results: vec![],
         });
         assert_eq!(receipt, expected_receipt);
     }
@@ -712,7 +711,7 @@ mod tests {
             result: ContentResult::Failed(vec![OperationError::Apply(
                 RevealError::InconsistentHash(inconsistent_pkh).into(),
             )]),
-            internal_operation_results: VecEmpty,
+            internal_operation_results: vec![],
         });
 
         assert_eq!(receipt, expected_receipt);
@@ -749,7 +748,7 @@ mod tests {
             result: ContentResult::Failed(vec![OperationError::Apply(
                 RevealError::InconsistentPublicKey(src).into(),
             )]),
-            internal_operation_results: VecEmpty,
+            internal_operation_results: vec![],
         });
 
         assert_eq!(receipt, expected_receipt);
@@ -790,7 +789,7 @@ mod tests {
             result: ContentResult::Applied(RevealSuccess {
                 consumed_gas: 0_u64.into(),
             }),
-            internal_operation_results: VecEmpty,
+            internal_operation_results: vec![],
         });
 
         assert_eq!(receipt, expected_receipt);
@@ -845,7 +844,7 @@ mod tests {
                 })
                 .into(),
             )]),
-            internal_operation_results: VecEmpty,
+            internal_operation_results: vec![],
         });
 
         // Verify that source and destination balances are unchanged
@@ -909,14 +908,14 @@ mod tests {
                         update_origin: UpdateOrigin::BlockApplication,
                     },
                 ],
-                ticket_receipt: VecEmpty,
-                originated_contracts: VecEmpty,
+                ticket_receipt: vec![],
+                originated_contracts: vec![],
                 consumed_gas: 0_u64.into(),
                 storage_size: 0_u64.into(),
                 paid_storage_size_diff: 0_u64.into(),
                 allocated_destination_contract: true,
             })),
-            internal_operation_results: VecEmpty,
+            internal_operation_results: vec![],
         });
 
         // Verify that source and destination balances changed
