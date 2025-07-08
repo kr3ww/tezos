@@ -85,22 +85,6 @@ impl From<BlockHash> for H256 {
     }
 }
 
-// PlaceHolder Type for temporary unused fields
-#[derive(PartialEq, Debug, Clone)]
-pub struct Empty;
-
-impl BinWriter for Empty {
-    fn bin_write(&self, _: &mut Vec<u8>) -> BinResult {
-        Ok(())
-    }
-}
-
-impl NomReader<'_> for Empty {
-    fn nom_read(input: &'_ [u8]) -> NomResult<'_, Self> {
-        Ok((input, Self))
-    }
-}
-
 // PlaceHolder Type for temporary unused fields that encode as vectors
 #[derive(PartialEq, Debug)]
 pub struct VecEmpty;

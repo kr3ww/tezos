@@ -16,7 +16,7 @@ use tezos_nom::NomReader;
 use tezos_smart_rollup::types::Contract;
 use tezos_smart_rollup::types::{PublicKey, PublicKeyHash};
 
-use crate::enc_wrappers::{Empty, VecEmpty};
+use crate::enc_wrappers::VecEmpty;
 use crate::operation::ManagerOperationContent;
 
 #[derive(Debug, PartialEq, Eq, NomReader, BinWriter)]
@@ -139,7 +139,7 @@ pub struct TransferSuccess {
     pub paid_storage_size_diff: Narith,
     pub allocated_destination_contract: bool,
     // TODO: Placeholder for lazy storage diff issue : #8018
-    pub lazy_storage_diff: Option<Empty>,
+    pub lazy_storage_diff: Option<()>,
 }
 
 // Inspired from `operation_result` in `src/proto_alpha/lib_protocol/apply_operation_result.ml`
