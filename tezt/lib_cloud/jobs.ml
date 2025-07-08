@@ -178,3 +178,44 @@ let clean_up_vms () =
                   Lwt.return_unit)
          in
          unit)
+
+let nix_build_image =
+  let cache = Hashtbl.create 11 in
+  fun ?(flake = ".#image")
+      ~push
+      ~ssh_public_key:(_ : string) (* now baked in `authorized_keys` *)
+      () ->
+    if Hashtbl.mem cache flake then (
+      Log.info "Image already built (nix cache hit). Nothing to do." ;
+      Lwt.return_unit)
+    else (
+      Hashtbl.replace cache flake () ;
+
+      let* () =
+        Process.run "nix" ["build"; flake; "--accept-flake-config"; "--no-link"]
+        |> Process.check
+      in
+
+      let* image_path_json =
+        Process.run_and_read_stdout "nix" ["path-info"; "-r"; "--json"; flake]
+      in
+      let store_path =
+        Yojson.Basic.from_string image_path_json
+        |> Yojson.Basic.Util.keys |> List.hd
+      in
+      let oci_tar = store_path ^ "/tarball/docker-image.tar.gz" in
+      let image_ref = "tezt-cloud:latest" in
+      let* () = Process.run "docker" ["load"; "-i"; oci_tar] |> Process.check in
+      Log.info "Loaded %s into Docker daemon." image_ref ;
+
+      let* () =
+        if push then
+          let* registry_uri = Env.registry_uri () in
+          let* () =
+            Process.run "docker" ["tag"; image_ref; registry_uri]
+            |> Process.check
+          in
+          Process.run "docker" ["push"; registry_uri] |> Process.check
+        else Lwt.return_unit
+      in
+      Lwt.return_unit)

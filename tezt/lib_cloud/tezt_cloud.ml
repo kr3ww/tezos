@@ -57,6 +57,26 @@ let register_docker_build ~tags =
   let* ssh_public_key = Ssh.public_key () in
   Jobs.docker_build ~push:false ~ssh_public_key ()
 
+let register_nix_docker_push ~tags =
+  Cloud.register
+    ?vms:None
+    ~__FILE__
+    ~title:"Push the dockerfile to the GCP registry"
+    ~tags:("docker" :: "push" :: tags)
+  @@ fun _cloud ->
+  let* ssh_public_key = Ssh.public_key () in
+  Jobs.nix_build_image ~push:true ~ssh_public_key ()
+
+let register_nix_docker_build ~tags =
+  Cloud.register
+    ?vms:None
+    ~__FILE__
+    ~title:"Build the dockerfile"
+    ~tags:("docker" :: "build" :: tags)
+  @@ fun _cloud ->
+  let* ssh_public_key = Ssh.public_key () in
+  Jobs.nix_build_image ~push:false ~ssh_public_key ()
+
 let register_deploy_docker_registry ~tags =
   Cloud.register
     ?vms:None
@@ -284,6 +304,8 @@ let register_dns_remove ~tags =
 let register ~tags =
   register_docker_push ~tags ;
   register_docker_build ~tags ;
+  register_nix_docker_push ~tags ;
+  register_nix_docker_build ~tags ;
   register_deploy_docker_registry ~tags ;
   register_destroy_vms ~tags ;
   register_prometheus_import ~tags ;
