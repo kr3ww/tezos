@@ -27,7 +27,7 @@ strip -s ${OCTEZ_EXECUTABLES}
 
 if [ -n "${BUILD_EXTRA:-}" ]; then
   paths=$(for executable in ${BUILD_EXTRA}; do echo _build/default/"$executable"; done)
-  # Paths must be split so disable shellcheck's SC2086 here.
+  # Paths must be split to disable shellcheck's SC2086 here.
   # shellcheck disable=SC2086
   chmod +w $paths
   # shellcheck disable=SC2086
