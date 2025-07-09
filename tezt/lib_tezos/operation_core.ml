@@ -1184,3 +1184,26 @@ let outdated_dal_denunciation =
 
 let injection_error_unknown_branch =
   rex {|Operation ([\w\d]+) is branched on either:|}
+
+let dal_entrapment_cannot_target_preattestations =
+  rex
+    {|DAL denunciations cannot target preattestations, since they have no DAL content.|}
+
+let dal_entrapment_of_non_shard =
+  rex
+    {|Invalid accusation for delegate ([\w\d]+), level ([\d]+), DAL slot index ([\d]+), and shard index ([\d]+): the provided shard is not a trap.|}
+
+let dal_entrapment_no_dal_content_in_attestation =
+  rex
+    {|Invalid accusation for consensus slot ([\d]+), level ([\d]+), and DAL slot index ([\d]+): the attestation operation has no DAL content for this consensus slot.|}
+
+let dal_entrapment_dal_slot_unattested =
+  rex
+    {|Invalid accusation for validator slot ([\d]+), level ([\d]+), and DAL slot index ([\d]+): the delegate did not attest the DAL slot.|}
+
+let dal_entrapment_denounced_delegate_is_the_wrong_one =
+  rex
+    {|Invalid accusation for delegate ([\w\d]+), level ([\d]+), DAL slot index ([\d]+), and shard index ([\d]+): the shard is assigned to ([\w\d]+), not the attester.|}
+
+let dal_entrapment_wrong_commitment =
+  rex {|DAL shard proof error: Invalid shard \(for commitment = ([\w\d]+)\).|}
