@@ -80,8 +80,6 @@ module Key : sig
   val merge_throttle : merge_throttle Brassaia.Backend.Conf.key
   val indexing_strategy : Indexing_strategy.t Brassaia.Backend.Conf.key
   val use_fsync : bool Brassaia.Backend.Conf.key
-  val dict_auto_flush_threshold : int Brassaia.Backend.Conf.key
-  val suffix_auto_flush_threshold : int Brassaia.Backend.Conf.key
   val no_migrate : bool Brassaia.Backend.Conf.key
 end
 
@@ -128,14 +126,6 @@ val use_fsync : Brassaia.Backend.Conf.t -> bool
 (** Flag to indicate that fsync should be used to enforce durability when
     flushing data to disk. Default [false]. *)
 
-val dict_auto_flush_threshold : Brassaia.Backend.Conf.t -> int
-(** Size, in bytes, when automatic flushing of dict file to disk. Default
-    [1_000_000]. *)
-
-val suffix_auto_flush_threshold : Brassaia.Backend.Conf.t -> int
-(** Size, in bytes, when automatic flushing of suffix file to disk. Default
-    [1_000_000]. *)
-
 val no_migrate : Brassaia.Backend.Conf.t -> bool
 (** Flag to prevent migration of data. Default [false]. *)
 
@@ -148,8 +138,6 @@ val init :
   ?merge_throttle:merge_throttle ->
   ?indexing_strategy:Indexing_strategy.t ->
   ?use_fsync:bool ->
-  ?dict_auto_flush_threshold:int ->
-  ?suffix_auto_flush_threshold:int ->
   ?no_migrate:bool ->
   ?lower_root:string option ->
   string ->

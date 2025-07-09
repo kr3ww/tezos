@@ -48,8 +48,6 @@ val create_rw :
   root:string ->
   start_idx:int ->
   overwrite:bool ->
-  auto_flush_threshold:int ->
-  auto_flush_procedure:Ao.auto_flush_procedure ->
   (t, [> create_error ]) result
 
 val open_rw :
@@ -58,8 +56,6 @@ val open_rw :
   start_idx:int ->
   chunk_num:int ->
   dead_header_size:int ->
-  auto_flush_threshold:int ->
-  auto_flush_procedure:Ao.auto_flush_procedure ->
   (t, [> open_error ]) result
 
 val open_ro :
@@ -70,12 +66,7 @@ val open_ro :
   chunk_num:int ->
   (t, [> open_error ]) result
 
-val add_chunk :
-  auto_flush_threshold:int ->
-  auto_flush_procedure:Ao.auto_flush_procedure ->
-  t ->
-  (unit, [> add_new_error ]) result
-
+val add_chunk : t -> (unit, [> add_new_error ]) result
 val start_idx : t -> int
 val chunk_num : t -> int
 val close : t -> (unit, [> Io.close_error | `Pending_flush ]) result
@@ -117,7 +108,6 @@ val read_range_exn :
 
 val append_exn : t -> string -> unit
 val readonly : t -> bool
-val auto_flush_threshold : t -> int option
 
 val fold_chunks :
   (acc:'a ->

@@ -50,7 +50,6 @@ end
 
 module Make_without_close_checks
     (File_manager : File_manager.S)
-    (Dict : Dict.S)
     (Dispatcher : Dispatcher.S with module File_manager = File_manager)
     (Hash : Brassaia.Hash.S with type t = File_manager.Index.key)
     (Val : Pack_value.Persistent
@@ -496,9 +495,6 @@ struct
       in
       let dict = Dict.index t.dict in
       let off = Dispatcher.end_offset t.dispatcher in
-
-      (* [encode_bin] will most likely call [append] several time. One of these
-         call may trigger an auto flush. *)
       let append = Suffix.append_exn (File_manager.suffix t.file_manager) in
       Val.encode_bin ~offset_of_key ~dict hash v append;
 
@@ -541,7 +537,6 @@ end
 
 module Make
     (File_manager : File_manager.S)
-    (Dict : Dict.S)
     (Dispatcher : Dispatcher.S with module File_manager = File_manager)
     (Hash : Brassaia.Hash.S with type t = File_manager.Index.key)
     (Val : Pack_value.Persistent
@@ -549,7 +544,7 @@ module Make
               and type key := Hash.t Pack_key.t) =
 struct
   module Inner =
-    Make_without_close_checks (File_manager) (Dict) (Dispatcher) (Hash) (Val)
+    Make_without_close_checks (File_manager) (Dispatcher) (Hash) (Val)
 
   include Inner
   include Indexable.Closeable (Inner)

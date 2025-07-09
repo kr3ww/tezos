@@ -55,17 +55,15 @@ struct
   module Io = Brassaia_pack_unix.Io.Unix
   module Io_errors = Brassaia_pack_unix.Io_errors
   module File_manager = Brassaia_pack_unix.File_manager.Make (Index)
-  module Dict = Brassaia_pack_unix.Dict.Make (File_manager)
+  module Dict = File_manager.Dict
   module Dispatcher = Brassaia_pack_unix.Dispatcher.Make (File_manager)
 
   module Pack =
-    Brassaia_pack_unix.Pack_store.Make (File_manager) (Dict) (Dispatcher)
-      (Schema.Hash)
+    Brassaia_pack_unix.Pack_store.Make (File_manager) (Dispatcher) (Schema.Hash)
       (Inter.Raw)
 
   module Pack_mock =
-    Brassaia_pack_unix.Pack_store.Make (File_manager) (Dict) (Dispatcher)
-      (Schema.Hash)
+    Brassaia_pack_unix.Pack_store.Make (File_manager) (Dispatcher) (Schema.Hash)
       (Inter_mock.Raw)
 
   module Inode =
@@ -80,14 +78,12 @@ struct
       (Schema.Contents)
 
   module Contents_store =
-    Brassaia_pack_unix.Pack_store.Make (File_manager) (Dict) (Dispatcher)
-      (Schema.Hash)
+    Brassaia_pack_unix.Pack_store.Make (File_manager) (Dispatcher) (Schema.Hash)
       (Contents_value)
 
   module Context_make
       (Inode : Brassaia_pack_unix.Inode.Persistent
                  with type file_manager = File_manager.t
-                  and type dict = Dict.t
                   and type dispatcher = Dispatcher.t) =
   struct
     type t = {
@@ -137,7 +133,7 @@ struct
       rm_dir root;
       let config = config ~indexing_strategy ~readonly:false ~fresh:true root in
       let file_manager = get_file_manager config in
-      let dict = Dict.init file_manager |> Io_errors.raise_if_error in
+      let dict = File_manager.dict file_manager in
       let dispatcher =
         Dispatcher.init file_manager |> Io_errors.raise_if_error
       in

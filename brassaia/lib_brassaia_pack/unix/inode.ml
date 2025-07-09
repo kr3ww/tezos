@@ -33,7 +33,7 @@ struct
   module Pack = Pack
 
   type file_manager = Pack.file_manager
-  type dict = Pack.dict
+  type dict = Dict.t
   type dispatcher = Pack.dispatcher
 
   let to_snapshot = Inter.to_snapshot

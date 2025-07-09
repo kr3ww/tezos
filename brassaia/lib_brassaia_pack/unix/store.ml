@@ -32,7 +32,6 @@ module Maker (Config : Conf.S) = struct
     module Io = Io.Unix
     module Index = Pack_index.Make (H)
     module File_manager = File_manager.Make (Index)
-    module Dict = Dict.Make (File_manager)
     module Dispatcher = Dispatcher.Make (File_manager)
     module XKey = Pack_key.Make (H)
 
@@ -44,10 +43,7 @@ module Maker (Config : Conf.S) = struct
 
       module Contents = struct
         module Pack_value = Pack_value.Of_contents (Config) (H) (XKey) (C)
-
-        module CA =
-          Pack_store.Make (File_manager) (Dict) (Dispatcher) (H) (Pack_value)
-
+        module CA = Pack_store.Make (File_manager) (Dispatcher) (H) (Pack_value)
         include Brassaia.Contents.Store_indexable (CA) (H) (C)
       end
 
@@ -59,7 +55,7 @@ module Maker (Config : Conf.S) = struct
             Brassaia_pack.Inode.Make_internal (Config) (H) (XKey) (Value)
 
           module Pack' =
-            Pack_store.Make (File_manager) (Dict) (Dispatcher) (H) (Inter.Raw)
+            Pack_store.Make (File_manager) (Dispatcher) (H) (Inter.Raw)
 
           include Inode.Make_persistent (H) (Value) (Inter) (Pack')
         end
@@ -83,9 +79,7 @@ module Maker (Config : Conf.S) = struct
         end
 
         module Pack_value = Pack_value.Of_commit (H) (XKey) (Value)
-
-        module CA =
-          Pack_store.Make (File_manager) (Dict) (Dispatcher) (H) (Pack_value)
+        module CA = Pack_store.Make (File_manager) (Dispatcher) (H) (Pack_value)
 
         include
           Brassaia.Commit.Generic_key.Store (Schema.Info) (Node) (CA) (H)
@@ -181,7 +175,7 @@ module Maker (Config : Conf.S) = struct
               | (`File | `Other), _ ->
                   Io_errors.raise_error (`Not_a_directory root)
           in
-          let dict = Dict.init file_manager |> Io_errors.raise_if_error in
+          let dict = File_manager.dict file_manager in
           let dispatcher =
             Dispatcher.init file_manager |> Io_errors.raise_if_error
           in
@@ -474,7 +468,6 @@ module Maker (Config : Conf.S) = struct
           in
           Branch.close t.branch >>= fun () ->
           (* Step 3 - Close the in-memory abstractions *)
-          Dict.close t.dict;
           Contents.CA.close (contents_t t) >>= fun () ->
           Node.CA.close (snd (node_t t)) >>= fun () ->
           Commit.CA.close (snd (commit_t t))

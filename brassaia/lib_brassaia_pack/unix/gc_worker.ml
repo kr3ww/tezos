@@ -234,7 +234,7 @@ module Make (Args : Gc_args.S) = struct
         File_manager.close file_manager
         |> Io_errors.log_if_error "GC: Close File_manager")
     @@ fun () ->
-    let dict = Dict.init file_manager |> Io_errors.raise_if_error in
+    let dict = File_manager.dict file_manager in
     let dispatcher = Dispatcher.init file_manager |> Io_errors.raise_if_error in
     let node_store =
       Node_store.init ~config ~file_manager ~dict ~dispatcher ~lru:None

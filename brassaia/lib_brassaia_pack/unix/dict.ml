@@ -15,94 +15,111 @@
  *)
 
 open! Import
-include Dict_intf
+module Io = Io.Unix
 
-module Make (File_manager : File_manager.S) = struct
-  module File_manager = File_manager
+type t = {
+  capacity : int;
+  cache : (string, int) Hashtbl.t;
+  index : (int, string) Hashtbl.t;
+  append_only_file : Append_only_file.t;
+  mutable last_refill_offset : int63;
+}
 
-  type t = {
-    capacity : int;
-    cache : (string, int) Hashtbl.t;
-    index : (int, string) Hashtbl.t;
-    file_manager : File_manager.t;
-    mutable last_refill_offset : int63;
+let empty_buffer t = Append_only_file.empty_buffer t.append_only_file
+
+type nonrec int32 = int32 [@@deriving brassaia ~to_bin_string ~decode_bin]
+
+let append_string t v =
+  let len = Int32.of_int (String.length v) in
+  let buf = int32_to_bin_string len ^ v in
+  Append_only_file.append_exn t.append_only_file buf
+
+(* Refill is only called once for a RW instance *)
+let refill t =
+  let open Result_syntax in
+  let from = t.last_refill_offset in
+  let new_size = Append_only_file.end_poff t.append_only_file in
+  let len = Int63.to_int Int63.Syntax.(new_size - from) in
+  t.last_refill_offset <- new_size;
+  let+ raw =
+    Append_only_file.read_to_string t.append_only_file ~off:from ~len
+  in
+  let pos_ref = ref 0 in
+  let rec aux n =
+    if !pos_ref >= len then ()
+    else
+      let v = decode_bin_int32 raw pos_ref in
+      let len = Int32.to_int v in
+      let v = String.sub raw !pos_ref len in
+      pos_ref := !pos_ref + len;
+      Hashtbl.add t.cache v n;
+      Hashtbl.add t.index n v;
+      (aux [@tailcall]) (n + 1)
+  in
+  (aux [@tailcall]) (Hashtbl.length t.cache)
+
+let refresh_end_poff t new_end_poff =
+  let open Result_syntax in
+  let* () = Append_only_file.refresh_end_poff t.append_only_file new_end_poff in
+  refill t
+
+let index t v =
+  [%log.debug "[dict] index %S" v];
+  try Some (Hashtbl.find t.cache v)
+  with Not_found ->
+    let id = Hashtbl.length t.cache in
+    if id > t.capacity then None
+    else (
+      append_string t v;
+      Hashtbl.add t.cache v id;
+      Hashtbl.add t.index id v;
+      Some id)
+
+let find t id =
+  [%log.debug "[dict] find %d" id];
+  let v = try Some (Hashtbl.find t.index id) with Not_found -> None in
+  v
+
+let default_capacity = 100_000
+
+let init_empty append_only_file =
+  let cache = Hashtbl.create 997 in
+  let index = Hashtbl.create 997 in
+  let last_refill_offset = Int63.zero in
+  {
+    capacity = default_capacity;
+    index;
+    cache;
+    append_only_file;
+    last_refill_offset;
   }
 
-  module File = struct
-    let append_exn t =
-      File_manager.Dict.append_exn (File_manager.dict t.file_manager)
+let create_rw ~overwrite ~path:filename =
+  let open Result_syntax in
+  let* ao = Append_only_file.create_rw ~overwrite ~path:filename in
+  Ok (init_empty ao)
 
-    let offset t = File_manager.Dict.end_poff (File_manager.dict t.file_manager)
+let init_filled append_only_file =
+  let open Result_syntax in
+  let t = init_empty append_only_file in
+  let+ () = refill t in
+  t
 
-    let read_to_string t =
-      File_manager.Dict.read_to_string (File_manager.dict t.file_manager)
-  end
+let open_rw ~size ~dead_header_size filename =
+  let open Result_syntax in
+  let* append_only_file =
+    Append_only_file.open_rw ~path:filename ~end_poff:size ~dead_header_size
+  in
+  init_filled append_only_file
 
-  type nonrec int32 = int32 [@@deriving brassaia ~to_bin_string ~decode_bin]
+let open_ro ~size ~dead_header_size filename =
+  let open Result_syntax in
+  let* append_only_file =
+    Append_only_file.open_ro ~path:filename ~end_poff:size ~dead_header_size
+  in
+  init_filled append_only_file
 
-  let append_string t v =
-    let len = Int32.of_int (String.length v) in
-    let buf = int32_to_bin_string len ^ v in
-    File.append_exn t buf
-
-  (* Refill is only called once for a RW instance *)
-  let refill t =
-    let open Result_syntax in
-    let from = t.last_refill_offset in
-    let len = Int63.to_int Int63.Syntax.(File.offset t - from) in
-    t.last_refill_offset <- File.offset t;
-    let+ raw = File.read_to_string t ~off:from ~len in
-    let pos_ref = ref 0 in
-    let rec aux n =
-      if !pos_ref >= len then ()
-      else
-        let v = decode_bin_int32 raw pos_ref in
-        let len = Int32.to_int v in
-        let v = String.sub raw !pos_ref len in
-        pos_ref := !pos_ref + len;
-        Hashtbl.add t.cache v n;
-        Hashtbl.add t.index n v;
-        (aux [@tailcall]) (n + 1)
-    in
-    (aux [@tailcall]) (Hashtbl.length t.cache)
-
-  let index t v =
-    [%log.debug "[dict] index %S" v];
-    try Some (Hashtbl.find t.cache v)
-    with Not_found ->
-      let id = Hashtbl.length t.cache in
-      if id > t.capacity then None
-      else (
-        append_string t v;
-        Hashtbl.add t.cache v id;
-        Hashtbl.add t.index id v;
-        Some id)
-
-  let find t id =
-    [%log.debug "[dict] find %d" id];
-    let v = try Some (Hashtbl.find t.index id) with Not_found -> None in
-    v
-
-  let default_capacity = 100_000
-
-  let init file_manager =
-    let open Result_syntax in
-    let cache = Hashtbl.create 997 in
-    let index = Hashtbl.create 997 in
-    let last_refill_offset = Int63.zero in
-    let t =
-      {
-        capacity = default_capacity;
-        index;
-        cache;
-        file_manager;
-        last_refill_offset;
-      }
-    in
-    let* () = refill t in
-    File_manager.register_dict_consumer file_manager ~after_reload:(fun () ->
-        refill t);
-    Ok t
-
-  let close _ = ()
-end
+let end_poff t = Append_only_file.end_poff t.append_only_file
+let flush t = Append_only_file.flush t.append_only_file
+let fsync t = Append_only_file.fsync t.append_only_file
+let close t = Append_only_file.close t.append_only_file

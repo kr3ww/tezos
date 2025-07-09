@@ -25,7 +25,7 @@ module type S = sig
   include Brassaia_pack.Indexable.S
 
   type file_manager
-  type dict
+  type dict = Dict.t
   type dispatcher
 
   val init :
@@ -91,7 +91,6 @@ module type Sigs = sig
 
   module Make
       (File_manager : File_manager.S)
-      (Dict : Dict.S with module File_manager = File_manager)
       (Dispatcher : Dispatcher.S with module File_manager = File_manager)
       (Hash : Brassaia.Hash.S with type t = File_manager.Index.key)
       (Val : Pack_value.Persistent
