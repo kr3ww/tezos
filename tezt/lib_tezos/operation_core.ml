@@ -624,6 +624,11 @@ module Anonymous = struct
   let double_preattestation_evidence =
     double_consensus_evidence ~kind:Double_preattestation_evidence
 
+  let dal_entrapment_evidence ~protocol ~attestation ~slot_index ~consensus_slot
+      shard proof =
+    Dal_entrapment_evidence
+      {attestation; consensus_slot; slot_index; shard; proof; protocol}
+
   let dal_entrapment_evidence_standalone_attestation ~protocol ~attestation
       ~slot_index shard proof =
     let {kind = op_kind; contents; _}, _ = attestation in

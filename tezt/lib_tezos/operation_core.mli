@@ -440,6 +440,15 @@ module Anonymous : sig
     culprit:Account.key ->
     Client.t ->
     t Lwt.t
+
+  val dal_entrapment_evidence :
+    protocol:Protocol.t ->
+    attestation:operation * Tezos_crypto.Signature.t ->
+    slot_index:int ->
+    consensus_slot:int ->
+    Tezos_crypto_dal.Cryptobox.shard ->
+    Tezos_crypto_dal.Cryptobox.shard_proof ->
+    t
 end
 
 (** Voting operations (validation pass [1]): [proposals] and [ballot].
