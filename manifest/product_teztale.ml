@@ -41,7 +41,7 @@ let teztale_server_library =
 let link_flags =
   [Dune.[S ":include"; S "%{workspace_root}/static-link-flags-teztale.sexp"]]
 
-let release_status = Experimental
+let release_status = Unreleased
 
 let _teztale_server =
   public_exe
