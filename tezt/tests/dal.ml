@@ -9744,6 +9744,27 @@ let manually_crafted_accusation_aggregated_attestation protocol dal_parameters
   let op = Operation_core.make ~branch ~kind:Anonymous accusation_json in
   Log.info "Inject an accusation" ;
   let* _op_hash = Operation.inject op client in
+  (* let aggregated_attestation, signature =
+       Operation.Consensus.get_consensus_from_json aggregated_attestation
+     in
+     let* aggregated_attestation =
+       Operation.Consensus.operation aggregated_attestation client
+     in
+     let aggregated_attestation = (aggregated_attestation, signature) in
+     let accusation =
+       Operation.Anonymous.dal_entrapment_evidence
+         ~consensus_slot:first_slot
+         ~protocol
+         ~attestation:aggregated_attestation
+         ~slot_index
+         shard
+         proof
+     in
+     Log.warn "=== HERE ===@." ;
+     Log.warn "%a@." Data_encoding.Json.pp (Operation.Anonymous.json accusation) ;
+     Log.warn "=== DONE ===@." ;
+     Log.info "Inject an accusation" ;
+     let* _op_hash = Operation.Anonymous.inject accusation client in *)
   let* () = bake_for client in
   let* ops =
     Node.RPC.call node

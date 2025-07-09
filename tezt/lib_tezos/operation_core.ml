@@ -28,6 +28,7 @@ open Runnable.Syntax
 type consensus_kind =
   | Attestation of {with_dal : bool; companion_key : Account.key option}
   | Preattestation
+  | Aggregated_attestations
 
 type kind =
   | Consensus of {kind : consensus_kind; chain_id : string}
@@ -209,7 +210,11 @@ let sign ?protocol ({kind; signer; contents; _} as t) client =
               (Tezos_crypto.Hashed.Chain_id.of_b58check_exn chain_id)
           in
           let prefix =
-            match kind with Preattestation -> "\x12" | Attestation _ -> "\x13"
+            match kind with
+            | Preattestation -> "\x12"
+            | Attestation _ -> "\x13"
+            | Aggregated_attestations ->
+                failwith "One cannot sign an aggregated attestation"
           in
           let watermark =
             Tezos_crypto.Signature.Custom
@@ -406,20 +411,35 @@ module Consensus = struct
     block_payload_hash : string;
   }
 
+  type aggregated_consensus_content = {
+    level : int;
+    round : int;
+    block_payload_hash : string;
+  }
+
+  type committee_member = {slot : int; dal_attestation : bool array option}
+
   type dal_content = {attestation : bool array}
 
   type t =
     | CPreattestation of {consensus : consensus_content}
     | CAttestation of {consensus : consensus_content; dal : dal_content option}
+    | CAggregated_Attestation of {
+        consensus_content : aggregated_consensus_content;
+        committee : committee_member list;
+      }
 
   let consensus ~kind ~slot ~level ~round ~block_payload_hash =
-    let consensus = {slot; level; round; block_payload_hash} in
     match kind with
-    | Preattestation -> CPreattestation {consensus}
+    | Preattestation ->
+        let consensus = {slot; level; round; block_payload_hash} in
+        CPreattestation {consensus}
     | Attestation {with_dal; companion_key} ->
+        let consensus = {slot; level; round; block_payload_hash} in
         assert (with_dal = false) ;
         assert (companion_key = None) ;
         CAttestation {consensus; dal = None}
+    | Aggregated_attestations -> assert false (* TODO *)
 
   let attestation ~slot ~level ~round ~block_payload_hash ?dal_attestation () =
     let consensus = {slot; level; round; block_payload_hash} in
@@ -433,6 +453,15 @@ module Consensus = struct
     let consensus = {slot; level; round; block_payload_hash} in
     CPreattestation {consensus}
 
+  let to_bool_array =
+    let rec bis acc = function
+      | 0 -> Array.of_list (List.rev acc)
+      | n ->
+          let b = n mod 2 = 1 in
+          bis (b :: acc) (n / 2)
+    in
+    bis []
+
   let string_of_bool_vector dal_attestation =
     let aux (acc, n) b =
       let bit = if b then 1 else 0 in
@@ -444,7 +473,17 @@ module Consensus = struct
     match kind with
     | Attestation {with_dal; _} ->
         "attestation" ^ if with_dal then "_with_dal" else ""
-    | Preattestation -> Format.sprintf "preattestation"
+    | Preattestation -> "preattestation"
+    | Aggregated_attestations -> "attestations_aggregate"
+
+  let json_of_committee_member {slot; dal_attestation} =
+    `O
+      (("slot", Ezjsonm.int slot)
+      ::
+      (match dal_attestation with
+      | None -> []
+      | Some vec ->
+          [("dal_attestation", Ezjsonm.string (string_of_bool_vector vec))]))
 
   let json = function
     | CAttestation {consensus; dal} ->
@@ -477,8 +516,22 @@ module Consensus = struct
             ("round", Ezjsonm.int consensus.round);
             ("block_payload_hash", Ezjsonm.string consensus.block_payload_hash);
           ]
+    | CAggregated_Attestation {consensus_content; committee} ->
+        `O
+          [
+            ("kind", Ezjsonm.string (kind_to_string Aggregated_attestations));
+            ( "consensus_content",
+              `O
+                [
+                  ("level", Ezjsonm.int consensus_content.level);
+                  ("round", Ezjsonm.int consensus_content.round);
+                  ( "block_payload_hash",
+                    Ezjsonm.string consensus_content.block_payload_hash );
+                ] );
+            ("committee", `A (List.map json_of_committee_member committee));
+          ]
 
-  let operation ?branch ?chain_id ?signer_companion ~signer consensus_operation
+  let operation ?branch ?chain_id ?signer_companion ?signer consensus_operation
       client =
     let json = `A [json consensus_operation] in
     let* branch =
@@ -497,8 +550,72 @@ module Consensus = struct
       | CAttestation {dal; _} ->
           let with_dal = Option.is_some dal in
           Attestation {with_dal; companion_key = signer_companion}
+      | CAggregated_Attestation _ -> Aggregated_attestations
     in
-    return (make ~branch ~signer ~kind:(Consensus {kind; chain_id}) json)
+    return (make ~branch ?signer ~kind:(Consensus {kind; chain_id}) json)
+
+  let get_consensus_from_json op_json =
+    let open JSON in
+    let signature =
+      op_json |-> "signature" |> as_string
+      |> Tezos_crypto.Signature.of_b58check_exn
+    in
+    let contents = op_json |-> "contents" |> as_list |> List.hd in
+    let consensus_op =
+      match contents |-> "kind" |> as_string with
+      | "attestations_aggregate" ->
+          let consensus_content = contents |-> "consensus_content" in
+          let consensus_content =
+            {
+              level = consensus_content |-> "level" |> as_int;
+              round = consensus_content |-> "round" |> as_int;
+              block_payload_hash =
+                consensus_content |-> "block_payload_hash" |> as_string;
+            }
+          in
+          let committee = contents |-> "committee" |> as_list in
+          let committee =
+            List.map
+              (fun committee_member ->
+                let slot = committee_member |-> "slot" |> as_int in
+                let dal_as_int =
+                  let dal_attestation_opt =
+                    committee_member |-> "dal_attestation"
+                  in
+                  if is_null dal_attestation_opt then None
+                  else Some (dal_attestation_opt |> as_int)
+                in
+                {slot; dal_attestation = Option.map to_bool_array dal_as_int})
+              committee
+          in
+          CAggregated_Attestation {consensus_content; committee}
+      | "attestation_with_dal" ->
+          let consensus =
+            let slot = contents |-> "slot" |> as_int in
+            let level = contents |-> "level" |> as_int in
+            let round = contents |-> "round" |> as_int in
+            let block_payload_hash =
+              contents |-> "block_payload_hash" |> as_string
+            in
+            {slot; level; round; block_payload_hash}
+          in
+          let dal_as_int = contents |-> "dal_attestation" |> as_int in
+          CAttestation
+            {consensus; dal = Some {attestation = to_bool_array dal_as_int}}
+      | "attestation" ->
+          let consensus =
+            let slot = contents |-> "slot" |> as_int in
+            let level = contents |-> "level" |> as_int in
+            let round = contents |-> "round" |> as_int in
+            let block_payload_hash =
+              contents |-> "block_payload_hash" |> as_string
+            in
+            {slot; level; round; block_payload_hash}
+          in
+          CAttestation {consensus; dal = None}
+      | _ -> assert false (* GG-TODO *)
+    in
+    (consensus_op, signature)
 
   let inject ?request ?force ?branch ?chain_id ?error ~protocol
       ?signer_companion ~signer consensus client =
@@ -709,8 +826,8 @@ module Anonymous = struct
     in
     return (make ~branch ~kind:Anonymous json)
 
-  let inject ?request ?force ?branch ?error consensus client =
-    let* op = operation ?branch consensus client in
+  let inject ?request ?force ?branch ?error anonymous client =
+    let* op = operation ?branch anonymous client in
     inject ?request ?force ?error op client
 
   let as_consensus_kind = function

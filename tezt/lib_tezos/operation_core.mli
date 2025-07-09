@@ -64,6 +64,7 @@ type operation := t
 type consensus_kind =
   | Attestation of {with_dal : bool; companion_key : Account.key option}
   | Preattestation
+  | Aggregated_attestations
 
 (** The kind is necessary because it determines the watermark of an
    operation which is necessary for signing an operation. This type
@@ -287,7 +288,7 @@ module Consensus : sig
     ?branch:string ->
     ?chain_id:string ->
     ?signer_companion:Account.key ->
-    signer:Account.key ->
+    ?signer:Account.key ->
     t ->
     Client.t ->
     operation Lwt.t
@@ -361,6 +362,8 @@ module Consensus : sig
     Account.key ->
     Client.t ->
     [`OpHash of string] Lwt.t
+
+  val get_consensus_from_json : JSON.t -> t * Tezos_crypto.Signature.t
 end
 
 module Anonymous : sig
@@ -449,6 +452,8 @@ module Anonymous : sig
     Tezos_crypto_dal.Cryptobox.shard ->
     Tezos_crypto_dal.Cryptobox.shard_proof ->
     t
+
+  val json : t -> JSON.u
 end
 
 (** Voting operations (validation pass [1]): [proposals] and [ballot].
