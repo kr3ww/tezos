@@ -4322,6 +4322,11 @@ and parse_instr :
       let instr = {apply = (fun k -> IIs_implicit_account (loc, k))} in
       let stack = Item_t (key_hash_option_t, rest) in
       typed ctxt loc instr stack
+  | Prim (loc, I_INTERNAL_REVEAL, [], annot), Item_t (Contract_t _, rest) ->
+      let*? () = check_var_annot loc annot in
+      let instr = {apply = (fun k -> IInternal_reveal (loc, k))} in
+      let stack = Item_t (Int_t, rest) in
+      typed ctxt loc instr stack
   | ( Prim (loc, (I_CREATE_CONTRACT as prim), [(Seq _ as code)], annot),
       Item_t
         (Option_t (Key_hash_t, _, _), Item_t (Mutez_t, Item_t (ginit, rest))) )

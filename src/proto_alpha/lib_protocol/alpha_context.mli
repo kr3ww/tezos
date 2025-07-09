@@ -692,6 +692,7 @@ module Script : sig
     | I_EMIT
     | I_BYTES
     | I_NAT
+    | I_INTERNAL_REVEAL
     | T_bool
     | T_contract
     | T_int
@@ -1399,19 +1400,6 @@ module Seed : sig
     context -> seed_computation_status tzresult Lwt.t
 end
 
-module Account_registry : sig
-  val init_counter : context -> context tzresult Lwt.t
-
-  val next_counter : context -> (context * Z.t) tzresult Lwt.t
-
-  val mem : context -> Contract_repr.t -> (context * bool) tzresult Lwt.t
-
-  val find : context -> Contract_repr.t -> (context * Z.t option) tzresult Lwt.t
-
-  val add :
-    context -> Contract_repr.t -> Z.t -> (context * int * bool) tzresult Lwt.t
-end
-
 (** Big maps are a data structure storing key-value associations, just like
     regular maps, but here the whole content of the structure is not loaded in
     memory when interacting with it.
@@ -1962,6 +1950,19 @@ module Bond_id : sig
       f:(t -> 'a -> 'a Lwt.t) ->
       'a Lwt.t
   end
+end
+
+module Account_registry : sig
+  val init_counter : context -> context tzresult Lwt.t
+
+  val next_counter : context -> (context * Z.t) tzresult Lwt.t
+
+  val mem : context -> Contract.t -> (context * bool) tzresult Lwt.t
+
+  val find : context -> Contract.t -> (context * Z.t option) tzresult Lwt.t
+
+  val add :
+    context -> Contract.t -> Z.t -> (context * int * bool) tzresult Lwt.t
 end
 
 (** This module re-exports definitions from {!Zk_rollup_repr} and

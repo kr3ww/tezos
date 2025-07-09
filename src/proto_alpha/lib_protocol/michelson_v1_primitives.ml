@@ -161,6 +161,7 @@ type prim =
   | I_EMIT
   | I_BYTES
   | I_NAT
+  | I_INTERNAL_REVEAL
   | T_bool
   | T_contract
   | T_int
@@ -228,7 +229,7 @@ let namespace = function
   | I_SOURCE | I_SPLIT_TICKET | I_STEPS_TO_QUOTA | I_SUB | I_SUB_MUTEZ | I_SWAP
   | I_TICKET | I_TICKET_DEPRECATED | I_TOTAL_VOTING_POWER | I_TRANSFER_TOKENS
   | I_UNIT | I_UNPACK | I_UNPAIR | I_UPDATE | I_VOTING_POWER | I_XOR
-  | I_OPEN_CHEST | I_EMIT | I_BYTES | I_NAT ->
+  | I_OPEN_CHEST | I_EMIT | I_BYTES | I_NAT | I_INTERNAL_REVEAL ->
       Instr_namespace
   | T_address | T_tx_rollup_l2_address | T_big_map | T_bool | T_bytes
   | T_chain_id | T_contract | T_int | T_key | T_key_hash | T_lambda | T_list
@@ -376,6 +377,7 @@ let string_of_prim = function
   | I_VIEW -> "VIEW"
   | I_BYTES -> "BYTES"
   | I_NAT -> "NAT"
+  | I_INTERNAL_REVEAL -> "INTERNAL_REVEAL"
   | T_bool -> "bool"
   | T_contract -> "contract"
   | T_int -> "int"
@@ -539,6 +541,7 @@ let prim_of_string =
   | "EMIT" -> return I_EMIT
   | "BYTES" -> return I_BYTES
   | "NAT" -> return I_NAT
+  | "INTERNAL_REVEAL" -> return I_INTERNAL_REVEAL
   | "bool" -> return T_bool
   | "contract" -> return T_contract
   | "int" -> return T_int

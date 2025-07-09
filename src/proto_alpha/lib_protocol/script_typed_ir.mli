@@ -889,6 +889,9 @@ and ('before_top, 'before, 'result_top, 'result) kinstr =
   | IIs_implicit_account :
       Script.location * (public_key_hash option, 'S, 'r, 'F) kinstr
       -> (address, 'S, 'r, 'F) kinstr
+  | IInternal_reveal :
+      Script.location * (z num, 'S, 'r, 'F) kinstr
+      -> ('a typed_contract, 'S, 'r, 'F) kinstr
   | ICreate_contract : {
       loc : Script.location;
       storage_type : ('a, _) ty;

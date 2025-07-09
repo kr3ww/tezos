@@ -1278,6 +1278,21 @@ module Raw = struct
                 | _ -> None
               in
               (step [@ocaml.tailcall]) g gas k ks res stack
+          | IInternal_reveal (_, k) ->
+              let typed_contract = accu in
+              let destination = Typed_contract.destination typed_contract in
+              (* let entrypoint = Typed_contract.entrypoint typed_contract in *)
+              (* let address = {destination; entrypoint} in *)
+              let* res, _ctxt, gas =
+                match destination with
+                | Contract c ->
+                    use_gas_counter_in_context ctxt gas @@ fun ctxt ->
+                    let* ctxt, res = Script_account_registry.get ctxt c in
+                    return (res, ctxt)
+                | _ -> assert false
+              in
+              let res = Script_int.of_zint res in
+              (step [@ocaml.tailcall]) g gas k ks res stack
           | IView (_, view_signature, stack_ty, k) ->
               (iview [@ocaml.tailcall])
                 id

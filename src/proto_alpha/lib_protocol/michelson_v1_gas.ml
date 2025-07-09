@@ -435,6 +435,8 @@ module Cost_of = struct
 
     let is_implicit_account = atomic_step_cost cost_N_IIs_implicit_account
 
+    let internal_reveal = atomic_step_cost (cost_N_IMap_get big_map_elt_size 4)
+
     let create_contract = atomic_step_cost cost_N_ICreate_contract
 
     let set_delegate = atomic_step_cost cost_N_ISet_delegate

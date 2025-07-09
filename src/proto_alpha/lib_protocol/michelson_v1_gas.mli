@@ -357,6 +357,8 @@ module Cost_of : sig
 
     val is_implicit_account : Gas.cost
 
+    val internal_reveal : Gas.cost
+
     val create_contract : Gas.cost
 
     val set_delegate : Gas.cost
