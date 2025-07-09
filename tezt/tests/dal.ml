@@ -9508,6 +9508,1018 @@ let test_inject_accusation_aggregated_attestation nb_attesting_tz4 protocol
        aggregation. Got: %L" ;
   unit
 
+let accusation_preattestation protocol dal_parameters cryptobox node client
+    _bootstrap_key =
+  let slot_index = 0 in
+  let slot_size = dal_parameters.Dal.Parameters.cryptobox.slot_size in
+  let lag = dal_parameters.attestation_lag in
+  let* tz4_accounts =
+    create_tz4_accounts_stake_and_wait
+      ~funders:[Constant.bootstrap1]
+      ~node
+      ~client
+      5
+  in
+  Log.info "Enough waiting, let's publish a commitment" ;
+  let slot = Cryptobox.Internal_for_tests.generate_slot ~slot_size in
+  let commitment, proof, shards_with_proofs =
+    Helpers.get_commitment_and_shards_with_proofs cryptobox ~slot
+  in
+  let* _op_hash =
+    Helpers.publish_commitment
+      ~source:Constant.bootstrap2
+      ~index:slot_index
+      ~commitment
+      ~proof
+      client
+  in
+  (* We need to bake exactly [lag] blocks so that we can inject an attestation
+     at the right level (that attests the published slot). *)
+  let* publication_level = Client.bake_for_and_wait_level client in
+  Log.info "Attestation lag should pass before sending an attestation" ;
+  let* () = bake_for ~count:(lag - 1) client in
+  Log.info "Inject an attestation" ;
+  let level = publication_level + lag - 1 in
+  (* BLS consensus keys are now activated *)
+  let* slots = Operation.Consensus.get_slots_by_consensus_key ~level client in
+  let* round = Baker_test.fetch_round client in
+  let* branch = Operation.Consensus.get_branch ~attested_level:level client in
+  let* block_payload_hash =
+    Operation.Consensus.get_block_payload_hash
+      ~block:(string_of_int level)
+      client
+  in
+  let {delegate_key; companion_key} = List.hd tz4_accounts in
+  let first_slot = Operation.Consensus.first_slot ~slots delegate_key in
+  let preattestation =
+    Operation.Consensus.preattestation
+      ~slot:first_slot
+      ~level
+      ~round
+      ~block_payload_hash
+  in
+  let* _op_hash =
+    Operation.Consensus.inject
+      ~protocol
+      ~branch
+      ~signer_companion:companion_key
+      ~signer:delegate_key
+      preattestation
+      client
+  in
+  let* preattestation =
+    Operation.Consensus.operation ~signer:delegate_key preattestation client
+  in
+  let* signature = Operation.sign preattestation client in
+  let preattestation = (preattestation, signature) in
+  Log.info "Preattestation injected" ;
+  let* shard_assignments =
+    Node.RPC.call node
+    @@ RPC.get_chain_block_context_dal_shards
+         ~delegates:[delegate_key.public_key_hash]
+         ()
+  in
+  let shard_index =
+    JSON.(
+      shard_assignments |> as_list |> List.hd |-> "indexes" |> as_list
+      |> List.hd |> as_int)
+  in
+  let shard, proof =
+    Seq.find
+      (fun (Cryptobox.{index; _}, _proof) -> index = shard_index)
+      shards_with_proofs
+    |> Option.get
+  in
+  let accusation =
+    Operation.Anonymous.dal_entrapment_evidence
+      ~consensus_slot:first_slot
+      ~protocol
+      ~attestation:preattestation
+      ~slot_index
+      shard
+      proof
+  in
+  Log.info "Injecting an accusation fails" ;
+  let* _op_hash =
+    Operation.Anonymous.inject
+      accusation
+      ~error:Operation.dal_entrapment_cannot_target_preattestations
+      client
+  in
+  let* () = bake_for client in
+  unit
+
+let manually_crafted_accusation_aggregated_attestation protocol dal_parameters
+    cryptobox node client _bootstrap_key =
+  let slot_index = 0 in
+  let slot_size = dal_parameters.Dal.Parameters.cryptobox.slot_size in
+  let number_of_slots = dal_parameters.number_of_slots in
+  let lag = dal_parameters.attestation_lag in
+  let slot = Cryptobox.Internal_for_tests.generate_slot ~slot_size in
+  let commitment, proof, shards_with_proofs =
+    Helpers.get_commitment_and_shards_with_proofs cryptobox ~slot
+  in
+  let* tz4_accounts =
+    create_tz4_accounts_stake_and_wait
+      ~funders:[Constant.bootstrap1]
+      ~node
+      ~client
+      5
+  in
+  Log.info "Enough waiting, let's publish a commitment" ;
+  let* _op_hash =
+    Helpers.publish_commitment
+      ~source:Constant.bootstrap2
+      ~index:slot_index
+      ~commitment
+      ~proof
+      client
+  in
+  (* We need to bake exactly [lag] blocks so that we can inject an attestation
+     at the right level (that attests the published slot). *)
+  let* publication_level = Client.bake_for_and_wait_level client in
+  Log.info "Attestation lag should pass before sending an attestation" ;
+  let* () = bake_for ~count:(lag - 1) client in
+  Log.info "Inject an attestation" ;
+  let level = publication_level + lag - 1 in
+  (* BLS consensus keys are now activated *)
+  let* slots = Operation.Consensus.get_slots_by_consensus_key ~level client in
+  let* round = Baker_test.fetch_round client in
+  let* branch = Operation.Consensus.get_branch ~attested_level:level client in
+  let* block_payload_hash =
+    Operation.Consensus.get_block_payload_hash
+      ~block:(string_of_int level)
+      client
+  in
+  let dal_attestation = Array.init number_of_slots (fun i -> i = slot_index) in
+  let {delegate_key; companion_key} = List.hd tz4_accounts in
+  let first_slot = Operation.Consensus.first_slot ~slots delegate_key in
+  let attestation =
+    Operation.Consensus.attestation
+      ~dal_attestation
+      ~slot:first_slot
+      ~level
+      ~round
+      ~block_payload_hash
+      ()
+  in
+  let* _op_hash =
+    Operation.Consensus.inject
+      ~protocol
+      ~branch
+      ~signer_companion:companion_key
+      ~signer:delegate_key
+      attestation
+      client
+  in
+  Log.info "Attestation injected" ;
+  let* () = bake_for client in
+  let* attestations =
+    Node.RPC.call node
+    @@ RPC.get_chain_block_operations_validation_pass ~validation_pass:0 ()
+  in
+  let aggregated_attestation =
+    JSON.(
+      List.find
+        (fun attestation ->
+          attestation |-> "contents" |> as_list |> List.hd |-> "kind"
+          |> as_string = "attestations_aggregate")
+        (as_list attestations))
+  in
+  let shard, proof =
+    Seq.find
+      (fun (Cryptobox.{index; _}, _proof) -> index = first_slot)
+      shards_with_proofs
+    |> Option.get
+  in
+  let branch = JSON.(aggregated_attestation |-> "branch" |> as_string) in
+  let accusation_json =
+    let denounced_op_json =
+      `O
+        [
+          ("branch", `String branch);
+          ( "operations",
+            let contents =
+              JSON.(aggregated_attestation |-> "contents" |> as_list |> List.hd)
+            in
+            `O
+              [
+                ("kind", JSON.(contents |-> "kind" |> unannotate));
+                ( "consensus_content",
+                  JSON.(contents |-> "consensus_content" |> unannotate) );
+                ("committee", JSON.(contents |-> "committee" |> unannotate));
+              ] );
+          ( "signature",
+            `String JSON.(aggregated_attestation |-> "signature" |> as_string)
+          );
+        ]
+    in
+    `A
+      [
+        `O
+          ([
+             ("kind", Ezjsonm.string "dal_entrapment_evidence");
+             ("attestation", denounced_op_json);
+           ]
+          @ (if Protocol.(number protocol > number R022) then
+               [("consensus_slot", Ezjsonm.int first_slot)]
+             else [])
+          @ [
+              ("slot_index", Ezjsonm.int slot_index);
+              ( "shard_with_proof",
+                `O
+                  [
+                    ( "shard",
+                      Data_encoding.Json.construct
+                        Tezos_crypto_dal.Cryptobox.shard_encoding
+                        shard );
+                    ( "proof",
+                      Data_encoding.Json.construct
+                        Tezos_crypto_dal.Cryptobox.shard_proof_encoding
+                        proof );
+                  ] );
+            ]);
+      ]
+  in
+  let op = Operation_core.make ~branch ~kind:Anonymous accusation_json in
+  Log.info "Inject an accusation" ;
+  let* _op_hash = Operation.inject op client in
+  let* () = bake_for client in
+  let* ops =
+    Node.RPC.call node
+    @@ RPC.get_chain_block_operations_validation_pass
+         ~block:"head"
+         ~validation_pass:2
+         ()
+  in
+  Check.(List.length (JSON.as_list ops) = 1)
+    ~__LOC__
+    Check.(int)
+    ~error_msg:"Expected exactly one anonymous op. Got: %L" ;
+  unit
+
+let inconsistent_consensus_slot_aggregated_attestation protocol dal_parameters
+    cryptobox node client _bootstrap_key =
+  let slot_index = 0 in
+  let slot_size = dal_parameters.Dal.Parameters.cryptobox.slot_size in
+  let number_of_slots = dal_parameters.number_of_slots in
+  let lag = dal_parameters.attestation_lag in
+  let* tz4_accounts =
+    create_tz4_accounts_stake_and_wait
+      ~funders:[Constant.bootstrap1]
+      ~node
+      ~client
+      5
+  in
+  Log.info "Enough waiting, let's publish a commitment" ;
+  let slot = Cryptobox.Internal_for_tests.generate_slot ~slot_size in
+  let commitment, proof, shards_with_proofs =
+    Helpers.get_commitment_and_shards_with_proofs cryptobox ~slot
+  in
+  let* _op_hash =
+    Helpers.publish_commitment
+      ~source:Constant.bootstrap2
+      ~index:slot_index
+      ~commitment
+      ~proof
+      client
+  in
+  (* We need to bake exactly [lag] blocks so that we can inject an attestation
+     at the right level (that attests the published slot). *)
+  let* publication_level = Client.bake_for_and_wait_level client in
+  Log.info "Attestation lag should pass before sending an attestation" ;
+  let* () = bake_for ~count:(lag - 1) client in
+  Log.info "Inject an attestation" ;
+  let level = publication_level + lag - 1 in
+  (* BLS consensus keys are now activated *)
+  let* slots = Operation.Consensus.get_slots_by_consensus_key ~level client in
+  let* round = Baker_test.fetch_round client in
+  let* branch = Operation.Consensus.get_branch ~attested_level:level client in
+  let* block_payload_hash =
+    Operation.Consensus.get_block_payload_hash
+      ~block:(string_of_int level)
+      client
+  in
+  let {delegate_key; companion_key} = List.hd tz4_accounts in
+  let dal_attestation = Array.init number_of_slots (fun i -> i = slot_index) in
+  let first_slot = Operation.Consensus.first_slot ~slots delegate_key in
+  let attestation =
+    Operation.Consensus.attestation
+      ~dal_attestation
+      ~slot:first_slot
+      ~level
+      ~round
+      ~block_payload_hash
+      ()
+  in
+  let* _op_hash =
+    Operation.Consensus.inject
+      ~protocol
+      ~branch
+      ~signer_companion:companion_key
+      ~signer:delegate_key
+      attestation
+      client
+  in
+  let {delegate_key; companion_key} = List.nth tz4_accounts 1 in
+  let snd_slot = Operation.Consensus.first_slot ~slots delegate_key in
+  let attestation =
+    Operation.Consensus.attestation
+      ~dal_attestation
+      ~slot:snd_slot
+      ~level
+      ~round
+      ~block_payload_hash
+      ()
+  in
+  let* _op_hash =
+    Operation.Consensus.inject
+      ~protocol
+      ~branch
+      ~signer_companion:companion_key
+      ~signer:delegate_key
+      attestation
+      client
+  in
+  Log.info "Attestation injected" ;
+  let* () = bake_for client in
+  let* attestations =
+    Node.RPC.call node
+    @@ RPC.get_chain_block_operations_validation_pass ~validation_pass:0 ()
+  in
+  let aggregated_attestation =
+    JSON.(
+      List.find
+        (fun attestation ->
+          attestation |-> "contents" |> as_list |> List.hd |-> "kind"
+          |> as_string = "attestations_aggregate")
+        (as_list attestations))
+  in
+  let shard, proof =
+    Seq.find
+      (fun (Cryptobox.{index; _}, _proof) -> index = first_slot)
+      shards_with_proofs
+    |> Option.get
+  in
+  let branch = JSON.(aggregated_attestation |-> "branch" |> as_string) in
+  let accusation_json =
+    let denounced_op_json =
+      `O
+        [
+          ("branch", `String branch);
+          ( "operations",
+            let contents =
+              JSON.(aggregated_attestation |-> "contents" |> as_list |> List.hd)
+            in
+            `O
+              [
+                ("kind", JSON.(contents |-> "kind" |> unannotate));
+                ( "consensus_content",
+                  JSON.(contents |-> "consensus_content" |> unannotate) );
+                ("committee", JSON.(contents |-> "committee" |> unannotate));
+              ] );
+          ( "signature",
+            `String JSON.(aggregated_attestation |-> "signature" |> as_string)
+          );
+        ]
+    in
+    `A
+      [
+        `O
+          ([
+             ("kind", Ezjsonm.string "dal_entrapment_evidence");
+             ("attestation", denounced_op_json);
+           ]
+          @ (if Protocol.(number protocol > number R022) then
+               [("consensus_slot", Ezjsonm.int snd_slot)]
+             else [])
+          @ [
+              ("slot_index", Ezjsonm.int slot_index);
+              ( "shard_with_proof",
+                `O
+                  [
+                    ( "shard",
+                      Data_encoding.Json.construct
+                        Tezos_crypto_dal.Cryptobox.shard_encoding
+                        shard );
+                    ( "proof",
+                      Data_encoding.Json.construct
+                        Tezos_crypto_dal.Cryptobox.shard_proof_encoding
+                        proof );
+                  ] );
+            ]);
+      ]
+  in
+  let op = Operation_core.make ~branch ~kind:Anonymous accusation_json in
+  Log.info "Inject an accusation" ;
+  let* _op_hash =
+    Operation.inject
+      ~error:Operation.dal_entrapment_denounced_delegate_is_the_wrong_one
+      op
+      client
+  in
+  let* () = bake_for client in
+  let* ops =
+    Node.RPC.call node
+    @@ RPC.get_chain_block_operations_validation_pass
+         ~block:"head"
+         ~validation_pass:2
+         ()
+  in
+  Check.(List.length (JSON.as_list ops) = 0)
+    ~__LOC__
+    Check.(int)
+    ~error_msg:"Expected no anonymous op. Got: %L" ;
+  unit
+
+let empty_dal_attestation_cannot_be_denounced_aggregated_attestation protocol
+    dal_parameters cryptobox node client _bootstrap_key =
+  let slot_index = 0 in
+  let slot_size = dal_parameters.Dal.Parameters.cryptobox.slot_size in
+  let number_of_slots = dal_parameters.number_of_slots in
+  let lag = dal_parameters.attestation_lag in
+  Log.info "Generate tz4 keys" ;
+  let* tz4_accounts =
+    create_tz4_accounts_stake_and_wait
+      ~funders:[Constant.bootstrap1]
+      ~node
+      ~client
+      5
+  in
+  Log.info "Enough waiting, let's publish a commitment" ;
+  let slot = Cryptobox.Internal_for_tests.generate_slot ~slot_size in
+  let commitment, proof, shards_with_proofs =
+    Helpers.get_commitment_and_shards_with_proofs cryptobox ~slot
+  in
+  let* _op_hash =
+    Helpers.publish_commitment
+      ~source:Constant.bootstrap2
+      ~index:slot_index
+      ~commitment
+      ~proof
+      client
+  in
+  (* We need to bake exactly [lag] blocks so that we can inject an attestation
+     at the right level (that attests the published slot). *)
+  let* publication_level = Client.bake_for_and_wait_level client in
+  Log.info "Attestation lag should pass before sending an attestation" ;
+  let* () = bake_for ~count:(lag - 1) client in
+  Log.info "Inject an attestation" ;
+  let level = publication_level + lag - 1 in
+  (* BLS consensus keys are now activated *)
+  let* slots = Operation.Consensus.get_slots_by_consensus_key ~level client in
+  let* round = Baker_test.fetch_round client in
+  let* branch = Operation.Consensus.get_branch ~attested_level:level client in
+  let* block_payload_hash =
+    Operation.Consensus.get_block_payload_hash
+      ~block:(string_of_int level)
+      client
+  in
+  let dal_attestation = Array.init number_of_slots (fun _ -> false) in
+  let {delegate_key; companion_key} = List.hd tz4_accounts in
+  let first_slot = Operation.Consensus.first_slot ~slots delegate_key in
+  let attestation =
+    Operation.Consensus.attestation
+      ~dal_attestation
+      ~slot:first_slot
+      ~level
+      ~round
+      ~block_payload_hash
+      ()
+  in
+  let* _op_hash =
+    Operation.Consensus.inject
+      ~protocol
+      ~branch
+      ~signer_companion:companion_key
+      ~signer:delegate_key
+      attestation
+      client
+  in
+  Log.info "Attestation injected" ;
+  let* () = bake_for client in
+  let* attestations =
+    Node.RPC.call node
+    @@ RPC.get_chain_block_operations_validation_pass ~validation_pass:0 ()
+  in
+  let aggregated_attestation =
+    JSON.(
+      List.find
+        (fun attestation ->
+          attestation |-> "contents" |> as_list |> List.hd |-> "kind"
+          |> as_string = "attestations_aggregate")
+        (as_list attestations))
+  in
+  let shard, proof =
+    Seq.find
+      (fun (Cryptobox.{index; _}, _proof) -> index = first_slot)
+      shards_with_proofs
+    |> Option.get
+  in
+  let branch = JSON.(aggregated_attestation |-> "branch" |> as_string) in
+  let accusation_json =
+    let denounced_op_json =
+      `O
+        [
+          ("branch", `String branch);
+          ( "operations",
+            let contents =
+              JSON.(aggregated_attestation |-> "contents" |> as_list |> List.hd)
+            in
+            `O
+              [
+                ("kind", JSON.(contents |-> "kind" |> unannotate));
+                ( "consensus_content",
+                  JSON.(contents |-> "consensus_content" |> unannotate) );
+                ("committee", JSON.(contents |-> "committee" |> unannotate));
+              ] );
+          ( "signature",
+            `String JSON.(aggregated_attestation |-> "signature" |> as_string)
+          );
+        ]
+    in
+    `A
+      [
+        `O
+          ([
+             ("kind", Ezjsonm.string "dal_entrapment_evidence");
+             ("attestation", denounced_op_json);
+           ]
+          @ (if Protocol.(number protocol > number R022) then
+               [("consensus_slot", Ezjsonm.int first_slot)]
+             else [])
+          @ [
+              ("slot_index", Ezjsonm.int slot_index);
+              ( "shard_with_proof",
+                `O
+                  [
+                    ( "shard",
+                      Data_encoding.Json.construct
+                        Tezos_crypto_dal.Cryptobox.shard_encoding
+                        shard );
+                    ( "proof",
+                      Data_encoding.Json.construct
+                        Tezos_crypto_dal.Cryptobox.shard_proof_encoding
+                        proof );
+                  ] );
+            ]);
+      ]
+  in
+  let op = Operation_core.make ~branch ~kind:Anonymous accusation_json in
+  Log.info "Inject an accusation" ;
+  let* _op_hash =
+    Operation.inject
+      ~error:Operation.dal_entrapment_dal_slot_unattested
+      op
+      client
+  in
+  let* () = bake_for client in
+  let* ops =
+    Node.RPC.call node
+    @@ RPC.get_chain_block_operations_validation_pass
+         ~block:"head"
+         ~validation_pass:2
+         ()
+  in
+  Check.(List.length (JSON.as_list ops) = 0)
+    ~__LOC__
+    Check.(int)
+    ~error_msg:"Expected no anonymous op. Got: %L" ;
+  unit
+
+let unattested_dal_slot_aggregated_attestation protocol dal_parameters cryptobox
+    node client _bootstrap_key =
+  let slot_index = 0 in
+  let slot_size = dal_parameters.Dal.Parameters.cryptobox.slot_size in
+  let lag = dal_parameters.attestation_lag in
+  let* tz4_accounts =
+    create_tz4_accounts_stake_and_wait
+      ~funders:[Constant.bootstrap1]
+      ~node
+      ~client
+      5
+  in
+  Log.info "Enough waiting, let's publish a commitment" ;
+  let slot = Cryptobox.Internal_for_tests.generate_slot ~slot_size in
+  let commitment, proof, shards_with_proofs =
+    Helpers.get_commitment_and_shards_with_proofs cryptobox ~slot
+  in
+  let* _op_hash =
+    Helpers.publish_commitment
+      ~source:Constant.bootstrap2
+      ~index:slot_index
+      ~commitment
+      ~proof
+      client
+  in
+  (* We need to bake exactly [lag] blocks so that we can inject an attestation
+     at the right level (that attests the published slot). *)
+  let* publication_level = Client.bake_for_and_wait_level client in
+  Log.info "Attestation lag should pass before sending an attestation" ;
+  let* () = bake_for ~count:(lag - 1) client in
+  Log.info "Inject an attestation" ;
+  let level = publication_level + lag - 1 in
+  (* BLS consensus keys are now activated *)
+  let* slots = Operation.Consensus.get_slots_by_consensus_key ~level client in
+  let {delegate_key; _} = List.hd tz4_accounts in
+  let first_slot = Operation.Consensus.first_slot ~slots delegate_key in
+  Log.info "Attestation injected" ;
+  let* () = bake_for client in
+  let* attestations =
+    Node.RPC.call node
+    @@ RPC.get_chain_block_operations_validation_pass ~validation_pass:0 ()
+  in
+  let aggregated_attestation =
+    JSON.(
+      List.find
+        (fun attestation ->
+          attestation |-> "contents" |> as_list |> List.hd |-> "kind"
+          |> as_string = "attestations_aggregate")
+        (as_list attestations))
+  in
+  let shard, proof =
+    Seq.find
+      (fun (Cryptobox.{index; _}, _proof) -> index = first_slot)
+      shards_with_proofs
+    |> Option.get
+  in
+  let branch = JSON.(aggregated_attestation |-> "branch" |> as_string) in
+  let accusation_json =
+    let denounced_op_json =
+      `O
+        [
+          ("branch", `String branch);
+          ( "operations",
+            let contents =
+              JSON.(aggregated_attestation |-> "contents" |> as_list |> List.hd)
+            in
+            `O
+              [
+                ("kind", JSON.(contents |-> "kind" |> unannotate));
+                ( "consensus_content",
+                  JSON.(contents |-> "consensus_content" |> unannotate) );
+                ("committee", JSON.(contents |-> "committee" |> unannotate));
+              ] );
+          ( "signature",
+            `String JSON.(aggregated_attestation |-> "signature" |> as_string)
+          );
+        ]
+    in
+    `A
+      [
+        `O
+          ([
+             ("kind", Ezjsonm.string "dal_entrapment_evidence");
+             ("attestation", denounced_op_json);
+           ]
+          @ (if Protocol.(number protocol > number R022) then
+               [("consensus_slot", Ezjsonm.int first_slot)]
+             else [])
+          @ [
+              ("slot_index", Ezjsonm.int slot_index);
+              ( "shard_with_proof",
+                `O
+                  [
+                    ( "shard",
+                      Data_encoding.Json.construct
+                        Tezos_crypto_dal.Cryptobox.shard_encoding
+                        shard );
+                    ( "proof",
+                      Data_encoding.Json.construct
+                        Tezos_crypto_dal.Cryptobox.shard_proof_encoding
+                        proof );
+                  ] );
+            ]);
+      ]
+  in
+  let op = Operation_core.make ~branch ~kind:Anonymous accusation_json in
+  Log.info "Inject an accusation" ;
+  let* _op_hash =
+    Operation.inject
+      ~error:Operation.dal_entrapment_no_dal_content_in_attestation
+      op
+      client
+  in
+  let* () = bake_for client in
+  let* ops =
+    Node.RPC.call node
+    @@ RPC.get_chain_block_operations_validation_pass
+         ~block:"head"
+         ~validation_pass:2
+         ()
+  in
+  Check.(List.length (JSON.as_list ops) = 0)
+    ~__LOC__
+    Check.(int)
+    ~error_msg:"Expected no anonymous op. Got: %L" ;
+  unit
+
+let denunciation_of_a_non_trap_aggregated_attestation protocol dal_parameters
+    cryptobox node client _bootstrap_key =
+  let slot_index = 0 in
+  let slot_size = dal_parameters.Dal.Parameters.cryptobox.slot_size in
+  let number_of_slots = dal_parameters.number_of_slots in
+  let lag = dal_parameters.attestation_lag in
+  let* tz4_accounts =
+    create_tz4_accounts_stake_and_wait
+      ~funders:[Constant.bootstrap1]
+      ~node
+      ~client
+      5
+  in
+  Log.info "Enough waiting, let's publish a commitment" ;
+  let slot = Cryptobox.Internal_for_tests.generate_slot ~slot_size in
+  let commitment, proof, shards_with_proofs =
+    Helpers.get_commitment_and_shards_with_proofs cryptobox ~slot
+  in
+  let* _op_hash =
+    Helpers.publish_commitment
+      ~source:Constant.bootstrap2
+      ~index:slot_index
+      ~commitment
+      ~proof
+      client
+  in
+  (* We need to bake exactly [lag] blocks so that we can inject an attestation
+     at the right level (that attests the published slot). *)
+  let* publication_level = Client.bake_for_and_wait_level client in
+  Log.info "Attestation lag should pass before sending an attestation" ;
+  let* () = bake_for ~count:(lag - 1) client in
+  Log.info "Inject an attestation" ;
+  let level = publication_level + lag - 1 in
+  (* BLS consensus keys are now activated *)
+  let* slots = Operation.Consensus.get_slots_by_consensus_key ~level client in
+  let* round = Baker_test.fetch_round client in
+  let* branch = Operation.Consensus.get_branch ~attested_level:level client in
+  let* block_payload_hash =
+    Operation.Consensus.get_block_payload_hash
+      ~block:(string_of_int level)
+      client
+  in
+  let dal_attestation = Array.init number_of_slots (fun i -> i = slot_index) in
+  let {delegate_key; companion_key} = List.hd tz4_accounts in
+  let first_slot = Operation.Consensus.first_slot ~slots delegate_key in
+  let attestation =
+    Operation.Consensus.attestation
+      ~dal_attestation
+      ~slot:first_slot
+      ~level
+      ~round
+      ~block_payload_hash
+      ()
+  in
+  let* _op_hash =
+    Operation.Consensus.inject
+      ~protocol
+      ~branch
+      ~signer_companion:companion_key
+      ~signer:delegate_key
+      attestation
+      client
+  in
+  Log.info "Attestation injected" ;
+  let* () = bake_for client in
+  let* attestations =
+    Node.RPC.call node
+    @@ RPC.get_chain_block_operations_validation_pass ~validation_pass:0 ()
+  in
+  let aggregated_attestation =
+    JSON.(
+      List.find
+        (fun attestation ->
+          attestation |-> "contents" |> as_list |> List.hd |-> "kind"
+          |> as_string = "attestations_aggregate")
+        (as_list attestations))
+  in
+  let shard, proof =
+    Seq.find
+      (fun (Cryptobox.{index; _}, _proof) -> index = first_slot)
+      shards_with_proofs
+    |> Option.get
+  in
+  let branch = JSON.(aggregated_attestation |-> "branch" |> as_string) in
+  let accusation_json =
+    let denounced_op_json =
+      `O
+        [
+          ("branch", `String branch);
+          ( "operations",
+            let contents =
+              JSON.(aggregated_attestation |-> "contents" |> as_list |> List.hd)
+            in
+            `O
+              [
+                ("kind", JSON.(contents |-> "kind" |> unannotate));
+                ( "consensus_content",
+                  JSON.(contents |-> "consensus_content" |> unannotate) );
+                ("committee", JSON.(contents |-> "committee" |> unannotate));
+              ] );
+          ( "signature",
+            `String JSON.(aggregated_attestation |-> "signature" |> as_string)
+          );
+        ]
+    in
+    `A
+      [
+        `O
+          ([
+             ("kind", Ezjsonm.string "dal_entrapment_evidence");
+             ("attestation", denounced_op_json);
+           ]
+          @ (if Protocol.(number protocol > number R022) then
+               [("consensus_slot", Ezjsonm.int first_slot)]
+             else [])
+          @ [
+              ("slot_index", Ezjsonm.int slot_index);
+              ( "shard_with_proof",
+                `O
+                  [
+                    ( "shard",
+                      Data_encoding.Json.construct
+                        Tezos_crypto_dal.Cryptobox.shard_encoding
+                        shard );
+                    ( "proof",
+                      Data_encoding.Json.construct
+                        Tezos_crypto_dal.Cryptobox.shard_proof_encoding
+                        proof );
+                  ] );
+            ]);
+      ]
+  in
+  let op = Operation_core.make ~branch ~kind:Anonymous accusation_json in
+  Log.info "Inject an accusation" ;
+  let* _op_hash =
+    Operation.inject ~error:Operation.dal_entrapment_of_non_shard op client
+  in
+  let* () = bake_for client in
+  let* ops =
+    Node.RPC.call node
+    @@ RPC.get_chain_block_operations_validation_pass
+         ~block:"head"
+         ~validation_pass:2
+         ()
+  in
+  Check.(List.length (JSON.as_list ops) = 0)
+    ~__LOC__
+    Check.(int)
+    ~error_msg:"Expected no anonymous op. Got: %L" ;
+  unit
+
+let denunciation_of_wrong_commitment_aggregated_attestation protocol
+    dal_parameters cryptobox node client _bootstrap_key =
+  let slot_index = 0 in
+  let slot_size = dal_parameters.Dal.Parameters.cryptobox.slot_size in
+  let number_of_slots = dal_parameters.number_of_slots in
+  let lag = dal_parameters.attestation_lag in
+  let* tz4_accounts =
+    create_tz4_accounts_stake_and_wait
+      ~funders:[Constant.bootstrap1]
+      ~node
+      ~client
+      5
+  in
+  Log.info "Enough waiting, let's publish a commitment" ;
+  let slot = Cryptobox.Internal_for_tests.generate_slot ~slot_size in
+  let commitment, proof, _shards_with_proofs =
+    Helpers.get_commitment_and_shards_with_proofs cryptobox ~slot
+  in
+  let* _op_hash =
+    Helpers.publish_commitment
+      ~source:Constant.bootstrap2
+      ~index:slot_index
+      ~commitment
+      ~proof
+      client
+  in
+  (* We need to bake exactly [lag] blocks so that we can inject an attestation
+     at the right level (that attests the published slot). *)
+  let* publication_level = Client.bake_for_and_wait_level client in
+  Log.info "Attestation lag should pass before sending an attestation" ;
+  let* () = bake_for ~count:(lag - 1) client in
+  Log.info "Inject an attestation" ;
+  let level = publication_level + lag - 1 in
+  (* BLS consensus keys are now activated *)
+  let* slots = Operation.Consensus.get_slots_by_consensus_key ~level client in
+  let* round = Baker_test.fetch_round client in
+  let* branch = Operation.Consensus.get_branch ~attested_level:level client in
+  let* block_payload_hash =
+    Operation.Consensus.get_block_payload_hash
+      ~block:(string_of_int level)
+      client
+  in
+  let dal_attestation = Array.init number_of_slots (fun i -> i = slot_index) in
+  let {delegate_key; companion_key} = List.hd tz4_accounts in
+  let first_slot = Operation.Consensus.first_slot ~slots delegate_key in
+  let attestation =
+    Operation.Consensus.attestation
+      ~dal_attestation
+      ~slot:first_slot
+      ~level
+      ~round
+      ~block_payload_hash
+      ()
+  in
+  let* _op_hash =
+    Operation.Consensus.inject
+      ~protocol
+      ~branch
+      ~signer_companion:companion_key
+      ~signer:delegate_key
+      attestation
+      client
+  in
+  Log.info "Attestation injected" ;
+  let* () = bake_for client in
+  let* attestations =
+    Node.RPC.call node
+    @@ RPC.get_chain_block_operations_validation_pass ~validation_pass:0 ()
+  in
+  let aggregated_attestation =
+    JSON.(
+      List.find
+        (fun attestation ->
+          attestation |-> "contents" |> as_list |> List.hd |-> "kind"
+          |> as_string = "attestations_aggregate")
+        (as_list attestations))
+  in
+  let wrong_slot = Cryptobox.Internal_for_tests.generate_slot ~slot_size in
+  let _commitment, _proof, wrong_shards_with_proofs =
+    Helpers.get_commitment_and_shards_with_proofs cryptobox ~slot:wrong_slot
+  in
+  let shard, proof =
+    Seq.find
+      (fun (Cryptobox.{index; _}, _proof) -> index = first_slot)
+      wrong_shards_with_proofs
+    |> Option.get
+  in
+  let branch = JSON.(aggregated_attestation |-> "branch" |> as_string) in
+  let accusation_json =
+    let denounced_op_json =
+      `O
+        [
+          ("branch", `String branch);
+          ( "operations",
+            let contents =
+              JSON.(aggregated_attestation |-> "contents" |> as_list |> List.hd)
+            in
+            `O
+              [
+                ("kind", JSON.(contents |-> "kind" |> unannotate));
+                ( "consensus_content",
+                  JSON.(contents |-> "consensus_content" |> unannotate) );
+                ("committee", JSON.(contents |-> "committee" |> unannotate));
+              ] );
+          ( "signature",
+            `String JSON.(aggregated_attestation |-> "signature" |> as_string)
+          );
+        ]
+    in
+    `A
+      [
+        `O
+          ([
+             ("kind", Ezjsonm.string "dal_entrapment_evidence");
+             ("attestation", denounced_op_json);
+           ]
+          @ (if Protocol.(number protocol > number R022) then
+               [("consensus_slot", Ezjsonm.int first_slot)]
+             else [])
+          @ [
+              ("slot_index", Ezjsonm.int slot_index);
+              ( "shard_with_proof",
+                `O
+                  [
+                    ( "shard",
+                      Data_encoding.Json.construct
+                        Tezos_crypto_dal.Cryptobox.shard_encoding
+                        shard );
+                    ( "proof",
+                      Data_encoding.Json.construct
+                        Tezos_crypto_dal.Cryptobox.shard_proof_encoding
+                        proof );
+                  ] );
+            ]);
+      ]
+  in
+  let op = Operation_core.make ~branch ~kind:Anonymous accusation_json in
+  Log.info "Inject an accusation" ;
+  let* _op_hash =
+    Operation.inject ~error:Operation.dal_entrapment_wrong_commitment op client
+  in
+  let* () = bake_for client in
+  let* ops =
+    Node.RPC.call node
+    @@ RPC.get_chain_block_operations_validation_pass
+         ~block:"head"
+         ~validation_pass:2
+         ()
+  in
+  Check.(List.length (JSON.as_list ops) = 0)
+    ~__LOC__
+    Check.(int)
+    ~error_msg:"Expected no anonymous op. Got: %L" ;
+  unit
+
 (* Publishing and attesting should work.
    A producer DAL node publishes "Hello world!" (produced with key [bootstrap1]) on a slot.
    An attestation, which attests the block is emitted with key [bootstrap2].
@@ -11119,6 +12131,42 @@ let register ~protocols =
     "inject several accusations for the same aggregated attestation"
     (test_inject_accusation_aggregated_attestation 2)
     (List.filter (fun p -> Protocol.number p >= 023) protocols) ;
+  scenario_with_layer1_node
+    ~traps_fraction:Q.one
+    "inject manually accusation of aggregated attestation"
+    manually_crafted_accusation_aggregated_attestation
+    (List.filter (fun p -> Protocol.number p >= 023) protocols) ;
+  scenario_with_layer1_node
+    ~traps_fraction:Q.zero
+    "Denunciation of non trap in aggregated attestation is rejected"
+    denunciation_of_a_non_trap_aggregated_attestation
+    (List.filter (fun p -> Protocol.number p >= 023) protocols) ;
+  scenario_with_layer1_node
+    "Denunciation of attestation without DAL in aggregated attestation is \
+     rejected"
+    unattested_dal_slot_aggregated_attestation
+    (List.filter (fun p -> Protocol.number p >= 023) protocols) ;
+  scenario_with_layer1_node
+    "Denunciation of unattested DAL slot in aggregated attestation is rejected"
+    empty_dal_attestation_cannot_be_denounced_aggregated_attestation
+    (List.filter (fun p -> Protocol.number p >= 023) protocols) ;
+  scenario_with_layer1_node
+    "accusation of DAL entrapment for a preattestation is rejected"
+    accusation_preattestation
+    (List.filter (fun p -> Protocol.number p >= 023) protocols) ;
+  scenario_with_layer1_node
+    ~traps_fraction:Q.one
+    "Denunciation of inconsistent DAL slot in aggregated attestation is \
+     rejected"
+    inconsistent_consensus_slot_aggregated_attestation
+    (List.filter (fun p -> Protocol.number p >= 023) protocols) ;
+  scenario_with_layer1_node
+    ~traps_fraction:Q.one
+    "Denunciation of a commitment which is not the published one in aggregated \
+     attestation is rejected"
+    denunciation_of_wrong_commitment_aggregated_attestation
+    (List.filter (fun p -> Protocol.number p >= 023) protocols) ;
+
   scenario_with_layer1_node
     ~traps_fraction:Q.one
     "inject a duplicated denunciation at different steps"
