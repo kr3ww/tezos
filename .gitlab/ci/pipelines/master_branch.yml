@@ -299,7 +299,7 @@ datadog_pipeline_trace:
   - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
     --tags mr_number:$CI_MERGE_REQUEST_IID
 
-oc.unified_coverage:
+oc.unified_coverage_dummy_change:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test_coverage
   tags:
