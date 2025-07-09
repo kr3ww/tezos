@@ -6,7 +6,7 @@ use crate::enc_wrappers::{BlockHash, BlockNumber, OperationHash};
 use crate::operation_result::OperationDataAndMetadata;
 use nom::error::ParseError;
 use nom::Finish;
-use primitive_types::{H256, U256};
+use primitive_types::H256;
 use tezos_crypto_rs::blake2b::digest_256;
 use tezos_data_encoding::enc as tezos_enc;
 use tezos_data_encoding::nom::error::DecodeError;
@@ -55,14 +55,14 @@ impl TezBlock {
     }
 
     pub fn new(
-        number: U256,
+        number: BlockNumber,
         timestamp: Timestamp,
         previous_hash: H256,
         operations: Vec<AppliedOperation>,
     ) -> Result<Self, BinError> {
         let block = Self {
             hash: BlockHash(H256::zero()), // Placeholder, will be computed
-            number: BlockNumber(number),
+            number,
             timestamp,
             previous_hash: BlockHash(previous_hash),
             operations,
@@ -93,7 +93,7 @@ impl TezBlock {
 
 #[cfg(test)]
 mod tests {
-    use primitive_types::{H256, U256};
+    use primitive_types::H256;
     use tezos_smart_rollup::types::Timestamp;
 
     use crate::operation_result::{
@@ -138,7 +138,7 @@ mod tests {
     }
 
     fn dummy_tezblock(operations: Vec<AppliedOperation>) -> TezBlock {
-        let number = U256::one();
+        let number = 1u32.into();
         let timestamp = Timestamp::from(0);
         let previous_hash = TezBlock::genesis_block_hash();
         TezBlock::new(number, timestamp, previous_hash, operations)

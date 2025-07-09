@@ -1,29 +1,63 @@
 use nom::{bytes::complete::take, combinator::map};
 use primitive_types::{H256, U256};
+use std::fmt::Display;
 use tezos_data_encoding::enc as tezos_enc;
 use tezos_data_encoding::{
     enc::{BinResult, BinWriter},
     nom::{NomError, NomReader, NomResult},
 };
+use thiserror::Error;
 
-#[derive(PartialEq, Debug)]
-pub struct BlockNumber(pub U256);
-impl BinWriter for BlockNumber {
-    fn bin_write(&self, data: &mut Vec<u8>) -> BinResult {
-        //TODO This should be addressed as part of the #8020 issue
-        let number = if self.0 > U256::from(u32::MAX) {
-            u32::MAX
-        } else {
-            self.0.as_u32()
-        };
-        tezos_enc::u32(&number, data)
+#[derive(PartialEq, Debug, NomReader, BinWriter, Clone, Copy)]
+pub struct BlockNumber {
+    pub block_number: u32,
+}
+
+impl Display for BlockNumber {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        u32::fmt(&self.block_number, f)
     }
 }
 
-impl NomReader<'_> for BlockNumber {
-    fn nom_read(bytes: &[u8]) -> NomResult<Self> {
-        let (bytes, number) = nom::number::complete::be_u32(bytes)?;
-        Ok((bytes, BlockNumber(U256::from(number))))
+impl From<u32> for BlockNumber {
+    fn from(block_number: u32) -> Self {
+        Self { block_number }
+    }
+}
+
+impl From<BlockNumber> for u32 {
+    fn from(block_number: BlockNumber) -> Self {
+        block_number.block_number
+    }
+}
+
+impl From<BlockNumber> for U256 {
+    fn from(block_number: BlockNumber) -> Self {
+        block_number.block_number.into()
+    }
+}
+
+#[derive(Error, Debug)]
+pub struct BlockNumberOverflowError;
+
+impl Display for BlockNumberOverflowError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "Overflow during conversion of block number from U256 to u32"
+        )
+    }
+}
+
+impl TryFrom<U256> for BlockNumber {
+    type Error = BlockNumberOverflowError;
+
+    fn try_from(number: U256) -> Result<Self, Self::Error> {
+        if number < U256::from(u32::MAX) {
+            Ok(Self::from(number.as_u32()))
+        } else {
+            Err(BlockNumberOverflowError)
+        }
     }
 }
 
