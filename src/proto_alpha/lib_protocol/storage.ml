@@ -599,6 +599,47 @@ module Global_constants = struct
       end)
 end
 
+module Account_registry = struct
+  module Raw_context =
+    Make_subcontext (Registered) (Raw_context)
+      (struct
+        let name = ["account_registry"]
+      end)
+
+  module Indexed_context =
+    Make_indexed_subcontext
+      (Make_subcontext (Registered) (Raw_context)
+         (struct
+           let name = ["accounts"]
+         end))
+         (Make_index (Contract_repr.Index))
+
+  module Next = struct
+    module Storage =
+      Make_single_data_storage (Registered) (Raw_context)
+        (struct
+          let name = ["next"]
+        end)
+        (Encoding.Z)
+
+    let incr ctxt =
+      let open Lwt_result_syntax in
+      let* i = Storage.get ctxt in
+      let* ctxt = Storage.update ctxt (Z.succ i) in
+      return (ctxt, i)
+
+    let init ctxt = Storage.init ctxt Z.zero
+  end
+
+  module Registry =
+    Indexed_context.Make_carbonated_map
+      (Registered)
+      (struct
+        let name = ["registry"]
+      end)
+      (Encoding.Z)
+end
+
 (** Big maps handling *)
 
 module Big_map = struct

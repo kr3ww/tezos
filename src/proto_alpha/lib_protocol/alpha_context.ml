@@ -450,6 +450,18 @@ end
 
 module Global_constants_storage = Global_constants_storage
 
+module Account_registry = struct
+  let init_counter = Storage.Account_registry.Next.init
+
+  let next_counter = Storage.Account_registry.Next.incr
+
+  let mem = Storage.Account_registry.Registry.mem
+
+  let find = Storage.Account_registry.Registry.find
+
+  let add = Storage.Account_registry.Registry.add
+end
+
 module Big_map = struct
   module Big_map = Lazy_storage_kind.Big_map
 
