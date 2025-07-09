@@ -402,8 +402,10 @@ pub fn apply_operation<Host: Runtime>(
 
 #[cfg(test)]
 mod tests {
-    use crate::TezlinkImplicitAccount;
-    use tezos_crypto_rs::hash::UnknownSignature;
+    use crate::{account_storage::TezlinkOriginatedAccount, TezlinkImplicitAccount};
+    use mir::{ast::Micheline, parser::Parser};
+    use pretty_assertions::assert_eq;
+    use tezos_crypto_rs::hash::{ContractKt1Hash, UnknownSignature};
     use tezos_data_encoding::types::Narith;
     use tezos_evm_runtime::runtime::{MockKernelHost, Runtime};
     use tezos_smart_rollup::types::{Contract, PublicKey, PublicKeyHash};
@@ -523,6 +525,117 @@ mod tests {
             .expect("Set balance should have succeed");
 
         account
+    }
+
+    fn init_originated_account(
+        host: &mut impl Runtime,
+        src: &ContractKt1Hash,
+        balance: &u64,
+        storage: &Micheline,
+        script: &str,
+    ) -> (TezlinkOriginatedAccount, Contract) {
+        let code = Parser::new()
+            .parse_top_level(script)
+            .expect("Script parsing should have succeeded")
+            .encode();
+        let storage = storage.encode();
+        let contract = Contract::from_b58check(&src.to_base58_check())
+            .expect("Contract b58 conversion should have succeed");
+
+        let context = context::Context::init_context();
+        let mut account = TezlinkOriginatedAccount::from_contract(&context, &contract)
+            .expect("Originated account creation should have succeed");
+        account
+            .set_balance(host, &balance.clone().into())
+            .expect("Set balance should have succeed");
+        account
+            .set_storage(host, &storage)
+            .expect("Set storage should have succeed");
+        account
+            .set_code(host, &code)
+            .expect("Set code should have succeed");
+        (account, contract)
+    }
+
+    #[test]
+    fn apply_transfer_to_originated_contract() {
+        let mut host = MockKernelHost::default();
+        let context = context::Context::init_context();
+        let srchash = PublicKeyHash::from_b58check(BOOTSTRAP_1)
+            .expect("PublicKeyHash b58 conversion should have succeed");
+        let desthash =
+            ContractKt1Hash::from_base58_check("KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton")
+                .expect("ContractKt1Hash b58 conversion should have succeed");
+        // Setup accounts with 50 mutez in their balance
+        let source = init_account(&mut host, &srchash);
+        let (code, storage) = (
+            r#"
+            parameter unit;
+            storage unit;
+            code { CAR; NIL operation; PAIR; }
+            "#,
+            Micheline::from(()),
+        );
+        let (destination, dest) =
+            init_originated_account(&mut host, &desthash, &50, &storage, &code);
+        let operation = make_transfer_operation(
+            15,
+            1,
+            4,
+            5,
+            srchash,
+            30_u64.into(),
+            dest.clone(),
+            None,
+        );
+        let receipt = apply_operation(&mut host, &context, operation.content.into())
+            .expect("apply_operation should not have failed with a kernel error");
+
+        let expected_receipt = OperationResultSum::Transfer(OperationResult {
+            balance_updates: vec![
+                BalanceUpdate {
+                    balance: Balance::Account(
+                        Contract::from_b58check(BOOTSTRAP_1).unwrap(),
+                    ),
+                    changes: -15,
+                    update_origin: UpdateOrigin::BlockApplication,
+                },
+                BalanceUpdate {
+                    balance: Balance::BlockFees,
+                    changes: 15,
+                    update_origin: UpdateOrigin::BlockApplication,
+                },
+            ],
+            result: ContentResult::Applied(TransferTarget::ToContrat(TransferSuccess {
+                storage: Some(storage.encode()),
+                lazy_storage_diff: None,
+                balance_updates: vec![
+                    BalanceUpdate {
+                        balance: Balance::Account(
+                            Contract::from_b58check(BOOTSTRAP_1).unwrap(),
+                        ),
+                        changes: -30,
+                        update_origin: UpdateOrigin::BlockApplication,
+                    },
+                    BalanceUpdate {
+                        balance: Balance::Account(dest),
+                        changes: 30,
+                        update_origin: UpdateOrigin::BlockApplication,
+                    },
+                ],
+                ticket_receipt: vec![],
+                originated_contracts: vec![],
+                consumed_gas: 0_u64.into(),
+                storage_size: 0_u64.into(),
+                paid_storage_size_diff: 0_u64.into(),
+                allocated_destination_contract: false,
+            })),
+            internal_operation_results: vec![],
+        });
+        // Verify that source and destination balances changed
+        assert_eq!(source.balance(&host).unwrap(), 5.into());
+        assert_eq!(destination.balance(&mut host).unwrap(), 80.into());
+        assert_eq!(receipt, expected_receipt);
     }
 
     // Test an operation on an account that has no entry in `/context/contracts/index`

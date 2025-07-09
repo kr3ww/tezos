@@ -278,6 +278,15 @@ impl TezlinkOriginatedAccount {
         let path = concat(self.path(), &CODE_PATH)?;
         Ok(host.store_read_all(&path)?)
     }
+    pub fn set_code(
+        &self,
+        host: &mut impl Runtime,
+        code: &[u8],
+    ) -> Result<(), tezos_storage::error::Error> {
+        let path = concat(self.path(), &CODE_PATH)?;
+        host.store_write_all(&path, code)?;
+        Ok(())
+    }
 
     pub fn storage(
         &self,
