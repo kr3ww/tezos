@@ -92,6 +92,7 @@ type prim =
   | I_EDIV
   | I_EMPTY_BIG_MAP
   | I_EMPTY_MAP
+  | I_EMPTY_NAT_MAP
   | I_EMPTY_SET
   | I_EQ
   | I_EXEC
@@ -183,6 +184,7 @@ type prim =
   | T_list
   | T_map
   | T_big_map
+  | T_nat_map
   | T_nat
   | T_option
   | T_or

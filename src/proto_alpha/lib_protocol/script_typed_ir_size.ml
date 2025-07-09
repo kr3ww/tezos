@@ -75,6 +75,8 @@ let ty_traverse_f =
         ret_succ_adding accu @@ (base_compound a +! (word_size *? 2))
     | Big_map_t (_cty, _ty, a) ->
         ret_succ_adding accu @@ (base_compound a +! (word_size *? 2))
+    | Nat_map_t (_ty, a) ->
+        ret_succ_adding accu @@ (base_compound a +! word_size)
     | Contract_t (_ty, a) ->
         ret_succ_adding accu @@ (base_compound a +! word_size)
     | Sapling_transaction_t m ->
@@ -296,6 +298,12 @@ let rec value_size :
           cty
           ty'
           x
+    | Nat_map_t (ty', _) ->
+        (nat_map_size [@ocaml.tailcall])
+          ~count_lambda_nodes
+          (ret_succ accu)
+          ty'
+          x
     | Contract_t (_, _) -> ret_succ (accu ++ contract_size x)
     | Sapling_transaction_t _ ->
         ret_succ_adding accu (Sapling.transaction_in_memory_size x)
@@ -353,6 +361,39 @@ and big_map_size :
   ret_adding
     (ty_size key_type ++ ty_size value_type ++ diff_size)
     (h4w +! id_size)
+
+and nat_map_size :
+    type a b bc.
+    count_lambda_nodes:bool ->
+    nodes_and_size ->
+    (b, bc) ty ->
+    b nat_map ->
+    nodes_and_size =
+ fun ~count_lambda_nodes accu ty' (Nat_map {id; diff; value_type}) ->
+  (* [Map.bindings] cannot overflow and only consumes a
+     logarithmic amount of stack. *)
+  let diff_size =
+    let map_size =
+      Nat_map_overlay.fold
+        (fun _key_hash value accu ->
+          let base = h5w +! (word_size *? 3) +! script_expr_hash_size in
+          let accu = ret_succ_adding accu base in
+          (* The following recursive call cannot introduce a stack
+             overflow because this would require a key of type
+             big_map while big_map is not comparable. *)
+          match value with
+          | None -> accu
+          | Some value ->
+              let accu = ret_succ_adding accu h1w in
+              (value_size [@ocaml.tailcall]) ~count_lambda_nodes accu ty' value)
+        diff.map
+        accu
+    in
+    ret_adding map_size h2w
+  in
+  let big_map_id_size s = z_size (Big_map.Id.unparse_to_z s) in
+  let id_size = option_size big_map_id_size id in
+  ret_adding (ty_size nat_t ++ ty_size value_type ++ diff_size) (h4w +! id_size)
 
 and lambda_size :
     type i o.

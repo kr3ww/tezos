@@ -400,8 +400,19 @@ module Big_map_overlay = Map.Make (struct
   let compare = Script_expr_hash.compare
 end)
 
+module Nat_map_overlay = Map.Make (struct
+  type t = Script_int.n num
+
+  let compare = Script_int.compare
+end)
+
 type ('key, 'value) big_map_overlay = {
   map : ('key * 'value option) Big_map_overlay.t;
+  size : int;
+}
+
+type 'value nat_map_overlay = {
+  map : 'value option Nat_map_overlay.t;
   size : int;
 }
 
@@ -1339,6 +1350,7 @@ and ('ty, 'comparable) ty =
   | Big_map_t :
       'k comparable_ty * ('v, _) ty * ('k, 'v) big_map ty_metadata
       -> (('k, 'v) big_map, no) ty
+  | Nat_map_t : ('v, _) ty * 'v nat_map ty_metadata -> ('v nat_map, no) ty
   | Contract_t :
       ('arg, _) ty * 'arg typed_contract ty_metadata
       -> ('arg typed_contract, no) ty
@@ -1373,6 +1385,14 @@ and ('key, 'value) big_map =
       value_type : ('value, _) ty;
     }
       -> ('key, 'value) big_map
+
+and 'value nat_map =
+  | Nat_map : {
+      id : Big_map.Id.t option;
+      diff : 'value nat_map_overlay;
+      value_type : ('value, _) ty;
+    }
+      -> 'value nat_map
 
 and ('a, 'S, 'r, 'F) kdescr = {
   kloc : Script.location;
@@ -1826,6 +1846,10 @@ let big_map_metadata :
     ('a, 'b) big_map ty_metadata tzresult =
   meta_compound2
 
+let nat_map_metadata :
+    Script.location -> 'b ty_metadata -> 'b nat_map ty_metadata tzresult =
+  meta_compound1
+
 let contract_metadata :
     Script.location -> 'a ty_metadata -> 'a typed_contract ty_metadata tzresult
     =
@@ -1858,6 +1882,7 @@ let ty_metadata : type a ac. (a, ac) ty -> a ty_metadata = function
   | Set_t (_, meta) -> meta
   | Map_t (_, _, meta) -> meta
   | Big_map_t (_, _, meta) -> meta
+  | Nat_map_t (_, meta) -> meta
   | Ticket_t (_, meta) -> meta
   | Contract_t (_, meta) -> meta
   | Sapling_transaction_t _ -> sapling_transaction_metadata
@@ -1896,6 +1921,7 @@ let is_comparable : type v c. (v, c) ty -> c dbool = function
   | Set_t _ -> No
   | Map_t _ -> No
   | Big_map_t _ -> No
+  | Nat_map_t _ -> No
   | Ticket_t _ -> No
   | Contract_t _ -> No
   | Sapling_transaction_t _ -> No
@@ -2062,6 +2088,11 @@ let big_map_t loc l r =
   let open Result_syntax in
   let+ metadata = big_map_metadata loc (ty_metadata l) (ty_metadata r) in
   Big_map_t (l, r, metadata)
+
+let nat_map_t loc r =
+  let open Result_syntax in
+  let+ metadata = nat_map_metadata loc (ty_metadata r) in
+  Nat_map_t (r, metadata)
 
 let contract_t loc t =
   let open Result_syntax in
@@ -2332,6 +2363,7 @@ let ty_traverse =
     | Map_t (cty, ty1, _) -> (next2 [@ocaml.tailcall]) f accu cty ty1 continue
     | Big_map_t (cty, ty1, _) ->
         (next2 [@ocaml.tailcall]) f accu cty ty1 continue
+    | Nat_map_t (ty1, _) -> (aux [@ocaml.tailcall]) f accu ty1 continue
     | Contract_t (ty1, _) -> (aux [@ocaml.tailcall]) f accu ty1 continue
   and next2 :
       type a ac b bc ret accu.
@@ -2411,7 +2443,7 @@ let value_traverse (type t tc) (ty : (t, tc) ty) (x : t) init f =
         let (Set_tag (module M)) = x in
         let elements = M.OPS.fold (fun x s -> x :: s) M.boxed [] in
         on_list ty' accu elements
-    | Big_map_t (_, _, _) ->
+    | Big_map_t (_, _, _) | Nat_map_t (_, _) ->
         (* For big maps, there is no obvious recursion scheme so we
            delegate this case to the client. *)
         (return [@ocaml.tailcall]) ()

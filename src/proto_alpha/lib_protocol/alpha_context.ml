@@ -510,6 +510,54 @@ module Big_map = struct
   }
 end
 
+module Nat_map = struct
+  module Nat_map = Lazy_storage_kind.Nat_map
+
+  module Id = struct
+    type t = Nat_map.Id.t
+
+    let encoding = Nat_map.Id.encoding
+
+    let rpc_arg = Nat_map.Id.rpc_arg
+
+    let parse_z = Nat_map.Id.parse_z
+
+    let unparse_to_z = Nat_map.Id.unparse_to_z
+  end
+
+  let fresh ~temporary c = Lazy_storage.fresh Nat_map ~temporary c
+
+  let mem c m k = Storage.Big_map.Contents.mem (c, m) k
+
+  let get_opt c m k = Storage.Big_map.Contents.find (c, m) k
+
+  let list_key_values ?offset ?length c m =
+    Storage.Big_map.Contents.list_key_values ?offset ?length (c, m)
+
+  let exists c id =
+    let open Lwt_result_syntax in
+    let*? c = Raw_context.consume_gas c (Gas_limit_repr.read_bytes_cost 0) in
+    let* kt = Storage.Big_map.Key_type.find c id in
+    match kt with
+    | None -> return (c, None)
+    | Some kt ->
+        let+ kv = Storage.Big_map.Value_type.get c id in
+        (c, Some (kt, kv))
+
+  type update = Big_map.update = {
+    key : Script_repr.expr;
+    key_hash : Script_expr_hash.t;
+    value : Script_repr.expr option;
+  }
+
+  type updates = Big_map.updates
+
+  type alloc = Big_map.alloc = {
+    key_type : Script_repr.expr;
+    value_type : Script_repr.expr;
+  }
+end
+
 module Sapling = struct
   module Sapling_state = Lazy_storage_kind.Sapling_state
 

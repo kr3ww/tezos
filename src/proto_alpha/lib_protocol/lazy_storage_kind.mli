@@ -104,6 +104,22 @@ module Big_map : sig
   val updates_encoding : updates Data_encoding.t
 end
 
+module Nat_map : sig
+  val title : string
+
+  module Id : ID
+
+  type alloc = {value_type : Script_repr.expr}
+
+  type update = {value : Script_repr.expr option}
+
+  type updates = update list
+
+  val alloc_encoding : alloc Data_encoding.t
+
+  val updates_encoding : updates Data_encoding.t
+end
+
 module Sapling_state : sig
   val title : string
 
@@ -128,6 +144,7 @@ end
 *)
 type ('id, 'alloc, 'updates) t =
   | Big_map : (Big_map.Id.t, Big_map.alloc, Big_map.updates) t
+  | Nat_map : (Nat_map.Id.t, Nat_map.alloc, Nat_map.updates) t
   | Sapling_state
       : (Sapling_state.Id.t, Sapling_state.alloc, Sapling_state.updates) t
 

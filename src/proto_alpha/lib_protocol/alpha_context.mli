@@ -611,6 +611,7 @@ module Script : sig
     | I_EDIV
     | I_EMPTY_BIG_MAP
     | I_EMPTY_MAP
+    | I_EMPTY_NAT_MAP
     | I_EMPTY_SET
     | I_EQ
     | I_EXEC
@@ -702,6 +703,7 @@ module Script : sig
     | T_list
     | T_map
     | T_big_map
+    | T_nat_map
     | T_nat
     | T_option
     | T_or
@@ -1472,6 +1474,73 @@ module Big_map : sig
 
   (** The types of keys and values in a big map. *)
   type alloc = {key_type : Script_repr.expr; value_type : Script_repr.expr}
+end
+
+module Nat_map : sig
+  (** A nat map is referenced in the storage by its identifier. *)
+  module Id : sig
+    type t = Lazy_storage_kind.Big_map.Id.t
+
+    val encoding : t Data_encoding.t
+
+    (** Big map argument for a RPC call. *)
+    val rpc_arg : t RPC_arg.arg
+
+    (** In the protocol, to be used in parse_data only *)
+    val parse_z : Z.t -> t
+
+    (** In the protocol, to be used in unparse_data only *)
+    val unparse_to_z : t -> Z.t
+  end
+
+  (** Create a fresh big map in the context. *)
+  val fresh : temporary:bool -> context -> (context * Id.t) tzresult Lwt.t
+
+  (** Carbonated membership of a key (from its hash) in a big map. *)
+  val mem :
+    context ->
+    Id.t ->
+    Script_int.n Script_int.num ->
+    (context * bool) tzresult Lwt.t
+
+  (** Carbonated retrieval of the value associated to a key (from its hash) in
+      a big map, if any. *)
+  val get_opt :
+    context ->
+    Id.t ->
+    Script_int.n Script_int.num ->
+    (context * Script.expr option) tzresult Lwt.t
+
+  (** Carbonated retrieval of the key and value types of the bindings in a big
+      map referenced by its identifier, if this identifier is actually bound to a big map in the context. *)
+  val exists : context -> Id.t -> (context * Script.expr option) tzresult Lwt.t
+
+  (** [list_key_values ?offset ?length ctxt id] lists the key hash and value for
+      each entry in big map [id]. The first [offset] values are ignored (if
+      passed). Negative offsets are treated as [0]. There will be no more than
+      [length] values in the result list (if passed). Negative values are
+      treated as [0].
+
+      The returned {!context} takes into account gas consumption of traversing
+      the keys and loading values. *)
+  val list_key_values :
+    ?offset:int ->
+    ?length:int ->
+    context ->
+    Id.t ->
+    (context * (Script_int.n Script_int.num * Script.expr) list) tzresult Lwt.t
+
+  (** The type of big map updates. When [value = None], the potential binding
+      associated to the [key] will be removed. *)
+  type update = {
+    key : Script_int.n Script_int.num;
+    value : Script_repr.expr option;
+  }
+
+  type updates = update list
+
+  (** The types of keys and values in a big map. *)
+  type alloc = {value_type : Script_repr.expr}
 end
 
 (** This module re-exports definitions from {!Sapling_repr}, {!Sapling_storage}

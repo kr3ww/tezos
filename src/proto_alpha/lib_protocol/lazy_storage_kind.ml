@@ -178,6 +178,39 @@ module Big_map = struct
   let updates_encoding = Data_encoding.list update_encoding
 end
 
+module Nat_map = struct
+  include MakeId (struct
+    let title = "nat_map"
+  end)
+
+  type alloc = {value_type : Script_repr.expr}
+
+  type update = {
+    key : Script_int.n Script_int.num;
+    value : Script_repr.expr option;
+  }
+
+  type updates = update list
+
+  let alloc_encoding =
+    let open Data_encoding in
+    conv
+      (fun {value_type} -> value_type)
+      (fun value_type -> {value_type})
+      (obj1 (req "value_type" Script_repr.expr_encoding))
+
+  let update_encoding =
+    let open Data_encoding in
+    conv
+      (fun {key; value} -> (key, value))
+      (fun (key, value) -> {key; value})
+      (obj2
+         (req "key_hash" Script_int.n_encoding)
+         (opt "value" Script_repr.expr_encoding))
+
+  let updates_encoding = Data_encoding.list update_encoding
+end
+
 module Sapling_state = struct
   include MakeId (struct
     let title = "sapling_state"
@@ -207,6 +240,7 @@ end
 *)
 type ('id, 'alloc, 'updates) t =
   | Big_map : (Big_map.Id.t, Big_map.alloc, Big_map.updates) t
+  | Nat_map : (Nat_map.Id.t, Nat_map.alloc, Nat_map.updates) t
   | Sapling_state
       : (Sapling_state.Id.t, Sapling_state.alloc, Sapling_state.updates) t
 
@@ -223,20 +257,28 @@ let equal :
  fun k1 k2 ->
   match (k1, k2) with
   | Big_map, Big_map -> Eq
+  | Nat_map, Nat_map -> Eq
   | Sapling_state, Sapling_state -> Eq
   | Big_map, _ -> Neq
   | _, Big_map -> Neq
+  | Nat_map, _ -> Neq
+  | _, Nat_map -> Neq
 
 type ('i, 'a, 'u) kind = ('i, 'a, 'u) t
 
 module Temp_ids = struct
   type t = {
     big_map : Big_map.Temp_id.t;
+    nat_map : Nat_map.Temp_id.t;
     sapling_state : Sapling_state.Temp_id.t;
   }
 
   let init =
-    {big_map = Big_map.Temp_id.init; sapling_state = Sapling_state.Temp_id.init}
+    {
+      big_map = Big_map.Temp_id.init;
+      nat_map = Nat_map.Temp_id.init;
+      sapling_state = Sapling_state.Temp_id.init;
+    }
 
   let fresh : type i a u. (i, a, u) kind -> t -> t * i =
    fun kind temp_ids ->
@@ -244,6 +286,9 @@ module Temp_ids = struct
     | Big_map ->
         let big_map = Big_map.Temp_id.next temp_ids.big_map in
         ({temp_ids with big_map}, (temp_ids.big_map :> Big_map.Id.t))
+    | Nat_map ->
+        let nat_map = Nat_map.Temp_id.next temp_ids.nat_map in
+        ({temp_ids with nat_map}, (temp_ids.nat_map :> Nat_map.Id.t))
     | Sapling_state ->
         let sapling_state = Sapling_state.Temp_id.next temp_ids.sapling_state in
         ( {temp_ids with sapling_state},
@@ -269,6 +314,11 @@ module Temp_ids = struct
             (module Big_map.Temp_id)
             ~last:temp_ids.big_map
             (fun acc temp_id -> f acc (temp_id :> i))
+      | Nat_map ->
+          helper
+            (module Nat_map.Temp_id)
+            ~last:temp_ids.nat_map
+            (fun acc temp_id -> f acc (temp_id :> i))
       | Sapling_state ->
           helper
             (module Sapling_state.Temp_id)
@@ -277,16 +327,25 @@ module Temp_ids = struct
 end
 
 module IdSet = struct
-  type t = {big_map : Big_map.IdSet.t; sapling_state : Sapling_state.IdSet.t}
+  type t = {
+    big_map : Big_map.IdSet.t;
+    nat_map : Nat_map.IdSet.t;
+    sapling_state : Sapling_state.IdSet.t;
+  }
 
   type 'acc fold_f = {f : 'i 'a 'u. ('i, 'a, 'u) kind -> 'i -> 'acc -> 'acc}
 
   let empty =
-    {big_map = Big_map.IdSet.empty; sapling_state = Sapling_state.IdSet.empty}
+    {
+      big_map = Big_map.IdSet.empty;
+      nat_map = Nat_map.IdSet.empty;
+      sapling_state = Sapling_state.IdSet.empty;
+    }
 
   let mem (type i a u) (kind : (i, a, u) kind) (id : i) set =
     match (kind, set) with
     | Big_map, {big_map; _} -> Big_map.IdSet.mem id big_map
+    | Nat_map, {nat_map; _} -> Nat_map.IdSet.mem id nat_map
     | Sapling_state, {sapling_state; _} ->
         Sapling_state.IdSet.mem id sapling_state
 
@@ -295,6 +354,9 @@ module IdSet = struct
     | Big_map, {big_map; _} ->
         let big_map = Big_map.IdSet.add id big_map in
         {set with big_map}
+    | Nat_map, {nat_map; _} ->
+        let nat_map = Nat_map.IdSet.add id nat_map in
+        {set with nat_map}
     | Sapling_state, {sapling_state; _} ->
         let sapling_state = Sapling_state.IdSet.add id sapling_state in
         {set with sapling_state}
@@ -304,12 +366,14 @@ module IdSet = struct
     let sapling_state =
       Sapling_state.IdSet.diff set1.sapling_state set2.sapling_state
     in
-    {big_map; sapling_state}
+    let nat_map = Nat_map.IdSet.diff set1.nat_map set2.nat_map in
+    {big_map; nat_map; sapling_state}
 
   let fold (type i a u) (kind : (i, a, u) kind) (f : i -> 'acc -> 'acc) set
       (acc : 'acc) =
     match (kind, set) with
     | Big_map, {big_map; _} -> Big_map.IdSet.fold f big_map acc
+    | Nat_map, {nat_map; _} -> Nat_map.IdSet.fold f nat_map acc
     | Sapling_state, {sapling_state; _} ->
         Sapling_state.IdSet.fold f sapling_state acc
 

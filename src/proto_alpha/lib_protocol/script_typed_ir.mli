@@ -283,8 +283,15 @@ type ('key, 'value) map =
 
 module Big_map_overlay : Map.S with type key = Script_expr_hash.t
 
+module Nat_map_overlay : Map.S with type key = Script_int.n num
+
 type ('key, 'value) big_map_overlay = {
   map : ('key * 'value option) Big_map_overlay.t;
+  size : int;
+}
+
+type 'value nat_map_overlay = {
+  map : 'value option Nat_map_overlay.t;
   size : int;
 }
 
@@ -1465,6 +1472,7 @@ and ('ty, 'comparable) ty =
   | Big_map_t :
       'k comparable_ty * ('v, _) ty * ('k, 'v) big_map ty_metadata
       -> (('k, 'v) big_map, no) ty
+  | Nat_map_t : ('v, _) ty * 'v nat_map ty_metadata -> ('v nat_map, no) ty
   | Contract_t :
       ('arg, _) ty * 'arg typed_contract ty_metadata
       -> ('arg typed_contract, no) ty
@@ -1499,6 +1507,14 @@ and ('key, 'value) big_map =
       value_type : ('value, _) ty;
     }
       -> ('key, 'value) big_map
+
+and 'value nat_map =
+  | Nat_map : {
+      id : Big_map.Id.t option;
+      diff : 'value nat_map_overlay;
+      value_type : ('value, _) ty;
+    }
+      -> 'value nat_map
 
 and ('a, 'S, 'r, 'F) kdescr = {
   kloc : Script.location;

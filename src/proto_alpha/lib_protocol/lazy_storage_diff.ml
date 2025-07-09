@@ -138,6 +138,77 @@ module Big_map = struct
   include Storage.Big_map
 end
 
+module Big_map = struct
+  include Lazy_storage_kind.Nat_map
+
+  let alloc_in_memory_size {value_type} =
+    let open Cache_memory_helpers in
+    ret_adding (expr_size value_type) (header_size +! (word_size *? 2))
+
+  let updates_in_memory_size updates =
+    let open Cache_memory_helpers in
+    let update_size {key = _; value} =
+      ret_adding
+        (option_size_vec expr_size value)
+        (header_size +! (word_size *? 3) +? Script_expr_hash.size)
+    in
+    list_fold_size update_size updates
+
+  let bytes_size_for_nat_map_key = 65
+
+  let bytes_size_for_empty =
+    let bytes_size_for_nat_map = 33 in
+    Z.of_int bytes_size_for_nat_map
+
+  let alloc ctxt ~id {value_type} =
+    (* Annotations are erased to allow sharing on [Copy]. The types from the
+       contract code are used, these ones are only used to make sure they are
+       compatible during transmissions between contracts, and only need to be
+       compatible, annotations notwithstanding. *)
+    let open Lwt_result_syntax in
+    let value_type =
+      Micheline.strip_locations
+        (Script_repr.strip_annotations (Micheline.root value_type))
+    in
+    Storage.Nat_map.Value_type.init ctxt id value_type
+
+  let apply_update ctxt ~id
+      {
+        key = _key_is_shown_only_on_the_receipt_in_print_big_map_diff;
+        key_hash;
+        value;
+      } =
+    let open Lwt_result_syntax in
+    match value with
+    | None ->
+        let+ ctxt, freed, existed =
+          Storage.Big_map.Contents.remove (ctxt, id) key_hash
+        in
+        let freed =
+          if existed then freed + bytes_size_for_big_map_key else freed
+        in
+        (ctxt, Z.of_int ~-freed)
+    | Some v ->
+        let+ ctxt, size_diff, existed =
+          Storage.Big_map.Contents.add (ctxt, id) key_hash v
+        in
+        let size_diff =
+          if existed then size_diff else size_diff + bytes_size_for_big_map_key
+        in
+        (ctxt, Z.of_int size_diff)
+
+  let apply_updates ctxt ~id updates =
+    let open Lwt_result_syntax in
+    List.fold_left_es
+      (fun (ctxt, size) update ->
+        let+ ctxt, added_size = apply_update ctxt ~id update in
+        (ctxt, Z.add size added_size))
+      (ctxt, Z.zero)
+      updates
+
+  include Storage.Big_map
+end
+
 type ('id, 'alloc, 'updates) ops =
   (module OPS
      with type Id.t = 'id
@@ -172,6 +243,7 @@ end
 let get_ops : type i a u. (i, a, u) Lazy_storage_kind.t -> (i, a, u) ops =
   function
   | Big_map -> (module Big_map)
+  | Nat_map -> (module Nat_map)
   | Sapling_state -> (module Sapling_state)
 
 type ('id, 'alloc) init = Existing | Copy of {src : 'id} | Alloc of 'alloc

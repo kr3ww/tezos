@@ -80,6 +80,7 @@ type prim =
   | I_EDIV
   | I_EMPTY_BIG_MAP
   | I_EMPTY_MAP
+  | I_EMPTY_NAT_MAP
   | I_EMPTY_SET
   | I_EQ
   | I_EXEC
@@ -171,6 +172,7 @@ type prim =
   | T_list
   | T_map
   | T_big_map
+  | T_nat_map
   | T_nat
   | T_option
   | T_or
@@ -216,27 +218,28 @@ let namespace = function
   | I_BLAKE2B | I_CAR | I_CAST | I_CDR | I_CHAIN_ID | I_CHECK_SIGNATURE
   | I_COMPARE | I_CONCAT | I_CONS | I_CONTRACT | I_CREATE_ACCOUNT
   | I_CREATE_CONTRACT | I_DIG | I_DIP | I_DROP | I_DUG | I_DUP | I_VIEW | I_EDIV
-  | I_EMPTY_BIG_MAP | I_EMPTY_MAP | I_EMPTY_SET | I_EQ | I_EXEC | I_FAILWITH
-  | I_GE | I_GET | I_GET_AND_UPDATE | I_GT | I_HASH_KEY | I_IF | I_IF_CONS
-  | I_IF_LEFT | I_IF_NONE | I_IMPLICIT_ACCOUNT | I_IS_IMPLICIT_ACCOUNT | I_INT
-  | I_ISNAT | I_ITER | I_JOIN_TICKETS | I_KECCAK | I_LAMBDA | I_LAMBDA_REC
-  | I_LE | I_LEFT | I_LEVEL | I_LOOP | I_LOOP_LEFT | I_LSL | I_LSR | I_LT
-  | I_MAP | I_MEM | I_MUL | I_NEG | I_NEQ | I_NEVER | I_NIL | I_NONE | I_NOT
-  | I_NOW | I_MIN_BLOCK_TIME | I_OR | I_PACK | I_PAIR | I_PAIRING_CHECK | I_PUSH
-  | I_READ_TICKET | I_RENAME | I_RIGHT | I_SAPLING_EMPTY_STATE
-  | I_SAPLING_VERIFY_UPDATE | I_SELF | I_SELF_ADDRESS | I_SENDER
-  | I_SET_DELEGATE | I_SHA256 | I_SHA512 | I_SHA3 | I_SIZE | I_SLICE | I_SOME
-  | I_SOURCE | I_SPLIT_TICKET | I_STEPS_TO_QUOTA | I_SUB | I_SUB_MUTEZ | I_SWAP
-  | I_TICKET | I_TICKET_DEPRECATED | I_TOTAL_VOTING_POWER | I_TRANSFER_TOKENS
-  | I_UNIT | I_UNPACK | I_UNPAIR | I_UPDATE | I_VOTING_POWER | I_XOR
-  | I_OPEN_CHEST | I_EMIT | I_BYTES | I_NAT | I_INTERNAL_REVEAL ->
+  | I_EMPTY_BIG_MAP | I_EMPTY_MAP | I_EMPTY_NAT_MAP | I_EMPTY_SET | I_EQ
+  | I_EXEC | I_FAILWITH | I_GE | I_GET | I_GET_AND_UPDATE | I_GT | I_HASH_KEY
+  | I_IF | I_IF_CONS | I_IF_LEFT | I_IF_NONE | I_IMPLICIT_ACCOUNT
+  | I_IS_IMPLICIT_ACCOUNT | I_INT | I_ISNAT | I_ITER | I_JOIN_TICKETS | I_KECCAK
+  | I_LAMBDA | I_LAMBDA_REC | I_LE | I_LEFT | I_LEVEL | I_LOOP | I_LOOP_LEFT
+  | I_LSL | I_LSR | I_LT | I_MAP | I_MEM | I_MUL | I_NEG | I_NEQ | I_NEVER
+  | I_NIL | I_NONE | I_NOT | I_NOW | I_MIN_BLOCK_TIME | I_OR | I_PACK | I_PAIR
+  | I_PAIRING_CHECK | I_PUSH | I_READ_TICKET | I_RENAME | I_RIGHT
+  | I_SAPLING_EMPTY_STATE | I_SAPLING_VERIFY_UPDATE | I_SELF | I_SELF_ADDRESS
+  | I_SENDER | I_SET_DELEGATE | I_SHA256 | I_SHA512 | I_SHA3 | I_SIZE | I_SLICE
+  | I_SOME | I_SOURCE | I_SPLIT_TICKET | I_STEPS_TO_QUOTA | I_SUB | I_SUB_MUTEZ
+  | I_SWAP | I_TICKET | I_TICKET_DEPRECATED | I_TOTAL_VOTING_POWER
+  | I_TRANSFER_TOKENS | I_UNIT | I_UNPACK | I_UNPAIR | I_UPDATE | I_VOTING_POWER
+  | I_XOR | I_OPEN_CHEST | I_EMIT | I_BYTES | I_NAT | I_INTERNAL_REVEAL ->
       Instr_namespace
   | T_address | T_tx_rollup_l2_address | T_big_map | T_bool | T_bytes
   | T_chain_id | T_contract | T_int | T_key | T_key_hash | T_lambda | T_list
-  | T_map | T_mutez | T_nat | T_never | T_operation | T_option | T_or | T_pair
-  | T_sapling_state | T_sapling_transaction | T_sapling_transaction_deprecated
-  | T_set | T_signature | T_string | T_timestamp | T_unit | T_bls12_381_fr
-  | T_bls12_381_g1 | T_bls12_381_g2 | T_ticket | T_chest_key | T_chest ->
+  | T_map | T_nat_map | T_mutez | T_nat | T_never | T_operation | T_option
+  | T_or | T_pair | T_sapling_state | T_sapling_transaction
+  | T_sapling_transaction_deprecated | T_set | T_signature | T_string
+  | T_timestamp | T_unit | T_bls12_381_fr | T_bls12_381_g1 | T_bls12_381_g2
+  | T_ticket | T_chest_key | T_chest ->
       Type_namespace
   | H_constant -> Constant_hash_namespace
 
@@ -295,6 +298,7 @@ let string_of_prim = function
   | I_EDIV -> "EDIV"
   | I_EMPTY_BIG_MAP -> "EMPTY_BIG_MAP"
   | I_EMPTY_MAP -> "EMPTY_MAP"
+  | I_EMPTY_NAT_MAP -> "EMPTY_NAT_MAP"
   | I_EMPTY_SET -> "EMPTY_SET"
   | I_EQ -> "EQ"
   | I_EXEC -> "EXEC"
@@ -387,6 +391,7 @@ let string_of_prim = function
   | T_list -> "list"
   | T_map -> "map"
   | T_big_map -> "big_map"
+  | T_nat_map -> "nat_map"
   | T_nat -> "nat"
   | T_option -> "option"
   | T_or -> "or"
@@ -460,6 +465,7 @@ let prim_of_string =
   | "EDIV" -> return I_EDIV
   | "EMPTY_BIG_MAP" -> return I_EMPTY_BIG_MAP
   | "EMPTY_MAP" -> return I_EMPTY_MAP
+  | "EMPTY_NAT_MAP" -> return I_EMPTY_NAT_MAP
   | "EMPTY_SET" -> return I_EMPTY_SET
   | "EQ" -> return I_EQ
   | "EXEC" -> return I_EXEC
@@ -551,6 +557,7 @@ let prim_of_string =
   | "list" -> return T_list
   | "map" -> return T_map
   | "big_map" -> return T_big_map
+  | "nat_map" -> return T_nat_map
   | "nat" -> return T_nat
   | "option" -> return T_option
   | "or" -> return T_or
@@ -808,6 +815,8 @@ let prim_encoding =
          (* /!\ NEW INSTRUCTIONS MUST BE ADDED AT THE END OF THE STRING_ENUM, FOR BACKWARD COMPATIBILITY OF THE ENCODING. *)
          (* Alpha_023 addition *)
          ("IS_IMPLICIT_ACCOUNT", I_IS_IMPLICIT_ACCOUNT);
+         ("nat_map", T_nat_map);
+         ("EMPTY_NAT_MAP", I_EMPTY_NAT_MAP);
          (* New instructions must be added here, for backward compatibility of the encoding. *)
          (* Keep the comment above at the end of the list *)
        ]

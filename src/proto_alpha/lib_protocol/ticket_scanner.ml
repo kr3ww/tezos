@@ -93,6 +93,7 @@ module Ticket_inspection = struct
     | Big_map_ht :
         'k has_tickets * 'v has_tickets
         -> ('k, 'v) Script_typed_ir.big_map has_tickets
+    | Nat_map_ht : 'v has_tickets -> 'v Script_typed_ir.nat_map has_tickets
 
   (* Returns whether or not a comparable type embeds tickets. Currently
      this function returns [false] for all input.
@@ -203,6 +204,10 @@ module Ticket_inspection = struct
           val_ty
           ~pair:(fun ht1 ht2 -> Big_map_ht (ht1, ht2))
           k
+    | Nat_map_t (val_ty, _) ->
+        (has_tickets_of_ty [@ocaml.tailcall]) val_ty (fun ht ->
+            let nat_map_hty = map_has_tickets (fun ht -> Nat_map_ht ht) ht in
+            (k [@ocaml.tailcall]) nat_map_hty)
     | Contract_t _ -> (k [@ocaml.tailcall]) False_ht
     | Sapling_transaction_t _ -> (k [@ocaml.tailcall]) False_ht
     | Sapling_transaction_deprecated_t _ -> (k [@ocaml.tailcall]) False_ht
@@ -400,6 +405,10 @@ module Ticket_collection = struct
           if include_lazy then
             (tickets_of_big_map [@ocaml.tailcall]) ctxt val_hty key_ty x acc k
           else (k [@ocaml.tailcall]) ctxt acc
+      | Nat_map_ht val_hty, Nat_map_t (_, _) ->
+          if include_lazy then
+            (tickets_of_nat_map [@ocaml.tailcall]) ctxt val_hty x acc k
+          else (k [@ocaml.tailcall]) ctxt acc
       | True_ht, Ticket_t (comp_ty, _) ->
           (k [@ocaml.tailcall]) ctxt (Ex_ticket (comp_ty, x) :: acc)
 
@@ -506,6 +515,55 @@ module Ticket_collection = struct
                   (v :: values, ctxt)
                 in
                 let* ctxt, exps = Big_map.list_key_values ctxt id in
+                let* values, ctxt = List.fold_left_es accum ([], ctxt) exps in
+                (tickets_of_list [@ocaml.tailcall])
+                  ~include_lazy:true
+                  ctxt
+                  val_hty
+                  value_type
+                  values
+                  acc
+                  k
+            | None -> (k [@ocaml.tailcall]) ctxt acc)
+
+  and tickets_of_nat_map :
+      type k v ret.
+      context ->
+      v Ticket_inspection.has_tickets ->
+      v Script_typed_ir.nat_map ->
+      accumulator ->
+      ret continuation ->
+      ret tzresult Lwt.t =
+    let open Lwt_result_syntax in
+    fun ctxt val_hty (Nat_map {id; diff = {map = _; size}; value_type}) acc k ->
+      let*? ctxt = Ticket_costs.consume_gas_steps ctxt ~num_steps:1 in
+      (* Require empty overlay *)
+      if Compare.Int.(size > 0) then tzfail Unsupported_non_empty_overlay
+      else
+        (* Traverse the keys for tickets, although currently keys should never
+           contain any tickets. *)
+        (tickets_of_comparable [@ocaml.tailcall])
+          ctxt
+          Script_typed_ir.nat_t
+          acc
+          (fun ctxt acc ->
+            (* Accumulate tickets from values of the big-map stored in the context *)
+            match id with
+            | Some id ->
+                let accum (values, ctxt) (_key_hash, exp) =
+                  let+ v, ctxt =
+                    Script_ir_translator.parse_data
+                      ~elab_conf:
+                        Script_ir_translator_config.(make ~legacy:true ())
+                      ctxt
+                      ~allow_forged_tickets:true
+                      ~allow_forged_lazy_storage_id:true
+                      value_type
+                      (Micheline.root exp)
+                  in
+                  (v :: values, ctxt)
+                in
+                let* ctxt, exps = Nat_map.list_key_values ctxt id in
                 let* values, ctxt = List.fold_left_es accum ([], ctxt) exps in
                 (tickets_of_list [@ocaml.tailcall])
                   ~include_lazy:true

@@ -780,6 +780,144 @@ module Big_map = struct
   end
 end
 
+module Nat_map = struct
+  type id = Lazy_storage_kind.Nat_map.Id.t
+
+  module Raw_context =
+    Make_subcontext (Registered) (Raw_context)
+      (struct
+        let name = ["nat_maps"]
+      end)
+
+  module Next : NEXT with type id := id = struct
+    module Storage =
+      Make_single_data_storage (Registered) (Raw_context)
+        (struct
+          let name = ["next"]
+        end)
+        (Lazy_storage_kind.Nat_map.Id)
+
+    let incr ctxt =
+      let open Lwt_result_syntax in
+      let* i = Storage.get ctxt in
+      let* ctxt = Storage.update ctxt (Lazy_storage_kind.Nat_map.Id.next i) in
+      return (ctxt, i)
+
+    let init ctxt = Storage.init ctxt Lazy_storage_kind.Nat_map.Id.init
+  end
+
+  module Index = Lazy_storage_kind.Nat_map.Id
+
+  module Indexed_context =
+    Make_indexed_subcontext
+      (Make_subcontext (Registered) (Raw_context)
+         (struct
+           let name = ["index"]
+         end))
+         (Make_index (Index))
+
+  let rpc_arg = Index.rpc_arg
+
+  let fold = Indexed_context.fold_keys
+
+  let list = Indexed_context.keys 1
+
+  let remove ctxt n = Indexed_context.remove ctxt n
+
+  let copy ctxt ~from ~to_ = Indexed_context.copy ctxt ~from ~to_
+
+  type key = Raw_context.t * Index.t
+
+  module Total_bytes =
+    Indexed_context.Make_map
+      (Registered)
+      (struct
+        let name = ["total_bytes"]
+      end)
+      (Encoding.Z)
+
+  module Key_type =
+    Indexed_context.Make_map
+      (Registered)
+      (struct
+        let name = ["key_type"]
+      end)
+      (struct
+        type t = Script_repr.expr
+
+        let encoding = Script_repr.expr_encoding
+      end)
+
+  module Value_type =
+    Indexed_context.Make_map
+      (Registered)
+      (struct
+        let name = ["value_type"]
+      end)
+      (struct
+        type t = Script_repr.expr
+
+        let encoding = Script_repr.expr_encoding
+      end)
+
+  module Contents = struct
+    module I =
+      Storage_functors.Make_indexed_carbonated_data_storage
+        (Make_subcontext (Registered) (Indexed_context.Raw_context)
+           (struct
+             let name = ["contents"]
+           end))
+           (Make_index (Script_expr_hash))
+        (struct
+          type t = Script_repr.expr
+
+          let encoding = Script_repr.expr_encoding
+        end)
+
+    type context = I.context
+
+    type key = I.key
+
+    type value = I.value
+
+    let mem = I.mem
+
+    let remove_existing = I.remove_existing
+
+    let remove = I.remove
+
+    let update = I.update
+
+    let add_or_remove = I.add_or_remove
+
+    let init = I.init
+
+    let add = I.add
+
+    let list_key_values = I.list_key_values
+
+    let consume_deserialize_gas ctxt value =
+      Raw_context.consume_gas ctxt (Script_repr.deserialized_cost value)
+
+    let get ctxt contract =
+      let open Lwt_result_syntax in
+      let* ctxt, value = I.get ctxt contract in
+      let*? ctxt = consume_deserialize_gas ctxt value in
+      return (ctxt, value)
+
+    let find ctxt contract =
+      let open Lwt_result_syntax in
+      let* ctxt, value_opt = I.find ctxt contract in
+      match value_opt with
+      | None -> return (ctxt, None)
+      | Some value ->
+          let*? ctxt = consume_deserialize_gas ctxt value in
+          return (ctxt, value_opt)
+
+    let keys_unaccounted = I.keys_unaccounted
+  end
+end
+
 module Sapling = struct
   type id = Lazy_storage_kind.Sapling_state.Id.t
 

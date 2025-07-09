@@ -408,6 +408,68 @@ module Big_map : sig
        and type t := Raw_context.t
 end
 
+module Nat_map : sig
+  type id = Lazy_storage_kind.Nat_map.Id.t
+
+  module Next : sig
+    val incr : Raw_context.t -> (Raw_context.t * id) tzresult Lwt.t
+
+    val init : Raw_context.t -> Raw_context.t tzresult Lwt.t
+  end
+
+  (** The domain of alive nat maps *)
+  val fold :
+    Raw_context.t ->
+    order:[`Sorted | `Undefined] ->
+    init:'a ->
+    f:(id -> 'a -> 'a Lwt.t) ->
+    'a Lwt.t
+
+  val list : Raw_context.t -> id list Lwt.t
+
+  val remove : Raw_context.t -> id -> Raw_context.t Lwt.t
+
+  val copy : Raw_context.t -> from:id -> to_:id -> Raw_context.t tzresult Lwt.t
+
+  type key = Raw_context.t * id
+
+  val rpc_arg : id RPC_arg.t
+
+  module Contents : sig
+    include
+      Non_iterable_indexed_carbonated_data_storage
+        with type key = Script_int.n Script_int.num
+         and type value = Script_repr.expr
+         and type t := key
+
+    val list_key_values :
+      ?offset:int ->
+      ?length:int ->
+      Raw_context.t * id ->
+      (Raw_context.t * (Script_int.n Script_int.num * Script_repr.expr) list)
+      tzresult
+      Lwt.t
+  end
+
+  module Total_bytes :
+    Indexed_data_storage_with_local_context
+      with type key = id
+       and type value = Z.t
+       and type t := Raw_context.t
+
+  module Key_type :
+    Indexed_data_storage
+      with type key = id
+       and type value = Script_repr.expr
+       and type t := Raw_context.t
+
+  module Value_type :
+    Indexed_data_storage
+      with type key = id
+       and type value = Script_repr.expr
+       and type t := Raw_context.t
+end
+
 module Sapling : sig
   type id = Lazy_storage_kind.Sapling_state.Id.t
 
