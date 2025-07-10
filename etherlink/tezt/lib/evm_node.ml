@@ -873,13 +873,21 @@ let run_args evm_node =
             genesis_timestamp
         @ Cli_arg.optional_arg "wallet-dir" Fun.id wallet_dir
     | Tezlink_sandbox
-        {initial_kernel; genesis_timestamp; wallet_dir; funded_addresses; _} ->
+        {
+          initial_kernel;
+          genesis_timestamp;
+          wallet_dir;
+          funded_addresses;
+          private_rpc_port;
+          _;
+        } ->
         ["run"; "tezlink"; "sandbox"; "--kernel"; initial_kernel]
         @ Cli_arg.optional_arg
             "genesis-timestamp"
             (fun timestamp ->
               Client.time_of_timestamp timestamp |> Client.Time.to_notation)
             genesis_timestamp
+        @ Cli_arg.optional_arg "private-rpc-port" string_of_int private_rpc_port
         @ Cli_arg.optional_arg "wallet-dir" Fun.id wallet_dir
         @ List.fold_left
             (fun acc pk -> Cli_arg.optional_arg "fund" Fun.id (Some pk) @ acc)

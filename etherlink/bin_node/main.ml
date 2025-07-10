@@ -2772,6 +2772,9 @@ let tezlink_sandbox_command =
                 };
           }
       in
+      (* Tezlink operations can only be sent to the sequencer using a private RPC so
+         Tezlink does not work properly when [private_rpc_port] is [None]. *)
+      let private_rpc_port = Option.value private_rpc_port ~default:51371 in
       let config_file = config_filename ~data_dir config_file in
       start_sequencer
         ~wallet_ctxt
@@ -2795,7 +2798,7 @@ let tezlink_sandbox_command =
         ?native_execution_policy
         ?time_between_blocks
         ?max_number_of_chunks
-        ?private_rpc_port
+        ~private_rpc_port
         ~max_blueprints_lag:100_000_000
         ~max_blueprints_ahead:100_000_000
         ~max_blueprints_catchup:100_000_000
