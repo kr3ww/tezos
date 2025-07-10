@@ -34,6 +34,7 @@
   test_double_baking
   test_double_attestation
   test_double_preattestation
+  test_double_consensus_operation
   test_attestation
   test_frozen_deposits
   test_helpers_rpcs
