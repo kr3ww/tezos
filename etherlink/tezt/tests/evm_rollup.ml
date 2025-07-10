@@ -529,7 +529,7 @@ let register_test ~title ~tags ?(kernels = Kernel.all) ?additional_config ?admin
     ?maximum_gas_per_transaction ?restricted_rpcs ~setup_mode ~enable_dal
     ?(dal_slots = if enable_dal then Some [4] else None) ~enable_multichain
     ?websockets ?enable_fast_withdrawal ?evm_version ?enable_tx_queue
-    ?(enable_revm = false) f protocols =
+    ?(enable_revm = true) f protocols =
   let extra_tag =
     match setup_mode with
     | Setup_proxy -> "proxy"

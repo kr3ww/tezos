@@ -1071,7 +1071,7 @@ let default_multichain_registration =
     {additional_tags_with = [Tag.extra]; additional_tags_without = []}
 
 (* By default REVM is completely disabled. *)
-let default_revm_registration = Register_without_feature
+let _default_revm_registration = Register_without_feature
 
 (* Use this value to register a specific test in the CI. *)
 let activate_revm_registration =
@@ -1091,7 +1091,7 @@ let register_all ~__FILE__ ?max_delayed_inbox_blueprint_length
     ?websockets ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?history_mode
     ?(use_dal = default_dal_registration)
     ?(use_multichain = default_multichain_registration)
-    ?(use_revm = default_revm_registration) ?enable_tx_queue ?spawn_rpc
+    ?(use_revm = activate_revm_registration) ?enable_tx_queue ?spawn_rpc
     ?periodic_snapshot_path ?signatory ?l2_setups ~title ~tags body protocols =
   let register_cases = function
     | Register_both {additional_tags_with; additional_tags_without} ->
