@@ -233,6 +233,12 @@ let make_job_build_packages ~__POS__ ~name ~matrix ~script ~dependencies
     As changesets should only be present in merge request pipelines,
     other pipelines' files need not be in the changeset.
 
+    Note that we do not include either ".gitlab-ci.yml" as the
+    relevant part for [before_merging]/[merge_train] contained there
+    is the triggering logic. Running all jobs would not test
+    modifications to this logic. Such changes would need to be tested
+    by other means.
+
     [changeset_base] should be included in all changesets below, any
     exceptions should be explained. *)
 let changeset_base =
@@ -240,7 +246,6 @@ let changeset_base =
     [
       ".gitlab/ci/pipelines/merge_train.yml";
       ".gitlab/ci/pipelines/before_merging.yml";
-      ".gitlab-ci.yml";
     ]
 
 let changeset_images = Changeset.make ["images/**/*"]

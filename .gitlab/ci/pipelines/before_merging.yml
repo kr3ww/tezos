@@ -204,7 +204,6 @@ oc.ocaml_fmt:
     - '**/*.ml'
     - '**/*.mli'
     - '**/.ocamlformat'
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     when: on_success
@@ -239,7 +238,6 @@ oc.semgrep:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - devtools/**/*
@@ -264,7 +262,6 @@ oc.misc_checks:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - client-libs/**/*
@@ -322,7 +319,6 @@ check_rust_fmt:
   rules:
   - changes:
     - '**/*.rs'
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     when: on_success
@@ -342,7 +338,6 @@ documentation:rst-check:
   rules:
   - changes:
     - '**/*.rst'
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     when: on_success
@@ -525,7 +520,6 @@ oc.build:static-x86_64-linux-binaries:
   - gcp_very_high_cpu_ramfs
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -604,7 +598,6 @@ oc.build:static-arm64-linux-binaries:
   - gcp_arm64
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -679,7 +672,6 @@ oc.build_x86_64-released:
   - gcp_very_high_cpu_ramfs
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -774,7 +766,6 @@ oc.build_x86_64-exp-dev-extra:
   - gcp_very_high_cpu
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -880,7 +871,6 @@ wasm-runtime-check:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - src/lib_wasm_runtime/**/*.rs
@@ -922,7 +912,6 @@ oc.build_kernels:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -1002,7 +991,6 @@ oc.build_dsn_node:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -1076,7 +1064,6 @@ oc.tezt:fetch-records:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -1294,7 +1281,6 @@ etherlink.build:static-x86_64:
   - gcp_very_high_cpu
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -1355,7 +1341,6 @@ etherlink.build:static-arm64:
   - gcp_arm64
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -1411,7 +1396,6 @@ build-layer1-profiling:
   - gcp_very_high_cpu
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -1486,7 +1470,6 @@ select_tezts:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -1605,7 +1588,6 @@ kaitai_checks:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - client-libs/*kaitai*/**/*
@@ -1656,7 +1638,6 @@ kaitai_e2e_checks:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - client-libs/*kaitai*/**/*
@@ -1686,7 +1667,6 @@ oc.check_lift_limits_patch:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - src/bin_tps_evaluation/lift_limits.patch
@@ -1732,7 +1712,6 @@ oc.python_check:
   rules:
   - changes:
     - '**/*.py'
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - poetry.lock
@@ -1759,7 +1738,6 @@ oc.integration:compiler-rejections:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -1822,7 +1800,6 @@ oc.script:test-gen-genesis:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -1868,7 +1845,6 @@ oc.script:snapshot_alpha_and_link:
   - gcp_very_high_cpu
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - scripts/snapshot_alpha.sh
@@ -1931,7 +1907,6 @@ oc.script:test_octez_release_versions:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -1979,7 +1954,6 @@ oc.script:b58_prefix:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - scripts/b58_prefix/b58_prefix.py
@@ -2007,7 +1981,6 @@ oc.test-liquidity-baking-scripts:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - scripts/check-liquidity-baking-scripts.sh
@@ -2053,7 +2026,6 @@ mir_unit:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - contrib/mir/**/*
@@ -2084,7 +2056,6 @@ mir_tzt:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - contrib/mir/**/*
@@ -2116,7 +2087,6 @@ test_sdk_rust:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - images/**/*
@@ -2157,7 +2127,6 @@ test_sdk_bindings:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - contrib/sdk-bindings
@@ -2200,7 +2169,6 @@ test_kernels:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - images/**/*
@@ -2246,7 +2214,6 @@ test_etherlink_kernel:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - etherlink.mk
@@ -2292,7 +2259,6 @@ test_etherlink_firehose:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - etherlink/firehose/**/*
@@ -2335,7 +2301,6 @@ audit_riscv_deps:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - images/**/*
@@ -2376,7 +2341,6 @@ check_riscv_kernels:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - images/**/*
@@ -2421,7 +2385,6 @@ test_evm_compatibility:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - etherlink.mk
@@ -2471,7 +2434,6 @@ ocaml-check:
   - changes:
     - '**/*.ml'
     - '**/*.mli'
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - devtools/**/*
@@ -2529,7 +2491,6 @@ oc.unit:non-proto-x86_64:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -2616,7 +2577,6 @@ oc.unit:etherlink-x86_64:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -2685,7 +2645,6 @@ oc.unit:other-x86_64:
   - gcp_high_cpu
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -2772,7 +2731,6 @@ oc.unit:proto-x86_64:
   - gcp_very_high_cpu
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -2859,7 +2817,6 @@ oc.unit:non-proto-arm64:
   - gcp_arm64
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -2935,7 +2892,6 @@ oc.unit:webassembly-x86_64:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -2982,7 +2938,6 @@ oc.unit:protocol_compiles:
   - gcp_very_high_cpu
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -3050,7 +3005,6 @@ de.unit:x86_64:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - data-encoding/**
@@ -3075,7 +3029,6 @@ de.unit:arm64:
   - gcp_arm64
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - data-encoding/**
@@ -3100,7 +3053,6 @@ resto.unit:x86_64:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - resto/**
@@ -3125,7 +3077,6 @@ resto.unit:arm64:
   - gcp_arm64
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - resto/**
@@ -3199,7 +3150,6 @@ tezt:
   - gcp_tezt
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -3293,7 +3243,6 @@ tezt-time-sensitive:
   - gcp_tezt
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -3386,7 +3335,6 @@ tezt-slow:
   - gcp_tezt
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -3477,7 +3425,6 @@ tezt-extra:
   - gcp_tezt
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -3568,7 +3515,6 @@ tezt-flaky:
   - gcp_tezt
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -3663,7 +3609,6 @@ tezt:static-binaries:
   - gcp
   rules:
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -3751,7 +3696,6 @@ oc.unified_coverage:
       /nomadic-margebot/ || $CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"
     when: never
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
@@ -3844,7 +3788,6 @@ documentation:odoc:
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--docs(?:$|,)/
     when: on_success
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - brassaia/**/*
@@ -3910,7 +3853,6 @@ documentation:manuals:
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--docs(?:$|,)/
     when: on_success
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - brassaia/**/*
@@ -3964,7 +3906,6 @@ documentation:docgen:
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--docs(?:$|,)/
     when: on_success
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - brassaia/**/*
@@ -4027,7 +3968,6 @@ documentation:build_all:
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--docs(?:$|,)/
     when: on_success
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - brassaia/**/*
@@ -4078,7 +4018,6 @@ documentation:linkcheck:
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--docs(?:$|,)/
     when: on_success
   - changes:
-    - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - brassaia/**/*
