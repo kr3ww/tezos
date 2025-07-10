@@ -130,7 +130,7 @@ let jobs =
       ~__POS__
       ~image:Images.CI.test
       ~name:"oc.unified_coverage"
-      ~stage:Stages.test_coverage
+      ~stage:Stages.test
       ~variables:
         [
           ("PROJECT", Predefined_vars.(show ci_project_path));
@@ -188,9 +188,9 @@ let jobs =
     job_static_arm64;
     job_build_arm64_release;
     job_build_arm64_exp_dev_extra;
-    (* Stage: sanity *)
+    (* Stage: start *)
     job_datadog_pipeline_trace;
-    (* Stage: test_coverage *)
+    (* Stage: test *)
     job_unified_coverage_default;
   ]
   (* Jobs to build and update on Docker Hub the Octez Docker image.  *)
