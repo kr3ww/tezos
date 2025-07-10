@@ -6682,9 +6682,6 @@ let register_evm_node ~protocols =
   test_eth_call_large protocols ;
   test_eth_call_input protocols ;
   test_preinitialized_evm_kernel protocols ;
-  test_deposit_and_withdraw protocols ;
-  test_withdraw_amount protocols ;
-  test_withdraw_via_calls protocols ;
   test_estimate_gas protocols ;
   test_estimate_gas_additionnal_field protocols ;
   test_kernel_upgrade_epoch protocols ;
@@ -6766,6 +6763,11 @@ let protocols = Protocol.all
 let () =
   register_evm_node ~protocols ;
   register_evm_migration ~protocols
+
+let _not_implemented_on_revm_yet =
+  test_deposit_and_withdraw protocols ;
+  test_withdraw_amount protocols ;
+  test_withdraw_via_calls protocols
 
 (* {Note: TX Pool RPC mode}
 

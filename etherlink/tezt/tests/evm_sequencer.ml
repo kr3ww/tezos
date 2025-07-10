@@ -13194,10 +13194,6 @@ let () =
   test_get_block_by_number_block_param protocols ;
   test_extended_block_param protocols ;
   test_delayed_transfer_is_included protocols ;
-  test_delayed_deposit_is_included protocols ;
-  test_delayed_fa_deposit_is_included protocols ;
-  test_delayed_fa_deposit_is_ignored_if_feature_disabled protocols ;
-  test_fa_reentrant_deposit_reverts protocols ;
   test_delayed_transaction_peeked protocols ;
   test_invalid_delayed_transaction protocols ;
   test_fa_withdrawal_is_included protocols ;
@@ -13251,23 +13247,11 @@ let () =
   test_preimages_endpoint_retry protocols ;
   test_store_smart_rollup_address protocols ;
   test_replay_rpc protocols ;
-  test_trace_transaction protocols ;
-  test_trace_transaction_on_invalid_transaction protocols ;
-  test_trace_transaction_call protocols ;
   test_miner protocols ;
   test_fa_bridge_feature_flag protocols ;
   test_multichain_feature_flag protocols ;
   test_make_l2_kernel_installer_config "EVM" protocols ;
   test_make_l2_kernel_installer_config "Michelson" protocols ;
-  test_fast_withdrawal_feature_flag protocols ;
-  test_deposit_and_fast_withdraw protocols ;
-  test_deposit_and_fa_fast_withdraw protocols ;
-  test_fast_withdraw_feature_flag_deactivated protocols ;
-  test_fast_withdrawal_l2_caller protocols ;
-  test_trace_call protocols ;
-  test_trace_empty_block protocols ;
-  test_trace_block protocols ;
-  test_trace_block_struct_logger protocols ;
   test_patch_kernel protocols ;
   test_observer_finalized_view protocols ;
   test_finalized_persistent protocols ;
@@ -13277,19 +13261,8 @@ let () =
   test_regression_block_hash_gen protocols ;
   test_sequencer_sandbox () ;
   test_rpc_mode_while_block_are_produced protocols ;
-  test_trace_transaction_call_trace protocols ;
   test_relay_restricted_rpcs protocols ;
   test_batch_limit_size_rpc protocols ;
-  test_trace_delegate_call protocols ;
-  test_trace_transaction_calltracer_all_types protocols ;
-  test_trace_transaction_call_tracer_with_logs protocols ;
-  test_trace_transaction_call_revert protocols ;
-  test_trace_transaction_call_trace_certain_depth protocols ;
-  test_trace_transaction_call_trace_revert protocols ;
-  test_trace_transaction_calltracer_multiple_txs protocols ;
-  test_trace_transaction_calltracer_on_simple_transfer protocols ;
-  test_trace_transaction_calltracer_precompiles protocols ;
-  test_trace_transaction_calltracer_deposit protocols ;
   test_debug_print_store_schemas () ;
   test_man () ;
   test_describe_config () ;
@@ -13300,7 +13273,6 @@ let () =
   test_tx_pool_replacing_transactions_on_limit () ;
   test_tx_pool_pending_nonce () ;
   test_da_fees_after_execution protocols ;
-  test_trace_transaction_calltracer_failed_create protocols ;
   test_configuration_service [Protocol.Alpha] ;
   test_clean_bps protocols ;
   test_produce_block_with_no_delayed_transactions protocols ;
@@ -13334,10 +13306,40 @@ let () =
   test_tx_queue_nonce [Alpha] ;
   test_tx_queue_limit [Alpha] ;
   test_observer_periodic_snapshot [Alpha] ;
+  test_block_producer_validation [Alpha] ;
+  test_durable_storage_consistency [Alpha] ;
+  test_eip2930_storage_access [Alpha]
+
+let _not_implemented_on_revm_yet =
+  test_trace_transaction protocols ;
+  test_trace_transaction_on_invalid_transaction protocols ;
+  test_trace_transaction_call protocols ;
+  test_delayed_deposit_is_included protocols ;
+  test_delayed_fa_deposit_is_included protocols ;
+  test_delayed_fa_deposit_is_ignored_if_feature_disabled protocols ;
+  test_fa_reentrant_deposit_reverts protocols ;
+  test_fast_withdrawal_feature_flag protocols ;
+  test_fast_withdraw_feature_flag_deactivated protocols ;
+  test_fast_withdrawal_l2_caller protocols ;
+  test_trace_call protocols ;
+  test_trace_empty_block protocols ;
+  test_trace_block protocols ;
+  test_trace_block_struct_logger protocols ;
+  test_trace_transaction_calltracer_failed_create protocols ;
+  test_deposit_and_fast_withdraw protocols ;
+  test_deposit_and_fa_fast_withdraw protocols ;
+  test_trace_transaction_call_trace protocols ;
+  test_trace_delegate_call protocols ;
+  test_trace_transaction_calltracer_all_types protocols ;
+  test_trace_transaction_call_tracer_with_logs protocols ;
+  test_trace_transaction_call_revert protocols ;
+  test_trace_transaction_call_trace_certain_depth protocols ;
+  test_trace_transaction_call_trace_revert protocols ;
+  test_trace_transaction_calltracer_multiple_txs protocols ;
+  test_trace_transaction_calltracer_on_simple_transfer protocols ;
+  test_trace_transaction_calltracer_precompiles protocols ;
+  test_fa_deposit_can_be_claimed [Alpha] ;
   test_deposit_event [Alpha] ;
   test_withdrawal_events [Alpha] ;
   test_fa_deposit_and_withdrawals_events [Alpha] ;
-  test_block_producer_validation [Alpha] ;
-  test_durable_storage_consistency [Alpha] ;
-  test_fa_deposit_can_be_claimed [Alpha] ;
-  test_eip2930_storage_access [Alpha]
+  test_trace_transaction_calltracer_deposit protocols

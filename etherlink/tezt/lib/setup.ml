@@ -1071,7 +1071,7 @@ let default_multichain_registration =
     {additional_tags_with = [Tag.extra]; additional_tags_without = []}
 
 (* By default REVM is completely disabled. *)
-let _default_revm_registration = Register_without_feature
+let default_revm_registration = Register_without_feature
 
 (* Use this value to register a specific test in the CI. *)
 let activate_revm_registration =

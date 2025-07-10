@@ -300,6 +300,8 @@ type feature_test_registration =
 
 val ci_enabled_dal_registration : feature_test_registration
 
+val default_revm_registration : feature_test_registration
+
 val activate_revm_registration : feature_test_registration
 
 val register_all :
