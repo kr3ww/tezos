@@ -19,13 +19,13 @@ use thiserror::Error;
 
 use crate::operation::ManagerOperationContent;
 
-#[derive(Debug, PartialEq, Eq, NomReader, BinWriter)]
+#[derive(Debug, PartialEq, Eq, NomReader, BinWriter, Clone)]
 pub struct CounterError {
     pub expected: Narith,
     pub found: Narith,
 }
 
-#[derive(Debug, PartialEq, Eq, NomReader, BinWriter)]
+#[derive(Debug, PartialEq, Eq, NomReader, BinWriter, Clone)]
 pub enum ValidityError {
     CounterInThePast(CounterError),
     CounterInTheFuture(CounterError),
@@ -38,14 +38,14 @@ pub enum ValidityError {
     InvalidSignature,
 }
 
-#[derive(Debug, PartialEq, Eq, NomReader, BinWriter)]
+#[derive(Debug, PartialEq, Eq, NomReader, BinWriter, Clone)]
 pub enum RevealError {
     PreviouslyRevealedKey(PublicKey),
     InconsistentHash(PublicKeyHash),
     InconsistentPublicKey(PublicKeyHash),
 }
 
-#[derive(thiserror::Error, Debug, PartialEq, Eq, BinWriter, NomReader)]
+#[derive(thiserror::Error, Debug, PartialEq, Eq, BinWriter, NomReader, Clone)]
 #[error("{contract:?} cannot spend {amount:?} as its balance is {balance:?}")]
 pub struct BalanceTooLow {
     pub contract: Contract,
@@ -53,7 +53,7 @@ pub struct BalanceTooLow {
     pub amount: Narith,
 }
 
-#[derive(Error, Debug, PartialEq, Eq, BinWriter, NomReader)]
+#[derive(Error, Debug, PartialEq, Eq, BinWriter, NomReader, Clone)]
 pub enum TransferError {
     #[error(transparent)]
     BalanceTooLow(BalanceTooLow),
@@ -90,7 +90,7 @@ impl From<mir::typechecker::TcError> for TransferError {
     }
 }
 
-#[derive(Debug, PartialEq, Eq, NomReader, BinWriter)]
+#[derive(Debug, PartialEq, Eq, NomReader, BinWriter, Clone)]
 pub enum ApplyOperationError {
     Reveal(RevealError),
     Transfer(TransferError),
@@ -120,7 +120,7 @@ impl From<TransferError> for OperationError {
     }
 }
 
-#[derive(Debug, PartialEq, Eq, NomReader, BinWriter)]
+#[derive(Debug, PartialEq, Eq, NomReader, BinWriter, Clone)]
 pub enum OperationError {
     Validation(ValidityError),
     Apply(ApplyOperationError),
@@ -139,15 +139,15 @@ impl From<ApplyOperationError> for OperationError {
 }
 
 pub trait OperationKind {
-    type Success: PartialEq + Debug + BinWriter + for<'a> NomReader<'a>;
+    type Success: PartialEq + Debug + BinWriter + Clone + for<'a> NomReader<'a>;
 }
 
 /// Empty struct to implement [OperationKind] trait for Reveal
-#[derive(PartialEq, Debug)]
+#[derive(PartialEq, Debug, Clone)]
 pub struct Reveal;
 
 /// Empty struct to implement [OperationKind] trait for Transfer
-#[derive(PartialEq, Debug)]
+#[derive(PartialEq, Debug, Clone)]
 pub struct Transfer;
 
 impl OperationKind for Transfer {
@@ -159,12 +159,12 @@ impl OperationKind for Reveal {
 }
 
 // Inspired from `src/proto_alpha/lib_protocol/apply_results.ml` : transaction_contract_variant_cases
-#[derive(PartialEq, Debug, NomReader, BinWriter)]
+#[derive(PartialEq, Debug, NomReader, BinWriter, Clone)]
 pub enum TransferTarget {
     ToContrat(TransferSuccess),
 }
 
-#[derive(PartialEq, Debug, NomReader, BinWriter)]
+#[derive(PartialEq, Debug, NomReader, BinWriter, Clone)]
 pub struct RevealSuccess {
     pub consumed_gas: Narith,
 }
@@ -185,7 +185,7 @@ impl NomReader<'_> for Empty {
     }
 }
 
-#[derive(PartialEq, Debug, BinWriter, NomReader)]
+#[derive(PartialEq, Debug, BinWriter, NomReader, Clone)]
 pub struct TransferSuccess {
     pub storage: Option<Vec<u8>>,
     #[encoding(dynamic, list)]
@@ -207,7 +207,7 @@ pub struct TransferSuccess {
 // An operation error in a Tezos receipt has no specific format
 // It should just be encoded as a JSON, so we can't derive
 // NomReader and BinWriter if we want to be Tezos compatible
-#[derive(PartialEq, Debug)]
+#[derive(PartialEq, Debug, Clone)]
 pub struct OperationErrors {
     pub errors: Vec<OperationError>,
 }
@@ -232,7 +232,7 @@ impl NomReader<'_> for OperationErrors {
 
 // Inspired from `operation_result` in `src/proto_alpha/lib_protocol/apply_operation_result.ml`
 // Still need to implement Backtracked and Skipped
-#[derive(PartialEq, Debug, BinWriter, NomReader)]
+#[derive(PartialEq, Debug, BinWriter, NomReader, Clone)]
 pub enum ContentResult<M: OperationKind> {
     Applied(M::Success),
     Failed(OperationErrors),
@@ -240,7 +240,7 @@ pub enum ContentResult<M: OperationKind> {
 
 /// A [Balance] updates can be triggered on different target
 /// inspired from src/proto_alpha/lib_protocol/receipt_repr.ml
-#[derive(PartialEq, Debug, NomReader, BinWriter)]
+#[derive(PartialEq, Debug, NomReader, BinWriter, Clone)]
 #[encoding(tags = "u8")]
 pub enum Balance {
     #[encoding(tag = 0)]
@@ -252,14 +252,14 @@ pub enum Balance {
 }
 
 /// Inspired from update_origin_encoding src/proto_alpha/lib_protocol/receipt_repr.ml
-#[derive(PartialEq, Debug, NomReader, BinWriter)]
+#[derive(PartialEq, Debug, NomReader, BinWriter, Clone)]
 pub enum UpdateOrigin {
     BlockApplication,
 }
 
 /// Depending of the sign of [changes], the balance is credited or debited
 /// Inspired from balance_updates_encoding src/proto_alpha/lib_protocol/receipt_repr.ml
-#[derive(PartialEq, Debug, NomReader, BinWriter)]
+#[derive(PartialEq, Debug, NomReader, BinWriter, Clone)]
 pub struct BalanceUpdate {
     pub balance: Balance,
     pub changes: i64,
@@ -269,7 +269,7 @@ pub struct BalanceUpdate {
 // Inspired from `Manager_operation_result` case in 'kind contents_result type
 // from `src/proto_alpha/lib_protocol/apply_results.ml` file.
 // Still need to implement internal_results
-#[derive(PartialEq, Debug, NomReader, BinWriter)]
+#[derive(PartialEq, Debug, NomReader, BinWriter, Clone)]
 pub struct OperationResult<M: OperationKind> {
     #[encoding(dynamic, list)]
     pub balance_updates: Vec<BalanceUpdate>,
@@ -278,7 +278,7 @@ pub struct OperationResult<M: OperationKind> {
     #[encoding(dynamic, bytes)]
     pub internal_operation_results: Vec<u8>,
 }
-#[derive(PartialEq, Debug)]
+#[derive(PartialEq, Debug, Clone)]
 pub enum OperationResultSum {
     Reveal(OperationResult<Reveal>),
     Transfer(OperationResult<Transfer>),
