@@ -59,7 +59,7 @@ let jobs_documentation : tezos_job list =
   in
   [job_odoc; job_manuals; job_docgen; job_build_all; job_publish_documentation]
 
-let jobs_documentation_master : tezos_job list =
+let _jobs_documentation_master : tezos_job list =
   let dependencies = Dependent [] in
   let job_odoc = Documentation.job_odoc ~dependencies () in
   let job_manuals =
@@ -214,6 +214,6 @@ let jobs =
   (* Jobs to build and update on Docker Hub the Octez Docker image.  *)
   @ octez_distribution_docker_jobs
   (* Stage: doc *)
-  @ jobs_documentation_master
+  (* @ jobs_documentation_master *)
   (* Stage: manual *)
   @ [job_publish_kernel_sdk]
