@@ -1386,4 +1386,27 @@ module Documentation = struct
       ?rules
       ["./scripts/ci/doc_publish.sh"]
     |> enable_cargo_cache |> enable_sccache
+
+  let jobs_schedule_documentation job_build_octez_executables : tezos_job list =
+    let dependencies = Dependent [] in
+    let job_odoc = job_odoc ~dependencies () in
+    let job_manuals =
+      job_manuals
+        ~dependencies:(Dependent [Artifacts job_build_octez_executables])
+        ~use_static_executables:true
+        ()
+    in
+    let job_docgen = job_docgen ~dependencies () in
+    let job_build_all = job_build_all ~job_odoc ~job_manuals ~job_docgen () in
+    let job_publish_documentation : tezos_job =
+      job_publish_documentation ~job_build_all ()
+    in
+    [
+      job_build_octez_executables;
+      job_odoc;
+      job_manuals;
+      job_docgen;
+      job_build_all;
+      job_publish_documentation;
+    ]
 end

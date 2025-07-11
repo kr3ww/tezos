@@ -457,8 +457,9 @@ let () =
     "schedule_documentation"
     schedule_documentation
     ~jobs:
-      (Tezos_ci.job_datadog_pipeline_trace :: Master_branch.job_static_x86_64
-       :: Master_branch.jobs_documentation
+      (Tezos_ci.job_datadog_pipeline_trace
+       :: Common.Documentation.(
+            jobs_schedule_documentation Master_branch.job_static_x86_64)
       |> List.map (with_interruptible false))
     ~description:
       "Scheduled pipeline that updates the octez.com/docs documentation \
