@@ -211,6 +211,83 @@ let job_publish_documentation ~job_build_all ?dependencies ?rules () : tezos_job
    3) make a mli that exposes only list of jobs for pipelines
 *)
 
+(* Creates a job that tests installation of the python environment in [image] *)
+(*
+let job_install_python ~__POS__ ~name ~image ~project ~branch =
+  job
+    ~__POS__
+    ~name
+    ~image
+    ~stage:Stages.test
+    ~dependencies:dependencies_needs_start
+    ~rules:
+      (make_rules
+         ~changes:
+           (Changeset.make
+              [
+                "docs/developer/install-python-debian-ubuntu.sh";
+                "pyproject.toml";
+                "poetry.lock";
+              ])
+         ~manual:Yes
+         ~label:"ci--docs"
+         ())
+    [sf "./docs/developer/install-python-debian-ubuntu.sh %s %s" project branch]
+
+(*      let jobs_documentation_before_merging = *)
+
+(*       needs from code_verification.ml: *)
+
+let rules = make_rules ~changes:changeset_octez_docs ~label:"ci--docs" ()
+
+let dependencies = dependencies_needs_start
+
+(* Short-cut for jobs that have no dependencies except [job_start] on
+   [Before_merging] pipelines. These jobs must also depend on all
+   jobs in the stage [sanity], such that they do not run if this
+   stage does not succeed. Since some sanity jobs are conditional,
+   we make these dependencies optional. *)
+let dependencies_needs_start =
+  make_dependencies
+    ~before_merging:(fun job_start -> Dependent [Job job_start])
+    ~schedule_extended_test:(fun () -> Staged [])
+
+
+let make_rules ?label ?changes ?(manual = No) ?(dependent = false)
+      ?(final_pipeline_disable = false) () =
+    match pipeline_type with
+    | Schedule_extended_test ->
+        (* The scheduled pipeline always runs all jobs unconditionally
+           -- unless they are dependent on a previous job (which is
+           not [job_start] defined below), in the pipeline. *)
+        [job_rule ~when_:(if dependent then On_success else Always) ()]
+    | Before_merging | Merge_train -> (
+        (* MR labels can be used to force tests to run. *)
+        (if final_pipeline_disable then
+           [job_rule ~if_:Rules.is_final_pipeline ~when_:Never ()]
+         else [])
+        @ (match label with
+          | Some label ->
+              [job_rule ~if_:Rules.(has_mr_label label) ~when_:On_success ()]
+          | None -> [])
+        (* Modifying some files can force tests to run. *)
+        @ (match changes with
+          | None -> []
+          | Some changes ->
+              [
+                job_rule ~changes:(Changeset.encode changes) ~when_:On_success ();
+              ])
+        (* It can be relevant to start some jobs manually. *)
+        @
+        match manual with
+        | No -> []
+        | Yes -> [job_rule ~when_:Manual ()]
+        | On_changes changes ->
+        [job_rule ~when_:Manual ~changes:(Changeset.encode changes) ()])
+
+ *)
+
+(* TODO rename schedule_documentation as schedule_publish_documentation? *)
 let jobs_schedule_documentation job_build_octez_executables : tezos_job list =
   let dependencies = Dependent [] in
   let job_odoc = job_odoc ~dependencies () in
