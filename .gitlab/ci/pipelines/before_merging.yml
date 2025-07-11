@@ -682,6 +682,7 @@ oc.build_x86_64-released:
     - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
+    - .gitlab/ci/pipelines/master_branch.yml
     - Makefile
     - brassaia-eio/**/*
     - brassaia/**/*
