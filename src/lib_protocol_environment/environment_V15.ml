@@ -1641,6 +1641,8 @@ struct
 
     type state = Backend.state
 
+    type mut_state = Backend.Mutable_state.t
+
     type proof = Backend.proof
 
     type output_info = Backend.output_info = {
@@ -1669,7 +1671,11 @@ struct
 
     let state_hash state = Backend.state_hash state
 
+    let mut_state_hash state = Backend.Mutable_state.state_hash state
+
     let empty_state () = Storage.empty ()
+
+    let mut_empty_state () = Storage.Mutable_state.empty ()
 
     let proof_start_state proof = Backend.proof_start_state proof
 
@@ -1681,6 +1687,9 @@ struct
 
     let install_boot_sector state boot_sector =
       Backend.install_boot_sector state boot_sector
+
+    let mut_install_boot_sector state boot_sector =
+      Backend.Mutable_state.install_boot_sector state boot_sector
 
     let verify_proof input proof = Backend.verify_proof input proof
 

@@ -17,6 +17,10 @@ module State = struct
   let equal state1 state2 = Api.octez_riscv_storage_state_equal state1 state2
 end
 
+module Mutable_state = struct
+  let empty () = Api.octez_riscv_storage_mut_state_empty ()
+end
+
 module Id = struct
   type t = Api.id
 

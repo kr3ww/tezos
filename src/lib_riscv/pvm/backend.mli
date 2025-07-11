@@ -61,6 +61,8 @@ module Mutable_state : sig
 
   val get_message_counter : t -> int64 Lwt.t
 
+  val install_boot_sector : t -> string -> unit Lwt.t
+
   val get_current_level : t -> int32 option Lwt.t
 
   val state_hash : t -> hash

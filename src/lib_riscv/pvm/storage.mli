@@ -15,6 +15,10 @@ module State : sig
   val equal : t -> t -> bool
 end
 
+module Mutable_state : sig
+  val empty : unit -> Octez_riscv_api.mut_state
+end
+
 module Id : sig
   type t
 

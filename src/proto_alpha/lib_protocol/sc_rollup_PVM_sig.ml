@@ -536,6 +536,34 @@ let pp_output fmt {output_info = {outbox_level; message_index}; message} =
     Sc_rollup_outbox_message_repr.pp
     message
 
+(** Mutable API for the PVM.
+    - PVM functions which update the state in-place instead of returning a new state.
+
+    This API helps the RISC-V PVM avoid unnecessary state copying. *)
+module type MUTABLE_STATE_ORIGINATION = sig
+  type t
+
+  (** [get_tick state] gets the total tick counter for the given PVM state. *)
+
+  (** [empty_state ()] is the empty state of the PVM, which is used to
+      build the initial state. It must be provided by the PVM
+      implementation. *)
+  val empty_state : unit -> t
+
+  (** [state_hash state] returns a compressed representation of [state]. *)
+  val state_hash : t -> Sc_rollup_repr.State_hash.t Lwt.t
+
+  (** [initial_state ~empty] is the initial state of the PVM, before its
+      specialization with a given [boot_sector]. The initial state is built on
+      the [empty] state which must be provided. *)
+  val initial_state : empty:t -> unit Lwt.t
+
+  (** [install_boot_sector state boot_sector] specializes the initial
+      [state] of a PVM using a dedicated [boot_sector], submitted at
+      the origination of the rollup. *)
+  val install_boot_sector : t -> string -> unit Lwt.t
+end
+
 (** Minimal protocol signature of a PVM for performing an origination *)
 module type PROTO_ORIGINATION = sig
   (** The state of the PVM denotes a state of the rollup.
@@ -567,6 +595,8 @@ module type PROTO_ORIGINATION = sig
       [state] of a PVM using a dedicated [boot_sector], submitted at
       the origination of the rollup. *)
   val install_boot_sector : state -> string -> state Lwt.t
+
+  module MMutable_state : MUTABLE_STATE_ORIGINATION
 end
 
 (** Minimal signature for a protocol implementation of a PVM *)

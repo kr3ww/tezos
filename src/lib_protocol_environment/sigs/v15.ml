@@ -12801,6 +12801,8 @@ end
 
 type state
 
+type mut_state
+
 type proof
 
 type output_info = {
@@ -12824,7 +12826,11 @@ type input_request =
 
 val state_hash : state -> hash
 
+val mut_state_hash : mut_state -> hash
+
 val empty_state : unit -> state
+
+val mut_empty_state : unit -> mut_state
 
 val proof_start_state : proof -> hash
 
@@ -12835,6 +12841,8 @@ val proof_to_bytes : proof -> bytes
 val bytes_to_proof : bytes -> (proof, string) result
 
 val install_boot_sector : state -> string -> state Lwt.t
+
+val mut_install_boot_sector : mut_state -> string -> unit Lwt.t
 
 val verify_proof : input option -> proof -> input_request option
 

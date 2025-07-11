@@ -113,6 +113,12 @@ module Mutable_state = struct
   let get_message_counter state =
     Lwt.return (Api.octez_riscv_mut_get_message_counter state)
 
+  let install_boot_sector state boot_sector =
+    Lwt.return
+      (Api.octez_riscv_mut_install_boot_sector
+         state
+         (Bytes.of_string boot_sector))
+
   let get_current_level state = Lwt.return (Api.octez_riscv_mut_get_level state)
 
   let state_hash state =

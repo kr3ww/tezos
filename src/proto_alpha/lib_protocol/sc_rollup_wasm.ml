@@ -263,6 +263,18 @@ module V2_0_0 = struct
         boot_sector
         state
 
+    module MMutable_state = struct
+      type t = state
+
+      let empty_state () = failwith "qwe"
+
+      let state_hash _state = failwith "qwe"
+
+      let initial_state ~empty:_ = failwith "qwe"
+
+      let install_boot_sector _state _boot_sector = failwith "qwe"
+    end
+
     let state_hash state =
       let context_hash = Tree.hash state in
       Lwt.return @@ State_hash.context_hash_to_state_hash context_hash

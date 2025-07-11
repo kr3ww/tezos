@@ -922,6 +922,18 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_pvm_context_sig) :
     let* state, _ = run m state in
     return state
 
+  module MMutable_state = struct
+    type t = state ref
+
+    let empty_state () = failwith "qwe"
+
+    let state_hash _state = failwith "qwe"
+
+    let initial_state ~empty:_ = failwith "qwe"
+
+    let install_boot_sector _state _boot_sector = failwith "qwe"
+  end
+
   let state_hash state =
     let context_hash = Tree.hash state in
     Lwt.return @@ State_hash.context_hash_to_state_hash context_hash

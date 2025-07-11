@@ -3751,6 +3751,18 @@ module Sc_rollup : sig
       val initial_state : empty:state -> state Lwt.t
 
       val install_boot_sector : state -> string -> state Lwt.t
+
+      module MMutable_state : sig
+        type t
+
+        val empty_state : unit -> t
+
+        val state_hash : t -> Sc_rollup_repr.State_hash.t Lwt.t
+
+        val initial_state : empty:t -> unit Lwt.t
+
+        val install_boot_sector : t -> string -> unit Lwt.t
+      end
     end
 
     module type PROTO_VERIFICATION = sig

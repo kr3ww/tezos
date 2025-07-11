@@ -133,6 +133,19 @@ module Protocol_implementation :
   let install_boot_sector state boot_sector =
     Riscv.install_boot_sector state boot_sector
 
+  module MMutable_state = struct
+    type t = Riscv.mut_state
+
+    let state_hash state = Lwt.return @@ Riscv.mut_state_hash state
+
+    let empty_state () = Riscv.mut_empty_state ()
+
+    let initial_state ~empty:_ = Lwt.return_unit
+
+    let install_boot_sector state boot_sector =
+      Riscv.mut_install_boot_sector state boot_sector
+  end
+
   let verify_proof ~is_reveal_enabled:_ input proof =
     let open Lwt_result_syntax in
     let* input_request =

@@ -118,6 +118,19 @@ module PVM :
   let install_boot_sector state boot_sector =
     Backend.install_boot_sector state boot_sector
 
+  module MMutable_state = struct
+    type t = Backend.Mutable_state.t
+
+    let state_hash state = Lwt.return @@ Backend.Mutable_state.state_hash state
+
+    let empty_state () = Storage.Mutable_state.empty ()
+
+    let initial_state ~empty:_ = Lwt.return_unit
+
+    let install_boot_sector state boot_sector =
+      Backend.Mutable_state.install_boot_sector state boot_sector
+  end
+
   let is_input_state =
     make_is_input_state
       Backend.get_status
