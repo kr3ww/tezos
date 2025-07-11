@@ -1816,7 +1816,7 @@ let test_tz4_manager_operation ~with_empty_mempool =
   let bake_for_with_checks ~num_valid_ops_before ~num_valid_ops_after
       ?with_empty_mempool ~is_balance_eq (account : Account.key) client =
     Log.info ~color:Log.Color.FG.green "Before baking the block." ;
-    let* mempool_before = Mempool.get_mempool client in
+    let* mempool_before = Mempool.get_mempool ~validation_passes:3 client in
     Check.(
       (List.length mempool_before.validated = num_valid_ops_before)
         int
@@ -1842,7 +1842,7 @@ let test_tz4_manager_operation ~with_empty_mempool =
     in
 
     Log.info ~color:Log.Color.FG.green "After baking the block." ;
-    let* mempool_after = Mempool.get_mempool client in
+    let* mempool_before = Mempool.get_mempool ~validation_passes:3 client in
     let* balance_after =
       Client.RPC.call client
       @@ RPC.get_chain_block_context_contract_balance
