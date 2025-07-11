@@ -294,7 +294,16 @@ type monitoring = {ping_timeout : float; ping_interval : float}
 
 let connect ?monitoring media uri =
   let open Lwt_syntax in
-  let* endp = Resolver_lwt.resolve_uri ~uri Resolver_lwt_unix.system in
+  let* endp =
+    let uri =
+      (* Conduit doesn't support websocket URIs. *)
+      match Uri.scheme uri with
+      | Some "ws" -> Uri.with_scheme uri @@ Some "http"
+      | Some "wss" -> Uri.with_scheme uri @@ Some "https"
+      | _ -> uri
+    in
+    Resolver_lwt.resolve_uri ~uri Resolver_lwt_unix.system
+  in
   let ctx = Lazy.force Conduit_lwt_unix.default_ctx in
   let* client = Conduit_lwt_unix.endp_to_client ~ctx endp in
   let accept_header = Tezos_rpc_http.Media_type.accept_header [media] in
