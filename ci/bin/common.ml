@@ -299,24 +299,36 @@ let changeset_octez_or_kernels =
     @ make ["scripts/ci/**/*"; "kernels.mk"; "etherlink.mk"])
 
 (** Only if documentation has changed *)
+
+let octez_docs_base_folders =
+  [
+    "src";
+    "tezt";
+    "brassaia";
+    "irmin";
+    "client-libs";
+    "etherlink";
+    "data-encoding";
+    "vendors";
+  ]
+  |> List.map (fun x -> x ^ "/**/*")
+
 let changeset_octez_docs =
+  let cartesian_product xs ys =
+    List.concat_map (fun x -> List.map (fun y -> x ^ y) ys) xs
+  in
+  let extensions = ["ml*"; "rst"] |> List.map (fun x -> "." ^ x) in
   Changeset.(
     changeset_base
+    (* TODO refine scripts *)
+    @ make ["scripts/**/*/"; "script-inputs/**/*/"]
+    @ make (cartesian_product octez_docs_base_folders extensions)
     @ make
         [
-          "scripts/**/*/";
-          "script-inputs/**/*/";
-          "src/**/*";
-          "tezt/**/*";
-          "brassaia/**/*";
-          "irmin/**/*";
-          "client-libs/**/*";
-          "etherlink/**/*";
-          "data-encoding/**/*";
-          "vendors/**/*";
           "dune";
           "dune-project";
           "dune-workspace";
+          (* Nota: stays as it is, many non-rst files in this folder *)
           "docs/**/*";
         ])
 
