@@ -922,7 +922,7 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_pvm_context_sig) :
     let* state, _ = run m state in
     return state
 
-  module MMutable_state = struct
+  module Mutable_ops = struct
     type t = state ref
 
     let empty_state () = failwith "qwe"

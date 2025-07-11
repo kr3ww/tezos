@@ -28,11 +28,7 @@
     be used to perform rollup origination, {b but} cannot be used to compute
     proofs or run computations. *)
 
-module type S = sig
-  include Sc_rollup_PVM_sig.PROTO_ORIGINATION
-
-  val empty_state : unit -> state
-end
+module type S = Sc_rollup_PVM_sig.PROTO_ORIGINATION
 
 module Arith : S
 

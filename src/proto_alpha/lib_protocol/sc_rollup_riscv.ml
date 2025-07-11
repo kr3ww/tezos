@@ -133,7 +133,7 @@ module Protocol_implementation :
   let install_boot_sector state boot_sector =
     Riscv.install_boot_sector state boot_sector
 
-  module MMutable_state = struct
+  module Mutable_ops = struct
     type t = Riscv.mut_state
 
     let state_hash state = Lwt.return @@ Riscv.mut_state_hash state

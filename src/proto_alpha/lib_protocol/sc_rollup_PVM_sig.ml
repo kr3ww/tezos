@@ -543,8 +543,6 @@ let pp_output fmt {output_info = {outbox_level; message_index}; message} =
 module type MUTABLE_STATE_ORIGINATION = sig
   type t
 
-  (** [get_tick state] gets the total tick counter for the given PVM state. *)
-
   (** [empty_state ()] is the empty state of the PVM, which is used to
       build the initial state. It must be provided by the PVM
       implementation. *)
@@ -566,6 +564,13 @@ end
 
 (** Minimal protocol signature of a PVM for performing an origination *)
 module type PROTO_ORIGINATION = sig
+  module Mutable_ops : MUTABLE_STATE_ORIGINATION
+end
+
+(** Minimal signature for a protocol implementation of a PVM *)
+module type PROTO_VERIFICATION = sig
+  include PROTO_ORIGINATION
+
   (** The state of the PVM denotes a state of the rollup.
 
       The life cycle of the PVM is as follows. It starts its execution
@@ -595,13 +600,6 @@ module type PROTO_ORIGINATION = sig
       [state] of a PVM using a dedicated [boot_sector], submitted at
       the origination of the rollup. *)
   val install_boot_sector : state -> string -> state Lwt.t
-
-  module MMutable_state : MUTABLE_STATE_ORIGINATION
-end
-
-(** Minimal signature for a protocol implementation of a PVM *)
-module type PROTO_VERIFICATION = sig
-  include PROTO_ORIGINATION
 
   val parse_boot_sector : string -> string option
 

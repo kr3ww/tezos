@@ -3742,17 +3742,7 @@ module Sc_rollup : sig
     type boot_sector = string
 
     module type PROTO_ORIGINATION = sig
-      type state
-
-      type hash = State_hash.t
-
-      val state_hash : state -> hash Lwt.t
-
-      val initial_state : empty:state -> state Lwt.t
-
-      val install_boot_sector : state -> string -> state Lwt.t
-
-      module MMutable_state : sig
+      module Mutable_ops : sig
         type t
 
         val empty_state : unit -> t
@@ -3767,6 +3757,16 @@ module Sc_rollup : sig
 
     module type PROTO_VERIFICATION = sig
       include PROTO_ORIGINATION
+
+      type state
+
+      type hash = State_hash.t
+
+      val state_hash : state -> hash Lwt.t
+
+      val initial_state : empty:state -> state Lwt.t
+
+      val install_boot_sector : state -> string -> state Lwt.t
 
       val parse_boot_sector : string -> boot_sector option
 

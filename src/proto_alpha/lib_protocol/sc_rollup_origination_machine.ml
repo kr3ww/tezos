@@ -33,8 +33,6 @@ let void =
       (fun _ -> Error "void has no inhabitant")
       unit)
 
-let empty_tree () = Context_binary.(make_empty_context () |> Tree.empty)
-
 module Context_no_proofs = struct
   module Tree = Context_binary.Tree
 
@@ -53,26 +51,11 @@ module Context_no_proofs = struct
   let proof_encoding = void
 end
 
-module type S = sig
-  include Sc_rollup_PVM_sig.PROTO_ORIGINATION
+module type S = Sc_rollup_PVM_sig.PROTO_ORIGINATION
 
-  val empty_state : unit -> state
-end
+module Arith : S = Sc_rollup_arith.Make (Context_no_proofs)
 
-module Arith : S = struct
-  include Sc_rollup_arith.Make (Context_no_proofs)
+module Wasm : S =
+  Sc_rollup_wasm.V2_0_0.Make (Wasm_2_0_0.Make) (Context_no_proofs)
 
-  let empty_state = empty_tree
-end
-
-module Wasm : S = struct
-  include Sc_rollup_wasm.V2_0_0.Make (Wasm_2_0_0.Make) (Context_no_proofs)
-
-  let empty_state = empty_tree
-end
-
-module Riscv : S = struct
-  include Sc_rollup_riscv.Protocol_implementation
-
-  let empty_state = Sc_rollup_riscv.make_empty_state
-end
+module Riscv : S = Sc_rollup_riscv.Protocol_implementation

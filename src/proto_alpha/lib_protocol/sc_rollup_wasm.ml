@@ -263,7 +263,7 @@ module V2_0_0 = struct
         boot_sector
         state
 
-    module MMutable_state = struct
+    module Mutable_ops = struct
       type t = state
 
       let empty_state () = failwith "qwe"

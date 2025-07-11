@@ -107,7 +107,7 @@ end
 let genesis_state_hash_of ~boot_sector kind =
   let open Lwt_syntax in
   let (module Machine) = Kind.no_proof_machine_of kind in
-  let module Mut_machine = Machine.MMutable_state in
+  let module Mut_machine = Machine.Mutable_ops in
   let state = Mut_machine.empty_state () in
   let* () = Mut_machine.initial_state ~empty:state in
   let* () = Mut_machine.install_boot_sector state boot_sector in

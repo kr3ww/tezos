@@ -118,7 +118,7 @@ module PVM :
   let install_boot_sector state boot_sector =
     Backend.install_boot_sector state boot_sector
 
-  module MMutable_state = struct
+  module Mutable_ops = struct
     type t = Backend.Mutable_state.t
 
     let state_hash state = Lwt.return @@ Backend.Mutable_state.state_hash state
