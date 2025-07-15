@@ -231,6 +231,54 @@ trigger:homebrew_auto:
     include: .gitlab/ci/pipelines/homebrew_auto.yml
     strategy: depend
 
+trigger:homebrew:
+  stage: start
+  variables:
+    PIPELINE_TYPE: homebrew
+  rules:
+  - when: manual
+    allow_failure: true
+  needs: []
+  trigger:
+    include: .gitlab/ci/pipelines/homebrew.yml
+    strategy: depend
+
+trigger:rpm_repository_partial:
+  stage: start
+  variables:
+    PIPELINE_TYPE: rpm_repository_partial
+  rules:
+  - when: manual
+    allow_failure: true
+  needs: []
+  trigger:
+    include: .gitlab/ci/pipelines/rpm_repository_partial.yml
+    strategy: depend
+
+trigger:debian_repository_partial:
+  stage: start
+  variables:
+    PIPELINE_TYPE: debian_repository_partial
+  rules:
+  - when: manual
+    allow_failure: true
+  needs: []
+  trigger:
+    include: .gitlab/ci/pipelines/debian_repository_partial.yml
+    strategy: depend
+
+trigger:base_images:
+  stage: start
+  variables:
+    PIPELINE_TYPE: base_images
+  rules:
+  - when: manual
+    allow_failure: true
+  needs: []
+  trigger:
+    include: .gitlab/ci/pipelines/base_images.yml
+    strategy: depend
+
 sanity_ci:
   image: ${ci_image_name_protected}/build:amd64--master
   stage: sanity
@@ -4227,54 +4275,6 @@ documentation:linkcheck:
   script:
   - make -C docs redirectcheck
   - make -C docs linkcheck
-
-trigger:homebrew:
-  stage: start
-  variables:
-    PIPELINE_TYPE: homebrew
-  rules:
-  - when: manual
-    allow_failure: true
-  needs: []
-  trigger:
-    include: .gitlab/ci/pipelines/homebrew.yml
-    strategy: depend
-
-trigger:rpm_repository_partial:
-  stage: start
-  variables:
-    PIPELINE_TYPE: rpm_repository_partial
-  rules:
-  - when: manual
-    allow_failure: true
-  needs: []
-  trigger:
-    include: .gitlab/ci/pipelines/rpm_repository_partial.yml
-    strategy: depend
-
-trigger:debian_repository_partial:
-  stage: start
-  variables:
-    PIPELINE_TYPE: debian_repository_partial
-  rules:
-  - when: manual
-    allow_failure: true
-  needs: []
-  trigger:
-    include: .gitlab/ci/pipelines/debian_repository_partial.yml
-    strategy: depend
-
-trigger:base_images:
-  stage: start
-  variables:
-    PIPELINE_TYPE: base_images
-  rules:
-  - when: manual
-    allow_failure: true
-  needs: []
-  trigger:
-    include: .gitlab/ci/pipelines/base_images.yml
-    strategy: depend
 
 oc.docker:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
