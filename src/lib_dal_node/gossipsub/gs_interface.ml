@@ -111,8 +111,7 @@ module Worker_config :
   module Stream = struct
     type 'a t = {
       (* In principle [Seq_s] could also be used instead. *)
-      stream : 'a Lwt_stream.t;
-      pusher : 'a option -> unit;
+      stream : 'a Eio.Stream.t;
       mutable length : int;
           (* The [length] field counts the number of elements in the stream. It
              is incremented on calls to {!push}, decremented on succesful calls to
@@ -120,27 +119,38 @@ module Worker_config :
     }
 
     let empty () =
-      let stream, pusher = Lwt_stream.create () in
-      {stream; pusher; length = 0}
+      let stream = Eio.Stream.create max_int in
+      {stream; length = 0}
 
     let push e t =
-      t.pusher (Some e) ;
+      Eio.Stream.add t.stream e ;
       t.length <- t.length + 1
 
     let pop t =
       let open Lwt_syntax in
-      let* r = Lwt_stream.get t.stream in
+      let* r =
+        Lwt_eio.run_eio @@ fun () -> Eio.Stream.take_nonblocking t.stream
+      in
       match r with
       | Some r ->
           t.length <- t.length - 1 ;
           Lwt.return r
       | None ->
           Stdlib.failwith
-            "Invariant: None values are never pushed in the stream"
+            "Gossipsub.Stream.pop: no element in the stream, this should not \
+             happen"
 
     let get_available t =
       t.length <- 0 ;
-      Lwt_stream.get_available t.stream
+      let rec aux acc =
+        let e = Eio.Stream.take_nonblocking t.stream in
+        match e with
+        | None -> List.rev acc
+        | Some e ->
+            t.length <- t.length - 1 ;
+            aux (e :: acc)
+      in
+      aux []
 
     let length t = t.length
   end
