@@ -27,6 +27,9 @@ esac
 
 LOCAL_IMAGE_NAME="$DEP_IMAGE:${ARCHITECTURE}-${CI_COMMIT_REF_SLUG}"
 
+# Use the base image build on this branch if the label exists
+BASE_IMAGE="${GCP_REGISTRY}/tezos/tezos/${DISTRIBUTION}:${RELEASE}${LABEL}"
+
 docker build \
   --network host \
   --platform $PLATFORM \

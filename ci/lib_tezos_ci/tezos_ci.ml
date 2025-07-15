@@ -1376,7 +1376,8 @@ module Images_external = struct
   let datadog_ci = Image.mk_external ~image_path:"datadog/ci:v2.44.0"
 
   let debian_bookworm =
-    Image.mk_external ~image_path:"${GCP_REGISTRY}/tezos/tezos/debian:bookworm"
+    Image.mk_external
+      ~image_path:"${GCP_REGISTRY}/tezos/tezos/debian:bookworm${LABEL}"
 
   let ubuntu_noble =
     Image.mk_external ~image_path:"public.ecr.aws/lts/ubuntu:24.04_stable"
@@ -1771,3 +1772,13 @@ let job_datadog_pipeline_trace : tezos_job =
       "DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags \
        pipeline_type:$PIPELINE_TYPE --tags mr_number:$CI_MERGE_REQUEST_IID";
     ]
+
+let job_docker_base_tag ~stage ~rules =
+  job
+    ~__POS__
+    ~stage
+    ~name:"docker-base-tag"
+    ~image:Images_external.docker
+    ~rules
+    ~artifacts:(artifacts ~reports:(reports ~dotenv:"docker-tag.env" ()) [])
+    ["echo \"LABEL=-${CI_COMMIT_REF_SLUG}\" > docker-tag.env"]

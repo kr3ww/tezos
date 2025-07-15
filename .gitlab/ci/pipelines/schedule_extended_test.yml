@@ -3519,7 +3519,7 @@ documentation:install_python_jammy:
   - ./docs/developer/install-python-debian-ubuntu.sh tezos/tezos master
 
 documentation:install_python_bookworm:
-  image: ${GCP_REGISTRY}/tezos/tezos/debian:bookworm
+  image: ${GCP_REGISTRY}/tezos/tezos/debian:bookworm${LABEL}
   stage: test
   tags:
   - gcp

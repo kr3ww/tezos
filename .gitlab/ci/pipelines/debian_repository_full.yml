@@ -28,6 +28,29 @@ datadog_pipeline_trace:
   - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
     --tags mr_number:$CI_MERGE_REQUEST_IID
 
+docker-base-tag:
+  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  stage: images
+  tags:
+  - gcp
+  rules:
+  - changes:
+    - images/base-images/**/*
+    - scripts/ci/build-base-images.sh
+    when: on_success
+  - if: $CI_COMMIT_BRANCH == "master"
+    when: on_success
+  - when: never
+  dependencies: []
+  timeout: 60 minutes
+  before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
+  script:
+  - echo "LABEL=-${CI_COMMIT_REF_SLUG}" > docker-tag.env
+  artifacts:
+    reports:
+      dotenv: docker-tag.env
+
 oc.docker-systemd_tests_debian:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: images
@@ -203,7 +226,7 @@ oc.build-data_packages:
     - packages/$DISTRIBUTION/$RELEASE
 
 apt_repo_debian:
-  image: ${GCP_REGISTRY}/tezos/tezos/debian:bookworm
+  image: ${GCP_REGISTRY}/tezos/tezos/debian:bookworm${LABEL}
   stage: publish
   tags:
   - gcp
@@ -348,7 +371,7 @@ apt_repo_ubuntu:
     - runner_system_failure
 
 oc.lintian_debian:
-  image: ${GCP_REGISTRY}/tezos/tezos/debian:bookworm
+  image: ${GCP_REGISTRY}/tezos/tezos/debian:bookworm${LABEL}
   stage: publishing_tests
   tags:
   - gcp
@@ -368,7 +391,7 @@ oc.lintian_debian:
   variables: {}
 
 oc.install_bin_debian_bookworm:
-  image: ${GCP_REGISTRY}/tezos/tezos/debian:bookworm
+  image: ${GCP_REGISTRY}/tezos/tezos/debian:bookworm${LABEL}
   stage: publishing_tests
   tags:
   - gcp

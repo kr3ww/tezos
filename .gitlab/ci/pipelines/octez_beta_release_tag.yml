@@ -235,7 +235,7 @@ oc.docker:arm64:
     EXECUTABLE_FILES: script-inputs/released-executables
 
 oc.install-release-homebrew:
-  image: ${GCP_REGISTRY}/tezos/tezos/debian:bookworm
+  image: ${GCP_REGISTRY}/tezos/tezos/debian:bookworm${LABEL}
   stage: build
   tags:
   - gcp
@@ -316,6 +316,29 @@ trigger:octez_monitoring:
   trigger:
     include: .gitlab/ci/pipelines/octez_monitoring.yml
     strategy: depend
+
+docker-base-tag:
+  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  stage: images
+  tags:
+  - gcp
+  rules:
+  - changes:
+    - images/base-images/**/*
+    - scripts/ci/build-base-images.sh
+    when: on_success
+  - if: $CI_COMMIT_BRANCH == "master"
+    when: on_success
+  - when: never
+  dependencies: []
+  timeout: 60 minutes
+  before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
+  script:
+  - echo "LABEL=-${CI_COMMIT_REF_SLUG}" > docker-tag.env
+  artifacts:
+    reports:
+      dotenv: docker-tag.env
 
 oc.docker-build-debian-dependencies:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
@@ -424,7 +447,7 @@ oc.build-data_packages:
     - packages/$DISTRIBUTION/$RELEASE
 
 apt_repo_debian:
-  image: ${GCP_REGISTRY}/tezos/tezos/debian:bookworm
+  image: ${GCP_REGISTRY}/tezos/tezos/debian:bookworm${LABEL}
   stage: publish
   tags:
   - gcp

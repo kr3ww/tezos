@@ -112,6 +112,19 @@ let jobs pipeline_type =
        )
     :: add
   in
+  let job_docker_base_tag =
+    job_docker_base_tag
+      ~rules:
+        [
+          job_rule
+            ~changes:(Changeset.encode changeset_base_images)
+            ~when_:On_success
+            ();
+          job_rule ~if_:Rules.(on_branch "master") ~when_:On_success ();
+          job_rule ~when_:Never ();
+        ]
+      ~stage:Stages.images
+  in
   let make_job_docker_systemd_tests ~__POS__ ~name ~matrix ~distribution =
     job_docker_authenticated
       ~__POS__
@@ -526,13 +539,14 @@ let jobs pipeline_type =
   in
   match pipeline_type with
   | Partial ->
-      (job_docker_systemd_test_debian_dependencies :: debian_jobs)
+      job_docker_base_tag :: job_docker_systemd_test_debian_dependencies
+      :: debian_jobs
       @ test_debian_packages_jobs
   | Full ->
-      job_docker_systemd_test_debian_dependencies
+      job_docker_base_tag :: job_docker_systemd_test_debian_dependencies
       :: job_docker_systemd_test_ubuntu_dependencies :: debian_jobs
       @ ubuntu_jobs @ test_debian_packages_jobs @ test_ubuntu_packages_jobs
-  | Release -> debian_jobs @ ubuntu_jobs
+  | Release -> (job_docker_base_tag :: debian_jobs) @ ubuntu_jobs
 
 let register ~auto ~description pipeline_type =
   let pipeline_name =

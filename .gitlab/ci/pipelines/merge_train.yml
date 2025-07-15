@@ -3921,7 +3921,7 @@ oc.unified_coverage:
   coverage: '/Coverage: ([^%]+%)/'
 
 documentation:install_python_bookworm:
-  image: ${GCP_REGISTRY}/tezos/tezos/debian:bookworm
+  image: ${GCP_REGISTRY}/tezos/tezos/debian:bookworm${LABEL}
   stage: test
   tags:
   - gcp
