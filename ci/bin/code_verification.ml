@@ -451,7 +451,12 @@ let jobs pipeline_type =
             job_base_images_trigger;
           ]
     in
-    auto_trigger_jobs
+    let manual_trigger_jobs =
+      match pipeline_type with
+      | Merge_train | Schedule_extended_test -> []
+      | Before_merging -> []
+    in
+    auto_trigger_jobs @ manual_trigger_jobs
   in
   (* Sanity jobs *)
   let sanity =
