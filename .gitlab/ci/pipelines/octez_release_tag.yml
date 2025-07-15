@@ -214,7 +214,7 @@ oc.docker:arm64:
     EXECUTABLE_FILES: script-inputs/released-executables
 
 oc.install-release-homebrew:
-  image: debian:bookworm
+  image: ${GCP_REGISTRY}/tezos/tezos/debian:bookworm
   stage: build
   tags:
   - gcp
@@ -403,7 +403,7 @@ oc.build-data_packages:
     - packages/$DISTRIBUTION/$RELEASE
 
 apt_repo_debian:
-  image: debian:bookworm
+  image: ${GCP_REGISTRY}/tezos/tezos/debian:bookworm
   stage: publish
   tags:
   - gcp

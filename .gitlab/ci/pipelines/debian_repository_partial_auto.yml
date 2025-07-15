@@ -163,7 +163,7 @@ oc.build-data_packages:
     - packages/$DISTRIBUTION/$RELEASE
 
 apt_repo_debian:
-  image: debian:bookworm
+  image: ${GCP_REGISTRY}/tezos/tezos/debian:bookworm
   stage: publish
   tags:
   - gcp
@@ -195,7 +195,7 @@ apt_repo_debian:
     - runner_system_failure
 
 oc.lintian_debian:
-  image: debian:bookworm
+  image: ${GCP_REGISTRY}/tezos/tezos/debian:bookworm
   stage: publishing_tests
   tags:
   - gcp
@@ -215,7 +215,7 @@ oc.lintian_debian:
   variables: {}
 
 oc.install_bin_debian_bookworm:
-  image: debian:bookworm
+  image: ${GCP_REGISTRY}/tezos/tezos/debian:bookworm
   stage: publishing_tests
   tags:
   - gcp
