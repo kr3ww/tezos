@@ -372,7 +372,87 @@ let jobs pipeline_type =
       ~schedule_extended_test:(fun () -> Staged [])
   in
   (* Child pipeline trigger jobs *)
-  let child_pipeline_triggers = [] in
+  let child_pipeline_triggers =
+    (* This job triggers the debian child pipeline automatically if any
+       files in the changeset is modified. It's the same as
+       job_debian_repository_trigger that can be run manually.
+        We want both:
+       - to trigger the debian repository test automatically when relevant
+          files change, if the whole pipeline was triggered;
+       - and to be able to trigger the debian repository test manually,
+          whether relevant files changed or not, without having to trigger the
+          whole pipeline.
+         To achieve that we need to duplicate the job, because
+         it needs two different sets of dependencies. *)
+    let job_debian_repository_trigger_auto =
+      trigger_job
+        ~__POS__
+        ~rules:(make_rules ~manual:No ~changes:changeset_debian_packages ())
+        ~dependencies:dependencies_needs_start
+        Debian_repository.child_pipeline_partial_auto
+    in
+    let job_debian_repository_trigger_full : tezos_job =
+      trigger_job
+        ~__POS__
+        ~dependencies:(Dependent [])
+        Debian_repository.child_pipeline_full
+    in
+
+    (* rpm counterpart of the debian tests *)
+    let job_rpm_repository_trigger_auto =
+      trigger_job
+        ~__POS__
+        ~rules:(make_rules ~manual:No ~changes:changeset_rpm_packages ())
+        ~dependencies:dependencies_needs_start
+        Rpm_repository.child_pipeline_partial_auto
+    in
+    let job_rpm_repository_trigger_full : tezos_job =
+      trigger_job
+        ~__POS__
+        ~dependencies:(Dependent [])
+        Rpm_repository.child_pipeline_full
+    in
+
+    let job_homebrew_trigger_auto =
+      trigger_job
+        ~__POS__
+        ~rules:(make_rules ~manual:No ~changes:changeset_homebrew ())
+        ~dependencies:dependencies_needs_start
+        Homebrew.child_pipeline_full_auto
+    in
+    let job_homebrew_trigger_full =
+      trigger_job
+        ~__POS__
+        ~rules:(make_rules ~manual:No ~changes:changeset_homebrew ())
+        ~dependencies:(Dependent [])
+        Homebrew.child_pipeline_full
+    in
+
+    let job_base_images_trigger =
+      trigger_job
+        ~__POS__
+        ~rules:(make_rules ~manual:No ~changes:changeset_base_images ())
+        ~dependencies:(Dependent [])
+        Base_images.child_pipeline
+    in
+    let jobs_debian =
+      match pipeline_type with
+      | Before_merging | Merge_train ->
+          [
+            job_debian_repository_trigger_auto;
+            job_rpm_repository_trigger_auto;
+            job_homebrew_trigger_auto;
+          ]
+      | Schedule_extended_test ->
+          [
+            job_debian_repository_trigger_full;
+            job_rpm_repository_trigger_full;
+            job_homebrew_trigger_full;
+            job_base_images_trigger;
+          ]
+    in
+    jobs_debian
+  in
   (* Sanity jobs *)
   let sanity =
     let stage = Stages.sanity in
@@ -918,69 +998,6 @@ let jobs pipeline_type =
         ["dune build @check --stop-on-first-error"]
       |> enable_cargo_cache |> enable_sccache |> enable_dune_cache
     in
-    (* This job triggers the debian child pipeline automatically if any
-       files in the changeset is modified. It's the same as
-       job_debian_repository_trigger that can be run manually.
-        We want both:
-       - to trigger the debian repository test automatically when relevant
-          files change, if the whole pipeline was triggered;
-       - and to be able to trigger the debian repository test manually,
-          whether relevant files changed or not, without having to trigger the
-          whole pipeline.
-         To achieve that we need to duplicate the job, because
-         it needs two different sets of dependencies. *)
-    let job_debian_repository_trigger_auto =
-      trigger_job
-        ~__POS__
-        ~rules:(make_rules ~manual:No ~changes:changeset_debian_packages ())
-        ~dependencies:dependencies_needs_start
-        Debian_repository.child_pipeline_partial_auto
-    in
-    let job_debian_repository_trigger_full : tezos_job =
-      trigger_job
-        ~__POS__
-        ~dependencies:(Dependent [])
-        Debian_repository.child_pipeline_full
-    in
-
-    (* rpm counterpart of the debian tests *)
-    let job_rpm_repository_trigger_auto =
-      trigger_job
-        ~__POS__
-        ~rules:(make_rules ~manual:No ~changes:changeset_rpm_packages ())
-        ~dependencies:dependencies_needs_start
-        Rpm_repository.child_pipeline_partial_auto
-    in
-    let job_rpm_repository_trigger_full : tezos_job =
-      trigger_job
-        ~__POS__
-        ~dependencies:(Dependent [])
-        Rpm_repository.child_pipeline_full
-    in
-
-    let job_homebrew_trigger_auto =
-      trigger_job
-        ~__POS__
-        ~rules:(make_rules ~manual:No ~changes:changeset_homebrew ())
-        ~dependencies:dependencies_needs_start
-        Homebrew.child_pipeline_full_auto
-    in
-    let job_homebrew_trigger_full =
-      trigger_job
-        ~__POS__
-        ~rules:(make_rules ~manual:No ~changes:changeset_homebrew ())
-        ~dependencies:(Dependent [])
-        Homebrew.child_pipeline_full
-    in
-
-    let job_base_images_trigger =
-      trigger_job
-        ~__POS__
-        ~rules:(make_rules ~manual:No ~changes:changeset_base_images ())
-        ~dependencies:(Dependent [])
-        Base_images.child_pipeline
-    in
-
     (* check that ksy files are still up-to-date with octez *)
     let job_kaitai_checks : tezos_job =
       job
@@ -1867,24 +1884,8 @@ let jobs pipeline_type =
         job_mir_tzt;
       ]
     in
-    let jobs_debian =
-      match pipeline_type with
-      | Before_merging | Merge_train ->
-          [
-            job_debian_repository_trigger_auto;
-            job_rpm_repository_trigger_auto;
-            job_homebrew_trigger_auto;
-          ]
-      | Schedule_extended_test ->
-          [
-            job_debian_repository_trigger_full;
-            job_rpm_repository_trigger_full;
-            job_homebrew_trigger_full;
-            job_base_images_trigger;
-          ]
-    in
-    jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_kernels
-    @ jobs_unit @ jobs_install_octez @ jobs_tezt
+    jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_kernels @ jobs_unit
+    @ jobs_install_octez @ jobs_tezt
   in
 
   (*Coverage jobs *)

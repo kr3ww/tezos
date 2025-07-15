@@ -153,6 +153,46 @@ datadog_pipeline_trace:
   - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
     --tags mr_number:$CI_MERGE_REQUEST_IID
 
+trigger:debian_repository_full:
+  stage: start
+  variables:
+    PIPELINE_TYPE: debian_repository_full
+  needs: []
+  trigger:
+    include: .gitlab/ci/pipelines/debian_repository_full.yml
+    strategy: depend
+
+trigger:rpm_repository_full:
+  stage: start
+  variables:
+    PIPELINE_TYPE: rpm_repository_full
+  needs: []
+  trigger:
+    include: .gitlab/ci/pipelines/rpm_repository_full.yml
+    strategy: depend
+
+trigger:homebrew:
+  stage: start
+  variables:
+    PIPELINE_TYPE: homebrew
+  rules:
+  - when: always
+  needs: []
+  trigger:
+    include: .gitlab/ci/pipelines/homebrew.yml
+    strategy: depend
+
+trigger:base_images:
+  stage: start
+  variables:
+    PIPELINE_TYPE: base_images
+  rules:
+  - when: always
+  needs: []
+  trigger:
+    include: .gitlab/ci/pipelines/base_images.yml
+    strategy: depend
+
 sanity_ci:
   image: ${ci_image_name_protected}/build:amd64--master
   stage: sanity
@@ -1799,46 +1839,6 @@ opam:all_7:
       - octez-distributed-internal
       - octez-alcotezt
       - bls12-381
-
-trigger:debian_repository_full:
-  stage: start
-  variables:
-    PIPELINE_TYPE: debian_repository_full
-  needs: []
-  trigger:
-    include: .gitlab/ci/pipelines/debian_repository_full.yml
-    strategy: depend
-
-trigger:rpm_repository_full:
-  stage: start
-  variables:
-    PIPELINE_TYPE: rpm_repository_full
-  needs: []
-  trigger:
-    include: .gitlab/ci/pipelines/rpm_repository_full.yml
-    strategy: depend
-
-trigger:homebrew:
-  stage: start
-  variables:
-    PIPELINE_TYPE: homebrew
-  rules:
-  - when: always
-  needs: []
-  trigger:
-    include: .gitlab/ci/pipelines/homebrew.yml
-    strategy: depend
-
-trigger:base_images:
-  stage: start
-  variables:
-    PIPELINE_TYPE: base_images
-  rules:
-  - when: always
-  needs: []
-  trigger:
-    include: .gitlab/ci/pipelines/base_images.yml
-    strategy: depend
 
 kaitai_checks:
   image: ${ci_image_name}/build:${ci_image_tag}
