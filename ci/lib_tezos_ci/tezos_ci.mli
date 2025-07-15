@@ -472,12 +472,16 @@ val job :
     The trigger job will be named [trigger:CHILD_PIPELINE_NAME].
 
     Trigger jobs are by construction in the [Stages.start] stage.
- *)
+
+    We may provide the [parent_pipeline_name} to include it in the
+    PIPELINE_TYPE variable.  This can be help our observability of
+    child pipelines. *)
 val trigger_job :
   ?dependencies:dependencies ->
   ?rules:Gitlab_ci.Types.job_rule list ->
   ?description:string ->
   __POS__:string * int * int * int ->
+  ?parent_pipeline_name:string ->
   Pipeline.child_pipeline ->
   tezos_job
 
