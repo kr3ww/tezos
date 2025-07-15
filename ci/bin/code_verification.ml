@@ -361,6 +361,8 @@ let jobs pipeline_type =
         in
         ([job_start], make_dependencies)
   in
+  (* Child pipeline trigger jobs *)
+  let child_pipeline_triggers = [] in
   (* Sanity jobs *)
   let sanity =
     let stage = Stages.sanity in
@@ -2169,4 +2171,5 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual
+  start_stage @ child_pipeline_triggers @ sanity @ build @ packaging @ test
+  @ coverage @ doc @ manual
