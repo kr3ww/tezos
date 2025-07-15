@@ -2163,15 +2163,12 @@ let jobs pipeline_type =
             ~dependencies:(Dependent [Job job_docker_arm64_test_manual])
             ["./scripts/ci/docker_verify_signature.sh"]
         in
-        let jobs =
-          [
-            job_docker_amd64_test_manual;
-            job_docker_arm64_test_manual;
-            job_docker_verify_test_arm64;
-            job_docker_verify_test_amd64;
-          ]
-        in
-        if pipeline_type = Merge_train then jobs else jobs
+        [
+          job_docker_amd64_test_manual;
+          job_docker_arm64_test_manual;
+          job_docker_verify_test_arm64;
+          job_docker_verify_test_amd64;
+        ]
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
