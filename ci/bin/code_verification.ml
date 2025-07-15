@@ -435,7 +435,7 @@ let jobs pipeline_type =
         ~dependencies:(Dependent [])
         Base_images.child_pipeline
     in
-    let jobs_debian =
+    let auto_trigger_jobs =
       match pipeline_type with
       | Before_merging | Merge_train ->
           [
@@ -451,7 +451,7 @@ let jobs pipeline_type =
             job_base_images_trigger;
           ]
     in
-    jobs_debian
+    auto_trigger_jobs
   in
   (* Sanity jobs *)
   let sanity =
@@ -1888,7 +1888,7 @@ let jobs pipeline_type =
     @ jobs_install_octez @ jobs_tezt
   in
 
-  (*Coverage jobs *)
+  (* Coverage jobs *)
   let coverage =
     match pipeline_type with
     | Before_merging | Merge_train ->
