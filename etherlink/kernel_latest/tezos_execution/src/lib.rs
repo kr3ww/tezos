@@ -172,7 +172,7 @@ pub fn transfer<Host: Runtime>(
             if parameter.is_some() {
                 return Err(ApplyKernelError::NonSmartContractExecutionCall());
             }
-            let allocated = TezlinkImplicitAccount::allocate(host, context, dest)?;
+            let _allocated = TezlinkImplicitAccount::allocate(host, context, dest)?;
             let mut dest_account =
                 TezlinkImplicitAccount::from_public_key_hash(context, dest_key_hash)?;
             apply_balance_changes(
@@ -192,7 +192,7 @@ pub fn transfer<Host: Runtime>(
                 consumed_gas: 0_u64.into(),
                 storage_size: 0_u64.into(),
                 paid_storage_size_diff: 0_u64.into(),
-                allocated_destination_contract: allocated,
+                allocated_destination_contract: false,
             })
         }
 
