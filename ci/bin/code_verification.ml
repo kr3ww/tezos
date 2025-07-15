@@ -378,7 +378,8 @@ let jobs pipeline_type =
   in
   (* Child pipeline trigger jobs *)
   let child_pipeline_triggers =
-    let trigger_job ~__POS__ ?rules ?dependencies ?description child_pipeline_path =
+    let trigger_job ~__POS__ ?rules ?dependencies ?description
+        child_pipeline_path =
       trigger_job
         ~__POS__
         ?rules
