@@ -27,7 +27,7 @@
 (* Testing
    -------
    Component:  Gossipsub Worker
-   Invocation: dune exec test/test_gossipsub.exe -- --file test_integration_worker.ml
+   Invocation: dune exec test/main.exe -- --file test_integration_worker.ml
    Subject:    Integration tests for gossipsub worker
 *)
 
