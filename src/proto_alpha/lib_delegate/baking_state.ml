@@ -817,8 +817,9 @@ module Events = struct
       ~level:Error
       ~msg:
         "Companion key {companion_key} is not provided in the wallet but \
-         registered in the protocol for {delegate}"
-      ("delegate", Baking_state_types.Delegate_id.encoding)
+         registered in the protocol for {consensus_key}"
+      ~pp1:Baking_state_types.Key.pp
+      ("consensus_key", Baking_state_types.Key.encoding)
       ("companion_key", Environment.Bls.Public_key_hash.encoding)
 end
 
@@ -1039,7 +1040,7 @@ let delegate_slots attesting_rights delegates =
                           Events.(
                             emit
                               companion_key_is_not_in_wallet
-                              (Delegate_id.of_pkh delegate, companion_key))
+                              (consensus_key, companion_key))
                         in
                         return None
                     | Some companion_key -> return (Some companion_key))

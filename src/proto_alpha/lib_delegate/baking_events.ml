@@ -953,7 +953,8 @@ module Actions = struct
         "Cannot issue an attestation with DAL because the BLS consensus key \
          has no corresponding companion key. Crafting the attestation without \
          DAL at level {attestation_level} for {delegate}"
-      ("delegate", Baking_state_types.Delegate_id.encoding)
+      ~pp1:Baking_state_types.Delegate.pp
+      ("delegate", Baking_state_types.Delegate.encoding)
       ("attestation_level", Data_encoding.int32)
 
   let synchronizing_round =

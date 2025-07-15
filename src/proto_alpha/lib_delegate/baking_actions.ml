@@ -718,7 +718,7 @@ let forge_and_sign_consensus_vote global_state ~branch unsigned_consensus_vote :
                       Events.(
                         emit
                           missing_companion_key_for_dal_with_bls
-                          ( delegate.delegate_id,
+                          ( delegate,
                             Raw_level.to_int32 vote_consensus_content.level ))
                     in
                     return (None, None)
