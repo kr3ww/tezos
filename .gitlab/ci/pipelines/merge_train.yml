@@ -162,7 +162,7 @@ trigger:
 trigger:debian_repository_partial_auto:
   stage: start
   variables:
-    PIPELINE_TYPE: debian_repository_partial_auto
+    PIPELINE_TYPE: merge_train:debian_repository_partial_auto
   rules:
   - changes:
     - .gitlab/ci/pipelines/debian_repository_partial_auto.yml
@@ -189,7 +189,7 @@ trigger:debian_repository_partial_auto:
 trigger:rpm_repository_partial_auto:
   stage: start
   variables:
-    PIPELINE_TYPE: rpm_repository_partial_auto
+    PIPELINE_TYPE: merge_train:rpm_repository_partial_auto
   rules:
   - changes:
     - .gitlab/ci/pipelines/rpm_repository_partial_auto.yml
@@ -213,7 +213,7 @@ trigger:rpm_repository_partial_auto:
 trigger:homebrew_auto:
   stage: start
   variables:
-    PIPELINE_TYPE: homebrew_auto
+    PIPELINE_TYPE: merge_train:homebrew_auto
   rules:
   - changes:
     - .gitlab/ci/pipelines/homebrew_auto.yml
