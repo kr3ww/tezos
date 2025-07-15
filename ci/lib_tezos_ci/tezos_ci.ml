@@ -1079,7 +1079,7 @@ let trigger_job ?(dependencies = Staged []) ?rules ?description ~__POS__
       ?needs
       ?inherit_
       ?rules
-      ~stage:(Stage.name Stages.start)
+      ~stage:(Stage.name Stages.build)
       ~variables:[("PIPELINE_TYPE", child_pipeline_name)]
       ~name:job_name
       (Pipeline.path ~name:child_pipeline_name)
