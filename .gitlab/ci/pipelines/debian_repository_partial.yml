@@ -56,7 +56,11 @@ oc.docker-systemd_tests_debian:
   stage: images
   tags:
   - $TAGS
-  dependencies: []
+  needs:
+  - job: docker-base-tag
+    optional: true
+  dependencies:
+  - docker-base-tag
   timeout: 60 minutes
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -88,7 +92,11 @@ oc.docker-build-debian-dependencies:
   stage: images
   tags:
   - $TAGS
-  dependencies: []
+  needs:
+  - job: docker-base-tag
+    optional: true
+  dependencies:
+  - docker-base-tag
   timeout: 60 minutes
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -121,8 +129,11 @@ oc.build-debian:
   tags:
   - $TAGS
   needs:
-  - oc.docker-build-debian-dependencies
-  dependencies: []
+  - job: docker-base-tag
+    optional: true
+  - job: oc.docker-build-debian-dependencies
+  dependencies:
+  - docker-base-tag
   timeout: 60 minutes
   cache:
     key: sccache-$CI_JOB_NAME_SLUG
@@ -166,8 +177,11 @@ oc.build-data_packages:
   tags:
   - $TAGS
   needs:
-  - oc.docker-build-debian-dependencies
-  dependencies: []
+  - job: oc.docker-build-debian-dependencies
+  - job: docker-base-tag
+    optional: true
+  dependencies:
+  - docker-base-tag
   timeout: 60 minutes
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -191,9 +205,12 @@ apt_repo_debian:
   tags:
   - gcp
   needs:
-  - oc.build-debian
-  - oc.build-data_packages
+  - job: docker-base-tag
+    optional: true
+  - job: oc.build-debian
+  - job: oc.build-data_packages
   dependencies:
+  - docker-base-tag
   - oc.build-debian
   - oc.build-data_packages
   timeout: 60 minutes
@@ -223,8 +240,11 @@ oc.lintian_debian:
   tags:
   - gcp
   needs:
-  - oc.build-debian
+  - job: docker-base-tag
+    optional: true
+  - job: oc.build-debian
   dependencies:
+  - docker-base-tag
   - oc.build-debian
   timeout: 60 minutes
   before_script:
@@ -243,8 +263,11 @@ oc.install_bin_debian_bookworm:
   tags:
   - gcp
   needs:
-  - apt_repo_debian
-  dependencies: []
+  - job: docker-base-tag
+    optional: true
+  - job: apt_repo_debian
+  dependencies:
+  - docker-base-tag
   timeout: 60 minutes
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -264,9 +287,12 @@ oc.install_bin_debian_bookworm_systemd_test:
   tags:
   - gcp
   needs:
-  - oc.docker-systemd_tests_debian
-  - apt_repo_debian
-  dependencies: []
+  - job: docker-base-tag
+    optional: true
+  - job: oc.docker-systemd_tests_debian
+  - job: apt_repo_debian
+  dependencies:
+  - docker-base-tag
   allow_failure: true
   timeout: 60 minutes
   before_script:
@@ -297,9 +323,12 @@ oc.install_bin_debian_bookworm_systemd_custom_datadir:
   tags:
   - gcp
   needs:
-  - oc.docker-systemd_tests_debian
-  - apt_repo_debian
-  dependencies: []
+  - job: docker-base-tag
+    optional: true
+  - job: oc.docker-systemd_tests_debian
+  - job: apt_repo_debian
+  dependencies:
+  - docker-base-tag
   allow_failure: true
   timeout: 60 minutes
   before_script:
@@ -331,9 +360,12 @@ oc.install_bin_debian_bookworm_systemd_agnostic_baker:
   tags:
   - gcp
   needs:
-  - oc.docker-systemd_tests_debian
-  - apt_repo_debian
-  dependencies: []
+  - job: docker-base-tag
+    optional: true
+  - job: oc.docker-systemd_tests_debian
+  - job: apt_repo_debian
+  dependencies:
+  - docker-base-tag
   allow_failure: true
   timeout: 60 minutes
   before_script:
@@ -365,9 +397,12 @@ oc.upgrade_bin_debian_bookworm-systemd:
   tags:
   - gcp
   needs:
-  - oc.docker-systemd_tests_debian
-  - apt_repo_debian
-  dependencies: []
+  - job: docker-base-tag
+    optional: true
+  - job: oc.docker-systemd_tests_debian
+  - job: apt_repo_debian
+  dependencies:
+  - docker-base-tag
   allow_failure: true
   timeout: 60 minutes
   before_script:

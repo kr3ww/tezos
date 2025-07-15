@@ -70,15 +70,35 @@ let archs_variables pipeline =
   | Partial -> [("ARCHITECTURES", String.concat " " amd64)]
   | Full | Release -> [("ARCHITECTURES", String.concat " " all)]
 
+let add_dependent d = function
+  | Dependent l -> Dependent (d :: l)
+  | Staged s -> Staged s
+
+(* creates a dot env file with the label to be used for the docker image.
+   if the base image is modified in this branch, then add a label poiting to
+   the local branch, otherwith use master. *)
+let job_docker_base_tag =
+  job_docker_base_tag
+    ~rules:
+      [
+        job_rule
+          ~changes:(Changeset.encode changeset_base_images)
+          ~when_:On_success
+          ();
+        job_rule ~if_:Rules.(on_branch "master") ~when_:On_success ();
+        job_rule ~when_:Never ();
+      ]
+    ~stage:Stages.images
+
 (* Push .deb artifacts to storagecloud apt repository. *)
 let make_job_apt_repo ?rules ~__POS__ ~name ?(stage = Stages.publish)
-    ?dependencies ~prefix ~variables ~image script : tezos_job =
+    ~dependencies ~prefix ~variables ~image script : tezos_job =
   let variables =
     variables @ [("GNUPGHOME", "$CI_PROJECT_DIR/.gnupg")] @ [("PREFIX", prefix)]
   in
   job
     ?rules
-    ?dependencies
+    ~dependencies:(add_dependent (Optional job_docker_base_tag) dependencies)
     ~__POS__
     ~stage
     ~name
@@ -112,19 +132,6 @@ let jobs pipeline_type =
        )
     :: add
   in
-  let job_docker_base_tag =
-    job_docker_base_tag
-      ~rules:
-        [
-          job_rule
-            ~changes:(Changeset.encode changeset_base_images)
-            ~when_:On_success
-            ();
-          job_rule ~if_:Rules.(on_branch "master") ~when_:On_success ();
-          job_rule ~when_:Never ();
-        ]
-      ~stage:Stages.images
-  in
   let make_job_docker_systemd_tests ~__POS__ ~name ~matrix ~distribution =
     job_docker_authenticated
       ~__POS__
@@ -133,6 +140,7 @@ let jobs pipeline_type =
       ~variables:
         (variables ~kind:"systemd-tests" [("DISTRIBUTION", distribution)])
       ~parallel:(Matrix matrix)
+      ~dependencies:(Dependent [Optional job_docker_base_tag])
       ~retry:
         {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
       ~tag:Dynamic
@@ -164,6 +172,7 @@ let jobs pipeline_type =
       ~stage:Stages.images
       ~variables:(variables [("DISTRIBUTION", distribution)])
       ~parallel:(Matrix matrix)
+      ~dependencies:(Dependent [Optional job_docker_base_tag])
       ~retry:
         {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
       ~tag:Dynamic
@@ -195,7 +204,7 @@ let jobs pipeline_type =
       ~stage:Stages.build
       ~variables:(variables [("DISTRIBUTION", distribution)])
       ~parallel:(Matrix matrix)
-      ~dependencies
+      ~dependencies:(add_dependent (Optional job_docker_base_tag) dependencies)
       ?timeout
       ~tag:Dynamic
       ~retry:
@@ -235,7 +244,12 @@ let jobs pipeline_type =
            [
              ("DISTRIBUTION", "debian"); ("RELEASE", "bookworm"); ("TAGS", "gcp");
            ])
-      ~dependencies:(Dependent [Job job_docker_build_debian_dependencies])
+      ~dependencies:
+        (Dependent
+           [
+             Job job_docker_build_debian_dependencies;
+             Optional job_docker_base_tag;
+           ])
       ~tag:Dynamic
       ~artifacts:(artifacts ["packages/$DISTRIBUTION/$RELEASE"])
       [
@@ -305,7 +319,7 @@ let jobs pipeline_type =
       ~__POS__
       ~name
       ~image
-      ~dependencies
+      ~dependencies:(add_dependent (Optional job_docker_base_tag) dependencies)
       ~variables
       ~retry:
         {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
@@ -319,7 +333,7 @@ let jobs pipeline_type =
       ?allow_failure
       ~__POS__
       ~name
-      ~dependencies
+      ~dependencies:(add_dependent (Optional job_docker_base_tag) dependencies)
       ~variables
       ~retry:
         {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
@@ -334,7 +348,7 @@ let jobs pipeline_type =
       ~__POS__
       ~name
       ~image
-      ~dependencies
+      ~dependencies:(add_dependent (Optional job_docker_base_tag) dependencies)
       ~stage:Stages.publishing_tests
       ~variables
       ~before_script:
