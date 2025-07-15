@@ -5,7 +5,6 @@ FROM ${IMAGE}
 
 ARG DEBIAN_FRONTEND=noninteractive
 ENV TZ=Etc/UTC
-ENV BLST_PORTABLE=true
 
 # Build blst used by ocaml-bls12-381 without ADX to support old CPU
 # architectures.
@@ -13,10 +12,7 @@ ENV BLST_PORTABLE=true
 # https://gitlab.com/dannywillems/ocaml-bls12-381/-/merge_requests/135/
 ENV BLST_PORTABLE=true
 
-ARG APT_PROXY
-ENV APT_PROXY=${APT_PROXY:-false}
 COPY --chown=tezos:tezos \
-  images/scripts/install_datadog_static.sh \
   images/scripts/install_sccache_static.sh \
   images/scripts/install_opam_static.sh \
   scripts/kiss-fetch.sh \
@@ -27,8 +23,7 @@ COPY --chown=tezos:tezos \
 # We install sccache as a static binary because at the moment of writing
 # the package sccache is not available on ubuntu jammy
 #hadolint ignore=DL3008,DL3009
-RUN echo "Acquire::http::Proxy \"$APT_PROXY\";" > /etc/apt/apt.conf.d/01proxy && \
-    apt-get update && \
+RUN apt-get update && \
     apt-get install --no-install-recommends -y bubblewrap \
       rsync git m4 build-essential \
       patch unzip curl wget ca-certificates \
@@ -48,7 +43,6 @@ ARG OPAM_VERSION
 ENV OPAM_VERSION=${OPAM_VERSION}
 
 RUN /tmp/install_sccache_static.sh && \
-    /tmp/install_datadog_static.sh && \
     /tmp/install_opam_static.sh
 
 COPY --link scripts/version.sh /root/tezos/scripts/
