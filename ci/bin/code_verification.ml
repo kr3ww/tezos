@@ -361,6 +361,16 @@ let jobs pipeline_type =
         in
         ([job_start], make_dependencies)
   in
+  (* Short-cut for jobs that have no dependencies except [job_start] on
+     [Before_merging] pipelines. These jobs must also depend on all
+     jobs in the stage [sanity], such that they do not run if this
+     stage does not succeed. Since some sanity jobs are conditional,
+     we make these dependencies optional. *)
+  let dependencies_needs_start =
+    make_dependencies
+      ~before_merging:(fun job_start -> Dependent [Job job_start])
+      ~schedule_extended_test:(fun () -> Staged [])
+  in
   (* Child pipeline trigger jobs *)
   let child_pipeline_triggers = [] in
   (* Sanity jobs *)
@@ -572,16 +582,6 @@ let jobs pipeline_type =
       job_check_rst;
     ]
     @ mr_only_jobs
-  in
-  (* Short-cut for jobs that have no dependencies except [job_start] on
-     [Before_merging] pipelines. These jobs must also depend on all
-     jobs in the stage [sanity], such that they do not run if this
-     stage does not succeed. Since some sanity jobs are conditional,
-     we make these dependencies optional. *)
-  let dependencies_needs_start =
-    make_dependencies
-      ~before_merging:(fun job_start -> Dependent [Job job_start])
-      ~schedule_extended_test:(fun () -> Staged [])
   in
   (* Job [documentation:manuals] requires the build jobs, because it needs
      to run Octez executables to generate the man pages.
