@@ -885,8 +885,8 @@ let jobs pipeline_type =
         Dependent
           (Job job_start
           :: [
-               Optional job_build_x86_64_release;
-               Optional job_build_x86_64_exp_dev_extra;
+               Optional_Artifacts job_build_x86_64_release;
+               Optional_Artifacts job_build_x86_64_exp_dev_extra;
              ]))
       ~schedule_extended_test:(fun () -> Staged [])
   in
