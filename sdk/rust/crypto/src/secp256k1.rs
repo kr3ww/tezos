@@ -4,21 +4,26 @@
 //
 // SPDX-License-Identifier: MIT
 
+#[cfg(feature = "unstable-signing")]
 use crate::blake2b;
+#[cfg(feature = "unstable-signing")]
 use crate::hash::FromBytesError;
 use crate::hash::SecretKeySecp256k1;
 use crate::hash::{PublicKeySecp256k1, Secp256k1Signature};
 use crate::{CryptoError, PublicKeySignatureVerifier};
+#[cfg(feature = "unstable-signing")]
 use std::convert::{TryFrom, TryInto};
 
 use libsecp256k1;
 
+#[cfg(feature = "unstable-signing")]
 impl From<libsecp256k1::Error> for CryptoError {
     fn from(err: libsecp256k1::Error) -> CryptoError {
         CryptoError::AlgorithmError(format!("libsecp256k1::Error: {:?}", err))
     }
 }
 
+#[cfg(feature = "unstable-signing")]
 impl TryFrom<&PublicKeySecp256k1> for libsecp256k1::PublicKey {
     type Error = CryptoError;
     fn try_from(pk: &PublicKeySecp256k1) -> Result<Self, Self::Error> {
@@ -29,6 +34,7 @@ impl TryFrom<&PublicKeySecp256k1> for libsecp256k1::PublicKey {
     }
 }
 
+#[cfg(feature = "unstable-signing")]
 impl TryFrom<&libsecp256k1::PublicKey> for PublicKeySecp256k1 {
     type Error = FromBytesError;
     fn try_from(pk: &libsecp256k1::PublicKey) -> Result<Self, Self::Error> {
@@ -36,6 +42,7 @@ impl TryFrom<&libsecp256k1::PublicKey> for PublicKeySecp256k1 {
     }
 }
 
+#[cfg(feature = "unstable-signing")]
 impl TryFrom<&SecretKeySecp256k1> for libsecp256k1::SecretKey {
     type Error = CryptoError;
     fn try_from(sk: &SecretKeySecp256k1) -> Result<Self, Self::Error> {
@@ -43,6 +50,7 @@ impl TryFrom<&SecretKeySecp256k1> for libsecp256k1::SecretKey {
     }
 }
 
+#[cfg(feature = "unstable-signing")]
 impl TryFrom<&libsecp256k1::SecretKey> for SecretKeySecp256k1 {
     type Error = FromBytesError;
     fn try_from(sk: &libsecp256k1::SecretKey) -> Result<Self, Self::Error> {
@@ -50,6 +58,7 @@ impl TryFrom<&libsecp256k1::SecretKey> for SecretKeySecp256k1 {
     }
 }
 
+#[cfg(feature = "unstable-signing")]
 impl TryFrom<&Secp256k1Signature> for libsecp256k1::Signature {
     type Error = CryptoError;
     fn try_from(sig: &Secp256k1Signature) -> Result<Self, Self::Error> {
@@ -57,6 +66,7 @@ impl TryFrom<&Secp256k1Signature> for libsecp256k1::Signature {
     }
 }
 
+#[cfg(feature = "unstable-signing")]
 impl TryFrom<&libsecp256k1::Signature> for Secp256k1Signature {
     type Error = FromBytesError;
     fn try_from(sig: &libsecp256k1::Signature) -> Result<Self, Self::Error> {
@@ -64,6 +74,7 @@ impl TryFrom<&libsecp256k1::Signature> for Secp256k1Signature {
     }
 }
 
+#[cfg(feature = "unstable-signing")]
 /// Hash the bytes before converting it into a `libsecp256k1::Message`
 fn msg_of_bytes(bytes: &[u8]) -> Result<libsecp256k1::Message, CryptoError> {
     let payload = blake2b::digest_256(bytes);
@@ -81,6 +92,7 @@ impl SecretKeySecp256k1 {
             .map_err(|_| CryptoError::InvalidPublicKey)
     }
 
+    #[cfg(feature = "unstable-signing")]
     pub fn sign(&self, bytes: &[u8]) -> Result<Secp256k1Signature, CryptoError> {
         let sk = self.try_into()?;
         let msg = msg_of_bytes(bytes)?;
@@ -154,6 +166,7 @@ mod tests {
         assert!(!result);
     }
 
+    #[cfg(feature = "unstable-signing")]
     #[test]
     fn encoding_valid_public_key() {
         let base_b58_pk = "sppk7a2WEfU54QzcQZ2EMjihtcxLeRtNTVxHw4FW2e8W5kEJ8ZargSb";
@@ -166,6 +179,7 @@ mod tests {
         assert_eq!(b58_pk, base_b58_pk);
     }
 
+    #[cfg(feature = "unstable-signing")]
     #[test]
     fn encoding_wrong_public_key() {
         let pk = PublicKeySecp256k1::from_base58_check(
@@ -178,6 +192,7 @@ mod tests {
         ));
     }
 
+    #[cfg(feature = "unstable-signing")]
     // No wrong secret key
     #[test]
     fn encoding_valid_secret_key() {
@@ -191,6 +206,7 @@ mod tests {
         assert_eq!(b58_sk, base_b58_sk);
     }
 
+    #[cfg(feature = "unstable-signing")]
     // No wrong signature
     #[test]
     fn encoding_valid_signature() {
@@ -221,6 +237,7 @@ mod tests {
         assert_eq!(pk, expected_pk);
     }
 
+    #[cfg(feature = "unstable-signing")]
     #[test]
     fn sign_message() {
         let sk = SecretKeySecp256k1::from_base58_check(

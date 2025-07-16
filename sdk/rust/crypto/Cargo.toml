@@ -17,7 +17,6 @@ thiserror = "1.0"
 hex = "0.4"
 libsecp256k1 = { version = "0.7", default-features = false, features = [
   "static-context",
-  "hmac",
 ] }
 byteorder = "1.4.3"
 num-bigint = { version = "0.4", default-features = false, features = ["serde"] }
@@ -44,7 +43,7 @@ nom.workspace = true
 serde_json = "1.0"
 
 [features]
-default = ["std", "bls"]
+default = ["std", "bls", "unstable-signing"]
 bls = ["blst"]
 std = [
   "rand/std",
@@ -53,3 +52,4 @@ std = [
   "p256/std",
   "proptest",
 ]
+unstable-signing = ["libsecp256k1/hmac"]
