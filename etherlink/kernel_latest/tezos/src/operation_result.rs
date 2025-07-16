@@ -236,6 +236,8 @@ impl NomReader<'_> for OperationErrors {
 pub enum ContentResult<M: OperationKind> {
     Applied(M::Success),
     Failed(OperationErrors),
+    Skipped,
+    BackTracked(M::Success),
 }
 
 /// A [Balance] updates can be triggered on different target
@@ -312,6 +314,14 @@ pub fn produce_operation_result<M: OperationKind>(
             result: ContentResult::Failed(vec![operation_error].into()),
             internal_operation_results: vec![],
         },
+    }
+}
+
+pub fn produce_skipped_result<M: OperationKind>() -> OperationResult<M> {
+    OperationResult {
+        balance_updates: vec![],
+        result: ContentResult::Skipped,
+        internal_operation_results: vec![],
     }
 }
 
