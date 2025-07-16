@@ -1,6 +1,6 @@
 # This image needs to be updated from time to time, as the code evolves.
 # FIXME: Can we automatically get one, instead of hardcoding?
-FROM us-central1-docker.pkg.dev/nl-gitlab-runner/registry/tezos/tezos/ci/build@sha256:c826a00735d97e66b56e00ebe52f7d32c19b059acc5a073f3a4e96057a63342c AS step1
+FROM us-central1-docker.pkg.dev/nl-gitlab-runner/registry/tezos/tezos/ci/build@sha256:c43fd483c1c80ee1eb9ca5cdf8b9814008e84c58fab13161ef8408ded2941d9c AS step1
 
 FROM step1 AS step2
 WORKDIR /build
@@ -11,8 +11,8 @@ RUN git remote add origin https://gitlab.com/tezos/tezos.git
 # encounters errors, because of incompatibilities between current master and 
 # given commit, please change the commit locally to something more recent.
 # FIXME: Can we get the latest commit instead?
-RUN git fetch --depth 1 origin 093ed36b2ee3b5882434d18008c8e41f8a12bf25
-RUN git checkout 093ed36b2ee3b5882434d18008c8e41f8a12bf25
+RUN git fetch --depth 1 origin 808dab60c2de17913084a271d896778dc49e97fa
+RUN git checkout 808dab60c2de17913084a271d896778dc49e97fa
 RUN ./scripts/slim-mode.sh on
 RUN eval $(opam env) && make octez-node
 
@@ -23,7 +23,7 @@ FROM step2
 ARG COMMIT
 RUN git fetch --depth 1 origin $COMMIT
 RUN git checkout $COMMIT
-RUN eval $(opam env) && make octez-node octez-dal-node octez-client octez-experimental-agnostic-baker
+RUN eval $(opam env) && make octez-node octez-dal-node octez-client octez-baker
 
 
 USER root
