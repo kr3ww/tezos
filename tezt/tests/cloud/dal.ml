@@ -317,8 +317,7 @@ module Node = struct
                 ?ppx_profiling
                 ?env
                 node
-                (Force_history_mode_switch :: Synchronisation_threshold 1
-               :: arguments)
+                (Synchronisation_threshold 1 :: arguments)
             in
             toplog "Waiting for the node %s to be ready." name ;
             let* () = wait_for_ready node in
@@ -399,7 +398,6 @@ module Node = struct
                    No_bootstrap_peers;
                    Synchronisation_threshold 0;
                    Cors_origin "*";
-                   Force_history_mode_switch;
                  ]
                 @ yes_crypto_arg @ arguments)
             in
