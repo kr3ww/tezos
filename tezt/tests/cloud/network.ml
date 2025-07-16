@@ -34,6 +34,11 @@ let default_protocol : t -> Protocol.t = function
   | `Nextnet _ -> S023
   | `Rionet -> R022
 
+let block_time : t -> int = function
+  | `Mainnet -> 8
+  | `Ghostnet -> 5
+  | _ -> failwith "Block times are only available for Mainnet and Ghostnet."
+
 let public_rpc_endpoint testnet =
   Endpoint.make
     ~scheme:"https"
