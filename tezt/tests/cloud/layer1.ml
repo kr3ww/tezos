@@ -117,7 +117,7 @@ module Node = struct
     Private_mode
     :: List.fold_left
          (fun acc peer -> Peer peer :: acc)
-         [Allow_yes_crypto; Force_history_mode_switch]
+         [Allow_yes_crypto]
          peers
 
   (** [add_migration_offset_to_config node snapshot ~migration_offset ~network] adds an
