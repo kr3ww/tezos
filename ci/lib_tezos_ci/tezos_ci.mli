@@ -347,6 +347,7 @@ type dependency =
   | Job of tezos_job
   | Optional of tezos_job
   | Artifacts of tezos_job
+  | Optional_Artifacts of tezos_job
 
 (** Job dependency sets.
 
