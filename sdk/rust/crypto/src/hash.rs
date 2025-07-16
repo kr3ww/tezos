@@ -1146,7 +1146,14 @@ mod tests {
 
         test!(kt1_hash, ContractKt1Hash, []);
 
-        test!(tz1_hash, ContractTz1Hash, []);
+        test!(
+            tz1_hash,
+            ContractTz1Hash,
+            [
+                "tz1gVcb6ythaxgM3YpLtYkxAXs9MapYPsRMg",
+                "tz1Rczdf8193z5QVwRa4HU3Gv1AAE44ZJ95m"
+            ]
+        );
 
         test!(
             tz2_hash,
@@ -1207,7 +1214,14 @@ mod tests {
 
         test!(pk_hash, CryptoboxPublicKeyHash, []);
 
-        test!(pk_ed25519, PublicKeyEd25519, []);
+        test!(
+            pk_ed25519,
+            PublicKeyEd25519,
+            [
+                "edpkvAzpuHvkThETVDYn11oZBTbUnpDJDTC652oqu81DyfsCWhX5Ye",
+                "edpkuz67ofZ12j2qC46WWJ6BkCLYadzRjoPWDggCGzbNw5pB2TzDTu"
+            ]
+        );
 
         test!(
             pk_secp256k1,
