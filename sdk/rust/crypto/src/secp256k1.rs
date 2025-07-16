@@ -6,7 +6,8 @@
 
 use crate::blake2b;
 use crate::hash::FromBytesError;
-use crate::hash::{PublicKeySecp256k1, Secp256k1Signature, SecretKeySecp256k1};
+use crate::hash::SecretKeySecp256k1;
+use crate::hash::{PublicKeySecp256k1, Secp256k1Signature};
 use crate::{CryptoError, PublicKeySignatureVerifier};
 use std::convert::{TryFrom, TryInto};
 
@@ -78,6 +79,14 @@ impl SecretKeySecp256k1 {
             .to_vec()
             .try_into()
             .map_err(|_| CryptoError::InvalidPublicKey)
+    }
+
+    pub fn sign(&self, bytes: &[u8]) -> Result<Secp256k1Signature, CryptoError> {
+        let sk = self.try_into()?;
+        let msg = msg_of_bytes(bytes)?;
+
+        let (sig, _) = libsecp256k1::sign(&msg, &sk);
+        Secp256k1Signature::try_from(&sig).map_err(|_| CryptoError::InvalidSignature)
     }
 }
 
@@ -210,5 +219,22 @@ mod tests {
         let pk = sk.derive_pk().expect("To derive public key");
 
         assert_eq!(pk, expected_pk);
+    }
+
+    #[test]
+    fn sign_message() {
+        let sk = SecretKeySecp256k1::from_base58_check(
+            "spsk1sheno8Jt8FoBEoamFoNBxUEpjEggNNpepTFc8cEoJBA9QjDJq",
+        )
+        .unwrap();
+        let pk = sk.derive_pk().unwrap();
+        let msg = b"hello, test";
+
+        let sig = sk.sign(msg).expect("To perform sign");
+
+        let result = pk
+            .verify_signature(&sig, msg)
+            .expect("To perform verification");
+        assert!(result);
     }
 }
