@@ -30,7 +30,7 @@ else
   echo "Pushing on staging for non-master branches."
   # Install S3 CLI; credentials are set via the AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY environment variables in CI
   sudo apk add aws-cli
-  aws configure set s3.max_concurrent_requests 200
+  aws configure set s3.max_concurrent_requests 500
   export AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID_STAGING}
   export AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY_STAGING}
   # Update S3
