@@ -380,6 +380,161 @@ let jobs pipeline_type =
       ~parent_pipeline_name:(code_verification_pipeline_name pipeline_type)
       child_pipeline_path
   in
+  (* Short-cut for jobs that have no dependencies except [job_start] on
+     [Before_merging] pipelines. These jobs must also depend on all
+     jobs in the stage [sanity], such that they do not run if this
+     stage does not succeed. Since some sanity jobs are conditional,
+     we make these dependencies optional. *)
+  let dependencies_needs_start =
+    make_dependencies
+      ~before_merging:(fun job_start -> Dependent [Job job_start])
+      ~schedule_extended_test:(fun () -> Staged [])
+  in
+  (* Child pipeline trigger jobs *)
+  let child_pipeline_triggers =
+    (* This job triggers the debian child pipeline automatically if any
+       files in the changeset is modified. It's the same as
+       job_debian_repository_trigger that can be run manually.
+        We want both:
+       - to trigger the debian repository test automatically when relevant
+          files change, if the whole pipeline was triggered;
+       - and to be able to trigger the debian repository test manually,
+          whether relevant files changed or not, without having to trigger the
+          whole pipeline.
+         To achieve that we need to duplicate the job, because
+         it needs two different sets of dependencies. *)
+    let job_debian_repository_trigger_auto =
+      trigger_job
+        ~__POS__
+        ~rules:(make_rules ~manual:No ~changes:changeset_debian_packages ())
+        ~stage:Stages.test
+        ~dependencies:dependencies_needs_start
+        Debian_repository.child_pipeline_partial_auto
+    in
+    let job_debian_repository_trigger_full : tezos_job =
+      trigger_job
+        ~__POS__
+        ~dependencies:(Dependent [])
+        ~stage:Stages.test
+        Debian_repository.child_pipeline_full
+    in
+
+    (* rpm counterpart of the debian tests *)
+    let job_rpm_repository_trigger_auto =
+      trigger_job
+        ~__POS__
+        ~rules:(make_rules ~manual:No ~changes:changeset_rpm_packages ())
+        ~stage:Stages.test
+        ~dependencies:dependencies_needs_start
+        Rpm_repository.child_pipeline_partial_auto
+    in
+    let job_rpm_repository_trigger_full : tezos_job =
+      trigger_job
+        ~__POS__
+        ~dependencies:(Dependent [])
+        ~stage:Stages.test
+        Rpm_repository.child_pipeline_full
+    in
+
+    let job_homebrew_trigger_auto =
+      trigger_job
+        ~__POS__
+        ~rules:(make_rules ~manual:No ~changes:changeset_homebrew ())
+        ~stage:Stages.test
+        ~dependencies:dependencies_needs_start
+        Homebrew.child_pipeline_full_auto
+    in
+    let job_homebrew_trigger_full =
+      trigger_job
+        ~__POS__
+        ~rules:(make_rules ~manual:No ~changes:changeset_homebrew ())
+        ~stage:Stages.test
+        ~dependencies:(Dependent [])
+        Homebrew.child_pipeline_full
+    in
+
+    let job_base_images_trigger =
+      trigger_job
+        ~__POS__
+        ~rules:(make_rules ~manual:No ~changes:changeset_base_images ())
+        ~stage:Stages.images
+        ~dependencies:(Dependent [])
+        Base_images.child_pipeline
+    in
+    let auto_trigger_jobs =
+      match pipeline_type with
+      | Before_merging | Merge_train ->
+          [
+            job_debian_repository_trigger_auto;
+            job_rpm_repository_trigger_auto;
+            job_homebrew_trigger_auto;
+          ]
+      | Schedule_extended_test ->
+          [
+            job_debian_repository_trigger_full;
+            job_rpm_repository_trigger_full;
+            job_homebrew_trigger_full;
+            job_base_images_trigger;
+          ]
+    in
+    let manual_trigger_jobs =
+      match pipeline_type with
+      | Merge_train | Schedule_extended_test -> []
+      | Before_merging ->
+          (* On scheduled pipelines we build and test the full packages test matrix.
+             On [Before_merging] pipelines only a subset of the packages are built
+             and tested. There is a similar job job_debian_repository_trigger_auto
+             in the test stage that is started automatically if any files related to
+             packaging is changed. *)
+          let job_debian_repository_trigger_partial : tezos_job =
+            (* Same as [job_debian_repository_trigger_auto] but manual,
+               so that one can trigger it without triggering the whole main pipeline.
+               See comment near the definition of [job_debian_repository_trigger_auto]. *)
+            trigger_job
+              ~__POS__
+              ~rules:(make_rules ~manual:Yes ())
+              ~dependencies:(Dependent [])
+              ~stage:Stages.manual
+              Debian_repository.child_pipeline_partial
+          in
+          let job_rpm_repository_trigger_partial : tezos_job =
+            (* Same as [job_rpm_repository_trigger_auto] but manual,
+               so that one can trigger it without triggering the whole main pipeline.
+               See comment near the definition of [job_rpm_repository_trigger_auto]. *)
+            trigger_job
+              ~__POS__
+              ~rules:(make_rules ~manual:Yes ())
+              ~dependencies:(Dependent [])
+              ~stage:Stages.manual
+              Rpm_repository.child_pipeline_partial
+          in
+          let job_homebrew_repository_trigger : tezos_job =
+            (* We leave the possibility to run this pipeline manually, in particular
+               to generate the formula on scheduled pipelines *)
+            trigger_job
+              ~__POS__
+              ~rules:(make_rules ~manual:Yes ())
+              ~dependencies:(Dependent [])
+              ~stage:Stages.manual
+              Homebrew.child_pipeline_full
+          in
+          let job_base_images_trigger =
+            trigger_job
+              ~__POS__
+              ~rules:(make_rules ~manual:Yes ())
+              ~stage:Stages.manual
+              ~dependencies:(Dependent [])
+              Base_images.child_pipeline
+          in
+          [
+            job_homebrew_repository_trigger;
+            job_rpm_repository_trigger_partial;
+            job_debian_repository_trigger_partial;
+            job_base_images_trigger;
+          ]
+    in
+    auto_trigger_jobs @ manual_trigger_jobs
+  in
   (* Sanity jobs *)
   let sanity =
     let stage = Stages.sanity in
@@ -589,16 +744,6 @@ let jobs pipeline_type =
       job_check_rst;
     ]
     @ mr_only_jobs
-  in
-  (* Short-cut for jobs that have no dependencies except [job_start] on
-     [Before_merging] pipelines. These jobs must also depend on all
-     jobs in the stage [sanity], such that they do not run if this
-     stage does not succeed. Since some sanity jobs are conditional,
-     we make these dependencies optional. *)
-  let dependencies_needs_start =
-    make_dependencies
-      ~before_merging:(fun job_start -> Dependent [Job job_start])
-      ~schedule_extended_test:(fun () -> Staged [])
   in
   (* Job [documentation:manuals] requires the build jobs, because it needs
      to run Octez executables to generate the man pages.
@@ -935,76 +1080,6 @@ let jobs pipeline_type =
         ["dune build @check --stop-on-first-error"]
       |> enable_cargo_cache |> enable_sccache |> enable_dune_cache
     in
-    (* This job triggers the debian child pipeline automatically if any
-       files in the changeset is modified. It's the same as
-       job_debian_repository_trigger that can be run manually.
-        We want both:
-       - to trigger the debian repository test automatically when relevant
-          files change, if the whole pipeline was triggered;
-       - and to be able to trigger the debian repository test manually,
-          whether relevant files changed or not, without having to trigger the
-          whole pipeline.
-         To achieve that we need to duplicate the job, because
-         it needs two different sets of dependencies. *)
-    let job_debian_repository_trigger_auto =
-      trigger_job
-        ~__POS__
-        ~rules:(make_rules ~manual:No ~changes:changeset_debian_packages ())
-        ~stage:Stages.test
-        ~dependencies:dependencies_needs_start
-        Debian_repository.child_pipeline_partial_auto
-    in
-    let job_debian_repository_trigger_full : tezos_job =
-      trigger_job
-        ~__POS__
-        ~dependencies:(Dependent [])
-        ~stage:Stages.test
-        Debian_repository.child_pipeline_full
-    in
-
-    (* rpm counterpart of the debian tests *)
-    let job_rpm_repository_trigger_auto =
-      trigger_job
-        ~__POS__
-        ~rules:(make_rules ~manual:No ~changes:changeset_rpm_packages ())
-        ~stage:Stages.test
-        ~dependencies:dependencies_needs_start
-        Rpm_repository.child_pipeline_partial_auto
-    in
-    let job_rpm_repository_trigger_full : tezos_job =
-      trigger_job
-        ~__POS__
-        ~dependencies:(Dependent [])
-        ~stage:Stages.test
-        Rpm_repository.child_pipeline_full
-    in
-
-    let job_homebrew_trigger_auto =
-      trigger_job
-        ~__POS__
-        ~rules:(make_rules ~manual:No ~changes:changeset_homebrew ())
-        ~stage:Stages.test
-        ~dependencies:dependencies_needs_start
-        Homebrew.child_pipeline_full_auto
-    in
-    let job_homebrew_trigger_full =
-      trigger_job
-        ~__POS__
-        ~rules:(make_rules ~manual:No ~changes:changeset_homebrew ())
-        ~stage:Stages.test
-        ~dependencies:(Dependent [])
-        Homebrew.child_pipeline_full
-    in
-
-    let job_base_images_trigger =
-      trigger_job
-        ~__POS__
-        ~rules:(make_rules ~manual:No ~changes:changeset_base_images ())
-        ~stage:Stages.images
-        ~dependencies:(Dependent [])
-        Base_images.child_pipeline
-    in
-
     (* check that ksy files are still up-to-date with octez *)
     let job_kaitai_checks : tezos_job =
       job
@@ -1891,27 +1966,11 @@ let jobs pipeline_type =
         job_mir_tzt;
       ]
     in
-    let jobs_debian =
-      match pipeline_type with
-      | Before_merging | Merge_train ->
-          [
-            job_debian_repository_trigger_auto;
-            job_rpm_repository_trigger_auto;
-            job_homebrew_trigger_auto;
-          ]
-      | Schedule_extended_test ->
-          [
-            job_debian_repository_trigger_full;
-            job_rpm_repository_trigger_full;
-            job_homebrew_trigger_full;
-            job_base_images_trigger;
-          ]
-    in
-    jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_kernels
-    @ jobs_unit @ jobs_install_octez @ jobs_tezt
+    jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_kernels @ jobs_unit
+    @ jobs_install_octez @ jobs_tezt
   in
 
-  (*Coverage jobs *)
+  (* Coverage jobs *)
   let coverage =
     match pipeline_type with
     | Before_merging | Merge_train ->
@@ -2087,51 +2146,6 @@ let jobs pipeline_type =
 
   (* Manual jobs *)
   let manual =
-    (* On scheduled pipelines we build and test the full packages test matrix.
-       On [Before_merging] pipelines only a subset of the packages are built
-       and tested. There is a similar job job_debian_repository_trigger_auto
-       in the test stage that is started automatically if any files related to
-       packaging is changed. *)
-    let job_debian_repository_trigger_partial : tezos_job =
-      (* Same as [job_debian_repository_trigger_auto] but manual,
-         so that one can trigger it without triggering the whole main pipeline.
-         See comment near the definition of [job_debian_repository_trigger_auto]. *)
-      trigger_job
-        ~__POS__
-        ~rules:(make_rules ~manual:Yes ())
-        ~dependencies:(Dependent [])
-        ~stage:Stages.manual
-        Debian_repository.child_pipeline_partial
-    in
-    let job_rpm_repository_trigger_partial : tezos_job =
-      (* Same as [job_rpm_repository_trigger_auto] but manual,
-         so that one can trigger it without triggering the whole main pipeline.
-         See comment near the definition of [job_rpm_repository_trigger_auto]. *)
-      trigger_job
-        ~__POS__
-        ~rules:(make_rules ~manual:Yes ())
-        ~dependencies:(Dependent [])
-        ~stage:Stages.manual
-        Rpm_repository.child_pipeline_partial
-    in
-    let job_homebrew_repository_trigger : tezos_job =
-      (* We leave the possibility to run this pipeline manually, in particular
-         to generate the formula on scheduled pipelines *)
-      trigger_job
-        ~__POS__
-        ~rules:(make_rules ~manual:Yes ())
-        ~dependencies:(Dependent [])
-        ~stage:Stages.manual
-        Homebrew.child_pipeline_full
-    in
-    let job_base_images_trigger =
-      trigger_job
-        ~__POS__
-        ~rules:(make_rules ~manual:Yes ())
-        ~stage:Stages.manual
-        ~dependencies:(Dependent [])
-        Base_images.child_pipeline
-    in
     match pipeline_type with
     | Before_merging | Merge_train ->
         (* Note: manual jobs in stage [manual] (which is the final
@@ -2179,24 +2193,14 @@ let jobs pipeline_type =
             ~dependencies:(Dependent [Job job_docker_arm64_test_manual])
             ["./scripts/ci/docker_verify_signature.sh"]
         in
-        let jobs =
-          [
-            job_docker_amd64_test_manual;
-            job_docker_arm64_test_manual;
-            job_docker_verify_test_arm64;
-            job_docker_verify_test_amd64;
-          ]
-        in
-        if pipeline_type = Merge_train then jobs
-        else
-          [
-            job_homebrew_repository_trigger;
-            job_rpm_repository_trigger_partial;
-            job_debian_repository_trigger_partial;
-            job_base_images_trigger;
-          ]
-          @ jobs
+        [
+          job_docker_amd64_test_manual;
+          job_docker_arm64_test_manual;
+          job_docker_verify_test_arm64;
+          job_docker_verify_test_amd64;
+        ]
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual
+  start_stage @ child_pipeline_triggers @ sanity @ build @ packaging @ test
+  @ coverage @ doc @ manual
