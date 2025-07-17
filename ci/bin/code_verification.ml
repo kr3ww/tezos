@@ -648,6 +648,49 @@ let jobs pipeline_type =
     |> enable_dune_cache ~key:build_cache_key ~policy:Push
   in
 
+  let job_build_x86_64_released =
+    job_build_dynamic_binaries_new
+      ~__POS__
+      ~arch:Amd64
+      ~cpu:Very_high
+      ~storage:Ramfs
+      ~retry:
+        {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
+      ~dependencies:(Dependent [])
+      ~executables:Release
+      ~rules:(make_rules ~changes:changeset_octez_or_doc ())
+      ~sccache_size:"2G"
+      ()
+  in
+
+  let job_build_x86_64_experimental =
+    job_build_dynamic_binaries_new
+      ~__POS__
+      ~arch:Amd64
+      ~cpu:Very_high
+      ~retry:
+        {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
+      ~dependencies:(Dependent [])
+      ~executables:Experimental
+      ~rules:(make_rules ~changes:changeset_octez_or_doc ())
+      ()
+    |> enable_dune_cache ~key:build_cache_key ~policy:Push
+  in
+
+  let job_build_x86_64_dev_extra =
+    job_build_dynamic_binaries_new
+      ~__POS__
+      ~arch:Amd64
+      ~cpu:Very_high
+      ~retry:
+        {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
+      ~dependencies:(Dependent [])
+      ~executables:Dev_extra
+      ~rules:(make_rules ~changes:changeset_octez_or_doc ())
+      ()
+    |> enable_dune_cache ~key:build_cache_key ~policy:Push
+  in
+
   let build_arm_rules = make_rules ~label:"ci--arm64" ~manual:Yes () in
   let job_build_arm64_release : Tezos_ci.tezos_job =
     job_build_arm64_release ~rules:build_arm_rules ()
@@ -2150,4 +2193,10 @@ let jobs pipeline_type =
   in
   ignore
     (start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual) ;
-  [job_build_x86_64_release; job_build_x86_64_exp_dev_extra]
+  [
+    job_build_x86_64_release;
+    job_build_x86_64_exp_dev_extra;
+    job_build_x86_64_released;
+    job_build_x86_64_experimental;
+    job_build_x86_64_dev_extra;
+  ]
