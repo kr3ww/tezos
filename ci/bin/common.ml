@@ -820,6 +820,96 @@ let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?retry ?cpu ?storage
   (* Disable coverage for arm64 *)
   if arch = Amd64 then enable_coverage_instrumentation job else job
 
+type executables = Release | Experimental | Dev_extra
+
+(* TODO inline in [job_build_dynamic_binaries_new] *)
+let executable_file = function
+  | Release -> "script-inputs/released-executables"
+  | Experimental -> "script-inputs/experimental-executables"
+  | Dev_extra -> "script-inputs/dev-executables"
+
+(* TODO inline in [job_build_dynamic_binaries_new] *)
+let executable_suffix = function
+  | Release -> "released"
+  | Experimental -> "experimental"
+  | Dev_extra -> "dev-extra"
+
+let job_build_dynamic_binaries_new ?rules ~__POS__ ~arch ?retry ?cpu ?storage
+    ~executables ?dependencies ?(sccache_size = "5G") () =
+  let arch_string = arch_to_string arch in
+  let name =
+    sf "new.oc.build_%s-%s" arch_string (executable_suffix executables)
+  in
+  let build_extra =
+    match (executables, arch) with
+    | (Release | Experimental), _ -> None
+    | Dev_extra, Amd64 ->
+        Some
+          [
+            "src/bin_tps_evaluation/main_tps_evaluation.exe";
+            "src/bin_octogram/octogram_main.exe";
+            "tezt/tests/main.exe";
+            "contrib/octez_injector_server/octez_injector_server.exe";
+          ]
+    | Dev_extra, Arm64 ->
+        Some
+          [
+            "src/bin_tps_evaluation/main_tps_evaluation.exe";
+            "src/bin_octogram/octogram_main.exe tezt/tests/main.exe";
+          ]
+  in
+  let variables =
+    [("ARCH", arch_string); ("EXECUTABLE_FILES", executable_file executables)]
+    @
+    match build_extra with
+    | Some build_extra -> [("BUILD_EXTRA", String.concat " " build_extra)]
+    | None -> []
+  in
+  let artifacts =
+    artifacts
+      ~name:"build-$ARCH-$CI_COMMIT_REF_SLUG"
+      ~when_:On_success
+      ~expire_in:(Duration (Days 1))
+      (* TODO: [paths] can be refined based on [release] *)
+      (* FIX: add path_list as argument and customise it per release type *)
+      [
+        "octez-*";
+        "octez-teztale-*";
+        "src/proto_*/parameters/*.json";
+        "_build/default/src/lib_protocol_compiler/bin/main_native.exe";
+        "_build/default/tezt/tests/main.exe";
+        "_build/default/contrib/octez_injector_server/octez_injector_server.exe";
+        "etherlink-governance-observer";
+      ]
+  in
+  let job =
+    job
+      ?rules
+      ?dependencies
+      ~__POS__
+      ~stage:Stages.build
+      ~arch
+      ?retry
+      ?cpu
+      ?storage
+      ~name
+      ~image:Images.CI.build
+      ~before_script:
+        (before_script
+           ~take_ownership:true
+           ~source_version:true
+           ~eval_opam:true
+           [])
+      ~variables
+      ~artifacts
+      ["./scripts/ci/build_full_unreleased.sh"]
+    |> enable_cargo_cache
+    |> enable_sccache ~cache_size:sccache_size
+    |> enable_cargo_target_caches
+  in
+  (* Disable coverage for arm64 *)
+  if arch = Amd64 then enable_coverage_instrumentation job else job
+
 (** {2 Shared jobs} *)
 
 let job_build_arm64_release ?rules () : tezos_job =
