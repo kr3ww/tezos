@@ -1,6 +1,6 @@
 # This image needs to be updated from time to time, as the code evolves.
 # FIXME: Can we automatically get one, instead of hardcoding?
-FROM us-central1-docker.pkg.dev/nl-gitlab-runner/registry/tezos/tezos/ci/build@sha256:c43fd483c1c80ee1eb9ca5cdf8b9814008e84c58fab13161ef8408ded2941d9c AS step1
+FROM us-central1-docker.pkg.dev/nl-gitlab-runner/registry/tezos/tezos/ci/build@sha256:268827e5c075eb27c3c510619b9dba41a0d263e952f6c686269a48bed9e48412 AS step1
 
 FROM step1 AS step2
 WORKDIR /build
