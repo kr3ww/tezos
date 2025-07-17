@@ -2,6 +2,7 @@ etherlink-governance-observer
 octez-evm-node
 octez-accuser-alpha
 octez-baker-alpha
+(* TODO rm these below - check if manifest generated *)
 octez-teztale-snitch
 octez-teztale-archiver
 octez-teztale-server

@@ -809,6 +809,7 @@ let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?retry ?cpu ?storage
       ~when_:On_success
       ~expire_in:(Duration (Days 1))
       (* TODO: [paths] can be refined based on [release] *)
+      (* TODO clean artifacts, one artifact list per value of [release] *)
       [
         "octez-*";
         "octez-teztale-*";
