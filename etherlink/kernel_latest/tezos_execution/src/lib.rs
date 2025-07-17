@@ -10,7 +10,7 @@ use mir::{
     context::Ctx,
     parser::Parser,
 };
-use num_bigint::BigInt;
+use num_bigint::{BigInt, BigUint};
 use num_traits::ops::checked::CheckedSub;
 use tezos_crypto_rs::{base58::FromBase58CheckError, PublicKeyWithHash};
 use tezos_data_encoding::types::Narith;
@@ -128,6 +128,32 @@ fn reveal<Host: Runtime>(
     }))
 }
 
+fn record_balance_updates(
+    host: &mut impl Runtime,
+    src: &Contract,
+    src_account: &impl TezlinkAccount,
+    dest: &Contract,
+    amount: &Narith,
+) -> Result<Result<(BigUint, Vec<BalanceUpdate>), TransferError>, ApplyKernelError> {
+    let (src_update, dest_update) = compute_balance_updates(&src, &dest, &amount)
+        .map_err(ApplyKernelError::BigIntError)?;
+    let current_src_balance = src_account.balance(host)?.0;
+    match current_src_balance.checked_sub(&amount.0) {
+        None => {
+            log!(host, Debug, "Balance is too low");
+            let error = TransferError::BalanceTooLow(BalanceTooLow {
+                contract: src.clone(),
+                balance: current_src_balance.into(),
+                amount: amount.clone(),
+            });
+            return Ok(Err(error.into()));
+        }
+        Some(new_source_balance) => {
+            Ok(Ok((new_source_balance, vec![src_update, dest_update])))
+        }
+    }
+}
+
 /// Handles manager transfer operations for both implicit and originated contracts.
 pub fn transfer<Host: Runtime>(
     host: &mut Host,
@@ -145,26 +171,16 @@ pub fn transfer<Host: Runtime>(
         dest,
         amount
     );
-
-    let src_contract = Contract::Implicit(src.clone());
-    let (src_update, dest_update) = compute_balance_updates(&src_contract, dest, amount)
-        .map_err(ApplyKernelError::BigIntError)?;
-
     // Check source balance
     let mut src_account = TezlinkImplicitAccount::from_public_key_hash(context, src)?;
-    let current_src_balance = src_account.balance(host)?.0;
-
-    let new_source_balance = match current_src_balance.checked_sub(&amount.0) {
-        None => {
-            log!(host, Debug, "Balance is too low");
-            let error = TransferError::BalanceTooLow(BalanceTooLow {
-                contract: src_contract.clone(),
-                balance: current_src_balance.into(),
-                amount: amount.clone(),
-            });
-            return Ok(Err(error.into()));
+    let src_contract = Contract::Implicit(src.clone());
+    let balance_verification =
+        record_balance_updates(host, &src_contract, &src_account, &dest, &amount)?;
+    let (new_source_balance, balance_updates) = match balance_verification {
+        Ok((new_source_balance, balance_updates)) => {
+            (new_source_balance, balance_updates)
         }
-        Some(new_source_balance) => new_source_balance,
+        Err(err) => return Ok(Err(err.into())),
     };
 
     // Delegate to appropriate handler
@@ -187,7 +203,7 @@ pub fn transfer<Host: Runtime>(
             TransferTarget::ToContrat(TransferSuccess {
                 storage: None,
                 lazy_storage_diff: None,
-                balance_updates: vec![src_update, dest_update],
+                balance_updates,
                 ticket_receipt: vec![],
                 originated_contracts: vec![],
                 consumed_gas: 0_u64.into(),
@@ -214,7 +230,7 @@ pub fn transfer<Host: Runtime>(
             TransferTarget::ToContrat(TransferSuccess {
                 storage: Some(new_storage),
                 lazy_storage_diff: None,
-                balance_updates: vec![src_update, dest_update],
+                balance_updates,
                 ticket_receipt: vec![],
                 originated_contracts: vec![],
                 consumed_gas: 0_u64.into(),
