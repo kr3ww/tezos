@@ -367,19 +367,6 @@ let jobs pipeline_type =
         ([job_start], make_dependencies)
   in
 
-  (* Used in trigger job definitions. For code verification pipelines,
-     add type of parent pipeline. This definition shadows
-     [Tezos_ci.trigger_job]. *)
-  let trigger_job ~__POS__ ?rules ?dependencies ?description child_pipeline_path
-      =
-    trigger_job
-      ~__POS__
-      ?rules
-      ?dependencies
-      ?description
-      ~parent_pipeline_name:(code_verification_pipeline_name pipeline_type)
-      child_pipeline_path
-  in
   (* Short-cut for jobs that have no dependencies except [job_start] on
      [Before_merging] pipelines. These jobs must also depend on all
      jobs in the stage [sanity], such that they do not run if this
@@ -392,6 +379,20 @@ let jobs pipeline_type =
   in
   (* Child pipeline trigger jobs *)
   let child_pipeline_triggers =
+    (* Used in trigger job definitions. For code verification pipelines,
+       add type of parent pipeline. This definition shadows
+       [Tezos_ci.trigger_job]. *)
+    let trigger_job ~__POS__ ?rules ?dependencies ?description
+        child_pipeline_path =
+      trigger_job
+        ~__POS__
+        ?rules
+        ?dependencies
+        ?description
+        ~parent_pipeline_name:(code_verification_pipeline_name pipeline_type)
+        child_pipeline_path
+    in
+
     (* This job triggers the debian child pipeline automatically if any
        files in the changeset is modified. It's the same as
        job_debian_repository_trigger that can be run manually.
