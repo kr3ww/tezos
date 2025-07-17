@@ -427,13 +427,16 @@ let operation_conflict_state_encoding =
           (req "anonymous_state" anonymous_state_encoding)
           (req "manager_state" manager_state_encoding))
 
+type quorum_kind = RegularQC | SuperPQC
+
 type block_state = {
   op_count : int;
   remaining_block_gas : Gas.Arith.fp;
   recorded_operations_rev : Operation_hash.t list;
   last_op_validation_pass : int option;
   locked_round_evidence : (Round.t * int) option;
-  attestation_power : int;
+  quorum_power : int;
+  quorum_kind : quorum_kind option;
 }
 
 type validation_state = {
@@ -481,7 +484,8 @@ let init_block_state vi =
     recorded_operations_rev = [];
     last_op_validation_pass = None;
     locked_round_evidence = None;
-    attestation_power = 0;
+    quorum_power = 0;
+    quorum_kind = None;
   }
 
 let get_initial_ctxt {info; _} = info.ctxt
@@ -630,6 +634,71 @@ module Consensus = struct
      contains the operation, which may not be the same as the current
      mempool's context. *)
 
+  let check_preattestation_on_locked_round vi consensus_info consensus_content =
+    let open Lwt_result_syntax in
+    match vi.mode with
+    | Application block_info | Partial_validation block_info ->
+        let* () =
+          check_preexisting_block_preattestation vi block_info consensus_content
+        in
+        let*? consensus_key, voting_power, _dal_power =
+          get_delegate_details
+            consensus_info.preattestation_slot_map
+            Preattestation
+            consensus_content.slot
+        in
+        return (consensus_key, voting_power)
+    | Construction construction_info ->
+        let* () =
+          check_constructed_block_preattestation
+            vi
+            construction_info
+            consensus_content
+        in
+        let*? consensus_key, voting_power, _dal_power =
+          get_delegate_details
+            consensus_info.preattestation_slot_map
+            Preattestation
+            consensus_content.slot
+        in
+        return (consensus_key, voting_power)
+    | Mempool ->
+        check_mempool_consensus
+          vi
+          consensus_info
+          Preattestation
+          consensus_content
+
+  (** Checks for a consensus operation pointing to the predecessor:
+      attestation or super-quorum-preattestation, only in block modes
+      (since the mempool mode is much more permissive).
+
+      Note that checks regarding the DAL content are done
+      separately. *)
+  let check_consensus_op_on_predecessor vi kind consensus_info
+      {level; round; block_payload_hash = bph; slot = _} =
+    let open Lwt_result_syntax in
+    let*? expected_payload_hash =
+      match Consensus.attestation_branch vi.ctxt with
+      | Some ((_branch : Block_hash.t), payload_hash) -> Ok payload_hash
+      | None ->
+          (* [Consensus.attestation_branch] only returns [None] when the
+             predecessor is the block that activates the first protocol
+             of the Tenderbake family; this block should not be
+             attested. This can only happen in tests and test
+             networks. *)
+          result_error Unexpected_attestation_in_block
+      (*TODO: update error for SPQC preattestation case?*)
+    in
+    let*? () = check_level kind consensus_info.predecessor_level level in
+    let*? () = check_round kind consensus_info.predecessor_round round in
+    let*? () = check_payload_hash kind expected_payload_hash bph in
+    return_unit
+
+  type which_preattestation =
+    | Locked_round_preattestation
+    | SPQC_preattestation
+
   let check_preattestation vi ~check_signature
       (operation : Kind.preattestation operation) =
     let open Lwt_result_syntax in
@@ -641,42 +710,68 @@ module Consensus = struct
     let (Single (Preattestation consensus_content)) =
       operation.protocol_data.contents
     in
-    let* consensus_key, attesting_power =
+    let* consensus_key, for_block_state =
       match vi.mode with
-      | Application block_info | Partial_validation block_info ->
-          let* () =
-            check_preexisting_block_preattestation
-              vi
-              block_info
-              consensus_content
-          in
-          let*? consensus_key, voting_power, _dal_power =
-            get_delegate_details
-              consensus_info.preattestation_slot_map
-              Preattestation
-              consensus_content.slot
-          in
-          return (consensus_key, voting_power)
-      | Construction construction_info ->
-          let* () =
-            check_constructed_block_preattestation
-              vi
-              construction_info
-              consensus_content
-          in
-          let*? consensus_key, voting_power, _dal_power =
-            get_delegate_details
-              consensus_info.preattestation_slot_map
-              Preattestation
-              consensus_content.slot
-          in
-          return (consensus_key, voting_power)
+      | Application _ | Partial_validation _ | Construction _ ->
+          if Raw_level.equal consensus_content.level vi.current_level.level then
+            (* Regular preattestation pointing to a locked round at
+               the current level. *)
+            let* consensus_key, attesting_power =
+              check_preattestation_on_locked_round
+                vi
+                consensus_info
+                consensus_content
+            in
+            return
+              ( consensus_key,
+                Some (Locked_round_preattestation, attesting_power) )
+          else if
+            Raw_level.equal
+              consensus_content.level
+              consensus_info.predecessor_level
+          then
+            (* SuperPQC preattestation replacing attestations,
+               pointing to the predecessor. *)
+            let* () =
+              check_consensus_op_on_predecessor
+                vi
+                Preattestation
+                consensus_info
+                consensus_content
+            in
+            let*? consensus_key, attesting_power, _dal_power =
+              get_delegate_details
+                (* /!\ attestation_slot_map because we need the rights for the predecessor's level *)
+                consensus_info.attestation_slot_map
+                Preattestation
+                consensus_content.slot
+            in
+            return (consensus_key, Some (SPQC_preattestation, attesting_power))
+          else
+            (* Expected level in errors is the one for "normal"
+               preattestations not SuperPQC ones. We may change the
+               error anyway. *)
+            let kind = Preattestation
+            and expected = vi.current_level.level
+            and provided = consensus_content.level in
+            if
+              Raw_level.(
+                consensus_content.level < consensus_info.predecessor_level)
+            then
+              tzfail
+                (Consensus_operation_for_old_level {kind; expected; provided})
+            else
+              tzfail
+                (Consensus_operation_for_future_level {kind; expected; provided})
       | Mempool ->
-          check_mempool_consensus
-            vi
-            consensus_info
-            Preattestation
-            consensus_content
+          let* consensus_key, (_attesting_power : int) =
+            check_mempool_consensus
+              vi
+              consensus_info
+              Preattestation
+              consensus_content
+          in
+          return (consensus_key, None)
     in
     let* () =
       match vi.mode with
@@ -705,7 +800,7 @@ module Consensus = struct
         ]
       else []
     in
-    return (attesting_power, check_signature)
+    return (for_block_state, check_signature)
 
   let check_preattestation_conflict vs oph (op : Kind.preattestation operation)
       =
@@ -778,25 +873,12 @@ module Consensus = struct
   (** Attestation checks for all modes that involve a block:
       Application, Partial_validation, and Construction.
       Checks regarding the DAL content are done separately. *)
-  let check_block_attestation vi consensus_info
-      {level; round; block_payload_hash = bph; slot = _} =
-    let open Lwt_result_syntax in
-    let*? expected_payload_hash =
-      match Consensus.attestation_branch vi.ctxt with
-      | Some ((_branch : Block_hash.t), payload_hash) -> Ok payload_hash
-      | None ->
-          (* [Consensus.attestation_branch] only returns [None] when the
-             predecessor is the block that activates the first protocol
-             of the Tenderbake family; this block should not be
-             attested. This can only happen in tests and test
-             networks. *)
-          result_error Unexpected_attestation_in_block
-    in
-    let kind = Attestation in
-    let*? () = check_level kind consensus_info.predecessor_level level in
-    let*? () = check_round kind consensus_info.predecessor_round round in
-    let*? () = check_payload_hash kind expected_payload_hash bph in
-    return_unit
+  let check_block_attestation vi consensus_info consensus_content =
+    check_consensus_op_on_predecessor
+      vi
+      Attestation
+      consensus_info
+      consensus_content
 
   let check_dal_content vi level slot consensus_key = function
     | None -> return_unit
@@ -956,14 +1038,21 @@ module Consensus = struct
     in
     {vs with consensus_state = {vs.consensus_state with attestations_seen}}
 
-  let may_update_attestation_power vi block_state attesting_power =
+  let may_update_block_quorum vi block_state (quorum_kind, quorum_power) =
+    let open Result_syntax in
     match vi.mode with
-    | Mempool -> (* The block_state is not relevant. *) block_state
-    | Application _ | Partial_validation _ | Construction _ ->
-        {
-          block_state with
-          attestation_power = block_state.attestation_power + attesting_power;
-        }
+    | Mempool -> (* The block_state is not relevant. *) return block_state
+    | Application _ | Partial_validation _ | Construction _ -> (
+        match (block_state.quorum_kind, quorum_kind) with
+        | None, _ | Some RegularQC, RegularQC | Some SuperPQC, SuperPQC ->
+            return
+              {
+                block_state with
+                quorum_power = block_state.quorum_power + quorum_power;
+                quorum_kind = Some quorum_kind;
+              }
+        | Some RegularQC, SuperPQC | Some SuperPQC, RegularQC ->
+            assert false (* TODO: new error *))
 
   (* Hypothesis: this function will only be called in mempool mode *)
   let remove_attestation vs (operation : Kind.attestation operation) =
@@ -1012,7 +1101,7 @@ module Consensus = struct
     let (Single (Preattestation consensus_content)) =
       operation.protocol_data.contents
     in
-    let* attesting_power, pending_checks =
+    let* for_block_state, pending_checks =
       check_preattestation info ~check_signature operation
     in
     let*? () = resolve_checks pending_checks in
@@ -1026,13 +1115,18 @@ module Consensus = struct
       check_preattestation_conflict operation_state oph operation
       |> wrap_preattestation_conflict
     in
-    (* We need to update the block state *)
-    let block_state =
-      may_update_locked_round_evidence
-        block_state
-        info.mode
-        consensus_content
-        attesting_power
+    let*? block_state =
+      match for_block_state with
+      | None -> assert false (*TODO: proper unexpected error*)
+      | Some (Locked_round_preattestation, attesting_power) ->
+          may_update_locked_round_evidence
+            block_state
+            info.mode
+            consensus_content
+            attesting_power
+          |> Result_syntax.return
+      | Some (SPQC_preattestation, attesting_power) ->
+          may_update_block_quorum info block_state (SuperPQC, attesting_power)
     in
     let operation_state = add_preattestation operation_state oph operation in
     return {info; operation_state; block_state}
@@ -1048,7 +1142,9 @@ module Consensus = struct
       check_attestation_conflict operation_state oph operation
       |> wrap_attestation_conflict
     in
-    let block_state = may_update_attestation_power info block_state power in
+    let*? block_state =
+      may_update_block_quorum info block_state (RegularQC, power)
+    in
     let operation_state = add_attestation operation_state oph operation in
     return {info; operation_state; block_state}
 
@@ -1486,8 +1582,11 @@ module Consensus = struct
             op
         in
         (* Increase block attesting power *)
-        let block_state =
-          may_update_attestation_power info block_state total_attesting_power
+        let*? block_state =
+          may_update_block_quorum
+            info
+            block_state
+            (RegularQC, total_attesting_power)
         in
         return {validation_state with block_state}
 end
@@ -4006,7 +4105,7 @@ let validate_operation ?(check_signature = true)
 
 open Validate_errors.Block
 
-let check_attestation_power vi bs =
+let check_quorum vi bs =
   let open Lwt_result_syntax in
   let* are_attestations_required =
     (* The migration block (whose level is [first_level_of_protocol])
@@ -4021,10 +4120,19 @@ let check_attestation_power vi bs =
     return Compare.Int32.(level_position_in_protocol > 1l)
   in
   if are_attestations_required then
-    let required = Constants.consensus_threshold_size vi.ctxt in
-    let provided = bs.attestation_power in
+    let*? required =
+      let open Result_syntax in
+      match bs.quorum_kind with
+      | None ->
+          (*TODO better error*)
+          tzfail (Not_enough_attestations {required = 0; provided = 0})
+      | Some RegularQC -> return (Constants.consensus_threshold_size vi.ctxt)
+      | Some SuperPQC -> assert false (*TODO new constant*)
+    in
+    let provided = bs.quorum_power in
     fail_unless
       Compare.Int.(provided >= required)
+      (* TODO: add quorum kind to error? *)
       (Not_enough_attestations {required; provided})
   else return_unit
 
@@ -4091,7 +4199,7 @@ let finalize_block {info; block_state; _} =
   let open Lwt_result_syntax in
   match info.mode with
   | Application {round; locked_round; predecessor_hash; header_contents} ->
-      let* () = check_attestation_power info block_state in
+      let* () = check_quorum info block_state in
       let*? () = check_fitness_locked_round block_state locked_round in
       let*? () = check_preattestation_round_and_power info block_state round in
       let*? () =
@@ -4099,12 +4207,12 @@ let finalize_block {info; block_state; _} =
       in
       return_unit
   | Partial_validation {round; locked_round; _} ->
-      let* () = check_attestation_power info block_state in
+      let* () = check_quorum info block_state in
       let*? () = check_fitness_locked_round block_state locked_round in
       let*? () = check_preattestation_round_and_power info block_state round in
       return_unit
   | Construction {round; predecessor_hash; header_contents} ->
-      let* () = check_attestation_power info block_state in
+      let* () = check_quorum info block_state in
       let*? () = check_preattestation_round_and_power info block_state round in
       let*? () =
         match block_state.locked_round_evidence with
