@@ -854,34 +854,41 @@ let jobs pipeline_type =
         ?sccache_size:(Some sccache_size)
         ()
     in
+    ignore
+      ([
+         job_build_arm64_release;
+         job_build_arm64_exp_dev_extra;
+         job_static_x86_64_experimental;
+         job_static_arm64_experimental;
+         job_build_x86_64_release;
+         job_build_x86_64_exp_dev_extra;
+         wasm_runtime_check;
+         job_build_kernels;
+         job_build_dsn_node;
+         job_tezt_fetch_records;
+         build_octez_source;
+         job_build_grafazos;
+         job_build_teztale
+           ~arch:Amd64
+           ~cpu:Very_high
+           ~storage:Ramfs
+           ~sccache_size:"2G"
+           ();
+         job_build_teztale ~arch:Arm64 ~storage:Ramfs ();
+         job_evm_static_x86_64_experimental;
+         job_evm_static_arm64_experimental;
+         job_build_layer1_profiling
+           ~rules:(make_rules ~changes:changeset_octez ())
+           ();
+       ]
+      @ Option.to_list job_select_tezts
+      @ bin_packages_jobs) ;
     [
-      job_build_arm64_release;
-      job_build_arm64_exp_dev_extra;
-      job_static_x86_64_experimental;
-      job_static_arm64_experimental;
       job_build_x86_64_release;
       job_build_x86_64_exp_dev_extra;
-      wasm_runtime_check;
       job_build_kernels;
       job_build_dsn_node;
-      job_tezt_fetch_records;
-      build_octez_source;
-      job_build_grafazos;
-      job_build_teztale
-        ~arch:Amd64
-        ~cpu:Very_high
-        ~storage:Ramfs
-        ~sccache_size:"2G"
-        ();
-      job_build_teztale ~arch:Arm64 ~storage:Ramfs ();
-      job_evm_static_x86_64_experimental;
-      job_evm_static_arm64_experimental;
-      job_build_layer1_profiling
-        ~rules:(make_rules ~changes:changeset_octez ())
-        ();
     ]
-    @ Option.to_list job_select_tezts
-    @ bin_packages_jobs
   in
 
   (* Packaging jobs *)
@@ -2080,9 +2087,11 @@ let jobs pipeline_type =
         job_docgen;
         job_build_all;
         job_documentation_linkcheck;
+        Documentation.job_publish_documentation ~job_build_all ();
       ]
     in
-    jobs_install_python @ jobs_documentation
+    ignore (jobs_install_python @ jobs_documentation) ;
+    jobs_documentation
   in
 
   (* Manual jobs *)
@@ -2199,4 +2208,6 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual
+  ignore
+    (start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual) ;
+  start_stage @ build @ doc
