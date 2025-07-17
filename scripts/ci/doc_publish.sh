@@ -27,5 +27,10 @@ if [ "${CI_COMMIT_REF_NAME}" == "master" ]; then
   fi
 
 else
-  echo "Skip pushing documentation. Only pushing for real master"
+  echo "Pushing on staging for non-master branches."
+  # Install S3 CLI; credentials are set via the AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY environment variables in CI
+  sudo apk add aws-cli
+  # Update S3
+  # https://awscli.amazonaws.com/v2/documentation/api/latest/reference/s3/sync.html
+  time aws s3 sync docs/_build/ s3://site-stage.next-octez-tezos-com.tzstaging.com/docs/ --delete --only-show-errors
 fi
