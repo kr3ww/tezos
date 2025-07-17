@@ -184,7 +184,7 @@ pub fn transfer<Host: Runtime>(
     };
 
     // Delegate to appropriate handler
-    let success = match dest {
+    let (allocated_destination_contract, storage) = match dest {
         Contract::Implicit(dest_key_hash) => {
             if parameter.is_some() {
                 return Err(ApplyKernelError::NonSmartContractExecutionCall());
@@ -199,20 +199,8 @@ pub fn transfer<Host: Runtime>(
                 &mut dest_account,
                 &amount.0,
             )?;
-
-            TransferTarget::ToContrat(TransferSuccess {
-                storage: None,
-                lazy_storage_diff: None,
-                balance_updates,
-                ticket_receipt: vec![],
-                originated_contracts: vec![],
-                consumed_gas: 0_u64.into(),
-                storage_size: 0_u64.into(),
-                paid_storage_size_diff: 0_u64.into(),
-                allocated_destination_contract: allocated,
-            })
+            (allocated, None)
         }
-
         Contract::Originated(_) => {
             let mut dest_contract =
                 TezlinkOriginatedAccount::from_contract(context, dest)?;
@@ -223,26 +211,24 @@ pub fn transfer<Host: Runtime>(
                 &mut dest_contract,
                 &amount.0,
             )?;
-
             let new_storage =
                 execute_smart_contract(host, &mut dest_contract, parameter)?;
-
-            TransferTarget::ToContrat(TransferSuccess {
-                storage: Some(new_storage),
-                lazy_storage_diff: None,
-                balance_updates,
-                ticket_receipt: vec![],
-                originated_contracts: vec![],
-                consumed_gas: 0_u64.into(),
-                storage_size: 0_u64.into(),
-                paid_storage_size_diff: 0_u64.into(),
-                allocated_destination_contract: false,
-            })
+            (false, Some(new_storage))
         }
     };
 
     src_account.increment_counter(host)?;
-    Ok(Ok(success))
+    Ok(Ok(TransferTarget::ToContrat(TransferSuccess {
+        storage,
+        lazy_storage_diff: None,
+        balance_updates,
+        ticket_receipt: vec![],
+        originated_contracts: vec![],
+        consumed_gas: 0_u64.into(),
+        storage_size: 0_u64.into(),
+        paid_storage_size_diff: 0_u64.into(),
+        allocated_destination_contract,
+    })))
 }
 
 /// Prepares balance updates when accounting fees in the format expected by the Tezos operation.
