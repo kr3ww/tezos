@@ -251,6 +251,19 @@ pub enum OperationResultSum {
     Transfer(OperationResult<Transfer>),
 }
 
+pub fn is_applied(res: &OperationResultSum) -> bool {
+    matches!(
+        res,
+        OperationResultSum::Reveal(OperationResult {
+            result: ContentResult::Applied(_),
+            ..
+        }) | OperationResultSum::Transfer(OperationResult {
+            result: ContentResult::Applied(_),
+            ..
+        })
+    )
+}
+
 pub fn produce_operation_result<M: OperationKind>(
     balance_updates: Vec<BalanceUpdate>,
     result: Result<M::Success, OperationError>,
