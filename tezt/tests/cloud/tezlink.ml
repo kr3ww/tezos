@@ -92,6 +92,7 @@ let init_tezlink_sequencer (cloud : Cloud.t) (name : string) agent =
              ())
       ~name:"tezlink-sandboxed-sequencer"
       ~mode
+      ~rpc_port:30009
       "http://dummy_rollup_endpoint"
       cloud
       agent
