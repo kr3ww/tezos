@@ -10,6 +10,8 @@
 
 use std::borrow::Cow;
 
+use crate::ast::Entrypoint;
+
 /// A single Micheline annotation. Annotations are optionally-owned, meaning
 /// they should use references when feasible, but can use owned heap-allocated
 /// values when necessary.
@@ -99,6 +101,12 @@ impl<'a> FieldAnnotation<'a> {
     /// Get the field annotation from a string slice.
     pub fn from_str_unchecked(s: &'a str) -> Self {
         FieldAnnotation(Cow::Borrowed(s))
+    }
+}
+
+impl From<Entrypoint> for FieldAnnotation<'_> {
+    fn from(entrypoint: Entrypoint) -> Self {
+        FieldAnnotation(Cow::Owned(entrypoint.to_string()))
     }
 }
 

@@ -10,7 +10,6 @@
 
 use checked::Checked;
 use cryptoxide::hashing::{blake2b_256, keccak256, sha256, sha3_256, sha512};
-use entrypoint::DEFAULT_EP_NAME;
 use num_bigint::{BigInt, BigUint, Sign};
 use num_integer::Integer;
 use num_traits::{Signed, ToPrimitive, Zero};
@@ -82,11 +81,11 @@ impl<'a> ContractScript<'a> {
         ctx: &mut Ctx<'a>,
         arena: &'a Arena<Micheline<'a>>,
         parameter: Micheline<'a>,
-        annotation: Option<FieldAnnotation<'a>>,
+        entrypoint: Entrypoint,
         storage: Micheline<'a>,
     ) -> Result<(impl Iterator<Item = OperationInfo<'a>>, TypedValue<'a>), ContractInterpretError<'a>>
     {
-        let wrapped_parameter = self.wrap_parameter(arena, parameter, annotation, ctx)?;
+        let wrapped_parameter = self.wrap_parameter(arena, parameter, entrypoint, ctx)?;
         let storage = typecheck_value(&storage, ctx, &self.storage)?;
         let tc_val = TypedValue::new_pair(wrapped_parameter, storage);
         let mut stack = stk![tc_val];
@@ -110,16 +109,12 @@ impl<'a> ContractScript<'a> {
         &self,
         arena: &'a Arena<Micheline<'a>>,
         parameter: Micheline<'a>,
-        annotation: Option<FieldAnnotation<'a>>,
+        entrypoint: Entrypoint,
         ctx: &mut Ctx<'a>,
     ) -> Result<TypedValue<'a>, TcError> {
-        let parsed_annotation = match annotation {
-            None => FieldAnnotation::from_str_unchecked(DEFAULT_EP_NAME),
-            Some(ann) => ann,
-        };
+        let parsed_annotation = FieldAnnotation::from(entrypoint);
         if let Some((annotation_path, annotation_type)) = self.annotations.get(&parsed_annotation) {
             typecheck_value(&parameter, ctx, annotation_type)?;
-            Entrypoint::try_from(parsed_annotation)?;
             let mut result = parameter;
             for direction in annotation_path.into_iter().rev() {
                 match direction {
