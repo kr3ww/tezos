@@ -13,6 +13,67 @@ module Cli = Scenarios_cli
 open Scenarios_helpers
 open Tezos
 
+let init_tzkt ~agent ~tezlink_sandbox_endpoint =
+  let run cmd args = Agent.docker_run_command agent cmd args |> Process.check in
+
+  (* Start and initialize TZKT's PGSQL database *)
+  let* () = run "psql" ["--version"] in
+  let* () = run "service" ["postgresql"; "start"] in
+  (* For some reason, postgres is not immediatly available after the
+     service start command. *)
+  let* () = Lwt_unix.sleep 1. in
+  let* () = run "service" ["postgresql"; "status"] in
+  let psql ?db command =
+    run
+      "sudo"
+      (["-u"; "postgres"; "--"; "psql"]
+      @ (match db with None -> [] | Some db -> [db])
+      @ ["-c"; command])
+  in
+  let* () = psql "CREATE DATABASE tzkt_db;" in
+  let* () = psql "CREATE USER tzkt WITH ENCRYPTED PASSWORD 'qwerty';" in
+  let* () = psql "GRANT ALL PRIVILEGES ON DATABASE tzkt_db TO tzkt;" in
+  let* () = psql ~db:"tzkt_db" "GRANT ALL ON SCHEMA public TO tzkt;" in
+
+  (* Clone and patch TZKT sources. We need to change:
+     - the RPC endpoint, to use the local tezlink endpoint instead of TZKT's mainnet node,
+     - the database server to use localhost.
+  *)
+  let* () = run "git" ["clone"; "https://github.com/baking-bad/tzkt"; "tzkt"] in
+
+  (* Replace the regexp [origin] by the string [replacement] in all
+     files under "./tzkt" except in the ".git" and ".github"
+     directories. *)
+  let sed origin replacement =
+    run
+      "find"
+      [
+        "tzkt";
+        "-type";
+        "f";
+        "-not";
+        "-path";
+        "'*/\\.git/*'";
+        "-not";
+        "-path";
+        "'*/\\.github/*'";
+        "-exec";
+        "sed";
+        "-i";
+        sf "s|%s|%s|g" origin replacement;
+        "{}";
+        "+";
+      ]
+  in
+  let* () =
+    sed
+      "https://rpc\\.tzkt\\.io/mainnet"
+      (Client.string_of_endpoint tezlink_sandbox_endpoint)
+  in
+  let* () = sed "host=db" "host=localhost" in
+  let* () = run "git" ["-C"; "tzkt"; "diff"] in
+  unit
+
 let init_tezlink_sequencer (cloud : Cloud.t) (name : string) agent =
   let chain_id = 1 in
   let () = toplog "Initializing the tezlink scenario" in
@@ -96,8 +157,15 @@ let init_tezlink_sequencer (cloud : Cloud.t) (name : string) agent =
       cloud
       agent
   in
+  let tezlink_sandbox_endpoint =
+    Client.(
+      Foreign_endpoint
+        Endpoint.
+          {(Evm_node.rpc_endpoint_record evm_node) with path = "/tezlink"})
+  in
   let () = toplog "Launching the sandbox L2 node: done" in
   let* () = add_prometheus_source ~evm_node cloud agent name in
+  let* () = init_tzkt ~agent ~tezlink_sandbox_endpoint in
   unit
 
 let rec loop n =
