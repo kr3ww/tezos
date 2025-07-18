@@ -574,7 +574,10 @@ pub fn apply_operation<Host: Runtime>(
 #[cfg(test)]
 mod tests {
     use crate::{account_storage::TezlinkOriginatedAccount, TezlinkImplicitAccount};
-    use mir::{ast::Micheline, parser::Parser};
+    use mir::{
+        ast::{Entrypoint, Micheline},
+        parser::Parser,
+    };
     use pretty_assertions::assert_eq;
     use tezos_crypto_rs::hash::{ContractKt1Hash, UnknownSignature};
     use tezos_data_encoding::types::Narith;
@@ -1357,5 +1360,65 @@ mod tests {
         assert_eq!(source.balance(&host).unwrap(), 35_u64.into());
 
         assert_eq!(receipt, expected_receipt);
+    }
+
+    #[test]
+    fn apply_transfer_to_originated_faucet() {
+        let mut host = MockKernelHost::default();
+        let context = context::Context::init_context();
+        let (src_balance, dest_balance, fees) = (50, 1000, 15);
+        let srchash = PublicKeyHash::from_b58check(BOOTSTRAP_1)
+            .expect("PublicKeyHash b58 conversion should have succeed");
+        let desthash =
+            ContractKt1Hash::from_base58_check("KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton")
+                .expect("ContractKt1Hash b58 conversion should have succeed");
+        // Setup accounts with 50 mutez in their balance
+        let source = init_account(&mut host, &srchash);
+        let (code, storage) = (
+            r#"
+                        parameter (mutez %fund);
+                        storage unit;
+                        code
+                        {
+                            UNPAIR;
+                            SENDER;
+                            CONTRACT unit;
+                            IF_NONE { FAILWITH } {};
+                            SWAP;
+                            UNIT;
+                            TRANSFER_TOKENS;
+                            NIL operation;
+                            SWAP;
+                            CONS;
+                            PAIR
+                        }
+            "#,
+            Micheline::from(()),
+        );
+        let (destination, dest) =
+            init_originated_account(&mut host, &desthash, &dest_balance, &storage, &code);
+        let operation = make_transfer_operation(
+            fees,
+            1,
+            4,
+            5,
+            srchash.clone(),
+            0.into(),
+            dest.clone(),
+            Some(Parameter {
+                entrypoint: Entrypoint::try_from("fund")
+                    .expect("Entrypoint should be valid"),
+                value: Micheline::from((dest_balance - 100) as i128).encode(),
+            }),
+        );
+        let _ = apply_operation(&mut host, &context, operation.content.into())
+            .expect("apply_operation should not have failed with a kernel error");
+
+        assert_eq!(destination.balance(&host).unwrap(), 100.into());
+        // The faucet should have transferred 900 mutez to the source
+        assert_eq!(
+            source.balance(&host).unwrap(),
+            (src_balance + dest_balance - 100 - fees).into()
+        );
     }
 }
