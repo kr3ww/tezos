@@ -10,6 +10,7 @@ class TestKeys: XCTestCase {
     public static var allTests = [
       ("blpkToTz4", blpkToTz4),
       ("pkToPkh", pkToPkh),
+      ("skToPk", skToPk),
       ("sigIntoGenericSig", sigIntoGenericSig),
       ("blsSigFromGenericSig", blsSigFromGenericSig),
       ("verifyP2sig", verifyP2sig),
@@ -35,6 +36,15 @@ class TestKeys: XCTestCase {
         let pkh = pk.pkHash()
         let b58Pkh = pkh.toB58check()
         XCTAssertEqual(b58Pkh, expectedB58Pkh)
+    }
+
+    func skToPk() {
+        let b58Sk = "edsk4abGREee5mNXXBQ6mm14YMbRpinMHSi7iKJCyou39agACSfnxf"
+        let expectedB58Pk = "edpkuh8uTFZsdhLMEUDPyuLSEp8fAmevShSyKhPTNZ9ji3eF77qRWb"
+        let sk = try! SecretKey.fromB58check(data: b58Sk)
+        let pk = try! sk.derivePk()
+        let b58Pk = pk.toB58check()
+        XCTAssertEqual(b58Pk, expectedB58Pk)
     }
 
     func sigIntoGenericSig() {

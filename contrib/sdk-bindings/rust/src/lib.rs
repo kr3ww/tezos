@@ -21,7 +21,7 @@ pub enum Error {
     #[error("Forging failure: {0:?}")]
     Forge(#[from] forge::ForgingError),
     #[error("Cryptography failure: {0:?}")]
-    Crypto(CryptoError),
+    Crypto(#[from] CryptoError),
     #[error("Entrypoint failure: {0:?}")]
     Entrypoint(#[from] entrypoint::EntrypointError),
     #[error("Parsing failure: {0:?}")]

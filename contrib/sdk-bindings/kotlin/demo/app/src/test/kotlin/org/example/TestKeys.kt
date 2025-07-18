@@ -32,6 +32,15 @@ class KeysTest {
         assertEquals(expectedB58Pkh, b58Pkh)
     }
 
+    @Test fun skToPk() {
+        val b58Sk = "BLsk357ZnSWDbAQq51ENdcyNyGFaBxt4Lj7onxXevgxwf5WabULTu2"
+        val expectedB58Pk = "BLpk1nco14hJwGiTzrRp2FBCxZz6ZJ19QRAoh8hyaNMeVARFyuvTGZQgmrPTT5ZkXfS5yKuEupPN"
+        val sk = SecretKeyBls.fromB58check(b58Sk)
+        val pk = sk.derivePk()
+        val b58Pk = pk.toB58check()
+        assertEquals(expectedB58Pk, b58Pk)
+    }
+
     @Test fun blsigIntoGenericSig() {
         // sk: BLsk2rrqeqLp7ujt4NSCG8W6xDMFDBm6QHoTabeSQ4HjPDewaX4F6k
         // msg: "a"

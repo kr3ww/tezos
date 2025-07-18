@@ -7,6 +7,7 @@ from tezos import (
     PublicKeyP256,
     PublicKeyBls,
     PublicKey,
+    SecretKeyP256,
     Signature,
     Ed25519Signature,
     Secp256k1Signature,
@@ -33,6 +34,15 @@ def test_pk_to_pkh():
     pkh = pk.pk_hash()
     b58_pkh = pkh.to_b58check()
     assert b58_pkh == expected_b58_pkh
+
+
+def test_sk_to_pk():
+    b58_sk = "p2sk35P3PjBAGA7TLjzK9jkSerSj1n9sP2ttLtaQ3HR6Uv71smpFzB"
+    expected_b58_pk = "p2pk66qj2rKg5s6NCHprzPHheLK1dV3ZmGJbfBJEAizxsz2o3qms8vF"
+    sk = SecretKeyP256.from_b58check(b58_sk)
+    pk = sk.derive_pk()
+    b58_pk = pk.to_b58check()
+    assert b58_pk == expected_b58_pk
 
 
 def test_edsig_into_generic_sig():

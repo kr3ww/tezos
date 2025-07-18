@@ -5,11 +5,14 @@
 use crate::hash::{
     BlsSignature, ContractTz1Hash, ContractTz2Hash, ContractTz3Hash, ContractTz4Hash,
     Ed25519Signature, P256Signature, PublicKey, PublicKeyBls, PublicKeyEd25519, PublicKeyHash,
-    PublicKeyP256, PublicKeySecp256k1, Secp256k1Signature, Signature, UnknownSignature,
+    PublicKeyP256, PublicKeySecp256k1, Secp256k1Signature, SecretKey, SecretKeyBls,
+    SecretKeyEd25519, SecretKeyP256, SecretKeySecp256k1, Signature, UnknownSignature,
 };
 use crate::Error;
 use paste::paste;
-use tezos_crypto_rs::{signature, CryptoError, PublicKeySignatureVerifier, PublicKeyWithHash};
+use tezos_crypto_rs::{
+    signature, CryptoError, PublicKeyDerivable, PublicKeySignatureVerifier, PublicKeyWithHash,
+};
 
 macro_rules! bind_pk_to_pkh {
     ($pk:ident, $pkh:ident) => {
@@ -93,6 +96,24 @@ bind_verify_sig!(PublicKeyP256, P256Signature);
 bind_verify_sig!(PublicKeyBls, BlsSignature);
 bind_verify_sig!(PublicKey, Signature);
 
+macro_rules! bind_derive_pk {
+    ($sk:ident, $pk:ident) => {
+        #[uniffi::export]
+        impl $sk {
+            #[doc = "Derive the secret key."]
+            pub fn derive_pk(&self) -> Result<$pk, Error> {
+                Ok($pk(self.0.derive_pk()?))
+            }
+        }
+    };
+}
+
+bind_derive_pk!(SecretKeyEd25519, PublicKeyEd25519);
+bind_derive_pk!(SecretKeySecp256k1, PublicKeySecp256k1);
+bind_derive_pk!(SecretKeyP256, PublicKeyP256);
+bind_derive_pk!(SecretKeyBls, PublicKeyBls);
+bind_derive_pk!(SecretKey, PublicKey);
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,6 +190,71 @@ mod tests {
         // sk: BLsk2SdiXbRuYrWkfkSDbN1tCBGjGV7tTHxjVrokaiJsv17rDd8scd
         "BLpk1wG4V4ZterYpzvidZsyrerGDWhrbkPBTUfYaT7A9KsAzapSbgynLGdCZX4VoWHKT6S33Aumf",
         "tz4Uzyxg26DJyM4pc1V2pUvLpdsR5jdyzYsZ",
+    );
+
+    macro_rules! test_sk_to_pk {
+        ($name:ident, $sk_ty:ty, $($b58_sk:expr, $b58_pk:expr),+ $(,)?) => {
+            #[test]
+            fn $name() {
+                $(
+                    let sk = <$sk_ty>::from_b58check($b58_sk).expect(&format!(
+                        "Deriving {} from {} should succeed",
+                        $b58_sk,
+                        stringify!($sk_ty)
+                    ));
+                    let pk = sk.derive_pk().expect(&format!(
+                        "Deriving public key of {} should succeed",
+                        $b58_sk
+                    ));
+                    let b58_pk = pk.to_b58check();
+                    assert_eq!(
+                        b58_pk, $b58_pk,
+                        "Derived public key hash must match the expected one"
+                    );
+                )+
+            }
+        };
+    }
+
+    test_sk_to_pk!(
+        edsk_to_edpk,
+        SecretKeyEd25519,
+        "edsk2stcDLHYC5N5AFowvKTvdQ86zuqQCn7QsFBoFJUgYyHL4xSaYB",
+        "edpkuyqQ99dcn3eGYPkuhj7Tm4pmXH1EiEKSitb451JoTt4a4hr8dP",
+    );
+
+    test_sk_to_pk!(
+        spsk_to_sppk,
+        SecretKeySecp256k1,
+        "spsk2YJesPtHH4swmdVdJpGXU1NLnpKiq2nicQFEtR5Eyb6i8Lju4z",
+        "sppk7aBZCsBJTTDTV1Lwo4eZBnqmSTSnChYF1GxHUsgeWumUCHcZyxv",
+    );
+
+    test_sk_to_pk!(
+        p2sk_to_p2pk,
+        SecretKeyP256,
+        "p2sk37fQnziQeeWmZFuTDpf5Kn42BncafWsJ1wZ29yNUzNppV4eN8n",
+        "p2pk68MV9UsLUvtAyWjSZne2VpxFxhur9a8fUXUPY2RFkzixXDmnY5G",
+    );
+
+    test_sk_to_pk!(
+        blsk_to_blpk,
+        SecretKeyBls,
+        "BLsk2rrqeqLp7ujt4NSCG8W6xDMFDBm6QHoTabeSQ4HjPDewaX4F6k",
+        "BLpk1wdBzZKshyhkdge3cXvWdTWhCWDsih8X1pbEdvjTapd1PvsESzTjMTwNWpephX8wyhshSFCp",
+    );
+
+    test_sk_to_pk!(
+        sk_to_pk,
+        SecretKey,
+        "edsk2qWwwqoVa2XCiXeaihYVg6BfLcicR1TwC6vf63dCDYPh3qjR2g",
+        "edpkvRy8feM9jRQaPNgtQYURAjWj3qrJtXkXp6hwfkDTtXDcfB2i5F",
+        "spsk1nDmRj6hETy89DfJzHnmyFicx853ShpiLHLJAbg2Qu9gYdx35n",
+        "sppk7anmrSFCPfSKbm6GsARo1JRpethThozcxipErX4QtT8CBDojnaJ",
+        "p2sk3heCRmbfiArx8so4SBevK8t7mPGRqBN8eAYTzZJPWnu6LadRbM",
+        "p2pk66FyiYn3WDkJ5DEQptvaPy3gBEXGr7TTMFh94pZ5p3KALfzamqi",
+        "BLsk2SdiXbRuYrWkfkSDbN1tCBGjGV7tTHxjVrokaiJsv17rDd8scd",
+        "BLpk1wG4V4ZterYpzvidZsyrerGDWhrbkPBTUfYaT7A9KsAzapSbgynLGdCZX4VoWHKT6S33Aumf",
     );
 
     macro_rules! test_into_generic_sig {
