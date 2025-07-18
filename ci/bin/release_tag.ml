@@ -193,6 +193,7 @@ let octez_jobs ?(test = false) ?(major = true) release_tag_pipeline_type =
         "./scripts/ci/restrict_export_to_octez_source.sh";
         "./scripts/ci/gitlab-release.sh";
       ]
+      ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
   in
   let job_gitlab_publish ~dependencies () : Tezos_ci.tezos_job =
     let before_script =
