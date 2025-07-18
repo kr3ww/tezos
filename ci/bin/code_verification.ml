@@ -915,7 +915,7 @@ let jobs pipeline_type =
     let job_ocaml_check : tezos_job =
       job
         ~__POS__
-        ~name:"ocaml-check"
+        ~name:"ocaml-check-new"
         ~cpu:Very_high
         ~image:Images.CI.build
         ~stage:Stages.test
