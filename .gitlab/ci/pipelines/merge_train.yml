@@ -66,7 +66,7 @@ ocaml-check-new:
   - scripts/ci/cache_stats.sh
   after_script:
   - eval $(opam env)
-  - dune cache trim --size=20GB
+  - dune cache trim --size=2GB
   variables:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink

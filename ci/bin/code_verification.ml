@@ -940,7 +940,7 @@ let jobs pipeline_type =
           "echo \"Build completed in $((BUILD_END - BUILD_START)) seconds\"";
           "scripts/ci/cache_stats.sh";
         ]
-      |> enable_dune_cache ~cache_size:"20GB"
+      |> enable_dune_cache ~cache_size:"2GB"
     in
     (* This job triggers the debian child pipeline automatically if any
        files in the changeset is modified. It's the same as
