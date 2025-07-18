@@ -971,6 +971,7 @@ grafazos.publish:release-page:
     paths:
     - ./index.md
     - index.html
+  retry: 0
 
 teztale.build:static-x86_64:
   image: ${ci_image_name}/build:${ci_image_tag}

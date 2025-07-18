@@ -986,6 +986,7 @@ grafazos.publish:release-page:
     paths:
     - ./index.md
     - index.html
+  retry: 0
 
 teztale.gitlab:release:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-release:v1.8.0
