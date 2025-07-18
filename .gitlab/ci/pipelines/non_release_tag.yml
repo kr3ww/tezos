@@ -1003,6 +1003,7 @@ teztale.gitlab:release:
   - . ./scripts/ci/datadog_send_job_info.sh
   script:
   - ./teztale/scripts/releases/create_gitlab_release.sh
+  retry: 0
 
 teztale.build:static-x86_64:
   image: ${ci_image_name}/build:${ci_image_tag}

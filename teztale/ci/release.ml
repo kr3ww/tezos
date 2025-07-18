@@ -25,6 +25,7 @@ let job_gitlab_release =
          [Artifacts (job_build_amd64 ()); Artifacts (job_build_arm64 ())])
     ~name:"gitlab:release"
     ["./teztale/scripts/releases/create_gitlab_release.sh"]
+    ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
 
 let job_release_page ~test () =
   job
