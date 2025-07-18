@@ -217,6 +217,7 @@ let octez_jobs ?(test = false) ?(major = true) release_tag_pipeline_type =
         | Schedule_test -> " --dry-run"
         | _ -> "");
       ]
+      ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
   in
   let jobs_dnf_repository = Rpm_repository.jobs Release in
   let jobs_debian_repository = Debian_repository.jobs Release in
