@@ -92,6 +92,7 @@ let job_release_page ~test ?dependencies () =
            ("DISTRIBUTION_ID", "${CLOUDFRONT_DISTRIBUTION_ID}");
          ])
     ["./scripts/releases/publish_release_page.sh"]
+    ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
 
 (** Create an Octez release tag pipeline of type {!release_tag_pipeline_type}.
 
