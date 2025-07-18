@@ -261,6 +261,7 @@ let octez_jobs ?(test = false) ?(major = true) release_tag_pipeline_type =
       ?variables
       ~name:"opam:release"
       [("./scripts/ci/opam-release.sh" ^ if dry_run then " --dry-run" else "")]
+      ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
   in
   let job_promote_to_latest_test =
     Common.job_docker_promote_to_latest

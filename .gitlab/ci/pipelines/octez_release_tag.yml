@@ -922,6 +922,7 @@ opam:release:
   - . ./scripts/ci/datadog_send_job_info.sh
   script:
   - ./scripts/ci/opam-release.sh
+  retry: 0
 
 publish:release-page:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-release:v1.8.0
