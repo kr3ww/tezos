@@ -4,7 +4,7 @@
 
 use account_storage::TezlinkAccount;
 use account_storage::{Manager, TezlinkImplicitAccount, TezlinkOriginatedAccount};
-use mir::ast::Entrypoint;
+use mir::ast::{AddressHash, ByteReprTrait, Entrypoint, KeyHash};
 use mir::{
     ast::{IntoMicheline, Micheline},
     context::Ctx,
@@ -154,6 +154,16 @@ fn record_balance_updates(
     }
 }
 
+fn address_from_contract(contract: Contract) -> AddressHash {
+    match contract {
+        Contract::Implicit(tz1) => AddressHash::Implicit(
+            KeyHash::from_base58_check(&tz1.to_b58check())
+                .expect("Failed to convert tz1 to KeyHash"),
+        ),
+        Contract::Originated(kt1) => AddressHash::Kt1(kt1),
+    }
+}
+
 /// Handles manager transfer operations for both implicit and originated contracts.
 pub fn transfer<Host: Runtime>(
     host: &mut Host,
@@ -171,6 +181,7 @@ pub fn transfer<Host: Runtime>(
         dest,
         amount
     );
+
     // Check source balance
     let mut src_account = TezlinkImplicitAccount::from_public_key_hash(context, src)?;
     let src_contract = Contract::Implicit(src.clone());
@@ -195,7 +206,7 @@ pub fn transfer<Host: Runtime>(
             apply_balance_changes(
                 host,
                 &mut src_account,
-                new_source_balance.clone(),
+                new_source_balance,
                 &mut dest_account,
                 &amount.0,
             )?;
@@ -207,12 +218,31 @@ pub fn transfer<Host: Runtime>(
             apply_balance_changes(
                 host,
                 &mut src_account,
-                new_source_balance.clone(),
+                new_source_balance,
                 &mut dest_contract,
                 &amount.0,
             )?;
-            let new_storage =
-                execute_smart_contract(host, &mut dest_contract, parameter)?;
+
+            // Init MIR parser and context
+            let parser = Parser::default();
+            let mut ctx = Ctx::default();
+            ctx.source = address_from_contract(src_contract);
+            ctx.sender = ctx.source.clone();
+            let (entrypoint, value) = match parameter {
+                Some(param) => (
+                    param.entrypoint,
+                    Micheline::decode_raw(&parser.arena, &param.value)?,
+                ),
+                None => (Entrypoint::default(), Micheline::from(())),
+            };
+            let new_storage = execute_smart_contract(
+                host,
+                &mut dest_contract,
+                entrypoint,
+                value,
+                &parser,
+                &mut ctx,
+            )?;
             (false, Some(new_storage))
         }
     };
@@ -300,37 +330,21 @@ fn apply_balance_changes(
 }
 
 /// Executes the entrypoint logic of an originated smart contract and returns the new storage and consumed gas.
-fn execute_smart_contract<Host: Runtime>(
+fn execute_smart_contract<'a, Host: Runtime>(
     host: &mut Host,
     destination: &mut TezlinkOriginatedAccount,
-    parameter: Option<Parameter>,
+    entrypoint: Entrypoint,
+    value: Micheline<'a>,
+    parser: &'a Parser<'a>,
+    ctx: &mut Ctx<'a>,
 ) -> Result<Vec<u8>, ApplyKernelError> {
-    let parser = Parser::new();
     let code = destination.code(host)?;
     let storage = destination.storage(host)?;
     let contract_micheline = Micheline::decode_raw(&parser.arena, &code)?;
-
-    let (entrypoint, value) = match parameter {
-        Some(param) => (
-            param.entrypoint,
-            Micheline::decode_raw(&parser.arena, &param.value)?,
-        ),
-        None => (Entrypoint::default(), Micheline::from(())),
-    };
-
-    let mut ctx = Ctx::default();
-    let contract_typechecked = contract_micheline.typecheck_script(&mut ctx)?;
-
+    let contract_typechecked = contract_micheline.typecheck_script(ctx)?;
     let storage = Micheline::decode_raw(&parser.arena, &storage)?;
-
-    let (_, new_storage) = contract_typechecked.interpret(
-        &mut ctx,
-        &parser.arena,
-        value,
-        entrypoint,
-        storage,
-    )?;
-
+    let (_, new_storage) =
+        contract_typechecked.interpret(ctx, &parser.arena, value, entrypoint, storage)?;
     let new_storage = new_storage
         .into_micheline_optimized_legacy(&parser.arena)
         .encode();
