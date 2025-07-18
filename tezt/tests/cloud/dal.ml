@@ -24,6 +24,7 @@ module Helpers = Dal_common.Helpers
 module Cli = Scenarios_cli
 open Scenarios_helpers
 open Tezos
+open Yes_crypto
 
 type agent_kind =
   | Bootstrap
@@ -144,11 +145,6 @@ module Node = struct
   let yes_wallet agent =
     let name = Tezt_cloud.Agent.name agent ^ "-yes-wallet" in
     Yes_wallet.Agent.create ~name agent
-
-  let yes_crypto_env =
-    String_map.singleton
-      Tezos_crypto.Helpers.yes_crypto_environment_variable
-      "y"
 
   let init ?(arguments = []) ?data_dir ?identity_file ?dal_config ?env
       ~rpc_external ~name network ~with_yes_crypto ~snapshot ?ppx_profiling
@@ -2520,9 +2516,7 @@ let init_public_network cloud (configuration : configuration)
         let () = toplog "Some agent given (%s)" (Agent.name agent) in
         let () = toplog "Initializing the bootstrap node agent" in
         let with_yes_crypto =
-          match configuration.simulate_network with
-          | Scatter _ | Map _ -> true
-          | Disabled -> false
+          should_enable_yes_crypto configuration.simulate_network
         in
         let* node =
           Node.init
@@ -2669,10 +2663,6 @@ let round_robin_split m lst =
       buckets.(bucket) <- x :: buckets.(bucket))
     (List.rev lst) ;
   Array.to_list buckets |> List.rev
-
-let may_set_yes_crypto = function
-  | Cli.Scatter _ | Map _ -> (Some Node.yes_crypto_env, true)
-  | Disabled -> (None, false)
 
 let init_sandbox_and_activate_protocol cloud (configuration : configuration)
     ?(etherlink_configuration : etherlink_configuration option) agent =
@@ -3912,9 +3902,7 @@ let init_echo_rollup cloud configuration ~bootstrap operator dal_slots
     configuration.data_dir |> Option.map (fun data_dir -> data_dir // name)
   in
   let with_yes_crypto =
-    match configuration.simulate_network with
-    | Scatter _ | Map _ -> true
-    | Disabled -> false
+    should_enable_yes_crypto configuration.simulate_network
   in
   let* node =
     Node.init
