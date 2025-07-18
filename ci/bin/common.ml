@@ -1390,5 +1390,6 @@ module Documentation = struct
       ~interruptible:false
       ?rules
       ["./scripts/ci/doc_publish.sh"]
+      ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
     |> enable_cargo_cache |> enable_sccache
 end
