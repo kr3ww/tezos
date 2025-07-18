@@ -370,6 +370,7 @@ let octez_evm_node_jobs ?(test = false) () =
       ~name:"gitlab:octez-evm-node-release"
       ~description:"Create a GitLab release for Etherlink"
       ["./scripts/ci/create_gitlab_octez_evm_node_release.sh"]
+      ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
   in
   let job_docker_promote_to_latest ~ci_docker_hub () : tezos_job =
     job_docker_authenticated
