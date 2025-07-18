@@ -1119,6 +1119,7 @@ teztale.publish:release-page:
     paths:
     - ./index.md
     - index.html
+  retry: 0
 
 docker:promote_to_latest:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
