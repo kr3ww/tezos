@@ -12,6 +12,7 @@ use crate::Error;
 use paste::paste;
 use tezos_crypto_rs::{
     signature, CryptoError, PublicKeyDerivable, PublicKeySignatureVerifier, PublicKeyWithHash,
+    Signer,
 };
 
 macro_rules! bind_pk_to_pkh {
@@ -113,6 +114,24 @@ bind_derive_pk!(SecretKeySecp256k1, PublicKeySecp256k1);
 bind_derive_pk!(SecretKeyP256, PublicKeyP256);
 bind_derive_pk!(SecretKeyBls, PublicKeyBls);
 bind_derive_pk!(SecretKey, PublicKey);
+
+macro_rules! bind_sign {
+    ($sk:ident, $sig:ident) => {
+        #[uniffi::export]
+        impl $sk {
+            #[doc = "Signs data."]
+            pub fn sign(&self, data: &[u8]) -> Result<$sig, Error> {
+                Ok($sig(self.0.sign(data)?))
+            }
+        }
+    };
+}
+
+bind_sign!(SecretKeyEd25519, Ed25519Signature);
+bind_sign!(SecretKeySecp256k1, Secp256k1Signature);
+bind_sign!(SecretKeyP256, P256Signature);
+bind_sign!(SecretKeyBls, BlsSignature);
+bind_sign!(SecretKey, Signature);
 
 #[cfg(test)]
 mod tests {
@@ -701,4 +720,74 @@ mod tests {
             "Verifying signature of the wrong kind must fail with Crypto(SignatureType(InvalidKind(_)))"
         );
     }
+
+    macro_rules! test_sign {
+        ($name:ident, $sk_ty:ty, $($b58_sk:expr, $msg:expr),+ $(,)?) => {
+            #[test]
+            fn $name() {
+                $(
+                    let bytes = hex::decode($msg).unwrap();
+                    let sk = <$sk_ty>::from_b58check($b58_sk).expect(&format!(
+                        "Deriving {} from {} should succeed",
+                        $b58_sk,
+                        stringify!($sk_ty)
+                    ));
+                    let sig = sk.sign(&bytes).expect(&format!(
+                        "Signing message {} with secret key {} should succeed",
+                        $msg, $b58_sk
+                    ));
+                    let pk = sk.derive_pk().expect(&format!(
+                        "Deriving public key of {} should succeed",
+                        $b58_sk
+                    ));
+                    let res = &pk.verify_signature(&sig, &bytes).expect(&format!(
+                        "Verifying signature {} with public key {} for message {} should succeed",
+                        $b58_sk, sig, $msg
+                    ));
+                    assert!(res, "Signature verification must succeed");
+                )+
+            }
+        };
+    }
+
+    test_sign!(
+        edsk_sign,
+        SecretKeyEd25519,
+        "edsk2stcDLHYC5N5AFowvKTvdQ86zuqQCn7QsFBoFJUgYyHL4xSaYB",
+        "00"
+    );
+
+    test_sign!(
+        spsk_sign,
+        SecretKeySecp256k1,
+        "spsk2YJesPtHH4swmdVdJpGXU1NLnpKiq2nicQFEtR5Eyb6i8Lju4z",
+        "00".repeat(1025)
+    );
+
+    test_sign!(
+        p2sk_sign,
+        SecretKeyP256,
+        "p2sk37fQnziQeeWmZFuTDpf5Kn42BncafWsJ1wZ29yNUzNppV4eN8n",
+        "0501000000076D6573736167650A"
+    );
+
+    test_sign!(
+        blsk_sign,
+        SecretKeyBls,
+        "BLsk2rrqeqLp7ujt4NSCG8W6xDMFDBm6QHoTabeSQ4HjPDewaX4F6k",
+        "6b0061ddc95ed8ed78380609cc9083c06718412510618501be04c80469006f77b4da14874b4971f124798b6f4bb50dd668f61b240ddb8328e2d272082c6000"
+    );
+
+    test_sign!(
+        sk_sign,
+        SecretKey,
+        "edsk2qWwwqoVa2XCiXeaihYVg6BfLcicR1TwC6vf63dCDYPh3qjR2g",
+        "0123",
+        "spsk1nDmRj6hETy89DfJzHnmyFicx853ShpiLHLJAbg2Qu9gYdx35n",
+        "4567",
+        "p2sk3heCRmbfiArx8so4SBevK8t7mPGRqBN8eAYTzZJPWnu6LadRbM",
+        "89ab",
+        "BLsk2SdiXbRuYrWkfkSDbN1tCBGjGV7tTHxjVrokaiJsv17rDd8scd",
+        "cdef",
+    );
 }

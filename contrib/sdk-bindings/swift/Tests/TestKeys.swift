@@ -16,6 +16,7 @@ class TestKeys: XCTestCase {
       ("verifyP2sig", verifyP2sig),
       ("verifySig", verifySig),
       ("verifyWrongSig", verifyWrongSig),
+      ("p2skSign", p2skSign),
     ]
 
     func blpkToTz4() {
@@ -104,5 +105,20 @@ class TestKeys: XCTestCase {
         let sig = try! Signature.fromB58check(data: b58Sig)
         let rawMsg = forgeMessage(msg: msg)
         XCTAssertFalse(try! pk.verifySignature(signature: sig, msg: rawMsg))
+    }
+
+    func p2skSign() {
+        let msg = Data([
+          0x6c, 0x02, 0xc1, 0x07, 0x52, 0xa0, 0xa4, 0xac, 0x42, 0x26,
+          0x29, 0x99, 0xb3, 0xf7, 0x30, 0x0a, 0xe6, 0x0e, 0xe6, 0x2f,
+          0x96, 0x34, 0xab, 0x03, 0x60, 0xa2, 0x03, 0x9a, 0x02, 0xb9,
+          0x07, 0x00, 0x01, 0xcd, 0xc2, 0x32, 0x7f, 0x0b, 0x68, 0xc6,
+          0x2b, 0xc6, 0x82, 0x44, 0xe8, 0x91, 0x35, 0x6d, 0xb2, 0xff,
+          0xc9, 0xaa, 0xbc, 0x00
+        ])
+        let sk = try! SecretKeyP256.fromB58check(data: "p2sk3ne2WApaPmU9QiBK7BKgaSi18YB2J7Sv81YMykyFwWaYYyAoHz")
+        let sig = try! sk.sign(data: msg)
+        let pk = try! sk.derivePk()
+        XCTAssert(try! pk.verifySignature(signature: sig, msg: msg))
     }
 }

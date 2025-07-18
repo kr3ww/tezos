@@ -100,4 +100,12 @@ class KeysTest {
         val rawMsg = forgeMessage(msg)
         assertFalse(pk.verifySignature(sig, rawMsg))
     }
+
+    @Test fun blskSign() {
+        val msg = forgeMessage("a")
+        val sk = SecretKeyBls.fromB58check("BLsk2CJPzPttewLrtdN5cTg6bXfMM2goVvMRKh2b9MPGZiZMcnKhwC")
+	val sig = sk.sign(msg)
+	val pk = sk.derivePk()
+        assertTrue(pk.verifySignature(sig, msg))
+    }
 }
