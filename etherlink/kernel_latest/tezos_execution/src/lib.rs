@@ -419,6 +419,7 @@ pub fn apply_operation<Host: Runtime>(
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use crate::{TezlinkImplicitAccount, TezlinkOriginatedAccount};
     use tezos_crypto_rs::hash::{ContractKt1Hash, SecretKeyEd25519};
     use tezos_data_encoding::types::Narith;
@@ -481,6 +482,8 @@ mod tests {
     }
 
     const CONTRACT_1: &str = "KT1EFxv88KpjxzGNu1ozh9Vta4BaV3psNknp";
+
+    const CONTRACT_2: &str = "KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton";
 
     static SCRIPT: &str = r#"
         parameter string;
@@ -576,6 +579,24 @@ mod tests {
                 parameters,
             })],
         )
+    }
+
+    fn make_batch(operations: Vec<Operation>) -> Operation {
+        assert!(
+            !operations.is_empty(),
+            "Cannot create batch from empty operation list"
+        );
+
+        let branch = operations[0].branch.clone();
+        let signature = operations[0].signature.clone();
+
+        let content = operations.into_iter().flat_map(|op| op.content).collect();
+
+        Operation {
+            branch,
+            content,
+            signature,
+        }
     }
 
     // This function setups an account that will pass the validity checks
@@ -1262,5 +1283,182 @@ mod tests {
         assert_eq!(destination.balance(&host).unwrap(), 50_u64.into());
 
         assert_eq!(receipt, expected_receipt);
+    }
+
+    #[test]
+    fn apply_two_valid_operations() {
+        let mut host = MockKernelHost::default();
+        let ctx = context::Context::init_context();
+
+        let src = bootstrap1();
+        let dest = bootstrap2();
+
+        // src & dest each credited with 50ꜩ
+        let _src_acc = init_account(&mut host, &src.pkh);
+        let _dst_acc = init_account(&mut host, &dest.pkh);
+
+        // op‑1: reveal
+        let reveal = make_reveal_operation(0, 1, 0, 0, src.clone());
+
+        // op‑2: transfer 10ꜩ to dest
+        let transfer = make_transfer_operation(
+            0,
+            2,
+            0,
+            0,
+            src.clone(),
+            10u64.into(),
+            Contract::Implicit(dest.pkh.clone()),
+            None,
+        );
+
+        let batch = make_batch(vec![reveal, transfer]);
+
+        let receipts = apply_operation(&mut host, &ctx, batch).expect("kernel panic");
+
+        log!(host, Debug, "{:?}", receipts);
+
+        assert_eq!(receipts.len(), 2);
+
+        // counter updated, balances moved
+        assert_eq!(
+            TezlinkImplicitAccount::from_public_key_hash(&ctx, &src.pkh)
+                .unwrap()
+                .balance(&host)
+                .unwrap(),
+            40u64.into()
+        );
+        assert_eq!(
+            TezlinkImplicitAccount::from_public_key_hash(&ctx, &dest.pkh)
+                .unwrap()
+                .balance(&host)
+                .unwrap(),
+            60u64.into()
+        );
+    }
+
+    #[test]
+    fn apply_valid_then_invalid_operation_is_atomic() {
+        let mut host = MockKernelHost::default();
+        let ctx = context::Context::init_context();
+
+        let src = bootstrap1();
+        let dest = bootstrap2();
+
+        let _src_acc = init_account(&mut host, &src.pkh);
+        let _dst_acc = init_account(&mut host, &dest.pkh);
+
+        let reveal = make_reveal_operation(0, 1, 0, 0, src.clone());
+
+        let bad_transfer = make_transfer_operation(
+            0,
+            2,
+            0,
+            0,
+            src.clone(),
+            1_000u64.into(),
+            Contract::Implicit(dest.pkh),
+            None,
+        );
+
+        let batch = make_batch(vec![reveal, bad_transfer]);
+
+        let receipts = apply_operation(&mut host, &ctx, batch).expect("kernel panic");
+
+        assert_eq!(receipts.len(), 2);
+        assert_eq!(
+            TezlinkImplicitAccount::from_public_key_hash(&ctx, &src.pkh)
+                .unwrap()
+                .balance(&host)
+                .unwrap(),
+            50u64.into()
+        );
+        assert_eq!(
+            TezlinkImplicitAccount::from_public_key_hash(&ctx, &src.pkh)
+                .unwrap()
+                .manager(&host)
+                .unwrap(),
+            Manager::NotRevealed(src.pkh.clone())
+        );
+    }
+
+    #[test]
+    fn apply_smart_contract_failure_reverts_batch() {
+        let mut host = MockKernelHost::default();
+        let parser = mir::parser::Parser::new();
+
+        let src = bootstrap1();
+        init_account(&mut host, &src.pkh);
+
+        let fail_dest = ContractKt1Hash::from_base58_check(CONTRACT_1).unwrap();
+        let succ_dest = ContractKt1Hash::from_base58_check(CONTRACT_2).unwrap();
+
+        init_contract(&mut host, &fail_dest, FAILING_SCRIPT, "Unit", &0_u64.into());
+        let succ_account =
+            init_contract(&mut host, &succ_dest, SCRIPT, "\"initial\"", &0_u64.into());
+
+        let succ_transfer = make_transfer_operation(
+            0,
+            1,
+            0,
+            0,
+            src.clone(),
+            1u64.into(),
+            Contract::Originated(succ_dest.clone()),
+            Some(Parameter {
+                entrypoint: mir::ast::entrypoint::Entrypoint::default(),
+                value: parser.parse("\"Hello world\"").unwrap().encode(),
+            }),
+        );
+
+        let fail_transfer = make_transfer_operation(
+            0,
+            2,
+            0,
+            0,
+            src.clone(),
+            1u64.into(),
+            Contract::Originated(fail_dest.clone()),
+            Some(Parameter {
+                entrypoint: mir::ast::entrypoint::Entrypoint::default(),
+                value: parser.parse("Unit").unwrap().encode(),
+            }),
+        );
+
+        let batch = make_batch(vec![succ_transfer, fail_transfer]);
+
+        let receipts =
+            apply_operation(&mut host, &context::Context::init_context(), batch)
+                .expect("kernel panic");
+
+        log!(host, Debug, "{:?}", receipts);
+
+        assert!(
+            matches!(
+                &receipts[0],
+                OperationResultSum::Transfer(OperationResult {
+                    result: ContentResult::Applied(_),
+                    ..
+                })
+            ),
+            "First receipt should be Applied Transfer"
+        );
+
+        assert!(
+            matches!(
+                &receipts[1],
+                OperationResultSum::Transfer(OperationResult {
+                    result: ContentResult::Failed(_),
+                    ..
+                })
+            ),
+            "Second receipt should be Failed Reveal"
+        );
+
+        // Storage must have reverted
+        assert!(
+            succ_account.storage(&host).unwrap()
+                == parser.parse("\"initial\"").unwrap().encode()
+        )
     }
 }
