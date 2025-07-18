@@ -59,7 +59,9 @@ ocaml-check:
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
   script:
+  - scripts/ci/cache_stats.sh
   - dune build @check --stop-on-first-error
+  - scripts/ci/cache_stats.sh
   after_script:
   - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)

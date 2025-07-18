@@ -932,7 +932,11 @@ let jobs pipeline_type =
         (* Stops on first error for easier detection of problems in
            the log and to reduce time to merge of other MRs further
            down the merge train. *)
-        ["dune build @check --stop-on-first-error"]
+        [
+          "scripts/ci/cache_stats.sh";
+          "dune build @check --stop-on-first-error";
+          "scripts/ci/cache_stats.sh";
+        ]
       |> enable_cargo_cache
       |> enable_sccache ~cache_size:"2G"
       |> enable_dune_cache ~cache_size:"4GB"
