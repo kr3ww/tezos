@@ -940,8 +940,6 @@ let jobs pipeline_type =
           "echo \"Build completed in $((BUILD_END - BUILD_START)) seconds\"";
           "scripts/ci/cache_stats.sh";
         ]
-      |> enable_cargo_cache
-      |> enable_sccache ~cache_size:"20G"
       |> enable_dune_cache ~cache_size:"20GB"
     in
     (* This job triggers the debian child pipeline automatically if any
