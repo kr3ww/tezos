@@ -921,7 +921,7 @@ let jobs pipeline_type =
         ~stage:Stages.test
         ~retry:
           {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
-        ~dependencies:dependencies_needs_start
+        ~dependencies:(Dependent [])
         ~rules:(make_rules ~changes:changeset_ocaml_check_files ())
         ~before_script:
           (before_script
@@ -1296,20 +1296,22 @@ let jobs pipeline_type =
           ~before_script:(before_script ~eval_opam:true [])
           ["dune runtest resto"]
       in
-      [
-        job_ocaml_check;
-        oc_unit_non_proto_x86_64;
-        oc_unit_etherlink_x86_64;
-        oc_unit_other_x86_64;
-        oc_unit_proto_x86_64;
-        oc_unit_non_proto_arm64;
-        oc_unit_webassembly_x86_64;
-        oc_unit_protocol_compiles;
-        de_unit Amd64 ();
-        de_unit Arm64 ~storage:Ramfs ();
-        resto_unit Amd64 ();
-        resto_unit Arm64 ~storage:Ramfs ();
-      ]
+      ignore
+        [
+          job_ocaml_check;
+          oc_unit_non_proto_x86_64;
+          oc_unit_etherlink_x86_64;
+          oc_unit_other_x86_64;
+          oc_unit_proto_x86_64;
+          oc_unit_non_proto_arm64;
+          oc_unit_webassembly_x86_64;
+          oc_unit_protocol_compiles;
+          de_unit Amd64 ();
+          de_unit Arm64 ~storage:Ramfs ();
+          resto_unit Amd64 ();
+          resto_unit Arm64 ~storage:Ramfs ();
+        ] ;
+      [job_ocaml_check]
     in
     let job_oc_integration_compiler_rejections : tezos_job =
       job
@@ -1909,8 +1911,10 @@ let jobs pipeline_type =
             job_base_images_trigger;
           ]
     in
-    jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_kernels
-    @ jobs_unit @ jobs_install_octez @ jobs_tezt
+    ignore
+      (jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings
+     @ jobs_kernels @ jobs_unit @ jobs_install_octez @ jobs_tezt) ;
+    jobs_unit
   in
 
   (*Coverage jobs *)
@@ -2201,4 +2205,6 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual
+  ignore
+    (start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual) ;
+  test
