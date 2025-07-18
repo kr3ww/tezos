@@ -17,6 +17,7 @@ let job_gitlab_release =
     ~dependencies:(Dependent [Artifacts (Common.job_build ())])
     ~name:"gitlab:release"
     ["./grafazos/scripts/releases/create_gitlab_release.sh"]
+    ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
 
 let job_release_page ~test () =
   job
