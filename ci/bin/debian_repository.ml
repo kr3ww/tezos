@@ -282,6 +282,7 @@ let jobs pipeline_type =
              Artifacts job_build_data_packages;
            ])
       ~variables:(archs_variables pipeline_type)
+      ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
       ~image:Images.ubuntu_noble
       ["./scripts/ci/create_debian_repo.sh ubuntu noble jammy"]
   in
