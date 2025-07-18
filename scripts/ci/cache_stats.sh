@@ -12,6 +12,6 @@ echo "Dune cache:" && du -sh "$DUNE_CACHE_DIR" 2> /dev/null || echo "No dune cac
 echo "Cargo cache:" && du -sh "$CARGO_CACHE_DIR" 2> /dev/null || echo "No cargo cache"
 echo "sccache cache:" && du -sh "$SCCACHE_DIR" 2> /dev/null || echo "No sccache cache"
 
-dune cache size
+echo "dune cache size" && dune cache size
 
-command -v sccache > /dev/null && sccache --show-stats || echo "sccache not available"
+echo "sccache --show-stats" && command -v sccache > /dev/null && sccache --show-stats || echo "sccache not available"
