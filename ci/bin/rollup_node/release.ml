@@ -117,6 +117,7 @@ let jobs ?(test = false) () =
       ~dependencies
       ~name:"gitlab:octez-smart-rollup-node-release"
       ["./scripts/rollup_node/releases/create_gitlab_release.sh"]
+      ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
   in
   [
     Tezos_ci.job_datadog_pipeline_trace;

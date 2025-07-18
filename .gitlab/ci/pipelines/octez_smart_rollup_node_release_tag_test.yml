@@ -241,3 +241,4 @@ rollup-node.gitlab:octez-smart-rollup-node-release:
   - . ./scripts/ci/datadog_send_job_info.sh
   script:
   - ./scripts/rollup_node/releases/create_gitlab_release.sh
+  retry: 0
