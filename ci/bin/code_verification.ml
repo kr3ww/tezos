@@ -934,7 +934,10 @@ let jobs pipeline_type =
            down the merge train. *)
         [
           "scripts/ci/cache_stats.sh";
+          "BUILD_START=$(date +%s)";
           "dune build @check --stop-on-first-error";
+          "BUILD_END=$(date +%s)";
+          "echo 'Build completed in $((BUILD_END - BUILD_START)) seconds'";
           "scripts/ci/cache_stats.sh";
         ]
       |> enable_cargo_cache
