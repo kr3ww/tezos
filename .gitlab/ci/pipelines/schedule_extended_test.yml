@@ -65,11 +65,11 @@ ocaml-check-new:
   after_script:
   - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
-  - dune cache trim --size=4GB
+  - dune cache trim --size=20GB
   variables:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 2G
+    SCCACHE_CACHE_SIZE: 20G
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache

@@ -938,8 +938,8 @@ let jobs pipeline_type =
           "scripts/ci/cache_stats.sh";
         ]
       |> enable_cargo_cache
-      |> enable_sccache ~cache_size:"2G"
-      |> enable_dune_cache ~cache_size:"4GB"
+      |> enable_sccache ~cache_size:"20G"
+      |> enable_dune_cache ~cache_size:"20GB"
     in
     (* This job triggers the debian child pipeline automatically if any
        files in the changeset is modified. It's the same as
