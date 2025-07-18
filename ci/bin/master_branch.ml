@@ -88,7 +88,7 @@ let octez_distribution_docker_jobs =
     job_docker_amd64_experimental;
     job_docker_arm64_experimental;
     (* Stage: prepare_release *)
-    job_docker_merge_manifests;
+    job_docker_merge_manifests ();
   ]
 
 let jobs =
