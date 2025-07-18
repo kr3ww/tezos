@@ -759,6 +759,7 @@ let job_docker_promote_to_latest ?dependencies ~ci_docker_hub () : tezos_job =
     ~name:"docker:promote_to_latest"
     ~ci_docker_hub
     ["./scripts/ci/docker_promote_to_latest.sh"]
+    ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
 
 type bin_package_target = Rpm
 

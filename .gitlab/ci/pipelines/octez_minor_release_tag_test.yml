@@ -927,6 +927,7 @@ docker:promote_to_latest:
   variables:
     DOCKER_VERSION: 24.0.7
     CI_DOCKER_HUB: "false"
+  retry: 0
 
 opam:release:
   image: ${ci_image_name}/prebuild:${ci_image_tag}

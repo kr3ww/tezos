@@ -382,6 +382,7 @@ let octez_evm_node_jobs ?(test = false) () =
         "./scripts/ci/docker_promote_to_latest.sh octez-evm-node-latest \
          ./scripts/ci/octez-evm-node-release.sh";
       ]
+      ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
   in
   [
     (* Stage: start *)
