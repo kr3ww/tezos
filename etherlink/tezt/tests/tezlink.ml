@@ -735,6 +735,28 @@ let test_tezlink_produceBlock =
     ~error_msg:"Expected new block number to be %L, but got: %R" ;
   unit
 
+let test_tezlink_sync =
+  register_tezlink_test ~title:"Test Tezlink sync" ~tags:["sync"]
+  @@ fun {sequencer; client; sc_rollup_node; proxy; _} _protocol ->
+  let*@ _ = produce_block sequencer in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~proxy ~sequencer ~client ()
+  in
+  unit
+
+let test_tezlink_automated_block_production =
+  register_tezlink_test
+    ~title:"Test Tezlink automated block production"
+    ~tags:["auto"]
+    ~time_between_blocks:(Time_between_blocks 3.)
+  @@ fun {sequencer; proxy; sc_rollup_node; client; _} _protocol ->
+  let target_block_number = 5 in
+  let* () = Evm_node.wait_for_blueprint_applied sequencer target_block_number in
+  let* () =
+    bake_until_sync ~__LOC__ ~sc_rollup_node ~proxy ~sequencer ~client ()
+  in
+  unit
+
 let test_tezlink_hash_rpc =
   register_tezlink_test ~title:"Test Tezlink hash rpc" ~tags:["rpc"; "hash"]
   @@ fun {sequencer; _} _protocol ->
@@ -924,6 +946,114 @@ let test_tezlink_reveal =
       ~error_msg:"Expected %R but got %L") ;
   unit
 
+let test_tezlink_reveal_transfer_batch =
+  let bootstrap_balance = Tez.of_mutez_int 3_800_000_000_000 in
+  register_tezlink_test
+    ~title:"Test Tezlink reveal+transfer batch"
+    ~tags:["kernel"; "reveal"; "transfer"; "batch"]
+    ~bootstrap_accounts:[Constant.bootstrap1]
+  @@ fun {sequencer; client; _} _protocol ->
+  (* call the balance rpc and parse the result *)
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        Endpoint.
+          {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  (* FIXME: We produce 2 blocks so that head~2, which is used byt the client
+     for the transaction branch, is a valid block param *)
+  let*@ _ = produce_block sequencer in
+  let*@ _ = produce_block sequencer in
+  let amount1 = Tez.of_int 2 in
+  Log.info "Crediting bootstrap2" ;
+  let* () =
+    Client.transfer
+      ~endpoint
+      ~amount:amount1
+      ~giver:Constant.bootstrap1.alias
+      ~receiver:Constant.bootstrap2.alias
+      ~burn_cap:Tez.one
+      client
+  in
+  let*@ _ = produce_block sequencer in
+  let* balance1 =
+    Client.get_balance_for ~endpoint ~account:Constant.bootstrap1.alias client
+  in
+  let* balance2 =
+    Client.get_balance_for ~endpoint ~account:Constant.bootstrap2.alias client
+  in
+  Check.(
+    (Tez.to_mutez balance1
+    = Tez.to_mutez bootstrap_balance - Tez.to_mutez amount1)
+      int)
+    ~error_msg:"Wrong balance for bootstrap1: exptected %R, actual %L" ;
+  Check.((Tez.to_mutez balance2 = Tez.to_mutez amount1) int)
+    ~error_msg:"Wrong balance for bootstrap2: exptected %R, actual %L" ;
+  let amount2 = Tez.one in
+  Log.info
+    "Attempt to transfer from unrevealed account, should fail because batches \
+     are not yet supported" ;
+  let* () =
+    Client.transfer
+      ~endpoint
+      ~amount:amount2
+      ~giver:Constant.bootstrap2.alias
+      ~receiver:Constant.bootstrap1.alias
+      ~burn_cap:Tez.one
+      client
+      ~expect_failure:
+        (* The operation is not valid but we don't yet
+           validate operations before inclusion in a
+           block. The operation is silently accepted and
+           will have no effect. *)
+        true
+  in
+  let*@ _ = produce_block sequencer in
+  let*@ _ = produce_block sequencer in
+  let* balance1 =
+    Client.get_balance_for ~endpoint ~account:Constant.bootstrap1.alias client
+  in
+  let* balance2 =
+    Client.get_balance_for ~endpoint ~account:Constant.bootstrap2.alias client
+  in
+  Check.(
+    (Tez.to_mutez balance1
+    = Tez.to_mutez bootstrap_balance - Tez.to_mutez amount1)
+      int)
+    ~error_msg:"Wrong balance for bootstrap1: exptected %R, actual %L" ;
+  Check.((Tez.to_mutez balance2 = Tez.to_mutez amount1) int)
+    ~error_msg:"Wrong balance for bootstrap2: exptected %R, actual %L" ;
+  Log.info "Revealing key of bootstrap2" ;
+  let*! () = Client.reveal ~endpoint ~src:Constant.bootstrap2.alias client in
+  let*@ _ = produce_block sequencer in
+  Log.info "Transferring from revealed account bootstrap2" ;
+  let* () =
+    Client.transfer
+      ~endpoint
+      ~amount:amount2
+      ~giver:Constant.bootstrap2.alias
+      ~receiver:Constant.bootstrap1.alias
+      ~burn_cap:Tez.one
+      client
+  in
+  let*@ _ = produce_block sequencer in
+  let* balance1 =
+    Client.get_balance_for ~endpoint ~account:Constant.bootstrap1.alias client
+  in
+  let* balance2 =
+    Client.get_balance_for ~endpoint ~account:Constant.bootstrap2.alias client
+  in
+  Check.(
+    (Tez.to_mutez balance1
+    = Tez.to_mutez bootstrap_balance
+      - Tez.to_mutez amount1 + Tez.to_mutez amount2)
+      int)
+    ~error_msg:"Wrong balance for bootstrap1: exptected %R, actual %L" ;
+  Check.(
+    (Tez.to_mutez balance2 = Tez.to_mutez amount1 - Tez.to_mutez amount2) int)
+    ~error_msg:"Wrong balance for bootstrap2: exptected %R, actual %L" ;
+  unit
+
 let test_tezlink_execution =
   let contract = Michelson_contracts.concat_hello () in
   register_tezlink_test
@@ -1062,6 +1192,8 @@ let () =
   test_tezlink_header [Alpha] ;
   test_tezlink_constants [Alpha] ;
   test_tezlink_produceBlock [Alpha] ;
+  test_tezlink_sync [Alpha] ;
+  test_tezlink_automated_block_production [Alpha] ;
   test_tezlink_hash_rpc [Alpha] ;
   test_tezlink_raw_json_cycle [Alpha] ;
   test_tezlink_chain_id [Alpha] ;
@@ -1069,6 +1201,7 @@ let () =
   test_tezlink_transfer [Alpha] ;
   test_tezlink_transfer_and_wait [Alpha] ;
   test_tezlink_reveal [Alpha] ;
+  test_tezlink_reveal_transfer_batch [Alpha] ;
   test_tezlink_block_info [Alpha] ;
   test_tezlink_storage [Alpha] ;
   test_tezlink_execution [Alpha] ;
