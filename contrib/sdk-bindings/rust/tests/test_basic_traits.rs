@@ -112,6 +112,30 @@ generate_tests!(
 );
 
 generate_tests!(
+    SecretKeyEd25519,
+    "edsk3x51ok91omWQd5ZBzBuMV3pjCyFCjxh4fyoTRJ4QYuk59sjZch",
+    "edsk4BYt5bFFa7rHeoZSxgbTUJFYJjSynS9tFgFBzjQpRTL4Gku2x2"
+);
+
+generate_tests!(
+    SecretKeySecp256k1,
+    "spsk1ppL4ohtyZeighKZehzfGr2p6dL51kwQqEV2N1sNT7rx9cg5jG",
+    "spsk236JVFEqgJtsg4EbVeMjcppsumD1CdwNiBnP1YWeDhHubWRh1Z"
+);
+
+generate_tests!(
+    SecretKeyP256,
+    "p2sk432A1xe56akKM7n8vk4g7tSyTTWodJgcwwH9mSmA6jjrApUB3F",
+    "p2sk3ne2WApaPmU9QiBK7BKgaSi18YB2J7Sv81YMykyFwWaYYyAoHz"
+);
+
+generate_tests!(
+    SecretKeyBls,
+    "BLsk27Wo9tVS8XbNDfCD7X9FnQBwZ4o2gQCZxXkJRmdFYoUTvuTu1S",
+    "BLsk1wk9JVZKhzsdHExkMR2kAPeZrdtpLaACTMtwxzvavje3n22msQ"
+);
+
+generate_tests!(
     UnknownSignature,
     // sk: spsk36wmmgfs88ffW7ujgw9wm511zhZUkM4GnsYxhHMD9ZDy1AsKRa
     // msg: "a"
@@ -182,6 +206,12 @@ generate_tests!(
     "tz1XnHxtAwqiJzwNicuU1A1haG2RW5sxJ2VJ",
     // sk: p2sk432A1xe56akKM7n8vk4g7tSyTTWodJgcwwH9mSmA6jjrApUB3F
     "tz3co4CsEMspEpBC7TstUupntak7zTixZyhH"
+);
+
+generate_tests!(
+    SecretKey,
+    "edsk4abGREee5mNXXBQ6mm14YMbRpinMHSi7iKJCyou39agACSfnxf",
+    "p2sk35P3PjBAGA7TLjzK9jkSerSj1n9sP2ttLtaQ3HR6Uv71smpFzB"
 );
 
 generate_tests!(

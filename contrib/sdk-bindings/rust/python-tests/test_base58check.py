@@ -7,6 +7,8 @@ from tezos import (
     ContractTz1Hash,
     PublicKeyBls,
     PublicKey,
+    SecretKeyEd25519,
+    SecretKey,
     Ed25519Signature,
     UnknownSignature,
     Contract,
@@ -35,6 +37,20 @@ def test_pk_decode_encode():
     pk = PublicKey.from_b58check(base_b58_pk)
     b58_pk = pk.to_b58check()
     assert b58_pk == base_b58_pk
+
+
+def test_edsk_decode_encode():
+    base_b58_sk = "edsk3x51ok91omWQd5ZBzBuMV3pjCyFCjxh4fyoTRJ4QYuk59sjZch"
+    sk = SecretKeyEd25519.from_b58check(base_b58_sk)
+    b58_sk = sk.to_b58check()
+    assert b58_sk == base_b58_sk
+
+
+def test_sk_decode_encode():
+    base_b58_sk = "spsk236JVFEqgJtsg4EbVeMjcppsumD1CdwNiBnP1YWeDhHubWRh1Z"
+    sk = SecretKey.from_b58check(base_b58_sk)
+    b58_sk = sk.to_b58check()
+    assert b58_sk == base_b58_sk
 
 
 def test_edsig_decode_encode():

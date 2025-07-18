@@ -11,6 +11,8 @@ class TestBase58Check: XCTestCase {
       ("tz1DecodeEncode", tz1DecodeEncode),
       ("blpkDecodeEncode", blpkDecodeEncode),
       ("pkDecodeEncode", pkDecodeEncode),
+      ("blskDecodeEncode", blskDecodeEncode),
+      ("skDecodeEncode", skDecodeEncode),
       ("p2SigDecodeEncode", p2SigDecodeEncode),
       ("sigDecodeEncode", sigDecodeEncode),
       ("kt1DecodeEncode", kt1DecodeEncode),
@@ -39,6 +41,20 @@ class TestBase58Check: XCTestCase {
         let pk = try! PublicKey.fromB58check(data: baseB58Pk)
         let b58Pk = pk.toB58check()
         XCTAssertEqual(baseB58Pk, b58Pk)
+    }
+
+    func blskDecodeEncode() {
+        let baseB58Sk = "BLsk1wk9JVZKhzsdHExkMR2kAPeZrdtpLaACTMtwxzvavje3n22msQ"
+        let sk = try! SecretKeyBls.fromB58check(data: baseB58Sk)
+        let b58Sk = sk.toB58check()
+        XCTAssertEqual(baseB58Sk, b58Sk)
+    }
+
+    func skDecodeEncode() {
+        let baseB58Sk = "edsk4BYt5bFFa7rHeoZSxgbTUJFYJjSynS9tFgFBzjQpRTL4Gku2x2"
+        let sk = try! SecretKey.fromB58check(data: baseB58Sk)
+        let b58Sk = sk.toB58check()
+        XCTAssertEqual(baseB58Sk, b58Sk)
     }
 
     func p2SigDecodeEncode() {

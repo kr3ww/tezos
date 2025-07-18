@@ -6,7 +6,7 @@ use crate::Error;
 use paste::paste;
 use tezos_crypto_rs::{
     hash::{self, HashTrait},
-    public_key, public_key_hash, signature,
+    public_key, public_key_hash, secret_key, signature,
 };
 use tezos_protocol::contract;
 
@@ -52,6 +52,10 @@ bind_hash!(PublicKeyEd25519, hash::PublicKeyEd25519);
 bind_hash!(PublicKeySecp256k1, hash::PublicKeySecp256k1);
 bind_hash!(PublicKeyP256, hash::PublicKeyP256);
 bind_hash!(PublicKeyBls, hash::PublicKeyBls);
+bind_hash!(SecretKeyEd25519, hash::SecretKeyEd25519);
+bind_hash!(SecretKeySecp256k1, hash::SecretKeySecp256k1);
+bind_hash!(SecretKeyP256, hash::SecretKeyP256);
+bind_hash!(SecretKeyBls, hash::SecretKeyBls);
 bind_hash!(UnknownSignature, hash::UnknownSignature);
 bind_hash!(Ed25519Signature, hash::Ed25519Signature);
 bind_hash!(Secp256k1Signature, hash::Secp256k1Signature);
@@ -61,4 +65,5 @@ bind_hash!(BlsSignature, hash::BlsSignature);
 bind_hash!(Contract, contract::Contract);
 bind_hash!(PublicKey, public_key::PublicKey);
 bind_hash!(PublicKeyHash, public_key_hash::PublicKeyHash);
+bind_hash!(SecretKey, secret_key::SecretKey);
 bind_hash!(Signature, signature::Signature);

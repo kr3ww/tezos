@@ -35,6 +35,20 @@ class Base58CheckTest {
         assertEquals(baseB58Pk, b58Pk)
     }
 
+    @Test fun p2skDecodeEncode() {
+        val baseB58Sk = "p2sk3ne2WApaPmU9QiBK7BKgaSi18YB2J7Sv81YMykyFwWaYYyAoHz"
+        val sk = SecretKeyP256.fromB58check(baseB58Sk)
+        val b58Sk = sk.toB58check()
+        assertEquals(baseB58Sk, b58Sk)
+    }
+
+    @Test fun skDecodeEncode() {
+        val baseB58Sk = "BLsk27Wo9tVS8XbNDfCD7X9FnQBwZ4o2gQCZxXkJRmdFYoUTvuTu1S"
+        val sk = SecretKey.fromB58check(baseB58Sk)
+        val b58Sk = sk.toB58check()
+        assertEquals(baseB58Sk, b58Sk)
+    }
+
     @Test fun spSig() {
         // sk: spsk1ppL4ohtyZeighKZehzfGr2p6dL51kwQqEV2N1sNT7rx9cg5jG
         // msg: "a"

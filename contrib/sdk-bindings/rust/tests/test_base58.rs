@@ -111,6 +111,39 @@ test_b58check!(
 );
 
 test_b58check!(
+    edsk_decode_encode,
+    SecretKeyEd25519,
+    "edsk2stcDLHYC5N5AFowvKTvdQ86zuqQCn7QsFBoFJUgYyHL4xSaYB"
+);
+
+test_b58check!(
+    spsk_decode_encode,
+    SecretKeySecp256k1,
+    "spsk2YJesPtHH4swmdVdJpGXU1NLnpKiq2nicQFEtR5Eyb6i8Lju4z"
+);
+
+test_b58check!(
+    p2sk_decode_encode,
+    SecretKeyP256,
+    "p2sk37fQnziQeeWmZFuTDpf5Kn42BncafWsJ1wZ29yNUzNppV4eN8n"
+);
+
+test_b58check!(
+    blsk_decode_encode,
+    SecretKeyBls,
+    "BLsk2rrqeqLp7ujt4NSCG8W6xDMFDBm6QHoTabeSQ4HjPDewaX4F6k"
+);
+
+test_b58check!(
+    sk_decode_encode,
+    SecretKey,
+    "edsk2qWwwqoVa2XCiXeaihYVg6BfLcicR1TwC6vf63dCDYPh3qjR2g",
+    "spsk1nDmRj6hETy89DfJzHnmyFicx853ShpiLHLJAbg2Qu9gYdx35n",
+    "p2sk3heCRmbfiArx8so4SBevK8t7mPGRqBN8eAYTzZJPWnu6LadRbM",
+    "BLsk2SdiXbRuYrWkfkSDbN1tCBGjGV7tTHxjVrokaiJsv17rDd8scd",
+);
+
+test_b58check!(
     edsig_decode_encode,
     Ed25519Signature,
     // sk: edsk3x51ok91omWQd5ZBzBuMV3pjCyFCjxh4fyoTRJ4QYuk59sjZch
