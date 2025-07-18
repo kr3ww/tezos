@@ -4,7 +4,10 @@
 
 use account_storage::TezlinkAccount;
 use account_storage::{Manager, TezlinkImplicitAccount, TezlinkOriginatedAccount};
-use mir::ast::{AddressHash, ByteReprTrait, Entrypoint, KeyHash};
+use mir::ast::{
+    AddressHash, ByteReprTrait, Entrypoint, KeyHash, Operation, OperationInfo,
+    TransferTokens,
+};
 use mir::{
     ast::{IntoMicheline, Micheline},
     context::Ctx,
@@ -12,6 +15,7 @@ use mir::{
 };
 use num_bigint::{BigInt, BigUint};
 use num_traits::ops::checked::CheckedSub;
+use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_crypto_rs::{base58::FromBase58CheckError, PublicKeyWithHash};
 use tezos_data_encoding::types::Narith;
 use tezos_evm_logging::{log, Level::*};
@@ -154,6 +158,19 @@ fn record_balance_updates(
     }
 }
 
+//TODO FIXE ME before review just use PublicKeyHash in MIR
+fn contract_from_address(address: AddressHash) -> Contract {
+    match address {
+        AddressHash::Kt1(kt1) => Contract::Originated(kt1),
+        AddressHash::Implicit(key_hash) => Contract::Implicit(
+            PublicKeyHash::from_b58check(&key_hash.to_base58_check())
+                .expect("Failed to convert key hash to PublicKeyHash"),
+        ),
+        _ => {
+            panic!("Unsupported address type: {:?}", address);
+        }
+    }
+}
 fn address_from_contract(contract: Contract) -> AddressHash {
     match contract {
         Contract::Implicit(tz1) => AddressHash::Implicit(
@@ -165,7 +182,7 @@ fn address_from_contract(contract: Contract) -> AddressHash {
 }
 
 /// Handles manager transfer operations for both implicit and originated contracts.
-pub fn transfer<Host: Runtime>(
+pub fn transfer_external<Host: Runtime>(
     host: &mut Host,
     context: &context::Context,
     src: &PublicKeyHash,
@@ -212,7 +229,7 @@ pub fn transfer<Host: Runtime>(
             )?;
             (allocated, None)
         }
-        Contract::Originated(_) => {
+        Contract::Originated(desthash) => {
             let mut dest_contract =
                 TezlinkOriginatedAccount::from_contract(context, dest)?;
             apply_balance_changes(
@@ -235,7 +252,7 @@ pub fn transfer<Host: Runtime>(
                 ),
                 None => (Entrypoint::default(), Micheline::from(())),
             };
-            let new_storage = execute_smart_contract(
+            let (new_storage, internal_operations) = execute_smart_contract(
                 host,
                 &mut dest_contract,
                 entrypoint,
@@ -243,6 +260,30 @@ pub fn transfer<Host: Runtime>(
                 &parser,
                 &mut ctx,
             )?;
+            for internal_op in internal_operations {
+                log!(host, Debug, "Internal operation: {:?}", internal_op);
+                if let Operation::TransferTokens(info) = internal_op.operation {
+                    let internal_receipt = transfer_internal(
+                        host,
+                        context,
+                        desthash,
+                        &mut dest_contract,
+                        &parser,
+                        &mut ctx,
+                        info,
+                    )?;
+                    if internal_receipt.is_err() {
+                        //TODO Aggregate the error from the internal transfer
+                    }
+                } else {
+                    log!(
+                        host,
+                        Debug,
+                        "Unsupported internal operation: {:?}",
+                        internal_op
+                    );
+                }
+            }
             (false, Some(new_storage))
         }
     };
@@ -259,6 +300,114 @@ pub fn transfer<Host: Runtime>(
         paid_storage_size_diff: 0_u64.into(),
         allocated_destination_contract,
     })))
+}
+
+/// Handles manager transfer operations for both implicit and originated contracts.
+pub fn transfer_internal<'a, Host: Runtime>(
+    host: &mut Host,
+    context: &context::Context,
+    src: &ContractKt1Hash,
+    src_account: &mut TezlinkOriginatedAccount,
+    parser: &'a Parser<'a>,
+    ctx: &mut Ctx<'a>,
+    TransferTokens {
+        param,
+        destination_address,
+        amount,
+    }: TransferTokens<'a>,
+    //TODO Emit InternalReceipt
+) -> ExecutionResult<()> {
+    let amount = Narith(amount.try_into().unwrap_or(BigUint::ZERO));
+    let src_contract = Contract::Originated(src.clone());
+    let dest = contract_from_address(destination_address.hash);
+    log!(
+        host,
+        Debug,
+        "Applying an internal transfer operation from {:?} to {:?} of {:?} mutez",
+        src_contract,
+        dest,
+        amount
+    );
+    println!(
+        "Applying an internal transfer operation from {:?} to {:?} of {:?} mutez",
+        src_contract, dest, amount
+    );
+    let balance_verification =
+        record_balance_updates(host, &src_contract, src_account, &dest, &amount)?;
+    let (new_source_balance, _balance_updates) = match balance_verification {
+        Ok((new_source_balance, balance_updates)) => {
+            (new_source_balance, balance_updates)
+        }
+        Err(err) => return Ok(Err(err.into())),
+    };
+    println!(
+        "Balance updates for internal transfer: {:?}",
+        _balance_updates
+    );
+    // Delegate to appropriate handler
+    let (_allocated, _new_storage) = match &dest {
+        Contract::Implicit(dest_key_hash) => {
+            let allocated = TezlinkImplicitAccount::allocate(host, context, &dest)?;
+            let mut dest_account =
+                TezlinkImplicitAccount::from_public_key_hash(context, &dest_key_hash)?;
+            apply_balance_changes(
+                host,
+                src_account,
+                new_source_balance,
+                &mut dest_account,
+                &amount.0,
+            )?;
+            (allocated, None)
+        }
+        Contract::Originated(desthash) => {
+            let mut dest_account =
+                TezlinkOriginatedAccount::from_contract(context, &dest)?;
+            apply_balance_changes(
+                host,
+                src_account,
+                new_source_balance,
+                &mut dest_account,
+                &amount.0,
+            )?;
+            ctx.sender = address_from_contract(src_contract);
+            let (new_storage, internal_operations) = execute_smart_contract(
+                host,
+                &mut dest_account,
+                destination_address.entrypoint,
+                param.into_micheline_optimized_legacy(&parser.arena),
+                parser,
+                ctx,
+            )?;
+            for internal_op in internal_operations {
+                // TODO Emit the internal operation using `internal_op`
+                log!(host, Debug, "Internal operation: {:?}", internal_op);
+                if let Operation::TransferTokens(info) = internal_op.operation {
+                    let internal_receipt = transfer_internal(
+                        host,
+                        context,
+                        desthash,
+                        &mut dest_account,
+                        parser,
+                        ctx,
+                        info,
+                    )?;
+                    if internal_receipt.is_err() {
+                        return Ok(internal_receipt);
+                    }
+                } else {
+                    log!(
+                        host,
+                        Debug,
+                        "Unsupported internal operation: {:?}",
+                        internal_op
+                    );
+                }
+            }
+            (false, Some(new_storage))
+        }
+    };
+    // TODO Emit the internal receipt using _allocated, _new_storage and _balance_updates
+    Ok(Ok(()))
 }
 
 /// Prepares balance updates when accounting fees in the format expected by the Tezos operation.
@@ -337,19 +486,19 @@ fn execute_smart_contract<'a, Host: Runtime>(
     value: Micheline<'a>,
     parser: &'a Parser<'a>,
     ctx: &mut Ctx<'a>,
-) -> Result<Vec<u8>, ApplyKernelError> {
+) -> Result<(Vec<u8>, impl Iterator<Item = OperationInfo<'a>>), ApplyKernelError> {
     let code = destination.code(host)?;
     let storage = destination.storage(host)?;
     let contract_micheline = Micheline::decode_raw(&parser.arena, &code)?;
     let contract_typechecked = contract_micheline.typecheck_script(ctx)?;
     let storage = Micheline::decode_raw(&parser.arena, &storage)?;
-    let (_, new_storage) =
+    let (internal_operations, new_storage) =
         contract_typechecked.interpret(ctx, &parser.arena, value, entrypoint, storage)?;
     let new_storage = new_storage
         .into_micheline_optimized_legacy(&parser.arena)
         .encode();
     let _ = destination.set_storage(host, &new_storage);
-    Ok(new_storage)
+    Ok((new_storage, internal_operations))
 }
 
 pub fn apply_operation<Host: Runtime>(
@@ -405,8 +554,14 @@ pub fn apply_operation<Host: Runtime>(
             destination,
             parameters,
         }) => {
-            let transfer_result =
-                transfer(host, context, source, &amount, &destination, parameters)?;
+            let transfer_result = transfer_external(
+                host,
+                context,
+                source,
+                &amount,
+                &destination,
+                parameters,
+            )?;
             let manager_result =
                 produce_operation_result(vec![src_delta, block_fees], transfer_result);
             OperationResultSum::Transfer(manager_result)
