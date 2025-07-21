@@ -5,6 +5,10 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+let print_callstach_here () = 
+  let bt = Printexc.get_callstack 25 in 
+  Printf.eprintf "Backtrace:\n%s" (Printexc.raw_backtrace_to_string bt)
+
 module Api = Octez_riscv_api
 
 module Repo = struct
@@ -36,7 +40,10 @@ let close repo =
   Api.octez_riscv_storage_close repo ;
   Lwt.return_unit
 
-let checkout repo id = Lwt.return (Api.octez_riscv_storage_checkout repo id)
+let checkout repo id = 
+  print_callstack_here ();
+  Lwt.return (Api.octez_riscv_storage_checkout repo id)
+
 
 let empty () = Api.octez_riscv_storage_state_empty ()
 

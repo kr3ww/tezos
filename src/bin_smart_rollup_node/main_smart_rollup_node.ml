@@ -778,6 +778,8 @@ module Daemon_node_config = struct
     Some Tezos_version_value.Bin_version.octez_smart_rollup_node_version_string
 end
 
+let () = Printexc.record_backtrace true
+
 let () = Tezos_layer2_store.Snapshot_utils.add_download_command ()
 
 let () = Client_main_run.run (module Daemon_node_config) ~select_commands

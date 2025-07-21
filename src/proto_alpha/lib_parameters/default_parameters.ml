@@ -20,7 +20,7 @@
 (* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,  *)
 (* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL   *)
 (* THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER*)
-(* LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING   *)
+(* LIABoctez-client rpc get /chains/main/blocks/head/metadataILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING   *)
 (* FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER       *)
 (* DEALINGS IN THE SOFTWARE.                                                 *)
 (*                                                                           *)
@@ -135,7 +135,7 @@ let make_sc_rollup_parameter ~dal_activation_level
           dal_attested_slots_validity_lag;
         };
       private_enable = true;
-      riscv_pvm_enable = false;
+      riscv_pvm_enable = true;
     }
 
 let default_cryptobox_parameters =
