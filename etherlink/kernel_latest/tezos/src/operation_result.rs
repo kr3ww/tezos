@@ -299,6 +299,25 @@ pub fn is_applied(res: &OperationResultSum) -> bool {
     )
 }
 
+pub fn transform_result_backtrack(op: OperationResultSum) -> OperationResultSum {
+    match op {
+        OperationResultSum::Reveal(mut op_result) => {
+            op_result.result = match op_result.result {
+                ContentResult::Applied(success) => ContentResult::BackTracked(success),
+                other => other,
+            };
+            OperationResultSum::Reveal(op_result)
+        }
+        OperationResultSum::Transfer(mut op_result) => {
+            op_result.result = match op_result.result {
+                ContentResult::Applied(success) => ContentResult::BackTracked(success),
+                other => other,
+            };
+            OperationResultSum::Transfer(op_result)
+        }
+    }
+}
+
 pub fn produce_operation_result<M: OperationKind>(
     balance_updates: Vec<BalanceUpdate>,
     result: Result<M::Success, OperationError>,
