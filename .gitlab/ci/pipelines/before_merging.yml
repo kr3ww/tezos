@@ -4229,6 +4229,29 @@ documentation:linkcheck:
   - make -C docs redirectcheck
   - make -C docs linkcheck
 
+docker-base-tag:
+  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  stage: sanity
+  tags:
+  - gcp
+  rules:
+  - changes:
+    - images/base-images/**/*
+    - scripts/ci/build-base-images.sh
+    when: on_success
+  - if: $CI_COMMIT_BRANCH == "master"
+    when: on_success
+  - when: never
+  dependencies: []
+  timeout: 60 minutes
+  before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
+  script:
+  - echo "LABEL=-${CI_COMMIT_REF_SLUG}" > docker-tag.env
+  artifacts:
+    reports:
+      dotenv: docker-tag.env
+
 trigger:homebrew:
   stage: manual
   variables:
@@ -4257,10 +4280,13 @@ trigger:debian_repository_partial:
   stage: manual
   variables:
     PIPELINE_TYPE: before_merging-debian_repository_partial
+    LABEL: $LABEL
   rules:
   - when: manual
     allow_failure: true
-  needs: []
+  needs:
+  - job: docker-base-tag
+    optional: true
   trigger:
     include: .gitlab/ci/pipelines/debian_repository_partial.yml
     strategy: depend

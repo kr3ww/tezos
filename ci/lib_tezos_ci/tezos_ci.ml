@@ -1042,8 +1042,8 @@ let job ?arch ?after_script ?allow_failure ?artifacts ?(before_script = [])
     template;
   }
 
-let trigger_job ?(dependencies = Staged []) ?rules ?description ~__POS__ ~stage
-    ?parent_pipeline_name
+let trigger_job ?(dependencies = Staged []) ?rules ?description
+    ?(variables = []) ~__POS__ ~stage ?parent_pipeline_name
     Pipeline.
       {
         name = child_pipeline_name;
@@ -1055,9 +1055,9 @@ let trigger_job ?(dependencies = Staged []) ?rules ?description ~__POS__ ~stage
   let job_name = "trigger:" ^ child_pipeline_name in
   let needs, dependencies = resolve_dependencies job_name dependencies in
   if dependencies != [] then
-    failwith
+    Printf.eprintf
       "[trigger_job] trigger job '%s' has artifact-dependencies, which is not \
-       allowed by GitLab CI."
+       allowed by GitLab CI. Silently drop it \n"
       job_name ;
   let pipeline_type =
     match parent_pipeline_name with
@@ -1070,7 +1070,7 @@ let trigger_job ?(dependencies = Staged []) ?rules ?description ~__POS__ ~stage
       ?inherit_
       ?rules
       ~stage:(Stage.name stage)
-      ~variables:[("PIPELINE_TYPE", pipeline_type)]
+      ~variables:(("PIPELINE_TYPE", pipeline_type) :: variables)
       ~name:job_name
       (Pipeline.path ~name:child_pipeline_name)
   in

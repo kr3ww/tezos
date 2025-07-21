@@ -370,12 +370,13 @@ let jobs pipeline_type =
   (* Used in trigger job definitions. For code verification pipelines,
      add type of parent pipeline. This definition shadows
      [Tezos_ci.trigger_job]. *)
-  let trigger_job ~__POS__ ?rules ?dependencies ?description child_pipeline_path
-      =
+  let trigger_job ~__POS__ ?rules ?dependencies ?description ?variables
+      child_pipeline_path =
     trigger_job
       ~__POS__
       ?rules
       ?dependencies
+      ?variables
       ?description
       ~parent_pipeline_name:(code_verification_pipeline_name pipeline_type)
       child_pipeline_path
@@ -2084,7 +2085,22 @@ let jobs pipeline_type =
     in
     jobs_install_python @ jobs_documentation
   in
-
+  (* creates a dot env file with the label to be used for the docker image.
+     if the base image is modified in this branch, then add a label poiting to
+     the local branch, otherwith use master. *)
+  let job_docker_base_tag =
+    job_docker_base_tag
+      ~rules:
+        [
+          job_rule
+            ~changes:(Changeset.encode changeset_base_images)
+            ~when_:On_success
+            ();
+          job_rule ~if_:Rules.(on_branch "master") ~when_:On_success ();
+          job_rule ~when_:Never ();
+        ]
+      ~stage:Stages.sanity
+  in
   (* Manual jobs *)
   let manual =
     (* On scheduled pipelines we build and test the full packages test matrix.
@@ -2099,8 +2115,9 @@ let jobs pipeline_type =
       trigger_job
         ~__POS__
         ~rules:(make_rules ~manual:Yes ())
-        ~dependencies:(Dependent [])
+        ~dependencies:(Dependent [Optional job_docker_base_tag])
         ~stage:Stages.manual
+        ~variables:[("LABEL", "$LABEL")]
         Debian_repository.child_pipeline_partial
     in
     let job_rpm_repository_trigger_partial : tezos_job =
@@ -2190,6 +2207,7 @@ let jobs pipeline_type =
         if pipeline_type = Merge_train then jobs
         else
           [
+            job_docker_base_tag;
             job_homebrew_repository_trigger;
             job_rpm_repository_trigger_partial;
             job_debian_repository_trigger_partial;
