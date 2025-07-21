@@ -1108,7 +1108,7 @@ dependencies = [
 [[package]]
 name = "octez-riscv"
 version = "0.0.0"
-source = "git+https://github.com/tezos/riscv-pvm.git#afb02b632401f873fba323177f4619be723fd87e"
+source = "git+https://github.com/jstz-dev/riscv-pvm.git?branch=ryan%2Fsupport-32gb-mem-limit#e4dd1a23706032019261dca78b71daa3ed433f80"
 dependencies = [
  "arbitrary-int",
  "bincode",

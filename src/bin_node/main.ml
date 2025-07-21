@@ -24,6 +24,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+let () = Memtrace.trace_if_requested ()
+
 (** Ensure that the prometheus profiler is linked. *)
 let () = (() [@profiler.overwrite ignore Prometheus_profiler.prometheus])
 
