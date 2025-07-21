@@ -4234,20 +4234,15 @@ docker-base-tag:
   stage: sanity
   tags:
   - gcp
-  rules:
-  - changes:
-    - images/base-images/**/*
-    - scripts/ci/build-base-images.sh
-    when: on_success
-  - if: $CI_COMMIT_BRANCH == "master"
-    when: on_success
-  - when: never
   dependencies: []
   timeout: 60 minutes
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   script:
-  - echo "LABEL=-${CI_COMMIT_REF_SLUG}" > docker-tag.env
+  - if scripts/check_modified_files.sh $PATTERNS then echo "LABEL=-${CI_COMMIT_REF_SLUG}"
+    > docker-tag.env
+  variables:
+    PATTERNS: images/base-images/**/* scripts/ci/build-base-images.sh
   artifacts:
     reports:
       dotenv: docker-tag.env

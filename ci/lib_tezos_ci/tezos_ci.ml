@@ -1773,12 +1773,15 @@ let job_datadog_pipeline_trace : tezos_job =
        pipeline_type:$PIPELINE_TYPE --tags mr_number:$CI_MERGE_REQUEST_IID";
     ]
 
-let job_docker_base_tag ~stage ~rules =
+let job_docker_base_tag ~stage ~patterns =
   job
     ~__POS__
     ~stage
     ~name:"docker-base-tag"
     ~image:Images_external.docker
-    ~rules
+    ~variables:[("PATTERNS", patterns)]
     ~artifacts:(artifacts ~reports:(reports ~dotenv:"docker-tag.env" ()) [])
-    ["echo \"LABEL=-${CI_COMMIT_REF_SLUG}\" > docker-tag.env"]
+    [
+      "if scripts/check_modified_files.sh $PATTERNS then echo \
+       \"LABEL=-${CI_COMMIT_REF_SLUG}\" > docker-tag.env";
+    ]

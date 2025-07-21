@@ -2090,15 +2090,7 @@ let jobs pipeline_type =
      the local branch, otherwith use master. *)
   let job_docker_base_tag =
     job_docker_base_tag
-      ~rules:
-        [
-          job_rule
-            ~changes:(Changeset.encode changeset_base_images)
-            ~when_:On_success
-            ();
-          job_rule ~if_:Rules.(on_branch "master") ~when_:On_success ();
-          job_rule ~when_:Never ();
-        ]
+      ~patterns:"images/base-images/**/* scripts/ci/build-base-images.sh"
       ~stage:Stages.sanity
   in
   (* Manual jobs *)
