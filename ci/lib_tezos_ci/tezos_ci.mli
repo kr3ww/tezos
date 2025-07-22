@@ -721,3 +721,6 @@ module Hooks : sig
 end
 
 val job_datadog_pipeline_trace : tezos_job
+
+val job_docker_base_tag :
+  stage:Stage.t -> dependencies:dependencies -> patterns:string -> tezos_job

@@ -1727,3 +1727,21 @@ let job_datadog_pipeline_trace : tezos_job =
       "DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags \
        pipeline_type:$PIPELINE_TYPE --tags mr_number:$CI_MERGE_REQUEST_IID";
     ]
+
+let job_docker_base_tag ~stage ~dependencies ~patterns =
+  job
+    ~__POS__
+    ~stage
+    ~name:"docker-base-tag"
+    ~image:Images_external.docker
+    ~dependencies
+    ~variables:[("PATTERNS", patterns)]
+    ~artifacts:(artifacts ~reports:(reports ~dotenv:"docker-tag.env" ()) [])
+    [
+      "scripts/check_modified_files.sh $PATTERNS";
+      "exit_code=$?";
+      "label=\"LABEL=\"";
+      "[ $exit_code -ne 0 ] && label=\"LABEL=-${CI_COMMIT_REF_SLUG}\"";
+      "echo \"Setting label to LABEL=$label\"";
+      "echo \"$label\" > docker-tag.env";
+    ]
