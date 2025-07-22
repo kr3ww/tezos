@@ -1414,6 +1414,40 @@ select_tezts:
     - selected_tezts.tsl
     when: always
 
+docker-base-tag:
+  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  stage: images
+  tags:
+  - gcp
+  needs:
+  - job: trigger:base_images
+    optional: true
+  dependencies: []
+  timeout: 60 minutes
+  before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
+  script:
+  - scripts/check_modified_files.sh $PATTERNS
+  variables:
+    PATTERNS: images/base-images/* scripts/ci/build-base-images.sh
+  artifacts:
+    reports:
+      dotenv: docker-tag.env
+
+trigger:base_images:
+  stage: images
+  variables:
+    PIPELINE_TYPE: merge_train-base_images
+  rules:
+  - changes:
+    - images/base-images/**/*
+    - scripts/ci/build-base-images.sh
+    when: on_success
+  needs: []
+  trigger:
+    include: .gitlab/ci/pipelines/base_images.yml
+    strategy: depend
+
 trigger:debian_repository_partial_auto:
   stage: test
   variables:

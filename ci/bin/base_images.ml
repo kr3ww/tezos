@@ -77,6 +77,12 @@ let jobs =
     job_rockylinux_based_images;
   ]
 
+let child_pipeline_manual =
+  Pipeline.register_child
+    "base_images_manual"
+    ~description:"Build CI base images manual pipeline"
+    ~jobs:(job_datadog_pipeline_trace :: jobs)
+
 let child_pipeline =
   Pipeline.register_child
     "base_images"

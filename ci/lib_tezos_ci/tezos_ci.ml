@@ -1738,10 +1738,6 @@ let job_docker_base_tag ~stage ~dependencies ~patterns =
     ~variables:[("PATTERNS", patterns)]
     ~artifacts:(artifacts ~reports:(reports ~dotenv:"docker-tag.env" ()) [])
     [
+      (* this script generates the docker-tag.env file *)
       "scripts/check_modified_files.sh $PATTERNS";
-      "exit_code=$?";
-      "label=\"LABEL=\"";
-      "[ $exit_code -ne 0 ] && label=\"LABEL=-${CI_COMMIT_REF_SLUG}\"";
-      "echo \"Setting label to LABEL=$label\"";
-      "echo \"$label\" > docker-tag.env";
     ]

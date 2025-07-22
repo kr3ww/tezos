@@ -69,8 +69,11 @@ done
 
 if [ "$MATCH_FOUND" -eq 1 ]; then
   echo -e "\n✅ One or more matching files were modified."
-  exit 1
+  label="-${CI_COMMIT_REF_SLUG}"
 else
   echo -e "\n❌ No matching files were modified."
-  exit 0
+  label=""
 fi
+
+echo "Setting LABEL=$label"
+echo "LABEL=$label" > docker-tag.env
