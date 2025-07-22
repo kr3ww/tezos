@@ -5,6 +5,7 @@ FROM ${IMAGE}
 
 ARG DEBIAN_FRONTEND=noninteractive
 ENV TZ=Etc/UTC
+ENV A=""
 
 # Setup proxy
 ARG APT_PROXY
