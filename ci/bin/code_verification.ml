@@ -995,6 +995,13 @@ let jobs pipeline_type =
         Base_images.child_pipeline
     in
 
+    let job_docker_base_tag =
+      job_docker_base_tag
+        ~dependencies:(Dependent [Optional job_base_images_trigger])
+        ~patterns:"images/base-images/* scripts/ci/build-base-images.sh"
+        ~stage:Stages.images
+    in
+
     (* check that ksy files are still up-to-date with octez *)
     let job_kaitai_checks : tezos_job =
       job
@@ -1867,6 +1874,12 @@ let jobs pipeline_type =
         job_mir_tzt;
       ]
     in
+    let jobs_base_images =
+      match pipeline_type with
+      | Before_merging | Merge_train ->
+          [job_docker_base_tag; job_base_images_trigger]
+      | Schedule_extended_test -> [job_base_images_trigger]
+    in
     let jobs_debian =
       match pipeline_type with
       | Before_merging | Merge_train ->
@@ -1880,11 +1893,11 @@ let jobs pipeline_type =
             job_debian_repository_trigger_full;
             job_rpm_repository_trigger_full;
             job_homebrew_trigger_full;
-            job_base_images_trigger;
           ]
     in
-    jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_kernels
-    @ jobs_unit @ jobs_install_octez @ jobs_tezt
+    jobs_base_images @ jobs_debian @ jobs_misc @ jobs_sdk_rust
+    @ jobs_sdk_bindings @ jobs_kernels @ jobs_unit @ jobs_install_octez
+    @ jobs_tezt
   in
 
   (*Coverage jobs *)
@@ -2100,13 +2113,13 @@ let jobs pipeline_type =
         ~stage:Stages.manual
         Homebrew.child_pipeline_full
     in
-    let job_base_images_trigger =
+    let job_base_images_trigger_manual =
       trigger_job
         ~__POS__
         ~rules:(make_rules ~manual:Yes ())
         ~stage:Stages.manual
         ~dependencies:(Dependent [])
-        Base_images.child_pipeline
+        Base_images.child_pipeline_manual
     in
     match pipeline_type with
     | Before_merging | Merge_train ->
@@ -2169,7 +2182,7 @@ let jobs pipeline_type =
             job_homebrew_repository_trigger;
             job_rpm_repository_trigger_partial;
             job_debian_repository_trigger_partial;
-            job_base_images_trigger;
+            job_base_images_trigger_manual;
           ]
           @ jobs
     (* No manual jobs on the scheduled pipeline *)
