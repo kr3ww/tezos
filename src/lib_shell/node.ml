@@ -182,10 +182,10 @@ let store_known_protocols store =
                 else
                   Node_event.(emit store_protocol_incorrect_hash) protocol_hash
               else
-                let* o = Store.Protocol.store store hash protocol in
+                let* o = Store.Protocol.store store protocol_hash protocol in
                 match o with
                 | Some hash' ->
-                    assert (hash = hash') ;
+                    assert (protocol_hash = hash') ;
                     Node_event.(emit store_protocol_success) protocol_hash
                 | None ->
                     Node_event.(emit store_protocol_already_included)
