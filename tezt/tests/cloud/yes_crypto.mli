@@ -12,9 +12,12 @@
 
 open Scenarios_cli
 
-(** [should_enable_yes_crypto config] returns a flag
-    indicating whether "yes-crypto" mode should be enabled (for [Scatter] and [Map])
-    or disabled (for [Disabled]). *)
+(** The environment variable that needs to be set for the yes-crypto feature to
+    be enabled. *)
+val yes_crypto_env : string String_map.t
+
+(** [should_enable_yes_crypto config] returns a flag indicating whether "yes-crypto"
+    mode should be enabled (for [Scatter] and [Map]) or disabled (for [Disabled]). *)
 val should_enable_yes_crypto : network_simulation_config -> bool
 
 (** [may_set_yes_crypto_env config] is similar to [should_enable_yes_crypto],

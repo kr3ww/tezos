@@ -20,18 +20,13 @@
 
 open Tezos
 open Scenarios_helpers
+open Yes_crypto
 
 (** A baker account is its public key (pk) and its hash (pkh) *)
 type baker_account = {pk : string; pkh : string}
 
 let add_prometheus_source node cloud agent =
   Scenarios_helpers.add_prometheus_source ~node cloud agent (Agent.name agent)
-
-let yes_crypto_env =
-  String_map.add
-    Tezos_crypto.Helpers.yes_crypto_environment_variable
-    "y"
-    String_map.empty
 
 let wait_next_level ?(offset = 1) node =
   Lwt.bind
