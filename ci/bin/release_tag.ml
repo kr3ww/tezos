@@ -131,7 +131,6 @@ let octez_jobs ?(test = false) ?(major = true) release_tag_pipeline_type =
       ~ci_docker_hub:(not test)
       ~job_docker_amd64
       ~job_docker_arm64
-      ()
   in
   (* on release pipelines the static binaries do not have any dependencies
      on previous stages and can start immediately *)
@@ -332,7 +331,6 @@ let octez_evm_node_jobs ?(test = false) () =
       ~ci_docker_hub:(not test)
       ~job_docker_amd64
       ~job_docker_arm64
-      ()
   in
   let job_static_x86_64_release =
     job_build_static_binaries
