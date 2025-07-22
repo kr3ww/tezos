@@ -103,6 +103,7 @@ module Option_syntax =
 module Lwt_option_syntax =
   Tezos_lwt_result_stdlib.Lwtreslib.Bare.Monad.Lwt_option_syntax
 
+module Lwt_rw_lock = Lwt_rw_lock
 module Internal_event = Internal_event
 
 module Filename = struct

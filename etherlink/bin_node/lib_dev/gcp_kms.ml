@@ -10,7 +10,7 @@ type 'a handler = {
   key_path : string;
   gcp_key : Configuration.gcp_key;
   public_key : 'a;
-  mutable auth_token : string;
+  auth_token : string Lwt_rw_lock.t;
 }
 
 (* A partial KMS handler can already interact with the service,
@@ -162,8 +162,7 @@ let rec wait_and_refresh config t =
     Lwt_unix.sleep
       (float_of_int config.Configuration.authentication_frequency_min *. 60.)
   in
-  let* token = get_token config in
-  t.auth_token <- token ;
+  let* () = Lwt_rw_lock.write t.auth_token (fun _ -> get_token config) in
   wait_and_refresh config t
 
 let gcp_key k = k.gcp_key
@@ -177,17 +176,18 @@ module Route = struct
   let public_key t = t.key_path ^ "/publicKey"
 end
 
-let request_header t =
+let request_header auth_token =
   Cohttp.Header.of_list
     [
-      ("authorization", Format.sprintf "Bearer %s" t.auth_token);
+      ("authorization", Format.sprintf "Bearer %s" auth_token);
       ("content-type", "application/json");
       ("accept", "application/json");
     ]
 
 let get_public_key kms_handler =
   let open Lwt_result_syntax in
-  let headers = request_header kms_handler in
+  Lwt_rw_lock.acquire kms_handler.auth_token @@ fun auth_token ->
+  let headers = request_header auth_token in
   let* response, body_str =
     Octez_connpool.get ~headers kms_handler.pool (Route.public_key kms_handler)
   in
@@ -273,7 +273,8 @@ let sign_rpc kms_handler digest =
     ~service_name
     (Format.sprintf "POST %s" kms_handler.key_path)
   @@ fun _ ->
-  let headers = request_header kms_handler in
+  Lwt_rw_lock.acquire kms_handler.auth_token @@ fun auth_token ->
+  let headers = request_header auth_token in
   let* response, body =
     Octez_connpool.post
       ~headers
@@ -355,7 +356,8 @@ let from_gcp_key (config : Configuration.gcp_kms) gcp_key =
   (* We fail early on startup, and keep the retry and backoff strategy for
      refreshing token only. *)
   let* () = assert_authentication_method config in
-  let*! auth_token = get_token {config with authentication_retries = 1} in
+  let*! first_auth_token = get_token {config with authentication_retries = 1} in
+  let auth_token = Lwt_rw_lock.create first_auth_token in
   (* We first construct a partial handler *)
   let kms_handler : partial =
     {
