@@ -516,16 +516,24 @@ impl ChainConfigTrait for MichelsonChainConfig {
             // Compute the hash of the operation
             let hash = operation.hash()?;
 
+            let operations = operation
+                .content
+                .into_iter()
+                .zip(receipt.into_iter())
+                .map(|(c, r)| OperationWithMetadata {
+                    content: c,
+                    receipt: r,
+                })
+                .collect::<Vec<OperationWithMetadata>>();
+
             // Add the applied operation in the block in progress
             let applied_operation = AppliedOperation {
                 hash,
                 branch: operation.branch,
                 op_and_receipt: OperationDataAndMetadata::OperationWithMetadata(
                     OperationBatchWithMetadata {
-                        operations: vec![OperationWithMetadata {
-                            content: operation.content.first().unwrap().clone(),
-                            receipt,
-                        }],
+                        operations,
+
                         signature: operation.signature,
                     },
                 ),
