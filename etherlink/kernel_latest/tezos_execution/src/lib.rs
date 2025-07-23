@@ -24,8 +24,8 @@ use tezos_tezlink::{
     },
     operation_result::{
         is_applied, produce_operation_result, Balance, BalanceTooLow, BalanceUpdate,
-        OperationError, OperationResultSum, Reveal, RevealError, RevealSuccess,
-        TransferError, TransferSuccess, TransferTarget, UpdateOrigin,
+        OperationError, OperationResultSum, RevealError, RevealSuccess, TransferError,
+        TransferSuccess, TransferTarget, UpdateOrigin,
     },
 };
 use thiserror::Error;
@@ -339,7 +339,11 @@ pub fn apply_operation<Host: Runtime>(
     operation: Operation,
 ) -> Result<Vec<OperationResultSum>, ApplyKernelError> {
     let manager_operation: ManagerOperation<OperationContent> =
-        operation.content.first().unwrap().clone().into();
+        if operation.content.is_empty() {
+            return Ok(vec![]);
+        } else {
+            operation.content[0].clone().into()
+        };
 
     let source = &manager_operation.source;
 
@@ -375,15 +379,11 @@ pub fn apply_operation<Host: Runtime>(
             log!(
                 safe_host,
                 Debug,
-                "Operation is invalid, exiting apply_operation"
-            );
-            // TODO: Don't force the receipt to a reveal receipt
-            let receipt = produce_operation_result::<Reveal>(
-                vec![],
-                Err(OperationError::Validation(validity_err)),
+                "Operation is invalid: {:?}, exiting apply_operation",
+                validity_err
             );
             safe_host.revert()?;
-            return Ok(vec![OperationResultSum::Reveal(receipt)]);
+            return Ok(vec![]);
         }
     };
 
@@ -454,9 +454,8 @@ mod tests {
         },
         operation_result::{
             ApplyOperationError, Balance, BalanceTooLow, BalanceUpdate, ContentResult,
-            CounterError, OperationResult, OperationResultSum, RevealError,
-            RevealSuccess, TransferError, TransferSuccess, TransferTarget, UpdateOrigin,
-            ValidityError,
+            OperationResult, OperationResultSum, RevealError, RevealSuccess,
+            TransferError, TransferSuccess, TransferTarget, UpdateOrigin,
         },
     };
 
@@ -712,21 +711,12 @@ mod tests {
             apply_operation(&mut host, &context::Context::init_context(), operation)
                 .expect("apply_operation should not have failed with a kernel error");
 
-        let expected_receipt = vec![OperationResultSum::Reveal(OperationResult {
-            balance_updates: vec![],
-            result: ContentResult::Failed(
-                vec![OperationError::Validation(
-                    ValidityError::EmptyImplicitContract,
-                )]
-                .into(),
-            ),
-            internal_operation_results: vec![],
-        })];
+        let expected_receipt = vec![];
 
         assert_eq!(receipt, expected_receipt);
     }
 
-    // Test that increasing the fees makes the operation fails
+    // Test that increasing the fees causes the operation to be dropped
     #[test]
     fn apply_operation_cant_pay_fees() {
         let mut host = MockKernelHost::default();
@@ -742,21 +732,12 @@ mod tests {
             apply_operation(&mut host, &context::Context::init_context(), operation)
                 .expect("apply_operation should not have failed with a kernel error");
 
-        let expected_receipt = vec![OperationResultSum::Reveal(OperationResult {
-            balance_updates: vec![],
-            result: ContentResult::Failed(
-                vec![OperationError::Validation(ValidityError::CantPayFees(
-                    100_u64.into(),
-                ))]
-                .into(),
-            ),
-            internal_operation_results: vec![],
-        })];
+        let expected_receipt = vec![];
 
         assert_eq!(receipt, expected_receipt);
     }
 
-    // Test that a wrong counter should make the operation fails
+    // Test that a wrong counter should cause the operation to be dropped
     #[test]
     fn apply_operation_invalid_counter() {
         let mut host = MockKernelHost::default();
@@ -772,19 +753,7 @@ mod tests {
             apply_operation(&mut host, &context::Context::init_context(), operation)
                 .expect("apply_operation should not have failed with a kernel error");
 
-        let expected_receipt = vec![OperationResultSum::Reveal(OperationResult {
-            balance_updates: vec![],
-            result: ContentResult::Failed(
-                vec![OperationError::Validation(
-                    ValidityError::CounterInTheFuture(CounterError {
-                        expected: 1_u64.into(),
-                        found: 15_u64.into(),
-                    }),
-                )]
-                .into(),
-            ),
-            internal_operation_results: vec![],
-        })];
+        let expected_receipt = vec![];
         assert_eq!(receipt, expected_receipt);
     }
 
@@ -912,13 +881,7 @@ mod tests {
             apply_operation(&mut host, &context::Context::init_context(), operation)
                 .expect("apply_operation should not have failed with a kernel error");
 
-        let expected_receipt = vec![OperationResultSum::Reveal(OperationResult {
-            balance_updates: vec![],
-            result: ContentResult::Failed(
-                vec![OperationError::Validation(ValidityError::InvalidSignature)].into(),
-            ),
-            internal_operation_results: vec![],
-        })];
+        let expected_receipt = vec![];
 
         assert_eq!(receipt, expected_receipt);
     }
