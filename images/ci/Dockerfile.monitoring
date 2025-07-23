@@ -14,6 +14,7 @@ USER root
 # hadolint ignore=DL3018,DL3019
 RUN apk update && apk add --no-cache npm curl jq
 
+ARG OPAM_VERSION
 
 # Set NPM registry
 # NPM_REGISTRY_DOMAIN and NPM_REGISTRY are set in the GitLab CI/CD
@@ -31,4 +32,5 @@ RUN --mount=type=secret,id=npm_token \
 USER tezos
 ENV USER=tezos
 ENV PATH=/usr/local/lib/datadog/node_modules/.bin:$PATH
+ENV OPAM_VERSION=$OPAM_VERSION
 WORKDIR /home/tezos
