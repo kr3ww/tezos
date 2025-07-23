@@ -1792,7 +1792,7 @@ let jobs pipeline_type =
         make_job_kernel
           ~__POS__
           ~name:"check_riscv_kernels"
-          ~changes:changeset_riscv_kernels
+          ~changes:changeset_riscv_kernels_code
           ~dependencies:(Dependent [Job job_audit_riscv_deps])
           [
             Format.asprintf
