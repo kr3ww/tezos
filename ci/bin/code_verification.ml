@@ -370,15 +370,32 @@ let jobs pipeline_type =
   (* Used in trigger job definitions. For code verification pipelines,
      add type of parent pipeline. This definition shadows
      [Tezos_ci.trigger_job]. *)
-  let trigger_job ~__POS__ ?rules ?dependencies ?description child_pipeline_path
-      =
+  let trigger_job ~__POS__ ?rules ?dependencies ?description ?variables
+      child_pipeline_path =
     trigger_job
       ~__POS__
       ?rules
       ?dependencies
       ?description
+      ?variables
       ~parent_pipeline_name:(code_verification_pipeline_name pipeline_type)
       child_pipeline_path
+  in
+  (* both these jobs need to be declared here as many depend on the
+     job_docker_base_tag to deduce the label used for their docker image *)
+  let job_base_images_trigger =
+    trigger_job
+      ~__POS__
+      ~rules:(make_rules ~manual:No ~changes:changeset_base_images ())
+      ~stage:Stages.images
+      ~dependencies:(Dependent [])
+      Base_images.child_pipeline
+  in
+  let job_docker_base_tag =
+    job_docker_base_tag
+      ~dependencies:(Dependent [Optional job_base_images_trigger])
+      ~patterns:"images/base-images/* scripts/ci/build-base-images.sh"
+      ~stage:Stages.images
   in
   (* Sanity jobs *)
   let sanity =
@@ -925,6 +942,7 @@ let jobs pipeline_type =
         ~__POS__
         ~rules:(make_rules ~manual:No ~changes:changeset_debian_packages ())
         ~stage:Stages.test
+        ~variables:[("LABEL", "$LABEL")]
         ~dependencies:dependencies_needs_start
         Debian_repository.child_pipeline_partial_auto
     in
@@ -932,6 +950,7 @@ let jobs pipeline_type =
       trigger_job
         ~__POS__
         ~dependencies:(Dependent [])
+        ~variables:[("LABEL", "$LABEL")]
         ~stage:Stages.test
         Debian_repository.child_pipeline_full
     in
@@ -968,22 +987,6 @@ let jobs pipeline_type =
         ~stage:Stages.test
         ~dependencies:(Dependent [])
         Homebrew.child_pipeline_full
-    in
-
-    let job_base_images_trigger =
-      trigger_job
-        ~__POS__
-        ~rules:(make_rules ~manual:No ~changes:changeset_base_images ())
-        ~stage:Stages.images
-        ~dependencies:(Dependent [])
-        Base_images.child_pipeline
-    in
-
-    let job_docker_base_tag =
-      job_docker_base_tag
-        ~dependencies:(Dependent [Optional job_base_images_trigger])
-        ~patterns:"images/base-images/* scripts/ci/build-base-images.sh"
-        ~stage:Stages.images
     in
 
     (* check that ksy files are still up-to-date with octez *)
@@ -2072,7 +2075,8 @@ let jobs pipeline_type =
       trigger_job
         ~__POS__
         ~rules:(make_rules ~manual:Yes ())
-        ~dependencies:(Dependent [])
+        ~dependencies:(Dependent [Job job_docker_base_tag])
+        ~variables:[("LABEL", "$LABEL")]
         ~stage:Stages.manual
         Debian_repository.child_pipeline_partial
     in
