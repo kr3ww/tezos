@@ -182,6 +182,22 @@ where
     }
 }
 
+impl<T: BinWriter> BinWriter for Vec<T> {
+    fn bin_write(&self, output: &mut Vec<u8>) -> BinResult {
+        dynamic(list(T::bin_write))(self, output)
+    }
+}
+
+// Explicit implementation for Vec<u8>, which is different from all other Vec<T> implementations.
+// This ensures a compile-time conflict if a future BinWriter implementation for `u8` is added,
+// preventing unintended overlap with the generic Vec<T> implementation.
+impl BinWriter for Vec<u8> {
+    fn bin_write(&self, output: &mut Vec<u8>) -> BinResult {
+        put_bytes(&self, output);
+        Ok(())
+    }
+}
+
 impl BinWriter for u16 {
     fn bin_write(&self, out: &mut Vec<u8>) -> BinResult {
         put_bytes(&self.to_be_bytes(), out);
