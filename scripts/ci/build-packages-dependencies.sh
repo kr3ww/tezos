@@ -27,8 +27,13 @@ esac
 
 LOCAL_IMAGE_NAME="$DEP_IMAGE:${ARCHITECTURE}-${CI_COMMIT_REF_SLUG}"
 
-# Use the base image build on this branch if the label exists
-BASE_IMAGE="${GCP_REGISTRY}/tezos/tezos/${DISTRIBUTION}:${RELEASE}${LABEL}"
+# We assume the presence of two env variables in the CI
+# REGISTRY can be either a protected registry or not
+# DEBIAN_LABEL can be either be "-${CI_COMMIT_REF_SLUG}" or empty
+# REGISTRY and DEBIAN_LABEL allow to pass an image in a
+# protected registry or use the image just generated in this branch.
+# check the script scripts/check_modified_files.sh for more details
+BASE_IMAGE="${DEBIAN_REGISTRY}/${DISTRIBUTION}:${RELEASE}${DEBIAN_LABEL}"
 
 docker build \
   --network host \
