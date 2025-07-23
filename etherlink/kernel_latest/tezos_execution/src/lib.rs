@@ -324,7 +324,7 @@ pub fn apply_operation<Host: Runtime>(
     host: &mut Host,
     context: &context::Context,
     operation: Operation,
-) -> Result<OperationResultSum, ApplyKernelError> {
+) -> Result<Vec<OperationResultSum>, ApplyKernelError> {
     let manager_operation: ManagerOperation<OperationContent> =
         operation.content.first().unwrap().clone().into();
 
@@ -370,7 +370,7 @@ pub fn apply_operation<Host: Runtime>(
                 Err(OperationError::Validation(validity_err)),
             );
             safe_host.revert()?;
-            return Ok(OperationResultSum::Reveal(receipt));
+            return Ok(vec![OperationResultSum::Reveal(receipt)]);
         }
     };
 
@@ -420,7 +420,7 @@ pub fn apply_operation<Host: Runtime>(
         safe_host.revert()?;
     }
 
-    Ok(receipt)
+    Ok(vec![receipt])
 }
 
 #[cfg(test)]
@@ -674,7 +674,7 @@ mod tests {
             apply_operation(&mut host, &context::Context::init_context(), operation)
                 .expect("apply_operation should not have failed with a kernel error");
 
-        let expected_receipt = OperationResultSum::Reveal(OperationResult {
+        let expected_receipt = vec![OperationResultSum::Reveal(OperationResult {
             balance_updates: vec![],
             result: ContentResult::Failed(
                 vec![OperationError::Validation(
@@ -683,7 +683,7 @@ mod tests {
                 .into(),
             ),
             internal_operation_results: vec![],
-        });
+        })];
 
         assert_eq!(receipt, expected_receipt);
     }
@@ -704,7 +704,7 @@ mod tests {
             apply_operation(&mut host, &context::Context::init_context(), operation)
                 .expect("apply_operation should not have failed with a kernel error");
 
-        let expected_receipt = OperationResultSum::Reveal(OperationResult {
+        let expected_receipt = vec![OperationResultSum::Reveal(OperationResult {
             balance_updates: vec![],
             result: ContentResult::Failed(
                 vec![OperationError::Validation(ValidityError::CantPayFees(
@@ -713,7 +713,7 @@ mod tests {
                 .into(),
             ),
             internal_operation_results: vec![],
-        });
+        })];
 
         assert_eq!(receipt, expected_receipt);
     }
@@ -734,7 +734,7 @@ mod tests {
             apply_operation(&mut host, &context::Context::init_context(), operation)
                 .expect("apply_operation should not have failed with a kernel error");
 
-        let expected_receipt = OperationResultSum::Reveal(OperationResult {
+        let expected_receipt = vec![OperationResultSum::Reveal(OperationResult {
             balance_updates: vec![],
             result: ContentResult::Failed(
                 vec![OperationError::Validation(
@@ -746,7 +746,7 @@ mod tests {
                 .into(),
             ),
             internal_operation_results: vec![],
-        });
+        })];
         assert_eq!(receipt, expected_receipt);
     }
 
@@ -778,7 +778,7 @@ mod tests {
                 .expect("apply_operation should not have failed with a kernel error");
 
         // Reveal operation should fail
-        let expected_receipt = OperationResultSum::Reveal(OperationResult {
+        let expected_receipt = vec![OperationResultSum::Reveal(OperationResult {
             balance_updates: vec![
                 BalanceUpdate {
                     balance: Balance::Account(Contract::Implicit(source.pkh)),
@@ -798,7 +798,7 @@ mod tests {
                 .into(),
             ),
             internal_operation_results: vec![],
-        });
+        })];
         assert_eq!(receipt, expected_receipt);
     }
 
@@ -827,7 +827,7 @@ mod tests {
             apply_operation(&mut host, &context::Context::init_context(), operation)
                 .expect("apply_operation should not have failed with a kernel error");
 
-        let expected_receipt = OperationResultSum::Reveal(OperationResult {
+        let expected_receipt = vec![OperationResultSum::Reveal(OperationResult {
             balance_updates: vec![
                 BalanceUpdate {
                     balance: Balance::Account(Contract::Implicit(source.pkh)),
@@ -847,7 +847,7 @@ mod tests {
                 .into(),
             ),
             internal_operation_results: vec![],
-        });
+        })];
 
         assert_eq!(receipt, expected_receipt);
     }
@@ -874,13 +874,13 @@ mod tests {
             apply_operation(&mut host, &context::Context::init_context(), operation)
                 .expect("apply_operation should not have failed with a kernel error");
 
-        let expected_receipt = OperationResultSum::Reveal(OperationResult {
+        let expected_receipt = vec![OperationResultSum::Reveal(OperationResult {
             balance_updates: vec![],
             result: ContentResult::Failed(
                 vec![OperationError::Validation(ValidityError::InvalidSignature)].into(),
             ),
             internal_operation_results: vec![],
-        });
+        })];
 
         assert_eq!(receipt, expected_receipt);
     }
@@ -911,7 +911,7 @@ mod tests {
             apply_operation(&mut host, &context::Context::init_context(), operation)
                 .expect("apply_operation should not have failed with a kernel error");
 
-        let expected_receipt = OperationResultSum::Reveal(OperationResult {
+        let expected_receipt = vec![OperationResultSum::Reveal(OperationResult {
             balance_updates: vec![
                 BalanceUpdate {
                     balance: Balance::Account(Contract::Implicit(source.pkh)),
@@ -928,7 +928,7 @@ mod tests {
                 consumed_gas: 0_u64.into(),
             }),
             internal_operation_results: vec![],
-        });
+        })];
 
         assert_eq!(receipt, expected_receipt);
 
@@ -969,7 +969,7 @@ mod tests {
             apply_operation(&mut host, &context::Context::init_context(), operation)
                 .expect("apply_operation should not have failed with a kernel error");
 
-        let expected_receipt = OperationResultSum::Transfer(OperationResult {
+        let expected_receipt = vec![OperationResultSum::Transfer(OperationResult {
             balance_updates: vec![
                 BalanceUpdate {
                     balance: Balance::Account(Contract::Implicit(source.pkh.clone())),
@@ -994,7 +994,7 @@ mod tests {
                 .into(),
             ),
             internal_operation_results: vec![],
-        });
+        })];
 
         assert_eq!(receipt, expected_receipt);
 
@@ -1033,7 +1033,7 @@ mod tests {
             apply_operation(&mut host, &context::Context::init_context(), operation)
                 .expect("apply_operation should not have failed with a kernel error");
 
-        let expected_receipt = OperationResultSum::Transfer(OperationResult {
+        let expected_receipt = vec![OperationResultSum::Transfer(OperationResult {
             balance_updates: vec![
                 BalanceUpdate {
                     balance: Balance::Account(Contract::Implicit(src.pkh.clone())),
@@ -1069,7 +1069,7 @@ mod tests {
                 allocated_destination_contract: true,
             })),
             internal_operation_results: vec![],
-        });
+        })];
         assert_eq!(receipt, expected_receipt);
 
         // Verify that source and destination balances changed
@@ -1105,7 +1105,7 @@ mod tests {
             apply_operation(&mut host, &context::Context::init_context(), operation)
                 .expect("apply_operation should not have failed with a kernel error");
 
-        let expected_receipt = OperationResultSum::Transfer(OperationResult {
+        let expected_receipt = vec![OperationResultSum::Transfer(OperationResult {
             balance_updates: vec![
                 BalanceUpdate {
                     balance: Balance::Account(Contract::Implicit(src.pkh.clone())),
@@ -1141,7 +1141,7 @@ mod tests {
                 allocated_destination_contract: true,
             })),
             internal_operation_results: vec![],
-        });
+        })];
 
         // Verify that balance was only debited for fees
         assert_eq!(source.balance(&host).unwrap(), 35_u64.into());
@@ -1187,7 +1187,7 @@ mod tests {
 
         let storage = Some(storage_value);
 
-        let expected_receipt = OperationResultSum::Transfer(OperationResult {
+        let expected_receipt = vec![OperationResultSum::Transfer(OperationResult {
             balance_updates: vec![
                 BalanceUpdate {
                     balance: Balance::Account(Contract::Implicit(src.pkh.clone())),
@@ -1225,7 +1225,7 @@ mod tests {
                 allocated_destination_contract: false,
             })),
             internal_operation_results: vec![],
-        });
+        })];
 
         // Verify that source and destination balances changed
         // 30 for transfer + 15 for fees, 5 should be left
@@ -1276,7 +1276,7 @@ mod tests {
             apply_operation(&mut host, &context::Context::init_context(), operation)
                 .expect("apply_operation should not have failed with a kernel error");
 
-        let expected_receipt = OperationResultSum::Transfer(OperationResult {
+        let expected_receipt = vec![OperationResultSum::Transfer(OperationResult {
             balance_updates: vec![
                 BalanceUpdate {
                     balance: Balance::Account(Contract::Implicit(src.pkh)),
@@ -1297,7 +1297,7 @@ mod tests {
         ))].into())
 ,
             internal_operation_results: vec![],
-        });
+        })];
 
         // Verify that source and destination balances changed
         // Transfer should be free as it got reverted + 15 for fees, 5 should be left
