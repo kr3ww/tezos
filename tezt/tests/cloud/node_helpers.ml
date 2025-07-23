@@ -54,24 +54,31 @@ let init ?(arguments = []) ?data_dir ?identity_file ?dal_config ?env
   let arguments =
     build_args ?data_dir_opt:data_dir ~network ~with_yes_crypto arguments
   in
+  let net_addr =
+    if is_public network then
+      (* for public networks deployments, we listen on all interfaces on both
+         ipv4 and ipv6 *)
+      "[::]"
+      (* For sandbox deployments, we only listen on local interface, hence
+         no connection could be made to us from outside networks. *)
+    else "127.0.0.1"
+  in
+  toplog "Creating the agent %s." name ;
+  let* node =
+    Node.Agent.create
+      ~rpc_external
+      ~net_addr
+      ~arguments
+      ?data_dir
+      ~name
+      cloud
+      agent
+  in
   match network with
   | #Network.public -> (
       let network = Network.to_public network in
-      (* for public networks deployments, we listen on all interfaces on both
-         ipv4 and ipv6 *)
-      let net_addr = "[::]" in
       match data_dir with
-      | Some data_dir ->
-          let* node =
-            Node.Agent.create
-              ~rpc_external
-              ~net_addr
-              ~arguments
-              ~data_dir
-              ~name
-              cloud
-              agent
-          in
+      | Some _ ->
           let* () = may_copy_node_identity_file agent node identity_file in
           let* () = Node.Agent.run ?ppx_profiling ?env node arguments in
           let* () = Node.wait_for_ready node in
@@ -80,17 +87,6 @@ let init ?(arguments = []) ?data_dir ?identity_file ?dal_config ?env
           toplog
             "No data dir given, we will attempt to bootstrap the node from a \
              rolling snapshot." ;
-          toplog "Creating the agent %s." name ;
-          let* node =
-            Node.Agent.create
-              ~rpc_external
-              ~net_addr
-              ~arguments
-              ?data_dir
-              ~name
-              cloud
-              agent
-          in
           let* () = may_copy_node_identity_file agent node identity_file in
           toplog "Initializing node configuration for %s" name ;
           let* () = Node.config_init node [] in
@@ -114,14 +110,8 @@ let init ?(arguments = []) ?data_dir ?identity_file ?dal_config ?env
           toplog "Node %s is bootstrapped" name ;
           Lwt.return node)
   | _ (* private network *) -> (
-      (* For sandbox deployments, we only listen on local interface, hence
-         no connection could be made to us from outside networks *)
-      let net_addr = "127.0.0.1" in
       match data_dir with
       | None ->
-          let* node =
-            Node.Agent.create ~net_addr ~rpc_external ~name cloud agent
-          in
           let* () = Node.config_init node [Cors_origin "*"] in
           let* snapshot_path = ensure_snapshot_opt ~agent ~name snapshot in
           let* snapshot_network =
@@ -160,17 +150,7 @@ let init ?(arguments = []) ?data_dir ?identity_file ?dal_config ?env
           let* () = Node.Agent.run ?ppx_profiling ?env node arguments in
           let* () = Node.wait_for_ready node in
           Lwt.return node
-      | Some data_dir ->
-          let* node =
-            Node.Agent.create
-              ~rpc_external
-              ~net_addr
-              ~arguments
-              ~data_dir
-              ~name
-              cloud
-              agent
-          in
+      | Some _ ->
           let* () = may_copy_node_identity_file agent node identity_file in
           let* () = Node.Agent.run ?env ?ppx_profiling node arguments in
           let* () = Node.wait_for_ready node in
