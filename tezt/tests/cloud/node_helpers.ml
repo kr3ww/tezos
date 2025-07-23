@@ -6,6 +6,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+open Network
 open Scenarios_helpers
 open Snapshot_helpers
 open Tezos
@@ -23,10 +24,36 @@ let yes_wallet agent =
   let name = Tezt_cloud.Agent.name agent ^ "-yes-wallet" in
   Yes_wallet.Agent.create ~name agent
 
+let build_args ?data_dir_opt ~network ~with_yes_crypto arguments =
+  let open Node in
+  arguments
+  @ (if is_public network then
+       [
+         Network (to_octez_network_options @@ to_public network);
+         Synchronisation_threshold 1;
+         Cors_origin "*";
+         Expected_pow 26;
+       ]
+     else
+       (if with_yes_crypto then [Allow_yes_crypto] else [])
+       @ [Synchronisation_threshold 0; Cors_origin "*"; No_bootstrap_peers])
+  @
+  if
+    (* We've just imported a rolling snapshot keeping few
+       history. To switch to the configured history mode, which
+       may have longer history, we need the
+       --force-history-mode-switch option. *)
+    Option.is_none data_dir_opt
+  then [Force_history_mode_switch]
+  else []
+
 let init ?(arguments = []) ?data_dir ?identity_file ?dal_config ?env
     ~rpc_external ~name network ~with_yes_crypto ~snapshot ?ppx_profiling cloud
     agent =
   toplog "Initializing an L1 node for %s" name ;
+  let arguments =
+    build_args ?data_dir_opt:data_dir ~network ~with_yes_crypto arguments
+  in
   match network with
   | #Network.public -> (
       let network = Network.to_public network in
@@ -46,13 +73,7 @@ let init ?(arguments = []) ?data_dir ?identity_file ?dal_config ?env
               agent
           in
           let* () = may_copy_node_identity_file agent node identity_file in
-          let* () =
-            Node.Agent.run
-              ?ppx_profiling
-              ?env
-              node
-              [Network (Network.to_octez_network_options network)]
-          in
+          let* () = Node.Agent.run ?ppx_profiling ?env node arguments in
           let* () = Node.wait_for_ready node in
           Lwt.return node
       | None ->
@@ -64,12 +85,7 @@ let init ?(arguments = []) ?data_dir ?identity_file ?dal_config ?env
             Node.Agent.create
               ~rpc_external
               ~net_addr
-              ~arguments:
-                [
-                  Network (Network.to_octez_network_options network);
-                  Expected_pow 26;
-                  Cors_origin "*";
-                ]
+              ~arguments
               ?data_dir
               ~name
               cloud
@@ -90,18 +106,7 @@ let init ?(arguments = []) ?data_dir ?identity_file ?dal_config ?env
               snapshot_file_path
           in
           toplog "Launching the node %s." name ;
-          let* () =
-            Node.Agent.run
-              ?ppx_profiling
-              ?env
-              node
-              (* We've just imported a rolling snapshot keeping few history.
-                 To switch to the configured history mode, which may have
-                 longer history, we need the --force-history-mode-switch
-                 option. *)
-              (Force_history_mode_switch :: Synchronisation_threshold 1
-             :: arguments)
-          in
+          let* () = Node.Agent.run ?ppx_profiling ?env node arguments in
           toplog "Waiting for the node %s to be ready." name ;
           let* () = Node.wait_for_ready node in
           toplog "Node %s is ready." name ;
@@ -112,9 +117,6 @@ let init ?(arguments = []) ?data_dir ?identity_file ?dal_config ?env
       (* For sandbox deployments, we only listen on local interface, hence
          no connection could be made to us from outside networks *)
       let net_addr = "127.0.0.1" in
-      let yes_crypto_arg =
-        if with_yes_crypto then [Node.Allow_yes_crypto] else []
-      in
       match data_dir with
       | None ->
           let* node =
@@ -155,32 +157,10 @@ let init ?(arguments = []) ?data_dir ?identity_file ?dal_config ?env
                 import_snapshot ~no_check:true ~name node snapshot_path
             | None -> Lwt.return_unit
           in
-          let* () =
-            Node.Agent.run
-              ?ppx_profiling
-              ?env
-              node
-              (Node.
-                 [
-                   No_bootstrap_peers;
-                   Synchronisation_threshold 0;
-                   Cors_origin "*";
-                   (* We've just imported a rolling snapshot keeping few
-                      history. To switch to the configured history mode, which
-                      may have longer history, we need the
-                      --force-history-mode-switch option. *)
-                   Force_history_mode_switch;
-                 ]
-              @ yes_crypto_arg @ arguments)
-          in
+          let* () = Node.Agent.run ?ppx_profiling ?env node arguments in
           let* () = Node.wait_for_ready node in
           Lwt.return node
       | Some data_dir ->
-          let arguments =
-            Node.
-              [No_bootstrap_peers; Synchronisation_threshold 0; Cors_origin "*"]
-            @ yes_crypto_arg @ arguments
-          in
           let* node =
             Node.Agent.create
               ~rpc_external

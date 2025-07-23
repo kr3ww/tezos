@@ -27,6 +27,8 @@ type stake_repartition =
   | Custom of int list
   | Mimic of {network : public; max_nb_bakers : int option}
 
+val is_public : t -> bool
+
 val to_public : t -> public
 
 (** ["mainnet" | "ghostnet" | "rionet" | "seoulnet" | "nextnet-%s" | "weeklynet-%s" | "sandbox"] *)
