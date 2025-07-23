@@ -145,11 +145,11 @@ fn tx_env<'a, Host: Runtime>(
     Ok(tx_env)
 }
 
-fn get_inspector_from(
+fn get_inspector_from<'a, Host: Runtime>(
     tracer_input: TracerInput,
-    precompiles: EtherlinkPrecompiles,
+    precompiles: EtherlinkPrecompiles<EVMInnerContext<'a, Host>>,
     spec_id: SpecId,
-) -> EtherlinkInspector {
+) -> EtherlinkInspector<'a, Host> {
     match tracer_input {
         TracerInput::CallTracer(CallTracerInput {
             config,
@@ -160,7 +160,7 @@ fn get_inspector_from(
             spec_id,
             transaction_hash,
         ))),
-        TracerInput::NoOp => EtherlinkInspector::NoOp(NoInspector),
+        TracerInput::NoOp => EtherlinkInspector::NoOp(NoInspector::default()),
     }
 }
 
@@ -171,7 +171,7 @@ type EvmContext<'a, Host> = Evm<
     EVMInnerContext<'a, Host>,
     (),
     EthInstructions<EthInterpreter, EVMInnerContext<'a, Host>>,
-    EtherlinkPrecompiles,
+    EtherlinkPrecompiles<EVMInnerContext<'a, Host>>,
     EthFrame<EthInterpreter>,
 >;
 
@@ -179,10 +179,10 @@ fn evm_inspect<'a, Host: Runtime>(
     db: EtherlinkVMDB<'a, Host>,
     block: &'a BlockEnv,
     tx: &'a TxEnv,
-    precompiles: EtherlinkPrecompiles,
+    precompiles: EtherlinkPrecompiles<EVMInnerContext<'a, Host>>,
     chain_id: u64,
     spec_id: SpecId,
-    inspector: EtherlinkInspector,
+    inspector: EtherlinkInspector<'a, Host>,
 ) -> EvmInspection<'a, Host> {
     let cfg = CfgEnv::new().with_chain_id(chain_id).with_spec(spec_id);
 
@@ -204,7 +204,7 @@ fn evm<'a, Host: Runtime>(
     db: EtherlinkVMDB<'a, Host>,
     block: &'a BlockEnv,
     tx: &'a TxEnv,
-    precompiles: EtherlinkPrecompiles,
+    precompiles: EtherlinkPrecompiles<EVMInnerContext<'a, Host>>,
     chain_id: u64,
     spec_id: SpecId,
 ) -> EvmContext<'a, Host> {
@@ -230,7 +230,7 @@ pub fn run_transaction<'a, Host: Runtime>(
     spec_id: SpecId,
     block_constants: &'a BlockConstants,
     world_state_handler: &'a mut WorldStateHandler,
-    precompiles: EtherlinkPrecompiles,
+    precompiles: EtherlinkPrecompiles<EVMInnerContext<'a, Host>>,
     caller: Address,
     destination: Option<Address>,
     call_data: Bytes,

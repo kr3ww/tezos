@@ -38,9 +38,9 @@ mod storage;
 
 pub type EvmInspection<'a, Host> = Evm<
     EVMInnerContext<'a, Host>,
-    EtherlinkInspector,
+    EtherlinkInspector<'a, Host>,
     EthInstructions<EthInterpreter, EVMInnerContext<'a, Host>>,
-    EtherlinkPrecompiles,
+    EtherlinkPrecompiles<EVMInnerContext<'a, Host>>,
     EthFrame<EthInterpreter>,
 >;
 
@@ -117,8 +117,8 @@ where
     type IT = EthInterpreter;
 }
 
-impl<Host: Runtime> InspectEvm for EtherlinkEvmInspector<'_, Host> {
-    type Inspector = EtherlinkInspector;
+impl<'a, Host: Runtime> InspectEvm for EtherlinkEvmInspector<'a, Host> {
+    type Inspector = EtherlinkInspector<'a, Host>;
 
     fn set_inspector(&mut self, inspector: Self::Inspector) {
         self.inner.inspector = inspector;
@@ -145,18 +145,18 @@ pub enum TracerInput {
     CallTracer(CallTracerInput),
 }
 
-pub enum EtherlinkInspector {
-    NoOp(NoInspector),
-    CallTracer(Box<CallTracer>),
+pub enum EtherlinkInspector<'a, Host: Runtime> {
+    NoOp(NoInspector<Host>),
+    CallTracer(Box<CallTracer<'a, Host>>),
 }
 
-impl Default for EtherlinkInspector {
+impl<'a, Host: Runtime> Default for EtherlinkInspector<'a, Host> {
     fn default() -> Self {
-        Self::NoOp(NoInspector)
+        Self::NoOp(NoInspector::default())
     }
 }
 
-impl<'a, Host, CTX, INTR> Inspector<CTX, INTR> for EtherlinkInspector
+impl<'a, Host, CTX, INTR> Inspector<CTX, INTR> for EtherlinkInspector<'a, Host>
 where
     Host: Runtime + 'a,
     CTX: ContextTr<Db = EtherlinkVMDB<'a, Host>>,
@@ -169,11 +169,18 @@ where
     ) -> Option<CallOutcome> {
         match self {
             Self::NoOp(no_inspector) => {
-                <NoInspector as Inspector<CTX, INTR>>::call(no_inspector, context, inputs)
+                <NoInspector<Host> as Inspector<CTX, INTR>>::call(
+                    no_inspector,
+                    context,
+                    inputs,
+                )
             }
-            Self::CallTracer(call_tracer) => {
-                <CallTracer as Inspector<CTX, INTR>>::call(call_tracer, context, inputs)
-            }
+            Self::CallTracer(call_tracer) => <CallTracer<'a, Host> as Inspector<
+                CTX,
+                INTR,
+            >>::call(
+                call_tracer, context, inputs
+            ),
         }
     }
 
@@ -184,20 +191,20 @@ where
         outcome: &mut CallOutcome,
     ) {
         match self {
-            Self::NoOp(no_inspector) => <NoInspector as Inspector<CTX, INTR>>::call_end(
-                no_inspector,
-                context,
-                inputs,
-                outcome,
-            ),
-            Self::CallTracer(call_tracer) => {
-                <CallTracer as Inspector<CTX, INTR>>::call_end(
-                    call_tracer,
+            Self::NoOp(no_inspector) => {
+                <NoInspector<Host> as Inspector<CTX, INTR>>::call_end(
+                    no_inspector,
                     context,
                     inputs,
                     outcome,
                 )
             }
+            Self::CallTracer(call_tracer) => <CallTracer<'a, Host> as Inspector<
+                CTX,
+                INTR,
+            >>::call_end(
+                call_tracer, context, inputs, outcome
+            ),
         }
     }
 
@@ -207,14 +214,19 @@ where
         inputs: &mut CreateInputs,
     ) -> Option<CreateOutcome> {
         match self {
-            Self::NoOp(no_inspector) => <NoInspector as Inspector<CTX, INTR>>::create(
-                no_inspector,
-                context,
-                inputs,
-            ),
-            Self::CallTracer(call_tracer) => {
-                <CallTracer as Inspector<CTX, INTR>>::create(call_tracer, context, inputs)
+            Self::NoOp(no_inspector) => {
+                <NoInspector<Host> as Inspector<CTX, INTR>>::create(
+                    no_inspector,
+                    context,
+                    inputs,
+                )
             }
+            Self::CallTracer(call_tracer) => <CallTracer<'a, Host> as Inspector<
+                CTX,
+                INTR,
+            >>::create(
+                call_tracer, context, inputs
+            ),
         }
     }
 
@@ -226,21 +238,19 @@ where
     ) {
         match self {
             Self::NoOp(no_inspector) => {
-                <NoInspector as Inspector<CTX, INTR>>::create_end(
+                <NoInspector<Host> as Inspector<CTX, INTR>>::create_end(
                     no_inspector,
                     context,
                     inputs,
                     outcome,
                 )
             }
-            Self::CallTracer(call_tracer) => {
-                <CallTracer as Inspector<CTX, INTR>>::create_end(
-                    call_tracer,
-                    context,
-                    inputs,
-                    outcome,
-                )
-            }
+            Self::CallTracer(call_tracer) => <CallTracer<'a, Host> as Inspector<
+                CTX,
+                INTR,
+            >>::create_end(
+                call_tracer, context, inputs, outcome
+            ),
         }
     }
 }

@@ -47,9 +47,9 @@ pub fn is_plain_transaction(
     }
 }
 
-pub fn minimal_plain_trace(
+pub fn minimal_plain_trace<'a, Host: Runtime>(
     host: &mut impl Runtime,
-    inspector: EtherlinkInspector,
+    inspector: EtherlinkInspector<'a, Host>,
     from: Address,
     to: Option<Address>,
     value: U256,

@@ -10,6 +10,7 @@ use crate::{
         append_option_u64_le, append_u16_le, append_u256_le, append_u64_le,
     },
     precompile_provider::EtherlinkPrecompiles,
+    EVMInnerContext,
 };
 
 use revm::{
@@ -171,19 +172,19 @@ impl CallTrace {
     }
 }
 
-pub struct CallTracer {
+pub struct CallTracer<'a, Host: Runtime> {
     config: CallTracerConfig,
-    precompiles: EtherlinkPrecompiles,
+    precompiles: EtherlinkPrecompiles<EVMInnerContext<'a, Host>>,
     call_trace: HashMap<u16, CallTrace>,
     transaction_hash: Option<B256>,
     initial_gas: u64,
     spec_id: SpecId,
 }
 
-impl CallTracer {
+impl<'a, Host: Runtime> CallTracer<'a, Host> {
     pub fn new(
         config: CallTracerConfig,
-        precompiles: EtherlinkPrecompiles,
+        precompiles: EtherlinkPrecompiles<EVMInnerContext<'a, Host>>,
         spec_id: SpecId,
         transaction_hash: Option<B256>,
     ) -> Self {
@@ -220,11 +221,7 @@ impl CallTracer {
         self.call_trace.remove(depth);
     }
 
-    fn end_transaction_layer<
-        'a,
-        Host: Runtime + 'a,
-        CTX: ContextTr<Db = EtherlinkVMDB<'a, Host>>,
-    >(
+    fn end_transaction_layer<CTX: ContextTr<Db = EtherlinkVMDB<'a, Host>>>(
         &mut self,
         context: &mut CTX,
         gas_spent: u64,
@@ -251,7 +248,7 @@ impl CallTracer {
     }
 }
 
-impl<'a, Host, CTX, INTR> Inspector<CTX, INTR> for CallTracer
+impl<'a, Host, CTX, INTR> Inspector<CTX, INTR> for CallTracer<'a, Host>
 where
     Host: Runtime + 'a,
     CTX: ContextTr<Db = EtherlinkVMDB<'a, Host>>,
@@ -323,7 +320,7 @@ where
                 },
             };
 
-            <CallTracer as Inspector<CTX, INTR>>::call_end(
+            <CallTracer<'a, Host> as Inspector<CTX, INTR>>::call_end(
                 self,
                 context,
                 inputs,

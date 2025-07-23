@@ -7,7 +7,7 @@ use revm::{
     context::{Cfg, ContextTr, LocalContextTr},
     handler::{EthPrecompiles, PrecompileProvider},
     interpreter::{CallInput, InputsImpl, InterpreterResult},
-    primitives::Address,
+    primitives::{Address, HashMap},
 };
 
 use crate::{
@@ -19,15 +19,37 @@ use crate::{
     table::table_precompile,
 };
 
-#[derive(Debug, Default, Clone)]
-pub struct EtherlinkPrecompiles {
-    pub builtins: EthPrecompiles,
+pub type CustomPrecompilesFn<CTX> = fn(
+    input: &[u8],
+    &mut CTX,
+    bool,
+    &InputsImpl,
+    &Address,
+    u64,
+) -> Result<InterpreterResult, String>;
+
+#[derive(Debug, Clone)]
+pub struct CustomPrecompiles<CTX> {
+    pub precompiles: HashMap<Address, CustomPrecompilesFn<CTX>>,
 }
 
-impl EtherlinkPrecompiles {
+impl<CTX> Default for CustomPrecompiles<CTX> {
+    fn default() -> Self {
+        todo!("IMPLEMENT")
+    }
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct EtherlinkPrecompiles<CTX> {
+    pub builtins: EthPrecompiles,
+    pub customs: CustomPrecompiles<CTX>,
+}
+
+impl<CTX: ContextTr<Db: PrecompileDatabase>> EtherlinkPrecompiles<CTX> {
     pub fn new() -> Self {
         Self {
             builtins: EthPrecompiles::default(),
+            customs: CustomPrecompiles::default(),
         }
     }
 
@@ -39,18 +61,14 @@ impl EtherlinkPrecompiles {
         CUSTOMS.contains(address) || self.builtins.contains(address)
     }
 
-    fn run_custom_precompile<CTX>(
+    fn run_custom_precompile(
         &mut self,
         context: &mut CTX,
         address: &Address,
         inputs: &InputsImpl,
         is_static: bool,
         gas_limit: u64,
-    ) -> Result<Option<InterpreterResult>, String>
-    where
-        CTX: ContextTr,
-        CTX::Db: PrecompileDatabase,
-    {
+    ) -> Result<Option<InterpreterResult>, String> {
         // NIT: can probably do this more efficiently by keeping an immutable
         // reference on the slice but next mutable call makes it nontrivial
         let input_bytes = match &inputs.input {
@@ -94,10 +112,8 @@ impl EtherlinkPrecompiles {
     }
 }
 
-impl<CTX> PrecompileProvider<CTX> for EtherlinkPrecompiles
-where
-    CTX: ContextTr,
-    CTX::Db: PrecompileDatabase,
+impl<CTX: ContextTr<Db: PrecompileDatabase>> PrecompileProvider<CTX>
+    for EtherlinkPrecompiles<CTX>
 {
     type Output = InterpreterResult;
 
