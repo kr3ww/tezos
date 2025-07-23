@@ -114,12 +114,19 @@ RUN opam init --disable-sandboxing --no-setup --yes \
  && opam clean
 
 # test
+RUN ls -alh
+# hadolint ignore=DL3059
 RUN find . -type l
 
 # Add opam cache
-RUN opam admin cache \
- && opam update \
- && opam clean
+# hadolint ignore=DL3059
+RUN opam admin cache
+# hadolint ignore=DL3059
+RUN find . -type l
+# hadolint ignore=DL3059
+RUN opam update
+# hadolint ignore=DL3059
+RUN opam clean
 
 USER root
 RUN /tmp/kiss-logs.sh /tmp/kiss.log \
