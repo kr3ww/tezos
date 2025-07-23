@@ -371,15 +371,40 @@ let jobs pipeline_type =
   (* Used in trigger job definitions. For code verification pipelines,
      add type of parent pipeline. This definition shadows
      [Tezos_ci.trigger_job]. *)
-  let trigger_job ~__POS__ ?rules ?dependencies ?description child_pipeline_path
-      =
+  let trigger_job ~__POS__ ?rules ?dependencies ?description ?variables
+      child_pipeline_path =
     trigger_job
       ~__POS__
       ?rules
       ?dependencies
       ?description
+      ?variables
       ~parent_pipeline_name:(code_verification_pipeline_name pipeline_type)
       child_pipeline_path
+  in
+  (* both these jobs need to be declared here as many depend on the
+     job_docker_base_tag to deduce the label used for their docker image *)
+  let job_base_images_trigger =
+    trigger_job
+      ~__POS__
+      ~rules:(make_rules ~manual:No ~changes:changeset_base_images ())
+      ~stage:Stages.images
+      ~dependencies:(Dependent [])
+      Base_images.child_pipeline
+  in
+  let job_docker_base_tag =
+    job_docker_base_tag
+      ~dependencies:(Dependent [Optional job_base_images_trigger])
+      ~patterns:
+        [
+          ( "debian",
+            "images/base-images/Dockerfile.debian \
+             scripts/ci/build-base-images.sh" );
+          ( "rpm",
+            "images/base-images/Dockerfile.rpm scripts/ci/build-base-images.sh"
+          );
+        ]
+      ~stage:Stages.images
   in
   (* Sanity jobs *)
   let sanity =
@@ -596,10 +621,15 @@ let jobs pipeline_type =
      [Before_merging] pipelines. These jobs must also depend on all
      jobs in the stage [sanity], such that they do not run if this
      stage does not succeed. Since some sanity jobs are conditional,
-     we make these dependencies optional. *)
-  let dependencies_needs_start =
+     we make these dependencies optional. ~docker_tag is an additional
+     job used to set the label for the docker images *)
+  let dependencies_needs_start ?docker_tag () =
+    let docker_tag =
+      Option.fold ~none:[] ~some:(fun t -> [Optional t]) docker_tag
+    in
     make_dependencies
-      ~before_merging:(fun job_start -> Dependent [Job job_start])
+      ~before_merging:(fun job_start ->
+        Dependent ([Job job_start] @ docker_tag))
       ~schedule_extended_test:(fun () -> Staged [])
   in
   (* Job [documentation:manuals] requires the build jobs, because it needs
@@ -620,7 +650,7 @@ let jobs pipeline_type =
       ~arch:Amd64
       ~cpu:Very_high
       ~storage:Ramfs
-      ~dependencies:dependencies_needs_start
+      ~dependencies:(dependencies_needs_start ())
       ~release:true
       ~rules:(make_rules ~changes:changeset_octez_or_doc ())
       ~sccache_size:"2G"
@@ -637,7 +667,7 @@ let jobs pipeline_type =
       ~__POS__
       ~arch:Amd64
       ~cpu:Very_high
-      ~dependencies:dependencies_needs_start
+      ~dependencies:(dependencies_needs_start ())
       ~release:false
       ~rules:(make_rules ~changes:changeset_octez_or_doc ())
       ()
@@ -695,7 +725,7 @@ let jobs pipeline_type =
            of those that do are limiting factors in the total duration
            of pipelines. So we start this job as early as possible,
            without waiting for sanity_ci. *)
-      ~dependencies:dependencies_needs_start
+      ~dependencies:(dependencies_needs_start ())
       ~rules:(make_rules ~changes:changeset_octez ())
       ()
   in
@@ -704,7 +734,7 @@ let jobs pipeline_type =
       ~__POS__
       ~arch:Arm64
       ~storage:Ramfs
-      ~dependencies:dependencies_needs_start (* See rationale above *)
+      ~dependencies:(dependencies_needs_start ()) (* See rationale above *)
       ~rules:(make_rules ~manual:(On_changes changeset_octez) ())
       ()
   in
@@ -782,7 +812,7 @@ let jobs pipeline_type =
         ~name:"wasm-runtime-check"
         ~image:Images.CI.build
         ~stage
-        ~dependencies:dependencies_needs_start
+        ~dependencies:(dependencies_needs_start ())
         ~rules:(make_rules ~changes:changeset_wasm_runtime_check_files ())
         ~before_script:
           (before_script
@@ -853,7 +883,7 @@ let jobs pipeline_type =
     | Merge_train | Before_merging -> []
     | Schedule_extended_test ->
         Opam.jobs_opam_packages
-          ~dependencies:dependencies_needs_start
+          ~dependencies:(dependencies_needs_start ())
           pipeline_type
   in
   (* Dependencies for jobs that should run immediately after jobs
@@ -882,7 +912,7 @@ let jobs pipeline_type =
         ~cpu:Very_high
         ~image:Images.CI.build
         ~stage:Stages.test
-        ~dependencies:dependencies_needs_start
+        ~dependencies:(dependencies_needs_start ())
         ~rules:(make_rules ~changes:changeset_ocaml_check_files ())
         ~before_script:
           (before_script
@@ -912,13 +942,25 @@ let jobs pipeline_type =
         ~__POS__
         ~rules:(make_rules ~manual:No ~changes:changeset_debian_packages ())
         ~stage:Stages.test
-        ~dependencies:dependencies_needs_start
+        ~variables:
+          [
+            ("DEBIAN_LABEL", "$debian_LABEL");
+            ("DEBIAN_REGISTRY", "$debian_REGISTRY");
+          ]
+        ~dependencies:
+          (dependencies_needs_start ~docker_tag:job_docker_base_tag ())
         Debian_repository.child_pipeline_partial_auto
     in
+    (* the full pipeline only runs on master or scheduled pipelines *)
     let job_debian_repository_trigger_full : tezos_job =
       trigger_job
         ~__POS__
         ~dependencies:(Dependent [])
+        ~variables:
+          [
+            ("DEBIAN_LABEL", "");
+            ("DEBIAN_REGISTRY", "${GCP_REGISTRY}/tezos/tezos}");
+          ]
         ~stage:Stages.test
         Debian_repository.child_pipeline_full
     in
@@ -929,7 +971,7 @@ let jobs pipeline_type =
         ~__POS__
         ~rules:(make_rules ~manual:No ~changes:changeset_rpm_packages ())
         ~stage:Stages.test
-        ~dependencies:dependencies_needs_start
+        ~dependencies:(dependencies_needs_start ())
         Rpm_repository.child_pipeline_partial_auto
     in
     let job_rpm_repository_trigger_full : tezos_job =
@@ -945,7 +987,7 @@ let jobs pipeline_type =
         ~__POS__
         ~rules:(make_rules ~manual:No ~changes:changeset_homebrew ())
         ~stage:Stages.test
-        ~dependencies:dependencies_needs_start
+        ~dependencies:(dependencies_needs_start ())
         Homebrew.child_pipeline_full_auto
     in
     let job_homebrew_trigger_full =
@@ -957,22 +999,6 @@ let jobs pipeline_type =
         Homebrew.child_pipeline_full
     in
 
-    let job_base_images_trigger =
-      trigger_job
-        ~__POS__
-        ~rules:(make_rules ~manual:No ~changes:changeset_base_images ())
-        ~stage:Stages.images
-        ~dependencies:(Dependent [])
-        Base_images.child_pipeline
-    in
-
-    let job_docker_base_tag =
-      job_docker_base_tag
-        ~dependencies:(Dependent [Optional job_base_images_trigger])
-        ~patterns:"images/base-images/* scripts/ci/build-base-images.sh"
-        ~stage:Stages.images
-    in
-
     (* check that ksy files are still up-to-date with octez *)
     let job_kaitai_checks : tezos_job =
       job
@@ -980,7 +1006,7 @@ let jobs pipeline_type =
         ~name:"kaitai_checks"
         ~image:Images.CI.build
         ~stage:Stages.test
-        ~dependencies:dependencies_needs_start
+        ~dependencies:(dependencies_needs_start ())
         ~rules:(make_rules ~changes:changeset_kaitai_checks_files ())
         ~before_script:(before_script ~source_version:true ~eval_opam:true [])
         [
@@ -1028,7 +1054,7 @@ let jobs pipeline_type =
         ~name:"oc.check_lift_limits_patch"
         ~image:Images.CI.build
         ~stage:Stages.test
-        ~dependencies:dependencies_needs_start
+        ~dependencies:(dependencies_needs_start ())
         ~rules:(make_rules ~changes:changeset_lift_limits_patch ())
         ~before_script:(before_script ~source_version:true ~eval_opam:true [])
         [
@@ -1048,7 +1074,7 @@ let jobs pipeline_type =
         ~name:"oc.python_check"
         ~image:Images.CI.test
         ~stage:Stages.test
-        ~dependencies:dependencies_needs_start
+        ~dependencies:(dependencies_needs_start ())
         ~rules:(make_rules ~changes:changeset_python_files ())
         ~before_script:
           (before_script
@@ -1295,7 +1321,7 @@ let jobs pipeline_type =
         ~name:"oc.script:test-gen-genesis"
         ~stage:Stages.test
         ~image:Images.CI.build
-        ~dependencies:dependencies_needs_start
+        ~dependencies:(dependencies_needs_start ())
         ~rules:(make_rules ~changes:changeset_octez ())
         ~before_script:
           (before_script ~eval_opam:true ["cd scripts/gen-genesis"])
@@ -1350,7 +1376,7 @@ let jobs pipeline_type =
              version used for the tests *)
         ~image:Images.CI.test
         ~rules:(make_rules ~changes:changeset_script_b58_prefix ())
-        ~dependencies:dependencies_needs_start
+        ~dependencies:(dependencies_needs_start ())
         ~before_script:
           (before_script ~source_version:true ~init_python_venv:true [])
         [
@@ -1385,7 +1411,7 @@ let jobs pipeline_type =
         ~image:Images.CI.prebuild
         ~stage:Stages.test
         ~name:"oc:scripts:release_script_values"
-        ~dependencies:dependencies_needs_start
+        ~dependencies:(dependencies_needs_start ())
         ["scripts/ci/test_release_values.sh"]
     in
     (* The set of installation test jobs *)
@@ -1401,7 +1427,7 @@ let jobs pipeline_type =
           ~__POS__
           ~name:"oc.install_opam_noble"
           ~image:Images.opam_ubuntu_noble
-          ~dependencies:dependencies_needs_start
+          ~dependencies:(dependencies_needs_start ())
           ~rules:(make_rules ~manual:Yes ())
           ~allow_failure:Yes
           ~stage:Stages.test
@@ -1422,7 +1448,7 @@ let jobs pipeline_type =
           ~image
           ?cpu
           ?retry
-          ~dependencies:dependencies_needs_start
+          ~dependencies:(dependencies_needs_start ())
           ~rules:compile_octez_rules
           ~stage:Stages.test
             (* This job uses a CARGO_HOME different from
@@ -1685,7 +1711,7 @@ let jobs pipeline_type =
           ~name:"test_sdk_rust"
           ~image:Images.rust_toolchain
           ~stage:Stages.test
-          ~dependencies:dependencies_needs_start
+          ~dependencies:(dependencies_needs_start ())
           ~rules:
             (make_rules ~dependent:true ~changes:changeset_test_sdk_rust ())
           ["make -C sdk/rust check"; "make -C sdk/rust test"]
@@ -1700,7 +1726,7 @@ let jobs pipeline_type =
           ~name:"test_sdk_bindings"
           ~image:Images.rust_sdk_bindings
           ~stage:Stages.test
-          ~dependencies:dependencies_needs_start
+          ~dependencies:(dependencies_needs_start ())
           ~before_script:(before_script ~init_python_venv:true [])
           ~rules:
             (make_rules ~dependent:true ~changes:changeset_test_sdk_bindings ())
@@ -1809,7 +1835,7 @@ let jobs pipeline_type =
         ~name:"mir_unit"
         ~image:Images.CI.test
         ~stage:Stages.test
-        ~dependencies:dependencies_needs_start
+        ~dependencies:(dependencies_needs_start ())
         ~rules:(make_rules ~changes:changeset_mir ())
         ["cargo test --manifest-path contrib/mir/Cargo.toml"]
       |> enable_cargo_cache
@@ -1820,7 +1846,7 @@ let jobs pipeline_type =
         ~name:"mir_tzt"
         ~image:Images.CI.test
         ~stage:Stages.test
-        ~dependencies:dependencies_needs_start
+        ~dependencies:(dependencies_needs_start ())
         ~rules:(make_rules ~changes:changeset_mir_tzt ())
         [
           "cargo run --manifest-path contrib/mir/Cargo.toml --bin tzt_runner \
@@ -1930,7 +1956,7 @@ let jobs pipeline_type =
           ~name
           ~image
           ~stage:Stages.test
-          ~dependencies:dependencies_needs_start
+          ~dependencies:(dependencies_needs_start ())
           ~rules:
             (make_rules
                ~changes:
@@ -1989,7 +2015,7 @@ let jobs pipeline_type =
       let rules =
         make_rules ~changes:changeset_octez_docs ~label:"ci--docs" ()
       in
-      let dependencies = dependencies_needs_start in
+      let dependencies = dependencies_needs_start () in
       let job_odoc =
         Documentation.job_odoc ~rules ~dependencies ~lite:true ()
       in
@@ -2059,7 +2085,12 @@ let jobs pipeline_type =
       trigger_job
         ~__POS__
         ~rules:(make_rules ~manual:Yes ())
-        ~dependencies:(Dependent [])
+        ~dependencies:(Dependent [Job job_docker_base_tag])
+        ~variables:
+          [
+            ("DEBIAN_LABEL", "$debian_LABEL");
+            ("DEBIAN_REGISTRY", "$debian_REGISTRY");
+          ]
         ~stage:Stages.manual
         Debian_repository.child_pipeline_partial
     in

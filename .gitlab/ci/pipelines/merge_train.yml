@@ -1427,9 +1427,8 @@ docker-base-tag:
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   script:
-  - scripts/check_modified_files.sh $PATTERNS
-  variables:
-    PATTERNS: images/base-images/* scripts/ci/build-base-images.sh
+  - scripts/check_modified_files.sh debian images/base-images/Dockerfile.debian scripts/ci/build-base-images.sh
+  - scripts/check_modified_files.sh rpm images/base-images/Dockerfile.rpm scripts/ci/build-base-images.sh
   artifacts:
     reports:
       dotenv: docker-tag.env
@@ -1452,6 +1451,8 @@ trigger:debian_repository_partial_auto:
   stage: test
   variables:
     PIPELINE_TYPE: merge_train-debian_repository_partial_auto
+    DEBIAN_LABEL: $debian_LABEL
+    DEBIAN_REGISTRY: $debian_REGISTRY
   rules:
   - changes:
     - .gitlab/ci/pipelines/debian_repository_partial_auto.yml
@@ -1469,7 +1470,9 @@ trigger:debian_repository_partial_auto:
     - scripts/version.sh
     when: on_success
   needs:
-  - trigger
+  - job: trigger
+  - job: docker-base-tag
+    optional: true
   trigger:
     include: .gitlab/ci/pipelines/debian_repository_partial_auto.yml
     strategy: depend

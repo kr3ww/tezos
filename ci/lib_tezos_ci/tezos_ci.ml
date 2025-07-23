@@ -1729,15 +1729,19 @@ let job_datadog_pipeline_trace : tezos_job =
     ]
 
 let job_docker_base_tag ~stage ~dependencies ~patterns =
+  (* this script generates the docker-tag.env file. Can be called multiple
+     times with different combinations of name/patters*)
+  let script =
+    List.map
+      (fun (name, pattern) ->
+        Format.asprintf "scripts/check_modified_files.sh %s %s" name pattern)
+      patterns
+  in
   job
     ~__POS__
     ~stage
     ~name:"docker-base-tag"
     ~image:Images_external.docker
     ~dependencies
-    ~variables:[("PATTERNS", patterns)]
     ~artifacts:(artifacts ~reports:(reports ~dotenv:"docker-tag.env" ()) [])
-    [
-      (* this script generates the docker-tag.env file *)
-      "scripts/check_modified_files.sh $PATTERNS";
-    ]
+    script
