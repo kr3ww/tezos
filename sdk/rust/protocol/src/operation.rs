@@ -43,7 +43,7 @@ pub struct RevealContent {
 pub struct TransactionContent {
     pub amount: Narith,
     pub destination: Contract,
-    pub parameters: Parameter,
+    pub parameters: Parameters,
 }
 
 impl BinWriter for TransactionContent {
@@ -51,14 +51,14 @@ impl BinWriter for TransactionContent {
         use tezos_data_encoding::enc::{field, optional_field};
         field("TransactionContent::amount", Narith::bin_write)(&self.amount, out)?;
         field("TransactionContent::destination", Contract::bin_write)(&self.destination, out)?;
-        let parameters = if self.parameters == Parameter::default() {
+        let parameters = if self.parameters == Parameters::default() {
             None
         } else {
             Some(self.parameters.clone())
         };
         field(
             "TransactionContent::parameters",
-            optional_field(Parameter::bin_write),
+            optional_field(Parameters::bin_write),
         )(&parameters, out)?;
         Ok(())
     }
@@ -73,11 +73,11 @@ impl NomReader<'_> for TransactionContent {
                 field("TransactionContent::destination", Contract::nom_read),
                 field(
                     "TransactionContent::destination",
-                    optional_field(Parameter::nom_read),
+                    optional_field(Parameters::nom_read),
                 ),
             )),
             |(amount, destination, parameters)| {
-                let parameters = parameters.unwrap_or_else(Parameter::default);
+                let parameters = parameters.unwrap_or_else(Parameters::default);
                 TransactionContent {
                     amount,
                     destination,
@@ -89,15 +89,15 @@ impl NomReader<'_> for TransactionContent {
 }
 
 #[derive(PartialEq, Debug, Clone, NomReader, BinWriter)]
-pub struct Parameter {
+pub struct Parameters {
     pub entrypoint: Entrypoint,
     #[encoding(dynamic, bytes)]
     pub value: Vec<u8>,
 }
 
-impl Default for Parameter {
+impl Default for Parameters {
     fn default() -> Self {
-        Parameter {
+        Parameters {
             entrypoint: Entrypoint::default(),
             // octez-client convert data "Unit" from Michelson to binary
             value: vec![0x03, 0x0b],
@@ -244,7 +244,7 @@ mod tests {
                 amount: 1_000_000_u64.into(),
                 destination: Contract::from_b58check("KT1EY9XA4Z5tybQN5zmVUL5cntku1zTCBLTv")
                     .unwrap(),
-                parameters: Parameter {
+                parameters: Parameters {
                     entrypoint: Entrypoint::try_from("B").unwrap(),
                     // octez-client convert data '"Hello"' from Michelson to binary
                     value: hex::decode("010000000548656c6c6f").unwrap(),
@@ -286,7 +286,7 @@ mod tests {
                 amount: 10.into(),
                 destination: Contract::from_b58check("tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx")
                     .unwrap(),
-                parameters: Parameter::default(),
+                parameters: Parameters::default(),
             },
             gas_limit: 0.into(),
             storage_limit: 1405.into(),
@@ -330,7 +330,7 @@ mod tests {
                 amount: 10.into(),
                 destination: Contract::from_b58check("tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx")
                     .unwrap(),
-                parameters: Parameter::default(),
+                parameters: Parameters::default(),
             },
             gas_limit: 0.into(),
             storage_limit: 1405.into(),
@@ -374,7 +374,7 @@ mod tests {
                 amount: 0.into(),
                 destination: Contract::from_b58check("tz4Uzyxg26DJyM4pc1V2pUvLpdsR5jdyzYsZ")
                     .unwrap(),
-                parameters: Parameter {
+                parameters: Parameters {
                     entrypoint: Entrypoint::try_from("remove_delegate").unwrap(),
                     // octez-client convert data "Unit" from Michelson to binary
                     value: hex::decode("030b").unwrap(),
