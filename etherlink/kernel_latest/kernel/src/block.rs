@@ -690,8 +690,9 @@ mod tests {
     fn sign_operation(
         sk: &SecretKeyEd25519,
         branch: &H256,
-        content: &ManagerOperationContent,
+        content: Vec<ManagerOperationContent>,
     ) -> UnknownSignature {
+        let content = content.first().unwrap().clone();
         // Watermark comes from `src/lib_crypto/signature_v2.ml`
         // The watermark for a ManagerOperation is always `Generic_operation`
         // encoded with `0x03`
@@ -714,20 +715,25 @@ mod tests {
         gas_limit: u64,
         storage_limit: u64,
         source: Bootstrap,
-        content: OperationContent,
+        content: Vec<OperationContent>,
     ) -> Operation {
         let branch = TezBlock::genesis_block_hash();
-        let manager_op = ManagerOperation {
-            source: source.pkh,
-            fee: fee.into(),
-            counter: counter.into(),
-            operation: content,
-            gas_limit: gas_limit.into(),
-            storage_limit: storage_limit.into(),
-        }
-        .into();
+        let manager_op = content
+            .into_iter()
+            .map(|c| -> ManagerOperationContent {
+                ManagerOperation {
+                    source: source.pkh.clone(),
+                    fee: fee.into(),
+                    counter: counter.into(),
+                    operation: c,
+                    gas_limit: gas_limit.into(),
+                    storage_limit: storage_limit.into(),
+                }
+                .into()
+            })
+            .collect::<Vec<ManagerOperationContent>>();
 
-        let signature = sign_operation(&source.sk, &branch, &manager_op);
+        let signature = sign_operation(&source.sk, &branch, manager_op.clone());
 
         Operation {
             branch: BlockHash::from(branch),
@@ -749,10 +755,10 @@ mod tests {
             gas_limit,
             storage_limit,
             source.clone(),
-            OperationContent::Reveal(RevealContent {
+            vec![OperationContent::Reveal(RevealContent {
                 pk: source.pk,
                 proof: None,
-            }),
+            })],
         )
     }
 
@@ -773,11 +779,11 @@ mod tests {
             gas_limit,
             storage_limit,
             source,
-            OperationContent::Transfer(TransferContent {
+            vec![OperationContent::Transfer(TransferContent {
                 amount,
                 destination,
                 parameters,
-            }),
+            })],
         )
     }
 
@@ -1096,8 +1102,8 @@ mod tests {
         let chain_config = dummy_tez_config();
         let mut config = dummy_configuration();
 
-        let boostrap = bootstrap1();
-        let src = boostrap.pkh.clone();
+        let bootstrap = bootstrap1();
+        let src = bootstrap.pkh.clone();
 
         let context = context::Context::from(&TEZLINK_SAFE_STORAGE_ROOT_PATH)
             .expect("Context creation should have succeeded");
@@ -1123,7 +1129,7 @@ mod tests {
         assert_eq!(Manager::NotRevealed(src), manager);
 
         // Reveal bootstrap 1 manager
-        let reveal = make_reveal_operation(0, 1, 0, 0, boostrap);
+        let reveal = make_reveal_operation(0, 1, 0, 0, bootstrap);
 
         store_blueprints::<_, MichelsonChainConfig>(
             &mut host,

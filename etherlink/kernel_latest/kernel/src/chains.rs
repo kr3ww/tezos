@@ -523,7 +523,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
                 op_and_receipt: OperationDataAndMetadata::OperationWithMetadata(
                     OperationBatchWithMetadata {
                         operations: vec![OperationWithMetadata {
-                            content: operation.content,
+                            content: operation.content.first().unwrap().clone(),
                             receipt,
                         }],
                         signature: operation.signature,
@@ -533,7 +533,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
             applied.push(applied_operation);
         }
 
-        // Create a Tezos block from the block in progess
+        // Create a Tezos block from the block in progress
         let tezblock = TezBlock::new(number, timestamp, previous_hash, applied)?;
         let new_block = L2Block::Tezlink(tezblock);
         let root = self.storage_root_path();

@@ -123,15 +123,20 @@ mod tests {
             }),
             internal_operation_results: vec![],
         });
+        let operations = data
+            .content
+            .into_iter()
+            .map(|c| OperationWithMetadata {
+                content: c,
+                receipt: receipt.clone(),
+            })
+            .collect::<Vec<OperationWithMetadata>>();
         AppliedOperation {
             hash,
             branch: data.branch,
             op_and_receipt: OperationDataAndMetadata::OperationWithMetadata(
                 OperationBatchWithMetadata {
-                    operations: vec![OperationWithMetadata {
-                        content: data.content,
-                        receipt,
-                    }],
+                    operations,
                     signature: data.signature,
                 },
             ),
