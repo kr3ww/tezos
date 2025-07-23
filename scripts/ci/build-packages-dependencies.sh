@@ -27,6 +27,9 @@ esac
 
 LOCAL_IMAGE_NAME="$DEP_IMAGE:${ARCHITECTURE}-${CI_COMMIT_REF_SLUG}"
 
+# Use the base image build on this branch if the label exists
+BASE_IMAGE="${GCP_REGISTRY}/tezos/tezos/${DISTRIBUTION}:${RELEASE}${LABEL}"
+
 docker build \
   --network host \
   --platform $PLATFORM \
@@ -38,7 +41,7 @@ docker build \
   --label "com.tezos.build-tezos-revision"="${CI_COMMIT_SHA}" \
   -f "$DOCKERFILE" \
   --build-arg=BUILDKIT_INLINE_CACHE=1 \
-  --build-arg IMAGE="$DISTRIBUTION:$RELEASE" \
+  --build-arg IMAGE="${BASE_IMAGE}" \
   --build-arg APT_PROXY="${APT_PROXY_DEB:-}" \
   --cache-from="${DEP_IMAGE}:${ARCHITECTURE}-${CI_COMMIT_REF_SLUG}" \
   --cache-from="${DEP_IMAGE_PROTECTED}:master" \
