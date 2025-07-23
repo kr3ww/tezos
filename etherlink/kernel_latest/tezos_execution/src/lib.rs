@@ -326,7 +326,7 @@ pub fn apply_operation<Host: Runtime>(
     operation: Operation,
 ) -> Result<OperationResultSum, ApplyKernelError> {
     let manager_operation: ManagerOperation<OperationContent> =
-        operation.content.clone().into();
+        operation.content.first().unwrap().clone().into();
 
     let source = &manager_operation.source;
 
@@ -352,7 +352,7 @@ pub fn apply_operation<Host: Runtime>(
         &safe_host,
         &account,
         &operation.branch,
-        operation.content.into(),
+        manager_operation.clone(),
         operation.signature,
     )?;
 
@@ -434,8 +434,8 @@ mod tests {
         block::TezBlock,
         enc_wrappers::BlockHash,
         operation::{
-            sign_operation, ManagerOperation, Operation, OperationContent, Parameter,
-            RevealContent, TransferContent,
+            sign_operation, ManagerOperation, ManagerOperationContent, Operation,
+            OperationContent, Parameter, RevealContent, TransferContent,
         },
         operation_result::{
             ApplyOperationError, Balance, BalanceTooLow, BalanceUpdate, ContentResult,
@@ -513,24 +513,29 @@ mod tests {
         gas_limit: u64,
         storage_limit: u64,
         source: Bootstrap,
-        content: OperationContent,
+        content: Vec<OperationContent>,
     ) -> Operation {
         let branch = TezBlock::genesis_block_hash();
-        let manager_op = ManagerOperation {
-            source: source.pkh,
-            fee: fee.into(),
-            counter: counter.into(),
-            operation: content,
-            gas_limit: gas_limit.into(),
-            storage_limit: storage_limit.into(),
-        }
-        .into();
+        let content = content
+            .into_iter()
+            .map(|c| -> ManagerOperationContent {
+                ManagerOperation {
+                    source: source.pkh.clone(),
+                    fee: fee.into(),
+                    counter: counter.into(),
+                    operation: c,
+                    gas_limit: gas_limit.into(),
+                    storage_limit: storage_limit.into(),
+                }
+                .into()
+            })
+            .collect::<Vec<ManagerOperationContent>>();
 
-        let signature = sign_operation(&source.sk, &branch, &manager_op).unwrap();
+        let signature = sign_operation(&source.sk, &branch, content.clone()).unwrap();
 
         Operation {
             branch: BlockHash::from(branch),
-            content: manager_op,
+            content,
             signature,
         }
     }
@@ -548,10 +553,10 @@ mod tests {
             gas_limit,
             storage_limit,
             source.clone(),
-            OperationContent::Reveal(RevealContent {
+            vec![OperationContent::Reveal(RevealContent {
                 pk: source.pk,
                 proof: None,
-            }),
+            })],
         )
     }
 
@@ -572,11 +577,11 @@ mod tests {
             gas_limit,
             storage_limit,
             source,
-            OperationContent::Transfer(TransferContent {
+            vec![OperationContent::Transfer(TransferContent {
                 amount,
                 destination,
                 parameters,
-            }),
+            })],
         )
     }
 

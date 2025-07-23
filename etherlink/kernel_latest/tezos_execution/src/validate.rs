@@ -180,7 +180,7 @@ pub fn is_valid_tezlink_operation<Host: Runtime>(
         }
     };
 
-    let verify = verify_signature(&pk, branch, &operation.into(), signature)?;
+    let verify = verify_signature(&pk, branch, vec![operation.into()], signature)?;
 
     if verify {
         Ok(Ok(new_balance))

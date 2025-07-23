@@ -588,8 +588,8 @@ mod tests {
     use tezos_crypto_rs::hash::SecretKeyEd25519;
     use tezos_execution::account_storage::TezlinkAccount;
     use tezos_tezlink::enc_wrappers::BlockHash;
-    use tezos_tezlink::operation::sign_operation;
     use tezos_tezlink::operation::Parameter;
+    use tezos_tezlink::operation::{sign_operation, ManagerOperationContent};
 
     use crate::block_storage;
     use crate::blueprint::Blueprint;
@@ -691,20 +691,25 @@ mod tests {
         gas_limit: u64,
         storage_limit: u64,
         source: Bootstrap,
-        content: OperationContent,
+        content: Vec<OperationContent>,
     ) -> Operation {
         let branch = TezBlock::genesis_block_hash();
-        let manager_op = ManagerOperation {
-            source: source.pkh,
-            fee: fee.into(),
-            counter: counter.into(),
-            operation: content,
-            gas_limit: gas_limit.into(),
-            storage_limit: storage_limit.into(),
-        }
-        .into();
+        let manager_op = content
+            .into_iter()
+            .map(|c| -> ManagerOperationContent {
+                ManagerOperation {
+                    source: source.pkh.clone(),
+                    fee: fee.into(),
+                    counter: counter.into(),
+                    operation: c,
+                    gas_limit: gas_limit.into(),
+                    storage_limit: storage_limit.into(),
+                }
+                .into()
+            })
+            .collect::<Vec<ManagerOperationContent>>();
 
-        let signature = sign_operation(&source.sk, &branch, &manager_op).unwrap();
+        let signature = sign_operation(&source.sk, &branch, manager_op.clone()).unwrap();
 
         Operation {
             branch: BlockHash::from(branch),
@@ -726,10 +731,10 @@ mod tests {
             gas_limit,
             storage_limit,
             source.clone(),
-            OperationContent::Reveal(RevealContent {
+            vec![OperationContent::Reveal(RevealContent {
                 pk: source.pk,
                 proof: None,
-            }),
+            })],
         )
     }
 
@@ -750,11 +755,11 @@ mod tests {
             gas_limit,
             storage_limit,
             source,
-            OperationContent::Transfer(TransferContent {
+            vec![OperationContent::Transfer(TransferContent {
                 amount,
                 destination,
                 parameters,
-            }),
+            })],
         )
     }
 
