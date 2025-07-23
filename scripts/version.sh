@@ -53,7 +53,7 @@ export rust_version='1.86.0'
 export cargo_version='1.86.0'
 
 # Installed via apk opam
-export opam_version='2.3.0'
+export opam_version='2.4.1'
 
 # Installed via apk python3-dev
 export python_version='3.12.11'
