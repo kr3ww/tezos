@@ -23,9 +23,10 @@ use tezos_tezlink::{
         ManagerOperation, OperationContent, Parameter, RevealContent, TransferContent,
     },
     operation_result::{
-        is_applied, produce_operation_result, Balance, BalanceTooLow, BalanceUpdate,
-        OperationError, OperationResultSum, RevealError, RevealSuccess, TransferError,
-        TransferSuccess, TransferTarget, UpdateOrigin,
+        is_applied, produce_operation_result, produce_skipped_result,
+        transform_result_backtrack, Balance, BalanceTooLow, BalanceUpdate,
+        OperationError, OperationResultSum, Reveal, RevealError, RevealSuccess, Transfer,
+        TransferError, TransferSuccess, TransferTarget, UpdateOrigin,
     },
 };
 use thiserror::Error;
@@ -337,102 +338,144 @@ pub fn apply_operation<Host: Runtime>(
     context: &context::Context,
     operation: Operation,
 ) -> Result<Vec<OperationResultSum>, ApplyKernelError> {
-    let manager_operation: ManagerOperation<OperationContent> =
-        if operation.content.is_empty() {
-            return Ok(vec![]);
-        } else {
-            operation.content[0].clone().into()
-        };
-
-    let source = &manager_operation.source;
-
     let mut safe_host = SafeStorage {
         host,
         world_state: context::contracts::root(context).unwrap(),
     };
 
-    log!(
-        safe_host,
-        Debug,
-        "Going to run a Tezos Manager Operation from {}",
-        source
-    );
-
+    let mut valid_operations: Vec<ManagerOperation<OperationContent>> = vec![];
     safe_host.start()?;
 
-    let mut account = TezlinkImplicitAccount::from_public_key_hash(context, source)?;
+    for op in operation.content.clone() {
+        let manager_operation: ManagerOperation<OperationContent> = op.clone().into();
 
-    log!(safe_host, Debug, "Verifying that the operation is valid");
+        let source = &manager_operation.source;
 
-    let validity_result = validate::is_valid_tezlink_operation(
-        &mut safe_host,
-        &mut account,
-        &operation.branch,
-        manager_operation.clone(),
-        operation.signature,
-    )?;
+        log!(
+            safe_host,
+            Debug,
+            "Going to run a Tezos Manager Operation from {}",
+            source
+        );
 
-    let new_balance = match validity_result {
-        Ok(new_balance) => new_balance,
-        Err(validity_err) => {
-            log!(
-                safe_host,
-                Debug,
-                "Operation is invalid: {:?}, exiting apply_operation",
-                validity_err
-            );
-            safe_host.revert()?;
-            return Ok(vec![]);
-        }
-    };
+        let mut account = TezlinkImplicitAccount::from_public_key_hash(context, source)?;
 
-    log!(safe_host, Debug, "Operation is valid");
+        log!(safe_host, Debug, "Verifying that the operation is valid");
 
-    log!(safe_host, Debug, "Updates balance to pay fees");
-    account.set_balance(&mut safe_host, &new_balance)?;
+        let validity_result = validate::is_valid_tezlink_operation(
+            &mut safe_host,
+            &mut account,
+            &operation.branch,
+            manager_operation.clone(),
+            operation.signature,
+        )?;
 
-    let (src_delta, block_fees) =
-        compute_fees_balance_updates(source, &manager_operation.fee)
-            .map_err(ApplyKernelError::BigIntError)?;
+        let new_balance = match validity_result {
+            Ok(new_balance) => new_balance,
+            Err(validity_err) => {
+                log!(
+                    safe_host,
+                    Debug,
+                    "Operation is invalid: {:?}, exiting apply_operation",
+                    validity_err
+                );
+                safe_host.revert()?;
+                continue;
+            }
+        };
+
+        log!(safe_host, Debug, "Operation is valid");
+
+        log!(safe_host, Debug, "Updates balance to pay fees");
+        account.set_balance(&mut safe_host, &new_balance)?;
+
+        valid_operations.push(manager_operation);
+    }
 
     safe_host.promote()?;
     safe_host.promote_trace()?;
     safe_host.start()?;
 
-    let receipt = match manager_operation.operation {
-        OperationContent::Reveal(RevealContent { pk, proof: _ }) => {
-            let reveal_result = reveal(&mut safe_host, source, &mut account, &pk)?;
-            let manager_result =
-                produce_operation_result(vec![src_delta, block_fees], reveal_result);
-            OperationResultSum::Reveal(manager_result)
-        }
-        OperationContent::Transfer(TransferContent {
-            amount,
-            destination,
-            parameters,
-        }) => {
-            let transfer_result = transfer(
-                &mut safe_host,
-                context,
-                source,
-                &amount,
-                &destination,
-                parameters,
-            )?;
-            let manager_result =
-                produce_operation_result(vec![src_delta, block_fees], transfer_result);
-            OperationResultSum::Transfer(manager_result)
-        }
-    };
+    let mut failing_index = None;
+    let mut receipts: Vec<OperationResultSum> =
+        Vec::with_capacity(valid_operations.len());
 
-    if is_applied(&receipt) {
-        safe_host.promote()?;
-        safe_host.promote_trace()?;
-    } else {
-        safe_host.revert()?;
+    for (i, manager_operation) in valid_operations.iter().enumerate() {
+        let source = &manager_operation.source;
+        let mut account = TezlinkImplicitAccount::from_public_key_hash(context, source)?;
+
+        let (src_delta, block_fees) =
+            compute_fees_balance_updates(source, &manager_operation.fee)
+                .map_err(ApplyKernelError::BigIntError)?;
+
+        let receipt = match &manager_operation.operation {
+            OperationContent::Reveal(RevealContent { pk, proof: _ }) => {
+                let reveal_result = reveal(&mut safe_host, source, &mut account, &pk)?;
+                let manager_result =
+                    produce_operation_result(vec![src_delta, block_fees], reveal_result);
+                OperationResultSum::Reveal(manager_result)
+            }
+            OperationContent::Transfer(TransferContent {
+                amount,
+                destination,
+                parameters,
+            }) => {
+                let transfer_result = transfer(
+                    &mut safe_host,
+                    context,
+                    source,
+                    &amount,
+                    &destination,
+                    parameters.clone(),
+                )?;
+                let manager_result = produce_operation_result(
+                    vec![src_delta, block_fees],
+                    transfer_result,
+                );
+                OperationResultSum::Transfer(manager_result)
+            }
+        };
+
+        if !is_applied(&receipt) {
+            failing_index = Some(i);
+            break;
+        }
+
+        receipts.push(receipt);
     }
 
-    Ok(vec![receipt])
+    if let Some(failing_index) = failing_index {
+        safe_host.revert()?;
+
+        let prefix_receipts = (receipts[0..failing_index])
+            .iter()
+            .map(|v| transform_result_backtrack(v.clone()))
+            .collect::<Vec<_>>();
+
+        let failing_receipt = vec![receipts[failing_index].clone()];
+
+        let suffix_receipts = valid_operations[failing_index + 1..]
+            .iter()
+            .map(|op| match op.operation {
+                OperationContent::Reveal(_) => {
+                    OperationResultSum::Reveal(produce_skipped_result::<Reveal>())
+                }
+                OperationContent::Transfer(_) => {
+                    OperationResultSum::Transfer(produce_skipped_result::<Transfer>())
+                }
+            })
+            .collect::<Vec<_>>();
+
+        let mut result =
+            Vec::with_capacity(prefix_receipts.len() + 1 + suffix_receipts.len());
+        result.extend(prefix_receipts);
+        result.extend(failing_receipt);
+        result.extend(suffix_receipts);
+
+        return Ok(result);
+    }
+
+    Ok(receipts)
 }
 
 #[cfg(test)]
