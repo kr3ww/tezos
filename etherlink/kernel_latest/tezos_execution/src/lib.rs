@@ -100,7 +100,6 @@ fn reveal<Host: Runtime>(
 
     // Set the public key as the manager
     account.set_manager_public_key(host, public_key)?;
-    account.increment_counter(host)?;
 
     log!(host, Debug, "Reveal operation succeed");
 
@@ -353,8 +352,8 @@ pub fn apply_operation<Host: Runtime>(
     log!(safe_host, Debug, "Verifying that the operation is valid");
 
     let validity_result = validate::is_valid_tezlink_operation(
-        &safe_host,
-        &account,
+        &mut safe_host,
+        &mut account,
         &operation.branch,
         manager_operation.clone(),
         operation.signature,

@@ -116,8 +116,8 @@ fn check_storage_limit(
 }
 
 pub fn is_valid_tezlink_operation<Host: Runtime>(
-    host: &Host,
-    account: &TezlinkImplicitAccount,
+    host: &mut Host,
+    account: &mut TezlinkImplicitAccount,
     branch: &BlockHash,
     operation: ManagerOperation<OperationContent>,
     signature: UnknownSignature,
@@ -183,6 +183,7 @@ pub fn is_valid_tezlink_operation<Host: Runtime>(
     let verify = verify_signature(&pk, branch, vec![operation.into()], signature)?;
 
     if verify {
+        account.increment_counter(host)?;
         Ok(Ok(new_balance))
     } else {
         log!(
