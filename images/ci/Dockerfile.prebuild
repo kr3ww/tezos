@@ -120,7 +120,7 @@ RUN find . -type l
 
 # Add opam cache
 # hadolint ignore=DL3059
-RUN opam admin cache
+# RUN opam admin cache
 # hadolint ignore=DL3059
 RUN find . -type l
 # hadolint ignore=DL3059
