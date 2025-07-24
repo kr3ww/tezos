@@ -47,8 +47,33 @@ let build_args ?data_dir_opt ~network ~with_yes_crypto arguments =
   then [Force_history_mode_switch]
   else []
 
-let may_init_from_snapshot node ?data_dir ?dal_config ~network ~snapshot ~name
-    agent =
+let add_migration_offset_to_config node snapshot ~migration_offset ~network =
+  let* level = get_snapshot_info_level node snapshot in
+  match migration_offset with
+  | None -> Lwt.return_unit
+  | Some migration_offset ->
+      let* network_config =
+        match network with
+        | `Mainnet -> Lwt.return Node.Config_file.mainnet_network_config
+        | `Ghostnet -> Lwt.return Node.Config_file.ghostnet_network_config
+        | _ ->
+            Lwt.fail_with
+              "Migration scenarios are only supported for Mainnet and Ghostnet."
+      in
+      let migration_level = level + migration_offset in
+      toplog "Add UAU entry for level : %d" migration_level ;
+      Node.Config_file.update node (fun json ->
+          JSON.put
+            ( "network",
+              JSON.annotate
+                ~origin:"add_migration_offset_to_config"
+                network_config )
+            json
+          |> Node.Config_file.update_network_with_user_activated_upgrades
+               [(migration_level, Protocol.Alpha)])
+
+let may_init_from_snapshot node ?data_dir ?dal_config ~network ~snapshot
+    ~migration_offset ~name agent =
   match data_dir with
   | Some _ -> Lwt.return_unit
   | None -> (
@@ -93,6 +118,13 @@ let may_init_from_snapshot node ?data_dir ?dal_config ~network ~snapshot ~name
       in
       match snapshot_file_path with
       | Some snapshot_file_path ->
+          let* () =
+            add_migration_offset_to_config
+              node
+              snapshot_file_path
+              ~migration_offset
+              ~network
+          in
           import_snapshot
             ~delete_snapshot_file:(snapshot = No_snapshot)
             ~no_check:true
@@ -101,9 +133,9 @@ let may_init_from_snapshot node ?data_dir ?dal_config ~network ~snapshot ~name
             snapshot_file_path
       | None -> Lwt.return_unit)
 
-let init ?(arguments = []) ?data_dir ?identity_file ?dal_config ?env
-    ~rpc_external ~name network ~with_yes_crypto ~snapshot ?ppx_profiling cloud
-    agent =
+let init ?(config = []) ?(arguments = []) ?data_dir ?identity_file ?dal_config
+    ?env ~rpc_external ~name network ~with_yes_crypto ~snapshot
+    ?migration_offset ?ppx_profiling cloud agent =
   toplog "Initializing an L1 node for %s" name ;
   let arguments =
     build_args ?data_dir_opt:data_dir ~network ~with_yes_crypto arguments
@@ -129,7 +161,7 @@ let init ?(arguments = []) ?data_dir ?identity_file ?dal_config ?env
       agent
   in
   toplog "Initializing node configuration for %s" name ;
-  let* () = Node.config_init node [Cors_origin "*"] in
+  let* () = Node.config_init node config in
   let* () =
     may_init_from_snapshot
       node
@@ -137,6 +169,7 @@ let init ?(arguments = []) ?data_dir ?identity_file ?dal_config ?env
       ?dal_config
       ~network
       ~snapshot
+      ~migration_offset
       ~name
       agent
   in
