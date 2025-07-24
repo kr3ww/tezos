@@ -26,7 +26,6 @@ module Cli = Scenarios_cli
 open Agent_kind
 open Scenarios_helpers
 open Tezos
-open Yes_crypto
 
 type configuration = {
   with_dal : bool;
@@ -63,19 +62,10 @@ type configuration = {
   network_health_monitoring : bool;
 }
 
-type bootstrap = {
-  node : Node.t option;
-  dal_node : Dal_node.t option;
-  node_p2p_endpoint : string;
-  node_rpc_endpoint : Endpoint.t;
-  dal_node_p2p_endpoint : string option;
-  client : Client.t;
-}
-
 type t = {
   configuration : configuration;
   cloud : Cloud.t;
-  bootstrap : bootstrap;
+  bootstrap : Dal_node_helpers.bootstrap;
   some_node_rpc_endpoint : Endpoint.t;
   (* endpoint to be used for get various information about L1; for testnets, it
      is a public endpoint only if no L1 node is run by the scenario, in contrast
@@ -247,129 +237,23 @@ let init_teztale (configuration : configuration) cloud agent =
   else Lwt.return_none
 
 let init_public_network cloud (configuration : configuration)
-    etherlink_configuration teztale agent network =
+    etherlink_configuration teztale agent =
   toplog "Init public network" ;
   let* bootstrap =
-    match agent with
-    | None ->
-        let () = toplog "No agent given" in
-        let node = None in
-        let dal_node = None in
-        let node_p2p_endpoint = Network.default_bootstrap network in
-        let dal_node_p2p_endpoint =
-          Some (Network.default_dal_bootstrap network)
-        in
-        let node_rpc_endpoint = Network.public_rpc_endpoint network in
-        let () = toplog "Creating the client" in
-        let client =
-          Client.create ~endpoint:(Foreign_endpoint node_rpc_endpoint) ()
-        in
-        let bootstrap =
-          {
-            node;
-            dal_node;
-            node_p2p_endpoint;
-            node_rpc_endpoint;
-            dal_node_p2p_endpoint;
-            client;
-          }
-        in
-        Lwt.return bootstrap
-    | Some agent ->
-        let () = toplog "Some agent given (%s)" (Agent.name agent) in
-        let () = toplog "Initializing the bootstrap node agent" in
-        let with_yes_crypto =
-          should_enable_yes_crypto configuration.simulate_network
-        in
-        let* node =
-          Node_helpers.init
-            ?identity_file:configuration.bootstrap_node_identity_file
-            ~rpc_external:configuration.external_rpc
-            ~name:"bootstrap-node"
-            configuration.network
-            ~with_yes_crypto
-            ~snapshot:configuration.snapshot
-            ~ppx_profiling:configuration.ppx_profiling
-            cloud
-            agent
-        in
-        let* dal_node =
-          if not configuration.with_dal then Lwt.return_none
-          else
-            let disable_shard_validation =
-              configuration.disable_shard_validation
-            in
-            let* dal_node =
-              Dal_node.Agent.create
-                ~name:"bootstrap-dal-node"
-                cloud
-                agent
-                ~node
-                ~disable_shard_validation
-            in
-            let* () =
-              Dal_node.init_config
-                ~expected_pow:26.
-                ~bootstrap_profile:true
-                dal_node
-            in
-            let* () =
-              Dal_node_helpers.may_copy_dal_node_identity_file
-                agent
-                dal_node
-                configuration.bootstrap_dal_node_identity_file
-            in
-            let* () = Node.wait_for_ready node in
-            let otel = Cloud.open_telemetry_endpoint cloud in
-            let* () =
-              Dal_node.Agent.run
-                ~prometheus:Tezt_cloud_cli.prometheus
-                ?otel
-                ~memtrace:configuration.memtrace
-                ~event_level:`Notice
-                ~disable_shard_validation
-                ~ppx_profiling:configuration.ppx_profiling
-                ~ppx_profiling_backends:configuration.ppx_profiling_backends
-                dal_node
-            in
-            Lwt.return_some dal_node
-        in
-        let* () =
-          add_prometheus_source cloud agent "bootstrap" ?dal_node ~node
-        in
-        let client = Client.create ~endpoint:(Node node) () in
-        let node_rpc_endpoint =
-          Endpoint.make
-            ~scheme:"http"
-            ~host:
-              (match Agent.point agent with
-              | None -> "127.0.0.1"
-              | Some point -> fst point)
-            ~port:(Node.rpc_port node)
-            ()
-        in
-        let bootstrap =
-          {
-            node = Some node;
-            dal_node;
-            node_p2p_endpoint = Node.point_str node;
-            node_rpc_endpoint;
-            dal_node_p2p_endpoint = Option.map Dal_node.point_str dal_node;
-            client;
-          }
-        in
-        let* () =
-          match teztale with
-          | None -> Lwt.return_unit
-          | Some teztale ->
-              Teztale.add_archiver
-                teztale
-                cloud
-                agent
-                ~node_name:(Node.name node)
-                ~node_port:(Node.rpc_port node)
-        in
-        Lwt.return bootstrap
+    Dal_node_helpers.init_bootstrap
+      ?identity_file:configuration.bootstrap_node_identity_file
+      ~snapshot:configuration.snapshot
+      ~network:configuration.network
+      ~simulate_network:configuration.simulate_network
+      ~rpc_external:configuration.external_rpc
+      ~memtrace:configuration.memtrace
+      ~with_dal:configuration.with_dal
+      ~disable_shard_validation:configuration.disable_shard_validation
+      ~ppx_profiling:configuration.ppx_profiling
+      ~ppx_profiling_backends:configuration.ppx_profiling_backends
+      ?teztale
+      cloud
+      agent
   in
   let () = toplog "Initializing the bakers" in
   let* stake = configuration.stake in
@@ -453,96 +337,27 @@ let round_robin_split m lst =
 let init_sandbox_and_activate_protocol cloud (configuration : configuration)
     ?(etherlink_configuration :
        Etherlink_helpers.etherlink_configuration option) agent =
-  let dal_bootstrap_node_net_port = Agent.next_available_port agent in
-  let dal_config : Cryptobox.Config.t =
-    {
-      activated = true;
-      bootstrap_peers =
-        [Format.asprintf "127.0.0.1:%d" dal_bootstrap_node_net_port];
-    }
-  in
   let name = "bootstrap-node" in
   let data_dir =
     configuration.data_dir |> Option.map (fun data_dir -> data_dir // name)
   in
-  let env, with_yes_crypto =
-    may_set_yes_crypto_env configuration.simulate_network
-  in
-  let* bootstrap_node =
-    Node_helpers.init
-      ?env
+  let* bootstrap =
+    Dal_node_helpers.init_bootstrap
+      ?identity_file:configuration.bootstrap_dal_node_identity_file
       ?data_dir
-      ?identity_file:configuration.bootstrap_node_identity_file
-      ~rpc_external:configuration.external_rpc
-      ~dal_config
-      ~name
-      configuration.network
-      ~with_yes_crypto
       ~snapshot:configuration.snapshot
+      ~network:configuration.network
+      ~simulate_network:configuration.simulate_network
+      ~rpc_external:configuration.external_rpc
+      ~memtrace:configuration.memtrace
+      ~with_dal:configuration.with_dal
+      ~disable_shard_validation:configuration.disable_shard_validation
       ~ppx_profiling:configuration.ppx_profiling
+      ~ppx_profiling_backends:configuration.ppx_profiling_backends
       cloud
-      agent
-  in
-  let* () = Node.wait_for_ready bootstrap_node in
-  let* () = init_explorus cloud bootstrap_node in
-  let* dal_bootstrap_node =
-    if configuration.with_dal then
-      let* dal_node =
-        Dal_node.Agent.create
-          ~net_port:dal_bootstrap_node_net_port
-          ~name:"bootstrap-dal-node"
-          cloud
-          agent
-          ~node:bootstrap_node
-          ~disable_shard_validation:configuration.disable_shard_validation
-      in
-      Lwt.return_some dal_node
-    else Lwt.return_none
+      (Some agent)
   in
   let* stake = configuration.stake in
-  let* client =
-    if configuration.simulate_network = Disabled then
-      Client.init ~endpoint:(Node bootstrap_node) ()
-    else
-      let* client =
-        Client.Agent.create
-          ~name:(Tezt_cloud.Agent.name agent ^ "-client")
-          ~endpoint:(Client.Node bootstrap_node)
-          agent
-      in
-      let* yes_wallet = Node_helpers.yes_wallet agent in
-      let* snapshot_network =
-        match configuration.snapshot with
-        | Docker_embedded path | Local_file path ->
-            let* network =
-              Snapshot_helpers.get_snapshot_info_network bootstrap_node path
-            in
-            (* Yes-wallet requires the config url for protocol-specific test
-               networks.*)
-            let network =
-              match network with
-              | ("ghostnet" | "mainnet" | "sandbox") as s -> s
-              | s ->
-                  (* We assume that unknown networks are protocol specific ones. *)
-                  "https://teztnets.com/" ^ s
-            in
-            Lwt.return network
-        | Url _url ->
-            (* FIXME: We can overcome this by either downloading the snapshot, or by
-               retrieving the name of the network from the URL. I am not sure how much
-               of a priority this is. *)
-            Lwt.fail_with "URL snapshot not available for sandbox case"
-        | No_snapshot -> Lwt.return "ghostnet"
-      in
-      let* _filename =
-        Yes_wallet.create_from_context
-          ~node:bootstrap_node
-          ~client
-          ~network:snapshot_network
-          yes_wallet
-      in
-      return client
-  in
   (* [delegate_accounts] stands for the list of delegates keys (registered
      baking account) that will be used by the producers daemons. These producers
      need accounts with funds in order to inject DAL publish commitment
@@ -551,14 +366,14 @@ let init_sandbox_and_activate_protocol cloud (configuration : configuration)
     match configuration.simulate_network with
     | Scatter (selected_bakers_count, baker_daemons_count) ->
         let* all_delegates_aliases =
-          Client.list_known_addresses client |> Lwt.map (List.map fst)
+          Client.list_known_addresses bootstrap.client |> Lwt.map (List.map fst)
         in
         let selected_delegates =
           Tezos_stdlib.TzList.take_n selected_bakers_count all_delegates_aliases
         in
         let* delegates =
           Lwt_list.map_s
-            (fun alias -> Client.show_address ~alias client)
+            (fun alias -> Client.show_address ~alias bootstrap.client)
             selected_delegates
         in
         round_robin_split baker_daemons_count delegates |> Lwt.return
@@ -567,7 +382,7 @@ let init_sandbox_and_activate_protocol cloud (configuration : configuration)
           single_key_baker_daemons_count,
           multiple_keys_baker_daemons_count ) ->
         let* all_delegates_aliases =
-          Client.list_known_addresses client |> Lwt.map (List.map fst)
+          Client.list_known_addresses bootstrap.client |> Lwt.map (List.map fst)
         in
         let selected_delegates_aliases =
           Tezos_stdlib.TzList.take_n selected_bakers_count all_delegates_aliases
@@ -580,14 +395,14 @@ let init_sandbox_and_activate_protocol cloud (configuration : configuration)
         let* single_key_bakers =
           Lwt_list.map_s
             (fun alias ->
-              let* a = Client.show_address ~alias client in
+              let* a = Client.show_address ~alias bootstrap.client in
               Lwt.return [a])
             single_key_bakers_aliases
         in
         let* remaining_bakers =
           let* r =
             Lwt_list.map_s
-              (fun alias -> Client.show_address ~alias client)
+              (fun alias -> Client.show_address ~alias bootstrap.client)
               remaining_baker_aliases
           in
           round_robin_split multiple_keys_baker_daemons_count r |> Lwt.return
@@ -600,7 +415,7 @@ let init_sandbox_and_activate_protocol cloud (configuration : configuration)
             Client.stresstest_gen_keys
               ~alias_prefix:(Format.sprintf "baker-%d" i)
               1
-              client)
+              bootstrap.client)
           stake
   in
   (* [baker_accounts] stands for the list of [baker_account] that are actually
@@ -620,7 +435,9 @@ let init_sandbox_and_activate_protocol cloud (configuration : configuration)
     | Map _ | Scatter _ ->
         (* Substitute consensus pkh with delegate pkh *)
         let* yw = Node_helpers.yes_wallet agent in
-        let* ckm = Yes_wallet.load_consensus_key_mapping yw ~client in
+        let* ckm =
+          Yes_wallet.load_consensus_key_mapping yw ~client:bootstrap.client
+        in
         List.map
           (fun l ->
             List.map
@@ -672,14 +489,16 @@ let init_sandbox_and_activate_protocol cloud (configuration : configuration)
         Client.stresstest_gen_keys
           ~alias_prefix:"dal_producer"
           (List.length configuration.dal_node_producers)
-          client
+          bootstrap.client
   in
   let* etherlink_rollup_operator_key, etherlink_batching_operator_keys =
-    Etherlink_helpers.init_etherlink_operators ~client etherlink_configuration
+    Etherlink_helpers.init_etherlink_operators
+      ~client:bootstrap.client
+      etherlink_configuration
   in
   let* echo_rollup_key =
     Echo_rollup.init_echo_rollup_account
-      ~client
+      ~client:bootstrap.client
       ~echo_rollup:configuration.echo_rollup
       ~alias_prefix:"echo_rollup_key"
   in
@@ -714,68 +533,13 @@ let init_sandbox_and_activate_protocol cloud (configuration : configuration)
           ~timestamp:Client.Now
           ~parameter_file
           ~protocol:configuration.protocol
-          client
+          bootstrap.client
       in
       Lwt.return_unit
     else Lwt.return_unit
   in
   let etherlink_rollup_operator_key =
     match etherlink_rollup_operator_key with [key] -> Some key | _ -> None
-  in
-  let* () =
-    match dal_bootstrap_node with
-    | None -> Lwt.return_unit
-    | Some dal_bootstrap_node ->
-        let* () =
-          Dal_node.init_config
-            ~expected_pow:0.
-            ~bootstrap_profile:true
-            dal_bootstrap_node
-        in
-        let otel = Cloud.open_telemetry_endpoint cloud in
-        let* () =
-          Dal_node_helpers.may_copy_dal_node_identity_file
-            agent
-            dal_bootstrap_node
-            configuration.bootstrap_dal_node_identity_file
-        in
-        Dal_node.Agent.run
-          ~prometheus:Tezt_cloud_cli.prometheus
-          ?otel
-          ~memtrace:configuration.memtrace
-          ~event_level:`Notice
-          ~disable_shard_validation:configuration.disable_shard_validation
-          ~ppx_profiling:configuration.ppx_profiling
-          ~ppx_profiling_backends:configuration.ppx_profiling_backends
-          dal_bootstrap_node
-  in
-  let* () =
-    add_prometheus_source
-      ~node:bootstrap_node
-      ?dal_node:dal_bootstrap_node
-      cloud
-      agent
-      "bootstrap"
-  in
-  let node_rpc_endpoint =
-    Endpoint.make
-      ~scheme:"http"
-      ~host:
-        (match Agent.point agent with
-        | None -> "127.0.0.1"
-        | Some point -> fst point)
-      ~port:(Node.rpc_port bootstrap_node)
-      ()
-  in
-  let (bootstrap : bootstrap) =
-    {
-      node = Some bootstrap_node;
-      dal_node = dal_bootstrap_node;
-      node_p2p_endpoint = Node.point_str bootstrap_node;
-      node_rpc_endpoint;
-      dal_node_p2p_endpoint = Option.map Dal_node.point_str dal_bootstrap_node;
-      client;
-    }
   in
   Lwt.return
     ( bootstrap,
@@ -785,8 +549,8 @@ let init_sandbox_and_activate_protocol cloud (configuration : configuration)
       etherlink_batching_operator_keys,
       echo_rollup_key )
 
-let obtain_some_node_rpc_endpoint agent network (bootstrap : bootstrap)
-    (bakers : Baker_helpers.baker list)
+let obtain_some_node_rpc_endpoint agent network
+    (bootstrap : Dal_node_helpers.bootstrap) (bakers : Baker_helpers.baker list)
     (producers : Dal_node_helpers.producer list)
     (observers : Dal_node_helpers.observer list) etherlink =
   match (agent, network) with
@@ -855,14 +619,12 @@ let init ~(configuration : configuration) etherlink_configuration cloud
           ?etherlink_configuration
           bootstrap_agent
     | #Network.public ->
-        let network = Network.to_public configuration.network in
         init_public_network
           cloud
           configuration
           etherlink_configuration
           teztale
           bootstrap_agent
-          network
   in
   let* bakers =
     Baker_helpers.init_bakers

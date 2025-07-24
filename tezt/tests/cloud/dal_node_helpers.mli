@@ -12,6 +12,7 @@
     It covers two main roles:
     - DAL producers: which create and publish shards
     - DAL observers: which observe shards and attest availability
+    - DAL bootstrap: which bootstraps the network
 *)
 
 type observer = {
@@ -27,6 +28,15 @@ type producer = {
   account : Account.key;
   is_ready : unit Lwt.t;
   slot_index : int;
+}
+
+type bootstrap = {
+  node : Node.t option;
+  dal_node : Dal_node.t option;
+  node_p2p_endpoint : string;
+  node_rpc_endpoint : Endpoint.t;
+  dal_node_p2p_endpoint : string option;
+  client : Client.t;
 }
 
 (** "Status" of an attester at some level.
@@ -130,3 +140,21 @@ val init_observer :
   int ->
   Agent.t ->
   observer Lwt.t
+
+(** Initialise a bootstrap node. *)
+val init_bootstrap :
+  ?identity_file:string ->
+  ?data_dir:string ->
+  snapshot:Snapshot_helpers.t ->
+  network:Network.t ->
+  simulate_network:Scenarios_cli.network_simulation_config ->
+  rpc_external:bool ->
+  memtrace:bool ->
+  with_dal:bool ->
+  disable_shard_validation:bool ->
+  ppx_profiling:bool ->
+  ppx_profiling_backends:string list ->
+  ?teztale:Tezos.Teztale.t ->
+  Cloud.t ->
+  Agent.t option ->
+  bootstrap Lwt.t

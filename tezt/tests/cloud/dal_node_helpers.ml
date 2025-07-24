@@ -7,6 +7,7 @@
 (*****************************************************************************)
 
 open Agent_kind
+module Cryptobox = Dal_common.Cryptobox
 module Helpers = Dal_common.Helpers
 open Scenarios_helpers
 open Tezos
@@ -25,6 +26,15 @@ type producer = {
   account : Account.key;
   is_ready : unit Lwt.t;
   slot_index : int;
+}
+
+type bootstrap = {
+  node : Node.t option;
+  dal_node : Dal_node.t option;
+  node_p2p_endpoint : string;
+  node_rpc_endpoint : Endpoint.t;
+  dal_node_p2p_endpoint : string option;
+  client : Client.t;
 }
 
 type dal_status =
@@ -418,3 +428,170 @@ let init_observer cloud ~data_dir ~simulate_network ~external_rpc ~network
           ~node_port:(Node.rpc_port node)
   in
   Lwt.return {node; dal_node; topic}
+
+(* Bootstrap functions *)
+
+let init_bootstrap ?identity_file ?data_dir ~snapshot ~network ~simulate_network
+    ~rpc_external ~memtrace ~with_dal ~disable_shard_validation ~ppx_profiling
+    ~ppx_profiling_backends ?teztale cloud agent =
+  match agent with
+  | None ->
+      let () = toplog "No agent given" in
+      let network = Network.to_public network in
+      let node_rpc_endpoint = Network.public_rpc_endpoint network in
+      let () = toplog "Creating the client" in
+      let client =
+        Client.create ~endpoint:(Foreign_endpoint node_rpc_endpoint) ()
+      in
+      Lwt.return
+        {
+          node = None;
+          dal_node = None;
+          node_p2p_endpoint = Network.default_bootstrap network;
+          dal_node_p2p_endpoint = Some (Network.default_dal_bootstrap network);
+          node_rpc_endpoint;
+          client;
+        }
+  | Some agent ->
+      let () = toplog "Some agent given (%s)" (Agent.name agent) in
+      let () = toplog "Initializing the bootstrap node agent" in
+      let dal_bootstrap_node_net_port, dal_config, expected_pow =
+        if Network.is_public network then
+          let port = Agent.next_available_port agent in
+          ( Some port,
+            Some
+              Cryptobox.Config.
+                {
+                  activated = true;
+                  bootstrap_peers = [Format.asprintf "127.0.0.1:%d" port];
+                },
+            26. )
+        else (None, None, 0.)
+      in
+      let env, with_yes_crypto = may_set_yes_crypto_env simulate_network in
+      let* node =
+        Node_helpers.init
+          ?env
+          ?data_dir
+          ?identity_file
+          ~rpc_external
+          ?dal_config
+          ~name:"bootstrap-node"
+          network
+          ~with_yes_crypto
+          ~snapshot
+          ~ppx_profiling
+          cloud
+          agent
+      in
+      let* () = Node.wait_for_ready node in
+      let* () = init_explorus cloud node in
+      let* dal_node =
+        if not with_dal then Lwt.return_none
+        else
+          let* dal_node =
+            Dal_node.Agent.create
+              ?net_port:dal_bootstrap_node_net_port
+              ~name:"bootstrap-dal-node"
+              cloud
+              agent
+              ~node
+              ~disable_shard_validation
+          in
+          let* () =
+            Dal_node.init_config ~expected_pow ~bootstrap_profile:true dal_node
+          in
+          let* () =
+            may_copy_dal_node_identity_file agent dal_node identity_file
+          in
+          let* () = Node.wait_for_ready node in
+          let otel = Cloud.open_telemetry_endpoint cloud in
+          let* () =
+            Dal_node.Agent.run
+              ~prometheus:Tezt_cloud_cli.prometheus
+              ?otel
+              ~memtrace
+              ~event_level:`Notice
+              ~disable_shard_validation
+              ~ppx_profiling
+              ~ppx_profiling_backends
+              dal_node
+          in
+          let* () =
+            add_prometheus_source cloud agent "bootstrap" ~dal_node ~node
+          in
+          Lwt.return_some dal_node
+      in
+      let node_rpc_endpoint =
+        Endpoint.make
+          ~scheme:"http"
+          ~host:
+            (match Agent.point agent with
+            | None -> "127.0.0.1"
+            | Some point -> fst point)
+          ~port:(Node.rpc_port node)
+          ()
+      in
+      let* client =
+        if simulate_network = Scenarios_cli.Disabled then
+          Client.init ~endpoint:(Node node) ()
+        else
+          let* client =
+            Client.Agent.create
+              ~name:(Tezt_cloud.Agent.name agent ^ "-client")
+              ~endpoint:(Client.Node node)
+              agent
+          in
+          let* yes_wallet = Node_helpers.yes_wallet agent in
+          let* snapshot_network =
+            match snapshot with
+            | Docker_embedded path | Local_file path ->
+                let* network =
+                  Snapshot_helpers.get_snapshot_info_network node path
+                in
+                (* Yes-wallet requires the config url for protocol-specific test
+                   networks.*)
+                let network =
+                  match network with
+                  | ("ghostnet" | "mainnet" | "sandbox") as s -> s
+                  | s ->
+                      (* We assume that unknown networks are protocol specific ones. *)
+                      "https://teztnets.com/" ^ s
+                in
+                Lwt.return network
+            | Url _url ->
+                (* FIXME: We can overcome this by either downloading the snapshot, or by
+                   retrieving the name of the network from the URL. I am not sure how much
+                   of a priority this is. *)
+                Lwt.fail_with "URL snapshot not available for sandbox case"
+            | No_snapshot -> Lwt.return "ghostnet"
+          in
+          let* _filename =
+            Yes_wallet.create_from_context
+              ~node
+              ~client
+              ~network:snapshot_network
+              yes_wallet
+          in
+          return client
+      in
+      let* () =
+        match teztale with
+        | None -> Lwt.return_unit
+        | Some teztale ->
+            Teztale.add_archiver
+              teztale
+              cloud
+              agent
+              ~node_name:(Node.name node)
+              ~node_port:(Node.rpc_port node)
+      in
+      Lwt.return
+        {
+          node = Some node;
+          dal_node;
+          node_p2p_endpoint = Node.point_str node;
+          node_rpc_endpoint;
+          dal_node_p2p_endpoint = Option.map Dal_node.point_str dal_node;
+          client;
+        }
