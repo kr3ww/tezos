@@ -19,9 +19,7 @@ use tezos_evm_runtime::{runtime::Runtime, safe_storage::SafeStorage};
 use tezos_smart_rollup::types::{Contract, PublicKey, PublicKeyHash};
 use tezos_tezlink::operation::Operation;
 use tezos_tezlink::{
-    operation::{
-        ManagerOperation, OperationContent, Parameter, RevealContent, TransferContent,
-    },
+    operation::{OperationContent, Parameter, RevealContent, TransferContent},
     operation_result::{
         is_applied, produce_operation_result, produce_skipped_result,
         transform_result_backtrack, Balance, BalanceTooLow, BalanceUpdate,
@@ -325,63 +323,12 @@ pub fn apply_operation<Host: Runtime>(
     context: &context::Context,
     operation: Operation,
 ) -> Result<Vec<OperationResultSum>, ApplyKernelError> {
+    let valid_operations = validate::filter_valid_operations(host, context, operation)?;
+
     let mut safe_host = SafeStorage {
         host,
         world_state: context::contracts::root(context).unwrap(),
     };
-
-    let mut valid_operations: Vec<ManagerOperation<OperationContent>> = vec![];
-
-    for op in operation.content.clone() {
-        safe_host.start()?;
-
-        let manager_operation: ManagerOperation<OperationContent> = op.clone().into();
-
-        let source = &manager_operation.source;
-
-        log!(
-            safe_host,
-            Debug,
-            "Going to run a Tezos Manager Operation from {}",
-            source
-        );
-
-        let mut account = TezlinkImplicitAccount::from_public_key_hash(context, source)?;
-
-        log!(safe_host, Debug, "Verifying that the operation is valid");
-
-        let validity_result = validate::is_valid_tezlink_operation(
-            &mut safe_host,
-            &mut account,
-            &operation.branch,
-            manager_operation.clone(),
-            operation.signature.clone(),
-        )?;
-
-        let new_balance = match validity_result {
-            Ok(new_balance) => new_balance,
-            Err(validity_err) => {
-                log!(
-                    safe_host,
-                    Debug,
-                    "Operation is invalid: {:?}, exiting apply_operation",
-                    validity_err
-                );
-                safe_host.revert()?;
-                continue;
-            }
-        };
-
-        log!(safe_host, Debug, "Operation is valid");
-
-        log!(safe_host, Debug, "Updates balance to pay fees");
-        account.set_balance(&mut safe_host, &new_balance)?;
-
-        safe_host.promote()?;
-        safe_host.promote_trace()?;
-
-        valid_operations.push(manager_operation);
-    }
 
     safe_host.start()?;
 

@@ -4,18 +4,20 @@
 
 use tezos_crypto_rs::hash::UnknownSignature;
 use tezos_data_encoding::types::Narith;
-use tezos_evm_logging::log;
-use tezos_evm_runtime::runtime::Runtime;
+use tezos_evm_logging::{log, Level::*, Verbosity};
+use tezos_evm_runtime::{runtime::Runtime, safe_storage::SafeStorage};
 use tezos_smart_rollup::types::PublicKey;
 use tezos_tezlink::enc_wrappers::BlockHash;
 use tezos_tezlink::{
-    operation::{verify_signature, ManagerOperation, OperationContent, RevealContent},
+    operation::{
+        verify_signature, ManagerOperation, Operation, OperationContent, RevealContent,
+    },
     operation_result::{CounterError, ValidityError},
 };
 
 use crate::{
-    account_storage::{Manager, TezlinkImplicitAccount},
-    ApplyKernelError,
+    account_storage::{Manager, TezlinkAccount, TezlinkImplicitAccount},
+    context, ApplyKernelError,
 };
 
 impl TezlinkImplicitAccount {
@@ -113,6 +115,70 @@ fn check_storage_limit(
     } else {
         Err(ValidityError::StorageLimitTooHigh)
     }
+}
+
+pub fn filter_valid_operations<Host: Runtime>(
+    host: &mut Host,
+    context: &context::Context,
+    operation: Operation,
+) -> Result<Vec<ManagerOperation<OperationContent>>, ApplyKernelError> {
+    let mut valid_operations: Vec<ManagerOperation<OperationContent>> = vec![];
+    let mut safe_host = SafeStorage {
+        host,
+        world_state: context::contracts::root(context).unwrap(),
+    };
+
+    for op in operation.content.clone() {
+        safe_host.start()?;
+
+        let manager_operation: ManagerOperation<OperationContent> = op.clone().into();
+
+        let source = &manager_operation.source;
+
+        log!(
+            safe_host,
+            Debug,
+            "Going to run a Tezos Manager Operation from {}",
+            source
+        );
+
+        let mut account = TezlinkImplicitAccount::from_public_key_hash(context, source)?;
+
+        log!(safe_host, Debug, "Verifying that the operation is valid");
+
+        let validity_result = is_valid_tezlink_operation(
+            &mut safe_host,
+            &mut account,
+            &operation.branch,
+            manager_operation.clone(),
+            operation.signature.clone(),
+        )?;
+
+        let new_balance = match validity_result {
+            Ok(new_balance) => new_balance,
+            Err(validity_err) => {
+                log!(
+                    safe_host,
+                    Debug,
+                    "Operation is invalid: {:?}, exiting apply_operation",
+                    validity_err
+                );
+                safe_host.revert()?;
+                continue;
+            }
+        };
+
+        log!(safe_host, Debug, "Operation is valid");
+
+        log!(safe_host, Debug, "Updates balance to pay fees");
+        account.set_balance(&mut safe_host, &new_balance)?;
+
+        safe_host.promote()?;
+        safe_host.promote_trace()?;
+
+        valid_operations.push(manager_operation);
+    }
+    Ok(valid_operations)
 }
 
 pub fn is_valid_tezlink_operation<Host: Runtime>(
