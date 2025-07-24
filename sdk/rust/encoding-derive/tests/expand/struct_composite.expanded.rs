@@ -43,17 +43,13 @@ where
                 ::alloc::boxed::Box::new([
                     tezos_data_encoding::encoding::Field::new(
                         "a",
-                        #[allow(clippy::redundant_clone)]
-                        <A as tezos_data_encoding::encoding::HasEncoding>::encoding()
-                            .clone(),
+                        <A as tezos_data_encoding::encoding::HasEncoding>::encoding(),
                     ),
                     tezos_data_encoding::encoding::Field::new(
                         "b",
                         tezos_data_encoding::encoding::Encoding::Dynamic(
                             Box::new(
-                                #[allow(clippy::redundant_clone)]
-                                <A as tezos_data_encoding::encoding::HasEncoding>::encoding()
-                                    .clone(),
+                                <A as tezos_data_encoding::encoding::HasEncoding>::encoding(),
                             ),
                         ),
                     ),
@@ -63,9 +59,7 @@ where
                             Box::new(
                                 tezos_data_encoding::encoding::Encoding::List(
                                     Box::new(
-                                        #[allow(clippy::redundant_clone)]
-                                        <A as tezos_data_encoding::encoding::HasEncoding>::encoding()
-                                            .clone(),
+                                        <A as tezos_data_encoding::encoding::HasEncoding>::encoding(),
                                     ),
                                 ),
                             ),
@@ -93,9 +87,7 @@ where
                                             Box::new(
                                                 tezos_data_encoding::encoding::Encoding::List(
                                                     Box::new(
-                                                        #[allow(clippy::redundant_clone)]
-                                                        <A as tezos_data_encoding::encoding::HasEncoding>::encoding()
-                                                            .clone(),
+                                                        <A as tezos_data_encoding::encoding::HasEncoding>::encoding(),
                                                     ),
                                                 ),
                                             ),
@@ -110,9 +102,7 @@ where
                         tezos_data_encoding::encoding::Encoding::Bounded(
                             10,
                             Box::new(
-                                #[allow(clippy::redundant_clone)]
-                                <A as tezos_data_encoding::encoding::HasEncoding>::encoding()
-                                    .clone(),
+                                <A as tezos_data_encoding::encoding::HasEncoding>::encoding(),
                             ),
                         ),
                     ),
@@ -121,9 +111,7 @@ where
                         tezos_data_encoding::encoding::Encoding::BoundedList(
                             10,
                             Box::new(
-                                #[allow(clippy::redundant_clone)]
-                                <A as tezos_data_encoding::encoding::HasEncoding>::encoding()
-                                    .clone(),
+                                <A as tezos_data_encoding::encoding::HasEncoding>::encoding(),
                             ),
                         ),
                     ),
@@ -132,9 +120,7 @@ where
                         tezos_data_encoding::encoding::Encoding::BoundedDynamic(
                             10,
                             Box::new(
-                                #[allow(clippy::redundant_clone)]
-                                <A as tezos_data_encoding::encoding::HasEncoding>::encoding()
-                                    .clone(),
+                                <A as tezos_data_encoding::encoding::HasEncoding>::encoding(),
                             ),
                         ),
                     ),
@@ -144,9 +130,7 @@ where
                     ),
                     tezos_data_encoding::encoding::Field::new(
                         "l",
-                        #[allow(clippy::redundant_clone)]
-                        <A as tezos_data_encoding::encoding::HasEncoding>::encoding()
-                            .clone(),
+                        <A as tezos_data_encoding::encoding::HasEncoding>::encoding(),
                     ),
                 ]),
             ),

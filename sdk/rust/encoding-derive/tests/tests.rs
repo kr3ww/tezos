@@ -197,3 +197,25 @@ mod struct_bytes_twice {
         )
     }
 }
+
+mod struct_option {
+    use super::*;
+
+    #[derive(Debug, PartialEq, BinWriter, NomReader)]
+    struct S {
+        a: Option<u32>,
+        #[encoding(option)]
+        b: Option<u32>,
+        #[encoding(default = 0)]
+        c: Option<u32>,
+    }
+
+    #[test]
+    fn test_roundtrip() {
+        check_roundtrip(S {
+            a: None,
+            b: None,
+            c: None,
+        });
+    }
+}

@@ -297,13 +297,17 @@ fn make_list_encoding_from_type<'a>(
     Ok(encoding)
 }
 
-/// Consumes `option` attribute and creates `OptionField` encoding, returning `encoding` otherwise.
+/// Consumes `option` or `default` attribute and creates `OptionField`
+/// or `OptionFieldWithDefault` encoding, returning `encoding`
+/// otherwise.
 fn make_optional_field_encoding_from_meta<'a>(
     meta: &mut Vec<syn::Meta>,
     encoding: Encoding<'a>,
 ) -> Result<Encoding<'a>> {
     let encoding = if let Some(option) = get_attribute_no_param(meta, &symbol::OPTION)? {
         Encoding::OptionField(Box::new(encoding), option.span)
+    } else if let Some(option) = get_attribute_with_param(meta, &symbol::DEFAULT, true)? {
+        Encoding::OptionFieldWithDefault(Box::new(encoding), option.param, option.span)
     } else {
         encoding
     };

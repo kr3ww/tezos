@@ -17,9 +17,7 @@ where
                         tezos_data_encoding::encoding::Tag::new(
                             0,
                             "A",
-                            #[allow(clippy::redundant_clone)]
-                            <A as tezos_data_encoding::encoding::HasEncoding>::encoding()
-                                .clone(),
+                            <A as tezos_data_encoding::encoding::HasEncoding>::encoding(),
                         ),
                         tezos_data_encoding::encoding::Tag::new(
                             1,

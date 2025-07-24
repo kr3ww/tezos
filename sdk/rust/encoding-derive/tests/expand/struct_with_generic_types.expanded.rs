@@ -18,21 +18,15 @@ where
                 ::alloc::boxed::Box::new([
                     tezos_data_encoding::encoding::Field::new(
                         "a",
-                        #[allow(clippy::redundant_clone)]
-                        <A as tezos_data_encoding::encoding::HasEncoding>::encoding()
-                            .clone(),
+                        <A as tezos_data_encoding::encoding::HasEncoding>::encoding(),
                     ),
                     tezos_data_encoding::encoding::Field::new(
                         "b",
-                        #[allow(clippy::redundant_clone)]
-                        <B as tezos_data_encoding::encoding::HasEncoding>::encoding()
-                            .clone(),
+                        <B as tezos_data_encoding::encoding::HasEncoding>::encoding(),
                     ),
                     tezos_data_encoding::encoding::Field::new(
                         "c",
-                        #[allow(clippy::redundant_clone)]
-                        <C as tezos_data_encoding::encoding::HasEncoding>::encoding()
-                            .clone(),
+                        <C as tezos_data_encoding::encoding::HasEncoding>::encoding(),
                     ),
                 ]),
             ),

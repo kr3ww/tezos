@@ -46,6 +46,7 @@ pub const ENCODING: Symbol = Symbol("encoding");
 pub const BYTES: Symbol = Symbol("bytes");
 pub const STRING: Symbol = Symbol("string");
 pub const OPTION: Symbol = Symbol("option");
+pub const DEFAULT: Symbol = Symbol("default");
 
 pub const TIMESTAMP: Symbol = Symbol("timestamp");
 
