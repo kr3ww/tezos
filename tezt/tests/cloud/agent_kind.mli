@@ -54,3 +54,6 @@ type daemon =
 (** [name_of_daemon] returns the standard name associated with a given [daemon].
     Used for consistent naming of VMs, logs and artifacts. *)
 val name_of_daemon : daemon -> string
+
+val next_agent :
+  ?proxy_localhost:bool -> name:string -> Agent.t list -> Agent.t Lwt.t

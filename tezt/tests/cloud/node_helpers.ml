@@ -10,6 +10,7 @@ open Network
 open Scenarios_helpers
 open Snapshot_helpers
 open Tezos
+open Yes_crypto
 
 let may_copy_node_identity_file agent node = function
   | None -> Lwt.return_unit
@@ -38,6 +39,20 @@ let isolated_config ~peers ~network ~delay =
       Cors_origin "*";
       Storage_maintenance_delay (string_of_int delay);
     ]
+
+(** [--private-mode] is mainly useful for the bootstrap node
+      because it is used first to bootstrap a node with real network peers
+      before being disconnected.
+      For the other node, it's an extra security but their ip/identity should
+      not be advertised to the external world anyway.
+  *)
+let isolated_args peers =
+  Node.(
+    Private_mode
+    :: List.fold_left
+         (fun acc peer -> Peer peer :: acc)
+         [Allow_yes_crypto; Force_history_mode_switch]
+         peers)
 
 let build_args ?data_dir_opt ?(peers = []) ~private_mode ~network
     ~with_yes_crypto arguments =
@@ -98,7 +113,7 @@ let number_of_bakers ~snapshot ~network cloud agent name =
   let* () = Node.Agent.terminate node in
   Lwt.return n
 
-let add_migration_offset_to_config node snapshot ~migration_offset ~network =
+let add_migration_offset_to_config ?migration_offset ~network node snapshot =
   let* level = get_snapshot_info_level node snapshot in
   match migration_offset with
   | None -> Lwt.return_unit
@@ -124,7 +139,7 @@ let add_migration_offset_to_config node snapshot ~migration_offset ~network =
                [(migration_level, Protocol.Alpha)])
 
 let may_init_from_snapshot node ?data_dir ?dal_config ~network ~snapshot
-    ~migration_offset ~name agent =
+    ?migration_offset ~name agent =
   match data_dir with
   | Some _ -> Lwt.return_unit
   | None -> (
@@ -171,10 +186,10 @@ let may_init_from_snapshot node ?data_dir ?dal_config ~network ~snapshot
       | Some snapshot_file_path ->
           let* () =
             add_migration_offset_to_config
+              ?migration_offset
+              ~network
               node
               snapshot_file_path
-              ~migration_offset
-              ~network
           in
           import_snapshot
             ~delete_snapshot_file:(snapshot = No_snapshot)
@@ -183,6 +198,67 @@ let may_init_from_snapshot node ?data_dir ?dal_config ~network ~snapshot
             node
             snapshot_file_path
       | None -> Lwt.return_unit)
+
+let wait_next_level ?(offset = 1) node =
+  Lwt.bind
+    (Network.get_level (Node.as_rpc_endpoint node))
+    (fun level -> Node.wait_for_level node (level + offset))
+
+(* If trying to only bootstrap the network from a snapshot, you will have
+   errors about missing block metadata, which is likely (I guess?) to be
+   because of data not included in the snapshot.
+
+   > initializing irmin context at /tmp/tezt-2300623/1/baker-0-node/context
+   > successfully migrated nonces: legacy nonces are safe to delete
+   > Voting pass for liquidity baking toggle vote
+   > Voting pass for adaptive issuance vote
+   > failed to forge block for
+   > baker_17 (tz1gjJfsjbB2ZwBfG7SiCxXUKWLvyLEEvP7U)
+   >   Error:
+   >     Unable to find block
+   >     BKuTmkDidyuRZbUzKUPy1oyatuN3jQb3Hsbp7ZSdecRSyohKBmx's metadata.
+
+   That's why the bootstrap node first syncs for few levels before being
+   disconnected from the real network.
+*)
+let init_bootstrap_node_from_snapshot ?migration_offset ~peers
+    (agent, node, name) snapshot network =
+  let* snapshot =
+    ensure_snapshot ~agent ~name ~network:(Network.to_public network) snapshot
+  in
+  let* () =
+    let toplog s = toplog "/!\\ %s /!\\" s in
+    toplog "Bootstrapping node using the real world" ;
+    let config =
+      Node.
+        [
+          Network Network.(to_octez_network_options @@ to_public network);
+          Expected_pow 26;
+          Cors_origin "*";
+          Synchronisation_threshold 1;
+        ]
+    in
+    let* () = Node.config_init node config in
+    let* () = import_snapshot ~no_check:true ~name node snapshot in
+    let* () =
+      (* When bootstrapping from the real network, we want to use the real time. *)
+      let env = String_map.(add "FAKETIME" "+0" empty) in
+      Node.run ~env node []
+    in
+    let* () = Node.wait_for_ready node in
+    let* _new_level = wait_next_level ~offset:2 node in
+    let* () = Node.terminate node in
+    Lwt.return_unit
+  in
+  toplog "Reset node config for private a yes-crypto network" ;
+  let config = isolated_config ~peers ~network ~delay:0 in
+  let* () = Node.config_reset node config in
+  let* () =
+    add_migration_offset_to_config ?migration_offset ~network node snapshot
+  in
+  let arguments = isolated_args peers in
+  let* () = Node.run ~env:yes_crypto_env node arguments in
+  Node.wait_for_ready node
 
 let init ?(config = []) ?(arguments = []) ?data_dir ?identity_file ?dal_config
     ?env ~rpc_external ~name network ~with_yes_crypto ~snapshot ?peers
@@ -226,7 +302,7 @@ let init ?(config = []) ?(arguments = []) ?data_dir ?identity_file ?dal_config
       ?dal_config
       ~network
       ~snapshot
-      ~migration_offset
+      ?migration_offset
       ~name
       agent
   in
@@ -238,7 +314,7 @@ let init ?(config = []) ?(arguments = []) ?data_dir ?identity_file ?dal_config
   toplog "Node %s is ready." name ;
   let* () =
     if is_public network then
-      Node.wait_for_synchronisation ~statuses:["synced"] node
+      Node.wait_for_synchronisation ~statuses:["synced"; "stuck"] node
     else Lwt.return_unit
   in
   Lwt.return node

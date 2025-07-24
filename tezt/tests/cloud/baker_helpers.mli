@@ -32,6 +32,12 @@ type per_baker_dal_summary = {
   attestation_with_dal : bool;
 }
 
+(** For each [delegate_pkh] in [delegates], read its current_baking_power
+    via RPC on [~client], then group them into pools matching the relative
+    [~stake] list. *)
+val fetch_and_distribute :
+  client:Client.t -> stake:int list -> string list -> string list list Lwt.t
+
 (** Initialize a whole fleet of bakers. *)
 val init_bakers :
   bakers:string list ->

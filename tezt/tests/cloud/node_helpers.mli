@@ -21,6 +21,8 @@ val yes_wallet : Agent.t -> Yes_wallet.t Lwt.t
 val isolated_config :
   peers:string list -> network:Network.t -> delay:int -> Node.argument list
 
+val isolated_args : string list -> Node.argument list
+
 val number_of_bakers :
   snapshot:Snapshot_helpers.t ->
   network:Network.t ->
@@ -29,15 +31,19 @@ val number_of_bakers :
   string ->
   int Lwt.t
 
-(** [add_migration_offset_to_config node snapshot ~migration_offset ~network] adds an
-    entry in the configuration file of [node] to trigger a UAU at level [~migration_offset]
+(** [add_migration_offset_to_config ?migration_offset ~network node snapshot] adds an
+    entry in the configuration file of [node] to trigger a UAU at level [?migration_offset]
     to upgrade to the next protocol of [~network]. This entry is is parametrised by the
     information obtained from [snapshot]. *)
 val add_migration_offset_to_config :
-  Node.t ->
-  string ->
-  migration_offset:int option ->
-  network:Network.t ->
+  ?migration_offset:int -> network:Network.t -> Node.t -> string -> unit Lwt.t
+
+val init_bootstrap_node_from_snapshot :
+  ?migration_offset:int ->
+  peers:string list ->
+  Agent.t * Node.t * string ->
+  Snapshot_helpers.t ->
+  Network.t ->
   unit Lwt.t
 
 (** Initialize an L1 node for the given configuration.

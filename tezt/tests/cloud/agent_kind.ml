@@ -61,3 +61,13 @@ let name_of_daemon = function
       Format.asprintf "etherlink-%s-rollup-node" name
   | Etherlink_evm_node name -> Format.asprintf "etherlink-%s-evm-node" name
   | Etherlink_producer_node name -> Format.asprintf "etherlink-%s-node" name
+
+let next_agent ?(proxy_localhost = false) ~name agents =
+  let agent =
+    match List.find_opt (fun agent -> Agent.name agent = name) agents with
+    | None ->
+        if proxy_localhost then List.hd agents
+        else Test.fail ~__LOC__ "Agent not found: %s" name
+    | Some agent -> agent
+  in
+  Lwt.return agent

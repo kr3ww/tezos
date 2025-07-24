@@ -1282,16 +1282,7 @@ let register (module Cli : Scenarios_cli.Dal) =
            DAL deactivated for bakers. DAL network can't work properly. This \
            is probably a configuration issue." ;
       let agents = Cloud.agents cloud in
-      let next_agent ~name =
-        let agent =
-          match List.find_opt (fun agent -> Agent.name agent = name) agents with
-          | None ->
-              if Cli.proxy_localhost then List.hd agents
-              else Test.fail ~__LOC__ "Agent not found: %s" name
-          | Some agent -> agent
-        in
-        Lwt.return agent
-      in
+      let next_agent = next_agent ~proxy_localhost:Cli.proxy_localhost agents in
       if configuration.network_health_monitoring then
         Monitoring_app.Tasks.register_chronos_task
           cloud

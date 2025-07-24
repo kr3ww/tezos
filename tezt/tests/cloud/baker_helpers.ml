@@ -32,6 +32,146 @@ type per_baker_dal_summary = {
   attestation_with_dal : bool;
 }
 
+(** Distribute the delegate accounts according to stake specification *)
+let distribute_delegates stake baker_accounts =
+  let sum list = List.fold_left ( + ) 0 list |> float_of_int in
+  let baker_accounts =
+    (* Order delegates from the most powerful to the least powerful *)
+    List.sort (fun (_, p) (_, p') -> Int.compare p' p) baker_accounts
+  in
+  let total_baking_power =
+    List.fold_left (fun acc (_, p) -> acc + p) 0 baker_accounts |> float_of_int
+  in
+  let stake =
+    (* Convert targets list in actual baking power needed *)
+    let total_stake = sum stake in
+    List.map
+      (fun s ->
+        int_of_float
+        @@ Float.ceil (total_baking_power *. float_of_int s /. total_stake))
+      stake
+  in
+  let distribution =
+    (* Order each target from the lowest to the highest *)
+    (* Associate each target with an empty set of delegates *)
+    (* Convert this list to array for easier update *)
+    List.sort Int.compare stake |> List.map (fun s -> (s, [])) |> Array.of_list
+  in
+  (* [missing i] is the baking power still needed to match the expected target *)
+  let missing i = fst distribution.(i) in
+  let swap i j =
+    let tmp = distribution.(i) in
+    distribution.(i) <- distribution.(j) ;
+    distribution.(j) <- tmp
+  in
+  (* [update_order i] update the place of i-th element in order to keep the array
+     in ascending order of missing baking power to match the target *)
+  let rec update_order i =
+    if i > 0 then
+      if missing (i - 1) > missing i then (
+        swap (i - 1) i ;
+        update_order (i - 1))
+      else ()
+    else if i < Array.length distribution - 1 then
+      if missing (i + 1) < missing i then (
+        swap (i + 1) i ;
+        update_order (i + 1))
+      else ()
+  in
+  (* Find the best place to distribute the baking power [p] which is the place
+     where adding this baking power would leave the smallest gap between effective
+     power and target while remaining less or equal to the target.
+     If no option allow to keep the sum less or equal to the target, we add the
+     delegate to the set where the gap would be the smallest in absolute value. *)
+  let rec find_best_place p acc i =
+    if i = Array.length distribution then acc
+    else if missing i >= p then find_best_place p (Some i) (i + 1)
+    else acc
+  in
+  let find_best_place p =
+    match find_best_place p None 0 with
+    | Some i -> i
+    | None -> Array.length distribution - 1
+  in
+  (* For each delegate, find the best suited place according to its baking power
+     while keeping the array order *)
+  List.iter
+    (fun (a, p) ->
+      let i = find_best_place p in
+      let target, set = distribution.(i) in
+      distribution.(i) <- (target - p, (a, p) :: set) ;
+      update_order i)
+    baker_accounts ;
+  let print_list s list =
+    toplog
+      "%s: [%s]"
+      s
+      (List.map
+         (fun s -> Printf.sprintf "%.4f" (s /. total_baking_power))
+         (List.sort compare list)
+      |> String.concat "; ")
+  in
+  let distribution = Array.to_list distribution |> List.map snd in
+  List.map float_of_int stake |> print_list "Target" ;
+  List.map (fun s -> sum (List.map snd s)) distribution
+  |> print_list "Distribution" ;
+  List.map (List.map fst) distribution
+
+let fetch_and_distribute ~client ~stake baker_accounts =
+  let* accounts =
+    toplog "Fetching baker accounts baking power from client" ;
+    Lwt_list.map_s
+      (fun pkh ->
+        let* power =
+          Client.(
+            rpc
+              GET
+              [
+                "chains";
+                "main";
+                "blocks";
+                "head";
+                "context";
+                "delegates";
+                pkh;
+                "current_baking_power";
+              ]
+              client)
+        in
+        Lwt.return (pkh, power |> JSON.as_string |> int_of_string))
+      baker_accounts
+  in
+  distribute_delegates stake accounts |> Lwt.return
+
+let fetch_consensus_keys ~client distribution =
+  Lwt_list.map_s
+    (fun accounts ->
+      Lwt_list.fold_left_s
+        (fun acc pkh ->
+          (* FIXME: "pendings" keys if it exists *)
+          let* consensus_key =
+            Client.rpc
+              RPC_core.GET
+              [
+                "chains";
+                "main";
+                "blocks";
+                "head";
+                "context";
+                "delegates";
+                pkh;
+                "consensus_key";
+              ]
+              client
+          in
+          let active = JSON.(consensus_key |-> "active") in
+          let pkh' = JSON.(active |-> "pkh" |> as_string) in
+          let pk = JSON.(active |-> "pk" |> as_string) in
+          Lwt.return ({pk; pkh = pkh'} :: acc))
+        []
+        accounts)
+    distribution
+
 let init_baker ?stake ~configuration_stake ~data_dir ~simulate_network
     ~external_rpc ~network ~snapshot ~ppx_profiling ~ppx_profiling_backends
     ~memtrace ~with_dal ~disable_shard_validation ~node_p2p_endpoint

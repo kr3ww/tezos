@@ -18,8 +18,9 @@
      not requiring this data
 *)
 
-open Tezos
+open Agent_kind
 open Scenarios_helpers
+open Tezos
 open Yes_crypto
 
 (** A baker account is its public key (pk) and its hash (pkh) *)
@@ -27,11 +28,6 @@ type baker_account = {pk : string; pkh : string}
 
 let add_prometheus_source node cloud agent =
   Scenarios_helpers.add_prometheus_source ~node cloud agent (Agent.name agent)
-
-let wait_next_level ?(offset = 1) node =
-  Lwt.bind
-    (Network.get_level (Node.as_rpc_endpoint node))
-    (fun level -> Node.wait_for_level node (level + offset))
 
 (** Max number of TPS one stresstest node is expected to reach *)
 let stresstest_max_tps_pre_node = 50
@@ -50,107 +46,6 @@ module Node = struct
   open Snapshot_helpers
   include Node
 
-  (** [--private-mode] is mainly useful for the bootstrap node
-      because it is used first to bootstrap a node with real network peers
-      before being disconnected.
-      For the other node, it's an extra security but their ip/identity should
-      not be advertised to the external world anyway.
-  *)
-  let isolated_args peers =
-    Private_mode
-    :: List.fold_left
-         (fun acc peer -> Peer peer :: acc)
-         [Allow_yes_crypto; Force_history_mode_switch]
-         peers
-
-  (* If trying to only bootstrap the network from a snapshot, you will have
-     errors about missing block metadata, which is likely (I guess?) to be
-     because of data not included in the snapshot.
-
-     > initializing irmin context at /tmp/tezt-2300623/1/baker-0-node/context
-     > successfully migrated nonces: legacy nonces are safe to delete
-     > Voting pass for liquidity baking toggle vote
-     > Voting pass for adaptive issuance vote
-     > failed to forge block for
-     > baker_17 (tz1gjJfsjbB2ZwBfG7SiCxXUKWLvyLEEvP7U)
-     >   Error:
-     >     Unable to find block
-     >     BKuTmkDidyuRZbUzKUPy1oyatuN3jQb3Hsbp7ZSdecRSyohKBmx's metadata.
-
-     That's why the bootstrap node first syncs for few levels before being
-     disconnected from the real network.
-  *)
-  let init_bootstrap_node_from_snapshot ~peers (agent, node, name) snapshot
-      network migration_offset =
-    let* snapshot =
-      ensure_snapshot ~agent ~name ~network:(Network.to_public network) snapshot
-    in
-    let* () =
-      let toplog s = toplog "/!\\ %s /!\\" s in
-      toplog "Bootstrapping node using the real world" ;
-      let config =
-        [
-          Network Network.(to_octez_network_options @@ to_public network);
-          Expected_pow 26;
-          Cors_origin "*";
-          Synchronisation_threshold 1;
-        ]
-      in
-      let* () = Node.config_init node config in
-      let* () = import_snapshot ~no_check:true ~name node snapshot in
-      let* () =
-        (* When bootstrapping from the real network, we want to use the real time. *)
-        let env = String_map.(add "FAKETIME" "+0" empty) in
-        run ~env node []
-      in
-      let* () = wait_for_ready node in
-      let* _new_level = wait_next_level ~offset:2 node in
-      let* () = terminate node in
-      Lwt.return_unit
-    in
-    toplog "Reset node config for private a yes-crypto network" ;
-    let config = Node_helpers.isolated_config ~peers ~network ~delay:0 in
-    let* () = Node.config_reset node config in
-    let* () =
-      Node_helpers.add_migration_offset_to_config
-        node
-        snapshot
-        ~migration_offset
-        ~network
-    in
-    let arguments = isolated_args peers in
-    let* () = run ~env:yes_crypto_env node arguments in
-    wait_for_ready node
-
-  (** Initialize a node, which means:
-      - configure it for a private network with yes-crypto enabled
-      - import the relevant snapshot
-      - run it with yes-crypto enabled and allowed peer lists
-  *)
-  let init_node_from_snapshot ~delay ~peers ~snapshot ~network ~migration_offset
-      (agent, node, name) =
-    let config = Node_helpers.isolated_config ~peers ~network ~delay in
-    let* () = Node.config_init node config in
-    let* snapshot =
-      ensure_snapshot ~agent ~name ~network:(Network.to_public network) snapshot
-    in
-    let* () =
-      Node_helpers.add_migration_offset_to_config
-        node
-        snapshot
-        ~migration_offset
-        ~network
-    in
-    let* () = import_snapshot ~no_check:true ~name node snapshot in
-    let arguments = isolated_args peers in
-    let* () = run ~env:yes_crypto_env node arguments in
-    let* () = wait_for_ready node in
-    (* As we are playing with dates in the past,
-       disconnected from real network (i.e. in a frozen state) you are likely to
-       be [stuck] (i.e. synchronised with peert but missing newer blocks) until
-       your bakers start to bake. *)
-    Node.wait_for_synchronisation ~statuses:["synced"; "stuck"] node
-
   let client ~node agent =
     let name = Tezt_cloud.Agent.name agent ^ "-client" in
     Client.Agent.create ~name ~endpoint:(Client.Node node) agent
@@ -162,48 +57,25 @@ module Node = struct
   (** Initialize the node,
       create the associated client,
       create the yes-wallet.
-  *)
-  let init_bootstrap_node ~peers ~snapshot ~network ~migration_offset
-      (agent, node, name) =
-    toplog "Initializing an L1 node (public network): %s" name ;
-    let* () =
-      init_bootstrap_node_from_snapshot
-        ~peers
-        (agent, node, name)
-        snapshot
-        network
-        migration_offset
-    in
-    let* client = client ~node agent in
-    let* yes_wallet = yes_wallet agent in
-    let* _filename =
-      Yes_wallet.create_from_context
-        ~node
-        ~client
-        ~network:(Network.to_string network)
-        yes_wallet
-    in
-    let* delegates =
-      Client.list_known_addresses client |> Lwt.map (List.map snd)
-    in
-    let* () = Client.forget_all_keys client in
-    Lwt.return (client, delegates)
-
-  (** Initialize the node,
-      create the associated client,
-      create the yes-wallet.
     *)
   let init_baker_node ?(delay = 0) ~accounts ~peers ~snapshot ~network
-      ~migration_offset (agent, node, name) =
+      ?migration_offset agent name cloud =
     toplog "Initializing an L1 node (public network): %s" name ;
-    let* () =
-      init_node_from_snapshot
-        ~delay
-        ~peers
-        ~snapshot
-        ~network
-        ~migration_offset
-        (agent, node, name)
+    let* node =
+      Node_helpers.(
+        init
+          ~config:(isolated_config ~peers ~network ~delay)
+          ~env:yes_crypto_env
+          ~rpc_external:false
+          ~name
+          network
+          ~with_yes_crypto:true
+          ~snapshot
+          ~peers
+          ~private_mode:true
+          ?migration_offset
+          cloud
+          agent)
     in
     let* client = client ~node agent in
     let* yes_wallet = yes_wallet agent in
@@ -214,19 +86,26 @@ module Node = struct
         accounts
     in
     let* () = Yes_wallet.convert_wallet_inplace ~client yes_wallet in
-    Lwt.return client
+    Lwt.return (node, client)
 
   (** Prerequisite: the chain is running (i.e. bakers are baking blocks) *)
   let init_stresstest_node ?(delay = 0) ~pkh ~pk ~peers ~snapshot ~network
-      ~migration_offset ~tps (agent, node, name) =
-    let* () =
-      init_node_from_snapshot
-        ~delay
-        ~peers
-        ~snapshot
-        ~network
-        ~migration_offset
-        (agent, node, name)
+      ?migration_offset ~tps agent name cloud =
+    let* node =
+      Node_helpers.(
+        init
+          ~config:(isolated_config ~peers ~network ~delay)
+          ~env:yes_crypto_env
+          ~rpc_external:false
+          ~name
+          network
+          ~with_yes_crypto:true
+          ~snapshot
+          ~peers
+          ~private_mode:true
+          ?migration_offset
+          cloud
+          agent)
     in
     let* client = client ~node agent in
     let* yes_wallet = yes_wallet agent in
@@ -239,7 +118,7 @@ module Node = struct
         (tps * Network.block_time network)
         client
     in
-    Lwt.return (client, accounts)
+    Lwt.return (node, client, accounts)
 end
 
 (** Stresstest parameters
@@ -376,9 +255,9 @@ type 'network t = {
 }
 
 let init_baker_i i (configuration : configuration) cloud ~peers
-    (accounts : baker_account list) (agent, node, name) =
+    (accounts : baker_account list) agent name =
   let delay = i * configuration.maintenance_delay in
-  let* client =
+  let* node, client =
     toplog "init_baker: Initialize node" ;
     let name = name ^ "-node" in
     Node.init_baker_node
@@ -387,8 +266,9 @@ let init_baker_i i (configuration : configuration) cloud ~peers
       ~peers
       ~snapshot:configuration.snapshot
       ~network:configuration.network
-      ~migration_offset:configuration.migration_offset
-      (agent, node, name)
+      agent
+      name
+      cloud
   in
   let* baker =
     toplog "init_baker: Initialize agnostic baker" ;
@@ -424,10 +304,10 @@ let fund_stresstest_accounts ~source client =
     ~initial_amount:(Tez.of_mutez_int64 1_000_000_000L)
     client
 
-let init_stresstest_i i (configuration : configuration) ~pkh ~pk ~peers
-    (agent, node, name) tps : stresstester Lwt.t =
+let init_stresstest_i i (configuration : configuration) ~pkh ~pk ~peers agent
+    name cloud tps : stresstester Lwt.t =
   let delay = i * configuration.maintenance_delay in
-  let* client, accounts =
+  let* node, client, accounts =
     toplog "init_stresstest: Initialize node" ;
     Node.init_stresstest_node
       ~pk
@@ -436,37 +316,14 @@ let init_stresstest_i i (configuration : configuration) ~pkh ~pk ~peers
       ~peers
       ~snapshot:configuration.snapshot
       ~network:configuration.network
-      ~migration_offset:configuration.migration_offset
-      (agent, node, name)
+      ?migration_offset:configuration.migration_offset
+      agent
+      name
+      cloud
       ~tps
   in
   let accounts = List.map (fun a -> a.Account.public_key_hash) accounts in
   Lwt.return {agent; node; client; accounts}
-
-let init_network ~peers (configuration : configuration) cloud teztale
-    ((agent, node, _) as resources) =
-  toplog "init_network: Initializing the bootstrap node" ;
-  let* client, delegates =
-    Node.init_bootstrap_node
-      ~peers
-      ~snapshot:configuration.snapshot
-      ~network:configuration.network
-      ~migration_offset:configuration.migration_offset
-      resources
-  in
-  toplog "init_network: Add a Teztale archiver" ;
-  let* () =
-    Teztale.add_archiver
-      teztale
-      cloud
-      agent
-      ~node_name:(Node.name node)
-      ~node_port:(Node.rpc_port node)
-  in
-  let bootstrap =
-    {agent; node; node_p2p_endpoint = Node.point_str node; client}
-  in
-  Lwt.return (bootstrap, delegates)
 
 (** Reserves resources for later usage. *)
 let agent_and_node next_agent cloud ~name =
@@ -474,132 +331,128 @@ let agent_and_node next_agent cloud ~name =
   let* node = Node.Agent.create ~metadata_size_limit:false ~name cloud agent in
   Lwt.return (agent, node, name)
 
-(** Distribute the delegate accounts according to stake specification *)
-let distribute_delegates stake baker_accounts =
-  let sum list = List.fold_left ( + ) 0 list |> float_of_int in
-  let baker_accounts =
-    (* Order delegates from the most powerful to the least powerful *)
-    List.sort (fun (_, p) (_, p') -> Int.compare p' p) baker_accounts
-  in
-  let total_baking_power =
-    List.fold_left (fun acc (_, p) -> acc + p) 0 baker_accounts |> float_of_int
-  in
-  let stake =
-    (* Convert targets list in actual baking power needed *)
-    let total_stake = sum stake in
-    List.map
-      (fun s ->
-        int_of_float
-        @@ Float.ceil (total_baking_power *. float_of_int s /. total_stake))
-      stake
-  in
-  let distribution =
-    (* Order each target from the lowest to the highest *)
-    (* Associate each target with an empty set of delegates *)
-    (* Convert this list to array for easier update *)
-    List.sort Int.compare stake |> List.map (fun s -> (s, [])) |> Array.of_list
-  in
-  (* [missing i] is the baking power still needed to match the expected target *)
-  let missing i = fst distribution.(i) in
-  let swap i j =
-    let tmp = distribution.(i) in
-    distribution.(i) <- distribution.(j) ;
-    distribution.(j) <- tmp
-  in
-  (* [update_order i] update the place of i-th element in order to keep the array
-     in ascending order of missing baking power to match the target *)
-  let rec update_order i =
-    if i > 0 then
-      if missing (i - 1) > missing i then (
-        swap (i - 1) i ;
-        update_order (i - 1))
-      else ()
-    else if i < Array.length distribution - 1 then
-      if missing (i + 1) < missing i then (
-        swap (i + 1) i ;
-        update_order (i + 1))
-      else ()
-  in
-  (* Find the best place to distribute the baking power [p] which is the place
-     where adding this baking power would leave the smallest gap between effective
-     power and target while remaining less or equal to the target.
-     If no option allow to keep the sum less or equal to the target, we add the
-     delegate to the set where the gap would be the smallest in absolute value. *)
-  let rec find_best_place p acc i =
-    if i = Array.length distribution then acc
-    else if missing i >= p then find_best_place p (Some i) (i + 1)
-    else acc
-  in
-  let find_best_place p =
-    match find_best_place p None 0 with
-    | Some i -> i
-    | None -> Array.length distribution - 1
-  in
-  (* For each delegate, find the best suited place according to its baking power
-     while keeping the array order *)
-  List.iter
-    (fun (a, p) ->
-      let i = find_best_place p in
-      let target, set = distribution.(i) in
-      distribution.(i) <- (target - p, (a, p) :: set) ;
-      update_order i)
-    baker_accounts ;
-  let print_list s list =
-    toplog
-      "%s: [%s]"
-      s
-      (List.map
-         (fun s -> Printf.sprintf "%.4f" (s /. total_baking_power))
-         (List.sort compare list)
-      |> String.concat "; ")
-  in
-  let distribution = Array.to_list distribution |> List.map snd in
-  List.map float_of_int stake |> print_list "Target" ;
-  List.map (fun s -> sum (List.map snd s)) distribution
-  |> print_list "Distribution" ;
-  List.map (List.map fst) distribution
-
 let init ~(configuration : configuration) cloud next_agent =
   let () = toplog "Init" in
-  (* First, we allocate agents and node address/port in order to have the
-     peer list known when initializing. *)
-  let* ((bootstrap_agent, bootstrap_node, bootstrap_name) as bootstrap) =
-    agent_and_node next_agent cloud ~name:"bootstrap"
-  in
+  (* 1. CREATING NAMES *)
+  (* 1.1. BOOTSTRAP NAME *)
+  let bootstrap_name = name_of Bootstrap in
+  (* 1.2. STRESSTEST NAMES *)
+  let stresstest_name i = sf "stresstest-%d" i in
+  (* 1.3. BAKER NAMES *)
+  let baker_name i = sf "baker-%d" i in
+  (* 2. CREATING AGENTS *)
+  let () = toplog "Agents preparation" in
+  (* 2.1. BOOTSTRAP AGENT *)
+  let* bootstrap_agent = next_agent ~name:bootstrap_name in
+  (* 2.2. STRESSTEST AGENTS *)
   let* stresstest_agents =
     match configuration.stresstest with
     | None -> Lwt.return_nil
     | Some {tps; _} ->
         List.init (nb_stresstester configuration.network tps) (fun i -> i)
-        |> Lwt_list.map_s @@ fun i ->
-           agent_and_node next_agent cloud ~name:(sf "stresstest-%d" i)
+        |> Lwt_list.map_s @@ fun i -> next_agent ~name:(stresstest_name i)
+  in
+  (* 2.3. BAKER AGENTS *)
+  let* number_of_bakers =
+    if configuration.stake = [] then
+      Node_helpers.number_of_bakers
+        ~snapshot:configuration.snapshot
+        ~network:configuration.network
+        cloud
+        bootstrap_agent
+        bootstrap_name
+    else Lwt.return (List.length configuration.stake)
   in
   let* baker_agents =
-    let* n =
-      if configuration.stake = [] then
-        Node_helpers.number_of_bakers
-          ~snapshot:configuration.snapshot
-          ~network:configuration.network
-          cloud
-          bootstrap_agent
-          bootstrap_name
-      else Lwt.return (List.length configuration.stake)
-    in
-    let () = toplog "Preparing agents for bakers (%d)" n in
-    List.init n (fun i -> i)
-    |> Lwt_list.map_s @@ fun i ->
-       agent_and_node next_agent cloud ~name:(sf "baker-%d" i)
+    let () = toplog "Preparing agents for bakers (%d)" number_of_bakers in
+    List.init number_of_bakers (fun i -> i)
+    |> Lwt_list.map_s @@ fun i -> next_agent ~name:(baker_name i)
   in
+  (* 3. CREATING NODES *)
+  (* 3.1. BOOTSTRAP NODE *)
+  let* bootstrap_node =
+    Node.Agent.create
+      ~metadata_size_limit:false
+      ~name:bootstrap_name
+      cloud
+      bootstrap_agent
+  in
+  (* 3.2. STRESSTEST NODES *)
+  let* stresstest_nodes =
+    Lwt_list.mapi_s
+      (fun i stresstest_agent ->
+        Node.Agent.create
+          ~metadata_size_limit:false
+          ~name:(stresstest_name i)
+          cloud
+          stresstest_agent)
+      stresstest_agents
+  in
+  (* 3.3. BAKER NODES *)
+  let* baker_nodes =
+    Lwt_list.mapi_s
+      (fun i baker_agent ->
+        Node.Agent.create
+          ~metadata_size_limit:false
+          ~name:(baker_name i)
+          cloud
+          baker_agent)
+      baker_agents
+  in
+  (* 4. LAUNCH TEZTALE + EXPLORUS *)
   let* teztale = init_teztale cloud bootstrap_agent in
   let* () = init_explorus cloud bootstrap_node in
-  let peers : string list =
-    List.map
-      (fun (_, node, _) -> Node.point_str node)
-      (stresstest_agents @ baker_agents)
+  (* PEERS PART *)
+  let peers =
+    List.map (fun node -> Node.point_str node) (stresstest_nodes @ baker_nodes)
   in
-  let* bootstrap, baker_accounts =
-    init_network ~peers configuration cloud teztale bootstrap
+  (* 5. INITIALIZATION *)
+  (* 5.1. INITIALIZE BOOTSTRAP *)
+  let* bootstrap =
+    toplog "Initializing the bootstrap node" ;
+    let* () =
+      Node_helpers.init_bootstrap_node_from_snapshot
+        ?migration_offset:configuration.migration_offset
+        ~peers
+        (bootstrap_agent, bootstrap_node, bootstrap_name)
+        configuration.snapshot
+        configuration.network
+    in
+    let* client = Node.client ~node:bootstrap_node bootstrap_agent in
+    let* yes_wallet = Node.yes_wallet bootstrap_agent in
+    let* _filename =
+      Yes_wallet.create_from_context
+        ~node:bootstrap_node
+        ~client
+        ~network:(Network.to_string configuration.network)
+        yes_wallet
+    in
+    toplog "init_network: Add a Teztale archiver" ;
+    let* () =
+      Teztale.add_archiver
+        teztale
+        cloud
+        bootstrap_agent
+        ~node_name:(Node.name bootstrap_node)
+        ~node_port:(Node.rpc_port bootstrap_node)
+    in
+    Lwt.return
+      {
+        agent = bootstrap_agent;
+        node = bootstrap_node;
+        node_p2p_endpoint = Node.point_str bootstrap_node;
+        client;
+      }
   in
+  (* 5.2. INITIALIZE BAKERS *)
+  let* baker_accounts =
+    let delegates =
+      Client.list_known_addresses bootstrap.client |> Lwt.map (List.map snd)
+    in
+    let* () = Client.forget_all_keys bootstrap.client in
+    delegates
+  in
+
   let peers = Node.point_str bootstrap_node :: peers in
   let* bakers =
     toplog "Initializing bakers" ;
@@ -607,31 +460,10 @@ let init ~(configuration : configuration) cloud next_agent =
       match configuration.stake with
       | [] -> List.map (fun a -> [a]) baker_accounts |> Lwt.return
       | stake ->
-          let* accounts =
-            toplog
-              "init_network: Fetching baker accounts baking power from client" ;
-            Lwt_list.map_s
-              (fun pkh ->
-                let* power =
-                  Client.(
-                    rpc
-                      GET
-                      [
-                        "chains";
-                        "main";
-                        "blocks";
-                        "head";
-                        "context";
-                        "delegates";
-                        pkh;
-                        "current_baking_power";
-                      ]
-                      bootstrap.client)
-                in
-                Lwt.return (pkh, power |> JSON.as_string |> int_of_string))
-              baker_accounts
-          in
-          distribute_delegates stake accounts |> Lwt.return
+          Baker_helpers.fetch_and_distribute
+            ~client:bootstrap.client
+            ~stake
+            baker_accounts
     in
     let* distribution =
       toplog "init_network: Update consensus keys in use" ;
@@ -680,7 +512,7 @@ let init ~(configuration : configuration) cloud next_agent =
           Lwt_list.mapi_p
             (fun i ((_, node, _) as res) ->
               let peers = List.filter (( <> ) (Node.point_str node)) peers in
-              init_stresstest_i i configuration ~pkh ~pk ~peers res tps)
+              init_stresstest_i i configuration ~pkh ~pk ~peers res cloud tps)
             stresstest_agents
         in
         let* () =
@@ -1031,9 +863,7 @@ let register (module Cli : Scenarios_cli.Layer1) =
      only if the number of agents is the computed one. Otherwise, the user
      has mentioned explicitly a reduced number of agents and it is not
      clear how to give them proper names. *)
-  let next_agent ~name =
-    List.find (fun agent -> Agent.name agent = name) agents |> Lwt.return
-  in
+  let next_agent = next_agent agents in
   let* t = init ~configuration cloud next_agent in
   toplog "Starting main loop" ;
   Lwt.bind
