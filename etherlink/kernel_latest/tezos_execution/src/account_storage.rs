@@ -77,7 +77,7 @@ pub trait TezlinkAccount {
     }
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub struct TezlinkImplicitAccount {
     path: OwnedPath,
 }

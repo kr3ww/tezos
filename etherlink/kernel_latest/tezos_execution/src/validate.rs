@@ -128,27 +128,46 @@ pub fn filter_valid_operations<Host: Runtime>(
         world_state: context::contracts::root(context).unwrap(),
     };
 
-    for op in operation.content.clone() {
+    let mut source = None;
+    let mut account = None;
+
+    for (i, op) in operation.content.into_iter().enumerate() {
+        log!(safe_host, Debug, "Verifying that the operation is valid");
+
         safe_host.start()?;
 
         let manager_operation: ManagerOperation<OperationContent> = op.clone().into();
 
-        let source = &manager_operation.source;
+        if i == 0 {
+            source = Some(manager_operation.source.clone());
+            account = Some(TezlinkImplicitAccount::from_public_key_hash(
+                context,
+                &source.clone().unwrap(),
+            )?);
+        } else if source.clone().unwrap() != manager_operation.source {
+            log!(
+                safe_host,
+                Debug,
+                "Dropping operation #{} because expected source to be {} but found {}.",
+                i,
+                source.clone().unwrap(),
+                manager_operation.source
+            );
+            safe_host.revert()?;
+            continue;
+        }
 
         log!(
             safe_host,
             Debug,
-            "Going to run a Tezos Manager Operation from {}",
-            source
+            "Run Tezos Manager Operation #{} from {}",
+            i,
+            source.clone().unwrap()
         );
-
-        let mut account = TezlinkImplicitAccount::from_public_key_hash(context, source)?;
-
-        log!(safe_host, Debug, "Verifying that the operation is valid");
 
         let validity_result = is_valid_tezlink_operation(
             &mut safe_host,
-            &mut account,
+            &mut account.clone().unwrap(),
             &operation.branch,
             manager_operation.clone(),
             operation.signature.clone(),
@@ -171,7 +190,10 @@ pub fn filter_valid_operations<Host: Runtime>(
         log!(safe_host, Debug, "Operation is valid");
 
         log!(safe_host, Debug, "Updates balance to pay fees");
-        account.set_balance(&mut safe_host, &new_balance)?;
+        account
+            .clone()
+            .unwrap()
+            .set_balance(&mut safe_host, &new_balance)?;
 
         safe_host.promote()?;
         safe_host.promote_trace()?;
