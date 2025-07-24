@@ -44,7 +44,7 @@ pub(crate) fn generate_encoding(encoding: &Encoding) -> TokenStreamWithConstrain
             let mut constraints = Punctuated::new();
             constraints.push(parse_quote!(#path : tezos_data_encoding::encoding::HasEncoding));
             TokenStreamWithConstraints {
-                stream: quote_spanned!(path.span()=> #[allow(clippy::redundant_clone)]<#path as tezos_data_encoding::encoding::HasEncoding>::encoding().clone()),
+                stream: quote_spanned!(path.span()=> <#path as tezos_data_encoding::encoding::HasEncoding>::encoding()),
                 constraints,
             }
         }
@@ -52,6 +52,9 @@ pub(crate) fn generate_encoding(encoding: &Encoding) -> TokenStreamWithConstrain
         Encoding::Struct(encoding) => generate_struct_encoding(encoding),
         Encoding::Enum(encoding) => generate_enum_encoding(encoding),
         Encoding::OptionField(encoding, span) => generate_optional_field_encoding(encoding, *span),
+        Encoding::OptionFieldWithDefault(encoding, default, span) => {
+            generate_optional_field_with_default_encoding(encoding, default, *span)
+        }
         Encoding::List(size, encoding, span) => generate_list_encoding(size, encoding, *span),
         Encoding::Sized(size, encoding, span) => generate_sized_encoding(size, encoding, *span),
         Encoding::Bounded(size, encoding, span) => generate_bounded_encoding(size, encoding, *span),
@@ -157,6 +160,15 @@ fn generate_list_encoding(
 fn generate_optional_field_encoding(encoding: &Encoding, span: Span) -> TokenStreamWithConstraints {
     generate_encoding(encoding).map_stream(|encoding|
     quote_spanned!(span=> tezos_data_encoding::encoding::Encoding::OptionalField(Box::new(#encoding))))
+}
+
+fn generate_optional_field_with_default_encoding(
+    encoding: &Encoding,
+    default: &syn::Expr,
+    span: Span,
+) -> TokenStreamWithConstraints {
+    generate_encoding(encoding).map_stream(|encoding|
+    quote_spanned!(span=> tezos_data_encoding::encoding::Encoding::OptionalFieldWithDefault(Box::new(#encoding), #default)))
 }
 
 fn generate_sized_encoding(

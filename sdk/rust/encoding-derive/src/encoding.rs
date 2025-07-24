@@ -75,6 +75,7 @@ pub enum Encoding<'a> {
     Enum(EnumEncoding<'a>),
 
     OptionField(Box<Encoding<'a>>, Span),
+    OptionFieldWithDefault(Box<Encoding<'a>>, syn::Expr, Span),
     List(Option<syn::Expr>, Box<Encoding<'a>>, Span),
 
     Sized(syn::Expr, Box<Encoding<'a>>, Span),

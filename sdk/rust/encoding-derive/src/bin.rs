@@ -52,6 +52,9 @@ fn generate_bin_write(encoding: &Encoding) -> TokenStreamWithConstraints {
         Encoding::Enum(encoding) => generate_enum_bin_write(encoding),
         Encoding::String(size, span) => generate_string_bin_write(size, *span).into(),
         Encoding::OptionField(encoding, span) => generate_optional_field_bin_write(encoding, *span),
+        Encoding::OptionFieldWithDefault(encoding, default, span) => {
+            generate_optional_field_with_default_bin_write(encoding, default, *span)
+        }
         Encoding::List(size, encoding, span) => generate_list_bin_write(size, encoding, *span),
         Encoding::Sized(size, encoding, span) => generate_sized_bin_write(size, encoding, *span),
         Encoding::Bounded(size, encoding, span) => {
@@ -192,6 +195,16 @@ fn generate_optional_field_bin_write(
 ) -> TokenStreamWithConstraints {
     generate_bin_write(encoding).map_stream(
         |bin_write| quote_spanned!(span=> tezos_data_encoding::enc::optional_field(#bin_write)),
+    )
+}
+
+fn generate_optional_field_with_default_bin_write(
+    encoding: &Encoding,
+    default: &syn::Expr,
+    span: Span,
+) -> TokenStreamWithConstraints {
+    generate_bin_write(encoding).map_stream(
+        |bin_write| quote_spanned!(span=> tezos_data_encoding::enc::optional_field_with_default(#bin_write, #default)),
     )
 }
 

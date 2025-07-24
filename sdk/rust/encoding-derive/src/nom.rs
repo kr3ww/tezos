@@ -65,6 +65,9 @@ fn generate_nom_read(encoding: &Encoding) -> TokenStreamWithConstraints {
         Encoding::Enum(encoding) => generate_enum_nom_read(encoding),
         Encoding::String(size, span) => generate_string_nom_read(size, *span).into(),
         Encoding::OptionField(encoding, span) => generate_optional_field_nom_read(encoding, *span),
+        Encoding::OptionFieldWithDefault(encoding, default, span) => {
+            generate_optional_field_with_default_nom_read(encoding, default, *span)
+        }
         Encoding::List(size, encoding, span) => generate_list_nom_read(size, encoding, *span),
         Encoding::Sized(size, encoding, span) => generate_sized_nom_read(size, encoding, *span),
         Encoding::Bounded(size, encoding, span) => generate_bounded_nom_read(size, encoding, *span),
@@ -296,6 +299,16 @@ fn generate_string_nom_read(size: &Option<syn::Expr>, span: Span) -> TokenStream
 fn generate_optional_field_nom_read(encoding: &Encoding, span: Span) -> TokenStreamWithConstraints {
     generate_nom_read(encoding).map_stream(
         |nom_read| quote_spanned!(span=> tezos_data_encoding::nom::optional_field(#nom_read)),
+    )
+}
+
+fn generate_optional_field_with_default_nom_read(
+    encoding: &Encoding,
+    default: &syn::Expr,
+    span: Span,
+) -> TokenStreamWithConstraints {
+    generate_nom_read(encoding).map_stream(
+        |nom_read| quote_spanned!(span=> tezos_data_encoding::nom::optional_field_with_default(#nom_read, #default)),
     )
 }
 

@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 pub use tezos_data_encoding_derive::HasEncoding;
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct Field {
     name: String,
     encoding: Encoding,
@@ -33,7 +33,7 @@ impl Field {
 
 pub type Schema = Vec<Field>;
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct Tag {
     id: u16,
     variant: String,
@@ -62,7 +62,7 @@ impl Tag {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct TagMap {
     id_to_tag: HashMap<u16, Tag>,
     variant_to_id: HashMap<String, u16>,
@@ -107,7 +107,7 @@ impl TagMap {
 }
 
 /// Represents schema used for encoding a data into a json or a binary form.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub enum Encoding {
     /// Encoded as nothing in binary or null in json
     Unit,
@@ -186,6 +186,10 @@ pub enum Encoding {
     ///
     /// Compatible with ocaml usage: (opt "arg" string)
     OptionalField(Box<Encoding>),
+    /// combinator to make an optional field with a default value.
+    ///
+    /// Compatible with ocaml usage: (def "arg" string "default_string")
+    OptionalFieldWithDefault(Box<Encoding>, Box<dyn OptionalFieldDefault>),
     /// Is the collection of fields.
     /// not prefixed by anything in binary, encoded as the concatenation of all the element in binary
     Obj(&'static str, Schema),
@@ -222,6 +226,8 @@ pub enum Encoding {
     /// while encoding/decoding recursive types.
     Custom,
 }
+
+pub trait OptionalFieldDefault: HasEncoding + core::fmt::Debug {}
 
 impl Encoding {
     /// Utility function to construct [Encoding::List] without the need
@@ -297,7 +303,9 @@ impl Encoding {
 
 /// Indicates that type has its own ser/de schema.
 pub trait HasEncoding {
-    fn encoding() -> Encoding;
+    fn encoding() -> Encoding
+    where
+        Self: Sized;
 }
 
 /// Creates impl HasEncoding for given struct backed by lazy_static ref instance with encoding.
