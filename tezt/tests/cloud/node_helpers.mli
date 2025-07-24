@@ -49,6 +49,8 @@ val init :
   Network.t ->
   with_yes_crypto:bool ->
   snapshot:Snapshot_helpers.t ->
+  ?peers:string list ->
+  ?private_mode:bool ->
   ?migration_offset:int ->
   ?ppx_profiling:bool ->
   Cloud.t ->

@@ -37,8 +37,8 @@ let init_echo_rollup cloud ~data_dir ~simulate_network ~external_rpc ~network
     Node_helpers.init
       ?data_dir
       ~name
-      ~arguments:
-        [Peer node_p2p_endpoint; refutation_game_minimal_rolling_history_mode]
+      ~peers:[node_p2p_endpoint]
+      ~arguments:[refutation_game_minimal_rolling_history_mode]
       ~rpc_external:external_rpc
       network
       ~snapshot

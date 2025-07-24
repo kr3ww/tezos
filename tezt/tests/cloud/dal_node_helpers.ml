@@ -131,7 +131,7 @@ let init_producer cloud ~data_dir ~simulate_network ~external_rpc ~network
       ?env
       ?data_dir
       ~name
-      ~arguments:Node.[Peer node_p2p_endpoint]
+      ~peers:[node_p2p_endpoint]
       ~rpc_external:external_rpc
       network
       ~with_yes_crypto
@@ -354,7 +354,7 @@ let init_observer cloud ~data_dir ~simulate_network ~external_rpc ~network
       ?env
       ?data_dir
       ~name
-      ~arguments:[Peer node_p2p_endpoint]
+      ~peers:[node_p2p_endpoint]
       ~rpc_external:external_rpc
       network
       ~with_yes_crypto

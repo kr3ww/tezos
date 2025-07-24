@@ -24,7 +24,8 @@ let yes_wallet agent =
   let name = Tezt_cloud.Agent.name agent ^ "-yes-wallet" in
   Yes_wallet.Agent.create ~name agent
 
-let build_args ?data_dir_opt ~network ~with_yes_crypto arguments =
+let build_args ?data_dir_opt ?(peers = []) ~private_mode ~network
+    ~with_yes_crypto arguments =
   let open Node in
   arguments
   @ (if is_public network then
@@ -34,18 +35,18 @@ let build_args ?data_dir_opt ~network ~with_yes_crypto arguments =
          Cors_origin "*";
          Expected_pow 26;
        ]
-     else
-       (if with_yes_crypto then [Allow_yes_crypto] else [])
-       @ [Synchronisation_threshold 0; Cors_origin "*"; No_bootstrap_peers])
-  @
-  if
-    (* We've just imported a rolling snapshot keeping few
-       history. To switch to the configured history mode, which
-       may have longer history, we need the
-       --force-history-mode-switch option. *)
-    Option.is_none data_dir_opt
-  then [Force_history_mode_switch]
-  else []
+     else [Synchronisation_threshold 0; Cors_origin "*"; No_bootstrap_peers])
+  @ (if with_yes_crypto then [Allow_yes_crypto] else [])
+  @ (if
+       (* We've just imported a rolling snapshot keeping few
+          history. To switch to the configured history mode, which
+          may have longer history, we need the
+          --force-history-mode-switch option. *)
+       Option.is_none data_dir_opt
+     then [Force_history_mode_switch]
+     else [])
+  @ (if private_mode then [Private_mode] else [])
+  @ List.fold_left (fun acc peer -> Peer peer :: acc) [] peers
 
 let add_migration_offset_to_config node snapshot ~migration_offset ~network =
   let* level = get_snapshot_info_level node snapshot in
@@ -134,11 +135,17 @@ let may_init_from_snapshot node ?data_dir ?dal_config ~network ~snapshot
       | None -> Lwt.return_unit)
 
 let init ?(config = []) ?(arguments = []) ?data_dir ?identity_file ?dal_config
-    ?env ~rpc_external ~name network ~with_yes_crypto ~snapshot
-    ?migration_offset ?ppx_profiling cloud agent =
+    ?env ~rpc_external ~name network ~with_yes_crypto ~snapshot ?peers
+    ?(private_mode = false) ?migration_offset ?ppx_profiling cloud agent =
   toplog "Initializing an L1 node for %s" name ;
   let arguments =
-    build_args ?data_dir_opt:data_dir ~network ~with_yes_crypto arguments
+    build_args
+      ?data_dir_opt:data_dir
+      ?peers
+      ~private_mode
+      ~network
+      ~with_yes_crypto
+      arguments
   in
   let net_addr =
     if is_public network then

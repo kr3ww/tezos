@@ -67,7 +67,7 @@ let init_baker ?stake ~configuration_stake ~data_dir ~simulate_network
     Node_helpers.init
       ?env
       ?data_dir
-      ~arguments:Node.[Peer node_p2p_endpoint]
+      ~peers:[node_p2p_endpoint]
       ~name
       ~rpc_external:external_rpc
       network

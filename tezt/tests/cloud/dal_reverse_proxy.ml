@@ -183,11 +183,8 @@ let init_dal_reverse_proxy_observers ~external_rpc ~network ~snapshot
              Node_helpers.init
                ?env
                ~name
-               ~arguments:
-                 [
-                   Peer node_p2p_endpoint;
-                   refutation_game_minimal_rolling_history_mode;
-                 ]
+               ~peers:[node_p2p_endpoint]
+               ~arguments:[refutation_game_minimal_rolling_history_mode]
                ~rpc_external:external_rpc
                network
                ~with_yes_crypto

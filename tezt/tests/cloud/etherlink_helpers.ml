@@ -81,11 +81,8 @@ let init_etherlink_dal_node ~external_rpc ~network ~snapshot ~ppx_profiling
         Node_helpers.init
           ?env
           ~name
-          ~arguments:
-            [
-              Peer node_p2p_endpoint;
-              refutation_game_minimal_rolling_history_mode;
-            ]
+          ~peers:[node_p2p_endpoint]
+          ~arguments:[refutation_game_minimal_rolling_history_mode]
           ~rpc_external:external_rpc
           network
           ~with_yes_crypto
@@ -125,11 +122,8 @@ let init_etherlink_dal_node ~external_rpc ~network ~snapshot ~ppx_profiling
         Node_helpers.init
           ?env
           ~name
-          ~arguments:
-            [
-              Peer node_p2p_endpoint;
-              refutation_game_minimal_rolling_history_mode;
-            ]
+          ~peers:[node_p2p_endpoint]
+          ~arguments:[refutation_game_minimal_rolling_history_mode]
           ~rpc_external:external_rpc
           network
           ~with_yes_crypto
@@ -187,8 +181,8 @@ let init_etherlink_operator_setup cloud ~data_dir ~external_rpc ~network
       ?env
       ?data_dir
       ~name
-      ~arguments:
-        [Peer node_p2p_endpoint; refutation_game_minimal_rolling_history_mode]
+      ~peers:[node_p2p_endpoint]
+      ~arguments:[refutation_game_minimal_rolling_history_mode]
       ~rpc_external:external_rpc
       network
       ~with_yes_crypto
