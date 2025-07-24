@@ -24,6 +24,21 @@ let yes_wallet agent =
   let name = Tezt_cloud.Agent.name agent ^ "-yes-wallet" in
   Yes_wallet.Agent.create ~name agent
 
+(** We are running a private network with yes-crypto enabled.
+      We don't want to connect with the real network.
+  *)
+let isolated_config ~peers ~network ~delay =
+  Node.
+    [
+      No_bootstrap_peers;
+      Connections (List.length peers);
+      Synchronisation_threshold (if List.length peers < 2 then 1 else 2);
+      Network Network.(to_octez_network_options @@ to_public network);
+      Expected_pow 0;
+      Cors_origin "*";
+      Storage_maintenance_delay (string_of_int delay);
+    ]
+
 let build_args ?data_dir_opt ?(peers = []) ~private_mode ~network
     ~with_yes_crypto arguments =
   let open Node in
@@ -47,6 +62,41 @@ let build_args ?data_dir_opt ?(peers = []) ~private_mode ~network
      else [])
   @ (if private_mode then [Private_mode] else [])
   @ List.fold_left (fun acc peer -> Peer peer :: acc) [] peers
+
+let number_of_bakers ~snapshot ~network cloud agent name =
+  let* node =
+    Node.Agent.create ~metadata_size_limit:false ~name:"tmp-node" cloud agent
+  in
+  let* snapshot =
+    Snapshot_helpers.ensure_snapshot
+      ~agent
+      ~name
+      ~network:(Network.to_public network)
+      snapshot
+  in
+  let* () =
+    Node.config_init node (isolated_config ~peers:[] ~network ~delay:0)
+  in
+  let* () =
+    Snapshot_helpers.import_snapshot ~no_check:true ~name node snapshot
+  in
+  let* () =
+    Node.Agent.run
+      node
+      (build_args ~private_mode:true ~network ~with_yes_crypto:true [])
+  in
+  let* () = Node.wait_for_ready node in
+  let* client =
+    Client.Agent.create ~name:"tmp-client" ~endpoint:(Node node) agent
+  in
+  let* n =
+    Client.(
+      rpc GET ["chains"; "main"; "blocks"; "head"; "context"; "delegates"])
+      client
+    |> Lwt.map (fun json -> JSON.(json |> as_list |> List.length))
+  in
+  let* () = Node.Agent.terminate node in
+  Lwt.return n
 
 let add_migration_offset_to_config node snapshot ~migration_offset ~network =
   let* level = get_snapshot_info_level node snapshot in

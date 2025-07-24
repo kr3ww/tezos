@@ -50,20 +50,6 @@ module Node = struct
   open Snapshot_helpers
   include Node
 
-  (** We are running a private network with yes-crypto enabled.
-      We don't want to connect with the real network.
-  *)
-  let isolated_config ~peers ~network ~delay =
-    [
-      No_bootstrap_peers;
-      Connections (List.length peers);
-      Synchronisation_threshold (if List.length peers < 2 then 1 else 2);
-      Network Network.(to_octez_network_options @@ to_public network);
-      Expected_pow 0;
-      Cors_origin "*";
-      Storage_maintenance_delay (string_of_int delay);
-    ]
-
   (** [--private-mode] is mainly useful for the bootstrap node
       because it is used first to bootstrap a node with real network peers
       before being disconnected.
@@ -123,7 +109,7 @@ module Node = struct
       Lwt.return_unit
     in
     toplog "Reset node config for private a yes-crypto network" ;
-    let config = isolated_config ~peers ~network ~delay:0 in
+    let config = Node_helpers.isolated_config ~peers ~network ~delay:0 in
     let* () = Node.config_reset node config in
     let* () =
       Node_helpers.add_migration_offset_to_config
@@ -143,7 +129,7 @@ module Node = struct
   *)
   let init_node_from_snapshot ~delay ~peers ~snapshot ~network ~migration_offset
       (agent, node, name) =
-    let config = isolated_config ~peers ~network ~delay in
+    let config = Node_helpers.isolated_config ~peers ~network ~delay in
     let* () = Node.config_init node config in
     let* snapshot =
       ensure_snapshot ~agent ~name ~network:(Network.to_public network) snapshot
@@ -573,37 +559,6 @@ let distribute_delegates stake baker_accounts =
   |> print_list "Distribution" ;
   List.map (List.map fst) distribution
 
-let number_of_bakers ~snapshot ~network cloud agent name =
-  let* node =
-    Node.Agent.create ~metadata_size_limit:false ~name:"tmp-node" cloud agent
-  in
-  let* snapshot =
-    Snapshot_helpers.ensure_snapshot
-      ~agent
-      ~name
-      ~network:(Network.to_public network)
-      snapshot
-  in
-  let* () =
-    Node.config_init node (Node.isolated_config ~peers:[] ~network ~delay:0)
-  in
-  let* () =
-    Snapshot_helpers.import_snapshot ~no_check:true ~name node snapshot
-  in
-  let* () = Node.Agent.run node (Node.isolated_args []) in
-  let* () = Node.wait_for_ready node in
-  let* client =
-    Client.Agent.create ~name:"tmp-client" ~endpoint:(Node node) agent
-  in
-  let* n =
-    Client.(
-      rpc GET ["chains"; "main"; "blocks"; "head"; "context"; "delegates"])
-      client
-    |> Lwt.map (fun json -> JSON.(json |> as_list |> List.length))
-  in
-  let* () = Node.Agent.terminate node in
-  Lwt.return n
-
 let init ~(configuration : configuration) cloud next_agent =
   let () = toplog "Init" in
   (* First, we allocate agents and node address/port in order to have the
@@ -622,7 +577,7 @@ let init ~(configuration : configuration) cloud next_agent =
   let* baker_agents =
     let* n =
       if configuration.stake = [] then
-        number_of_bakers
+        Node_helpers.number_of_bakers
           ~snapshot:configuration.snapshot
           ~network:configuration.network
           cloud

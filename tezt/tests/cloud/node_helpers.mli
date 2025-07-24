@@ -18,6 +18,17 @@
 (** Shortcut to create a "yes-wallet" for the given agent. *)
 val yes_wallet : Agent.t -> Yes_wallet.t Lwt.t
 
+val isolated_config :
+  peers:string list -> network:Network.t -> delay:int -> Node.argument list
+
+val number_of_bakers :
+  snapshot:Snapshot_helpers.t ->
+  network:Network.t ->
+  Cloud.t ->
+  Agent.t ->
+  string ->
+  int Lwt.t
+
 (** [add_migration_offset_to_config node snapshot ~migration_offset ~network] adds an
     entry in the configuration file of [node] to trigger a UAU at level [~migration_offset]
     to upgrade to the next protocol of [~network]. This entry is is parametrised by the
