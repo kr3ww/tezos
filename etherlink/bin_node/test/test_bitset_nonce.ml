@@ -275,7 +275,7 @@ module Address_nonce_helpers = struct
          ~addr
          ~next_nonce:(Z.of_int next_nonce)
          ~nonce:(Z.of_int nonce)
-         ~length:1
+         ~add:(fun bitset nonce -> Nonce_bitset.add bitset ~nonce)
 
   let next_gap_nonce nonces ~addr ~__LOC__ ~next_nonce =
     WithExceptions.Result.get_ok ~loc:__LOC__
@@ -287,11 +287,15 @@ module Address_nonce_helpers = struct
          nonces
          ~addr
          ~nonce:(Z.of_int nonce)
-         ~length:1
+         ~next:Z.succ
 
   let remove_nonce nonces ~addr ~__LOC__ ~nonce =
     WithExceptions.Result.get_ok ~loc:__LOC__
-    @@ Address_nonce.remove nonces ~addr ~nonce:(Z.of_int nonce) ~length:1
+    @@ Address_nonce.remove
+         nonces
+         ~addr
+         ~nonce:(Z.of_int nonce)
+         ~rm:(fun bitset nonce -> Nonce_bitset.remove bitset ~nonce)
 
   let add nonces ~addr ~__LOC__ ~next_nonce ~nonce ~expected =
     add_nonce nonces ~addr ~__LOC__ ~next_nonce ~nonce ;

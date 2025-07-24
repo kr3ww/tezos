@@ -49,16 +49,21 @@ module Internal_for_tests : sig
       t ->
       addr:string ->
       next_nonce:Z.t ->
-      nonce:Z.t ->
-      length:int ->
+      nonce:'a ->
+      add:(Nonce_bitset.t -> 'a -> Nonce_bitset.t tzresult) ->
       unit tzresult
 
     val find : t -> addr:string -> Nonce_bitset.t option
 
     val confirm_nonce :
-      t -> addr:string -> nonce:Z.t -> length:int -> unit tzresult
+      t -> addr:string -> nonce:'a -> next:('a -> Z.t) -> unit tzresult
 
-    val remove : t -> addr:string -> nonce:Z.t -> length:int -> unit tzresult
+    val remove :
+      t ->
+      addr:string ->
+      nonce:'a ->
+      rm:(Nonce_bitset.t -> 'a -> Nonce_bitset.t tzresult) ->
+      unit tzresult
 
     val next_gap : t -> addr:string -> next_nonce:Z.t -> Z.t tzresult
   end
