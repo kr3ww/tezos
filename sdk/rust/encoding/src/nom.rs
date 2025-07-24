@@ -225,6 +225,21 @@ impl NomReader<'_> for Narith {
     }
 }
 
+impl<'a, T: NomReader<'a>> NomReader<'a> for Vec<T> {
+    fn nom_read(bytes: &'a [u8]) -> NomResult<'a, Self> {
+        dynamic(list(T::nom_read))(bytes)
+    }
+}
+
+// Explicit implementation for Vec<u8>, which is different from all other Vec<T> implementations.
+// This ensures a compile-time conflict if a future NomReader implementation for `u8` is added,
+// preventing unintended overlap with the generic Vec<T> implementation.
+impl NomReader<'_> for Vec<u8> {
+    fn nom_read(input: &[u8]) -> NomResult<Self> {
+        bytes(input)
+    }
+}
+
 pub fn unit(input: NomInput) -> NomResult<()> {
     Ok((input, ()))
 }
@@ -279,7 +294,7 @@ pub fn string(input: NomInput) -> NomResult<String> {
 }
 
 /// Returns parser that reads Tesoz string encoded as a 32-bit length followed by the string bytes,
-/// checking that the lengh of the string does not exceed `max`.
+/// checking that the length of the string does not exceed `max`.
 #[inline(always)]
 pub fn bounded_string<'a>(max: usize) -> impl FnMut(NomInput<'a>) -> NomResult<'a, String> {
     map_res(
@@ -298,7 +313,7 @@ where
 }
 
 /// Parses optional field. Byte `0x00` indicates absence of the field,
-/// byte `0xff` preceedes encoding of the existing field.
+/// byte `0xff` precedes encoding of the existing field.
 #[inline(always)]
 pub fn optional_field<'a, O, F>(parser: F) -> impl FnMut(NomInput<'a>) -> NomResult<'a, Option<O>>
 where
