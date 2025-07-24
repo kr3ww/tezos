@@ -1107,6 +1107,14 @@ mod tests {
         // Reveal bootstrap 1 manager
         let reveal = make_reveal_operation(0, 1, 0, 0, bootstrap);
 
+        log!(
+            host,
+            Debug,
+            "Operation content: {:?}, Operation signature: {:?}",
+            reveal.content,
+            reveal.signature
+        );
+
         store_blueprints::<_, MichelsonChainConfig>(
             &mut host,
             vec![tezlink_blueprint(vec![reveal])],

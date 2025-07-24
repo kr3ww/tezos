@@ -32,7 +32,7 @@ use thiserror::Error;
 extern crate alloc;
 pub mod account_storage;
 pub mod context;
-mod validate;
+pub mod validate;
 
 type ExecutionResult<A> = Result<Result<A, OperationError>, ApplyKernelError>;
 

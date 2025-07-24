@@ -2,12 +2,10 @@
 //
 // SPDX-License-Identifier: MIT
 
-use tezos_crypto_rs::hash::UnknownSignature;
 use tezos_data_encoding::types::Narith;
 use tezos_evm_logging::{log, Level::*, Verbosity};
 use tezos_evm_runtime::{runtime::Runtime, safe_storage::SafeStorage};
 use tezos_smart_rollup::types::PublicKey;
-use tezos_tezlink::enc_wrappers::BlockHash;
 use tezos_tezlink::{
     operation::{
         verify_signature, ManagerOperation, Operation, OperationContent, RevealContent,
@@ -131,7 +129,7 @@ pub fn filter_valid_operations<Host: Runtime>(
     let mut source = None;
     let mut account = None;
 
-    for (i, op) in operation.content.into_iter().enumerate() {
+    for (i, op) in operation.clone().content.into_iter().enumerate() {
         log!(safe_host, Debug, "Verifying that the operation is valid");
 
         safe_host.start()?;
@@ -144,6 +142,34 @@ pub fn filter_valid_operations<Host: Runtime>(
                 context,
                 &source.clone().unwrap(),
             )?);
+            let pk = match get_revealed_key(
+                &safe_host,
+                &account.clone().unwrap(),
+                &manager_operation.operation,
+            )? {
+                Err(_err) => {
+                    // Retrieve public key failed, return the error
+                    todo!();
+                }
+                Ok(pk) => pk,
+            };
+
+            if !verify_signature(
+                &pk,
+                &operation.branch,
+                operation.content.clone(),
+                operation.signature.clone(),
+            )? {
+                log!(
+                    safe_host,
+                    Debug,
+                    "Dropping full batch because the signature is invalid."
+                );
+
+                safe_host.revert()?;
+
+                return Ok(vec![]);
+            };
         } else if source.clone().unwrap() != manager_operation.source {
             log!(
                 safe_host,
@@ -168,9 +194,7 @@ pub fn filter_valid_operations<Host: Runtime>(
         let validity_result = is_valid_tezlink_operation(
             &mut safe_host,
             &mut account.clone().unwrap(),
-            &operation.branch,
             manager_operation.clone(),
-            operation.signature.clone(),
         )?;
 
         let new_balance = match validity_result {
@@ -206,9 +230,7 @@ pub fn filter_valid_operations<Host: Runtime>(
 pub fn is_valid_tezlink_operation<Host: Runtime>(
     host: &mut Host,
     account: &mut TezlinkImplicitAccount,
-    branch: &BlockHash,
     operation: ManagerOperation<OperationContent>,
-    signature: UnknownSignature,
 ) -> Result<Result<Narith, ValidityError>, ApplyKernelError> {
     // Account must exist in the durable storage
     if !account.allocated(host)? {
@@ -224,14 +246,6 @@ pub fn is_valid_tezlink_operation<Host: Runtime>(
         // Counter verification failed, return the error
         return Ok(Err(err));
     }
-
-    let pk = match get_revealed_key(host, account, &operation.operation)? {
-        Err(err) => {
-            // Retrieve public key failed, return the error
-            return Ok(Err(err));
-        }
-        Ok(pk) => pk,
-    };
 
     // TODO: hard gas limit per operation is a Tezos constant, for now we took the one from ghostnet
     if let Err(err) = check_gas_limit(&1040000_u64.into(), &operation.gas_limit) {
@@ -268,17 +282,6 @@ pub fn is_valid_tezlink_operation<Host: Runtime>(
         }
     };
 
-    let verify = verify_signature(&pk, branch, vec![operation.into()], signature)?;
-
-    if verify {
-        account.increment_counter(host)?;
-        Ok(Ok(new_balance))
-    } else {
-        log!(
-            host,
-            tezos_evm_logging::Level::Debug,
-            "Invalid operation: Signature is invalid"
-        );
-        Ok(Err(ValidityError::InvalidSignature))
-    }
+    account.increment_counter(host)?;
+    Ok(Ok(new_balance))
 }
