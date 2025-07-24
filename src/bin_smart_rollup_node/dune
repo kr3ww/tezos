@@ -17,6 +17,9 @@
   octez-shell-libs.client-commands
   octez-l2-libs.smart-rollup
   octez-smart-rollup-node-lib
+  octez-libs.octez-profiler
+  octez-libs.octez-profiler.backends
+  octez-libs.octez-profiler.complex_backends
   (select void_for_linking-octez_smart_rollup_node_PtNairob from
    (octez_smart_rollup_node_PtNairob -> void_for_linking-octez_smart_rollup_node_PtNairob.empty)
    (-> void_for_linking-octez_smart_rollup_node_PtNairob.empty))
@@ -37,6 +40,8 @@
   (select void_for_linking-octez_smart_rollup_node_alpha from
    (octez_smart_rollup_node_alpha -> void_for_linking-octez_smart_rollup_node_alpha.empty)
    (-> void_for_linking-octez_smart_rollup_node_alpha.empty)))
+ (preprocess (pps octez-libs.ppx_profiler))
+ (preprocessor_deps (env_var TEZOS_PPX_PROFILER))
  (link_flags
   (:standard)
   (:include %{workspace_root}/static-link-flags.sexp)
@@ -52,7 +57,10 @@
   -open Tezos_client_base_unix
   -open Tezos_client_commands
   -open Octez_smart_rollup
-  -open Octez_smart_rollup_node))
+  -open Octez_smart_rollup_node
+  -open Tezos_profiler
+  -open Tezos_profiler_backends
+  -open Tezos_profiler_complex_backends))
 
 (rule
  (action

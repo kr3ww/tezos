@@ -287,6 +287,16 @@ let legacy_run_command =
         configuration
         cctxt)
 
+let[@warning "-32"] may_start_profiler data_dir =
+  match Tezos_profiler_unix.Profiler_instance.selected_backends () with
+  | Some backends ->
+      List.iter
+        (fun Tezos_profiler_unix.Profiler_instance.{instance_maker; _} ->
+          let make_profiler = instance_maker ~directory:data_dir in
+          Octez_riscv_pvm.Riscv_profiling.activate ~make_profiler)
+        backends
+  | None -> ()
+
 let run_command =
   let open Tezos_clic in
   let open Lwt_result_syntax in
@@ -374,6 +384,7 @@ let run_command =
           "Cannot use both --enable-performance-metrics and \
            --disable-performance-metrics"
       in
+      () [@profiler.overwrite may_start_profiler data_dir] ;
       let config_file = Configuration.config_filename ~data_dir config_file in
       let* configuration =
         Configuration.Cli.create_or_read_config

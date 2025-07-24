@@ -5,9 +5,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-let print_callstach_here () = 
-  let bt = Printexc.get_callstack 25 in 
-  Printf.eprintf "Backtrace:\n%s" (Printexc.raw_backtrace_to_string bt)
+module Profiler = (val Profiler.wrap Riscv_profiling.profiler)
 
 module Api = Octez_riscv_api
 
@@ -18,37 +16,61 @@ end
 module State = struct
   type t = Api.state
 
-  let equal state1 state2 = Api.octez_riscv_storage_state_equal state1 state2
+  let equal state1 state2 =
+    (Api.octez_riscv_storage_state_equal
+       state1
+       state2
+     [@profiler.mark {verbosity = Info} ["octez_riscv_storage_state_equal"]])
 end
 
 module Id = struct
   type t = Api.id
 
   let unsafe_of_raw_string hash =
-    Api.octez_riscv_id_unsafe_of_raw_bytes (Bytes.of_string hash)
+    (Api.octez_riscv_id_unsafe_of_raw_bytes
+       (Bytes.of_string hash)
+     [@profiler.mark {verbosity = Info} ["octez_riscv_id_unsafe_of_raw_bytes"]])
 
   let to_raw_string id =
-    String.of_bytes (Api.octez_riscv_storage_id_to_raw_bytes id)
+    String.of_bytes
+      (Api.octez_riscv_storage_id_to_raw_bytes
+         id
+       [@profiler.mark
+         {verbosity = Info} ["octez_riscv_storage_id_to_raw_bytes"]])
 
-  let equal id1 id2 = Api.octez_riscv_storage_id_equal id1 id2
+  let equal id1 id2 =
+    (Api.octez_riscv_storage_id_equal
+       id1
+       id2 [@profiler.mark {verbosity = Info} ["octez_riscv_storage_id_equal"]])
 end
 
 let load ~cache_size:_ ~readonly:_ path =
-  Lwt.return (Api.octez_riscv_storage_load path)
+  Lwt.return
+    (Api.octez_riscv_storage_load
+       path [@profiler.record_f {verbosity = Info} "octez_riscv_storage_load"])
 
 let close repo =
-  Api.octez_riscv_storage_close repo ;
+  Api.octez_riscv_storage_close
+    repo [@profiler.record_f {verbosity = Info} "octez_riscv_storage_close"] ;
   Lwt.return_unit
 
-let checkout repo id = 
-  print_callstack_here ();
-  Lwt.return (Api.octez_riscv_storage_checkout repo id)
+let checkout repo id =
+  Lwt.return
+    (Api.octez_riscv_storage_checkout
+       repo
+       id [@profiler.record_f {verbosity = Info} "octez_riscv_storage_checkout"])
 
-
-let empty () = Api.octez_riscv_storage_state_empty ()
+let empty () =
+  (Api.octez_riscv_storage_state_empty
+     ()
+   [@profiler.record_f {verbosity = Info} "octez_riscv_storage_state_empty"])
 
 let commit ?message:_ repo state =
-  Lwt.return (Api.octez_riscv_storage_commit repo state)
+  Lwt.return
+    (Api.octez_riscv_storage_commit
+       repo
+       state
+     [@profiler.record_f {verbosity = Info} "octez_riscv_storage_commit"])
 
 let is_gc_finished _repo = true
 

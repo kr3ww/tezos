@@ -23,6 +23,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+module Profiler = (val Profiler.wrap Octez_riscv_pvm.Riscv_profiling.profiler)
+
 type level_position = Start | Middle | End
 
 type info_per_level = {
@@ -73,39 +75,42 @@ let set_simulation_kernel_log ?log_kernel_debug_file
 let start_simulation node_ctxt ~reveal_map ?log_kernel_debug_file
     (Layer1.{hash; level} as head) =
   let open Lwt_result_syntax in
-  let*! node_ctxt =
-    set_simulation_kernel_log ?log_kernel_debug_file node_ctxt
-  in
-  let inbox_level = Int32.succ level in
-  let* plugin = Protocol_plugins.proto_plugin_for_level node_ctxt inbox_level in
-  let*? () =
-    error_unless
-      (level >= node_ctxt.Node_context.genesis_info.level)
-      (Exn (Failure "Cannot simulate before origination level"))
-  in
-  let first_inbox_level = Int32.succ node_ctxt.genesis_info.level in
-  let* ctxt =
-    if level < first_inbox_level then
-      (* This is before we have interpreted the boot sector, so we start
-         with an empty context in genesis *)
-      return (Context.empty node_ctxt.context)
-    else Node_context.checkout_context node_ctxt hash
-  in
-  let* state =
-    Interpreter.state_of_head (module (val plugin)) node_ctxt ctxt head
-  in
-  let+ info_per_level = simulate_info_per_level node_ctxt hash in
-  {
-    node_ctxt;
-    ctxt;
-    inbox_level;
-    state;
-    reveal_map;
-    nb_messages_inbox = 0;
-    level_position = Start;
-    info_per_level;
-    plugin;
-  }
+  (let*! node_ctxt =
+     set_simulation_kernel_log ?log_kernel_debug_file node_ctxt
+   in
+   let inbox_level = Int32.succ level in
+   let* plugin =
+     Protocol_plugins.proto_plugin_for_level node_ctxt inbox_level
+   in
+   let*? () =
+     error_unless
+       (level >= node_ctxt.Node_context.genesis_info.level)
+       (Exn (Failure "Cannot simulate before origination level"))
+   in
+   let first_inbox_level = Int32.succ node_ctxt.genesis_info.level in
+   let* ctxt =
+     if level < first_inbox_level then
+       (* This is before we have interpreted the boot sector, so we start
+          with an empty context in genesis *)
+       return (Context.empty node_ctxt.context)
+     else Node_context.checkout_context node_ctxt hash
+   in
+   let* state =
+     Interpreter.state_of_head (module (val plugin)) node_ctxt ctxt head
+   in
+   let+ info_per_level = simulate_info_per_level node_ctxt hash in
+   {
+     node_ctxt;
+     ctxt;
+     inbox_level;
+     state;
+     reveal_map;
+     nb_messages_inbox = 0;
+     level_position = Start;
+     info_per_level;
+     plugin;
+   })
+  [@profiler.record_s {verbosity = Info} "Simulation.start_simulation"]
 
 let simulate_messages_no_checks
     ({
@@ -120,28 +125,30 @@ let simulate_messages_no_checks
        info_per_level = _;
      } as sim) messages =
   let open Lwt_result_syntax in
-  let open (val plugin) in
-  let*! state_hash = Pvm.state_hash node_ctxt.kind state in
-  let*! tick = Pvm.get_tick node_ctxt.kind state in
-  let eval_state =
-    Pvm_plugin_sig.
-      {
-        state;
-        state_hash;
-        tick;
-        inbox_level;
-        message_counter_offset = nb_messages_inbox;
-        remaining_fuel = Fuel.Free.of_ticks 0L;
-        remaining_messages = messages;
-      }
-  in
-  (* Build new state *)
-  let* Pvm_plugin_sig.{state = {state; _}; num_ticks; num_messages; _} =
-    Pvm.Fueled.Free.eval_messages ?reveal_map node_ctxt eval_state
-  in
-  let*! ctxt = Context.PVMState.set ctxt state in
-  let nb_messages_inbox = nb_messages_inbox + num_messages in
-  return ({sim with ctxt; state; nb_messages_inbox}, num_ticks)
+  ((let open (val plugin) in
+    let*! state_hash = Pvm.state_hash node_ctxt.kind state in
+    let*! tick = Pvm.get_tick node_ctxt.kind state in
+    let eval_state =
+      Pvm_plugin_sig.
+        {
+          state;
+          state_hash;
+          tick;
+          inbox_level;
+          message_counter_offset = nb_messages_inbox;
+          remaining_fuel = Fuel.Free.of_ticks 0L;
+          remaining_messages = messages;
+        }
+    in
+    (* Build new state *)
+    let* Pvm_plugin_sig.{state = {state; _}; num_ticks; num_messages; _} =
+      Pvm.Fueled.Free.eval_messages ?reveal_map node_ctxt eval_state
+    in
+    let*! ctxt = Context.PVMState.set ctxt state in
+    let nb_messages_inbox = nb_messages_inbox + num_messages in
+    return ({sim with ctxt; state; nb_messages_inbox}, num_ticks))
+  [@profiler.record_s
+    {verbosity = Info} "Simulation.simulate_messages_no_checks"])
 
 let simulate_messages sim messages =
   let open Lwt_result_syntax in

@@ -49,7 +49,10 @@
   octez-l2-libs.smart-rollup
   octez-l2-libs.scoru-wasm-fast
   opentelemetry-lwt
-  octez-libs.octez-telemetry)
+  octez-libs.octez-telemetry
+  octez-libs.octez-profiler)
+ (preprocess (pps octez-libs.ppx_profiler))
+ (preprocessor_deps (env_var TEZOS_PPX_PROFILER))
  (flags
   (:standard)
   -open Tezos_base.TzPervasives
@@ -64,5 +67,6 @@
   -open Octez_smart_rollup_node_store
   -open Octez_crawler
   -open Tezos_workers
-  -open Octez_smart_rollup)
+  -open Octez_smart_rollup
+  -open Tezos_profiler)
  (modules (:standard \ store_version sql_store store_sig store)))

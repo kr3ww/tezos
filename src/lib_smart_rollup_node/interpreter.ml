@@ -23,6 +23,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+module Profiler = (val Profiler.wrap Octez_riscv_pvm.Riscv_profiling.profiler)
+
 let get_boot_sector (module Plugin : Protocol_plugin_sig.PARTIAL)
     genesis_block_hash (node_ctxt : _ Node_context.t) =
   let open Lwt_result_syntax in
@@ -86,26 +88,27 @@ type original_genesis_state = Original of Context.pvmstate
 let genesis_state (module Plugin : Protocol_plugin_sig.PARTIAL) ?genesis_block
     node_ctxt =
   let open Lwt_result_syntax in
-  let* genesis_block_hash =
-    match genesis_block with
-    | Some b -> return b
-    | None -> Node_context.hash_of_level node_ctxt node_ctxt.genesis_info.level
-  in
-  let* boot_sector =
-    get_boot_sector (module Plugin) genesis_block_hash node_ctxt
-  in
-  let*! initial_state = Plugin.Pvm.initial_state node_ctxt.kind in
-  let*! unpatched_genesis_state =
-    Plugin.Pvm.install_boot_sector node_ctxt.kind initial_state boot_sector
-  in
-  let* genesis_state =
-    apply_unsafe_patches
-      (module Plugin)
-      node_ctxt
-      ~genesis_block_hash
-      unpatched_genesis_state
-  in
-  return (genesis_state, Original unpatched_genesis_state)
+  (let* genesis_block_hash =
+     match genesis_block with
+     | Some b -> return b
+     | None -> Node_context.hash_of_level node_ctxt node_ctxt.genesis_info.level
+   in
+   let* boot_sector =
+     get_boot_sector (module Plugin) genesis_block_hash node_ctxt
+   in
+   let*! initial_state = Plugin.Pvm.initial_state node_ctxt.kind in
+   let*! unpatched_genesis_state =
+     Plugin.Pvm.install_boot_sector node_ctxt.kind initial_state boot_sector
+   in
+   let* genesis_state =
+     apply_unsafe_patches
+       (module Plugin)
+       node_ctxt
+       ~genesis_block_hash
+       unpatched_genesis_state
+   in
+   return (genesis_state, Original unpatched_genesis_state))
+  [@profiler.record_s {verbosity = Info} "Interpreter.genesis_state"]
 
 let state_of_head plugin node_ctxt ctxt Layer1.{hash; level} =
   let open Lwt_result_syntax in
@@ -156,14 +159,15 @@ let transition_pvm (module Plugin : Protocol_plugin_sig.PARTIAL) node_ctxt ctxt
 let process_head plugin (node_ctxt : _ Node_context.t) ctxt
     ~(predecessor : Layer1.head) (head : Layer1.head) inbox_and_messages =
   let open Lwt_result_syntax in
-  let first_inbox_level = node_ctxt.genesis_info.level |> Int32.succ in
-  if head.level >= first_inbox_level then
-    transition_pvm plugin node_ctxt ctxt predecessor head inbox_and_messages
-  else if head.level = node_ctxt.genesis_info.level then
-    let* state, _ = genesis_state plugin ~genesis_block:head.hash node_ctxt in
-    let*! ctxt = Context.PVMState.set ctxt state in
-    return (ctxt, 0, 0L, Z.zero)
-  else return (ctxt, 0, 0L, Z.zero)
+  (let first_inbox_level = node_ctxt.genesis_info.level |> Int32.succ in
+   if head.level >= first_inbox_level then
+     transition_pvm plugin node_ctxt ctxt predecessor head inbox_and_messages
+   else if head.level = node_ctxt.genesis_info.level then
+     let* state, _ = genesis_state plugin ~genesis_block:head.hash node_ctxt in
+     let*! ctxt = Context.PVMState.set ctxt state in
+     return (ctxt, 0, 0L, Z.zero)
+   else return (ctxt, 0, 0L, Z.zero))
+  [@profiler.record_s {verbosity = Info} "Interpreter.process_head"]
 
 (** Returns the starting evaluation before the evaluation of the block. It
     contains the PVM state at the end of the execution of the previous block and
@@ -263,31 +267,32 @@ let memo_state_of_tick_aux plugin node_ctxt state_cache ~start_state
     [level]. Otherwise, returns [None].*)
 let state_of_tick plugin node_ctxt state_cache ?start_state ~tick level =
   let open Lwt_result_syntax in
-  let min_level =
-    match start_state with
-    | None -> None
-    | Some s -> Some s.Pvm_plugin_sig.inbox_level
-  in
-  let* event =
-    Node_context.block_with_tick node_ctxt ?min_level ~max_level:level tick
-  in
-  match event with
-  | None -> return_none
-  | Some event ->
-      assert (event.header.level <= level) ;
-      let* result_state =
-        if Node_context.is_loser node_ctxt then
-          (* TODO: https://gitlab.com/tezos/tezos/-/issues/5253
-             The failures/loser mode does not work properly when restarting
-             from intermediate states. *)
-          state_of_tick_aux plugin node_ctxt ~start_state:None event tick
-        else
-          memo_state_of_tick_aux
-            plugin
-            node_ctxt
-            state_cache
-            ~start_state
-            event
-            tick
-      in
-      return_some result_state
+  (let min_level =
+     match start_state with
+     | None -> None
+     | Some s -> Some s.Pvm_plugin_sig.inbox_level
+   in
+   let* event =
+     Node_context.block_with_tick node_ctxt ?min_level ~max_level:level tick
+   in
+   match event with
+   | None -> return_none
+   | Some event ->
+       assert (event.header.level <= level) ;
+       let* result_state =
+         if Node_context.is_loser node_ctxt then
+           (* TODO: https://gitlab.com/tezos/tezos/-/issues/5253
+              The failures/loser mode does not work properly when restarting
+              from intermediate states. *)
+           state_of_tick_aux plugin node_ctxt ~start_state:None event tick
+         else
+           memo_state_of_tick_aux
+             plugin
+             node_ctxt
+             state_cache
+             ~start_state
+             event
+             tick
+       in
+       return_some result_state)
+  [@profiler.record_s {verbosity = Info} "state_of_tick"]

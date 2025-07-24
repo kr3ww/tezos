@@ -6,6 +6,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+module Profiler = (val Profiler.wrap Riscv_profiling.profiler)
+
 module Api = Octez_riscv_api
 
 type reveals = unit
@@ -92,118 +94,248 @@ let with_hooks printer f =
 module Mutable_state = struct
   type t = Api.mut_state
 
-  let from_imm = Api.octez_riscv_from_imm
+  let from_imm =
+    (Api.octez_riscv_from_imm
+    [@profiler.record_f {verbosity = Info} "octez_riscv_from_imm"])
 
-  let to_imm = Api.octez_riscv_to_imm
+  let to_imm =
+    (Api.octez_riscv_to_imm
+    [@profiler.record_f {verbosity = Info} "octez_riscv_to_imm"])
 
   let compute_step_many ?reveal_builtins:_ ?write_debug ?stop_at_snapshot:_
       ~max_steps state =
     match write_debug with
-    | None -> Lwt.return (Api.octez_riscv_mut_compute_step_many max_steps state)
+    | None ->
+        Lwt.return
+          (Api.octez_riscv_mut_compute_step_many
+             max_steps
+             state
+           [@profiler.record_f
+             {verbosity = Info} "octez_riscv_mut_compute_step_many"])
     | Some printer ->
-        with_hooks
-          printer
-          (Api.octez_riscv_mut_compute_step_many_with_debug max_steps state)
+        with_hooks printer (fun write_debug ->
+            (Api.octez_riscv_mut_compute_step_many_with_debug
+               max_steps
+               state
+               write_debug
+             [@profiler.record_f
+               {verbosity = Info} "octez_riscv_mut_compute_step_many_with_debug"]))
 
   let get_tick state =
-    Lwt.return (Z.of_int64 (Api.octez_riscv_mut_get_tick state))
+    Lwt.return
+      (Z.of_int64
+         (Api.octez_riscv_mut_get_tick
+            state
+          [@profiler.mark {verbosity = Info} ["octez_riscv_mut_get_tick"]]))
 
-  let get_status state = Lwt.return (Api.octez_riscv_mut_get_status state)
+  let get_status state =
+    Lwt.return
+      (Api.octez_riscv_mut_get_status
+         state
+       [@profiler.mark {verbosity = Info} ["octez_riscv_mut_get_status"]])
 
   let get_message_counter state =
-    Lwt.return (Api.octez_riscv_mut_get_message_counter state)
+    Lwt.return
+      (Api.octez_riscv_mut_get_message_counter
+         state
+       [@profiler.mark
+         {verbosity = Info} ["octez_riscv_mut_get_message_counter"]])
 
-  let get_current_level state = Lwt.return (Api.octez_riscv_mut_get_level state)
+  let get_current_level state =
+    Lwt.return
+      (Api.octez_riscv_mut_get_level
+         state [@profiler.mark {verbosity = Info} ["octez_riscv_mut_get_level"]])
 
   let state_hash state =
-    riscv_hash_to_rollup_state_hash @@ Api.octez_riscv_mut_state_hash state
+    riscv_hash_to_rollup_state_hash
+    @@ (Api.octez_riscv_mut_state_hash
+          state
+        [@profiler.record_f {verbosity = Info} "octez_riscv_mut_state_hash"])
 
   let set_input state input =
-    Lwt.return (Api.octez_riscv_mut_set_input state (to_api_input input))
+    Lwt.return
+      (Api.octez_riscv_mut_set_input
+         state
+         (to_api_input input)
+       [@profiler.record_f {verbosity = Info} "octez_riscv_mut_set_input"])
 
   let get_reveal_request state =
-    Lwt.return (String.of_bytes @@ Api.octez_riscv_mut_get_reveal_request state)
+    Lwt.return
+      (String.of_bytes
+      @@ (Api.octez_riscv_mut_get_reveal_request
+            state
+          [@profiler.record_f
+            {verbosity = Info} "octez_riscv_mut_get_reveal_request"]))
 
   let insert_failure state =
-    Lwt.return @@ Api.octez_riscv_mut_insert_failure state
+    Lwt.return
+    @@ (Api.octez_riscv_mut_insert_failure
+          state
+        [@profiler.record_f {verbosity = Info} "octez_riscv_mut_insert_failure"])
 end
 
 let compute_step_many ?reveal_builtins:_ ?write_debug ?stop_at_snapshot:_
     ~max_steps state =
   match write_debug with
-  | None -> Lwt.return (Api.octez_riscv_compute_step_many max_steps state)
+  | None ->
+      Lwt.return
+        (Api.octez_riscv_compute_step_many
+           max_steps
+           state
+         [@profiler.record_f {verbosity = Info} "octez_riscv_compute_step_many"])
   | Some printer ->
-      with_hooks
-        printer
-        (Api.octez_riscv_compute_step_many_with_debug max_steps state)
+      with_hooks printer (fun write_debug ->
+          (Api.octez_riscv_compute_step_many_with_debug
+             max_steps
+             state
+             write_debug
+           [@profiler.record_f
+             {verbosity = Info} "octez_riscv_compute_step_many_with_debug"]))
 
-let compute_step state = Lwt.return (Api.octez_riscv_compute_step state)
+let compute_step state =
+  Lwt.return
+    (Api.octez_riscv_compute_step
+       state [@profiler.record_f {verbosity = Info} "octez_riscv_compute_step"])
 
 let compute_step_with_debug ?write_debug state =
   match write_debug with
-  | None -> Lwt.return (Api.octez_riscv_compute_step state)
+  | None ->
+      Lwt.return
+        (Api.octez_riscv_compute_step
+           state
+         [@profiler.record_f {verbosity = Info} "octez_riscv_compute_step"])
   | Some printer ->
-      with_hooks printer (Api.octez_riscv_compute_step_with_debug state)
+      with_hooks printer (fun write_debug ->
+          (Api.octez_riscv_compute_step_with_debug
+             state
+             write_debug
+           [@profiler.record_f
+             {verbosity = Info} "octez_riscv_compute_step_with_debug"]))
 
-let get_tick state = Lwt.return (Z.of_int64 (Api.octez_riscv_get_tick state))
+let get_tick state =
+  Lwt.return
+    (Z.of_int64
+       (Api.octez_riscv_get_tick
+          state [@profiler.mark {verbosity = Info} ["octez_riscv_get_tick"]]))
 
-let get_status state = Lwt.return (Api.octez_riscv_get_status state)
+let get_status state =
+  Lwt.return
+    (Api.octez_riscv_get_status
+       state [@profiler.mark {verbosity = Info} ["octez_riscv_get_status"]])
 
 let get_message_counter state =
-  Lwt.return (Api.octez_riscv_get_message_counter state)
+  Lwt.return
+    (Api.octez_riscv_get_message_counter
+       state
+     [@profiler.mark {verbosity = Info} ["octez_riscv_get_message_counter"]])
 
-let string_of_status status = Api.octez_riscv_string_of_status status
+let string_of_status status =
+  (Api.octez_riscv_string_of_status
+     status [@profiler.mark {verbosity = Info} ["octez_riscv_string_of_status"]])
 
 let install_boot_sector state boot_sector =
   Lwt.return
-    (Api.octez_riscv_install_boot_sector state (Bytes.of_string boot_sector))
+    (Api.octez_riscv_install_boot_sector
+       state
+       (Bytes.of_string boot_sector)
+     [@profiler.record_f {verbosity = Info} "octez_riscv_install_boot_sector"])
 
-let get_current_level state = Lwt.return (Api.octez_riscv_get_level state)
+let get_current_level state =
+  Lwt.return
+    (Api.octez_riscv_get_level
+       state [@profiler.mark {verbosity = Info} ["octez_riscv_get_level"]])
 
 let state_hash state =
-  riscv_hash_to_rollup_state_hash @@ Api.octez_riscv_state_hash state
+  riscv_hash_to_rollup_state_hash
+  @@ (Api.octez_riscv_state_hash
+        state [@profiler.record_f {verbosity = Info} "octez_riscv_state_hash"])
 
 let set_input state input =
-  Lwt.return (Api.octez_riscv_set_input state (to_api_input input))
+  Lwt.return
+    (Api.octez_riscv_set_input
+       state
+       (to_api_input input)
+     [@profiler.record_f {verbosity = Info} "octez_riscv_set_input"])
 
 let proof_start_state proof =
-  riscv_hash_to_rollup_state_hash @@ Api.octez_riscv_proof_start_state proof
+  riscv_hash_to_rollup_state_hash
+  @@ (Api.octez_riscv_proof_start_state
+        proof
+      [@profiler.record_f {verbosity = Info} "octez_riscv_proof_start_state"])
 
 let proof_stop_state proof =
-  riscv_hash_to_rollup_state_hash @@ Api.octez_riscv_proof_stop_state proof
+  riscv_hash_to_rollup_state_hash
+  @@ (Api.octez_riscv_proof_stop_state
+        proof
+      [@profiler.record_f {verbosity = Info} "octez_riscv_proof_stop_state"])
 
 let verify_proof input proof =
   let input = Option.map to_api_input input in
-  let input_request = Api.octez_riscv_verify_proof input proof in
+  let input_request =
+    (Api.octez_riscv_verify_proof
+       input
+       proof [@profiler.record_f {verbosity = Info} "octez_riscv_verify_proof"])
+  in
   Option.map from_api_input_request input_request
 
 let produce_proof input state =
-  Api.octez_riscv_produce_proof (Option.map to_api_input input) state
+  (Api.octez_riscv_produce_proof
+     (Option.map to_api_input input)
+     state [@profiler.record_f {verbosity = Info} "octez_riscv_produce_proof"])
 
-let serialise_proof proof = Api.octez_riscv_serialise_proof proof
+let serialise_proof proof =
+  (Api.octez_riscv_serialise_proof
+     proof [@profiler.record_f {verbosity = Info} "octez_riscv_serialise_proof"])
 
-let deserialise_proof proof = Api.octez_riscv_deserialise_proof proof
+let deserialise_proof proof =
+  (Api.octez_riscv_deserialise_proof
+     proof
+   [@profiler.record_f {verbosity = Info} "octez_riscv_deserialise_proof"])
 
 let output_info_of_output_proof output_proof =
   from_api_output_info
-  @@ Api.octez_riscv_output_info_of_output_proof output_proof
+  @@ (Api.octez_riscv_output_info_of_output_proof
+        output_proof
+      [@profiler.record_f
+        {verbosity = Info} "octez_riscv_output_info_of_output_proof"])
 
 let state_of_output_proof output_proof =
   riscv_hash_to_rollup_state_hash
-  @@ Api.octez_riscv_state_of_output_proof output_proof
+  @@ (Api.octez_riscv_state_of_output_proof
+        output_proof
+      [@profiler.record_f
+        {verbosity = Info} "octez_riscv_state_of_output_proof"])
 
 let verify_output_proof output_proof =
   let open Option_syntax in
-  let+ output = Api.octez_riscv_verify_output_proof output_proof in
+  let+ output =
+    (Api.octez_riscv_verify_output_proof
+       output_proof
+     [@profiler.record_f {verbosity = Info} "octez_riscv_verify_output_proof"])
+  in
   from_api_output output
 
 let serialise_output_proof output_proof =
-  Api.octez_riscv_serialise_output_proof output_proof
+  (Api.octez_riscv_serialise_output_proof
+     output_proof
+   [@profiler.record_f {verbosity = Info} "octez_riscv_serialise_output_proof"])
 
 let deserialise_output_proof bytes =
-  Api.octez_riscv_deserialise_output_proof bytes
+  (Api.octez_riscv_deserialise_output_proof
+     bytes
+   [@profiler.record_f
+     {verbosity = Info} "octez_riscv_deserialise_output_proof"])
 
 let get_reveal_request state =
-  Lwt.return (String.of_bytes @@ Api.octez_riscv_get_reveal_request state)
+  Lwt.return
+    (String.of_bytes
+    @@ (Api.octez_riscv_get_reveal_request
+          state
+        [@profiler.record_f {verbosity = Info} "octez_riscv_get_reveal_request"])
+    )
 
-let insert_failure state = Lwt.return @@ Api.octez_riscv_insert_failure state
+let insert_failure state =
+  Lwt.return
+  @@ (Api.octez_riscv_insert_failure
+        state
+      [@profiler.record_f {verbosity = Info} "octez_riscv_insert_failure"])

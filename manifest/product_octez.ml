@@ -3665,11 +3665,19 @@ let octez_riscv_api =
     ~dune:Dune.[[S "copy_files"; S "../../riscv/api/octez_riscv_api.*"]]
 
 let octez_riscv_pvm =
+  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
   public_lib
     "octez-riscv-pvm"
     ~path:"src/lib_riscv/pvm"
     ~synopsis:"RISC-V PVM"
-    ~deps:[octez_base |> open_ ~m:"TzPervasives"; octez_riscv_api]
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_riscv_api;
+        octez_profiler |> open_;
+      ]
+    ~preprocess
+    ~preprocessor_deps
 
 let tezos_protocol_environment_sigs_internals =
   octez_proto_lib
@@ -5613,12 +5621,15 @@ let octez_smart_rollup_node_store_lib =
       ]
 
 let octez_smart_rollup_node_lib =
+  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
   public_lib
     "octez-smart-rollup-node-lib"
     ~internal_name:"octez_smart_rollup_node"
     ~path:"src/lib_smart_rollup_node"
     ~synopsis:"Octez: library for Smart Rollup node"
     ~all_modules_except:octez_smart_rollup_node_store_lib_modules
+    ~preprocess
+    ~preprocessor_deps
     ~deps:
       [
         octez_base |> open_ ~m:"TzPervasives" |> open_;
@@ -5642,6 +5653,7 @@ let octez_smart_rollup_node_lib =
         octez_scoru_wasm_fast;
         opentelemetry_lwt;
         octez_telemetry;
+        octez_profiler |> open_;
       ]
 
 let wasm_helpers_intf_modules = ["wasm_utils_intf"]
@@ -9184,6 +9196,7 @@ let _octez_smart_rollup_node =
     in
     List.map deps_for_protocol Protocol.all |> List.flatten
   in
+  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
   public_exe
     "octez-smart-rollup-node"
     ~internal_name:"main_smart_rollup_node"
@@ -9192,6 +9205,8 @@ let _octez_smart_rollup_node =
     ~release_status:Released
     ~linkall:true
     ~with_macos_security_framework:true
+    ~preprocess
+    ~preprocessor_deps
     ~deps:
       ([
          bls12_381_archive;
@@ -9204,6 +9219,9 @@ let _octez_smart_rollup_node =
          octez_client_commands |> open_;
          octez_smart_rollup_lib |> open_;
          octez_smart_rollup_node_lib |> open_;
+         octez_profiler |> open_;
+         octez_profiler_backends |> open_;
+         octez_profiler_complex_backends |> open_;
        ]
       @ protocol_deps)
 

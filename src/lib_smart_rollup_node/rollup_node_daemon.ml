@@ -25,6 +25,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+module Profiler = (val Profiler.wrap Octez_riscv_pvm.Riscv_profiling.profiler)
+
 type state = {
   mutable plugin : (module Protocol_plugin_sig.S);
   rpc_server : Rpc_server.t;
@@ -40,11 +42,12 @@ let is_before_origination (node_ctxt : _ Node_context.t)
 let previous_context (node_ctxt : _ Node_context.t)
     ~(predecessor : Layer1.header) =
   let open Lwt_result_syntax in
-  if is_before_origination node_ctxt predecessor then
-    (* This is before we have interpreted the boot sector, so we start
-       with an empty context in genesis *)
-    return (Context.empty node_ctxt.context)
-  else Node_context.checkout_context node_ctxt predecessor.Layer1.hash
+  (if is_before_origination node_ctxt predecessor then
+     (* This is before we have interpreted the boot sector, so we start
+        with an empty context in genesis *)
+     return (Context.empty node_ctxt.context)
+   else Node_context.checkout_context node_ctxt predecessor.Layer1.hash)
+  [@profiler.record_f {verbosity = Info} "Rollup_node_daemon.previous_context"]
 
 let start_workers (plugin : (module Protocol_plugin_sig.S))
     (node_ctxt : _ Node_context.t) =
@@ -129,116 +132,131 @@ let register_outbox_messages (module Plugin : Protocol_plugin_sig.S) node_ctxt
 let process_unseen_head ({node_ctxt; _} as state) ~catching_up ~predecessor
     (head : Layer1.header) =
   let open Lwt_result_syntax in
-  let level = head.level in
-  Octez_telemetry.Trace.with_tzresult "process_unseen_block" @@ fun scope ->
-  Opentelemetry.Scope.add_attrs scope (fun () ->
-      [
-        ("rollup_node.block_hash", `String (Block_hash.to_b58check head.hash));
-        ("rollup_node.block_level", `Int (Int32.to_int level));
-      ]) ;
-  let* () = Node_context.save_protocol_info node_ctxt head ~predecessor in
-  let* () = handle_protocol_migration ~catching_up state head in
-  let* rollup_ctxt = previous_context node_ctxt ~predecessor in
-  let module Plugin = (val state.plugin) in
-  let start_timestamp = Time.System.now () in
-  let* inbox_hash, inbox, inbox_witness, messages =
-    Plugin.Inbox.process_head node_ctxt ~predecessor head
-  in
-  let fetch_timestamp = Time.System.now () in
-  Metrics.wrap (fun () ->
-      Metrics.Inbox.set_fetch_time @@ Ptime.diff fetch_timestamp start_timestamp ;
-      Metrics.Inbox.set_messages messages ~is_internal:(fun s ->
-          String.length s > 0 && s.[0] = '\000')) ;
-  let* () =
-    when_ (Node_context.dal_supported node_ctxt) @@ fun () ->
-    Plugin.Dal_slots_tracker.process_head node_ctxt (Layer1.head_of_header head)
-  in
-  let* () =
-    Plugin.L1_processing.process_l1_block_operations ~catching_up node_ctxt head
-  in
-  (* Avoid storing and publishing commitments if the head is not final. *)
-  (* Avoid triggering the pvm execution if this has been done before for
-     this head. *)
-  let* ctxt, _num_messages, num_ticks, initial_tick =
-    Interpreter.process_head
-      (module Plugin)
-      node_ctxt
-      rollup_ctxt
-      ~predecessor:(Layer1.head_of_header predecessor)
-      (Layer1.head_of_header head)
-      (inbox, messages)
-  in
-  let*! context_hash = Context.commit ctxt in
-  let* commitment_hash =
-    Publisher.process_head
-      state.plugin
-      node_ctxt
-      ~predecessor:predecessor.hash
-      head
-      ctxt
-  in
-  let* () = maybe_split_context node_ctxt commitment_hash head.level in
-  let* previous_commitment_hash =
-    if level = node_ctxt.genesis_info.level then
-      (* Previous commitment for rollup genesis is itself. *)
-      return node_ctxt.genesis_info.commitment_hash
-    else
-      let+ pred = Node_context.get_l2_block node_ctxt predecessor.hash in
-      Sc_rollup_block.most_recent_commitment pred.header
-  in
-  let* () = register_outbox_messages state.plugin node_ctxt ctxt level in
-  let header =
-    Sc_rollup_block.
-      {
-        block_hash = head.hash;
-        level;
-        predecessor = predecessor.hash;
-        commitment_hash;
-        previous_commitment_hash;
-        context = context_hash;
-        inbox_witness;
-        inbox_hash;
-      }
-  in
-  let l2_block =
-    Sc_rollup_block.{header; content = (); num_ticks; initial_tick}
-  in
-  let* () =
-    assert (node_ctxt.block_finality_time = 2) ;
-    let finalized_level = Int32.pred predecessor.header.level in
-    let finalized_hash = predecessor.header.predecessor in
-    Node_context.set_finalized node_ctxt finalized_hash finalized_level
-  in
-  let* () = Node_context.save_l2_block node_ctxt l2_block in
-  let end_timestamp = Time.System.now () in
-  let total_time = Ptime.diff end_timestamp start_timestamp in
-  let process_time = Ptime.diff end_timestamp fetch_timestamp in
-  Metrics.wrap (fun () ->
-      Metrics.Inbox.set_process_time process_time ;
-      Metrics.Inbox.set_total_time total_time) ;
-  return l2_block
+  (let level = head.level in
+   Octez_telemetry.Trace.with_tzresult "process_unseen_block" @@ fun scope ->
+   Opentelemetry.Scope.add_attrs scope (fun () ->
+       [
+         ("rollup_node.block_hash", `String (Block_hash.to_b58check head.hash));
+         ("rollup_node.block_level", `Int (Int32.to_int level));
+       ]) ;
+   let* () = Node_context.save_protocol_info node_ctxt head ~predecessor in
+   let* () = handle_protocol_migration ~catching_up state head in
+   let* rollup_ctxt = previous_context node_ctxt ~predecessor in
+   let module Plugin = (val state.plugin) in
+   let start_timestamp = Time.System.now () in
+   let* inbox_hash, inbox, inbox_witness, messages =
+     Plugin.Inbox.process_head node_ctxt ~predecessor head
+   in
+   let fetch_timestamp = Time.System.now () in
+   Metrics.wrap (fun () ->
+       Metrics.Inbox.set_fetch_time
+       @@ Ptime.diff fetch_timestamp start_timestamp ;
+       Metrics.Inbox.set_messages messages ~is_internal:(fun s ->
+           String.length s > 0 && s.[0] = '\000')) ;
+   let* () =
+     when_ (Node_context.dal_supported node_ctxt) @@ fun () ->
+     Plugin.Dal_slots_tracker.process_head
+       node_ctxt
+       (Layer1.head_of_header head)
+   in
+   let* () =
+     Plugin.L1_processing.process_l1_block_operations
+       ~catching_up
+       node_ctxt
+       head
+   in
+   (* Avoid storing and publishing commitments if the head is not final. *)
+   (* Avoid triggering the pvm execution if this has been done before for
+      this head. *)
+   let* ctxt, _num_messages, num_ticks, initial_tick =
+     Interpreter.process_head
+       (module Plugin)
+       node_ctxt
+       rollup_ctxt
+       ~predecessor:(Layer1.head_of_header predecessor)
+       (Layer1.head_of_header head)
+       (inbox, messages)
+   in
+   let*! context_hash = Context.commit ctxt in
+   let* commitment_hash =
+     Publisher.process_head
+       state.plugin
+       node_ctxt
+       ~predecessor:predecessor.hash
+       head
+       ctxt
+   in
+   let* () = maybe_split_context node_ctxt commitment_hash head.level in
+   let* previous_commitment_hash =
+     if level = node_ctxt.genesis_info.level then
+       (* Previous commitment for rollup genesis is itself. *)
+       return node_ctxt.genesis_info.commitment_hash
+     else
+       let+ pred = Node_context.get_l2_block node_ctxt predecessor.hash in
+       Sc_rollup_block.most_recent_commitment pred.header
+   in
+   let* () = register_outbox_messages state.plugin node_ctxt ctxt level in
+   let header =
+     Sc_rollup_block.
+       {
+         block_hash = head.hash;
+         level;
+         predecessor = predecessor.hash;
+         commitment_hash;
+         previous_commitment_hash;
+         context = context_hash;
+         inbox_witness;
+         inbox_hash;
+       }
+   in
+   let l2_block =
+     Sc_rollup_block.{header; content = (); num_ticks; initial_tick}
+   in
+   let* () =
+     assert (node_ctxt.block_finality_time = 2) ;
+     let finalized_level = Int32.pred predecessor.header.level in
+     let finalized_hash = predecessor.header.predecessor in
+     Node_context.set_finalized node_ctxt finalized_hash finalized_level
+   in
+   let* () = Node_context.save_l2_block node_ctxt l2_block in
+   let end_timestamp = Time.System.now () in
+   let total_time = Ptime.diff end_timestamp start_timestamp in
+   let process_time = Ptime.diff end_timestamp fetch_timestamp in
+   Metrics.wrap (fun () ->
+       Metrics.Inbox.set_process_time process_time ;
+       Metrics.Inbox.set_total_time total_time) ;
+   return l2_block)
+  [@profiler.record_s
+    {verbosity = Info} "Rollup_node_daemon.process_unseen_head"]
 
 let rec process_l1_block ({node_ctxt; _} as state) ~catching_up
     (head : Layer1.header) =
   let open Lwt_result_syntax in
-  if is_before_origination node_ctxt head then return `Nothing
-  else
-    let* l2_head = Node_context.find_l2_block node_ctxt head.hash in
-    match l2_head with
-    | Some l2_head ->
-        (* Already processed *)
-        return (`Already_processed l2_head)
-    | None ->
-        (* New head *)
-        let*! () = Daemon_event.head_processing head.hash head.level in
-        let* predecessor = Node_context.get_predecessor_header node_ctxt head in
-        let* () =
-          update_l2_chain state ~catching_up:true ~recurse_pred:true predecessor
-        in
-        let* l2_head =
-          process_unseen_head state ~catching_up ~predecessor head
-        in
-        return (`New l2_head)
+  (if is_before_origination node_ctxt head then return `Nothing
+   else
+     let* l2_head = Node_context.find_l2_block node_ctxt head.hash in
+     match l2_head with
+     | Some l2_head ->
+         (* Already processed *)
+         return (`Already_processed l2_head)
+     | None ->
+         (* New head *)
+         let*! () = Daemon_event.head_processing head.hash head.level in
+         let* predecessor =
+           Node_context.get_predecessor_header node_ctxt head
+         in
+         let* () =
+           update_l2_chain
+             state
+             ~catching_up:true
+             ~recurse_pred:true
+             predecessor
+         in
+         let* l2_head =
+           process_unseen_head state ~catching_up ~predecessor head
+         in
+         return (`New l2_head))
+  [@profiler.record_s {verbosity = Info} "Rollup_node_daemon.process_l1_block"]
 
 and update_l2_chain ({node_ctxt; _} as state) ~catching_up
     ?(recurse_pred = false) (head : Layer1.header) =
@@ -333,73 +351,75 @@ let notify_synchronization (node_ctxt : _ Node_context.t) head_level =
    also processes any missing blocks that were not processed. *)
 let on_layer_1_head ({node_ctxt; _} as state) (head : Layer1.header) =
   let open Lwt_result_syntax in
-  Octez_telemetry.Trace.with_tzresult "on_layer1_head" @@ fun scope ->
-  Opentelemetry.Scope.add_attrs scope (fun () ->
-      [
-        ("rollup_node.block_hash", `String (Block_hash.to_b58check head.hash));
-        ("rollup_node.block_level", `Int (Int32.to_int head.level));
-      ]) ;
-  let* old_head = Node_context.last_processed_head_opt node_ctxt in
-  let old_head, old_level =
-    match old_head with
-    | Some h ->
-        ( `Head Layer1.{hash = h.header.block_hash; level = h.header.level},
-          h.header.level )
-    | None ->
-        (* if no head has been processed yet, we want to handle all blocks
-           since, and including, the rollup origination. *)
-        let origination_level = node_ctxt.genesis_info.level in
-        let l = Int32.pred origination_level in
-        (`Level l, l)
-  in
-  let missing_blocks = Int32.sub head.level old_level in
-  let*! () =
-    if missing_blocks > 1l then Daemon_event.catch_up missing_blocks
-    else Lwt.return_unit
-  in
-  let stripped_head = Layer1.head_of_header head in
-  let*! reorg =
-    Node_context.get_tezos_reorg_for_new_head node_ctxt old_head stripped_head
-  in
-  let*? reorg = report_missing_data reorg in
-  let*! () = Daemon_event.reorg reorg.old_chain in
-  (* TODO: https://gitlab.com/tezos/tezos/-/issues/3348
-     Rollback state information on reorganization, i.e. for
-     reorg.old_chain. *)
-  let*! () = Daemon_event.processing_heads_iteration reorg.new_chain in
-  let get_header Layer1.{hash; level} =
-    if Block_hash.equal hash head.hash then return head
-    else
-      let+ header = Layer1.fetch_tezos_shell_header node_ctxt.l1_ctxt hash in
-      {Layer1.hash; level; header}
-  in
-  let new_chain_prefetching =
-    Layer1.make_prefetching_schedule node_ctxt.l1_ctxt reorg.new_chain
-  in
-  let* () =
-    List.iter_es
-      (fun (block, to_prefetch) ->
-        let module Plugin = (val state.plugin) in
-        Octez_telemetry.Trace.with_tzresult "process_block" @@ fun _ ->
-        Plugin.Layer1_helpers.prefetch_tezos_blocks
-          node_ctxt.l1_ctxt
-          to_prefetch ;
-        let* header = get_header block in
-        let catching_up = block.level < head.level in
-        update_l2_chain state ~catching_up header)
-      new_chain_prefetching
-  in
-  notify_synchronization node_ctxt head.level ;
-  let* () = Publisher.publish_commitments () in
-  let* () = Publisher.cement_commitments () in
-  let* () = Outbox_execution.publish_executable_messages node_ctxt in
-  let*! () = Daemon_event.new_heads_processed reorg.new_chain in
-  let* () = Batcher.produce_batches () in
-  let* () = Dal_injection_queue.produce_dal_slots ~level:head.level in
-  let*! () = Injector.inject ~header:head.header () in
-  let*! () = Daemon_event.new_heads_side_process_finished reorg.new_chain in
-  Reference.set node_ctxt.degraded false ;
-  return_unit
+  ( (Octez_telemetry.Trace.with_tzresult "on_layer1_head" @@ fun scope ->
+    Opentelemetry.Scope.add_attrs scope (fun () ->
+        [
+          ("rollup_node.block_hash", `String (Block_hash.to_b58check head.hash));
+          ("rollup_node.block_level", `Int (Int32.to_int head.level));
+        ]) ;
+    let* old_head = Node_context.last_processed_head_opt node_ctxt in
+    let old_head, old_level =
+      match old_head with
+      | Some h ->
+          ( `Head Layer1.{hash = h.header.block_hash; level = h.header.level},
+            h.header.level )
+      | None ->
+          (* if no head has been processed yet, we want to handle all blocks
+             since, and including, the rollup origination. *)
+          let origination_level = node_ctxt.genesis_info.level in
+          let l = Int32.pred origination_level in
+          (`Level l, l)
+    in
+    let missing_blocks = Int32.sub head.level old_level in
+    let*! () =
+      if missing_blocks > 1l then Daemon_event.catch_up missing_blocks
+      else Lwt.return_unit
+    in
+    let stripped_head = Layer1.head_of_header head in
+    let*! reorg =
+      Node_context.get_tezos_reorg_for_new_head node_ctxt old_head stripped_head
+    in
+    let*? reorg = report_missing_data reorg in
+    let*! () = Daemon_event.reorg reorg.old_chain in
+    (* TODO: https://gitlab.com/tezos/tezos/-/issues/3348
+       Rollback state information on reorganization, i.e. for
+       reorg.old_chain. *)
+    let*! () = Daemon_event.processing_heads_iteration reorg.new_chain in
+    let get_header Layer1.{hash; level} =
+      if Block_hash.equal hash head.hash then return head
+      else
+        let+ header = Layer1.fetch_tezos_shell_header node_ctxt.l1_ctxt hash in
+        {Layer1.hash; level; header}
+    in
+    let new_chain_prefetching =
+      Layer1.make_prefetching_schedule node_ctxt.l1_ctxt reorg.new_chain
+    in
+    let* () =
+      List.iter_es
+        (fun (block, to_prefetch) ->
+          let module Plugin = (val state.plugin) in
+          Octez_telemetry.Trace.with_tzresult "process_block" @@ fun _ ->
+          Plugin.Layer1_helpers.prefetch_tezos_blocks
+            node_ctxt.l1_ctxt
+            to_prefetch ;
+          let* header = get_header block in
+          let catching_up = block.level < head.level in
+          update_l2_chain state ~catching_up header)
+        new_chain_prefetching
+    in
+    notify_synchronization node_ctxt head.level ;
+    let* () = Publisher.publish_commitments () in
+    let* () = Publisher.cement_commitments () in
+    let* () = Outbox_execution.publish_executable_messages node_ctxt in
+    let*! () = Daemon_event.new_heads_processed reorg.new_chain in
+    let* () = Batcher.produce_batches () in
+    let* () = Dal_injection_queue.produce_dal_slots ~level:head.level in
+    let*! () = Injector.inject ~header:head.header () in
+    let*! () = Daemon_event.new_heads_side_process_finished reorg.new_chain in
+    Reference.set node_ctxt.degraded false ;
+    return_unit)
+  [@profiler.record_s {verbosity = Info} "Rollup_node_daemon.on_layer_1_head"]
+  )
 
 let daemonize state =
   Layer1.iter_heads
