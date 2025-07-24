@@ -181,7 +181,7 @@ pub struct CallTracer<'a, Host: Runtime> {
     spec_id: SpecId,
 }
 
-impl<'a, Host: Runtime> CallTracer<'a, Host> {
+impl<'a, Host: Runtime + 'a> CallTracer<'a, Host> {
     pub fn new(
         config: CallTracerConfig,
         precompiles: EtherlinkPrecompiles<EVMInnerContext<'a, Host>>,
