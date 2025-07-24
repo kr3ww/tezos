@@ -39,53 +39,11 @@ pub struct RevealContent {
     pub proof: Option<BlsSignature>,
 }
 
-#[derive(PartialEq, Debug, Clone)]
+#[derive(PartialEq, Debug, Clone, NomReader, BinWriter)]
 pub struct TransactionContent {
     pub amount: Narith,
     pub destination: Contract,
-    pub parameters: Parameters,
-}
-
-impl BinWriter for TransactionContent {
-    fn bin_write(&self, out: &mut Vec<u8>) -> tezos_data_encoding::enc::BinResult {
-        use tezos_data_encoding::enc::{field, optional_field};
-        field("TransactionContent::amount", Narith::bin_write)(&self.amount, out)?;
-        field("TransactionContent::destination", Contract::bin_write)(&self.destination, out)?;
-        let parameters = if self.parameters == Parameters::default() {
-            None
-        } else {
-            Some(self.parameters.clone())
-        };
-        field(
-            "TransactionContent::parameters",
-            optional_field(Parameters::bin_write),
-        )(&parameters, out)?;
-        Ok(())
-    }
-}
-
-impl NomReader<'_> for TransactionContent {
-    fn nom_read(bytes: &'_ [u8]) -> tezos_data_encoding::nom::NomResult<'_, Self> {
-        use tezos_data_encoding::nom::{field, optional_field};
-        nom::combinator::map(
-            nom::sequence::tuple((
-                field("TransactionContent::amount", Narith::nom_read),
-                field("TransactionContent::destination", Contract::nom_read),
-                field(
-                    "TransactionContent::destination",
-                    optional_field(Parameters::nom_read),
-                ),
-            )),
-            |(amount, destination, parameters)| {
-                let parameters = parameters.unwrap_or_else(Parameters::default);
-                TransactionContent {
-                    amount,
-                    destination,
-                    parameters,
-                }
-            },
-        )(bytes)
-    }
+    pub parameters: WithDefaultValue<Parameters>,
 }
 
 #[derive(PartialEq, Debug, Clone, NomReader, BinWriter)]
@@ -102,6 +60,20 @@ impl Default for Parameters {
             // octez-client convert data "Unit" from Michelson to binary
             value: vec![0x03, 0x0b],
         }
+    }
+}
+
+/// This is a wrapper to encode an `A` as an `Option<A>` such that
+/// `A::default()` is encoded as `None`.
+#[derive(PartialEq, Debug, Clone, NomReader, BinWriter)]
+pub struct WithDefaultValue<A: PartialEq + Default + Clone> {
+    as_option: Option<A>,
+}
+
+impl<A: PartialEq + Default + Clone> From<A> for WithDefaultValue<A> {
+    fn from(a: A) -> Self {
+        let as_option = if a == A::default() { None } else { Some(a) };
+        Self { as_option }
     }
 }
 
@@ -248,7 +220,8 @@ mod tests {
                     entrypoint: Entrypoint::try_from("B").unwrap(),
                     // octez-client convert data '"Hello"' from Michelson to binary
                     value: hex::decode("010000000548656c6c6f").unwrap(),
-                },
+                }
+                .into(),
             },
             gas_limit: 1380_u64.into(),
             storage_limit: 0_u64.into(),
@@ -286,7 +259,7 @@ mod tests {
                 amount: 10.into(),
                 destination: Contract::from_b58check("tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx")
                     .unwrap(),
-                parameters: Parameters::default(),
+                parameters: Parameters::default().into(),
             },
             gas_limit: 0.into(),
             storage_limit: 1405.into(),
@@ -330,7 +303,7 @@ mod tests {
                 amount: 10.into(),
                 destination: Contract::from_b58check("tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx")
                     .unwrap(),
-                parameters: Parameters::default(),
+                parameters: Parameters::default().into(),
             },
             gas_limit: 0.into(),
             storage_limit: 1405.into(),
@@ -378,7 +351,8 @@ mod tests {
                     entrypoint: Entrypoint::try_from("remove_delegate").unwrap(),
                     // octez-client convert data "Unit" from Michelson to binary
                     value: hex::decode("030b").unwrap(),
-                },
+                }
+                .into(),
             },
             gas_limit: 0.into(),
             storage_limit: 0.into(),
