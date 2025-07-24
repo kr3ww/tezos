@@ -29,13 +29,29 @@ let offset ~nonce1 ~nonce2 =
       error_with
         "Internal: invalid nonce offset, it's too large to fit in an integer."
 
-let add {next_nonce; bitset} ~nonce ~length =
+let add {next_nonce; bitset} ~nonce =
+  let open Result_syntax in
+  let* offset_position = offset ~nonce1:nonce ~nonce2:next_nonce in
+  let* bitset = Bitset.add bitset offset_position in
+  return {next_nonce; bitset}
+
+let add_many {next_nonce; bitset} ~nonce ~length =
   let open Result_syntax in
   let* offset_position = offset ~nonce1:nonce ~nonce2:next_nonce in
   let bitset = Bitset.add_many bitset offset_position length in
   return {next_nonce; bitset}
 
-let remove {next_nonce; bitset} ~nonce ~length =
+let remove {next_nonce; bitset} ~nonce =
+  let open Result_syntax in
+  if Z.(lt nonce next_nonce) then
+    (* no need to remove a nonce that can't exist in the bitset *)
+    return {next_nonce; bitset}
+  else
+    let* offset_position = offset ~nonce1:nonce ~nonce2:next_nonce in
+    let* bitset = Bitset.remove bitset offset_position in
+    return {next_nonce; bitset}
+
+let remove_many {next_nonce; bitset} ~nonce ~length =
   let open Result_syntax in
   if Z.(leq (add nonce (of_int length)) next_nonce) then
     (* no need to remove a nonce that can't exist in the bitset *)

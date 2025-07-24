@@ -84,7 +84,7 @@ module Address_nonce = struct
           else Nonce_bitset.shift nonce_bitset ~nonce:next_nonce
       | None -> return @@ Nonce_bitset.create ~next_nonce
     in
-    let* nonce_bitset = Nonce_bitset.add nonce_bitset ~nonce ~length in
+    let* nonce_bitset = Nonce_bitset.add_many nonce_bitset ~nonce ~length in
     let () = S.replace nonces addr nonce_bitset in
     return_unit
 
@@ -114,7 +114,9 @@ module Address_nonce = struct
     let nonce_bitset = S.find nonces addr in
     match nonce_bitset with
     | Some nonce_bitset ->
-        let* nonce_bitset = Nonce_bitset.remove nonce_bitset ~nonce ~length in
+        let* nonce_bitset =
+          Nonce_bitset.remove_many nonce_bitset ~nonce ~length
+        in
         update nonces addr nonce_bitset ;
         return_unit
     | None -> return_unit

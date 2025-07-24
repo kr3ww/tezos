@@ -12,7 +12,9 @@
     Invocation:   dune exec etherlink/bin_node/test/test_bitset_nonce.exe
     Subject:      Tests for Nonce_bitset
 *)
-open Evm_node_lib_dev.Tx_queue.Internal_for_tests
+open Evm_node_lib_dev
+
+open Tx_queue.Internal_for_tests
 
 let comparable_bitset =
   Check.(
@@ -68,7 +70,7 @@ let create ~__LOC__ ~next_nonce =
 let add ~__LOC__ bitset ~nonce ~expected =
   let bitset =
     WithExceptions.Result.get_ok ~loc:__LOC__
-    @@ Nonce_bitset.add bitset ~nonce:Z.(of_int nonce) ~length:1
+    @@ Nonce_bitset.add bitset ~nonce:Z.(of_int nonce)
   in
   check_bitset ~__LOC__ bitset ~expected ;
   bitset
@@ -76,7 +78,7 @@ let add ~__LOC__ bitset ~nonce ~expected =
 let add_many ~__LOC__ bitset ~nonce ~expected ~length =
   let bitset =
     WithExceptions.Result.get_ok ~loc:__LOC__
-    @@ Nonce_bitset.add bitset ~nonce:Z.(of_int nonce) ~length
+    @@ Nonce_bitset.add_many bitset ~nonce:Z.(of_int nonce) ~length
   in
   check_bitset ~__LOC__ bitset ~expected ;
   bitset
@@ -92,7 +94,7 @@ let shift ~__LOC__ bitset ~nonce ~expected =
 let remove ~__LOC__ bitset ~nonce ~expected =
   let bitset =
     WithExceptions.Result.get_ok ~loc:__LOC__
-    @@ Nonce_bitset.remove bitset ~nonce:Z.(of_int nonce) ~length:1
+    @@ Nonce_bitset.remove bitset ~nonce:Z.(of_int nonce)
   in
   check_bitset ~__LOC__ bitset ~expected ;
   bitset
@@ -100,7 +102,7 @@ let remove ~__LOC__ bitset ~nonce ~expected =
 let remove_many ~__LOC__ bitset ~nonce ~expected ~length =
   let bitset =
     WithExceptions.Result.get_ok ~loc:__LOC__
-    @@ Nonce_bitset.remove bitset ~nonce:Z.(of_int nonce) ~length
+    @@ Nonce_bitset.remove_many bitset ~nonce:Z.(of_int nonce) ~length
   in
   check_bitset ~__LOC__ bitset ~expected ;
   bitset
