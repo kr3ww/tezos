@@ -593,41 +593,8 @@ module Stages : sig
   val manual : Stage.t
 end
 
+(*
 module Images_external : sig
-  val nix : Image.t
-
-  val docker : Image.t
-
-  val datadog_ci : Image.t
-
-  val debian_bookworm : Image.t
-
-  val ubuntu_noble : Image.t
-
-  val ubuntu_jammy : Image.t
-
-  val ubuntu_oracular : Image.t
-
-  val fedora_37 : Image.t
-
-  val fedora_39 : Image.t
-
-  val rockylinux_93 : Image.t
-
-  val opam_ubuntu_oracular : Image.t
-
-  val opam_ubuntu_noble : Image.t
-
-  val opam_debian_bookworm : Image.t
-
-  val ci_release : Image.t
-
-  val hadolint : Image.t
-
-  val semgrep_agent : Image.t
-end
-
-module Images : sig
   val nix : Image.t
 
   val docker : Image.t
@@ -662,6 +629,49 @@ module Images : sig
 
   val macosx_14 : Image.t
 
+  val trivy : Image.t
+end
+
+                         *)
+module Images : sig
+  (* External *)
+  val nix : Image.t
+
+  val docker : Image.t
+
+  val datadog_ci : Image.t
+
+  val debian_bookworm : Image.t
+
+  val ubuntu_noble : Image.t
+
+  val ubuntu_jammy : Image.t
+
+  val ubuntu_oracular : Image.t
+
+  val fedora_37 : Image.t
+
+  val fedora_39 : Image.t
+
+  val rockylinux_93 : Image.t
+
+  val opam_ubuntu_oracular : Image.t
+
+  val opam_ubuntu_noble : Image.t
+
+  val opam_debian_bookworm : Image.t
+
+  val ci_release : Image.t
+
+  val hadolint : Image.t
+
+  val semgrep_agent : Image.t
+
+  val macosx_14 : Image.t
+
+  val trivy : Image.t
+
+  (* Internal images built in the CI *)
   val client_libs_dependencies : Image.t
 
   val rust_toolchain : Image.t
@@ -669,8 +679,6 @@ module Images : sig
   val rust_toolchain_master : Image.t
 
   val rust_sdk_bindings : Image.t
-
-  val trivy : Image.t
 
   val jsonnet : Image.t
 
