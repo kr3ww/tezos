@@ -32,6 +32,17 @@ type per_baker_dal_summary = {
   attestation_with_dal : bool;
 }
 
+(** [number_of_bakers ~snapshot ~network cloud agent name] launches a
+    temporary node from [snapshot], waits for it to initialize, queries
+    the list of delegate accounts on‑chain, and returns the total count. *)
+val number_of_bakers :
+  snapshot:Snapshot_helpers.t ->
+  network:Network.t ->
+  Cloud.t ->
+  Agent.t ->
+  string ->
+  int Lwt.t
+
 (** Initialize a whole fleet of bakers. *)
 val init_bakers :
   bakers:string list ->

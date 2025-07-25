@@ -567,39 +567,6 @@ let distribute_delegates stake baker_accounts =
   |> print_list "Distribution" ;
   List.map (List.map fst) distribution
 
-let number_of_bakers ~snapshot ~network cloud agent name =
-  let* node =
-    Node.Agent.create ~metadata_size_limit:false ~name:"tmp-node" cloud agent
-  in
-  let* snapshot =
-    Snapshot_helpers.ensure_snapshot
-      ~agent
-      ~name
-      ~network:(Network.to_public network)
-      snapshot
-  in
-  let* () =
-    Node.config_init
-      node
-      (Node_helpers.isolated_config ~peers:[] ~network ~delay:0)
-  in
-  let* () =
-    Snapshot_helpers.import_snapshot ~no_check:true ~name node snapshot
-  in
-  let* () = Node.Agent.run node (Node_helpers.isolated_args []) in
-  let* () = Node.wait_for_ready node in
-  let* client =
-    Client.Agent.create ~name:"tmp-client" ~endpoint:(Node node) agent
-  in
-  let* n =
-    Client.(
-      rpc GET ["chains"; "main"; "blocks"; "head"; "context"; "delegates"])
-      client
-    |> Lwt.map (fun json -> JSON.(json |> as_list |> List.length))
-  in
-  let* () = Node.Agent.terminate node in
-  Lwt.return n
-
 let init ~(configuration : configuration) cloud next_agent =
   let () = toplog "Init" in
   (* First, we allocate agents and node address/port in order to have the
@@ -618,7 +585,7 @@ let init ~(configuration : configuration) cloud next_agent =
   let* baker_agents =
     let* n =
       if configuration.stake = [] then
-        number_of_bakers
+        Baker_helpers.number_of_bakers
           ~snapshot:configuration.snapshot
           ~network:configuration.network
           cloud
