@@ -21,9 +21,6 @@
 open Tezos
 open Scenarios_helpers
 
-(** A baker account is its public key (pk) and its hash (pkh) *)
-type baker_account = {pk : string; pkh : string}
-
 let add_prometheus_source node cloud agent =
   Scenarios_helpers.add_prometheus_source ~node cloud agent (Agent.name agent)
 
@@ -199,10 +196,13 @@ module Node = struct
         yes_wallet
     in
     let* delegates =
-      Client.list_known_addresses client |> Lwt.map (List.map snd)
+      Client.list_known_addresses client |> Lwt.map (List.map fst)
+    in
+    let* delegate_keys =
+      Lwt_list.map_s (fun alias -> Client.show_address ~alias client) delegates
     in
     let* () = Client.forget_all_keys client in
-    Lwt.return (client, delegates)
+    Lwt.return (client, delegate_keys)
 
   (** Initialize the node,
       create the associated client,
@@ -224,8 +224,14 @@ module Node = struct
     let* yes_wallet = Node_helpers.yes_wallet agent in
     let* () =
       Lwt_list.iter_s
-        (fun {pkh = alias; pk = public_key} ->
-          Client.import_public_key ~alias ~public_key client)
+        (fun {Baker_helpers.delegate; consensus_key} ->
+          let key =
+            match consensus_key with Some ck -> ck | None -> delegate
+          in
+          Client.import_public_key
+            ~alias:key.public_key_hash
+            ~public_key:key.public_key
+            client)
         accounts
     in
     let* () = Yes_wallet.convert_wallet_inplace ~client yes_wallet in
@@ -391,7 +397,7 @@ type 'network t = {
 }
 
 let init_baker_i i (configuration : configuration) cloud ~peers
-    (accounts : baker_account list) (agent, node, name) =
+    (accounts : Baker_helpers.baker_account list) (agent, node, name) =
   let delay = i * configuration.maintenance_delay in
   let* client =
     toplog "init_baker: Initialize node" ;
@@ -412,7 +418,14 @@ let init_baker_i i (configuration : configuration) cloud ~peers
       Agnostic_baker.Agent.init
         ~env:yes_crypto_env
         ~name
-        ~delegates:(List.map (fun ({pkh; _} : baker_account) -> pkh) accounts)
+        ~delegates:
+          (List.map
+             (fun Baker_helpers.{delegate; consensus_key} ->
+               let key =
+                 match consensus_key with Some ck -> ck | None -> delegate
+               in
+               key.public_key_hash)
+             accounts)
         ~client
         node
         cloud
@@ -427,7 +440,14 @@ let init_baker_i i (configuration : configuration) cloud ~peers
       agent;
       node;
       baker;
-      accounts = List.map (fun ({pkh; _} : baker_account) -> pkh) accounts;
+      accounts =
+        List.map
+          (fun Baker_helpers.{delegate; consensus_key} ->
+            let key =
+              match consensus_key with Some ck -> ck | None -> delegate
+            in
+            key.public_key_hash)
+          accounts;
     }
 
 let fund_stresstest_accounts ~source client =
@@ -649,6 +669,10 @@ let init ~(configuration : configuration) cloud next_agent =
   let peers = Node.point_str bootstrap_node :: peers in
   let* bakers =
     toplog "Initializing bakers" ;
+    let* yw = Node_helpers.yes_wallet bootstrap_agent in
+    let* ckm =
+      Yes_wallet.load_consensus_key_mapping yw ~client:bootstrap.client
+    in
     let* distribution =
       match configuration.stake with
       | [] -> List.map (fun a -> [a]) baker_accounts |> Lwt.return
@@ -657,7 +681,7 @@ let init ~(configuration : configuration) cloud next_agent =
             toplog
               "init_network: Fetching baker accounts baking power from client" ;
             Lwt_list.map_s
-              (fun pkh ->
+              (fun account ->
                 let* power =
                   Client.(
                     rpc
@@ -669,12 +693,12 @@ let init ~(configuration : configuration) cloud next_agent =
                         "head";
                         "context";
                         "delegates";
-                        pkh;
+                        account.Account.public_key_hash;
                         "current_baking_power";
                       ]
                       bootstrap.client)
                 in
-                Lwt.return (pkh, power |> JSON.as_string |> int_of_string))
+                Lwt.return (account, power |> JSON.as_string |> int_of_string))
               baker_accounts
           in
           distribute_delegates stake accounts |> Lwt.return
@@ -683,30 +707,30 @@ let init ~(configuration : configuration) cloud next_agent =
       toplog "init_network: Update consensus keys in use" ;
       Lwt_list.map_s
         (fun accounts ->
-          Lwt_list.fold_left_s
-            (fun acc pkh ->
-              (* FIXME: "pendings" keys if it exists *)
-              let* consensus_key =
-                Client.rpc
-                  RPC_core.GET
-                  [
-                    "chains";
-                    "main";
-                    "blocks";
-                    "head";
-                    "context";
-                    "delegates";
-                    pkh;
-                    "consensus_key";
-                  ]
-                  bootstrap.client
-              in
-              let active = JSON.(consensus_key |-> "active") in
-              let pkh' = JSON.(active |-> "pkh" |> as_string) in
-              let pk = JSON.(active |-> "pk" |> as_string) in
-              Lwt.return ({pk; pkh = pkh'} :: acc))
-            []
-            accounts)
+          Lwt.return
+            (List.map
+               (fun delegate ->
+                 let consensus_key =
+                   match
+                     List.find_opt
+                       (fun ck ->
+                         ck.Yes_wallet.public_key_hash
+                         = delegate.Account.public_key_hash)
+                       ckm
+                   with
+                   | Some ck ->
+                       Some
+                         Account.
+                           {
+                             alias = ck.name;
+                             public_key_hash = ck.consensus_public_key_hash;
+                             public_key = ck.consensus_public_key;
+                             secret_key = delegate.secret_key;
+                           }
+                   | None -> None
+                 in
+                 Baker_helpers.{delegate; consensus_key})
+               accounts))
         distribution
     in
     Lwt_list.mapi_p
