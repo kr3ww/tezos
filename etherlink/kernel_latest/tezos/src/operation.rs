@@ -209,6 +209,24 @@ impl From<ManagerOperationContent> for ManagerOperation<OperationContent> {
     }
 }
 
+fn serialize_unsigned_operation(
+    branch: &BlockHash,
+    content: &ManagerOperationContent,
+) -> Result<Vec<u8>, BinError> {
+    // Watermark comes from `src/lib_crypto/signature_v2.ml`
+    // The watermark for a ManagerOperation is always `Generic_operation`
+    // encoded with `0x03`
+    let watermark = 3_u8;
+
+    let mut serialized_unsigned_operation = vec![watermark];
+
+    let branch: [u8; 32] = branch.0.to_fixed_bytes();
+    tezos_data_encoding::enc::put_bytes(&branch, &mut serialized_unsigned_operation);
+    content.bin_write(&mut serialized_unsigned_operation)?;
+
+    Ok(serialized_unsigned_operation)
+}
+
 #[derive(Error, Debug)]
 pub enum SignatureErrors {
     #[error("Signing failed with encoding error {0}")]
@@ -222,19 +240,11 @@ pub fn sign_operation(
     branch: &H256,
     content: &ManagerOperationContent,
 ) -> Result<UnknownSignature, SignatureErrors> {
-    // Watermark comes from `src/lib_crypto/signature_v2.ml`
-    // The watermark for a ManagerOperation is always `Generic_operation`
-    // encoded with `0x03`
-    let mut serialized_unsigned_operation = vec![3_u8];
+    let serialized_unsigned_operation =
+        serialize_unsigned_operation(&(*branch).into(), content)?;
 
-    let branch = branch.as_fixed_bytes();
-    tezos_data_encoding::enc::put_bytes(branch, &mut serialized_unsigned_operation);
-    content
-        .bin_write(&mut serialized_unsigned_operation)
-        .unwrap();
-    let signature = sk
-        .sign(serialized_unsigned_operation)
-        .expect("Signature should have succeeded");
+    let signature = sk.sign(serialized_unsigned_operation)?;
+
     Ok(signature.into())
 }
 
@@ -244,16 +254,7 @@ pub fn verify_signature(
     operation: &ManagerOperationContent,
     signature: UnknownSignature,
 ) -> Result<bool, BinError> {
-    // Watermark comes from `src/lib_crypto/signature_v2.ml`
-    // The watermark for a ManagerOperation is always `Generic_operation`
-    // encoded with `0x03`
-    let watermark = 3_u8;
-
-    let mut serialized_unsigned_operation = vec![watermark];
-
-    let branch: [u8; 32] = branch.0.to_fixed_bytes();
-    tezos_data_encoding::enc::put_bytes(&branch, &mut serialized_unsigned_operation);
-    operation.bin_write(&mut serialized_unsigned_operation)?;
+    let serialized_unsigned_operation = serialize_unsigned_operation(branch, operation)?;
 
     let signature = &signature.into();
 
