@@ -20,7 +20,7 @@ module type L2_transaction = sig
 
   val from_address_of_tx_object : legacy -> address
 
-  val nonce_of_tx_object : legacy -> Ethereum_types.quantity
+  val nonces_of_tx_object : legacy -> Z.t * int
 
   val transaction_object_from_legacy : legacy -> t
 
@@ -55,8 +55,9 @@ module Eth_transaction_object :
   let from_address_of_tx_object (tx_object : legacy_transaction_object) =
     tx_object.from
 
-  let nonce_of_tx_object (tx_object : legacy_transaction_object) =
-    tx_object.nonce
+  let nonces_of_tx_object (tx_object : legacy_transaction_object) =
+    let (Qty nonce) = tx_object.nonce in
+    (nonce, 1)
 
   let transaction_object_from_legacy =
     Transaction_object.from_store_transaction_object
@@ -86,8 +87,7 @@ module Tezlink_operation :
 
   let from_address_of_tx_object (op : Tezos_types.Operation.t) = op.source
 
-  let nonce_of_tx_object (op : Tezos_types.Operation.t) =
-    Ethereum_types.Qty op.counter
+  let nonces_of_tx_object (op : Tezos_types.Operation.t) = (op.counter, 1)
 
   let transaction_object_from_legacy op = op
 
