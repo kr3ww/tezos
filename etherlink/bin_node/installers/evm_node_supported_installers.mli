@@ -7,3 +7,5 @@
 
 (** The installer kernel used to originate Etherlink on Mainnet *)
 val mainnet : string
+
+(* Test *..mli *)
