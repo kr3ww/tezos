@@ -1659,6 +1659,11 @@ module Images = struct
     let image_path = "${jsonnet_image_name_protected}:master" in
     Image.mk_external ~image_path
 
+  module Base = struct
+    let debian_bookworm =
+      Image.mk_external ~image_path:"${REGISTRY}/debian:bookworm${DEBIAN_LABEL}"
+  end
+
   module CI = struct
     (* The job that builds the CI images.
        This job is automatically included in any pipeline that uses any of these images. *)
@@ -1768,7 +1773,7 @@ let job_datadog_pipeline_trace : tezos_job =
        pipeline_type:$PIPELINE_TYPE --tags mr_number:$CI_MERGE_REQUEST_IID";
     ]
 
-let job_docker_base_tag ~stage ~dependencies ~patterns =
+let job_docker_base_tag ~stage ~dependencies ~name ~patterns =
   job
     ~__POS__
     ~stage
@@ -1779,5 +1784,5 @@ let job_docker_base_tag ~stage ~dependencies ~patterns =
     ~artifacts:(artifacts ~reports:(reports ~dotenv:"docker-tag.env" ()) [])
     [
       (* this script generates the docker-tag.env file *)
-      "scripts/check_modified_files.sh $PATTERNS";
+      Format.asprintf "scripts/check_modified_files.sh %s $PATTERNS" name;
     ]

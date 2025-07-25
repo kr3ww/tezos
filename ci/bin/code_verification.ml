@@ -391,10 +391,12 @@ let jobs pipeline_type =
       ~dependencies:(Dependent [])
       Base_images.child_pipeline
   in
-  let job_docker_base_tag =
+  let job_docker_base_tag_debian =
     job_docker_base_tag
       ~dependencies:(Dependent [Optional job_base_images_trigger])
-      ~patterns:"images/base-images/* scripts/ci/build-base-images.sh"
+      ~name:"DEBIAN"
+      ~patterns:
+        "images/base-images/Dockerfile.debian scripts/ci/build-base-images.sh"
       ~stage:Stages.images
   in
   (* Sanity jobs *)
@@ -942,7 +944,8 @@ let jobs pipeline_type =
         ~__POS__
         ~rules:(make_rules ~manual:No ~changes:changeset_debian_packages ())
         ~stage:Stages.test
-        ~variables:[("LABEL", "$LABEL")]
+        ~variables:
+          [("DEBIAN_LABEL", "$DEBIAN_LABEL"); ("REGISTRY", "$REGISTRY")]
         ~dependencies:dependencies_needs_start
         Debian_repository.child_pipeline_partial_auto
     in
@@ -950,7 +953,8 @@ let jobs pipeline_type =
       trigger_job
         ~__POS__
         ~dependencies:(Dependent [])
-        ~variables:[("LABEL", "$LABEL")]
+        ~variables:
+          [("DEBIAN_LABEL", "$DEBIAN_LABEL"); ("REGISTRY", "$REGISTRY")]
         ~stage:Stages.test
         Debian_repository.child_pipeline_full
     in
@@ -1864,7 +1868,7 @@ let jobs pipeline_type =
     let jobs_base_images =
       match pipeline_type with
       | Before_merging | Merge_train ->
-          [job_docker_base_tag; job_base_images_trigger]
+          [job_docker_base_tag_debian; job_base_images_trigger]
       | Schedule_extended_test -> [job_base_images_trigger]
     in
     let jobs_debian =
@@ -2075,8 +2079,9 @@ let jobs pipeline_type =
       trigger_job
         ~__POS__
         ~rules:(make_rules ~manual:Yes ())
-        ~dependencies:(Dependent [Job job_docker_base_tag])
-        ~variables:[("LABEL", "$LABEL")]
+        ~dependencies:(Dependent [Job job_docker_base_tag_debian])
+        ~variables:
+          [("DEBIAN_LABEL", "$DEBIAN_LABEL"); ("REGISTRY", "$REGISTRY")]
         ~stage:Stages.manual
         Debian_repository.child_pipeline_partial
     in

@@ -7,22 +7,29 @@
 # patterns have been modified in the current GitLab Merge Request.
 #
 # Usage:
-#   ./check_modified_files.sh <pattern1> <pattern2> ...
+#   ./check_modified_files.sh <name> <pattern1> <pattern2> ...
 #
 # In GitLab CI, pass patterns as:
 #   variables: FILES=" src/**/*.py README.md docs/*.md"
 #
 # Exits with:
-#   0 - if no matching files are modified
-#   1 - if one or more matching files are modified
-#   2 - if no patterns are passed
+#   2 - if arguments are not correct
 # -----------------------------------------------------------------------------
 
 set -ue
 
 if [ "$#" -eq 0 ]; then
+  echo "❌ Error: No arguments provided."
+  echo "Usage: $0 <name> <pattern1> <pattern2> ..."
+  exit 2
+fi
+
+NAME=$1
+shift
+
+if [ "$#" -eq 0 ]; then
   echo "❌ Error: No file patterns provided."
-  echo "Usage: $0 <pattern1> <pattern2> ..."
+  echo "Usage: $0 <name> <pattern1> <pattern2> ..."
   exit 2
 fi
 
@@ -49,14 +56,11 @@ while [ -z "$DIFF_BASE" ] && [ "$DEPTH" -le "$MAX_DEPTH" ]; do
   fi
 done
 
+echo "Checking: git diff --name-only ${DIFF_BASE}...HEAD"
 # Get the list of modified files
 MODIFIED_FILES=$(git diff --name-only "${DIFF_BASE}"...HEAD)
 
-#echo -e "\n📄 Modified files in MR:"
-#echo "$MODIFIED_FILES"
-
 MATCH_FOUND=0
-
 for pattern in "$@"; do
   for tracked_file in $(git ls-files -- "$pattern"); do
     if echo "$MODIFIED_FILES" | grep -qx "$tracked_file"; then
@@ -70,10 +74,14 @@ done
 if [ "$MATCH_FOUND" -eq 1 ]; then
   echo -e "\n✅ One or more matching files were modified."
   label="-${CI_COMMIT_REF_SLUG}"
+  registry="${GCP_REGISTRY}/tezos/tezos"
 else
   echo -e "\n❌ No matching files were modified."
   label=""
+  registry="${GCP_PROTECTED_REGISTRY}/tezos/tezos"
 fi
 
-echo "Setting LABEL=$label"
-echo "LABEL=$label" > docker-tag.env
+echo "Setting ${NAME}_LABEL=$label"
+echo "Setting REGISTRY=$registry"
+echo "${NAME}_LABEL=$label" > docker-tag.env
+echo "REGISTRY=$registry" >> docker-tag.env

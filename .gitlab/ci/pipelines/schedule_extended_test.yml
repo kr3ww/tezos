@@ -1745,7 +1745,8 @@ trigger:debian_repository_full:
   stage: test
   variables:
     PIPELINE_TYPE: schedule_extended_test-debian_repository_full
-    LABEL: $LABEL
+    DEBIAN_LABEL: $DEBIAN_LABEL
+    REGISTRY: $REGISTRY
   needs: []
   trigger:
     include: .gitlab/ci/pipelines/debian_repository_full.yml

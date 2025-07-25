@@ -681,6 +681,10 @@ module Images : sig
 
   val jsonnet_master : Image.t
 
+  module Base : sig
+    val debian_bookworm : Image.t
+  end
+
   module CI : sig
     val job_docker_ci : arch -> ?storage:storage -> unit -> tezos_job
 
@@ -739,4 +743,8 @@ end
 val job_datadog_pipeline_trace : tezos_job
 
 val job_docker_base_tag :
-  stage:Stage.t -> dependencies:dependencies -> patterns:string -> tezos_job
+  stage:Stage.t ->
+  dependencies:dependencies ->
+  name:string ->
+  patterns:string ->
+  tezos_job
