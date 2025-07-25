@@ -16,6 +16,7 @@ type baker_account = {
 
 (** A running baker *)
 type baker = {
+  agent : Agent.t;
   node : Node.t;
   dal_node : Dal_node.t option;
   baker : Agnostic_baker.t;
@@ -42,6 +43,10 @@ val number_of_bakers :
   Agent.t ->
   string ->
   int Lwt.t
+
+(** Distribute the delegate accounts according to stake specification *)
+val distribute_delegates :
+  int list -> (Account.key * int) list -> Account.key list list
 
 (** Initialize a whole fleet of bakers. *)
 val init_bakers :

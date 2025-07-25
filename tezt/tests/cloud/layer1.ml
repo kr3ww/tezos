@@ -347,13 +347,6 @@ type bootstrap = {
   client : Client.t;
 }
 
-type baker = {
-  agent : Agent.t;
-  node : Node.t;
-  baker : Agnostic_baker.t;
-  accounts : string list;
-}
-
 type stresstester = {
   agent : Agent.t;
   node : Node.t;
@@ -365,7 +358,7 @@ type 'network t = {
   configuration : configuration;
   cloud : Cloud.t;
   bootstrap : bootstrap;
-  bakers : baker list;
+  bakers : Baker_helpers.baker list;
   stresstesters : stresstester list;
 }
 
@@ -409,19 +402,15 @@ let init_baker_i i (configuration : configuration) cloud ~peers
     Lwt.return agnostic_baker
   in
   Lwt.return
-    {
-      agent;
-      node;
-      baker;
-      accounts =
-        List.map
-          (fun Baker_helpers.{delegate; consensus_key} ->
-            let key =
-              match consensus_key with Some ck -> ck | None -> delegate
-            in
-            key.public_key_hash)
-          accounts;
-    }
+    Baker_helpers.
+      {
+        agent;
+        node;
+        dal_node = None;
+        baker;
+        accounts;
+        stake = List.nth configuration.stake i;
+      }
 
 let fund_stresstest_accounts ~source client =
   Client.stresstest_fund_accounts_from_source
@@ -481,91 +470,6 @@ let agent_and_node next_agent cloud ~name =
   let* agent = next_agent ~name in
   let* node = Node.Agent.create ~metadata_size_limit:false ~name cloud agent in
   Lwt.return (agent, node, name)
-
-(** Distribute the delegate accounts according to stake specification *)
-let distribute_delegates stake baker_accounts =
-  let sum list = List.fold_left ( + ) 0 list |> float_of_int in
-  let baker_accounts =
-    (* Order delegates from the most powerful to the least powerful *)
-    List.sort (fun (_, p) (_, p') -> Int.compare p' p) baker_accounts
-  in
-  let total_baking_power =
-    List.fold_left (fun acc (_, p) -> acc + p) 0 baker_accounts |> float_of_int
-  in
-  let stake =
-    (* Convert targets list in actual baking power needed *)
-    let total_stake = sum stake in
-    List.map
-      (fun s ->
-        int_of_float
-        @@ Float.ceil (total_baking_power *. float_of_int s /. total_stake))
-      stake
-  in
-  let distribution =
-    (* Order each target from the lowest to the highest *)
-    (* Associate each target with an empty set of delegates *)
-    (* Convert this list to array for easier update *)
-    List.sort Int.compare stake |> List.map (fun s -> (s, [])) |> Array.of_list
-  in
-  (* [missing i] is the baking power still needed to match the expected target *)
-  let missing i = fst distribution.(i) in
-  let swap i j =
-    let tmp = distribution.(i) in
-    distribution.(i) <- distribution.(j) ;
-    distribution.(j) <- tmp
-  in
-  (* [update_order i] update the place of i-th element in order to keep the array
-     in ascending order of missing baking power to match the target *)
-  let rec update_order i =
-    if i > 0 then
-      if missing (i - 1) > missing i then (
-        swap (i - 1) i ;
-        update_order (i - 1))
-      else ()
-    else if i < Array.length distribution - 1 then
-      if missing (i + 1) < missing i then (
-        swap (i + 1) i ;
-        update_order (i + 1))
-      else ()
-  in
-  (* Find the best place to distribute the baking power [p] which is the place
-     where adding this baking power would leave the smallest gap between effective
-     power and target while remaining less or equal to the target.
-     If no option allow to keep the sum less or equal to the target, we add the
-     delegate to the set where the gap would be the smallest in absolute value. *)
-  let rec find_best_place p acc i =
-    if i = Array.length distribution then acc
-    else if missing i >= p then find_best_place p (Some i) (i + 1)
-    else acc
-  in
-  let find_best_place p =
-    match find_best_place p None 0 with
-    | Some i -> i
-    | None -> Array.length distribution - 1
-  in
-  (* For each delegate, find the best suited place according to its baking power
-     while keeping the array order *)
-  List.iter
-    (fun (a, p) ->
-      let i = find_best_place p in
-      let target, set = distribution.(i) in
-      distribution.(i) <- (target - p, (a, p) :: set) ;
-      update_order i)
-    baker_accounts ;
-  let print_list s list =
-    toplog
-      "%s: [%s]"
-      s
-      (List.map
-         (fun s -> Printf.sprintf "%.4f" (s /. total_baking_power))
-         (List.sort compare list)
-      |> String.concat "; ")
-  in
-  let distribution = Array.to_list distribution |> List.map snd in
-  List.map float_of_int stake |> print_list "Target" ;
-  List.map (fun s -> sum (List.map snd s)) distribution
-  |> print_list "Distribution" ;
-  List.map (List.map fst) distribution
 
 let init ~(configuration : configuration) cloud next_agent =
   let () = toplog "Init" in
@@ -643,7 +547,7 @@ let init ~(configuration : configuration) cloud next_agent =
                 Lwt.return (account, power |> JSON.as_string |> int_of_string))
               baker_accounts
           in
-          distribute_delegates stake accounts |> Lwt.return
+          Baker_helpers.distribute_delegates stake accounts |> Lwt.return
     in
     let* distribution =
       toplog "init_network: Update consensus keys in use" ;
@@ -756,7 +660,8 @@ let init ~(configuration : configuration) cloud next_agent =
   let* () = add_prometheus_source bootstrap_node cloud bootstrap_agent in
   let* () =
     Lwt_list.iter_s
-      (fun ({agent; node; _} : baker) -> add_prometheus_source node cloud agent)
+      (fun Baker_helpers.{agent; node; _} ->
+        add_prometheus_source node cloud agent)
       bakers
   in
   let* () =
