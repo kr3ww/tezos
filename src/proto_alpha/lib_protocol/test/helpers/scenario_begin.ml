@@ -104,11 +104,26 @@ let begin_test ?algo ?(burn_rewards = false) ?(force_attest_all = false)
           ~when_different_lengths:[Inconsistent_number_of_bootstrap_accounts]
           (fun account_map name contract ->
             let liquid = Account.default_initial_spendable_balance in
-            let init_staked = Account.default_initial_staked_balance in
-            let frozen_deposits = Frozen_tez.init init_staked name name in
-            let frozen_rights =
+            let frozen_deposits =
+              Frozen_tez.init Account.default_initial_staked_balance name name
+            in
+            let init_baking_power_breakdown =
+              {
+                total_staked_after_limits =
+                  Account.default_initial_staked_balance;
+                (* When activating alpha from Genesis, baking power
+                   for initial cycles is computed pre-AI, so delegated
+                   is not weighted less than staked. Moreover,
+                   default_initial_staked_balance is chosen so that
+                   the delegate meets minimal stake requirements and
+                   is not overdelegated. *)
+                total_baking_power = Account.default_initial_full_balance;
+              }
+            in
+            let baking_power_per_cycle =
               List.fold_left
-                (fun map cycle -> CycleMap.add cycle init_staked map)
+                (fun map cycle ->
+                  CycleMap.add cycle init_baking_power_breakdown map)
                 CycleMap.empty
                 Cycle.(root ---> add root constants.consensus_rights_delay)
             in
@@ -123,7 +138,7 @@ let begin_test ?algo ?(burn_rewards = false) ?(force_attest_all = false)
                 ~parameters:default_params
                 ~liquid
                 ~frozen_deposits
-                ~frozen_rights
+                ~baking_power_per_cycle
                 ~last_seen_activity:
                   Cycle.(add root constants.consensus_rights_delay)
                 ()

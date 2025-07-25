@@ -25,7 +25,9 @@ let apply_end_cycle current_cycle previous_block block state :
       state
   in
   (* Sets initial frozen for future cycle *)
-  let* state = update_map_es ~f:(compute_future_frozen_rights block) state in
+  let* state =
+    update_map_es ~f:(compute_future_frozen_rights ~previous_block block) state
+  in
   (* Apply parameter changes *)
   let state, param_requests =
     List.fold_left

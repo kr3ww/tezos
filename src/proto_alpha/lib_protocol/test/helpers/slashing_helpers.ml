@@ -184,9 +184,7 @@ let apply_slashing_account all_denunciations_to_apply
       misbehaviour
       all_denunciations_to_apply
   in
-  let slash_culprit
-      ({frozen_deposits; unstaked_frozen; frozen_rights; parameters; _} as acc)
-      =
+  let slash_culprit ({frozen_deposits; unstaked_frozen; parameters; _} as acc) =
     Log.info
       "Slashing %a for %a with frozen deposits: { %a }"
       Signature.Public_key_hash.pp
@@ -195,10 +193,8 @@ let apply_slashing_account all_denunciations_to_apply
       misbehaviour
       Frozen_tez.pp
       frozen_deposits ;
-    let base_rights =
-      CycleMap.find slashed_cycle frozen_rights
-      |> Option.value ~default:Tez.zero
-    in
+    let base_rights = frozen_rights_for_cycle slashed_cycle acc in
+
     Log.info "Base rights: %a" Tez.pp base_rights ;
     let frozen_deposits, burnt_frozen, rewarded_frozen =
       Frozen_tez.slash

@@ -22,6 +22,13 @@ let fail_account_not_found func_name account_name =
 
 module CycleMap = Map.Make (Cycle)
 
+type baking_power_breakdown = {
+  total_staked_after_limits : Tez.t;
+      (** Sum of the baker's [own_staked], and the [external_staked]
+          constrained by [limit_of_staking_over_baking]. *)
+  total_baking_power : Tez.t;
+}
+
 (** Abstract information of accounts *)
 type account_state = {
   pkh : Signature.Public_key_hash.t;
@@ -40,16 +47,14 @@ type account_state = {
   unstaked_finalizable : Unstaked_finalizable.t;
   staking_delegator_numerator : Z.t;
   staking_delegate_denominator : Z.t;
-  frozen_rights : Tez.t CycleMap.t;
-      (** The portion of rights that comes from staking, used for
-          baking/attesting during the specified cycle.
-
-          At the end of cycle [c], the current frozen deposits of the
-          delegate (own + co-staked, taking
-          limit_of_staking_over_baking into account) are added to this
-          table for cycle [c + consensus_rights_delay + 1]. The table
-          is unmodified if at that time, the account is not a delegate
-          or is a deactivated delegate. *)
+  baking_power_per_cycle : baking_power_breakdown CycleMap.t;
+      (** Baking power used for the each cycle. The entry for a given
+          [cycle] is determined at the end of [cycle -
+          consensus_rights_delay - 1] according to the delegate's
+          current baking power breakdown. If the delegate is
+          deactivated at that time, or the current values do not meet
+          the [minimal_stake] and [minimal_frozen_stake] requirements,
+          then no entry is added for [cycle]. *)
   slashed_cycles : Cycle.t list;
   (* Note that [last_seen_activity] is different from the
      [last_active_cycle] variable used in
@@ -69,8 +74,9 @@ let init_account ~name ?delegate ~pkh ~contract ~parameters ?(liquid = Tez.zero)
     ?(unstaked_frozen = Unstaked_frozen.zero)
     ?(unstaked_finalizable = Unstaked_finalizable.zero)
     ?(staking_delegator_numerator = Z.zero)
-    ?(staking_delegate_denominator = Z.zero) ?(frozen_rights = CycleMap.empty)
-    ?(slashed_cycles = []) ?last_seen_activity () =
+    ?(staking_delegate_denominator = Z.zero)
+    ?(baking_power_per_cycle = CycleMap.empty) ?(slashed_cycles = [])
+    ?last_seen_activity () =
   let frozen_deposits =
     Option.value frozen_deposits ~default:(Frozen_tez.init Tez.zero name name)
   in
@@ -87,7 +93,7 @@ let init_account ~name ?delegate ~pkh ~contract ~parameters ?(liquid = Tez.zero)
     unstaked_finalizable;
     staking_delegator_numerator;
     staking_delegate_denominator;
-    frozen_rights;
+    baking_power_per_cycle;
     slashed_cycles;
     last_seen_activity;
     consensus_keys = CycleMap.empty;
@@ -135,7 +141,7 @@ let balance_of_account account_name (account_map : account_map) =
         unstaked_finalizable = _;
         staking_delegator_numerator;
         staking_delegate_denominator;
-        frozen_rights = _;
+        baking_power_per_cycle = _;
         slashed_cycles = _;
         last_seen_activity = _;
         consensus_keys = _;
@@ -745,3 +751,8 @@ let assert_CKs ~loc ctxt current_cycle account_name account_map =
       | _ ->
           (* Account is not a delegate: consensus key is undefined *)
           return_unit)
+
+let frozen_rights_for_cycle cycle account =
+  match CycleMap.find cycle account.baking_power_per_cycle with
+  | None -> Tez.zero
+  | Some {total_staked_after_limits; _} -> total_staked_after_limits

@@ -381,7 +381,7 @@ let apply_finalize staker_name account_map =
 (** Compute the staking rights for [current_cycle +
     consensus_rights_delay + 1] and save them into
     [account.frozen_rights] for each delegate. *)
-let compute_future_frozen_rights block account_map =
+let compute_future_frozen_rights ~previous_block block account_map =
   let open Lwt_result_syntax in
   String.Map.fold_es
     (fun key acc acc_map ->
@@ -401,18 +401,12 @@ let compute_future_frozen_rights block account_map =
             let current_cycle = Block.current_cycle block in
             (* Check the rights of current cycle. *)
             let current_rights_state =
-              CycleMap.find (Block.current_cycle block) acc.frozen_rights
-              |> Option.value ~default:Tez.zero
-            in
-            let current_rights_state =
-              if
-                Tez.(
-                  current_rights_state < block.constants.minimal_frozen_stake)
-              then Tez.zero
-              else current_rights_state
+              frozen_rights_for_cycle current_cycle acc
             in
             let* current_rights_rpc =
-              Context.Delegate.initial_frozen_deposits (B block) acc.pkh
+              Context.Delegate.initial_frozen_deposits
+                (B previous_block)
+                acc.pkh
             in
             let* () =
               Assert.equal_tez
@@ -429,13 +423,29 @@ let compute_future_frozen_rights block account_map =
                   current_cycle
                   (block.constants.consensus_rights_delay + 1)
               in
-              let frozen_rights =
-                CycleMap.add
-                  future_cycle
-                  (current_total_frozen_deposits_with_limits acc)
-                  acc.frozen_rights
+              let total_staked_after_limits =
+                current_total_frozen_deposits_with_limits acc
               in
-              return (String.Map.add key {acc with frozen_rights} acc_map)
+              let* current_baking_power =
+                (* TODO: fully compute baking power from state? *)
+                Context.get_current_baking_power (B block) acc.pkh
+              in
+              let total_baking_power = Tez.of_mutez current_baking_power in
+              if
+                Tez.(
+                  total_staked_after_limits
+                  >= block.constants.minimal_frozen_stake
+                  && total_baking_power >= block.constants.minimal_stake)
+              then
+                let baking_power_per_cycle =
+                  CycleMap.add
+                    future_cycle
+                    {total_staked_after_limits; total_baking_power}
+                    acc.baking_power_per_cycle
+                in
+                return
+                  (String.Map.add key {acc with baking_power_per_cycle} acc_map)
+              else return acc_map
           else return acc_map)
     account_map
     account_map

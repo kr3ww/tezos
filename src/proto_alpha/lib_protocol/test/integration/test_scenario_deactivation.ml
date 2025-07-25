@@ -35,10 +35,7 @@ let check_rights_aux ~loc ~expect_rights src_name =
   exec_unit @@ fun (block, state) ->
   let src = State.find_account src_name state in
   let current_cycle = Block.current_cycle block in
-  let rights =
-    CycleMap.find current_cycle src.frozen_rights
-    |> Option.value ~default:Tez.zero
-  in
+  let rights = frozen_rights_for_cycle current_cycle src in
   if expect_rights then Assert.not_equal_tez ~loc Tez.zero rights
   else Assert.equal_tez ~loc Tez.zero rights
 

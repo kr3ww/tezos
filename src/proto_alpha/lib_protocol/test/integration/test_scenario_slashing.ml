@@ -487,6 +487,9 @@ let test_mega_slash =
      - Adaptive Slashing is activated
      - Every double attestation slashes 99% of the stake
      - We have 8 blocks per cycle (faster tests) *)
+  --> set S.consensus_rights_delay 1
+  --> set S.cache_stake_distribution_cycles 4
+  --> set S.cache_sampler_state_cycles 4
   --> set
         S.max_slashing_per_block
         (Protocol.Percentage.of_q_bounded ~round:`Down Q.(99 // 100))
@@ -589,7 +592,7 @@ let test_mega_slash =
        because of the slash that happens before rights computation, which
        puts it under the minimal frozen threshold required to bake. *)
     --> wait_n_cycles_f (fun (_, state) ->
-            state.State.constants.consensus_rights_delay + 2)
+            state.State.constants.consensus_rights_delay + 1)
     --> check_has_no_slots ~loc:__LOC__ "delegate"
     --> next_cycle
     --> check_has_slots ~loc:__LOC__ "delegate"
