@@ -47,6 +47,7 @@ val init :
   ?env:string String_map.t ->
   ?peers:string list ->
   ?private_mode:bool ->
+  ?migration_offset:int ->
   rpc_external:bool ->
   name:string ->
   Network.t ->
