@@ -511,7 +511,7 @@ mod tests {
         }
         .into();
 
-        let signature = sign_operation(&source.sk, &branch, &manager_op);
+        let signature = sign_operation(&source.sk, &branch, &manager_op).unwrap();
 
         Operation {
             branch: BlockHash::from(branch),

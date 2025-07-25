@@ -19,6 +19,7 @@ use tezos_data_encoding::{
     nom::{error::DecodeError, NomError, NomReader},
 };
 use tezos_smart_rollup::types::{Contract, PublicKey, PublicKeyHash};
+use thiserror::Error;
 
 #[derive(PartialEq, Debug, Clone, NomReader, BinWriter)]
 pub struct Parameter {
@@ -208,11 +209,19 @@ impl From<ManagerOperationContent> for ManagerOperation<OperationContent> {
     }
 }
 
+#[derive(Error, Debug)]
+pub enum SignatureErrors {
+    #[error("Signing failed with encoding error {0}")]
+    BinError(#[from] BinError),
+    #[error("Signing failed with cryptographic error {0}")]
+    CryptoError(#[from] tezos_crypto_rs::CryptoError),
+}
+
 pub fn sign_operation(
     sk: &SecretKeyEd25519,
     branch: &H256,
     content: &ManagerOperationContent,
-) -> UnknownSignature {
+) -> Result<UnknownSignature, SignatureErrors> {
     // Watermark comes from `src/lib_crypto/signature_v2.ml`
     // The watermark for a ManagerOperation is always `Generic_operation`
     // encoded with `0x03`
@@ -226,7 +235,7 @@ pub fn sign_operation(
     let signature = sk
         .sign(serialized_unsigned_operation)
         .expect("Signature should have succeeded");
-    signature.into()
+    Ok(signature.into())
 }
 
 pub fn verify_signature(
