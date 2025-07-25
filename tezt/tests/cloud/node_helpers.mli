@@ -44,8 +44,27 @@ val add_migration_offset_to_config :
   network:Network.t ->
   unit Lwt.t
 
+val run :
+  arguments:Node.argument list ->
+  config:Node.argument list ->
+  wait_statuses:string list ->
+  ?data_dir:'a ->
+  ?identity_file:string ->
+  ?dal_config:Tezos_crypto_dal_octez_dal_config.Dal_config.t ->
+  ?env:string String_map.t ->
+  ?migration_offset:int ->
+  name:string ->
+  Network.t ->
+  snapshot:Snapshot_helpers.t ->
+  ?ppx_profiling:bool ->
+  Agent.t ->
+  Node.t ->
+  unit Lwt.t
+
 val init :
   ?arguments:Node.argument list ->
+  ?config:Node.argument list ->
+  ?wait_statuses:string list ->
   ?data_dir:string ->
   ?identity_file:string ->
   ?dal_config:Tezos_crypto_dal_octez_dal_config.Dal_config.t ->

@@ -103,35 +103,6 @@ module Node = struct
     let* () = run ~env:yes_crypto_env node arguments in
     wait_for_ready node
 
-  (** Initialize a node, which means:
-      - configure it for a private network with yes-crypto enabled
-      - import the relevant snapshot
-      - run it with yes-crypto enabled and allowed peer lists
-  *)
-  let init_node_from_snapshot ~delay ~peers ~snapshot ~network ~migration_offset
-      (agent, node, name) =
-    let* snapshot =
-      ensure_snapshot ~agent ~name ~network:(Network.to_public network) snapshot
-    in
-    let config = Node_helpers.isolated_config ~peers ~network ~delay in
-    let* () = Node.config_init node config in
-    let* () =
-      Node_helpers.add_migration_offset_to_config
-        node
-        snapshot
-        ~migration_offset
-        ~network
-    in
-    let* () = import_snapshot ~no_check:true ~name node snapshot in
-    let arguments = Node_helpers.isolated_args peers in
-    let* () = run ~env:yes_crypto_env node arguments in
-    let* () = wait_for_ready node in
-    (* As we are playing with dates in the past,
-       disconnected from real network (i.e. in a frozen state) you are likely to
-       be [stuck] (i.e. synchronised with peert but missing newer blocks) until
-       your bakers start to bake. *)
-    Node.wait_for_synchronisation ~statuses:["synced"; "stuck"] node
-
   let client ~node agent =
     let name = Tezt_cloud.Agent.name agent ^ "-client" in
     Client.Agent.create ~name ~endpoint:(Client.Node node) agent
@@ -177,13 +148,18 @@ module Node = struct
       ~migration_offset (agent, node, name) =
     toplog "Initializing an L1 node (public network): %s" name ;
     let* () =
-      init_node_from_snapshot
-        ~delay
-        ~peers
-        ~snapshot
-        ~network
-        ~migration_offset
-        (agent, node, name)
+      Node_helpers.(
+        run
+          ~arguments:(isolated_args peers)
+          ~config:(isolated_config ~peers ~network ~delay)
+          ~wait_statuses:["stuck"]
+          ~env:yes_crypto_env
+          ?migration_offset
+          ~name
+          network
+          ~snapshot
+          agent
+          node)
     in
     let* client = client ~node agent in
     let* yes_wallet = Node_helpers.yes_wallet agent in
@@ -206,13 +182,18 @@ module Node = struct
   let init_stresstest_node ?(delay = 0) ~pkh ~pk ~peers ~snapshot ~network
       ~migration_offset ~tps (agent, node, name) =
     let* () =
-      init_node_from_snapshot
-        ~delay
-        ~peers
-        ~snapshot
-        ~network
-        ~migration_offset
-        (agent, node, name)
+      Node_helpers.(
+        run
+          ~arguments:(isolated_args peers)
+          ~config:(isolated_config ~peers ~network ~delay)
+          ~wait_statuses:["stuck"]
+          ~env:yes_crypto_env
+          ?migration_offset
+          ~name
+          network
+          ~snapshot
+          agent
+          node)
     in
     let* client = client ~node agent in
     let* yes_wallet = Node_helpers.yes_wallet agent in

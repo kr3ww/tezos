@@ -161,7 +161,33 @@ let may_init_from_snapshot node ?data_dir ?dal_config ~network ~snapshot
             snapshot_file_path
       | None -> Lwt.return_unit)
 
-let init ?(arguments = []) ?data_dir ?identity_file ?dal_config ?env ?peers
+let run ~arguments ~config ~wait_statuses ?data_dir ?identity_file ?dal_config
+    ?env ?migration_offset ~name network ~snapshot ?ppx_profiling agent node =
+  toplog "Initializing node configuration for %s" name ;
+  let* () = Node.config_init node config in
+  let* () =
+    may_init_from_snapshot
+      node
+      ?data_dir
+      ?dal_config
+      ~network
+      ~snapshot
+      ?migration_offset
+      ~name
+      agent
+  in
+  let* () = may_copy_node_identity_file agent node identity_file in
+  toplog "Launching the node %s." name ;
+  let* () = Node.Agent.run ?ppx_profiling ?env node arguments in
+  toplog "Waiting for the node %s to be ready." name ;
+  let* () = Node.wait_for_ready node in
+  toplog "Node %s is ready." name ;
+  if is_public network then
+    Node.wait_for_synchronisation ~statuses:(["synced"] @ wait_statuses) node
+  else Lwt.return_unit
+
+let init ?(arguments = []) ?(config = Node.[Cors_origin "*"])
+    ?(wait_statuses = []) ?data_dir ?identity_file ?dal_config ?env ?peers
     ?(private_mode = false) ?migration_offset ~rpc_external ~name network
     ~with_yes_crypto ~snapshot ?ppx_profiling cloud agent =
   toplog "Initializing an L1 node for %s" name ;
@@ -194,28 +220,21 @@ let init ?(arguments = []) ?data_dir ?identity_file ?dal_config ?env ?peers
       cloud
       agent
   in
-  toplog "Initializing node configuration for %s" name ;
-  let* () = Node.config_init node [Cors_origin "*"] in
   let* () =
-    may_init_from_snapshot
-      node
+    run
+      ~arguments
+      ~config
+      ~wait_statuses
       ?data_dir
+      ?identity_file
       ?dal_config
-      ~network
-      ~snapshot
+      ?env
       ?migration_offset
       ~name
+      network
+      ~snapshot
+      ?ppx_profiling
       agent
-  in
-  let* () = may_copy_node_identity_file agent node identity_file in
-  toplog "Launching the node %s." name ;
-  let* () = Node.Agent.run ?ppx_profiling ?env node arguments in
-  toplog "Waiting for the node %s to be ready." name ;
-  let* () = Node.wait_for_ready node in
-  toplog "Node %s is ready." name ;
-  let* () =
-    if is_public network then
-      Node.wait_for_synchronisation ~statuses:["synced"] node
-    else Lwt.return_unit
+      node
   in
   Lwt.return node
