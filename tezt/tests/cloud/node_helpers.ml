@@ -169,58 +169,26 @@ let init ?(arguments = []) ?data_dir ?identity_file ?dal_config ?env ?peers
   in
   toplog "Initializing node configuration for %s" name ;
   let* () = Node.config_init node [Cors_origin "*"] in
-  match network with
-  | #Network.public -> (
-      match data_dir with
-      | Some _ ->
-          let* () = may_copy_node_identity_file agent node identity_file in
-          let* () = Node.Agent.run ?ppx_profiling ?env node arguments in
-          let* () = Node.wait_for_ready node in
-          Lwt.return node
-      | None ->
-          toplog
-            "No data dir given, we will attempt to bootstrap the node from a \
-             rolling snapshot." ;
-          let* () = may_copy_node_identity_file agent node identity_file in
-          let* () =
-            may_init_from_snapshot
-              node
-              ?data_dir
-              ?dal_config
-              ~network
-              ~snapshot
-              ?migration_offset
-              ~name
-              agent
-          in
-          toplog "Launching the node %s." name ;
-          let* () = Node.Agent.run ?ppx_profiling ?env node arguments in
-          toplog "Waiting for the node %s to be ready." name ;
-          let* () = Node.wait_for_ready node in
-          toplog "Node %s is ready." name ;
-          let* () = Node.wait_for_synchronisation ~statuses:["synced"] node in
-          toplog "Node %s is bootstrapped" name ;
-          Lwt.return node)
-  | _ (* private network *) -> (
-      match data_dir with
-      | None ->
-          let* () =
-            may_init_from_snapshot
-              node
-              ?data_dir
-              ?dal_config
-              ~network
-              ~snapshot
-              ?migration_offset
-              ~name
-              agent
-          in
-          let* () = may_copy_node_identity_file agent node identity_file in
-          let* () = Node.Agent.run ?ppx_profiling ?env node arguments in
-          let* () = Node.wait_for_ready node in
-          Lwt.return node
-      | Some _ ->
-          let* () = may_copy_node_identity_file agent node identity_file in
-          let* () = Node.Agent.run ?env ?ppx_profiling node arguments in
-          let* () = Node.wait_for_ready node in
-          Lwt.return node)
+  let* () =
+    may_init_from_snapshot
+      node
+      ?data_dir
+      ?dal_config
+      ~network
+      ~snapshot
+      ?migration_offset
+      ~name
+      agent
+  in
+  let* () = may_copy_node_identity_file agent node identity_file in
+  toplog "Launching the node %s." name ;
+  let* () = Node.Agent.run ?ppx_profiling ?env node arguments in
+  toplog "Waiting for the node %s to be ready." name ;
+  let* () = Node.wait_for_ready node in
+  toplog "Node %s is ready." name ;
+  let* () =
+    if is_public network then
+      Node.wait_for_synchronisation ~statuses:["synced"] node
+    else Lwt.return_unit
+  in
+  Lwt.return node
