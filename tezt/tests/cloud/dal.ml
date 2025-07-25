@@ -64,6 +64,7 @@ type configuration = {
 }
 
 type bootstrap = {
+  agent : Agent.t option;
   node : Node.t option;
   dal_node : Dal_node.t option;
   node_p2p_endpoint : string;
@@ -266,6 +267,7 @@ let init_public_network cloud (configuration : configuration)
         in
         let bootstrap =
           {
+            agent;
             node;
             dal_node;
             node_p2p_endpoint;
@@ -350,6 +352,7 @@ let init_public_network cloud (configuration : configuration)
         in
         let bootstrap =
           {
+            agent = Some agent;
             node = Some node;
             dal_node;
             node_p2p_endpoint = Node.point_str node;
@@ -769,6 +772,7 @@ let init_sandbox_and_activate_protocol cloud (configuration : configuration)
   in
   let (bootstrap : bootstrap) =
     {
+      agent = Some agent;
       node = Some bootstrap_node;
       dal_node = dal_bootstrap_node;
       node_p2p_endpoint = Node.point_str bootstrap_node;

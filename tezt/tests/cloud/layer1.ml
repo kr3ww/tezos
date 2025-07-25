@@ -333,9 +333,12 @@ let configuration_encoding =
        (opt "migration_offset" int31))
 
 type bootstrap = {
-  agent : Agent.t;
-  node : Node.t;
+  agent : Agent.t option;
+  node : Node.t option;
+  dal_node : Dal_node.t option;
   node_p2p_endpoint : string;
+  node_rpc_endpoint : Endpoint.t;
+  dal_node_p2p_endpoint : string option;
   client : Client.t;
 }
 
@@ -453,7 +456,15 @@ let init_network ~peers (configuration : configuration) cloud teztale
       ~node_port:(Node.rpc_port node)
   in
   let bootstrap =
-    {agent; node; node_p2p_endpoint = Node.point_str node; client}
+    {
+      agent = Some agent;
+      node = Some node;
+      node_p2p_endpoint = Node.point_str node;
+      dal_node = None;
+      node_rpc_endpoint = Node.as_rpc_endpoint node;
+      dal_node_p2p_endpoint = None;
+      client;
+    }
   in
   Lwt.return (bootstrap, delegates)
 
@@ -684,7 +695,8 @@ let on_new_level =
       (float_of_int nb)
   in
   fun t level ->
-    let* _ = Node.wait_for_level t.bootstrap.node level in
+    let node = Option.get t.bootstrap.node in
+    let* _ = Node.wait_for_level node level in
     let level = level - 2 in
     toplog "Processing metrics for level %d" level ;
     let* json =
@@ -948,7 +960,8 @@ let register (module Cli : Scenarios_cli.Layer1) =
   let* t = init ~configuration cloud next_agent in
   toplog "Starting main loop" ;
   Lwt.bind
-    (Network.get_level (Node.as_rpc_endpoint t.bootstrap.node))
+    (let node = Option.get t.bootstrap.node in
+     Network.get_level (Node.as_rpc_endpoint node))
     (let rec loop level =
        let level = succ level in
        let* () = on_new_level t level in
