@@ -2,8 +2,6 @@
 //
 // SPDX-License-Identifier: MIT
 
-// Test *.rs
-
 use std::{cell::RefCell, io::Write};
 
 use tezos_evm_logging::Verbosity;
