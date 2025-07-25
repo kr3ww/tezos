@@ -24,6 +24,33 @@ let yes_wallet agent =
   let name = Tezt_cloud.Agent.name agent ^ "-yes-wallet" in
   Yes_wallet.Agent.create ~name agent
 
+(** We are running a private network with yes-crypto enabled.
+    We don't want to connect with the real network. *)
+let isolated_config ~peers ~network ~delay =
+  Node.
+    [
+      No_bootstrap_peers;
+      Connections (List.length peers);
+      Synchronisation_threshold (if List.length peers < 2 then 1 else 2);
+      Network Network.(to_octez_network_options @@ to_public network);
+      Expected_pow 0;
+      Cors_origin "*";
+      Storage_maintenance_delay (string_of_int delay);
+    ]
+
+(** [--private-mode] is mainly useful for the bootstrap node
+      because it is used first to bootstrap a node with real network peers
+      before being disconnected.
+      For the other node, it's an extra security but their ip/identity should
+      not be advertised to the external world anyway. *)
+let isolated_args peers =
+  Node.(
+    Private_mode
+    :: List.fold_left
+         (fun acc peer -> Peer peer :: acc)
+         [Allow_yes_crypto; Force_history_mode_switch]
+         peers)
+
 let add_migration_offset_to_config node snapshot ~migration_offset ~network =
   let* level = get_snapshot_info_level node snapshot in
   match migration_offset with
