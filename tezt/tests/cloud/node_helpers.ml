@@ -106,6 +106,8 @@ let init ?(arguments = []) ?data_dir ?identity_file ?dal_config ?env ?peers
       cloud
       agent
   in
+  toplog "Initializing node configuration for %s" name ;
+  let* () = Node.config_init node [Cors_origin "*"] in
   match network with
   | #Network.public -> (
       let network = to_public network in
@@ -120,8 +122,6 @@ let init ?(arguments = []) ?data_dir ?identity_file ?dal_config ?env ?peers
             "No data dir given, we will attempt to bootstrap the node from a \
              rolling snapshot." ;
           let* () = may_copy_node_identity_file agent node identity_file in
-          toplog "Initializing node configuration for %s" name ;
-          let* () = Node.config_init node [] in
           let* snapshot_file_path =
             ensure_snapshot ~agent ~name ~network snapshot
           in
@@ -144,7 +144,6 @@ let init ?(arguments = []) ?data_dir ?identity_file ?dal_config ?env ?peers
   | _ (* private network *) -> (
       match data_dir with
       | None ->
-          let* () = Node.config_init node [Cors_origin "*"] in
           let* snapshot_path = ensure_snapshot_opt ~agent ~name snapshot in
           let* snapshot_network =
             match snapshot_path with
