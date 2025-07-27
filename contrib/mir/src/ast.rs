@@ -458,7 +458,26 @@ impl<'a> IntoMicheline<'a> for TypedValue<'a> {
                     annotations::NO_ANNS,
                 ),
             },
-            TV::Ticket(t) => go(unwrap_ticket(t.as_ref().clone())),
+            TV::Ticket(t) => {
+                let Ticket {
+                    ticketer,
+                    content_type,
+                    content,
+                    amount,
+                } = *t;
+                let ticketer = go(TypedValue::Address(Address {
+                    hash: ticketer,
+                    entrypoint: Entrypoint::default(),
+                }));
+                let content_type = content_type.into_micheline_optimized_legacy(arena);
+                let content = go(content);
+                let amount = go(TypedValue::Nat(amount));
+                Micheline::App(
+                    Prim::Ticket,
+                    Micheline::alloc_seq(arena, [ticketer, content_type, content, amount]),
+                    annotations::NO_ANNS,
+                )
+            }
             #[cfg(feature = "bls")]
             TV::Bls12381Fr(x) => V::Bytes(x.to_bytes().to_vec()),
             #[cfg(feature = "bls")]
