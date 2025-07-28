@@ -154,6 +154,30 @@ impl From<TransferError> for OperationError {
     }
 }
 
+impl From<tezos_smart_rollup_host::runtime::RuntimeError> for OperationError {
+    fn from(value: tezos_smart_rollup_host::runtime::RuntimeError) -> Self {
+        Self::Kernel(value.into())
+    }
+}
+
+impl From<tezos_storage::error::Error> for OperationError {
+    fn from(value: tezos_storage::error::Error) -> Self {
+        Self::Kernel(value.into())
+    }
+}
+
+impl From<tezos_smart_rollup_host::path::PathError> for OperationError {
+    fn from(value: tezos_smart_rollup_host::path::PathError) -> Self {
+        Self::Kernel(value.into())
+    }
+}
+
+impl From<num_bigint::TryFromBigIntError<num_bigint::BigInt>> for OperationError {
+    fn from(value: num_bigint::TryFromBigIntError<num_bigint::BigInt>) -> Self {
+        Self::Kernel(ApplyKernelError::BigIntError(value))
+    }
+}
+
 #[derive(Error, Debug, PartialEq, Eq)]
 pub enum OperationError {
     #[error("Operation failed with validation error {0}.")]
