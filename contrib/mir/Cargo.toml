@@ -23,7 +23,7 @@ num-integer = { version = "0.1.46", default-features = false }
 num-traits = "0.2"
 chrono = { version = "0.4", default-features = false }
 integer-sqrt = "0.1"
-blst = { version = "0.3", optional = true }
+blst = { version = "0.3.14", optional = true }
 bitvec = "1.0"
 strum = "0.26.3"
 strum_macros = "0.26.4"
