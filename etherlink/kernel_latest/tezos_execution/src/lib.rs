@@ -43,6 +43,8 @@ pub enum ApplyKernelError {
     HostRuntimeError(#[from] tezos_smart_rollup_host::runtime::RuntimeError),
     #[error("Apply operation failed on a storage manipulation {0}")]
     StorageError(#[from] tezos_storage::error::Error),
+    #[error("Apply operation failed on a path manipulation {0}")]
+    PathError(#[from] tezos_smart_rollup_host::path::PathError),
     #[error("Apply operation failed because of a b58 conversion {0}")]
     Base58Error(String),
     #[error("Apply operation failed because of a big integer conversion error {0}")]
@@ -326,7 +328,7 @@ pub fn apply_operation<Host: Runtime>(
 
     let mut safe_host = SafeStorage {
         host,
-        world_state: context::contracts::root(context).unwrap(),
+        world_state: context::contracts::root(context)?,
     };
 
     log!(
