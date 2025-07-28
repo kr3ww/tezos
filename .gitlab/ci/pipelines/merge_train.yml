@@ -942,7 +942,16 @@ oc.build_kernels:
     - etherlink/**/*
     - etherlink/**/*.ml*
     - grafazos/doc/**/*
-    - images/**/*
+    - images/ci.inc.sh
+    - images/ci/.cargo/**/*
+    - images/ci/Dockerfile.e2etest
+    - images/ci/Dockerfile.monitoring
+    - images/ci/Dockerfile.runtime
+    - images/ci/datadog/**/*
+    - images/ci/e2etest/**/*
+    - images/ci/scripts/*
+    - images/ci/zcash-params/**/*
+    - images/create_ci_images.sh
     - irmin/**/*
     - irmin/**/*.ml*
     - kernels.mk
@@ -957,6 +966,8 @@ oc.build_kernels:
     - scripts/**/*
     - scripts/**/*/
     - scripts/ci/**/*
+    - scripts/install_dal_trusted_setup.sh
+    - scripts/version.sh
     - sdk/**/*
     - src/**/*
     - src/**/*.ml*
@@ -1030,7 +1041,16 @@ oc.build_dsn_node:
     - etherlink/**/*
     - etherlink/**/*.ml*
     - grafazos/doc/**/*
-    - images/**/*
+    - images/ci.inc.sh
+    - images/ci/.cargo/**/*
+    - images/ci/Dockerfile.e2etest
+    - images/ci/Dockerfile.monitoring
+    - images/ci/Dockerfile.runtime
+    - images/ci/datadog/**/*
+    - images/ci/e2etest/**/*
+    - images/ci/scripts/*
+    - images/ci/zcash-params/**/*
+    - images/create_ci_images.sh
     - irmin/**/*
     - irmin/**/*.ml*
     - kernels.mk
@@ -1045,6 +1065,8 @@ oc.build_dsn_node:
     - scripts/**/*
     - scripts/**/*/
     - scripts/ci/**/*
+    - scripts/install_dal_trusted_setup.sh
+    - scripts/version.sh
     - sdk/**/*
     - src/**/*
     - src/**/*.ml*
@@ -1590,7 +1612,22 @@ kaitai_checks:
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - client-libs/*kaitai*/**/*
-    - images/**/*
+    - images/ci.inc.sh
+    - images/ci/Dockerfile.build
+    - images/ci/Dockerfile.monitoring
+    - images/ci/Dockerfile.prebuild
+    - images/ci/Dockerfile.runtime
+    - images/ci/Dockerfile.test
+    - images/ci/datadog/**/*
+    - images/ci/inputs
+    - images/ci/install-rust.sh
+    - images/ci/octez-deps.opam.locked
+    - images/ci/poetry.lock
+    - images/ci/pyproject.toml
+    - images/ci/scripts/*
+    - images/ci/stdcompat.opam.locked
+    - images/ci/zcash-params/**/*
+    - images/create_ci_images.sh
     - scripts/ci/datadog_send_job_info.sh
     - scripts/install_build_deps.js.sh
     - scripts/slim-mode.sh
@@ -2039,7 +2076,23 @@ mir_unit:
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - contrib/mir/**/*
-    - images/**/*
+    - images/ci.inc.sh
+    - images/ci/Dockerfile.build
+    - images/ci/Dockerfile.monitoring
+    - images/ci/Dockerfile.prebuild
+    - images/ci/Dockerfile.runtime
+    - images/ci/Dockerfile.test
+    - images/ci/datadog/**/*
+    - images/ci/inputs
+    - images/ci/install-rust.sh
+    - images/ci/octez-deps.opam.locked
+    - images/ci/poetry.lock
+    - images/ci/pyproject.toml
+    - images/ci/scripts/*
+    - images/ci/stdcompat.opam.locked
+    - images/ci/zcash-params/**/*
+    - images/create_ci_images.sh
+    - scripts/version.sh
     when: on_success
   needs:
   - oc.docker:ci:amd64
@@ -2070,7 +2123,23 @@ mir_tzt:
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - contrib/mir/**/*
-    - images/**/*
+    - images/ci.inc.sh
+    - images/ci/Dockerfile.build
+    - images/ci/Dockerfile.monitoring
+    - images/ci/Dockerfile.prebuild
+    - images/ci/Dockerfile.runtime
+    - images/ci/Dockerfile.test
+    - images/ci/datadog/**/*
+    - images/ci/inputs
+    - images/ci/install-rust.sh
+    - images/ci/octez-deps.opam.locked
+    - images/ci/poetry.lock
+    - images/ci/pyproject.toml
+    - images/ci/scripts/*
+    - images/ci/stdcompat.opam.locked
+    - images/ci/zcash-params/**/*
+    - images/create_ci_images.sh
+    - scripts/version.sh
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
