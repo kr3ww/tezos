@@ -340,9 +340,17 @@ let changeset_etherlink =
 (** Only if octez source code has changed, if the images has changed or
     if kernels.mk changed. *)
 let changeset_octez_or_kernels =
+  let changeset_kernels = Changeset.(make ["src/kernel_*/**/*"]) in
   Changeset.(
-    changeset_base @ changeset_octez @ changeset_images_e2etest
-    @ make ["scripts/ci/**/*"; "kernels.mk"; "etherlink.mk"])
+    changeset_base @ changeset_etherlink @ changeset_kernels
+    @ changeset_images_e2etest
+    @ make
+        [
+          "scripts/kernels_check_clang.sh";
+          "scripts/check-format-rust.sh";
+          "kernels.mk";
+          "etherlink.mk";
+        ])
 
 (** Only if documentation has changed *)
 
