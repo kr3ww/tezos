@@ -90,6 +90,7 @@ let register_tezlink_test ~title ~tags ?bootstrap_accounts ?bootstrap_contracts
         };
       ]
     ~use_multichain:Register_with_feature
+    ~use_dal:Register_without_feature
     ~rpc_server:Evm_node.Resto
     ~time_between_blocks
     scenario
