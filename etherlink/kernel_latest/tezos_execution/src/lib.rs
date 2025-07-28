@@ -42,7 +42,7 @@ pub enum ApplyKernelError {
     #[error("Host failed with a runtime error {0}")]
     HostRuntimeError(#[from] tezos_smart_rollup_host::runtime::RuntimeError),
     #[error("Apply operation failed on a storage manipulation {0}")]
-    StorageError(tezos_storage::error::Error),
+    StorageError(#[from] tezos_storage::error::Error),
     #[error("Apply operation failed because of a b58 conversion {0}")]
     Base58Error(String),
     #[error("Apply operation failed because of a big integer conversion error {0}")]
@@ -56,12 +56,6 @@ pub enum ApplyKernelError {
 impl From<FromBase58CheckError> for ApplyKernelError {
     fn from(err: FromBase58CheckError) -> Self {
         Self::Base58Error(err.to_string())
-    }
-}
-
-impl From<tezos_storage::error::Error> for ApplyKernelError {
-    fn from(value: tezos_storage::error::Error) -> Self {
-        Self::StorageError(value)
     }
 }
 
