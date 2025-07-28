@@ -49,10 +49,13 @@ pub enum ValidityError {
     InvalidSignature,
 }
 
-#[derive(Debug, PartialEq, Eq, NomReader, BinWriter)]
+#[derive(Error, Debug, PartialEq, Eq, NomReader, BinWriter)]
 pub enum RevealError {
+    #[error("Revelation failed because the public key {0} was already revealed.")]
     PreviouslyRevealedKey(PublicKey),
+    #[error("The public key hash {0} is inconsistent.")]
     InconsistentHash(PublicKeyHash),
+    #[error("The public key hash {0} is inconsistent with the public key provided.")]
     InconsistentPublicKey(PublicKeyHash),
 }
 
