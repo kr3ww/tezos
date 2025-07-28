@@ -172,8 +172,16 @@ impl TryFrom<&SecretKeyBls> for min_pk::SecretKey {
     // Secret key are encoded as little-endian but the `blst::min_pk`
     // crate expected big-endian bytes
     fn try_from(sk: &SecretKeyBls) -> Result<Self, Self::Error> {
-        let sk: Vec<u8> = sk.as_ref().iter().copied().rev().collect();
-        Ok(min_pk::SecretKey::from_bytes(&sk)?)
+        let mut sk_out = blst::blst_scalar::default();
+        let sk = sk.as_ref();
+        if sk.len() != 32 {
+            return Err(BLST_ERROR::BLST_BAD_ENCODING.into());
+        }
+        unsafe {
+            // SAFETY: `sk_out` and `sk` are not NULL and `sk` has length 32.
+            blst::blst_scalar_from_lendian(&mut sk_out, sk.as_ptr());
+        }
+        Ok((&sk_out).try_into().map(Clone::clone)?)
     }
 }
 
@@ -183,11 +191,15 @@ impl TryFrom<min_pk::SecretKey> for SecretKeyBls {
     // Secret key are encoded as little-endian but the `blst::min_pk`
     // crate returns big-endian bytes
     fn try_from(sk: min_pk::SecretKey) -> Result<Self, Self::Error> {
-        let raw_sk: &[u8] = &sk.to_bytes();
-        let raw_sk: Vec<u8> = raw_sk.iter().copied().rev().collect();
-        raw_sk
-            .try_into()
-            .map_err(|e| CryptoError::AlgorithmError(format!("BLST_ERROR: {:?}", e)))
+        let sk: &blst::blst_scalar = (&sk).into();
+        let mut sk_out = [0; 32];
+        unsafe {
+            // SAFETY: `sk_out` and `sk` are not NULL and `sk_out` has length 32.
+            blst::blst_lendian_from_scalar(sk_out.as_mut_ptr(), sk);
+        }
+        SecretKeyBls::try_from(&sk_out as &[u8]).map_err(|e| CryptoError::InvalidKey {
+            reason: format!("{:?}", e),
+        })
     }
 }
 

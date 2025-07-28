@@ -3,7 +3,7 @@
 // SPDX-CopyrightText: 2023 Nomadic Labs <contact@nomadic-labs.com>
 //
 // SPDX-License-Identifier: MIT
-#![forbid(unsafe_code)]
+#![cfg_attr(not(feature = "bls"), forbid(unsafe_code))]
 
 use thiserror::Error;
 
