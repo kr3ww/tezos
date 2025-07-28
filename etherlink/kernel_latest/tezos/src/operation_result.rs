@@ -160,6 +160,8 @@ pub enum OperationError {
     Validation(#[from] ValidityError),
     #[error("ApplyOperationError error: {0}.")]
     Apply(#[from] ApplyOperationError),
+    #[error("Kernel error: {0}.")]
+    Kernel(#[from] ApplyKernelError),
 }
 
 // In Tezos data encoding, errors are encoded as bson (binary json). Unfortunately,
