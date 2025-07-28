@@ -20,6 +20,9 @@ num-bigint.workspace = true
 tezos_data_encoding.workspace = true
 nom.workspace = true
 
+tezos-smart-rollup-host.workspace = true
+tezos-storage.workspace = true
+
 rlp.workspace = true
 mir.workspace = true
 

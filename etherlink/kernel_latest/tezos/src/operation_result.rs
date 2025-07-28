@@ -8,12 +8,12 @@
 /// In Tezlink, operation is equivalent to manager operation because there is no other type of operation that interests us.
 use nom::error::ParseError;
 use std::fmt::Debug;
-use tezos_crypto_rs::hash::UnknownSignature;
+use tezos_crypto_rs::{base58::FromBase58CheckError, hash::UnknownSignature};
 use tezos_data_encoding::enc as tezos_enc;
 use tezos_data_encoding::nom as tezos_nom;
 use tezos_data_encoding::nom::error::DecodeError;
 use tezos_data_encoding::types::Narith;
-use tezos_enc::BinWriter;
+use tezos_enc::{BinError, BinWriter};
 use tezos_nom::NomReader;
 use tezos_smart_rollup::types::Contract;
 use tezos_smart_rollup::types::{PublicKey, PublicKeyHash};
@@ -110,6 +110,36 @@ pub enum ApplyOperationError {
     Reveal(#[from] RevealError),
     #[error("TransferError: {0}")]
     Transfer(#[from] TransferError),
+}
+
+#[derive(Error, Debug, PartialEq, Eq)]
+pub enum ApplyKernelError {
+    #[error("Host failed with a runtime error {0}")]
+    HostRuntimeError(#[from] tezos_smart_rollup_host::runtime::RuntimeError),
+    #[error("Apply operation failed on a storage manipulation {0}")]
+    StorageError(#[from] tezos_storage::error::Error),
+    #[error("Apply operation failed on a path manipulation {0}")]
+    PathError(#[from] tezos_smart_rollup_host::path::PathError),
+    #[error("Apply operation failed because of a b58 conversion {0}")]
+    Base58Error(String),
+    #[error("Apply operation failed because of a big integer conversion error {0}")]
+    BigIntError(num_bigint::TryFromBigIntError<num_bigint::BigInt>),
+    #[error("Serialization failed because of {0}")]
+    BinaryError(String),
+}
+
+// 'FromBase58CheckError' doesn't implement PartialEq and Eq
+// Use the String representation instead
+impl From<FromBase58CheckError> for ApplyKernelError {
+    fn from(err: FromBase58CheckError) -> Self {
+        Self::Base58Error(err.to_string())
+    }
+}
+
+impl From<BinError> for ApplyKernelError {
+    fn from(value: BinError) -> Self {
+        Self::BinaryError(format!("{:?}", value))
+    }
 }
 
 impl From<RevealError> for OperationError {
