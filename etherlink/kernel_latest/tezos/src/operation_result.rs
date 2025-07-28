@@ -124,10 +124,12 @@ impl From<TransferError> for OperationError {
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Error, Debug, PartialEq, Eq)]
 pub enum OperationError {
-    Validation(ValidityError),
-    Apply(ApplyOperationError),
+    #[error("Operation failed with validation error {0}.")]
+    Validation(#[from] ValidityError),
+    #[error("Operation failed with application error {0}.")]
+    Apply(#[from] ApplyOperationError),
 }
 
 // In Tezos data encoding, errors are encoded as bson (binary json). Unfortunately,
@@ -193,18 +195,6 @@ impl NomReader<'_> for OperationError {
             input,
             nom::error::ErrorKind::Fail,
         )))
-    }
-}
-
-impl From<ValidityError> for OperationError {
-    fn from(value: ValidityError) -> Self {
-        Self::Validation(value)
-    }
-}
-
-impl From<ApplyOperationError> for OperationError {
-    fn from(value: ApplyOperationError) -> Self {
-        Self::Apply(value)
     }
 }
 
