@@ -123,4 +123,11 @@ mod tests {
     fn match_several_fail() {
         irrefutable_match!(Tuple::Tuple1("foo"); Tuple::Tuple3, _x, _y, _z);
     }
+
+    #[test]
+    fn match_tuple1() {
+        let t = Tuple::Tuple1("hello");
+        let val = irrefutable_match!(t; Tuple::Tuple1);
+        assert_eq!(val, "hello");
+    }
 }
