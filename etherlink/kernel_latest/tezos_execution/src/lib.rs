@@ -1071,6 +1071,9 @@ mod tests {
         // Verify that source and destination balances changed
         assert_eq!(source.balance(&host).unwrap(), 5_u64.into());
         assert_eq!(destination.balance(&host).unwrap(), 80_u64.into());
+
+        // Verify that the source's counter has been incremented
+        assert_eq!(source.counter(&host).unwrap(), 1.into());
     }
 
     // Bootstrap 1 successfully transfers 30 mutez to itself
