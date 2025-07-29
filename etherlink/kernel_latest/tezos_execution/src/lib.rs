@@ -149,7 +149,7 @@ pub fn transfer<Host: Runtime>(
     };
 
     // Delegate to appropriate handler
-    match dest {
+    let success = match dest {
         Contract::Implicit(dest_key_hash) => {
             if parameter.is_some() {
                 return Ok(Err(TransferError::NonSmartContractExecutionCall.into()));
@@ -213,7 +213,9 @@ pub fn transfer<Host: Runtime>(
                 Err(err) => Ok(Err(err.into())),
             }
         }
-    }
+    };
+    src_account.increment_counter(host)?;
+    success
 }
 
 /// Prepares balance updates when accounting fees in the format expected by the Tezos operation.
