@@ -33,8 +33,6 @@ pub mod account_storage;
 pub mod context;
 mod validate;
 
-type ExecutionResult<A> = Result<Result<A, OperationError>, ApplyKernelError>;
-
 fn reveal<Host: Runtime>(
     host: &mut Host,
     provided_hash: &PublicKeyHash,
@@ -81,7 +79,7 @@ pub fn transfer<Host: Runtime>(
     amount: &Narith,
     dest: &Contract,
     parameter: Option<Parameter>,
-) -> ExecutionResult<TransferTarget> {
+) -> Result<TransferTarget, OperationError> {
     log!(
         host,
         Debug,
@@ -107,7 +105,7 @@ pub fn transfer<Host: Runtime>(
                 balance: current_src_balance.into(),
                 amount: amount.clone(),
             });
-            return Ok(Err(error.into()));
+            return Err(error.into());
         }
         Some(new_source_balance) => new_source_balance,
     };
@@ -116,7 +114,7 @@ pub fn transfer<Host: Runtime>(
     match dest {
         Contract::Implicit(dest_key_hash) => {
             if parameter.is_some() {
-                return Ok(Err(TransferError::NonSmartContractExecutionCall.into()));
+                return Err(TransferError::NonSmartContractExecutionCall.into());
             }
             let allocated = TezlinkImplicitAccount::allocate(host, context, dest)?;
             let mut dest_account =
@@ -129,7 +127,7 @@ pub fn transfer<Host: Runtime>(
                 &amount.0,
             )?;
 
-            Ok(Ok(TransferTarget::ToContrat(TransferSuccess {
+            Ok(TransferTarget::ToContrat(TransferSuccess {
                 storage: None,
                 lazy_storage_diff: None,
                 balance_updates: vec![src_update, dest_update],
@@ -139,7 +137,7 @@ pub fn transfer<Host: Runtime>(
                 storage_size: 0_u64.into(),
                 paid_storage_size_diff: 0_u64.into(),
                 allocated_destination_contract: allocated,
-            })))
+            }))
         }
 
         Contract::Originated(_) => {
@@ -161,7 +159,7 @@ pub fn transfer<Host: Runtime>(
             match new_storage {
                 Ok(new_storage) => {
                     let _ = dest_contract.set_storage(host, &new_storage);
-                    Ok(Ok(TransferTarget::ToContrat(TransferSuccess {
+                    Ok(TransferTarget::ToContrat(TransferSuccess {
                         storage: Some(new_storage),
                         lazy_storage_diff: None,
                         balance_updates: vec![src_update, dest_update],
@@ -171,10 +169,10 @@ pub fn transfer<Host: Runtime>(
                         storage_size: 0_u64.into(),
                         paid_storage_size_diff: 0_u64.into(),
                         allocated_destination_contract: false,
-                    })))
+                    }))
                 }
 
-                Err(err) => Ok(Err(err.into())),
+                Err(err) => Err(err.into()),
             }
         }
     }
@@ -368,7 +366,7 @@ pub fn apply_operation<Host: Runtime>(
                 &amount,
                 &destination,
                 parameters,
-            )?;
+            );
             let manager_result =
                 produce_operation_result(vec![src_delta, block_fees], transfer_result);
             OperationResultSum::Transfer(manager_result)
