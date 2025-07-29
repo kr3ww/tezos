@@ -918,7 +918,7 @@ mod tests {
         assert_eq!(manager, Manager::Revealed(pk));
     }
 
-    // Test an invalid transfer operation, source has not enough balance to fullfil the Transfer
+    // Test an invalid transfer operation, source has not enough balance to fulfill the Transfer
     #[test]
     fn apply_transfer_with_not_enough_balance() {
         let mut host = MockKernelHost::default();
