@@ -7,7 +7,9 @@
 # - building kernels, testing kernels and building the kernel SDK in the tezos/tezos CI
 # - building the EVM kernel distributed in the tezos/tezos Docker images.
 
-FROM debian:sid
+ARG IMAGE
+# hadolint ignore=DL3006
+FROM ${IMAGE}
 
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
