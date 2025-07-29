@@ -289,7 +289,15 @@ macro_rules! try_with_fail_receipt {
             Err(op_err) => {
                 log!($host, Debug, "Application failed with {:?}", op_err);
                 let receipt = produce_operation_result::<Reveal>(vec![], Err(op_err));
-                $host.revert()?;
+                let rev = $host.revert();
+                if rev.is_err() {
+                    log!(
+                        $host,
+                        Debug,
+                        "On top of the previous failure, revert failed with {:?}",
+                        rev
+                    );
+                }
                 return Ok(OperationResultSum::Reveal(receipt));
             }
         }
