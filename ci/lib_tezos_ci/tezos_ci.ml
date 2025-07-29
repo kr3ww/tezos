@@ -1531,6 +1531,37 @@ let enable_cargo_target_caches ?key job =
        ]
   |> append_cache (cache ~key [cache_dir])
 
+let job_docker_base_tag ~stage ~dependencies ~patterns =
+  (* this script generates the docker-tag.env file. Can be called multiple
+     times with different combinations of name/patters*)
+  let script =
+    List.map
+      (fun (name, pattern) ->
+        Format.asprintf "scripts/check_modified_files.sh %s %s" name pattern)
+      patterns
+  in
+  job
+    ~__POS__
+    ~stage
+    ~name:"docker-base-tag"
+    ~image:Images_external.docker
+    ~dependencies
+    ~artifacts:(artifacts ~reports:(reports ~dotenv:"docker-tag.env" ()) [])
+    script
+
+let job_datadog_pipeline_trace : tezos_job =
+  job
+    ~__POS__
+    ~allow_failure:Yes
+    ~name:"datadog_pipeline_trace"
+    ~image:Images_external.datadog_ci
+    ~stage:Stages.start
+    [
+      "CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}";
+      "DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags \
+       pipeline_type:$PIPELINE_TYPE --tags mr_number:$CI_MERGE_REQUEST_IID";
+    ]
+
 module Base_images = struct
   let debian_matrix = [[("RELEASE", ["unstable"; "bookworm"])]]
 
@@ -1597,11 +1628,50 @@ module Base_images = struct
         "images/base-images/Dockerfile.rpm"
     in
     [
+      job_datadog_pipeline_trace;
       job_debian_based_images;
       job_ubuntu_based_images;
       job_fedora_based_images;
       job_rockylinux_based_images;
     ]
+
+  let base_images_child_pipeline =
+    Pipeline.register_child
+      ~description:"Build CI base images"
+      ~jobs
+      "base_images"
+
+  let base_images_child_pipeline_manual =
+    Pipeline.register_child
+      ~description:"Build CI base images manual pipeline"
+      ~jobs
+      "base_images_manual"
+
+  (* both these jobs need to be declared here as many depend on the
+     job_docker_base_tag to deduce the label used for their docker image *)
+  let job_base_images_trigger =
+    trigger_job
+      ~__POS__
+        (*
+      ~rules:(make_rules ~manual:No ~changes:changeset_base_images ())
+      *)
+      ~stage:Stages.images
+      ~dependencies:(Dependent [])
+      base_images_child_pipeline
+
+  let job_docker_base_tag =
+    job_docker_base_tag
+      ~dependencies:(Dependent [Optional job_base_images_trigger])
+      ~patterns:
+        [
+          ( "debian",
+            "images/base-images/Dockerfile.debian \
+             scripts/ci/build-base-images.sh" );
+          ( "rpm",
+            "images/base-images/Dockerfile.rpm scripts/ci/build-base-images.sh"
+          );
+        ]
+      ~stage:Stages.images
 end
 
 (** A set of internally and externally built images.
@@ -1827,34 +1897,3 @@ module Hooks = struct
 
   let release_tags = ref []
 end
-
-let job_datadog_pipeline_trace : tezos_job =
-  job
-    ~__POS__
-    ~allow_failure:Yes
-    ~name:"datadog_pipeline_trace"
-    ~image:Images.datadog_ci
-    ~stage:Stages.start
-    [
-      "CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}";
-      "DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags \
-       pipeline_type:$PIPELINE_TYPE --tags mr_number:$CI_MERGE_REQUEST_IID";
-    ]
-
-let job_docker_base_tag ~stage ~dependencies ~patterns =
-  (* this script generates the docker-tag.env file. Can be called multiple
-     times with different combinations of name/patters*)
-  let script =
-    List.map
-      (fun (name, pattern) ->
-        Format.asprintf "scripts/check_modified_files.sh %s %s" name pattern)
-      patterns
-  in
-  job
-    ~__POS__
-    ~stage
-    ~name:"docker-base-tag"
-    ~image:Images_external.docker
-    ~dependencies
-    ~artifacts:(artifacts ~reports:(reports ~dotenv:"docker-tag.env" ()) [])
-    script

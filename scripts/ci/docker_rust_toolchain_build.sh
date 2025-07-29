@@ -80,12 +80,14 @@ if [ "$skip_registry_cache_check" = "true" ]; then
 fi
 echo "Build ${image_name}"
 
+BASE_IMAGE="${DEBIAN_REGISTRY}/debian:unstable${DEBIAN_LABEL}"
+
 ./images/create_image.sh \
   "rust-toolchain" \
   "${image_base}" \
   "${image_tag}" \
   --build-arg=BUILDKIT_INLINE_CACHE=1 \
-  --build-arg=IMAGE="debian:sid" \
+  --build-arg=IMAGE="${BASE_IMAGE}" \
   --cache-from="${image_base}:${docker_image_ref_tag}" \
   --cache-from="${image_base}:${CI_DEFAULT_BRANCH}" \
   --label "com.tezos.build-pipeline-id"="${CI_PIPELINE_ID}" \

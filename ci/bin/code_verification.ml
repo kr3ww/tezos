@@ -251,18 +251,6 @@ type manual =
   | Yes  (** Add rule for manual start. *)
   | On_changes of Changeset.t  (** Add manual start on certain [changes:] *)
 
-let base_images_child_pipeline =
-  Pipeline.register_child
-    ~description:"Build CI base images"
-    ~jobs:(job_datadog_pipeline_trace :: Base_images.jobs)
-    "base_images"
-
-let base_images_child_pipeline_manual =
-  Pipeline.register_child
-    ~description:"Build CI base images manual pipeline"
-    ~jobs:(job_datadog_pipeline_trace :: Base_images.jobs)
-    "base_images_manual"
-
 (* Encodes the conditional [before_merging] pipeline and its unconditional variant
    [schedule_extended_test]. *)
 let jobs pipeline_type =
@@ -401,7 +389,7 @@ let jobs pipeline_type =
       ~rules:(make_rules ~manual:No ~changes:changeset_base_images ())
       ~stage:Stages.images
       ~dependencies:(Dependent [])
-      base_images_child_pipeline
+      Base_images.base_images_child_pipeline
   in
   let job_docker_base_tag =
     job_docker_base_tag
@@ -2146,7 +2134,7 @@ let jobs pipeline_type =
         ~rules:(make_rules ~manual:Yes ())
         ~stage:Stages.manual
         ~dependencies:(Dependent [])
-        base_images_child_pipeline_manual
+        Base_images.base_images_child_pipeline_manual
     in
     match pipeline_type with
     | Before_merging | Merge_train ->

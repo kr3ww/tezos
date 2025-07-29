@@ -634,6 +634,12 @@ end
 
 module Base_images : sig
   val jobs : tezos_job list
+
+  val base_images_child_pipeline : Pipeline.child_pipeline
+
+  val base_images_child_pipeline_manual : Pipeline.child_pipeline
+
+  val job_docker_base_tag : tezos_job
 end
 
 module Images : sig
