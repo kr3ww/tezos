@@ -40,26 +40,26 @@ fn reveal<Host: Runtime>(
     provided_hash: &PublicKeyHash,
     account: &mut TezlinkImplicitAccount,
     public_key: &PublicKey,
-) -> ExecutionResult<RevealSuccess> {
+) -> Result<RevealSuccess, OperationError> {
     log!(host, Debug, "Applying a reveal operation");
     let manager = account.manager(host)?;
 
     let expected_hash = match manager {
         Manager::Revealed(pk) => {
-            return Ok(Err(RevealError::PreviouslyRevealedKey(pk).into()))
+            return Err(RevealError::PreviouslyRevealedKey(pk).into())
         }
         Manager::NotRevealed(pkh) => pkh,
     };
 
     // Ensure that the source of the operation is equal to the retrieved hash.
     if &expected_hash != provided_hash {
-        return Ok(Err(RevealError::InconsistentHash(expected_hash).into()));
+        return Err(RevealError::InconsistentHash(expected_hash).into());
     }
 
     // Check the public key
     let pkh_from_pk = public_key.pk_hash();
     if expected_hash != pkh_from_pk {
-        return Ok(Err(RevealError::InconsistentPublicKey(expected_hash).into()));
+        return Err(RevealError::InconsistentPublicKey(expected_hash).into());
     }
 
     // Set the public key as the manager
@@ -68,9 +68,9 @@ fn reveal<Host: Runtime>(
 
     log!(host, Debug, "Reveal operation succeed");
 
-    Ok(Ok(RevealSuccess {
+    Ok(RevealSuccess {
         consumed_gas: 0_u64.into(),
-    }))
+    })
 }
 
 /// Handles manager transfer operations for both implicit and originated contracts.
@@ -351,7 +351,7 @@ pub fn apply_operation<Host: Runtime>(
 
     let receipt = match manager_operation.operation {
         OperationContent::Reveal(RevealContent { pk, proof: _ }) => {
-            let reveal_result = reveal(&mut safe_host, source, &mut account, &pk)?;
+            let reveal_result = reveal(&mut safe_host, source, &mut account, &pk);
             let manager_result =
                 produce_operation_result(vec![src_delta, block_fees], reveal_result);
             OperationResultSum::Reveal(manager_result)
