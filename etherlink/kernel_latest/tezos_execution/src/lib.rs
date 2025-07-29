@@ -282,6 +282,20 @@ fn execute_smart_contract(
     Ok(new_storage)
 }
 
+macro_rules! try_with_fail_receipt {
+    ($host:expr, $value:expr) => {
+        match $value {
+            Ok(v) => v,
+            Err(op_err) => {
+                log!($host, Debug, "Application failed with {:?}", op_err);
+                let receipt = produce_operation_result::<Reveal>(vec![], Err(op_err));
+                $host.revert()?;
+                return Ok(OperationResultSum::Reveal(receipt));
+            }
+        }
+    };
+}
+
 pub fn apply_operation<Host: Runtime>(
     host: &mut Host,
     context: &context::Context,
@@ -318,21 +332,7 @@ pub fn apply_operation<Host: Runtime>(
         operation.signature,
     );
 
-    let new_balance = match validity_result {
-        Ok(new_balance) => new_balance,
-        Err(op_err) => {
-            log!(
-                safe_host,
-                Debug,
-                "Application failed during validation phase with {:?}",
-                op_err
-            );
-            // TODO: Don't force the receipt to a reveal receipt
-            let receipt = produce_operation_result::<Reveal>(vec![], Err(op_err));
-            safe_host.revert()?;
-            return Ok(OperationResultSum::Reveal(receipt));
-        }
-    };
+    let new_balance = try_with_fail_receipt!(safe_host, validity_result);
 
     log!(safe_host, Debug, "Operation is valid");
 
