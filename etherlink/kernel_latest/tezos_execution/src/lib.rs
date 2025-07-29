@@ -318,21 +318,19 @@ pub fn apply_operation<Host: Runtime>(
         &operation.branch,
         operation.content.into(),
         operation.signature,
-    )?;
+    );
 
     let new_balance = match validity_result {
         Ok(new_balance) => new_balance,
-        Err(validity_err) => {
+        Err(op_err) => {
             log!(
                 safe_host,
                 Debug,
-                "Operation is invalid, exiting apply_operation"
+                "Application failed during validation phase with {:?}",
+                op_err
             );
             // TODO: Don't force the receipt to a reveal receipt
-            let receipt = produce_operation_result::<Reveal>(
-                vec![],
-                Err(OperationError::Validation(validity_err)),
-            );
+            let receipt = produce_operation_result::<Reveal>(vec![], Err(op_err));
             safe_host.revert()?;
             return Ok(OperationResultSum::Reveal(receipt));
         }

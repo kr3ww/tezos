@@ -4,13 +4,12 @@
 
 use tezos_crypto_rs::hash::UnknownSignature;
 use tezos_data_encoding::types::Narith;
-use tezos_evm_logging::log;
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup::types::PublicKey;
 use tezos_tezlink::enc_wrappers::BlockHash;
 use tezos_tezlink::{
     operation::{verify_signature, ManagerOperation, OperationContent, RevealContent},
-    operation_result::{CounterError, ValidityError},
+    operation_result::{CounterError, OperationError, ValidityError},
 };
 
 use crate::{
@@ -27,49 +26,39 @@ impl TezlinkImplicitAccount {
         &self,
         host: &impl Runtime,
         counter: &Narith,
-    ) -> Result<Result<(), ValidityError>, tezos_storage::error::Error> {
+    ) -> Result<(), OperationError> {
         let contract_counter = self.counter(host)?;
         // The provided counter value must be the successor of the manager's counter.
         let expected_counter = Narith(&contract_counter.0 + 1_u64);
 
         if &expected_counter == counter {
-            Ok(Ok(()))
+            Ok(())
         } else if expected_counter.0 > counter.0 {
             let error = CounterError {
                 expected: expected_counter,
                 found: counter.clone(),
             };
-            log!(
-                host,
-                tezos_evm_logging::Level::Debug,
-                "Invalid operation: Source counter is in the past"
-            );
-            Ok(Err(ValidityError::CounterInThePast(error)))
+            Err(ValidityError::CounterInThePast(error).into())
         } else {
             let error = CounterError {
                 expected: expected_counter,
                 found: counter.clone(),
             };
-            log!(
-                host,
-                tezos_evm_logging::Level::Debug,
-                "Invalid operation: Source counter is in the future"
-            );
-            Ok(Err(ValidityError::CounterInTheFuture(error)))
+            Err(ValidityError::CounterInTheFuture(error).into())
         }
     }
 
     pub fn get_manager_key(
         &self,
         host: &impl Runtime,
-    ) -> Result<Result<PublicKey, ValidityError>, tezos_storage::error::Error> {
+    ) -> Result<PublicKey, OperationError> {
         let manager = self.manager(host).ok();
         match manager {
-            None => Ok(Err(ValidityError::MissingManagerContract)),
+            None => Err(ValidityError::MissingManagerContract.into()),
             Some(Manager::NotRevealed(public_key_hash)) => {
-                Ok(Err(ValidityError::UnrevealedManagerKey(public_key_hash)))
+                Err(ValidityError::UnrevealedManagerKey(public_key_hash).into())
             }
-            Some(Manager::Revealed(public_key)) => Ok(Ok(public_key)),
+            Some(Manager::Revealed(public_key)) => Ok(public_key),
         }
     }
 }
@@ -84,10 +73,10 @@ fn get_revealed_key<Host: Runtime>(
     host: &Host,
     account: &TezlinkImplicitAccount,
     content: &OperationContent,
-) -> Result<Result<PublicKey, ValidityError>, ApplyKernelError> {
+) -> Result<PublicKey, OperationError> {
     match content {
-        OperationContent::Reveal(RevealContent { pk, proof: _ }) => Ok(Ok(pk.clone())),
-        _ => Ok(account.get_manager_key(host)?),
+        OperationContent::Reveal(RevealContent { pk, proof: _ }) => Ok(pk.clone()),
+        _ => account.get_manager_key(host),
     }
 }
 
@@ -121,75 +110,34 @@ pub fn is_valid_tezlink_operation<Host: Runtime>(
     branch: &BlockHash,
     operation: ManagerOperation<OperationContent>,
     signature: UnknownSignature,
-) -> Result<Result<Narith, ValidityError>, ApplyKernelError> {
+) -> Result<Narith, OperationError> {
     // Account must exist in the durable storage
     if !account.allocated(host)? {
-        log!(
-            host,
-            tezos_evm_logging::Level::Debug,
-            "Invalid operation: Source is not allocated"
-        );
-        return Ok(Err(ValidityError::EmptyImplicitContract));
+        return Err(ValidityError::EmptyImplicitContract.into());
     }
 
-    if let Err(err) = account.check_counter_increment(host, &operation.counter)? {
-        // Counter verification failed, return the error
-        return Ok(Err(err));
-    }
+    account.check_counter_increment(host, &operation.counter)?;
 
-    let pk = match get_revealed_key(host, account, &operation.operation)? {
-        Err(err) => {
-            // Retrieve public key failed, return the error
-            return Ok(Err(err));
-        }
-        Ok(pk) => pk,
-    };
+    let pk = get_revealed_key(host, account, &operation.operation)?;
 
-    // TODO: hard gas limit per operation is a Tezos constant, for now we took the one from ghostnet
-    if let Err(err) = check_gas_limit(&1040000_u64.into(), &operation.gas_limit) {
-        // Gas limit verification failed, return the error
-        log!(
-            host,
-            tezos_evm_logging::Level::Debug,
-            "Invalid operation: Gas limit is too high"
-        );
-        return Ok(Err(err));
-    }
+    check_gas_limit(&1040000_u64.into(), &operation.gas_limit)?;
 
-    // TODO: hard storage limit per operation is a Tezos constant, for now we took the one from ghostnet
-    if let Err(err) = check_storage_limit(&60000_u64.into(), &operation.storage_limit) {
-        // Storage limit verification failed, return the error
-        log!(
-            host,
-            tezos_evm_logging::Level::Debug,
-            "Invalid operation: Storage limit is too high"
-        );
-        return Ok(Err(err));
-    }
+    check_storage_limit(&60000_u64.into(), &operation.storage_limit)?;
 
     // The manager account must be solvent to pay the announced fees.
     let new_balance = match account.simulate_spending(host, &operation.fee)? {
         Some(new_balance) => new_balance,
         None => {
-            log!(
-                host,
-                tezos_evm_logging::Level::Debug,
-                "Invalid operation: Can't pay the fees"
-            );
-            return Ok(Err(ValidityError::CantPayFees(operation.fee)));
+            return Err(ValidityError::CantPayFees(operation.fee).into());
         }
     };
 
-    let verify = verify_signature(&pk, branch, &operation.into(), signature)?;
+    let verify = verify_signature(&pk, branch, &operation.into(), signature)
+        .map_err(|e| ApplyKernelError::BinaryError(e.to_string()))?;
 
     if verify {
-        Ok(Ok(new_balance))
+        Ok(new_balance)
     } else {
-        log!(
-            host,
-            tezos_evm_logging::Level::Debug,
-            "Invalid operation: Signature is invalid"
-        );
-        Ok(Err(ValidityError::InvalidSignature))
+        Err(ValidityError::InvalidSignature.into())
     }
 }
