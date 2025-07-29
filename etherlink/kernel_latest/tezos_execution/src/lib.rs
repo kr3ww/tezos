@@ -283,13 +283,24 @@ fn execute_smart_contract(
 }
 
 macro_rules! try_with_fail_receipt {
-    ($host:expr, $value:expr) => {
+    ($host:expr, $value:expr, true) => {
         match $value {
             Ok(v) => v,
             Err(op_err) => {
                 log!($host, Debug, "Application failed with {:?}", op_err);
                 let receipt = produce_operation_result::<Reveal>(vec![], Err(op_err));
                 $host.revert()?;
+                return Ok(OperationResultSum::Reveal(receipt));
+            }
+        }
+    };
+
+    ($host:expr, $value:expr, false) => {
+        match $value {
+            Ok(v) => v,
+            Err(op_err) => {
+                log!($host, Debug, "Application failed with {:?}", op_err);
+                let receipt = produce_operation_result::<Reveal>(vec![], Err(op_err));
                 return Ok(OperationResultSum::Reveal(receipt));
             }
         }
@@ -332,7 +343,7 @@ pub fn apply_operation<Host: Runtime>(
         operation.signature,
     );
 
-    let new_balance = try_with_fail_receipt!(safe_host, validity_result);
+    let new_balance = try_with_fail_receipt!(safe_host, validity_result, true);
 
     log!(safe_host, Debug, "Operation is valid");
 
