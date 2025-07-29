@@ -299,7 +299,7 @@ macro_rules! try_with_fail_receipt {
                         rev
                     );
                 }
-                return Ok(OperationResultSum::Reveal(receipt));
+                return OperationResultSum::Reveal(receipt);
             }
         }
     };
@@ -311,7 +311,7 @@ macro_rules! try_with_fail_receipt {
                 log!($host, Debug, "Application failed with {:?}", op_err);
                 let receipt =
                     produce_operation_result::<Reveal>(vec![], Err(op_err.into()));
-                return Ok(OperationResultSum::Reveal(receipt));
+                return OperationResultSum::Reveal(receipt);
             }
         }
     };
@@ -321,7 +321,7 @@ pub fn apply_operation<Host: Runtime>(
     host: &mut Host,
     context: &context::Context,
     operation: Operation,
-) -> Result<OperationResultSum, ApplyKernelError> {
+) -> OperationResultSum {
     let manager_operation: ManagerOperation<OperationContent> =
         operation.content.clone().into();
 
@@ -412,7 +412,7 @@ pub fn apply_operation<Host: Runtime>(
         try_with_fail_receipt!(safe_host, safe_host.revert(), false);
     }
 
-    Ok(receipt)
+    receipt
 }
 
 #[cfg(test)]
@@ -657,8 +657,7 @@ mod tests {
         let operation = make_reveal_operation(15, 1, 4, 5, source);
 
         let receipt =
-            apply_operation(&mut host, &context::Context::init_context(), operation)
-                .expect("apply_operation should not have failed with a kernel error");
+            apply_operation(&mut host, &context::Context::init_context(), operation);
 
         let expected_receipt = OperationResultSum::Reveal(OperationResult {
             balance_updates: vec![],
@@ -687,8 +686,7 @@ mod tests {
         let operation = make_reveal_operation(100, 1, 4, 5, source);
 
         let receipt =
-            apply_operation(&mut host, &context::Context::init_context(), operation)
-                .expect("apply_operation should not have failed with a kernel error");
+            apply_operation(&mut host, &context::Context::init_context(), operation);
 
         let expected_receipt = OperationResultSum::Reveal(OperationResult {
             balance_updates: vec![],
@@ -717,8 +715,7 @@ mod tests {
         let operation = make_reveal_operation(15, 15, 4, 5, source);
 
         let receipt =
-            apply_operation(&mut host, &context::Context::init_context(), operation)
-                .expect("apply_operation should not have failed with a kernel error");
+            apply_operation(&mut host, &context::Context::init_context(), operation);
 
         let expected_receipt = OperationResultSum::Reveal(OperationResult {
             balance_updates: vec![],
@@ -760,8 +757,7 @@ mod tests {
         // Applying the operation
         let operation = make_reveal_operation(15, 1, 4, 5, source.clone());
         let receipt =
-            apply_operation(&mut host, &context::Context::init_context(), operation)
-                .expect("apply_operation should not have failed with a kernel error");
+            apply_operation(&mut host, &context::Context::init_context(), operation);
 
         // Reveal operation should fail
         let expected_receipt = OperationResultSum::Reveal(OperationResult {
@@ -810,8 +806,7 @@ mod tests {
         let operation = make_reveal_operation(15, 1, 4, 5, source.clone());
 
         let receipt =
-            apply_operation(&mut host, &context::Context::init_context(), operation)
-                .expect("apply_operation should not have failed with a kernel error");
+            apply_operation(&mut host, &context::Context::init_context(), operation);
 
         let expected_receipt = OperationResultSum::Reveal(OperationResult {
             balance_updates: vec![
@@ -857,8 +852,7 @@ mod tests {
         let operation = make_reveal_operation(15, 1, 4, 5, source.clone());
 
         let receipt =
-            apply_operation(&mut host, &context::Context::init_context(), operation)
-                .expect("apply_operation should not have failed with a kernel error");
+            apply_operation(&mut host, &context::Context::init_context(), operation);
 
         let expected_receipt = OperationResultSum::Reveal(OperationResult {
             balance_updates: vec![],
@@ -894,8 +888,7 @@ mod tests {
         let operation = make_reveal_operation(15, 1, 4, 5, source.clone());
 
         let receipt =
-            apply_operation(&mut host, &context::Context::init_context(), operation)
-                .expect("apply_operation should not have failed with a kernel error");
+            apply_operation(&mut host, &context::Context::init_context(), operation);
 
         let expected_receipt = OperationResultSum::Reveal(OperationResult {
             balance_updates: vec![
@@ -952,8 +945,7 @@ mod tests {
         );
 
         let receipt =
-            apply_operation(&mut host, &context::Context::init_context(), operation)
-                .expect("apply_operation should not have failed with a kernel error");
+            apply_operation(&mut host, &context::Context::init_context(), operation);
 
         let expected_receipt = OperationResultSum::Transfer(OperationResult {
             balance_updates: vec![
@@ -1016,8 +1008,7 @@ mod tests {
         );
 
         let receipt =
-            apply_operation(&mut host, &context::Context::init_context(), operation)
-                .expect("apply_operation should not have failed with a kernel error");
+            apply_operation(&mut host, &context::Context::init_context(), operation);
 
         let expected_receipt = OperationResultSum::Transfer(OperationResult {
             balance_updates: vec![
@@ -1088,8 +1079,7 @@ mod tests {
         );
 
         let receipt =
-            apply_operation(&mut host, &context::Context::init_context(), operation)
-                .expect("apply_operation should not have failed with a kernel error");
+            apply_operation(&mut host, &context::Context::init_context(), operation);
 
         let expected_receipt = OperationResultSum::Transfer(OperationResult {
             balance_updates: vec![
@@ -1168,8 +1158,7 @@ mod tests {
         );
 
         let receipt =
-            apply_operation(&mut host, &context::Context::init_context(), operation)
-                .expect("apply_operation should not have failed with a kernel error");
+            apply_operation(&mut host, &context::Context::init_context(), operation);
 
         let storage = Some(storage_value);
 
@@ -1259,8 +1248,7 @@ mod tests {
         );
 
         let receipt =
-            apply_operation(&mut host, &context::Context::init_context(), operation)
-                .expect("apply_operation should not have failed with a kernel error");
+            apply_operation(&mut host, &context::Context::init_context(), operation);
 
         let expected_receipt = OperationResultSum::Transfer(OperationResult {
             balance_updates: vec![
