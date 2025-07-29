@@ -251,6 +251,12 @@ type manual =
   | Yes  (** Add rule for manual start. *)
   | On_changes of Changeset.t  (** Add manual start on certain [changes:] *)
 
+let base_images_child_pipeline =
+  Pipeline.register_child
+    "base_images"
+    ~description:"Build CI base images"
+    ~jobs:(job_datadog_pipeline_trace :: Base_images.jobs)
+
 (* Encodes the conditional [before_merging] pipeline and its unconditional variant
    [schedule_extended_test]. *)
 let jobs pipeline_type =
@@ -976,7 +982,7 @@ let jobs pipeline_type =
         ~rules:(make_rules ~manual:No ~changes:changeset_base_images ())
         ~stage:Stages.images
         ~dependencies:(Dependent [])
-        Base_images.child_pipeline
+        base_images_child_pipeline
     in
 
     (* check that ksy files are still up-to-date with octez *)
@@ -2090,7 +2096,7 @@ let jobs pipeline_type =
         ~rules:(make_rules ~manual:Yes ())
         ~stage:Stages.manual
         ~dependencies:(Dependent [])
-        Base_images.child_pipeline
+        base_images_child_pipeline
     in
     match pipeline_type with
     | Before_merging | Merge_train ->
