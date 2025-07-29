@@ -632,6 +632,10 @@ module Images_external : sig
   val semgrep_agent : Image.t
 end
 
+module Base_images : sig
+  val jobs : tezos_job list
+end
+
 module Images : sig
   val nix : Image.t
 
