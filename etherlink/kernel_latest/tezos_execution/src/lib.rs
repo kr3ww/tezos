@@ -288,7 +288,8 @@ macro_rules! try_with_fail_receipt {
             Ok(v) => v,
             Err(op_err) => {
                 log!($host, Debug, "Application failed with {:?}", op_err);
-                let receipt = produce_operation_result::<Reveal>(vec![], Err(op_err));
+                let receipt =
+                    produce_operation_result::<Reveal>(vec![], Err(op_err.into()));
                 let rev = $host.revert();
                 if rev.is_err() {
                     log!(
@@ -308,7 +309,8 @@ macro_rules! try_with_fail_receipt {
             Ok(v) => v,
             Err(op_err) => {
                 log!($host, Debug, "Application failed with {:?}", op_err);
-                let receipt = produce_operation_result::<Reveal>(vec![], Err(op_err));
+                let receipt =
+                    produce_operation_result::<Reveal>(vec![], Err(op_err.into()));
                 return Ok(OperationResultSum::Reveal(receipt));
             }
         }
@@ -325,10 +327,10 @@ pub fn apply_operation<Host: Runtime>(
 
     let source = &manager_operation.source;
 
-    let mut safe_host = SafeStorage {
-        host,
-        world_state: context::contracts::root(context)?,
-    };
+    let world_state =
+        try_with_fail_receipt!(host, context::contracts::root(context), false);
+
+    let mut safe_host = SafeStorage { host, world_state };
 
     log!(
         safe_host,
@@ -337,9 +339,13 @@ pub fn apply_operation<Host: Runtime>(
         source
     );
 
-    safe_host.start()?;
+    try_with_fail_receipt!(safe_host, safe_host.start(), false);
 
-    let mut account = TezlinkImplicitAccount::from_public_key_hash(context, source)?;
+    let mut account = try_with_fail_receipt!(
+        safe_host,
+        TezlinkImplicitAccount::from_public_key_hash(context, source),
+        true
+    );
 
     log!(safe_host, Debug, "Verifying that the operation is valid");
 
@@ -356,15 +362,22 @@ pub fn apply_operation<Host: Runtime>(
     log!(safe_host, Debug, "Operation is valid");
 
     log!(safe_host, Debug, "Updates balance to pay fees");
-    account.set_balance(&mut safe_host, &new_balance)?;
 
-    let (src_delta, block_fees) =
-        compute_fees_balance_updates(source, &manager_operation.fee)
-            .map_err(ApplyKernelError::BigIntError)?;
+    try_with_fail_receipt!(
+        safe_host,
+        account.set_balance(&mut safe_host, &new_balance),
+        true
+    );
 
-    safe_host.promote()?;
-    safe_host.promote_trace()?;
-    safe_host.start()?;
+    let (src_delta, block_fees) = try_with_fail_receipt!(
+        safe_host,
+        compute_fees_balance_updates(source, &manager_operation.fee),
+        true
+    );
+
+    try_with_fail_receipt!(safe_host, safe_host.promote(), true);
+    try_with_fail_receipt!(safe_host, safe_host.promote_trace(), true);
+    try_with_fail_receipt!(safe_host, safe_host.start(), true);
 
     let receipt = match manager_operation.operation {
         OperationContent::Reveal(RevealContent { pk, proof: _ }) => {
@@ -393,10 +406,10 @@ pub fn apply_operation<Host: Runtime>(
     };
 
     if is_applied(&receipt) {
-        safe_host.promote()?;
-        safe_host.promote_trace()?;
+        try_with_fail_receipt!(safe_host, safe_host.promote(), true);
+        try_with_fail_receipt!(safe_host, safe_host.promote_trace(), true);
     } else {
-        safe_host.revert()?;
+        try_with_fail_receipt!(safe_host, safe_host.revert(), false);
     }
 
     Ok(receipt)
