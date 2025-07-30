@@ -838,8 +838,8 @@ let executable_suffix = function
   | Experimental -> "experimental"
   | Dev_extra -> "dev-extra"
 
-let job_build_dynamic_binaries_new ?rules ~__POS__ ~arch ?retry ?cpu ?storage
-    ~executables ?dependencies ?(sccache_size = "5G") () =
+let job_build_dynamic_binaries_new ?(stage = Stages.build) ?rules ~__POS__ ~arch
+    ?retry ?cpu ?storage ~executables ?dependencies ?(sccache_size = "5G") () =
   let arch_string = arch_to_string arch in
   let name =
     sf "new.oc.build_%s-%s" arch_string (executable_suffix executables)
@@ -891,7 +891,7 @@ let job_build_dynamic_binaries_new ?rules ~__POS__ ~arch ?retry ?cpu ?storage
       ?rules
       ?dependencies
       ~__POS__
-      ~stage:Stages.build
+      ~stage
       ~arch
       ?retry
       ?cpu
