@@ -38,6 +38,76 @@ module Tzkt_process = struct
       ]
 end
 
+let umami_patch agent ~tezlink_sandbox_endpoint ~tzkt_api_endpoint =
+  Agent.docker_run_command
+    agent
+    "sh"
+    [
+      "-c";
+      sf
+        "echo '--- a/packages/tezos/src/Network.ts\\n+++ \
+         b/packages/tezos/src/Network.ts\\\n\
+         @@ -16,6 +16,14 @@ export const GHOSTNET: Network = {\\n   buyTezUrl: \
+         \"https://faucet.ghostnet.teztnets.com/\",\\n };\\n\\n+export const \
+         SANDBOX: Network = {\\n+  name: \"sandbox\",\\n+  rpcUrl: \
+         \"%s\",\\n+  tzktApiUrl: \"%s\",\\n+  tzktExplorerUrl: \
+         \"https://ghostnet.tzkt.io\",\\n+  buyTezUrl: \"\",\\n+};\\n+\\n \
+         export const isDefault = (network: Network) => \
+         !!DefaultNetworks.find(n => n.name === network.name);\\n\\n-export \
+         const DefaultNetworks: Network[] = [MAINNET, GHOSTNET];\\n+export \
+         const DefaultNetworks: Network[] = [SANDBOX];' > /tmp/umami_patch"
+        (Client.string_of_endpoint tezlink_sandbox_endpoint)
+        tzkt_api_endpoint;
+    ]
+  |> Process.check
+
+let git_clone agent ?branch repo output =
+  let branch =
+    Option.fold ~none:[] ~some:(fun branch -> ["-b"; branch]) branch
+  in
+  Agent.docker_run_command agent "git" (["clone"] @ branch @ [repo; output])
+  |> Process.check
+
+let init_umami ~tzkt_api_port ~agent ~tezlink_sandbox_endpoint =
+  (* Clone the Umami repository to a new umami directory. *)
+  let* () =
+    git_clone agent "https://github.com/trilitech/umami-v2.git" "umami"
+  in
+
+  (* Patch the umami repository to add our endpoint to the options *)
+  let* () =
+    umami_patch
+      agent
+      ~tezlink_sandbox_endpoint
+      ~tzkt_api_endpoint:(sf "http://localhost:%d" tzkt_api_port)
+  in
+  let* () =
+    Agent.docker_run_command
+      agent
+      "git"
+      ["-C"; "umami"; "apply"; "/tmp/umami_patch"]
+    |> Process.check
+  in
+
+  (* Install pnpm dependencies for Umami's project. *)
+  let* () =
+    Agent.docker_run_command agent "pnpm" ["install"; "-C"; "umami"]
+    |> Process.check
+  in
+
+  (* Build Umami. *)
+  let* () =
+    Agent.docker_run_command agent "pnpm" ["run"; "-C"; "umami"; "build"]
+    |> Process.check
+  in
+
+  (* Run Umami web application. *)
+  let* () =
+    Agent.docker_run_command agent "pnpm" ["run"; "-C"; "umami"; "dev:web"]
+    |> Process.check
+  in
+  unit
+
 let init_tzkt ~tzkt_api_port ~agent ~tezlink_sandbox_endpoint =
   (* Set of functions helpful for Tzkt setup *)
   let spawn_run ?name cmd args =
@@ -98,9 +168,11 @@ let init_tzkt ~tzkt_api_port ~agent ~tezlink_sandbox_endpoint =
 
   (* Clone TZKT sources on `proto23` branch as it supports Seoul. *)
   let* () =
-    run
-      "git"
-      ["clone"; "-b"; "proto23"; "https://github.com/baking-bad/tzkt"; "tzkt"]
+    git_clone
+      agent
+      ~branch:"proto23"
+      "https://github.com/baking-bad/tzkt"
+      "tzkt"
   in
   (* Compile Tzkt indexer and API. The output of the compilation is sent
      to different directory to prevent collision. *)
@@ -180,7 +252,7 @@ let init_tzkt ~tzkt_api_port ~agent ~tezlink_sandbox_endpoint =
       ~port:api_port_arg
       ()
   in
-  unit
+  Lwt.return api_port
 
 let init_tezlink_sequencer (cloud : Cloud.t) (name : string)
     (rpc_port : int option) agent =
@@ -316,9 +388,15 @@ let register (module Cli : Scenarios_cli.Tezlink) =
           Cli.public_rpc_port
           tezlink_sequencer_agent
       in
-      let* () =
+      let* tzkt_api_port =
         init_tzkt
           ~tzkt_api_port:Cli.tzkt_api_port
+          ~agent:tezlink_sequencer_agent
+          ~tezlink_sandbox_endpoint
+      in
+      let* () =
+        init_umami
+          ~tzkt_api_port
           ~agent:tezlink_sequencer_agent
           ~tezlink_sandbox_endpoint
       in

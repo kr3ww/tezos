@@ -48,9 +48,9 @@ RUN apt-get update && apt-get install -y \
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 # Create a script file sourced by both interactive and non-interactive bash shells
-ENV BASH_ENV /root/.bash_env
+ENV BASH_ENV=/root/.bash_env
 RUN touch "${BASH_ENV}"
-RUN echo '. "${BASH_ENV}"' >> /root/.bashrc
+RUN echo '. /root/.bash_env' >> /root/.bashrc
 
 COPY images/ci/scripts/install-nvm.sh /tmp/install-nvm.sh
 ENV PROFILE="${BASH_ENV}"
@@ -59,9 +59,10 @@ RUN /tmp/install-nvm.sh \
 
 RUN echo node > .nvmrc
 RUN nvm install node
+RUN npm install --global yarn
 
 # Install pnpm for Umami web
-RUN wget -qO- https://get.pnpm.io/install.sh | ENV="$HOME/.bashrc" SHELL="$(which bash)" bash -
+RUN wget -qO- https://get.pnpm.io/install.sh | ENV="$HOME/.bashrc" SHELL="/bin/bash" bash -
 
 # Add Microsoft keys and repo, to be able to install dotnet to run TZKT
 
