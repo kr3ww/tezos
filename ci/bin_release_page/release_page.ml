@@ -348,7 +348,10 @@ let () =
       ~long:"component"
       ~description:
         "Name of the Component for which you are building the release page.\n\
-         Choose this carefully, as it will be used for paths and titles."
+         Choose this carefully, as it will be used for paths and titles.\n\
+         In case the component is \"octez\", the release assets will be pulled \
+         from toplevel directory, instead of COMPONENT/COMPONENT-vX.Y as for \
+         any other component."
       ~placeholder:"COMPONENT"
       ~short:'c'
       ()
@@ -385,8 +388,8 @@ let () =
       ~description:
         "subpath of the releases assets the S3 bucket.\n\
          Useful in case the bucket is not used only for the release page. For \
-         instance, the `octez.tezos.com` S3 bucket is also used for the \
-         documentation. Thus, the release assets are stored in \
+         instance, the `site-prod.octez.tezos.com` S3 bucket is also used for \
+         the documentation. Thus, the release assets are stored in \
          `octez.tezos.com/releases/`. In that case <PATH> is `/releases`."
       ~placeholder:"PATH"
       ""
@@ -394,7 +397,12 @@ let () =
   let url =
     Clap.default_string
       ~long:"url"
-      ~description:"URL of the bucket"
+      ~description:
+        "The URL of the bucket. By default it is the name of the bucket.\n\
+         This should be used in case the URL of the web page is not the same \
+         as the S3 bucket name.\n\
+         For instance, the `site-prod.octez.tezos.com` bucket should be used \
+         with `octez.tezos.com` URL."
       ~placeholder:"URL"
       bucket
   in
