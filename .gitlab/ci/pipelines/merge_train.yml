@@ -77,6 +77,9 @@ oc.docker:rust-toolchain:amd64:
   stage: images
   tags:
   - gcp
+  needs:
+  - job: docker-base-tag
+    optional: true
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -4256,6 +4259,8 @@ oc.docker:amd64:
     CI_DOCKER_HUB: "false"
     DOCKER_BUILD_TARGET: with-evm-artifacts
     IMAGE_ARCH_PREFIX: amd64_
+    DEBIAN_TARGET: $DEBIAN_TARGET
+    DEBIAN_LABEL: $DEBIAN_LABEL
     EXECUTABLE_FILES: script-inputs/released-executables script-inputs/experimental-executables
 
 oc.docker:arm64:
@@ -4287,6 +4292,8 @@ oc.docker:arm64:
     CI_DOCKER_HUB: "false"
     DOCKER_BUILD_TARGET: without-evm-artifacts
     IMAGE_ARCH_PREFIX: arm64_
+    DEBIAN_TARGET: $DEBIAN_TARGET
+    DEBIAN_LABEL: $DEBIAN_LABEL
     EXECUTABLE_FILES: script-inputs/released-executables script-inputs/experimental-executables
 
 oc.script.docker_verify_image_arm64:

@@ -640,6 +640,12 @@ module Base_images : sig
   val base_images_child_pipeline_manual : Pipeline.child_pipeline
 
   val job_docker_base_tag : tezos_job
+
+  val job_base_images_trigger_before_merging : tezos_job
+
+  val job_base_images_trigger_merge_train : tezos_job
+
+  val job_base_images_trigger_scheduled : tezos_job
 end
 
 module Images : sig

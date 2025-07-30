@@ -381,30 +381,6 @@ let jobs pipeline_type =
       ~parent_pipeline_name:(code_verification_pipeline_name pipeline_type)
       child_pipeline_path
   in
-  (* both these jobs need to be declared here as many depend on the
-     job_docker_base_tag to deduce the label used for their docker image *)
-  let job_base_images_trigger =
-    trigger_job
-      ~__POS__
-      ~rules:(make_rules ~manual:No ~changes:changeset_base_images ())
-      ~stage:Stages.images
-      ~dependencies:(Dependent [])
-      Base_images.base_images_child_pipeline
-  in
-  let job_docker_base_tag =
-    job_docker_base_tag
-      ~dependencies:(Dependent [Optional job_base_images_trigger])
-      ~patterns:
-        [
-          ( "debian",
-            "images/base-images/Dockerfile.debian \
-             scripts/ci/build-base-images.sh" );
-          ( "rpm",
-            "images/base-images/Dockerfile.rpm scripts/ci/build-base-images.sh"
-          );
-        ]
-      ~stage:Stages.images
-  in
   (* Sanity jobs *)
   let sanity =
     let stage = Stages.sanity in
@@ -961,7 +937,9 @@ let jobs pipeline_type =
             ("DEBIAN_REGISTRY", "$debian_REGISTRY");
           ]
         ~dependencies:
-          (dependencies_needs_start ~docker_tag:job_docker_base_tag ())
+          (dependencies_needs_start
+             ~docker_tag:Base_images.job_docker_base_tag
+             ())
         Debian_repository.child_pipeline_partial_auto
     in
     (* the full pipeline only runs on master or scheduled pipelines *)
@@ -1886,9 +1864,18 @@ let jobs pipeline_type =
     in
     let jobs_base_images =
       match pipeline_type with
-      | Before_merging | Merge_train ->
-          [job_docker_base_tag; job_base_images_trigger]
-      | Schedule_extended_test -> [job_base_images_trigger]
+      | Before_merging ->
+          [
+            Base_images.job_docker_base_tag;
+            Base_images.job_base_images_trigger_before_merging;
+          ]
+      | Merge_train ->
+          [
+            Base_images.job_docker_base_tag;
+            Base_images.job_base_images_trigger_merge_train;
+          ]
+      | Schedule_extended_test ->
+          [Base_images.job_base_images_trigger_scheduled]
     in
     let jobs_debian =
       match pipeline_type with
@@ -2098,7 +2085,7 @@ let jobs pipeline_type =
       trigger_job
         ~__POS__
         ~rules:(make_rules ~manual:Yes ())
-        ~dependencies:(Dependent [Job job_docker_base_tag])
+        ~dependencies:(Dependent [Job Base_images.job_docker_base_tag])
         ~variables:
           [
             ("DEBIAN_LABEL", "$debian_LABEL");

@@ -55,6 +55,9 @@ oc.docker:rust-toolchain:amd64:
   stage: images
   tags:
   - gcp
+  needs:
+  - job: docker-base-tag
+    optional: true
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -1736,7 +1739,7 @@ trigger:base_images:
   variables:
     PIPELINE_TYPE: schedule_extended_test-base_images
   rules:
-  - when: always
+  - when: on_success
   needs: []
   trigger:
     include: .gitlab/ci/pipelines/base_images.yml

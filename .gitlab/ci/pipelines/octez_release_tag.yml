@@ -182,6 +182,8 @@ oc.docker:amd64:
     CI_DOCKER_HUB: "true"
     DOCKER_BUILD_TARGET: without-evm-artifacts
     IMAGE_ARCH_PREFIX: amd64_
+    DEBIAN_TARGET: $DEBIAN_TARGET
+    DEBIAN_LABEL: $DEBIAN_LABEL
     EXECUTABLE_FILES: script-inputs/released-executables
 
 oc.docker:arm64:
@@ -206,6 +208,8 @@ oc.docker:arm64:
     CI_DOCKER_HUB: "true"
     DOCKER_BUILD_TARGET: without-evm-artifacts
     IMAGE_ARCH_PREFIX: arm64_
+    DEBIAN_TARGET: $DEBIAN_TARGET
+    DEBIAN_LABEL: $DEBIAN_LABEL
     EXECUTABLE_FILES: script-inputs/released-executables
 
 oc.install-release-homebrew:

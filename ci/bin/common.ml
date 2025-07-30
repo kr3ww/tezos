@@ -727,6 +727,8 @@ let job_docker_build ?rules ?dependencies ~__POS__ ~arch ?storage
         if with_evm_artifacts then "with-evm-artifacts"
         else "without-evm-artifacts" );
       ("IMAGE_ARCH_PREFIX", arch_string ^ "_");
+      ("DEBIAN_TARGET", "$DEBIAN_TARGET");
+      ("DEBIAN_LABEL", "$DEBIAN_LABEL");
       ( "EXECUTABLE_FILES",
         match docker_build_type with
         | Release -> "script-inputs/released-executables"

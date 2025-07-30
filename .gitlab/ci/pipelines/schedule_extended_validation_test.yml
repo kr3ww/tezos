@@ -33,6 +33,9 @@ oc.docker:rust-toolchain:amd64:
   stage: images
   tags:
   - gcp
+  needs:
+  - job: docker-base-tag
+    optional: true
   dependencies: []
   timeout: 60 minutes
   before_script:

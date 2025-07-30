@@ -1649,19 +1649,44 @@ module Base_images = struct
 
   (* both these jobs need to be declared here as many depend on the
      job_docker_base_tag to deduce the label used for their docker image *)
-  let job_base_images_trigger =
+  let job_base_images_trigger parent_pipeline_name =
+    let changeset_base_images =
+      Changeset.make
+        ["images/base-images/**/*"; "scripts/ci/build-base-images.sh"]
+    in
     trigger_job
       ~__POS__
-        (*
-      ~rules:(make_rules ~manual:No ~changes:changeset_base_images ())
-      *)
+      ~rules:
+        [
+          job_rule
+            ~changes:(Changeset.encode changeset_base_images)
+            ~when_:On_success
+            ();
+        ]
       ~stage:Stages.images
       ~dependencies:(Dependent [])
+      ~parent_pipeline_name
+      base_images_child_pipeline
+
+  let job_base_images_trigger_before_merging =
+    job_base_images_trigger "before_merging"
+
+  let job_base_images_trigger_merge_train =
+    job_base_images_trigger "merge_train"
+
+  let job_base_images_trigger_scheduled =
+    trigger_job
+      ~__POS__
+      ~rules:[job_rule ~when_:On_success ()]
+      ~stage:Stages.images
+      ~dependencies:(Dependent [])
+      ~parent_pipeline_name:"schedule_extended_test"
       base_images_child_pipeline
 
   let job_docker_base_tag =
     job_docker_base_tag
-      ~dependencies:(Dependent [Optional job_base_images_trigger])
+      ~dependencies:
+        (Dependent [Optional job_base_images_trigger_before_merging])
       ~patterns:
         [
           ( "debian",
@@ -1727,6 +1752,7 @@ module Images = struct
         ?storage
         ~skip_docker_initialization:true
         ~stage
+        ~dependencies:(Dependent [Optional Base_images.job_docker_base_tag])
         ~name:("oc.docker:rust-toolchain:" ^ arch_to_string_alt arch)
         ~description:
           ("Build internal rust-toolchain images for " ^ arch_to_string_alt arch)
