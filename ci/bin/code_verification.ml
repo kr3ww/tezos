@@ -640,6 +640,7 @@ let jobs pipeline_type =
       ~arch:Amd64
       ~cpu:Very_high
       ~dependencies:(Dependent [])
+      ~sccache_size:"2G"
       ~retry:
         {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
       ~release:false
