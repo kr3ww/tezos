@@ -4349,6 +4349,18 @@ trigger:base_images:
     include: .gitlab/ci/pipelines/base_images.yml
     strategy: depend
 
+trigger:ci_images:
+  stage: manual
+  variables:
+    PIPELINE_TYPE: before_merging-ci_images
+  rules:
+  - when: manual
+    allow_failure: true
+  needs: []
+  trigger:
+    include: .gitlab/ci/pipelines/ci_images.yml
+    strategy: depend
+
 oc.docker:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: manual

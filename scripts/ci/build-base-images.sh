@@ -7,6 +7,7 @@ BINFMT_VERSION=9.2.2-52
 
 LATEST_TAG="${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}"
 LATEST_TAG_GENERIC="${CI_COMMIT_REF_SLUG}"
+PLATFORM="${PLATFORM:-"linux/amd64,linux/arm64"}"
 
 ## Build multi-arch Docker image
 gcp="${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$DISTRIBUTION:$RELEASE-${LATEST_TAG}"
@@ -23,7 +24,7 @@ docker buildx create --use --name tezos || echo "Warning: Docker builder instanc
 echo "Building images to GCP registries ..."
 # shellcheck disable=SC2046
 docker buildx build --push \
-  --platform linux/amd64,linux/arm64 \
+  --platform "$PLATFORM" \
   --label "com.tezos.build-pipeline-id"="${CI_PIPELINE_ID}" \
   --label "com.tezos.build-pipeline-url"="${CI_PIPELINE_URL}" \
   --label "com.tezos.build-job-id"="${CI_JOB_ID}" \
