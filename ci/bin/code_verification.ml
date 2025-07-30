@@ -2159,4 +2159,11 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual
+  ignore
+    (start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual) ;
+  let job_tezt_fetch_records =
+    Tezt.job_tezt_fetch_records
+      ~rules:(make_rules ~changes:changeset_octez ())
+      ()
+  in
+  [job_tezt_fetch_records] @ start_stage
