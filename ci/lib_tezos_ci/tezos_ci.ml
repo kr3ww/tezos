@@ -1331,6 +1331,14 @@ module Stages = struct
 
   let build = Stage.register "build"
 
+  let build_released = Stage.register "build-released"
+
+  let build_exp_dev_extra = Stage.register "build-exp-dev-extra"
+
+  let build_experimental = Stage.register "build-experimental"
+
+  let build_dev_extra = Stage.register "build-dev-extra"
+
   let test = Stage.register "test"
 
   let test_coverage = Stage.register "test_coverage"

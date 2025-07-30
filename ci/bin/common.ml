@@ -738,8 +738,9 @@ type bin_package_group = A | B
 
 let bin_package_image = Image.mk_external ~image_path:"$DISTRIBUTION"
 
-let job_build_dynamic_binaries ?(suffix = "") ?rules ~__POS__ ~arch ?retry ?cpu
-    ?storage ?(release = false) ?dependencies ?(sccache_size = "5G") () =
+let job_build_dynamic_binaries ?(stage = Stages.build) ?(suffix = "") ?rules
+    ~__POS__ ~arch ?retry ?cpu ?storage ?(release = false) ?dependencies
+    ?(sccache_size = "5G") () =
   let arch_string = arch_to_string arch in
   let name =
     sf
@@ -798,7 +799,7 @@ let job_build_dynamic_binaries ?(suffix = "") ?rules ~__POS__ ~arch ?retry ?cpu
       ?rules
       ?dependencies
       ~__POS__
-      ~stage:Stages.build
+      ~stage
       ~arch
       ?retry
       ?cpu

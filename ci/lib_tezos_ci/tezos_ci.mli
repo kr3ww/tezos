@@ -617,6 +617,14 @@ module Stages : sig
 
   val build : Stage.t
 
+  val build_released : Stage.t
+
+  val build_exp_dev_extra : Stage.t
+
+  val build_experimental : Stage.t
+
+  val build_dev_extra : Stage.t
+
   val test : Stage.t
 
   val test_coverage : Stage.t
