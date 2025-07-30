@@ -10,8 +10,6 @@ type tezos_job
 
 module Rules : module type of Rules
 
-module Runners : module type of Runners
-
 (** The name of a {!tezos_job} as given to [~name] of {!job}.
 
     This returns the stem of the job name. Parallel jobs produce
