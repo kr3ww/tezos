@@ -104,7 +104,7 @@ let variables : variables =
 (** {3 Components} *)
 
 (* This must be done before registering shared pipelines. *)
-let () = Grafazos.register ()
+(* let () = Grafazos.register () *)
 
 (** {3 General pipelines} *)
 
