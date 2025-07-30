@@ -54,14 +54,6 @@ type tezos_job = {
   image_builders : tezos_job list;
 }
 
-type tezos_image =
-  | Internal of {
-      image : Gitlab_ci.Types.image;
-      builder_amd64 : tezos_job;
-      builder_arm64 : tezos_job option;
-    }
-  | External of Gitlab_ci.Types.image
-
 let name_of_generic_job (generic_job : Gitlab_ci.Types.generic_job) =
   match generic_job with Job {name; _} | Trigger_job {name; _} -> name
 
@@ -589,6 +581,14 @@ module Pipeline = struct
           pipelines ;
         exit 1
 end
+
+type tezos_image =
+  | Internal of {
+      image : Gitlab_ci.Types.image;
+      builder_amd64 : tezos_job;
+      builder_arm64 : tezos_job option;
+    }
+  | External of Gitlab_ci.Types.image
 
 module Image = struct
   type t = tezos_image
