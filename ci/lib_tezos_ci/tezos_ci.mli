@@ -284,6 +284,8 @@ module Changeset : sig
   val ( @ ) : t -> t -> t
 end
 
+(** {2 Runners} *)
+
 (** Represents architectures. *)
 type arch = Amd64 | Arm64
 
@@ -335,6 +337,19 @@ val arch_of_tag : tag -> arch option
 
 (** The string representation of a tag. *)
 val string_of_tag : tag -> string
+
+(** The list of available CPU profiling tags for runners. *)
+type cpu =
+  | Normal  (** Target default Gitlab runner pool. *)
+  | High  (** Target GCP high runner pool. *)
+  | Very_high  (** Target GCP very high runner pool. *)
+
+(** The list of storage profiling tags for runners. *)
+type storage =
+  | Network  (** Target default storage runner pool. *)
+  | Ramfs  (** Target ramfs storage runner pool. *)
+
+(** {2 Job dependencies} *)
 
 (** A job dependency.
 
@@ -390,15 +405,6 @@ type git_strategy =
     Translates {!git_strategy} to values of accepted by the GitLab
     CI/CD YAML variable [GIT_STRATEGY]. *)
 val enc_git_strategy : git_strategy -> string
-
-type cpu =
-  | Normal  (** Target default Gitlab runner pool. *)
-  | High  (** Target GCP high runner pool. *)
-  | Very_high  (** Target GCP very high runner pool. *)
-
-type storage =
-  | Network  (** Target default storage runner pool. *)
-  | Ramfs  (** Target ramfs storage runner pool. *)
 
 (** Define a job.
 
