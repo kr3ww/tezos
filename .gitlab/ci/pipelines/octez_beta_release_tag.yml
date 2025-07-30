@@ -411,7 +411,7 @@ oc.build-data_packages:
     - packages/$DISTRIBUTION/$RELEASE
 
 apt_repo_debian:
-  image: debian:bookworm
+  image: ${DEBIAN_REGISTRY}/debian:bookworm${DEBIAN_LABEL}
   stage: publish
   tags:
   - gcp_not_interruptible

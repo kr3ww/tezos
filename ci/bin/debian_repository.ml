@@ -256,7 +256,9 @@ let jobs pipeline_type =
            ])
       ~variables:(archs_variables pipeline_type)
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
-      ~image:Images.debian_bookworm
+      ~image:
+        (Image.mk_external
+           ~image_path:"${DEBIAN_REGISTRY}/debian:bookworm${DEBIAN_LABEL}")
       ["./scripts/ci/create_debian_repo.sh debian bookworm"]
   in
   let job_apt_repo_ubuntu =
