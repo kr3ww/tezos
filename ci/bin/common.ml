@@ -738,14 +738,15 @@ type bin_package_group = A | B
 
 let bin_package_image = Image.mk_external ~image_path:"$DISTRIBUTION"
 
-let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?retry ?cpu ?storage
-    ?(release = false) ?dependencies ?(sccache_size = "5G") () =
+let job_build_dynamic_binaries ?(suffix = "") ?rules ~__POS__ ~arch ?retry ?cpu
+    ?storage ?(release = false) ?dependencies ?(sccache_size = "5G") () =
   let arch_string = arch_to_string arch in
   let name =
     sf
-      "oc.build_%s-%s"
+      "oc.build_%s-%s%s"
       arch_string
       (if release then "released" else "exp-dev-extra")
+      suffix
   in
   let executable_files =
     if release then "script-inputs/released-executables"

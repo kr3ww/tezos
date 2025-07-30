@@ -663,6 +663,21 @@ let jobs pipeline_type =
       ()
   in
 
+  let job_build_x86_64_exp_dev_extra_new =
+    job_build_dynamic_binaries
+      ~__POS__
+      ~arch:Amd64
+      ~cpu:Very_high
+      ~suffix:"-new"
+      ~dependencies:(Dependent [])
+      ~retry:
+        {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
+      ~release:false
+      ~rules:(make_rules ~changes:changeset_octez_or_doc ())
+      ()
+    |> enable_dune_cache ~key:build_cache_key ~policy:Push
+  in
+
   let job_build_x86_64_experimental =
     job_build_dynamic_binaries_new
       ~__POS__
@@ -2197,6 +2212,7 @@ let jobs pipeline_type =
     job_build_x86_64_release;
     job_build_x86_64_exp_dev_extra;
     job_build_x86_64_released;
+    job_build_x86_64_exp_dev_extra_new;
     job_build_x86_64_experimental;
     job_build_x86_64_dev_extra;
   ]
