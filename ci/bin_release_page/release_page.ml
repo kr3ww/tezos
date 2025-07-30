@@ -18,7 +18,7 @@ module Storage = struct
     Format.printf "Getting %s from %s@." file path ;
     let command =
       Format.sprintf
-        "aws s3 cp \"%s/%s\" \"%s\""
+        "aws s3 cp \"s3://%s/%s\" \"%s\""
         path
         file
         (Filename.concat temp_dir target)
@@ -35,7 +35,9 @@ module Storage = struct
   let get_folder_content ~path =
     let command =
       (* awk is used to print only the last field from each line. *)
-      Format.sprintf "aws s3 ls \"%s\" --recursive | awk '{print $NF}'" path
+      Format.sprintf
+        "aws s3 ls \"s3://%s\" --recursive | awk '{print $NF}'"
+        path
     in
     let ic = Unix.open_process_in command in
     let result = ref [] in
@@ -61,6 +63,7 @@ type component = {
   name : string;
   path : string;
   binaries_path : version -> string;
+  url : string;
 }
 
 type section = {title : string; content : content}
@@ -185,7 +188,7 @@ let binaries_links ~component ~arch binaries =
         if Filename.basename binary = "sha256sums.txt" then
           link
             (Filename.basename binary)
-            ("https://" ^ component.path ^ "/" ^ binary)
+            ("https://" ^ component.url ^ "/" ^ binary)
         else
           let command =
             Format.asprintf
@@ -200,7 +203,7 @@ let binaries_links ~component ~arch binaries =
             [
               link
                 (Filename.basename binary)
-                ("https://" ^ component.path ^ "/" ^ binary);
+                ("https://" ^ component.url ^ "/" ^ binary);
               Text " ";
               Text
                 (Format.sprintf
@@ -343,7 +346,12 @@ let () =
   let component =
     Clap.mandatory_string
       ~long:"component"
-      ~description:"Component name"
+      ~description:
+        "Name of the Component for which you are building the release page.\n\
+         Choose this carefully, as it will be used for paths and titles.\n\
+         In case the component is \"octez\", the release assets will be pulled \
+         from toplevel directory, instead of COMPONENT/COMPONENT-vX.Y as for \
+         any other component."
       ~placeholder:"COMPONENT"
       ~short:'c'
       ()
@@ -351,7 +359,9 @@ let () =
   let title =
     Clap.optional_string
       ~long:"title"
-      ~description:"Title fo the release page"
+      ~description:
+        "Title of the generated the release page. By default, it will be set \
+         to `COMPONENT releases`"
       ~short:'t'
       ~placeholder:"TITLE"
       ()
@@ -362,16 +372,39 @@ let () =
   let bucket =
     Clap.mandatory_string
       ~long:"bucket"
-      ~description:"Bucket name"
+      ~description:
+        "The name of the S3 bucket where the assets for the release page are \
+         stored. All assets listed on the release page are read from this \
+         bucket.\n\n\
+         Note that `BUCKET/PATH` must contain a `COMPONENT/versions.json` file \
+         that is readable, along with the assets associated with each version. \
+         For more details, see the Storage section."
       ~placeholder:"BUCKET"
       ()
   in
   let path =
     Clap.default_string
       ~long:"path"
-      ~description:"Path of the component in the bucket"
+      ~description:
+        "subpath of the releases assets the S3 bucket.\n\
+         Useful in case the bucket is not used only for the release page. For \
+         instance, the `site-prod.octez.tezos.com` S3 bucket is also used for \
+         the documentation. Thus, the release assets are stored in \
+         `octez.tezos.com/releases/`. In that case <PATH> is `/releases`."
       ~placeholder:"PATH"
       ""
+  in
+  let url =
+    Clap.default_string
+      ~long:"url"
+      ~description:
+        "The URL of the bucket. By default it is the name of the bucket.\n\
+         This should be used in case the URL of the web page is not the same \
+         as the S3 bucket name.\n\
+         For instance, the `site-prod.octez.tezos.com` bucket should be used \
+         with `octez.tezos.com` URL."
+      ~placeholder:"URL"
+      bucket
   in
   let asset_types =
     Clap.(
@@ -382,8 +415,11 @@ let () =
            ~parse:asset_type_of_string_opt
            ~show:string_of_asset_type)
         ~description:
-          "List of assets types to display in the page. Possible values are \
-           \"changelog\", \"binaries\" and \"packages\"."
+          "List of assets types to display in the page.\n\
+           Possible values are:\n\
+           - \"changelog\"\n\
+           - \"binaries\"\n\
+           - \"packages\"."
         ~placeholder:"ASSET_TYPE"
         ())
   in
@@ -393,13 +429,13 @@ let () =
       name = component;
       path =
         (* For octez, the path is root of the bucket. *)
-        (if component = "octez" then Format.sprintf "s3://%s%s" bucket path
-         else Format.sprintf "s3://%s%s/%s" bucket path component);
+        (if component = "octez" then Format.sprintf "%s%s" bucket path
+         else Format.sprintf "%s%s/%s" bucket path component);
       binaries_path =
         (fun version ->
           if component = "octez" then
             Format.sprintf
-              "s3://%s%s/%s-v%i.%i%s/binaries"
+              "%s%s/%s-v%i.%i%s/binaries"
               bucket
               path
               component
@@ -410,7 +446,7 @@ let () =
               | None -> "")
           else
             Format.sprintf
-              "s3://%s%s/%s/%s-v%i.%i%s/binaries"
+              "%s%s/%s/%s-v%i.%i%s/binaries"
               bucket
               path
               component
@@ -420,6 +456,7 @@ let () =
               (match version.rc with
               | Some n -> Format.sprintf "-rc%s" @@ string_of_int n
               | None -> ""));
+      url;
     }
   in
   let versions = get_versions ~component in
