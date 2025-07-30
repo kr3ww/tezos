@@ -2166,4 +2166,4 @@ let jobs pipeline_type =
       ~rules:(make_rules ~changes:changeset_octez ())
       ()
   in
-  [job_tezt_fetch_records] @ start_stage
+  [job_tezt_fetch_records]
