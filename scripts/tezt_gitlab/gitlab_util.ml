@@ -57,6 +57,7 @@ let get_last_merged_pipeline ~project ~default_branch () =
   in
   aux commits
 
+(* TODO add specific message if necessary for [oc.tezt:fetch-records] *)
 let get_last_schedule_pipeline ?status ?matching ~project () =
   Log.info
     "Fetching scheduled pipelines for %s%s%s..."
