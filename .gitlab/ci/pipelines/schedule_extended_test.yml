@@ -4,6 +4,9 @@
 stages:
 - images
 - build
+- build-released
+- build-experimental
+- build-dev-extra
 
 oc.docker:ci:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
@@ -171,7 +174,7 @@ oc.build_x86_64-exp-dev-extra:
 
 new.oc.build_x86_64-released:
   image: ${ci_image_name}/build:${ci_image_tag}
-  stage: build
+  stage: build-released
   tags:
   - gcp_very_high_cpu_ramfs
   rules:
@@ -314,7 +317,7 @@ oc.build_x86_64-exp-dev-extra-new:
 
 new.oc.build_x86_64-experimental:
   image: ${ci_image_name}/build:${ci_image_tag}
-  stage: build
+  stage: build-experimental
   tags:
   - gcp_very_high_cpu
   rules:
@@ -389,7 +392,7 @@ new.oc.build_x86_64-experimental:
 
 new.oc.build_x86_64-dev-extra:
   image: ${ci_image_name}/build:${ci_image_tag}
-  stage: build
+  stage: build-dev-extra
   tags:
   - gcp_very_high_cpu
   rules:
