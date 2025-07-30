@@ -618,6 +618,7 @@ let jobs pipeline_type =
     job_build_dynamic_binaries
       ~__POS__
       ~arch:Amd64
+      ~stage:Stages.build_released
       ~cpu:Very_high
       ~storage:Ramfs
       ~dependencies:(Dependent [])
@@ -639,6 +640,7 @@ let jobs pipeline_type =
       ~__POS__
       ~arch:Amd64
       ~cpu:Very_high
+      ~stage:Stages.build_exp_dev_extra
       ~dependencies:(Dependent [])
       ~sccache_size:"2G"
       ~retry:
@@ -667,6 +669,7 @@ let jobs pipeline_type =
   let job_build_x86_64_exp_dev_extra_new =
     job_build_dynamic_binaries
       ~__POS__
+      ~stage:Stages.build_exp_dev_extra
       ~arch:Amd64
       ~cpu:Very_high
       ~suffix:"-new"
