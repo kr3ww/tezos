@@ -33,18 +33,6 @@ module Stage = struct
   let index (Stage {name = _; index}) = index
 end
 
-let templates_to_config (templates : Gitlab_ci.Types.template list) =
-  match templates with
-  | [] -> [] (* empty includes are forbidden *)
-  | _ :: _ ->
-      [
-        Gitlab_ci.Types.Include
-          (List.map
-             (fun template ->
-               {Gitlab_ci.Types.subkey = Template template; rules = []})
-             templates);
-      ]
-
 type tezos_job = {
   job : Gitlab_ci.Types.generic_job;
   source_position : string * int * int * int;
@@ -59,23 +47,13 @@ let name_of_generic_job (generic_job : Gitlab_ci.Types.generic_job) =
 
 let name_of_tezos_job tezos_job = name_of_generic_job tezos_job.job
 
-let tezos_job_to_config_elements (j : tezos_job) =
-  let source_comment =
-    if Cli.config.inline_source_info then
-      let file, line, _, _ = j.source_position in
-      let source_info = sf "(generated from %s:%d)" file line in
-      [Gitlab_ci.Types.Comment source_info]
-    else []
-  in
-  source_comment @ [Gitlab_ci.Types.Generic_job j.job]
+let generated_files = ref String_set.empty
 
 let header =
   {|# This file was automatically generated, do not edit.
 # Edit file ci/bin/main.ml instead.
 
 |}
-
-let generated_files = ref String_set.empty
 
 let to_file ~filename config =
   if String_set.mem filename !generated_files then
@@ -356,6 +334,28 @@ module Pipeline = struct
     in
     List.iter replace_template jobs ;
     Hashtbl.to_seq_keys templates |> List.of_seq
+
+  let templates_to_config (templates : Gitlab_ci.Types.template list) =
+    match templates with
+    | [] -> [] (* empty includes are forbidden *)
+    | _ :: _ ->
+        [
+          Gitlab_ci.Types.Include
+            (List.map
+               (fun template ->
+                 {Gitlab_ci.Types.subkey = Template template; rules = []})
+               templates);
+        ]
+
+  let tezos_job_to_config_elements (j : tezos_job) =
+    let source_comment =
+      if Cli.config.inline_source_info then
+        let file, line, _, _ = j.source_position in
+        let source_info = sf "(generated from %s:%d)" file line in
+        [Gitlab_ci.Types.Comment source_info]
+      else []
+    in
+    source_comment @ [Gitlab_ci.Types.Generic_job j.job]
 
   let write_registered_pipeline pipeline =
     let pipeline = add_image_builders pipeline in
