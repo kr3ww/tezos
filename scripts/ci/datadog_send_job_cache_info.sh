@@ -54,7 +54,7 @@ get_cache_size() {
     export "${cache_name}_SIZE_HUMAN=${size_human:-0}"
     # Add tags for datadog
     # shellcheck disable=SC3059
-    TAGS="$TAGS --tags {cache_name,,}_${SECTION}:${size_bytes:-0}"
+    TAGS="$TAGS --tags ${cache_name,,}_${SECTION}:${size_bytes:-0}"
 
 
 }
