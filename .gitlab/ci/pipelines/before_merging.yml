@@ -206,7 +206,7 @@ oc.build_x86_64-exp-dev-extra-new:
     paths:
     - $CI_PROJECT_DIR/_target
     policy: pull-push
-  - key: dune-build-cache-$CI_PIPELINE_ID-${CI_PIPELINE_CREATED_AT:0:7}
+  - key: dune-build-cache-$CI_PIPELINE_ID-$CI_PIPELINE_CREATED_AT
     paths:
     - $CI_PROJECT_DIR/_dune_cache
     policy: push
@@ -219,6 +219,7 @@ oc.build_x86_64-exp-dev-extra-new:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - export CACHE_WEEK=$(date +%Y-W%V)
   script:
+  - echo ${CI_PIPELINE_CREATED_AT:0:7}
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
   - ./scripts/ci/sccache-stop.sh
