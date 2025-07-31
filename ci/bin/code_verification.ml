@@ -635,7 +635,7 @@ let jobs pipeline_type =
   let build_cache_key =
     "dune-build-cache-"
     ^ Gitlab_ci.Predefined_vars.(show ci_pipeline_id)
-    ^ "-$(date +%V)"
+    ^ "-${CACHE_WEEK}"
   in
   let job_build_x86_64_exp_dev_extra =
     job_build_dynamic_binaries

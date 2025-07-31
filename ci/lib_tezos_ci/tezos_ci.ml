@@ -1493,7 +1493,7 @@ module Cache = struct
         ~default:
           ("dune-cache-"
           ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug)
-          ^ week_number)
+          ^ "-${CACHE_WEEK}")
         key
     in
     job
@@ -1502,6 +1502,7 @@ module Cache = struct
            ("DUNE_CACHE", "enabled");
            ("DUNE_CACHE_STORAGE_MODE", if copy_mode then "copy" else "hardlink");
            ("DUNE_CACHE_ROOT", path);
+           ("CACHE_WEEK", "$(date +%Y-W%V)");
          ]
     |> append_cache (cache ?policy ~key [path])
     |> append_after_script
