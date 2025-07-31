@@ -456,11 +456,18 @@ fn execute_smart_contract<'a>(
 fn pay_fees<Host: Runtime>(
     host: &mut Host,
     validation_info: &mut ValidationInfo,
-) -> Result<(), ValidityError> {
+    operation: &ManagerOperation<OperationContent>,
+) -> Result<Vec<BalanceUpdate>, ValidityError> {
+    let (src_delta, block_fees) =
+        crate::compute_fees_balance_updates(&operation.source, &operation.fee)
+            .map_err(|_| ValidityError::BigIntError)?;
+
     validation_info
         .source_account
         .set_balance(host, &validation_info.new_source_balance)
-        .map_err(|_| ValidityError::FailedToUpdateBalance)
+        .map_err(|_| ValidityError::FailedToUpdateBalance)?;
+
+    Ok(vec![src_delta, block_fees])
 }
 
 macro_rules! try_with_fail_receipt {
@@ -529,10 +536,10 @@ pub fn validate_and_apply_operation<Host: Runtime>(
 
     log!(safe_host, Debug, "Updates balance to pay fees");
 
-    try_with_fail_receipt!(
+    let balance_updates = try_with_fail_receipt!(
         safe_host,
         "Could not update balance",
-        pay_fees(&mut safe_host, &mut validation_info),
+        pay_fees(&mut safe_host, &mut validation_info, &manager_operation),
         manager_operation
     );
 
@@ -540,8 +547,13 @@ pub fn validate_and_apply_operation<Host: Runtime>(
     safe_host.promote_trace()?;
     safe_host.start()?;
 
-    let receipt =
-        apply_operation(&mut safe_host, context, &manager_operation, validation_info);
+    let receipt = apply_operation(
+        &mut safe_host,
+        context,
+        &manager_operation,
+        validation_info,
+        balance_updates,
+    );
 
     if is_applied(&receipt) {
         safe_host.promote()?;
@@ -558,17 +570,17 @@ fn apply_operation<Host: Runtime>(
     context: &Context,
     operation: &ManagerOperation<OperationContent>,
     validation_info: ValidationInfo,
+    balance_updates: Vec<BalanceUpdate>,
 ) -> OperationResultSum {
     let ValidationInfo {
         new_source_balance,
         mut source_account,
-        balance_updates: validation_balance_updates,
     } = validation_info;
     match operation.operation {
         OperationContent::Reveal(RevealContent { ref pk, proof: _ }) => {
             let reveal_result = reveal(host, &operation.source, &mut source_account, pk);
             let manager_result = produce_operation_result(
-                validation_balance_updates,
+                balance_updates,
                 reveal_result.map_err(|e| e.into()),
             );
             OperationResultSum::Reveal(manager_result)
@@ -589,7 +601,7 @@ fn apply_operation<Host: Runtime>(
                 parameters.clone(),
             );
             let manager_result = produce_operation_result(
-                validation_balance_updates,
+                balance_updates,
                 transfer_result
                     .map(TransferTarget::ToContrat)
                     .map_err(|e| e.into()),
