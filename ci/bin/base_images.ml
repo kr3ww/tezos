@@ -70,11 +70,27 @@ let jobs =
       ~matrix:rockylinux_matrix
       "images/base-images/Dockerfile.rpm"
   in
+  let job_rust_based_images =
+    job_docker_authenticated
+      ~__POS__
+      ~name:"oc.base-images.rust"
+      ~stage:Stages.images
+      ~variables:
+        [
+          ("PLATFORM", "linux/amd64,linux/arm64");
+          ("DISTRIBUTION", "debian");
+          ("IMAGE_PATH", "debian");
+          ("RELEASE", "rust");
+        ]
+      ~tag:Gcp_very_high_cpu
+      ["scripts/ci/build-base-images.sh images/base-images/Dockerfile.rust"]
+  in
   [
     job_debian_based_images;
     job_ubuntu_based_images;
     job_fedora_based_images;
     job_rockylinux_based_images;
+    job_rust_based_images;
   ]
 
 let child_pipeline =

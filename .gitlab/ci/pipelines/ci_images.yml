@@ -29,7 +29,12 @@ oc.images.rust-toolchain:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: images
   tags:
-  - gcp_very_high_cpu
+  - gcp_very_high_cpu_ramfs
+  rules:
+  - changes:
+    - images/base-images/Dockerfile.rust
+    - scripts/ci/build-base-images.sh
+    when: on_success
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -42,6 +47,7 @@ oc.images.rust-toolchain:
   variables:
     DOCKER_VERSION: 24.0.7
     DISTRIBUTION: debian
-    IMAGE_PATH: debian
-    RELEASE: unstable
-    PLATFORM: linux/amd64
+    IMAGE_PATH: ${GCP_REGISTRY}/tezos/tezos/debian
+    LABEL: -abate-rest-images-refactor
+    RELEASE: rust$LABEL
+    PLATFORM: linux/arm64
