@@ -27,8 +27,8 @@ use tezos_tezlink::{
     },
     operation_result::{
         is_applied, produce_operation_result, Balance, BalanceTooLow, BalanceUpdate,
-        OperationError, OperationResultSum, Reveal, RevealError, RevealSuccess,
-        TransferError, TransferSuccess, UpdateOrigin, ValidityError,
+        OperationResultSum, Reveal, RevealError, RevealSuccess, TransferError,
+        TransferSuccess, UpdateOrigin, ValidityError,
     },
 };
 use validate::ValidationInfo;
@@ -453,6 +453,21 @@ fn execute_smart_contract<'a>(
     Ok((internal_operations, new_storage))
 }
 
+macro_rules! try_with_fail_receipt {
+    ($safe_host:expr, $msg_prefix:expr, $value:expr) => {
+        match $value {
+            Ok(v) => v,
+            Err(op_err) => {
+                log!($safe_host, Debug, "{}: {:?}", $msg_prefix, op_err);
+                let receipt =
+                    produce_operation_result::<Reveal>(vec![], Err(op_err.into()));
+                $safe_host.revert()?;
+                return Ok(OperationResultSum::Reveal(receipt));
+            }
+        }
+    };
+}
+
 pub fn validate_and_apply_operation<Host: Runtime>(
     host: &mut Host,
     context: &context::Context,
@@ -479,20 +494,11 @@ pub fn validate_and_apply_operation<Host: Runtime>(
 
     log!(safe_host, Debug, "Verifying that the operation is valid");
 
-    let mut validation_info =
-        match validate::validate_operation(&safe_host, context, &operation) {
-            Ok(validation_info) => validation_info,
-            Err(validity_err) => {
-                log!(safe_host, Debug, "Operation is invalid: {:?}", validity_err);
-                // TODO: Don't force the receipt to a reveal receipt
-                let receipt = produce_operation_result::<Reveal>(
-                    vec![],
-                    Err(OperationError::Validation(validity_err)),
-                );
-                safe_host.revert()?;
-                return Ok(OperationResultSum::Reveal(receipt));
-            }
-        };
+    let mut validation_info = try_with_fail_receipt!(
+        safe_host,
+        "Operation is invalid",
+        validate::validate_operation(&safe_host, context, &operation)
+    );
 
     log!(safe_host, Debug, "Operation is valid");
 
@@ -592,15 +598,15 @@ mod tests {
         },
         operation_result::{
             ApplyOperationError, Balance, BalanceTooLow, BalanceUpdate, ContentResult,
-            CounterError, OperationResult, OperationResultSum, RevealError,
-            RevealSuccess, TransferError, TransferSuccess, TransferTarget, UpdateOrigin,
-            ValidityError,
+            CounterError, OperationError, OperationResult, OperationResultSum,
+            RevealError, RevealSuccess, TransferError, TransferSuccess, TransferTarget,
+            UpdateOrigin, ValidityError,
         },
     };
 
     use crate::{
         account_storage::{Manager, TezlinkAccount},
-        context, validate_and_apply_operation, OperationError,
+        context, validate_and_apply_operation,
     };
 
     #[derive(Clone)]
