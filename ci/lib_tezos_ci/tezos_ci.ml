@@ -1722,7 +1722,7 @@ module Images = struct
         ~ci_docker_hub:false
         ~artifacts:
           (artifacts ~reports:(reports ~dotenv:"ci_image_tag.env" ()) [])
-        ["./images/ci_create_ci_images.sh"]
+        ["./images/ci_create_ci_images.sh"; "cat ci_image_tag.env"]
 
     let mk_ci_image ~image_path =
       Image.mk_internal

@@ -20,6 +20,7 @@ oc.docker:ci:amd64:
   - . ./scripts/ci/datadog_send_job_info.sh
   script:
   - ./images/ci_create_ci_images.sh
+  - cat ci_image_tag.env
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
@@ -61,6 +62,7 @@ oc.docker:ci:arm64:
   - . ./scripts/ci/datadog_send_job_info.sh
   script:
   - ./images/ci_create_ci_images.sh
+  - cat ci_image_tag.env
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
