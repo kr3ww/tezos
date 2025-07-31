@@ -633,7 +633,9 @@ let jobs pipeline_type =
      executables, as well as the tezt test suite used by the subsequent
      'tezt' jobs and TPS evaluation tool. *)
   let build_cache_key =
-    "dune-build-cache-" ^ Gitlab_ci.Predefined_vars.(show ci_pipeline_id)
+    "dune-build-cache-"
+    ^ Gitlab_ci.Predefined_vars.(show ci_pipeline_id)
+    ^ "-$(date +%V)"
   in
   let job_build_x86_64_exp_dev_extra =
     job_build_dynamic_binaries
