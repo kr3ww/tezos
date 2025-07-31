@@ -918,8 +918,10 @@ let job_build_dynamic_binaries_new ?rules ~__POS__ ~arch ?retry ?cpu ?storage
     |> enable_cargo_cache
     |> enable_sccache ~cache_size:sccache_size
     |> enable_cargo_target_caches
-    |> append_before_script [". ./scripts/ci/datadog_send_job_cache_info.sh"]
-    |> append_after_script [". ./scripts/ci/datadog_send_job_cache_info.sh"]
+    |> append_before_script
+         [". ./scripts/ci/datadog_send_job_cache_info.sh 'before'"]
+    |> append_after_script
+         [". ./scripts/ci/datadog_send_job_cache_info.sh 'after'"]
   in
 
   (* Disable coverage for arm64 *)

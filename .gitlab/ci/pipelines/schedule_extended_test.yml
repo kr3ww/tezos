@@ -204,12 +204,12 @@ new.oc.build_x86_64-released:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
   - ./scripts/ci/sccache-stop.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     ARCH: x86_64
     EXECUTABLE_FILES: script-inputs/released-executables
@@ -351,12 +351,12 @@ new.oc.build_x86_64-experimental:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
   - ./scripts/ci/sccache-stop.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
@@ -426,12 +426,12 @@ new.oc.build_x86_64-dev-extra:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
   - ./scripts/ci/sccache-stop.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
