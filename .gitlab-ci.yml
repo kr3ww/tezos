@@ -158,6 +158,7 @@ default:
     - runner_system_failure
 
 variables:
+  CACHE_WEEK: $(date +%Y-W+%V)
   ci_image_name: ${GCP_REGISTRY}/${CI_PROJECT_PATH}/ci
   ci_image_name_protected: ${GCP_PROTECTED_REGISTRY}/${CI_PROJECT_PATH}/ci
   rust_toolchain_image_name: ${GCP_REGISTRY}/${CI_PROJECT_PATH}/rust-toolchain

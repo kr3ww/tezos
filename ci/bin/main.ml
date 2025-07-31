@@ -28,6 +28,7 @@ let default =
 (* Top-level [variables:] *)
 let variables : variables =
   [
+    ("CACHE_WEEK", "$(date +%Y-W+%V)");
     (* /!\ [GCP_PUBLIC_REGISTRY] contains the name of the PUBLIC
        registry to and from which Docker images are produced and
        consumed. This variable is defined at the tezos-group level and
