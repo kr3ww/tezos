@@ -42,6 +42,7 @@ pub enum ValidityError {
     BigIntError,
     FailedToFetchCounter,
     FailedToFetchManagerKey,
+    FailedToFetchBalance,
 }
 
 #[derive(Debug, PartialEq, Eq, NomReader, BinWriter)]
