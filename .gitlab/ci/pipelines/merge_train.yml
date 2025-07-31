@@ -197,7 +197,7 @@ oc.build_x86_64-exp-dev-extra:
     paths:
     - $CI_PROJECT_DIR/_target
     policy: pull-push
-  - key: dune-build-cache-$CI_PIPELINE_ID-${CACHE_WEEK}
+  - key: dune-build-cache-$CI_PIPELINE_ID-$CACHE_WEEK
     paths:
     - $CI_PROJECT_DIR/_dune_cache
     policy: push
@@ -208,6 +208,7 @@ oc.build_x86_64-exp-dev-extra:
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  - export CACHE_WEEK=$(date +%Y-W%V)
   script:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
@@ -230,7 +231,6 @@ oc.build_x86_64-exp-dev-extra:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
-    CACHE_WEEK: $(date +%Y-W%V)
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -417,7 +417,7 @@ oc.build_x86_64-exp-dev-extra-new:
     paths:
     - $CI_PROJECT_DIR/_target
     policy: pull-push
-  - key: dune-build-cache-$CI_PIPELINE_ID-${CACHE_WEEK}
+  - key: dune-build-cache-$CI_PIPELINE_ID-$CACHE_WEEK
     paths:
     - $CI_PROJECT_DIR/_dune_cache
     policy: push
@@ -428,6 +428,7 @@ oc.build_x86_64-exp-dev-extra-new:
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  - export CACHE_WEEK=$(date +%Y-W%V)
   script:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
@@ -450,7 +451,6 @@ oc.build_x86_64-exp-dev-extra-new:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
-    CACHE_WEEK: $(date +%Y-W%V)
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -533,7 +533,7 @@ new.oc.build_x86_64-experimental:
     paths:
     - $CI_PROJECT_DIR/_target
     policy: pull-push
-  - key: dune-build-cache-$CI_PIPELINE_ID-${CACHE_WEEK}
+  - key: dune-build-cache-$CI_PIPELINE_ID-$CACHE_WEEK
     paths:
     - $CI_PROJECT_DIR/_dune_cache
     policy: push
@@ -544,6 +544,7 @@ new.oc.build_x86_64-experimental:
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  - export CACHE_WEEK=$(date +%Y-W%V)
   script:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
@@ -564,7 +565,6 @@ new.oc.build_x86_64-experimental:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
-    CACHE_WEEK: $(date +%Y-W%V)
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -647,7 +647,7 @@ new.oc.build_x86_64-dev-extra:
     paths:
     - $CI_PROJECT_DIR/_target
     policy: pull-push
-  - key: dune-build-cache-$CI_PIPELINE_ID-${CACHE_WEEK}
+  - key: dune-build-cache-$CI_PIPELINE_ID-$CACHE_WEEK
     paths:
     - $CI_PROJECT_DIR/_dune_cache
     policy: push
@@ -658,6 +658,7 @@ new.oc.build_x86_64-dev-extra:
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  - export CACHE_WEEK=$(date +%Y-W%V)
   script:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
@@ -680,7 +681,6 @@ new.oc.build_x86_64-dev-extra:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
-    CACHE_WEEK: $(date +%Y-W%V)
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
