@@ -2,6 +2,26 @@
 
 set -eu
 
+
+# Detect if before of after script
+
+# Check if argument is provided
+if [ $# -eq 0 ]; then
+    echo "Usage: $0 <before|after>"
+    exit 1
+fi
+
+# Check if argument is valid
+if [ "$1" != "before" ] && [ "$1" != "after" ]; then
+    echo "Error: Argument must be 'before' or 'after'"
+    echo "Usage: $0 <before|after>"
+    exit 1
+fi
+
+
+SECTION="$1"
+echo "Section: $SECTION"
+
 CARGO_CACHE_DIR=$CI_PROJECT_DIR/.cargo/registry/cache
 DUNE_CACHE_ROOT=$CI_PROJECT_DIR/_dune_cache
 SCCACHE_DIR=$CI_PROJECT_DIR/_sccache
@@ -20,6 +40,7 @@ ETHERLINK_WASM_RUNTIME_TARGET_DIR=$CI_PROJECT_DIR/_target/etherlink_wasm_runtime
 
 # echo "sccache --show-stats" && command -v sccache > /dev/null && sccache --show-stats || echo "sccache not available"
 
+TAGS=""
 
 # Function to get directory size in bytes and human-readable format
 get_cache_size() {
@@ -37,11 +58,15 @@ get_cache_size() {
         export "${cache_name}_SIZE_HUMAN=${size_human}"
 
         echo "${cache_name} cache: ${size_human} (${size_bytes} bytes)"
+
+	TAGS="$TAGS ${SECTION}_${cache_name}:${size_bytes}"
     else
         export "${cache_name}_SIZE_BYTES=0"
         export "${cache_name}_SIZE_HUMAN=0"
 	# shellcheck disable=SC3059
         echo "No ${cache_name,,} cache"
+
+	TAGS="${TAGS} --tags ${SECTION}_${cache_name}:0"
     fi
 }
 
@@ -52,3 +77,14 @@ get_cache_size "$SCCACHE_DIR" "SCCACHE_CACHE"
 get_cache_size "$RUST_DEPS_TARGET_DIR" "RUST_DEPS_CACHE"
 get_cache_size "$RUSTZCASH_DEPS_TARGET_DIR" "RUSTZCASH_DEPS_CACHE"
 get_cache_size "$ETHERLINK_WASM_RUNTIME_TARGET_DIR" "ETHERLINK_WASM_RUNTIME_CACHE"
+
+
+# Send info to Datadog
+
+if command -v datadog-ci > /dev/null 2>&1; then
+  echo "Sending job-level info to Datadog"
+  echo "TAGS=$TAGS"
+  DATADOG_SITE=datadoghq.eu datadog-ci tag --level job"${TAGS}"
+else
+  echo "'datadog-ci' not installed, no job info sent to Datadog"
+fi

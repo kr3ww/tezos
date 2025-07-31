@@ -195,12 +195,12 @@ oc.build_arm64-released:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
   - ./scripts/ci/sccache-stop.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     ARCH: arm64
     EXECUTABLE_FILES: script-inputs/released-executables
@@ -253,12 +253,12 @@ oc.build_arm64-exp-dev-extra:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
   - ./scripts/ci/sccache-stop.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     ARCH: arm64
     EXECUTABLE_FILES: script-inputs/experimental-executables script-inputs/dev-executables
