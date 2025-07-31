@@ -2,6 +2,7 @@
 # Edit file ci/bin/main.ml instead.
 
 stages:
+- start
 - images
 - build-exp-dev-extra
 
@@ -25,6 +26,31 @@ oc.docker:ci:amd64:
   artifacts:
     reports:
       dotenv: ci_image_tag.env
+
+trigger:
+  image: datadog/ci:v2.44.0
+  stage: start
+  tags:
+  - gcp
+  rules:
+  - if: $GITLAB_USER_LOGIN != "nomadic-margebot" && $CI_MERGE_REQUEST_ASSIGNEES !~
+      /nomadic-margebot/ && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train"
+    when: manual
+    allow_failure: false
+  - when: always
+  dependencies: []
+  timeout: 10 minutes
+  before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
+  script:
+  - echo 'Trigger pipeline!'
+  - echo 'CACHE_WEEK=$(date +%Y-W%V)' > cache_week.env
+  - CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
+  - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
+    --tags mr_number:$CI_MERGE_REQUEST_IID
+  artifacts:
+    reports:
+      dotenv: cache_week.env
 
 oc.build_x86_64-exp-dev-extra:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -74,6 +100,7 @@ oc.build_x86_64-exp-dev-extra:
     when: on_success
   needs:
   - oc.docker:ci:amd64
+  - trigger
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -90,7 +117,7 @@ oc.build_x86_64-exp-dev-extra:
     paths:
     - $CI_PROJECT_DIR/_target
     policy: pull-push
-  - key: dune-build-cache-$CI_PIPELINE_ID-${CI_PIPELINE_CREATED_AT:0:7}
+  - key: dune-build-cache-$CI_PIPELINE_ID-$CACHE_WEEK
     paths:
     - $CI_PROJECT_DIR/_dune_cache
     policy: push
@@ -190,6 +217,7 @@ oc.build_x86_64-exp-dev-extra-new:
     when: on_success
   needs:
   - oc.docker:ci:amd64
+  - trigger
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -206,7 +234,7 @@ oc.build_x86_64-exp-dev-extra-new:
     paths:
     - $CI_PROJECT_DIR/_target
     policy: pull-push
-  - key: dune-build-cache-$CI_PIPELINE_ID-${CI_PIPELINE_CREATED_AT:0:7}
+  - key: dune-build-cache-$CI_PIPELINE_ID-$CACHE_WEEK
     paths:
     - $CI_PROJECT_DIR/_dune_cache
     policy: push

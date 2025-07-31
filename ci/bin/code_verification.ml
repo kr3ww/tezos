@@ -353,9 +353,12 @@ let jobs pipeline_type =
                 job_rule ~when_:Always ();
               ]
             ~timeout:(Minutes 10)
+            ~artifacts:
+              (artifacts ~reports:(reports ~dotenv:"cache_week.env" ()) [])
             ~name:"trigger"
             [
               "echo 'Trigger pipeline!'";
+              "echo 'CACHE_WEEK=$(date +%Y-W%V)' > cache_week.env";
               "CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}";
               "DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline \
                --tags pipeline_type:$PIPELINE_TYPE --tags \
@@ -621,7 +624,7 @@ let jobs pipeline_type =
       ~stage:Stages.build_released
       ~cpu:Very_high
       ~storage:Ramfs
-      ~dependencies:(Dependent [])
+      ~dependencies:dependencies_needs_start
       ~retry:
         {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
       ~release:true
@@ -635,7 +638,7 @@ let jobs pipeline_type =
   let build_cache_key =
     "dune-build-cache-"
     ^ Gitlab_ci.Predefined_vars.(show ci_pipeline_id)
-    ^ "-${CI_PIPELINE_CREATED_AT:0:7}"
+    ^ "-$CACHE_WEEK"
     (* TODO find a way to use [Gitlab_ci.Predefined_vars] *)
   in
   let job_build_x86_64_exp_dev_extra =
@@ -644,7 +647,7 @@ let jobs pipeline_type =
       ~arch:Amd64
       ~cpu:Very_high
       ~stage:Stages.build_exp_dev_extra
-      ~dependencies:(Dependent [])
+      ~dependencies:dependencies_needs_start
       ~sccache_size:"2G"
       ~retry:
         {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
@@ -676,7 +679,7 @@ let jobs pipeline_type =
       ~arch:Amd64
       ~cpu:Very_high
       ~suffix:"-new"
-      ~dependencies:(Dependent [])
+      ~dependencies:dependencies_needs_start
       ~retry:
         {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
       ~release:false
@@ -2224,4 +2227,5 @@ let jobs pipeline_type =
       job_build_x86_64_experimental;
       job_build_x86_64_dev_extra;
     ] ;
-  [job_build_x86_64_exp_dev_extra; job_build_x86_64_exp_dev_extra_new]
+  start_stage
+  @ [job_build_x86_64_exp_dev_extra; job_build_x86_64_exp_dev_extra_new]
