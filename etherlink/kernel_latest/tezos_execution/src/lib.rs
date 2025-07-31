@@ -569,7 +569,7 @@ fn apply_operation<Host: Runtime>(
     context: &Context,
     operation: &ManagerOperation<OperationContent>,
     validation_info: ValidationInfo,
-    balance_updates: Vec<BalanceUpdate>,
+    validation_balance_updates: Vec<BalanceUpdate>,
 ) -> OperationResultSum {
     let ValidationInfo {
         new_source_balance,
