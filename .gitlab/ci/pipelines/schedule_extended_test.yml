@@ -579,7 +579,7 @@ oc.build_x86_64-exp-dev-extra:
     paths:
     - $CI_PROJECT_DIR/_target
     policy: pull-push
-  - key: dune-build-cache-$CI_PIPELINE_ID
+  - key: dune-build-cache-$CI_PIPELINE_ID-$(date +%V)
     paths:
     - $CI_PROJECT_DIR/_dune_cache
     policy: push
@@ -1878,7 +1878,7 @@ oc.script:snapshot_alpha_and_link:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  - key: dune-build-cache-$CI_PIPELINE_ID
+  - key: dune-build-cache-$CI_PIPELINE_ID-$(date +%V)
     paths:
     - $CI_PROJECT_DIR/_dune_cache
     policy: pull
@@ -2376,7 +2376,7 @@ oc.unit:non-proto-x86_64:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  - key: dune-build-cache-$CI_PIPELINE_ID
+  - key: dune-build-cache-$CI_PIPELINE_ID-$(date +%V)
     paths:
     - $CI_PROJECT_DIR/_dune_cache
     policy: pull
@@ -2438,7 +2438,7 @@ oc.unit:etherlink-x86_64:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  - key: dune-build-cache-$CI_PIPELINE_ID
+  - key: dune-build-cache-$CI_PIPELINE_ID-$(date +%V)
     paths:
     - $CI_PROJECT_DIR/_dune_cache
     policy: pull
@@ -2500,7 +2500,7 @@ oc.unit:other-x86_64:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  - key: dune-build-cache-$CI_PIPELINE_ID
+  - key: dune-build-cache-$CI_PIPELINE_ID-$(date +%V)
     paths:
     - $CI_PROJECT_DIR/_dune_cache
     policy: pull
@@ -2562,7 +2562,7 @@ oc.unit:proto-x86_64:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  - key: dune-build-cache-$CI_PIPELINE_ID
+  - key: dune-build-cache-$CI_PIPELINE_ID-$(date +%V)
     paths:
     - $CI_PROJECT_DIR/_dune_cache
     policy: pull
