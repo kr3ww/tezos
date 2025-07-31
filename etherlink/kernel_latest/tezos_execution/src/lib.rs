@@ -27,7 +27,7 @@ use tezos_tezlink::{
     },
     operation_result::{
         is_applied, produce_operation_result, Balance, BalanceTooLow, BalanceUpdate,
-        OperationResultSum, Reveal, RevealError, RevealSuccess, TransferError,
+        OperationResultSum, Reveal, RevealError, RevealSuccess, Transfer, TransferError,
         TransferSuccess, UpdateOrigin, ValidityError,
     },
 };
@@ -454,15 +454,29 @@ fn execute_smart_contract<'a>(
 }
 
 macro_rules! try_with_fail_receipt {
-    ($safe_host:expr, $msg_prefix:expr, $value:expr) => {
+    ($safe_host:expr, $msg_prefix:expr, $value:expr, $operation:expr) => {
         match $value {
             Ok(v) => v,
             Err(op_err) => {
                 log!($safe_host, Debug, "{}: {:?}", $msg_prefix, op_err);
-                let receipt =
-                    produce_operation_result::<Reveal>(vec![], Err(op_err.into()));
-                $safe_host.revert()?;
-                return Ok(OperationResultSum::Reveal(receipt));
+                match $operation.operation {
+                    OperationContent::Reveal(_) => {
+                        let receipt = produce_operation_result::<Reveal>(
+                            vec![],
+                            Err(op_err.into()),
+                        );
+                        $safe_host.revert()?;
+                        return Ok(OperationResultSum::Reveal(receipt));
+                    }
+                    OperationContent::Transfer(_) => {
+                        let receipt = produce_operation_result::<Transfer>(
+                            vec![],
+                            Err(op_err.into()),
+                        );
+                        $safe_host.revert()?;
+                        return Ok(OperationResultSum::Transfer(receipt));
+                    }
+                }
             }
         }
     };
@@ -497,7 +511,8 @@ pub fn validate_and_apply_operation<Host: Runtime>(
     let mut validation_info = try_with_fail_receipt!(
         safe_host,
         "Operation is invalid",
-        validate::validate_operation(&safe_host, context, &operation)
+        validate::validate_operation(&safe_host, context, &operation),
+        manager_operation
     );
 
     log!(safe_host, Debug, "Operation is valid");
@@ -510,7 +525,8 @@ pub fn validate_and_apply_operation<Host: Runtime>(
         validation_info
             .source_account
             .set_balance(&mut safe_host, &validation_info.new_source_balance)
-            .map_err(|_| ValidityError::FailedToUpdateBalance)
+            .map_err(|_| ValidityError::FailedToUpdateBalance),
+        manager_operation
     );
 
     safe_host.promote()?;
