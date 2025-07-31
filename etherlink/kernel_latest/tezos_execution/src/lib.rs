@@ -453,6 +453,16 @@ fn execute_smart_contract<'a>(
     Ok((internal_operations, new_storage))
 }
 
+fn pay_fees<Host: Runtime>(
+    host: &mut Host,
+    validation_info: &mut ValidationInfo,
+) -> Result<(), ValidityError> {
+    validation_info
+        .source_account
+        .set_balance(host, &validation_info.new_source_balance)
+        .map_err(|_| ValidityError::FailedToUpdateBalance)
+}
+
 macro_rules! try_with_fail_receipt {
     ($safe_host:expr, $msg_prefix:expr, $value:expr, $operation:expr) => {
         match $value {
@@ -522,10 +532,7 @@ pub fn validate_and_apply_operation<Host: Runtime>(
     try_with_fail_receipt!(
         safe_host,
         "Could not update balance",
-        validation_info
-            .source_account
-            .set_balance(&mut safe_host, &validation_info.new_source_balance)
-            .map_err(|_| ValidityError::FailedToUpdateBalance),
+        pay_fees(&mut safe_host, &mut validation_info),
         manager_operation
     );
 
