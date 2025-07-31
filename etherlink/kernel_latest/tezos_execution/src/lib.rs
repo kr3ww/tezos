@@ -579,7 +579,7 @@ fn apply_operation<Host: Runtime>(
         OperationContent::Reveal(RevealContent { ref pk, proof: _ }) => {
             let reveal_result = reveal(host, &operation.source, &mut source_account, pk);
             let manager_result = produce_operation_result(
-                balance_updates,
+                validation_balance_updates,
                 reveal_result.map_err(|e| e.into()),
             );
             OperationResultSum::Reveal(manager_result)
