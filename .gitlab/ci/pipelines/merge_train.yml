@@ -1481,6 +1481,8 @@ trigger:rpm_repository_partial_auto:
   stage: test
   variables:
     PIPELINE_TYPE: merge_train-rpm_repository_partial_auto
+    RPM_LABEL: $rpm_LABEL
+    RPM_REGISTRY: $rpm_REGISTRY
   rules:
   - changes:
     - .gitlab/ci/pipelines/rpm_repository_partial_auto.yml
@@ -1496,7 +1498,9 @@ trigger:rpm_repository_partial_auto:
     - scripts/version.sh
     when: on_success
   needs:
-  - trigger
+  - job: trigger
+  - job: docker-base-tag
+    optional: true
   trigger:
     include: .gitlab/ci/pipelines/rpm_repository_partial_auto.yml
     strategy: depend

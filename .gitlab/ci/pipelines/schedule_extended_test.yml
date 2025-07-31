@@ -1669,6 +1669,8 @@ trigger:rpm_repository_full:
   stage: test
   variables:
     PIPELINE_TYPE: schedule_extended_test-rpm_repository_full
+    RPM_LABEL: $rpm_LABEL
+    RPM_REGISTRY: $rpm_REGISTRY
   needs: []
   trigger:
     include: .gitlab/ci/pipelines/rpm_repository_full.yml

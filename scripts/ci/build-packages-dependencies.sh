@@ -26,14 +26,8 @@ gcp | gcp_dev | gcp_high_cpu | gcp_very_high_cpu | gcp_very_high_cpu_ramfs | gcp
 esac
 
 LOCAL_IMAGE_NAME="$DEP_IMAGE:${ARCHITECTURE}-${CI_COMMIT_REF_SLUG}"
-
-# We assume the presence of two env variables in the CI
-# REGISTRY can be either a protected registry or not
-# DEBIAN_LABEL can be either be "-${CI_COMMIT_REF_SLUG}" or empty
-# REGISTRY and DEBIAN_LABEL allow to pass an image in a
-# protected registry or use the image just generated in this branch.
-# check the script scripts/check_modified_files.sh for more details
-BASE_IMAGE="${DEBIAN_REGISTRY}/${DISTRIBUTION}:${RELEASE}${DEBIAN_LABEL}"
+# Set as a variable in the job definition
+BASE_IMAGE="${BASE_IMAGE:?Must set base image to run this script}"
 
 docker build \
   --network host \

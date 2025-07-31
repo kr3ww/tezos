@@ -113,7 +113,13 @@ let jobs pipeline_type =
       ~name
       ~stage:Stages.images
       ~variables:
-        (variables ~kind:"systemd-tests" [("DISTRIBUTION", distribution)])
+        (variables
+           ~kind:"systemd-tests"
+           [
+             ("DISTRIBUTION", distribution);
+             ( "BASE_IMAGE",
+               "${DEBIAN_REGISTRY}/${DISTRIBUTION}:${RELEASE}${DEBIAN_LABEL}" );
+           ])
       ~parallel:(Matrix matrix)
       ~tag:Dynamic
       [
@@ -142,7 +148,13 @@ let jobs pipeline_type =
       ~__POS__
       ~name
       ~stage:Stages.images
-      ~variables:(variables [("DISTRIBUTION", distribution)])
+      ~variables:
+        (variables
+           [
+             ("DISTRIBUTION", distribution);
+             ( "BASE_IMAGE",
+               "${DEBIAN_REGISTRY}/${DISTRIBUTION}:${RELEASE}${DEBIAN_LABEL}" );
+           ])
       ~parallel:(Matrix matrix)
       ~tag:Dynamic
       [

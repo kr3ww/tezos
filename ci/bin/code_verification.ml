@@ -971,13 +971,18 @@ let jobs pipeline_type =
         ~__POS__
         ~rules:(make_rules ~manual:No ~changes:changeset_rpm_packages ())
         ~stage:Stages.test
-        ~dependencies:(dependencies_needs_start ())
+        ~variables:
+          [("RPM_LABEL", "$rpm_LABEL"); ("RPM_REGISTRY", "$rpm_REGISTRY")]
+        ~dependencies:
+          (dependencies_needs_start ~docker_tag:job_docker_base_tag ())
         Rpm_repository.child_pipeline_partial_auto
     in
     let job_rpm_repository_trigger_full : tezos_job =
       trigger_job
         ~__POS__
         ~dependencies:(Dependent [])
+        ~variables:
+          [("RPM_LABEL", "$rpm_LABEL"); ("RPM_REGISTRY", "$rpm_REGISTRY")]
         ~stage:Stages.test
         Rpm_repository.child_pipeline_full
     in
@@ -2101,7 +2106,9 @@ let jobs pipeline_type =
       trigger_job
         ~__POS__
         ~rules:(make_rules ~manual:Yes ())
-        ~dependencies:(Dependent [])
+        ~dependencies:(Dependent [Job job_docker_base_tag])
+        ~variables:
+          [("RPM_LABEL", "$rpm_LABEL"); ("RPM_REGISTRY", "$rpm_REGISTRY")]
         ~stage:Stages.manual
         Rpm_repository.child_pipeline_partial
     in

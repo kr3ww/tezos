@@ -95,7 +95,13 @@ let jobs pipeline_type =
       ~name
       ~stage:Stages.images
       ~variables:
-        (variables ~kind:"systemd-tests" [("DISTRIBUTION", distribution)])
+        (variables
+           ~kind:"systemd-tests"
+           [
+             ("DISTRIBUTION", distribution);
+             ( "BASE_IMAGE",
+               "${RPM_REGISTRY}/${DISTRIBUTION}:${RELEASE}${RPM_LABEL}" );
+           ])
       ~parallel:(Matrix matrix)
       ~tag:Dynamic
       [
@@ -123,7 +129,13 @@ let jobs pipeline_type =
       ~__POS__
       ~name
       ~stage:Stages.images
-      ~variables:(variables [("DISTRIBUTION", distribution)])
+      ~variables:
+        (variables
+           [
+             ("DISTRIBUTION", distribution);
+             ( "BASE_IMAGE",
+               "${RPM_REGISTRY}/${DISTRIBUTION}:${RELEASE}${RPM_LABEL}" );
+           ])
       ~parallel:(Matrix matrix)
       ~tag:Dynamic
       [
@@ -202,7 +214,9 @@ let jobs pipeline_type =
            ])
       ~variables:(archs_variables pipeline_type)
       ~id_tokens:Tezos_ci.id_tokens
-      ~image:Images.rockylinux_93
+      ~image:
+        (Image.mk_external
+           ~image_path:"${RPM_REGISTRY}/rockylinux:9.3${RPM_LABEL}")
       ~before_script:
         (before_script
            ~source_version:true

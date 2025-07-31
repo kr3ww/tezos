@@ -48,6 +48,7 @@ oc.docker-build-rockylinux-dependencies:
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
     DISTRIBUTION: rockylinux
+    BASE_IMAGE: ${RPM_REGISTRY}/${DISTRIBUTION}:${RELEASE}${RPM_LABEL}
   parallel:
     matrix:
     - RELEASE:
@@ -76,6 +77,7 @@ oc.docker-systemd-tests-rpm-rockylinux:
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
     DISTRIBUTION: rockylinux
+    BASE_IMAGE: ${RPM_REGISTRY}/${DISTRIBUTION}:${RELEASE}${RPM_LABEL}
   parallel:
     matrix:
     - RELEASE:
@@ -175,7 +177,7 @@ oc.build-rockylinux-data:
       - gcp_arm64
 
 rpm_repo_rockylinux:
-  image: rockylinux:9.3
+  image: ${RPM_REGISTRY}/rockylinux:9.3${RPM_LABEL}
   stage: publish
   tags:
   - gcp_not_interruptible
@@ -221,6 +223,7 @@ oc.docker-build-fedora-dependencies:
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
     DISTRIBUTION: fedora
+    BASE_IMAGE: ${RPM_REGISTRY}/${DISTRIBUTION}:${RELEASE}${RPM_LABEL}
   parallel:
     matrix:
     - RELEASE:
@@ -250,6 +253,7 @@ oc.docker-systemd-tests-rpm-fedora:
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
     DISTRIBUTION: fedora
+    BASE_IMAGE: ${RPM_REGISTRY}/${DISTRIBUTION}:${RELEASE}${RPM_LABEL}
   parallel:
     matrix:
     - RELEASE:
