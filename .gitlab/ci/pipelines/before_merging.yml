@@ -90,7 +90,7 @@ oc.build_x86_64-exp-dev-extra:
     paths:
     - $CI_PROJECT_DIR/_target
     policy: pull-push
-  - key: dune-build-cache-$CI_PIPELINE_ID-$CACHE_WEEK
+  - key: dune-build-cache-$CI_PIPELINE_ID-${CI_PIPELINE_CREATED_AT:0:7}
     paths:
     - $CI_PROJECT_DIR/_dune_cache
     policy: push
@@ -206,7 +206,7 @@ oc.build_x86_64-exp-dev-extra-new:
     paths:
     - $CI_PROJECT_DIR/_target
     policy: pull-push
-  - key: dune-build-cache-$CI_PIPELINE_ID-$CACHE_WEEK
+  - key: dune-build-cache-$CI_PIPELINE_ID-${CI_PIPELINE_CREATED_AT:0:7}
     paths:
     - $CI_PROJECT_DIR/_dune_cache
     policy: push
