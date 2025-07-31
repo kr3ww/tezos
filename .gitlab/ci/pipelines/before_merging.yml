@@ -202,6 +202,7 @@ oc.build_x86_64-exp-dev-extra:
     - $CI_PROJECT_DIR/_dune_cache
     policy: push
   before_script:
+  - export CACHE_WEEK=$(date +%Y-W%V)
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
@@ -230,7 +231,7 @@ oc.build_x86_64-exp-dev-extra:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
-    CACHE_WEEK: $(date +%Y-W%V)
+    #CACHE_WEEK: $(date +%Y-W%V)
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -422,6 +423,7 @@ oc.build_x86_64-exp-dev-extra-new:
     - $CI_PROJECT_DIR/_dune_cache
     policy: push
   before_script:
+  - export CACHE_WEEK=$(date +%Y-W%V)
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
@@ -450,7 +452,7 @@ oc.build_x86_64-exp-dev-extra-new:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
-    CACHE_WEEK: $(date +%Y-W%V)
+    #CACHE_WEEK: $(date +%Y-W%V)
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -538,6 +540,7 @@ new.oc.build_x86_64-experimental:
     - $CI_PROJECT_DIR/_dune_cache
     policy: push
   before_script:
+  - export CACHE_WEEK=$(date +%Y-W%V)
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
@@ -564,7 +567,7 @@ new.oc.build_x86_64-experimental:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
-    CACHE_WEEK: $(date +%Y-W%V)
+    #CACHE_WEEK: $(date +%Y-W%V)
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -652,6 +655,7 @@ new.oc.build_x86_64-dev-extra:
     - $CI_PROJECT_DIR/_dune_cache
     policy: push
   before_script:
+  - export CACHE_WEEK=$(date +%Y-W%V)
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
@@ -680,7 +684,7 @@ new.oc.build_x86_64-dev-extra:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
-    CACHE_WEEK: $(date +%Y-W%V)
+    #CACHE_WEEK: $(date +%Y-W%V)
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
