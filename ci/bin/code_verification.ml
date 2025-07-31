@@ -352,13 +352,14 @@ let jobs pipeline_type =
                   ();
                 job_rule ~when_:Always ();
               ]
-            ~timeout:(Minutes 10)
+            ~timeout:(Minutes 120)
             ~artifacts:
               (artifacts ~reports:(reports ~dotenv:"cache_week.env" ()) [])
             ~name:"trigger"
             [
               "echo 'Trigger pipeline!'";
               "echo 'CACHE_WEEK=$(date +%Y-W%V)' > cache_week.env";
+              "cat cache_week.env";
               "CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}";
               "DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline \
                --tags pipeline_type:$PIPELINE_TYPE --tags \
