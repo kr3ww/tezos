@@ -58,14 +58,14 @@ get_cache_size() {
         export "${cache_name}_SIZE_HUMAN=${size_human}"
         echo "${cache_name} cache: ${size_human} (${size_bytes} bytes)"
 	# shellcheck disable=SC3059
-	TAGS="$TAGS --level job --tags ${SECTION}_${cache_name,,}:${size_bytes}"
+	TAGS="$TAGS --tags ${SECTION}_${cache_name,,}:${size_bytes}"
     else
         export "${cache_name}_SIZE_BYTES=0"
         export "${cache_name}_SIZE_HUMAN=0"
 	# shellcheck disable=SC3059
         echo "No ${cache_name,,} cache"
 	# shellcheck disable=SC3059
-	TAGS="${TAGS} --level job --tags ${SECTION}_${cache_name,,}:0"
+	TAGS="${TAGS} --tags ${SECTION}_${cache_name,,}:0"
     fi
 }
 
@@ -84,7 +84,7 @@ if command -v datadog-ci > /dev/null 2>&1; then
   echo "Sending job-level info to Datadog"
   echo "TAGS=$TAGS"
   # FIXME LATER use "datadog-ci tag --level job --tags-file my_tags.json"
-  DATADOG_SITE=datadoghq.eu datadog-ci tag"${TAGS}"
+  DATADOG_SITE=datadoghq.eu datadog-ci tag --level job"${TAGS}"
 else
   echo "'datadog-ci' not installed, no job info sent to Datadog"
 fi
