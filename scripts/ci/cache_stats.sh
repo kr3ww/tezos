@@ -23,14 +23,14 @@ ETHERLINK_WASM_RUNTIME_TARGET_DIR=$CI_PROJECT_DIR/_target/etherlink_wasm_runtime
 
 # Function to get directory size in bytes and human-readable format
 get_cache_size() {
-    local cache_dir="$1"
-    local cache_name="$2"
+    cache_dir="$1"
+    cache_name="$2"
 
     if [ -d "$cache_dir" ]; then
         # Get size in bytes (more precise for metrics)
-        local size_bytes=$(du -sb "$cache_dir" 2>/dev/null | cut -f1 || echo "0")
+        size_bytes=$(du -sb "$cache_dir" 2>/dev/null | cut -f1 || echo "0")
         # Get human-readable size
-        local size_human=$(du -sh "$cache_dir" 2>/dev/null | cut -f1 || echo "0")
+        size_human=$(du -sh "$cache_dir" 2>/dev/null | cut -f1 || echo "0")
 
         # Export environment variables
         export "${cache_name}_SIZE_BYTES=${size_bytes}"
@@ -40,6 +40,7 @@ get_cache_size() {
     else
         export "${cache_name}_SIZE_BYTES=0"
         export "${cache_name}_SIZE_HUMAN=0"
+	# shellcheck disable=SC3059
         echo "No ${cache_name,,} cache"
     fi
 }
