@@ -79,7 +79,6 @@ oc.build_x86_64-exp-dev-extra:
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - export CACHE_WEEK=$(date +%Y-W%V)
   script:
   - echo $CACHE_WEEK
   after_script:
@@ -155,7 +154,6 @@ oc.build_x86_64-exp-dev-extra-new:
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - export CACHE_WEEK=$(date +%Y-W%V)
   script:
   - echo $CACHE_WEEK
   after_script:

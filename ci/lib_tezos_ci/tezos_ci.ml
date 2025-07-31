@@ -1505,7 +1505,7 @@ module Cache = struct
            (* ("CACHE_WEEK", "$(date +%Y-W%V)"); *)
          ]
     |> append_cache (cache ?policy ~key [path])
-    |> append_before_script ["export CACHE_WEEK=$(date +%Y-W%V)"]
+       (* |> append_before_script ["export CACHE_WEEK=$(date +%Y-W%V)"] *)
     |> append_after_script
          ["eval $(opam env)"; "dune cache trim --size=" ^ cache_size]
 
