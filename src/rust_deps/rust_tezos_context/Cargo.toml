@@ -8,9 +8,12 @@ rustflags = ["-C", "link-args=-Wl,-undefined,dynamic_lookup"]
 
 [dependencies]
 ocaml = "*"
-tezos_context = { git = "https://github.com/vch9/tezedge", branch = "octez-compatible"}
-tezos_context_api = { git = "https://github.com/vch9/tezedge", branch = "octez-compatible" }
-crypto = { git = "https://github.com/vch9/tezedge", branch = "octez-compatible" }
+tezos_context = { path = "/home/valentin/work/tezedge/tezos/context"}
+tezos_context_api = { path = "/home/valentin/work/tezedge/tezos/context-api"}
+crypto = { path = "/home/valentin/work/tezedge/crypto"}
+slog = "2.7.0"
+slog-async = "2.8.0"
+slog-term = "2.9.1"
 
 [build-dependencies]
 ocaml-build = { version = "1.0.0", features = ["dune"] }

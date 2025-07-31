@@ -181,8 +181,8 @@ let index {context; extra} =
   let index = Tezedge.index context in
   {index; extra}
 
-let init ?patch_context dir =
-  let index = Tezedge.index_init dir in
+let init ?patch_context ?(readonly = false) dir =
+  let index = Tezedge.index_init dir readonly "/tmp/AaZUIcQ.sock" in
   {index; extra = {patch_context; base_path = dir}}
 
 let raw_commit ~time ?(message = "") context =
