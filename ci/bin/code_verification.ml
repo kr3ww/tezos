@@ -2214,11 +2214,13 @@ let jobs pipeline_type =
   in
   ignore
     (start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual) ;
-  [
-    job_build_x86_64_release;
-    job_build_x86_64_exp_dev_extra;
-    job_build_x86_64_released;
-    job_build_x86_64_exp_dev_extra_new;
-    job_build_x86_64_experimental;
-    job_build_x86_64_dev_extra;
-  ]
+  ignore
+    [
+      job_build_x86_64_release;
+      job_build_x86_64_exp_dev_extra;
+      job_build_x86_64_released;
+      job_build_x86_64_exp_dev_extra_new;
+      job_build_x86_64_experimental;
+      job_build_x86_64_dev_extra;
+    ] ;
+  [job_build_x86_64_exp_dev_extra; job_build_x86_64_exp_dev_extra_new]
