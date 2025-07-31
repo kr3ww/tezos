@@ -16,7 +16,6 @@ use tezos_tezlink::{
 use crate::{
     account_storage::{Manager, TezlinkImplicitAccount},
     context::Context,
-    BalanceUpdate,
 };
 
 impl TezlinkImplicitAccount {
@@ -123,7 +122,6 @@ fn check_storage_limit(
 pub struct ValidationInfo {
     pub new_source_balance: Narith,
     pub source_account: TezlinkImplicitAccount,
-    pub balance_updates: Vec<BalanceUpdate>,
 }
 
 pub fn validate_operation<Host: Runtime>(
@@ -174,13 +172,8 @@ pub fn validate_operation<Host: Runtime>(
         _ => return Err(ValidityError::InvalidSignature),
     }
 
-    let (src_delta, block_fees) =
-        crate::compute_fees_balance_updates(&content.source, &content.fee)
-            .map_err(|_| ValidityError::BigIntError)?;
-
     Ok(ValidationInfo {
         new_source_balance: new_balance,
         source_account: account,
-        balance_updates: vec![src_delta, block_fees],
     })
 }

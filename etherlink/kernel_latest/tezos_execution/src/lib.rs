@@ -27,8 +27,8 @@ use tezos_tezlink::{
     },
     operation_result::{
         is_applied, produce_operation_result, Balance, BalanceTooLow, BalanceUpdate,
-        OperationError, OperationResultSum, Reveal, RevealError, RevealSuccess,
-        TransferError, TransferSuccess, UpdateOrigin, ValidityError,
+        OperationResultSum, Reveal, RevealError, RevealSuccess, Transfer, TransferError,
+        TransferSuccess, UpdateOrigin, ValidityError,
     },
 };
 use validate::ValidationInfo;
@@ -70,9 +70,6 @@ fn reveal<Host: Runtime>(
         .set_manager_public_key(host, public_key)
         .map_err(|_| RevealError::FailedToWriteManager)?;
     // TODO : Counter Increment should be done after successful validation (see issue  #8031)
-    account
-        .increment_counter(host)
-        .map_err(|_| RevealError::FailedToIncrementCounter)?;
 
     log!(host, Debug, "Reveal operation succeed");
 
@@ -320,9 +317,6 @@ pub fn transfer_external<Host: Runtime>(
         &parser,
         &mut ctx,
     );
-    src_account
-        .increment_counter(host)
-        .map_err(|_| TransferError::FailedToIncrementCounter)?;
     success
 }
 
@@ -453,6 +447,57 @@ fn execute_smart_contract<'a>(
     Ok((internal_operations, new_storage))
 }
 
+fn pay_fees<Host: Runtime>(
+    host: &mut Host,
+    validation_info: &mut ValidationInfo,
+    operation: &ManagerOperation<OperationContent>,
+) -> Result<Vec<BalanceUpdate>, ValidityError> {
+    let (src_delta, block_fees) =
+        crate::compute_fees_balance_updates(&operation.source, &operation.fee)
+            .map_err(|_| ValidityError::BigIntError)?;
+
+    validation_info
+        .source_account
+        .set_balance(host, &validation_info.new_source_balance)
+        .map_err(|_| ValidityError::FailedToUpdateBalance)?;
+
+    validation_info
+        .source_account
+        .increment_counter(host)
+        .map_err(|_| ValidityError::FailedToIncrementCounter)?;
+
+    Ok(vec![src_delta, block_fees])
+}
+
+macro_rules! try_with_fail_receipt {
+    ($safe_host:expr, $msg_prefix:expr, $value:expr, $operation:expr) => {
+        match $value {
+            Ok(v) => v,
+            Err(op_err) => {
+                log!($safe_host, Debug, "{}: {:?}", $msg_prefix, op_err);
+                match $operation.operation {
+                    OperationContent::Reveal(_) => {
+                        let receipt = produce_operation_result::<Reveal>(
+                            vec![],
+                            Err(op_err.into()),
+                        );
+                        $safe_host.revert()?;
+                        return Ok(OperationResultSum::Reveal(receipt));
+                    }
+                    OperationContent::Transfer(_) => {
+                        let receipt = produce_operation_result::<Transfer>(
+                            vec![],
+                            Err(op_err.into()),
+                        );
+                        $safe_host.revert()?;
+                        return Ok(OperationResultSum::Transfer(receipt));
+                    }
+                }
+            }
+        }
+    };
+}
+
 pub fn validate_and_apply_operation<Host: Runtime>(
     host: &mut Host,
     context: &context::Context,
@@ -479,45 +524,35 @@ pub fn validate_and_apply_operation<Host: Runtime>(
 
     log!(safe_host, Debug, "Verifying that the operation is valid");
 
-    let mut validation_info =
-        match validate::validate_operation(&safe_host, context, &operation) {
-            Ok(validation_info) => validation_info,
-            Err(validity_err) => {
-                log!(safe_host, Debug, "Operation is invalid: {:?}", validity_err);
-                // TODO: Don't force the receipt to a reveal receipt
-                let receipt = produce_operation_result::<Reveal>(
-                    vec![],
-                    Err(OperationError::Validation(validity_err)),
-                );
-                safe_host.revert()?;
-                return Ok(OperationResultSum::Reveal(receipt));
-            }
-        };
+    let mut validation_info = try_with_fail_receipt!(
+        safe_host,
+        "Operation is invalid",
+        validate::validate_operation(&safe_host, context, &operation),
+        manager_operation
+    );
 
     log!(safe_host, Debug, "Operation is valid");
 
     log!(safe_host, Debug, "Updates balance to pay fees");
-    if validation_info
-        .source_account
-        .set_balance(&mut safe_host, &validation_info.new_source_balance)
-        .is_err()
-    {
-        log!(safe_host, Debug, "Could not update balance!");
-        // TODO: Don't force the receipt to a reveal receipt
-        let receipt = produce_operation_result::<Reveal>(
-            vec![],
-            Err(ValidityError::FailedToUpdateBalance.into()),
-        );
-        safe_host.revert()?;
-        return Ok(OperationResultSum::Reveal(receipt));
-    };
+
+    let balance_updates = try_with_fail_receipt!(
+        safe_host,
+        "Could not update balance",
+        pay_fees(&mut safe_host, &mut validation_info, &manager_operation),
+        manager_operation
+    );
 
     safe_host.promote()?;
     safe_host.promote_trace()?;
     safe_host.start()?;
 
-    let receipt =
-        apply_operation(&mut safe_host, context, &manager_operation, validation_info);
+    let receipt = apply_operation(
+        &mut safe_host,
+        context,
+        &manager_operation,
+        validation_info,
+        balance_updates,
+    );
 
     if is_applied(&receipt) {
         safe_host.promote()?;
@@ -534,11 +569,11 @@ fn apply_operation<Host: Runtime>(
     context: &Context,
     operation: &ManagerOperation<OperationContent>,
     validation_info: ValidationInfo,
+    validation_balance_updates: Vec<BalanceUpdate>,
 ) -> OperationResultSum {
     let ValidationInfo {
         new_source_balance,
         mut source_account,
-        balance_updates: validation_balance_updates,
     } = validation_info;
     match operation.operation {
         OperationContent::Reveal(RevealContent { ref pk, proof: _ }) => {
@@ -565,7 +600,7 @@ fn apply_operation<Host: Runtime>(
                 parameters.clone(),
             );
             let manager_result = produce_operation_result(
-                validation_balance_updates,
+                balance_updates,
                 transfer_result
                     .map(TransferTarget::ToContrat)
                     .map_err(|e| e.into()),
@@ -592,15 +627,15 @@ mod tests {
         },
         operation_result::{
             ApplyOperationError, Balance, BalanceTooLow, BalanceUpdate, ContentResult,
-            CounterError, OperationResult, OperationResultSum, RevealError,
-            RevealSuccess, TransferError, TransferSuccess, TransferTarget, UpdateOrigin,
-            ValidityError,
+            CounterError, OperationError, OperationResult, OperationResultSum,
+            RevealError, RevealSuccess, TransferError, TransferSuccess, TransferTarget,
+            UpdateOrigin, ValidityError,
         },
     };
 
     use crate::{
         account_storage::{Manager, TezlinkAccount},
-        context, validate_and_apply_operation, OperationError,
+        context, validate_and_apply_operation,
     };
 
     #[derive(Clone)]
@@ -814,7 +849,7 @@ mod tests {
         // to avoid getting an error when initializing the safe_storage
         let other = bootstrap2();
 
-        init_account(&mut host, &other.pkh);
+        let src_account = init_account(&mut host, &other.pkh);
 
         let operation = make_reveal_operation(15, 1, 4, 5, source);
 
@@ -838,6 +873,12 @@ mod tests {
             internal_operation_results: vec![],
         });
 
+        assert_eq!(
+            src_account.counter(&host).unwrap(),
+            0.into(),
+            "Counter should not have been incremented"
+        );
+
         assert_eq!(receipt, expected_receipt);
     }
 
@@ -848,7 +889,7 @@ mod tests {
 
         let source = bootstrap1();
 
-        let _ = init_account(&mut host, &source.pkh);
+        let src_account = init_account(&mut host, &source.pkh);
 
         // Fees are too high for source's balance
         let operation = make_reveal_operation(100, 1, 4, 5, source);
@@ -873,6 +914,12 @@ mod tests {
             internal_operation_results: vec![],
         });
 
+        assert_eq!(
+            src_account.counter(&host).unwrap(),
+            0.into(),
+            "Counter should not have been incremented"
+        );
+
         assert_eq!(receipt, expected_receipt);
     }
 
@@ -883,7 +930,7 @@ mod tests {
 
         let source = bootstrap1();
 
-        let _ = init_account(&mut host, &source.pkh);
+        let src_account = init_account(&mut host, &source.pkh);
 
         // Counter is incoherent for source's counter
         let operation = make_reveal_operation(15, 15, 4, 5, source);
@@ -910,6 +957,13 @@ mod tests {
             ),
             internal_operation_results: vec![],
         });
+
+        assert_eq!(
+            src_account.counter(&host).unwrap(),
+            0.into(),
+            "Counter should not have been incremented"
+        );
+
         assert_eq!(receipt, expected_receipt);
     }
 
@@ -967,6 +1021,13 @@ mod tests {
             ),
             internal_operation_results: vec![],
         });
+
+        assert_eq!(
+            account.counter(&host).unwrap(),
+            1.into(),
+            "Counter should have been incremented"
+        );
+
         assert_eq!(receipt, expected_receipt);
     }
 
@@ -1025,8 +1086,8 @@ mod tests {
         assert_eq!(receipt, expected_receipt);
         assert_eq!(
             account.counter(&host).unwrap(),
-            0.into(),
-            "Counter should not have been incremented"
+            1.into(),
+            "Counter should have been incremented"
         );
     }
 
@@ -1044,7 +1105,7 @@ mod tests {
         let source = Bootstrap { pk, ..bootstrap1() };
 
         // Even if we don't use it we need to init the account
-        let _ = init_account(&mut host, &source.pkh);
+        let account = init_account(&mut host, &source.pkh);
 
         let operation = make_reveal_operation(15, 1, 4, 5, source.clone());
 
@@ -1064,6 +1125,12 @@ mod tests {
             ),
             internal_operation_results: vec![],
         });
+
+        assert_eq!(
+            account.counter(&host).unwrap(),
+            0.into(),
+            "Counter should not have been incremented"
+        );
 
         assert_eq!(receipt, expected_receipt);
     }
@@ -1125,6 +1192,12 @@ mod tests {
             .expect("Read manager should have succeed");
 
         assert_eq!(manager, Manager::Revealed(pk));
+
+        assert_eq!(
+            account.counter(&host).unwrap(),
+            1.into(),
+            "Counter should have been incremented"
+        );
     }
 
     // Test an invalid transfer operation, source has not enough balance to fullfil the Transfer
@@ -1194,6 +1267,12 @@ mod tests {
         // Verify that source only paid the fees and the destination balance is unchanged
         assert_eq!(source_account.balance(&host).unwrap(), 35.into());
         assert_eq!(destination_account.balance(&host).unwrap(), 50_u64.into());
+
+        assert_eq!(
+            source_account.counter(&host).unwrap(),
+            1.into(),
+            "Counter should have been incremented"
+        );
     }
 
     // Bootstrap 1 successfully transfer 30 mutez to Bootstrap 2
@@ -1357,6 +1436,13 @@ mod tests {
         assert_eq!(source.balance(&host).unwrap(), 35_u64.into());
 
         assert_eq!(receipt, expected_receipt);
+
+        // Verify that the source's counter has been incremented
+        assert_eq!(
+            source.counter(&host).unwrap(),
+            1.into(),
+            "Counter should have been incremented"
+        );
     }
 
     #[test]
@@ -1420,6 +1506,12 @@ mod tests {
             requester.balance(&host).unwrap(),
             (requester_balance + requested_amount - fees).into()
         ); // The faucet should have transferred 100 mutez to the source
+
+        assert_eq!(
+            requester.counter(&host).unwrap(),
+            1.into(),
+            "Counter should have been incremented"
+        );
     }
 
     #[test]
@@ -1463,7 +1555,7 @@ mod tests {
             "validate_and_apply_operation should not have failed with a kernel error",
         );
 
-        let storage = Some(storage_value);
+        let storage = Some(storage_value.clone());
 
         let expected_receipt = OperationResultSum::Transfer(OperationResult {
             balance_updates: vec![
@@ -1511,6 +1603,18 @@ mod tests {
         assert_eq!(destination.balance(&host).unwrap(), 80_u64.into());
 
         assert_eq!(receipt, expected_receipt);
+
+        assert_eq!(
+            source.counter(&host).unwrap(),
+            1.into(),
+            "Counter should have been incremented"
+        );
+
+        assert_eq!(
+            destination.storage(&host).unwrap(),
+            storage_value,
+            "Storage has not been updated"
+        )
     }
 
     #[test]
@@ -1587,11 +1691,18 @@ mod tests {
         assert_eq!(destination.balance(&host).unwrap(), 50_u64.into());
 
         assert_eq!(receipt, expected_receipt);
+
         assert_eq!(
             source.counter(&host).unwrap(),
-            0.into(),
-            "Counter should not have been incremented"
+            1.into(),
+            "Counter should have been incremented"
         );
+
+        assert_eq!(
+            destination.storage(&host).unwrap(),
+            parser.parse(initial_storage).unwrap().encode(),
+            "Storage should not have been updated"
+        )
     }
 
     #[test]
