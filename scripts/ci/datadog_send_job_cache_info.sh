@@ -54,17 +54,17 @@ get_cache_size() {
 	# shellcheck disable=SC3059
         echo "No ${cache_name,,} cache"
 	# shellcheck disable=SC3059
-	TAGS="${TAGS} --tags ${SECTION}_${cache_name,,}:0"
+	TAGS="${TAGS} --tags ${cache_name,,}_${SECTION}:0"
     fi
 }
 
 # Get cache sizes and set environment variables
-get_cache_size "$DUNE_CACHE_ROOT" "DUNE_CACHE"
-get_cache_size "$CARGO_CACHE_DIR" "CARGO_CACHE"
-get_cache_size "$SCCACHE_DIR" "SCCACHE_CACHE"
-get_cache_size "$RUST_DEPS_TARGET_DIR" "RUST_DEPS_CACHE"
-get_cache_size "$RUSTZCASH_DEPS_TARGET_DIR" "RUSTZCASH_DEPS_CACHE"
-get_cache_size "$ETHERLINK_WASM_RUNTIME_TARGET_DIR" "ETHERLINK_WASM_RUNTIME_CACHE"
+get_cache_size "$DUNE_CACHE_ROOT" "CACHE_DUNE"
+get_cache_size "$CARGO_CACHE_DIR" "CACHE_CARGO"
+get_cache_size "$SCCACHE_DIR" "CACHE_SCCACHE"
+get_cache_size "$RUST_DEPS_TARGET_DIR" "CACHE_RUST_DEPS"
+get_cache_size "$RUSTZCASH_DEPS_TARGET_DIR" "CACHE_RUSTZCASH_DEPS"
+get_cache_size "$ETHERLINK_WASM_RUNTIME_TARGET_DIR" "CACHE_ETHERLINK_WASM_RUNTIME"
 
 
 # Send info to Datadog
