@@ -358,7 +358,8 @@ let jobs pipeline_type =
             ~name:"trigger"
             [
               "echo 'Trigger pipeline!'";
-              "echo 'CACHE_WEEK=$(date +%Y-W%V)' > cache_week.env";
+              "export CACHE_WEEK=$(date +%Y-W%V)";
+              "echo CACHE_WEEK=${CACHE_WEEK} > cache_week.env";
               "cat cache_week.env";
               "CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}";
               "DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline \
