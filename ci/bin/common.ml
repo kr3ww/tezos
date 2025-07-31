@@ -970,7 +970,9 @@ let job_build_kernels ?rules () : tezos_job =
            "dal_echo_kernel.wasm";
          ])
   |> enable_kernels
-  |> enable_sccache ~key:"kernels-sccache" ~path:"$CI_PROJECT_DIR/_sccache"
+  |> enable_sccache
+       ~key:"kernels-sccache-$(date +%V)"
+       ~path:"$CI_PROJECT_DIR/_sccache"
   |> enable_cargo_cache
 
 let job_build_dsn_node ?rules () : tezos_job =

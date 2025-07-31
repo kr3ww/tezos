@@ -467,7 +467,7 @@ oc.build_kernels:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
   cache:
-  - key: kernels-sccache
+  - key: kernels-sccache-$(date +%V)
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
