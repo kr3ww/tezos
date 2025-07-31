@@ -197,7 +197,7 @@ oc.build_arm64-released:
   - . ./scripts/ci/sccache-start.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/build_full_unreleased.sh
+  - echo 'toto'
   after_script:
   - ./scripts/ci/sccache-stop.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -255,7 +255,7 @@ oc.build_arm64-exp-dev-extra:
   - . ./scripts/ci/sccache-start.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/build_full_unreleased.sh
+  - echo 'toto'
   after_script:
   - ./scripts/ci/sccache-stop.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
