@@ -145,7 +145,7 @@ let init ~kind ?patch_context ?readonly ?index_log_size ~data_dir () =
           return @@ Tezedge_context.unwrap_disk_context context)
         patch_context
     in
-    Lwt.return (Tezedge.init ?patch_context tezedge_dir)
+    Lwt.return (Tezedge.init ?readonly ?patch_context tezedge_dir)
   in
 
   let open Lwt_syntax in

@@ -13,6 +13,13 @@ tezos_context_api = { path = "./context-api" }
 tezos_crypto_rs = { path = "../../../sdk/rust/crypto/", default-features = false, features = [
   "std",
 ] }
+slog = { version = "2.7", features = [
+  "max_level_trace",
+  "release_max_level_trace",
+] }
+slog-term = "2.9"
+slog-async = "2.6"
+
 
 # edgekv = { path = "./edgekv" }
 # spsc = { path = "./spsc", package = "tezos_spsc" }

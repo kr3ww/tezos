@@ -459,3 +459,34 @@ impl std::hash::Hasher for NoHash {
 /// Since the keys are already integers, they do not need to be hashed.
 /// This `Map` will not call any hashing algorithm.
 pub type Map<K, V> = std::collections::BTreeMap<K, V>;
+
+use lazy_static::lazy_static;
+use parking_lot::RwLock;
+use std::sync::Arc;
+
+// TODO: move this static and its accessors to a better place
+lazy_static! {
+    pub static ref TEZEDGE_CONTEXT_REPOSITORY: RwLock<Option<Arc<RwLock<ContextKeyValueStore>>>> =
+        RwLock::new(None);
+}
+
+#[derive(Debug)]
+pub enum TezedgeIndexError {
+    LockPoisonError,
+}
+
+// Set the repository so that it can be accessed by the context IPC
+fn set_context_index(index: &TezedgeIndex) -> Result<(), TezedgeIndexError> {
+    TEZEDGE_CONTEXT_REPOSITORY
+        .write()
+        .replace(Arc::clone(&index.repository));
+    Ok(())
+}
+
+// Obtain the context index (for context IPC access)
+pub fn get_context_index() -> Result<Option<TezedgeIndex>, TezedgeIndexError> {
+    Ok(TEZEDGE_CONTEXT_REPOSITORY
+        .read()
+        .as_ref()
+        .map(|repository| TezedgeIndex::new(Arc::clone(repository), None)))
+}

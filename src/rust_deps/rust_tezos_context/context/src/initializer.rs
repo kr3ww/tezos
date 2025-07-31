@@ -5,6 +5,8 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use tezos_ipc::IpcError;
+
 use parking_lot::RwLock;
 pub use tezos_context_api::ContextKvStoreConfiguration;
 use tezos_context_api::TezosContextTezEdgeStorageConfiguration;
@@ -12,14 +14,23 @@ use thiserror::Error;
 
 use crate::kv_store::in_memory::{InMemory, InMemoryConfiguration};
 use crate::kv_store::persistent::{Persistent, PersistentConfiguration};
+use crate::kv_store::readonly_ipc::ReadonlyIpcBackend;
 use crate::persistent::file::OpenFileError;
 use crate::persistent::lock::LockDatabaseError;
 use crate::serialize::DeserializationError;
+use crate::set_context_index;
 use crate::{ContextKeyValueStore, PatchContextFunction, TezedgeContext, TezedgeIndex};
 
 /// IPC communication errors
 #[derive(Debug, Error)]
 pub enum IndexInitializationError {
+    #[error("Failure when initializing IPC context: {reason}")]
+    IpcError {
+        #[from]
+        reason: IpcError,
+    },
+    #[error("Attempted to initialize an IPC context without a socket path")]
+    IpcSocketPathMissing,
     #[error("Unexpected IO error occurred, {reason}")]
     IoError {
         #[from]
@@ -114,7 +125,12 @@ pub fn initialize_tezedge_index(
     patch_context: Option<PatchContextFunction>,
 ) -> Result<TezedgeIndex, IndexInitializationError> {
     let repository: Arc<RwLock<ContextKeyValueStore>> = match configuration.backend {
-        ContextKvStoreConfiguration::ReadOnlyIpc => todo!(),
+        ContextKvStoreConfiguration::ReadOnlyIpc => match configuration.ipc_socket_path.clone() {
+            None => return Err(IndexInitializationError::IpcSocketPathMissing),
+            Some(ipc_socket_path) => Arc::new(RwLock::new(ReadonlyIpcBackend::try_connect(
+                ipc_socket_path,
+            )?)),
+        },
         ContextKvStoreConfiguration::InMem(ref options) => {
             Arc::new(RwLock::new(InMemory::try_new(InMemoryConfiguration {
                 db_path: Some(options.base_path.clone()),
@@ -136,7 +152,9 @@ pub fn initialize_tezedge_index(
         elog!("Failed to spawn thread to reload database: {:?}", e);
     }
 
-    Ok(TezedgeIndex::new(repository, patch_context))
+    let index = TezedgeIndex::new(repository, patch_context);
+    set_context_index(&index);
+    Ok(index)
 }
 
 pub fn close_tezedge_index(index: TezedgeIndex) {
