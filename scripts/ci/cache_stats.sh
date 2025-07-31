@@ -33,13 +33,13 @@ get_cache_size() {
         local size_human=$(du -sh "$cache_dir" 2>/dev/null | cut -f1 || echo "0")
 
         # Export environment variables
-        "${cache_name}_SIZE_BYTES=${size_bytes}"
-        "${cache_name}_SIZE_HUMAN=${size_human}"
+        export "${cache_name}_SIZE_BYTES=${size_bytes}"
+        export "${cache_name}_SIZE_HUMAN=${size_human}"
 
         echo "${cache_name} cache: ${size_human} (${size_bytes} bytes)"
     else
-        "${cache_name}_SIZE_BYTES=0"
-        "${cache_name}_SIZE_HUMAN=0"
+        export "${cache_name}_SIZE_BYTES=0"
+        export "${cache_name}_SIZE_HUMAN=0"
         echo "No ${cache_name,,} cache"
     fi
 }
