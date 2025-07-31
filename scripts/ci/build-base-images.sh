@@ -31,7 +31,6 @@ docker buildx build --push \
   --label "com.tezos.build-tezos-revision"="${CI_COMMIT_SHA}" \
   --cache-from="type=registry,mode=max,compression=zstd,ref=${gcp_generic}" \
   --cache-from="type=registry,mode=max,compression=zstd,ref=${protected_gcp}" \
-  --build-arg=BUILDKIT_INLINE_CACHE=1 \
   --secret "id=npm_token,src=/tmp/npm_token.txt" \
   --build-arg IMAGE="$IMAGE_PATH:$RELEASE" \
   --build-arg APT_PROXY="${APT_PROXY_DEB:-}" \
