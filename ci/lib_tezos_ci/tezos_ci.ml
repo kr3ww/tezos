@@ -1511,7 +1511,10 @@ module Cache = struct
       ?(path = "$CI_PROJECT_DIR/_sccache") ?(cache_size = "5G") job =
     let key =
       Option.value
-        ~default:("sccache-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))
+        ~default:
+          ("sccache-"
+          ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug)
+          ^ week_number)
         key
     in
     job
