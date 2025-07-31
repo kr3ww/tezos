@@ -814,7 +814,7 @@ let job_build_dynamic_binaries ?(stage = Stages.build) ?(suffix = "") ?rules
            [])
       ~variables
       ~artifacts
-      ["echo 'toto'"]
+      ["echo $CACHE_WEEK"]
     |> enable_cargo_cache
     |> enable_sccache ~cache_size:sccache_size
     |> enable_cargo_target_caches
