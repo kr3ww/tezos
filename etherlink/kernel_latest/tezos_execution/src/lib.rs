@@ -503,20 +503,15 @@ pub fn validate_and_apply_operation<Host: Runtime>(
     log!(safe_host, Debug, "Operation is valid");
 
     log!(safe_host, Debug, "Updates balance to pay fees");
-    if validation_info
-        .source_account
-        .set_balance(&mut safe_host, &validation_info.new_source_balance)
-        .is_err()
-    {
-        log!(safe_host, Debug, "Could not update balance!");
-        // TODO: Don't force the receipt to a reveal receipt
-        let receipt = produce_operation_result::<Reveal>(
-            vec![],
-            Err(ValidityError::FailedToUpdateBalance.into()),
-        );
-        safe_host.revert()?;
-        return Ok(OperationResultSum::Reveal(receipt));
-    };
+
+    try_with_fail_receipt!(
+        safe_host,
+        "Could not update balance",
+        validation_info
+            .source_account
+            .set_balance(&mut safe_host, &validation_info.new_source_balance)
+            .map_err(|_| ValidityError::FailedToUpdateBalance)
+    );
 
     safe_host.promote()?;
     safe_host.promote_trace()?;
