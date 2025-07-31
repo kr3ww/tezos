@@ -42,20 +42,21 @@ get_cache_size() {
         # Get human-readable size
         size_human=$(du -sh "$cache_dir" 2>/dev/null | cut -f1 || echo "0")
 
-        # Export environment variables
-        export "${cache_name}_SIZE_BYTES=${size_bytes}"
-        export "${cache_name}_SIZE_HUMAN=${size_human}"
+
         echo "${cache_name} cache: ${size_human} (${size_bytes} bytes)"
-	# shellcheck disable=SC3059
-	TAGS="$TAGS --tags {cache_name,,}_${SECTION}:${size_bytes}"
     else
-        export "${cache_name}_SIZE_BYTES=0"
-        export "${cache_name}_SIZE_HUMAN=0"
 	# shellcheck disable=SC3059
         echo "No ${cache_name,,} cache"
-	# shellcheck disable=SC3059
-	TAGS="${TAGS} --tags ${cache_name,,}_${SECTION}:0"
     fi
+
+    # Export environment variables
+    export "${cache_name}_SIZE_BYTES=${size_bytes:-0}"
+    export "${cache_name}_SIZE_HUMAN=${size_human:-0}"
+    # Add tags for datadog
+    # shellcheck disable=SC3059
+    TAGS="$TAGS --tags {cache_name,,}_${SECTION}:${size_bytes:-0}"
+
+
 }
 
 # Get cache sizes and set environment variables
