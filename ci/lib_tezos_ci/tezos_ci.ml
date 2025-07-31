@@ -1489,7 +1489,7 @@ module Cache = struct
     let key =
       Option.value
         ~default:
-          ("dune_cache-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))
+          ("dune-cache-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))
         key
     in
     job
