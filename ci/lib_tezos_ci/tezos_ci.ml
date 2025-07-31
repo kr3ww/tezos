@@ -1484,6 +1484,8 @@ let job_docker_authenticated ?(skip_docker_initialization = false)
 
 (** {2 Caches} *)
 module Cache = struct
+  let week_number = "-$(date +%V)"
+
   let enable_dune_cache ?key ?(path = "$CI_PROJECT_DIR/_dune_cache")
       ?(cache_size = "5GB") ?(copy_mode = false) ?policy job =
     let key =
@@ -1491,7 +1493,7 @@ module Cache = struct
         ~default:
           ("dune-cache-"
           ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug)
-          ^ "-$(date +%V)")
+          ^ week_number)
         key
     in
     job
