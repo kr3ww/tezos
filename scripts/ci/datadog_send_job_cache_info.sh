@@ -47,7 +47,7 @@ get_cache_size() {
         export "${cache_name}_SIZE_HUMAN=${size_human}"
         echo "${cache_name} cache: ${size_human} (${size_bytes} bytes)"
 	# shellcheck disable=SC3059
-	TAGS="$TAGS --tags ${SECTION}_${cache_name,,}:${size_bytes}"
+	TAGS="$TAGS --tags {cache_name,,}_${SECTION}:${size_bytes}"
     else
         export "${cache_name}_SIZE_BYTES=0"
         export "${cache_name}_SIZE_HUMAN=0"
