@@ -40,6 +40,7 @@ pub enum ValidityError {
     InvalidSignature,
     FailedToFetchAccount,
     BigIntError,
+    FailedToFetchCounter,
 }
 
 #[derive(Debug, PartialEq, Eq, NomReader, BinWriter)]
