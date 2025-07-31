@@ -99,12 +99,12 @@ oc.build_x86_64-released:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
-  - . ./scripts/ci/cache_stats.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh
   script:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
   - ./scripts/ci/sccache-stop.sh
-  - . ./scripts/ci/cache_stats.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh
   variables:
     ARCH: x86_64
     EXECUTABLE_FILES: script-inputs/released-executables
@@ -207,12 +207,12 @@ oc.build_x86_64-exp-dev-extra:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
-  - . ./scripts/ci/cache_stats.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh
   script:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
   - ./scripts/ci/sccache-stop.sh
-  - . ./scripts/ci/cache_stats.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
@@ -255,21 +255,27 @@ new.oc.build_x86_64-released:
   - gcp_very_high_cpu_ramfs
   rules:
   - changes:
+    - '**/*.rst'
     - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
     - brassaia-eio/**/*
     - brassaia/**/*
-    - client-libs/**/*
+    - brassaia/**/*.ml*
+    - client-libs/**/*.ml*
     - cohttp/**/*
     - data-encoding/**/*
+    - data-encoding/**/*.ml*
     - docs/**/*
     - dune
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - etherlink/**/*.ml*
+    - grafazos/doc/**/*
     - irmin/**/*
+    - irmin/**/*.ml*
     - michelson_test_scripts/**/*
     - opam/**/*
     - opentelemetry/**/*
@@ -282,9 +288,11 @@ new.oc.build_x86_64-released:
     - scripts/**/*/
     - sdk/**/*
     - src/**/*
+    - src/**/*.ml*
     - tezt/**/*
+    - tezt/**/*.ml*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/**/*.ml*
     when: on_success
   needs:
   - oc.docker:ci:amd64
@@ -310,12 +318,12 @@ new.oc.build_x86_64-released:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
-  - . ./scripts/ci/cache_stats.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh
   script:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
   - ./scripts/ci/sccache-stop.sh
-  - . ./scripts/ci/cache_stats.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh
   variables:
     ARCH: x86_64
     EXECUTABLE_FILES: script-inputs/released-executables
@@ -418,12 +426,12 @@ oc.build_x86_64-exp-dev-extra-new:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
-  - . ./scripts/ci/cache_stats.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh
   script:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
   - ./scripts/ci/sccache-stop.sh
-  - . ./scripts/ci/cache_stats.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
@@ -466,21 +474,27 @@ new.oc.build_x86_64-experimental:
   - gcp_very_high_cpu
   rules:
   - changes:
+    - '**/*.rst'
     - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
     - brassaia-eio/**/*
     - brassaia/**/*
-    - client-libs/**/*
+    - brassaia/**/*.ml*
+    - client-libs/**/*.ml*
     - cohttp/**/*
     - data-encoding/**/*
+    - data-encoding/**/*.ml*
     - docs/**/*
     - dune
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - etherlink/**/*.ml*
+    - grafazos/doc/**/*
     - irmin/**/*
+    - irmin/**/*.ml*
     - michelson_test_scripts/**/*
     - opam/**/*
     - opentelemetry/**/*
@@ -493,9 +507,11 @@ new.oc.build_x86_64-experimental:
     - scripts/**/*/
     - sdk/**/*
     - src/**/*
+    - src/**/*.ml*
     - tezt/**/*
+    - tezt/**/*.ml*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/**/*.ml*
     when: on_success
   needs:
   - oc.docker:ci:amd64
@@ -525,12 +541,12 @@ new.oc.build_x86_64-experimental:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
-  - . ./scripts/ci/cache_stats.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh
   script:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
   - ./scripts/ci/sccache-stop.sh
-  - . ./scripts/ci/cache_stats.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
@@ -571,21 +587,27 @@ new.oc.build_x86_64-dev-extra:
   - gcp_very_high_cpu
   rules:
   - changes:
+    - '**/*.rst'
     - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
     - brassaia-eio/**/*
     - brassaia/**/*
-    - client-libs/**/*
+    - brassaia/**/*.ml*
+    - client-libs/**/*.ml*
     - cohttp/**/*
     - data-encoding/**/*
+    - data-encoding/**/*.ml*
     - docs/**/*
     - dune
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - etherlink/**/*.ml*
+    - grafazos/doc/**/*
     - irmin/**/*
+    - irmin/**/*.ml*
     - michelson_test_scripts/**/*
     - opam/**/*
     - opentelemetry/**/*
@@ -598,9 +620,11 @@ new.oc.build_x86_64-dev-extra:
     - scripts/**/*/
     - sdk/**/*
     - src/**/*
+    - src/**/*.ml*
     - tezt/**/*
+    - tezt/**/*.ml*
     - tzt_reference_test_suite/**/*
-    - vendors/**/*
+    - vendors/**/*.ml*
     when: on_success
   needs:
   - oc.docker:ci:amd64
@@ -630,12 +654,12 @@ new.oc.build_x86_64-dev-extra:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
-  - . ./scripts/ci/cache_stats.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh
   script:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
   - ./scripts/ci/sccache-stop.sh
-  - . ./scripts/ci/cache_stats.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
