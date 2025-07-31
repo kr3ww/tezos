@@ -56,17 +56,16 @@ get_cache_size() {
         # Export environment variables
         export "${cache_name}_SIZE_BYTES=${size_bytes}"
         export "${cache_name}_SIZE_HUMAN=${size_human}"
-
         echo "${cache_name} cache: ${size_human} (${size_bytes} bytes)"
-
-	TAGS="$TAGS ${SECTION}_${cache_name}:${size_bytes}"
+	# shellcheck disable=SC3059
+	TAGS="$TAGS --tags ${SECTION}_${cache_name,,}:${size_bytes}"
     else
         export "${cache_name}_SIZE_BYTES=0"
         export "${cache_name}_SIZE_HUMAN=0"
 	# shellcheck disable=SC3059
         echo "No ${cache_name,,} cache"
-
-	TAGS="${TAGS} --tags ${SECTION}_${cache_name}:0"
+	# shellcheck disable=SC3059
+	TAGS="${TAGS} --tags ${SECTION}_${cache_name,,}:0"
     fi
 }
 
