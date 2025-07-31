@@ -70,9 +70,6 @@ fn reveal<Host: Runtime>(
         .set_manager_public_key(host, public_key)
         .map_err(|_| RevealError::FailedToWriteManager)?;
     // TODO : Counter Increment should be done after successful validation (see issue  #8031)
-    account
-        .increment_counter(host)
-        .map_err(|_| RevealError::FailedToIncrementCounter)?;
 
     log!(host, Debug, "Reveal operation succeed");
 
@@ -320,9 +317,6 @@ pub fn transfer_external<Host: Runtime>(
         &parser,
         &mut ctx,
     );
-    src_account
-        .increment_counter(host)
-        .map_err(|_| TransferError::FailedToIncrementCounter)?;
     success
 }
 
@@ -466,6 +460,11 @@ fn pay_fees<Host: Runtime>(
         .source_account
         .set_balance(host, &validation_info.new_source_balance)
         .map_err(|_| ValidityError::FailedToUpdateBalance)?;
+
+    validation_info
+        .source_account
+        .increment_counter(host)
+        .map_err(|_| ValidityError::FailedToIncrementCounter)?;
 
     Ok(vec![src_delta, block_fees])
 }
@@ -1061,8 +1060,8 @@ mod tests {
         assert_eq!(receipt, expected_receipt);
         assert_eq!(
             account.counter(&host).unwrap(),
-            0.into(),
-            "Counter should not have been incremented"
+            1.into(),
+            "Counter should have been incremented"
         );
     }
 
@@ -1625,8 +1624,8 @@ mod tests {
         assert_eq!(receipt, expected_receipt);
         assert_eq!(
             source.counter(&host).unwrap(),
-            0.into(),
-            "Counter should not have been incremented"
+            1.into(),
+            "Counter should have been incremented"
         );
     }
 

@@ -44,6 +44,7 @@ pub enum ValidityError {
     FailedToFetchManagerKey,
     FailedToFetchBalance,
     FailedToUpdateBalance,
+    FailedToIncrementCounter,
 }
 
 #[derive(Debug, PartialEq, Eq, NomReader, BinWriter)]
@@ -52,7 +53,6 @@ pub enum RevealError {
     InconsistentHash(PublicKeyHash),
     InconsistentPublicKey(PublicKeyHash),
     UnretrievableManager,
-    FailedToIncrementCounter,
     FailedToWriteManager,
 }
 
@@ -101,8 +101,6 @@ pub enum TransferError {
     FailedToUpdateDestinationBalance,
     #[error("An internal operation failed: {0}")]
     FailedToApplyInternalOperation(String),
-    #[error("Failed to increment counter")]
-    FailedToIncrementCounter,
     #[error("Apply operation failed because of an unsupported address error")]
     MirAddressUnsupportedError,
 }
