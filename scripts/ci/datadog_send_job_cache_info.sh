@@ -65,7 +65,7 @@ get_cache_size() {
 	# shellcheck disable=SC3059
         echo "No ${cache_name,,} cache"
 	# shellcheck disable=SC3059
-	TAGS="${TAGS} --leveel job --tags ${SECTION}_${cache_name,,}:0"
+	TAGS="${TAGS} --level job --tags ${SECTION}_${cache_name,,}:0"
     fi
 }
 
