@@ -38,74 +38,145 @@ module Tzkt_process = struct
       ]
 end
 
-let umami_patch agent ~tezlink_sandbox_endpoint ~tzkt_api_endpoint =
-  Agent.docker_run_command
-    agent
-    "sh"
-    [
-      "-c";
-      sf
-        "echo '--- a/packages/tezos/src/Network.ts\\n+++ \
-         b/packages/tezos/src/Network.ts\\\n\
-         @@ -16,6 +16,14 @@ export const GHOSTNET: Network = {\\n   buyTezUrl: \
-         \"https://faucet.ghostnet.teztnets.com/\",\\n };\\n\\n+export const \
-         SANDBOX: Network = {\\n+  name: \"sandbox\",\\n+  rpcUrl: \
-         \"%s\",\\n+  tzktApiUrl: \"%s\",\\n+  tzktExplorerUrl: \
-         \"https://ghostnet.tzkt.io\",\\n+  buyTezUrl: \"\",\\n+};\\n+\\n \
-         export const isDefault = (network: Network) => \
-         !!DefaultNetworks.find(n => n.name === network.name);\\n\\n-export \
-         const DefaultNetworks: Network[] = [MAINNET, GHOSTNET];\\n+export \
-         const DefaultNetworks: Network[] = [SANDBOX];' > /tmp/umami_patch"
-        (Client.string_of_endpoint tezlink_sandbox_endpoint)
-        tzkt_api_endpoint;
-    ]
+let write_in_file ~agent ~content ~file =
+  Agent.docker_run_command agent "sh" ["-c"; sf "echo '%s' > %s" content file]
   |> Process.check
 
-let git_clone agent ?branch repo output =
+let umami_patch agent ~tezlink_sandbox_endpoint ~tzkt_api_port ~file =
+  let content =
+    sf
+      "--- a/packages/tezos/src/Network.ts\n\
+       +++ b/packages/tezos/src/Network.ts\n\
+       @@ -16,6 +16,14 @@ export const GHOSTNET: Network = {\n\
+      \   buyTezUrl: \"https://faucet.ghostnet.teztnets.com/\",\n\
+      \ };\n\
+      \ \n\
+       +export const SANDBOX: Network = {\n\
+       +  name: \"sandbox\",\n\
+       +  rpcUrl: %S,\n\
+       +  tzktApiUrl: \"http://localhost:%d\",\n\
+       +  tzktExplorerUrl: \"https://ghostnet.tzkt.io\",\n\
+       +  buyTezUrl: \"\",\n\
+       +};\n\
+       +\n\
+      \ export const isDefault = (network: Network) => \
+       !!DefaultNetworks.find(n => n.name === network.name);\n\
+      \ \n\
+       -export const DefaultNetworks: Network[] = [MAINNET, GHOSTNET];\n\
+       +export const DefaultNetworks: Network[] = [SANDBOX, GHOSTNET, MAINNET];"
+      (Client.string_of_endpoint tezlink_sandbox_endpoint)
+      tzkt_api_port
+  in
+  write_in_file ~agent ~content ~file
+
+let reverse_proxy ~umami_port =
+  sf
+    "server {\n\
+    \    listen    %d;\n\
+    \    server_name 0.0.0.0;\n\n\
+    \    location / {\n\
+    \        include proxy_params;\n\
+    \        proxy_pass http://localhost:5173;\n\
+    \    }\n\
+     }"
+    umami_port
+
+let git_clone ~name ~agent ?branch repo output =
   let branch =
     Option.fold ~none:[] ~some:(fun branch -> ["-b"; branch]) branch
   in
-  Agent.docker_run_command agent "git" (["clone"] @ branch @ [repo; output])
+  Agent.docker_run_command
+    ~name
+    agent
+    "git"
+    (["clone"; "--depth=1"] @ branch @ [repo; output])
   |> Process.check
 
 let init_umami ~tzkt_api_port ~agent ~tezlink_sandbox_endpoint =
   (* Clone the Umami repository to a new umami directory. *)
+  let () = toplog "Clone Umami project." in
   let* () =
-    git_clone agent "https://github.com/trilitech/umami-v2.git" "umami"
+    git_clone
+      ~name:"umami"
+      ~agent
+      "https://github.com/trilitech/umami-v2"
+      "umami"
   in
 
   (* Patch the umami repository to add our endpoint to the options *)
+  let () = toplog "Patch Umami to setup our sandbox." in
+  let umami_patch_file = "/tmp/umami_patch" in
   let* () =
     umami_patch
       agent
       ~tezlink_sandbox_endpoint
-      ~tzkt_api_endpoint:(sf "http://localhost:%d" tzkt_api_port)
+      ~tzkt_api_port
+      ~file:umami_patch_file
   in
   let* () =
     Agent.docker_run_command
       agent
       "git"
-      ["-C"; "umami"; "apply"; "/tmp/umami_patch"]
+      ["-C"; "umami"; "apply"; umami_patch_file]
+    |> Process.check
+  in
+  let* () =
+    Agent.docker_run_command agent "rm" ["-f"; umami_patch_file]
+    |> Process.check
+  in
+
+  (* Set Umami reverse proxy *)
+  let umami_port = Agent.next_available_port agent in
+  let nginx = reverse_proxy ~umami_port in
+  let* () =
+    write_in_file
+      ~agent
+      ~content:nginx
+      ~file:"/etc/nginx/sites-available/umami.conf"
+  in
+  (* Enable the reverse proxy configuration *)
+  let* () =
+    Agent.docker_run_command
+      agent
+      "ln"
+      [
+        "-s";
+        "/etc/nginx/sites-available/umami.conf";
+        "/etc/nginx/sites-enabled/umami.conf";
+      ]
+    |> Process.check
+  in
+
+  (* Start the NginX service *)
+  let* () =
+    Agent.docker_run_command agent "service" ["nginx"; "restart"]
     |> Process.check
   in
 
   (* Install pnpm dependencies for Umami's project. *)
+  let () = toplog "Install dependencies for Umami." in
   let* () =
     Agent.docker_run_command agent "pnpm" ["install"; "-C"; "umami"]
     |> Process.check
   in
 
   (* Build Umami. *)
+  let () = toplog "Build Umami." in
   let* () =
     Agent.docker_run_command agent "pnpm" ["run"; "-C"; "umami"; "build"]
     |> Process.check
   in
 
   (* Run Umami web application. *)
+  let () = toplog "Start Umami web application." in
   let* () =
-    Agent.docker_run_command agent "pnpm" ["run"; "-C"; "umami"; "dev:web"]
-    |> Process.check
+    let _process =
+      Agent.docker_run_command agent "pnpm" ["run"; "-C"; "umami"; "dev:web"]
+    in
+    unit
   in
+
+  let () = toplog "Umami is available at port %d." umami_port in
   unit
 
 let init_tzkt ~tzkt_api_port ~agent ~tezlink_sandbox_endpoint =
@@ -169,7 +240,8 @@ let init_tzkt ~tzkt_api_port ~agent ~tezlink_sandbox_endpoint =
   (* Clone TZKT sources on `proto23` branch as it supports Seoul. *)
   let* () =
     git_clone
-      agent
+      ~name:"tzkt"
+      ~agent
       ~branch:"proto23"
       "https://github.com/baking-bad/tzkt"
       "tzkt"
