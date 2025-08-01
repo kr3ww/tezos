@@ -39,6 +39,8 @@ depends: [
   "conduit-lwt-unix" { >= "7.1.0" }
   "conf-libev"
   "conf-rust"
+  "core_bench"
+  "core_unix"
   "crowbar" { >= "0.2" }
   "crunch" { >= "3.3.0" }
   "ctypes" { >= "0.18.0" }

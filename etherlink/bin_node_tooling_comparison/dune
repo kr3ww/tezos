@@ -1,0 +1,17 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(executable
+ (name main)
+ (public_name etherlink-tooling-comparison)
+ (package etherlink-tooling-comparison)
+ (libraries
+  bls12-381.archive
+  core_unix.command_unix
+  core_bench
+  octez-l2-libs.sqlite
+  octez-libs.base)
+ (flags
+  (:standard)
+  -open Octez_sqlite
+  -open Tezos_base.TzPervasives))
