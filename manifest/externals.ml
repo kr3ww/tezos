@@ -104,6 +104,12 @@ let conf_libev = opam_only "conf-libev" V.True
 
 let conf_rust = opam_only "conf-rust" V.True
 
+let core_bench = external_lib "core_bench" V.True
+
+let core_unix = external_lib "core_unix" V.True
+
+let core_unix_command_unix = external_sublib core_unix "core_unix.command_unix"
+
 let crunch = opam_only "crunch" V.(at_least "3.3.0")
 
 let ctypes = external_lib "ctypes" V.(at_least "0.18.0")

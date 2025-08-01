@@ -655,3 +655,22 @@ let _fa_bridge_watchtower =
             ];
           ];
         ]
+
+let _etherlink_tooling_comparison =
+  public_exe
+    "etherlink-tooling-comparison"
+    ~internal_name:"main"
+    ~path:"etherlink/bin_node_tooling_comparison"
+    ~synopsis:
+      "Benchmark of SQL queries from the node's store for comparison with the \
+       rust Diesel library"
+    ~bisect_ppx:No
+    ~static:false
+    ~deps:
+      [
+        bls12_381_archive;
+        core_unix_command_unix;
+        core_bench;
+        octez_sqlite |> open_;
+        octez_base |> open_ ~m:"TzPervasives";
+      ]
