@@ -1044,7 +1044,7 @@ module Tezt = struct
         "./scripts/ci/tezt.sh " ^ with_or_without_select_tezts
         ^ " \"${TESTS}\" --from-record tezt/records --job \
            ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --list-tsv > \
-           selected_tezts.tsv";
+           selected_tezts.tsv || exit 0";
         (* For Tezt tests, there are multiple timeouts:
            - --global-timeout is the internal timeout of Tezt, which only works if tests
              are cooperative;

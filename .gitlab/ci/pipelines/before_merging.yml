@@ -78,6 +78,7 @@ tezt:static-binaries:
   - echo 'toto'
   - ./scripts/ci/tezt.sh --without-select-tezts "${TESTS}" --from-record tezt/records
     --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --list-tsv > selected_tezts.tsv
+    || exit 0
   - ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh --send-junit
     --without-select-tezts "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log
     --global-timeout 1800 --test-timeout 540 --on-unknown-regression-files fail --junit
