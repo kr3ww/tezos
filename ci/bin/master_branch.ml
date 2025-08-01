@@ -57,7 +57,17 @@ let jobs_documentation : tezos_job list =
   let job_publish_documentation : tezos_job =
     Documentation.job_publish_documentation ~job_build_all ()
   in
-  [job_odoc; job_manuals; job_docgen; job_build_all; job_publish_documentation]
+  let job_publish_documentation_staging : tezos_job =
+    Documentation.job_publish_documentation ~staging:true ~job_build_all ()
+  in
+  [
+    job_odoc;
+    job_manuals;
+    job_docgen;
+    job_build_all;
+    job_publish_documentation;
+    job_publish_documentation_staging;
+  ]
 
 (* Defines the jobs of the [schedule_docker_build_pipeline] pipeline.
 
