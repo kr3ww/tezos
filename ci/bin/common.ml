@@ -1332,14 +1332,14 @@ module Documentation = struct
       This job, for inclusion on [master_branch] pipelines, publishes
       built documentation received as artifact from a {!job_build_all}
       to [tezos.gitlab.io]. *)
-  let job_publish_documentation ~job_build_all ?dependencies ?rules () :
-      tezos_job =
+  let job_publish_documentation ?(staging = false) ~job_build_all ?dependencies
+      ?rules () : tezos_job =
     let dependencies = mk_artifact_dependencies ?dependencies [job_build_all] in
     job
       ~__POS__
-      ~name:"documentation:publish"
+      ~name:("documentation:publish" ^ if staging then "-staging" else "")
       ~image:Images.CI.test
-      ~stage:Stages.publish
+      ~stage:(if staging then Stages.test else Stages.publish)
       ~dependencies
       ~before_script:
         (before_script
@@ -1361,7 +1361,8 @@ module Documentation = struct
            ])
       ~interruptible:false
       ?rules
-      ["./scripts/ci/doc_publish.sh"]
+      (if staging then ["./scripts/ci/doc_publish_staging.sh"]
+       else ["./scripts/ci/doc_publish.sh"])
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
       ~tag:Gcp_not_interruptible
     |> enable_cargo_cache |> enable_sccache
