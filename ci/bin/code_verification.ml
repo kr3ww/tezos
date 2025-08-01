@@ -825,26 +825,29 @@ let jobs pipeline_type =
       |> enable_cargo_cache
       |> enable_sccache ~cache_size:"2G"
     in
-    [
-      job_build_arm64_release;
-      job_build_arm64_exp_dev_extra;
-      job_static_x86_64_experimental;
-      job_static_arm64_experimental;
-      job_build_x86_64_release;
-      job_build_x86_64_exp_dev_extra;
-      wasm_runtime_check;
-      job_build_kernels;
-      job_build_dsn_node;
-      job_tezt_fetch_records;
-      build_octez_source;
-      job_evm_static_x86_64_experimental;
-      job_evm_static_arm64_experimental;
-      job_build_layer1_profiling
-        ~rules:(make_rules ~changes:changeset_octez ())
-        ();
-    ]
-    @ Option.to_list job_select_tezts
-    @ bin_packages_jobs
+    ignore
+      ([
+         job_build_arm64_release;
+         job_build_arm64_exp_dev_extra;
+         job_static_x86_64_experimental;
+         job_static_arm64_experimental;
+         job_build_x86_64_release;
+         job_build_x86_64_exp_dev_extra;
+         wasm_runtime_check;
+         job_build_kernels;
+         job_build_dsn_node;
+         job_tezt_fetch_records;
+         build_octez_source;
+         job_evm_static_x86_64_experimental;
+         job_evm_static_arm64_experimental;
+         job_build_layer1_profiling
+           ~rules:(make_rules ~changes:changeset_octez ())
+           ();
+       ]
+      @ Option.to_list job_select_tezts
+      @ bin_packages_jobs) ;
+    Option.to_list job_select_tezts
+    @ [job_static_x86_64_experimental; job_build_x86_64_exp_dev_extra]
   in
 
   (* Packaging jobs *)
@@ -1652,7 +1655,7 @@ let jobs pipeline_type =
                [
                  Artifacts job_build_x86_64_exp_dev_extra;
                  Artifacts job_static_x86_64_experimental;
-                 Artifacts job_tezt_fetch_records;
+                 (* Artifacts job_tezt_fetch_records; *)
                ])
           ~keep_going
           ~rules
@@ -1660,15 +1663,17 @@ let jobs pipeline_type =
           ~before_script:(before_script ["mv octez-binaries/x86_64/octez-* ."])
           ()
       in
-      [
-        tezt;
-        tezt_time_sensitive;
-        tezt_slow;
-        tezt_extra;
-        tezt_flaky;
-        tezt_static_binaries;
-        tezt_riscv_slow_sequential;
-      ]
+      ignore
+        [
+          tezt;
+          tezt_time_sensitive;
+          tezt_slow;
+          tezt_extra;
+          tezt_flaky;
+          tezt_static_binaries;
+          tezt_riscv_slow_sequential;
+        ] ;
+      [tezt_static_binaries]
     in
     let jobs_sdk_rust : tezos_job list =
       let job_test_sdk_rust =
@@ -1858,7 +1863,7 @@ let jobs pipeline_type =
     ignore
       (jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings
      @ jobs_kernels @ jobs_unit @ jobs_install_octez @ jobs_tezt) ;
-    jobs_misc
+    jobs_tezt
   in
 
   (*Coverage jobs *)
@@ -2151,4 +2156,4 @@ let jobs pipeline_type =
   in
   ignore
     (start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual) ;
-  start_stage @ test
+  start_stage @ build @ test
