@@ -1034,6 +1034,8 @@ module Tezt = struct
             " "
             (List.map (fun var -> sf {|%s=\"${%s}\"|} var var) print_variables)
         ^ "\"";
+        "sleep 5";
+        "echo 'toto'";
         (* Store the list of tests that have been scheduled for execution for later debugging.
            It is imperative this this first call to tezt receives any flags passed to the
            second call that affect test selection.Note that TESTS must be quoted (here and below)
