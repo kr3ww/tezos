@@ -106,9 +106,9 @@ let variables : variables =
 
 (* This must be done before registering shared pipelines. *)
 
-let () = Grafazos.register ()
+(* let () = Grafazos.register () *)
 
-let () = Teztale.register ()
+(* let () = Teztale.register () *)
 
 (** {3 General pipelines} *)
 

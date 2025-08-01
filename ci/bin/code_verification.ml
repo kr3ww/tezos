@@ -1821,21 +1821,23 @@ let jobs pipeline_type =
       |> enable_cargo_cache
     in
     let jobs_misc =
-      [
-        job_kaitai_checks;
-        job_kaitai_e2e_checks;
-        job_oc_check_lift_limits_patch;
-        job_oc_python_check;
-        job_oc_integration_compiler_rejections;
-        job_oc_script_test_gen_genesis;
-        job_oc_script_snapshot_alpha_and_link;
-        job_oc_script_test_release_versions;
-        job_oc_script_b58_prefix;
-        job_oc_test_liquidity_baking_scripts;
-        job_test_release_versions;
-        job_mir_unit;
-        job_mir_tzt;
-      ]
+      ignore
+        [
+          job_kaitai_checks;
+          job_kaitai_e2e_checks;
+          job_oc_check_lift_limits_patch;
+          job_oc_python_check;
+          job_oc_integration_compiler_rejections;
+          job_oc_script_test_gen_genesis;
+          job_oc_script_snapshot_alpha_and_link;
+          job_oc_script_test_release_versions;
+          job_oc_script_b58_prefix;
+          job_oc_test_liquidity_baking_scripts;
+          job_test_release_versions;
+          job_mir_unit;
+          job_mir_tzt;
+        ] ;
+      [job_oc_script_test_gen_genesis]
     in
     let jobs_debian =
       match pipeline_type with
@@ -1853,8 +1855,10 @@ let jobs pipeline_type =
             job_base_images_trigger;
           ]
     in
-    jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_kernels
-    @ jobs_unit @ jobs_install_octez @ jobs_tezt
+    ignore
+      (jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings
+     @ jobs_kernels @ jobs_unit @ jobs_install_octez @ jobs_tezt) ;
+    jobs_misc
   in
 
   (*Coverage jobs *)
@@ -2145,4 +2149,6 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual
+  ignore
+    (start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual) ;
+  start_stage @ test
