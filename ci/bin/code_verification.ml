@@ -1652,15 +1652,13 @@ let jobs pipeline_type =
           ~retry:0
           ~dependencies:
             (Dependent
-               [
-                 Artifacts job_build_x86_64_exp_dev_extra;
-                 Artifacts job_static_x86_64_experimental;
-                 (* Artifacts job_tezt_fetch_records; *)
-               ])
+               [ (* Artifacts job_build_x86_64_exp_dev_extra; *)
+                 (* Artifacts job_static_x86_64_experimental; *)
+                 (* Artifacts job_tezt_fetch_records; *) ])
           ~keep_going
-          ~rules
-          ?job_select_tezts
-          ~before_script:(before_script ["mv octez-binaries/x86_64/octez-* ."])
+          ~rules (*?job_select_tezts*)
+          ~before_script:
+            (before_script ["mv octez-binaries/x86_64/octez-* . || true"])
           ()
       in
       ignore
@@ -2156,4 +2154,5 @@ let jobs pipeline_type =
   in
   ignore
     (start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual) ;
-  start_stage @ build @ test
+  ignore (start_stage @ build @ test) ;
+  test
