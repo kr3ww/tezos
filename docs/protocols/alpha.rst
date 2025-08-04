@@ -26,6 +26,13 @@ Data Availability Layer
 Adaptive Issuance
 -----------------
 
+Michelson
+---------
+
+- Add a variant ``SOURCE_KEY_HASH`` of the ``SOURCE`` instruction
+  which returns a ``key_hash`` instead of an ``address``. (MR
+  :gl:`!12440`)
+
 
 Gas improvements
 ----------------

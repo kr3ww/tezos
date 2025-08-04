@@ -642,10 +642,11 @@ let ir_model instr_or_cont =
       | N_IIf | N_ILoop_in | N_ILoop_out | N_ILoop_left_in | N_ILoop_left_out
       | N_IDip | N_IExec | N_IView | N_IFailwith | N_IAddress
       | N_ICreate_contract | N_ISet_delegate | N_INow | N_IMin_block_time
-      | N_IBalance | N_IHash_key | N_IUnpack | N_ISource | N_ISender | N_ISelf
-      | N_IAmount | N_IChainId | N_ILevel | N_ISelf_address | N_INever
-      | N_IUnpair | N_IVoting_power | N_ITotal_voting_power | N_IList_size
-      | N_ISet_size | N_IMap_size | N_ISapling_empty_state ->
+      | N_IBalance | N_IHash_key | N_IUnpack | N_ISource | N_ISource_key_hash
+      | N_ISender | N_ISelf | N_IAmount | N_IChainId | N_ILevel
+      | N_ISelf_address | N_INever | N_IUnpair | N_IVoting_power
+      | N_ITotal_voting_power | N_IList_size | N_ISet_size | N_IMap_size
+      | N_ISapling_empty_state ->
           (const1_model, const1_model) |> m2 name
       | N_ISet_mem | N_IMap_mem | N_IMap_get | N_IBig_map_mem | N_IBig_map_get
         ->

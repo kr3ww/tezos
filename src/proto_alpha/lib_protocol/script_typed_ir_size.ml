@@ -598,6 +598,7 @@ and kinstr_size :
     | ISha256 (loc, k) -> ret_succ_adding accu (base1 loc k)
     | ISha512 (loc, k) -> ret_succ_adding accu (base1 loc k)
     | ISource (loc, k) -> ret_succ_adding accu (base1 loc k)
+    | ISource_key_hash (loc, k) -> ret_succ_adding accu (base1 loc k)
     | ISender (loc, k) -> ret_succ_adding accu (base1 loc k)
     | ISelf (loc, ty, s, k) ->
         ret_succ_adding

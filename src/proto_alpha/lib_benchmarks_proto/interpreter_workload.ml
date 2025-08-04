@@ -195,6 +195,7 @@ type instruction_name =
   | N_ISha256
   | N_ISha512
   | N_ISource
+  | N_ISource_key_hash
   | N_ISender
   | N_ISelf
   | N_ISelf_address
@@ -400,6 +401,7 @@ let string_of_instruction_name : instruction_name -> string =
   | N_ISha256 -> "N_ISha256"
   | N_ISha512 -> "N_ISha512"
   | N_ISource -> "N_ISource"
+  | N_ISource_key_hash -> "N_ISource_key_hash"
   | N_ISender -> "N_ISender"
   | N_ISelf -> "N_ISelf"
   | N_IAmount -> "N_IAmount"
@@ -633,6 +635,7 @@ let all_instructions =
     N_ISha256;
     N_ISha512;
     N_ISource;
+    N_ISource_key_hash;
     N_ISender;
     N_ISelf;
     N_IAmount;
@@ -1083,6 +1086,8 @@ module Instructions = struct
 
   let source = ir_sized_step N_ISource nullary
 
+  let source_key_hash = ir_sized_step N_ISource_key_hash nullary
+
   let sender = ir_sized_step N_ISender nullary
 
   let self = ir_sized_step N_ISelf nullary
@@ -1484,6 +1489,7 @@ let extract_ir_sized_step :
   | ISha256 (_, _), (bytes, _) -> Instructions.sha256 (Size.bytes bytes)
   | ISha512 (_, _), (bytes, _) -> Instructions.sha512 (Size.bytes bytes)
   | ISource (_, _), _ -> Instructions.source
+  | ISource_key_hash (_, _), _ -> Instructions.source_key_hash
   | ISender (_, _), _ -> Instructions.sender
   | ISelf (_, _, _, _), _ -> Instructions.self
   | ISelf_address (_, _), _ -> Instructions.self_address

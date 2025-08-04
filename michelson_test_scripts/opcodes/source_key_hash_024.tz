@@ -1,0 +1,11 @@
+parameter unit ;
+storage unit ;
+code{
+      DROP;
+      SOURCE;
+      SOURCE_KEY_HASH; IMPLICIT_ACCOUNT; ADDRESS;
+      ASSERT_CMPEQ;
+      UNIT;
+      NIL operation ;
+      PAIR
+    }
