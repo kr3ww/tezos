@@ -18,6 +18,7 @@ module type S = sig
 
   (** See {!Evm_context.execute}. *)
   val execute :
+    ?wasm_entrypoint:string ->
     ?alter_evm_state:(Irmin_context.tree -> Irmin_context.tree tzresult Lwt.t) ->
     Simulation.Encodings.simulate_input ->
     Ethereum_types.Block_parameter.extended ->

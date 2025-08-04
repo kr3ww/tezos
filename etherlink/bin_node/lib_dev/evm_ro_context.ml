@@ -567,7 +567,8 @@ let ro_backend ?evm_node_endpoint ctxt config : (module Services_backend_sig.S)
           Evm_state.Apply_success {block; evm_state}
       | Replay_failure -> Apply_failure
 
-    let execute ?(alter_evm_state = Lwt_result_syntax.return) input block =
+    let execute ?wasm_entrypoint ?(alter_evm_state = Lwt_result_syntax.return)
+        input block =
       let open Lwt_result_syntax in
       let native_execution =
         match ctxt.native_execution_policy with
@@ -581,6 +582,7 @@ let ro_backend ?evm_node_endpoint ctxt config : (module Services_backend_sig.S)
       let* evm_state = get_evm_state ctxt hash in
       let* evm_state = alter_evm_state evm_state in
       Evm_state.execute
+        ?wasm_entrypoint
         ?log_file:input.log_kernel_debug_file
         ~data_dir:ctxt.data_dir
         ~config:pvm_config

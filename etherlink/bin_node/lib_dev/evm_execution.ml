@@ -14,6 +14,7 @@ module type S = sig
     Evm_state.apply_result tzresult Lwt.t
 
   val execute :
+    ?wasm_entrypoint:string ->
     ?alter_evm_state:(Irmin_context.tree -> Irmin_context.tree tzresult Lwt.t) ->
     Simulation.Encodings.simulate_input ->
     Ethereum_types.Block_parameter.extended ->
@@ -24,6 +25,6 @@ module No_execution : S = struct
   let replay ?log_file:_ ?profile:_ ?alter_evm_state:_ _ =
     Lwt_result_syntax.tzfail Tracer_types.Not_supported
 
-  let execute ?alter_evm_state:_ _ _ =
+  let execute ?wasm_entrypoint:_ ?alter_evm_state:_ _ _ =
     Lwt_result_syntax.tzfail Tracer_types.Not_supported
 end
