@@ -9,8 +9,6 @@ include Lib
 open Caqti_type.Std
 open Request
 
-let perm = Read_write
-
 let select_block =
   (int ->! string) @@ {eos|SELECT block FROM blocks WHERE level=?|eos}
 
@@ -53,11 +51,13 @@ let setup_apply_blueprint conn level =
   let* context_hash = get_context_hash conn level in
   return (block, payload, timestamp, transaction_list, context_hash)
 
-let setup path block_number =
-  let migration_code _ = return_unit in
-  let* store = init ~path ~perm ?max_conn_reuse_count:None migration_code in
+let setup data_dir block_number =
+  let read_perm = Read_only {pool_size = 1} in
+  let* read_store =
+    Evm_store.init ?max_conn_reuse_count:None ~data_dir ~perm:read_perm ()
+  in
   let* base_insert_level =
-    use_with_transaction store @@ fun conn ->
+    use_with_transaction read_store @@ fun conn ->
     let* level = get_top_level conn in
     return level
   in
@@ -65,14 +65,34 @@ let setup path block_number =
     match block_number with Some x -> x | None -> base_insert_level
   in
   let* block, payload, timestamp, transaction_list, context_hash =
-    use_with_transaction store @@ fun conn ->
+    use_with_transaction read_store @@ fun conn ->
     let* block, payload, timestamp, transaction_list, context_hash =
       setup_apply_blueprint conn select_level
     in
     return (block, payload, timestamp, transaction_list, context_hash)
   in
+  let* history_mode =
+    use_with_transaction read_store @@ fun conn ->
+    let* history_mode = Evm_store.Metadata.get_history_mode conn in
+    return history_mode
+  in
+  let benchmark_perm = Read_write in
+  let benchmark_data_dir = data_dir ^ "/benchmark" in
+  let*! _ = Lwt_utils_unix.create_dir benchmark_data_dir in
+  let* write_store =
+    Evm_store.init
+      ?max_conn_reuse_count:None
+      ~data_dir:benchmark_data_dir
+      ~perm:benchmark_perm
+      ()
+  in
+  let* _ =
+    use_with_transaction write_store @@ fun conn ->
+    let* () = Evm_store.Metadata.store_history_mode conn history_mode in
+    return_unit
+  in
   return
-    ( store,
+    ( write_store,
       base_insert_level,
       block,
       payload,

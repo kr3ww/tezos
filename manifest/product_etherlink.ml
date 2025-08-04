@@ -673,4 +673,6 @@ let _etherlink_tooling_comparison =
         core_bench;
         octez_sqlite |> open_;
         octez_base |> open_ ~m:"TzPervasives";
+        evm_node_lib_dev |> open_;
+        octez_stdlib_unix |> open_;
       ]

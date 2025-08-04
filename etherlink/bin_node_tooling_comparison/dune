@@ -6,12 +6,17 @@
  (public_name etherlink-tooling-comparison)
  (package etherlink-tooling-comparison)
  (libraries
+  octez-evm-node-libs.evm_node_rust_deps
   bls12-381.archive
   core_unix.command_unix
   core_bench
   octez-l2-libs.sqlite
-  octez-libs.base)
+  octez-libs.base
+  octez-evm-node-libs.evm_node_lib_dev
+  octez-libs.stdlib-unix)
  (flags
   (:standard)
   -open Octez_sqlite
-  -open Tezos_base.TzPervasives))
+  -open Tezos_base.TzPervasives
+  -open Evm_node_lib_dev
+  -open Tezos_stdlib_unix))

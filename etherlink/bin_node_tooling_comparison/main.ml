@@ -8,22 +8,28 @@
 include Lib
 open Core_bench
 
-let path_to_database = ref ""
+let path_to_data_dir = ref ""
 
 let block_number = ref (-1)
 
+let data_dir_flag = "--data-dir"
+
+let block_number_flag = "--block-number"
+
 let speclist =
   [
-    ("-p", Arg.Set_string path_to_database, "Path to the node's store");
-    ( "-n",
+    ( data_dir_flag,
+      Arg.Set_string path_to_data_dir,
+      "Path to the node's data directory" );
+    ( block_number_flag,
       Arg.Set_int block_number,
       "Number of block for which apply blueprint queries will be benchmarked. \
        Default is latest block." );
   ]
 
 let usage_msg =
-  "dune exec etherlink-tooling-comparison -- -p <path/to/database> [-n \
-   <block_number>]"
+  "dune exec etherlink-tooling-comparison -- " ^ data_dir_flag
+  ^ " <path/to/datadir> [" ^ block_number_flag ^ " <block_number>]"
 
 let benchmark
     (store, level, payload, timestamp, block, transaction_list, context_hash) =
@@ -55,7 +61,7 @@ let benchmark
        ])
 
 let parse_args () =
-  match !path_to_database with
+  match !path_to_data_dir with
   | "" -> failwith "Path not provided"
   | path -> (
       let*! exists = Lwt_unix.file_exists path in
