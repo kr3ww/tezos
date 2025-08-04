@@ -7,24 +7,55 @@ BINFMT_VERSION=9.2.2-52
 
 LATEST_TAG="${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}"
 LATEST_TAG_GENERIC="${CI_COMMIT_REF_SLUG}"
-PLATFORM="${PLATFORM:-"linux/amd64,linux/arm64"}"
 
 ## Build multi-arch Docker image
 gcp="${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$DISTRIBUTION:$RELEASE-${LATEST_TAG}"
 gcp_generic="${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$DISTRIBUTION:$RELEASE-${LATEST_TAG_GENERIC}"
 protected_gcp="${GCP_PROTECTED_REGISTRY}/tezos/tezos/$DISTRIBUTION:$RELEASE"
 
-# Cross-platform emulator collection
-# We cannot make this installation permanent inside the GitLab executor GCP image yet
-# https://github.com/tonistiigi/binfmt/issues/75
-docker run --privileged --rm "tonistiigi/binfmt:qemu-v${BINFMT_VERSION}" --install all
+# Native vs emulated build.
+# if we set the platform to only one architecture, we
+# add an additional information to the image label.
+# if we specify a platform for both, we install qemu
+# If we specify a $PLATFORM on the wrong host arch, we'll get an error
+case "${PLATFORM:-}" in
+"linux/amd64,linux/arm64")
+  # Cross-platform emulator collection
+  # We cannot make this installation permanent inside the GitLab
+  # executor GCP image yet
+  # https://github.com/tonistiigi/binfmt/issues/75
+  # we assume we always compile using amd64 host and emulate arm64
+  docker run --privileged --rm "tonistiigi/binfmt:qemu-v${BINFMT_VERSION}" --install "arm64"
+  ;;
+*)
+  # Determine platform based on runner's tags
+  # This works with GCP. If switching to AWS these tags must be changed.
+  case "$TAGS" in
+  gcp_arm64 | gcp_dev_arm64)
+    PLATFORM="linux/arm64"
+    ARCHITECTURE="arm64"
+    ;;
+  gcp | gcp_dev | gcp_high_cpu | gcp_very_high_cpu | gcp_very_high_cpu_ramfs | gcp_very_high_cpu_ramfs_dev)
+    PLATFORM="linux/amd64"
+    ARCHITECTURE="amd64"
+    ;;
+  *)
+    echo "Unknown tag: $TAGS"
+    exit 1
+    ;;
+  esac
+  gcp="${gcp}-$ARCHITECTURE"
+  gcp_generic="${gcp_generic}-$ARCHITECTURE"
+  protected_gcp="${protected_gcp}-$ARCHITECTURE"
+  PLATFORM=
+  ;;
+esac
 
-docker buildx create --use --name tezos || echo "Warning: Docker builder instance already exists"
+docker buildx create --driver docker-container --use --name tezos || echo "Warning: Docker builder instance already exists"
 
 echo "Building images to GCP registries ..."
 # shellcheck disable=SC2046
 docker buildx build --push \
-  --platform "$PLATFORM" \
   --label "com.tezos.build-pipeline-id"="${CI_PIPELINE_ID}" \
   --label "com.tezos.build-pipeline-url"="${CI_PIPELINE_URL}" \
   --label "com.tezos.build-job-id"="${CI_JOB_ID}" \
@@ -39,6 +70,7 @@ docker buildx build --push \
   --build-arg NPM_REGISTRY="${NPM_REGISTRY:-}" \
   --tag "${gcp}" \
   --tag "${gcp_generic}" \
+  $(if [ -n "$PLATFORM" ]; then echo "--platform $PLATFORM"; fi) \
   $(if [ "$CI_COMMIT_REF_PROTECTED" = "true" ]; then echo "--tag=${protected_gcp}"; fi) \
   $(if [ "${DOCKER_FORCE_BUILD:-false}" = "true" ]; then echo "--no-cache"; fi) \
   -f "$DOCKERFILE" .

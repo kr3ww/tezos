@@ -20,16 +20,19 @@ datadog_pipeline_trace:
   timeout: 60 minutes
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
   - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
     --tags mr_number:$CI_MERGE_REQUEST_IID
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc.images.rust-toolchain:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: images
   tags:
-  - gcp_very_high_cpu_ramfs
+  - $TAGS
   rules:
   - changes:
     - images/base-images/Dockerfile.rust
@@ -40,14 +43,21 @@ oc.images.rust-toolchain:
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/docker_initialize.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - scripts/ci/build-base-images.sh images/rust-toolchain/Dockerfile.rust
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
     DOCKER_VERSION: 24.0.7
     DISTRIBUTION: debian
     IMAGE_PATH: ${GCP_REGISTRY}/tezos/tezos/debian
-    LABEL: -abate-rest-images-refactor
+    LABEL: -${CI_COMMIT_REF_SLUG}
     RELEASE: rust$LABEL
-    PLATFORM: linux/arm64
+  parallel:
+    matrix:
+    - TAGS:
+      - gcp_very_high_cpu
+      - gcp_arm64
