@@ -28,7 +28,7 @@ datadog_pipeline_trace:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
-oc.images.rust-toolchain:
+oc.images.rust-toolchain-bookworm:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: images
   tags:
@@ -53,9 +53,43 @@ oc.images.rust-toolchain:
   variables:
     DOCKER_VERSION: 24.0.7
     DISTRIBUTION: debian
-    IMAGE_PATH: ${GCP_REGISTRY}/tezos/tezos/debian
+    IMAGE_PATH: ${GCP_REGISTRY}/tezos/tezos/debian-rust
     LABEL: -${CI_COMMIT_REF_SLUG}
-    RELEASE: rust$LABEL
+    RELEASE: bookworm$LABEL
+  parallel:
+    matrix:
+    - TAGS:
+      - gcp_very_high_cpu
+      - gcp_arm64
+
+oc.images.rust-toolchain-unstable:
+  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  stage: images
+  tags:
+  - $TAGS
+  rules:
+  - changes:
+    - images/base-images/Dockerfile.rust
+    - scripts/ci/build-base-images.sh
+    when: on_success
+  dependencies: []
+  timeout: 60 minutes
+  before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - ./scripts/ci/docker_initialize.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - scripts/ci/build-base-images.sh images/rust-toolchain/Dockerfile.rust
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  services:
+  - docker:${DOCKER_VERSION}-dind
+  variables:
+    DOCKER_VERSION: 24.0.7
+    DISTRIBUTION: debian
+    IMAGE_PATH: ${GCP_REGISTRY}/tezos/tezos/debian-rust
+    LABEL: -${CI_COMMIT_REF_SLUG}
+    RELEASE: unstable$LABEL
   parallel:
     matrix:
     - TAGS:

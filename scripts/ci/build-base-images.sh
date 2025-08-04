@@ -5,6 +5,11 @@ DOCKERFILE=${1:?"Dockerfile missing"}
 
 BINFMT_VERSION=9.2.2-52
 
+# avoid platform: unknown/unknown
+# https://github.com/orgs/community/discussions/45969
+# export DOCKER_METADATA_ANNOTATIONS_LEVELS="manifest,index"
+# export BUILDX_NO_DEFAULT_ATTESTATIONS=1
+
 LATEST_TAG="${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}"
 LATEST_TAG_GENERIC="${CI_COMMIT_REF_SLUG}"
 
@@ -29,7 +34,6 @@ case "${PLATFORM:-}" in
   ;;
 *)
   # Determine platform based on runner's tags
-  # This works with GCP. If switching to AWS these tags must be changed.
   case "$TAGS" in
   gcp_arm64 | gcp_dev_arm64)
     PLATFORM="linux/arm64"
@@ -44,25 +48,34 @@ case "${PLATFORM:-}" in
     exit 1
     ;;
   esac
-  gcp="${gcp}-$ARCHITECTURE"
-  gcp_generic="${gcp_generic}-$ARCHITECTURE"
-  protected_gcp="${protected_gcp}-$ARCHITECTURE"
-  PLATFORM=
+  gcp="${gcp}-${ARCHITECTURE}"
+  gcp_generic="${gcp_generic}-${ARCHITECTURE}"
+  protected_gcp="${protected_gcp}-${ARCHITECTURE}"
   ;;
 esac
 
 docker buildx create --driver docker-container --use --name tezos || echo "Warning: Docker builder instance already exists"
 
 echo "Building images to GCP registries ..."
+echo "IMAGE=$IMAGE_PATH:$RELEASE"
+echo "gcp=${gcp}"
+echo "gcp_generic=${gcp_generic}"
+echo "PLATFORM=$PLATFORM"
+
+set -x
+
 # shellcheck disable=SC2046
 docker buildx build --push \
+  --platform "$PLATFORM" \
+  --provenance=false \
   --label "com.tezos.build-pipeline-id"="${CI_PIPELINE_ID}" \
   --label "com.tezos.build-pipeline-url"="${CI_PIPELINE_URL}" \
   --label "com.tezos.build-job-id"="${CI_JOB_ID}" \
   --label "com.tezos.build-job-url"="${CI_JOB_URL}" \
   --label "com.tezos.build-tezos-revision"="${CI_COMMIT_SHA}" \
-  --cache-from="type=registry,mode=max,compression=zstd,ref=${gcp_generic}" \
-  --cache-from="type=registry,mode=max,compression=zstd,ref=${protected_gcp}" \
+  --cache-from="type=registry,ref=${gcp_generic}" \
+  --cache-from="type=registry,ref=${protected_gcp}" \
+  --cache-to="type=registry,mode=max,compression=zstd,ref=${gcp_generic}" \
   --secret "id=npm_token,src=/tmp/npm_token.txt" \
   --build-arg IMAGE="$IMAGE_PATH:$RELEASE" \
   --build-arg APT_PROXY="${APT_PROXY_DEB:-}" \
@@ -70,7 +83,6 @@ docker buildx build --push \
   --build-arg NPM_REGISTRY="${NPM_REGISTRY:-}" \
   --tag "${gcp}" \
   --tag "${gcp_generic}" \
-  $(if [ -n "$PLATFORM" ]; then echo "--platform $PLATFORM"; fi) \
   $(if [ "$CI_COMMIT_REF_PROTECTED" = "true" ]; then echo "--tag=${protected_gcp}"; fi) \
   $(if [ "${DOCKER_FORCE_BUILD:-false}" = "true" ]; then echo "--no-cache"; fi) \
   -f "$DOCKERFILE" .

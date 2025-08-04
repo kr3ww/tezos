@@ -305,7 +305,7 @@ module Pipeline = struct
           (fun dependency ->
             (* We use [find] instead of [find_opt] *)
             let dependency_job = Hashtbl.find job_by_name dependency in
-            if Stage.(index dependency_job.stage >= index tezos_job.stage) then
+            if Stage.(index dependency_job.stage > index tezos_job.stage) then
               failwith
                 "[%s] the job '%s' has a [dependency:] on '%s' which is not in \
                  an anterior stage."
