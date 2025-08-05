@@ -743,9 +743,9 @@ mod tests {
         },
         operation_result::{
             ApplyOperationError, Balance, BalanceTooLow, BalanceUpdate, ContentResult,
-            CounterError, OperationResult, OperationResultSum, RevealError,
-            RevealSuccess, TransferError, TransferSuccess, TransferTarget, UpdateOrigin,
-            ValidityError,
+            CounterError, InternalContentWithMetadata, InternalOperationSum,
+            OperationResult, OperationResultSum, RevealError, RevealSuccess,
+            TransferError, TransferSuccess, TransferTarget, UpdateOrigin, ValidityError,
         },
     };
 
@@ -1520,7 +1520,7 @@ mod tests {
     }
 
     #[test]
-    fn apply_transfer_to_originated_faucet() {
+    fn apply_transfer_to_originated_faucet_with_success_receipt() {
         let mut host = MockKernelHost::default();
         let context = context::Context::init_context();
         let (requester_balance, faucet_balance, fees) = (50, 1000, 15);
@@ -1552,6 +1552,7 @@ mod tests {
             "#,
             "Unit",
         );
+        let encoded_storage = mir::parser::Parser::new().parse(storage).unwrap().encode();
         let faucet = init_contract(&mut host, &desthash, code, storage, &1000.into());
         let requested_amount = 100;
         let operation = make_transfer_operation(
@@ -1561,15 +1562,105 @@ mod tests {
             5,
             src.clone(),
             0.into(),
-            Contract::Originated(desthash).clone(),
+            Contract::Originated(desthash.clone()),
             Some(Parameter {
                 entrypoint: Entrypoint::try_from("fund")
                     .expect("Entrypoint should be valid"),
                 value: Micheline::from(requested_amount as i128).encode(),
             }),
         );
-        let res = validate_and_apply_operation(&mut host, &context, operation).expect(
-            "validate_and_apply_operation should not have failed with a kernel error",
+        let res = validate_and_apply_operation(&mut host, &context, operation)
+            .expect(
+                "validate_and_apply_operation should not have failed with a kernel error",
+            )
+            .remove(0);
+        assert_eq!(
+            res,
+            OperationResultSum::Transfer(OperationResult {
+                balance_updates: vec![
+                    BalanceUpdate {
+                        balance: Balance::Account(Contract::Implicit(src.pkh.clone())),
+                        changes: 0 - fees as i64,
+                        update_origin: UpdateOrigin::BlockApplication,
+                    },
+                    BalanceUpdate {
+                        balance: Balance::BlockFees,
+                        changes: fees as i64,
+                        update_origin: UpdateOrigin::BlockApplication,
+                    },
+                ],
+                result: ContentResult::Applied(TransferTarget::ToContrat(
+                    TransferSuccess {
+                        storage: Some(encoded_storage),
+                        lazy_storage_diff: None,
+                        balance_updates: vec![
+                            BalanceUpdate {
+                                balance: Balance::Account(Contract::Implicit(
+                                    src.pkh.clone()
+                                )),
+                                changes: 0,
+                                update_origin: UpdateOrigin::BlockApplication,
+                            },
+                            BalanceUpdate {
+                                balance: Balance::Account(Contract::Originated(
+                                    desthash.clone()
+                                ),),
+                                changes: 0,
+                                update_origin: UpdateOrigin::BlockApplication,
+                            },
+                        ],
+                        ticket_receipt: vec![],
+                        originated_contracts: vec![],
+                        consumed_gas: 0_u64.into(),
+                        storage_size: 0_u64.into(),
+                        paid_storage_size_diff: 0_u64.into(),
+                        allocated_destination_contract: false,
+                    }
+                )),
+                internal_operation_results: vec![InternalOperationSum::Transfer(
+                    InternalContentWithMetadata {
+                        content: TransferContent {
+                            amount: requested_amount.into(),
+                            destination: Contract::Implicit(src.pkh.clone()),
+                            parameters: Some(Parameter {
+                                entrypoint: Entrypoint::default(),
+                                value: Micheline::from(()).encode(),
+                            }),
+                        },
+
+                        sender: Contract::Originated(desthash.clone()),
+                        nonce: 1,
+                        result: ContentResult::Applied(TransferTarget::ToContrat(
+                            TransferSuccess {
+                                storage: None,
+                                lazy_storage_diff: None,
+                                balance_updates: vec![
+                                    BalanceUpdate {
+                                        balance: Balance::Account(Contract::Originated(
+                                            desthash.clone()
+                                        )),
+                                        changes: 0 - (requested_amount as i64),
+                                        update_origin: UpdateOrigin::BlockApplication,
+                                    },
+                                    BalanceUpdate {
+                                        balance: Balance::Account(Contract::Implicit(
+                                            src.pkh.clone()
+                                        )),
+                                        changes: requested_amount as i64,
+                                        update_origin: UpdateOrigin::BlockApplication,
+                                    },
+                                ],
+                                ticket_receipt: vec![],
+                                originated_contracts: vec![],
+                                consumed_gas: 0_u64.into(),
+                                storage_size: 0_u64.into(),
+                                paid_storage_size_diff: 0_u64.into(),
+                                allocated_destination_contract: false,
+                            }
+                        )),
+                    }
+                )],
+            })
         );
         println!("Result: {res:?}");
         assert_eq!(
