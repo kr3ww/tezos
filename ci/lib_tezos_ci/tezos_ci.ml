@@ -252,8 +252,11 @@ module Pipeline = struct
       | Some needs ->
           Some
             (needs
-            |> List.filter_map (fun Gitlab_ci.Types.{job; optional} ->
-                   if not optional then Some job else None)
+            |> List.filter_map
+                 (fun Gitlab_ci.Types.{job; optional; artifacts} ->
+                   if not optional then Some job
+                   else if artifacts then Some job
+                   else None)
             |> String_set.of_list)
       | None -> None
     in
@@ -722,6 +725,7 @@ type dependency =
   | Job of tezos_job
   | Optional of tezos_job
   | Artifacts of tezos_job
+  | Optional_Artifacts of tezos_job
 
 type dependencies = Staged of tezos_job list | Dependent of dependency list
 
@@ -740,17 +744,24 @@ let resolve_dependencies job_name dependencies =
         let rec loop (needs, dependencies) = function
           | dep :: deps ->
               let dep_name =
-                match dep with Job j | Optional j | Artifacts j -> name j
+                match dep with
+                | Job j | Optional j | Artifacts j | Optional_Artifacts j ->
+                    name j
               in
-              let needs ~optional =
-                Gitlab_ci.Types.{job = dep_name; optional} :: needs
+              let needs ~optional ~artifacts =
+                Gitlab_ci.Types.{job = dep_name; optional; artifacts} :: needs
               in
               let needs, dependencies =
                 match dep with
-                | Job _ -> (needs ~optional:false, dependencies)
-                | Optional _ -> (needs ~optional:true, dependencies)
+                | Job _ -> (needs ~optional:false ~artifacts:true, dependencies)
+                | Optional _ ->
+                    ( needs ~optional:true ~artifacts:true,
+                      dep_name :: dependencies )
+                | Optional_Artifacts _ ->
+                    (needs ~optional:true ~artifacts:false, dependencies)
                 | Artifacts _ ->
-                    (needs ~optional:false, dep_name :: dependencies)
+                    ( needs ~optional:false ~artifacts:true,
+                      dep_name :: dependencies )
               in
               loop (needs, dependencies) deps
           | [] -> (Some (List.rev needs), List.rev dependencies)

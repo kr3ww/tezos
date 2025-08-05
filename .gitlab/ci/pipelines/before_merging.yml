@@ -1870,8 +1870,10 @@ oc.script:snapshot_alpha_and_link:
   - job: trigger
   - job: oc.build_x86_64-released
     optional: true
+    artifacts: false
   - job: oc.build_x86_64-exp-dev-extra
     optional: true
+    artifacts: false
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
