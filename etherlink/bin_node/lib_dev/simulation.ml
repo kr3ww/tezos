@@ -238,6 +238,14 @@ module Encodings = struct
     log_kernel_debug_file : string option;
   }
 
+  let empty_input =
+    {
+      messages = [];
+      reveal_pages = None;
+      insight_requests = [];
+      log_kernel_debug_file = None;
+    }
+
   let insight_request =
     union
       [

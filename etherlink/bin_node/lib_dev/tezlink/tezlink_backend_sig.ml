@@ -67,4 +67,6 @@ module type S = sig
     list
     tzresult
     Lwt.t
+
+  val list_entrypoints : unit -> bytes option tzresult Lwt.t
 end

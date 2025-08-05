@@ -7,6 +7,14 @@
 module type Backend = sig
   include Durable_storage.READER
 
+  val execute :
+    ?wasm_entrypoint:string ->
+    ?alter_evm_state:
+      (Tezos_layer2_irmin_context.Irmin_context.tree ->
+      Tezos_layer2_irmin_context.Irmin_context.tree tzresult Lwt.t) ->
+    Ethereum_types.Block_parameter.extended ->
+    Tezos_layer2_irmin_context.Irmin_context.tree tzresult Lwt.t
+
   val block_param_to_block_number :
     Ethereum_types.Block_parameter.extended ->
     Ethereum_types.quantity tzresult Lwt.t

@@ -137,6 +137,12 @@ module Make (Backend : Backend) (Executor : Evm_execution.S) : S = struct
       (struct
         include Backend.Reader
 
+        let execute ?wasm_entrypoint ?alter_evm_state =
+          Executor.execute
+            ?wasm_entrypoint
+            ?alter_evm_state
+            Simulation.Encodings.empty_input
+
         let block_param_to_block_number =
           Backend.block_param_to_block_number ~chain_family:L2_types.Michelson
       end)
