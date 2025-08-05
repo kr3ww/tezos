@@ -15,6 +15,7 @@ use tezos_smart_rollup_core::rollup_host::RollupHost;
 use tezos_smart_rollup_host::{path::RefPath, runtime::Runtime};
 
 const DELAYED_INPUT_PATH: RefPath = RefPath::assert_from(b"/__delayed_input");
+const ENTRY_POINTS: RefPath = RefPath::assert_from(b"/__entrypoints");
 
 #[allow(dead_code)]
 #[no_mangle]
@@ -27,4 +28,12 @@ pub extern "C" fn populate_delayed_inbox() {
     delayed_inbox
         .save_transaction(&mut host, transaction, 0.into(), 0u32)
         .unwrap();
+}
+
+#[allow(dead_code)]
+#[no_mangle]
+pub extern "C" fn tezlink_list_entrypoints() {
+    let sdk_host = unsafe { RollupHost::new() };
+    let mut host = KernelHost::init(sdk_host);
+    host.store_write_all(&ENTRY_POINTS, b"toto").unwrap();
 }
