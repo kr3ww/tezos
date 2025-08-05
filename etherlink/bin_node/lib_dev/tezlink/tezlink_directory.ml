@@ -579,10 +579,20 @@ let register_monitor_heads (module Backend : Tezlink_backend_sig.S) dir =
 
       Tezos_rpc.Answer.return_stream {next; shutdown})
 
+let register_list_entrypoints (module Backend : Tezlink_backend_sig.S) dir =
+  dir
+  |> register ~service:Tezos_services.list_entrypoints ~impl:(fun _ _ _ ->
+         let open Lwt_result_syntax in
+         let* s = Backend.list_entrypoints () in
+         match s with
+         | None -> return "raté"
+         | Some bytes -> return @@ String.of_bytes bytes)
+
 (** Builds the root directory. *)
 let build_dir ~l2_chain_id ~add_operation backend =
   let (module Backend : Tezlink_backend_sig.S) = backend in
   Tezos_rpc.Directory.empty
+  |> register_list_entrypoints backend
   |> register_dynamic_block_services ~l2_chain_id backend
   |> register_chain_services ~l2_chain_id backend
   |> register_with_conversion

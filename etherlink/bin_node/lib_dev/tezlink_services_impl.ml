@@ -245,4 +245,13 @@ module Make (Backend : Backend) (Block_storage : Tezlink_block_storage_sig.S) :
     let `Main = chain in
     let* number = shell_block_param_to_block_number block in
     Block_storage.nth_block_hash (Z.of_int32 number)
+
+  let list_entrypoints () =
+    let open Lwt_result_syntax in
+    let* state =
+      Backend.execute
+        ~wasm_entrypoint:"tezlink_list_entrypoints"
+        (Block_parameter Latest)
+    in
+    Evm_state.read state "/__entrypoints"
 end

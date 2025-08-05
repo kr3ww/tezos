@@ -549,6 +549,14 @@ let contract_info :
     Tezos_rpc.Service.t =
   import_service_with_arg Imported_protocol_plugin.Contract_services.S.info
 
+let list_entrypoints :
+    ([`GET], unit, unit, unit, unit, string) Tezos_rpc.Service.t =
+  let open Tezos_rpc in
+  Service.get_service
+    ~query:Query.empty
+    ~output:Data_encoding.string
+    Path.(open_root / "test")
+
 let balance :
     ( [`GET],
       tezlink_rpc_context,
