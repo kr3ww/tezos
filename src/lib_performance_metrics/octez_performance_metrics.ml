@@ -24,7 +24,7 @@ module type REGISTRY = sig
   val directories : data_dir_element list
 end
 
-let run_without_error cmd args =
+let _run_without_error cmd args =
   let open Lwt_syntax in
   let+ status =
     Lwt_process.with_process_full
@@ -54,7 +54,8 @@ let get_pids_str ?(sep = ",") pid =
   let+ pids = get_pids pid in
   String.concat sep pids
 
-let supports_performance_metrics () =
+let supports_performance_metrics () = Lwt.return false
+(*
   let open Lwt_syntax in
   let* pids_str = get_pids_str (Unix.getpid ()) in
   let+ cmd_support =
@@ -68,6 +69,7 @@ let supports_performance_metrics () =
       ]
   in
   List.for_all Fun.id cmd_support
+  *)
 
 module Make (R : REGISTRY) = struct
   include R

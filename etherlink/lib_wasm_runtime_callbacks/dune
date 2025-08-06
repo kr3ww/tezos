@@ -10,7 +10,8 @@
   octez-libs.base.unix
   octez-l2-libs.irmin_context
   octez-libs.cohttp-lwt-unix
-  opentelemetry-lwt)
+  opentelemetry-lwt
+  octez-libs.lwt-domain)
  (flags
   (:standard)
   -open Tezos_base.TzPervasives
