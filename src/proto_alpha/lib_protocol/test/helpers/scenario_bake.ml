@@ -332,7 +332,7 @@ let finalize_block_ : t_incr -> t tzresult Lwt.t =
   let baker = Incremental.delegate i in
   let baker_name, _ = State.find_account_from_pkh baker.pkh state in
   (* Update baker activity *)
-  let state =
+  let* state =
     let activity_cycle = Block.current_cycle block in
     Scenario_activity.update_activity baker_name block state activity_cycle
   in
