@@ -549,7 +549,7 @@ oc.build_arm64-exp-dev-extra:
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: arm64
-    EXECUTABLE_FILES: script-inputs/experimental-executables script-inputs/dev-executables
+    EXECUTABLE_FILES: ""
     BUILD_EXTRA: src/bin_tps_evaluation/main_tps_evaluation.exe src/bin_octogram/octogram_main.exe
       tezt/tests/main.exe
     CARGO_NET_OFFLINE: "false"
@@ -909,7 +909,7 @@ oc.build_x86_64-exp-dev-extra:
   - dune cache trim --size=5GB
   variables:
     ARCH: x86_64
-    EXECUTABLE_FILES: script-inputs/experimental-executables script-inputs/dev-executables
+    EXECUTABLE_FILES: ""
     BUILD_EXTRA: src/bin_tps_evaluation/main_tps_evaluation.exe src/bin_octogram/octogram_main.exe
       tezt/tests/main.exe contrib/octez_injector_server/octez_injector_server.exe
     CARGO_NET_OFFLINE: "false"

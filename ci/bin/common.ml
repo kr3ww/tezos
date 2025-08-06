@@ -750,8 +750,7 @@ let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?retry ?cpu ?storage
       (if release then "released" else "exp-dev-extra")
   in
   let executable_files =
-    if release then "script-inputs/released-executables"
-    else "script-inputs/experimental-executables script-inputs/dev-executables"
+    if release then "script-inputs/released-executables" else ""
   in
   let build_extra =
     match (release, arch) with
