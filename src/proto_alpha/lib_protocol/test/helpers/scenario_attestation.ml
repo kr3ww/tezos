@@ -13,12 +13,8 @@ open Scenario_base
 open Protocol
 
 let update_activity name block state : State.t =
-  State.update_account_f
-    name
-    (Scenario_activity.update_activity
-       state.constants
-       (Block.cycle_of_next_block block))
-    state
+  let activity_cycle = Block.cycle_of_next_block block in
+  Scenario_activity.update_activity name block state activity_cycle
 
 type kind = Preattestation | Attestation
 
