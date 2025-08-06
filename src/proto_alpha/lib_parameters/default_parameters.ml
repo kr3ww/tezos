@@ -273,8 +273,8 @@ let constants_mainnet : Constants.Parametric.t =
        will not witness any activity from it then.
 
        Last updated in protocol R. *)
-    tolerated_inactivity_period_high = 12;
-    tolerated_inactivity_period_low = 1;
+    tolerated_inactivity_period_high = 2;
+    tolerated_inactivity_period_low = 2;
     (* threshold is in per thousand *)
     tolerated_inactivity_period_threshold = 10;
     (* [blocks_per_cycle] is the duration of a cycle in number of

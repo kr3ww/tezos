@@ -157,7 +157,9 @@ let check_misc _full_metadata (block, state) : unit tzresult Lwt.t =
             | None -> assert false (* delegates have a minimum activity cycle *)
             | Some activity_cycle ->
                 Cycle.(
-                  add activity_cycle state.constants.tolerated_inactivity_period)
+                  add
+                    activity_cycle
+                    state.constants.tolerated_inactivity_period_low)
                 < ctxt_cycle
           in
           let*! r3 =
@@ -333,7 +335,7 @@ let finalize_block_ : t_incr -> t tzresult Lwt.t =
   let state =
     State.update_account_f
       baker_name
-      (Account_helpers.update_activity
+      (Scenario_activity.update_activity
          state.constants
          (Block.current_cycle block))
       state

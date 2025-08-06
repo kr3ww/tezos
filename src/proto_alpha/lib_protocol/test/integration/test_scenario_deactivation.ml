@@ -64,7 +64,7 @@ let check_grace_period ~loc src_name =
   let grace =
     Cycle.add
       last_seen_activity
-      state.State.constants.tolerated_inactivity_period
+      state.State.constants.tolerated_inactivity_period_low
   in
   let* rpc_grace = Context.Delegate.grace_period (B block) src.pkh in
   Assert.equal
@@ -87,7 +87,7 @@ let test_simple_scenario =
   --> set_baker "baker"
   --> wait_n_cycles_f (fun (_, state) ->
           state.State.constants.consensus_rights_delay
-          + state.State.constants.tolerated_inactivity_period)
+          + state.State.constants.tolerated_inactivity_period_low)
   --> check_balance_field "delegate" `Staked (Tez.of_mutez 200_000_000_000L)
   --> check_is_active ~loc:__LOC__ "delegate"
   --> next_cycle
@@ -114,7 +114,7 @@ let test_baking_deactivation =
   --> unstake "delegate" All
   --> wait_n_cycles_f (fun (_, state) ->
           state.State.constants.consensus_rights_delay
-          + state.State.constants.tolerated_inactivity_period)
+          + state.State.constants.tolerated_inactivity_period_low)
   --> check_is_active ~loc:__LOC__ "delegate"
   --> next_cycle
   --> check_is_not_active ~loc:__LOC__ "delegate"
@@ -135,7 +135,7 @@ let test_baking_deactivation =
   (* Get deactivated by doing nothing *)
   --> set_baker "baker"
   --> wait_n_cycles_f (fun (_, state) ->
-          state.State.constants.tolerated_inactivity_period)
+          state.State.constants.tolerated_inactivity_period_low)
   --> check_is_active ~loc:__LOC__ "delegate"
   --> next_cycle
   --> check_is_not_active ~loc:__LOC__ "delegate"
@@ -154,13 +154,13 @@ let test_deactivation_timing =
   --> (Tag "Delegate is never active" --> set_baker "baker"
        --> wait_n_cycles_f (fun (_, state) ->
                state.State.constants.consensus_rights_delay
-               + state.State.constants.tolerated_inactivity_period)
+               + state.State.constants.tolerated_inactivity_period_low)
       |+ Tag "Delegate is active for a few cycles" --> set_baker "delegate"
          --> wait_n_cycles_f (fun (_, state) ->
                  state.State.constants.consensus_rights_delay + 1)
          --> set_baker "baker"
          --> wait_n_cycles_f (fun (_, state) ->
-                 state.State.constants.tolerated_inactivity_period))
+                 state.State.constants.tolerated_inactivity_period_low))
   --> exec bake_until_next_cycle_end_but_one
   --> check_is_active ~loc:__LOC__ "delegate"
   --> staked_balance_no_change --> next_block

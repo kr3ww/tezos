@@ -169,7 +169,7 @@ let set_delegate src_name delegate_name_opt : (t, t) scenarios =
           let activity_cycle = current_cycle in
           State.update_account_f
             src_name
-            (Account_helpers.update_activity state.constants activity_cycle)
+            (Scenario_activity.update_activity state.constants activity_cycle)
             state
         else state
       in
