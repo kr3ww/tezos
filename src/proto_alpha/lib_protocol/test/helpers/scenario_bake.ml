@@ -152,14 +152,18 @@ let check_misc _full_metadata (block, state) : unit tzresult Lwt.t =
             if not (Block.last_block_of_cycle block) then current_cycle
             else Cycle.succ current_cycle
           in
+          let* tolerated_inactivity_period =
+            Scenario_activity.tolerated_inactivity_period
+              ~block
+              ~state
+              name
+              ctxt_cycle
+          in
           let deactivated =
             match account.last_seen_activity with
             | None -> assert false (* delegates have a minimum activity cycle *)
-            | Some activity_cycle ->
-                Cycle.(
-                  add
-                    activity_cycle
-                    state.constants.tolerated_inactivity_period_low)
+            | Some last_seen_activity ->
+                Cycle.(add last_seen_activity tolerated_inactivity_period)
                 < ctxt_cycle
           in
           let*! r3 =

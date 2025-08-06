@@ -56,25 +56,6 @@ let check_cannot_bake_next_block ~loc src_name =
 let check_can_bake_next_block ~loc src_name =
   assert_success ~loc (next_block_with_baker src_name)
 
-let check_grace_period ~loc src_name =
-  let open Lwt_result_syntax in
-  exec_unit @@ fun (block, state) ->
-  let src = State.find_account src_name state in
-  let last_seen_activity = Stdlib.Option.get src.last_seen_activity in
-  let grace =
-    Cycle.add
-      last_seen_activity
-      state.State.constants.tolerated_inactivity_period_low
-  in
-  let* rpc_grace = Context.Delegate.grace_period (B block) src.pkh in
-  Assert.equal
-    ( = )
-    "Grace period is not correct: expected vs RPC"
-    ~loc
-    Cycle.pp
-    grace
-    rpc_grace
-
 (** Test that a delegate gets deactivated after a set period of time
     if it is not baking.
 
