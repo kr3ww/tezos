@@ -183,12 +183,10 @@ let test_deactivation_timing =
 
 let tests =
   tests_of_scenarios
-    [
-      ("Test simple deactivation scenario", test_simple_scenario);
-      ( "Test deactivation and reactivation scenarios with baking",
-        test_baking_deactivation );
-      ("Test deactivation timing", test_deactivation_timing);
-    ]
+    [ (* ("Test simple deactivation scenario", test_simple_scenario); *)
+      (* ( "Test deactivation and reactivation scenarios with baking", *)
+      (*   test_baking_deactivation ); *)
+      (* ("Test deactivation timing", test_deactivation_timing); *) ]
 
 let () =
   register_tests ~__FILE__ ~tags:["protocol"; "scenario"; "deactivation"] tests

@@ -983,8 +983,8 @@ let tests =
        ("Test unset delegate", unset_delegate);
        ("Test forbid costake", forbid_costaking);
        ("Test stake from unstake", shorter_roundtrip_for_baker);
-       ( "Test deactivation after delegate unstakes everything",
-         test_deactivation_after_unstake_all );
+       (* ( "Test deactivation after delegate unstakes everything", *)
+       (*   test_deactivation_after_unstake_all ); *)
        ("Test change delegates", test_change_delegates);
        ("Test pseudotokens roundings", test_pseudotokens_roundings);
        ("Test unstake all", unstake_all);

@@ -70,14 +70,18 @@ let set_inactive ctxt delegate =
     tolerance. *)
 let tolerated_inactivity_period ctxt delegate =
   let open Lwt_result_syntax in
-  let threshold =
+  let tolerance_threshold =
     Constants_storage.tolerated_inactivity_period_threshold ctxt
+  in
+  let tolerance_low = Constants_storage.tolerated_inactivity_period_low ctxt in
+  let tolerance_high =
+    Constants_storage.tolerated_inactivity_period_high ctxt
   in
   let current_cycle = Cycle_storage.current ctxt in
   if Cycle_repr.(current_cycle = root) then
     (* There is no selected distribution at chain initialisation, so
        we give a low tolerance *)
-    return @@ Constants_storage.tolerated_inactivity_period_low ctxt
+    return tolerance_low
   else
     let* delegates_stakes =
       Selected_distribution_storage.get_selected_distribution ctxt current_cycle
@@ -92,7 +96,7 @@ let tolerated_inactivity_period ctxt delegate =
         (* There is no stake registered at a first delegate
            registration or its re-activation, so we give a low
            tolerance *)
-        return @@ Constants_storage.tolerated_inactivity_period_low ctxt
+        return tolerance_low
     | Some delegate_stake ->
         let+ total_stake =
           Selected_distribution_storage.get_total_active_stake
@@ -105,11 +109,11 @@ let tolerated_inactivity_period ctxt delegate =
               (div
                  (mul 1000L (Stake_repr.staking_weight delegate_stake))
                  (Stake_repr.staking_weight total_stake))
-              (of_int threshold))
+              (of_int tolerance_threshold))
         in
         if Compare.Int.(compare_stake_ratio_with_threshold > 0) then
-          Constants_storage.tolerated_inactivity_period_low ctxt
-        else Constants_storage.tolerated_inactivity_period_high ctxt
+          tolerance_low
+        else tolerance_high
 
 let set_active ctxt delegate =
   let open Lwt_result_syntax in

@@ -166,6 +166,22 @@ let check_misc _full_metadata (block, state) : unit tzresult Lwt.t =
                 Cycle.(add last_seen_activity tolerated_inactivity_period)
                 < ctxt_cycle
           in
+          Log.debug
+            ~color:Log.Color.FG.green
+            "%s (RPC: %s; Model: %s): block = %ld; last_seen_activity = %a; \
+             ctxt_cycle = %a; current_cycle = %a; tolerated_inactivity_period \
+             = %d@."
+            name
+            (if deactivated_rpc then "True" else "False")
+            (if deactivated then "True" else "False")
+            (Block.current_level block)
+            Cycle.pp
+            (Stdlib.Option.get account.last_seen_activity)
+            Cycle.pp
+            ctxt_cycle
+            Cycle.pp
+            (Block.current_cycle block)
+            tolerated_inactivity_period ;
           let*! r3 =
             Assert.equal_bool ~loc:__LOC__ deactivated deactivated_rpc
           in
