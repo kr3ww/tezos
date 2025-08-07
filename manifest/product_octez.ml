@@ -8758,6 +8758,25 @@ let _octez_node =
             ~section:"bin";
         ]
 
+let _octez_rpc_aggregator =
+  public_exe
+    "octez-rpc-aggregator"
+    ~path:"src/bin_rpc_aggregator"
+    ~internal_name:"rpc_aggregator"
+    ~synopsis:"Tezos: `rpc-aggregator`"
+    ~release_status:Experimental
+    ~deps:
+      [
+        bls12_381_archive;
+        octez_base |> open_ ~m:"TzPervasives" |> open_;
+        octez_base_unix |> open_;
+        cohttp_lwt_unix;
+        octez_clic;
+        octez_rpc_http_client_unix;
+        octez_dal_node_lib;
+      ]
+    ~linkall:true
+
 let _octez_agnostic_baker =
   let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
   let protocol_deps =

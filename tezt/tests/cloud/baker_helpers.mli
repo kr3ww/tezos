@@ -34,6 +34,7 @@ type per_baker_dal_summary = {
 
 (** Initialize a whole fleet of bakers. *)
 val init_bakers :
+  ?slit_on:int ->
   bakers:string list ->
   stake:int list Lwt.t ->
   data_dir:string option ->
@@ -52,4 +53,5 @@ val init_bakers :
   Tezos.Teztale.t option ->
   baker_accounts:baker_account list list ->
   (name:string -> Agent.t Lwt.t) ->
+  dal_slots:int ->
   baker list Lwt.t

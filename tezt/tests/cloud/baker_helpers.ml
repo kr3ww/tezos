@@ -32,10 +32,11 @@ type per_baker_dal_summary = {
   attestation_with_dal : bool;
 }
 
-let init_baker ?stake ~configuration_stake ~data_dir ~simulate_network
+let init_baker ?split_on ?stake ~configuration_stake ~data_dir ~simulate_network
     ~external_rpc ~network ~snapshot ~ppx_profiling ~ppx_profiling_backends
     ~memtrace ~with_dal ~disable_shard_validation ~node_p2p_endpoint
-    ~dal_node_p2p_endpoint cloud teztale ~baker_accounts i agent =
+    ~dal_node_p2p_endpoint cloud teztale ~baker_accounts i agent ~dal_slots
+    ~next_agent =
   (* Use the consensus keys when available. *)
   let baking_keys =
     List.map
@@ -77,43 +78,63 @@ let init_baker ?stake ~configuration_stake ~data_dir ~simulate_network
       cloud
       agent
   in
+  let otel = Cloud.open_telemetry_endpoint cloud in
+  let attester_profiles =
+    List.map
+      (fun {delegate; _} -> delegate.Account.public_key_hash)
+      baker_accounts
+  in
   let* dal_node =
     if not with_dal then Lwt.return_none
     else
-      let* dal_node =
-        Dal_node.Agent.create
-          ~name:(name_of_daemon (Baker_dal_node i))
-          ~node
-          ~disable_shard_validation
-          cloud
-          agent
-      in
-      let attester_profiles =
-        List.map
-          (fun {delegate; _} -> delegate.Account.public_key_hash)
-          baker_accounts
-      in
-      let* () =
-        Dal_node.init_config
-          ~expected_pow:(Network.expected_pow network)
-          ~attester_profiles
-          ~peers:[dal_node_p2p_endpoint |> Option.get]
-          (* Invariant: Option.get don't fail because t.dal is true *)
-          dal_node
-      in
-      let otel = Cloud.open_telemetry_endpoint cloud in
-      let* () =
-        Dal_node.Agent.run
-          ~prometheus:Tezt_cloud_cli.prometheus
-          ?otel
-          ~memtrace
-          ~event_level:`Notice
-          ~disable_shard_validation
-          ~ppx_profiling
-          ~ppx_profiling_backends
-          dal_node
-      in
-      Lwt.return_some dal_node
+      match split_on with
+      | None ->
+          let* dal_node =
+            Dal_node.Agent.create
+              ~name:(name_of_daemon (Baker_dal_node i))
+              ~node
+              ~disable_shard_validation
+              cloud
+              agent
+          in
+          let* () =
+            Dal_node.init_config
+              ~expected_pow:(Network.expected_pow network)
+              ~attester_profiles
+              ~peers:[dal_node_p2p_endpoint |> Option.get]
+              (* Invariant: Option.get don't fail because t.dal is true *)
+              dal_node
+          in
+          let* () =
+            Dal_node.Agent.run
+              ~prometheus:Tezt_cloud_cli.prometheus
+              ?otel
+              ~memtrace
+              ~event_level:`Notice
+              ~disable_shard_validation
+              ~ppx_profiling
+              ~ppx_profiling_backends
+              dal_node
+          in
+          Lwt.return_some dal_node
+      | Some aggregation_threshold ->
+          Dal_aggregator.init_dal_aggregator_attesters
+            ~external_rpc
+            ~network
+            ~snapshot
+            ~ppx_profiling
+            ~ppx_profiling_backends
+            ~memtrace
+            ~simulate_network
+            ~name_of
+            ~next_agent
+            ~otel
+            ~cloud
+            ~node_p2p_endpoint
+            ~dal_node_p2p_endpoint
+            ~dal_slots
+            ~aggregation_threshold
+            ~attester_profiles
   in
   let* () =
     match teztale with
@@ -184,10 +205,10 @@ let init_baker ?stake ~configuration_stake ~data_dir ~simulate_network
   in
   Lwt.return {node; dal_node; baker; accounts = baker_accounts; stake}
 
-let init_bakers ~bakers ~stake ~data_dir ~simulate_network ~external_rpc
-    ~network ~snapshot ~ppx_profiling ~ppx_profiling_backends ~memtrace
-    ~with_dal ~disable_shard_validation ~node_p2p_endpoint
-    ~dal_node_p2p_endpoint cloud teztale ~baker_accounts next_agent =
+let init_bakers ?split_on ~bakers ~stake ~data_dir ~simulate_network
+    ~external_rpc ~network ~snapshot ~ppx_profiling ~ppx_profiling_backends
+    ~memtrace ~with_dal ~disable_shard_validation ~node_p2p_endpoint
+    ~dal_node_p2p_endpoint cloud teztale ~baker_accounts next_agent ~dal_slots =
   let* stake in
   let* attesters_agents =
     (* As simulate_network and stake are mutually exclusive, the stake is used
@@ -234,6 +255,7 @@ let init_bakers ~bakers ~stake ~data_dir ~simulate_network ~external_rpc
       Lwt_list.mapi_p
         (fun i (agent, accounts) ->
           init_baker
+            ?split_on
             ~configuration_stake:stake
             ~data_dir
             ~simulate_network
@@ -251,13 +273,16 @@ let init_bakers ~bakers ~stake ~data_dir ~simulate_network ~external_rpc
             teztale
             ~baker_accounts:accounts
             i
-            agent)
+            agent
+            ~next_agent
+            ~dal_slots)
         (List.combine attesters_agents baker_accounts)
   | Disabled ->
       let* fresh_bakers =
         Lwt_list.mapi_p
           (fun i (agent, accounts) ->
             init_baker
+              ?split_on
               ~configuration_stake:stake
               ~data_dir
               ~simulate_network
@@ -275,7 +300,9 @@ let init_bakers ~bakers ~stake ~data_dir ~simulate_network ~external_rpc
               teztale
               ~baker_accounts:accounts
               i
-              agent)
+              agent
+              ~next_agent
+              ~dal_slots)
           (List.combine attesters_agents baker_accounts)
       in
       let* bakers_with_secret_keys =
@@ -295,6 +322,7 @@ let init_bakers ~bakers ~stake ~data_dir ~simulate_network ~external_rpc
             in
             (* A bit random, to fix later. *)
             init_baker
+              ?split_on
               ~stake:1
               ~configuration_stake:stake
               ~data_dir
@@ -313,7 +341,9 @@ let init_bakers ~bakers ~stake ~data_dir ~simulate_network ~external_rpc
               teztale
               ~baker_accounts:accounts
               i
-              agent)
+              agent
+              ~next_agent
+              ~dal_slots)
           (List.combine bakers_agents bakers)
       in
       Lwt.return (fresh_bakers @ bakers_with_secret_keys)

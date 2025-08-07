@@ -166,6 +166,7 @@ val init_config :
   ?expected_pow:float ->
   ?peers:string list ->
   ?attester_profiles:string list ->
+  ?attester_indices:int list ->
   ?operator_profiles:int list ->
   ?observer_profiles:int list ->
   ?bootstrap_profile:bool ->

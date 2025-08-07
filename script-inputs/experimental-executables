@@ -1,5 +1,6 @@
 etherlink-governance-observer
 octez-evm-node
+octez-rpc-aggregator
 octez-accuser-alpha
 octez-baker-alpha
 octez-teztale-snitch

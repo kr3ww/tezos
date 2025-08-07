@@ -174,6 +174,7 @@ val cli_options_to_options :
   P2p_point.Id.t option ->
   Signature.public_key_hash list ->
   int trace ->
+  int trace ->
   int trace option ->
   bool ->
   string trace ->

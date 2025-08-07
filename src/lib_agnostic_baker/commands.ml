@@ -205,6 +205,7 @@ module Dal = struct
               trust_http_backup_uris
               metrics_addr
               attester_profile
+              []
               operator_profile
               observer_profile
               bootstrap_profile

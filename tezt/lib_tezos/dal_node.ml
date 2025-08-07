@@ -125,7 +125,7 @@ let mk_trust_slots_backup_uris flag =
   if flag then ["--trust-slots-backup-uris"] else []
 
 let spawn_config_init ?(expected_pow = 0.) ?(peers = [])
-    ?(attester_profiles = []) ?(operator_profiles = [])
+    ?(attester_profiles = []) ?(operator_profiles = []) ?(attester_indices = [])
     ?(observer_profiles = []) ?(bootstrap_profile = false) ?history_mode
     ?(slots_backup_uris = []) ?(trust_slots_backup_uris = false) dal_node =
   spawn_command dal_node @@ ["config"]
@@ -149,6 +149,12 @@ let spawn_config_init ?(expected_pow = 0.) ?(peers = [])
   @ (if peers = [] then [] else ["--peers"; String.concat "," peers])
   @ (if attester_profiles = [] then []
      else ["--attester-profiles"; String.concat "," attester_profiles])
+  @ (if attester_indices = [] then []
+     else
+       [
+         "--attester-indices";
+         String.concat "," (List.map string_of_int attester_indices);
+       ])
   @ (if observer_profiles = [] then []
      else
        [
@@ -212,14 +218,15 @@ module Config_file = struct
   let update dal_node update = read dal_node |> update |> write dal_node
 end
 
-let init_config ?expected_pow ?peers ?attester_profiles ?operator_profiles
-    ?observer_profiles ?bootstrap_profile ?history_mode ?slots_backup_uris
-    ?trust_slots_backup_uris dal_node =
+let init_config ?expected_pow ?peers ?attester_profiles ?attester_indices
+    ?operator_profiles ?observer_profiles ?bootstrap_profile ?history_mode
+    ?slots_backup_uris ?trust_slots_backup_uris dal_node =
   let process =
     spawn_config_init
       ?expected_pow
       ?peers
       ?attester_profiles
+      ?attester_indices
       ?operator_profiles
       ?observer_profiles
       ?bootstrap_profile

@@ -100,12 +100,36 @@ let add_and_register_controller_profiles t ~number_of_slots gs_worker
   match t with
   | Types.Bootstrap -> None
   | Controller controller_sets ->
+      let list_of_slots =
+        Option.fold
+          ~none:
+            (Option.fold
+               ~none:Utils.Infix.(0 -- (number_of_slots - 1))
+               ~some:List.of_seq
+               (Controller_profiles.attester_indices controller_profiles))
+          ~some:(fun indices ->
+            Option.fold
+              ~none:(List.of_seq indices)
+              ~some:(fun other_indices ->
+                List.of_seq (Seq.append indices other_indices))
+              (Controller_profiles.attester_indices controller_profiles))
+          (Controller_profiles.attester_indices controller_sets)
+      in
+      Logs.warn (fun m ->
+          m
+            "%a\n%!"
+            Format.(pp_print_list ~pp_sep:pp_print_space pp_print_int)
+            list_of_slots) ;
+      (* Event.emit_list_of_slots_event list_of_slots; *)
       let on_new_attester pkh =
+        Logs.warn (fun m ->
+            m "New_attester is:%a\n%!" Signature.Public_key_hash.pp pkh) ;
         List.iter
           (fun slot_index ->
             Join {slot_index; pkh} |> Gossipsub.Worker.(app_input gs_worker))
-          Utils.Infix.(0 -- (number_of_slots - 1))
+          list_of_slots
       in
+
       Some
         Types.(
           Controller

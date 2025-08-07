@@ -82,6 +82,7 @@
 (package (name octez-riscv-api))
 (package (name octez-riscv-pvm))
 (package (name octez-riscv-pvm-test)(allow_empty))
+(package (name octez-rpc-aggregator))
 (package (name octez-rpc-process))
 (package (name octez-rust-deps))
 (package (name octez-rust-tezos-context))

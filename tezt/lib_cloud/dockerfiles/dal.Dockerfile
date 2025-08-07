@@ -73,3 +73,4 @@ COPY ./octez-evm-node  $BINARIES_DESTINATION_PATH/octez-evm-node
 COPY ./octez-teztale-archiver $BINARIES_DESTINATION_PATH/octez-teztale-archiver
 COPY ./octez-teztale-server $BINARIES_DESTINATION_PATH/octez-teztale-server
 COPY ./floodgate $BINARIES_DESTINATION_PATH/octez-teztale-server
+COPY ./octez-rpc-aggregator $BINARIES_DESTINATION_PATH/octez-rpc-aggregator

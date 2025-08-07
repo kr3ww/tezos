@@ -854,6 +854,14 @@ let init ~(configuration : configuration) etherlink_configuration cloud
           bootstrap_agent
           network
   in
+  let* dal_slots =
+    let* constants =
+      RPC_core.call
+        some_node_rpc_endpoint
+        (RPC.get_chain_block_context_constants_parametric ())
+    in
+    return JSON.(constants |-> "dal_parametric" |-> "number_of_slots" |> as_int)
+  in
   let* bakers =
     Baker_helpers.init_bakers
       ~bakers:configuration.bakers
@@ -870,10 +878,12 @@ let init ~(configuration : configuration) etherlink_configuration cloud
       ~disable_shard_validation:configuration.disable_shard_validation
       ~node_p2p_endpoint:bootstrap.node_p2p_endpoint
       ~dal_node_p2p_endpoint:bootstrap.dal_node_p2p_endpoint
+      ~split_on:50
       cloud
       teztale
       ~baker_accounts
       next_agent
+      ~dal_slots
   in
   let () = toplog "Init: initializing producers and observers" in
   let* producers =
@@ -966,14 +976,6 @@ let init ~(configuration : configuration) etherlink_configuration cloud
       producers
       observers
       etherlink
-  in
-  let* constants =
-    RPC_core.call
-      some_node_rpc_endpoint
-      (RPC.get_chain_block_context_constants_parametric ())
-  in
-  let time_between_blocks =
-    JSON.(constants |-> "minimal_block_delay" |> as_int)
   in
   let* parameters =
     Dal_common.Parameters.from_endpoint some_node_rpc_endpoint

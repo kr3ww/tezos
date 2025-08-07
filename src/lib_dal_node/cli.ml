@@ -386,7 +386,20 @@ module Term = struct
       ~extra_long:["attester"]
       "attester-profiles"
 
+  let attester_indices_arg =
+    let parse, pp = producer_profile_format in
+    make_arg_list
+      ~doc:
+        "The Octez DAL node indices for the attester profiles for given public \
+         key hashes."
+      ~placeholder:"INDEX1,INDEX2,..."
+      ~pp
+      ~parse
+      "attester-indices"
+
   let attester_profile = arg_list_to_cmdliner attester_profile_arg
+
+  let attester_indices = arg_list_to_cmdliner attester_indices_arg
 
   let operator_profile_arg =
     let parse, pp = producer_profile_format in
@@ -579,10 +592,11 @@ module Term = struct
         (const process $ data_dir $ config_file $ rpc_addr $ expected_pow
        $ net_addr $ public_addr $ endpoint $ slots_backup_uris
        $ trust_slots_backup_uris $ metrics_addr $ attester_profile
-       $ operator_profile $ observer_profile $ bootstrap_profile $ peers
-       $ history_mode $ service_name $ service_namespace $ fetch_trusted_setup
-       $ disable_shard_validation $ verbose $ ignore_l1_config_peers
-       $ disable_amplification $ ignore_topics))
+       $ attester_indices $ operator_profile $ observer_profile
+       $ bootstrap_profile $ peers $ history_mode $ service_name
+       $ service_namespace $ fetch_trusted_setup $ disable_shard_validation
+       $ verbose $ ignore_l1_config_peers $ disable_amplification
+       $ ignore_topics))
 end
 
 type t = Run | Config_init | Config_update | Debug_print_store_schemas
@@ -752,11 +766,19 @@ type options = {
 
 let cli_options_to_options data_dir config_file rpc_addr expected_pow
     listen_addr public_addr endpoint slots_backup_uris trust_slots_backup_uris
-    metrics_addr attesters operators observers bootstrap_flag peers history_mode
-    service_name service_namespace fetch_trusted_setup disable_shard_validation
-    verbose ignore_l1_config_peers disable_amplification ignore_topics =
+    metrics_addr attesters attester_indices operators observers bootstrap_flag
+    peers history_mode service_name service_namespace fetch_trusted_setup
+    disable_shard_validation verbose ignore_l1_config_peers
+    disable_amplification ignore_topics =
   let open Result_syntax in
-  let profile = Controller_profiles.make ~attesters ~operators ?observers () in
+  let profile =
+    Controller_profiles.make
+      ~attesters
+      ~attester_indices
+      ~operators
+      ?observers
+      ()
+  in
   let* profile =
     match (bootstrap_flag, observers, profile) with
     | false, None, profiles when Controller_profiles.is_empty profiles ->
@@ -974,8 +996,8 @@ let main_run subcommand cli_options =
 let commands =
   let run subcommand data_dir config_file rpc_addr expected_pow listen_addr
       public_addr endpoint slots_backup_uris trust_slots_backup_uris
-      metrics_addr attesters operators observers bootstrap_flag peers
-      history_mode service_name service_namespace fetch_trusted_setup
+      metrics_addr attesters attester_indices operators observers bootstrap_flag
+      peers history_mode service_name service_namespace fetch_trusted_setup
       disable_shard_validation verbose ignore_l1_config_peers
       disable_amplification ignore_pkhs =
     match
@@ -991,6 +1013,7 @@ let commands =
         trust_slots_backup_uris
         metrics_addr
         attesters
+        attester_indices
         operators
         observers
         bootstrap_flag

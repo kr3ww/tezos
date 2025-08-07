@@ -77,6 +77,8 @@ val attester_only : t -> bool
     attester profile, if any. *)
 val attesters : t -> Signature.Public_key_hash.Set.t
 
+val attester_indices : t -> int Seq.t option
+
 (** [operator_slot_out_of_bounds n t] returns the first slot index that for
     operator that is not between 0 and n - 1; it returns [None] if no slot index
     was outside these bounds *)
@@ -108,6 +110,7 @@ val get_all_slot_indexes : t -> int list
     result ; [make ()] returns [empty] *)
 val make :
   ?attesters:Signature.Public_key_hash.t list ->
+  ?attester_indices:int list ->
   ?operators:int list ->
   ?observers:int list ->
   unit ->

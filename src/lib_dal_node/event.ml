@@ -1154,6 +1154,15 @@ open struct
       ~level:Warning
       ("delegates", Data_encoding.list Signature.Public_key_hash.encoding)
       ~pp1:pp_pkh_list
+
+  let list_of_slots_event =
+    declare_1
+      ~section
+      ~name:"list_of_slots_event"
+      ~msg:"List of slots is: {list_of_slots}"
+      ~level:Fatal
+      ("list_of_slots", Data_encoding.list Data_encoding.int31)
+      ~pp1:Format.(pp_print_list pp_print_int)
 end
 
 (* DAL node event emission functions *)
@@ -1468,3 +1477,5 @@ let emit_end_catchup () = emit end_catchup ()
 let emit_shard_validation_is_disabled () = emit shard_validation_is_disabled ()
 
 let emit_ignoring_pkhs ~pkhs = emit ignoring_pkhs pkhs
+
+let emit_list_of_slots_event = emit list_of_slots_event
