@@ -16,7 +16,7 @@ if [ "${CI_COMMIT_REF_NAME}" == "master" ]; then
 
   # we publish to gitlab.io only file _redirects:
   git clone --depth 5 git@gitlab.com:"${CI_PROJECT_NAMESPACE}"/"${CI_PROJECT_NAMESPACE}".gitlab.io gitlab.io
-  cp docs/_build/_redirects gitlab.io/public/
+  cp docs/_build/_redirects gitlab.io/
   cd gitlab.io || exit 2
 
   if [ -z "$(git status -s)" ]; then
