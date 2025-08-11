@@ -325,7 +325,7 @@ Recovering from being slashed
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Slashing can affect a baker's rights for several cycles.
-For example, assume this timeline of a slashed baker, which assumes that ``CONSENSUS_RIGHTS_DELAY`` is 2:
+For example, let's assume this timeline of a slashed baker, which assumes that ``CONSENSUS_RIGHTS_DELAY`` is 2:
 
 #. Cycle ``n``: A baker double signs.
 #. Cycle ``n + 1``: The baker is denounced for double signing.
@@ -342,7 +342,7 @@ For example, assume this timeline of a slashed baker, which assumes that ``CONSE
 In this way, being slashed can stop a baker from baking for three full cycles plus part of the cycle in which they were denounced.
 
 Bakers can reduce the time that they lose baking rights by staking more tez to make up for the slashing penalty.
-For example, assume this similar timeline of a slashed baker who replaces the slashed tez with newly staked tez:
+For example, let's assume this similar timeline of a slashed baker who replaces the slashed tez with newly staked tez:
 
 #. Cycle ``n``: A baker double signs.
 #. Cycle ``n + 1``: The baker is denounced for double signing.
