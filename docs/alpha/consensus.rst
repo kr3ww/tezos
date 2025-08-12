@@ -321,6 +321,8 @@ correct validators have more than two thirds of the total stake, these correct
 validators have sufficient power for agreement to be reached, thus the lack of
 participation of a selfish baker does not have an impact.
 
+.. _slashing_recovery_alpha:
+
 Recovering from being slashed
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

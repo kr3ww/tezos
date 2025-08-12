@@ -26,6 +26,10 @@ This document presents the definition of the :ref:`adaptive slashing
 function<adaptive_slashing_fn_seoul>` implementing this idea, as well as the
 :ref:`new forbidden period<new_forbidden_period_seoul>`.
 
+For diagrams related to slashing, how the subsequent penalties affect
+a delegate's baking rights, and how they can recover more quickly, see
+:ref:`Recovering from being slashed<slashing_recovery_seoul>`.
+
 .. _adaptive_slashing_fn_seoul:
 
 Adaptive Slashing Function
