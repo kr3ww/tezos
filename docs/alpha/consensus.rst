@@ -341,6 +341,10 @@ For example, let's assume this timeline of a slashed baker, which assumes that `
 
 In this way, being slashed can stop a baker from baking for three full cycles plus part of the cycle in which they were denounced.
 
+.. figure:: slashing-recovery-a.png
+
+ Figure 1. A timeline of the effect of slashing on a baker's rights and stake
+
 Bakers can reduce the time that they lose baking rights by staking more tez to make up for the slashing penalty.
 For example, let's assume this similar timeline of a slashed baker who replaces the slashed tez with newly staked tez:
 
@@ -355,6 +359,10 @@ For example, let's assume this similar timeline of a slashed baker who replaces 
 #. Cycle ``n + 4``: Similar to the previous cycle, the baker has baking rights.
 
 In this timeline, adding tez to replace the slashing penalty reduced the number of cycles that the baker was inactive by two.
+
+.. figure:: slashing-recovery-b.png
+
+ Figure 1. A timeline of the effect of slashing on a baker's rights and stake when the baker replaces slashed tez
 
 .. _fitness_section_alpha:
 
