@@ -465,21 +465,23 @@ pub fn is_applied(res: &OperationResultSum) -> bool {
     }
 }
 
-pub fn transform_result_backtrack(op: OperationResultSum) -> OperationResultSum {
-    match op {
-        OperationResultSum::Reveal(mut op_result) => {
-            op_result.result = match op_result.result {
-                ContentResult::Applied(success) => ContentResult::BackTracked(success),
-                other => other,
-            };
-            OperationResultSum::Reveal(op_result)
+fn backtrack_if_applied<T: OperationKind>(result: &mut ContentResult<T>) {
+    if let ContentResult::Applied(_) = result {
+        if let ContentResult::Applied(success) =
+            std::mem::replace(result, ContentResult::Skipped)
+        {
+            *result = ContentResult::BackTracked(success);
         }
-        OperationResultSum::Transfer(mut op_result) => {
-            op_result.result = match op_result.result {
-                ContentResult::Applied(success) => ContentResult::BackTracked(success),
-                other => other,
-            };
-            OperationResultSum::Transfer(op_result)
+    }
+}
+
+pub fn transform_result_backtrack(op: &mut OperationResultSum) {
+    match op {
+        OperationResultSum::Transfer(op_result) => {
+            backtrack_if_applied(&mut op_result.result)
+        }
+        OperationResultSum::Reveal(op_result) => {
+            backtrack_if_applied(&mut op_result.result)
         }
         OperationResultSum::Origination(mut op_result) => {
             op_result.result = match op_result.result {
