@@ -1199,7 +1199,7 @@ oc.tezt:fetch-records:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - dune exec scripts/ci/update_records/update.exe -- --log-file tezt-fetch-records.log
-    --from last-successful-schedule-extended-test --info
+    --from last-successful-schedule-extended-test --info || exit 0
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/filter_corrupted_records.sh
@@ -3272,13 +3272,14 @@ tezt:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - select_tezts
-  - oc.build_x86_64-released
-  - oc.build_x86_64-exp-dev-extra
-  - oc.build_kernels
-  - oc.build_dsn_node
-  - oc.tezt:fetch-records
+  - job: oc.docker:ci:amd64
+  - job: select_tezts
+  - job: oc.build_x86_64-released
+  - job: oc.build_x86_64-exp-dev-extra
+  - job: oc.build_kernels
+  - job: oc.build_dsn_node
+  - job: oc.tezt:fetch-records
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   - select_tezts
@@ -3286,7 +3287,6 @@ tezt:
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
   - oc.build_dsn_node
-  - oc.tezt:fetch-records
   timeout: 40 minutes
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -3369,13 +3369,14 @@ tezt-time-sensitive:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - select_tezts
-  - oc.build_x86_64-released
-  - oc.build_x86_64-exp-dev-extra
-  - oc.build_kernels
-  - oc.build_dsn_node
-  - oc.tezt:fetch-records
+  - job: oc.docker:ci:amd64
+  - job: select_tezts
+  - job: oc.build_x86_64-released
+  - job: oc.build_x86_64-exp-dev-extra
+  - job: oc.build_kernels
+  - job: oc.build_dsn_node
+  - job: oc.tezt:fetch-records
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   - select_tezts
@@ -3383,7 +3384,6 @@ tezt-time-sensitive:
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
   - oc.build_dsn_node
-  - oc.tezt:fetch-records
   timeout: 60 minutes
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -3466,13 +3466,14 @@ tezt-slow:
     when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
-  - select_tezts
-  - oc.build_x86_64-released
-  - oc.build_x86_64-exp-dev-extra
-  - oc.build_kernels
-  - oc.build_dsn_node
-  - oc.tezt:fetch-records
+  - job: oc.docker:ci:amd64
+  - job: select_tezts
+  - job: oc.build_x86_64-released
+  - job: oc.build_x86_64-exp-dev-extra
+  - job: oc.build_kernels
+  - job: oc.build_dsn_node
+  - job: oc.tezt:fetch-records
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   - select_tezts
@@ -3480,7 +3481,6 @@ tezt-slow:
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
   - oc.build_dsn_node
-  - oc.tezt:fetch-records
   timeout: 60 minutes
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -3560,13 +3560,14 @@ tezt-extra:
     when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
-  - select_tezts
-  - oc.build_x86_64-released
-  - oc.build_x86_64-exp-dev-extra
-  - oc.build_kernels
-  - oc.build_dsn_node
-  - oc.tezt:fetch-records
+  - job: oc.docker:ci:amd64
+  - job: select_tezts
+  - job: oc.build_x86_64-released
+  - job: oc.build_x86_64-exp-dev-extra
+  - job: oc.build_kernels
+  - job: oc.build_dsn_node
+  - job: oc.tezt:fetch-records
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   - select_tezts
@@ -3574,7 +3575,6 @@ tezt-extra:
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
   - oc.build_dsn_node
-  - oc.tezt:fetch-records
   timeout: 60 minutes
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -3654,13 +3654,14 @@ tezt-flaky:
     when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
-  - select_tezts
-  - oc.build_x86_64-released
-  - oc.build_x86_64-exp-dev-extra
-  - oc.build_kernels
-  - oc.build_dsn_node
-  - oc.tezt:fetch-records
+  - job: oc.docker:ci:amd64
+  - job: select_tezts
+  - job: oc.build_x86_64-released
+  - job: oc.build_x86_64-exp-dev-extra
+  - job: oc.build_kernels
+  - job: oc.build_dsn_node
+  - job: oc.tezt:fetch-records
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   - select_tezts
@@ -3668,7 +3669,6 @@ tezt-flaky:
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
   - oc.build_dsn_node
-  - oc.tezt:fetch-records
   allow_failure: true
   timeout: 60 minutes
   before_script:
@@ -3751,17 +3751,17 @@ tezt:static-binaries:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - select_tezts
-  - oc.build_x86_64-exp-dev-extra
-  - oc.build:static-x86_64-linux-binaries
-  - oc.tezt:fetch-records
+  - job: oc.docker:ci:amd64
+  - job: select_tezts
+  - job: oc.build_x86_64-exp-dev-extra
+  - job: oc.build:static-x86_64-linux-binaries
+  - job: oc.tezt:fetch-records
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   - select_tezts
   - oc.build_x86_64-exp-dev-extra
   - oc.build:static-x86_64-linux-binaries
-  - oc.tezt:fetch-records
   timeout: 60 minutes
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -3840,19 +3840,19 @@ tezt-riscv-slow-sequential:
     when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
-  - oc.build_x86_64-released
-  - oc.build_x86_64-exp-dev-extra
-  - oc.build_kernels
-  - oc.build_dsn_node
-  - oc.tezt:fetch-records
+  - job: oc.docker:ci:amd64
+  - job: oc.build_x86_64-released
+  - job: oc.build_x86_64-exp-dev-extra
+  - job: oc.build_kernels
+  - job: oc.build_dsn_node
+  - job: oc.tezt:fetch-records
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
   - oc.build_dsn_node
-  - oc.tezt:fetch-records
   timeout: 60 minutes
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh

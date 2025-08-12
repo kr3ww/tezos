@@ -1154,7 +1154,7 @@ module Tezt = struct
       [
         "dune exec scripts/ci/update_records/update.exe -- --log-file \
          tezt-fetch-records.log --from last-successful-schedule-extended-test \
-         --info";
+         --info || exit 0";
       ]
       ~after_script:["./scripts/ci/filter_corrupted_records.sh"]
         (* Allow failure of this job, since Tezt can use the records

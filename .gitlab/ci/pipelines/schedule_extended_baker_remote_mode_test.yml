@@ -543,7 +543,7 @@ oc.tezt:fetch-records:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - dune exec scripts/ci/update_records/update.exe -- --log-file tezt-fetch-records.log
-    --from last-successful-schedule-extended-test --info
+    --from last-successful-schedule-extended-test --info || exit 0
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/filter_corrupted_records.sh

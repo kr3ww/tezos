@@ -1500,7 +1500,7 @@ let jobs pipeline_type =
             Artifacts job_build_x86_64_exp_dev_extra;
             Artifacts job_build_kernels;
             Artifacts job_build_dsn_node;
-            Artifacts job_tezt_fetch_records;
+            Optional job_tezt_fetch_records;
           ]
       in
       (* Rules for tezt jobs that are started automatically.
@@ -1652,7 +1652,7 @@ let jobs pipeline_type =
                [
                  Artifacts job_build_x86_64_exp_dev_extra;
                  Artifacts job_static_x86_64_experimental;
-                 Artifacts job_tezt_fetch_records;
+                 Optional job_tezt_fetch_records;
                ])
           ~keep_going
           ~rules
