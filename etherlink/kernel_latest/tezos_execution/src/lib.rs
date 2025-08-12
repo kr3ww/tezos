@@ -21,8 +21,9 @@ use tezos_evm_runtime::{runtime::Runtime, safe_storage::SafeStorage};
 use tezos_smart_rollup::types::{Contract, PublicKey, PublicKeyHash};
 use tezos_tezlink::operation::Operation;
 use tezos_tezlink::operation_result::{
-    produce_skipped_receipt, ApplyOperationError, Originated, OriginationError,
-    OriginationSuccess, TransferTarget,
+    produce_skipped_receipt, ApplyOperationError, ContentResult,
+    InternalContentWithMetadata, InternalOperationSum, Originated, OriginationSuccess,
+    TransferTarget,
 };
 use tezos_tezlink::{
     operation::{
@@ -31,8 +32,9 @@ use tezos_tezlink::{
     },
     operation_result::{
         is_applied, produce_operation_result, transform_result_backtrack, Balance,
-        BalanceTooLow, BalanceUpdate, OperationError, OperationResultSum, RevealError,
-        RevealSuccess, TransferError, TransferSuccess, UpdateOrigin, ValidityError,
+        BalanceTooLow, BalanceUpdate, OperationError, OperationResultSum,
+        OriginationError, RevealError, RevealSuccess, TransferError, TransferSuccess,
+        UpdateOrigin, ValidityError,
     },
 };
 use validate::{validate_individual_operation, ValidationInfo};
@@ -140,6 +142,7 @@ pub fn execute_internal_operations<'a, Host: Runtime>(
     sender_account: &mut TezlinkOriginatedAccount,
     parser: &'a Parser<'a>,
     ctx: &mut Ctx<'a>,
+    all_internal_receipts: &mut Vec<InternalOperationSum>,
 ) -> Result<(), ApplyOperationError> {
     for internal_op in internal_operations {
         log!(
@@ -159,7 +162,9 @@ pub fn execute_internal_operations<'a, Host: Runtime>(
                 let sender_balance = sender_account
                     .balance(host)
                     .map_err(|_| TransferError::FailedToFetchSenderBalance)?;
-                transfer(
+                let value = param.into_micheline_optimized_legacy(&parser.arena);
+                let encoded_value = value.encode();
+                let receipt = transfer(
                     host,
                     context,
                     sender_contract,
@@ -168,23 +173,46 @@ pub fn execute_internal_operations<'a, Host: Runtime>(
                     &amount,
                     &dest_contract,
                     &destination_address.entrypoint,
-                    param.into_micheline_optimized_legacy(&parser.arena),
+                    value,
                     parser,
                     ctx,
-                )
+                    all_internal_receipts,
+                )?;
+                let content = TransferContent {
+                    amount,
+                    destination: dest_contract,
+                    parameters: Some(Parameter {
+                        entrypoint: destination_address.entrypoint,
+                        value: encoded_value,
+                    }),
+                };
+                let nonce = ctx.get_operation_counter().try_into().map_err(
+                    |err: std::num::TryFromIntError| {
+                        ApplyOperationError::InternalOperationNonceOverflow(
+                            err.to_string(),
+                        )
+                    },
+                )?;
+                InternalOperationSum::Transfer(InternalContentWithMetadata {
+                    content,
+                    sender: sender_contract.clone(),
+                    nonce,
+                    result: ContentResult::Applied(receipt.into()),
+                })
             }
             _ => {
                 return Err(ApplyOperationError::UnSupportedOperation(
-                    "Unsupported internal operation".to_string(),
+                    "internal operation".to_string(),
                 ));
             }
-        }?;
+        };
         log!(
             host,
             Debug,
             "Internal operation executed successfully: {:?}",
             internal_receipt
         );
+        all_internal_receipts.push(internal_receipt);
     }
     Ok(())
 }
@@ -203,6 +231,7 @@ pub fn transfer<'a, Host: Runtime>(
     param: Micheline<'a>,
     parser: &'a Parser<'a>,
     ctx: &mut Ctx<'a>,
+    all_internal_receipts: &mut Vec<InternalOperationSum>,
 ) -> Result<TransferSuccess, TransferError> {
     match dest_contract {
         Contract::Implicit(pkh) => {
@@ -261,7 +290,7 @@ pub fn transfer<'a, Host: Runtime>(
             dest_account
                 .set_storage(host, &new_storage)
                 .map_err(|_| TransferError::FailedToUpdateContractStorage)?;
-            let _internal_receipt = execute_internal_operations(
+            execute_internal_operations(
                 host,
                 context,
                 internal_operations,
@@ -269,7 +298,11 @@ pub fn transfer<'a, Host: Runtime>(
                 &mut dest_account,
                 parser,
                 ctx,
-            );
+                all_internal_receipts,
+            )
+            .map_err(|err| {
+                TransferError::FailedToExecuteInternalOperation(err.to_string())
+            })?;
             log!(host, Debug, "Transfer operation succeeded");
             Ok(TransferSuccess {
                 storage: Some(new_storage),
@@ -290,6 +323,7 @@ pub fn transfer_external<Host: Runtime>(
     amount: &Narith,
     dest: &Contract,
     parameter: &Option<Parameter>,
+    all_internal_receipts: &mut Vec<InternalOperationSum>,
 ) -> Result<TransferTarget, TransferError> {
     log!(
         host,
@@ -325,6 +359,7 @@ pub fn transfer_external<Host: Runtime>(
         value,
         &parser,
         &mut ctx,
+        all_internal_receipts,
     )
     .map(|success| success.into())
 }
@@ -645,12 +680,14 @@ fn apply_operation<Host: Runtime>(
     source_account: &mut TezlinkImplicitAccount,
     balance_updates: Vec<BalanceUpdate>,
 ) -> OperationResultSum {
+    let mut internal_operations_receipts = Vec::new();
     match &content.operation {
         OperationContent::Reveal(RevealContent { pk, .. }) => {
             let reveal_result = reveal(host, source, source_account, pk);
             let manager_result = produce_operation_result(
                 balance_updates,
                 reveal_result.map_err(Into::into),
+                internal_operations_receipts,
             );
             OperationResultSum::Reveal(manager_result)
         }
@@ -668,10 +705,12 @@ fn apply_operation<Host: Runtime>(
                 amount,
                 destination,
                 parameters,
+                &mut internal_operations_receipts,
             );
             let manager_result = produce_operation_result(
                 balance_updates,
                 transfer_result.map_err(Into::into),
+                internal_operations_receipts,
             );
             OperationResultSum::Transfer(manager_result)
         }
@@ -680,6 +719,7 @@ fn apply_operation<Host: Runtime>(
             let manager_result = produce_operation_result(
                 balance_updates,
                 origination_result.map_err(|e| e.into()),
+                internal_operations_receipts,
             );
             OperationResultSum::Origination(manager_result)
         }
