@@ -409,6 +409,18 @@ pub enum ContentResult<M: OperationKind> {
     BackTracked(M::Success),
 }
 
+impl<M: OperationKind> ContentResult<M> {
+    fn backtrack_if_applied(&mut self) {
+        if let ContentResult::Applied(_) = self {
+            if let ContentResult::Applied(success) =
+                std::mem::replace(self, ContentResult::Skipped)
+            {
+                *self = ContentResult::BackTracked(success);
+            }
+        }
+    }
+}
+
 /// A [Balance] updates can be triggered on different target
 /// inspired from src/proto_alpha/lib_protocol/receipt_repr.ml
 #[derive(PartialEq, Debug, NomReader, BinWriter)]
@@ -466,6 +478,23 @@ pub enum InternalOperationSum {
     Transfer(InternalContentWithMetadata<TransferContent>),
 }
 
+impl InternalOperationSum {
+    pub fn transform_result_backtrack(&mut self) {
+        match self {
+            InternalOperationSum::Transfer(op_res) => {
+                op_res.result.backtrack_if_applied();
+            }
+        }
+    }
+    pub fn is_applied(res: &InternalOperationSum) -> bool {
+        match res {
+            InternalOperationSum::Transfer(op_res) => {
+                matches!(op_res.result, ContentResult::Applied(_))
+            }
+        }
+    }
+}
+
 #[derive(PartialEq, Debug)]
 pub enum OperationResultSum {
     Reveal(OperationResult<RevealContent>),
@@ -473,40 +502,32 @@ pub enum OperationResultSum {
     Origination(OperationResult<OriginationContent>),
 }
 
-pub fn is_applied(res: &OperationResultSum) -> bool {
-    match res {
-        OperationResultSum::Reveal(op_res) => {
-            matches!(op_res.result, ContentResult::Applied(_))
-        }
-        OperationResultSum::Transfer(op_res) => {
-            matches!(op_res.result, ContentResult::Applied(_))
-        }
-        OperationResultSum::Origination(op_res) => {
-            matches!(op_res.result, ContentResult::Applied(_))
-        }
-    }
-}
-
-fn backtrack_if_applied<T: OperationKind>(result: &mut ContentResult<T>) {
-    if let ContentResult::Applied(_) = result {
-        if let ContentResult::Applied(success) =
-            std::mem::replace(result, ContentResult::Skipped)
-        {
-            *result = ContentResult::BackTracked(success);
+impl OperationResultSum {
+    pub fn is_applied(res: &OperationResultSum) -> bool {
+        match res {
+            OperationResultSum::Reveal(op_res) => {
+                matches!(op_res.result, ContentResult::Applied(_))
+            }
+            OperationResultSum::Transfer(op_res) => {
+                matches!(op_res.result, ContentResult::Applied(_))
+            }
+            OperationResultSum::Origination(op_res) => {
+                matches!(op_res.result, ContentResult::Applied(_))
+            }
         }
     }
-}
 
-pub fn transform_result_backtrack(op: &mut OperationResultSum) {
-    match op {
-        OperationResultSum::Transfer(op_result) => {
-            backtrack_if_applied(&mut op_result.result)
-        }
-        OperationResultSum::Reveal(op_result) => {
-            backtrack_if_applied(&mut op_result.result)
-        }
-        OperationResultSum::Origination(op_result) => {
-            backtrack_if_applied(&mut op_result.result);
+    pub fn transform_result_backtrack(op: &mut OperationResultSum) {
+        match op {
+            OperationResultSum::Transfer(op_result) => {
+                op_result.result.backtrack_if_applied();
+            }
+            OperationResultSum::Reveal(op_result) => {
+                op_result.result.backtrack_if_applied();
+            }
+            OperationResultSum::Origination(op_result) => {
+                op_result.result.backtrack_if_applied();
+            }
         }
     }
 }
