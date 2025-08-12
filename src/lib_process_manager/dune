@@ -1,0 +1,9 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name process_manager)
+ (public_name octez-l2-libs.process_manager)
+ (instrumentation (backend bisect_ppx))
+ (libraries
+  octez-lwt-domain))

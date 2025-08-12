@@ -382,7 +382,7 @@ let check_header ~populated ~force ~data_dir (header : Header.t) :
   return_unit
 
 let info ~snapshot_file =
-  with_open_snapshot ~progress:false snapshot_file
+  with_open_snapshot ~async_domain:true ~progress:false snapshot_file
   @@ fun snapshot_header snapshot_input ->
   let format = input_format snapshot_input in
   Lwt_result_syntax.return (snapshot_header, format)
@@ -394,7 +394,7 @@ let import_from ~force ?history_mode ~data_dir ~snapshot_file () =
   let*! () = Events.importing_snapshot snapshot_file in
   Lwt_utils_unix.with_tempdir ~temp_dir:data_dir ".octez_evm_node_import_"
   @@ fun dest ->
-  with_open_snapshot ~progress:true snapshot_file
+  with_open_snapshot ~async_domain:true ~progress:true snapshot_file
   @@ fun header snapshot_input ->
   let* store_history_mode =
     match (history_mode, header) with

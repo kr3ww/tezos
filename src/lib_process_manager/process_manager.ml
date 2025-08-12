@@ -11,7 +11,7 @@ external cast_chan : 'a Lwt_io.channel -> unit Lwt_io.channel = "%identity"
 let pool = lazy (Lwt_domain.setup_pool 1)
 
 class virtual common pid channels =
-  let open Lwt_syntax in
+  let open Lwt.Syntax in
   let waitproc = Lwt_unix.wait4 [] pid in
   object (self)
     val mutable closed = false
@@ -49,7 +49,7 @@ class virtual common pid channels =
   end
 
 let open_process_full (p_name, args) : Lwt_process.process_full Lwt.t =
-  let open Lwt_syntax in
+  let open Lwt.Syntax in
   let+ ((pin, pout, perr) as proc) =
     Lwt_domain.detach
       (Lazy.force pool)
@@ -71,7 +71,7 @@ let open_process_full (p_name, args) : Lwt_process.process_full Lwt.t =
   end
 
 let open_process (p_name, args) : Lwt_process.process Lwt.t =
-  let open Lwt_syntax in
+  let open Lwt.Syntax in
   let+ ((pin, pout) as proc) =
     Lwt_domain.detach
       (Lazy.force pool)
@@ -90,7 +90,7 @@ let open_process (p_name, args) : Lwt_process.process Lwt.t =
   end
 
 let open_process_in (p_name, args) : Lwt_process.process_in Lwt.t =
-  let open Lwt_syntax in
+  let open Lwt.Syntax in
   let+ proc =
     Lwt_domain.detach
       (Lazy.force pool)
@@ -106,7 +106,7 @@ let open_process_in (p_name, args) : Lwt_process.process_in Lwt.t =
   end
 
 let open_process_out (p_name, args) : Lwt_process.process_out Lwt.t =
-  let open Lwt_syntax in
+  let open Lwt.Syntax in
   let+ proc =
     Lwt_domain.detach
       (Lazy.force pool)
@@ -122,13 +122,13 @@ let open_process_out (p_name, args) : Lwt_process.process_out Lwt.t =
   end
 
 let with_process_gen backend cmd f =
-  let open Lwt_syntax in
+  let open Lwt.Syntax in
   let* proc = backend cmd in
   Lwt.finalize
     (fun () -> f proc)
     (fun () ->
       let* _ = proc#close in
-      return_unit)
+      Lwt.return_unit)
 
 let with_process cmd f = with_process_gen open_process cmd f
 

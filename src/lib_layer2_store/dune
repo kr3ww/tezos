@@ -19,7 +19,8 @@
   octez-libs.cohttp-lwt-unix
   camlzip
   tar
-  tar-unix)
+  tar-unix
+  octez-l2-libs.process_manager)
  (library_flags (:standard -linkall))
  (flags
   (:standard)

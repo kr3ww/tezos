@@ -178,16 +178,18 @@ let add_download_command () =
         Format.eprintf "%a%!" pp_print_trace errs ;
         Stdlib.exit 1
 
-let program_exists cmd =
+let program_exists ~async_domain cmd =
   let open Lwt_syntax in
+  let with_process_full cmd f =
+    if async_domain then Process_manager.with_process_full cmd f
+    else Lwt_process.with_process_full cmd f
+  in
   let+ status =
-    Lwt_process.with_process_full
-      ("which", [|"which"; "-s"; cmd|])
-      (fun pc -> pc#status)
+    with_process_full ("which", [|"which"; "-s"; cmd|]) (fun pc -> pc#status)
   in
   match status with Unix.WEXITED 0 -> true | _ -> false
 
-let choose_download_command ~progress url =
+let choose_download_command ~async_domain ~progress url =
   let open Lwt_syntax in
   (* We use curl to download if it is present in the PATH as it is faster.
      Options used below are the following:
@@ -197,7 +199,7 @@ let choose_download_command ~progress url =
      -S: ... but still show errors.
      -#: Display transfer progress as a bar.
   *)
-  let+ curl_support = program_exists "curl" in
+  let+ curl_support = program_exists ~async_domain "curl" in
   match (curl_support, progress) with
   | true, true when Unix.isatty Unix.stderr ->
       ("curl", [|"curl"; "-fL"; "-#"; url|])
@@ -205,9 +207,9 @@ let choose_download_command ~progress url =
   | false, true -> (Sys.argv.(0), [|"download-snapshot"; url; "--progress"|])
   | false, false -> (Sys.argv.(0), [|"download-snapshot"; url|])
 
-let download_file ~crash_resolver ~progress url =
+let download_file ~async_domain ~crash_resolver ~progress url =
   let open Lwt_syntax in
-  let* cmd, args = choose_download_command ~progress url in
+  let* cmd, args = choose_download_command ~async_domain ~progress url in
   let in_chan = Unix.open_process_args_in cmd args in
   let notify_crash fmt =
     Format.ksprintf (fun s -> Lwt.wakeup crash_resolver [Exn (Failure s)]) fmt
@@ -247,14 +249,16 @@ let download_file ~crash_resolver ~progress url =
   in
   Lwt_result.return (in_chan, cancel)
 
-let open_or_download_file ~progress file_or_url =
+let open_or_download_file ?(async_domain = false) ~progress file_or_url =
   let open Lwt_result_syntax in
   let crashed, crash_resolver = Lwt.task () in
   if
     String.starts_with ~prefix:"http://" file_or_url
     || String.starts_with ~prefix:"https://" file_or_url
   then
-    let+ chan, cancel = download_file ~crash_resolver ~progress file_or_url in
+    let+ chan, cancel =
+      download_file ~async_domain ~crash_resolver ~progress file_or_url
+    in
     ((chan, crashed, cancel), `Remote file_or_url)
   else if file_or_url = "-" then
     let cancel () = Lwt.return_unit in
@@ -538,10 +542,10 @@ struct
         let* () = Reader.cancel () in
         return res
 
-  let with_open_snapshot ~progress file f =
+  let with_open_snapshot ?async_domain ~progress file f =
     let open Lwt_result_syntax in
     let* (in_chan, crashed, cancel), src =
-      open_or_download_file ~progress file
+      open_or_download_file ?async_domain ~progress file
     in
     let reader =
       if is_compressed_snapshot in_chan then gzip_reader else stdlib_reader

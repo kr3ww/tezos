@@ -5193,6 +5193,13 @@ let _octez_riscv_pvm_test =
         octez_riscv_pvm;
       ]
 
+let process_manager =
+  octez_l2_lib
+    "process_manager"
+    ~internal_name:"process_manager"
+    ~path:"src/lib_process_manager"
+    ~deps:[Product_lwt_domain.lwt_domain]
+
 let octez_layer2_store =
   octez_l2_lib
     "layer2_store"
@@ -5215,6 +5222,7 @@ let octez_layer2_store =
         camlzip;
         tar;
         tar_unix;
+        process_manager;
       ]
     ~linkall:true
     ~conflicts:[Conflicts.checkseum]

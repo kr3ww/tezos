@@ -350,6 +350,7 @@ let evm_node_lib_dev =
         opentelemetry_lwt;
         octez_telemetry;
         lwt_domain;
+        process_manager;
       ]
 
 let _octez_evm_node_tests =

@@ -112,8 +112,12 @@ end) : sig
   (** [with_open_snapshot file f] opens the snapshot file for reading, reads its
       header and executes [f] then finally closes the channels. [file] can be a
       local file, a URL (in which case the snapshot is downloaded) or ["-"] for
-      reading from standard input. *)
+      reading from standard input.
+
+      Set [async_domain] to true to make this function compatible with OCaml 5
+      domains. *)
   val with_open_snapshot :
+    ?async_domain:bool ->
     progress:bool ->
     string ->
     (Header.t -> reader_input -> 'a tzresult Lwt.t) ->
