@@ -538,11 +538,22 @@ pub fn produce_operation_result<M: OperationKind>(
     internal_operation_results: Vec<InternalOperationSum>,
 ) -> OperationResult<M> {
     match result {
-        Ok(success) => OperationResult {
-            balance_updates,
-            result: ContentResult::Applied(success),
-            internal_operation_results,
-        },
+        Ok(success) => {
+            let all_internal_succeded = internal_operation_results
+                .last()
+                .is_none_or(InternalOperationSum::is_applied);
+            OperationResult {
+                balance_updates,
+                result: if all_internal_succeded {
+                    ContentResult::Applied(success)
+                } else {
+                    ContentResult::BackTracked(
+                        success, // If internal operations failed, we backtrack the main operation result
+                    )
+                },
+                internal_operation_results,
+            }
+        }
         Err(operation_error) => OperationResult {
             balance_updates,
             result: ContentResult::Failed(vec![operation_error].into()),

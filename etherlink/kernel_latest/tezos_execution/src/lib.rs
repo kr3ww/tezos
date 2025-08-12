@@ -143,7 +143,8 @@ pub fn execute_internal_operations<'a, Host: Runtime>(
     ctx: &mut Ctx<'a>,
     all_internal_receipts: &mut Vec<InternalOperationSum>,
 ) -> Result<(), ApplyOperationError> {
-    for internal_op in internal_operations {
+    let mut failed = None;
+    for (index, internal_op) in internal_operations.into_iter().enumerate() {
         log!(
             host,
             Debug,
@@ -158,25 +159,8 @@ pub fn execute_internal_operations<'a, Host: Runtime>(
             }) => {
                 let amount = Narith(amount.try_into().unwrap_or(BigUint::ZERO));
                 let dest_contract = contract_from_address(destination_address.hash)?;
-                let sender_balance = sender_account
-                    .balance(host)
-                    .map_err(|_| TransferError::FailedToFetchSenderBalance)?;
                 let value = param.into_micheline_optimized_legacy(&parser.arena);
                 let encoded_value = value.encode();
-                let receipt = transfer(
-                    host,
-                    context,
-                    sender_contract,
-                    sender_account,
-                    &sender_balance,
-                    &amount,
-                    &dest_contract,
-                    &destination_address.entrypoint,
-                    value,
-                    parser,
-                    ctx,
-                    all_internal_receipts,
-                )?;
                 let content = TransferContent {
                     amount,
                     destination: dest_contract,
@@ -192,12 +176,49 @@ pub fn execute_internal_operations<'a, Host: Runtime>(
                         )
                     },
                 )?;
-                InternalOperationSum::Transfer(InternalContentWithMetadata {
-                    content,
-                    sender: sender_contract.clone(),
-                    nonce,
-                    result: ContentResult::Applied(receipt.into()),
-                })
+                if failed.is_some() {
+                    InternalOperationSum::Transfer(InternalContentWithMetadata {
+                        content,
+                        sender: sender_contract.clone(),
+                        nonce,
+                        result: ContentResult::Skipped,
+                    })
+                } else {
+                    let sender_balance = sender_account
+                        .balance(host)
+                        .map_err(|_| TransferError::FailedToFetchSenderBalance)?;
+                    let receipt = transfer(
+                        host,
+                        context,
+                        sender_contract,
+                        sender_account,
+                        &sender_balance,
+                        &content.amount,
+                        &content.destination,
+                        content
+                            .parameters
+                            .as_ref()
+                            .map_or(&Entrypoint::default(), |param| &param.entrypoint),
+                        value,
+                        parser,
+                        ctx,
+                        all_internal_receipts,
+                    );
+                    InternalOperationSum::Transfer(InternalContentWithMetadata {
+                        content,
+                        sender: sender_contract.clone(),
+                        nonce,
+                        result: match receipt {
+                            Ok(success) => ContentResult::Applied(success.into()),
+                            Err(err) => {
+                                failed = Some(index);
+                                ContentResult::Failed(
+                                    ApplyOperationError::from(err).into(),
+                                )
+                            }
+                        },
+                    })
+                }
             }
             _ => {
                 return Err(ApplyOperationError::UnSupportedOperation(
@@ -212,6 +233,18 @@ pub fn execute_internal_operations<'a, Host: Runtime>(
             internal_receipt
         );
         all_internal_receipts.push(internal_receipt);
+    }
+    if let Some(index) = failed {
+        log!(
+            host,
+            Debug,
+            "Internal operation execution failed at index {}",
+            index
+        );
+        all_internal_receipts
+            .iter_mut()
+            .take(index)
+            .for_each(InternalOperationSum::transform_result_backtrack);
     }
     Ok(())
 }
