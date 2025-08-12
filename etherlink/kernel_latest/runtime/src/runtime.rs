@@ -18,7 +18,8 @@ use crate::{
     internal_runtime::{ExtendedRuntime, InternalHost, InternalRuntime},
     mock_internal::MockInternal,
 };
-use tezos_evm_logging::{Level, Verbosity};
+
+use tezos_evm_logging::{profiling, Level, Verbosity};
 use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
 use tezos_smart_rollup_encoding::smart_rollup::SmartRollupAddress;
 use tezos_smart_rollup_host::{
@@ -29,6 +30,9 @@ use tezos_smart_rollup_host::{
     runtime::{Runtime as SdkRuntime, RuntimeError, ValueType},
 };
 use tezos_smart_rollup_mock::MockHost;
+
+#[cfg(feature = "profiling")]
+use tezos_evm_logging::{log, Level::Profiling};
 
 // Set by the node, contains the verbosity for the logs
 pub const VERBOSITY_PATH: RefPath = RefPath::assert_from(b"/evm/logging_verbosity");
@@ -89,7 +93,7 @@ impl<R: SdkRuntime, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRuntime> S
 
     #[inline(always)]
     fn store_has<T: Path>(&self, path: &T) -> Result<Option<ValueType>, RuntimeError> {
-        self.host.borrow().store_has(path)
+        profiling!("store_has", &self, self.host.borrow().store_has(path))
     }
 
     #[inline(always)]
@@ -99,7 +103,11 @@ impl<R: SdkRuntime, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRuntime> S
         from_offset: usize,
         max_bytes: usize,
     ) -> Result<Vec<u8>, RuntimeError> {
-        self.host.borrow().store_read(path, from_offset, max_bytes)
+        profiling!(
+            "store_read",
+            &self,
+            self.host.borrow().store_read(path, from_offset, max_bytes)
+        )
     }
 
     #[inline(always)]
@@ -109,14 +117,22 @@ impl<R: SdkRuntime, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRuntime> S
         from_offset: usize,
         buffer: &mut [u8],
     ) -> Result<usize, RuntimeError> {
-        self.host
-            .borrow()
-            .store_read_slice(path, from_offset, buffer)
+        profiling!(
+            "store_read_slice",
+            &self,
+            self.host
+                .borrow()
+                .store_read_slice(path, from_offset, buffer)
+        )
     }
 
     #[inline(always)]
     fn store_read_all(&self, path: &impl Path) -> Result<Vec<u8>, RuntimeError> {
-        self.host.borrow().store_read_all(path)
+        profiling!(
+            "store_read_all",
+            &self,
+            self.host.borrow().store_read_all(path)
+        )
     }
 
     #[inline(always)]
@@ -126,7 +142,11 @@ impl<R: SdkRuntime, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRuntime> S
         src: &[u8],
         at_offset: usize,
     ) -> Result<(), RuntimeError> {
-        self.host.borrow_mut().store_write(path, src, at_offset)
+        profiling!(
+            "store_write",
+            &self,
+            self.host.borrow_mut().store_write(path, src, at_offset)
+        )
     }
 
     #[inline(always)]
@@ -135,22 +155,38 @@ impl<R: SdkRuntime, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRuntime> S
         path: &T,
         src: &[u8],
     ) -> Result<(), RuntimeError> {
-        self.host.borrow_mut().store_write_all(path, src)
+        profiling!(
+            "store_write_all",
+            &self,
+            self.host.borrow_mut().store_write_all(path, src)
+        )
     }
 
     #[inline(always)]
     fn store_delete<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError> {
-        self.host.borrow_mut().store_delete(path)
+        profiling!(
+            "store_delete",
+            &self,
+            self.host.borrow_mut().store_delete(path)
+        )
     }
 
     #[inline(always)]
     fn store_delete_value<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError> {
-        self.host.borrow_mut().store_delete_value(path)
+        profiling!(
+            "store_delete_value",
+            &self,
+            self.host.borrow_mut().store_delete_value(path)
+        )
     }
 
     #[inline(always)]
     fn store_count_subkeys<T: Path>(&self, prefix: &T) -> Result<u64, RuntimeError> {
-        self.host.borrow().store_count_subkeys(prefix)
+        profiling!(
+            "store_count_subkeys",
+            &self,
+            self.host.borrow().store_count_subkeys(prefix)
+        )
     }
 
     #[inline(always)]
@@ -159,7 +195,11 @@ impl<R: SdkRuntime, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRuntime> S
         from_path: &impl Path,
         to_path: &impl Path,
     ) -> Result<(), RuntimeError> {
-        self.host.borrow_mut().store_move(from_path, to_path)
+        profiling!(
+            "store_move",
+            &self,
+            self.host.borrow_mut().store_move(from_path, to_path)
+        )
     }
 
     #[inline(always)]
@@ -168,7 +208,11 @@ impl<R: SdkRuntime, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRuntime> S
         from_path: &impl Path,
         to_path: &impl Path,
     ) -> Result<(), RuntimeError> {
-        self.host.borrow_mut().store_copy(from_path, to_path)
+        profiling!(
+            "store_copy",
+            &self,
+            self.host.borrow_mut().store_copy(from_path, to_path)
+        )
     }
 
     #[inline(always)]
@@ -182,7 +226,11 @@ impl<R: SdkRuntime, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRuntime> S
 
     #[inline(always)]
     fn store_value_size(&self, path: &impl Path) -> Result<usize, RuntimeError> {
-        self.host.borrow().store_value_size(path)
+        profiling!(
+            "store_value_size",
+            &self,
+            self.host.borrow().store_value_size(path)
+        )
     }
 
     #[inline(always)]

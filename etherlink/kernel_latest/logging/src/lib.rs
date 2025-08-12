@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 Nomadic Labs <contact@nomadic-labs.com>
+// SPDX-FileCopyrightText: 2023-2025 Nomadic Labs <contact@nomadic-labs.com>
 //
 // SPDX-License-Identifier: MIT
 
@@ -9,13 +9,14 @@ use num_derive::FromPrimitive;
 use num_traits::FromPrimitive;
 
 #[repr(u8)]
-#[derive(PartialEq, Clone, Copy, PartialOrd, FromPrimitive)]
+#[derive(Debug, PartialEq, Clone, Copy, PartialOrd, FromPrimitive)]
 pub enum Level {
     Fatal = 0,
     Error,
     Info,
     Debug,
     Benchmarking,
+    Profiling,
 }
 
 impl TryFrom<u8> for Level {
@@ -27,7 +28,9 @@ impl TryFrom<u8> for Level {
 
 impl Default for Level {
     fn default() -> Self {
-        if cfg!(feature = "debug") {
+        if cfg!(feature = "profiling") {
+            Self::Profiling
+        } else if cfg!(feature = "debug") {
             Self::Debug
         } else if cfg!(feature = "benchmark") {
             Self::Benchmarking
@@ -39,13 +42,7 @@ impl Default for Level {
 
 impl std::fmt::Display for Level {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match &self {
-            Level::Info => write!(f, "Info"),
-            Level::Error => write!(f, "Error"),
-            Level::Fatal => write!(f, "Fatal"),
-            Level::Debug => write!(f, "Debug"),
-            Level::Benchmarking => write!(f, "Benchmarking"),
-        }
+        write!(f, "{:?}", &self)
     }
 }
 
@@ -62,4 +59,23 @@ macro_rules! log {
             $crate::debug_str!($host, &msg);
         }
     };
+}
+
+#[cfg(feature = "profiling")]
+#[macro_export]
+macro_rules! profiling {
+    ($label:literal, $host:expr, $expr:expr) => {{
+        log!($host, Profiling, concat!($label, " start"));
+        let res = { $expr };
+        log!($host, Profiling, concat!($label, " end"));
+        res
+    }};
+}
+
+#[cfg(not(feature = "profiling"))]
+#[macro_export]
+macro_rules! profiling {
+    ($label:literal, $host:expr, $expr:expr) => {{
+        $expr
+    }};
 }

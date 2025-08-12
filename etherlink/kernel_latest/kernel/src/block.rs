@@ -35,7 +35,7 @@ use evm_execution::trace::TracerInput;
 use primitive_types::{H160, H256, U256};
 use tezos_ethereum::block::BlockConstants;
 use tezos_ethereum::transaction::TransactionHash;
-use tezos_evm_logging::{log, Level::*, Verbosity};
+use tezos_evm_logging::{log, profiling, Level::*, Verbosity};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_evm_runtime::safe_storage::SafeStorage;
 use tezos_smart_rollup::outbox::OutboxQueue;
@@ -170,17 +170,21 @@ fn compute<Host: Runtime>(
 
         // If `apply_transaction` returns `None`, the transaction should be
         // ignored, i.e. invalid signature or nonce.
-        match apply_transaction(
-            host,
-            outbox_queue,
-            block_constants,
-            &transaction,
-            block_in_progress.index,
-            evm_account_storage,
-            sequencer_pool_address,
-            tracer_input,
-            evm_configuration,
-            limits,
+        match profiling!(
+            "apply_transaction",
+            &host,
+            apply_transaction(
+                host,
+                outbox_queue,
+                block_constants,
+                &transaction,
+                block_in_progress.index,
+                evm_account_storage,
+                sequencer_pool_address,
+                tracer_input,
+                evm_configuration,
+                limits,
+            )
         )? {
             ExecutionResult::Valid(ExecutionInfo {
                 receipt_info,
@@ -192,13 +196,17 @@ fn compute<Host: Runtime>(
                     block_in_progress.register_delayed_transaction(transaction.tx_hash);
                 }
 
-                block_in_progress.register_valid_transaction(
-                    &transaction,
-                    object_info,
-                    receipt_info,
-                    estimated_ticks_used,
-                    execution_gas_used,
-                    host,
+                profiling!(
+                    "register_valid_transaction",
+                    &host,
+                    block_in_progress.register_valid_transaction(
+                        &transaction,
+                        object_info,
+                        receipt_info,
+                        estimated_ticks_used,
+                        execution_gas_used,
+                        host,
+                    )
                 )?;
                 log!(
                     host,

@@ -30,7 +30,7 @@ use tezos_ethereum::tx_common::{
     signed_authorization, AuthorizationList, EthereumTransactionCommon,
 };
 use tezos_ethereum::tx_signature::TxSignature;
-use tezos_evm_logging::{log, Level::*};
+use tezos_evm_logging::{log, profiling, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup::outbox::{OutboxMessage, OutboxQueue};
 use tezos_smart_rollup_host::path::{Path, RefPath};
@@ -495,16 +495,16 @@ pub fn revm_run_transaction<Host: Runtime>(
                         evm_execution::handler::ExecutionResult::Error(evm::ExitError::InvalidCode(Opcode(0xef)))
                     },
                     revm::context::result::HaltReason::CreateInitCodeSizeLimit => {
-                        evm_execution::handler::ExecutionResult::Error(evm::ExitError::Other(Cow::from("CreateInitCodeSizeLimit")))  
+                        evm_execution::handler::ExecutionResult::Error(evm::ExitError::Other(Cow::from("CreateInitCodeSizeLimit")))
                     },
                     revm::context::result::HaltReason::OverflowPayment => {
                         evm_execution::handler::ExecutionResult::Error(evm::ExitError::Other(Cow::from("OverflowPayment")))
                     },
                     revm::context::result::HaltReason::StateChangeDuringStaticCall => {
-                        evm_execution::handler::ExecutionResult::Error(evm::ExitError::Other(Cow::from("StateChangeDuringStaticCall"))) 
+                        evm_execution::handler::ExecutionResult::Error(evm::ExitError::Other(Cow::from("StateChangeDuringStaticCall")))
                     },
                     revm::context::result::HaltReason::CallNotAllowedInsideStatic => {
-                        evm_execution::handler::ExecutionResult::Error(evm::ExitError::Other(Cow::from("CallNotAllowedInsideStatic"))) 
+                        evm_execution::handler::ExecutionResult::Error(evm::ExitError::Other(Cow::from("CallNotAllowedInsideStatic")))
                     },
                     revm::context::result::HaltReason::OutOfFunds => {
                         evm_execution::handler::ExecutionResult::Error(evm::ExitError::OutOfFund)
@@ -558,14 +558,18 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
     limits: &EvmLimits,
 ) -> Result<ExecutionResult<TransactionResult>, anyhow::Error> {
     let effective_gas_price = block_constants.base_fee_per_gas();
-    let (caller, gas_limit) = match is_valid_ethereum_transaction_common(
-        host,
-        evm_account_storage,
-        transaction,
-        block_constants,
-        effective_gas_price,
-        is_delayed,
-        limits,
+    let (caller, gas_limit) = match profiling!(
+        "is_valid_ethereum_transaction_common",
+        &host,
+        is_valid_ethereum_transaction_common(
+            host,
+            evm_account_storage,
+            transaction,
+            block_constants,
+            effective_gas_price,
+            is_delayed,
+            limits,
+        )
     )? {
         Validity::Valid(caller, gas_limit) => (caller, gas_limit),
         _reason => {
@@ -578,19 +582,23 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
     let call_data = transaction.data.clone();
     log_transaction_type(host, to, &call_data);
     let value = transaction.value;
-    let execution_outcome = match revm_run_transaction(
-        host,
-        block_constants,
-        caller,
-        to,
-        value,
-        gas_limit,
-        call_data,
-        effective_gas_price,
-        transaction.access_list.clone(),
-        transaction.authorization_list.clone(),
-        evm_configuration,
-        tracer_input,
+    let execution_outcome = match profiling!(
+        "revm_run_transaction",
+        &host,
+        revm_run_transaction(
+            host,
+            block_constants,
+            caller,
+            to,
+            value,
+            gas_limit,
+            call_data,
+            effective_gas_price,
+            transaction.access_list.clone(),
+            transaction.authorization_list.clone(),
+            evm_configuration,
+            tracer_input,
+        )
     ) {
         Ok(outcome) => outcome,
         Err(err) => {
@@ -600,7 +608,6 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
             .into());
         }
     };
-
     let (gas_used, estimated_ticks_used) = match &execution_outcome {
         Some(execution_outcome) => {
             log!(
@@ -849,15 +856,19 @@ pub fn apply_transaction<Host: Runtime>(
 ) -> Result<ExecutionResult<ExecutionInfo>, anyhow::Error> {
     let tracer_input = get_tracer_configuration(H256(transaction.tx_hash), tracer_input);
     let apply_result = match &transaction.content {
-        TransactionContent::Ethereum(tx) => apply_ethereum_transaction_common(
-            host,
-            block_constants,
-            evm_account_storage,
-            tx,
-            false,
-            tracer_input,
-            evm_configuration,
-            limits,
+        TransactionContent::Ethereum(tx) => profiling!(
+            "apply_ethereum_transaction_common",
+            &host,
+            apply_ethereum_transaction_common(
+                host,
+                block_constants,
+                evm_account_storage,
+                tx,
+                false,
+                tracer_input,
+                evm_configuration,
+                limits,
+            )
         )?,
         TransactionContent::EthereumDelayed(tx) => apply_ethereum_transaction_common(
             host,
@@ -896,16 +907,20 @@ pub fn apply_transaction<Host: Runtime>(
 
     match apply_result {
         ExecutionResult::Valid(tx_result) => {
-            let execution_result = handle_transaction_result(
-                host,
-                outbox_queue,
-                block_constants,
-                transaction,
-                index,
-                evm_account_storage,
-                tx_result,
-                true,
-                sequencer_pool_address,
+            let execution_result = profiling!(
+                "handle_transaction_result",
+                &host,
+                handle_transaction_result(
+                    host,
+                    outbox_queue,
+                    block_constants,
+                    transaction,
+                    index,
+                    evm_account_storage,
+                    tx_result,
+                    true,
+                    sequencer_pool_address,
+                )
             )?;
             Ok(ExecutionResult::Valid(execution_result))
         }
