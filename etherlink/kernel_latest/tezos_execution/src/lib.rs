@@ -291,7 +291,7 @@ pub fn transfer_external<Host: Runtime>(
     src_balance: &Narith,
     amount: &Narith,
     dest: &Contract,
-    parameter: Option<Parameter>,
+    parameter: &Option<Parameter>,
 ) -> Result<TransferTarget, TransferError> {
     log!(
         host,
@@ -307,10 +307,10 @@ pub fn transfer_external<Host: Runtime>(
     let parser = Parser::new();
     let (entrypoint, value) = match parameter {
         Some(param) => (
-            param.entrypoint,
+            &param.entrypoint,
             Micheline::decode_raw(&parser.arena, &param.value)?,
         ),
-        None => (Entrypoint::default(), Micheline::from(())),
+        None => (&Entrypoint::default(), Micheline::from(())),
     };
     let mut ctx = Ctx::default();
     ctx.source = address_from_contract(src_contract.clone());
@@ -323,7 +323,7 @@ pub fn transfer_external<Host: Runtime>(
         src_balance,
         amount,
         dest,
-        &entrypoint,
+        entrypoint,
         value,
         &parser,
         &mut ctx,
@@ -691,7 +691,7 @@ fn apply_operation<Host: Runtime>(
                 source_balance,
                 amount,
                 destination,
-                parameters.clone(),
+                parameters,
             );
             let manager_result = produce_operation_result(
                 balance_updates,
