@@ -647,8 +647,24 @@ module Delegate = struct
     let stake_opt =
       List.assoc ~equal:Signature.Public_key_hash.equal pkh stakes
     in
-    let stake = Option.value ~default:Protocol.Stake_repr.zero stake_opt in
-    return @@ Protocol.Stake_repr.staking_weight stake
+    return @@ Option.map Protocol.Stake_repr.staking_weight stake_opt
+
+  let stake_info ctxt pkh : (int64 * int64 option) tzresult Lwt.t =
+    let open Lwt_result_wrap_syntax in
+    let* total_stake, stakes = Plugin.RPC.stake_info rpc_ctxt ctxt in
+    let stakes =
+      List.map
+        (fun (ck, stake) -> (ck.Consensus_key.consensus_pkh, stake))
+        stakes
+    in
+    let stake_opt =
+      List.assoc ~equal:Signature.Public_key_hash.equal pkh stakes
+    in
+    (* Log.info *)
+    (*   ~color:Log.Color.FG.red *)
+    (*   "stake_opt is %s" *)
+    (*   (match stake_opt with None -> "None" | _ -> "Some") ; *)
+    return (total_stake, stake_opt)
 end
 
 module Sc_rollup = struct

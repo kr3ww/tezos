@@ -38,6 +38,27 @@ open Protocol
 open Alpha_context
 open Tez_helpers
 
+let print_info b (m : Account.t) =
+  let open Lwt_result_syntax in
+  let* info_init = Context.Delegate.info (B b) m.pkh in
+  let level = Block.current_level b in
+  let cycle = Block.current_cycle b in
+  Log.info
+    ~color:Log.Color.FG.green
+    "[Level = %ld; Cycle = %a]: deactivated = %s; grace_period = %a; \
+     staking_balance = %a; full_balance = %a@."
+    level
+    Cycle.pp
+    cycle
+    (if info_init.deactivated then "True" else "False")
+    Cycle.pp
+    info_init.grace_period
+    Tez.pp
+    info_init.staking_balance
+    Tez.pp
+    info_init.full_balance ;
+  return unit
+
 (** Check that [Delegate.staking_balance] is the same as [Delegate.full_balance]
    (this is not true in general, but in these tests it is because they only deal
    with self-delegation. Also, check that [Delegate.staking_balance] coincides
@@ -129,6 +150,7 @@ let test_simple_staking_rights_after_baking () =
 
 let check_active_staking_balance ~loc ~deactivated b (m : Account.t) =
   let open Lwt_result_syntax in
+  let* _ = print_info b m in
   let* info = Context.Delegate.info (B b) m.pkh in
   let* () = Assert.equal_bool ~loc info.deactivated deactivated in
   if deactivated then check_no_stake ~loc b m else check_stake ~loc b m
@@ -368,6 +390,27 @@ let test_delegation () =
   let* () = check_stake ~loc:__LOC__ b m3 in
   check_stake ~loc:__LOC__ b m1
 
+let test_deactivation_with_grace_period () =
+  let open Lwt_result_syntax in
+  let constants = Default_parameters.constants_test in
+  let* b, (a, a2) = Context.init2 ~consensus_threshold_size:0 () in
+  let* m = Context.Contract.manager (B b) a in
+  let* initial_balance = Context.Contract.balance (B b) a in
+  let* m2 = Context.Contract.manager (B b) a2 in
+  let* _ = print_info b m in
+  let* b = Block.bake_n (3 * Int32.to_int constants.blocks_per_cycle) b in
+  let* _ = print_info b m in
+  let* op_transaction = Op.transaction (B b) a a2 initial_balance in
+  let* b = Block.bake ~policy:(By_account m2.pkh) ~operation:op_transaction b in
+  (* let* b = *)
+  (*   Block.bake_n *)
+  (*     ~policy:(By_account m2.pkh) *)
+  (*     (Int32.to_int constants.blocks_per_cycle) *)
+  (*     b *)
+  (* in *)
+  let* _ = print_info b m in
+  return_unit
+
 let tests =
   [
     Tztest.tztest "simple staking rights" `Quick test_simple_staking_rights;
@@ -393,6 +436,10 @@ let tests =
       "a really deactivated account is not part of the committee"
       `Quick
       test_a_really_deactivated_account_is_not_in_the_committee;
+    Tztest.tztest
+      "deactivation with grace period"
+      `Quick
+      test_deactivation_with_grace_period;
   ]
 
 let () =

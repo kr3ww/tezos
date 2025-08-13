@@ -155,6 +155,50 @@ let check_misc _full_metadata (block, state) : unit tzresult Lwt.t =
           let* deactivated =
             Scenario_activity.is_inactive ~block ~state ctxt_cycle account
           in
+          (* let* deactivated = *)
+          (*   if deactivated_rpc && not deactivated then *)
+          (*     let* res1 = Scenario_activity.has_minimal_stake ~block account in *)
+          (*     let res2 = *)
+          (*       Scenario_activity.has_minimal_frozen_stake ~block account *)
+          (*     in *)
+          (*     return @@ not (res1 && res2) *)
+          (*   else return deactivated *)
+          (* in *)
+          let* rpc_grace =
+            Context.Delegate.grace_period (B block) account.pkh
+          in
+          let* tolerated_inactivity_period =
+            Scenario_activity.tolerated_inactivity_period
+              ~block
+              ~state
+              current_cycle
+              account
+          in
+          let grace =
+            Cycle.add
+              (Stdlib.Option.get account.last_seen_activity)
+              tolerated_inactivity_period
+          in
+          Log.info
+            ~color:Log.Color.FG.green
+            "%s [Deactivation: RPC: %s; Model: %s] [Grace period: RPC: %a; \
+             Model: %a; tolerated_inactivity_period = %d]: block = %ld; \
+             last_seen_activity = %a; ctxt_cycle = %a; current_cycle = %a@."
+            name
+            (if deactivated_rpc then "True" else "False")
+            (if deactivated then "True" else "False")
+            Cycle.pp
+            rpc_grace
+            Cycle.pp
+            grace
+            tolerated_inactivity_period
+            (Block.current_level block)
+            Cycle.pp
+            (Stdlib.Option.get account.last_seen_activity)
+            Cycle.pp
+            ctxt_cycle
+            Cycle.pp
+            (Block.current_cycle block) ;
           let*! r3 =
             Assert.equal_bool ~loc:__LOC__ deactivated deactivated_rpc
           in
