@@ -60,3 +60,4 @@ oc.compile_sources_doc_bookworm:
   variables:
     CARGO_HOME: /home/opam/.cargo
     CARGO_NET_OFFLINE: "false"
+  parallel: 7
