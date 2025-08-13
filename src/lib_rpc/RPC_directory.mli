@@ -42,6 +42,13 @@ val register_chunked :
   ('p -> 'q -> 'i -> 'o tzresult Lwt.t) ->
   'prefix directory
 
+val register_maybe_chunked :
+  'prefix directory ->
+  ([< Resto.meth], 'prefix, 'p, 'q, 'i, 'o) RPC_service.t ->
+  ('p -> 'q -> 'i -> 'o tzresult Lwt.t) ->
+  chunked:('o -> bool) ->
+  'prefix directory
+
 val opt_register :
   'prefix directory ->
   ([< Resto.meth], 'prefix, 'p, 'q, 'i, 'o) RPC_service.t ->

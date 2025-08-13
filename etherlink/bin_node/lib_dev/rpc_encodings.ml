@@ -24,6 +24,32 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+let estimate_json_string_size (v : Ezjsonm.value) : int =
+  let rec loop acc = function
+    | [] -> acc
+    | `Null :: rest -> loop (acc + 4) rest
+    | `Bool true :: rest -> loop (acc + 4) rest
+    | `Bool false :: rest -> loop (acc + 5) rest
+    | `Float _ :: rest -> loop (acc + 12 (* max length of float / 2*)) rest
+    | `String s :: rest -> loop (acc + String.length s + 2 (* "" *)) rest
+    | `A l :: rest ->
+        let elems = List.length l in
+        let commas = if elems > 0 then elems - 1 else 0 in
+        loop (acc + 2 (* [] *) + commas) (List.rev_append l rest)
+    | `O kvs :: rest ->
+        let pairs = List.length kvs in
+        let commas = if pairs > 0 then pairs - 1 else 0 in
+        (* flatten object entries into string key + value pairs on the stack *)
+        let key_val_elts =
+          List.fold_right
+            (fun (k, v) acc_list -> `String k :: v :: acc_list)
+            kvs
+            rest
+        in
+        loop (acc + 2 (* {} *) + commas + pairs (* : separators *)) key_val_elts
+  in
+  loop 0 [v]
+
 (** Encodings for the JSON-RPC standard. See
     https://www.jsonrpc.org/specification.
 *)
@@ -93,6 +119,16 @@ module JSONRPC = struct
   type value = (Data_encoding.json, error) result
 
   type response = {value : value; id : id}
+
+  let value_size = function
+    | Error {message; data; _} ->
+        36 (* {"code":-32601,"message":"","data":} *) + String.length message
+        + (match data with None -> 0 | Some d -> estimate_json_string_size d)
+        + 8 (* "error": *)
+    | Ok json -> estimate_json_string_size json + 9 (* "result": *)
+
+  let response_size {value; _} =
+    29 (* {"jsonrpc":"2.0",,"id":0000} *) + value_size value
 
   let response_encoding =
     Data_encoding.(

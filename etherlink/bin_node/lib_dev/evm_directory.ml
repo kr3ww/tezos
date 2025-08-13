@@ -31,10 +31,19 @@ let empty = function
 
 let init_from_resto_directory dir = Resto {dir; extra = EndpointMap.empty}
 
-let register dir service handler =
+let register ?(chunked = Fun.const false) dir service handler =
   match dir with
   | Resto {dir; extra} ->
-      Resto {dir = Tezos_rpc.Directory.register dir service handler; extra}
+      Resto
+        {
+          dir =
+            Tezos_rpc.Directory.register_maybe_chunked
+              dir
+              service
+              handler
+              ~chunked;
+          extra;
+        }
   | Dream routes ->
       let route =
         Router.make_tz_route service (fun ~params ~query input ->
@@ -140,13 +149,14 @@ module Curry = struct
     fun x -> f (reverse c x)
 end
 
-let register0 dir service handler = register dir service Curry.(curry Z handler)
+let register0 ?chunked dir service handler =
+  register ?chunked dir service Curry.(curry Z handler)
 
-let register1 dir service handler =
-  register dir service Curry.(curry (S Z) handler)
+let register1 ?chunked dir service handler =
+  register ?chunked dir service Curry.(curry (S Z) handler)
 
-let register2 dir service handler =
-  register dir service Curry.(curry (S (S Z)) handler)
+let register2 ?chunked dir service handler =
+  register ?chunked dir service Curry.(curry (S (S Z)) handler)
 
 let opt_register0 dir service handler =
   opt_register dir service Curry.(curry Z handler)

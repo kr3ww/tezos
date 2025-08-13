@@ -39,6 +39,7 @@ val init_from_resto_directory : unit Tezos_rpc.Directory.t -> t
 
 (** Register a new service with it's handler. *)
 val register :
+  ?chunked:('output -> bool) ->
   t ->
   ([< Resto.meth], unit, 'params, 'query, 'input, 'output) Tezos_rpc.Service.t ->
   ('params -> 'query -> 'input -> 'output tzresult Lwt.t) ->
@@ -92,18 +93,21 @@ val register_describe : t -> t
 (** {2 Curried functions with respect to service parameters} *)
 
 val register0 :
+  ?chunked:('output -> bool) ->
   t ->
   ([< Resto.meth], unit, unit, 'query, 'input, 'output) Tezos_rpc.Service.t ->
   ('query -> 'input -> 'output tzresult Lwt.t) ->
   t
 
 val register1 :
+  ?chunked:('output -> bool) ->
   t ->
   ([< Resto.meth], unit, unit * 'a, 'query, 'input, 'output) Tezos_rpc.Service.t ->
   ('a -> 'query -> 'input -> 'output tzresult Lwt.t) ->
   t
 
 val register2 :
+  ?chunked:('output -> bool) ->
   t ->
   ( [< Resto.meth],
     unit,

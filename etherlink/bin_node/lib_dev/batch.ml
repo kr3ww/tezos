@@ -30,6 +30,10 @@ let batch_encoding kind =
           (fun i -> Batch i);
       ])
 
+let batch_size size = function
+  | Singleton v -> size v
+  | Batch l -> List.fold_left (fun acc v -> size v + 1 + acc) 1 l
+
 let dispatch_service ~path =
   Service.post_service
     ~query:Query.empty

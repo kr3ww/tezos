@@ -1400,7 +1400,12 @@ let dispatch_private_websocket
 
 let generic_dispatch ~service_name (rpc : Configuration.rpc) config tx_container
     ctx dir path dispatch_request =
-  Evm_directory.register0 dir (dispatch_batch_service ~path) (fun () input ->
+  Evm_directory.register0
+    dir
+    (dispatch_batch_service ~path)
+    ~chunked:(fun resp ->
+      Batch.batch_size JSONRPC.response_size resp > 2 * 1024 * 1024 (* 2MB *))
+    (fun () input ->
       dispatch_handler
         ~service_name
         rpc

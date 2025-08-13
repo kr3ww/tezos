@@ -87,6 +87,8 @@ module JSONRPC : sig
   type response = {value : value; id : id}
 
   val response_encoding : response Data_encoding.t
+
+  val response_size : response -> int
 end
 
 (* This isn't the JSON-RPC request that is sent to request websocket events but

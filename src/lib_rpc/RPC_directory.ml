@@ -52,6 +52,15 @@ let register_chunked dir service handler =
       | Ok o -> RPC_answer.return_chunked o
       | Error e -> RPC_answer.fail e)
 
+let register_maybe_chunked dir service handler ~chunked =
+  gen_register dir service (fun p q i ->
+      let open Lwt_syntax in
+      let* r = handler p q i in
+      match r with
+      | Ok o ->
+          if chunked o then RPC_answer.return_chunked o else RPC_answer.return o
+      | Error e -> RPC_answer.fail e)
+
 let opt_register dir service handler =
   gen_register dir service (fun p q i ->
       let open Lwt_syntax in
