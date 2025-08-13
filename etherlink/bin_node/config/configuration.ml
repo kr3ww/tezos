@@ -236,6 +236,8 @@ type restricted_rpcs =
 
 type limit = Unlimited | Limit of int
 
+type chunk_responses = Never_chunk | Above of int
+
 type rpc = {
   port : int;
   addr : string;
@@ -245,6 +247,7 @@ type rpc = {
     Tezos_rpc_http_server.RPC_server.Max_active_rpc_connections.t;
   batch_limit : limit;
   restricted_rpcs : restricted_rpcs;
+  chunk_responses : chunk_responses;
 }
 
 type db = {pool_size : int; max_conn_reuse_count : int option}
@@ -357,13 +360,16 @@ let default_cors_origins = []
 
 let default_cors_headers = []
 
+(* Chunk above 2MB, where serialization is > 10ms *)
+let default_chunk_responses = Above (2 * 1024 * 1024)
+
 let default_rpc ?(rpc_port = default_rpc_port) ?(rpc_addr = default_rpc_addr)
     ?(cors_origins = default_cors_origins)
     ?(cors_headers = default_cors_headers) ?(batch_limit = Unlimited)
     ?(restricted_rpcs = Unrestricted)
     ?(max_active_connections =
-      Tezos_rpc_http_server.RPC_server.Max_active_rpc_connections.Unlimited) ()
-    =
+      Tezos_rpc_http_server.RPC_server.Max_active_rpc_connections.Unlimited)
+    ?(chunk_responses = default_chunk_responses) () =
   {
     port = rpc_port;
     addr = rpc_addr;
@@ -372,6 +378,7 @@ let default_rpc ?(rpc_port = default_rpc_port) ?(rpc_addr = default_rpc_addr)
     batch_limit;
     restricted_rpcs;
     max_active_connections;
+    chunk_responses;
   }
 
 let default_db = {pool_size = 8; max_conn_reuse_count = None}
@@ -1398,6 +1405,24 @@ let kernel_execution_encoding ?network data_dir =
             native_execution_policy_encoding
             default_native_execution_policy)))
 
+let chunk_responses_encoding =
+  let open Data_encoding in
+  union
+    [
+      case
+        ~title:"never"
+        (Tag 0)
+        (constant "never")
+        (function Never_chunk -> Some () | _ -> None)
+        (fun () -> Never_chunk);
+      case
+        ~title:"chunk_above"
+        (Tag 1)
+        int31
+        (function Above i -> Some i | _ -> None)
+        (fun i -> Above i);
+    ]
+
 let rpc_encoding =
   Data_encoding.(
     conv
@@ -1409,6 +1434,7 @@ let rpc_encoding =
              batch_limit;
              restricted_rpcs;
              max_active_connections;
+             chunk_responses;
            } ->
         ( port,
           addr,
@@ -1416,14 +1442,16 @@ let rpc_encoding =
           cors_headers,
           batch_limit,
           restricted_rpcs,
-          max_active_connections ))
+          max_active_connections,
+          chunk_responses ))
       (fun ( port,
              addr,
              cors_origins,
              cors_headers,
              batch_limit,
              restricted_rpcs,
-             max_active_connections ) ->
+             max_active_connections,
+             chunk_responses ) ->
         {
           port;
           addr;
@@ -1432,8 +1460,9 @@ let rpc_encoding =
           batch_limit;
           restricted_rpcs;
           max_active_connections;
+          chunk_responses;
         })
-      (obj7
+      (obj8
          (dft
             ~description:"The port used to bind the socket of the RPC server."
             "port"
@@ -1464,7 +1493,12 @@ let rpc_encoding =
          (dft
             "max_active_connections"
             Tezos_rpc_http_server.RPC_server.Max_active_rpc_connections.encoding
-            default_max_active_connections)))
+            default_max_active_connections)
+         (dft
+            ~description:"Chunk JSONRPC responses above a specified size."
+            "chunk_responses"
+            chunk_responses_encoding
+            default_chunk_responses)))
 
 let websockets_config_encoding =
   let open Data_encoding in
@@ -1931,7 +1965,7 @@ module Cli = struct
     {preimages; preimages_endpoint; native_execution_policy}
 
   let patch_rpc ?rpc_addr ?rpc_port ?cors_origins ?cors_headers ?batch_limit
-      ?restricted_rpcs ?max_active_connections rpc =
+      ?restricted_rpcs ?max_active_connections ?chunk_responses rpc =
     {
       port = Option.value ~default:rpc.port rpc_port;
       addr = Option.value ~default:rpc.addr rpc_addr;
@@ -1942,6 +1976,8 @@ module Cli = struct
         Option.value ~default:rpc.restricted_rpcs restricted_rpcs;
       max_active_connections =
         Option.value ~default:rpc.max_active_connections max_active_connections;
+      chunk_responses =
+        Option.value ~default:rpc.chunk_responses chunk_responses;
     }
 
   let patch_configuration_from_args ?rpc_addr ?rpc_port ?rpc_batch_limit

@@ -1403,8 +1403,11 @@ let generic_dispatch ~service_name (rpc : Configuration.rpc) config tx_container
   Evm_directory.register0
     dir
     (dispatch_batch_service ~path)
-    ~chunked:(fun resp ->
-      Batch.batch_size JSONRPC.response_size resp > 2 * 1024 * 1024 (* 2MB *))
+    ~chunked:
+      (match rpc.chunk_responses with
+      | Never_chunk -> Fun.const false
+      | Above max ->
+          fun resp -> Batch.batch_size JSONRPC.response_size resp > max)
     (fun () input ->
       dispatch_handler
         ~service_name

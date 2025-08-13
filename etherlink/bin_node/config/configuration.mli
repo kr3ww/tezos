@@ -174,6 +174,10 @@ type restricted_rpcs =
 
 type limit = Unlimited | Limit of int
 
+type chunk_responses =
+  | Never_chunk  (** Never chunk responses *)
+  | Above of int  (** Chunk when the response size is greater than this value *)
+
 type rpc = {
   port : int;
   addr : string;
@@ -183,6 +187,7 @@ type rpc = {
     Tezos_rpc_http_server.RPC_server.Max_active_rpc_connections.t;
   batch_limit : limit;
   restricted_rpcs : restricted_rpcs;
+  chunk_responses : chunk_responses;
 }
 
 type db = {
