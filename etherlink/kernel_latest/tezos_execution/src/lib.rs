@@ -5,7 +5,6 @@
 use account_storage::TezlinkAccount;
 use account_storage::{Manager, TezlinkImplicitAccount, TezlinkOriginatedAccount};
 use address::generate_kt1;
-use balance_updates::{compute_fees_balance_updates, compute_transfer_balance_updates};
 use context::Context;
 use mir::ast::{AddressHash, Entrypoint, OperationInfo, TransferTokens};
 use mir::{
@@ -14,7 +13,6 @@ use mir::{
     parser::Parser,
 };
 use num_bigint::BigUint;
-use num_traits::ops::checked::CheckedSub;
 use tezos_crypto_rs::hash::UnknownSignature;
 use tezos_crypto_rs::PublicKeyWithHash;
 use tezos_data_encoding::types::Narith;
@@ -33,11 +31,12 @@ use tezos_tezlink::{
         Parameter, RevealContent, TransferContent,
     },
     operation_result::{
-        is_applied, produce_operation_result, transform_result_backtrack, BalanceTooLow,
-        BalanceUpdate, OperationError, OperationResultSum, RevealError, RevealSuccess,
-        TransferError, TransferSuccess, ValidityError,
+        is_applied, produce_operation_result, transform_result_backtrack, BalanceUpdate,
+        OperationError, OperationResultSum, RevealError, RevealSuccess, TransferError,
+        TransferSuccess, ValidityError,
     },
 };
+use token_transfers::{pay_validation_fees, transfer_tokens};
 use validate::{validate_individual_operation, ValidationInfo};
 
 extern crate alloc;
@@ -45,6 +44,7 @@ pub mod account_storage;
 mod address;
 mod balance_updates;
 pub mod context;
+mod token_transfers;
 mod validate;
 
 fn reveal<Host: Runtime>(
@@ -99,43 +99,6 @@ fn address_from_contract(contract: Contract) -> AddressHash {
         Contract::Originated(kt1) => AddressHash::Kt1(kt1),
         Contract::Implicit(hash) => AddressHash::Implicit(hash),
     }
-}
-
-pub fn transfer_tez<Host: Runtime>(
-    host: &mut Host,
-    src_contract: &Contract,
-    src_account: &mut impl TezlinkAccount,
-    src_balance: &Narith,
-    amount: &Narith,
-    dest_contract: &Contract,
-    dest_account: &mut impl TezlinkAccount,
-) -> Result<(TransferSuccess, AppliedBalanceChanges), TransferError> {
-    let (src_update, dest_update) =
-        compute_transfer_balance_updates(src_contract, dest_contract, amount)
-            .map_err(|_| TransferError::FailedToComputeBalanceUpdate)?;
-
-    let applied_balance_changes = apply_balance_changes(
-        host,
-        src_contract,
-        src_account,
-        src_balance,
-        dest_account,
-        &amount.0,
-    )?;
-    Ok((
-        TransferSuccess {
-            storage: None,
-            lazy_storage_diff: None,
-            balance_updates: vec![src_update, dest_update],
-            ticket_receipt: vec![],
-            originated_contracts: vec![],
-            consumed_gas: 0_u64.into(),
-            storage_size: 0_u64.into(),
-            paid_storage_size_diff: 0_u64.into(),
-            allocated_destination_contract: false,
-        },
-        applied_balance_changes,
-    ))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -221,41 +184,44 @@ pub fn transfer<'a, Host: Runtime>(
             let mut dest_account =
                 TezlinkImplicitAccount::from_public_key_hash(context, pkh)
                     .map_err(|_| TransferError::FailedToFetchDestinationAccount)?;
-            transfer_tez(
+            let (balance_updates, changes) = transfer_tokens(
                 host,
                 src_contract,
                 src_account,
                 src_balance,
-                amount,
-                dest_contract,
                 &mut dest_account,
-            )
-            .map(|(success, applied_balance_changes)| {
-                (
-                    TransferSuccess {
-                        // This boolean is kept at false on purpose to maintain compatibility with TZKT.
-                        // When transferring to a non-existent account, we need to allocate it (I/O to durable storage).
-                        // This incurs a cost, and TZKT expects balance updates in the operation receipt representing this cost.
-                        // So, as long as we don't have balance updates to represent this cost, we keep this boolean false.
-                        allocated_destination_contract: false,
-                        ..success
-                    },
-                    applied_balance_changes.new_src_balance,
-                )
-            })
+                dest_contract,
+                amount,
+            )?;
+            let success = TransferSuccess {
+                storage: None,
+                balance_updates,
+                ticket_receipt: vec![],
+                originated_contracts: vec![],
+                consumed_gas: 0u64.into(),
+                storage_size: 0_u64.into(),
+                paid_storage_size_diff: 0u64.into(),
+                // This boolean is kept at false on purpose to maintain compatibility with TZKT.
+                // When transferring to a non-existent account, we need to allocate it (I/O to durable storage).
+                // This incurs a cost, and TZKT expects balance updates in the operation receipt representing this cost.
+                // So, as long as we don't have balance updates to represent this cost, we keep this boolean false.
+                allocated_destination_contract: false,
+                lazy_storage_diff: None,
+            };
+            Ok((success, changes.new_src_balance))
         }
         Contract::Originated(_) => {
             let mut dest_account =
                 TezlinkOriginatedAccount::from_contract(context, dest_contract)
                     .map_err(|_| TransferError::FailedToFetchDestinationAccount)?;
-            let (receipt, applied_balance_changes) = transfer_tez(
+            let (balance_updates, changes) = transfer_tokens(
                 host,
                 src_contract,
                 src_account,
                 src_balance,
-                amount,
-                dest_contract,
                 &mut dest_account,
+                dest_contract,
+                amount,
             )?;
             ctx.sender = address_from_contract(src_contract.clone());
             let code = dest_account
@@ -269,24 +235,34 @@ pub fn transfer<'a, Host: Runtime>(
             dest_account
                 .set_storage(host, &new_storage)
                 .map_err(|_| TransferError::FailedToUpdateContractStorage)?;
+
             let _internal_receipt = execute_internal_operations(
                 host,
                 context,
                 internal_operations,
                 dest_contract,
                 &mut dest_account,
-                &applied_balance_changes.new_dest_balance,
+                &changes.new_dest_balance,
                 parser,
                 ctx,
             );
             log!(host, Debug, "Transfer operation succeeded");
-            Ok((
-                TransferSuccess {
-                    storage: Some(new_storage),
-                    ..receipt
-                },
-                applied_balance_changes.new_src_balance,
-            ))
+            let success = TransferSuccess {
+                storage: Some(new_storage),
+                balance_updates,
+                ticket_receipt: vec![],
+                originated_contracts: vec![],
+                consumed_gas: 0u64.into(),
+                storage_size: 0_u64.into(),
+                paid_storage_size_diff: 0u64.into(),
+                // This boolean is kept at false on purpose to maintain compatibility with TZKT.
+                // When transferring to a non-existent account, we need to allocate it (I/O to durable storage).
+                // This incurs a cost, and TZKT expects balance updates in the operation receipt representing this cost.
+                // So, as long as we don't have balance updates to represent this cost, we keep this boolean false.
+                allocated_destination_contract: false,
+                lazy_storage_diff: None,
+            };
+            Ok((success, changes.new_src_balance))
         }
     }
 }
@@ -369,86 +345,34 @@ fn originate_contract<Host: Runtime>(
     // There's this line in the origination `assert (Compare.Z.(total_size >= Z.zero)) ;`
     // This error is unreachable because of the simulation, but as we don't have simulation
     // yet it's possible.
-    if total_size.eq(&0u64.into()) {
+    if total_size == 0u64 {
         return Err(OriginationError::CantOriginateEmptyContract);
     }
 
-    // Compute the balance setup of the smart contract as a balance update for the origination.
     let src_contract = Contract::Implicit(src.clone());
-    let (src_update, kt1_update) =
-        compute_transfer_balance_updates(&src_contract, &dest_contract, balance)
-            .map_err(|_| OriginationError::FailedToComputeBalanceUpdate)?;
 
-    // Apply the balance change, accordingly to the balance updates computed
-    let _applied_balance_changes = apply_balance_changes(
+    // Transfer the balance to the originated contract
+    let (contract_balance_updates, _) = transfer_tokens(
         host,
         &src_contract,
         src_account,
         src_balance,
         &mut smart_contract,
-        &balance.0,
+        &dest_contract,
+        balance,
     )
     .map_err(|_| OriginationError::FailedToApplyBalanceUpdate)?;
 
     let dummy_origination_sucess = OriginationSuccess {
-        balance_updates: vec![src_update, kt1_update],
+        balance_updates: contract_balance_updates,
         originated_contracts: vec![Originated { contract }],
+        // Those arguments are set to zero on purpose for Tzkt compatibility
         consumed_gas: 0u64.into(),
         storage_size: 0u64.into(),
         paid_storage_size_diff: 0u64.into(),
         lazy_storage_diff: None,
     };
     Ok(dummy_origination_sucess)
-}
-
-pub struct AppliedBalanceChanges {
-    #[allow(dead_code)]
-    new_src_balance: Narith,
-    new_dest_balance: Narith,
-}
-
-/// Applies balance changes by updating both source and destination accounts.
-fn apply_balance_changes(
-    host: &mut impl Runtime,
-    src_contract: &Contract,
-    src_account: &mut impl TezlinkAccount,
-    src_balance: &Narith,
-    dest_account: &mut impl TezlinkAccount,
-    amount: &num_bigint::BigUint,
-) -> Result<AppliedBalanceChanges, TransferError> {
-    let new_src_balance = match src_balance.0.checked_sub(amount) {
-        None => {
-            log!(host, Debug, "Balance is too low");
-            return Err(TransferError::BalanceTooLow(BalanceTooLow {
-                contract: src_contract.clone(),
-                balance: src_balance.clone(),
-                amount: amount.into(),
-            }));
-        }
-        Some(new_source_balance) => new_source_balance.into(),
-    };
-    src_account
-        .set_balance(host, &new_src_balance)
-        .map_err(|_| TransferError::FailedToApplyBalanceChanges)?;
-    let dest_balance = dest_account
-        .balance(host)
-        .map_err(|_| TransferError::FailedToFetchDestinationBalance)?
-        .0;
-    let new_dest_balance = (&dest_balance + amount).into();
-    dest_account
-        .set_balance(host, &new_dest_balance)
-        .map_err(|_| TransferError::FailedToUpdateDestinationBalance)?;
-
-    log!(
-        host,
-        Debug,
-        "Transfer: OK - the new balance of the source is {:?} and the new balance of the destination is {:?}",
-    new_src_balance, new_dest_balance);
-
-    Ok(AppliedBalanceChanges {
-        new_src_balance,
-        new_dest_balance,
-    })
 }
 
 /// Executes the entrypoint logic of an originated smart contract and returns the new storage.
@@ -494,18 +418,20 @@ fn execute_validation<Host: Runtime>(
     let mut balance_updates = vec![];
 
     for c in &content {
-        let (new_source_balance, op_balance_updates) =
-            validate_individual_operation(host, &source, &account, c)?;
+        let new_source_balance = validate_individual_operation(host, &account, c)?;
 
-        account
-            .set_balance(host, &new_source_balance)
-            .map_err(|_| ValidityError::FailedToUpdateBalance)?;
-
+        let (src_update, block_update) = pay_validation_fees(
+            host,
+            &source,
+            &mut account,
+            &new_source_balance,
+            &c.fee,
+        )?;
         account
             .increment_counter(host)
             .map_err(|_| ValidityError::FailedToIncrementCounter)?;
 
-        balance_updates.push(op_balance_updates);
+        balance_updates.push(vec![src_update, block_update]);
     }
 
     let new_source_balance = account

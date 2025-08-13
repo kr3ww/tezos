@@ -362,7 +362,7 @@ impl TezlinkOriginatedAccount {
         host: &mut impl Runtime,
         code: &[u8],
         storage: &[u8],
-    ) -> Result<Narith, tezos_storage::error::Error> {
+    ) -> Result<u64, tezos_storage::error::Error> {
         // Set the smart contract code and its size
         let code_size = self.set_code(host, code)?;
 
@@ -378,7 +378,7 @@ impl TezlinkOriginatedAccount {
 
         let total_size = code_size + storage_size + lazy_storage_size;
 
-        Ok(total_size.into())
+        Ok(total_size)
     }
 }
 

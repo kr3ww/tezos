@@ -2,6 +2,11 @@
 //
 // SPDX-License-Identifier: MIT
 
+use crate::{
+    account_storage::{Manager, TezlinkImplicitAccount},
+    context::Context,
+    BalanceUpdate,
+};
 use tezos_data_encoding::types::Narith;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
@@ -9,12 +14,6 @@ use tezos_smart_rollup::types::{PublicKey, PublicKeyHash};
 use tezos_tezlink::{
     operation::{ManagerOperation, OperationContent, RevealContent},
     operation_result::{CounterError, ValidityError},
-};
-
-use crate::{
-    account_storage::{Manager, TezlinkImplicitAccount},
-    context::Context,
-    BalanceUpdate,
 };
 
 impl TezlinkImplicitAccount {
@@ -143,14 +142,14 @@ pub fn validate_source<Host: Runtime>(
 
     let source = &content[0].source;
 
+    let account = TezlinkImplicitAccount::from_public_key_hash(context, source)
+        .map_err(|_| ValidityError::FailedToFetchAccount)?;
+
     for c in content {
         if c.source != *source {
             return Err(ValidityError::MultipleSources);
         }
     }
-
-    let account = TezlinkImplicitAccount::from_public_key_hash(context, source)
-        .map_err(|_| ValidityError::FailedToFetchAccount)?;
 
     // Account must exist in the durable storage
     if !account
@@ -167,10 +166,9 @@ pub fn validate_source<Host: Runtime>(
 
 pub fn validate_individual_operation<Host: Runtime>(
     host: &Host,
-    source: &PublicKeyHash,
     account: &TezlinkImplicitAccount,
     content: &ManagerOperation<OperationContent>,
-) -> Result<(Narith, Vec<BalanceUpdate>), ValidityError> {
+) -> Result<Narith, ValidityError> {
     account.check_counter_increment(host, &content.counter)?;
 
     // TODO: hard gas limit per operation is a Tezos constant, for now we took the one from ghostnet
@@ -211,9 +209,5 @@ pub fn validate_individual_operation<Host: Runtime>(
         new_balance
     );
 
-    let (src_delta, block_fees) =
-        crate::compute_fees_balance_updates(source, &content.fee)
-            .map_err(|_| ValidityError::FailedToComputeFeeBalanceUpdate)?;
-
-    Ok((new_balance, vec![src_delta, block_fees]))
+    Ok(new_balance)
 }
