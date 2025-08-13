@@ -258,7 +258,10 @@
         || { /* blacklist
                 The list of JSON RPC API methods disallowed for this server. */
              "blacklist": [ $unistring ... ] },
-      "max_active_connections"?: $max_active_rpc_connections },
+      "max_active_connections"?: $max_active_rpc_connections,
+      "chunk_responses"?:
+        /* Chunk JSONRPC responses above a specified size. */
+        "never" || integer ∈ [-2^30, 2^30] /* chunk_above */ },
   "private_rpc"?:
     { "port"?:
         integer ∈ [1, 2^16-1]
@@ -292,7 +295,10 @@
         || { /* blacklist
                 The list of JSON RPC API methods disallowed for this server. */
              "blacklist": [ $unistring ... ] },
-      "max_active_connections"?: $max_active_rpc_connections },
+      "max_active_connections"?: $max_active_rpc_connections,
+      "chunk_responses"?:
+        /* Chunk JSONRPC responses above a specified size. */
+        "never" || integer ∈ [-2^30, 2^30] /* chunk_above */ },
   "websockets"?:
     { "max_message_length"?:
         integer ∈ [-2^30, 2^30]
