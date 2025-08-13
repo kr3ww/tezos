@@ -36,7 +36,9 @@ use tezos_tezlink::{
         TransferSuccess, ValidityError,
     },
 };
-use token_transfers::{pay_validation_fees, transfer_tokens};
+use token_transfers::{
+    pay_contract_storage_fees, pay_storage_fees, pay_validation_fees, transfer_tokens,
+};
 use validate::{validate_individual_operation, ValidationInfo};
 
 extern crate alloc;
@@ -352,7 +354,7 @@ fn originate_contract<Host: Runtime>(
     let src_contract = Contract::Implicit(src.clone());
 
     // Transfer the balance to the originated contract
-    let (contract_balance_updates, _) = transfer_tokens(
+    let (mut contract_balance_updates, applied_balance) = transfer_tokens(
         host,
         &src_contract,
         src_account,
@@ -363,13 +365,42 @@ fn originate_contract<Host: Runtime>(
     )
     .map_err(|_| OriginationError::FailedToApplyBalanceUpdate)?;
 
+    let (src_storage_update, block_update, new_balance) = pay_storage_fees(
+        host,
+        &src_contract,
+        src,
+        src_account,
+        &applied_balance.new_src_balance,
+    )
+    .map_err(|_| OriginationError::FailedToComputeBalanceUpdate)?;
+
+    let (src_contract_storage_update, block_contract_update, _) =
+        pay_contract_storage_fees(
+            host,
+            &src_contract,
+            src,
+            src_account,
+            &new_balance,
+            total_size,
+        )
+        .map_err(|_| OriginationError::FailedToComputeBalanceUpdate)?;
+
+    // Extend the balance updates when setting up the balance
+    // If the balance was set tot 0 there's no balance update
+    // That's why it's a vector
+    contract_balance_updates.extend_from_slice(&[
+        src_storage_update,
+        block_update,
+        src_contract_storage_update,
+        block_contract_update,
+    ]);
     let dummy_origination_sucess = OriginationSuccess {
         balance_updates: contract_balance_updates,
         originated_contracts: vec![Originated { contract }],
         // Those arguments are set to zero on purpose for Tzkt compatibility
         consumed_gas: 0u64.into(),
-        storage_size: 0u64.into(),
-        paid_storage_size_diff: 0u64.into(),
+        storage_size: total_size.into(),
+        paid_storage_size_diff: total_size.into(),
         lazy_storage_diff: None,
     };
     Ok(dummy_origination_sucess)
@@ -678,7 +709,10 @@ fn apply_operation<Host: Runtime>(
 #[cfg(test)]
 mod tests {
     use crate::{
-        account_storage::TezlinkOriginatedAccount, address, TezlinkImplicitAccount,
+        account_storage::TezlinkOriginatedAccount,
+        address,
+        balance_updates::{COST_PER_BYTES, ORIGINATION_COST},
+        TezlinkImplicitAccount,
     };
     use mir::ast::{Entrypoint, Micheline};
     use num_traits::ops::checked::CheckedSub;
@@ -2296,13 +2330,33 @@ mod tests {
                         changes: 30,
                         update_origin: UpdateOrigin::BlockApplication,
                     },
+                    BalanceUpdate {
+                        balance: Balance::Account(Contract::Implicit(src.pkh.clone())),
+                        changes: -64250,
+                        update_origin: UpdateOrigin::BlockApplication,
+                    },
+                    BalanceUpdate {
+                        balance: Balance::StorageFees,
+                        changes: 64250,
+                        update_origin: UpdateOrigin::BlockApplication,
+                    },
+                    BalanceUpdate {
+                        balance: Balance::Account(Contract::Implicit(src.pkh.clone())),
+                        changes: -9500,
+                        update_origin: UpdateOrigin::BlockApplication,
+                    },
+                    BalanceUpdate {
+                        balance: Balance::StorageFees,
+                        changes: 9500,
+                        update_origin: UpdateOrigin::BlockApplication,
+                    },
                 ],
                 originated_contracts: vec![Originated {
                     contract: expected_kt1.clone(),
                 }],
                 consumed_gas: 0u64.into(),
-                storage_size: 0u64.into(),
-                paid_storage_size_diff: 0u64.into(),
+                storage_size: 38u64.into(),
+                paid_storage_size_diff: 38u64.into(),
                 lazy_storage_diff: None,
             }),
             internal_operation_results: vec![],
@@ -2322,6 +2376,10 @@ mod tests {
             .checked_sub(&fee.into())
             .expect("Should have been able to debit the fees")
             .checked_sub(&smart_contract_balance.into())
+            .expect("Should have been able to debit the smart contract balance")
+            .checked_sub(&ORIGINATION_COST.into())
+            .expect("Should have been able to debit the smart contract initialization storage fees")
+            .checked_sub(&(38 * COST_PER_BYTES).into())
             .expect("Should have been able to debit the smart contract balance");
 
         assert_eq!(

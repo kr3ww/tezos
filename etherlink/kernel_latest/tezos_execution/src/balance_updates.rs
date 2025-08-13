@@ -8,6 +8,12 @@ use tezos_data_encoding::types::Narith;
 use tezos_smart_rollup::types::{Contract, PublicKeyHash};
 use tezos_tezlink::operation_result::{Balance, BalanceUpdate, UpdateOrigin};
 
+/// Those two constant comes from the protocol and are for now mandatory for Tzkt to
+/// index correctly Tezlink
+const ORIGINATION_SIZE: u64 = 257;
+pub const COST_PER_BYTES: u64 = 250;
+pub const ORIGINATION_COST: u64 = ORIGINATION_SIZE * COST_PER_BYTES;
+
 /// This is error is for now never used, we're planning on
 /// refactoring the error system so it's just a place holder
 /// instead of panic when functions fails
@@ -70,4 +76,31 @@ pub fn compute_transfer_balance_updates(
     };
 
     Ok((src_update, dest_update))
+}
+
+/// Prepares balance updates when accounting fees in the format expected by the Tezos operation.
+pub fn compute_storage_balance_updates(
+    source: &PublicKeyHash,
+    fee: u64,
+) -> Result<(BalanceUpdate, BalanceUpdate, u64), BalanceUpdateError> {
+    let source_delta = BigInt::from_biguint(num_bigint::Sign::Minus, fee.into());
+    let block_fees = BigInt::from_biguint(num_bigint::Sign::Plus, fee.into());
+
+    let src_update = BalanceUpdate {
+        balance: Balance::Account(Contract::Implicit(source.clone())),
+        changes: source_delta
+            .try_into()
+            .map_err(|_| BalanceUpdateError::Fees("Can't convert BigInt to i64"))?,
+        update_origin: UpdateOrigin::BlockApplication,
+    };
+
+    let block_fees = BalanceUpdate {
+        balance: Balance::StorageFees,
+        changes: block_fees
+            .try_into()
+            .map_err(|_| BalanceUpdateError::Fees("Can't convert BigInt to i64"))?,
+        update_origin: UpdateOrigin::BlockApplication,
+    };
+
+    Ok((src_update, block_fees, fee))
 }

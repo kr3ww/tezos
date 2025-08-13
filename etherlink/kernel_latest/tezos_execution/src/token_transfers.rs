@@ -1,3 +1,6 @@
+use crate::balance_updates::{
+    compute_storage_balance_updates, COST_PER_BYTES, ORIGINATION_COST,
+};
 use crate::{
     account_storage::TezlinkAccount,
     balance_updates::{compute_fees_balance_updates, compute_transfer_balance_updates},
@@ -126,4 +129,40 @@ pub fn pay_validation_fees(
         .map_err(|_| ValidityError::FailedToUpdateBalance)?;
 
     Ok((src_update, dest_update))
+}
+
+pub fn pay_storage_fees(
+    host: &mut impl Runtime,
+    src_contract: &Contract,
+    source: &PublicKeyHash,
+    account: &mut impl TezlinkAccount,
+    balance: &Narith,
+) -> Result<(BalanceUpdate, BalanceUpdate, Narith), TransferError> {
+    let (src_update, dest_update, storage_fees) =
+        compute_storage_balance_updates(source, ORIGINATION_COST)
+            .map_err(|_| TransferError::FailedToComputeBalanceUpdate)?;
+
+    let new_balance =
+        debit_source(host, src_contract, account, balance, &storage_fees.into())?;
+
+    Ok((src_update, dest_update, new_balance))
+}
+
+pub fn pay_contract_storage_fees(
+    host: &mut impl Runtime,
+    src_contract: &Contract,
+    source: &PublicKeyHash,
+    account: &mut impl TezlinkAccount,
+    balance: &Narith,
+    size: u64,
+) -> Result<(BalanceUpdate, BalanceUpdate, Narith), TransferError> {
+    let cost = size * COST_PER_BYTES;
+    let (src_update, dest_update, storage_fees) =
+        compute_storage_balance_updates(source, cost)
+            .map_err(|_| TransferError::FailedToComputeBalanceUpdate)?;
+
+    let new_balance =
+        debit_source(host, src_contract, account, balance, &storage_fees.into())?;
+
+    Ok((src_update, dest_update, new_balance))
 }
