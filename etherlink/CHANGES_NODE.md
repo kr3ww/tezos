@@ -15,6 +15,11 @@
   associated to it. (!18851)
 - Encoding of responses for `eth_getLogs` are not blocking anymore, allowing the
   node to continue to process blueprints and handle concurrent RPCs. (!18975)
+- JSONRPC responses that are larger than 2MB are now chunked by default (HTTP
+  header `Transfer-encoding: chunked` which allows the node to not pause on
+  serialization of large responses. This behavior can be changed in the RPC
+  server field of the configuration, _e.g._ `{ "public_rpc" : {
+  "chunk_responses" : "never" } }` to deactivate. (!18979)
 
 ### Metrics changes
 
