@@ -5,6 +5,7 @@
 use account_storage::TezlinkAccount;
 use account_storage::{Manager, TezlinkImplicitAccount, TezlinkOriginatedAccount};
 use address::generate_kt1;
+use balance_updates::{compute_fees_balance_updates, compute_transfer_balance_updates};
 use context::Context;
 use mir::ast::{AddressHash, Entrypoint, OperationInfo, TransferTokens};
 use mir::{
@@ -12,7 +13,7 @@ use mir::{
     context::Ctx,
     parser::Parser,
 };
-use num_bigint::{BigInt, BigUint};
+use num_bigint::BigUint;
 use num_traits::ops::checked::CheckedSub;
 use tezos_crypto_rs::hash::UnknownSignature;
 use tezos_crypto_rs::PublicKeyWithHash;
@@ -32,9 +33,9 @@ use tezos_tezlink::{
         Parameter, RevealContent, TransferContent,
     },
     operation_result::{
-        is_applied, produce_operation_result, transform_result_backtrack, Balance,
-        BalanceTooLow, BalanceUpdate, OperationError, OperationResultSum, RevealError,
-        RevealSuccess, TransferError, TransferSuccess, UpdateOrigin, ValidityError,
+        is_applied, produce_operation_result, transform_result_backtrack, BalanceTooLow,
+        BalanceUpdate, OperationError, OperationResultSum, RevealError, RevealSuccess,
+        TransferError, TransferSuccess, ValidityError,
     },
 };
 use validate::{validate_individual_operation, ValidationInfo};
@@ -42,6 +43,7 @@ use validate::{validate_individual_operation, ValidationInfo};
 extern crate alloc;
 pub mod account_storage;
 mod address;
+mod balance_updates;
 pub mod context;
 mod validate;
 
@@ -109,7 +111,7 @@ pub fn transfer_tez<Host: Runtime>(
     dest_account: &mut impl TezlinkAccount,
 ) -> Result<(TransferSuccess, AppliedBalanceChanges), TransferError> {
     let (src_update, dest_update) =
-        compute_balance_updates(src_contract, dest_contract, amount)
+        compute_transfer_balance_updates(src_contract, dest_contract, amount)
             .map_err(|_| TransferError::FailedToComputeBalanceUpdate)?;
 
     let applied_balance_changes = apply_balance_changes(
@@ -374,7 +376,7 @@ fn originate_contract<Host: Runtime>(
     // Compute the balance setup of the smart contract as a balance update for the origination.
     let src_contract = Contract::Implicit(src.clone());
     let (src_update, kt1_update) =
-        compute_balance_updates(&src_contract, &dest_contract, balance)
+        compute_transfer_balance_updates(&src_contract, &dest_contract, balance)
             .map_err(|_| OriginationError::FailedToComputeBalanceUpdate)?;
 
     // Apply the balance change, accordingly to the balance updates computed
@@ -397,59 +399,6 @@ fn originate_contract<Host: Runtime>(
         lazy_storage_diff: None,
     };
     Ok(dummy_origination_sucess)
-}
-
-/// Prepares balance updates when accounting fees in the format expected by the Tezos operation.
-fn compute_fees_balance_updates(
-    source: &PublicKeyHash,
-    amount: &Narith,
-) -> Result<
-    (BalanceUpdate, BalanceUpdate),
-    num_bigint::TryFromBigIntError<num_bigint::BigInt>,
-> {
-    let source_delta = BigInt::from_biguint(num_bigint::Sign::Minus, amount.into());
-    let block_fees = BigInt::from_biguint(num_bigint::Sign::Plus, amount.into());
-
-    let src_update = BalanceUpdate {
-        balance: Balance::Account(Contract::Implicit(source.clone())),
-        changes: source_delta.try_into()?,
-        update_origin: UpdateOrigin::BlockApplication,
-    };
-
-    let block_fees = BalanceUpdate {
-        balance: Balance::BlockFees,
-        changes: block_fees.try_into()?,
-        update_origin: UpdateOrigin::BlockApplication,
-    };
-
-    Ok((src_update, block_fees))
-}
-
-/// Prepares balance updates in the format expected by the Tezos operation.
-fn compute_balance_updates(
-    src: &Contract,
-    dest: &Contract,
-    amount: &Narith,
-) -> Result<
-    (BalanceUpdate, BalanceUpdate),
-    num_bigint::TryFromBigIntError<num_bigint::BigInt>,
-> {
-    let src_delta = BigInt::from_biguint(num_bigint::Sign::Minus, amount.into());
-    let dest_delta = BigInt::from_biguint(num_bigint::Sign::Plus, amount.into());
-
-    let src_update = BalanceUpdate {
-        balance: Balance::Account(src.clone()),
-        changes: src_delta.try_into()?,
-        update_origin: UpdateOrigin::BlockApplication,
-    };
-
-    let dest_update = BalanceUpdate {
-        balance: Balance::Account(dest.clone()),
-        changes: dest_delta.try_into()?,
-        update_origin: UpdateOrigin::BlockApplication,
-    };
-
-    Ok((src_update, dest_update))
 }
 
 pub struct AppliedBalanceChanges {
