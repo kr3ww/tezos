@@ -737,7 +737,7 @@ let jobs pipeline_type =
         (artifacts
            ~name:"evm-binaries"
            ~when_:On_success
-           ["octez-evm-*"; "etherlink-*"])
+           ["octez-evm-*"; "etherlink-*"; "fa-bridge-*"])
       ~cpu:Very_high
       ~before_script:
         [
