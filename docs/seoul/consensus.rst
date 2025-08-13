@@ -330,18 +330,21 @@ Slashing can affect a baker's rights for several cycles.
 For example, let's assume this timeline of a slashed baker, which assumes that ``CONSENSUS_RIGHTS_DELAY`` is 2:
 
 #. Cycle ``n``: A baker double signs.
-#. Cycle ``n + 1``: The baker is denounced for double signing.
+   The baker is immediately denounced for double-signing.
    As a result, the baker is forbidden from signing for the remainder of the cycle.
+#. Cycle ``n + 1``: The baker is still forbidden as part of the penalty.
    At the end of this cycle, the baker is slashed, which reduces its stake.
-#. Cycle ``n + 2``: The baker is forbidden from signing as a penalty.
-#. Cycle ``n + 3``: The slashing penalty is over, so the baker is no longer forbidden from signing.
-   However, the baker is inactive because their rights for this cycle were calculated based on their stake at the end of cycle ``n + 1``.
+#. Cycle ``n + 2``: The slashing penalty is over at the beginning of this cycle.
+   However, the baker is still forbidden because their rights for this cycle were calculated based on their stake at the end of cycle ``n - 1``.
    Because the slashing penalty reduced its stake, the baker's current stake is less than the stake that was used to calculate their rights for this cycle.
-   Thus the baker is inactive and has no baking rights for the cycle.
-#. Cycle ``n + 4``: Similar to the previous cycle, the baker has no rights because their current stake is lower than the stake that was used to calculate their rights for this cycle.
-#. Cycle ``n + 5``: The baker becomes active again because its current stake matches the stake that was used to calculate rights for this cycle at the end of cycle ``n + 2``.
+   Thus the baker is forbidden for the cycle.
+#. Cycle ``n + 3``: Similar to the previous cycle, the baker has no rights because their current stake is lower than the stake that was used to calculate their rights for this cycle.
+#. Cycle ``n + 4``: The baker becomes active again because its current stake matches the stake that was used to calculate rights for this cycle at the end of cycle ``n + 1``, which includes the deduction from the slashing penalty.
+#. Cycle ``n + 5``: The baker becomes inactive again because they were inactive in cycle ``n + 2`` and therefore have no rights in this cycle.
+#. Cycle ``n + 6``: Similar to the previous cycle, the baker is inactive because they were inactive in cycle ``n + 3`` and therefore have no rights in this cycle.
+#. Cycle ``n + 7``: The baker becomes active again with rights based on their stake at the end of cycle ``n + 4``.
 
-In this way, being slashed can stop a baker from baking for three full cycles plus part of the cycle in which they were denounced.
+In this way, being slashed can stop a baker from baking for five full cycles plus part of the cycle in which they were denounced.
 
 .. figure:: slashing-recovery-a.png
 
@@ -351,14 +354,21 @@ Bakers can reduce the time that they lose baking rights by staking more tez to m
 For example, let's assume this similar timeline of a slashed baker who replaces the slashed tez with newly staked tez:
 
 #. Cycle ``n``: A baker double signs.
+   The baker is immediately denounced for double-signing.
+   As a result, the baker is forbidden from signing for the remainder of the cycle.
 #. Cycle ``n + 1``: The baker is denounced for double signing.
    As a result, the baker is forbidden from signing for the remainder of the cycle.
    At the end of this cycle, the baker is slashed, which reduces its stake.
-#. Cycle ``n + 2``: The baker is forbidden from signing as a penalty.
-   Unlike the previous timeline, the baker adds more tez to make up for the slashed amount before the end of the cycle.
+#. Cycle ``n + 2``: The slashing penalty is over at the beginning of this cycle.
+   However, the baker is still forbidden because their rights for this cycle were calculated based on their stake at the end of cycle ``n - 1``.
+
+   Unlike the previous timeline, the baker adds more tez to make up for the slashed amount before the end of cycle ``n + 2``.
+
 #. Cycle ``n + 3``: Unlike the previous timeline, the baker bas baking rights because the tez they added in cycle ``n + 2`` makes up for the slashed tez.
    Because they added tez, their current stake is at least as large as the stake that their rights were calculated on at the end of cycle ``n + 2``.
 #. Cycle ``n + 4``: Similar to the previous cycle, the baker has baking rights.
+#. Cycle ``n + 5``: The baker becomes inactive again because they were inactive in cycle ``n + 2`` and therefore have no rights in this cycle.
+#. Cycle ``n + 6``: The baker becomes active again with rights based on their stake at the end of cycle ``n + 3``.
 
 In this timeline, adding tez to replace the slashing penalty reduced the number of cycles that the baker was inactive by two.
 
