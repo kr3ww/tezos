@@ -108,6 +108,7 @@ oc.build:static-arm64-linux-binaries:
   - ./scripts/ci/build_static_binaries.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: arm64
@@ -155,6 +156,7 @@ oc.build:static-x86_64-linux-binaries:
   - ./scripts/ci/build_static_binaries.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: x86_64

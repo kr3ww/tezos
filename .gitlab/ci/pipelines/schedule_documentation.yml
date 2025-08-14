@@ -84,6 +84,7 @@ oc.build:static-x86_64-linux-binaries:
   - ./scripts/ci/build_static_binaries.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: x86_64
@@ -132,6 +133,7 @@ documentation:odoc:
   - make -C docs odoc
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"
@@ -203,6 +205,7 @@ documentation:docgen:
   - make -C docs -j docexes-gen
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"
@@ -285,6 +288,7 @@ documentation:publish:
   - ./scripts/ci/doc_publish.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"

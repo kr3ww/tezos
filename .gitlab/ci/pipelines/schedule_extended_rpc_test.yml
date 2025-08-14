@@ -406,6 +406,7 @@ oc.build_x86_64-released:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: x86_64
@@ -458,6 +459,7 @@ oc.build_amd64-extra-dev:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: x86_64
@@ -517,6 +519,7 @@ oc.build_amd64-extra-exp:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: x86_64
@@ -571,6 +574,7 @@ oc.build_kernels:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   variables:
     CC: clang
     NATIVE_TARGET: x86_64-unknown-linux-musl

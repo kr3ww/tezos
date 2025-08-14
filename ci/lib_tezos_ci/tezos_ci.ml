@@ -1472,6 +1472,8 @@ module Cache = struct
          (cache
             ~key:("cargo-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))
             [cargo_home // "registry/cache"])
+    |> append_after_script
+         ["cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB"]
     (* Allow Cargo to access the network *)
     |> enable_networked_cargo
 

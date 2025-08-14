@@ -109,6 +109,7 @@ teztale.build-arm64:
   - mv octez-teztale-* ./teztale-binaries/arm64/
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     PROFILE: static
@@ -155,6 +156,7 @@ teztale.build-x86_64:
   - mv octez-teztale-* ./teztale-binaries/x86_64/
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     PROFILE: static
