@@ -30,70 +30,37 @@ include Resto_cohttp.Media_type.Make (Tezos_rpc.Encoding)
 let chunk_size_hint = 4096
 
 module Json = struct
-  module Buffer = struct
-    type t = {mutable last_yield : int; yield_every : int; buffer : Buffer.t}
+  let pause_after = 65_536
 
-    let do_yield b =
-      let open Lwt_syntax in
-      let len = Buffer.length b.buffer in
-      if len - b.last_yield >= b.yield_every then
-        let+ () = Lwt.pause () in
-        b.last_yield <- len
-      else return_unit
-
-    let create ~yield_every size =
-      {last_yield = 0; yield_every; buffer = Buffer.create size}
-
-    let add_char b c =
-      Buffer.add_char b.buffer c ;
-      do_yield b
-
-    let add_string b s =
-      Buffer.add_string b.buffer s ;
-      do_yield b
-
-    let contents b = Buffer.contents b.buffer
-
-    let bprintf b fmt = Format.ksprintf (add_string b) fmt
-  end
-
-  (* This function is an ad-hoc optimization for minified json printing. *)
   let to_string json =
     let open Lwt_syntax in
+    let last_pause = ref 0 in
     let repr_to_string json =
       let escape_and_add_string b s =
-        let* () = Buffer.add_char b '"' in
-        let max = String.length s - 1 in
-        let rec loop i =
-          if i > max then return_unit
-          else
-            let* () =
-              match s.[i] with
-              | '\"' ->
-                  let* () = Buffer.add_char b '\\' in
-                  Buffer.add_char b '"'
-              | '\n' ->
-                  let* () = Buffer.add_char b '\\' in
-                  Buffer.add_char b 'n'
-              | '\r' ->
-                  let* () = Buffer.add_char b '\\' in
-                  Buffer.add_char b 'r'
-              | '\b' ->
-                  let* () = Buffer.add_char b '\\' in
-                  Buffer.add_char b 'b'
-              | '\t' ->
-                  let* () = Buffer.add_char b '\\' in
-                  Buffer.add_char b 't'
-              | '\\' ->
-                  let* () = Buffer.add_char b '\\' in
-                  Buffer.add_char b '\\'
-              | '\x00' .. '\x1F' as c ->
-                  Buffer.bprintf b "\\u%04x" (Char.code c)
-              | c -> Buffer.add_char b c
-            in
-            loop (i + 1)
-        in
-        let* () = loop 0 in
+        Buffer.add_char b '"' ;
+        for i = 0 to String.length s - 1 do
+          match s.[i] with
+          | '\"' ->
+              Buffer.add_char b '\\' ;
+              Buffer.add_char b '"'
+          | '\n' ->
+              Buffer.add_char b '\\' ;
+              Buffer.add_char b 'n'
+          | '\r' ->
+              Buffer.add_char b '\\' ;
+              Buffer.add_char b 'r'
+          | '\b' ->
+              Buffer.add_char b '\\' ;
+              Buffer.add_char b 'b'
+          | '\t' ->
+              Buffer.add_char b '\\' ;
+              Buffer.add_char b 't'
+          | '\\' ->
+              Buffer.add_char b '\\' ;
+              Buffer.add_char b '\\'
+          | '\x00' .. '\x1F' as c -> Printf.bprintf b "\\u%04x" (Char.code c)
+          | c -> Buffer.add_char b c
+        done ;
         Buffer.add_char b '"'
       in
       let rec iter_sep b f = function
@@ -101,39 +68,55 @@ module Json = struct
         | [x] -> f x
         | x :: t ->
             let* () = f x in
-            let* () = Buffer.add_char b ',' in
+            let len = Buffer.length b in
+            let* () =
+              if len - !last_pause >= pause_after then (
+                last_pause := len ;
+                Lwt.pause ())
+              else Lwt.return_unit
+            in
+            Buffer.add_char b ',' ;
             (iter_sep [@tailcall]) b f t
       in
       let rec write b = function
-        | `Bool true -> Buffer.add_string b "true"
-        | `Bool false -> Buffer.add_string b "false"
-        | `Null -> Buffer.add_string b "null"
-        | `String s -> escape_and_add_string b s
+        | `Bool true ->
+            Buffer.add_string b "true" ;
+            return_unit
+        | `Bool false ->
+            Buffer.add_string b "false" ;
+            return_unit
+        | `Null ->
+            Buffer.add_string b "null" ;
+            return_unit
+        | `String s ->
+            escape_and_add_string b s ;
+            return_unit
         | `Float f ->
             let fract, intr = modf f in
-            if fract = 0.0 then Buffer.bprintf b "%.0f" intr
-            else Buffer.bprintf b "%g" f
+            if fract = 0.0 then Printf.bprintf b "%.0f" intr
+            else Printf.bprintf b "%g" f ;
+            return_unit
         | `O ol ->
-            let* () = Buffer.add_char b '{' in
-            let* () =
+            Buffer.add_char b '{' ;
+            let+ () =
               iter_sep
                 b
                 (fun (s, v) ->
-                  let* () = escape_and_add_string b s in
-                  let* () = Buffer.add_char b ':' in
+                  escape_and_add_string b s ;
+                  Buffer.add_char b ':' ;
                   write b v)
                 ol
             in
             Buffer.add_char b '}'
         | `A l ->
-            let* () = Buffer.add_char b '[' in
-            let* () = iter_sep b (fun v -> write b v) l in
+            Buffer.add_char b '[' ;
+            let+ () = iter_sep b (fun v -> write b v) l in
             Buffer.add_char b ']'
       in
-      let b = Buffer.create ~yield_every:chunk_size_hint 4096 in
-      let* () = write b json in
-      let* () = Buffer.add_char b '\n' in
-      return (Buffer.contents b)
+      let b = Buffer.create 4096 in
+      let+ () = write b json in
+      Buffer.add_char b '\n' ;
+      Buffer.contents b
     in
     repr_to_string json
 end
