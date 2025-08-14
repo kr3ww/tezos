@@ -104,6 +104,10 @@ rollup-node.build:static-arm64-binaries:
   - ./scripts/ci/build_static_binaries.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - cargo install cargo-cache cargo-sweep
+  - cargo cache
+  - cargo cache --help
+  - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: arm64
@@ -144,6 +148,10 @@ rollup-node.build:static-x86_64-binaries:
   - ./scripts/ci/build_static_binaries.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - cargo install cargo-cache cargo-sweep
+  - cargo cache
+  - cargo cache --help
+  - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: x86_64

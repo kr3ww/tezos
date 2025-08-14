@@ -114,6 +114,10 @@ build-layer1-profiling:
   - mv octez-node octez-binaries/x86_64/
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - cargo install cargo-cache cargo-sweep
+  - cargo cache
+  - cargo cache --help
+  - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
     PROFILE: static
@@ -155,6 +159,10 @@ teztale.build:static-arm64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - mkdir -p ./teztale-binaries/arm64
   - mv octez-teztale-* ./teztale-binaries/arm64/
+  - cargo install cargo-cache cargo-sweep
+  - cargo cache
+  - cargo cache --help
+  - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
     PROFILE: static
@@ -198,6 +206,10 @@ teztale.build:static-x86_64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - mkdir -p ./teztale-binaries/x86_64
   - mv octez-teztale-* ./teztale-binaries/x86_64/
+  - cargo install cargo-cache cargo-sweep
+  - cargo cache
+  - cargo cache --help
+  - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
     PROFILE: static

@@ -1473,6 +1473,15 @@ module Cache = struct
             ~key:("cargo-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))
             [cargo_home // "registry/cache"])
     (* Allow Cargo to access the network *)
+    |> append_after_script
+         [
+           "cargo install cargo-cache cargo-sweep";
+           "cargo cache";
+           "cargo cache --help";
+           (* "cargo cache trim"; *)
+           (* remove everything older than 5 days *)
+           "cargo sweep --recursive --time 5";
+         ]
     |> enable_networked_cargo
 
   let enable_cargo_target_caches ?key job =

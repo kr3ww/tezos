@@ -113,6 +113,10 @@ oc.build:static-x86_64-linux-binaries:
   - ./scripts/ci/build_static_binaries.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - cargo install cargo-cache cargo-sweep
+  - cargo cache
+  - cargo cache --help
+  - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: x86_64
@@ -153,6 +157,10 @@ oc.build:static-arm64-linux-binaries:
   - ./scripts/ci/build_static_binaries.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - cargo install cargo-cache cargo-sweep
+  - cargo cache
+  - cargo cache --help
+  - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: arm64
@@ -195,6 +203,10 @@ oc.build_arm64-released:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - cargo install cargo-cache cargo-sweep
+  - cargo cache
+  - cargo cache --help
+  - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: arm64
@@ -241,6 +253,10 @@ oc.build_arm64-extra-dev:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - cargo install cargo-cache cargo-sweep
+  - cargo cache
+  - cargo cache --help
+  - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: arm64
@@ -294,6 +310,10 @@ oc.build_arm64-extra-exp:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - cargo install cargo-cache cargo-sweep
+  - cargo cache
+  - cargo cache --help
+  - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: arm64
@@ -485,6 +505,10 @@ publish_kernel_sdk:
   - SSL_CERT_DIR=/etc/ssl/certs CC=clang make -f kernels.mk publish-sdk
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - cargo install cargo-cache cargo-sweep
+  - cargo cache
+  - cargo cache --help
+  - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"
