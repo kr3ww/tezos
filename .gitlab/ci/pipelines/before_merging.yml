@@ -485,7 +485,8 @@ oc.build_arm64-released:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -541,7 +542,8 @@ oc.build_arm64-extra-dev:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
@@ -609,7 +611,8 @@ oc.build_arm64-extra-exp:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
@@ -698,7 +701,8 @@ oc.build:static-x86_64-linux-binaries:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -772,7 +776,8 @@ oc.build:static-arm64-linux-binaries:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -859,7 +864,8 @@ oc.build_x86_64-released:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -955,7 +961,8 @@ oc.build_amd64-extra-dev:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
@@ -1063,7 +1070,8 @@ oc.build_amd64-extra-exp:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
@@ -1133,7 +1141,8 @@ wasm-runtime-check:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -1215,7 +1224,8 @@ oc.build_kernels:
   - ./scripts/ci/sccache-stop.sh
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   variables:
     CC: clang
@@ -1308,7 +1318,8 @@ oc.build_dsn_node:
   - ./scripts/ci/sccache-stop.sh
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   variables:
     CC: clang
@@ -1420,7 +1431,8 @@ build_octez_source:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -1469,7 +1481,8 @@ etherlink.build:static-x86_64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -1524,7 +1537,8 @@ etherlink.build:static-arm64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -1601,7 +1615,8 @@ build-layer1-profiling:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -1785,7 +1800,8 @@ kaitai_checks:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -1877,7 +1893,8 @@ oc.check_lift_limits_patch:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -1978,7 +1995,8 @@ oc.integration:compiler-rejections:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -2087,7 +2105,8 @@ oc.script:snapshot_alpha_and_link:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
@@ -2270,7 +2289,8 @@ mir_unit:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   variables:
     CARGO_NET_OFFLINE: "false"
@@ -2309,7 +2329,8 @@ mir_tzt:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   variables:
     CARGO_NET_OFFLINE: "false"
@@ -2356,7 +2377,8 @@ test_sdk_rust:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -2408,7 +2430,8 @@ test_sdk_bindings:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -2461,7 +2484,8 @@ test_kernels:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -2516,7 +2540,8 @@ test_etherlink_kernel:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -2568,7 +2593,8 @@ test_etherlink_firehose:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -2614,7 +2640,8 @@ audit_riscv_deps:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -2667,7 +2694,8 @@ check_riscv_kernels:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -2724,7 +2752,8 @@ test_evm_compatibility:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -2845,7 +2874,8 @@ oc.unit:non-proto-x86_64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
@@ -2921,7 +2951,8 @@ oc.unit:etherlink-x86_64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
@@ -3015,7 +3046,8 @@ oc.unit:other-x86_64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
@@ -3109,7 +3141,8 @@ oc.unit:proto-x86_64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
@@ -3198,7 +3231,8 @@ oc.unit:non-proto-arm64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -3332,7 +3366,8 @@ oc.unit:protocol_compiles:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -4337,7 +4372,8 @@ documentation:odoc:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -4467,7 +4503,8 @@ documentation:docgen:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -4803,7 +4840,8 @@ teztale.build-arm64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -4858,7 +4896,8 @@ teztale.build-x86_64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache --help
+  - cargo cache trim --help
+  - cargo cache trim
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:

@@ -1477,8 +1477,8 @@ module Cache = struct
          [
            "cargo install cargo-cache cargo-sweep";
            "cargo cache";
-           "cargo cache --help";
-           (* "cargo cache trim"; *)
+           "cargo cache trim --help";
+           "cargo cache trim";
            (* remove everything older than 5 days *)
            "cargo sweep --recursive --time 5";
          ]
