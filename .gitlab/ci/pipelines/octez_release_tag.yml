@@ -90,7 +90,8 @@ oc.build:static-x86_64-linux-binaries:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -109,6 +110,7 @@ oc.build:static-x86_64-linux-binaries:
   script:
   - ./scripts/ci/build_static_binaries.sh
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -138,7 +140,8 @@ oc.build:static-arm64-linux-binaries:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -157,6 +160,7 @@ oc.build:static-arm64-linux-binaries:
   script:
   - ./scripts/ci/build_static_binaries.sh
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:

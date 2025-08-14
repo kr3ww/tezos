@@ -63,7 +63,8 @@ oc.build:static-x86_64-linux-binaries:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -83,6 +84,7 @@ oc.build:static-x86_64-linux-binaries:
   script:
   - ./scripts/ci/build_static_binaries.sh
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -111,7 +113,8 @@ documentation:odoc:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -131,6 +134,7 @@ documentation:odoc:
   - opam install --yes odoc.2.4.4
   - make -C docs odoc
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -187,7 +191,8 @@ documentation:docgen:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -202,6 +207,7 @@ documentation:docgen:
   script:
   - make -C docs -j docexes-gen
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -265,7 +271,8 @@ documentation:publish:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -284,6 +291,7 @@ documentation:publish:
   script:
   - ./scripts/ci/doc_publish.sh
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:

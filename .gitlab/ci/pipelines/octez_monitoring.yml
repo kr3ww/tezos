@@ -92,7 +92,8 @@ build-layer1-profiling:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -114,6 +115,7 @@ build-layer1-profiling:
   - mv octez-node octez-binaries/x86_64/
   - mv octez-client octez-binaries/x86_64/
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -138,7 +140,8 @@ teztale.build:static-arm64:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -154,6 +157,7 @@ teztale.build:static-arm64:
   script:
   - make teztale
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - mkdir -p ./teztale-binaries/arm64
   - mv octez-teztale-* ./teztale-binaries/arm64/
@@ -181,7 +185,8 @@ teztale.build:static-x86_64:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -197,6 +202,7 @@ teztale.build:static-x86_64:
   script:
   - make teztale
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - mkdir -p ./teztale-binaries/x86_64
   - mv octez-teztale-* ./teztale-binaries/x86_64/

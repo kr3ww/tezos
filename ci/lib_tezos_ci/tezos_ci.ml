@@ -1301,6 +1301,18 @@ let append_after_script script tezos_job =
   let after_script = Option.value ~default:[] job.after_script in
   {job with after_script = Some (after_script @ script)}
 
+let prepend_after_script script tezos_job =
+  map_non_trigger_job
+    ~error_on_trigger:
+      (sf
+         "[prepend_after_script] attempting to append after_script to trigger \
+          job '%s'"
+         (name_of_tezos_job tezos_job))
+    tezos_job
+  @@ fun job ->
+  let after_script = Option.value ~default:[] job.after_script in
+  {job with after_script = Some (script @ after_script)}
+
 (* The reason we don't use [error_on_trigger] here is that this is intended to be
    used with [List.map] on a whole pipeline, and it's just more convenient to
    not have to filter out the trigger job to then put it back. *)
@@ -1483,7 +1495,7 @@ module Cache = struct
            ("DUNE_CACHE_ROOT", path);
          ]
     |> append_cache (cache ?policy ~key [path])
-    |> append_after_script
+    |> prepend_after_script
          ["eval $(opam env)"; "dune cache trim --size=" ^ cache_size]
 
   let enable_sccache ?key ?error_log ?idle_timeout ?log
@@ -1519,7 +1531,9 @@ module Cache = struct
     |> append_cache
          (cache
             ~key:("cargo-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))
-            [cargo_home // "registry/cache"])
+            [cargo_home // "registry"; cargo_home // "git"])
+    |> prepend_after_script
+         [(* trim the cargo cache *) "cargo cache trim --limit 2G"]
     (* Allow Cargo to access the network *)
     |> enable_networked_cargo
 

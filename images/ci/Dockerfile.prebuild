@@ -125,5 +125,9 @@ RUN /tmp/kiss-logs.sh /tmp/kiss.log \
 
 USER tezos
 
+# cargo cache management utils
+RUN cargo install cargo-cache
+ENV PATH="/home/tezos/.cargo/bin:${PATH}"
+
 ENTRYPOINT [ "opam", "exec", "--" ]
 CMD [ "/bin/sh" ]

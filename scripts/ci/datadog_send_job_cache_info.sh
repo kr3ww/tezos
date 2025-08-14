@@ -23,7 +23,8 @@ if [ "$1" != "before" ] && [ "$1" != "after" ]; then
   exit 1
 fi
 
-CARGO_CACHE_DIR=$CI_PROJECT_DIR/.cargo/registry/cache
+CARGO_CACHE_REGISTRY_DIR=$CI_PROJECT_DIR/.cargo/registry
+CARGO_CACHE_GIT_DIR=$CI_PROJECT_DIR/.cargo/git
 DUNE_CACHE_ROOT=$CI_PROJECT_DIR/_dune_cache
 SCCACHE_DIR=$CI_PROJECT_DIR/_sccache
 RUST_DEPS_TARGET_DIR=$CI_PROJECT_DIR/_target/rust_deps
@@ -61,7 +62,8 @@ get_cache_size() {
 
 # Get cache sizes and set environment variables
 get_cache_size "$DUNE_CACHE_ROOT" "CACHE_DUNE"
-get_cache_size "$CARGO_CACHE_DIR" "CACHE_CARGO"
+get_cache_size "$CARGO_CACHE_REGISTRY_DIR" "CACHE_CARGO_REGISTRY"
+get_cache_size "$CARGO_CACHE_GIT_DIR" "CACHE_CARGO_GIT"
 get_cache_size "$SCCACHE_DIR" "CACHE_SCCACHE"
 get_cache_size "$RUST_DEPS_TARGET_DIR" "CACHE_RUST_DEPS"
 get_cache_size "$RUSTZCASH_DEPS_TARGET_DIR" "CACHE_RUSTZCASH_DEPS"

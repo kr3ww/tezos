@@ -216,9 +216,9 @@ oc.ocaml_fmt:
   - scripts/lint.sh --check-ocamlformat
   - dune build --profile=dev @fmt
   after_script:
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - dune cache trim --size=5GB
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
@@ -347,7 +347,8 @@ oc.build_arm64-released:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -368,6 +369,7 @@ oc.build_arm64-released:
   script:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -400,7 +402,8 @@ oc.build_arm64-extra-dev:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -421,6 +424,7 @@ oc.build_arm64-extra-dev:
   script:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -460,7 +464,8 @@ oc.build_arm64-extra-exp:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -481,6 +486,7 @@ oc.build_arm64-extra-exp:
   script:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -520,7 +526,8 @@ oc.build:static-x86_64-linux-binaries:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -540,6 +547,7 @@ oc.build:static-x86_64-linux-binaries:
   script:
   - ./scripts/ci/build_static_binaries.sh
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -568,7 +576,8 @@ oc.build:static-arm64-linux-binaries:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -588,6 +597,7 @@ oc.build:static-arm64-linux-binaries:
   script:
   - ./scripts/ci/build_static_binaries.sh
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -616,7 +626,8 @@ oc.build_x86_64-released:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -637,6 +648,7 @@ oc.build_x86_64-released:
   script:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -670,7 +682,8 @@ oc.build_amd64-extra-dev:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -695,10 +708,11 @@ oc.build_amd64-extra-dev:
   script:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
   - dune cache trim --size=5GB
+  - cargo cache trim --limit 2G
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: x86_64
     EXECUTABLE_FILES: script-inputs/dev-executables
@@ -740,7 +754,8 @@ oc.build_amd64-extra-exp:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -765,10 +780,11 @@ oc.build_amd64-extra-exp:
   script:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
   - dune cache trim --size=5GB
+  - cargo cache trim --limit 2G
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: x86_64
     EXECUTABLE_FILES: script-inputs/experimental-executables
@@ -810,7 +826,8 @@ wasm-runtime-check:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -827,6 +844,7 @@ wasm-runtime-check:
   script:
   - etherlink/lib_wasm_runtime/lint.sh
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -851,7 +869,8 @@ oc.build_kernels:
     policy: pull-push
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   interruptible: false
   before_script:
@@ -862,6 +881,7 @@ oc.build_kernels:
   - make -f kernels.mk build
   - make -f etherlink.mk evm_kernel.wasm
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -899,7 +919,8 @@ oc.build_dsn_node:
     policy: pull-push
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   interruptible: false
   before_script:
@@ -909,6 +930,7 @@ oc.build_dsn_node:
   script:
   - make -f etherlink.mk octez-dsn-node
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -969,7 +991,8 @@ build_octez_source:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -993,6 +1016,7 @@ build_octez_source:
   - eval $(opam env)
   - make octez
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -1013,7 +1037,8 @@ etherlink.build:static-x86_64:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -1034,6 +1059,7 @@ etherlink.build:static-x86_64:
   script:
   - make evm-node-static
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -1063,7 +1089,8 @@ etherlink.build:static-arm64:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -1084,6 +1111,7 @@ etherlink.build:static-arm64:
   script:
   - make evm-node-static
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -1113,7 +1141,8 @@ build-layer1-profiling:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -1136,6 +1165,7 @@ build-layer1-profiling:
   - mv octez-node octez-binaries/x86_64/
   - mv octez-client octez-binaries/x86_64/
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -1198,7 +1228,8 @@ opam:all_6:
     policy: pull-push
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   interruptible: false
   before_script:
@@ -1212,6 +1243,7 @@ opam:all_6:
   - opam install --yes ${package}.dev
   - opam reinstall --yes --with-test ${package}.dev
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
@@ -1269,7 +1301,8 @@ opam:exec_6:
     policy: pull-push
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   interruptible: false
   before_script:
@@ -1283,6 +1316,7 @@ opam:exec_6:
   - opam install --yes ${package}.dev
   - opam reinstall --yes --with-test ${package}.dev
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
@@ -1328,7 +1362,8 @@ opam:all_2:
     policy: pull-push
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   interruptible: false
   before_script:
@@ -1342,6 +1377,7 @@ opam:all_2:
   - opam install --yes ${package}.dev
   - opam reinstall --yes --with-test ${package}.dev
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
@@ -1401,7 +1437,8 @@ opam:all_1:
     policy: pull-push
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   interruptible: false
   before_script:
@@ -1415,6 +1452,7 @@ opam:all_1:
   - opam install --yes ${package}.dev
   - opam reinstall --yes --with-test ${package}.dev
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
@@ -1463,7 +1501,8 @@ opam:all_3:
     policy: pull-push
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   interruptible: false
   before_script:
@@ -1477,6 +1516,7 @@ opam:all_3:
   - opam install --yes ${package}.dev
   - opam reinstall --yes --with-test ${package}.dev
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
@@ -1536,7 +1576,8 @@ opam:exec_4:
     policy: pull-push
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   interruptible: false
   before_script:
@@ -1550,6 +1591,7 @@ opam:exec_4:
   - opam install --yes ${package}.dev
   - opam reinstall --yes --with-test ${package}.dev
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
@@ -1594,7 +1636,8 @@ opam:all_4:
     policy: pull-push
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   interruptible: false
   before_script:
@@ -1608,6 +1651,7 @@ opam:all_4:
   - opam install --yes ${package}.dev
   - opam reinstall --yes --with-test ${package}.dev
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
@@ -1666,7 +1710,8 @@ opam:exec_1:
     policy: pull-push
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   interruptible: false
   before_script:
@@ -1680,6 +1725,7 @@ opam:exec_1:
   - opam install --yes ${package}.dev
   - opam reinstall --yes --with-test ${package}.dev
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
@@ -1734,7 +1780,8 @@ opam:all_5:
     policy: pull-push
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   interruptible: false
   before_script:
@@ -1748,6 +1795,7 @@ opam:all_5:
   - opam install --yes ${package}.dev
   - opam reinstall --yes --with-test ${package}.dev
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
@@ -1807,7 +1855,8 @@ opam:all_7:
     policy: pull-push
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   interruptible: false
   before_script:
@@ -1821,6 +1870,7 @@ opam:all_7:
   - opam install --yes ${package}.dev
   - opam reinstall --yes --with-test ${package}.dev
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
@@ -1914,7 +1964,8 @@ kaitai_checks:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -1932,6 +1983,7 @@ kaitai_checks:
     and Kaitai files seem to be out of sync. You might need to run `make check-kaitai-struct-files`
     and commit the resulting diff.' ; false)
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -1983,7 +2035,8 @@ oc.check_lift_limits_patch:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -2002,6 +2055,7 @@ oc.check_lift_limits_patch:
   - git apply src/bin_tps_evaluation/lift_limits.patch
   - dune build @src/proto_alpha/lib_protocol/check
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -2049,7 +2103,8 @@ oc.integration:compiler-rejections:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -2065,6 +2120,7 @@ oc.integration:compiler-rejections:
   script:
   - dune build @runtest_rejections
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -2105,7 +2161,8 @@ oc.script:snapshot_alpha_and_link:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -2126,10 +2183,11 @@ oc.script:snapshot_alpha_and_link:
   script:
   - ./scripts/ci/script:snapshot_alpha_and_link.sh
   after_script:
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
   - dune cache trim --size=5GB
+  - cargo cache trim --limit 2G
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
@@ -2247,7 +2305,8 @@ mir_unit:
   cache:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   interruptible: false
   before_script:
@@ -2256,6 +2315,7 @@ mir_unit:
   script:
   - cargo test --manifest-path contrib/mir/Cargo.toml
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     CARGO_NET_OFFLINE: "false"
@@ -2273,7 +2333,8 @@ mir_tzt:
   cache:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   interruptible: false
   before_script:
@@ -2282,6 +2343,7 @@ mir_tzt:
   script:
   - cargo run --manifest-path contrib/mir/Cargo.toml --bin tzt_runner tzt_reference_test_suite/*.tzt
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     CARGO_NET_OFFLINE: "false"
@@ -2299,7 +2361,8 @@ test_sdk_rust:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -2314,6 +2377,7 @@ test_sdk_rust:
   - make -C sdk/rust check
   - make -C sdk/rust test
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -2334,7 +2398,8 @@ test_sdk_bindings:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -2350,6 +2415,7 @@ test_sdk_bindings:
   - make -C contrib/sdk-bindings check
   - make -C contrib/sdk-bindings test
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -2373,7 +2439,8 @@ test_kernels:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -2388,6 +2455,7 @@ test_kernels:
   - make -f kernels.mk check
   - make -f kernels.mk test
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -2413,7 +2481,8 @@ test_etherlink_kernel:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -2428,6 +2497,7 @@ test_etherlink_kernel:
   - make -f etherlink.mk check
   - make -f etherlink.mk test
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -2453,7 +2523,8 @@ test_etherlink_firehose:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -2467,6 +2538,7 @@ test_etherlink_firehose:
   script:
   - make -C etherlink/firehose check
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -2489,7 +2561,8 @@ audit_riscv_deps:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -2503,6 +2576,7 @@ audit_riscv_deps:
   script:
   - make -C src/riscv audit
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -2527,7 +2601,8 @@ check_riscv_kernels:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -2542,6 +2617,7 @@ check_riscv_kernels:
   - make -C src/riscv CHECK_FLAGS= EXTRA_FLAGS='--no-default-features --features ci'
     check
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -2567,7 +2643,8 @@ test_evm_compatibility:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -2585,6 +2662,7 @@ test_evm_compatibility:
   - ./evm-evaluation-assessor --eth-tests ./ethereum_tests/ --resources ./etherlink/kernel_latest/evm_evaluation/resources/
     -c
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -2619,9 +2697,9 @@ ocaml-check:
   script:
   - dune build @check --stop-on-first-error
   after_script:
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - dune cache trim --size=3GB
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
@@ -2645,7 +2723,8 @@ oc.unit:non-proto-x86_64:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -2666,10 +2745,11 @@ oc.unit:non-proto-x86_64:
   - make $MAKE_TARGETS
   - ./scripts/ci/merge_coverage.sh
   after_script:
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
   - dune cache trim --size=5GB
+  - cargo cache trim --limit 2G
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: x86_64
     MAKE_TARGETS: test-nonproto-unit
@@ -2710,7 +2790,8 @@ oc.unit:etherlink-x86_64:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -2731,10 +2812,11 @@ oc.unit:etherlink-x86_64:
   - make $MAKE_TARGETS
   - ./scripts/ci/merge_coverage.sh
   after_script:
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
   - dune cache trim --size=5GB
+  - cargo cache trim --limit 2G
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: x86_64
     MAKE_TARGETS: test-etherlink-unit
@@ -2775,7 +2857,8 @@ oc.unit:other-x86_64:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -2796,10 +2879,11 @@ oc.unit:other-x86_64:
   - make $MAKE_TARGETS
   - ./scripts/ci/merge_coverage.sh
   after_script:
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
   - dune cache trim --size=5GB
+  - cargo cache trim --limit 2G
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: x86_64
     MAKE_TARGETS: test-other-unit
@@ -2840,7 +2924,8 @@ oc.unit:proto-x86_64:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -2861,10 +2946,11 @@ oc.unit:proto-x86_64:
   - make $MAKE_TARGETS
   - ./scripts/ci/merge_coverage.sh
   after_script:
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
   - dune cache trim --size=5GB
+  - cargo cache trim --limit 2G
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: x86_64
     MAKE_TARGETS: test-proto-unit
@@ -2905,7 +2991,8 @@ oc.unit:non-proto-arm64:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -2921,6 +3008,7 @@ oc.unit:non-proto-arm64:
   script:
   - make $MAKE_TARGETS
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -2985,7 +3073,8 @@ oc.unit:protocol_compiles:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -3001,6 +3090,7 @@ oc.unit:protocol_compiles:
   script:
   - dune build @runtest_compile_protocol
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -3730,7 +3820,8 @@ documentation:odoc:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -3750,6 +3841,7 @@ documentation:odoc:
   - opam install --yes odoc.2.4.4
   - make -C docs odoc-lite
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -3816,7 +3908,8 @@ documentation:docgen:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry
+    - $CI_PROJECT_DIR/.cargo/git
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -3831,6 +3924,7 @@ documentation:docgen:
   script:
   - make -C docs -j docexes-gen
   after_script:
+  - cargo cache trim --limit 2G
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
