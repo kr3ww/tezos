@@ -1420,7 +1420,7 @@ let job_docker_authenticated ?(skip_docker_initialization = false)
 (** {2 Caches} *)
 module Cache = struct
   let enable_dune_cache ?key ?(path = "$CI_PROJECT_DIR/_dune_cache")
-      ?(cache_size = "5GB") ?(copy_mode = false) ?policy job =
+      ?(copy_mode = false) ?policy job =
     let key =
       Option.value
         ~default:
@@ -1435,8 +1435,7 @@ module Cache = struct
            ("DUNE_CACHE_ROOT", path);
          ]
     |> append_cache (cache ?policy ~key [path])
-    |> append_after_script
-         ["eval $(opam env)"; "dune cache trim --size=" ^ cache_size]
+    |> append_after_script ["eval $(opam env)"; "dune cache trim --size=3GB"]
 
   let enable_sccache ?key ?error_log ?idle_timeout ?log
       ?(path = "$CI_PROJECT_DIR/_sccache") job =

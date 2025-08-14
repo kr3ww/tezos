@@ -184,8 +184,6 @@ module Cache : sig
     environment dir [DUNE_CACHE_ROOT] such that dune stores its caches
     there.
 
-    - [cache_size] sets the maximum size of the cache.
-
    - [copy_mode], if [true] (default is [false]) sets
     {{:https://dune.readthedocs.io/en/stable/caching.html#cache-storage-mode}Dune
     Cache Storage Mode} to [copy]. If [false], [hardlink] mode is
@@ -194,7 +192,6 @@ module Cache : sig
   val enable_dune_cache :
     ?key:string ->
     ?path:string ->
-    ?cache_size:string ->
     ?copy_mode:bool ->
     ?policy:Gitlab_ci.Types.cache_policy ->
     tezos_job ->

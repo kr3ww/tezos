@@ -463,7 +463,7 @@ oc.build_amd64-extra-dev:
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
-  - dune cache trim --size=5GB
+  - dune cache trim --size=3GB
   variables:
     ARCH: x86_64
     EXECUTABLE_FILES: script-inputs/dev-executables
@@ -529,7 +529,7 @@ oc.build_amd64-extra-exp:
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
-  - dune cache trim --size=5GB
+  - dune cache trim --size=3GB
   variables:
     ARCH: x86_64
     EXECUTABLE_FILES: script-inputs/experimental-executables
