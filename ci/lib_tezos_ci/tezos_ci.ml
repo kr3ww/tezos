@@ -1439,7 +1439,7 @@ module Cache = struct
          ["eval $(opam env)"; "dune cache trim --size=" ^ cache_size]
 
   let enable_sccache ?key ?error_log ?idle_timeout ?log
-      ?(path = "$CI_PROJECT_DIR/_sccache") ?(cache_size = "5G") job =
+      ?(path = "$CI_PROJECT_DIR/_sccache") job =
     let key =
       Option.value
         ~default:("sccache-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))
@@ -1447,7 +1447,7 @@ module Cache = struct
     in
     job
     |> append_variables
-         ([("SCCACHE_DIR", path); ("SCCACHE_CACHE_SIZE", cache_size)]
+         ([("SCCACHE_DIR", path); ("SCCACHE_CACHE_SIZE", "2G")]
          @ opt_var "SCCACHE_ERROR_LOG" Fun.id error_log
          @ opt_var "SCCACHE_IDLE_TIMEOUT" Fun.id idle_timeout
          @ opt_var "SCCACHE_LOG" Fun.id log)
@@ -1472,8 +1472,6 @@ module Cache = struct
          (cache
             ~key:("cargo-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))
             [cargo_home // "registry/cache"])
-    |> append_after_script
-         ["cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB"]
     (* Allow Cargo to access the network *)
     |> enable_networked_cargo
 

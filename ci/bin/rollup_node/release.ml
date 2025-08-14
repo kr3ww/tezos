@@ -66,9 +66,7 @@ let job_build_static_binaries ~__POS__ ~arch ?cpu ?storage () : tezos_job =
       ]
     ~artifacts
     ["./scripts/ci/build_static_binaries.sh"]
-  |> enable_cargo_cache
-  |> enable_sccache ~cache_size:"2G"
-  |> enable_cargo_target_caches
+  |> enable_cargo_cache |> enable_sccache
 
 let job_docker_merge_manifests ~__POS__ ~ci_docker_hub ~job_docker_amd64
     ~job_docker_arm64 : tezos_job =

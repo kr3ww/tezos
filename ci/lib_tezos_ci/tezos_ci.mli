@@ -213,9 +213,6 @@ module Cache : sig
     environment dir [SCCACHE_DIR] such that sccache stores its caches
     there.
 
-    - [cache_size] sets the environment variable [SCCACHE_CACHE_SIZE]
-    that configures the maximum size of the cache.
-
     - [error_log], [idle_timeout] and [log] sets the environment
     variables [SCCACHE_ERROR_LOG], [SCCACHE_IDLE_TIMEOUT] and
     [SCCACHE_LOG] respectively. See the sccache documentation for more
@@ -226,7 +223,6 @@ module Cache : sig
     ?idle_timeout:string ->
     ?log:string ->
     ?path:string ->
-    ?cache_size:string ->
     tezos_job ->
     tezos_job
 

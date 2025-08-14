@@ -472,10 +472,6 @@ oc.build_arm64-released:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  - key: rust-targets-$CI_JOB_NAME_SLUG
-    paths:
-    - $CI_PROJECT_DIR/_target
-    policy: pull-push
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
@@ -487,17 +483,13 @@ oc.build_arm64-released:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: arm64
     EXECUTABLE_FILES: script-inputs/released-executables
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 5G
-    OCTEZ_RUST_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rust_deps
-    OCTEZ_RUSTZCASH_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rustzcash_deps
-    OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR: $CI_PROJECT_DIR/_target/etherlink_wasm_runtime
+    SCCACHE_CACHE_SIZE: 2G
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -528,10 +520,6 @@ oc.build_arm64-extra-dev:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  - key: rust-targets-$CI_JOB_NAME_SLUG
-    paths:
-    - $CI_PROJECT_DIR/_target
-    policy: pull-push
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
@@ -543,7 +531,6 @@ oc.build_arm64-extra-dev:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: arm64
@@ -553,9 +540,6 @@ oc.build_arm64-extra-dev:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
     SCCACHE_CACHE_SIZE: 2G
-    OCTEZ_RUST_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rust_deps
-    OCTEZ_RUSTZCASH_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rustzcash_deps
-    OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR: $CI_PROJECT_DIR/_target/etherlink_wasm_runtime
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -591,10 +575,6 @@ oc.build_arm64-extra-exp:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  - key: rust-targets-$CI_JOB_NAME_SLUG
-    paths:
-    - $CI_PROJECT_DIR/_target
-    policy: pull-push
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
@@ -606,7 +586,6 @@ oc.build_arm64-extra-exp:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: arm64
@@ -616,9 +595,6 @@ oc.build_arm64-extra-exp:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
     SCCACHE_CACHE_SIZE: 2G
-    OCTEZ_RUST_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rust_deps
-    OCTEZ_RUSTZCASH_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rustzcash_deps
-    OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR: $CI_PROJECT_DIR/_target/etherlink_wasm_runtime
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -680,10 +656,6 @@ oc.build:static-x86_64-linux-binaries:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  - key: rust-targets-$CI_JOB_NAME_SLUG
-    paths:
-    - $CI_PROJECT_DIR/_target
-    policy: pull-push
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
@@ -694,7 +666,6 @@ oc.build:static-x86_64-linux-binaries:
   - ./scripts/ci/build_static_binaries.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: x86_64
@@ -702,9 +673,6 @@ oc.build:static-x86_64-linux-binaries:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
     SCCACHE_CACHE_SIZE: 2G
-    OCTEZ_RUST_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rust_deps
-    OCTEZ_RUSTZCASH_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rustzcash_deps
-    OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR: $CI_PROJECT_DIR/_target/etherlink_wasm_runtime
   artifacts:
     paths:
     - octez-binaries/$ARCH/*
@@ -758,10 +726,6 @@ oc.build:static-arm64-linux-binaries:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  - key: rust-targets-$CI_JOB_NAME_SLUG
-    paths:
-    - $CI_PROJECT_DIR/_target
-    policy: pull-push
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
@@ -772,7 +736,6 @@ oc.build:static-arm64-linux-binaries:
   - ./scripts/ci/build_static_binaries.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: arm64
@@ -780,9 +743,6 @@ oc.build:static-arm64-linux-binaries:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
     SCCACHE_CACHE_SIZE: 2G
-    OCTEZ_RUST_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rust_deps
-    OCTEZ_RUSTZCASH_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rustzcash_deps
-    OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR: $CI_PROJECT_DIR/_target/etherlink_wasm_runtime
   artifacts:
     paths:
     - octez-binaries/$ARCH/*
@@ -848,10 +808,6 @@ oc.build_x86_64-released:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  - key: rust-targets-$CI_JOB_NAME_SLUG
-    paths:
-    - $CI_PROJECT_DIR/_target
-    policy: pull-push
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
@@ -863,7 +819,6 @@ oc.build_x86_64-released:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: x86_64
@@ -871,9 +826,6 @@ oc.build_x86_64-released:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
     SCCACHE_CACHE_SIZE: 2G
-    OCTEZ_RUST_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rust_deps
-    OCTEZ_RUSTZCASH_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rustzcash_deps
-    OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR: $CI_PROJECT_DIR/_target/etherlink_wasm_runtime
     COVERAGE_OPTIONS: --instrument-with bisect_ppx
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
@@ -944,10 +896,6 @@ oc.build_amd64-extra-dev:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  - key: rust-targets-$CI_JOB_NAME_SLUG
-    paths:
-    - $CI_PROJECT_DIR/_target
-    policy: pull-push
   - key: dune-build-cache-$CI_PIPELINE_ID
     paths:
     - $CI_PROJECT_DIR/_dune_cache
@@ -963,7 +911,6 @@ oc.build_amd64-extra-dev:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
   - dune cache trim --size=5GB
@@ -974,10 +921,7 @@ oc.build_amd64-extra-dev:
       tezt/tests/main.exe contrib/octez_injector_server/octez_injector_server.exe
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 5G
-    OCTEZ_RUST_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rust_deps
-    OCTEZ_RUSTZCASH_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rustzcash_deps
-    OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR: $CI_PROJECT_DIR/_target/etherlink_wasm_runtime
+    SCCACHE_CACHE_SIZE: 2G
     COVERAGE_OPTIONS: --instrument-with bisect_ppx
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
@@ -1056,10 +1000,6 @@ oc.build_amd64-extra-exp:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  - key: rust-targets-$CI_JOB_NAME_SLUG
-    paths:
-    - $CI_PROJECT_DIR/_target
-    policy: pull-push
   - key: dune-build-cache-$CI_PIPELINE_ID
     paths:
     - $CI_PROJECT_DIR/_dune_cache
@@ -1075,7 +1015,6 @@ oc.build_amd64-extra-exp:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
   - dune cache trim --size=5GB
@@ -1086,10 +1025,7 @@ oc.build_amd64-extra-exp:
       tezt/tests/main.exe contrib/octez_injector_server/octez_injector_server.exe
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 5G
-    OCTEZ_RUST_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rust_deps
-    OCTEZ_RUSTZCASH_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rustzcash_deps
-    OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR: $CI_PROJECT_DIR/_target/etherlink_wasm_runtime
+    SCCACHE_CACHE_SIZE: 2G
     COVERAGE_OPTIONS: --instrument-with bisect_ppx
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
@@ -1145,12 +1081,11 @@ wasm-runtime-check:
   - etherlink/lib_wasm_runtime/lint.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 5G
+    SCCACHE_CACHE_SIZE: 2G
 
 oc.build_kernels:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
@@ -1224,12 +1159,11 @@ oc.build_kernels:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   variables:
     CC: clang
     NATIVE_TARGET: x86_64-unknown-linux-musl
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 5G
+    SCCACHE_CACHE_SIZE: 2G
     CARGO_NET_OFFLINE: "false"
   artifacts:
     name: build-kernels-$CI_COMMIT_REF_SLUG
@@ -1314,12 +1248,11 @@ oc.build_dsn_node:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   variables:
     CC: clang
     NATIVE_TARGET: x86_64-unknown-linux-musl
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 5G
+    SCCACHE_CACHE_SIZE: 2G
     CARGO_NET_OFFLINE: "false"
   artifacts:
     name: build-dsn-node-$CI_COMMIT_REF_SLUG
@@ -1423,7 +1356,6 @@ build_octez_source:
   - make octez
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"
@@ -1458,10 +1390,6 @@ etherlink.build:static-x86_64:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  - key: rust-targets-$CI_JOB_NAME_SLUG
-    paths:
-    - $CI_PROJECT_DIR/_target
-    policy: pull-push
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
@@ -1473,15 +1401,11 @@ etherlink.build:static-x86_64:
   - make evm-node-static
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
     SCCACHE_CACHE_SIZE: 2G
-    OCTEZ_RUST_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rust_deps
-    OCTEZ_RUSTZCASH_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rustzcash_deps
-    OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR: $CI_PROJECT_DIR/_target/etherlink_wasm_runtime
   artifacts:
     name: evm-binaries
     paths:
@@ -1517,10 +1441,6 @@ etherlink.build:static-arm64:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  - key: rust-targets-$CI_JOB_NAME_SLUG
-    paths:
-    - $CI_PROJECT_DIR/_target
-    policy: pull-push
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
@@ -1532,15 +1452,11 @@ etherlink.build:static-arm64:
   - make evm-node-static
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
     SCCACHE_CACHE_SIZE: 2G
-    OCTEZ_RUST_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rust_deps
-    OCTEZ_RUSTZCASH_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rustzcash_deps
-    OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR: $CI_PROJECT_DIR/_target/etherlink_wasm_runtime
   artifacts:
     name: evm-binaries
     paths:
@@ -1609,13 +1525,12 @@ build-layer1-profiling:
   - mv octez-node octez-binaries/x86_64/
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     PROFILE: static
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 5G
+    SCCACHE_CACHE_SIZE: 2G
   artifacts:
     expire_in: 1 day
     paths:
@@ -1790,12 +1705,11 @@ kaitai_checks:
     and commit the resulting diff.' ; false)
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 5G
+    SCCACHE_CACHE_SIZE: 2G
   artifacts:
     expire_in: 1 hour
     paths:
@@ -1879,12 +1793,11 @@ oc.check_lift_limits_patch:
   - dune build @src/proto_alpha/lib_protocol/check
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 5G
+    SCCACHE_CACHE_SIZE: 2G
 
 oc.python_check:
   image: ${ci_image_name}/test:${ci_image_tag}
@@ -1977,12 +1890,11 @@ oc.integration:compiler-rejections:
   - dune build @runtest_rejections
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 5G
+    SCCACHE_CACHE_SIZE: 2G
 
 oc.script:test-gen-genesis:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -2083,14 +1995,13 @@ oc.script:snapshot_alpha_and_link:
   - ./scripts/ci/script:snapshot_alpha_and_link.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 5G
+    SCCACHE_CACHE_SIZE: 2G
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
@@ -2263,7 +2174,6 @@ mir_unit:
   - cargo test --manifest-path contrib/mir/Cargo.toml
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   variables:
     CARGO_NET_OFFLINE: "false"
 
@@ -2299,7 +2209,6 @@ mir_tzt:
   - cargo run --manifest-path contrib/mir/Cargo.toml --bin tzt_runner tzt_reference_test_suite/*.tzt
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   variables:
     CARGO_NET_OFFLINE: "false"
 
@@ -2343,12 +2252,11 @@ test_sdk_rust:
   - make -C sdk/rust test
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 5G
+    SCCACHE_CACHE_SIZE: 2G
 
 test_sdk_bindings:
   image: ${rust_sdk_bindings_image_name}:${rust_sdk_bindings_image_tag}
@@ -2392,12 +2300,11 @@ test_sdk_bindings:
   - make -C contrib/sdk-bindings test
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 5G
+    SCCACHE_CACHE_SIZE: 2G
 
 test_kernels:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
@@ -2442,14 +2349,13 @@ test_kernels:
   - make -f kernels.mk test
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CC: clang
     NATIVE_TARGET: x86_64-unknown-linux-musl
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 5G
+    SCCACHE_CACHE_SIZE: 2G
 
 test_etherlink_kernel:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
@@ -2494,14 +2400,13 @@ test_etherlink_kernel:
   - make -f etherlink.mk test
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CC: clang
     NATIVE_TARGET: x86_64-unknown-linux-musl
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 5G
+    SCCACHE_CACHE_SIZE: 2G
 
 test_etherlink_firehose:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
@@ -2543,14 +2448,13 @@ test_etherlink_firehose:
   - make -C etherlink/firehose check
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CC: clang
     NATIVE_TARGET: x86_64-unknown-linux-musl
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 5G
+    SCCACHE_CACHE_SIZE: 2G
 
 audit_riscv_deps:
   image: ${rust_toolchain_image_name_protected}:master
@@ -2586,14 +2490,13 @@ audit_riscv_deps:
   - make -C src/riscv audit
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CC: clang
     NATIVE_TARGET: x86_64-unknown-linux-musl
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 5G
+    SCCACHE_CACHE_SIZE: 2G
 
 check_riscv_kernels:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
@@ -2636,14 +2539,13 @@ check_riscv_kernels:
     check
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CC: clang
     NATIVE_TARGET: x86_64-unknown-linux-musl
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 5G
+    SCCACHE_CACHE_SIZE: 2G
 
 test_evm_compatibility:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
@@ -2690,14 +2592,13 @@ test_evm_compatibility:
     -c
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CC: clang
     NATIVE_TARGET: x86_64-unknown-linux-musl
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 5G
+    SCCACHE_CACHE_SIZE: 2G
 
 ocaml-check:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -2808,7 +2709,6 @@ oc.unit:non-proto-x86_64:
   - ./scripts/ci/merge_coverage.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
   - dune cache trim --size=5GB
@@ -2817,7 +2717,7 @@ oc.unit:non-proto-x86_64:
     MAKE_TARGETS: test-nonproto-unit
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 5G
+    SCCACHE_CACHE_SIZE: 2G
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
@@ -2881,7 +2781,6 @@ oc.unit:etherlink-x86_64:
   - ./scripts/ci/merge_coverage.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
   - dune cache trim --size=5GB
@@ -2890,7 +2789,7 @@ oc.unit:etherlink-x86_64:
     MAKE_TARGETS: test-etherlink-unit
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 5G
+    SCCACHE_CACHE_SIZE: 2G
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
@@ -2972,7 +2871,6 @@ oc.unit:other-x86_64:
   - ./scripts/ci/merge_coverage.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
   - dune cache trim --size=5GB
@@ -2981,7 +2879,7 @@ oc.unit:other-x86_64:
     MAKE_TARGETS: test-other-unit
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 5G
+    SCCACHE_CACHE_SIZE: 2G
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
@@ -3063,7 +2961,6 @@ oc.unit:proto-x86_64:
   - ./scripts/ci/merge_coverage.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
   - dune cache trim --size=5GB
@@ -3072,7 +2969,7 @@ oc.unit:proto-x86_64:
     MAKE_TARGETS: test-proto-unit
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 5G
+    SCCACHE_CACHE_SIZE: 2G
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
@@ -3149,7 +3046,6 @@ oc.unit:non-proto-arm64:
   - make $MAKE_TARGETS
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: arm64
@@ -3157,7 +3053,7 @@ oc.unit:non-proto-arm64:
     DISTRIBUTE_TESTS_TO_PARALLELS: "true"
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 5G
+    SCCACHE_CACHE_SIZE: 2G
   artifacts:
     name: $CI_JOB_NAME-$CI_COMMIT_SHA-${ARCH}
     expire_in: 1 day
@@ -3280,12 +3176,11 @@ oc.unit:protocol_compiles:
   - dune build @runtest_compile_protocol
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 5G
+    SCCACHE_CACHE_SIZE: 2G
 
 de.unit:x86_64:
   image: ${ci_image_name}/test:${ci_image_tag}
@@ -4282,12 +4177,11 @@ documentation:odoc:
   - make -C docs odoc-lite
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 5G
+    SCCACHE_CACHE_SIZE: 2G
   artifacts:
     expire_in: 4 hours
     paths:
@@ -4409,12 +4303,11 @@ documentation:docgen:
   - make -C docs -j docexes-gen
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
-    SCCACHE_CACHE_SIZE: 5G
+    SCCACHE_CACHE_SIZE: 2G
   artifacts:
     expire_in: 1 week
     paths:
@@ -4742,7 +4635,6 @@ teztale.build-arm64:
   - mv octez-teztale-* ./teztale-binaries/arm64/
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     PROFILE: static
@@ -4794,7 +4686,6 @@ teztale.build-x86_64:
   - mv octez-teztale-* ./teztale-binaries/x86_64/
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - cargo clean gc -Zgc --max-src-size=2GB --max-download-size=2GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     PROFILE: static

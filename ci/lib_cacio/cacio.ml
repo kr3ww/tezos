@@ -39,11 +39,10 @@ type sccache_config = {
   idle_timeout : string option;
   log : string option;
   path : string option;
-  cache_size : string option;
 }
 
-let sccache ?key ?error_log ?idle_timeout ?log ?path ?cache_size () =
-  {key; error_log; idle_timeout; log; path; cache_size}
+let sccache ?key ?error_log ?idle_timeout ?log ?path () =
+  {key; error_log; idle_timeout; log; path}
 
 type job = {
   uid : int;
@@ -406,14 +405,13 @@ let convert_graph ~with_changes (graph : fixed_job_graph) : tezos_job_graph =
               |>
               match sccache with
               | None -> Fun.id
-              | Some {key; error_log; idle_timeout; log; path; cache_size} ->
+              | Some {key; error_log; idle_timeout; log; path} ->
                   Tezos_ci.Cache.enable_sccache
                     ?key
                     ?error_log
                     ?idle_timeout
                     ?log
-                    ?path
-                    ?cache_size)
+                    ?path)
         in
         result := UID_map.add uid result_node !result ;
         result_node
