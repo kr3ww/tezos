@@ -21,10 +21,8 @@ let m_json =
           Opentelemetry_lwt.Trace.with_
             ~kind:Span_kind_server
             ~service_name:"HTTP_server"
-            "Data_encoding.Json.to_string"
-          @@ fun _ ->
-          Lwt.return
-          @@ Data_encoding.Json.to_string ~minify:true ~newline:true json);
+            "Media_type.Json.to_string"
+          @@ fun _ -> Json.to_string json);
     }
 
 let json_with_charset charset =

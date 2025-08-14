@@ -76,3 +76,7 @@ module Command_line : sig
 
   val encoding : t Data_encoding.encoding
 end
+
+module Json : sig
+  val to_string : Data_encoding.Json.t -> string Lwt.t
+end
