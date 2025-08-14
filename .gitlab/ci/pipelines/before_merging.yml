@@ -63,12 +63,6 @@ oc.compile_sources_doc_bookworm:
   stage: test
   tags:
   - gcp_very_high_cpu_ramfs_dev
-  rules:
-  - changes:
-    - docs/introduction/compile-sources.sh
-    when: on_success
-  - when: manual
-    allow_failure: true
   needs:
   - trigger
   dependencies: []
@@ -90,34 +84,6 @@ oc.build:static-x86_64-linux-binaries:
   stage: build
   tags:
   - gcp_very_high_cpu_ramfs_dev
-  rules:
-  - changes:
-    - .gitlab-ci.yml
-    - .gitlab/ci/pipelines/before_merging.yml
-    - .gitlab/ci/pipelines/merge_train.yml
-    - Makefile
-    - brassaia-eio/**/*
-    - brassaia/**/*
-    - cohttp/**/*
-    - data-encoding/**/*
-    - dune
-    - dune-project
-    - dune-workspace
-    - etherlink/**/*
-    - irmin/**/*
-    - michelson_test_scripts/**/*
-    - opam/**/*
-    - opentelemetry/**/*
-    - prometheus/**/*
-    - resto/**/*
-    - rust-toolchain
-    - script-inputs/**/*
-    - scripts/**/*
-    - sdk/**/*
-    - src/**/*
-    - tezt/**/*
-    - tzt_reference_test_suite/**/*
-    when: on_success
   needs:
   - oc.docker:ci:amd64
   - trigger
@@ -127,15 +93,15 @@ oc.build:static-x86_64-linux-binaries:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - /cache/.cargo/registry/cache
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/_sccache
+    - /cache/_sccache
     policy: pull-push
   - key: rust-targets-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/_target
+    - /cache/_target
     policy: pull-push
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -152,11 +118,11 @@ oc.build:static-x86_64-linux-binaries:
     ARCH: x86_64
     EXECUTABLE_FILES: script-inputs/octez-released-executables script-inputs/octez-experimental-executables
     CARGO_NET_OFFLINE: "false"
-    SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
+    SCCACHE_DIR: /cache/_sccache
     SCCACHE_CACHE_SIZE: 2G
-    OCTEZ_RUST_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rust_deps
-    OCTEZ_RUSTZCASH_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rustzcash_deps
-    OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR: $CI_PROJECT_DIR/_target/etherlink_wasm_runtime
+    OCTEZ_RUST_DEPS_TARGET_DIR: /cache/_target/rust_deps
+    OCTEZ_RUSTZCASH_DEPS_TARGET_DIR: /cache/_target/rustzcash_deps
+    OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR: /cache/_target/etherlink_wasm_runtime
   artifacts:
     paths:
     - octez-binaries/$ARCH/*
@@ -167,47 +133,6 @@ oc.build_x86_64-released:
   stage: build
   tags:
   - gcp_very_high_cpu_ramfs_dev
-  rules:
-  - changes:
-    - '**/*.rst'
-    - .gitlab-ci.yml
-    - .gitlab/ci/pipelines/before_merging.yml
-    - .gitlab/ci/pipelines/merge_train.yml
-    - Makefile
-    - brassaia-eio/**/*
-    - brassaia/**/*
-    - brassaia/**/*.ml*
-    - client-libs/**/*.ml*
-    - cohttp/**/*
-    - data-encoding/**/*
-    - data-encoding/**/*.ml*
-    - docs/**/*
-    - dune
-    - dune-project
-    - dune-workspace
-    - etherlink/**/*
-    - etherlink/**/*.ml*
-    - grafazos/doc/**/*
-    - irmin/**/*
-    - irmin/**/*.ml*
-    - michelson_test_scripts/**/*
-    - opam/**/*
-    - opentelemetry/**/*
-    - prometheus/**/*
-    - resto/**/*
-    - rust-toolchain
-    - script-inputs/**/*
-    - script-inputs/**/*/
-    - scripts/**/*
-    - scripts/**/*/
-    - sdk/**/*
-    - src/**/*
-    - src/**/*.ml*
-    - tezt/**/*
-    - tezt/**/*.ml*
-    - tzt_reference_test_suite/**/*
-    - vendors/**/*.ml*
-    when: on_success
   needs:
   - oc.docker:ci:amd64
   - trigger
@@ -217,15 +142,15 @@ oc.build_x86_64-released:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - /cache/.cargo/registry/cache
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/_sccache
+    - /cache/_sccache
     policy: pull-push
   - key: rust-targets-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/_target
+    - /cache/_target
     policy: pull-push
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -243,11 +168,11 @@ oc.build_x86_64-released:
     ARCH: x86_64
     EXECUTABLE_FILES: script-inputs/released-executables
     CARGO_NET_OFFLINE: "false"
-    SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
+    SCCACHE_DIR: /cache/_sccache
     SCCACHE_CACHE_SIZE: 2G
-    OCTEZ_RUST_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rust_deps
-    OCTEZ_RUSTZCASH_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rustzcash_deps
-    OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR: $CI_PROJECT_DIR/_target/etherlink_wasm_runtime
+    OCTEZ_RUST_DEPS_TARGET_DIR: /cache/_target/rust_deps
+    OCTEZ_RUSTZCASH_DEPS_TARGET_DIR: /cache/_target/rustzcash_deps
+    OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR: /cache/_target/etherlink_wasm_runtime
     COVERAGE_OPTIONS: --instrument-with bisect_ppx
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
