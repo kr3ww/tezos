@@ -241,7 +241,7 @@ oc.ocaml_fmt:
   cache:
     key: dune_cache-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/_dune_cache
+    - /_dune_cache
     policy: pull-push
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -259,7 +259,8 @@ oc.ocaml_fmt:
   variables:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
-    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_ROOT: /_dune_cache
+    DUNE_CACHE_DEBUG: "true"
 
 oc.semgrep:
   image: returntocorp/semgrep-agent:sha-c6cd7cf
@@ -526,7 +527,7 @@ oc.build_arm64-extra-dev:
     policy: pull-push
   - key: dune-build-cache-$CI_PIPELINE_ID
     paths:
-    - $CI_PROJECT_DIR/_dune_cache
+    - /_dune_cache
     policy: pull-push
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -557,7 +558,8 @@ oc.build_arm64-extra-dev:
     SCCACHE_CACHE_SIZE: 2G
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
-    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_ROOT: /_dune_cache
+    DUNE_CACHE_DEBUG: "true"
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -595,7 +597,7 @@ oc.build_arm64-extra-exp:
     policy: pull-push
   - key: dune-build-cache-$CI_PIPELINE_ID
     paths:
-    - $CI_PROJECT_DIR/_dune_cache
+    - /_dune_cache
     policy: pull-push
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -626,7 +628,8 @@ oc.build_arm64-extra-exp:
     SCCACHE_CACHE_SIZE: 2G
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
-    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_ROOT: /_dune_cache
+    DUNE_CACHE_DEBUG: "true"
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -945,7 +948,7 @@ oc.build_amd64-extra-dev:
     policy: pull-push
   - key: dune-build-cache-$CI_PIPELINE_ID
     paths:
-    - $CI_PROJECT_DIR/_dune_cache
+    - /_dune_cache
     policy: pull-push
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -976,7 +979,8 @@ oc.build_amd64-extra-dev:
     SCCACHE_CACHE_SIZE: 2G
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
-    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_ROOT: /_dune_cache
+    DUNE_CACHE_DEBUG: "true"
     COVERAGE_OPTIONS: --instrument-with bisect_ppx
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
@@ -1054,7 +1058,7 @@ oc.build_amd64-extra-exp:
     policy: pull-push
   - key: dune-build-cache-$CI_PIPELINE_ID
     paths:
-    - $CI_PROJECT_DIR/_dune_cache
+    - /_dune_cache
     policy: pull-push
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1085,7 +1089,8 @@ oc.build_amd64-extra-exp:
     SCCACHE_CACHE_SIZE: 2G
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
-    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_ROOT: /_dune_cache
+    DUNE_CACHE_DEBUG: "true"
     COVERAGE_OPTIONS: --instrument-with bisect_ppx
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
@@ -2089,7 +2094,7 @@ oc.script:snapshot_alpha_and_link:
     policy: pull-push
   - key: dune-build-cache-$CI_PIPELINE_ID
     paths:
-    - $CI_PROJECT_DIR/_dune_cache
+    - /_dune_cache
     policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -2116,7 +2121,8 @@ oc.script:snapshot_alpha_and_link:
     SCCACHE_CACHE_SIZE: 2G
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
-    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_ROOT: /_dune_cache
+    DUNE_CACHE_DEBUG: "true"
 
 oc.script:test_octez_release_versions:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -2787,7 +2793,7 @@ ocaml-check:
   cache:
     key: dune_cache-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/_dune_cache
+    - /_dune_cache
     policy: pull-push
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -2804,7 +2810,8 @@ ocaml-check:
   variables:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
-    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_ROOT: /_dune_cache
+    DUNE_CACHE_DEBUG: "true"
 
 oc.unit:non-proto-x86_64:
   image: ${ci_image_name}/test:${ci_image_tag}
@@ -2858,7 +2865,7 @@ oc.unit:non-proto-x86_64:
     policy: pull-push
   - key: dune-build-cache-$CI_PIPELINE_ID
     paths:
-    - $CI_PROJECT_DIR/_dune_cache
+    - /_dune_cache
     policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -2887,7 +2894,8 @@ oc.unit:non-proto-x86_64:
     SCCACHE_CACHE_SIZE: 2G
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
-    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_ROOT: /_dune_cache
+    DUNE_CACHE_DEBUG: "true"
     COVERAGE_OPTIONS: --instrument-with bisect_ppx
     BISECT_FILE: $CI_PROJECT_DIR/_coverage_output/
   artifacts:
@@ -2935,7 +2943,7 @@ oc.unit:etherlink-x86_64:
     policy: pull-push
   - key: dune-build-cache-$CI_PIPELINE_ID
     paths:
-    - $CI_PROJECT_DIR/_dune_cache
+    - /_dune_cache
     policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -2964,7 +2972,8 @@ oc.unit:etherlink-x86_64:
     SCCACHE_CACHE_SIZE: 2G
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
-    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_ROOT: /_dune_cache
+    DUNE_CACHE_DEBUG: "true"
     COVERAGE_OPTIONS: --instrument-with bisect_ppx
     BISECT_FILE: $CI_PROJECT_DIR/_coverage_output/
   artifacts:
@@ -3030,7 +3039,7 @@ oc.unit:other-x86_64:
     policy: pull-push
   - key: dune-build-cache-$CI_PIPELINE_ID
     paths:
-    - $CI_PROJECT_DIR/_dune_cache
+    - /_dune_cache
     policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -3059,7 +3068,8 @@ oc.unit:other-x86_64:
     SCCACHE_CACHE_SIZE: 2G
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
-    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_ROOT: /_dune_cache
+    DUNE_CACHE_DEBUG: "true"
     COVERAGE_OPTIONS: --instrument-with bisect_ppx
     BISECT_FILE: $CI_PROJECT_DIR/_coverage_output/
   artifacts:
@@ -3125,7 +3135,7 @@ oc.unit:proto-x86_64:
     policy: pull-push
   - key: dune-build-cache-$CI_PIPELINE_ID
     paths:
-    - $CI_PROJECT_DIR/_dune_cache
+    - /_dune_cache
     policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -3154,7 +3164,8 @@ oc.unit:proto-x86_64:
     SCCACHE_CACHE_SIZE: 2G
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
-    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_ROOT: /_dune_cache
+    DUNE_CACHE_DEBUG: "true"
     COVERAGE_OPTIONS: --instrument-with bisect_ppx
     BISECT_FILE: $CI_PROJECT_DIR/_coverage_output/
   artifacts:

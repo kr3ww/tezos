@@ -247,7 +247,7 @@ oc.build_arm64-extra-dev:
     policy: pull-push
   - key: dune-build-cache-$CI_PIPELINE_ID
     paths:
-    - $CI_PROJECT_DIR/_dune_cache
+    - /_dune_cache
     policy: pull-push
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -278,7 +278,8 @@ oc.build_arm64-extra-dev:
     SCCACHE_CACHE_SIZE: 2G
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
-    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_ROOT: /_dune_cache
+    DUNE_CACHE_DEBUG: "true"
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -314,7 +315,7 @@ oc.build_arm64-extra-exp:
     policy: pull-push
   - key: dune-build-cache-$CI_PIPELINE_ID
     paths:
-    - $CI_PROJECT_DIR/_dune_cache
+    - /_dune_cache
     policy: pull-push
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -345,7 +346,8 @@ oc.build_arm64-extra-exp:
     SCCACHE_CACHE_SIZE: 2G
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
-    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_ROOT: /_dune_cache
+    DUNE_CACHE_DEBUG: "true"
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
