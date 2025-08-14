@@ -28,6 +28,7 @@ ARG TARGETARCH
 # why the git config???
 COPY --chown=tezos:tezos .gitconfig /home/tezos/
 
+
 # Rust installer script
 COPY --chown=tezos:tezos install-rust.sh /tmp/
 COPY --chown=tezos:tezos scripts/install_opam_static.sh /tmp/
@@ -92,6 +93,9 @@ RUN ./install_opam_static.sh \
 
 USER tezos
 WORKDIR /home/tezos
+
+# Create cache directory for user-level caches
+RUN mkdir -p /home/tezos/.cache
 
 # Create an opam-repository directory that is a clone of the public opam repository
 # filtered to only keep packages which we actually need.
