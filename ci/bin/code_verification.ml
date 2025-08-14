@@ -635,22 +635,18 @@ let jobs pipeline_type =
       ~name:"oc.build_amd64-extra-dev"
       ~__POS__
       ~arch:Amd64
-      ~cpu:Very_high
       ~dependencies:dependencies_needs_start
       ~rules:(make_rules ~changes:changeset_octez_or_doc ())
       "script-inputs/dev-executables"
-    |> enable_dune_cache ~key:build_cache_key ~policy:Push
   in
   let job_build_x86_64_extra_exp =
     job_build_dynamic_binaries
       ~name:"oc.build_amd64-extra-exp"
       ~__POS__
       ~arch:Amd64
-      ~cpu:Very_high
       ~dependencies:dependencies_needs_start
       ~rules:(make_rules ~changes:changeset_octez_or_doc ())
       "script-inputs/experimental-executables"
-    |> enable_dune_cache ~key:build_cache_key ~policy:Push
   in
 
   let build_arm_rules = make_rules ~label:"ci--arm64" ~manual:Yes () in

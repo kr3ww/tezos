@@ -779,8 +779,8 @@ let job_build_released_binaries ?rules ~__POS__ ~arch ?retry ?cpu ?storage
   (* Disable coverage for arm64 *)
   if arch = Amd64 then enable_coverage_instrumentation job else job
 
-let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?retry ?cpu ?storage
-    ?dependencies ~name executable_files =
+let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?retry ?dependencies ~name
+    executable_files =
   let arch_string = Runner.Arch.show_easy_to_distinguish arch in
   let build_extra =
     match arch with
@@ -796,6 +796,11 @@ let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?retry ?cpu ?storage
           "src/bin_tps_evaluation/main_tps_evaluation.exe";
           "src/bin_octogram/octogram_main.exe tezt/tests/main.exe";
         ]
+  in
+  let cpu, storage =
+    match arch with
+    | Amd64 -> Runner.(CPU.Very_high, Storage.Network)
+    | Arm64 -> (Normal, Ramfs)
   in
   let variables =
     [("ARCH", arch_string); ("EXECUTABLE_FILES", executable_files)]
@@ -817,16 +822,19 @@ let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?retry ?cpu ?storage
         "etherlink-governance-observer";
       ]
   in
+  let build_cache_key =
+    "dune-build-cache-" ^ Gitlab_ci.Predefined_vars.(show ci_pipeline_id)
+  in
   let job =
     job
       ?rules
       ?dependencies
+      ?retry
       ~__POS__
       ~stage:Stages.build
       ~arch
-      ?retry
-      ?cpu
-      ?storage
+      ~cpu
+      ~storage
       ~name
       ~image:Images.CI.build
       ~before_script:
@@ -839,6 +847,7 @@ let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?retry ?cpu ?storage
       ~artifacts
       ["./scripts/ci/build_full_unreleased.sh"]
     |> enable_cargo_cache |> enable_sccache
+    |> enable_dune_cache ~key:build_cache_key
   in
   (* Disable coverage for arm64 *)
   if arch = Amd64 then enable_coverage_instrumentation job else job
@@ -854,7 +863,6 @@ let job_build_arm64_extra_dev ?rules () : tezos_job =
     ?rules
     ~__POS__
     ~arch:Arm64
-    ~storage:Ramfs
     "script-inputs/dev-executables"
 
 let job_build_arm64_extra_exp ?rules () : tezos_job =
@@ -863,7 +871,6 @@ let job_build_arm64_extra_exp ?rules () : tezos_job =
     ?rules
     ~__POS__
     ~arch:Arm64
-    ~storage:Ramfs
     "script-inputs/experimental-executables"
 
 let job_build_kernels ?rules () : tezos_job =
