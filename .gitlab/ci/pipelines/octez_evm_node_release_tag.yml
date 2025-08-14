@@ -106,8 +106,7 @@ oc.build:static-arm64-linux-binaries:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache trim --help
-  - cargo cache trim
+  - cargo cache trim --limit 2G
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -151,8 +150,7 @@ oc.build:static-x86_64-linux-binaries:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache trim --help
-  - cargo cache trim
+  - cargo cache trim --limit 2G
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:

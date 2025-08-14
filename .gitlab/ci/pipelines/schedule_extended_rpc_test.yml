@@ -404,8 +404,7 @@ oc.build_x86_64-released:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache trim --help
-  - cargo cache trim
+  - cargo cache trim --limit 2G
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -458,8 +457,7 @@ oc.build_amd64-extra-dev:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache trim --help
-  - cargo cache trim
+  - cargo cache trim --limit 2G
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
@@ -525,8 +523,7 @@ oc.build_amd64-extra-exp:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache trim --help
-  - cargo cache trim
+  - cargo cache trim --limit 2G
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
@@ -587,8 +584,7 @@ oc.build_kernels:
   - ./scripts/ci/sccache-stop.sh
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache trim --help
-  - cargo cache trim
+  - cargo cache trim --limit 2G
   - cargo sweep --recursive --time 5
   variables:
     CC: clang

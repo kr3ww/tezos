@@ -116,8 +116,7 @@ build-layer1-profiling:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache trim --help
-  - cargo cache trim
+  - cargo cache trim --limit 2G
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -162,8 +161,7 @@ teztale.build:static-arm64:
   - mv octez-teztale-* ./teztale-binaries/arm64/
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache trim --help
-  - cargo cache trim
+  - cargo cache trim --limit 2G
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -210,8 +208,7 @@ teztale.build:static-x86_64:
   - mv octez-teztale-* ./teztale-binaries/x86_64/
   - cargo install cargo-cache cargo-sweep
   - cargo cache
-  - cargo cache trim --help
-  - cargo cache trim
+  - cargo cache trim --limit 2G
   - cargo sweep --recursive --time 5
   - ./scripts/ci/sccache-stop.sh
   variables:

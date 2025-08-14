@@ -1476,10 +1476,11 @@ module Cache = struct
     |> append_after_script
          [
            "cargo install cargo-cache cargo-sweep";
+           (* print cache information *)
            "cargo cache";
-           "cargo cache trim --help";
-           "cargo cache trim";
-           (* remove everything older than 5 days *)
+           (* trim the cargo cache *)
+           "cargo cache trim --limit 2G";
+           (* trim the _target cache artifacts older than 5 days *)
            "cargo sweep --recursive --time 5";
          ]
     |> enable_networked_cargo
