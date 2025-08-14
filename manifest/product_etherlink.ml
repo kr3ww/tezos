@@ -675,4 +675,5 @@ let _etherlink_tooling_comparison =
         octez_base |> open_ ~m:"TzPervasives";
         evm_node_lib_dev |> open_;
         octez_stdlib_unix |> open_;
+        octez_telemetry;
       ]

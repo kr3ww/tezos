@@ -52,6 +52,16 @@ let setup_apply_blueprint conn level =
   return (block, payload, timestamp, transaction_list, context_hash)
 
 let setup data_dir block_number =
+  let config =
+    {Octez_telemetry.Opentelemetry_config.default with enable = true}
+  in
+  let*! () =
+    Octez_telemetry.Opentelemetry_setup.setup
+      ~data_dir
+      ~service_namespace:"evm_node_tooling_benchmark"
+      ~service_name:"bench"
+      config
+  in
   let read_perm = Read_only {pool_size = 1} in
   let* read_store =
     Evm_store.init ?max_conn_reuse_count:None ~data_dir ~perm:read_perm ()

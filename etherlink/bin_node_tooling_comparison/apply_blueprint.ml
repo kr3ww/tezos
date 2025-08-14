@@ -47,6 +47,8 @@ let insert_n_transactions conn transactions =
     ^ (List.map (fun _ -> "(?, ?, ?, ?, ?, ?, ?, ?)") transactions
       |> String.concat ", ")
   in
+  Octez_telemetry.Trace.with_result "Parameter generation and execution"
+  @@ fun _ ->
   let (TransactionParam.Pack (typ, values)) =
     List.fold_left
       (fun pack
@@ -134,6 +136,7 @@ let apply_blueprint conn level blueprint block transactions context_hash =
   return_unit
 
 let bench store level blueprint block transaction_list context_hash =
+  Octez_telemetry.Trace.with_tzresult "Apply blueprint" @@ fun _ ->
   let* _ =
     use_with_transaction store @@ fun conn ->
     let* _ =

@@ -13,7 +13,8 @@
   octez-l2-libs.sqlite
   octez-libs.base
   octez-evm-node-libs.evm_node_lib_dev
-  octez-libs.stdlib-unix)
+  octez-libs.stdlib-unix
+  octez-libs.octez-telemetry)
  (flags
   (:standard)
   -open Octez_sqlite
