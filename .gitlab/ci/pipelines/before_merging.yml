@@ -93,15 +93,15 @@ oc.build:static-x86_64-linux-binaries:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - /cache/.cargo/registry/cache
+    - /home/tezos/.cache/.cargo/registry/home/tezos/.cache
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
-    - /cache/_sccache
+    - /home/tezos/.cache/_sccache
     policy: pull-push
   - key: rust-targets-$CI_JOB_NAME_SLUG
     paths:
-    - /cache/_target
+    - /home/tezos/.cache/_target
     policy: pull-push
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -118,11 +118,11 @@ oc.build:static-x86_64-linux-binaries:
     ARCH: x86_64
     EXECUTABLE_FILES: script-inputs/octez-released-executables script-inputs/octez-experimental-executables
     CARGO_NET_OFFLINE: "false"
-    SCCACHE_DIR: /cache/_sccache
+    SCCACHE_DIR: /home/tezos/.cache/_sccache
     SCCACHE_CACHE_SIZE: 2G
-    OCTEZ_RUST_DEPS_TARGET_DIR: /cache/_target/rust_deps
-    OCTEZ_RUSTZCASH_DEPS_TARGET_DIR: /cache/_target/rustzcash_deps
-    OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR: /cache/_target/etherlink_wasm_runtime
+    OCTEZ_RUST_DEPS_TARGET_DIR: /home/tezos/.cache/_target/rust_deps
+    OCTEZ_RUSTZCASH_DEPS_TARGET_DIR: /home/tezos/.cache/_target/rustzcash_deps
+    OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR: /home/tezos/.cache/_target/etherlink_wasm_runtime
   artifacts:
     paths:
     - octez-binaries/$ARCH/*
@@ -142,15 +142,15 @@ oc.build_x86_64-released:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - /cache/.cargo/registry/cache
+    - /home/tezos/.cache/.cargo/registry/home/tezos/.cache
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
-    - /cache/_sccache
+    - /home/tezos/.cache/_sccache
     policy: pull-push
   - key: rust-targets-$CI_JOB_NAME_SLUG
     paths:
-    - /cache/_target
+    - /home/tezos/.cache/_target
     policy: pull-push
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -168,11 +168,11 @@ oc.build_x86_64-released:
     ARCH: x86_64
     EXECUTABLE_FILES: script-inputs/released-executables
     CARGO_NET_OFFLINE: "false"
-    SCCACHE_DIR: /cache/_sccache
+    SCCACHE_DIR: /home/tezos/.cache/_sccache
     SCCACHE_CACHE_SIZE: 2G
-    OCTEZ_RUST_DEPS_TARGET_DIR: /cache/_target/rust_deps
-    OCTEZ_RUSTZCASH_DEPS_TARGET_DIR: /cache/_target/rustzcash_deps
-    OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR: /cache/_target/etherlink_wasm_runtime
+    OCTEZ_RUST_DEPS_TARGET_DIR: /home/tezos/.cache/_target/rust_deps
+    OCTEZ_RUSTZCASH_DEPS_TARGET_DIR: /home/tezos/.cache/_target/rustzcash_deps
+    OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR: /home/tezos/.cache/_target/etherlink_wasm_runtime
     COVERAGE_OPTIONS: --instrument-with bisect_ppx
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
