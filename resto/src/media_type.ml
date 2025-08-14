@@ -31,7 +31,7 @@ module Make (Encoding : Resto.ENCODING) = struct
     name : Cohttp.Accept.media_range;
     q : int option;
     pp : 'a. 'a Encoding.t -> Format.formatter -> string -> unit;
-    construct : 'a. 'a Encoding.t -> 'a -> string;
+    construct : 'a. 'a Encoding.t -> 'a -> string Lwt.t;
     construct_seq : 'a. 'a Encoding.t -> 'a -> (Bytes.t * int * int) Seq.t;
     destruct : 'a. 'a Encoding.t -> string -> ('a, string) result;
   }

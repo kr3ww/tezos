@@ -55,7 +55,7 @@ let json chunk_size =
       (fun _enc ppf raw ->
         let json = Ezjsonm.from_string raw in
         Format.fprintf ppf "%s" (Ezjsonm.to_string json));
-    construct;
+    construct = (fun enc v -> construct enc v |> Lwt.return);
     construct_seq =
       (fun enc v ->
         let item = construct enc v in

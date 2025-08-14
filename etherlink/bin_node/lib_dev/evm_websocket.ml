@@ -228,9 +228,9 @@ let handle_subscription
   Stdlib.Hashtbl.add subscriptions id stopper ;
   let iter () =
     let* () =
-      Lwt_stream.iter
+      Lwt_stream.iter_s
         (fun elt ->
-          let content =
+          let+ content =
             match elt with
             | Ok elt ->
                 output_media_type.construct
@@ -335,7 +335,7 @@ let rate_limit_messages worker frame_ts
           let id =
             match decode_message () with Error _ -> None | Ok {id; _} -> id
           in
-          let content =
+          let* content =
             mk_error_response output_media_type id
             @@ Rpc_errors.limit_exceeded
                  (rate_limit_reason messages_rate_limiter)
@@ -409,14 +409,14 @@ let on_frame worker fr frame_ts =
     let* response_content, subscription =
       match decode_message () with
       | Error err ->
-          let response =
+          let* response =
             mk_error_response output_media_type None
             @@ Rpc_errors.parse_error err
           in
           Lwt.return (response, None)
       | Ok request ->
           let* ws_response = handler request in
-          let response =
+          let* response =
             output_media_type.construct
               JSONRPC.response_encoding
               ws_response.response

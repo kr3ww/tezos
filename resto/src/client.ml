@@ -412,7 +412,7 @@ module Make (Encoding : Resto.ENCODING) (Call : CALL) = struct
         Logger.log_empty_request uri >>= fun log_request ->
         Lwt.return (None, None, log_request)
     | Service.Input input ->
-        let body = media.Media_type.construct input body in
+        media.Media_type.construct input body >>= fun body ->
         Logger.log_request ~media input uri body >>= fun log_request ->
         Lwt.return
           (Some (Cohttp_lwt.Body.of_string body), Some media, log_request))

@@ -232,22 +232,22 @@ module Make_selfserver (Encoding : Resto.ENCODING) (Log : LOGGING) : sig
       string ->
       ?headers:(* connection identifier for logging *)
                Cohttp.Header.t ->
-      ('o -> string) ->
+      ('o -> string Lwt.t) ->
       [< `Created of string option | `No_content | `Ok of 'o] ->
-      Cohttp_lwt_unix.Response.t * Cohttp_lwt.Body.t
+      (Cohttp_lwt_unix.Response.t * Cohttp_lwt.Body.t) Lwt.t
 
     val handle_rpc_answer_error :
       string ->
       ?headers:(* connection identifier for logging *)
                Cohttp.Header.t ->
-      ('e -> Cohttp_lwt.Body.t * Cohttp.Transfer.encoding) ->
+      ('e -> (Cohttp_lwt.Body.t * Cohttp.Transfer.encoding) Lwt.t) ->
       [< `Conflict of 'e
       | `Error of 'e
       | `Forbidden of 'e
       | `Gone of 'e
       | `Not_found of 'e
       | `Unauthorized of 'e ] ->
-      Cohttp_lwt_unix.Response.t * Cohttp_lwt.Body.t
+      (Cohttp_lwt_unix.Response.t * Cohttp_lwt.Body.t) Lwt.t
 
     val handle_rpc_answer_chunk :
       ?headers:Cohttp.Header.t ->

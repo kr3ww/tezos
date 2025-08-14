@@ -100,7 +100,7 @@ let json : Media_type.t =
               err
               raw
         | Ok json -> Json_repr.(pp (module Ezjsonm) ppf json));
-    construct;
+    construct = (fun enc v -> construct enc v |> Lwt.return);
     construct_seq = (fun enc v -> seqing @@ construct enc v);
     destruct =
       (fun enc body ->

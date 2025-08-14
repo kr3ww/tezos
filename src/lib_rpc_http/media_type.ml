@@ -47,7 +47,8 @@ let json =
     construct =
       (fun enc v ->
         let json = Data_encoding.Json.construct enc v in
-        Data_encoding.Json.to_string ~minify:true ~newline:true json);
+        Data_encoding.Json.to_string ~minify:true ~newline:true json
+        |> Lwt.return);
     construct_seq =
       (fun enc v ->
         let buffer = Bytes.create chunk_size_hint in
@@ -96,7 +97,9 @@ let bson =
                 bson
             in
             Data_encoding.Json.pp ppf json);
-    construct = (fun env v -> Bytes.unsafe_to_string (construct_bytes env v));
+    construct =
+      (fun env v ->
+        Bytes.unsafe_to_string (construct_bytes env v) |> Lwt.return);
     construct_seq =
       (fun enc v ->
         let b = construct_bytes enc v in
@@ -161,7 +164,7 @@ let octet_stream =
               ";; binary equivalent of the following json@.%a"
               Data_encoding.Json.pp
               (Data_encoding.Json.construct (dynsize enc) v));
-    construct = construct_string;
+    construct = (fun enc v -> construct_string enc v |> Lwt.return);
     construct_seq =
       (fun enc v ->
         let b = construct_bytes enc v in

@@ -211,9 +211,10 @@ module Make_selfserver (Encoding : Resto.ENCODING) (Log : LOGGING) = struct
           (Response.make ~status:`Not_found ~headers (), Cohttp_lwt.Body.empty)
 
     let handle_rpc_answer con_string ?headers output answer =
+      let open Lwt.Syntax in
       match answer with
       | `Ok o ->
-          let body = output o in
+          let+ body = output o in
           Log.log_debug "server (%s) response code:200" con_string ;
           Log.log_debug "server (%s) response body: %s" con_string body ;
           let encoding = Transfer.Fixed (Int64.of_int (String.length body)) in
@@ -221,7 +222,8 @@ module Make_selfserver (Encoding : Resto.ENCODING) (Log : LOGGING) = struct
             Cohttp_lwt.Body.of_string body )
       | `No_content ->
           Log.log_debug "server (%s) response code:204 (no content)" con_string ;
-          (Response.make ~status:`No_content (), Cohttp_lwt.Body.empty)
+          Lwt.return
+            (Response.make ~status:`No_content (), Cohttp_lwt.Body.empty)
       | `Created s ->
           let headers = Header.init () in
           let headers =
@@ -230,38 +232,40 @@ module Make_selfserver (Encoding : Resto.ENCODING) (Log : LOGGING) = struct
             | Some s -> Header.add headers "location" s
           in
           Log.log_debug "server (%s) response code:201 (created)" con_string ;
-          (Response.make ~status:`Created ~headers (), Cohttp_lwt.Body.empty)
+          Lwt.return
+            (Response.make ~status:`Created ~headers (), Cohttp_lwt.Body.empty)
 
     let handle_rpc_answer_error con_string ?headers error answer =
+      let open Lwt.Syntax in
       match answer with
       | `Unauthorized e ->
           Log.log_info "server (%s) response code: 401" con_string ;
-          let body, encoding = error e in
+          let+ body, encoding = error e in
           let status = `Unauthorized in
           (Response.make ~status ~encoding ?headers (), body)
       | `Forbidden e ->
           Log.log_info "server (%s) response code: 403" con_string ;
-          let body, encoding = error e in
+          let+ body, encoding = error e in
           let status = `Forbidden in
           (Response.make ~status ~encoding ?headers (), body)
       | `Gone e ->
           Log.log_info "server (%s) response code: 410" con_string ;
-          let body, encoding = error e in
+          let+ body, encoding = error e in
           let status = `Gone in
           (Response.make ~status ~encoding ?headers (), body)
       | `Not_found e ->
           Log.log_info "server (%s) response code: 404" con_string ;
-          let body, encoding = error e in
+          let+ body, encoding = error e in
           let status = `Not_found in
           (Response.make ~status ~encoding ?headers (), body)
       | `Conflict e ->
           Log.log_info "server (%s) response code: 409" con_string ;
-          let body, encoding = error e in
+          let+ body, encoding = error e in
           let status = `Conflict in
           (Response.make ~status ~encoding ?headers (), body)
       | `Error e ->
           Log.log_info "server (%s) response code: 500" con_string ;
-          let body, encoding = error e in
+          let+ body, encoding = error e in
           let status = `Internal_server_error in
           (Response.make ~status ~encoding ?headers (), body)
 
@@ -352,7 +356,9 @@ module Make (Encoding : Resto.ENCODING) (Log : LOGGING) = struct
           let elt = s.Resto_directory.Answer.next () in
           (* [pick] will cancel [elt] if [stopped] resolves,
              [pick] will effectlessly attempt to cancel [stopped] if [elt] resolves *)
-          Lwt.pick [stopped; elt] >|= Option.map to_string)
+          Lwt.pick [stopped; elt] >>= function
+          | None -> Lwt.return_none
+          | Some e -> to_string e >|= Option.some)
     in
     let shutdown () =
       Log.log_info "server (%s) closing bound streamed connection" con_string ;
@@ -458,10 +464,8 @@ module Make (Encoding : Resto.ENCODING) (Log : LOGGING) = struct
         match answer with
         | (`Ok _ | `No_content | `Created _) as a ->
             let output = output_media_type.construct s.types.output in
-            let response =
-              Handlers.handle_rpc_answer con_string ~headers output a
-            in
-            lwt_return_ok_response response
+            Handlers.handle_rpc_answer con_string ~headers output a
+            >>= fun response -> lwt_return_ok_response response
         | `OkChunk _ as a ->
             let output_seq = output_media_type.construct_seq s.types.output in
             Log.lwt_log_debug
@@ -489,9 +493,9 @@ module Make (Encoding : Resto.ENCODING) (Log : LOGGING) = struct
                   Log.log_info
                     "server (%s) error: response body (empty)"
                     con_string ;
-                  (Cohttp_lwt.Body.empty, Transfer.Fixed 0L)
+                  Lwt.return (Cohttp_lwt.Body.empty, Transfer.Fixed 0L)
               | Some e ->
-                  let s = output_media_type.construct s.types.error e in
+                  output_media_type.construct s.types.error e >|= fun s ->
                   Log.log_info
                     "server (%s) error: response body: %s"
                     con_string
@@ -499,10 +503,8 @@ module Make (Encoding : Resto.ENCODING) (Log : LOGGING) = struct
                   ( Cohttp_lwt.Body.of_string s,
                     Transfer.Fixed (Int64.of_int (String.length s)) )
             in
-            let response =
-              Handlers.handle_rpc_answer_error con_string ~headers error a
-            in
-            lwt_return_ok_response response)
+            Handlers.handle_rpc_answer_error con_string ~headers error a
+            >>= fun response -> lwt_return_ok_response response)
     | `HEAD ->
         (* TODO ??? *)
         Lwt.return_error `Not_implemented

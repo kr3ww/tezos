@@ -37,7 +37,7 @@ module Make (Encoding : Resto.ENCODING) : sig
        serialisation is at least as big as the serialised value (large), the
        writing on the network takes a long time. In that case, there is
        [construct_seq] below. *)
-    construct : 'a. 'a Encoding.t -> 'a -> string;
+    construct : 'a. 'a Encoding.t -> 'a -> string Lwt.t;
     (* [construct_seq] constructs the answer lazily as chunks of text to be
        blitted onto whatever buffer/socket/other the server is handling
        internally. This is meant to circumvent the issues mentioned above. Note

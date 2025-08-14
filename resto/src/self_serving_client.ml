@@ -48,7 +48,9 @@ module Make (Encoding : Resto.ENCODING) (Log : Server.LOGGING) = struct
 
       let create_stream to_string s =
         Lwt_stream.from (fun () ->
-            s.Resto_directory.Answer.next () >|= Option.map to_string)
+            s.Resto_directory.Answer.next () >>= function
+            | None -> Lwt.return_none
+            | Some a -> to_string a >|= Option.some)
 
       let call ~headers ?body meth uri path =
         Directory.lookup server.root () meth path
@@ -82,21 +84,22 @@ module Make (Encoding : Resto.ENCODING) (Log : Server.LOGGING) = struct
         | Ok answer -> (
             let output = output_media_type.construct s.types.output in
             let error = function
-              | None -> (Cohttp_lwt.Body.empty, Cohttp.Transfer.Fixed 0L)
+              | None ->
+                  Lwt.return (Cohttp_lwt.Body.empty, Cohttp.Transfer.Fixed 0L)
               | Some e ->
-                  let s = output_media_type.construct s.types.error e in
+                  output_media_type.construct s.types.error e >|= fun s ->
                   ( Cohttp_lwt.Body.of_string s,
                     Cohttp.Transfer.Fixed (Int64.of_int (String.length s)) )
             in
             match answer with
             | (`Ok _ | `No_content | `Created _) as a ->
-                Lwt.return_ok
+                Lwt_result.ok
                 @@ Server.Handlers.handle_rpc_answer "local" ~headers output a
             | `OkChunk v ->
                 (* When in self-serving mode, there is no point in
                    constructing a sequence just to mash it all together, we
                    ignore Chunk *)
-                Lwt.return_ok
+                Lwt_result.ok
                 @@ Server.Handlers.handle_rpc_answer
                      "local"
                      ~headers
@@ -110,7 +113,7 @@ module Make (Encoding : Resto.ENCODING) (Log : Server.LOGGING) = struct
                     Cohttp_lwt.Body.of_stream body )
             | ( `Unauthorized _ | `Forbidden _ | `Gone _ | `Not_found _
               | `Conflict _ | `Error _ ) as a ->
-                Lwt.return_ok
+                Lwt_result.ok
                 @@ Server.Handlers.handle_rpc_answer_error
                      "local"
                      ~headers

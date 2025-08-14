@@ -40,7 +40,8 @@ let json =
     construct =
       (fun enc v ->
         Ezjsonm.value_to_string @@ Json_repr.Ezjsonm.repr
-        @@ Json_encoding.construct enc v);
+        @@ Json_encoding.construct enc v
+        |> Lwt.return);
     construct_seq =
       (fun enc v ->
         let item =

@@ -468,7 +468,7 @@ let disconnect {conn; _} = disconnect conn
 
 let send_jsonrpc_request client (request : JSONRPC.request) =
   let open Lwt_syntax in
-  let message = client.media.construct JSONRPC.request_encoding request in
+  let* message = client.media.construct JSONRPC.request_encoding request in
   let opcode = if client.binary then Websocket.Frame.Opcode.Binary else Text in
   let response, resolver = Lwt.task () in
   Request_table.replace

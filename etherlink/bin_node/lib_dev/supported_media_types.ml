@@ -18,12 +18,13 @@ let m_json =
               "Data_encoding.Json.construct"
             @@ fun _ -> Data_encoding.Json.construct enc v
           in
-          Opentelemetry.Trace.with_
+          Opentelemetry_lwt.Trace.with_
             ~kind:Span_kind_server
             ~service_name:"HTTP_server"
             "Data_encoding.Json.to_string"
           @@ fun _ ->
-          Data_encoding.Json.to_string ~minify:true ~newline:true json);
+          Lwt.return
+          @@ Data_encoding.Json.to_string ~minify:true ~newline:true json);
     }
 
 let json_with_charset charset =

@@ -102,12 +102,9 @@ let respond ?status ?code ?headers media v =
   return response
 
 let respond_error ?status ?code ?headers media err =
-  respond
-    ?status
-    ?code
-    ?headers
-    media
-    (encode media Rpc_encodings.JSONRPC.error_encoding err)
+  let open Lwt_syntax in
+  let* response = encode media Rpc_encodings.JSONRPC.error_encoding err in
+  respond ?status ?code ?headers media response
 
 let get_params :
     type params.
@@ -154,7 +151,9 @@ let dream_path (path : _ Path.t) : string =
   "/" ^ String.concat "/" (to_segments (Resto.Internal.to_path path))
 
 let bad_request media msg =
-  respond ~status:`Bad_Request media (encode media Data_encoding.string msg)
+  let open Lwt_syntax in
+  let* response = encode media Data_encoding.string msg in
+  respond ~status:`Bad_Request media response
 
 let make_gen_route :
     type params query input.
@@ -201,7 +200,8 @@ let make_route service handler =
   let output_encoding = Service.output_encoding service in
   let* output = handler ~params ~query input in
   let media = accept_media request in
-  respond media (encode media output_encoding output)
+  let* response = encode media output_encoding output in
+  respond media response
 
 let make_tz_route service handler =
   make_gen_route service @@ fun request ~params ~query input ->
@@ -211,12 +211,11 @@ let make_tz_route service handler =
   match output with
   | Ok output ->
       let output_encoding = Service.output_encoding service in
-      respond media (encode media output_encoding output)
+      let* response = encode media output_encoding output in
+      respond media response
   | Error e ->
-      respond
-        ~status:`Internal_Server_Error
-        media
-        (encode media trace_encoding e)
+      let* response = encode media trace_encoding e in
+      respond ~status:`Internal_Server_Error media response
 
 let make_opt_tz_route service handler =
   make_gen_route service @@ fun request ~params ~query input ->
@@ -226,20 +225,19 @@ let make_opt_tz_route service handler =
   match output with
   | Ok (Some output) ->
       let output_encoding = Service.output_encoding service in
-      respond media (encode media output_encoding output)
+      let* response = encode media output_encoding output in
+      respond media response
   | Ok None ->
-      respond
-        ~status:`Not_Found
-        media
-        (encode
-           media
-           Data_encoding.string
-           (Dream.target request ^ " not found on server"))
+      let* response =
+        encode
+          media
+          Data_encoding.string
+          (Dream.target request ^ " not found on server")
+      in
+      respond ~status:`Not_Found media response
   | Error e ->
-      respond
-        ~status:`Internal_Server_Error
-        media
-        (encode media trace_encoding e)
+      let* response = encode media trace_encoding e in
+      respond ~status:`Internal_Server_Error media response
 
 let make_stream_route service handler =
   make_gen_route service @@ fun request ~params ~query input ->
@@ -252,7 +250,7 @@ let make_stream_route service handler =
   let* () =
     Lwt_stream.iter_s
       (fun output ->
-        let chunk = encode media output_encoding output in
+        let* chunk = encode media output_encoding output in
         let* () = Dream.write response_stream chunk in
         Dream.flush response_stream)
       stream
@@ -269,11 +267,10 @@ let make_metrics_route path =
   return response
 
 let send_error media websocket error =
+  let open Lwt_syntax in
   let text_or_binary = match media with `Json -> `Text | `Octets -> `Binary in
-  Dream.send
-    ~text_or_binary
-    websocket
-    (encode media Rpc_encodings.JSONRPC.error_encoding error)
+  let* response = encode media Rpc_encodings.JSONRPC.error_encoding error in
+  Dream.send ~text_or_binary websocket response
 
 let make_jsonrpc_websocket_route path
     (handler : Rpc_encodings.websocket_handler) =
@@ -293,7 +290,7 @@ let make_jsonrpc_websocket_route path
       Lwt_stream.iter_s
         (function
           | Ok output ->
-              let output =
+              let* output =
                 encode output_media Subscription.notification_encoding output
               in
               (* WARNING: https://gitlab.com/tezos/tezos/-/issues/7645
@@ -347,7 +344,7 @@ let make_jsonrpc_websocket_route path
               send_error output_media websocket (Rpc_errors.parse_error msg)
           | Ok input ->
               let* ws_response = handler input in
-              let response =
+              let* response =
                 encode
                   output_media
                   JSONRPC.response_encoding

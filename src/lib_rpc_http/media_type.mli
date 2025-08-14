@@ -27,7 +27,7 @@ type t = Resto_cohttp.Media_type.Make(Tezos_rpc.Encoding).t = {
   name : Cohttp.Accept.media_range;
   q : int option;
   pp : 'a. 'a Data_encoding.t -> Format.formatter -> string -> unit;
-  construct : 'a. 'a Data_encoding.t -> 'a -> string;
+  construct : 'a. 'a Data_encoding.t -> 'a -> string Lwt.t;
   construct_seq : 'a. 'a Data_encoding.t -> 'a -> (Bytes.t * int * int) Seq.t;
   destruct : 'a. 'a Data_encoding.t -> string -> ('a, string) result;
 }
