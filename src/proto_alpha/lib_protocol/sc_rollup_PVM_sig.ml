@@ -750,6 +750,7 @@ module type Generic_pvm_context_sig = sig
   val verify_proof :
     proof -> (tree -> (tree * 'a) Lwt.t) -> (tree * 'a) option Lwt.t
 
+  (* produce_proof_from_context *)
   val produce_proof :
     Tree.t -> tree -> (tree -> (tree * 'a) Lwt.t) -> (proof * 'a) option Lwt.t
 end

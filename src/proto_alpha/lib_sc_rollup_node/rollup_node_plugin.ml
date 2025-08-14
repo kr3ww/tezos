@@ -36,4 +36,5 @@ module Plugin : Protocol_plugin_sig.S = struct
   module Pvm = Pvm_plugin
 end
 
+(* XXX *)
 let () = Protocol_plugins.register (module Plugin)

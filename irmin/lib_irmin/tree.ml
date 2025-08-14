@@ -2764,6 +2764,7 @@ module Make (P : Backend.S) = struct
       tree
   end
 
+  (* PRODUCE_proof in irm*)
   let produce_proof repo kinded_key f =
     Env.with_set_produce @@ fun env ~start_serialise ->
     let tree = import_with_env ~env repo kinded_key in
@@ -2797,8 +2798,21 @@ module Make (P : Backend.S) = struct
     (* First convert to proof to [Env] *)
     let h = Proof.(load_proof ~env (state p) Fun.id) in
     (* Then check that the consistency of the proof *)
-    if not (equal_kinded_hash before h) then
-      Irmin_proof.bad_proof_exn "verify_proof: invalid before hash";
+    (if not (equal_kinded_hash before h) then
+       let bef =
+         match before with
+         | `Node hash -> Format.asprintf "Node(%a)" pp_hash hash
+         | `Contents (hash, _) -> Format.asprintf "Contents(%a)" pp_hash hash
+       in
+       let giv =
+         match h with
+         | `Node hash -> Format.asprintf "Node(%a)" pp_hash hash
+         | `Contents (hash, _) -> Format.asprintf "Contents(%a)" pp_hash hash
+       in
+       Irmin_proof.bad_proof_exn
+         (Format.sprintf "verify_proof: invalid before hash. Bef:%s, giv:%s" bef
+            giv));
+
     let tree = pruned_with_env ~env h in
     Lwt.catch
       (fun () ->

@@ -195,6 +195,8 @@ end
     These types are used only by the light mode and it is recommended
     to avoid extending their usage: only the light mode should use them. *)
 module Proof_types = struct
+  (* The types of merkle proofs manipulated by Tezos. *)
+
   (** Whether an RPC caller requests an entirely shallow Merkle tree ([Hole])
     or whether the returned tree should contain data at the given key
     ([Raw_context]) *)

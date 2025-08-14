@@ -32,8 +32,9 @@ open Alpha_context
     It is imperative that this is aligned with the protocol's implementation.
 *)
 module Wasm_2_0_0_proof_format =
-  Irmin_context.Proof
-    (struct
+  (* HERE WE ARE: The module given to WASM PVM to produce proofs *)
+    Irmin_context.Proof
+      (struct
       include Sc_rollup.State_hash
 
       let of_context_hash = Sc_rollup.State_hash.context_hash_to_state_hash
@@ -135,6 +136,13 @@ type unsafe_patch =
   | Patch_durable_storage of {key : string; value : string}
 
 module Impl : Pvm_sig.S with type Unsafe_patches.t = unsafe_patch = struct
+  (* produce_proof_with_context Provided by Wasm_2_0_0_proof_format. When Asking
+     for the type of Wasm_2_0_0_proof_format, I see in the signature:
+
+     val produce_proof :
+       Irmin_context.rw_index ->
+       tree -> (tree -> (tree * 'a) Lwt.t) -> (proof * 'a) option Lwt.t
+  *)
   module PVM =
     Sc_rollup.Wasm_2_0_0PVM.Make (Make_backend) (Wasm_2_0_0_proof_format)
   include PVM

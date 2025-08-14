@@ -14,6 +14,8 @@
  * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
  *)
 
+(* HERE Proof structures of Irmin *)
+
 module type S = sig
   (** Proofs are compact representations of trees which can be shared between
       peers.

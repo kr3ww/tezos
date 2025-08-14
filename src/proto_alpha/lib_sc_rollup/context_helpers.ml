@@ -45,6 +45,7 @@ module In_memory = struct
   let verify_proof p f =
     Lwt.map Result.to_option (Context_binary.verify_tree_proof p f)
 
+  (* produce_proof_from_context in memory *)
   let produce_proof context state step =
     let open Lwt_syntax in
     let* context = Context_binary.add_tree context [] state in

@@ -24,6 +24,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+(* WHERE IS THIS USED? *)
 type tree_instance = ..
 
 type key = string list

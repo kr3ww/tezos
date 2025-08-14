@@ -50,6 +50,7 @@ module Extend (Pvm : PVM) = struct
   let make_empty_state = Tezos_context_memory.Context_binary.make_empty_tree
 end
 
+(* PVM instances *)
 module Arith : S = Extend (Sc_rollup.ArithPVM.Make (Context_helpers.In_memory))
 
 module Wasm : S =

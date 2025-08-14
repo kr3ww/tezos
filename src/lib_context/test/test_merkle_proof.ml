@@ -578,6 +578,7 @@ module Proof32_V1 = struct
 end
 
 let () =
+  (* TODO: could/should we test our generic proofs production with these tests> *)
   let module Proof2_V1 =
     Proof2 (Tezos_context_merkle_proof_encoding.Merkle_proof_encoding.V1.Tree2) in
   let module Proof32_V2 =

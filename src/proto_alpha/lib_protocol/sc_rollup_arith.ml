@@ -1636,6 +1636,7 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_pvm_context_sig) :
     | None -> tzfail Arith_proof_verification_failed
     | Some (_state, request) -> return request
 
+  (* produce_proof_from_context *)
   let produce_proof context ~is_reveal_enabled input_given state =
     let open Lwt_result_syntax in
     let*! result =

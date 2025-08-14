@@ -65,6 +65,8 @@ module Sc_rollup = struct
   module Metadata = Sc_rollup_metadata_repr
   module Dal_parameters = Sc_rollup_dal_parameters_repr
   module Dissection_chunk = Sc_rollup_dissection_chunk_repr
+
+  (* Why a full include of Sc_rollup_PVM_sig below? *)
   include Sc_rollup_PVM_sig
   module ArithPVM = Sc_rollup_arith
   module Wasm_2_0_0PVM = Sc_rollup_wasm.V2_0_0

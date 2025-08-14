@@ -274,11 +274,14 @@ struct
     Hash.of_context_hash hash
 
   let produce_proof index tree step =
+    (* HERE WE ARE: The function produce_proof as exposed by PVM Sig's
+       Generic_pvm_context_sig interface *)
     let open Lwt_syntax in
     (* Committing the context is required by Irmin to produce valid proofs. *)
     let* _commit_key = raw_commit index tree in
     match Tree.kinded_key tree with
     | Some k ->
+        (* This is a helper defined in src/lib_context/helpers/context.ml *)
         let* p = IStoreProof.produce_tree_proof index.repo k step in
         return_some p
     | None -> return_none

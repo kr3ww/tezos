@@ -118,6 +118,7 @@ let check_proof_size ~current_tick ~proof_size_limit context input_opt s =
         .reveal_activation_level
   in
   let open Lwt_syntax in
+  (* produce_proof_AUX *)
   let* proof = Prover.produce_proof context ~is_reveal_enabled input_opt s in
   match proof with
   | Error _ ->
