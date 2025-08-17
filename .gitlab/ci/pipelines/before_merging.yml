@@ -1474,6 +1474,7 @@ etherlink.build:static-x86_64:
     paths:
     - octez-evm-*
     - etherlink-*
+    - fa-bridge-*
     when: on_success
 
 etherlink.build:static-arm64:
