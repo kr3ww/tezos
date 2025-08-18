@@ -703,44 +703,53 @@ module State = struct
     (* Store all transactions from the block. *)
     match block.transactions with
     | Ethereum_types.TxHash hashes ->
-        List.fold_left_map_es
-          (fun cumulative_execution_gas hash ->
-            let* receipt =
-              let* receipt_opt =
-                Etherlink_durable_storage.transaction_receipt
-                  (read_from_state evm_state)
-                  ~block_hash:block.hash
-                  hash
+        let* cumulative_execution_gas, infosandreceipts =
+          List.fold_left_map_es
+            (fun cumulative_execution_gas hash ->
+              let* receipt =
+                let* receipt_opt =
+                  Etherlink_durable_storage.transaction_receipt
+                    (read_from_state evm_state)
+                    ~block_hash:block.hash
+                    hash
+                in
+                match receipt_opt with
+                | Some receipt -> return receipt
+                | None ->
+                    failwith
+                      "Receipt missing for %a"
+                      Ethereum_types.pp_hash
+                      hash
               in
-              match receipt_opt with
-              | Some receipt -> return receipt
-              | None ->
-                  failwith "Receipt missing for %a" Ethereum_types.pp_hash hash
-            in
-            let* object_ =
-              let* object_opt =
-                Etherlink_durable_storage.transaction_object
-                  (read_from_state evm_state)
-                  hash
+              let* object_ =
+                let* object_opt =
+                  Etherlink_durable_storage.transaction_object
+                    (read_from_state evm_state)
+                    hash
+                in
+                match object_opt with
+                | Some object_ -> return object_
+                | None ->
+                    failwith "Object missing for %a" Ethereum_types.pp_hash hash
               in
-              match object_opt with
-              | Some object_ -> return object_
-              | None ->
-                  failwith "Object missing for %a" Ethereum_types.pp_hash hash
-            in
-            let info = Transaction_info.of_receipt_and_object receipt object_ in
-            let* () = Evm_store.Transactions.store conn info in
-            return
-              ( Z.add
-                  cumulative_execution_gas
-                  (execution_gas
-                     ~base_fee_per_gas
-                     ~da_fee_per_byte
-                     receipt
-                     object_),
-                receipt ))
-          Z.zero
-          hashes
+              let info =
+                Transaction_info.of_receipt_and_object receipt object_
+              in
+              return
+                ( Z.add
+                    cumulative_execution_gas
+                    (execution_gas
+                       ~base_fee_per_gas
+                       ~da_fee_per_byte
+                       receipt
+                       object_),
+                  (info, receipt) ))
+            Z.zero
+            hashes
+        in
+        let infos, receipts = List.split infosandreceipts in
+        let* () = Evm_store.Transactions.store_n conn infos in
+        return (cumulative_execution_gas, receipts)
     | TxFull _ ->
         (* Block must be read without the transactions objects. Even though
            we could be resilient and store the objects, it doesn't make sense

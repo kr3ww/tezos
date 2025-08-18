@@ -232,7 +232,7 @@ val context_hash_of_block_hash :
   conn -> Ethereum_types.block_hash -> Irmin_context.hash option tzresult Lwt.t
 
 module Transactions : sig
-  val store : conn -> Transaction_info.t -> unit tzresult Lwt.t
+  val store_n : conn -> Transaction_info.t list -> unit tzresult Lwt.t
 
   val find_receipt :
     conn -> Ethereum_types.hash -> Transaction_receipt.t option tzresult Lwt.t
