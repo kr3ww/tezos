@@ -16,9 +16,13 @@
 ### Metrics changes
 
 - Size informations about tx container was using tx_pool only. Now
-if you activate tx_queue it show the size of the tx_queue.
+if you activate tx_queue it show the size of the tx_queue. (!18996)
 
 ### Command-line interface changes
+
+- Promote `tx_queue` configuration parameters out of experimental features.
+Deprecate `tx_pool_timeout_limit`, `tx_pool_addr_limit` and `tx_pool_tx_per_addr_limit`
+in favor of the `tx_queue` parameters. (!18994)
 
 ### Execution changes
 
@@ -32,6 +36,8 @@ if you activate tx_queue it show the size of the tx_queue.
 features. They can be modified or removed without any deprecation notices. If
 you start using them, you probably want to use `octez-evm-node check config
 --config-file PATH` to assert your configuration file is still valid.*
+
+- Remove `tx_queue` configuration parameters. (!18994)
 
 ## Version 0.38 (2025-08-13)
 
