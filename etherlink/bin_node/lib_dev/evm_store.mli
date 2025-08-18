@@ -253,6 +253,10 @@ module Transactions : sig
     Ethereum_types.quantity ->
     int ->
     Transaction_receipt.t list tzresult Lwt.t
+    
+  (** [batch_store] performs an SQL batch insert on a list of transactions. 
+      It can perform better than a series of individual inserts in some cases *)
+  val batch_store : conn -> Transaction_info.t list -> unit tzresult Lwt.t
 end
 
 module Irmin_chunks : sig

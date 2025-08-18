@@ -858,6 +858,53 @@ DO UPDATE SET value = excluded.value
     let clear_before =
       (level ->. unit) ~name:__FUNCTION__ ~table
       @@ {|DELETE FROM transactions WHERE block_number < ?|}
+
+    module TransactionBatchInsertParam = struct
+      type t = Pack : 'a Caqti_type.t * 'a -> t
+
+      let empty = Pack (Caqti_type.unit, ())
+
+      let add t x (Pack (t', x')) = Pack (t2 t' t, (x', x))
+    end
+
+    let insert_n store transactions =
+      let literal_sql =
+        "INSERT INTO transactions (block_hash, block_number, index_, hash, \
+         from_, to_, receipt_fields, object_fields) VALUES "
+        ^ (List.map (fun _ -> "(?, ?, ?, ?, ?, ?, ?, ?)") transactions
+          |> String.concat ", ")
+      in
+      let (TransactionBatchInsertParam.Pack (params, values)) =
+        List.fold_left
+          (fun pack
+               ({
+                  block_hash = b_hash;
+                  block_number;
+                  index;
+                  hash;
+                  from;
+                  to_;
+                  receipt_fields = r_fields;
+                  object_fields = o_fields;
+                } :
+                 Transaction_info.t) ->
+            TransactionBatchInsertParam.add
+              (t8
+                 block_hash
+                 level
+                 quantity
+                 root_hash
+                 address
+                 (option address)
+                 receipt_fields
+                 object_fields)
+              (b_hash, block_number, index, hash, from, to_, r_fields, o_fields)
+              pack)
+          TransactionBatchInsertParam.empty
+          transactions
+      in
+      let request = (params ->. unit) ~oneshot:true ~name:__FUNCTION__ ~table literal_sql in
+      with_connection store @@ fun conn -> Db.exec conn request values
   end
 
   module Block_storage_mode = struct
@@ -1651,6 +1698,9 @@ module Transactions = struct
   let clear_before store level =
     with_connection store @@ fun conn ->
     Db.exec conn Q.Transactions.clear_before level
+
+  let batch_store store transactions =
+    Q.Transactions.insert_n store transactions
 end
 
 module Irmin_chunks = struct
