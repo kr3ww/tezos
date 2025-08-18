@@ -10,14 +10,15 @@ open Caqti_type.Std
 open Request
 
 let select_pending_confirmation =
-  (int ->? string) @@ {|SELECT hash FROM pending_confirmations WHERE level = ?|}
+  (int ->? string) ~name:__FUNCTION__
+  @@ {|SELECT hash FROM pending_confirmations WHERE level = ?|}
 
 let get_pending_confirmation conn level =
   with_connection conn @@ fun conn ->
   Db.find_opt conn select_pending_confirmation level
 
 let insert_blueprint =
-  (t3 int string int64 ->. unit)
+  (t3 int string int64 ->. unit) ~name:__FUNCTION__
   @@ {eos|INSERT INTO blueprints (id, payload, timestamp) VALUES (?, ?, ?)|eos}
 
 let store_blueprint conn level payload timestamp =
@@ -25,57 +26,303 @@ let store_blueprint conn level payload timestamp =
   Db.exec conn insert_blueprint (level, payload, timestamp)
 
 let insert_block =
-  (t3 int string string ->. unit)
+  (t3 int string string ->. unit) ~name:__FUNCTION__
   @@ {eos|INSERT INTO blocks (level, hash, block) VALUES (?, ?, ?)|eos}
 
 let store_block conn level hash block =
   with_connection conn @@ fun conn ->
   Db.exec conn insert_block (level, hash, block)
 
-module TransactionParam = struct
-  type t = Pack : 'a Caqti_type.t * 'a -> t
+let transaction_caqti_type =
+  t8 string int string string string (option string) string string
 
-  let empty = Pack (Caqti_type.unit, ())
+let insert_transaction =
+  (transaction_caqti_type ->. unit) ~name:__FUNCTION__
+  @@ {eos|INSERT INTO transactions (block_hash, block_number, index_, hash, from_, to_, receipt_fields, object_fields) VALUES (?, ?, ?, ?, ?, ?, ?, ?)|eos}
 
-  let add t x (Pack (t', x')) = Pack (Caqti_type.t2 t' t, (x', x))
-end
+let store_transaction conn tx =
+  with_connection conn @@ fun conn -> Db.exec conn insert_transaction tx
 
-let insert_n_transactions conn transactions =
-  let literal_sql =
-    "INSERT INTO transactions (block_hash, block_number, index_, hash, from_, \
-     to_, receipt_fields, object_fields) VALUES "
-    ^ (List.map (fun _ -> "(?, ?, ?, ?, ?, ?, ?, ?)") transactions
-      |> String.concat ", ")
-  in
-  Octez_telemetry.Trace.with_result "Parameter generation and execution"
-  @@ fun _ ->
-  let (TransactionParam.Pack (typ, values)) =
-    List.fold_left
-      (fun pack
-           ( block_hash,
-             block_number,
-             index_,
-             hash,
-             from_,
-             to_,
-             receipt_fields,
-             object_fields ) ->
-        TransactionParam.add
-          (t8 string int string string string (option string) string string)
-          ( block_hash,
-            block_number,
-            index_,
-            hash,
-            from_,
-            to_,
-            receipt_fields,
-            object_fields )
-          pack)
-      TransactionParam.empty
-      transactions
-  in
-  let query = (typ ->. unit) ~oneshot:true @@ literal_sql in
-  with_connection conn @@ fun conn -> Db.exec conn query values
+let insert_two_transactions =
+  (t2 transaction_caqti_type transaction_caqti_type ->. unit) ~name:__FUNCTION__
+  @@ {eos|INSERT INTO transactions (block_hash, block_number, index_, hash, from_, to_, receipt_fields, object_fields) 
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?)|eos}
+
+let store_two_transactions conn tx1 tx2 =
+  with_connection conn @@ fun conn ->
+  Db.exec conn insert_two_transactions (tx1, tx2)
+
+let insert_three_transactions =
+  (t3 transaction_caqti_type transaction_caqti_type transaction_caqti_type
+  ->. unit)
+    ~name:__FUNCTION__
+  @@ {eos|INSERT INTO transactions (block_hash, block_number, index_, hash, from_, to_, receipt_fields, object_fields) 
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?)|eos}
+
+let store_three_transactions conn tx1 tx2 tx3 =
+  with_connection conn @@ fun conn ->
+  Db.exec conn insert_three_transactions (tx1, tx2, tx3)
+
+let insert_four_transactions =
+  (t4
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+  ->. unit)
+    ~name:__FUNCTION__
+  @@ {eos|INSERT INTO transactions (block_hash, block_number, index_, hash, from_, to_, receipt_fields, object_fields) 
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),
+  (?, ?, ?, ?, ?, ?, ?, ?)|eos}
+
+let store_four_transactions conn tx1 tx2 tx3 tx4 =
+  with_connection conn @@ fun conn ->
+  Db.exec conn insert_four_transactions (tx1, tx2, tx3, tx4)
+
+let insert_five_transactions =
+  (t5
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+  ->. unit)
+    ~name:__FUNCTION__
+  @@ {eos|INSERT INTO transactions (block_hash, block_number, index_, hash, from_, to_, receipt_fields, object_fields) 
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),
+  (?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?)|eos}
+
+let store_five_transactions conn tx1 tx2 tx3 tx4 tx5 =
+  with_connection conn @@ fun conn ->
+  Db.exec conn insert_five_transactions (tx1, tx2, tx3, tx4, tx5)
+
+let insert_six_transactions =
+  (t6
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+  ->. unit)
+    ~name:__FUNCTION__
+  @@ {eos|INSERT INTO transactions (block_hash, block_number, index_, hash, from_, to_, receipt_fields, object_fields) 
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),
+  (?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?)|eos}
+
+let store_six_transactions conn tx1 tx2 tx3 tx4 tx5 tx6 =
+  with_connection conn @@ fun conn ->
+  Db.exec conn insert_six_transactions (tx1, tx2, tx3, tx4, tx5, tx6)
+
+let insert_seven_transactions =
+  (t7
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+  ->. unit)
+    ~name:__FUNCTION__
+  @@ {eos|INSERT INTO transactions (block_hash, block_number, index_, hash, from_, to_, receipt_fields, object_fields) 
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),
+  (?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?, ?, ?), 
+  (?, ?, ?, ?, ?, ?, ?, ?)|eos}
+
+let store_seven_transactions conn tx1 tx2 tx3 tx4 tx5 tx6 tx7 =
+  with_connection conn @@ fun conn ->
+  Db.exec conn insert_seven_transactions (tx1, tx2, tx3, tx4, tx5, tx6, tx7)
+
+let insert_eight_transactions =
+  (t8
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+  ->. unit)
+    ~name:__FUNCTION__
+  @@ {eos|INSERT INTO transactions (block_hash, block_number, index_, hash, from_, to_, receipt_fields, object_fields) 
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),
+  (?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),
+  (?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?)|eos}
+
+let store_eight_transactions conn tx1 tx2 tx3 tx4 tx5 tx6 tx7 tx8 =
+  with_connection conn @@ fun conn ->
+  Db.exec conn insert_eight_transactions (tx1, tx2, tx3, tx4, tx5, tx6, tx7, tx8)
+
+let insert_nine_transactions =
+  (t9
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+  ->. unit)
+    ~name:__FUNCTION__
+  @@ {eos|INSERT INTO transactions (block_hash, block_number, index_, hash, from_, to_, receipt_fields, object_fields) 
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),
+  (?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),
+  (?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?)|eos}
+
+let store_nine_transactions conn tx1 tx2 tx3 tx4 tx5 tx6 tx7 tx8 tx9 =
+  with_connection conn @@ fun conn ->
+  Db.exec
+    conn
+    insert_nine_transactions
+    (tx1, tx2, tx3, tx4, tx5, tx6, tx7, tx8, tx9)
+
+let insert_ten_transactions =
+  (t10
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+  ->. unit)
+    ~name:__FUNCTION__
+  @@ {eos|INSERT INTO transactions (block_hash, block_number, index_, hash, from_, to_, receipt_fields, object_fields) 
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),
+  (?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),
+  (?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),
+  (?, ?, ?, ?, ?, ?, ?, ?)|eos}
+
+let store_ten_transactions conn tx1 tx2 tx3 tx4 tx5 tx6 tx7 tx8 tx9 tx10 =
+  with_connection conn @@ fun conn ->
+  Db.exec
+    conn
+    insert_ten_transactions
+    (tx1, tx2, tx3, tx4, tx5, tx6, tx7, tx8, tx9, tx10)
+
+let insert_eleven_transactions =
+  (t11
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+  ->. unit)
+    ~name:__FUNCTION__
+  @@ {eos|INSERT INTO transactions (block_hash, block_number, index_, hash, from_, to_, receipt_fields, object_fields) 
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),
+  (?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),
+  (?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),
+  (?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?)|eos}
+
+let store_eleven_transactions conn tx1 tx2 tx3 tx4 tx5 tx6 tx7 tx8 tx9 tx10 tx11
+    =
+  with_connection conn @@ fun conn ->
+  Db.exec
+    conn
+    insert_eleven_transactions
+    (tx1, tx2, tx3, tx4, tx5, tx6, tx7, tx8, tx9, tx10, tx11)
+
+let insert_twelve_transactions =
+  (t12
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+     transaction_caqti_type
+  ->. unit)
+    ~name:__FUNCTION__
+  @@ {eos|INSERT INTO transactions (block_hash, block_number, index_, hash, from_, to_, receipt_fields, object_fields) 
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),
+  (?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),
+  (?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),
+  (?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?),(?, ?, ?, ?, ?, ?, ?, ?)|eos}
+
+let store_twelve_transactions conn tx1 tx2 tx3 tx4 tx5 tx6 tx7 tx8 tx9 tx10 tx11
+    tx12 =
+  with_connection conn @@ fun conn ->
+  Db.exec
+    conn
+    insert_twelve_transactions
+    (tx1, tx2, tx3, tx4, tx5, tx6, tx7, tx8, tx9, tx10, tx11, tx12)
+
+let rec insert_n_transactions conn transactions_list =
+  (* match transactions_list with
+     | tx :: txs ->
+         let* _ = store_transaction conn tx in
+         insert_n_transactions conn txs
+     | [] -> return_unit *)
+  match transactions_list with
+  | tx1 :: tx2 :: tx3 :: tx4 :: tx5 :: tx6 :: tx7 :: tx8 :: tx9 :: tx10 :: tx11
+    :: tx12 :: txs ->
+      let* _ =
+        store_twelve_transactions
+          conn
+          tx1
+          tx2
+          tx3
+          tx4
+          tx5
+          tx6
+          tx7
+          tx8
+          tx9
+          tx10
+          tx11
+          tx12
+      in
+      insert_n_transactions conn txs
+  | [tx1; tx2; tx3; tx4; tx5; tx6; tx7; tx8; tx9; tx10; tx11] ->
+      store_eleven_transactions
+        conn
+        tx1
+        tx2
+        tx3
+        tx4
+        tx5
+        tx6
+        tx7
+        tx8
+        tx9
+        tx10
+        tx11
+  | [tx1; tx2; tx3; tx4; tx5; tx6; tx7; tx8; tx9; tx10] ->
+      store_ten_transactions conn tx1 tx2 tx3 tx4 tx5 tx6 tx7 tx8 tx9 tx10
+  | [tx1; tx2; tx3; tx4; tx5; tx6; tx7; tx8; tx9] ->
+      store_nine_transactions conn tx1 tx2 tx3 tx4 tx5 tx6 tx7 tx8 tx9
+  | [tx1; tx2; tx3; tx4; tx5; tx6; tx7; tx8] ->
+      store_eight_transactions conn tx1 tx2 tx3 tx4 tx5 tx6 tx7 tx8
+  | [tx1; tx2; tx3; tx4; tx5; tx6; tx7] ->
+      store_seven_transactions conn tx1 tx2 tx3 tx4 tx5 tx6 tx7
+  | [tx1; tx2; tx3; tx4; tx5; tx6] ->
+      store_six_transactions conn tx1 tx2 tx3 tx4 tx5 tx6
+  | [tx1; tx2; tx3; tx4; tx5] ->
+      store_five_transactions conn tx1 tx2 tx3 tx4 tx5
+  | [tx1; tx2; tx3; tx4] -> store_four_transactions conn tx1 tx2 tx3 tx4
+  | [tx1; tx2; tx3] -> store_three_transactions conn tx1 tx2 tx3
+  | [tx1; tx2] -> store_two_transactions conn tx1 tx2
+  | tx :: [] -> store_transaction conn tx
+  | [] -> return_unit
 
 let insert_context_hash =
   (t2 int string ->. unit)
