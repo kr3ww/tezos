@@ -1,32 +1,45 @@
 #!/bin/bash
 
+wait_until_server_ready(){
+    SEARCH="the EVM node RPC server (resto) is listening to 127.0.0.1:$1"
+
+    echo "Waiting for '$SEARCH' in $2..."
+
+    until grep -q "$SEARCH" "$2"; do
+        sleep 2
+    done
+}    
+    
 cd .. && cd ..
 
 TEZOS_DIR=$(pwd)
 
 DATA_DIR="$TEZOS_DIR/local_test"
 NETWORK="mainnet"
-RPC_PORT=8545
+
+OBSERVER_RPC_PORT=8545
+OBSERVER_RPC_URL="http://localhost:$OBSERVER_RPC_PORT"
+
+RPC_PORT=8546
 RPC_URL="http://localhost:$RPC_PORT"
 
-LOGFILE="$DATA_DIR/node_logs.txt"
+OBSERVER_LOGFILE="$DATA_DIR/observer_logs.txt"
+RPC_LOGFILE="$DATA_DIR/rpc_logs.txt"
 
-./octez-evm-node run observer --network $NETWORK --data-dir $DATA_DIR --init-from-snapshot --dont-track-rollup-node --history rolling:1  > $LOGFILE 2>&1 & 
+./octez-evm-node run observer --network $NETWORK --data-dir $DATA_DIR --init-from-snapshot --dont-track-rollup-node --history rolling:1  > $OBSERVER_LOGFILE 2>&1 &
 
-PID=$!
+OBSERVER_PID=$!
 
-duration=60*10  
+wait_until_server_ready $OBSERVER_RPC_PORT $OBSERVER_LOGFILE
+
+./octez-evm-node experimental run rpc --data-dir $DATA_DIR --rpc-port $RPC_PORT --evm-node-endpoint $OBSERVER_RPC_URL  > $RPC_LOGFILE 2>&1 &
+
+RPC_PID=$!
+
+wait_until_server_ready $RPC_PORT $RPC_LOGFILE
+
+duration=60*10
 end=$((SECONDS + duration)) 
-
-SEARCH="the EVM node RPC server (resto) is listening to 127.0.0.1:$RPC_PORT"
-
-echo "Waiting for '$SEARCH' in $LOGFILE..."
-
-until grep -q "$SEARCH" "$LOGFILE"; do
-  sleep 2
-done
-
-echo "Server initiated..."
 
 while [ $SECONDS -lt $end ];
 do
@@ -56,4 +69,5 @@ done
 
 echo "Done!"
 
-kill $PID
+kill $OBSERVER_PID
+kill $RPC_PID
