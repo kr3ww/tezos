@@ -932,9 +932,9 @@ let start db ~config ~notify_ws_change ~first_block =
     Tx_queue.start
       ~config:
         {
-          max_size = 1000;
+          max_size = 1000L;
           max_transaction_batch_length = None;
-          max_lifespan_s = 5;
+          max_lifespan_s = 5L;
           tx_per_addr_limit = 10000L;
         }
       ~keep_alive:true

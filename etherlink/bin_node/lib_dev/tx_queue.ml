@@ -718,7 +718,10 @@ struct
                   [Error_monad.error_of_exn exn]) ;
             Lwt.return_unit
           in
-          if Compare.Int.(Queue.length state.queue < state.config.max_size) then (
+          if
+            Compare.Int64.(
+              Int64.of_int (Queue.length state.queue) < state.config.max_size)
+          then (
             (* Check number of txs by user in tx_queue. *)
             let nb_txs_in_queue =
               Transactions_per_addr.find
@@ -785,13 +788,13 @@ struct
                 let*? transactions_to_inject =
                   Seq.take
                     ~when_negative_length
-                    max_transaction_batch_length
+                    (Int64.to_int max_transaction_batch_length)
                     all_transactions
                 in
                 let*? remaining_transactions =
                   Seq.drop
                     ~when_negative_length
-                    max_transaction_batch_length
+                    (Int64.to_int max_transaction_batch_length)
                     all_transactions
                 in
                 return (transactions_to_inject, remaining_transactions)
@@ -807,7 +810,8 @@ struct
 
           let txns =
             Pending_transactions.drop
-              ~max_lifespan:(Ptime.Span.of_int_s state.config.max_lifespan_s)
+              ~max_lifespan:
+                (Ptime.Span.of_int_s (Int64.to_int state.config.max_lifespan_s))
               state.pending
           in
           let*! () =
@@ -932,14 +936,15 @@ struct
 
     let on_launch _self () ({config; keep_alive} : parameters) =
       let open Lwt_result_syntax in
+      let max_size = Int64.to_int config.max_size in
       return
         {
           queue = Queue.create ();
-          pending = Pending_transactions.empty ~start_size:(config.max_size / 4);
+          pending = Pending_transactions.empty ~start_size:(max_size / 4);
           (* start with /4 and let it grow if necessary to not allocate
              too much at start. *)
-          tx_object = Transaction_objects.empty ~start_size:(config.max_size / 4);
-          address_nonce = Address_nonce.empty ~start_size:(config.max_size / 10);
+          tx_object = Transaction_objects.empty ~start_size:(max_size / 4);
+          address_nonce = Address_nonce.empty ~start_size:(max_size / 10);
           (* start with /10 and let it grow if necessary to not allocate
              too much at start. It's expected to have less different
              addresses than transactions. *)
