@@ -6,8 +6,18 @@
 /// The whole module is inspired of `src/proto_alpha/lib_protocol/operation_repr.ml` to represent the operation
 use crate::contract::Contract;
 use crate::entrypoint::Entrypoint;
-use tezos_crypto_rs::{hash::BlsSignature, public_key::PublicKey, public_key_hash::PublicKeyHash};
+use tezos_crypto_rs::{
+    hash::{BlockHash, BlsSignature},
+    public_key::PublicKey,
+    public_key_hash::PublicKeyHash,
+};
 use tezos_data_encoding::{enc::BinWriter, nom::NomReader, types::Narith, types::WithDefaultValue};
+
+#[derive(PartialEq, Debug, Clone, NomReader, BinWriter)]
+pub struct UnsignedOperation {
+    pub branch: BlockHash,
+    pub content_list: OperationContentList,
+}
 
 #[derive(PartialEq, Debug, Clone, NomReader, BinWriter)]
 pub struct OperationContentList {
@@ -644,6 +654,81 @@ mod tests {
         let (bytes, decoded_content_list) =
             OperationContentList::nom_read(&encoded_content_list).unwrap();
         assert_eq!(content_list, decoded_content_list);
+        assert!(bytes.is_empty());
+    }
+
+    /*
+    octez-codec encode "023-PtSeouLo.operation.unsigned" from '{
+      "branch": "BLsyiLvAMFD7Yuk84hDuzLqgj7Sr8h4DTMWfxfE9TKtzff9LiFX",
+      "contents": [
+        {
+          "kind": "reveal",
+          "source": "tz3XAYJZYiBbCRmrhbTiqGH8CG8W5UeWLaA9",
+          "fee": "462",
+          "counter": "136657",
+          "gas_limit": "551",
+          "storage_limit": "0",
+          "public_key": "p2pk67bFhryq6zRb72fujoJ4fDFHs5xmSpVDihH7UZd9L71wZbwtnFr"
+        },
+        {
+          "kind": "delegation",
+          "source": "tz3XAYJZYiBbCRmrhbTiqGH8CG8W5UeWLaA9",
+          "fee": "274",
+          "counter": "136658",
+          "gas_limit": "130",
+          "storage_limit": "0",
+          "delegate": "tz3XAYJZYiBbCRmrhbTiqGH8CG8W5UeWLaA9"
+        }
+      ]
+    }'
+    */
+    #[test]
+    fn unsigned_encoding() {
+        let reveal = OperationContent::Reveal(ManagerOperationContent {
+            source: PublicKeyHash::from_b58check("tz3XAYJZYiBbCRmrhbTiqGH8CG8W5UeWLaA9").unwrap(),
+            fee: 462.into(),
+            counter: 136657.into(),
+            gas_limit: 551.into(),
+            storage_limit: 0.into(),
+            operation: RevealContent {
+                pk: PublicKey::from_b58check(
+                    "p2pk67bFhryq6zRb72fujoJ4fDFHs5xmSpVDihH7UZd9L71wZbwtnFr",
+                )
+                .unwrap(),
+                proof: None,
+            },
+        });
+
+        let delegation = OperationContent::Delegation(ManagerOperationContent {
+            source: PublicKeyHash::from_b58check("tz3XAYJZYiBbCRmrhbTiqGH8CG8W5UeWLaA9").unwrap(),
+            fee: 274.into(),
+            counter: 136658.into(),
+            gas_limit: 130.into(),
+            storage_limit: 0.into(),
+            operation: DelegationContent {
+                delegate: Some(
+                    PublicKeyHash::from_b58check("tz3XAYJZYiBbCRmrhbTiqGH8CG8W5UeWLaA9").unwrap(),
+                ),
+            },
+        });
+
+        let content_list = OperationContentList {
+            contents: vec![reveal, delegation],
+        };
+
+        let unsigned = UnsignedOperation {
+            branch: BlockHash::from_b58check("BLsyiLvAMFD7Yuk84hDuzLqgj7Sr8h4DTMWfxfE9TKtzff9LiFX")
+                .unwrap(),
+            content_list,
+        };
+
+        let encoded_unsigned = unsigned.to_bytes().unwrap();
+
+        let bytes = hex::decode("99b6629866d30896c198f26db69e0a937cbd0f2c3778cf13f6e977d94f46397b6b0276dd2be61fa045a296148574371ccf34d0f19cb3ce03d1ab08a7040002038d912f7aa1f6794a754eaa66037fb1d7b60a8cdc156447ab15f3c9f318ff9586006e0276dd2be61fa045a296148574371ccf34d0f19cb39202d2ab08820100ff0276dd2be61fa045a296148574371ccf34d0f19cb3").unwrap();
+        assert_eq!(bytes, encoded_unsigned);
+
+        let (bytes, decoded_unsigned) = UnsignedOperation::nom_read(&encoded_unsigned).unwrap();
+        assert_eq!(unsigned, decoded_unsigned);
         assert!(bytes.is_empty());
     }
 }
