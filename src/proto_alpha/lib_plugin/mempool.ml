@@ -64,8 +64,7 @@ type config = {
           the [better_fees_and_ratio] function further below. *)
 }
 
-let default_minimal_fees =
-  match Tez.of_mutez 100L with None -> assert false | Some t -> t
+let default_minimal_fees = Tez.of_mutez_exn 100L
 
 let default_minimal_nanotez_per_gas_unit = Q.of_int 100
 
@@ -581,7 +580,7 @@ let compute_fee_and_gas_limit {protocol_data = Operation_data data; _} =
 let gas_as_q gas = Gas.Arith.integral_to_z gas |> Q.of_bigint
 
 let fee_and_ratio_as_q fee gas =
-  let fee = Tez.to_mutez fee |> Z.of_int64 |> Q.of_bigint in
+  let fee = Tez.to_z fee |> Q.of_bigint in
   let gas = gas_as_q gas in
   let ratio = Q.div fee gas in
   (fee, ratio)

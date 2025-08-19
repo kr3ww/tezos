@@ -28,9 +28,7 @@ let id = "tez"
 
 let name = "mutez"
 
-open Compare.Int64 (* invariant: positive *)
-
-type repr = t
+type repr = Z.t (* invariant: positive and fits on int64 *)
 
 type t = Tez_tag of repr [@@ocaml.unboxed]
 
@@ -45,21 +43,32 @@ type error +=
 
 (* `Temporary *)
 
-let zero = Tez_tag 0L
+let of_mutez t =
+  if Compare.Int64.(t < 0L) then None else Some (Tez_tag (Z.of_int64 t))
+
+let of_mutez_exn x =
+  match of_mutez x with None -> invalid_arg "Tez.of_mutez" | Some v -> v
+
+let to_mutez (Tez_tag t) = Z.to_int64 t
+
+let of_z t =
+  if Compare.Z.(t >= Z.zero) && Z.fits_int64 t then Some (Tez_tag t) else None
+
+let to_z (Tez_tag t) = t
+
+let zero = Tez_tag Z.zero
 
 (* all other constant are defined from the value of one micro tez *)
-let one_mutez = Tez_tag 1L
+let one_mutez = Tez_tag Z.one
 
-let max_mutez = Tez_tag Int64.max_int
+let max_mutez = Tez_tag (Z.of_int64 Int64.max_int)
 
-let mul_int (Tez_tag tez) i = Tez_tag (Int64.mul tez i)
+let one_cent = of_mutez_exn 10_000L
 
-let one_cent = mul_int one_mutez 10_000L
-
-let fifty_cents = mul_int one_cent 50L
+let fifty_cents = of_mutez_exn 500_000L
 
 (* 1 tez = 100 cents = 1_000_000 mutez *)
-let one = mul_int one_cent 100L
+let one = of_mutez_exn 1_000_000L
 
 let of_string s =
   let triplets = function
@@ -81,7 +90,7 @@ let of_string s =
       String.init 6 (fun i -> if Compare.Int.(i < len) then s.[i] else '0')
     in
     let prepared = remove_commas left ^ pad_to_six (remove_commas right) in
-    Option.map wrap (Int64.of_string_opt prepared)
+    Option.map (fun i -> wrap (Z.of_int64 i)) (Int64.of_string_opt prepared)
   in
   match String.split_on_char '.' s with
   | [left; right] ->
@@ -97,7 +106,7 @@ let of_string s =
       else None
   | _ -> None
 
-let pp ppf (Tez_tag amount) =
+let pp ppf amount =
   let mult_int = 1_000_000L in
   let rec left ppf amount =
     let d, r = (Int64.div amount 1000L, Int64.rem amount 1000L) in
@@ -115,6 +124,7 @@ let pp ppf (Tez_tag amount) =
     else Format.fprintf ppf "%03d%a" hi triplet lo
   in
   let ints, decs =
+    let amount = to_mutez amount in
     (Int64.div amount mult_int, Int64.(to_int (rem amount mult_int)))
   in
   left ppf ints ;
@@ -124,37 +134,43 @@ let to_string t = Format.asprintf "%a" pp t
 
 let ( -? ) tez1 tez2 =
   let open Result_syntax in
-  let (Tez_tag t1) = tez1 in
-  let (Tez_tag t2) = tez2 in
-  if t2 <= t1 then return (Tez_tag (Int64.sub t1 t2))
+  let t1 = to_z tez1 in
+  let t2 = to_z tez2 in
+  if Compare.Z.(t2 <= t1) then return (Tez_tag (Z.sub t1 t2))
   else tzfail (Subtraction_underflow (tez1, tez2))
 
-let sub_opt (Tez_tag t1) (Tez_tag t2) =
-  if t2 <= t1 then Some (Tez_tag (Int64.sub t1 t2)) else None
+let sub_opt tez1 tez2 =
+  let t1 = to_z tez1 in
+  let t2 = to_z tez2 in
+  if Compare.Z.(t2 <= t1) then Some (Tez_tag (Z.sub t1 t2)) else None
 
 let ( +? ) tez1 tez2 =
   let open Result_syntax in
-  let (Tez_tag t1) = tez1 in
-  let (Tez_tag t2) = tez2 in
-  let t = Int64.add t1 t2 in
-  if t < t1 then tzfail (Addition_overflow (tez1, tez2)) else return (Tez_tag t)
+  let t1 = to_z tez1 in
+  let t2 = to_z tez2 in
+  let t = Z.add t1 t2 in
+  if Z.fits_int64 t then return (Tez_tag t)
+  else tzfail (Addition_overflow (tez1, tez2))
 
 let ( *? ) tez m =
   let open Result_syntax in
-  let (Tez_tag t) = tez in
-  if m < 0L then tzfail (Negative_multiplicator (tez, Z.of_int64 m))
-  else if m = 0L then return (Tez_tag 0L)
-  else if t > Int64.(div max_int m) then
+  let t = to_mutez tez in
+  if Compare.Int64.(m < 0L) then
+    tzfail (Negative_multiplicator (tez, Z.of_int64 m))
+  else if Compare.Int64.(m = 0L) then return (Tez_tag Z.zero)
+  else if Compare.Int64.(t > Int64.(div max_int m)) then
     tzfail (Multiplication_overflow (tez, Z.of_int64 m))
-  else return (Tez_tag (Int64.mul t m))
+  else return (Tez_tag (Z.of_int64 (Int64.mul t m)))
 
 let ( /? ) tez d =
   let open Result_syntax in
-  let (Tez_tag t) = tez in
-  if d <= 0L then tzfail (Invalid_divisor (tez, Z.of_int64 d))
-  else return (Tez_tag (Int64.div t d))
+  let t = to_mutez tez in
+  if Compare.Int64.(d <= 0L) then tzfail (Invalid_divisor (tez, Z.of_int64 d))
+  else return (Tez_tag (Z.of_int64 (Int64.div t d)))
 
-let div2 (Tez_tag t) = Tez_tag (Int64.div t 2L)
+let z2 = Z.of_int 2
+
+let div2 tez = Tez_tag (Z.div (to_z tez) z2)
 
 let mul_exn t m =
   match t *? Int64.of_int m with Ok v -> v | Error _ -> invalid_arg "mul_exn"
@@ -164,17 +180,17 @@ let div_exn t d =
 
 let mul_ratio_z ~rounding tez ~num ~den =
   let open Result_syntax in
-  let (Tez_tag t) = tez in
+  let t = to_z tez in
   if Z.(lt num zero) then tzfail (Negative_multiplicator (tez, num))
   else if Z.(leq den zero) then tzfail (Invalid_divisor (tez, den))
   else
-    let numerator = Z.(mul (of_int64 t) num) in
+    let numerator = Z.(mul t num) in
     let z =
       match rounding with
       | `Down -> Z.div numerator den
       | `Up -> Z.cdiv numerator den
     in
-    if Z.fits_int64 z then return (Tez_tag (Z.to_int64 z))
+    if Z.fits_int64 z then return (Tez_tag z)
     else tzfail (Multiplication_overflow (tez, num))
 
 let mul_ratio ~rounding tez ~num ~den =
@@ -186,19 +202,12 @@ let mul_percentage ~rounding (Tez_tag t) (percentage : Percentage.t) =
   let {Q.num; den} = Percentage.to_q percentage in
   (* Guaranteed to produce no errors by the invariants on {!Percentage.t}. *)
   let div' = match rounding with `Down -> Z.div | `Up -> Z.cdiv in
-  Tez_tag Z.(to_int64 (div' (mul (of_int64 t) num) den))
-
-let of_mutez t = if t < 0L then None else Some (Tez_tag t)
-
-let of_mutez_exn x =
-  match of_mutez x with None -> invalid_arg "Tez.of_mutez" | Some v -> v
-
-let to_mutez (Tez_tag t) = t
+  Tez_tag Z.(div' (mul t num) den)
 
 let encoding =
   let open Data_encoding in
-  let decode (Tez_tag t) = Z.of_int64 t in
-  let encode = Json.wrap_error (fun i -> Tez_tag (Z.to_int64 i)) in
+  let decode = to_z in
+  let encode i = Tez_tag i in
   Data_encoding.def name (check_size 10 (conv decode encode n))
 
 let balance_update_encoding =
@@ -207,8 +216,9 @@ let balance_update_encoding =
     (function
       | `Credited v -> to_mutez v | `Debited v -> Int64.neg (to_mutez v))
     ( Json.wrap_error @@ fun v ->
-      if Compare.Int64.(v < 0L) then `Debited (Tez_tag (Int64.neg v))
-      else `Credited (Tez_tag v) )
+      if Compare.Int64.(v < 0L) then
+        `Debited (Tez_tag (Z.of_int64 (Int64.neg v)))
+      else `Credited (Tez_tag (Z.of_int64 v)) )
     int64
 
 let () =
@@ -304,6 +314,8 @@ let () =
     (obj2 (req "amount" encoding) (req "divisor" z))
     (function Invalid_divisor (a, b) -> Some (a, b) | _ -> None)
     (fun (a, b) -> Invalid_divisor (a, b))
+
+open Compare.Z
 
 let compare (Tez_tag x) (Tez_tag y) = compare x y
 
