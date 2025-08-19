@@ -14,7 +14,7 @@ const ORIGINATION_SIZE: u64 = 257;
 pub const COST_PER_BYTES: u64 = 250;
 pub const ORIGINATION_COST: u64 = ORIGINATION_SIZE * COST_PER_BYTES;
 
-/// This is error is for now never used, we're planning on
+/// This error is for now never used, we're planning on
 /// refactoring the error system so it's just a place holder
 /// instead of panic when functions fails
 #[allow(dead_code)]
@@ -63,7 +63,7 @@ pub fn compute_transfer_balance_updates(
         balance: Balance::Account(src.clone()),
         changes: src_delta
             .try_into()
-            .map_err(|_| BalanceUpdateError::Fees("Can't convert BigInt to i64"))?,
+            .map_err(|_| BalanceUpdateError::Transfer("Can't convert BigInt to i64"))?,
         update_origin: UpdateOrigin::BlockApplication,
     };
 
@@ -71,7 +71,7 @@ pub fn compute_transfer_balance_updates(
         balance: Balance::Account(dest.clone()),
         changes: dest_delta
             .try_into()
-            .map_err(|_| BalanceUpdateError::Fees("Can't convert BigInt to i64"))?,
+            .map_err(|_| BalanceUpdateError::Transfer("Can't convert BigInt to i64"))?,
         update_origin: UpdateOrigin::BlockApplication,
     };
 
