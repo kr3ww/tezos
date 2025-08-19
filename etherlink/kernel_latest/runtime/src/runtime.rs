@@ -29,6 +29,7 @@ use tezos_smart_rollup_host::{
     runtime::{Runtime as SdkRuntime, RuntimeError, ValueType},
 };
 use tezos_smart_rollup_mock::MockHost;
+use tracing::instrument;
 
 // Set by the node, contains the verbosity for the logs
 pub const VERBOSITY_PATH: RefPath = RefPath::assert_from(b"/evm/logging_verbosity");
@@ -87,11 +88,13 @@ impl<R: SdkRuntime, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRuntime> S
         self.host.borrow_mut().read_input()
     }
 
+    #[instrument(skip_all)]
     #[inline(always)]
     fn store_has<T: Path>(&self, path: &T) -> Result<Option<ValueType>, RuntimeError> {
         self.host.borrow().store_has(path)
     }
 
+    #[instrument(skip_all)]
     #[inline(always)]
     fn store_read<T: Path>(
         &self,
@@ -102,6 +105,7 @@ impl<R: SdkRuntime, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRuntime> S
         self.host.borrow().store_read(path, from_offset, max_bytes)
     }
 
+    #[instrument(skip_all)]
     #[inline(always)]
     fn store_read_slice<T: Path>(
         &self,
@@ -114,11 +118,13 @@ impl<R: SdkRuntime, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRuntime> S
             .store_read_slice(path, from_offset, buffer)
     }
 
+    #[instrument(skip_all)]
     #[inline(always)]
     fn store_read_all(&self, path: &impl Path) -> Result<Vec<u8>, RuntimeError> {
         self.host.borrow().store_read_all(path)
     }
 
+    #[instrument(skip_all)]
     #[inline(always)]
     fn store_write<T: Path>(
         &mut self,
@@ -129,6 +135,7 @@ impl<R: SdkRuntime, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRuntime> S
         self.host.borrow_mut().store_write(path, src, at_offset)
     }
 
+    #[instrument(skip_all)]
     #[inline(always)]
     fn store_write_all<T: Path>(
         &mut self,
@@ -138,21 +145,25 @@ impl<R: SdkRuntime, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRuntime> S
         self.host.borrow_mut().store_write_all(path, src)
     }
 
+    #[instrument(skip_all)]
     #[inline(always)]
     fn store_delete<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError> {
         self.host.borrow_mut().store_delete(path)
     }
 
+    #[instrument(skip_all)]
     #[inline(always)]
     fn store_delete_value<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError> {
         self.host.borrow_mut().store_delete_value(path)
     }
 
+    #[instrument(skip_all)]
     #[inline(always)]
     fn store_count_subkeys<T: Path>(&self, prefix: &T) -> Result<u64, RuntimeError> {
         self.host.borrow().store_count_subkeys(prefix)
     }
 
+    #[instrument(skip_all)]
     #[inline(always)]
     fn store_move(
         &mut self,
@@ -162,6 +173,7 @@ impl<R: SdkRuntime, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRuntime> S
         self.host.borrow_mut().store_move(from_path, to_path)
     }
 
+    #[instrument(skip_all)]
     #[inline(always)]
     fn store_copy(
         &mut self,
@@ -180,6 +192,7 @@ impl<R: SdkRuntime, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRuntime> S
         self.host.borrow().reveal_preimage(hash, destination)
     }
 
+    #[instrument(skip_all)]
     #[inline(always)]
     fn store_value_size(&self, path: &impl Path) -> Result<usize, RuntimeError> {
         self.host.borrow().store_value_size(path)

@@ -32,6 +32,7 @@ use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::path::{concat, RefPath};
+use tracing::instrument;
 
 #[derive(Debug, PartialEq, Clone)]
 /// Container for all data needed during block computation
@@ -327,6 +328,7 @@ impl EthBlockInProgress {
         self.delayed_txs.push(hash);
     }
 
+    #[instrument(skip_all)]
     pub fn register_valid_transaction<Host: Runtime>(
         &mut self,
         transaction: &Transaction,

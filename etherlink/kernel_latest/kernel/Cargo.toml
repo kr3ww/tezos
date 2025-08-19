@@ -65,6 +65,8 @@ proptest = { workspace = true, optional = true }
 
 mir.workspace = true
 
+tracing.workspace = true
+
 [dev-dependencies]
 tezos-smart-rollup-mock.workspace = true
 tezos-smart-rollup-panic-hook.workspace = true
