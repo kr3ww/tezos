@@ -131,7 +131,7 @@ pub fn pay_validation_fees(
     Ok((src_update, dest_update))
 }
 
-pub fn pay_storage_fees(
+pub fn pay_origination_fees(
     host: &mut impl Runtime,
     src_contract: &Contract,
     source: &PublicKeyHash,

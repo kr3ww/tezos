@@ -37,7 +37,7 @@ use tezos_tezlink::{
     },
 };
 use token_transfers::{
-    pay_contract_storage_fees, pay_storage_fees, pay_validation_fees, transfer_tokens,
+    pay_contract_storage_fees, pay_origination_fees, pay_validation_fees, transfer_tokens,
 };
 use validate::{validate_individual_operation, ValidationInfo};
 
@@ -365,7 +365,7 @@ fn originate_contract<Host: Runtime>(
     )
     .map_err(|_| OriginationError::FailedToApplyBalanceUpdate)?;
 
-    let (src_storage_update, block_update, new_balance) = pay_storage_fees(
+    let (src_storage_update, block_update, new_balance) = pay_origination_fees(
         host,
         &src_contract,
         src,

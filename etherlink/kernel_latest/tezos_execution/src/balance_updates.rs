@@ -8,8 +8,9 @@ use tezos_data_encoding::types::Narith;
 use tezos_smart_rollup::types::{Contract, PublicKeyHash};
 use tezos_tezlink::operation_result::{Balance, BalanceUpdate, UpdateOrigin};
 
-/// Those two constant comes from the protocol and are for now mandatory for Tzkt to
+/// Those two constants come from the protocol and are for now mandatory for Tzkt to
 /// index correctly Tezlink
+/// (src/proto_023_PtSeouLo/lib_parameters/default_parameters.ml)
 const ORIGINATION_SIZE: u64 = 257;
 pub const COST_PER_BYTES: u64 = 250;
 pub const ORIGINATION_COST: u64 = ORIGINATION_SIZE * COST_PER_BYTES;
