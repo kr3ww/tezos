@@ -10,6 +10,11 @@ use tezos_crypto_rs::{hash::BlsSignature, public_key::PublicKey, public_key_hash
 use tezos_data_encoding::{enc::BinWriter, nom::NomReader, types::Narith, types::WithDefaultValue};
 
 #[derive(PartialEq, Debug, Clone, NomReader, BinWriter)]
+pub struct OperationContentList {
+    pub contents: Vec<OperationContent>,
+}
+
+#[derive(PartialEq, Debug, Clone, NomReader, BinWriter)]
 #[encoding(tags = "u8")]
 pub enum OperationContent {
     #[encoding(tag = 107)]
@@ -570,6 +575,75 @@ mod tests {
 
         let (bytes, decoded_operation) = OperationContent::nom_read(&encoded_operation).unwrap();
         assert_eq!(operation, decoded_operation);
+        assert!(bytes.is_empty());
+    }
+
+    /*
+    octez-codec encode "023-PtSeouLo.operation.contents_list" from '[
+      {
+        "kind": "reveal",
+        "source": "tz1i4tRMvnyb672Wm7HGTi21MHyW4DSxSqvd",
+        "fee": "264",
+        "counter": "756631",
+        "gas_limit": "155",
+        "storage_limit": "0",
+        "public_key": "edpkuwYfBr7zWiUmzwppY75v8ut7Xfg73qht3Hpbwfa9GVAmcFDUwT"
+      },
+      {
+        "kind": "transaction",
+        "source": "tz1i4tRMvnyb672Wm7HGTi21MHyW4DSxSqvd",
+        "fee": "472",
+        "counter": "756632",
+        "gas_limit": "2169",
+        "storage_limit": "277",
+        "amount": "20000",
+        "destination": "tz1Rc6wtS349fFTyuUhDXTXoBUZ9j7XiN61o"
+      }
+    ]'
+    */
+    #[test]
+    fn content_list_encoding() {
+        let reveal = OperationContent::Reveal(ManagerOperationContent {
+            source: PublicKeyHash::from_b58check("tz1i4tRMvnyb672Wm7HGTi21MHyW4DSxSqvd").unwrap(),
+            fee: 264.into(),
+            counter: 756631.into(),
+            gas_limit: 155.into(),
+            storage_limit: 0.into(),
+            operation: RevealContent {
+                pk: PublicKey::from_b58check(
+                    "edpkuwYfBr7zWiUmzwppY75v8ut7Xfg73qht3Hpbwfa9GVAmcFDUwT",
+                )
+                .unwrap(),
+                proof: None,
+            },
+        });
+
+        let transaction = OperationContent::Transaction(ManagerOperationContent {
+            source: PublicKeyHash::from_b58check("tz1i4tRMvnyb672Wm7HGTi21MHyW4DSxSqvd").unwrap(),
+            fee: 472.into(),
+            counter: 756632.into(),
+            gas_limit: 2169.into(),
+            storage_limit: 277.into(),
+            operation: TransactionContent {
+                amount: 20000.into(),
+                destination: Contract::from_b58check("tz1Rc6wtS349fFTyuUhDXTXoBUZ9j7XiN61o")
+                    .unwrap(),
+                parameters: Parameters::default().into(),
+            },
+        });
+
+        let content_list = OperationContentList {
+            contents: vec![reveal, transaction],
+        };
+
+        let encoded_content_list = content_list.to_bytes().unwrap();
+
+        let bytes = hex::decode("6b00f60642ed6e39e3a5ecf6e8313cd044323a315c03880297972e9b010000ab0795c320972960ffe5e222a163494294a8d9259acab890f96fcbd18fd158f8006c00f60642ed6e39e3a5ecf6e8313cd044323a315c03d80398972ef9109502a09c0100004173796fda78e7ca2512edbb87124834f358bca200").unwrap();
+        assert_eq!(bytes, encoded_content_list);
+
+        let (bytes, decoded_content_list) =
+            OperationContentList::nom_read(&encoded_content_list).unwrap();
+        assert_eq!(content_list, decoded_content_list);
         assert!(bytes.is_empty());
     }
 }
