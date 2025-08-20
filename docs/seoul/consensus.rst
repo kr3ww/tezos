@@ -326,6 +326,12 @@ participation of a selfish baker does not have an impact.
 Recovering from being slashed
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+When a baker is slashed, they are :ref:`forbidden<new_forbidden_period_seoul>` from both baking and attesting for a certain number of cycles.
+No manual action is required to recover from being slashed; bakers' rights are reinstated automatically after a few cycles.
+However, the effect of the penalty, including the cycles in which the baker can and cannot bake, is unintuitive.
+In fact, the effect of the forbidden period means that the slashed baker becomes inactive, active, inactive again, and active again over the next few cycles.
+The rest of this section is a detailed explanation of the effect of slashing on a baker's rights and what they can do to reduce that effect.
+
 Slashing can affect a baker's rights for several cycles.
 For example, let's assume this timeline of a slashed baker, which assumes that ``CONSENSUS_RIGHTS_DELAY`` is 2:
 
