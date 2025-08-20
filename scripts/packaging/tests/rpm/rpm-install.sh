@@ -47,7 +47,6 @@ dnf -y install \
 #shellcheck disable=SC2129,SC1091
 echo "NETWORK=ghostnet" >> /etc/default/octez-node
 echo "HISTORY_MODE=rolling" >> /etc/default/octez-node
-echo "SNAPSHOT_NO_CHECK=" >> /etc/default/octez-node
 #shellcheck disable=SC1091
 . /etc/default/octez-node
 

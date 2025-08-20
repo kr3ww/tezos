@@ -61,29 +61,3 @@ Description: Skip node initialization
    sudo su tezos -c "octez-node config init ..."
  .
  And setting the desidered storage mode and network.
-
-Template: octez-node/snapshot-import
-Type: boolean
-Default: true
-Description: Import the snapshot from snapshots.tzinit.org
- This operation will download a recent snapshot from snapshots.tzinit.org when
- starting the Octez Node from the network and import it using 'octez-node
- snapshot import'.
- .
- If you choose not to proceed, you can run the import script later using the
- following command:
- .
-   sudo su tezos -c /usr/share/octez-node/snapshot-import.sh
- .
- The download and import time depends on the network speed and the available
- system resources.
- .
- The snapshot size varies by network: Mainnet ~10GB, Ghostnet ~2GB.
- .
- Starting the node without a snapshot will bootstrap the node from genesis.
-
-Template: octez-node/snapshot-no-check
-Type: boolean
-Default: false
-Description: Import the snapshot without checking
- This option adds the '--no-check' flag to the snapshot import command.

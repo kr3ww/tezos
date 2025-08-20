@@ -83,8 +83,6 @@ packages() {
     echo "DATADIR=/var/tezos/.tezos-node"
     echo "NETWORK=mainnet"
     echo "HISTORY_MODE=rolling"
-    echo "SNAPSHOT_IMPORT=true"
-    echo "SNAPSHOT_NO_CHECK=false"
   } >> "$SPECS_DIR/octez-node.default"
 
   grep "Package:" "$packaging_dir/scripts/packaging/octez/debian/control" | cut -d' ' -f2 |

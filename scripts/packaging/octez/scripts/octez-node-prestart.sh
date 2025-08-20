@@ -39,27 +39,8 @@ get_value() {
   fi
 }
 
-# Either we upgrade the store if exists, or we import a snapshot
-
 if [ -d "$DATADIR/store" ]; then
   echo "Storage upgrade. This might take some time."
   octez-node upgrade storage
   rm -rf "$DATADIR/lmdb_store_to_remove"
-else
-  # we import the snapshot automatically only if the user wants to do so.
-  if [ "$(get_value "snapshot-import")" = "true" ]; then
-    network=$(get_value "network")
-    history_mode=$(get_value "history-mode")
-    no_check=
-    if [ "$(get_value "snapshot-no-check")" = "true" ]; then
-      no_check="-s --no-check"
-    fi
-
-    # shellcheck disable=SC2086
-    /usr/share/octez-node/snapshot-import.sh \
-      -n "$network" \
-      -h "$history_mode" \
-      $no_check
-
-  fi
 fi
