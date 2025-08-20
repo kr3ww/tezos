@@ -356,8 +356,7 @@ For example, let's assume this similar timeline of a slashed baker who replaces 
 #. Cycle ``n``: A baker double signs.
    The baker is immediately denounced for double-signing.
    As a result, the baker is forbidden from signing for the remainder of the cycle.
-#. Cycle ``n + 1``: The baker is denounced for double signing.
-   As a result, the baker is forbidden from signing for the remainder of the cycle.
+#. Cycle ``n + 1``: The baker is still forbidden as part of the penalty.
    At the end of this cycle, the baker is slashed, which reduces its stake.
 #. Cycle ``n + 2``: The slashing penalty is over at the beginning of this cycle.
    However, the baker is still forbidden because their rights for this cycle were calculated based on their stake at the end of cycle ``n - 1``.
