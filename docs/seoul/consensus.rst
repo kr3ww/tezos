@@ -334,7 +334,7 @@ For example, let's assume this timeline of a slashed baker, which assumes that `
    As a result, the baker is forbidden from signing for the remainder of the cycle.
 #. Cycle ``n + 1``: The baker is still forbidden as part of the penalty.
    At the end of this cycle, the baker is slashed, which reduces its stake.
-#. Cycle ``n + 2``: The slashing penalty is over at the beginning of this cycle.
+#. Cycle ``n + 2``: The penalty for double-signing is over at the beginning of this cycle.
    However, the baker is still forbidden because their rights for this cycle were calculated based on their stake at the end of cycle ``n - 1``.
    Because the slashing penalty reduced its stake, the baker's current stake is less than the stake that was used to calculate their rights for this cycle.
    Thus the baker is forbidden for the cycle.
@@ -358,7 +358,7 @@ For example, let's assume this similar timeline of a slashed baker who replaces 
    As a result, the baker is forbidden from signing for the remainder of the cycle.
 #. Cycle ``n + 1``: The baker is still forbidden as part of the penalty.
    At the end of this cycle, the baker is slashed, which reduces its stake.
-#. Cycle ``n + 2``: The slashing penalty is over at the beginning of this cycle.
+#. Cycle ``n + 2``: The penalty for double-signing is over at the beginning of this cycle.
    However, the baker is still forbidden because their rights for this cycle were calculated based on their stake at the end of cycle ``n - 1``.
 
    Unlike the previous timeline, the baker adds more tez to make up for the slashed amount before the end of cycle ``n + 2``.
