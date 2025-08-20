@@ -171,7 +171,10 @@ module Node = struct
         yes_wallet
     in
     let* delegates =
-      Client.list_known_addresses client |> Lwt.map (List.map snd)
+      Client.list_known_addresses client
+      |> Lwt.map
+           (List.filter_map (fun (alias, address) ->
+                if alias =~! rex {|_consensus_key|} then Some address else None))
     in
     let* () = Client.forget_all_keys client in
     Lwt.return (client, delegates)
