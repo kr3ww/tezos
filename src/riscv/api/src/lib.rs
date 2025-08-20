@@ -272,7 +272,8 @@ pub fn octez_riscv_to_imm(state: Pointer<MutState>) -> Pointer<State> {
 #[ocaml::sig("bytes -> id")]
 pub fn octez_riscv_id_unsafe_of_raw_bytes(s: &[u8]) -> Pointer<Id> {
     assert!(s.len() == storage::DIGEST_SIZE);
-    let hash: storage::Hash = s.try_into().unwrap();
+    let s32: [u8; 32] = s.try_into().unwrap();
+    let hash: storage::Hash = s32.try_into().unwrap();
     Id(hash).into()
 }
 

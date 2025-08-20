@@ -23,7 +23,7 @@ features = ["derive"]
 [workspace.dependencies.octez-riscv]
 # The locked version can be updated via `make update-riscv-pvm`
 git = "https://github.com/jstz-dev/riscv-pvm.git"
-branch = "ole/faster-hashing"
+branch = "ajob410@support-8gb-mem-limit"
 
 [workspace.dependencies.ocaml]
 version = "1.1.0"
