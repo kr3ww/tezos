@@ -69,6 +69,8 @@ echo "rust_sdk_bindings_image_tag=$image_tag" > rust_sdk_bindings_image_tag.env
 
 echo "Build ${image_name}"
 
+docker builder prune --force --verbose
+
 # shellcheck disable=SC2046
 ./images/create_image.sh \
   "rust-sdk-bindings" \
