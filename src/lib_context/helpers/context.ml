@@ -55,6 +55,24 @@ let encode_proof_version ~is_stream ~is_binary =
   (if is_stream then stream_mask else 0)
   lor if is_binary then binary_mask else 0
 
+let pp_proof_version version =
+  match decode_proof_version version with
+  | Ok v ->
+      Format.asprintf
+        "v=%d (stream=%b; binary=%b)"
+        version
+        v.is_stream
+        v.is_binary
+  | Error _ -> Format.asprintf "v=%d (INVALID)" version
+
+let dump_tree_proof ~origin proof =
+  Format.eprintf
+    "Origin:%s@.%a@."
+    origin
+    (Tezos_context_sigs.Context.Proof_types.pp_proof
+       ~pp_proof_version:(fun fmt v -> ()))
+    proof
+
 module Make_config (Conf : Conf) = struct
   let equal_config = Tezos_context_sigs.Config.equal
 
