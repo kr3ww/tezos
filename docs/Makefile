@@ -108,7 +108,7 @@ odoc:
 
 .PHONY: odoc-lite
 odoc-lite:
-	$(MAKE) odoc-raw slim_mode=on odoc_errors=false
+	$(MAKE) odoc-raw slim_mode=on odoc_errors=true
 
 .PHONY: odoc-raw
 odoc-raw:
