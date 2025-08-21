@@ -24,6 +24,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+[@@@warning "-a"]
+
 open Tezos_context_encoding.Context
 module Env = Env
 
@@ -110,7 +112,7 @@ let raw_encoding : raw Data_encoding.t =
             (fun v -> `Value v);
         ])
 
-module Make_tree (Conf : Conf) (Store : DB) = struct
+module Make_tree_old (Conf : Conf) (Store : DB) = struct
   include Store.Tree
   include Make_config (Conf)
 
@@ -427,3 +429,5 @@ let () =
     (function
       | Unsupported_context_hash_version version -> Some version | _ -> None)
     (fun version -> Unsupported_context_hash_version version)
+
+module Make_tree = Merkle_proof_generic.Make_tree
