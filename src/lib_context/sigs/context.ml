@@ -430,6 +430,121 @@ module Proof_types = struct
     state : 'a;
   }
 
+  module Pp_proof = struct
+    let pp_kinded_hash ppf = function
+      | `Node h -> Format.fprintf ppf "Node(%a)" Context_hash.pp h
+      | `Value h -> Format.fprintf ppf "Value(%a)" Context_hash.pp h
+
+    let rec pp_tree ppf = function
+      | Value v ->
+          Format.fprintf
+            ppf
+            "Value(%d bytes = %a)"
+            (Bytes.length v)
+            Hex.pp
+            (Hex.of_bytes v)
+      | Blinded_value h ->
+          Format.fprintf ppf "Blinded_value(%a)" Context_hash.pp h
+      | Node children ->
+          let pp_child ppf (s, t) = Format.fprintf ppf "%s = %a" s pp_tree t in
+          Format.fprintf
+            ppf
+            "@[<v2>Node{@,%a@,}@]"
+            (Format.pp_print_list
+               ~pp_sep:(fun ppf () -> Format.fprintf ppf "@,")
+               pp_child)
+            children
+      | Blinded_node h ->
+          Format.fprintf ppf "Blinded_node(%a)" Context_hash.pp h
+      | Inode i ->
+          let pp_proof ppf (idx, it) =
+            Format.fprintf ppf "%d => %a" idx pp_inode_tree it
+          in
+          Format.fprintf
+            ppf
+            "@[<v2>Inode(length=%d; proofs=[@,%a@,])@]"
+            i.length
+            (Format.pp_print_list
+               ~pp_sep:(fun ppf () -> Format.fprintf ppf "@,")
+               pp_proof)
+            i.proofs
+      | Extender e ->
+          let pp_int_list =
+            Format.pp_print_list
+              ~pp_sep:(fun ppf () -> Format.fprintf ppf "; ")
+              Format.pp_print_int
+          in
+          Format.fprintf
+            ppf
+            "@[<v2>Extender(length=%d; segment=[%a]; proof=%a)@]"
+            e.length
+            pp_int_list
+            e.segment
+            pp_inode_tree
+            e.proof
+
+    and pp_inode_tree ppf = function
+      | Blinded_inode h ->
+          Format.fprintf ppf "Blinded_inode(%a)" Context_hash.pp h
+      | Inode_values l ->
+          let pp_child ppf (s, t) = Format.fprintf ppf "%s = %a" s pp_tree t in
+          Format.fprintf
+            ppf
+            "@[<v2>Inode_values{@,%a@,}@]"
+            (Format.pp_print_list
+               ~pp_sep:(fun ppf () -> Format.fprintf ppf "@,")
+               pp_child)
+            l
+      | Inode_tree i ->
+          let pp_proof ppf (idx, it) =
+            Format.fprintf ppf "%d => %a" idx pp_inode_tree it
+          in
+          Format.fprintf
+            ppf
+            "@[<v2>Inode_tree(length=%d; proofs=[@,%a@,])@]"
+            i.length
+            (Format.pp_print_list
+               ~pp_sep:(fun ppf () -> Format.fprintf ppf "@,")
+               pp_proof)
+            i.proofs
+      | Inode_extender e ->
+          let pp_int_list =
+            Format.pp_print_list
+              ~pp_sep:(fun ppf () -> Format.fprintf ppf "; ")
+              Format.pp_print_int
+          in
+          Format.fprintf
+            ppf
+            "@[<v2>Inode_extender(length=%d; segment=[%a]; proof=%a)@]"
+            e.length
+            pp_int_list
+            e.segment
+            pp_inode_tree
+            e.proof
+
+    let pp_proof_header ~pp_proof_version ppf p =
+      Format.fprintf
+        ppf
+        "@[<v>%a@,before=%a@,after=%a@,@]"
+        pp_proof_version
+        p.version
+        pp_kinded_hash
+        p.before
+        pp_kinded_hash
+        p.after
+
+    let pp_tree_proof ~pp_proof_version ppf p =
+      Format.fprintf
+        ppf
+        "@[<v2>Proof{@,%a%a@]@}"
+        (pp_proof_header ~pp_proof_version)
+        p
+        (fun ppf -> function t -> Format.fprintf ppf "state=%a" pp_tree t)
+        p.state
+  end
+
+  let pp_proof ~pp_proof_version = Pp_proof.pp_tree_proof ~pp_proof_version
+
   module Internal_for_tests = struct
     let rec tree_eq t1 t2 =
       let rec inode_tree_eq it1 it2 =
