@@ -76,6 +76,7 @@ let dump_tree_proof ~origin proof =
     proof
 
 module Make_config (Conf : Conf) = struct
+  (* There is a similar functor in merkle_proof_generic.ml. Should avoid this redundancy. *)
   let equal_config = Tezos_context_sigs.Config.equal
 
   let config _ =
@@ -85,8 +86,10 @@ module Make_config (Conf : Conf) = struct
       ~inode_child_order:Conf.inode_child_order
 end
 
+(* There is a similar type in merkle_proof_generic.ml. Should avoid this redundancy. *)
 type raw = [`Value of bytes | `Tree of raw String.Map.t]
 
+(* There is a similar encoding in merkle_proof_generic.ml. Should avoid this redundancy. *)
 let raw_encoding : raw Data_encoding.t =
   let open Data_encoding in
   mu "Tree.raw" (fun encoding ->
@@ -284,10 +287,13 @@ module Make_proof
     (Store_conf : Tezos_context_encoding.Context.Conf) =
 struct
   module DB_proof = Store.Tree.Proof
+  module Generic_Make_proof =
+    Merkle_proof_generic.Make_proof (Store) (Store_conf)
 
   module Proof = struct
     include Tezos_context_sigs.Context.Proof_types
 
+    (* From/To Irmin *)
     module State = struct
       let rec to_inode : type a b. (a -> b) -> a DB_proof.inode -> b inode =
        fun f {length; proofs} ->
@@ -393,9 +399,76 @@ struct
     let+ p, r = Store.Tree.produce_proof repo key f in
     (Proof.to_tree p, r)
 
-  let verify_tree_proof proof f =
+  let verify_tree_proof ~origin proof f =
+    let open Lwt_syntax in
+    (* Internal tezos tree proof lifted to Irmin tree proof *)
     let proof = Proof.of_tree proof in
-    Store.Tree.verify_proof proof f
+    let* res = Store.Tree.verify_proof proof f in
+    let () =
+      match res with
+      | Ok res -> ()
+      | Error (`Proof_mismatch s | `Stream_too_long s | `Stream_too_short s) ->
+          (* TODO/Debug *)
+          Format.eprintf "[Proof_error %S] %s@." origin s
+      (* Don't fail. The error can be legit in tests
+         assert false
+      *)
+    in
+    return res
+
+  let check_hash repo key
+      (generic_proof_as_irmin_struct : DB_proof.tree DB_proof.t) =
+    let open Lwt_syntax in
+    let module T = Merkle_proof_generic.Make_tree (Store_conf) (Store) in
+    let kinded =
+      match key with `Node n -> `Node n | `Value v -> `Contents (v, ())
+    in
+    let* tree0_opt = Store.Tree.of_key repo kinded in
+    let tree0 =
+      match tree0_opt with
+      | Some tree0 -> tree0
+      | None -> Stdlib.failwith "produce_tree_proof: dangling key"
+    in
+
+    Format.eprintf "check_hash 1@." ;
+    let state = DB_proof.to_tree generic_proof_as_irmin_struct in
+    Format.eprintf "check_hash 2@." ;
+    let h_state = T.hash state in
+    Format.eprintf "check_hash 3@." ;
+    let h_expected = T.hash tree0 in
+    Format.eprintf "check_hash 4@." ;
+    if not (h_state = h_expected) then
+      let () =
+        Format.eprintf
+          "XXX [ERR] State hash mismatch: expected %a but got %a@."
+          Context_hash.pp
+          h_expected
+          Context_hash.pp
+          h_state
+      in
+      assert false
+    else Lwt.return_unit
+
+  let produce_tree_proof repo key f =
+    let open Lwt_syntax in
+    (* Produce the proof with irmin *)
+    let* ((irmin_proof, _) as irmin_res) = produce_tree_proof repo key f in
+    (* Produce the proof with our new algorithm *)
+    let* ((generic_proof, _) as generic_res) =
+      Generic_Make_proof.produce_tree_proof repo key f
+    in
+    let generic_proof_as_irmin_struct = Proof.of_tree generic_proof in
+    let generic_proof = generic_proof_as_irmin_struct |> Proof.to_tree in
+    dump_tree_proof ~origin:"IRMIN" irmin_proof ;
+    dump_tree_proof ~origin:"GENERIC" generic_proof ;
+    let* () = check_hash repo key generic_proof_as_irmin_struct in
+    let* v1 = verify_tree_proof ~origin:"IRMIN" irmin_proof f in
+    let* v2 = verify_tree_proof ~origin:"GENERIC" generic_proof f in
+    assert (
+      (Result.is_ok v1 && Result.is_ok v2)
+      || (Result.is_error v1 && Result.is_error v2)) ;
+    (* TODO: Put generic res here *)
+    return irmin_res
 
   let produce_stream_proof repo key f =
     let open Lwt_syntax in
@@ -408,6 +481,8 @@ struct
   let verify_stream_proof proof f =
     let proof = Proof.of_stream proof in
     Store.Tree.verify_stream proof f
+
+  let verify_tree_proof proof f = verify_tree_proof proof f ~origin:"EXTERN"
 end
 
 type error += Unsupported_context_hash_version of Context_hash.Version.t
