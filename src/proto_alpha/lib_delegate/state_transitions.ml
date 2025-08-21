@@ -31,6 +31,148 @@ module Events = Baking_events.State_transitions
 
 module Profiler = (val Profiler.wrap Baking_profiler.baker_profiler)
 
+module With_simplex = struct
+  type cert_kind = CFast | CSlow
+
+  (* type cert_target = Proposal of proposal | Bottom *)
+
+  (* type cert = { *)
+  (*   target : cert_target; *)
+  (*   round : Round.t; *)
+  (*   kind : cert_kind; *)
+  (*   proof : unit; *)
+  (* } *)
+
+  type payload = Block_payload_hash.t
+
+  type cert_proof = unit (*TODO-SX*)
+
+  type proposal_cert = {
+    payload : payload;
+    round : Round.t;
+    kind : cert_kind;
+    proof : cert_proof;
+  }
+
+  type bottom_cert = {round : Round.t; kind : cert_kind; proof : cert_proof}
+
+  type cert = CertP of proposal_cert | CertB of bottom_cert
+
+  type bottom_certs_at_round = {
+    (* fast : bottom_cert option; *)
+    (* slow : bottom_cert option; *)
+    fast : bool;
+    slow : bool;
+  }
+
+  type bottom_certs = bottom_certs_at_round Round.Map.t
+
+  type level_state = {
+    level : Level.t;
+    highest_proposal_cert : proposal_cert option;
+    bottom_certs : bottom_certs;
+  }
+
+  type round_state = {
+    round : Round.t;
+    valid_proposal : proposal option;
+    proposal_is_applied : bool;
+    has_sent_vote : bool;
+    has_sent_final : bool;
+  }
+
+  let new_round_state round =
+    {
+      round;
+      valid_proposal = None;
+      proposal_is_applied = false;
+      has_sent_vote = false;
+      has_sent_final = false;
+    }
+
+  type state = {level_state : level_state; round_state : round_state}
+
+  let rec check_bottom_certs bottom_certs ~from_round ~requires_fast
+      ~current_round =
+    if Round.(from_round >= current_round) then true
+    else
+      match Round.Map.find from_round bottom_certs with
+      | None -> false
+      | Some {fast; slow} ->
+          slow
+          && ((not requires_fast) || fast)
+          && check_bottom_certs
+               bottom_certs
+               ~from_round:(Round.succ from_round)
+               ~requires_fast
+               ~current_round
+
+  let current_proposal_is_acceptable state =
+    match state.round_state.valid_proposal with
+    | None -> false
+    | Some valid_proposal -> (
+        let current_round = state.round_state.round in
+        match state.level_state.highest_proposal_cert with
+        | None ->
+            check_bottom_certs
+              state.level_state.bottom_certs
+              ~from_round:Round.zero
+              ~requires_fast:true
+              ~current_round
+        | Some payload_cert ->
+            Block_payload_hash.equal
+              valid_proposal.block.payload_hash
+              payload_cert.payload
+            &&
+            let from_round, requires_fast =
+              match payload_cert.kind with
+              | CFast -> (payload_cert.round, false)
+              | CSlow -> (Round.succ payload_cert.round, true)
+            in
+            check_bottom_certs
+              state.level_state.bottom_certs
+              ~from_round
+              ~requires_fast
+              ~current_round)
+
+  let new_valid_proposal ~is_applied state valid_proposal =
+    (* TODO: check level and round *)
+    (* TODO: what if already another valid_proposal? *)
+    let proposal_is_applied = is_applied in
+    let round_state =
+      {
+        state.round_state with
+        valid_proposal = Some valid_proposal;
+        proposal_is_applied;
+      }
+    in
+    let state = {state with round_state} in
+    if current_proposal_is_acceptable state then
+      handle_acceptable_proposal state
+    else (*TODO: do nothing?*) ()
+
+  type event =
+    | New_valid_proposal of proposal
+    | New_applied_proposal of proposal
+    | First_timeout
+    | Second_timeout
+  (* | Prequorum_reached of *)
+  (*     Operation_worker.candidate * Kind.preattestation operation list *)
+  (* | Quorum_reached of *)
+  (*     Operation_worker.candidate * Kind.attestation operation list *)
+  (* | New_forge_event of forge_event *)
+  (* | Timeout of timeout_kind *)
+
+  let step state event =
+    match event with
+    | New_valid_proposal proposal ->
+        new_valid_proposal ~is_applied:false state proposal
+    | New_applied_proposal proposal ->
+        new_valid_proposal ~is_applied:true state proposal
+end
+
+(***)
+
 let do_nothing state = Lwt.return (state, Do_nothing)
 
 type proposal_acceptance = Invalid | Outdated_proposal | Valid_proposal
@@ -269,6 +411,7 @@ let mark_awaiting_pqc state =
   let new_state = {state with round_state = new_round_state} in
   new_state
 
+(* Precondition: new_proposal is valid *)
 let rec handle_proposal ~is_proposal_applied state (new_proposal : proposal) =
   let open Lwt_syntax in
   (* We need to avoid to send votes if we are in phases where consensus
