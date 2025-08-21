@@ -331,6 +331,10 @@ No manual action is required to recover from being slashed; bakers' rights are r
 However, the effect of the penalty, including the cycles in which the baker can and cannot bake, is unintuitive.
 In fact, the effect of the forbidden period means that the slashed baker becomes inactive, active, inactive again, and active again over the next few cycles.
 The rest of this section is a detailed explanation of the effect of slashing on a baker's rights and what they can do to reduce that effect.
+This detailed explanation can be safely skipped by bakers who just want to know the strategy to apply, which is one of:
+
+- do nothing and wait for a few cycles to get rights again, or
+- stake more tez to make up for the slashing penalty, thereby reducing the time that they lose baking rights by up to two cycles.
 
 Slashing can affect a baker's rights for several cycles.
 For example, let's assume this timeline of a slashed baker, which assumes that ``CONSENSUS_RIGHTS_DELAY`` is 2:
