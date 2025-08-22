@@ -98,6 +98,8 @@ endif
 # overridden from the command-line.
 .PHONY: all
 all:
+	@if [ ${CI} ]; then \
+    echo "Warning. Do no use this target in the CI to avoid OOMs"; exit 1 ; fi
 	@$(MAKE) build OCTEZ_EXECUTABLES?="$(ALL_EXECUTABLES)"
 
 .PHONY: release
