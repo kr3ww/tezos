@@ -41,12 +41,13 @@ module Proof_capture = struct
         (fun (path, visit) ->
           let path_str = String.concat "/" path in
           match visit with
-          | VBlob {hash; _} ->
+          | VBlob {hash; data} ->
               Format.eprintf
-                "PATH:[%s] -> VBlob : %a@."
+                "PATH:[%s] -> VBlob : %a (data=%s)@."
                 path_str
                 Context_hash.pp
                 hash
+                (if Option.is_some data then "Some" else "None")
           | VNode {hash; children; seen} ->
               Format.eprintf
                 "PATH:[%s] -> VNode : %a@."
@@ -65,9 +66,11 @@ module Proof_capture = struct
         entries ;
       Format.eprintf "[pp-ed_visit_map]=====@.")
 
-  let pp_visit_map_opt () =
+  let pp_visit_map_opt () = ()
+  (*
     if verbose then
       match !current with None -> () | Some t -> pp_visit_map t.visits
+*)
 
   let begin_ () =
     let t = {visits = Hashtbl.create 4096} in
@@ -110,18 +113,19 @@ module Proof_capture = struct
         mark_seen_rec path) ;
     pp_visit_map_opt ()
 
-  let record_node ~path ~hash ~children =
+  let record_node ~__LOC__ ~path ~hash ~children =
     if verbose then
       Format.eprintf
-        "[PROOF_CAPTURE] record node at path %S with hash %a and children %s@."
+        "[PROOF_CAPTURE: %s] record node at path %S with hash %a and children \
+         %s@."
+        __LOC__
         (String.concat "/" path)
         Context_hash.pp
         hash
         (String.concat ", " (List.map fst children)) ;
     pp_visit_map_opt () ;
     match !current with
-    | None -> ()
-    | Some t ->
+    | Some t when Hashtbl.mem t.visits path = false ->
         let children =
           List.sort (fun (a, _) (b, _) -> String.compare a b) children
         in
@@ -136,30 +140,32 @@ module Proof_capture = struct
             (String.concat "/" path) ;
         Hashtbl.replace t.visits path (VNode {hash; children; seen}) ;
         mark_seen_rec path
+    | _ -> ()
 
-  let record_blob ~path ~hash ~data =
+  let record_blob ~__LOC__ ~path ~hash ~data =
     if verbose then
       Format.eprintf
-        "[PROOF_CAPTURE] record blob at path %S with hash %a@."
+        "[PROOF_CAPTURE: %s] record blob at path %S with hash %a and data %s@."
+        __LOC__
         (String.concat "/" path)
         Context_hash.pp
-        hash ;
+        hash
+        (if Option.is_some data then "Some" else "None") ;
     pp_visit_map_opt () ;
     match !current with
     | None -> ()
-    | Some t ->
-        if verbose then
-          Format.eprintf
-            "Visits.replace path %s + Blob@."
-            (String.concat "/" path) ;
-        let () =
-          match Hashtbl.find_opt t.visits path with
-          | Some (VBlob {hash = _; data = Some _}) ->
-              (* Keep the one with Some data, if any. *)
-              ()
-          | _ -> Hashtbl.replace t.visits path (VBlob {hash; data})
-        in
-        mark_seen_rec path
+    | Some t -> (
+        match Hashtbl.find_opt t.visits path with
+        | Some (VBlob {hash = _; data = Some _} | VNode _) ->
+            (* Keep the one with Some data, if any. *)
+            ()
+        | _ ->
+            if verbose then
+              Format.eprintf
+                "Visits.replace path %s + Blob@."
+                (String.concat "/" path) ;
+            Hashtbl.replace t.visits path (VBlob {hash; data}) ;
+            mark_seen_rec path)
 
   let mark_seen ~path ~label =
     pp_visit_map_opt () ;
@@ -221,6 +227,11 @@ let raw_encoding : raw Data_encoding.t =
             (function `Value v -> Some v | `Tree _ -> None)
             (fun v -> `Value v);
         ])
+
+module Make_tree_ng (Conf : Tezos_context_encoding.Context.Conf) (Store : DB) =
+struct
+  let foo = ""
+end
 
 (* Instrumented tree functor (extends the one in context.ml). *)
 module Make_tree (Conf : Tezos_context_encoding.Context.Conf) (Store : DB) =
@@ -355,6 +366,7 @@ struct
                   List.map (fun (l, k, _) -> (l, k)) kids_with_hashes
                 in
                 Proof_capture.record_node
+                  ~__LOC__
                   ~path:abs_path
                   ~hash:(ctx_hash_of_tree here)
                   ~children:children_pairs ;
@@ -362,6 +374,7 @@ struct
             | `Contents _ ->
                 (* leaf path: record a blob with unknown bytes (blinded) *)
                 Proof_capture.record_blob
+                  ~__LOC__
                   ~path:abs_path
                   ~hash:(ctx_hash_of_tree here)
                   ~data:None ;
@@ -426,6 +439,7 @@ struct
                   | Some leaf ->
                       let h = ctx_hash_of_tree leaf in
                       Proof_capture.record_blob
+                        ~__LOC__
                         ~path:abs_path
                         ~hash:h
                         ~data:(Some v) ;
@@ -475,6 +489,76 @@ struct
       list_and_record t [] >>= fun _ ->
       descend t [] key >>= fun _ -> Store.Tree.mem_tree t key
     else Store.Tree.mem_tree t key
+
+  (* Capture-aware wrapper for: val find_all : t -> path -> (contents * metadata) option Lwt.t *)
+  let find_all t key =
+    Lwt.catch
+      (fun () ->
+        Store.Tree.find_all t key >>= function
+        | None -> Lwt.return_none
+        | Some (v, meta) ->
+            if Proof_capture.active () then
+              (* Reconstruct absolute path and record the blob payload. *)
+              descend t [] key >>= function
+              | None -> Lwt.return_some (v, meta)
+              | Some (_leaf_handle, abs_path) -> (
+                  Store.Tree.find_tree t key >>= function
+                  | None -> Lwt.return_some (v, meta)
+                  | Some leaf ->
+                      let h = ctx_hash_of_tree leaf in
+                      Proof_capture.record_blob
+                        ~__LOC__
+                        ~path:abs_path
+                        ~hash:h
+                        ~data:(Some v) ;
+                      Lwt.return_some (v, meta))
+            else Lwt.return_some (v, meta))
+      (function
+        | Store.Backend.Node.Val.Dangling_hash {context; hash}
+        | Store.Tree.Dangling_hash {context; hash} ->
+            let str =
+              Fmt.str
+                "%s encountered dangling hash %a"
+                context
+                (Irmin.Type.pp Hash.t)
+                hash
+            in
+            raise (Context_dangling_hash str)
+        | exn -> Lwt.reraise exn)
+
+  (* Capture-aware wrapper for: val get_all : t -> path -> (contents * metadata) Lwt.t *)
+  let get_all t key =
+    Lwt.catch
+      (fun () ->
+        Store.Tree.get_all t key >>= fun (v, meta) ->
+        if Proof_capture.active () then
+          (* Reconstruct absolute path and record the blob payload. *)
+          descend t [] key >>= function
+          | None -> Lwt.return (v, meta)
+          | Some (_leaf_handle, abs_path) -> (
+              Store.Tree.find_tree t key >>= function
+              | None -> Lwt.return (v, meta)
+              | Some leaf ->
+                  let h = ctx_hash_of_tree leaf in
+                  Proof_capture.record_blob
+                    ~__LOC__
+                    ~path:abs_path
+                    ~hash:h
+                    ~data:(Some v) ;
+                  Lwt.return (v, meta))
+        else Lwt.return (v, meta))
+      (function
+        | Store.Backend.Node.Val.Dangling_hash {context; hash}
+        | Store.Tree.Dangling_hash {context; hash} ->
+            let str =
+              Fmt.str
+                "%s encountered dangling hash %a"
+                context
+                (Irmin.Type.pp Hash.t)
+                hash
+            in
+            raise (Context_dangling_hash str)
+        | exn -> Lwt.reraise exn)
 
   (* -------- rest of the API (unchanged) -------- *)
 
@@ -605,6 +689,7 @@ struct
     | `Contents (c, _) ->
         Store.Tree.Contents.force_exn c >>= fun v ->
         Proof_capture.record_blob
+          ~__LOC__
           ~path:abs_path
           ~hash:(ctx_hash_of_tree sub)
           ~data:(Some v) ;
@@ -675,6 +760,7 @@ struct
                       Store.Tree.Contents.force_exn c >>= fun v ->
                       let h = ctx_hash_of_tree sub in
                       Proof_capture.record_blob
+                        ~__LOC__
                         ~path:abs_path
                         ~hash:h
                         ~data:(Some v) ;
@@ -755,21 +841,47 @@ struct
         (b lsr (7 - bit_idx)) land 0x01
     in
 
+    let debug_build path tree kind =
+      if verbose then
+        Format.eprintf
+          "[build] render %s with hash %a as a %s@."
+          (String.concat "/" path)
+          Context_hash.pp
+          (Hash.to_context_hash (Store.Tree.hash tree))
+          kind
+    in
+
     let rec build ~depth path =
       let* here_opt = Store.Tree.find_tree tree0 path in
+
       match here_opt with
       | None ->
           (* conservative fallback *)
+          if verbose then
+            Format.eprintf
+              "[build] find tree at path %s returned nothing. The path doesn't \
+               exist@."
+              (String.concat "/" path) ;
           Lwt.return (PT.Blinded_node (T.hash tree0))
       | Some here -> (
+          if verbose then
+            Format.eprintf
+              "[build] find tree at path %s returned something. tree is empty? \
+               %b@."
+              (String.concat "/" path)
+              (T.is_empty here) ;
+
           match Store.Tree.destruct here with
           | `Contents (c, _) -> (
               (* Only include the Value if the blob was actually read. *)
               match Hashtbl.find_opt visits path with
               | Some (Proof_capture.VBlob {data = Some _; _}) ->
+                  debug_build path here "Value" ;
                   let* v = Store.Tree.Contents.force_exn c in
                   Lwt.return (PT.Value v)
-              | _ -> Lwt.return (PT.Blinded_value (T.hash here)))
+              | _ ->
+                  debug_build path here "Blinded_Value" ;
+                  Lwt.return (PT.Blinded_value (T.hash here)))
           | `Node _ ->
               (* children "seen" at this level *)
               let seen_labels =
@@ -780,6 +892,9 @@ struct
               in
               (* If nothing was seen here, blind the whole node like Irmin. *)
               if seen_labels = [] then
+                let () =
+                  debug_build path here "Blinded_node (seen_labels = [])"
+                in
                 Lwt.return (PT.Blinded_node (T.hash here))
               else
                 (* load ALL actual children from BEFORE *)
@@ -879,6 +994,70 @@ struct
     in
     build ~depth:0 []
 
+  (*
+  let force_read_all tree0 =
+    let rec force_read_all (path_prefix : string list) (path_ext : string list)
+        : unit Lwt.t =
+      let open Lwt_syntax in
+      let abs_path = path_prefix @ path_ext in
+      let abs_path_str = String.concat "/" abs_path in
+      Format.eprintf "[force_read_all] Subtree at path %S?@." abs_path_str ;
+      let* () =
+        Lwt.catch
+          (fun () ->
+            Format.eprintf "[force_read_all] Value at path %s ?@." abs_path_str ;
+            let* _ = T.find tree0 abs_path in
+            (* for mark *)
+            Format.eprintf
+              "[[force_read_all]] forced read: %S succeeded@."
+              abs_path_str ;
+            Lwt.return_unit)
+          (fun exn ->
+            Format.eprintf
+              "[force_read_all] forced read at %S failed with %s@."
+              abs_path_str
+              (Printexc.to_string exn) ;
+            Lwt.return_unit)
+      in
+      let* entries = T.list ~length:max_int tree0 abs_path in
+
+      let* () =
+        if abs_path = ["wasm"] then (
+          let* () =
+            Lwt_list.iter_s
+              (fun (k, _tree_k) ->
+                Format.eprintf ">>> child-of_wasm %s of %s@." k abs_path_str ;
+                Lwt.return_unit)
+              entries
+          in
+          let child_path = ["wasm"; "value"; "module_kont"; "value"] in
+          let abs_path_str = String.concat "/" child_path in
+
+          let* subtree_k = T.find_tree tree0 child_path in
+
+          Format.eprintf
+            ">>> child-of_wasm %s of %s ??? %s@."
+            "value"
+            abs_path_str
+            (if Option.is_some subtree_k then "Some" else "None") ;
+          Lwt.return_unit)
+        else Lwt.return_unit
+      in
+
+      Lwt_list.iter_s
+        (fun (k, _tree_k) ->
+          Format.eprintf ">>> child %s of %s@." k abs_path_str ;
+          let child_path = abs_path @ [k] in
+          (* for mark *)
+          let* subtree_k = T.find_tree tree0 child_path in
+          match subtree_k with
+          | None -> Lwt.return_unit
+          | Some subtree_k -> force_read_all abs_path [k])
+        entries
+    in
+    force_read_all [] []
+*)
+
   (* === PRODUCE: generic (read-only) === *)
   let produce_tree_proof (repo : Store.repo)
       (key : [`Node of Store.node_key | `Value of Store.contents_key])
@@ -902,19 +1081,18 @@ struct
     (* ensure root is recorded *)
     T.Base_path.set tree0 [] ;
     let hroot = T.hash tree0 in
-    Proof_capture.record_node ~path:[] ~hash:hroot ~children:[] ;
+    Proof_capture.record_node ~__LOC__ ~path:[] ~hash:hroot ~children:[] ;
 
     (* 2) execute f on the instrumented tree *)
     if verbose then Format.eprintf "BEFORE APPLYING f@." ;
-    let* tree_after, res = f tree0 in
 
+    let* tree_after, res = f tree0 in
     let visits =
       match Proof_capture.finish () with
       | None -> Hashtbl.create 0
       | Some s -> s.visits
     in
     let* state = build_state_from_visits ~is_binary:true tree0 visits in
-
     let after = `Node (T.hash tree_after) in
     if verbose then Format.eprintf "AFTER APPLYING f@." ;
 

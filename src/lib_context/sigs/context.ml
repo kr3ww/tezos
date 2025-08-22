@@ -547,6 +547,70 @@ module Proof_types = struct
 
   let pp_proof ~pp_proof_version = Pp_proof.pp_tree_proof ~pp_proof_version
 
+  module PP_proof_path = struct
+    let print_paths_of_tree ?(show_blinded = true) ?max_depth ppf root =
+      let module S = Set.Make (String) in
+      let seen = ref S.empty in
+
+      let pr ?(is_dir = false) ?blinded path =
+        let s =
+          match path with
+          | [] -> "" (* don't print the virtual root *)
+          | _ -> String.concat "/" path ^ if is_dir then "/" else ""
+        in
+        if s <> "" && not (S.mem s !seen) then (
+          seen := S.add s !seen ;
+          match blinded with
+          | Some hash when show_blinded ->
+              Format.fprintf ppf "%s (%a)@." s Context_hash.pp hash
+          | _ -> Format.fprintf ppf "%s@." s)
+      in
+
+      let rec walk_tree depth path = function
+        | Value _ -> pr path ~is_dir:false
+        | Blinded_value hash -> pr path ~is_dir:false ~blinded:hash
+        | Node children ->
+            pr path ~is_dir:true ;
+            iter_children depth path children
+        | Blinded_node hash -> pr path ~is_dir:true ~blinded:hash
+        | Inode i ->
+            pr path ~is_dir:true ;
+            walk_inode depth path i
+        | Extender e ->
+            pr path ~is_dir:true ;
+            walk_ext depth path e
+      and iter_children depth path children =
+        (* keep deterministic ordering *)
+        let children =
+          children |> List.sort (fun (a, _) (b, _) -> String.compare a b)
+        in
+        match max_depth with
+        | Some d when depth >= d -> ()
+        | _ ->
+            List.iter
+              (fun (step, t) -> walk_tree (depth + 1) (path @ [step]) t)
+              children
+      and walk_inode depth path i =
+        List.iter (fun (_idx, it) -> walk_inode_tree depth path it) i.proofs
+      and walk_inode_tree depth path = function
+        | Blinded_inode hash -> pr path ~is_dir:true ~blinded:hash
+        | Inode_values children ->
+            (* This is where we actually learn names (steps). *)
+            pr path ~is_dir:true ;
+            iter_children depth path children
+        | Inode_tree i -> walk_inode depth path i
+        | Inode_extender e -> walk_ext depth path e
+      and walk_ext depth path e =
+        (* segment are indices, not names; just continue to the proof *)
+        walk_inode_tree depth path e.proof
+      in
+
+      walk_tree 0 [] root
+  end
+
+  let print_paths_of_proof_tree ?show_blinded ?max_depth fmt tree =
+    PP_proof_path.print_paths_of_tree ?show_blinded ?max_depth fmt tree
+
   module Internal_for_tests = struct
     let rec tree_eq t1 t2 =
       let rec inode_tree_eq it1 it2 =

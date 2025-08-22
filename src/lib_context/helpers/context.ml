@@ -68,12 +68,19 @@ let pp_proof_version version =
   | Error _ -> Format.asprintf "v=%d (INVALID)" version
 
 let dump_tree_proof ~origin proof =
-  Format.eprintf
-    "Origin:%s@.%a@."
-    origin
-    (Tezos_context_sigs.Context.Proof_types.pp_proof
-       ~pp_proof_version:(fun fmt v -> ()))
-    proof
+  if Merkle_proof_generic.verbose then (
+    let open Tezos_context_sigs.Context.Proof_types in
+    Format.eprintf
+      "Origin:%s@.%a@."
+      origin
+      (print_paths_of_proof_tree ~show_blinded:true ~max_depth:max_int)
+      proof.state ;
+    Format.eprintf "==========@." ;
+    Format.eprintf
+      "Origin:%s@.%a@."
+      origin
+      (pp_proof ~pp_proof_version:(fun fmt v -> ()))
+      proof)
 
 module Make_config (Conf : Conf) = struct
   (* There is a similar functor in merkle_proof_generic.ml. Should avoid this redundancy. *)
@@ -429,14 +436,9 @@ struct
       | Some tree0 -> tree0
       | None -> Stdlib.failwith "produce_tree_proof: dangling key"
     in
-
-    Format.eprintf "check_hash 1@." ;
     let state = DB_proof.to_tree generic_proof_as_irmin_struct in
-    Format.eprintf "check_hash 2@." ;
     let h_state = T.hash state in
-    Format.eprintf "check_hash 3@." ;
     let h_expected = T.hash tree0 in
-    Format.eprintf "check_hash 4@." ;
     if not (h_state = h_expected) then
       let () =
         Format.eprintf
