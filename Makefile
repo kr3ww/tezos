@@ -18,6 +18,12 @@ COBERTURA_REPORT := _coverage_report/cobertura.xml
 PROFILE?=dev
 VALID_PROFILES=dev release static
 
+# in the CI, set a default parallelism of dune to 4
+# to avoid OOMs
+ifeq ($(CI),true)
+DUNE_ARGS=-j 8
+endif
+
 # See the documentation of [~release_status] in [manifest/manifest.mli].
 RELEASED_EXECUTABLES := $(shell cat script-inputs/released-executables)
 EXPERIMENTAL_EXECUTABLES := $(shell cat script-inputs/experimental-executables)
@@ -142,7 +148,8 @@ build-parameters:
 
 .PHONY: $(ALL_EXECUTABLES)
 $(ALL_EXECUTABLES): check-slim-mode check-custom-flags
-	dune build $(COVERAGE_OPTIONS) --profile=$(PROFILE) _build/install/default/bin/$@
+	dune build $(COVERAGE_OPTIONS) $(DUNE_ARGS) --profile=$(PROFILE) \
+		_build/install/default/bin/$@
 	cp -f _build/install/default/bin/$@ ./
 
 # If slim mode is active, kaitai updates should fail, as some protocol encoding
@@ -247,7 +254,7 @@ endif
 ifeq (${OCTEZ_EXECUTABLES},)
 	$(error The build target requires OCTEZ_EXECUTABLES to be specified. Please use another target (e.g. 'make' or 'make release') and make sure that environment variable OCTEZ_EXECUTABLES is unset)
 endif
-	@dune build --profile=$(PROFILE) $(COVERAGE_OPTIONS) \
+	dune build --profile=$(PROFILE) $(DUNE_ARGS) $(COVERAGE_OPTIONS) \
 		$(foreach b, $(OCTEZ_EXECUTABLES), _build/install/default/bin/${b}) \
 		$(BUILD_EXTRA) \
 		@copy-parameters
