@@ -140,6 +140,7 @@ type successful_transaction_result =
       originated_contracts : Contract_hash.t list;
       consumed_gas : Gas.Arith.fp;
       storage_size : Z.t;
+      storage_size_diff : Z.t;
       paid_storage_size_diff : Z.t;
       allocated_destination_contract : bool;
       address_registry_diff : Address_registry.diff list;
@@ -152,6 +153,7 @@ type successful_transaction_result =
       ticket_hash : Ticket_hash.t;
       balance_updates : Receipt.balance_updates;
       consumed_gas : Gas.Arith.fp;
+      storage_size_diff : Z.t;
       paid_storage_size_diff : Z.t;
     }
 
@@ -161,6 +163,7 @@ type successful_origination_result = {
   originated_contracts : Contract_hash.t list;
   consumed_gas : Gas.Arith.fp;
   storage_size : Z.t;
+  storage_size_diff : Z.t;
   paid_storage_size_diff : Z.t;
 }
 
@@ -247,6 +250,7 @@ module Internal_operation = struct
              (dft "originated_contracts" (list Contract.originated_encoding) [])
              (dft "consumed_milligas" Gas.Arith.n_fp_encoding Gas.Arith.zero)
              (dft "storage_size" z Z.zero)
+             (dft "storage_size_diff" z Z.zero)
              (dft "paid_storage_size_diff" z Z.zero)
              (dft "allocated_destination_contract" bool false)
              (opt "lazy_storage_diff" Lazy_storage.encoding)
@@ -261,6 +265,7 @@ module Internal_operation = struct
                   originated_contracts;
                   consumed_gas;
                   storage_size;
+                  storage_size_diff;
                   paid_storage_size_diff;
                   allocated_destination_contract;
                   address_registry_diff;
@@ -272,6 +277,7 @@ module Internal_operation = struct
                     originated_contracts,
                     consumed_gas,
                     storage_size,
+                    storage_size_diff,
                     paid_storage_size_diff,
                     allocated_destination_contract,
                     lazy_storage_diff,
@@ -283,6 +289,7 @@ module Internal_operation = struct
                  originated_contracts,
                  consumed_gas,
                  storage_size,
+                 storage_size_diff,
                  paid_storage_size_diff,
                  allocated_destination_contract,
                  lazy_storage_diff,
@@ -296,6 +303,7 @@ module Internal_operation = struct
                 originated_contracts;
                 consumed_gas;
                 storage_size;
+                storage_size_diff;
                 paid_storage_size_diff;
                 allocated_destination_contract;
                 address_registry_diff;
@@ -573,11 +581,12 @@ module Internal_operation_result = struct
     make
       ~op_case:Internal_operation.origination_case
       ~encoding:
-        (obj6
+        (obj7
            (dft "balance_updates" Receipt.balance_updates_encoding [])
            (dft "originated_contracts" (list Contract.originated_encoding) [])
            (dft "consumed_milligas" Gas.Arith.n_fp_encoding Gas.Arith.zero)
            (dft "storage_size" z Z.zero)
+           (dft "storage_size_diff" z Z.zero)
            (dft "paid_storage_size_diff" z Z.zero)
            (opt "lazy_storage_diff" Lazy_storage.encoding))
       ~select:(function
@@ -592,6 +601,7 @@ module Internal_operation_result = struct
               originated_contracts;
               consumed_gas;
               storage_size;
+              storage_size_diff;
               paid_storage_size_diff;
             } ->
             (* There used to be a [legacy_lazy_storage_diff] returned as the
@@ -603,6 +613,7 @@ module Internal_operation_result = struct
               originated_contracts,
               consumed_gas,
               storage_size,
+              storage_size_diff,
               paid_storage_size_diff,
               lazy_storage_diff ))
       ~kind:Kind.Origination_manager_kind
@@ -611,6 +622,7 @@ module Internal_operation_result = struct
             originated_contracts,
             consumed_gas,
             storage_size,
+            storage_size_diff,
             paid_storage_size_diff,
             lazy_storage_diff )
         ->
@@ -621,6 +633,7 @@ module Internal_operation_result = struct
             originated_contracts;
             consumed_gas;
             storage_size;
+            storage_size_diff;
             paid_storage_size_diff;
           })
 

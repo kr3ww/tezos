@@ -108,7 +108,7 @@ let new_int_key_big_map ctxt contract ~value_type entries =
          {init = Lazy_storage.Alloc Big_map.{key_type; value_type}; updates})
   in
   let storage = Expr.from_string "{}" in
-  let*@ ctxt =
+  let*@ ctxt, _size_diff =
     Contract.update_script_storage ctxt contract storage (Some [alloc])
   in
   return (big_map_id, ctxt)

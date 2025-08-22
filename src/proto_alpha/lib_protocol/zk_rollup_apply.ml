@@ -162,7 +162,7 @@ let publish ~ctxt_before_op ~ctxt ~zk_rollup ~l2_ops =
       ctxt
       l2_ops
   in
-  let+ ctxt, paid_storage_size_diff =
+  let+ ctxt, paid_storage_size_diff, storage_size_diff =
     Zk_rollup.add_to_pending ctxt zk_rollup l2_ops_with_ticket_hashes
   in
   (* TODO https://gitlab.com/tezos/tezos/-/issues/3544
@@ -170,7 +170,12 @@ let publish ~ctxt_before_op ~ctxt ~zk_rollup ~l2_ops =
   let consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt in
   let result =
     Apply_results.Zk_rollup_publish_result
-      {balance_updates = []; consumed_gas; paid_storage_size_diff}
+      {
+        balance_updates = [];
+        consumed_gas;
+        storage_size_diff;
+        paid_storage_size_diff;
+      }
   in
   (ctxt, result, [])
 
@@ -218,7 +223,7 @@ let transaction_to_zk_rollup ~ctxt ~parameters_ty ~parameters ~dst_rollup ~since
       ex_token
   in
   (* Add it to the rollup pending list *)
-  let+ ctxt, paid_storage_size_diff =
+  let+ ctxt, paid_storage_size_diff, storage_size_diff =
     Zk_rollup.add_to_pending
       ctxt
       Zk_rollup.Operation.(zkru_operation.rollup_id)
@@ -234,6 +239,7 @@ let transaction_to_zk_rollup ~ctxt ~parameters_ty ~parameters ~dst_rollup ~since
              balance_updates = [];
              consumed_gas = Gas.consumed ~since ~until:ctxt;
              ticket_hash;
+             storage_size_diff;
              paid_storage_size_diff;
            }))
   in
@@ -488,6 +494,7 @@ let update ~ctxt_before_op ~ctxt ~zk_rollup ~update =
       {
         balance_updates = [];
         consumed_gas;
+        storage_size_diff = exits_paid_storage_size_diff;
         paid_storage_size_diff = exits_paid_storage_size_diff;
       }
   in

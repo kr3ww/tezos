@@ -229,7 +229,7 @@ let tickets_from_big_map_ref ~pre_populated value_exp =
         ],
         ctxt )
   in
-  let*@ ctxt =
+  let*@ ctxt, _size_diff =
     Contract.update_script_storage ctxt originated int_ty_expr (Some diffs)
   in
   let value_exp =

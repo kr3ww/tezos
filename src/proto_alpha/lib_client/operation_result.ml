@@ -583,6 +583,13 @@ let pp_slot_header ppf slot_header =
 let pp_consumed_gas ppf consumed_gas =
   Format.fprintf ppf "@,Consumed gas: %a" Gas.Arith.pp consumed_gas
 
+let pp_storage_size_diff ppf storage_size_diff =
+  if storage_size_diff <> Z.zero then
+    Format.fprintf
+      ppf
+      "@,Storage size diff: %s bytes"
+      (Z.to_string storage_size_diff)
+
 let pp_paid_storage_size_diff ppf paid_storage_size_diff =
   if paid_storage_size_diff <> Z.zero then
     Format.fprintf
@@ -630,6 +637,7 @@ let pp_origination_result ppf
       consumed_gas;
       originated_contracts;
       storage_size;
+      storage_size_diff;
       paid_storage_size_diff;
     } =
   (match originated_contracts with
@@ -642,6 +650,7 @@ let pp_origination_result ppf
         contracts) ;
   pp_storage_size ppf storage_size ;
   pp_lazy_storage_diff ppf lazy_storage_diff ;
+  pp_storage_size_diff ppf storage_size_diff ;
   pp_paid_storage_size_diff ppf paid_storage_size_diff ;
   pp_consumed_gas ppf consumed_gas ;
   pp_balance_updates ppf balance_updates
@@ -655,6 +664,7 @@ let pp_transaction_result ppf = function
         storage;
         originated_contracts;
         storage_size;
+        storage_size_diff;
         paid_storage_size_diff;
         lazy_storage_diff;
         allocated_destination_contract = _;
@@ -678,6 +688,7 @@ let pp_transaction_result ppf = function
             expr) ;
       pp_lazy_storage_diff ppf lazy_storage_diff ;
       pp_storage_size ppf storage_size ;
+      pp_storage_size_diff ppf storage_size_diff ;
       pp_paid_storage_size_diff ppf paid_storage_size_diff ;
       pp_consumed_gas ppf consumed_gas ;
       pp_balance_updates ppf balance_updates ;
@@ -687,10 +698,17 @@ let pp_transaction_result ppf = function
       pp_consumed_gas ppf consumed_gas ;
       pp_ticket_receipt ppf ticket_receipt
   | Transaction_to_zk_rollup_result
-      {balance_updates; consumed_gas; ticket_hash; paid_storage_size_diff} ->
+      {
+        balance_updates;
+        consumed_gas;
+        ticket_hash;
+        storage_size_diff;
+        paid_storage_size_diff;
+      } ->
       pp_consumed_gas ppf consumed_gas ;
       pp_balance_updates ppf balance_updates ;
       Format.fprintf ppf "@,Ticket hash: %a" Ticket_hash.pp ticket_hash ;
+      pp_storage_size_diff ppf storage_size_diff ;
       pp_paid_storage_size_diff ppf paid_storage_size_diff
 
 let pp_operation_result ~operation_name pp_operation_result ppf = function
@@ -730,8 +748,14 @@ let pp_manager_operation_contents_result ppf op_result =
   in
   let pp_transfer_ticket_result
       (Transfer_ticket_result
-        {balance_updates; ticket_receipt; consumed_gas; paid_storage_size_diff})
-      =
+        {
+          balance_updates;
+          ticket_receipt;
+          consumed_gas;
+          storage_size_diff;
+          paid_storage_size_diff;
+        }) =
+    pp_storage_size_diff ppf storage_size_diff ;
     pp_paid_storage_size_diff ppf paid_storage_size_diff ;
     pp_ticket_receipt ppf ticket_receipt ;
     pp_consumed_gas ppf consumed_gas ;
@@ -814,8 +838,10 @@ let pp_manager_operation_contents_result ppf op_result =
           ticket_receipt;
           whitelist_update;
           consumed_gas;
+          storage_size_diff;
           paid_storage_size_diff;
         }) =
+    pp_storage_size_diff ppf storage_size_diff ;
     pp_paid_storage_size_diff ppf paid_storage_size_diff ;
     pp_consumed_gas ppf consumed_gas ;
     pp_balance_updates ppf balance_updates ;
@@ -837,15 +863,27 @@ let pp_manager_operation_contents_result ppf op_result =
   in
   let pp_zk_rollup_publish_result
       (Zk_rollup_publish_result
-        {balance_updates; consumed_gas; paid_storage_size_diff}) =
+        {
+          balance_updates;
+          consumed_gas;
+          storage_size_diff;
+          paid_storage_size_diff;
+        }) =
+    pp_storage_size_diff ppf storage_size_diff ;
     pp_paid_storage_size_diff ppf paid_storage_size_diff ;
     pp_consumed_gas ppf consumed_gas ;
     pp_balance_updates ppf balance_updates
   in
   let pp_zk_rollup_update_result
       (Zk_rollup_update_result
-        {balance_updates; consumed_gas; paid_storage_size_diff}) =
+        {
+          balance_updates;
+          consumed_gas;
+          storage_size_diff;
+          paid_storage_size_diff;
+        }) =
     pp_consumed_gas ppf consumed_gas ;
+    pp_storage_size_diff ppf storage_size_diff ;
     pp_paid_storage_size_diff ppf paid_storage_size_diff ;
     pp_balance_updates ppf balance_updates
   in

@@ -153,6 +153,7 @@ let originate ctxt address_hash ~balance script =
       balance_updates;
       originated_contracts = [address_hash];
       storage_size = size;
+      storage_size_diff = size;
       paid_storage_size_diff = size;
     }
   in

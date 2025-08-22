@@ -77,6 +77,7 @@ type _ successful_manager_operation_result =
       balance_updates : Receipt.balance_updates;
       ticket_receipt : Ticket_receipt.t;
       consumed_gas : Gas.Arith.fp;
+      storage_size_diff : Z.t;
       paid_storage_size_diff : Z.t;
     }
       -> Kind.transfer_ticket successful_manager_operation_result
@@ -127,6 +128,7 @@ type _ successful_manager_operation_result =
       ticket_receipt : Ticket_receipt.t;
       whitelist_update : Sc_rollup.Whitelist.update option;
       consumed_gas : Gas.Arith.fp;
+      storage_size_diff : Z.t;
       paid_storage_size_diff : Z.t;
     }
       -> Kind.sc_rollup_execute_outbox_message
@@ -146,12 +148,14 @@ type _ successful_manager_operation_result =
   | Zk_rollup_publish_result : {
       balance_updates : Receipt.balance_updates;
       consumed_gas : Gas.Arith.fp;
+      storage_size_diff : Z.t;
       paid_storage_size_diff : Z.t;
     }
       -> Kind.zk_rollup_publish successful_manager_operation_result
   | Zk_rollup_update_result : {
       balance_updates : Receipt.balance_updates;
       consumed_gas : Gas.Arith.fp;
+      storage_size_diff : Z.t;
       paid_storage_size_diff : Z.t;
     }
       -> Kind.zk_rollup_update successful_manager_operation_result
@@ -161,6 +165,7 @@ let migration_origination_result_to_successful_manager_operation_result
        balance_updates;
        originated_contracts;
        storage_size;
+       storage_size_diff;
        paid_storage_size_diff;
      } :
       Migration.origination_result) =
@@ -171,6 +176,7 @@ let migration_origination_result_to_successful_manager_operation_result
       originated_contracts;
       consumed_gas = Gas.Arith.zero;
       storage_size;
+      storage_size_diff;
       paid_storage_size_diff;
     }
 
@@ -295,6 +301,7 @@ module Manager_result = struct
              (dft "originated_contracts" (list Contract.originated_encoding) [])
              (dft "consumed_milligas" Gas.Arith.n_fp_encoding Gas.Arith.zero)
              (dft "storage_size" z Z.zero)
+             (dft "storage_size_diff" z Z.zero)
              (dft "paid_storage_size_diff" z Z.zero)
              (dft "allocated_destination_contract" bool false)
              (opt "lazy_storage_diff" Lazy_storage.encoding)
@@ -309,6 +316,7 @@ module Manager_result = struct
                   originated_contracts;
                   consumed_gas;
                   storage_size;
+                  storage_size_diff;
                   paid_storage_size_diff;
                   allocated_destination_contract;
                   address_registry_diff;
@@ -320,6 +328,7 @@ module Manager_result = struct
                     originated_contracts,
                     consumed_gas,
                     storage_size,
+                    storage_size_diff,
                     paid_storage_size_diff,
                     allocated_destination_contract,
                     lazy_storage_diff,
@@ -331,6 +340,7 @@ module Manager_result = struct
                  originated_contracts,
                  consumed_gas,
                  storage_size,
+                 storage_size_diff,
                  paid_storage_size_diff,
                  allocated_destination_contract,
                  lazy_storage_diff,
@@ -344,6 +354,7 @@ module Manager_result = struct
                 originated_contracts;
                 consumed_gas;
                 storage_size;
+                storage_size_diff;
                 paid_storage_size_diff;
                 allocated_destination_contract;
                 address_registry_diff;
@@ -378,11 +389,12 @@ module Manager_result = struct
     make
       ~op_case:Operation.Encoding.Manager_operations.origination_case
       ~encoding:
-        (obj6
+        (obj7
            (dft "balance_updates" Receipt.balance_updates_encoding [])
            (dft "originated_contracts" (list Contract.originated_encoding) [])
            (dft "consumed_milligas" Gas.Arith.n_fp_encoding Gas.Arith.zero)
            (dft "storage_size" z Z.zero)
+           (dft "storage_size_diff" z Z.zero)
            (dft "paid_storage_size_diff" z Z.zero)
            (opt "lazy_storage_diff" Lazy_storage.encoding))
       ~select:(function
@@ -396,6 +408,7 @@ module Manager_result = struct
               originated_contracts;
               consumed_gas;
               storage_size;
+              storage_size_diff;
               paid_storage_size_diff;
             } ->
             (* There used to be a [legacy_lazy_storage_diff] returned as the
@@ -407,6 +420,7 @@ module Manager_result = struct
               originated_contracts,
               consumed_gas,
               storage_size,
+              storage_size_diff,
               paid_storage_size_diff,
               lazy_storage_diff ))
       ~kind:Kind.Origination_manager_kind
@@ -415,6 +429,7 @@ module Manager_result = struct
             originated_contracts,
             consumed_gas,
             storage_size,
+            storage_size_diff,
             paid_storage_size_diff,
             lazy_storage_diff )
         ->
@@ -425,6 +440,7 @@ module Manager_result = struct
             originated_contracts;
             consumed_gas;
             storage_size;
+            storage_size_diff;
             paid_storage_size_diff;
           })
 
@@ -528,10 +544,11 @@ module Manager_result = struct
       ~op_case:Operation.Encoding.Manager_operations.transfer_ticket_case
       ~encoding:
         Data_encoding.(
-          obj4
+          obj5
             (req "balance_updates" Receipt.balance_updates_encoding)
             (req "ticket_updates" Ticket_receipt.encoding)
             (dft "consumed_milligas" Gas.Arith.n_fp_encoding Gas.Arith.zero)
+            (dft "storage_size_diff" z Z.zero)
             (dft "paid_storage_size_diff" z Z.zero))
       ~select:(function
         | Successful_manager_result (Transfer_ticket_result _ as op) -> Some op
@@ -543,20 +560,27 @@ module Manager_result = struct
               balance_updates;
               ticket_receipt;
               consumed_gas;
+              storage_size_diff;
               paid_storage_size_diff;
             } ->
             ( balance_updates,
               ticket_receipt,
               consumed_gas,
+              storage_size_diff,
               paid_storage_size_diff ))
       ~inj:(fun
-          (balance_updates, ticket_receipt, consumed_gas, paid_storage_size_diff)
+          ( balance_updates,
+            ticket_receipt,
+            consumed_gas,
+            storage_size_diff,
+            paid_storage_size_diff )
         ->
         Transfer_ticket_result
           {
             balance_updates;
             ticket_receipt;
             consumed_gas;
+            storage_size_diff;
             paid_storage_size_diff;
           })
 
@@ -608,9 +632,10 @@ module Manager_result = struct
       ~op_case:Operation.Encoding.Manager_operations.zk_rollup_publish_case
       ~encoding:
         Data_encoding.(
-          obj3
+          obj4
             (req "balance_updates" Receipt.balance_updates_encoding)
             (dft "consumed_milligas" Gas.Arith.n_fp_encoding Gas.Arith.zero)
+            (req "storage_size_diff" z)
             (req "size" z))
       ~select:(function
         | Successful_manager_result (Zk_rollup_publish_result _ as op) ->
@@ -619,20 +644,39 @@ module Manager_result = struct
       ~kind:Kind.Zk_rollup_publish_manager_kind
       ~proj:(function
         | Zk_rollup_publish_result
-            {balance_updates; consumed_gas; paid_storage_size_diff} ->
-            (balance_updates, consumed_gas, paid_storage_size_diff))
-      ~inj:(fun (balance_updates, consumed_gas, paid_storage_size_diff) ->
+            {
+              balance_updates;
+              consumed_gas;
+              storage_size_diff;
+              paid_storage_size_diff;
+            } ->
+            ( balance_updates,
+              consumed_gas,
+              storage_size_diff,
+              paid_storage_size_diff ))
+      ~inj:(fun
+          ( balance_updates,
+            consumed_gas,
+            storage_size_diff,
+            paid_storage_size_diff )
+        ->
         Zk_rollup_publish_result
-          {balance_updates; consumed_gas; paid_storage_size_diff})
+          {
+            balance_updates;
+            consumed_gas;
+            storage_size_diff;
+            paid_storage_size_diff;
+          })
 
   let zk_rollup_update_case =
     make
       ~op_case:Operation.Encoding.Manager_operations.zk_rollup_update_case
       ~encoding:
         Data_encoding.(
-          obj3
+          obj4
             (req "balance_updates" Receipt.balance_updates_encoding)
             (dft "consumed_milligas" Gas.Arith.n_fp_encoding Gas.Arith.zero)
+            (dft "storage_size_diff" z Z.zero)
             (dft "paid_storage_size_diff" z Z.zero))
       ~select:(function
         | Successful_manager_result (Zk_rollup_update_result _ as op) -> Some op
@@ -640,11 +684,29 @@ module Manager_result = struct
       ~kind:Kind.Zk_rollup_update_manager_kind
       ~proj:(function
         | Zk_rollup_update_result
-            {balance_updates; consumed_gas; paid_storage_size_diff} ->
-            (balance_updates, consumed_gas, paid_storage_size_diff))
-      ~inj:(fun (balance_updates, consumed_gas, paid_storage_size_diff) ->
+            {
+              balance_updates;
+              consumed_gas;
+              storage_size_diff;
+              paid_storage_size_diff;
+            } ->
+            ( balance_updates,
+              consumed_gas,
+              storage_size_diff,
+              paid_storage_size_diff ))
+      ~inj:(fun
+          ( balance_updates,
+            consumed_gas,
+            storage_size_diff,
+            paid_storage_size_diff )
+        ->
         Zk_rollup_update_result
-          {balance_updates; consumed_gas; paid_storage_size_diff})
+          {
+            balance_updates;
+            consumed_gas;
+            storage_size_diff;
+            paid_storage_size_diff;
+          })
 
   let sc_rollup_originate_case =
     make
@@ -790,11 +852,12 @@ module Manager_result = struct
         .sc_rollup_execute_outbox_message_case
       ~encoding:
         Data_encoding.(
-          obj5
+          obj6
             (req "balance_updates" Receipt.balance_updates_encoding)
             (req "ticket_updates" Ticket_receipt.encoding)
             (opt "whitelist_update" Sc_rollup.Whitelist.update_encoding)
             (dft "consumed_milligas" Gas.Arith.n_fp_encoding Gas.Arith.zero)
+            (dft "storage_size_diff" z Z.zero)
             (dft "paid_storage_size_diff" z Z.zero))
       ~select:(function
         | Successful_manager_result
@@ -809,18 +872,21 @@ module Manager_result = struct
               ticket_receipt;
               whitelist_update;
               consumed_gas;
+              storage_size_diff;
               paid_storage_size_diff;
             } ->
             ( balance_updates,
               ticket_receipt,
               whitelist_update,
               consumed_gas,
+              storage_size_diff,
               paid_storage_size_diff ))
       ~inj:(fun
           ( balance_updates,
             ticket_receipt,
             whitelist_update,
             consumed_gas,
+            storage_size_diff,
             paid_storage_size_diff )
         ->
         Sc_rollup_execute_outbox_message_result
@@ -829,6 +895,7 @@ module Manager_result = struct
             ticket_receipt;
             whitelist_update;
             consumed_gas;
+            storage_size_diff;
             paid_storage_size_diff;
           })
 

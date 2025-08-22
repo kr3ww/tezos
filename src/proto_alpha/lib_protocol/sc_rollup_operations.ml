@@ -78,6 +78,7 @@ type error +=
       outdated_whitelist_update
 
 type execute_outbox_message_result = {
+  storage_size_diff : Z.t;
   paid_storage_size_diff : Z.t;
   ticket_receipt : Ticket_receipt.t;
   operations : Script_typed_ir.packed_internal_operation list;
@@ -496,7 +497,7 @@ let execute_outbox_message_transaction ctxt ~transactions ~rollup =
      a case where ticket-transfers are funded as a result of prior operations
      depositing new tickets to the rollup.
   *)
-  let* paid_storage_size_diff, ctxt =
+  let* storage_size_diff, ctxt =
     let source_destination = Destination.Sc_rollup rollup in
     List.fold_left_es
       (fun (acc_storage_diff, ctxt) ticket_token_diff ->
@@ -536,7 +537,8 @@ let execute_outbox_message_transaction ctxt ~transactions ~rollup =
   in
   return
     ( {
-        paid_storage_size_diff;
+        storage_size_diff;
+        paid_storage_size_diff = storage_size_diff;
         ticket_receipt;
         operations;
         whitelist_update = None;
@@ -591,12 +593,13 @@ let execute_outbox_message_whitelist_update (ctxt : t) ~rollup ~whitelist
             rollup
             {outbox_level; message_index}
         in
-        let* ctxt, paid_storage_size_diff =
+        let* ctxt, storage_size_diff =
           Sc_rollup.Whitelist.adjust_storage_space ctxt rollup ~new_storage_size
         in
         return
           ( {
-              paid_storage_size_diff = Z.add paid_storage_size_diff size_diff;
+              storage_size_diff = Z.add storage_size_diff size_diff;
+              paid_storage_size_diff = storage_size_diff;
               ticket_receipt = [];
               operations = [];
               whitelist_update = Some (Private whitelist);
@@ -606,6 +609,7 @@ let execute_outbox_message_whitelist_update (ctxt : t) ~rollup ~whitelist
         let* ctxt, _freed_size = Sc_rollup.Whitelist.make_public ctxt rollup in
         return
           ( {
+              storage_size_diff = Z.zero;
               paid_storage_size_diff = Z.zero;
               ticket_receipt = [];
               operations = [];
@@ -684,12 +688,14 @@ let execute_outbox_message ctxt ~validate_and_decode_output_proof rollup
      For now we only charge for positive contributions. It means that over time
      we are overcharging for storage space.
   *)
-  let applied_msg_size_diff = Z.max Z.zero applied_msg_size_diff in
+  let paid_applied_msg_size_diff = Z.max Z.zero applied_msg_size_diff in
   return
     ( {
         receipt with
+        storage_size_diff =
+          Z.add receipt.storage_size_diff applied_msg_size_diff;
         paid_storage_size_diff =
-          Z.add receipt.paid_storage_size_diff applied_msg_size_diff;
+          Z.add receipt.paid_storage_size_diff paid_applied_msg_size_diff;
       },
       ctxt )
 

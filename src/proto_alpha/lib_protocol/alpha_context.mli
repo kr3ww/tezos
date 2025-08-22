@@ -1844,7 +1844,7 @@ module Contract : sig
     Contract_hash.t ->
     Script.expr ->
     Lazy_storage.diffs option ->
-    context tzresult Lwt.t
+    (context * Z.t) tzresult Lwt.t
 
   val raw_originate :
     context ->
@@ -2092,7 +2092,7 @@ module Zk_rollup : sig
     context ->
     Address.t ->
     (Operation.t * Ticket_hash.t option) list ->
-    (context * Z.t) tzresult Lwt.t
+    (context * Z.t * Z.t) tzresult Lwt.t
 
   val get_pending_length :
     context -> Address.t -> (context * int) tzresult Lwt.t
@@ -5335,6 +5335,7 @@ module Migration : sig
     balance_updates : Receipt.balance_updates;
     originated_contracts : Contract_hash.t list;
     storage_size : Z.t;
+    storage_size_diff : Z.t;
     paid_storage_size_diff : Z.t;
   }
 end
