@@ -126,8 +126,8 @@ module With_simplex = struct
             &&
             let from_round, requires_fast =
               match payload_cert.kind with
-              | CFast -> (payload_cert.round, false)
-              | CSlow -> (Round.succ payload_cert.round, true)
+              | Fast -> (payload_cert.round, false)
+              | Slow -> (Round.succ payload_cert.round, true)
             in
             check_bottom_certs
               state.level_state.bottom_certs

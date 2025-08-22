@@ -49,9 +49,49 @@ type candidate = {
 
 val candidate_encoding : candidate Data_encoding.t
 
-type event =
-  | Prequorum_reached of candidate * Kind.preattestation operation list
-  | Quorum_reached of candidate * Kind.attestation operation list
+type attesting_power = int64
+
+type level = Raw_level.t
+
+type round = Round.t
+
+type payload_hash = Block_payload_hash.t
+
+type fast = TFast
+
+type slow = TSlow
+
+type 'speed fast_or_slow = Fast : fast fast_or_slow | Slow : slow fast_or_slow
+
+type 'speed payload_cert = {
+  payload_hash : payload_hash;
+  round : round;
+  fast_or_slow : 'speed fast_or_slow;
+}
+
+type any_payload_cert = Any : 'speed payload_cert -> any_payload_cert
+
+type 'speed bottom_cert = {round : round; fast_or_slow : 'speed fast_or_slow}
+
+type payload = TPayload
+
+type bottom = TBottom
+
+type ('speed, 'target) cert =
+  | CertP : 'speed payload_cert -> ('speed, payload) cert
+  | CertB : 'speed bottom_cert -> ('speed, bottom) cert
+
+(* n-f-p Final(k,x) or n-p Vote(k,x) *)
+type 'speed commit = {
+  level : level;
+  round : round;
+  fast_or_slow : 'speed fast_or_slow;
+  payload_hash : payload_hash;
+}
+
+type commit_or_cert =
+  | Commit : 'speed commit -> commit_or_cert
+  | Cert : ('speed, 'target) cert -> commit_or_cert
 
 (** {1 Constructors}*)
 
@@ -72,34 +112,20 @@ val retrieve_pending_operations :
 
 val get_current_operations : t -> Operation_pool.pool
 
-val get_quorum_event_stream : t -> event Lwt_stream.t
+val get_wakeup_stream : t -> unit Lwt_stream.t
+
+val get_commits_and_certs : t -> commit_or_cert list
 
 (** {1 Observers} *)
 
-(** [monitor_preattestation_quorum state threshold get_slot_voting_power candidate]
-    Register [candidate] as the currently monitored payload, overriding any other
-    prequorum or quorum payload. Completion of the prequorum is signaled through the
-    quorum event stream.
-*)
-val monitor_preattestation_quorum :
+val monitor_commits_and_certs :
   t ->
-  consensus_threshold:int64 ->
-  consensus_committee:int64 ->
-  get_slot_voting_power:(slot:Slot.t -> int64 option) ->
-  candidate ->
-  unit Lwt.t
-
-(** [monitor_attestation_quorum state threshold get_slot_voting_power candidate]
-    Register [candidate] as the currently monitored payload, overriding any other
-    prequorum or quorum payload. Completion of the quorum is signaled through the
-    quorum event stream.
-*)
-val monitor_attestation_quorum :
-  t ->
-  consensus_threshold:int64 ->
-  consensus_committee:int64 ->
-  get_slot_voting_power:(slot:Slot.t -> int64 option) ->
-  candidate ->
+  level ->
+  round ->
+  get_slot_attesting_power:(Slot.t -> attesting_power option) ->
+  consensus_committee_size:attesting_power ->
+  consensus_committee_f:attesting_power ->
+  consensus_committee_p:attesting_power ->
   unit Lwt.t
 
 (** [cancel_monitoring state] removes current monitored payload.

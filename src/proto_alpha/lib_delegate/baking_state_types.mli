@@ -20,6 +20,8 @@ module Key_id : sig
 
   val pp : Format.formatter -> t -> unit
 
+  module Set : Set.S with type elt = t
+
   module Table : sig
     include Hashtbl.SeededS with type key = t
 

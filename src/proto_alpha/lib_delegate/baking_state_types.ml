@@ -18,6 +18,12 @@ module Key_id = struct
 
   let pp = Signature.Public_key_hash.pp
 
+  module Set = Set.Make (struct
+    type nonrec t = t
+
+    let compare = compare
+  end)
+
   module Table = Signature.Public_key_hash.Table
 end
 

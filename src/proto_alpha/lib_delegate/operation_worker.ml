@@ -34,10 +34,6 @@ module Events = struct
 
   let section = [Protocol.name; "baker"; "operation_worker"]
 
-  let pp_int = Format.pp_print_int
-
-  let pp_int_64 fmt = Format.fprintf fmt "%Ld"
-
   let loop_failed =
     declare_1
       ~section
@@ -54,100 +50,6 @@ module Events = struct
       ~level:Error
       ~msg:"ended with error {stacktrace}"
       ("stacktrace", Data_encoding.string)
-
-  let pqc_reached =
-    declare_2
-      ~section
-      ~name:"pqc_reached"
-      ~level:Info
-      ~msg:
-        "prequorum reached (voting power: {voting_power}, {preattestations} \
-         preattestations)"
-      ~pp1:pp_int_64
-      ("voting_power", Data_encoding.int64)
-      ~pp2:pp_int
-      ("preattestations", Data_encoding.int31)
-
-  let non_relevant_operation_received =
-    declare_0
-      ~section
-      ~name:"non_relevant_operation_received"
-      ~level:Debug
-      ~msg:"received a non relevant operation"
-      ()
-
-  let preattestations_received =
-    declare_4
-      ~section
-      ~name:"preattestations_received"
-      ~level:Debug
-      ~msg:
-        "received {count} preattestations (power: {delta_power}) (total voting \
-         power: {voting_power}, {preattestations} preattestations)"
-      ~pp1:pp_int
-      ("count", Data_encoding.int31)
-      ~pp2:pp_int_64
-      ("delta_power", Data_encoding.int64)
-      ~pp3:pp_int_64
-      ("voting_power", Data_encoding.int64)
-      ~pp4:pp_int
-      ("preattestations", Data_encoding.int31)
-
-  let pqc_progression =
-    declare_2
-      ~section
-      ~name:"pqc_progression"
-      ~level:Info
-      ~msg:
-        "preattesting voting power at {quorum_progression}% of the stake with \
-         {preattestations} preattestations"
-      ~pp1:pp_int
-      ("quorum_progression", Data_encoding.int31)
-      ~pp2:pp_int
-      ("preattestations", Data_encoding.int31)
-
-  let qc_reached =
-    declare_2
-      ~section
-      ~name:"qc_reached"
-      ~level:Info
-      ~msg:
-        "quorum reached (voting power: {voting_power}, {attestations} \
-         attestations)"
-      ~pp1:pp_int_64
-      ("voting_power", Data_encoding.int64)
-      ~pp2:pp_int
-      ("attestations", Data_encoding.int31)
-
-  let attestations_received =
-    declare_4
-      ~section
-      ~name:"attestations_received"
-      ~level:Debug
-      ~msg:
-        "received {count} attestations (power: {delta_power}) (total voting \
-         power: {voting_power}, {attestations} attestations)"
-      ~pp1:pp_int
-      ("count", Data_encoding.int31)
-      ~pp2:pp_int_64
-      ("delta_power", Data_encoding.int64)
-      ~pp3:pp_int_64
-      ("voting_power", Data_encoding.int64)
-      ~pp4:pp_int
-      ("attestations", Data_encoding.int31)
-
-  let qc_progression =
-    declare_2
-      ~section
-      ~name:"qc_progression"
-      ~level:Info
-      ~msg:
-        "attesting voting power at {quorum_progression}% of the stake with \
-         {attestations} attestations"
-      ~pp1:pp_int
-      ("quorum_progression", Data_encoding.int31)
-      ~pp2:pp_int
-      ("attestations", Data_encoding.int31)
 
   let starting_new_monitoring =
     declare_0
@@ -217,98 +119,81 @@ let candidate_encoding =
        (req "payload_hash_watched" Block_payload_hash.encoding)
        (req "branch_watched" (option Block_hash.encoding)))
 
-type event =
-  | Prequorum_reached of candidate * Kind.preattestation operation list
-  | Quorum_reached of candidate * Kind.attestation operation list
+(* TODO-SX: move some of this to operation_repr.mli *)
+type packed_consensus_operation =
+  | Consensus_op : 'a Kind.consensus operation -> packed_consensus_operation
 
-let compare_consensus_contents (op1 : consensus_content)
-    (op2 : consensus_content) =
-  Compare.or_else (Raw_level.compare op1.level op2.level) @@ fun () ->
-  Compare.or_else (Round.compare op1.round op2.round) @@ fun () ->
-  Compare.or_else (Slot.compare op1.slot op2.slot) @@ fun () ->
-  Block_payload_hash.compare op1.block_payload_hash op2.block_payload_hash
+let as_consensus_operation_opt
+    {shell; protocol_data = Operation_data ({contents; _} as protocol_data)} =
+  match contents with
+  | Single (Preattestation _) -> Some (Consensus_op {shell; protocol_data})
+  | Single (Attestation _) -> Some (Consensus_op {shell; protocol_data})
+  | Single (Preattestations_aggregate _) ->
+      Some (Consensus_op {shell; protocol_data})
+  | Single (Attestations_aggregate _) ->
+      Some (Consensus_op {shell; protocol_data})
+  | _ (*TODO-SX: exhaustive*) -> None
 
-module Preattestation_set = Set.Make (struct
-  type t = Kind.preattestation operation
+let filter_consensus_operations ops =
+  List.filter_map as_consensus_operation_opt ops
 
-  let compare
-      ({protocol_data = {contents = Single (Preattestation op1); _}; shell = _} :
-        t)
-      ({protocol_data = {contents = Single (Preattestation op2); _}; shell = _} :
-        t) =
-    compare_consensus_contents op1 op2
-end)
+type attesting_power = int64
 
-module Attestation_set = Set.Make (struct
-  type t = Kind.attestation operation
-
-  let compare
-      ({
-         protocol_data =
-           {
-             contents =
-               Single (Attestation {consensus_content = op1; dal_content = _});
-             _;
-           };
-         shell = _;
-       } :
-        t)
-      ({
-         protocol_data =
-           {
-             contents =
-               Single (Attestation {consensus_content = op2; dal_content = _});
-             _;
-           };
-         shell = _;
-       } :
-        t) =
-    (* We do not consider the DAL content (therefore two attestations with the
-       same consensus content but different DAL content are considered equal),
-       in order to correctly count the voting power. Note however that there
-       should be no such operations in the mempool in the first place. *)
-    compare_consensus_contents op1 op2
-end)
-
-type pqc_watched = {
-  candidate_watched : candidate;
-  get_slot_voting_power : slot:Slot.t -> int64 option;
-  consensus_threshold : int64;
-  consensus_committee : int64;
-  mutable current_voting_power : int64;
-  mutable preattestations_received : Preattestation_set.t;
-  mutable preattestations_count : int;
-  mutable previous_prequorum_progression : int;
+type attesting_progress = {
+  recorded_slots : Slot.Set.t;
+      (* to avoid counting the power from the same slot multiple times *)
+  total_attesting_power : attesting_power;
+  op_count : int;
+  ops : packed_consensus_operation list;
 }
 
-type qc_watched = {
-  candidate_watched : candidate;
-  get_slot_voting_power : slot:Slot.t -> int64 option;
-  consensus_threshold : int64;
-  consensus_committee : int64;
-  mutable current_voting_power : int64;
-  mutable attestations_received : Attestation_set.t;
-  mutable attestations_count : int;
-  mutable previous_quorum_progression : int;
+type watched = {
+  level : Raw_level.t;
+  round : Round.t;
+  fast_cert_threshold : attesting_power;
+      (* n-2f-p votes of a proposal or votes of bottom *)
+  slow_cert_threshold : attesting_power;
+      (* n-f-p votes of a proposal or finals of bottom *)
+  fast_commit_threshold : attesting_power; (* n-p votes of a proposal *)
+  slow_commit_threshold : attesting_power; (* n-f-p finals of a proposal *)
+  get_slot_attesting_power : Slot.t -> attesting_power option;
+  mutable preattestations_progress_per_proposal :
+    attesting_progress Block_payload_hash.Map.t;
+  mutable attestations_progress_per_proposal :
+    attesting_progress Block_payload_hash.Map.t;
 }
+
+let make_watched level round ~get_slot_attesting_power ~consensus_committee_size
+    ~consensus_committee_f ~consensus_committee_p =
+  let n = consensus_committee_size
+  and f = consensus_committee_f
+  and p = consensus_committee_p in
+  let ( - ) = Int64.sub in
+  {
+    level;
+    round;
+    fast_cert_threshold = n - f - f - p;
+    slow_cert_threshold = n - f - p;
+    fast_commit_threshold = n - p;
+    slow_commit_threshold = n - f - p;
+    get_slot_attesting_power;
+    preattestations_progress_per_proposal = Block_payload_hash.Map.empty;
+    attestations_progress_per_proposal = Block_payload_hash.Map.empty;
+  }
 
 (* [quorum_progression_increment] is a constant used to output an event only if
    the quorum progression has progressed of at least
    [quorum_progression_increment] since the last output *)
-let quorum_progression_increment = 10
+let _quorum_progression_increment = 10
 
-type watch_kind = Pqc_watch of pqc_watched | Qc_watch of qc_watched
-
-type quorum_event_stream = {
-  stream : event Lwt_stream.t;
-  push : event option -> unit;
-}
+type wakeup_stream = {stream : unit Lwt_stream.t; push : unit option -> unit}
 
 type t = {
   mutable operation_pool : Operation_pool.pool;
   mutable canceler : Lwt_canceler.t;
-  mutable proposal_watched : watch_kind option;
-  qc_event_stream : quorum_event_stream;
+  (* mutable proposal_watched : watch_kind option; *)
+  mutable watched : watched option;
+  wakeup_stream : wakeup_stream;
   lock : Lwt_mutex.t;
   monitor_node_operations : bool; (* Keep on monitoring node operations *)
 }
@@ -345,7 +230,7 @@ let monitor_operations (cctxt : #Protocol_client_context.full) =
   return ((shell_header.level, round), operation_stream, stream_stopper)
 
 let make_initial_state ?(monitor_node_operations = true) () =
-  let qc_event_stream =
+  let wakeup_stream =
     let stream, push = Lwt_stream.create () in
     {stream; push}
   in
@@ -355,326 +240,272 @@ let make_initial_state ?(monitor_node_operations = true) () =
   {
     operation_pool;
     canceler;
-    proposal_watched = None;
-    qc_event_stream;
+    watched = None;
+    wakeup_stream;
     lock;
     monitor_node_operations;
   }
 
-let is_eligible (candidate : candidate) branch consensus_content =
-  let {
-    hash = _;
-    level_watched;
-    round_watched;
-    payload_hash_watched;
-    branch_watched;
-  } =
-    candidate
-  in
-  Int32.equal (Raw_level.to_int32 consensus_content.level) level_watched
-  && Round.equal consensus_content.round round_watched
-  && Block_payload_hash.equal
-       consensus_content.block_payload_hash
-       payload_hash_watched
-  && Option.fold
-       ~none:true
-       ~some:(fun branch' -> Block_hash.(branch = branch'))
-       branch_watched
-
-let cancel_monitoring state = state.proposal_watched <- None
+let cancel_monitoring state = state.watched <- None
 
 let reset_monitoring state =
   let open Lwt_syntax in
   Lwt_mutex.with_lock state.lock @@ fun () ->
   let* () = Events.(emit resetting_monitoring ()) in
-  match state.proposal_watched with
-  | None -> return_unit
-  | Some (Pqc_watch pqc_watched) ->
-      pqc_watched.current_voting_power <- 0L ;
-      pqc_watched.preattestations_count <- 0 ;
-      pqc_watched.preattestations_received <- Preattestation_set.empty ;
-      pqc_watched.previous_prequorum_progression <- 0 ;
-      return_unit
-  | Some (Qc_watch qc_watched) ->
-      qc_watched.current_voting_power <- 0L ;
-      qc_watched.attestations_count <- 0 ;
-      qc_watched.attestations_received <- Attestation_set.empty ;
-      qc_watched.previous_quorum_progression <- 0 ;
-      return_unit
+  (* match state.proposal_watched with *)
+  (* | None -> return_unit *)
+  (* | Some (Pqc_watch pqc_watched) -> *)
+  (*     pqc_watched.current_voting_power <- 0L ; *)
+  (*     pqc_watched.preattestations_count <- 0 ; *)
+  (*     pqc_watched.preattestations_received <- Preattestation_set.empty ; *)
+  (*     pqc_watched.previous_prequorum_progression <- 0 ; *)
+  (*     return_unit *)
+  (* | Some (Qc_watch qc_watched) -> *)
+  (*     qc_watched.current_voting_power <- 0L ; *)
+  (*     qc_watched.attestations_count <- 0 ; *)
+  (*     qc_watched.attestations_received <- Attestation_set.empty ; *)
+  (*     qc_watched.previous_quorum_progression <- 0 ; *)
+  (*     return_unit *)
+  state.watched <- None ;
+  return_unit
 
-(** [update_pqc_monitoring ~pqc_watched ops] incorporates fresh preattestation
-    found in [ops] into [pqc_watched].
+type kind = Preattestation | Attestation
 
-    @return [(voting_power, count)], where [count] is the number of new
-    preattestations added, and [voting_power] is the amount of additional voting
-    power contributed by these.
-*)
-let update_pqc_monitoring ~pqc_watched ops =
-  let {
-    candidate_watched;
-    get_slot_voting_power;
-    current_voting_power;
-    preattestations_received;
-    preattestations_count;
-    _;
-  } =
-    pqc_watched
-  in
-  let preattestations = Operation_pool.filter_preattestations ops in
-  let fresh_preattestations =
-    List.filter
-      (fun op -> not (Preattestation_set.mem op preattestations_received))
-      preattestations
+let record_ops watched ops =
+  let ops = filter_consensus_operations ops in
+  let record kind (consensus_content : consensus_content) op =
+    if
+      Raw_level.equal consensus_content.level watched.level
+      && Round.equal consensus_content.round watched.round
+    then
+      match watched.get_slot_attesting_power consensus_content.slot with
+      | None ->
+          (*TODO-SX warning? this should not be possible of ops are valid*) ()
+      | Some attesting_power -> (
+          let update_map map =
+            Block_payload_hash.Map.update
+              consensus_content.block_payload_hash
+              (fun old ->
+                let recorded_slots, total_attesting_power, op_count, ops =
+                  match old with
+                  | Some {recorded_slots; total_attesting_power; op_count; ops}
+                    ->
+                      (recorded_slots, total_attesting_power, op_count, ops)
+                  | None -> (Slot.Set.empty, 0L, 0, [])
+                in
+                if Slot.Set.mem consensus_content.slot recorded_slots then old
+                else
+                  Some
+                    {
+                      recorded_slots =
+                        Slot.Set.add consensus_content.slot recorded_slots;
+                      total_attesting_power =
+                        Int64.add total_attesting_power attesting_power;
+                      op_count = op_count + 1;
+                      ops = op :: ops;
+                    })
+              map
+          in
+          match kind with
+          | Preattestation ->
+              watched.preattestations_progress_per_proposal <-
+                update_map watched.preattestations_progress_per_proposal
+          | Attestation ->
+              watched.attestations_progress_per_proposal <-
+                update_map watched.attestations_progress_per_proposal)
   in
   List.iter
-    (function
-      | ({
-           protocol_data =
-             {contents = Single (Preattestation consensus_content); _};
-           shell = {branch};
-         } as op :
-          Kind.preattestation Operation.t) -> (
-          if is_eligible candidate_watched branch consensus_content then
-            match get_slot_voting_power ~slot:consensus_content.slot with
-            | Some op_power ->
-                pqc_watched.preattestations_received <-
-                  Preattestation_set.add op pqc_watched.preattestations_received ;
-                pqc_watched.preattestations_count <-
-                  succ pqc_watched.preattestations_count ;
-                pqc_watched.current_voting_power <-
-                  Int64.add pqc_watched.current_voting_power op_power
-            | None ->
-                (* preattestations that do not use the first slot of a
-                   delegate are not added to the quorum *)
-                ()))
-    fresh_preattestations ;
-  let additional_voting_power =
-    Int64.sub pqc_watched.current_voting_power current_voting_power
-  in
-  let additional_preattestations_count =
-    pqc_watched.preattestations_count - preattestations_count
-  in
-  (additional_voting_power, additional_preattestations_count)
+    (fun packed_op ->
+      let (Consensus_op op) = packed_op in
+      match op.protocol_data.contents with
+      | Single (Preattestation consensus_content) ->
+          record Preattestation consensus_content packed_op
+      | Single (Attestation {consensus_content; dal_content = _}) ->
+          record Attestation consensus_content packed_op
+      | Single (Preattestations_aggregate _ | Attestations_aggregate _) ->
+          (*TODO-SX for now cannot exist in the mempool, but we will need them to in the future*)
+          ())
+    ops
 
-(** [update_qc_monitoring ~qc_watched ops] incorporates fresh attestation
-    found in [ops] into [qc_watched].
+type level = Raw_level.t
 
-    @return [(voting_power, count)], where [count] is the number of new
-    attestations added, and [voting_power] is the amount of additional voting
-    power contributed by these.
-*)
-let update_qc_monitoring ~qc_watched ops =
-  let {
-    candidate_watched;
-    get_slot_voting_power;
-    current_voting_power;
-    attestations_received;
-    attestations_count;
-    _;
-  } =
-    qc_watched
-  in
-  let attestations = Operation_pool.filter_attestations ops in
-  let fresh_attestations =
-    List.filter
-      (fun op -> not (Attestation_set.mem op attestations_received))
-      attestations
-  in
-  List.iter
-    (function
-      | ({
-           protocol_data =
-             {contents = Single (Attestation {consensus_content; _}); _};
-           shell = {branch};
-         } as op :
-          Kind.attestation Operation.t) -> (
-          if is_eligible candidate_watched branch consensus_content then
-            match get_slot_voting_power ~slot:consensus_content.slot with
-            | Some op_power ->
-                qc_watched.attestations_received <-
-                  Attestation_set.add op qc_watched.attestations_received ;
-                qc_watched.attestations_count <-
-                  succ qc_watched.attestations_count ;
-                qc_watched.current_voting_power <-
-                  Int64.add qc_watched.current_voting_power op_power
-            | None ->
-                (* attestations that do not use the first slot of a delegate
-                   are not added to the quorum *)
-                ()))
-    fresh_attestations ;
-  let additional_voting_power =
-    Int64.sub qc_watched.current_voting_power current_voting_power
-  in
-  let additional_attestations_count =
-    qc_watched.attestations_count - attestations_count
-  in
-  (additional_voting_power, additional_attestations_count)
+type round = Round.t
+
+type payload_hash = Block_payload_hash.t
+
+type fast = TFast
+
+type slow = TSlow
+
+type 'speed fast_or_slow = Fast : fast fast_or_slow | Slow : slow fast_or_slow
+
+type 'speed payload_cert = {
+  payload_hash : payload_hash;
+  round : round;
+  fast_or_slow : 'speed fast_or_slow;
+}
+
+type any_payload_cert = Any : 'speed payload_cert -> any_payload_cert
+
+type 'speed bottom_cert = {round : round; fast_or_slow : 'speed fast_or_slow}
+
+type payload = TPayload
+
+type bottom = TBottom
+
+type ('speed, 'target) cert =
+  | CertP : 'speed payload_cert -> ('speed, payload) cert
+  | CertB : 'speed bottom_cert -> ('speed, bottom) cert
+
+(* n-f-p Final(k,x) or n-p Vote(k,x) *)
+type 'speed commit = {
+  level : level;
+  round : round;
+  fast_or_slow : 'speed fast_or_slow;
+  payload_hash : payload_hash;
+}
+
+type commit_or_cert =
+  | Commit : 'speed commit -> commit_or_cert
+  | Cert : ('speed, 'target) cert -> commit_or_cert
+
+let make_cert payload_hash round fast_or_slow =
+  if Block_payload_hash.(payload_hash = zero) then
+    Cert (CertB {round; fast_or_slow})
+  else Cert (CertP {payload_hash; round; fast_or_slow})
+
+let identify_commit_or_cert (watched : watched) kind payload_hash
+    attesting_progress =
+  let make_cert speed = make_cert payload_hash watched.round speed in
+  match kind with
+  | Preattestation ->
+      let slow_cert_opt =
+        if
+          attesting_progress.total_attesting_power
+          >= watched.slow_cert_threshold
+          && Block_payload_hash.(payload_hash <> zero)
+          (* Note that while slow_cert_threshold preattestations for a
+             proposal are a slow cert of this proposal, a slow cert of
+             bottom requires slow_cert_threshold attestations
+             instead. *)
+        then Some (make_cert Slow)
+        else None
+      in
+      let fast_cert_opt =
+        if
+          attesting_progress.total_attesting_power
+          >= watched.fast_cert_threshold
+        then Some (make_cert Fast)
+        else None
+      in
+      let commit_opt =
+        if
+          attesting_progress.total_attesting_power
+          >= watched.fast_commit_threshold
+        then
+          Some
+            (Commit
+               {
+                 level = watched.level;
+                 round = watched.round;
+                 fast_or_slow = Fast;
+                 payload_hash;
+               })
+        else None
+      in
+      List.filter_some [commit_opt; fast_cert_opt; slow_cert_opt]
+  | Attestation ->
+      let slow_cert_opt =
+        if
+          attesting_progress.total_attesting_power
+          >= watched.slow_cert_threshold
+          && Block_payload_hash.(payload_hash = zero)
+        then Some (make_cert Slow)
+        else None
+      in
+      let commit_opt =
+        if
+          attesting_progress.total_attesting_power
+          >= watched.slow_commit_threshold
+        then
+          Some
+            (Commit
+               {
+                 level = watched.level;
+                 round = watched.round;
+                 fast_or_slow = Slow;
+                 payload_hash;
+               })
+        else None
+      in
+      List.filter_some [commit_opt; slow_cert_opt]
+
+let all_commits_and_certs watched =
+  Block_payload_hash.Map.fold
+    (fun payload_hash attesting_progress acc ->
+      identify_commit_or_cert
+        watched
+        Preattestation
+        payload_hash
+        attesting_progress
+      @ acc)
+    watched.preattestations_progress_per_proposal
+    []
+  |> Block_payload_hash.Map.fold
+       (fun payload_hash attesting_progress acc ->
+         identify_commit_or_cert
+           watched
+           Attestation
+           payload_hash
+           attesting_progress
+         @ acc)
+       watched.attestations_progress_per_proposal
 
 (** [update_monitoring ?should_lock state ops] incorporates fresh
-    (pre)attestations operations found in [ops] into [state.proposal_watched].
+    consensus operations found in [ops] into [state.watched].
     If a (pre)quorum is reached, a new event is emitted through
     [state.quorum_event_stream].
-    Does nothing if [state.proposal_watched] is None.
+    Does nothing if [state.watched] is None.
 *)
 let update_monitoring ?(should_lock = true) state ops =
   let open Lwt_syntax in
   (if should_lock then Lwt_mutex.with_lock state.lock else fun f -> f ())
   @@ fun () ->
   (* If no block is watched, don't do anything *)
-  match state.proposal_watched with
+  match state.watched with
   | None -> return_unit
-  | Some (Pqc_watch pqc_watched) ->
-      let additional_voting_power, additional_preattestations_count =
-        update_pqc_monitoring ~pqc_watched ops
-      in
-      if pqc_watched.current_voting_power >= pqc_watched.consensus_threshold
-      then (
-        let* () =
-          Events.(
-            emit
-              pqc_reached
-              ( pqc_watched.current_voting_power,
-                pqc_watched.preattestations_count ))
-        in
-        state.qc_event_stream.push
-          (Some
-             (Prequorum_reached
-                ( pqc_watched.candidate_watched,
-                  Preattestation_set.elements
-                    pqc_watched.preattestations_received ))) ;
-        (* Once the event has been emitted, we cancel the monitoring *)
-        cancel_monitoring state ;
-        return_unit)
-      else
-        let* () =
-          let current_ratio =
-            Int64.(
-              div
-                (mul pqc_watched.current_voting_power 100L)
-                pqc_watched.consensus_committee
-              |> to_int)
-          in
-          (* We only want to output an event if the quorum progression has
-             progressed of at least [quorum_progression_increment] *)
-          if
-            current_ratio
-            > pqc_watched.previous_prequorum_progression
-              + quorum_progression_increment
-          then (
-            pqc_watched.previous_prequorum_progression <- current_ratio ;
-            Events.(
-              emit
-                pqc_progression
-                (current_ratio, pqc_watched.preattestations_count)))
-          else return_unit
-        in
-        if additional_preattestations_count = 0 then
-          Events.(emit non_relevant_operation_received ())
-        else
-          Events.(
-            emit
-              preattestations_received
-              ( additional_preattestations_count,
-                additional_voting_power,
-                pqc_watched.current_voting_power,
-                pqc_watched.preattestations_count ))
-  | Some (Qc_watch qc_watched) ->
-      let additional_voting_power, additional_attestations_count =
-        update_qc_monitoring ~qc_watched ops
-      in
-      if qc_watched.current_voting_power >= qc_watched.consensus_threshold then (
-        let* () =
-          Events.(
-            emit
-              qc_reached
-              (qc_watched.current_voting_power, qc_watched.attestations_count))
-        in
-        state.qc_event_stream.push
-          (Some
-             (Quorum_reached
-                ( qc_watched.candidate_watched,
-                  Attestation_set.elements qc_watched.attestations_received ))) ;
-        (* Once the event has been emitted, we cancel the monitoring *)
-        cancel_monitoring state ;
-        return_unit)
-      else
-        let* () =
-          let current_ratio =
-            Int64.(
-              div
-                (mul qc_watched.current_voting_power 100L)
-                qc_watched.consensus_committee
-              |> to_int)
-          in
-          (* We only want to output an event if the quorum progression has
-             progressed of at least [quorum_progression_increment] *)
-          if
-            current_ratio
-            > qc_watched.previous_quorum_progression
-              + quorum_progression_increment
-          then (
-            qc_watched.previous_quorum_progression <- current_ratio ;
-            Events.(
-              emit qc_progression (current_ratio, qc_watched.attestations_count)))
-          else return_unit
-        in
-        if additional_attestations_count = 0 then
-          Events.(emit non_relevant_operation_received ())
-        else
-          Events.(
-            emit
-              attestations_received
-              ( additional_attestations_count,
-                additional_voting_power,
-                qc_watched.current_voting_power,
-                qc_watched.attestations_count ))
+  | Some watched ->
+      let _commits_and_certs_before = all_commits_and_certs watched in
+      record_ops watched ops ;
+      let _commits_and_certs = all_commits_and_certs watched in
+      if
+        true
+        (*TODO-SX: any commits or certs from after were not present before*)
+      then state.wakeup_stream.push (Some ()) (*TODO-SX: wake up*) ;
+      (*TODO-SX: progress events?*)
+      return_unit
 
-let monitor_quorum state new_proposal_watched =
+let monitor_commits_and_certs state level round ~get_slot_attesting_power
+    ~consensus_committee_size ~consensus_committee_f ~consensus_committee_p =
   Lwt_mutex.with_lock state.lock @@ fun () ->
   (* if a previous monitoring was registered, we cancel it *)
-  if state.proposal_watched <> None then cancel_monitoring state ;
-  state.proposal_watched <- new_proposal_watched ;
+  (* TODO-SX can probably remove this line *)
+  if state.watched <> None then cancel_monitoring state ;
+  state.watched <-
+    Some
+      (make_watched
+         level
+         round
+         ~get_slot_attesting_power
+         ~consensus_committee_size
+         ~consensus_committee_f
+         ~consensus_committee_p) ;
   let current_consensus_operations =
     Operation_pool.Operation_set.elements state.operation_pool.consensus
   in
-  (* initialize with the currently present consensus operations *)
+  (* initialize with the currently present consensus operations
+     (mutex is already locked above) *)
   update_monitoring ~should_lock:false state current_consensus_operations
-
-let monitor_preattestation_quorum state ~consensus_threshold
-    ~consensus_committee ~get_slot_voting_power candidate_watched =
-  let new_proposal =
-    Some
-      (Pqc_watch
-         {
-           candidate_watched;
-           get_slot_voting_power;
-           consensus_threshold;
-           consensus_committee;
-           current_voting_power = 0L;
-           preattestations_received = Preattestation_set.empty;
-           preattestations_count = 0;
-           previous_prequorum_progression = 0;
-         })
-  in
-  monitor_quorum state new_proposal
-
-let monitor_attestation_quorum state ~consensus_threshold ~consensus_committee
-    ~get_slot_voting_power candidate_watched =
-  let new_proposal =
-    Some
-      (Qc_watch
-         {
-           candidate_watched;
-           get_slot_voting_power;
-           consensus_threshold;
-           consensus_committee;
-           current_voting_power = 0L;
-           attestations_received = Attestation_set.empty;
-           attestations_count = 0;
-           previous_quorum_progression = 0;
-         })
-  in
-  monitor_quorum state new_proposal
 
 let shutdown_worker state =
   let open Lwt_result_syntax in
@@ -851,4 +682,9 @@ let retrieve_pending_operations cctxt state =
 
 let get_current_operations state = state.operation_pool
 
-let get_quorum_event_stream state = state.qc_event_stream.stream
+let get_wakeup_stream state = state.wakeup_stream.stream
+
+let get_commits_and_certs state =
+  match state.watched with
+  | None -> []
+  | Some watched -> all_commits_and_certs watched
