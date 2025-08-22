@@ -127,10 +127,7 @@ module Impl = struct
 
   let store_value_size tree key =
     Key_parser.with_key key @@ fun key ->
-    Lwt_domain.run_in_main @@ fun () ->
-    let open Lwt_result_syntax in
-    let* vec = Vector.get tree key in
-    Vector.length vec
+    Lwt_domain.run_in_main @@ fun () -> Vector.get_length tree key
 
   let store_read tree key offset num_bytes =
     Key_parser.with_key key @@ fun key ->

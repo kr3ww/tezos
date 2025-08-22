@@ -87,6 +87,14 @@ let get ?(create_if_absent = false) tree key : (t, Error_code.t) result Lwt.t =
         return tree
       else fail Error_code.store_not_a_value
 
+let get_length tree key =
+  let open Lwt_result_syntax in
+  let*! len_bytes = Irmin_context.Tree.find tree (key @ ["@"; "length"]) in
+  match len_bytes with
+  | Some len_bytes ->
+      return (Int64.to_int Data_encoding.(Binary.of_bytes_exn int64 len_bytes))
+  | None -> fail Error_code.store_not_a_value
+
 let add_in_tree tree key vector =
   Irmin_context.Tree.add_tree tree (key @ ["@"]) vector
 

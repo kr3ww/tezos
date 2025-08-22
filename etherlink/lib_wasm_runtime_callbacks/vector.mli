@@ -22,7 +22,10 @@ val get :
 (** [load_all vec] will read the full contents of [vec] all at once. *)
 val load_all : t -> string Lwt.t
 
-val length : t -> (int, Error_code.t) result Lwt.t
+(** [length tree key] reads the size of the contents vector stored at [key] in
+    the durable storage. *)
+val get_length :
+  Irmin_context.tree -> string list -> (int, Error_code.t) result Lwt.t
 
 (** [load_bytes vector ~offset ~num_bytes] will try to read [num_bytes] from
     [vector], starting from [offset].
