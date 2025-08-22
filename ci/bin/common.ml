@@ -627,7 +627,7 @@ let job_build_static_binaries ~__POS__ ~arch ?(cpu = Runner.CPU.Normal) ?storage
       @ version_executable)
     ~artifacts
     ["./scripts/ci/build_static_binaries.sh"]
-  |> enable_cargo_cache
+  |> enable_dune_cache |> enable_cargo_cache
   |> enable_sccache ~cache_size:"2G"
   |> enable_cargo_target_caches
 
