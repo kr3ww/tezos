@@ -808,6 +808,74 @@ let update_sc_rollup_parameter ratio_i32 c =
     riscv_pvm_enable = c.riscv_pvm_enable;
   }
 
+let update_sc_rollup_parameter_with_block_time block_time c =
+  let seconds_in_a_day = 60 * 60 * 24 in
+
+  let seconds_in_a_week = seconds_in_a_day * 7 in
+
+  (* The commitment period in blocks is about 15 minutes. *)
+  let commitment_period_in_blocks = 60 * 15 / block_time in
+
+  (* The challenge window is about two weeks.  WARNING: changing this
+     value also impacts [sc_rollup_max_active_outbox_levels].  See
+     below. *)
+  let challenge_window_in_blocks = seconds_in_a_week * 2 / block_time in
+
+  (* Number of active levels kept for executing outbox messages.
+
+      WARNING: Changing this value impacts the storage charge for
+      applying messages from the outbox. It also requires migration for
+      remapping existing active outbox levels to new indices. *)
+  let max_active_outbox_levels = Int32.of_int challenge_window_in_blocks in
+
+  (* The timeout period is about a week.  It suffers from the same
+     risk of censorship as {!sc_rollup_challenge_windows_in_blocks} so
+     we use the same value. *)
+  let timeout_period_in_blocks = seconds_in_a_week / block_time in
+  (* We want to allow a max lookahead in blocks of 4 weeks, so the
+     rollup can still move forward even if its impossible to cement
+     commitments.
+
+     As there is a challenge window of 2 weeks, and because the maximum
+     duration of a game is 2 weeks, the hypothetical maximum time
+     to cement a block is a month.
+
+     Be careful, this constant has an impact of the maximum cost of
+     a rollup on the storage:
+     [maximum_cost_in_storage =
+        (sc_rollup_max_lookahead_in_blocks / commitment_period) *
+        max_commitment_storage_size_in_bytes *
+        cost_per_byte]
+
+     With the current values:
+     [maximum_cost_in_storage = 348.3 tez]
+  *)
+  let max_lookahead_in_blocks =
+    let seconds_in_a_month = Int32.of_int (seconds_in_a_day * 30) in
+    let block_time = Int32.of_int block_time in
+    Int32.div seconds_in_a_month block_time
+  in
+  {
+    (* Constants expressed in number of blocks *)
+    challenge_window_in_blocks;
+    max_active_outbox_levels;
+    commitment_period_in_blocks;
+    max_lookahead_in_blocks;
+    timeout_period_in_blocks;
+    (* Other constants *)
+    max_outbox_messages_per_level = c.max_outbox_messages_per_level;
+    arith_pvm_enable = c.arith_pvm_enable;
+    origination_size = c.origination_size;
+    stake_amount = c.stake_amount;
+    number_of_sections_in_dissection = c.number_of_sections_in_dissection;
+    max_number_of_stored_cemented_commitments =
+      c.max_number_of_stored_cemented_commitments;
+    max_number_of_parallel_games = c.max_number_of_parallel_games;
+    reveal_activation_level = c.reveal_activation_level;
+    private_enable = c.private_enable;
+    riscv_pvm_enable = c.riscv_pvm_enable;
+  }
+
 module Internal_for_tests = struct
   let sc_rollup_encoding = sc_rollup_encoding
 end
