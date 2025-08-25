@@ -118,13 +118,6 @@ let () =
   let open Rules in
   let open Pipeline in
   register
-    "before_merging_sanity"
-    If.(on_tezos_namespace && merge_request && not merge_train)
-    ~jobs:(Code_verification.jobs Before_merging_sanity)
-    ~description:
-      "Executes lints and other quick checks to give early feedback to devs \
-       before a MR is sent to a merge train" ;
-  register
     "before_merging"
     If.(on_tezos_namespace && merge_request && not merge_train)
     ~jobs:(Code_verification.jobs Before_merging @ !Hooks.before_merging)
