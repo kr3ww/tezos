@@ -12,11 +12,15 @@ use revm::{
 
 use crate::{
     database::PrecompileDatabase,
-    precompiles::constants::{
-        CUSTOMS, SEND_OUTBOX_MESSAGE_PRECOMPILE_ADDRESS, TABLE_PRECOMPILE_ADDRESS,
+    precompiles::{
+        constants::{
+            CUSTOMS, SEND_OUTBOX_MESSAGE_PRECOMPILE_ADDRESS, TABLE_PRECOMPILE_ADDRESS,
+            UPGRADE_SEQUENCER_PRECOMPILE_ADDRESS,
+        },
+        send_outbox_message::send_outbox_message_precompile,
+        table::table_precompile,
+        upgrade_sequencer::upgrade_sequencer_precompile,
     },
-    precompiles::send_outbox_message::send_outbox_message_precompile,
-    precompiles::table::table_precompile,
 };
 
 #[derive(Debug, Default, Clone)]
@@ -80,6 +84,16 @@ impl EtherlinkPrecompiles {
             }
             TABLE_PRECOMPILE_ADDRESS => {
                 let result = table_precompile(
+                    &input_bytes,
+                    context,
+                    is_static,
+                    inputs,
+                    gas_limit,
+                )?;
+                Ok(Some(result))
+            }
+            UPGRADE_SEQUENCER_PRECOMPILE_ADDRESS => {
+                let result = upgrade_sequencer_precompile(
                     &input_bytes,
                     context,
                     is_static,

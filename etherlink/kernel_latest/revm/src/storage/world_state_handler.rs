@@ -45,6 +45,9 @@ pub(crate) const WITHDRAWALS_TICKETER_PATH: RefPath =
 pub const EVM_BASED_SEQUENCER_UPGRADE_PATH: RefPath =
     RefPath::assert_from(b"/evm/evm_based_sequencer_upgrade");
 
+/// Path where the sequencer key is stored.
+pub(crate) const SEQUENCER_KEY_PATH: RefPath = RefPath::assert_from(b"/sequencer");
+
 /// Path where an account nonce is stored. This should be prefixed with the path to
 /// where the account is stored for the world state or for the current transaction.
 const NONCE_PATH: RefPath = RefPath::assert_from(b"/nonce");

@@ -50,14 +50,21 @@ pub(crate) const TABLE_PRECOMPILE_ADDRESS: Address = Address(FixedBytes::new([
     0x00, 0x00, 0x00, 0x00, 0x00, 0x04,
 ]));
 
-pub(crate) const CUSTOMS: [Address; 4] = [
+pub(crate) const UPGRADE_SEQUENCER_PRECOMPILE_ADDRESS: Address =
+    Address(FixedBytes::new([
+        0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05,
+    ]));
+
+pub(crate) const CUSTOMS: [Address; 5] = [
     WITHDRAWAL_SOL_ADDR,
     FA_WITHDRAWAL_SOL_ADDR,
     SEND_OUTBOX_MESSAGE_PRECOMPILE_ADDRESS,
     TABLE_PRECOMPILE_ADDRESS,
+    UPGRADE_SEQUENCER_PRECOMPILE_ADDRESS,
 ];
 
-// TODO: Properly estimate execution cost for table and outbox precompiles
+// TODO: Properly estimate execution cost for table, outbox and update sequencer key precompiles
 pub(crate) const PRECOMPILE_BASE_COST: u64 = 2000;
 
 #[cfg(test)]

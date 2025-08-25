@@ -11,8 +11,10 @@ use crate::{
     storage::{
         block::{get_block_hash, BLOCKS_STORED},
         code::CodeStorage,
+        sequencer_upgrade,
         world_state_handler::{
-            account_path, StorageAccount, WorldStateHandler, WITHDRAWALS_TICKETER_PATH,
+            account_path, StorageAccount, WorldStateHandler, SEQUENCER_KEY_PATH,
+            WITHDRAWALS_TICKETER_PATH,
         },
     },
     Error,
@@ -22,7 +24,11 @@ use revm::{
     state::{Account, AccountInfo, Bytecode, EvmStorage, EvmStorageSlot},
     Database, DatabaseCommit,
 };
-use tezos_crypto_rs::hash::{ContractKt1Hash, HashTrait};
+use tezos_crypto_rs::{
+    hash::{ContractKt1Hash, HashTrait},
+    public_key::PublicKey,
+};
+use tezos_data_encoding::nom::NomReader;
 use tezos_ethereum::block::BlockConstants;
 use tezos_evm_logging::{log, Level::Error as LogError};
 use tezos_evm_runtime::runtime::Runtime;
@@ -94,6 +100,11 @@ pub(crate) trait PrecompileDatabase: Database {
         deposit_id: &U256,
     ) -> Result<FaDepositWithProxy, Error>;
     fn remove_deposit_from_queue(&mut self, deposit_id: &U256) -> Result<(), Error>;
+    fn sequencer_key(&self) -> Result<PublicKey, Error>;
+    fn store_sequencer_upgrade(
+        &mut self,
+        upgrade: sequencer_upgrade::SequencerUpgrade,
+    ) -> Result<(), Error>;
 }
 
 macro_rules! abort_on_error {
@@ -238,6 +249,19 @@ impl<Host: Runtime> PrecompileDatabase for EtherlinkVMDB<'_, Host> {
     fn remove_deposit_from_queue(&mut self, deposit_id: &U256) -> Result<(), Error> {
         let account_zero = self.get_or_create_account(Address::ZERO)?;
         account_zero.remove_deposit_from_queue(self.host, deposit_id)
+    }
+
+    fn sequencer_key(&self) -> Result<PublicKey, Error> {
+        let bytes = self.host.store_read_all(&SEQUENCER_KEY_PATH)?;
+        PublicKey::nom_read_exact(&bytes)
+            .map_err(|_| Error::Custom("Failed to read sequencer key".into()))
+    }
+
+    fn store_sequencer_upgrade(
+        &mut self,
+        upgrade: sequencer_upgrade::SequencerUpgrade,
+    ) -> Result<(), Error> {
+        sequencer_upgrade::store_evm_based_sequencer_upgrade(self.host, upgrade)
     }
 }
 

@@ -335,6 +335,7 @@ pub fn run_transaction<'a, Host: Runtime>(
 
 #[cfg(test)]
 mod test {
+    use alloy_sol_types::{SolEvent, SolInterface};
     use revm::{
         context::{
             result::{ExecutionResult, Output},
@@ -343,6 +344,13 @@ mod test {
         primitives::{hex::FromHex, Address, Bytes, U256},
         state::{AccountInfo, Bytecode},
     };
+    use rlp::Decodable;
+    use tezos_crypto_rs::{
+        hash::{HashTrait, PublicKeyEd25519, SecretKeyEd25519},
+        public_key::PublicKey,
+        signature::Signature,
+    };
+    use tezos_data_encoding::enc::BinWriter;
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_smart_rollup_host::runtime::Runtime;
     use utilities::{
@@ -350,15 +358,28 @@ mod test {
     };
 
     use crate::{
-        precompiles::constants::WITHDRAWAL_SOL_ADDR,
-        precompiles::initializer::init_precompile_bytecodes,
+        precompiles::{
+            constants::{UPGRADE_SEQUENCER_PRECOMPILE_ADDRESS, WITHDRAWAL_SOL_ADDR},
+            initializer::init_precompile_bytecodes,
+            upgrade_sequencer::UpgradeSequencer::{
+                upgradeSequencerKeyCall, UpgradeSequencerCalls,
+            },
+        },
         storage::world_state_handler::{
-            new_world_state_handler, WITHDRAWALS_TICKETER_PATH,
+            new_world_state_handler, EVM_BASED_SEQUENCER_UPGRADE_PATH,
+            WITHDRAWALS_TICKETER_PATH,
         },
     };
     use crate::{
-        precompiles::provider::EtherlinkPrecompiles, run_transaction,
-        storage::world_state_handler::account_path, ExecutionOutcome,
+        precompiles::{
+            provider::EtherlinkPrecompiles, upgrade_sequencer::UpgradeSequencerKey,
+        },
+        run_transaction,
+        storage::{
+            self,
+            world_state_handler::{account_path, SEQUENCER_KEY_PATH},
+        },
+        ExecutionOutcome,
     };
 
     mod utilities {
@@ -698,6 +719,101 @@ mod test {
         assert_eq!(zero_account.balance(&host).unwrap(), withdrawn_amount);
         let raw_expected_withdrawals = r#"[Standard(AtomicTransactionBatch(OutboxMessageTransactionBatch { batch: [OutboxMessageTransaction { parameters: MichelsonPair(MichelsonContract(Implicit(Ed25519(ContractTz1Hash("tz1fp5ncDmqYwYC568fREYz9iwQTgGQuKZqX")))), Ticket(MichelsonPair(MichelsonContract(Originated(ContractKt1Hash("KT1BjtrJYcknDALNGhUqtdHwbrFW1AcsUJo4"))), MichelsonPair(MichelsonPair(MichelsonNat(Zarith(0)), MichelsonOption(None)), MichelsonInt(Zarith(1)))))), destination: Originated(ContractKt1Hash("KT1BjtrJYcknDALNGhUqtdHwbrFW1AcsUJo4")), entrypoint: Entrypoint { name: "burn" } }] }))]"#;
         assert_eq!(format!("{withdrawals:?}"), raw_expected_withdrawals);
+    }
+
+    #[test]
+    fn test_call_update_sequencer_key() {
+        let mut host = MockKernelHost::default();
+        let mut world_state_handler = new_world_state_handler().unwrap();
+        let block_constants = block_constants_with_no_fees();
+
+        init_precompile_bytecodes(&mut host, &mut world_state_handler).unwrap();
+        // Insert account information
+        let caller =
+            Address::from_hex("1111111111111111111111111111111111111111").unwrap();
+        let caller_info = AccountInfo {
+            balance: U256::MAX,
+            nonce: 0,
+            code_hash: Default::default(),
+            code: None,
+        };
+        let mut storage_account = world_state_handler
+            .get_or_create(&host, &account_path(&caller).unwrap())
+            .unwrap();
+        storage_account.set_info(&mut host, caller_info).unwrap();
+
+        let private_key = SecretKeyEd25519::from_b58check(
+            "edsk31vznjHSSpGExDMHYASz45VZqXN4DPxvsa4hAyY8dHM28cZzp6",
+        )
+        .unwrap();
+        let public_key = PublicKeyEd25519::from_b58check(
+            "edpkuSLWfVU1Vq7Jg9FucPyKmma6otcMHac9zG4oU1KMHSTBpJuGQ2",
+        )
+        .unwrap();
+        let mut public_key_bytes = Vec::new();
+        PublicKey::Ed25519(public_key.clone())
+            .bin_write(&mut public_key_bytes)
+            .unwrap();
+        host.store_write_all(&SEQUENCER_KEY_PATH, &public_key_bytes)
+            .unwrap();
+        let signature = private_key.sign(public_key_bytes.clone()).unwrap();
+        let mut signature_bytes = Vec::new();
+        Signature::Ed25519(signature)
+            .bin_write(&mut signature_bytes)
+            .unwrap();
+        let calldata =
+            UpgradeSequencerCalls::upgradeSequencerKey(upgradeSequencerKeyCall {
+                publicKey: Bytes::copy_from_slice(&public_key_bytes),
+                signature: Bytes::copy_from_slice(&signature_bytes),
+            })
+            .abi_encode();
+
+        let ExecutionOutcome { result, .. } = run_transaction(
+            &mut host,
+            DEFAULT_SPEC_ID,
+            &block_constants,
+            &mut world_state_handler,
+            EtherlinkPrecompiles::new(),
+            caller,
+            Some(UPGRADE_SEQUENCER_PRECOMPILE_ADDRESS),
+            Bytes::copy_from_slice(&calldata),
+            10_000_000,
+            0,
+            U256::MAX,
+            AccessList(vec![]),
+            vec![],
+            None,
+        )
+        .unwrap();
+
+        assert!(result.logs().len() == 1);
+        assert!(
+            result
+                .logs()
+                .first()
+                .unwrap()
+                .data
+                .topics()
+                .first()
+                .unwrap()
+                == &UpgradeSequencerKey::SIGNATURE_HASH
+        );
+        let value = host
+            .store_read_all(&EVM_BASED_SEQUENCER_UPGRADE_PATH)
+            .unwrap();
+        let stored_upgrade =
+            storage::sequencer_upgrade::SequencerUpgrade::decode(&rlp::Rlp::new(&value))
+                .unwrap();
+        match stored_upgrade {
+            storage::sequencer_upgrade::SequencerUpgrade::SequencerRotation {
+                sequencer,
+                ..
+            } => {
+                assert_eq!(sequencer, PublicKey::Ed25519(public_key));
+            }
+            #[allow(unreachable_patterns)]
+            _ => panic!("Expected a Key upgrade"),
+        }
     }
 
     #[test]
