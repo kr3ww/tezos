@@ -214,6 +214,7 @@ let constants_mainnet : Constants.Parametric.t =
          exception with the value [Int32.int_min] (see tezt/tests/mockup.ml). *)
       Raw_level.of_int32_exn Int32.(pred max_int)
   in
+  (* TODO: update it properly and add a test for it *)
   let dal_attested_slots_validity_lag =
     (* A rollup node shouldn't import a page of an attested slot whose attested
        level is too far in the past w.r.t. the current level. Importation window
