@@ -43,11 +43,13 @@ open Common
     Encodes the conditional [before_merging] pipeline, the [merge_train]
     and its unconditional variant [schedule_extended_test]. *)
 type code_verification_pipeline =
+  | Before_merging_sanity
   | Before_merging
   | Schedule_extended_test
   | Merge_train
 
 let code_verification_pipeline_name = function
+  | Before_merging_sanity -> "before_merging_sanity"
   | Before_merging -> "before_merging"
   | Schedule_extended_test -> "schedule_extended_test"
   | Merge_train -> "merge_train"
@@ -125,7 +127,7 @@ module Opam = struct
     let when_ = Delayed (Minutes batch_index) in
     match pipeline_type with
     | Schedule_extended_test -> [job_rule ~when_ ()]
-    | Before_merging | Merge_train ->
+    | Before_merging_sanity | Before_merging | Merge_train ->
         [
           job_rule ~if_:(Rules.has_mr_label "ci--opam") ~when_ ();
           job_rule
@@ -253,6 +255,10 @@ type manual =
   | Yes  (** Add rule for manual start. *)
   | On_changes of Changeset.t  (** Add manual start on certain [changes:] *)
 
+(* Sanity jobs *)
+
+let jobs_sanity _pipeline_type = []
+
 (* Encodes the conditional [before_merging] pipeline and its unconditional variant
    [schedule_extended_test]. *)
 let jobs pipeline_type =
@@ -277,7 +283,7 @@ let jobs pipeline_type =
   let make_rules ?label ?changes ?(manual = No) ?(dependent = false)
       ?(final_pipeline_disable = false) () =
     match pipeline_type with
-    | Schedule_extended_test ->
+    | Before_merging_sanity | Schedule_extended_test ->
         (* The scheduled pipeline always runs all jobs unconditionally
            -- unless they are dependent on a previous job (which is
            not [job_start] defined below), in the pipeline. *)
@@ -328,7 +334,7 @@ let jobs pipeline_type =
   (* Stages *)
   let start_stage, make_dependencies =
     match pipeline_type with
-    | Schedule_extended_test ->
+    | Before_merging_sanity | Schedule_extended_test ->
         let make_dependencies ~before_merging:_ ~schedule_extended_test =
           schedule_extended_test ()
         in
@@ -504,7 +510,7 @@ let jobs pipeline_type =
            of [git add]), so can only run in [before_merging]
            pipelines. *)
         match pipeline_type with
-        | Before_merging | Merge_train ->
+        | Before_merging_sanity | Before_merging | Merge_train ->
             ["./scripts/ci/lint_check_licenses.sh"]
         | Schedule_extended_test -> [])
     in
@@ -570,7 +576,7 @@ let jobs pipeline_type =
     in
     let mr_only_jobs =
       match pipeline_type with
-      | Before_merging | Merge_train ->
+      | Before_merging_sanity | Before_merging | Merge_train ->
           [
             (* This job shall only run in pipelines for MRs because it's not
                sensitive to changes in time. *)
@@ -693,7 +699,8 @@ let jobs pipeline_type =
   let job_select_tezts =
     (* Scheduled pipelines execute all tezt tests: no need for [job_select_tezts]. *)
     match pipeline_type with
-    | Before_merging | Merge_train ->
+    (* TODO _sanity should go with schedule_extended_test, just for testing *)
+    | Before_merging_sanity | Before_merging | Merge_train ->
         Some
           (Tezt.job_select_tezts
              ~rules:(make_rules ~changes:changeset_octez ())
@@ -790,7 +797,9 @@ let jobs pipeline_type =
        [allow_failure: true]. *)
     let bin_packages_jobs =
       match pipeline_type with
-      | Schedule_extended_test | Before_merging | Merge_train -> []
+      | Schedule_extended_test | Before_merging_sanity | Before_merging
+      | Merge_train ->
+          []
     in
     let wasm_runtime_check : tezos_job =
       job
@@ -868,7 +877,7 @@ let jobs pipeline_type =
   (* Packaging jobs *)
   let packaging =
     match pipeline_type with
-    | Merge_train | Before_merging -> []
+    | Merge_train | Before_merging | Before_merging_sanity -> []
     | Schedule_extended_test ->
         Opam.jobs_opam_packages
           ~dependencies:dependencies_needs_start
@@ -1913,6 +1922,7 @@ let jobs pipeline_type =
             job_homebrew_trigger_full;
             job_base_images_trigger;
           ]
+      | Before_merging_sanity -> []
     in
     jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_kernels
     @ jobs_unit @ jobs_install_octez @ jobs_tezt
@@ -1964,7 +1974,7 @@ let jobs pipeline_type =
           |> enable_coverage_location |> enable_coverage_report
         in
         [job_unified_coverage]
-    | Schedule_extended_test -> []
+    | Schedule_extended_test | Before_merging_sanity -> []
   in
 
   (* Doc jobs *)
@@ -2031,6 +2041,7 @@ let jobs pipeline_type =
               ~project:"${CI_MERGE_REQUEST_SOURCE_PROJECT_PATH:-tezos/tezos}"
               ~branch:"${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-master}";
           ]
+      | Before_merging_sanity -> []
     in
     let jobs_documentation : tezos_job list =
       let rules =
@@ -2216,6 +2227,7 @@ let jobs pipeline_type =
           ]
           @ jobs
     (* No manual jobs on the scheduled pipeline *)
-    | Schedule_extended_test -> []
+    | Schedule_extended_test | Before_merging_sanity -> []
   in
-  start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual
+  start_stage @ sanity @ jobs_sanity pipeline_type @ build @ packaging @ test
+  @ coverage @ doc @ manual
