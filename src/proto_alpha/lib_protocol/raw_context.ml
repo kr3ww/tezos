@@ -1038,11 +1038,14 @@ let update_block_time_related_constants
   let minimal_block_delay = divide_period old.minimal_block_delay in
   let delay_increment_per_round = divide_period old.delay_increment_per_round in
   let hard_gas_limit_per_block =
-    let three = Z.of_int 3 in
-    let four = Z.(succ three) in
-    Gas_limit_repr.Arith.(
-      integral_exn
-        (Z.div (Z.mul (integral_to_z old.hard_gas_limit_per_block) three) four))
+    (* let three = Z.of_int 3 in *)
+    (* let four = Z.(succ three) in *)
+    (* Gas_limit_repr.Arith.( *)
+    (*   integral_exn *)
+    (*     (Z.div (Z.mul (integral_to_z old.hard_gas_limit_per_block) three) four)) *)
+
+    (* for 6s block time, hard_gas_limit_per_block = hard_gas_limit_per_operation *)
+    Gas_limit_repr.Arith.(integral_of_int_exn 1_040_000)
   in
   let max_operations_time_to_live = 4 * old.max_operations_time_to_live / 3 in
   {
