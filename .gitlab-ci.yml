@@ -9,7 +9,7 @@ workflow:
     variables:
       PIPELINE_TYPE: ci_docker_release
     when: always
-  - if: $CI_PROJECT_NAMESPACE == "tezos" && $CI_PIPELINE_SOURCE == "merge_request_event"
+  - if: $CI_PROJECT_NAMESPACE == "tezos" && $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
       && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train"
     variables:
       PIPELINE_TYPE: before_merging_sanity
