@@ -114,6 +114,16 @@ module Pipeline : sig
     Gitlab_ci.If.t ->
     unit
 
+  val register_temp :
+    ?variables:Gitlab_ci.Types.variables ->
+    ?auto_cancel:Gitlab_ci.Types.auto_cancel ->
+    ?default:Gitlab_ci.Types.default ->
+    description:string ->
+    jobs:tezos_job list ->
+    string ->
+    Gitlab_ci.If.t ->
+    unit
+
   (** A child pipeline.
 
       See {!register_child} and {!trigger_job} for more information. *)

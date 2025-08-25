@@ -216,6 +216,12 @@ module Pipeline = struct
     else pipelines := pipeline :: !pipelines
 
   let register ?variables ?auto_cancel ?default ~description ~jobs name if_ =
+    ignore
+      (Pipeline {variables; if_; name; jobs; auto_cancel; default; description}) ;
+    ()
+
+  let register_temp ?variables ?auto_cancel ?default ~description ~jobs name if_
+      =
     register_raw
       (Pipeline {variables; if_; name; jobs; auto_cancel; default; description})
 

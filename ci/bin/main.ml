@@ -117,14 +117,14 @@ let () = Teztale.register ()
 let () =
   let open Rules in
   let open Pipeline in
-  register
+  register_temp
     "before_merging_sanity"
     If.(on_tezos_namespace && merge_request && not merge_train)
     ~jobs:(Tezos_ci.job_datadog_pipeline_trace :: Code_verification.jobs_sanity)
     ~description:
       "Executes lints and other quick checks to give early feedback to devs \
        before a MR is sent to a merge train" ;
-  register
+  register_temp
     "before_merging"
     If.(on_tezos_namespace && merge_request && not merge_train)
     ~jobs:(Code_verification.jobs Before_merging @ !Hooks.before_merging)
