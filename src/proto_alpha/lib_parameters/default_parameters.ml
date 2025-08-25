@@ -182,7 +182,7 @@ let default_dal =
     }
 
 let constants_mainnet : Constants.Parametric.t =
-  let block_time = 8 in
+  let block_time = 4 in
   let consensus_committee_size = 7000 in
   let Constants.Generated.
         {
@@ -214,6 +214,7 @@ let constants_mainnet : Constants.Parametric.t =
          exception with the value [Int32.int_min] (see tezt/tests/mockup.ml). *)
       Raw_level.of_int32_exn Int32.(pred max_int)
   in
+  (* TODO: update it properly and add a test for it *)
   let dal_attested_slots_validity_lag =
     (* A rollup node shouldn't import a page of an attested slot whose attested
        level is too far in the past w.r.t. the current level. Importation window
@@ -291,12 +292,12 @@ let constants_mainnet : Constants.Parametric.t =
        blocks. Multiply it by [minimal_block_delay] to get the minimal
        duration of a cycle in seconds.
 
-       [blocks_per_cycle = 1800l] has been chosen so that cycles last
+       [blocks_per_cycle = 3600l] has been chosen so that cycles last
        4 hours (plus drift from non-zero rounds) on mainnet
-       where [minimal_block_delay] is 8s.
+       where [minimal_block_delay] is 4s.
 
        Last updated in protocol T. *)
-    blocks_per_cycle = 1800l;
+    blocks_per_cycle = 3600l;
     (* Each [blocks_per_commitment] blocks, the block producer has to commit on
        a nonce. Currently we target 128 nonces per cycle in order to ensure the
        nonces are produced by sufficiently many different bakers.
@@ -305,18 +306,18 @@ let constants_mainnet : Constants.Parametric.t =
        Don't forget to update cycles-eras when updating this parameter.
        Last updated in protocol T.
     *)
-    blocks_per_commitment = 14l;
+    blocks_per_commitment = 28l;
     (* Duration in levels of the nonce revelation phase (which precedes the VDF
        phase).
        Last updated in protocol T. *)
-    nonce_revelation_threshold = 150l;
+    nonce_revelation_threshold = 300l;
     (* [cycles_per_voting_period] is the duration of any voting period.
        It is currently 14 days (84 cycles of 4 hours).
 
        Last updated in protocol T. *)
     cycles_per_voting_period = 84l;
-    hard_gas_limit_per_operation = Gas.Arith.(integral_of_int_exn 1_040_000);
-    hard_gas_limit_per_block = Gas.Arith.(integral_of_int_exn 1_386_666);
+    hard_gas_limit_per_operation = Gas.Arith.(integral_of_int_exn 693_333);
+    hard_gas_limit_per_block = Gas.Arith.(integral_of_int_exn 693_333);
     (* When reducing blocks time, consider adapting this constant so
        the block production's overhead is not too important. *)
     proof_of_work_threshold = Int64.(sub (shift_left 1L 48) 1L);
@@ -324,7 +325,7 @@ let constants_mainnet : Constants.Parametric.t =
     minimal_frozen_stake = Tez.(mul_exn one 600);
     (* VDF's difficulty must be a multiple of `nonce_revelation_threshold` times
        the block time. At the moment it is equal to 1200M = 1200 * 5 * 0.2M with
-          - 1200 ~= 150 * 8 that is nonce_revelation_threshold * block time
+          - 1200 ~= 300 * 4 that is nonce_revelation_threshold * block time
           - 0.2M  ~= number of modular squaring per second on benchmark machine
          with 2.8GHz CPU
           - 5: security factor (strictly higher than the ratio between highest CPU
@@ -365,12 +366,12 @@ let constants_mainnet : Constants.Parametric.t =
 
        The unit for this value is a block.
     *)
-    max_operations_time_to_live = 450;
+    max_operations_time_to_live = 900;
     (* Round [k] lasts [minimal_block_delay + k * delay_increment_per_round]. *)
     minimal_block_delay = Period.of_seconds_exn (Int64.of_int block_time);
     (* [delay_increment_per_round] must be strictly positive to ensure
        strictly increasing round durations, as required by Tenderbake. *)
-    delay_increment_per_round = Period.of_seconds_exn 4L;
+    delay_increment_per_round = Period.of_seconds_exn 2L;
     consensus_committee_size;
     consensus_threshold_size;
     (* 4667 slots *)
