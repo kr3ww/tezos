@@ -4,4 +4,5 @@
 
 pub(crate) mod block;
 pub(crate) mod code;
+pub mod sequencer_upgrade;
 pub mod world_state_handler;
