@@ -82,6 +82,9 @@ module Stage : sig
   val register : string -> t
 end
 
+(** TODO cf. name_of_tezos_job above *)
+val stage_of_tezos_job : tezos_job -> Stage.t
+
 (** A facility for registering pipelines. *)
 module Pipeline : sig
   (** Register a pipeline.

@@ -135,6 +135,8 @@ let name_of_generic_job (generic_job : Gitlab_ci.Types.generic_job) =
 
 let name_of_tezos_job tezos_job = name_of_generic_job tezos_job.job
 
+let stage_of_tezos_job tezos_job = tezos_job.stage
+
 let tezos_job_to_config_elements (j : tezos_job) =
   let source_comment =
     if Cli.config.inline_source_info then

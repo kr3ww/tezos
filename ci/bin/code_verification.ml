@@ -2219,3 +2219,8 @@ let jobs pipeline_type =
     | Schedule_extended_test -> []
   in
   start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual
+
+let jobs_sanity =
+  jobs Before_merging
+  |> List.filter (fun (job : tezos_job) ->
+         stage_of_tezos_job job = Stages.sanity)
