@@ -37,6 +37,7 @@ use tezos_storage::read_optional_rlp;
 const KERNEL_UPGRADE: RefPath = RefPath::assert_from(b"/evm/kernel_upgrade");
 pub const KERNEL_ROOT_HASH: RefPath = RefPath::assert_from(b"/evm/kernel_root_hash");
 const SEQUENCER_UPGRADE: RefPath = RefPath::assert_from(b"/evm/sequencer_upgrade");
+pub use revm_etherlink::storage::world_state_handler::EVM_BASED_SEQUENCER_UPGRADE_PATH as EVM_BASED_SEQUENCER_UPGRADE;
 
 #[derive(Debug, PartialEq, Clone)]
 pub struct KernelUpgrade {
@@ -236,6 +237,55 @@ pub fn possible_sequencer_upgrade<Host: Runtime>(host: &mut Host) -> anyhow::Res
         let ipl_timestamp = storage::read_last_info_per_level_timestamp(host)?;
         if ipl_timestamp >= upgrade.activation_timestamp {
             sequencer_upgrade(host, upgrade.pool_address, &upgrade.sequencer)?;
+            blueprint_storage::clear_all_blueprints(host)?;
+        }
+    }
+    Ok(())
+}
+
+pub use revm_etherlink::storage::sequencer_upgrade::SequencerUpgrade as EVMBasedSequencerUpgrade;
+
+pub fn read_evm_based_sequencer_upgrade<Host: Runtime>(
+    host: &Host,
+) -> anyhow::Result<Option<EVMBasedSequencerUpgrade>> {
+    let path = OwnedPath::from(EVM_BASED_SEQUENCER_UPGRADE);
+    read_optional_rlp(host, &path).context("Failed to decode sequencer upgrade")
+}
+
+fn delete_evm_based_sequencer_upgrade<Host: Runtime>(
+    host: &mut Host,
+) -> anyhow::Result<()> {
+    host.store_delete(&EVM_BASED_SEQUENCER_UPGRADE)
+        .context("Failed to delete sequencer upgrade")
+}
+
+fn evm_based_sequencer_upgrade<Host: Runtime>(
+    host: &mut Host,
+    evm_based_upgrade: EVMBasedSequencerUpgrade,
+) -> anyhow::Result<()> {
+    log!(host, Info, "EVM based sequencer upgrade initialisation.");
+
+    match evm_based_upgrade {
+        EVMBasedSequencerUpgrade::SequencerRotation {
+            sequencer,
+            activation_timestamp: _,
+        } => {
+            store_sequencer(host, &sequencer)?;
+        }
+    }
+    delete_evm_based_sequencer_upgrade(host)?;
+    log!(host, Info, "Sequencer has been updated.");
+    Ok(())
+}
+
+pub fn possible_evm_based_sequencer_upgrade<Host: Runtime>(
+    host: &mut Host,
+    evm_timestamp: Timestamp,
+) -> anyhow::Result<()> {
+    let upgrade = read_evm_based_sequencer_upgrade(host)?;
+    if let Some(upgrade) = upgrade {
+        if evm_timestamp >= upgrade.activation_timestamp() {
+            evm_based_sequencer_upgrade(host, upgrade)?;
             blueprint_storage::clear_all_blueprints(host)?;
         }
     }

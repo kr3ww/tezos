@@ -293,6 +293,7 @@ fn next_bip_from_blueprints<Host: Runtime, ChainConfig: ChainConfigTrait>(
                     return Ok(BlueprintParsing::None);
                 }
             }
+            upgrade::possible_evm_based_sequencer_upgrade(host, blueprint.timestamp)?;
             let bip: ChainConfig::BlockInProgress = chain_config
                 .block_in_progress_from_blueprint(
                     host,
