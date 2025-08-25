@@ -13,12 +13,10 @@ workflow:
       && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train"
     variables:
       PIPELINE_TYPE: before_merging_sanity
-    when: always
   - if: $CI_PROJECT_NAMESPACE == "tezos" && $CI_PIPELINE_SOURCE == "merge_request_event"
       && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train"
     variables:
       PIPELINE_TYPE: before_merging
-    when: always
 
 default:
   interruptible: true
