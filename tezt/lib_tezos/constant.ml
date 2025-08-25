@@ -166,7 +166,7 @@ module WASM = struct
       ~path:"etherlink/kernel_latest/kernel/tests/resources/mainnet_kernel.wasm"
       ()
 
-  let mainnet_commit = "1f47de061681a9bc4a07b2ddfecc6f4932b5ae9d"
+  let mainnet_commit = "6d73d486ace903ee0d524a9b39dfbd858838a690"
 
   let tx_kernel = Uses.make ~tag:"tx_kernel" ~path:"tx_kernel.wasm" ()
 
