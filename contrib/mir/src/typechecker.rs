@@ -399,7 +399,6 @@ impl<'a> Micheline<'a> {
             &mut stack,
         )?;
         unify_stacks(
-            ctx,
             gas,
             &mut tc_stk![Type::new_pair(
                 Type::new_list(Type::Operation),
@@ -1250,7 +1249,7 @@ pub(crate) fn typecheck_instruction<'a>(
             let nested_t = typecheck(nested_t, ctx, gas, self_entrypoints, opt_stack)?;
             let nested_f = typecheck(nested_f, ctx, gas, self_entrypoints, &mut f_opt_stack)?;
             // If stacks unify after typecheck, all is good.
-            unify_stacks(ctx, gas, opt_stack, f_opt_stack)?;
+            unify_stacks(gas, opt_stack, f_opt_stack)?;
             I::If(nested_t, nested_f)
         }
         (App(IF, [Seq(_), Seq(_)], _), [.., t]) => {
@@ -1269,7 +1268,7 @@ pub(crate) fn typecheck_instruction<'a>(
             let when_none = typecheck(when_none, ctx, gas, self_entrypoints, opt_stack)?;
             let when_some = typecheck(when_some, ctx, gas, self_entrypoints, &mut some_opt_stack)?;
             // If stacks unify, all is good
-            unify_stacks(ctx, gas, opt_stack, some_opt_stack)?;
+            unify_stacks(gas, opt_stack, some_opt_stack)?;
             I::IfNone(when_none, when_some)
         }
         (App(IF_NONE, [Seq(_), Seq(_)], _), [.., t]) => {
@@ -1289,7 +1288,7 @@ pub(crate) fn typecheck_instruction<'a>(
             let when_cons = typecheck(when_cons, ctx, gas, self_entrypoints, &mut cons_opt_stack)?;
             let when_nil = typecheck(when_nil, ctx, gas, self_entrypoints, opt_stack)?;
             // If stacks unify, all is good
-            unify_stacks(ctx, gas, opt_stack, cons_opt_stack)?;
+            unify_stacks(gas, opt_stack, cons_opt_stack)?;
             I::IfCons(when_cons, when_nil)
         }
         (App(IF_CONS, [Seq(_), Seq(_)], _), [.., t]) => {
@@ -1310,7 +1309,7 @@ pub(crate) fn typecheck_instruction<'a>(
             let when_right =
                 typecheck(when_right, ctx, gas, self_entrypoints, &mut opt_right_stack)?;
             // If stacks unify, all is good
-            unify_stacks(ctx, gas, opt_stack, opt_right_stack)?;
+            unify_stacks(gas, opt_stack, opt_right_stack)?;
             I::IfLeft(when_left, when_right)
         }
         (App(IF_LEFT, [Seq(_), Seq(_)], _), [.., t]) => {
@@ -1380,7 +1379,7 @@ pub(crate) fn typecheck_instruction<'a>(
             // Typecheck body with the current stack
             let nested = typecheck(nested, ctx, gas, self_entrypoints, opt_stack)?;
             // If the starting stack and result stack unify, all is good.
-            unify_stacks(ctx, gas, opt_stack, opt_copy)?;
+            unify_stacks(gas, opt_stack, opt_copy)?;
             // pop the remaining bool off (if not failed)
             opt_stack.access_mut(()).ok().map(Stack::pop);
             I::Loop(nested)
@@ -1398,7 +1397,7 @@ pub(crate) fn typecheck_instruction<'a>(
             // loop body consumes left leaf and returns `or` again
             stack.push(l_ty);
             let nested = typecheck(nested, ctx, gas, self_entrypoints, opt_stack)?;
-            unify_stacks(ctx, gas, opt_stack, opt_copy)?;
+            unify_stacks(gas, opt_stack, opt_copy)?;
             // the loop leaves the right leaf of `or` on the stack at the end
             // this FailNotInTail should be impossible to get
             opt_stack.access_mut(TcError::FailNotInTail)?[0] = r_ty;
@@ -1420,7 +1419,7 @@ pub(crate) fn typecheck_instruction<'a>(
             let mut opt_inner_stack = FailingTypeStack::Ok(inner_stack);
             let nested = typecheck(nested, ctx, gas, self_entrypoints, &mut opt_inner_stack)?;
             // If the starting stack (sans list) and result stack unify, all is good.
-            unify_stacks(ctx, gas, opt_stack, opt_inner_stack)?;
+            unify_stacks(gas, opt_stack, opt_inner_stack)?;
             I::Iter(overloads::Iter::List, nested)
         }
         (App(ITER, [Seq(nested)], _), [.., T::Set(..)]) => {
@@ -1433,7 +1432,7 @@ pub(crate) fn typecheck_instruction<'a>(
             let mut opt_inner_stack = FailingTypeStack::Ok(inner_stack);
             let nested = typecheck(nested, ctx, gas, self_entrypoints, &mut opt_inner_stack)?;
             // If the starting stack (sans set) and result stack unify, all is good.
-            unify_stacks(ctx, gas, opt_stack, opt_inner_stack)?;
+            unify_stacks(gas, opt_stack, opt_inner_stack)?;
             I::Iter(overloads::Iter::Set, nested)
         }
         (App(ITER, [Seq(nested)], _), [.., T::Map(..)]) => {
@@ -1446,7 +1445,7 @@ pub(crate) fn typecheck_instruction<'a>(
             let mut opt_inner_stack = FailingTypeStack::Ok(inner_stack);
             let nested = typecheck(nested, ctx, gas, self_entrypoints, &mut opt_inner_stack)?;
             // If the starting stack (sans map) and result stack unify, all is good.
-            unify_stacks(ctx, gas, opt_stack, opt_inner_stack)?;
+            unify_stacks(gas, opt_stack, opt_inner_stack)?;
             I::Iter(overloads::Iter::Map, nested)
         }
         (App(ITER, [Seq(_)], _), [.., _]) => no_overload!(ITER),
@@ -2639,7 +2638,7 @@ fn typecheck_lambda<'a>(
         tc_stk![in_ty.clone()]
     };
     let code = Rc::from(typecheck(instrs, ctx, gas, None, stk)?);
-    unify_stacks(ctx, gas, stk, tc_stk![out_ty.clone()])?;
+    unify_stacks(gas, stk, tc_stk![out_ty.clone()])?;
     let micheline_code = Micheline::Seq(instrs);
     Ok(if recursive {
         Lambda::LambdaRec {
@@ -2686,7 +2685,7 @@ fn typecheck_map_block<'a>(
     // NB: the nested instruction block cannot fail, otherwise we cannot infer `ty2`.
     let nested_stack = opt_nested_stack.access_mut(TcError::MapBlockFail)?;
     let ty2 = nested_stack.pop().ok_or(TcError::MapBlockEmptyStack)?;
-    ensure_stacks_eq(ctx, gas, stack, nested_stack)?;
+    ensure_stacks_eq(gas, stack, nested_stack)?;
     Ok((nested, ty2))
 }
 
@@ -2866,8 +2865,7 @@ fn ensure_stack_len(instr: Prim, stack: &TypeStack, l: usize) -> Result<(), TcEr
 /// instead.
 ///
 /// Failed stacks unify with anything.
-fn unify_stacks<'a>(
-    ctx: &mut impl CtxTrait<'a>,
+fn unify_stacks(
     gas: &mut Gas,
     dest: &mut FailingTypeStack,
     aux: FailingTypeStack,
@@ -2875,7 +2873,7 @@ fn unify_stacks<'a>(
     match &dest {
         FailingTypeStack::Ok(stack1) => {
             if let FailingTypeStack::Ok(stack2) = aux {
-                ensure_stacks_eq(ctx, gas, stack1, &stack2)?;
+                ensure_stacks_eq(gas, stack1, &stack2)?;
             }
         }
         FailingTypeStack::Failed => {
@@ -2886,12 +2884,7 @@ fn unify_stacks<'a>(
     Ok(())
 }
 
-fn ensure_stacks_eq<'a>(
-    _ctx: &mut impl CtxTrait<'a>,
-    gas: &mut Gas,
-    stack1: &TypeStack,
-    stack2: &TypeStack,
-) -> Result<(), TcError> {
+fn ensure_stacks_eq(gas: &mut Gas, stack1: &TypeStack, stack2: &TypeStack) -> Result<(), TcError> {
     if stack1.len() != stack2.len() {
         return Err(TcError::StacksNotEqual(
             stack1.clone(),
