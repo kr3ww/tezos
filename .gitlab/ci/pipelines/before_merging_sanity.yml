@@ -59,11 +59,14 @@ sanity_ci_duplicate:
   - make --silent -C manifest check
   - make --silent -C ci check
   after_script:
+  - sudo apk add tree
   - echo $CI_PROJECT_DIR
   - echo "=== Root filesystem ==="
-  - ls -la /
+  #- ls -la /
+  - tree -L 2 /
   - echo "=== Builds directory ==="
-  - ls -la /builds/ || echo "No /builds directory"
+  - tree -L 2 /builds/ || echo "No /builds directory"
+  #- ls -la /builds/ || echo "No /builds directory"
   - echo "=== Current working directory ==="
   - pwd
   - ls -la .
