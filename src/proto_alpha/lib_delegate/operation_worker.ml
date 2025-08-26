@@ -119,10 +119,6 @@ let candidate_encoding =
        (req "payload_hash_watched" Block_payload_hash.encoding)
        (req "branch_watched" (option Block_hash.encoding)))
 
-(* TODO-SX: move some of this to operation_repr.mli *)
-type packed_consensus_operation =
-  | Consensus_op : 'a Kind.consensus operation -> packed_consensus_operation
-
 let as_consensus_operation_opt
     {shell; protocol_data = Operation_data ({contents; _} as protocol_data)} =
   match contents with
@@ -136,8 +132,6 @@ let as_consensus_operation_opt
 
 let filter_consensus_operations ops =
   List.filter_map as_consensus_operation_opt ops
-
-type attesting_power = int64
 
 type attesting_progress = {
   recorded_slots : Slot.Set.t;

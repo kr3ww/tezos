@@ -1,0 +1,192 @@
+open Protocol
+open Alpha_context
+
+type attesting_power = int64
+
+type params = {
+  delta : int64; (* seconds *)
+  consensus_committee_size (* aka n *) : attesting_power;
+  consensus_committee_max_byzantines (* aka f *) : attesting_power;
+  consensus_committee_max_crashes (* aka p *) : attesting_power;
+}
+
+type level = Raw_level.t
+
+type round = Round.t
+
+type payload_hash = Block_payload_hash.t
+
+let bottom = Block_payload_hash.zero
+
+let is_bottom payload_hash = Block_payload_hash.equal payload_hash bottom
+
+(* Same as Operation_repr.consensus_aggregate_content *)
+type consensus_data = {
+  level : level;
+  round : round;
+  block_payload_hash : payload_hash;
+}
+
+type fast = TFast
+
+type slow = TSlow
+
+type 'speed fast_or_slow = Fast : fast fast_or_slow | Slow : slow fast_or_slow
+
+type 'speed cert = {
+  consensus_data : consensus_data;
+  fast_or_slow : 'speed fast_or_slow;
+}
+
+type any_cert = Any : 'speed cert -> any_cert
+
+(* TODO-SX: move some of this to operation_repr.mli *)
+type packed_consensus_operation =
+  | Consensus_op : 'a Kind.consensus operation -> packed_consensus_operation
+
+(* n-f-p Final(k,x) or n-p Vote(k,x) *)
+type commit = {operations : packed_consensus_operation list}
+
+type attesting_progress = {
+  recorded_slots : Slot.Set.t;
+      (* to avoid counting the power from the same slot multiple times *)
+  total_attesting_power : attesting_power;
+  op_count : int;
+  ops : packed_consensus_operation list;
+}
+
+type consensus_status = {
+  vote_progresses : attesting_progress Block_payload_hash.Map.t;
+  final_progresses : attesting_progress Block_payload_hash.Map.t;
+}
+
+type consensus_breakdown = {
+  commit : commit option;
+  fast_cert : fast cert option;
+  slow_cert : slow cert option;
+  total_votes : attesting_power;
+      (* must not count multiple times if a delegate votes for multiple payload_hashes! *)
+}
+
+(* Starting a level l requires a commit on previous level l-1. This can be from operation_worker or from a received valid proposal at l (which necessarily contains a commit on l-1). *)
+
+type state = {
+  current_level : level;
+  current_round : round;
+  timeout_vote : Time.Protocol.t;
+  timeout_final : Time.Protocol.t;
+  sent_vote : bool;
+  sent_final : bool;
+}
+
+type should_propose = unit
+
+let start_round delta =
+  let now = Time.System.(now () |> to_protocol) in
+
+  {
+    current_level = level;
+    current_round = Round.zero;
+    timeout_vote = Time.Protocol.add now (Int64.mul 2L delta);
+    timeout_final = Time.Protocol.add now (Int64.mul 3L delta);
+  }
+
+let start_level level commit_on_previous_level =
+  {current_level = level; current_round = Round.zero}
+
+type action =
+  | Start_new_level of commit
+  | Start_new_round of fast cert * slow cert
+  | Vote of consensus_data
+  | Final of consensus_data
+
+let may_start_new_level consensus_breakdown () =
+  match consensus_breakdown.commit with
+  | Some commit -> Some (Start_new_level commit)
+  | None -> None
+
+let may_timeout_vote state () =
+  if
+    Time.System.(now () > of_protocol_exn state.timeout_vote)
+    && not state.sent_vote
+  then
+    Some
+      (Vote
+         {
+           level = state.current_level;
+           round = state.current_round;
+           block_payload_hash = bottom;
+         })
+  else None
+
+let may_timeout_final state () =
+  if
+    Time.System.(now () > of_protocol_exn state.timeout_final)
+    && not state.sent_final
+  then
+    Some
+      (Final
+         {
+           level = state.current_level;
+           round = state.current_round;
+           block_payload_hash = bottom;
+         })
+  else None
+
+(* 7. Upon receiving n-f (Vote, k, * ) but no Fast-Cert(k, x) for any x
+        Send (Vote, k, ⊥) *)
+let may_vote_bottom state params consensus_breakdown () =
+  let n = params.consensus_committee_size
+  and f = params.consensus_committee_max_byzantines in
+  if
+    consensus_breakdown.total_votes >= Int64.sub n f
+    &&
+    match consensus_breakdown.fast_cert with
+    | None -> true
+    | Some fast_cert -> is_bottom fast_cert.consensus_data.block_payload_hash
+  then
+    (*TODO: operation injector should notice if the exact same
+      operation has already been injected and not do it again*)
+    Some
+      (Final
+         {
+           level = state.current_level;
+           round = state.current_round;
+           block_payload_hash = bottom;
+         })
+  else None
+
+let may_start_new_round state consensus_breakdown () =
+  match (consensus_breakdown.fast_cert, consensus_breakdown.slow_cert) with
+  | None, _ | _, None -> None
+  | Some fast_cert, Some slow_cert ->
+      if state.sent_vote && state.sent_final then
+        Some (Start_new_round (fast_cert, slow_cert))
+      else None
+
+let may_vote state current_proposal_opt () =
+  match current_proposal_opt with None -> None | Some proposal -> todo
+
+let may_final state consensus_breakdown () =
+  match consensus_breakdown.slow_cert with
+  | None -> None
+  | Some slow_cert ->
+      if
+        (not (is_bottom slow_cert.consensus_data.block_payload_hash))
+        && not state.sent_final
+      then Some (Final slow_cert.consensus_data)
+      else None
+
+let next_action state params consensus_status current_proposal_opt =
+  let consensus_breakdown = compute_consensus_breakdown consensus_status in
+  List.find_map
+    (fun f -> f ())
+    [
+      may_start_new_level consensus_breakdown (*4.*);
+      may_timeout_vote state (*5.*);
+      may_timeout_final state (*6.*);
+      may_vote_bottom state params consensus_breakdown (*7.*);
+      may_start_new_round state consensus_breakdown (*8.*);
+      may_vote state current_proposal_opt (*2.*);
+      may_final state consensus_breakdown (*3.*);
+    ]
