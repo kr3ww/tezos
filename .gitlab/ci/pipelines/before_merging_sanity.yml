@@ -60,6 +60,15 @@ sanity_ci_duplicate:
   - make --silent -C ci check
   after_script:
   - echo $CI_PROJECT_DIR
+  - echo "=== Root filesystem ==="
+  - ls -la /
+  - echo "=== Builds directory ==="
+  - ls -la /builds/ || echo "No /builds directory"
+  - echo "=== Current working directory ==="
+  - pwd
+  - ls -la .
+  - echo "=== Environment ==="
+  - printenv | grep -E "(CI_|GITLAB_|RUNNER_)" | sort
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 docker:hadolint:
