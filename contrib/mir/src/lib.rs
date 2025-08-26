@@ -53,12 +53,12 @@
 //!   `code` fields.
 //!
 //! Any of these functions requires a reference to a gas counter of
-//! type [gas::Gas] and to the external context
-//! [context::Ctx]. Context carries information about the world
-//! outside of the interpreter. You can construct a context with
-//! reasonable defaults using [`context::Ctx::default()`]. After that,
-//! you may want to adjust some things. Refer to [context::Ctx]
-//! documentation.
+//! type [gas::Gas]. Typechecking a value also requires a reference to
+//! the external context [context::Ctx]. Context carries information
+//! about the world outside of the interpreter. You can construct a
+//! context with reasonable defaults using
+//! [`context::Ctx::default()`]. After that, you may want to adjust
+//! some things. Refer to [context::Ctx] documentation.
 //!
 //! Once `Micheline` is typechecked, it will result in either [ast::TypedValue],
 //! [ast::Instruction], or [ast::ContractScript]. The latter two have
@@ -103,7 +103,7 @@
 //! let mut gas = Gas::default();
 //! // You can change various things about the context here, see [Ctx]
 //! // documentation.
-//! let contract_typechecked = contract_micheline.typecheck_script(&mut ctx, &mut gas).unwrap();
+//! let contract_typechecked = contract_micheline.typecheck_script(&mut gas).unwrap();
 //! // We construct parameter and storage manually, but you'd probably
 //! // parse or deserialize them from some sort of input/storage, so we use
 //! // parser and decoder respectively.
@@ -182,7 +182,7 @@ mod tests {
     fn interpret_test_expect_success() {
         let ast = parse(FIBONACCI_SRC).unwrap();
         let ast = ast
-            .typecheck_instruction(&mut Ctx::default(), &mut Gas::default(), None, &[app!(nat)])
+            .typecheck_instruction(&mut Gas::default(), None, &[app!(nat)])
             .unwrap();
         let mut istack = stk![TypedValue::nat(10)];
         let temp = Arena::new();
@@ -198,9 +198,7 @@ mod tests {
         let temp = Arena::new();
         let mut ctx = Ctx::default();
         let mut gas = Gas::default();
-        let ast = ast
-            .typecheck_instruction(&mut ctx, &mut gas, None, &[])
-            .unwrap();
+        let ast = ast.typecheck_instruction(&mut gas, None, &[]).unwrap();
         let mut istack = stk![];
         assert!(ast
             .interpret(&mut ctx, &mut gas, &temp, &mut istack)
@@ -212,7 +210,7 @@ mod tests {
     fn interpret_test_gas_consumption() {
         let ast = parse(FIBONACCI_SRC).unwrap();
         let ast = ast
-            .typecheck_instruction(&mut Ctx::default(), &mut Gas::default(), None, &[app!(nat)])
+            .typecheck_instruction(&mut Gas::default(), None, &[app!(nat)])
             .unwrap();
         let mut istack = stk![TypedValue::nat(5)];
         let temp = Arena::new();
@@ -228,7 +226,7 @@ mod tests {
     fn interpret_test_gas_out_of_gas() {
         let ast = parse(FIBONACCI_SRC).unwrap();
         let ast = ast
-            .typecheck_instruction(&mut Ctx::default(), &mut Gas::default(), None, &[app!(nat)])
+            .typecheck_instruction(&mut Gas::default(), None, &[app!(nat)])
             .unwrap();
         let mut istack = stk![TypedValue::nat(5)];
         let temp = Arena::new();
@@ -244,12 +242,7 @@ mod tests {
     fn interpret_test_macro_if_some() {
         let ast = parse(MACRO_IF_SOME_SRC).unwrap();
         let ast = ast
-            .typecheck_instruction(
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                None,
-                &[app!(option[app!(nat)])],
-            )
+            .typecheck_instruction(&mut Gas::default(), None, &[app!(option[app!(nat)])])
             .unwrap();
         let mut istack = stk![TypedValue::new_option(Some(TypedValue::nat(5)))];
         let temp = Arena::new();
@@ -268,27 +261,19 @@ mod tests {
     fn typecheck_test_expect_success() {
         let ast = parse(FIBONACCI_SRC).unwrap();
         let mut stack = tc_stk![Type::Nat];
-        assert!(typechecker::typecheck_instruction(
-            &ast,
-            &mut Ctx::default(),
-            &mut Gas::default(),
-            None,
-            &mut stack
-        )
-        .is_ok());
+        assert!(
+            typechecker::typecheck_instruction(&ast, &mut Gas::default(), None, &mut stack).is_ok()
+        );
         assert_eq!(stack, tc_stk![Type::Int])
     }
 
     #[test]
     fn typecheck_gas() {
         let ast = parse(FIBONACCI_SRC).unwrap();
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         let start_milligas = gas.milligas();
         report_gas(&mut gas, |gas| {
-            assert!(ast
-                .typecheck_instruction(&mut ctx, gas, None, &[app!(nat)])
-                .is_ok());
+            assert!(ast.typecheck_instruction(gas, None, &[app!(nat)]).is_ok());
         });
         assert_eq!(start_milligas - gas.milligas(), 12680);
     }
@@ -296,10 +281,9 @@ mod tests {
     #[test]
     fn typecheck_out_of_gas() {
         let ast = parse(FIBONACCI_SRC).unwrap();
-        let ctx = &mut Ctx::default();
         let gas = &mut Gas::new(1000);
         assert_eq!(
-            ast.typecheck_instruction(ctx, gas, None, &[app!(nat)]),
+            ast.typecheck_instruction(gas, None, &[app!(nat)]),
             Err(typechecker::TcError::OutOfGas(crate::gas::OutOfGas))
         );
     }
@@ -309,7 +293,7 @@ mod tests {
         use typechecker::{NoMatchingOverloadReason, TcError};
         let ast = parse(FIBONACCI_ILLTYPED_SRC).unwrap();
         assert_eq!(
-            ast.typecheck_instruction(&mut Ctx::default(), &mut Gas::default(), None, &[app!(nat)]),
+            ast.typecheck_instruction(&mut Gas::default(), None, &[app!(nat)]),
             Err(TcError::NoMatchingOverload {
                 instr: crate::lexer::Prim::DUP,
                 stack: stk![Type::Int, Type::Int, Type::Int],
@@ -364,12 +348,7 @@ mod tests {
         assert_eq!(
             parse(FIBONACCI_MALFORMED_SRC)
                 .unwrap()
-                .typecheck_instruction(
-                    &mut Ctx::default(),
-                    &mut Gas::default(),
-                    None,
-                    &[app!(nat)]
-                ),
+                .typecheck_instruction(&mut Gas::default(), None, &[app!(nat)]),
             Err(typechecker::TcError::UnexpectedMicheline(format!(
                 "{:?}",
                 app!(DUP[4, app!(GT)])
@@ -396,7 +375,7 @@ mod tests {
         use Micheline as M;
         let interp_res = parse_contract_script(VOTE_SRC)
             .unwrap()
-            .typecheck_script(ctx, gas)
+            .typecheck_script(gas)
             .unwrap()
             .interpret(
                 ctx,
@@ -436,14 +415,8 @@ mod tests {
     ) {
         let ast = parse(instr).unwrap();
         let mut input_failing_type_stack = FailingTypeStack::Ok(input_type_stack);
-        let ast = typecheck_instruction(
-            &ast,
-            &mut ctx,
-            &mut gas,
-            None,
-            &mut input_failing_type_stack,
-        )
-        .unwrap();
+        let ast =
+            typecheck_instruction(&ast, &mut gas, None, &mut input_failing_type_stack).unwrap();
         assert_eq!(
             input_failing_type_stack,
             FailingTypeStack::Ok(output_type_stack)
@@ -1122,12 +1095,11 @@ mod tests {
     #[test]
     fn create_contract() {
         use tezos_crypto_rs::hash::OperationHash;
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         let cs_mich =
             parse("{ parameter unit; storage unit; code { DROP; UNIT; NIL operation; PAIR; }}")
                 .unwrap();
-        let cs = cs_mich.typecheck_script(&mut ctx, &mut gas).unwrap();
+        let cs = cs_mich.typecheck_script(&mut gas).unwrap();
         let expected_addr = "KT1D5WSrhAnvHDrcNg8AtDoQCFaeikYjim6K";
         let expected_op = TypedValue::new_operation(
             Operation::CreateContract(CreateContract {
@@ -1324,7 +1296,7 @@ mod multisig_tests {
 
         let interp_res = parse_contract_script(MULTISIG_SRC)
             .unwrap()
-            .typecheck_script(&mut ctx, &mut gas)
+            .typecheck_script(&mut gas)
             .unwrap()
             .interpret(
                 &mut ctx,
@@ -1399,7 +1371,7 @@ mod multisig_tests {
 
         let interp_res = parse_contract_script(MULTISIG_SRC)
             .unwrap()
-            .typecheck_script(&mut ctx, &mut gas)
+            .typecheck_script(&mut gas)
             .unwrap()
             .interpret(
                 &mut ctx,
@@ -1457,7 +1429,7 @@ mod multisig_tests {
 
         let interp_res = parse_contract_script(MULTISIG_SRC)
             .unwrap()
-            .typecheck_script(&mut ctx, &mut gas)
+            .typecheck_script(&mut gas)
             .unwrap()
             .interpret(
                 &mut ctx,

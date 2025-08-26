@@ -270,7 +270,6 @@ impl<'a> Micheline<'a> {
     /// in lambdas).
     pub fn typecheck_instruction(
         &self,
-        ctx: &mut Ctx,
         gas: &mut Gas,
         self_type: Option<&Micheline>,
         stack: &[Micheline],
@@ -288,7 +287,7 @@ impl<'a> Micheline<'a> {
             .map(|ty| parse_ty(gas, ty))
             .collect::<Result<_, TcError>>()?;
         let mut opt_stack = FailingTypeStack::Ok(checked_stack);
-        typecheck_instruction(self, ctx, gas, entrypoints.as_ref(), &mut opt_stack)
+        typecheck_instruction(self, gas, entrypoints.as_ref(), &mut opt_stack)
     }
 
     /// Parse `Micheline` as a type. Validates the type.
@@ -306,11 +305,7 @@ impl<'a> Micheline<'a> {
     /// Typecheck the contract script. Validates the script's types, then
     /// typechecks the code and checks the result stack is as expected. Returns
     /// typechecked script.
-    pub fn typecheck_script(
-        &self,
-        ctx: &mut Ctx,
-        gas: &mut Gas,
-    ) -> Result<ContractScript<'a>, TcError> {
+    pub fn typecheck_script(&self, gas: &mut Gas) -> Result<ContractScript<'a>, TcError> {
         let seq = match self {
             // top-level allows one level of nesting
             Micheline::Seq([Micheline::Seq(seq)]) => seq,
@@ -361,7 +356,6 @@ impl<'a> Micheline<'a> {
         let mut stack = tc_stk![Type::new_pair(parameter.clone(), storage.clone())];
         let code = typecheck_instruction(
             code.ok_or(TcError::MissingTopLevelElt(Prim::code))?,
-            ctx,
             gas,
             Some(&entrypoints),
             &mut stack,
@@ -615,13 +609,12 @@ fn parse_parameter_ty_with_entrypoints<'a>(
 /// has to be locally overridden during typechecking.
 fn typecheck<'a>(
     ast: &[Micheline<'a>],
-    ctx: &mut Ctx,
     gas: &mut Gas,
     self_entrypoints: Option<&Entrypoints>,
     opt_stack: &mut FailingTypeStack,
 ) -> Result<Vec<Instruction<'a>>, TcError> {
     ast.iter()
-        .map(|i| typecheck_instruction(i, ctx, gas, self_entrypoints, opt_stack))
+        .map(|i| typecheck_instruction(i, gas, self_entrypoints, opt_stack))
         .collect()
 }
 
@@ -644,7 +637,6 @@ macro_rules! nothing_to_none {
 /// has to be locally overridden during typechecking.
 pub(crate) fn typecheck_instruction<'a>(
     i: &Micheline<'a>,
-    ctx: &mut Ctx,
     gas: &mut Gas,
     self_entrypoints: Option<&Entrypoints>,
     opt_stack: &mut FailingTypeStack,
@@ -1072,7 +1064,7 @@ pub(crate) fn typecheck_instruction<'a>(
             // Here we split off the protected portion of the stack, typecheck the code with the
             // remaining unprotected part, then append the protected portion back on top.
             let mut protected = stack.split_off(protected_height);
-            let nested = typecheck(nested, ctx, gas, self_entrypoints, opt_stack)?;
+            let nested = typecheck(nested, gas, self_entrypoints, opt_stack)?;
             opt_stack
                 .access_mut(TcError::FailNotInTail)?
                 .append(&mut protected);
@@ -1188,8 +1180,8 @@ pub(crate) fn typecheck_instruction<'a>(
             // Clone the stack so that we have a copy to run one branch on.
             // We can run the other branch on the live stack.
             let mut f_opt_stack = opt_stack.clone();
-            let nested_t = typecheck(nested_t, ctx, gas, self_entrypoints, opt_stack)?;
-            let nested_f = typecheck(nested_f, ctx, gas, self_entrypoints, &mut f_opt_stack)?;
+            let nested_t = typecheck(nested_t, gas, self_entrypoints, opt_stack)?;
+            let nested_f = typecheck(nested_f, gas, self_entrypoints, &mut f_opt_stack)?;
             // If stacks unify after typecheck, all is good.
             unify_stacks(gas, opt_stack, f_opt_stack)?;
             I::If(nested_t, nested_f)
@@ -1207,8 +1199,8 @@ pub(crate) fn typecheck_instruction<'a>(
             let mut some_stack: TypeStack = stack.clone();
             some_stack.push(ty.as_ref().clone());
             let mut some_opt_stack = FailingTypeStack::Ok(some_stack);
-            let when_none = typecheck(when_none, ctx, gas, self_entrypoints, opt_stack)?;
-            let when_some = typecheck(when_some, ctx, gas, self_entrypoints, &mut some_opt_stack)?;
+            let when_none = typecheck(when_none, gas, self_entrypoints, opt_stack)?;
+            let when_some = typecheck(when_some, gas, self_entrypoints, &mut some_opt_stack)?;
             // If stacks unify, all is good
             unify_stacks(gas, opt_stack, some_opt_stack)?;
             I::IfNone(when_none, when_some)
@@ -1227,8 +1219,8 @@ pub(crate) fn typecheck_instruction<'a>(
             // push it to the cons stack
             cons_stack.push(ty.as_ref().clone());
             let mut cons_opt_stack = FailingTypeStack::Ok(cons_stack);
-            let when_cons = typecheck(when_cons, ctx, gas, self_entrypoints, &mut cons_opt_stack)?;
-            let when_nil = typecheck(when_nil, ctx, gas, self_entrypoints, opt_stack)?;
+            let when_cons = typecheck(when_cons, gas, self_entrypoints, &mut cons_opt_stack)?;
+            let when_nil = typecheck(when_nil, gas, self_entrypoints, opt_stack)?;
             // If stacks unify, all is good
             unify_stacks(gas, opt_stack, cons_opt_stack)?;
             I::IfCons(when_cons, when_nil)
@@ -1247,9 +1239,8 @@ pub(crate) fn typecheck_instruction<'a>(
             stack.push(tl);
             right_stack.push(tr);
             let mut opt_right_stack = FailingTypeStack::Ok(right_stack);
-            let when_left = typecheck(when_left, ctx, gas, self_entrypoints, opt_stack)?;
-            let when_right =
-                typecheck(when_right, ctx, gas, self_entrypoints, &mut opt_right_stack)?;
+            let when_left = typecheck(when_left, gas, self_entrypoints, opt_stack)?;
+            let when_right = typecheck(when_right, gas, self_entrypoints, &mut opt_right_stack)?;
             // If stacks unify, all is good
             unify_stacks(gas, opt_stack, opt_right_stack)?;
             I::IfLeft(when_left, when_right)
@@ -1319,7 +1310,7 @@ pub(crate) fn typecheck_instruction<'a>(
             // Pop the bool off the top
             pop!();
             // Typecheck body with the current stack
-            let nested = typecheck(nested, ctx, gas, self_entrypoints, opt_stack)?;
+            let nested = typecheck(nested, gas, self_entrypoints, opt_stack)?;
             // If the starting stack and result stack unify, all is good.
             unify_stacks(gas, opt_stack, opt_copy)?;
             // pop the remaining bool off (if not failed)
@@ -1338,7 +1329,7 @@ pub(crate) fn typecheck_instruction<'a>(
             let (l_ty, r_ty) = pop!(T::Or).as_ref().clone();
             // loop body consumes left leaf and returns `or` again
             stack.push(l_ty);
-            let nested = typecheck(nested, ctx, gas, self_entrypoints, opt_stack)?;
+            let nested = typecheck(nested, gas, self_entrypoints, opt_stack)?;
             unify_stacks(gas, opt_stack, opt_copy)?;
             // the loop leaves the right leaf of `or` on the stack at the end
             // this FailNotInTail should be impossible to get
@@ -1359,7 +1350,7 @@ pub(crate) fn typecheck_instruction<'a>(
             // push the element type to the top of the inner stack and typecheck
             inner_stack.push(ty.as_ref().clone());
             let mut opt_inner_stack = FailingTypeStack::Ok(inner_stack);
-            let nested = typecheck(nested, ctx, gas, self_entrypoints, &mut opt_inner_stack)?;
+            let nested = typecheck(nested, gas, self_entrypoints, &mut opt_inner_stack)?;
             // If the starting stack (sans list) and result stack unify, all is good.
             unify_stacks(gas, opt_stack, opt_inner_stack)?;
             I::Iter(overloads::Iter::List, nested)
@@ -1372,7 +1363,7 @@ pub(crate) fn typecheck_instruction<'a>(
             // push the element type to the top of the inner stack and typecheck
             inner_stack.push(ty.as_ref().clone());
             let mut opt_inner_stack = FailingTypeStack::Ok(inner_stack);
-            let nested = typecheck(nested, ctx, gas, self_entrypoints, &mut opt_inner_stack)?;
+            let nested = typecheck(nested, gas, self_entrypoints, &mut opt_inner_stack)?;
             // If the starting stack (sans set) and result stack unify, all is good.
             unify_stacks(gas, opt_stack, opt_inner_stack)?;
             I::Iter(overloads::Iter::Set, nested)
@@ -1385,7 +1376,7 @@ pub(crate) fn typecheck_instruction<'a>(
             // push the element type to the top of the inner stack and typecheck
             inner_stack.push(T::Pair(kty_vty_box));
             let mut opt_inner_stack = FailingTypeStack::Ok(inner_stack);
-            let nested = typecheck(nested, ctx, gas, self_entrypoints, &mut opt_inner_stack)?;
+            let nested = typecheck(nested, gas, self_entrypoints, &mut opt_inner_stack)?;
             // If the starting stack (sans map) and result stack unify, all is good.
             unify_stacks(gas, opt_stack, opt_inner_stack)?;
             I::Iter(overloads::Iter::Map, nested)
@@ -1400,7 +1391,7 @@ pub(crate) fn typecheck_instruction<'a>(
 
             // Typecheck the nested instructions.
             let (nested_instrs, ty2) =
-                typecheck_map_block(nested_instrs, ty1, ctx, gas, self_entrypoints, stack)?;
+                typecheck_map_block(nested_instrs, ty1, gas, self_entrypoints, stack)?;
 
             stack.push(Type::new_list(ty2));
             I::Map(overloads::Map::List, nested_instrs)
@@ -1411,7 +1402,7 @@ pub(crate) fn typecheck_instruction<'a>(
 
             // Typecheck the nested instructions.
             let (nested_instrs, ty2) =
-                typecheck_map_block(nested_instrs, ty1, ctx, gas, self_entrypoints, stack)?;
+                typecheck_map_block(nested_instrs, ty1, gas, self_entrypoints, stack)?;
 
             stack.push(Type::new_option(ty2));
             I::Map(overloads::Map::Option, nested_instrs)
@@ -1424,7 +1415,6 @@ pub(crate) fn typecheck_instruction<'a>(
             let (nested_instrs, ty2) = typecheck_map_block(
                 nested_instrs,
                 T::new_pair(kty.clone(), ty1),
-                ctx,
                 gas,
                 self_entrypoints,
                 stack,
@@ -1440,7 +1430,8 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(PUSH, [t, v], _), ..) => {
             let t = parse_ty(gas, t)?;
             t.ensure_prop(gas, TypeProperty::Pushable)?;
-            let v = typecheck_value(v, ctx, gas, &t)?;
+            // Typechecking a value in a pushable type never uses the context
+            let v = typecheck_value(v, &mut Ctx::default(), gas, &t)?;
             stack.push(t);
             I::Push(v)
         }
@@ -1932,8 +1923,7 @@ pub(crate) fn typecheck_instruction<'a>(
             let in_ty = parse_ty(gas, ty1)?;
             let out_ty = parse_ty(gas, ty2)?;
             stack.push(Type::new_lambda(in_ty.clone(), out_ty.clone()));
-            let res =
-                typecheck_lambda(instrs, ctx, gas, in_ty, out_ty, matches!(prim, LAMBDA_REC))?;
+            let res = typecheck_lambda(instrs, gas, in_ty, out_ty, matches!(prim, LAMBDA_REC))?;
             I::Lambda(res)
         }
         (App(LAMBDA | LAMBDA_REC, expect_args!(3 last_seq), _), _) => unexpected_micheline!(),
@@ -2192,7 +2182,7 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(CREATE_CONTRACT, [cs], _), [.., new_storage, T::Mutez, T::Option(opt_keyhash)])
             if matches!(opt_keyhash.as_ref(), Type::KeyHash) =>
         {
-            let contract_script = cs.typecheck_script(ctx, gas)?;
+            let contract_script = cs.typecheck_script(gas)?;
             ensure_ty_eq(gas, &contract_script.storage, new_storage)?;
             stack.drop_top(3);
             stack.push(Type::Address);
@@ -2211,7 +2201,7 @@ pub(crate) fn typecheck_instruction<'a>(
             Err(TcError::TodoInstr(*prim))?
         }
 
-        (Seq(nested), _) => I::Seq(typecheck(nested, ctx, gas, self_entrypoints, opt_stack)?),
+        (Seq(nested), _) => I::Seq(typecheck(nested, gas, self_entrypoints, opt_stack)?),
     })
 }
 
@@ -2485,7 +2475,6 @@ pub(crate) fn typecheck_value<'a>(
             let (in_ty, out_ty) = tys.as_ref();
             TV::Lambda(Closure::Lambda(typecheck_lambda(
                 instrs,
-                ctx,
                 gas,
                 in_ty.clone(),
                 out_ty.clone(),
@@ -2537,7 +2526,6 @@ pub(crate) fn typecheck_value<'a>(
 
 fn typecheck_lambda<'a>(
     instrs: &'a [Micheline<'a>],
-    ctx: &mut Ctx,
     gas: &mut Gas,
     in_ty: Type,
     out_ty: Type,
@@ -2549,7 +2537,7 @@ fn typecheck_lambda<'a>(
     } else {
         tc_stk![in_ty.clone()]
     };
-    let code = Rc::from(typecheck(instrs, ctx, gas, None, stk)?);
+    let code = Rc::from(typecheck(instrs, gas, None, stk)?);
     unify_stacks(gas, stk, tc_stk![out_ty.clone()])?;
     let micheline_code = Micheline::Seq(instrs);
     Ok(if recursive {
@@ -2576,7 +2564,6 @@ fn typecheck_lambda<'a>(
 fn typecheck_map_block<'a>(
     nested: &[Micheline<'a>],
     ty1: Type,
-    ctx: &mut Ctx,
     gas: &mut Gas,
     self_entrypoints: Option<&Entrypoints>,
     stack: &TypeStack,
@@ -2591,7 +2578,7 @@ fn typecheck_map_block<'a>(
 
     // Typecheck the nested instructions.
     let nested: Vec<Instruction<'a>> =
-        typecheck(nested, ctx, gas, self_entrypoints, &mut opt_nested_stack)?;
+        typecheck(nested, gas, self_entrypoints, &mut opt_nested_stack)?;
 
     // Assert that the `opt_nested_stack` now has the type `ty2 : A`, for some `ty2`.
     // NB: the nested instruction block cannot fail, otherwise we cannot infer `ty2`.
@@ -2868,21 +2855,19 @@ mod typecheck_tests {
     /// hack to simplify syntax in tests
     fn typecheck_instruction<'a>(
         i: &Micheline<'a>,
-        ctx: &mut Ctx,
         gas: &mut Gas,
         opt_stack: &mut FailingTypeStack,
     ) -> Result<Instruction<'a>, TcError> {
-        super::typecheck_instruction(i, ctx, gas, None, opt_stack)
+        super::typecheck_instruction(i, gas, None, opt_stack)
     }
 
     #[test]
     fn test_dup() {
         let mut stack = tc_stk![Type::Nat];
         let expected_stack = tc_stk![Type::Nat, Type::Nat];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&app!(DUP[1]), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&app!(DUP[1]), &mut gas, &mut stack),
             Ok(Dup(Some(1)))
         );
         assert_eq!(stack, expected_stack);
@@ -2893,10 +2878,9 @@ mod typecheck_tests {
     fn test_dup_n() {
         let mut stack = tc_stk![Type::Int, Type::Nat];
         let expected_stack = tc_stk![Type::Int, Type::Nat, Type::Int];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&app!(DUP[2]), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&app!(DUP[2]), &mut gas, &mut stack),
             Ok(Dup(Some(2)))
         );
         assert_eq!(stack, expected_stack);
@@ -2907,10 +2891,9 @@ mod typecheck_tests {
     fn test_swap() {
         let mut stack = tc_stk![Type::Nat, Type::Int];
         let expected_stack = tc_stk![Type::Int, Type::Nat];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&app!(SWAP), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&app!(SWAP), &mut gas, &mut stack),
             Ok(Swap)
         );
         assert_eq!(stack, expected_stack);
@@ -2921,10 +2904,9 @@ mod typecheck_tests {
     fn test_abs() {
         let mut stack = tc_stk![Type::Int];
         let expected_stack = tc_stk![Type::Nat];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&app!(ABS), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&app!(ABS), &mut gas, &mut stack),
             Ok(Abs)
         );
         assert_eq!(stack, expected_stack);
@@ -2934,10 +2916,9 @@ mod typecheck_tests {
     #[test]
     fn test_abs_mismatch() {
         let mut stack = tc_stk![Type::Unit];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&app!(ABS), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&app!(ABS), &mut gas, &mut stack),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::ABS,
                 stack: stk![Type::Unit],
@@ -2955,10 +2936,9 @@ mod typecheck_tests {
     fn test_is_nat() {
         let mut stack = tc_stk![Type::Int];
         let expected_stack = tc_stk![Type::new_option(Type::Nat)];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&app!(ISNAT), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&app!(ISNAT), &mut gas, &mut stack),
             Ok(IsNat)
         );
         assert_eq!(stack, expected_stack);
@@ -2968,10 +2948,9 @@ mod typecheck_tests {
     #[test]
     fn test_is_nat_mismatch() {
         let mut stack = tc_stk![Type::Unit];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&app!(ISNAT), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&app!(ISNAT), &mut gas, &mut stack),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::ISNAT,
                 stack: stk![Type::Unit],
@@ -2991,10 +2970,9 @@ mod typecheck_tests {
         fn test(input: Type, overload: overloads::Int) {
             let mut stack = tc_stk![input];
             let expected_stack = tc_stk![Type::Int];
-            let mut ctx = Ctx::default();
             let mut gas = Gas::default();
             assert_eq!(
-                typecheck_instruction(&app!(INT), &mut ctx, &mut gas, &mut stack),
+                typecheck_instruction(&app!(INT), &mut gas, &mut stack),
                 Ok(Instruction::Int(overload)),
             );
             assert_eq!(stack, expected_stack);
@@ -3023,10 +3001,9 @@ mod typecheck_tests {
         #[test]
         fn test_int_mismatch() {
             let mut stack = tc_stk![Type::String];
-            let mut ctx = Ctx::default();
             let mut gas = Gas::default();
             assert_eq!(
-                typecheck_instruction(&app!(INT), &mut ctx, &mut gas, &mut stack),
+                typecheck_instruction(&app!(INT), &mut gas, &mut stack),
                 Err(TcError::NoMatchingOverload {
                     instr: Prim::INT,
                     stack: stk![Type::String],
@@ -3043,10 +3020,9 @@ mod typecheck_tests {
         fn ok() {
             let mut stack = tc_stk![Type::Bytes];
             let expected_stack = tc_stk![Type::Nat];
-            let mut ctx = Ctx::default();
             let mut gas = Gas::default();
             assert_eq!(
-                typecheck_instruction(&app!(NAT), &mut ctx, &mut gas, &mut stack),
+                typecheck_instruction(&app!(NAT), &mut gas, &mut stack),
                 Ok(Instruction::Nat),
             );
             assert_eq!(stack, expected_stack);
@@ -3061,10 +3037,9 @@ mod typecheck_tests {
         #[test]
         fn test_int_mismatch() {
             let mut stack = tc_stk![Type::String];
-            let mut ctx = Ctx::default();
             let mut gas = Gas::default();
             assert_eq!(
-                typecheck_instruction(&app!(NAT), &mut ctx, &mut gas, &mut stack),
+                typecheck_instruction(&app!(NAT), &mut gas, &mut stack),
                 Err(TcError::NoMatchingOverload {
                     instr: Prim::NAT,
                     stack: stk![Type::String],
@@ -3080,10 +3055,9 @@ mod typecheck_tests {
         fn test(input: Type, overload: overloads::Bytes) {
             let mut stack = tc_stk![input];
             let expected_stack = tc_stk![Type::Bytes];
-            let mut ctx = Ctx::default();
             let mut gas = Gas::default();
             assert_eq!(
-                typecheck_instruction(&app!(BYTES), &mut ctx, &mut gas, &mut stack),
+                typecheck_instruction(&app!(BYTES), &mut gas, &mut stack),
                 Ok(Instruction::Bytes(overload)),
             );
             assert_eq!(stack, expected_stack);
@@ -3111,10 +3085,9 @@ mod typecheck_tests {
         #[test]
         fn test_int_mismatch() {
             let mut stack = tc_stk![Type::String];
-            let mut ctx = Ctx::default();
             let mut gas = Gas::default();
             assert_eq!(
-                typecheck_instruction(&app!(BYTES), &mut ctx, &mut gas, &mut stack),
+                typecheck_instruction(&app!(BYTES), &mut gas, &mut stack),
                 Err(TcError::NoMatchingOverload {
                     instr: Prim::BYTES,
                     stack: stk![Type::String],
@@ -3128,10 +3101,9 @@ mod typecheck_tests {
     fn test_drop() {
         let mut stack = tc_stk![Type::Nat];
         let expected_stack = tc_stk![];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&app!(DROP), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&app!(DROP), &mut gas, &mut stack),
             Ok(Drop(None))
         );
         assert_eq!(stack, expected_stack);
@@ -3142,10 +3114,9 @@ mod typecheck_tests {
     fn test_drop_n() {
         let mut stack = tc_stk![Type::Nat, Type::Int];
         let expected_stack = tc_stk![];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&app!(DROP[2]), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&app!(DROP[2]), &mut gas, &mut stack),
             Ok(Drop(Some(2)))
         );
         assert_eq!(stack, expected_stack);
@@ -3156,10 +3127,9 @@ mod typecheck_tests {
     fn test_push() {
         let mut stack = tc_stk![Type::Nat];
         let expected_stack = tc_stk![Type::Nat, Type::Int];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&app!(PUSH[app!(int), 1]), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&app!(PUSH[app!(int), 1]), &mut gas, &mut stack),
             Ok(Push(TypedValue::int(1)))
         );
         assert_eq!(stack, expected_stack);
@@ -3170,15 +3140,9 @@ mod typecheck_tests {
     fn test_dip() {
         let mut stack = tc_stk![Type::Int, Type::Bool];
         let expected_stack = tc_stk![Type::Int, Type::Nat, Type::Bool];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(
-                &parse("DIP 1 {PUSH nat 6}").unwrap(),
-                &mut ctx,
-                &mut gas,
-                &mut stack
-            ),
+            typecheck_instruction(&parse("DIP 1 {PUSH nat 6}").unwrap(), &mut gas, &mut stack),
             Ok(Dip(Some(1), vec![Push(TypedValue::nat(6))]))
         );
         assert_eq!(stack, expected_stack);
@@ -3192,10 +3156,9 @@ mod typecheck_tests {
         fn ok() {
             let mut stack = tc_stk![Type::Mutez, Type::Mutez];
             let expected_stack = tc_stk![Type::new_option(Type::Mutez)];
-            let mut ctx = Ctx::default();
             let mut gas = Gas::default();
             assert_eq!(
-                typecheck_instruction(&app!(SUB_MUTEZ), &mut ctx, &mut gas, &mut stack),
+                typecheck_instruction(&app!(SUB_MUTEZ), &mut gas, &mut stack),
                 Ok(SubMutez)
             );
             assert_eq!(stack, expected_stack);
@@ -3205,10 +3168,9 @@ mod typecheck_tests {
         #[test]
         fn mismatch() {
             let mut stack = tc_stk![Type::Unit, Type::Mutez];
-            let mut ctx = Ctx::default();
             let mut gas = Gas::default();
             assert_eq!(
-                typecheck_instruction(&app!(SUB_MUTEZ), &mut ctx, &mut gas, &mut stack),
+                typecheck_instruction(&app!(SUB_MUTEZ), &mut gas, &mut stack),
                 Err(TcError::NoMatchingOverload {
                     instr: Prim::SUB_MUTEZ,
                     stack: stk![Type::Unit, Type::Mutez],
@@ -3227,10 +3189,9 @@ mod typecheck_tests {
     fn test_add_int_int() {
         let mut stack = tc_stk![Type::Int, Type::Int];
         let expected_stack = tc_stk![Type::Int];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&app!(ADD), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&app!(ADD), &mut gas, &mut stack),
             Ok(Add(overloads::Add::IntInt))
         );
         assert_eq!(stack, expected_stack);
@@ -3241,10 +3202,9 @@ mod typecheck_tests {
     fn test_add_nat_nat() {
         let mut stack = tc_stk![Type::Nat, Type::Nat];
         let expected_stack = tc_stk![Type::Nat];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&app!(ADD), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&app!(ADD), &mut gas, &mut stack),
             Ok(Add(overloads::Add::NatNat))
         );
         assert_eq!(stack, expected_stack);
@@ -3255,10 +3215,9 @@ mod typecheck_tests {
     fn test_add_mutez_mutez() {
         let mut stack = tc_stk![Type::Mutez, Type::Mutez];
         let expected_stack = tc_stk![Type::Mutez];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&app!(ADD), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&app!(ADD), &mut gas, &mut stack),
             Ok(Add(overloads::Add::MutezMutez))
         );
         assert_eq!(stack, expected_stack);
@@ -3283,12 +3242,10 @@ mod typecheck_tests {
                     (Prim::XOR, Type::Bytes) => Xor(overloads::Xor::Bytes),
                     _ => panic!("Bad test parameters"),
                 };
-                let mut ctx = Ctx::default();
                 let mut gas = Gas::default();
                 assert_eq!(
                     typecheck_instruction(
                         &Micheline::App(*prim, &[], NO_ANNS),
-                        &mut ctx,
                         &mut gas,
                         &mut stack
                     ),
@@ -3303,10 +3260,9 @@ mod typecheck_tests {
     fn test_and_int_nat() {
         let mut stack = tc_stk![Type::Nat, Type::Int];
         let expected_stack = tc_stk![Type::Nat];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&app!(AND), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&app!(AND), &mut gas, &mut stack),
             Ok(And(overloads::And::IntNat))
         );
         assert_eq!(stack, expected_stack);
@@ -3331,10 +3287,9 @@ mod typecheck_tests {
     #[test]
     fn test_and_mismatch() {
         let mut stack = tc_stk![Type::String, Type::String];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&app!(AND), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&app!(AND), &mut gas, &mut stack),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::AND,
                 stack: stk![Type::String, Type::String],
@@ -3346,10 +3301,9 @@ mod typecheck_tests {
     #[test]
     fn test_or_mismatch() {
         let mut stack = tc_stk![Type::String, Type::String];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&app!(OR), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&app!(OR), &mut gas, &mut stack),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::OR,
                 stack: stk![Type::String, Type::String],
@@ -3361,10 +3315,9 @@ mod typecheck_tests {
     #[test]
     fn test_xor_mismatch() {
         let mut stack = tc_stk![Type::String, Type::String];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&app!(XOR), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&app!(XOR), &mut gas, &mut stack),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::XOR,
                 stack: stk![Type::String, Type::String],
@@ -3390,10 +3343,9 @@ mod typecheck_tests {
                 Type::Bytes => overloads::Not::Bytes,
                 _ => panic!("Bad test parameters"),
             };
-            let mut ctx = Ctx::default();
             let mut gas = Gas::default();
             assert_eq!(
-                typecheck_instruction(&app!(NOT), &mut ctx, &mut gas, &mut stack),
+                typecheck_instruction(&app!(NOT), &mut gas, &mut stack),
                 Ok(Not(expected_overload))
             );
             assert_eq!(stack, expected_stack);
@@ -3408,10 +3360,9 @@ mod typecheck_tests {
     #[test]
     fn test_not_mismatch() {
         let mut stack = tc_stk![Type::String];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&app!(NOT), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&app!(NOT), &mut gas, &mut stack),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::NOT,
                 stack: stk![Type::String],
@@ -3424,10 +3375,9 @@ mod typecheck_tests {
     fn test_add_bls12_381_fr() {
         let mut stack = tc_stk![Type::Bls12381Fr, Type::Bls12381Fr];
         let expected_stack = tc_stk![Type::Bls12381Fr];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&app!(ADD), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&app!(ADD), &mut gas, &mut stack),
             Ok(Add(overloads::Add::Bls12381Fr))
         );
         assert_eq!(stack, expected_stack);
@@ -3438,10 +3388,9 @@ mod typecheck_tests {
     fn test_add_bls12_381_g1() {
         let mut stack = tc_stk![Type::Bls12381G1, Type::Bls12381G1];
         let expected_stack = tc_stk![Type::Bls12381G1];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&app!(ADD), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&app!(ADD), &mut gas, &mut stack),
             Ok(Add(overloads::Add::Bls12381G1))
         );
         assert_eq!(stack, expected_stack);
@@ -3452,10 +3401,9 @@ mod typecheck_tests {
     fn test_add_bls12_381_g2() {
         let mut stack = tc_stk![Type::Bls12381G2, Type::Bls12381G2];
         let expected_stack = tc_stk![Type::Bls12381G2];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&app!(ADD), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&app!(ADD), &mut gas, &mut stack),
             Ok(Add(overloads::Add::Bls12381G2))
         );
         assert_eq!(stack, expected_stack);
@@ -3466,12 +3414,10 @@ mod typecheck_tests {
     fn test_loop() {
         let mut stack = tc_stk![Type::Int, Type::Bool];
         let expected_stack = tc_stk![Type::Int];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
             typecheck_instruction(
                 &parse("LOOP {PUSH bool True}").unwrap(),
-                &mut ctx,
                 &mut gas,
                 &mut stack
             ),
@@ -3484,12 +3430,10 @@ mod typecheck_tests {
     #[test]
     fn test_loop_stacks_not_equal_length() {
         let mut stack = tc_stk![Type::Int, Type::Bool];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
             typecheck_instruction(
                 &parse("LOOP {PUSH int 1; PUSH bool True}").unwrap(),
-                &mut ctx,
                 &mut gas,
                 &mut stack
             )
@@ -3505,12 +3449,10 @@ mod typecheck_tests {
     #[test]
     fn test_loop_stacks_not_equal_types() {
         let mut stack = tc_stk![Type::Int, Type::Bool];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
             typecheck_instruction(
                 &parse("LOOP {DROP; PUSH bool False; PUSH bool True}").unwrap(),
-                &mut ctx,
                 &mut gas,
                 &mut stack
             )
@@ -3527,12 +3469,10 @@ mod typecheck_tests {
     fn test_loop_left() {
         let mut stack = tc_stk![Type::Int, Type::new_or(Type::Unit, Type::Nat)];
         let expected_stack = tc_stk![Type::Int, Type::Nat];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
             typecheck_instruction(
                 &parse("LOOP_LEFT {DROP; PUSH (or unit nat) (Right 123)}").unwrap(),
-                &mut ctx,
                 &mut gas,
                 &mut stack
             ),
@@ -3548,12 +3488,10 @@ mod typecheck_tests {
     #[test]
     fn test_loop_left_stacks_not_equal_length() {
         let mut stack = tc_stk![Type::Int, Type::new_or(Type::Unit, Type::Nat)];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
             typecheck_instruction(
                 &parse("LOOP_LEFT {PUSH (or unit nat) (Right 123)}").unwrap(),
-                &mut ctx,
                 &mut gas,
                 &mut stack
             )
@@ -3569,12 +3507,10 @@ mod typecheck_tests {
     #[test]
     fn test_loop_left_stacks_not_equal_types() {
         let mut stack = tc_stk![Type::Int, Type::new_or(Type::Unit, Type::Nat)];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
             typecheck_instruction(
                 &parse("LOOP_LEFT {DROP; PUSH bool True}").unwrap(),
-                &mut ctx,
                 &mut gas,
                 &mut stack
             )
@@ -3595,15 +3531,9 @@ mod typecheck_tests {
     #[test]
     fn test_iter_list() {
         let mut stack = tc_stk![Type::new_list(Type::Int)];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(
-                &parse("ITER { DROP }").unwrap(),
-                &mut ctx,
-                &mut gas,
-                &mut stack
-            ),
+            typecheck_instruction(&parse("ITER { DROP }").unwrap(), &mut gas, &mut stack),
             Ok(Iter(overloads::Iter::List, vec![Drop(None)]))
         );
         assert_eq!(stack, tc_stk![]);
@@ -3617,10 +3547,9 @@ mod typecheck_tests {
     #[test]
     fn test_iter_list_inner_mismatch() {
         let mut stack = tc_stk![Type::new_list(Type::Int)];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&parse("ITER { }").unwrap(), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&parse("ITER { }").unwrap(), &mut gas, &mut stack),
             Err(TcError::StacksNotEqual(
                 stk![],
                 stk![Type::Int],
@@ -3632,15 +3561,9 @@ mod typecheck_tests {
     #[test]
     fn test_iter_set() {
         let mut stack = tc_stk![Type::new_set(Type::Int)];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(
-                &parse("ITER { DROP }").unwrap(),
-                &mut ctx,
-                &mut gas,
-                &mut stack
-            ),
+            typecheck_instruction(&parse("ITER { DROP }").unwrap(), &mut gas, &mut stack),
             Ok(Iter(overloads::Iter::Set, vec![Drop(None)]))
         );
         assert_eq!(stack, tc_stk![]);
@@ -3649,10 +3572,9 @@ mod typecheck_tests {
     #[test]
     fn test_iter_set_inner_mismatch() {
         let mut stack = tc_stk![Type::new_set(Type::Int)];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&parse("ITER { }").unwrap(), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&parse("ITER { }").unwrap(), &mut gas, &mut stack),
             Err(TcError::StacksNotEqual(
                 stk![],
                 stk![Type::Int],
@@ -3664,15 +3586,9 @@ mod typecheck_tests {
     #[test]
     fn test_iter_map() {
         let mut stack = tc_stk![Type::new_map(Type::Int, Type::Nat)];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(
-                &parse("ITER { CAR; DROP }").unwrap(),
-                &mut ctx,
-                &mut gas,
-                &mut stack
-            ),
+            typecheck_instruction(&parse("ITER { CAR; DROP }").unwrap(), &mut gas, &mut stack),
             Ok(Iter(overloads::Iter::Map, vec![Car, Drop(None)]))
         );
         assert_eq!(stack, tc_stk![]);
@@ -3681,10 +3597,9 @@ mod typecheck_tests {
     #[test]
     fn test_iter_map_inner_mismatch() {
         let mut stack = tc_stk![Type::new_map(Type::Int, Type::Nat)];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&parse("ITER { }").unwrap(), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&parse("ITER { }").unwrap(), &mut gas, &mut stack),
             Err(TcError::StacksNotEqual(
                 stk![],
                 stk![Type::new_pair(Type::Int, Type::Nat)],
@@ -3696,15 +3611,9 @@ mod typecheck_tests {
     #[test]
     fn test_iter_arg_mismatch() {
         let mut stack = tc_stk![Type::String];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(
-                &parse("ITER { DROP }").unwrap(),
-                &mut ctx,
-                &mut gas,
-                &mut stack
-            ),
+            typecheck_instruction(&parse("ITER { DROP }").unwrap(), &mut gas, &mut stack),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::ITER,
                 stack: stk![Type::String],
@@ -3716,15 +3625,9 @@ mod typecheck_tests {
     #[test]
     fn test_iter_fail() {
         let mut stack = tc_stk![Type::new_list(Type::Int)];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(
-                &parse("ITER { FAILWITH }").unwrap(),
-                &mut ctx,
-                &mut gas,
-                &mut stack
-            ),
+            typecheck_instruction(&parse("ITER { FAILWITH }").unwrap(), &mut gas, &mut stack),
             Ok(Iter(overloads::Iter::List, vec![Failwith(Type::Int)]))
         );
         assert_eq!(stack, tc_stk![])
@@ -3737,7 +3640,6 @@ mod typecheck_tests {
             assert_eq!(
                 typecheck_instruction(
                     &parse("MAP { SOME }").unwrap(),
-                    &mut Ctx::default(),
                     &mut Gas::default(),
                     &mut stack
                 ),
@@ -3770,7 +3672,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("MAP { DROP; }").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut tc_stk![Type::new_list(Type::Int)]
             ),
@@ -3785,7 +3686,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("MAP { DROP; DUP; }").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -3804,7 +3704,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("MAP { DIP { EQ }; }").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut tc_stk![Type::Int, Type::new_list(Type::String)]
             ),
@@ -3822,7 +3721,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("MAP { FAILWITH; }").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut tc_stk![Type::new_list(Type::Int)]
             ),
@@ -3832,7 +3730,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("MAP { PUSH bool True; IF {FAILWITH} {FAILWITH}; }").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut tc_stk![Type::new_list(Type::Int)]
             ),
@@ -3844,7 +3741,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("MAP { PUSH bool True; IF {SOME} {FAILWITH}; }").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -3862,7 +3758,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("MAP { PUSH bool True; IF {FAILWITH} {SOME}; }").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -3885,10 +3780,9 @@ mod typecheck_tests {
     #[test]
     fn test_map_arg_mismatch() {
         let mut stack = tc_stk![Type::String];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&parse("MAP { }").unwrap(), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&parse("MAP { }").unwrap(), &mut gas, &mut stack),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::MAP,
                 stack: stk![Type::String],
@@ -3902,7 +3796,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &app!(FAILWITH),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut tc_stk![Type::Int]
             ),
@@ -3913,12 +3806,7 @@ mod typecheck_tests {
     #[test]
     fn test_never() {
         assert_eq!(
-            typecheck_instruction(
-                &app!(NEVER),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut tc_stk![Type::Never]
-            ),
+            typecheck_instruction(&app!(NEVER), &mut Gas::default(), &mut tc_stk![Type::Never]),
             Ok(Never)
         );
     }
@@ -3930,7 +3818,6 @@ mod typecheck_tests {
                 assert_eq!(
                     typecheck_instruction(
                         &parse($code).unwrap(),
-                        &mut Ctx::default(),
                         &mut Gas::default(),
                         &mut tc_stk![]
                     ),
@@ -3946,7 +3833,6 @@ mod typecheck_tests {
             ($code:expr) => {
                 assert!(typecheck_instruction(
                     &parse($code).unwrap(),
-                    &mut Ctx::default(),
                     &mut Gas::default(),
                     &mut tc_stk![]
                 )
@@ -3979,7 +3865,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse(r#"PUSH string "foo""#).unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -3994,7 +3879,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse(r#"PUSH bls12_381_fr 100500"#).unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4011,7 +3895,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse(r#"PUSH bls12_381_fr 0x01"#).unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4028,8 +3911,7 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse(r#"PUSH bls12_381_fr 0x000000000000000000000000000000000000000000000000000000000000000000"#).unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
+                                &mut Gas::default(),
                 &mut stack
             ),
             Err(TcError::InvalidValueForType("Bytes([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])".into(), Type::Bls12381Fr))
@@ -4043,7 +3925,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse(&format!("PUSH bls12_381_g1 0x{hex_val}")).unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4060,8 +3941,7 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse(&format!("PUSH bls12_381_g1 0x{hex_val}")).unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
+                                &mut Gas::default(),
                 &mut stack
             ),
             Err(TcError::InvalidValueForType(
@@ -4078,8 +3958,7 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse(&format!("PUSH bls12_381_g1 0x{hex_val}")).unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
+                                &mut Gas::default(),
                 &mut stack
             ),
             Err(TcError::InvalidValueForType(
@@ -4096,7 +3975,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse(&format!("PUSH bls12_381_g2 0x{hex_val}")).unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4113,8 +3991,7 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse(&format!("PUSH bls12_381_g2 0x{hex_val}")).unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
+                                &mut Gas::default(),
                 &mut stack
             ),
             Err(TcError::InvalidValueForType(
@@ -4131,7 +4008,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse(&format!("PUSH bls12_381_g2 0x{hex_val}")).unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4148,7 +4024,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("PUSH unit Unit").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4161,12 +4036,7 @@ mod typecheck_tests {
     fn unit_instruction() {
         let mut stack = tc_stk![];
         assert_eq!(
-            typecheck_instruction(
-                &parse("UNIT").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("UNIT").unwrap(), &mut Gas::default(), &mut stack),
             Ok(Unit)
         );
         assert_eq!(stack, tc_stk![Type::Unit]);
@@ -4178,7 +4048,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("PUSH (pair int nat bool) (Pair -5 3 False)").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4202,7 +4071,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("PUSH (or int bool) (Left 1)").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4217,7 +4085,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("PUSH (or int bool) (Right False)").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4234,7 +4101,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("PUSH (option nat) (Some 3)").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4249,7 +4115,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("PUSH (option nat) None").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4264,7 +4129,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("{ PUSH (pair int nat bool) (Pair -5 3 False); CAR }").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4285,7 +4149,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("{ PUSH (pair int nat bool) (Pair -5 3 False); CDR }").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4304,12 +4167,7 @@ mod typecheck_tests {
     fn car_fail() {
         let mut stack = tc_stk![Type::Unit];
         assert_eq!(
-            typecheck_instruction(
-                &parse("CAR").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("CAR").unwrap(), &mut Gas::default(), &mut stack),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::CAR,
                 stack: stk![Type::Unit],
@@ -4322,12 +4180,7 @@ mod typecheck_tests {
     fn cdr_fail() {
         let mut stack = tc_stk![Type::Unit];
         assert_eq!(
-            typecheck_instruction(
-                &parse("CDR").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("CDR").unwrap(), &mut Gas::default(), &mut stack),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::CDR,
                 stack: stk![Type::Unit],
@@ -4340,12 +4193,7 @@ mod typecheck_tests {
     fn pair() {
         let mut stack = tc_stk![Type::Int, Type::Nat]; // NB: nat is top
         assert_eq!(
-            typecheck_instruction(
-                &parse("PAIR").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("PAIR").unwrap(), &mut Gas::default(), &mut stack),
             Ok(Pair)
         );
         assert_eq!(stack, tc_stk![Type::new_pair(Type::Nat, Type::Int)]);
@@ -4355,12 +4203,7 @@ mod typecheck_tests {
     fn pair_n_3() {
         let mut stack = tc_stk![Type::String, Type::Unit, Type::Int, Type::Nat]; // NB: nat is top
         assert_eq!(
-            typecheck_instruction(
-                &parse("PAIR 3").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("PAIR 3").unwrap(), &mut Gas::default(), &mut stack),
             Ok(PairN(3))
         );
         assert_eq!(
@@ -4376,12 +4219,7 @@ mod typecheck_tests {
     fn pair_n_4() {
         let mut stack = tc_stk![Type::String, Type::Unit, Type::Int, Type::Nat]; // NB: nat is top
         assert_eq!(
-            typecheck_instruction(
-                &parse("PAIR 4").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("PAIR 4").unwrap(), &mut Gas::default(), &mut stack),
             Ok(PairN(4))
         );
         assert_eq!(
@@ -4397,12 +4235,7 @@ mod typecheck_tests {
     fn pair_n_neg() {
         let mut stack = tc_stk![Type::String, Type::Unit, Type::Int, Type::Nat]; // NB: nat is top
         assert_eq!(
-            typecheck_instruction(
-                &parse("PAIR -1").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("PAIR -1").unwrap(), &mut Gas::default(), &mut stack),
             Err(TcError::ExpectedU10((-1).into()))
         );
     }
@@ -4411,12 +4244,7 @@ mod typecheck_tests {
     fn pair_n_0() {
         let mut stack = tc_stk![Type::String, Type::Unit, Type::Int, Type::Nat]; // NB: nat is top
         assert_eq!(
-            typecheck_instruction(
-                &parse("PAIR 0").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("PAIR 0").unwrap(), &mut Gas::default(), &mut stack),
             Err(TcError::PairN01(Prim::PAIR, 0))
         );
     }
@@ -4425,12 +4253,7 @@ mod typecheck_tests {
     fn pair_n_1() {
         let mut stack = tc_stk![Type::String, Type::Unit, Type::Int, Type::Nat]; // NB: nat is top
         assert_eq!(
-            typecheck_instruction(
-                &parse("PAIR 1").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("PAIR 1").unwrap(), &mut Gas::default(), &mut stack),
             Err(TcError::PairN01(Prim::PAIR, 1))
         );
     }
@@ -4441,7 +4264,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("PAIR 1024").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4453,12 +4275,7 @@ mod typecheck_tests {
     fn pair_n_too_short() {
         let mut stack = tc_stk![Type::Int, Type::Nat]; // NB: nat is top
         assert_eq!(
-            typecheck_instruction(
-                &parse("PAIR 10").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("PAIR 10").unwrap(), &mut Gas::default(), &mut stack),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::PAIR,
                 stack: stk![Type::Int, Type::Nat],
@@ -4471,12 +4288,7 @@ mod typecheck_tests {
     fn unpair() {
         let mut stack = tc_stk![Type::new_pair(Type::Nat, Type::Int)];
         assert_eq!(
-            typecheck_instruction(
-                &parse("UNPAIR").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("UNPAIR").unwrap(), &mut Gas::default(), &mut stack),
             Ok(Unpair)
         );
         assert_eq!(stack, tc_stk![Type::Int, Type::Nat]);
@@ -4489,12 +4301,7 @@ mod typecheck_tests {
             Type::new_pair(Type::Int, Type::new_pair(Type::Unit, Type::String))
         )];
         assert_eq!(
-            typecheck_instruction(
-                &parse("UNPAIR 3").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("UNPAIR 3").unwrap(), &mut Gas::default(), &mut stack),
             Ok(UnpairN(3))
         );
         assert_eq!(
@@ -4514,12 +4321,7 @@ mod typecheck_tests {
             Type::new_pair(Type::Int, Type::new_pair(Type::Unit, Type::String))
         )];
         assert_eq!(
-            typecheck_instruction(
-                &parse("UNPAIR 4").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("UNPAIR 4").unwrap(), &mut Gas::default(), &mut stack),
             Ok(UnpairN(4))
         );
         assert_eq!(
@@ -4537,7 +4339,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("UNPAIR -1").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4552,12 +4353,7 @@ mod typecheck_tests {
             Type::new_pair(Type::Int, Type::new_pair(Type::Unit, Type::String))
         )];
         assert_eq!(
-            typecheck_instruction(
-                &parse("UNPAIR 0").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("UNPAIR 0").unwrap(), &mut Gas::default(), &mut stack),
             Err(TcError::PairN01(Prim::UNPAIR, 0))
         );
     }
@@ -4569,12 +4365,7 @@ mod typecheck_tests {
             Type::new_pair(Type::Int, Type::new_pair(Type::Unit, Type::String))
         )];
         assert_eq!(
-            typecheck_instruction(
-                &parse("UNPAIR 1").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("UNPAIR 1").unwrap(), &mut Gas::default(), &mut stack),
             Err(TcError::PairN01(Prim::UNPAIR, 1))
         );
     }
@@ -4588,7 +4379,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("UNPAIR 1024").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4600,12 +4390,7 @@ mod typecheck_tests {
     fn unpair_n_too_short() {
         let mut stack = tc_stk![]; // NB: nat is top
         assert_eq!(
-            typecheck_instruction(
-                &parse("UNPAIR 2").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("UNPAIR 2").unwrap(), &mut Gas::default(), &mut stack),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::UNPAIR,
                 stack: stk![],
@@ -4620,7 +4405,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("{ PAIR; CAR }").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4635,7 +4419,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("{ PAIR; CDR }").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4650,7 +4433,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("IF_NONE { PUSH int 5; } {}").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4665,7 +4447,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("IF_CONS { DROP 2 } {}").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4681,7 +4462,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("IF_CONS { DROP 2 } {}").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4699,7 +4479,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("IF_CONS {} {}").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4717,7 +4496,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("IF_LEFT { GT } {}").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4737,7 +4515,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("IF_LEFT {} {}").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4752,7 +4529,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("IF_LEFT {} {}").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4770,7 +4546,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("IF_LEFT {} {}").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4788,7 +4563,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("IF_NONE { PUSH int 5; } {}").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4804,12 +4578,7 @@ mod typecheck_tests {
     fn some() {
         let mut stack = tc_stk![Type::Int];
         assert_eq!(
-            typecheck_instruction(
-                &parse("SOME").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("SOME").unwrap(), &mut Gas::default(), &mut stack),
             Ok(ISome)
         );
         assert_eq!(stack, tc_stk![Type::new_option(Type::Int)]);
@@ -4819,12 +4588,7 @@ mod typecheck_tests {
     fn none() {
         let mut stack = tc_stk![];
         assert_eq!(
-            typecheck_instruction(
-                &parse("NONE int").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("NONE int").unwrap(), &mut Gas::default(), &mut stack),
             Ok(Instruction::None)
         );
         assert_eq!(stack, tc_stk![Type::new_option(Type::Int)]);
@@ -4834,12 +4598,7 @@ mod typecheck_tests {
     fn compare_int() {
         let mut stack = tc_stk![Type::Int, Type::Int];
         assert_eq!(
-            typecheck_instruction(
-                &parse("COMPARE").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("COMPARE").unwrap(), &mut Gas::default(), &mut stack),
             Ok(Compare)
         );
         assert_eq!(stack, tc_stk![Type::Int]);
@@ -4849,12 +4608,7 @@ mod typecheck_tests {
     fn compare_int_fail() {
         let mut stack = tc_stk![Type::Int, Type::Nat];
         assert_eq!(
-            typecheck_instruction(
-                &parse("COMPARE").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("COMPARE").unwrap(), &mut Gas::default(), &mut stack),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::COMPARE,
                 stack: stk![Type::Int, Type::Nat],
@@ -4867,12 +4621,7 @@ mod typecheck_tests {
     fn amount() {
         let mut stack = tc_stk![];
         assert_eq!(
-            typecheck_instruction(
-                &parse("AMOUNT").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("AMOUNT").unwrap(), &mut Gas::default(), &mut stack),
             Ok(Amount)
         );
         assert_eq!(stack, tc_stk![Type::Mutez]);
@@ -4884,7 +4633,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("PUSH (list int) { 1; 2; 3 }").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4901,7 +4649,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("PUSH (list int) { 1; Unit; 3 }").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4916,12 +4663,7 @@ mod typecheck_tests {
     fn nil() {
         let mut stack = tc_stk![];
         assert_eq!(
-            typecheck_instruction(
-                &parse("NIL int").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("NIL int").unwrap(), &mut Gas::default(), &mut stack),
             Ok(Nil)
         );
         assert_eq!(stack, tc_stk![Type::new_list(Type::Int)]);
@@ -4931,12 +4673,7 @@ mod typecheck_tests {
     fn cons() {
         let mut stack = tc_stk![Type::new_list(Type::Int), Type::Int];
         assert_eq!(
-            typecheck_instruction(
-                &parse("CONS").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("CONS").unwrap(), &mut Gas::default(), &mut stack),
             Ok(Cons)
         );
         assert_eq!(stack, tc_stk![Type::new_list(Type::Int)]);
@@ -4951,12 +4688,7 @@ mod typecheck_tests {
     fn cons_mismatch_elt() {
         let mut stack = tc_stk![Type::new_list(Type::Int), Type::Nat];
         assert_eq!(
-            typecheck_instruction(
-                &parse("CONS").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("CONS").unwrap(), &mut Gas::default(), &mut stack),
             Err(TypesNotEqual(Type::Int, Type::Nat).into())
         );
     }
@@ -4965,12 +4697,7 @@ mod typecheck_tests {
     fn cons_mismatch_list() {
         let mut stack = tc_stk![Type::String, Type::Nat];
         assert_eq!(
-            typecheck_instruction(
-                &parse("CONS").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("CONS").unwrap(), &mut Gas::default(), &mut stack),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::CONS,
                 stack: stk![Type::String, Type::Nat],
@@ -4985,7 +4712,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("NIL operation").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4998,12 +4724,7 @@ mod typecheck_tests {
     fn failwith_operation() {
         let mut stack = tc_stk![Type::new_list(Type::Operation)];
         assert_eq!(
-            typecheck_instruction(
-                &parse("FAILWITH").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("FAILWITH").unwrap(), &mut Gas::default(), &mut stack),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Pushable,
                 Type::Operation
@@ -5015,12 +4736,7 @@ mod typecheck_tests {
     fn never_wrong_type() {
         let mut stack = tc_stk![Type::Unit];
         assert_eq!(
-            typecheck_instruction(
-                &parse("NEVER").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("NEVER").unwrap(), &mut Gas::default(), &mut stack),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::NEVER,
                 stack: stk![Type::Unit],
@@ -5036,12 +4752,7 @@ mod typecheck_tests {
     fn concat_two_strings() {
         let mut stack = tc_stk![Type::String, Type::String];
         assert_eq!(
-            typecheck_instruction(
-                &parse("CONCAT").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("CONCAT").unwrap(), &mut Gas::default(), &mut stack),
             Ok(Concat(overloads::Concat::TwoStrings))
         );
         assert_eq!(stack, tc_stk![Type::String]);
@@ -5051,12 +4762,7 @@ mod typecheck_tests {
     fn concat_list_of_strings() {
         let mut stack = tc_stk![Type::new_list(Type::String)];
         assert_eq!(
-            typecheck_instruction(
-                &parse("CONCAT").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("CONCAT").unwrap(), &mut Gas::default(), &mut stack),
             Ok(Concat(overloads::Concat::ListOfStrings))
         );
         assert_eq!(stack, tc_stk![Type::String]);
@@ -5068,7 +4774,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse(r#"PUSH (set int) { 1; 2 }"#).unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -5086,7 +4791,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse(r#"PUSH (set int) { 2; 1 }"#).unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -5100,7 +4804,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse(r#"PUSH (set (list int)) { }"#).unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -5117,7 +4820,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse(r#"PUSH (set int) { "1"; 2 }"#).unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -5134,7 +4836,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse(r#"PUSH (set int) { 1; 1 }"#).unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -5148,7 +4849,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse(r#"PUSH (map int string) { Elt 1 "foo"; Elt 2 "bar" }"#).unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -5166,7 +4866,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse(r#"PUSH (map int string) { Elt 2 "foo"; Elt 1 "bar" }"#).unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -5184,7 +4883,6 @@ mod typecheck_tests {
             typecheck_instruction(
                 &parse(r#"PUSH (map (list int) string) { Elt { 2 } "foo"; Elt { 1 } "bar" }"#)
                     .unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -5201,7 +4899,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse(r#"PUSH (map (list int) string) { }"#).unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -5218,7 +4915,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse(r#"PUSH (map int string) { Elt "1" "foo"; Elt 2 "bar" }"#).unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -5235,7 +4931,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse(r#"PUSH (map int string) { Elt 1 "foo"; "bar" }"#).unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -5252,7 +4947,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse(r#"PUSH (map int string) { Elt 1 "foo"; Elt 1 "bar" }"#).unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -5269,7 +4963,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("EMPTY_SET int").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -5284,7 +4977,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("EMPTY_BIG_MAP int unit").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -5299,7 +4991,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("EMPTY_SET operation").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -5314,12 +5005,7 @@ mod typecheck_tests {
     fn get_map() {
         let mut stack = tc_stk![Type::new_map(Type::Int, Type::String), Type::Int];
         assert_eq!(
-            typecheck_instruction(
-                &parse("GET").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("GET").unwrap(), &mut Gas::default(), &mut stack),
             Ok(Get(overloads::Get::Map))
         );
         assert_eq!(stack, tc_stk![Type::new_option(Type::String)]);
@@ -5329,12 +5015,7 @@ mod typecheck_tests {
     fn get_big_map() {
         let mut stack = tc_stk![Type::new_big_map(Type::Int, Type::String), Type::Int];
         assert_eq!(
-            typecheck_instruction(
-                &parse("GET").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("GET").unwrap(), &mut Gas::default(), &mut stack),
             Ok(Get(overloads::Get::BigMap))
         );
         assert_eq!(stack, tc_stk![Type::new_option(Type::String)]);
@@ -5344,7 +5025,6 @@ mod typecheck_tests {
     fn get_map_incomparable() {
         assert_eq!(
             parse("GET").unwrap().typecheck_instruction(
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 None,
                 &[
@@ -5363,12 +5043,7 @@ mod typecheck_tests {
     fn get_map_wrong_type() {
         let mut stack = tc_stk![Type::new_map(Type::Int, Type::String), Type::Nat];
         assert_eq!(
-            typecheck_instruction(
-                &parse("GET").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("GET").unwrap(), &mut Gas::default(), &mut stack),
             Err(TypesNotEqual(Type::Int, Type::Nat).into()),
         );
     }
@@ -5382,7 +5057,6 @@ mod typecheck_tests {
             assert_eq!(
                 typecheck_instruction(
                     &parse(&format!("GET {n}")).unwrap(),
-                    &mut Ctx::default(),
                     &mut Gas::default(),
                     &mut stack
                 ),
@@ -5466,12 +5140,7 @@ mod typecheck_tests {
             );
             let mut stack = tc_stk![ty.clone()];
             assert_eq!(
-                typecheck_instruction(
-                    &parse("GET 7").unwrap(),
-                    &mut Ctx::default(),
-                    &mut Gas::default(),
-                    &mut stack
-                ),
+                typecheck_instruction(&parse("GET 7").unwrap(), &mut Gas::default(), &mut stack),
                 Err(TcError::NoMatchingOverload {
                     instr: Prim::GET,
                     stack: stk![ty],
@@ -5493,12 +5162,7 @@ mod typecheck_tests {
             );
             let mut stack = tc_stk![ty];
             assert_eq!(
-                typecheck_instruction(
-                    &parse("GET 1024").unwrap(),
-                    &mut Ctx::default(),
-                    &mut Gas::default(),
-                    &mut stack
-                ),
+                typecheck_instruction(&parse("GET 1024").unwrap(), &mut Gas::default(), &mut stack),
                 Err(TcError::ExpectedU10(1024.into()))
             );
         }
@@ -5513,7 +5177,6 @@ mod typecheck_tests {
             assert_eq!(
                 typecheck_instruction(
                     &parse(&format!("UPDATE {n}")).unwrap(),
-                    &mut Ctx::default(),
                     &mut Gas::default(),
                     &mut stack
                 ),
@@ -5570,12 +5233,7 @@ mod typecheck_tests {
 
             let mut stack = tc_stk![ty.clone(), Type::Unit];
             assert_eq!(
-                typecheck_instruction(
-                    &parse("UPDATE 5").unwrap(),
-                    &mut Ctx::default(),
-                    &mut Gas::default(),
-                    &mut stack
-                ),
+                typecheck_instruction(&parse("UPDATE 5").unwrap(), &mut Gas::default(), &mut stack),
                 Err(TcError::NoMatchingOverload {
                     instr: Prim::UPDATE,
                     stack: stk![ty, Type::Unit],
@@ -5597,7 +5255,6 @@ mod typecheck_tests {
             assert_eq!(
                 typecheck_instruction(
                     &parse("UPDATE 1024").unwrap(),
-                    &mut Ctx::default(),
                     &mut Gas::default(),
                     &mut stack
                 ),
@@ -5610,12 +5267,7 @@ mod typecheck_tests {
     fn mem_map() {
         let mut stack = tc_stk![Type::new_map(Type::Int, Type::String), Type::Int];
         assert_eq!(
-            typecheck_instruction(
-                &parse("MEM").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("MEM").unwrap(), &mut Gas::default(), &mut stack),
             Ok(Mem(overloads::Mem::Map))
         );
         assert_eq!(stack, tc_stk![Type::Bool]);
@@ -5625,12 +5277,7 @@ mod typecheck_tests {
     fn mem_big_map() {
         let mut stack = tc_stk![Type::new_big_map(Type::Int, Type::String), Type::Int];
         assert_eq!(
-            typecheck_instruction(
-                &parse("MEM").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("MEM").unwrap(), &mut Gas::default(), &mut stack),
             Ok(Mem(overloads::Mem::BigMap))
         );
         assert_eq!(stack, tc_stk![Type::Bool]);
@@ -5640,7 +5287,6 @@ mod typecheck_tests {
     fn mem_map_incomparable() {
         assert_eq!(
             parse("MEM").unwrap().typecheck_instruction(
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 None,
                 &[
@@ -5659,12 +5305,7 @@ mod typecheck_tests {
     fn mem_map_wrong_type() {
         let mut stack = tc_stk![Type::new_map(Type::Int, Type::String), Type::Nat];
         assert_eq!(
-            typecheck_instruction(
-                &parse("MEM").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("MEM").unwrap(), &mut Gas::default(), &mut stack),
             Err(TypesNotEqual(Type::Int, Type::Nat).into()),
         );
     }
@@ -5673,12 +5314,7 @@ mod typecheck_tests {
     fn mem_set() {
         let mut stack = tc_stk![Type::new_set(Type::Int), Type::Int];
         assert_eq!(
-            typecheck_instruction(
-                &parse("MEM").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("MEM").unwrap(), &mut Gas::default(), &mut stack),
             Ok(Mem(overloads::Mem::Set))
         );
         assert_eq!(stack, tc_stk![Type::Bool]);
@@ -5688,12 +5324,7 @@ mod typecheck_tests {
     fn mem_set_wrong_type() {
         let mut stack = tc_stk![Type::new_set(Type::Int), Type::Nat];
         assert_eq!(
-            typecheck_instruction(
-                &parse("MEM").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("MEM").unwrap(), &mut Gas::default(), &mut stack),
             Err(TypesNotEqual(Type::Int, Type::Nat).into()),
         );
     }
@@ -5702,12 +5333,7 @@ mod typecheck_tests {
     fn update_set() {
         let mut stack = tc_stk![Type::new_set(Type::Int), Type::Bool, Type::Int];
         assert_eq!(
-            typecheck_instruction(
-                &parse("UPDATE").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("UPDATE").unwrap(), &mut Gas::default(), &mut stack),
             Ok(Update(overloads::Update::Set))
         );
         assert_eq!(stack, tc_stk![Type::new_set(Type::Int)]);
@@ -5717,12 +5343,7 @@ mod typecheck_tests {
     fn update_set_wrong_ty() {
         let mut stack = tc_stk![Type::new_set(Type::Int), Type::Bool, Type::Nat];
         assert_eq!(
-            typecheck_instruction(
-                &parse("UPDATE").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("UPDATE").unwrap(), &mut Gas::default(), &mut stack),
             Err(TypesNotEqual(Type::Int, Type::Nat).into())
         );
     }
@@ -5731,7 +5352,6 @@ mod typecheck_tests {
     fn update_set_incomparable() {
         assert_eq!(
             parse("UPDATE").unwrap().typecheck_instruction(
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 None,
                 &[
@@ -5755,12 +5375,7 @@ mod typecheck_tests {
             Type::Int
         ];
         assert_eq!(
-            typecheck_instruction(
-                &parse("UPDATE").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("UPDATE").unwrap(), &mut Gas::default(), &mut stack),
             Ok(Update(overloads::Update::Map))
         );
         assert_eq!(stack, tc_stk![Type::new_map(Type::Int, Type::String)]);
@@ -5774,12 +5389,7 @@ mod typecheck_tests {
             Type::Int
         ];
         assert_eq!(
-            typecheck_instruction(
-                &parse("UPDATE").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("UPDATE").unwrap(), &mut Gas::default(), &mut stack),
             Ok(Update(overloads::Update::BigMap))
         );
         assert_eq!(stack, tc_stk![Type::new_big_map(Type::Int, Type::String)]);
@@ -5793,12 +5403,7 @@ mod typecheck_tests {
             Type::Int
         ];
         assert_eq!(
-            typecheck_instruction(
-                &parse("UPDATE").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("UPDATE").unwrap(), &mut Gas::default(), &mut stack),
             Err(TypesNotEqual(Type::String, Type::Nat).into())
         );
     }
@@ -5807,7 +5412,6 @@ mod typecheck_tests {
     fn update_map_incomparable() {
         assert_eq!(
             parse("UPDATE").unwrap().typecheck_instruction(
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 None,
                 &[
@@ -5833,7 +5437,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("GET_AND_UPDATE").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -5858,7 +5461,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("GET_AND_UPDATE").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -5883,7 +5485,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("GET_AND_UPDATE").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -5895,7 +5496,6 @@ mod typecheck_tests {
     fn get_and_update_map_incomparable() {
         assert_eq!(
             parse("GET_AND_UPDATE").unwrap().typecheck_instruction(
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 None,
                 &[
@@ -5921,12 +5521,7 @@ mod typecheck_tests {
         fn check(inp_ty: Type, expected_overload: overloads::Size) {
             let mut stack = tc_stk![inp_ty];
             assert_eq!(
-                typecheck_instruction(
-                    &parse("SIZE").unwrap(),
-                    &mut Ctx::default(),
-                    &mut Gas::default(),
-                    &mut stack
-                ),
+                typecheck_instruction(&parse("SIZE").unwrap(), &mut Gas::default(), &mut stack),
                 Ok(Size(expected_overload))
             );
             assert_eq!(stack, tc_stk![Type::Nat]);
@@ -5942,12 +5537,7 @@ mod typecheck_tests {
     fn size_wrong_ty() {
         let mut stack = tc_stk![Type::Int];
         assert_eq!(
-            typecheck_instruction(
-                &parse("SIZE").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("SIZE").unwrap(), &mut Gas::default(), &mut stack),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::SIZE,
                 stack: stk![Type::Int],
@@ -5967,7 +5557,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("{ { PAIR }; {{ CAR; }}; {}; {{{}}}; {{{{{DROP}}}}} }").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -5986,12 +5575,7 @@ mod typecheck_tests {
     fn add_int_nat() {
         let mut stack = tc_stk![Type::Nat, Type::Int];
         assert_eq!(
-            typecheck_instruction(
-                &parse("ADD").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("ADD").unwrap(), &mut Gas::default(), &mut stack),
             Ok(Add(overloads::Add::IntNat))
         );
         assert_eq!(stack, tc_stk![Type::Int]);
@@ -6001,12 +5585,7 @@ mod typecheck_tests {
     fn add_nat_int() {
         let mut stack = tc_stk![Type::Int, Type::Nat];
         assert_eq!(
-            typecheck_instruction(
-                &parse("ADD").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("ADD").unwrap(), &mut Gas::default(), &mut stack),
             Ok(Add(overloads::Add::NatInt))
         );
         assert_eq!(stack, tc_stk![Type::Int]);
@@ -6015,10 +5594,9 @@ mod typecheck_tests {
     #[track_caller]
     fn too_short_test(instr: &Micheline, prim: Prim, len: usize) {
         for n in 0..len {
-            let mut ctx = Ctx::default();
             let mut gas = Gas::default();
             assert_eq!(
-                typecheck_instruction(instr, &mut ctx, &mut gas, &mut tc_stk![Type::Unit; n]),
+                typecheck_instruction(instr, &mut gas, &mut tc_stk![Type::Unit; n]),
                 Err(TcError::NoMatchingOverload {
                     instr: prim,
                     stack: stk![Type::Unit; n],
@@ -6036,10 +5614,9 @@ mod typecheck_tests {
     #[test]
     fn test_add_mismatch() {
         let mut stack = tc_stk![Type::String, Type::String];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&app!(ADD), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&app!(ADD), &mut gas, &mut stack),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::ADD,
                 stack: stk![Type::String, Type::String],
@@ -6051,10 +5628,9 @@ mod typecheck_tests {
     #[test]
     fn test_dup0() {
         let mut stack = tc_stk![];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&app!(DUP[0]), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&app!(DUP[0]), &mut gas, &mut stack),
             Err(TcError::Dup0)
         );
     }
@@ -6072,10 +5648,9 @@ mod typecheck_tests {
                     fn ok() {
                         let mut stack = tc_stk![Type::Int];
                         let expected_stack = tc_stk![Type::Bool];
-                        let mut ctx = Ctx::default();
                         let mut gas = Gas::default();
                         assert_eq!(
-                            typecheck_instruction(&app!($op), &mut ctx, &mut gas, &mut stack),
+                            typecheck_instruction(&app!($op), &mut gas, &mut stack),
                             Ok($instr)
                         );
                         assert_eq!(stack, expected_stack);
@@ -6085,10 +5660,9 @@ mod typecheck_tests {
                     #[test]
                     fn mismatch() {
                         let mut stack = tc_stk![Type::String];
-                        let mut ctx = Ctx::default();
                         let mut gas = Gas::default();
                         assert_eq!(
-                            typecheck_instruction(&app!($op), &mut ctx, &mut gas, &mut stack),
+                            typecheck_instruction(&app!($op), &mut gas, &mut stack),
                             Err(TcError::NoMatchingOverload {
                                 instr: Prim::$op,
                                 stack: stk![Type::String],
@@ -6116,10 +5690,9 @@ mod typecheck_tests {
     #[test]
     fn test_if_mismatch() {
         let mut stack = tc_stk![Type::String];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&app!(IF[seq!{}, seq!{}]), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&app!(IF[seq!{}, seq!{}]), &mut gas, &mut stack),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::IF,
                 stack: stk![Type::String],
@@ -6146,10 +5719,9 @@ mod typecheck_tests {
     #[test]
     fn test_loop_mismatch() {
         let mut stack = tc_stk![Type::String];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&app!(LOOP[seq![]]), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&app!(LOOP[seq![]]), &mut gas, &mut stack),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::LOOP,
                 stack: stk![Type::String],
@@ -6161,10 +5733,9 @@ mod typecheck_tests {
     #[test]
     fn test_unpair_mismatch() {
         let mut stack = tc_stk![Type::String];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&app!(UNPAIR), &mut ctx, &mut gas, &mut stack),
+            typecheck_instruction(&app!(UNPAIR), &mut gas, &mut stack),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::UNPAIR,
                 stack: stk![Type::String],
@@ -6240,27 +5811,19 @@ mod typecheck_tests {
 
     #[test]
     fn test_compare_gas_exhaustion() {
-        let ctx = &mut Ctx::default();
         let gas = &mut Gas::new(gas::tc_cost::INSTR_STEP);
         assert_eq!(
-            typecheck_instruction(
-                &app!(COMPARE),
-                ctx,
-                gas,
-                &mut tc_stk![Type::Unit, Type::Unit]
-            ),
+            typecheck_instruction(&app!(COMPARE), gas, &mut tc_stk![Type::Unit, Type::Unit]),
             Err(TcError::OutOfGas(OutOfGas))
         );
     }
 
     #[test]
     fn test_compare_incomparable() {
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
             typecheck_instruction(
                 &app!(COMPARE),
-                &mut ctx,
                 &mut gas,
                 &mut tc_stk![Type::Operation, Type::Operation]
             ),
@@ -6273,15 +5836,9 @@ mod typecheck_tests {
 
     #[test]
     fn test_get_mismatch() {
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(
-                &app!(GET),
-                &mut ctx,
-                &mut gas,
-                &mut tc_stk![Type::Unit, Type::Unit]
-            ),
+            typecheck_instruction(&app!(GET), &mut gas, &mut tc_stk![Type::Unit, Type::Unit]),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::GET,
                 stack: stk![Type::Unit, Type::Unit],
@@ -6292,15 +5849,9 @@ mod typecheck_tests {
 
     #[test]
     fn test_mem_mismatch() {
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(
-                &app!(MEM),
-                &mut ctx,
-                &mut gas,
-                &mut tc_stk![Type::Unit, Type::Unit]
-            ),
+            typecheck_instruction(&app!(MEM), &mut gas, &mut tc_stk![Type::Unit, Type::Unit]),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::MEM,
                 stack: stk![Type::Unit, Type::Unit],
@@ -6311,12 +5862,10 @@ mod typecheck_tests {
 
     #[test]
     fn test_update_mismatch() {
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
             typecheck_instruction(
                 &app!(UPDATE),
-                &mut ctx,
                 &mut gas,
                 &mut tc_stk![Type::Unit, Type::Unit, Type::Unit]
             ),
@@ -6330,12 +5879,10 @@ mod typecheck_tests {
 
     #[test]
     fn test_push_operation_fail() {
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
             typecheck_instruction(
                 &app!(PUSH[app!(operation), app!(Unit)]),
-                &mut ctx,
                 &mut gas,
                 &mut tc_stk![]
             ),
@@ -6348,7 +5895,6 @@ mod typecheck_tests {
 
     #[test]
     fn test_non_passable_parameter() {
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
             parse_contract_script(concat!(
@@ -6357,7 +5903,7 @@ mod typecheck_tests {
                 "code FAILWITH"
             ))
             .unwrap()
-            .typecheck_script(&mut ctx, &mut gas),
+            .typecheck_script(&mut gas),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Passable,
                 Type::Operation
@@ -6367,7 +5913,6 @@ mod typecheck_tests {
 
     #[test]
     fn test_non_storable_storage() {
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
             parse_contract_script(concat!(
@@ -6376,7 +5921,7 @@ mod typecheck_tests {
                 "code FAILWITH"
             ))
             .unwrap()
-            .typecheck_script(&mut ctx, &mut gas),
+            .typecheck_script(&mut gas),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Storable,
                 Type::Operation
@@ -6386,7 +5931,6 @@ mod typecheck_tests {
 
     #[test]
     fn test_invalid_map() {
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
             parse_contract_script(concat!(
@@ -6395,7 +5939,7 @@ mod typecheck_tests {
                 "code FAILWITH;",
             ))
             .unwrap()
-            .typecheck_script(&mut ctx, &mut gas),
+            .typecheck_script(&mut gas),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Comparable,
                 Type::new_list(Type::Unit)
@@ -6427,7 +5971,6 @@ mod typecheck_tests {
     // Test that the comparability of map keys is also checked when the
     // map type appears nested inside the parameter type
     fn test_nested_invalid_map() {
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
             parse_contract_script(concat!(
@@ -6436,7 +5979,7 @@ mod typecheck_tests {
                 "code FAILWITH",
             ))
             .unwrap()
-            .typecheck_script(&mut ctx, &mut gas),
+            .typecheck_script(&mut gas),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Comparable,
                 Type::new_list(Type::Unit)
@@ -6446,7 +5989,6 @@ mod typecheck_tests {
 
     #[test]
     fn test_invalid_big_map_key_type() {
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
             parse_contract_script(concat!(
@@ -6455,7 +5997,7 @@ mod typecheck_tests {
                 "code FAILWITH;",
             ))
             .unwrap()
-            .typecheck_script(&mut ctx, &mut gas),
+            .typecheck_script(&mut gas),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Comparable,
                 Type::new_list(Type::Unit)
@@ -6465,7 +6007,6 @@ mod typecheck_tests {
 
     #[test]
     fn test_invalid_big_map_value_type() {
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
             parse_contract_script(concat!(
@@ -6474,7 +6015,7 @@ mod typecheck_tests {
                 "code { UNIT; FAILWITH };",
             ))
             .unwrap()
-            .typecheck_script(&mut ctx, &mut gas),
+            .typecheck_script(&mut gas),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::BigMapValue,
                 Type::new_contract(Type::Unit)
@@ -6642,7 +6183,6 @@ mod typecheck_tests {
 
     #[test]
     fn test_contract_not_storable() {
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
             parse_contract_script(concat!(
@@ -6651,7 +6191,7 @@ mod typecheck_tests {
                 "code FAILWITH;",
             ))
             .unwrap()
-            .typecheck_script(&mut ctx, &mut gas),
+            .typecheck_script(&mut gas),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Storable,
                 Type::new_contract(Type::Unit)
@@ -6661,12 +6201,10 @@ mod typecheck_tests {
 
     #[test]
     fn test_contract_not_pushable() {
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
             typecheck_instruction(
                 &app!(PUSH[app!(contract[app!(unit)]), app!(Unit)]),
-                &mut ctx,
                 &mut gas,
                 &mut tc_stk![]
             ),
@@ -6679,7 +6217,6 @@ mod typecheck_tests {
 
     #[test]
     fn test_contract_with_unpassable_arg() {
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
             parse_contract_script(concat!(
@@ -6688,7 +6225,7 @@ mod typecheck_tests {
                 "code FAILWITH;"
             ))
             .unwrap()
-            .typecheck_script(&mut ctx, &mut gas),
+            .typecheck_script(&mut gas),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Passable,
                 Type::Operation
@@ -6698,7 +6235,6 @@ mod typecheck_tests {
 
     #[test]
     fn test_contract_is_passable() {
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
             parse_contract_script(concat!(
@@ -6707,7 +6243,7 @@ mod typecheck_tests {
                 "code { DROP; UNIT; FAILWITH };",
             ))
             .unwrap()
-            .typecheck_script(&mut ctx, &mut gas),
+            .typecheck_script(&mut gas),
             Ok(ContractScript {
                 parameter: Type::new_contract(Type::Unit),
                 storage: Type::Unit,
@@ -6722,7 +6258,6 @@ mod typecheck_tests {
 
     #[test]
     fn test_fail_with_contract_should_fail() {
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
             parse_contract_script(concat!(
@@ -6731,7 +6266,7 @@ mod typecheck_tests {
                 "code FAILWITH;",
             ))
             .unwrap()
-            .typecheck_script(&mut ctx, &mut gas),
+            .typecheck_script(&mut gas),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Pushable,
                 Type::new_contract(Type::Unit)
@@ -6747,7 +6282,6 @@ mod typecheck_tests {
             assert_eq!(
                 &typecheck_instruction(
                     &parse(&format!("PUSH address {lit}")).unwrap(),
-                    &mut Ctx::default(),
                     &mut Gas::default(),
                     &mut tc_stk![],
                 ),
@@ -6756,7 +6290,6 @@ mod typecheck_tests {
             assert_eq!(
                 &typecheck_instruction(
                     &parse(&format!("PUSH address {bytes}")).unwrap(),
-                    &mut Ctx::default(),
                     &mut Gas::default(),
                     &mut tc_stk![],
                 ),
@@ -6897,7 +6430,6 @@ mod typecheck_tests {
         assert_matches!(
             typecheck_instruction(
                 &parse("PUSH address \"tz1foobarfoobarfoobarfoobarfoobarfoo\"").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut tc_stk![],
             ),
@@ -6909,7 +6441,6 @@ mod typecheck_tests {
         assert_matches!(
             typecheck_instruction(
                 &parse("PUSH address \"tz9foobarfoobarfoobarfoobarfoobarfoo\"").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut tc_stk![],
             ),
@@ -6921,7 +6452,6 @@ mod typecheck_tests {
         assert_matches!(
             typecheck_instruction(
                 &parse("PUSH address \"tz\"").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut tc_stk![],
             ),
@@ -6933,7 +6463,6 @@ mod typecheck_tests {
         assert_matches!(
             typecheck_instruction(
                 &parse("PUSH address 0x0001fffe").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut tc_stk![],
             ),
@@ -6945,7 +6474,7 @@ mod typecheck_tests {
         assert_matches!(
         typecheck_instruction(
             &parse("PUSH address 0xff00fe0000000000000000000000000000000000000000").unwrap(),
-            &mut Ctx::default(), &mut Gas::default(),
+             &mut Gas::default(),
             &mut tc_stk![],
             ),
             Err(TcError::ByteReprError(Type::Address, ByteReprError::UnknownPrefix(p))) if p == "0xff"
@@ -6953,7 +6482,6 @@ mod typecheck_tests {
         assert_matches!(
             typecheck_instruction(
                 &parse("PUSH address 0x00fffe0000000000000000000000000000000000000000").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut tc_stk![],
             ),
@@ -6965,7 +6493,6 @@ mod typecheck_tests {
         assert_matches!(
             typecheck_instruction(
                 &parse("PUSH address 0x00").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut tc_stk![],
             ),
@@ -6978,7 +6505,6 @@ mod typecheck_tests {
             typecheck_instruction(
                 &parse("PUSH address 0x011f2d825fdd9da219235510335e558520235f4f5401666f6f")
                     .unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut tc_stk![],
             ),
@@ -6990,7 +6516,6 @@ mod typecheck_tests {
         assert_matches!(
             typecheck_instruction(
                 &parse("PUSH address 0x03d601f22256d2ad1faec0c64374e527c6e62f2e5a666f6f").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut tc_stk![],
             ),
@@ -7012,7 +6537,6 @@ mod typecheck_tests {
         assert_eq!(
             &typecheck_instruction(
                 &parse(&format!("PUSH chain_id \"{lit}\"")).unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut tc_stk![],
             ),
@@ -7021,7 +6545,6 @@ mod typecheck_tests {
         assert_eq!(
             &typecheck_instruction(
                 &parse(&format!("PUSH chain_id 0x{bytes}")).unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut tc_stk![],
             ),
@@ -7030,7 +6553,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("PUSH chain_id \"foobar\"").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut tc_stk![],
             ),
@@ -7041,7 +6563,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("PUSH chain_id 0xbeef").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut tc_stk![],
             ),
@@ -7056,7 +6577,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("CHAIN_ID").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut tc_stk![]
             ),
@@ -7068,13 +6588,7 @@ mod typecheck_tests {
     fn pack_instr() {
         let stk = &mut tc_stk![Type::new_pair(Type::Int, Type::Unit)];
         assert_eq!(
-            super::typecheck_instruction(
-                &parse("PACK").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                None,
-                stk
-            ),
+            super::typecheck_instruction(&parse("PACK").unwrap(), &mut Gas::default(), None, stk),
             Ok(Instruction::Pack)
         );
         assert_eq!(stk, &tc_stk![Type::Bytes]);
@@ -7085,7 +6599,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("PACK").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut tc_stk![Type::Operation]
             ),
@@ -7102,7 +6615,6 @@ mod typecheck_tests {
         assert_eq!(
             super::typecheck_instruction(
                 &parse("SELF").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 Some(&[(Entrypoint::default(), Type::Nat)].into()),
                 stk
@@ -7118,7 +6630,6 @@ mod typecheck_tests {
         assert_eq!(
             super::typecheck_instruction(
                 &parse("SELF %foo").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 Some(
                     &[
@@ -7140,7 +6651,6 @@ mod typecheck_tests {
         assert_eq!(
             super::typecheck_instruction(
                 &parse("SELF %bar").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 Some(&[(Entrypoint::default(), Type::Nat)].into()),
                 stk
@@ -7155,7 +6665,6 @@ mod typecheck_tests {
         assert_eq!(
             super::typecheck_instruction(
                 &parse("SELF %bar %baz").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 Some(&[(Entrypoint::default(), Type::Nat)].into()),
                 stk
@@ -7166,7 +6675,6 @@ mod typecheck_tests {
 
     #[test]
     fn self_instr_contract() {
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
             parse_contract_script(concat!(
@@ -7175,7 +6683,7 @@ mod typecheck_tests {
                 "code { DROP; SELF %foo; UNIT; FAILWITH };",
             ))
             .unwrap()
-            .typecheck_script(&mut ctx, &mut gas),
+            .typecheck_script(&mut gas),
             Ok(ContractScript {
                 parameter: Type::new_or(Type::Int, Type::Unit),
                 storage: Type::Unit,
@@ -7201,7 +6709,6 @@ mod typecheck_tests {
 
     #[test]
     fn self_instr_contract_overlong_ep() {
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
             parse_contract_script(concat!(
@@ -7210,7 +6717,7 @@ mod typecheck_tests {
                 "code { DROP; SELF %qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq; UNIT; FAILWITH };",
             ))
             .unwrap()
-            .typecheck_script(&mut ctx, &mut gas),
+            .typecheck_script(&mut gas),
             Err(TcError::EntrypointError(ByteReprError::WrongFormat(
                 "entrypoint name must be at most 31 characters long, but it is 32 characters long"
                     .into()
@@ -7222,7 +6729,6 @@ mod typecheck_tests {
     fn self_instr_contract_overlong_field_ann() {
         // NB: overlong field annotations are OK, but they don't work as
         // entrypoints.
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
             parse_contract_script(concat!(
@@ -7231,7 +6737,7 @@ mod typecheck_tests {
                 "code { DROP; SELF; UNIT; FAILWITH };",
             ))
             .unwrap()
-            .typecheck_script(&mut ctx, &mut gas),
+            .typecheck_script(&mut gas),
             Ok(ContractScript {
                 parameter: Type::new_or(Type::Int, Type::Unit),
                 storage: Type::Unit,
@@ -7259,12 +6765,7 @@ mod typecheck_tests {
     fn address_instr() {
         let stk = &mut tc_stk![Type::new_contract(Type::Nat)];
         assert_eq!(
-            typecheck_instruction(
-                &parse("ADDRESS").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("ADDRESS").unwrap(), &mut Gas::default(), stk),
             Ok(Instruction::Address)
         );
         assert_eq!(stk, &tc_stk![Type::Address]);
@@ -7277,10 +6778,9 @@ mod typecheck_tests {
 
     #[test]
     fn test_address_mismatch() {
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&app!(ADDRESS), &mut ctx, &mut gas, &mut tc_stk![Type::Unit]),
+            typecheck_instruction(&app!(ADDRESS), &mut gas, &mut tc_stk![Type::Unit]),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::ADDRESS,
                 stack: stk![Type::Unit],
@@ -7293,12 +6793,7 @@ mod typecheck_tests {
     fn left() {
         let mut stack = tc_stk![Type::Int];
         assert_eq!(
-            typecheck_instruction(
-                &parse("LEFT nat").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                &mut stack
-            ),
+            typecheck_instruction(&parse("LEFT nat").unwrap(), &mut Gas::default(), &mut stack),
             Ok(Instruction::Left)
         );
         assert_eq!(stack, tc_stk![Type::new_or(Type::Int, Type::Nat)]);
@@ -7315,7 +6810,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("RIGHT nat").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -7337,7 +6831,7 @@ mod typecheck_tests {
         let go = |s| {
             parse_contract_script(s)
                 .unwrap()
-                .typecheck_script(&mut Ctx::default(), &mut Gas::default())
+                .typecheck_script(&mut Gas::default())
         };
 
         // duplicate
@@ -7371,30 +6865,21 @@ mod typecheck_tests {
     #[test]
     fn dip_dup_arg_too_large() {
         assert_eq!(
-            parse("DROP 1025").unwrap().typecheck_instruction(
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                None,
-                &[]
-            ),
+            parse("DROP 1025")
+                .unwrap()
+                .typecheck_instruction(&mut Gas::default(), None, &[]),
             Err(TcError::ExpectedU10(1025.into()))
         );
         assert_eq!(
-            parse("DIP 1024 {}").unwrap().typecheck_instruction(
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                None,
-                &[]
-            ),
+            parse("DIP 1024 {}")
+                .unwrap()
+                .typecheck_instruction(&mut Gas::default(), None, &[]),
             Err(TcError::ExpectedU10(1024.into()))
         );
         assert_eq!(
-            parse("DUP 65536").unwrap().typecheck_instruction(
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                None,
-                &[]
-            ),
+            parse("DUP 65536")
+                .unwrap()
+                .typecheck_instruction(&mut Gas::default(), None, &[]),
             Err(TcError::ExpectedU10(65536.into()))
         );
     }
@@ -7404,7 +6889,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH bytes 0xdeadf00d")
                 .unwrap()
-                .typecheck_instruction(&mut Ctx::default(), &mut Gas::default(), None, &[]),
+                .typecheck_instruction(&mut Gas::default(), None, &[]),
             Ok(Push(TypedValue::Bytes(hex::decode("deadf00d").unwrap())))
         );
     }
@@ -7414,7 +6899,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH key \"p2pk67K1dwkDFPB63RZU5H3SoMCvmJdKZDZszc7U4FiGKN2YypKdDCB\"")
                 .unwrap()
-                .typecheck_instruction(&mut Ctx::default(), &mut Gas::default(), None, &[]),
+                .typecheck_instruction(&mut Gas::default(), None, &[]),
             Ok(Push(TypedValue::Key(
                 "p2pk67K1dwkDFPB63RZU5H3SoMCvmJdKZDZszc7U4FiGKN2YypKdDCB"
                     .try_into()
@@ -7426,7 +6911,7 @@ mod typecheck_tests {
                 "PUSH key 0x01022c380cd1ff286a0a1a7c3aad6e891d237fa82e2a7cdeec08ccb55e90fdef995f"
             )
             .unwrap()
-            .typecheck_instruction(&mut Ctx::default(), &mut Gas::default(), None, &[]),
+            .typecheck_instruction(&mut Gas::default(), None, &[]),
             Ok(Push(TypedValue::Key(
                 "sppk7Ze7NMs6EHF2uB8qq8GrEgJvE9PWYkUijN3LcesafzQuGyniHBD"
                     .try_into()
@@ -7440,7 +6925,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH key_hash \"tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw\"")
                 .unwrap()
-                .typecheck_instruction(&mut Ctx::default(), &mut Gas::default(), None, &[]),
+                .typecheck_instruction(&mut Gas::default(), None, &[]),
             Ok(Push(TypedValue::KeyHash(
                 "tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw".try_into().unwrap()
             )))
@@ -7448,7 +6933,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH key_hash 0x036342f30484dd46b6074373aa6ddca9dfb70083d6")
                 .unwrap()
-                .typecheck_instruction(&mut Ctx::default(), &mut Gas::default(), None, &[]),
+                .typecheck_instruction(&mut Gas::default(), None, &[]),
             Ok(Push(TypedValue::KeyHash(
                 "tz4J46gb6DxDFYxkex8k9sKiYZwjuiaoNSqN".try_into().unwrap()
             )))
@@ -7460,7 +6945,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH signature \"p2sigRmXDp38VNVaEQH28LYukfLPn8QB5hPEberhvQrrUpRscDZJrrApbRh2u46PTVTwKXjxTLKNN9dyLhPQU6U6jWPGxe4d9v\"")
             .unwrap()
-            .typecheck_instruction(&mut Ctx::default(), &mut Gas::default(), None, &[]),
+            .typecheck_instruction( &mut Gas::default(), None, &[]),
             Ok(Push(TypedValue::Signature(
                         "p2sigRmXDp38VNVaEQH28LYukfLPn8QB5hPEberhvQrrUpRscDZJrrApbRh2u46PTVTwKXjxTLKNN9dyLhPQU6U6jWPGxe4d9v"
                         .try_into()
@@ -7473,7 +6958,7 @@ mod typecheck_tests {
                 "PUSH signature 0x22222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222"
                 )
             .unwrap()
-            .typecheck_instruction(&mut Ctx::default(), &mut Gas::default(), None, &[]),
+            .typecheck_instruction( &mut Gas::default(), None, &[]),
             Ok(Push(TypedValue::Signature(
                         "sigSTJNiwaPuZXmU2FscxNy9scPjjwpbxpPD5rY1QRBbyb4gHXYU7jN9Wcbs9sE4GMzuiSSG5S2egeyJhUjW1uJEgw4AWAXj"
                         .try_into()
@@ -7486,7 +6971,6 @@ mod typecheck_tests {
     fn check_signature() {
         assert_eq!(
             parse("CHECK_SIGNATURE").unwrap().typecheck_instruction(
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 None,
                 &[app!(bytes), app!(signature), app!(key)]
@@ -7499,7 +6983,6 @@ mod typecheck_tests {
     fn check_signature_wrong_type() {
         assert_eq!(
             parse("CHECK_SIGNATURE").unwrap().typecheck_instruction(
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 None,
                 &[app!(bytes), app!(key), app!(key)]
@@ -7521,7 +7004,6 @@ mod typecheck_tests {
     fn pairing_check() {
         assert_eq!(
             parse("PAIRING_CHECK").unwrap().typecheck_instruction(
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 None,
                 &[app!(
@@ -7536,7 +7018,6 @@ mod typecheck_tests {
     fn pairing_check_wrong_type() {
         assert_eq!(
             parse("PAIRING_CHECK").unwrap().typecheck_instruction(
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 None,
                 &[app!(
@@ -7576,12 +7057,7 @@ mod typecheck_tests {
             overload: overloads::Mul,
         ) {
             assert_eq!(
-                typecheck_instruction(
-                    &parse("MUL").unwrap(),
-                    &mut Ctx::default(),
-                    &mut Gas::default(),
-                    &mut stack
-                ),
+                typecheck_instruction(&parse("MUL").unwrap(), &mut Gas::default(), &mut stack),
                 Ok(Mul(overload))
             );
             assert_eq!(stack, expected_stack);
@@ -7629,7 +7105,6 @@ mod typecheck_tests {
         fn wrong_type() {
             assert_eq!(
                 parse("MUL").unwrap().typecheck_instruction(
-                    &mut Ctx::default(),
                     &mut Gas::default(),
                     None,
                     &[app!(unit), app!(unit)]
@@ -7659,12 +7134,7 @@ mod typecheck_tests {
             overload: overloads::Neg,
         ) {
             assert_eq!(
-                typecheck_instruction(
-                    &parse("NEG").unwrap(),
-                    &mut Ctx::default(),
-                    &mut Gas::default(),
-                    &mut stack
-                ),
+                typecheck_instruction(&parse("NEG").unwrap(), &mut Gas::default(), &mut stack),
                 Ok(Neg(overload))
             );
             assert_eq!(stack, expected_stack)
@@ -7693,7 +7163,6 @@ mod typecheck_tests {
         fn wrong_type() {
             assert_eq!(
                 parse("NEG").unwrap().typecheck_instruction(
-                    &mut Ctx::default(),
                     &mut Gas::default(),
                     None,
                     &[app!(unit)]
@@ -7716,23 +7185,13 @@ mod typecheck_tests {
     fn transfer_tokens() {
         let stk = &mut tc_stk![Type::new_contract(Type::Nat), Type::Mutez, Type::Int];
         assert_eq!(
-            typecheck_instruction(
-                &parse("TRANSFER_TOKENS").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("TRANSFER_TOKENS").unwrap(), &mut Gas::default(), stk),
             Err(TypesNotEqual(Type::Nat, Type::Int).into())
         );
 
         let stk = &mut tc_stk![Type::new_contract(Type::Nat), Type::Int, Type::Nat];
         assert_eq!(
-            typecheck_instruction(
-                &parse("TRANSFER_TOKENS").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("TRANSFER_TOKENS").unwrap(), &mut Gas::default(), stk),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::TRANSFER_TOKENS,
                 stack: stk![Type::new_contract(Type::Nat), Type::Int, Type::Nat],
@@ -7742,12 +7201,7 @@ mod typecheck_tests {
 
         let stk = &mut tc_stk![Type::Nat, Type::Mutez, Type::Nat];
         assert_eq!(
-            typecheck_instruction(
-                &parse("TRANSFER_TOKENS").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("TRANSFER_TOKENS").unwrap(), &mut Gas::default(), stk),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::TRANSFER_TOKENS,
                 stack: stk![Type::Nat, Type::Mutez, Type::Nat],
@@ -7757,12 +7211,7 @@ mod typecheck_tests {
 
         let stk = &mut tc_stk![Type::Nat];
         assert_eq!(
-            typecheck_instruction(
-                &parse("TRANSFER_TOKENS").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("TRANSFER_TOKENS").unwrap(), &mut Gas::default(), stk),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::TRANSFER_TOKENS,
                 stack: stk![Type::Nat],
@@ -7772,12 +7221,7 @@ mod typecheck_tests {
 
         let stk = &mut tc_stk![Type::new_contract(Type::Nat), Type::Mutez, Type::Nat];
         assert_eq!(
-            typecheck_instruction(
-                &parse("TRANSFER_TOKENS").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("TRANSFER_TOKENS").unwrap(), &mut Gas::default(), stk),
             Ok(Instruction::TransferTokens)
         );
         assert_eq!(stk, &tc_stk![Type::Operation]);
@@ -7787,12 +7231,7 @@ mod typecheck_tests {
     fn set_delegate() {
         let stk = &mut tc_stk![Type::Nat];
         assert_eq!(
-            typecheck_instruction(
-                &parse("SET_DELEGATE").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("SET_DELEGATE").unwrap(), &mut Gas::default(), stk),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::SET_DELEGATE,
                 stack: stk![Type::Nat],
@@ -7802,12 +7241,7 @@ mod typecheck_tests {
 
         let stk = &mut tc_stk![Type::new_option(Type::Nat)];
         assert_eq!(
-            typecheck_instruction(
-                &parse("SET_DELEGATE").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("SET_DELEGATE").unwrap(), &mut Gas::default(), stk),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::SET_DELEGATE,
                 stack: stk![Type::new_option(Type::Nat)],
@@ -7817,12 +7251,7 @@ mod typecheck_tests {
 
         let stk = &mut tc_stk![Type::new_option(Type::KeyHash)];
         assert_eq!(
-            typecheck_instruction(
-                &parse("SET_DELEGATE").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("SET_DELEGATE").unwrap(), &mut Gas::default(), stk),
             Ok(Instruction::SetDelegate)
         );
         assert_eq!(stk, &tc_stk![Type::Operation]);
@@ -7832,12 +7261,7 @@ mod typecheck_tests {
     fn slice_string() {
         let stk = &mut tc_stk![Type::String, Type::Nat, Type::Nat];
         assert_eq!(
-            typecheck_instruction(
-                &parse("SLICE").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("SLICE").unwrap(), &mut Gas::default(), stk),
             Ok(Instruction::Slice(overloads::Slice::String))
         );
         assert_eq!(stk, &tc_stk![Type::new_option(Type::String)]);
@@ -7847,12 +7271,7 @@ mod typecheck_tests {
     fn slice_bytes() {
         let stk = &mut tc_stk![Type::Bytes, Type::Nat, Type::Nat];
         assert_eq!(
-            typecheck_instruction(
-                &parse("SLICE").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("SLICE").unwrap(), &mut Gas::default(), stk),
             Ok(Instruction::Slice(overloads::Slice::Bytes))
         );
         assert_eq!(stk, &tc_stk![Type::new_option(Type::Bytes)]);
@@ -7865,12 +7284,10 @@ mod typecheck_tests {
 
     #[test]
     fn slice_wrong_type() {
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
             typecheck_instruction(
                 &app!(SLICE),
-                &mut ctx,
                 &mut gas,
                 &mut tc_stk![Type::Bool, Type::Nat, Type::Nat]
             ),
@@ -7887,7 +7304,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH (lambda unit unit) Unit")
                 .unwrap()
-                .typecheck_instruction(&mut Ctx::default(), &mut Gas::default(), None, &[]),
+                .typecheck_instruction(&mut Gas::default(), None, &[]),
             Err(TcError::InvalidValueForType(
                 "App(Unit, [], [])".to_owned(),
                 Type::new_lambda(Type::Unit, Type::Unit)
@@ -7900,7 +7317,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH (lambda unit unit) { DROP ; UNIT }")
                 .unwrap()
-                .typecheck_instruction(&mut Ctx::default(), &mut Gas::default(), None, &[]),
+                .typecheck_instruction(&mut Gas::default(), None, &[]),
             Ok(Push(TypedValue::Lambda(Closure::Lambda(Lambda::Lambda {
                 micheline_code: seq! { app!(DROP); app!(UNIT) },
                 code: vec![Drop(None), Unit].into()
@@ -7909,7 +7326,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("LAMBDA unit unit { DROP ; UNIT }")
                 .unwrap()
-                .typecheck_instruction(&mut Ctx::default(), &mut Gas::default(), None, &[]),
+                .typecheck_instruction(&mut Gas::default(), None, &[]),
             Ok(Lambda(Lambda::Lambda {
                 micheline_code: seq! { app!(DROP); app!(UNIT) },
                 code: vec![Drop(None), Unit].into()
@@ -7922,7 +7339,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH (lambda unit int) { DROP ; UNIT }")
                 .unwrap()
-                .typecheck_instruction(&mut Ctx::default(), &mut Gas::default(), None, &[]),
+                .typecheck_instruction(&mut Gas::default(), None, &[]),
             Err(TcError::StacksNotEqual(
                 stk![Type::Unit],
                 stk![Type::Int],
@@ -7932,7 +7349,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("LAMBDA unit int { DROP ; UNIT }")
                 .unwrap()
-                .typecheck_instruction(&mut Ctx::default(), &mut Gas::default(), None, &[]),
+                .typecheck_instruction(&mut Gas::default(), None, &[]),
             Err(TcError::StacksNotEqual(
                 stk![Type::Unit],
                 stk![Type::Int],
@@ -7946,7 +7363,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH (lambda int unit) { IF { UNIT } { UNIT } }")
                 .unwrap()
-                .typecheck_instruction(&mut Ctx::default(), &mut Gas::default(), None, &[]),
+                .typecheck_instruction(&mut Gas::default(), None, &[]),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::IF,
                 stack: stk![Type::Int],
@@ -7956,7 +7373,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("LAMBDA int unit { IF { UNIT } { UNIT } }")
                 .unwrap()
-                .typecheck_instruction(&mut Ctx::default(), &mut Gas::default(), None, &[]),
+                .typecheck_instruction(&mut Gas::default(), None, &[]),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::IF,
                 stack: stk![Type::Int],
@@ -7970,23 +7387,13 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH (lambda unit unit) { SELF }")
                 .unwrap()
-                .typecheck_instruction(
-                    &mut Ctx::default(),
-                    &mut Gas::default(),
-                    Some(&app!(unit)),
-                    &[]
-                ),
+                .typecheck_instruction(&mut Gas::default(), Some(&app!(unit)), &[]),
             Err(TcError::SelfForbidden)
         );
         assert_eq!(
             parse("LAMBDA unit unit { SELF }")
                 .unwrap()
-                .typecheck_instruction(
-                    &mut Ctx::default(),
-                    &mut Gas::default(),
-                    Some(&app!(unit)),
-                    &[]
-                ),
+                .typecheck_instruction(&mut Gas::default(), Some(&app!(unit)), &[]),
             Err(TcError::SelfForbidden)
         );
     }
@@ -7996,23 +7403,13 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH (lambda unit unit) (Lambda_rec { SELF })")
                 .unwrap()
-                .typecheck_instruction(
-                    &mut Ctx::default(),
-                    &mut Gas::default(),
-                    Some(&app!(unit)),
-                    &[]
-                ),
+                .typecheck_instruction(&mut Gas::default(), Some(&app!(unit)), &[]),
             Err(TcError::SelfForbidden)
         );
         assert_eq!(
             parse("LAMBDA_REC unit unit { SELF }")
                 .unwrap()
-                .typecheck_instruction(
-                    &mut Ctx::default(),
-                    &mut Gas::default(),
-                    Some(&app!(unit)),
-                    &[]
-                ),
+                .typecheck_instruction(&mut Gas::default(), Some(&app!(unit)), &[]),
             Err(TcError::SelfForbidden)
         );
     }
@@ -8022,7 +7419,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH (lambda unit unit) (Lambda_rec { SWAP ; DROP })")
                 .unwrap()
-                .typecheck_instruction(&mut Ctx::default(), &mut Gas::default(), None, &[]),
+                .typecheck_instruction(&mut Gas::default(), None, &[]),
             Ok(Push(TypedValue::Lambda(Closure::Lambda(
                 Lambda::LambdaRec {
                     micheline_code: seq! { app!(SWAP) ; app!(DROP) },
@@ -8035,7 +7432,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("LAMBDA_REC unit unit { SWAP ; DROP }")
                 .unwrap()
-                .typecheck_instruction(&mut Ctx::default(), &mut Gas::default(), None, &[]),
+                .typecheck_instruction(&mut Gas::default(), None, &[]),
             Ok(Lambda(Lambda::LambdaRec {
                 micheline_code: seq! { app!(SWAP) ; app!(DROP) },
                 code: vec![Swap, Drop(None)].into(),
@@ -8050,7 +7447,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH (lambda unit unit) (Lambda_rec { DROP })")
                 .unwrap()
-                .typecheck_instruction(&mut Ctx::default(), &mut Gas::default(), None, &[]),
+                .typecheck_instruction(&mut Gas::default(), None, &[]),
             Err(TcError::StacksNotEqual(
                 stk![Type::new_lambda(Type::Unit, Type::Unit)],
                 stk![Type::Unit],
@@ -8060,7 +7457,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("LAMBDA_REC unit unit { DROP }")
                 .unwrap()
-                .typecheck_instruction(&mut Ctx::default(), &mut Gas::default(), None, &[]),
+                .typecheck_instruction(&mut Gas::default(), None, &[]),
             Err(TcError::StacksNotEqual(
                 stk![Type::new_lambda(Type::Unit, Type::Unit)],
                 stk![Type::Unit],
@@ -8074,7 +7471,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH (lambda int unit) (Lambda_rec { IF { UNIT } { UNIT }; DIP { DROP } })")
                 .unwrap()
-                .typecheck_instruction(&mut Ctx::default(), &mut Gas::default(), None, &[]),
+                .typecheck_instruction(&mut Gas::default(), None, &[]),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::IF,
                 stack: stk![Type::new_lambda(Type::Int, Type::Unit), Type::Int],
@@ -8084,7 +7481,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("LAMBDA_REC int unit { IF { UNIT } { UNIT }; DIP { DROP } }")
                 .unwrap()
-                .typecheck_instruction(&mut Ctx::default(), &mut Gas::default(), None, &[]),
+                .typecheck_instruction(&mut Gas::default(), None, &[]),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::IF,
                 stack: stk![Type::new_lambda(Type::Int, Type::Unit), Type::Int],
@@ -8156,12 +7553,7 @@ mod typecheck_tests {
     fn ticket() {
         let stk = &mut tc_stk![Type::Nat];
         assert_eq!(
-            typecheck_instruction(
-                &parse("TICKET").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("TICKET").unwrap(), &mut Gas::default(), stk),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::TICKET,
                 stack: stk![Type::Nat],
@@ -8171,12 +7563,7 @@ mod typecheck_tests {
 
         let stk = &mut tc_stk![Type::Nat, Type::Unit];
         assert_eq!(
-            typecheck_instruction(
-                &parse("TICKET").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("TICKET").unwrap(), &mut Gas::default(), stk),
             Ok(Instruction::Ticket)
         );
         assert_eq!(
@@ -8189,12 +7576,7 @@ mod typecheck_tests {
     fn read_ticket() {
         let stk = &mut tc_stk![Type::Nat];
         assert_eq!(
-            typecheck_instruction(
-                &parse("READ_TICKET").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("READ_TICKET").unwrap(), &mut Gas::default(), stk),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::READ_TICKET,
                 stack: stk![Type::Nat],
@@ -8204,10 +7586,9 @@ mod typecheck_tests {
 
         let test_ticket = Type::new_ticket(Type::Int);
         let stk = &mut tc_stk![test_ticket.clone()];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
-            typecheck_instruction(&parse("READ_TICKET").unwrap(), &mut ctx, &mut gas, stk),
+            typecheck_instruction(&parse("READ_TICKET").unwrap(), &mut gas, stk),
             Ok(ReadTicket)
         );
         assert_eq!(
@@ -8223,12 +7604,7 @@ mod typecheck_tests {
     fn split_ticket() {
         let stk = &mut tc_stk![Type::Nat];
         assert_eq!(
-            typecheck_instruction(
-                &parse("SPLIT_TICKET").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("SPLIT_TICKET").unwrap(), &mut Gas::default(), stk),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::SPLIT_TICKET,
                 stack: stk![Type::Nat],
@@ -8237,12 +7613,7 @@ mod typecheck_tests {
         );
         let stk = &mut tc_stk![Type::Nat, Type::Nat];
         assert_eq!(
-            typecheck_instruction(
-                &parse("SPLIT_TICKET").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("SPLIT_TICKET").unwrap(), &mut Gas::default(), stk),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::SPLIT_TICKET,
                 stack: stk![Type::Nat, Type::Nat],
@@ -8254,12 +7625,7 @@ mod typecheck_tests {
             Type::new_ticket(Type::Unit)
         ];
         assert_eq!(
-            typecheck_instruction(
-                &parse("SPLIT_TICKET").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("SPLIT_TICKET").unwrap(), &mut Gas::default(), stk),
             Ok(SplitTicket)
         );
         assert_eq!(
@@ -8275,12 +7641,7 @@ mod typecheck_tests {
     fn join_tickets() {
         let stk = &mut tc_stk![Type::Nat];
         assert_eq!(
-            typecheck_instruction(
-                &parse("JOIN_TICKETS").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("JOIN_TICKETS").unwrap(), &mut Gas::default(), stk),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::JOIN_TICKETS,
                 stack: stk![Type::Nat],
@@ -8290,12 +7651,7 @@ mod typecheck_tests {
 
         let stk = &mut tc_stk![];
         assert_eq!(
-            typecheck_instruction(
-                &parse("JOIN_TICKETS").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("JOIN_TICKETS").unwrap(), &mut Gas::default(), stk),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::JOIN_TICKETS,
                 stack: stk![],
@@ -8308,12 +7664,7 @@ mod typecheck_tests {
             Type::new_ticket(Type::Unit)
         )];
         assert_eq!(
-            typecheck_instruction(
-                &parse("JOIN_TICKETS").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("JOIN_TICKETS").unwrap(), &mut Gas::default(), stk),
             Err(TcError::TypesNotEqual(TypesNotEqual(Type::Int, Type::Unit)))
         );
 
@@ -8322,12 +7673,7 @@ mod typecheck_tests {
             Type::new_ticket(Type::Unit)
         )];
         assert_eq!(
-            typecheck_instruction(
-                &parse("JOIN_TICKETS").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("JOIN_TICKETS").unwrap(), &mut Gas::default(), stk),
             Ok(JoinTickets)
         );
 
@@ -8340,10 +7686,9 @@ mod typecheck_tests {
     #[test]
     fn hash_key() {
         let stk = &mut tc_stk![Type::Key];
-        let ctx = &mut Ctx::default();
         let gas = &mut Gas::default();
         assert_eq!(
-            typecheck_instruction(&parse("HASH_KEY").unwrap(), ctx, gas, stk),
+            typecheck_instruction(&parse("HASH_KEY").unwrap(), gas, stk),
             Ok(HashKey)
         )
     }
@@ -8351,10 +7696,9 @@ mod typecheck_tests {
     #[test]
     fn hash_key_bad_arg() {
         let stk = &mut tc_stk![Type::Bytes];
-        let ctx = &mut Ctx::default();
         let gas = &mut Gas::default();
         assert_eq!(
-            typecheck_instruction(&parse("HASH_KEY").unwrap(), ctx, gas, stk),
+            typecheck_instruction(&parse("HASH_KEY").unwrap(), gas, stk),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::HASH_KEY,
                 stack: stk![Type::Bytes],
@@ -8386,7 +7730,6 @@ mod typecheck_tests {
                         assert_eq!(
                             typecheck_instruction(
                                 &parse(stringify!($instr_prim)).unwrap(),
-                                &mut Ctx::default(),
                                 &mut Gas::default(),
                                 &mut stack,
                             ),
@@ -8406,7 +7749,6 @@ mod typecheck_tests {
                         assert_eq!(
                             typecheck_instruction(
                                 &app!($instr_prim),
-                                &mut Ctx::default(),
                                 &mut Gas::default(),
                                 &mut stack,
                             ),
@@ -8424,7 +7766,6 @@ mod typecheck_tests {
                             typecheck_instruction(
                                 // instruction with unit argument
                                 &app!($instr_prim[app!(unit)]),
-                                &mut Ctx::default(),
                                 &mut Gas::default(),
                                 &mut tc_stk![],
                             ),
@@ -8445,12 +7786,7 @@ mod typecheck_tests {
     fn balance() {
         let stk = &mut tc_stk![];
         assert_eq!(
-            typecheck_instruction(
-                &parse("BALANCE").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("BALANCE").unwrap(), &mut Gas::default(), stk),
             Ok(Balance)
         );
 
@@ -8461,12 +7797,7 @@ mod typecheck_tests {
     fn contract() {
         let stk = &mut tc_stk![Type::Address];
         assert_eq!(
-            typecheck_instruction(
-                &parse("CONTRACT int").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("CONTRACT int").unwrap(), &mut Gas::default(), stk),
             Ok(Contract(Type::Int, Entrypoint::default()))
         );
         assert_eq!(
@@ -8476,12 +7807,7 @@ mod typecheck_tests {
 
         let stk = &mut tc_stk![];
         assert_eq!(
-            typecheck_instruction(
-                &parse("CONTRACT int").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("CONTRACT int").unwrap(), &mut Gas::default(), stk),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::CONTRACT,
                 stack: stk![],
@@ -8491,12 +7817,7 @@ mod typecheck_tests {
 
         let stk = &mut tc_stk![Type::Unit];
         assert_eq!(
-            typecheck_instruction(
-                &parse("CONTRACT int").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("CONTRACT int").unwrap(), &mut Gas::default(), stk),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::CONTRACT,
                 stack: stk![Type::Unit],
@@ -8509,12 +7830,7 @@ mod typecheck_tests {
     fn level() {
         let stk = &mut tc_stk![];
         assert_eq!(
-            typecheck_instruction(
-                &parse("LEVEL").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("LEVEL").unwrap(), &mut Gas::default(), stk),
             Ok(Level)
         );
 
@@ -8525,12 +7841,7 @@ mod typecheck_tests {
     fn min_block_time() {
         let stk = &mut tc_stk![];
         assert_eq!(
-            typecheck_instruction(
-                &parse("MIN_BLOCK_TIME").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("MIN_BLOCK_TIME").unwrap(), &mut Gas::default(), stk),
             Ok(MinBlockTime)
         );
 
@@ -8541,12 +7852,7 @@ mod typecheck_tests {
     fn self_address() {
         let stk = &mut tc_stk![];
         assert_eq!(
-            typecheck_instruction(
-                &parse("SELF_ADDRESS").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("SELF_ADDRESS").unwrap(), &mut Gas::default(), stk),
             Ok(SelfAddress)
         );
 
@@ -8557,12 +7863,7 @@ mod typecheck_tests {
     fn sender() {
         let stk = &mut tc_stk![];
         assert_eq!(
-            typecheck_instruction(
-                &parse("SENDER").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("SENDER").unwrap(), &mut Gas::default(), stk),
             Ok(Sender)
         );
 
@@ -8573,12 +7874,7 @@ mod typecheck_tests {
     fn source() {
         let stk = &mut tc_stk![];
         assert_eq!(
-            typecheck_instruction(
-                &parse("SOURCE").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("SOURCE").unwrap(), &mut Gas::default(), stk),
             Ok(Source)
         );
 
@@ -8591,7 +7887,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("PUSH timestamp 1571659294").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 stk
             ),
@@ -8602,7 +7897,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("PUSH timestamp \"2019-10-21T12:01:34Z\"").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 stk
             ),
@@ -8613,7 +7907,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("PUSH timestamp \"1571659294\"").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 stk
             ),
@@ -8624,7 +7917,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("PUSH timestamp \"ABCD\"").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 stk
             ),
@@ -8638,7 +7930,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("PUSH timestamp \"3.5\"").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 stk
             ),
@@ -8655,7 +7946,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("IMPLICIT_ACCOUNT").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 stk
             ),
@@ -8667,7 +7957,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("IMPLICIT_ACCOUNT").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 stk
             ),
@@ -8682,7 +7971,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("IMPLICIT_ACCOUNT").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 stk
             ),
@@ -8698,12 +7986,7 @@ mod typecheck_tests {
     fn now() {
         let stk = &mut tc_stk![];
         assert_eq!(
-            typecheck_instruction(
-                &parse("NOW").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("NOW").unwrap(), &mut Gas::default(), stk),
             Ok(Now)
         );
 
@@ -8714,12 +7997,7 @@ mod typecheck_tests {
     fn voting_power() {
         let stk = &mut tc_stk![Type::KeyHash];
         assert_eq!(
-            typecheck_instruction(
-                &parse("VOTING_POWER").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("VOTING_POWER").unwrap(), &mut Gas::default(), stk),
             Ok(VotingPower)
         );
 
@@ -8727,12 +8005,7 @@ mod typecheck_tests {
 
         let stk = &mut tc_stk![];
         assert_eq!(
-            typecheck_instruction(
-                &parse("VOTING_POWER").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("VOTING_POWER").unwrap(), &mut Gas::default(), stk),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::VOTING_POWER,
                 stack: stk![],
@@ -8742,12 +8015,7 @@ mod typecheck_tests {
 
         let stk = &mut tc_stk![Type::Unit];
         assert_eq!(
-            typecheck_instruction(
-                &parse("VOTING_POWER").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("VOTING_POWER").unwrap(), &mut Gas::default(), stk),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::VOTING_POWER,
                 stack: stk![Type::Unit],
@@ -8762,7 +8030,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("TOTAL_VOTING_POWER").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 stk
             ),
@@ -8776,12 +8043,7 @@ mod typecheck_tests {
     fn dig() {
         let stk = &mut tc_stk![Type::Unit, Type::Int, Type::Nat, Type::String];
         assert_eq!(
-            typecheck_instruction(
-                &parse("DIG 3").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("DIG 3").unwrap(), &mut Gas::default(), stk),
             Ok(Dig(3))
         );
 
@@ -8793,12 +8055,7 @@ mod typecheck_tests {
         // DIG 0
         let stk = &mut tc_stk![Type::Unit, Type::Int, Type::Nat, Type::String];
         assert_eq!(
-            typecheck_instruction(
-                &parse("DIG 0").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("DIG 0").unwrap(), &mut Gas::default(), stk),
             Ok(Dig(0))
         );
 
@@ -8810,12 +8067,7 @@ mod typecheck_tests {
         // DIG 1
         let stk = &mut tc_stk![Type::Unit, Type::Int, Type::Nat, Type::String];
         assert_eq!(
-            typecheck_instruction(
-                &parse("DIG 1").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("DIG 1").unwrap(), &mut Gas::default(), stk),
             Ok(Dig(1))
         );
 
@@ -8829,12 +8081,7 @@ mod typecheck_tests {
     fn dug() {
         let stk = &mut tc_stk![Type::Unit, Type::Int, Type::Nat, Type::String];
         assert_eq!(
-            typecheck_instruction(
-                &parse("DUG 2").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("DUG 2").unwrap(), &mut Gas::default(), stk),
             Ok(Dug(2))
         );
 
@@ -8846,12 +8093,7 @@ mod typecheck_tests {
         // DUG 0
         let stk = &mut tc_stk![Type::Unit, Type::Int, Type::Nat, Type::String];
         assert_eq!(
-            typecheck_instruction(
-                &parse("DUG 0").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("DUG 0").unwrap(), &mut Gas::default(), stk),
             Ok(Dug(0))
         );
 
@@ -8863,12 +8105,7 @@ mod typecheck_tests {
         // DUG 1
         let stk = &mut tc_stk![Type::Unit, Type::Int, Type::Nat, Type::String];
         assert_eq!(
-            typecheck_instruction(
-                &parse("DUG 1").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("DUG 1").unwrap(), &mut Gas::default(), stk),
             Ok(Dug(1))
         );
 
@@ -8882,12 +8119,7 @@ mod typecheck_tests {
     fn unpack() {
         let stk = &mut tc_stk![Type::Bytes];
         assert_eq!(
-            typecheck_instruction(
-                &parse("UNPACK int").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("UNPACK int").unwrap(), &mut Gas::default(), stk),
             Ok(Unpack(Type::Int))
         );
         assert_eq!(stk, &tc_stk![Type::new_option(Type::Int)]);
@@ -8899,7 +8131,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("UNPACK (contract unit)").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 stk
             ),
@@ -8914,12 +8145,7 @@ mod typecheck_tests {
     fn unpack_bad_stack() {
         let stk = &mut tc_stk![Type::Unit];
         assert_eq!(
-            typecheck_instruction(
-                &parse("UNPACK int").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("UNPACK int").unwrap(), &mut Gas::default(), stk),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::UNPACK,
                 stack: stk![Type::Unit],
@@ -8939,12 +8165,7 @@ mod typecheck_tests {
 
         let stk = &mut tc_stk![Type::Nat];
         assert_eq!(
-            typecheck_instruction(
-                &parse("EMIT %mytag nat").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("EMIT %mytag nat").unwrap(), &mut Gas::default(), stk),
             Ok(Instruction::Emit {
                 tag: Some(FieldAnnotation::from_str_unchecked("mytag")),
                 arg_ty: Right(parse("nat").unwrap())
@@ -8955,12 +8176,7 @@ mod typecheck_tests {
         // Instruction with tag only
         let stk = &mut tc_stk![Type::Nat];
         assert_eq!(
-            typecheck_instruction(
-                &parse("EMIT %mytag").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("EMIT %mytag").unwrap(), &mut Gas::default(), stk),
             Ok(Instruction::Emit {
                 tag: Some(FieldAnnotation::from_str_unchecked("mytag")),
                 arg_ty: Left(Type::Nat)
@@ -8970,12 +8186,7 @@ mod typecheck_tests {
         // Only pushable types can be emitted.
         let stk = &mut tc_stk![Type::Operation];
         assert_eq!(
-            typecheck_instruction(
-                &parse("EMIT").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("EMIT").unwrap(), &mut Gas::default(), stk),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Pushable,
                 Type::Operation
@@ -8985,12 +8196,7 @@ mod typecheck_tests {
         // Only pushable types can be emitted with type explicitly provided.
         let stk = &mut tc_stk![Type::Operation];
         assert_eq!(
-            typecheck_instruction(
-                &parse("EMIT operation").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("EMIT operation").unwrap(), &mut Gas::default(), stk),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Pushable,
                 Type::Operation
@@ -9000,12 +8206,7 @@ mod typecheck_tests {
         // Instruction with type arg only
         let stk = &mut tc_stk![Type::Nat];
         assert_eq!(
-            typecheck_instruction(
-                &parse("EMIT nat").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("EMIT nat").unwrap(), &mut Gas::default(), stk),
             Ok(Instruction::Emit {
                 tag: None,
                 arg_ty: Right(parse("nat").unwrap())
@@ -9015,12 +8216,7 @@ mod typecheck_tests {
         // Instruction with type no args
         let stk = &mut tc_stk![Type::Nat];
         assert_eq!(
-            typecheck_instruction(
-                &parse("EMIT").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("EMIT").unwrap(), &mut Gas::default(), stk),
             Ok(Instruction::Emit {
                 tag: None,
                 arg_ty: Left(Type::Nat)
@@ -9030,24 +8226,14 @@ mod typecheck_tests {
         // Type from stack and from argument should be same.
         let stk = &mut tc_stk![Type::Int];
         assert_eq!(
-            typecheck_instruction(
-                &parse("EMIT %mytag nat").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("EMIT %mytag nat").unwrap(), &mut Gas::default(), stk),
             Err(TcError::TypesNotEqual(TypesNotEqual(Type::Nat, Type::Int)))
         );
 
         // too short stack
         let stk = &mut tc_stk![];
         assert_eq!(
-            typecheck_instruction(
-                &parse("EMIT %mytag nat").unwrap(),
-                &mut Ctx::default(),
-                &mut Gas::default(),
-                stk
-            ),
+            typecheck_instruction(&parse("EMIT %mytag nat").unwrap(), &mut Gas::default(), stk),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::EMIT,
                 stack: stk![],
@@ -9060,7 +8246,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("EMIT %mytag nat nat").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 stk
             ),
@@ -9074,7 +8259,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("EMIT %mytagmytagmytagmytagmytagmytagmytag").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 stk
             ),
@@ -9088,7 +8272,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse("EMIT %mytagmytagmytagmytagmytagmytagmytag nat").unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 stk
             ),
@@ -9102,17 +8285,15 @@ mod typecheck_tests {
     #[test]
     fn create_contract() {
         let stk = &mut tc_stk![Type::Unit, Type::Mutez, Type::new_option(Type::KeyHash)];
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         let create_contract_src = "CREATE_CONTRACT { parameter unit; storage unit; code { DROP; UNIT; NIL operation; PAIR; }}";
         let cs_mich =
             parse("{ parameter unit; storage unit; code { DROP; UNIT; NIL operation; PAIR; }}")
                 .unwrap();
-        let cs = cs_mich.typecheck_script(&mut ctx, &mut gas).unwrap();
+        let cs = cs_mich.typecheck_script(&mut gas).unwrap();
         assert_eq!(
             typecheck_instruction(
                 &parse(create_contract_src).unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 stk
             ),
@@ -9125,7 +8306,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse(create_contract_src).unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 stk
             ),
@@ -9140,7 +8320,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse(create_contract_src).unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 stk
             ),
@@ -9155,7 +8334,6 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_instruction(
                 &parse(create_contract_src).unwrap(),
-                &mut Ctx::default(),
                 &mut Gas::default(),
                 stk
             ),

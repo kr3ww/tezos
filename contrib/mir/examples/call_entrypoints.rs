@@ -63,9 +63,7 @@ fn main() {
     let contract_micheline = parser.parse_top_level(SCRIPT).unwrap();
     let mut ctx = Ctx::default();
     let mut gas = Gas::default();
-    let contract_typechecked = contract_micheline
-        .typecheck_script(&mut ctx, &mut gas)
-        .unwrap();
+    let contract_typechecked = contract_micheline.typecheck_script(&mut gas).unwrap();
     run_contract(
         30.into(),
         20.into(),

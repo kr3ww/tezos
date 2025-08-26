@@ -6997,7 +6997,7 @@ mod interpreter_tests {
         let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         ctx.set_operation_counter(100);
-        let cs = cs_mich.typecheck_script(&mut ctx, &mut gas).unwrap();
+        let cs = cs_mich.typecheck_script(&mut gas).unwrap();
         let expected_addr = "KT1D5WSrhAnvHDrcNg8AtDoQCFaeikYjim6K";
         let expected_op = TypedValue::new_operation(
             Operation::CreateContract(super::CreateContract {
@@ -7050,9 +7050,8 @@ mod interpreter_tests {
             PAIR }}"#;
 
         let cs_mich = parse(code).unwrap();
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
-        let cs = cs_mich.typecheck_script(&mut ctx, &mut gas).unwrap();
+        let cs = cs_mich.typecheck_script(&mut gas).unwrap();
 
         let expected_entrypoints = HashMap::from([
             (
@@ -7159,9 +7158,8 @@ mod interpreter_tests {
             PAIR }}"#;
 
         let cs_mich = parse(code).unwrap();
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
-        let cs = cs_mich.typecheck_script(&mut ctx, &mut gas).unwrap();
+        let cs = cs_mich.typecheck_script(&mut gas).unwrap();
 
         let parsed_entrypoints = cs.annotations;
         let expected_entrypoints = HashMap::from([
@@ -7306,9 +7304,8 @@ mod interpreter_tests {
             PAIR }}"#;
 
         let cs_mich = parse(code).unwrap();
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
-        let cs = cs_mich.typecheck_script(&mut ctx, &mut gas).unwrap();
+        let cs = cs_mich.typecheck_script(&mut gas).unwrap();
 
         let parsed_entrypoints = cs.annotations;
         let expected_entrypoints = HashMap::from([
@@ -7453,9 +7450,8 @@ mod interpreter_tests {
             PAIR }}"#;
 
         let cs_mich = parse(code).unwrap();
-        let mut ctx = Ctx::default();
         let mut gas = Gas::default();
-        let cs = cs_mich.typecheck_script(&mut ctx, &mut gas).unwrap();
+        let cs = cs_mich.typecheck_script(&mut gas).unwrap();
 
         let parsed_entrypoints = cs.annotations;
         let expected_entrypoints = HashMap::from([

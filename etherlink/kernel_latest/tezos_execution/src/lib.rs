@@ -536,9 +536,8 @@ fn originate_contract<Host: Runtime>(
         let mut gas = Gas::default();
         let contract_micheline = Micheline::decode_raw(&parser.arena, &script.code)
             .map_err(|e| OriginationError::MichelineDecodeError(e.to_string()))?;
-        let contract_typechecked = contract_micheline
-            .typecheck_script(&mut ctx, &mut gas)
-            .map_err(|e| {
+        let contract_typechecked =
+            contract_micheline.typecheck_script(&mut gas).map_err(|e| {
                 OriginationError::MirTypecheckingError(format!("Script : {e}"))
             })?;
         let storage_micheline = Micheline::decode_raw(&parser.arena, &script.storage)
@@ -759,7 +758,7 @@ fn execute_smart_contract<'a>(
 ) -> Result<(impl Iterator<Item = OperationInfo<'a>>, Vec<u8>), TransferError> {
     // Parse and typecheck the contract
     let contract_micheline = Micheline::decode_raw(&parser.arena, &code)?;
-    let contract_typechecked = contract_micheline.typecheck_script(ctx, gas)?;
+    let contract_typechecked = contract_micheline.typecheck_script(gas)?;
     let storage_micheline = Micheline::decode_raw(&parser.arena, &storage)?;
 
     // Execute the contract
