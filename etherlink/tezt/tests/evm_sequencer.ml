@@ -13719,7 +13719,7 @@ let test_eip7702 =
   in
   let* raw_set_eoa = base_tx ~nonce:4 ~authorization:signed_auth in
   let*@ set_eoa_hash = Rpc.send_raw_transaction ~raw_tx:raw_set_eoa sequencer in
-  let* _ = produce_block sequencer in
+  let*@ _ = produce_block sequencer in
   let*@! Transaction.{type_; _} =
     Rpc.get_transaction_receipt ~tx_hash:set_eoa_hash sequencer
   in
@@ -13750,12 +13750,16 @@ let test_eip7702 =
          ~method_call:(sf {|setValue(%d)|} expected_storage_slot))
       sequencer
   in
-  let*@! _ = Rpc.get_transaction_receipt ~tx_hash:call_eoa_hash sequencer in
+  let*@! Transaction.{blockNumber; _} =
+    Rpc.get_transaction_receipt ~tx_hash:call_eoa_hash sequencer
+  in
   let*@ storage_slot =
     Rpc.get_storage_at
       ~address:sponsored.address
       ~pos:"0x0"
-      ~block:(Block_number {number = 6; require_canonical = false})
+      ~block:
+        (Block_number
+           {number = Int32.to_int blockNumber; require_canonical = false})
       sequencer
   in
   Check.((storage_slot = Printf.sprintf "0x%064x" expected_storage_slot) string)
