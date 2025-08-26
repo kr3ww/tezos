@@ -326,6 +326,8 @@ type configuration = {
   ppx_profiling : bool;
   ppx_profiling_backends : string list;
   daily_logs_destination : string option;
+  signing_delay : (float * float) option;
+  fixed_random_seed : int option;
 }
 
 (** A version of the [configuration] partially defined. *)
@@ -336,6 +338,8 @@ type partial_configuration = {
   stresstest : stresstest_conf option;
   maintenance_delay : int option;
   migration_offset : int option;
+  signing_delay : (float * float) option;
+  fixed_random_seed : int option;
 }
 
 let network_encoding =
@@ -358,15 +362,26 @@ let configuration_encoding =
            stresstest;
            maintenance_delay;
            migration_offset;
+           signing_delay;
+           fixed_random_seed;
          }
        ->
-      (stake, network, snapshot, stresstest, maintenance_delay, migration_offset))
+      ( stake,
+        network,
+        snapshot,
+        stresstest,
+        maintenance_delay,
+        migration_offset,
+        signing_delay,
+        fixed_random_seed ))
     (fun ( stake,
            network,
            snapshot,
            stresstest,
            maintenance_delay,
-           migration_offset )
+           migration_offset,
+           signing_delay,
+           fixed_random_seed )
        ->
       {
         stake;
@@ -375,14 +390,18 @@ let configuration_encoding =
         stresstest;
         maintenance_delay;
         migration_offset;
+        signing_delay;
+        fixed_random_seed;
       })
-    (obj6
+    (obj8
        (opt "stake" @@ list int31)
        (opt "network" network_encoding)
        (opt "snapshot" Snapshot_helpers.encoding)
        (opt "stresstest" stresstest_encoding)
        (opt "maintenance_delay" int31)
-       (opt "migration_offset" int31))
+       (opt "migration_offset" int31)
+       (opt "Signing_delay" (tup2 float float))
+       (opt "fixed_random_seed" int31))
 
 type bootstrap = {
   agent : Agent.t;
@@ -432,13 +451,26 @@ let init_baker_i i (configuration : configuration) cloud ~peers
   let* baker =
     toplog "init_baker: Initialize agnostic baker" ;
     let name = name ^ "-agnostic-baker" in
+    let open Signing_delay in
+    let env =
+      match configuration.signing_delay with
+      | None -> yes_crypto_env
+      | Some (min, max) -> signing_delay_env min max yes_crypto_env
+    in
+    let env =
+      match configuration.fixed_random_seed with
+      | None -> env
+      | Some seed -> fixed_seed_env seed env
+    in
     let* agnostic_baker =
       Agnostic_baker.Agent.init
-        ~env:yes_crypto_env
+        ~env
         ~name
         ~delegates:(List.map (fun ({pkh; _} : baker_account) -> pkh) accounts)
         ~ppx_profiling:configuration.ppx_profiling
         ~client
+        ~allow_fixed_random_seed:true
+        ~extra_arguments:["--allow-signing-delay"]
         node
         cloud
         agent
@@ -1000,6 +1032,8 @@ let register (module Cli : Scenarios_cli.Layer1) =
     let maintenance_delay = Cli.maintenance_delay in
     let snapshot = Cli.snapshot in
     let migration_offset = Cli.migration_offset in
+    let signing_delay = Cli.signing_delay in
+    let fixed_random_seed = Cli.fixed_random_seed in
     match Cli.config with
     | Some filename ->
         let conf = parse_conf configuration_encoding filename in
@@ -1015,6 +1049,11 @@ let register (module Cli : Scenarios_cli.Layer1) =
           migration_offset =
             (if migration_offset <> None then migration_offset
              else conf.migration_offset);
+          signing_delay =
+            (if signing_delay <> None then signing_delay else conf.signing_delay);
+          fixed_random_seed =
+            (if fixed_random_seed <> None then fixed_random_seed
+             else conf.fixed_random_seed);
         }
     | None ->
         {
@@ -1024,6 +1063,8 @@ let register (module Cli : Scenarios_cli.Layer1) =
           maintenance_delay;
           snapshot;
           migration_offset;
+          signing_delay;
+          fixed_random_seed;
         }
   in
   let vms_conf = Option.map (parse_conf vms_conf_encoding) Cli.vms_config in
@@ -1120,6 +1161,8 @@ let register (module Cli : Scenarios_cli.Layer1) =
     let daily_logs_destination = Tezt_cloud_cli.retrieve_daily_logs in
     let ppx_profiling = Cli.ppx_profiling in
     let ppx_profiling_backends = Cli.ppx_profiling_backends in
+    let signing_delay = configuration0.signing_delay in
+    let fixed_random_seed = configuration0.fixed_random_seed in
     {
       stake;
       network;
@@ -1130,6 +1173,8 @@ let register (module Cli : Scenarios_cli.Layer1) =
       ppx_profiling;
       ppx_profiling_backends;
       daily_logs_destination;
+      signing_delay;
+      fixed_random_seed;
     }
   in
   toplog "Creating the agents" ;
