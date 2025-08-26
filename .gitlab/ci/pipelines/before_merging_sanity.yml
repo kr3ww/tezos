@@ -60,15 +60,19 @@ sanity_ci_duplicate:
   - make --silent -C ci check
   after_script:
   - sudo apk add tree
-  - echo $CI_PROJECT_DIR
-  - echo "=== Root filesystem ==="
+  #- echo $CI_PROJECT_DIR #/builds/tezos/tezos
+  #- echo "=== Root filesystem ==="
   #- ls -la /
-  - tree -L 2 /
+  #- tree -aL 2 /
   - echo "=== Builds directory ==="
-  - tree -L 2 /builds/ || echo "No /builds directory"
+  - tree -aL 2 /builds/ || echo "No /builds directory"
+  - echo "=== /usr/bin/ directory ==="
+  - tree -aL 2 /usr/bin/
+  - echo "=== /home/tezos directory ==="
+  - tree -aL 2 /home/tezos/
   #- ls -la /builds/ || echo "No /builds directory"
   - echo "=== Current working directory ==="
-  - pwd
+  - pwd # /builds/tezos/tezos - contains git repository
   - ls -la .
   - echo "=== Environment ==="
   - printenv | grep -E "(CI_|GITLAB_|RUNNER_)" | sort
