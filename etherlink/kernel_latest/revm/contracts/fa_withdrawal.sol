@@ -107,7 +107,7 @@ contract FAWithdrawal {
         // If proxy succeeds it becomes the ticketOwner if not fallback on the receiver
         address ticketOwner = proxySuccess ? deposit.proxy : deposit.receiver;
 
-        // Call ticketTable.ticket_balance_remove
+        // Call ticketTable.ticket_balance_add
         bytes memory ticketData = abi.encodeWithSignature(
             "ticket_balance_add(uint256,address,uint256)",
             deposit.ticketHash,
@@ -117,7 +117,7 @@ contract FAWithdrawal {
         (bool ticketSuccess, ) = ticketTable.call(ticketData);
         require(
             ticketSuccess,
-            "Failed to decrement ticket balance: ticket_balance_remove call was unsuccessful"
+            "Failed to increment ticket balance: ticket_balance_add call was unsuccessful"
         );
 
         // Emit claimed deposit event
