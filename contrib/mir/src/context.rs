@@ -48,7 +48,9 @@ pub trait CtxTrait<'a> {
 
     fn operation_group_hash(&self) -> [u8; 32];
 
-    fn big_map_storage(&mut self) -> &mut Self::BigMapStorage;
+    fn big_map_storage(&self) -> &Self::BigMapStorage;
+
+    fn big_map_storage_mut(&mut self) -> &mut Self::BigMapStorage;
 
     fn origination_counter(&mut self) -> u32;
 
@@ -261,7 +263,11 @@ impl<'a> CtxTrait<'a> for Ctx<'a> {
         self.operation_group_hash
     }
 
-    fn big_map_storage(&mut self) -> &mut Self::BigMapStorage {
+    fn big_map_storage(&self) -> &Self::BigMapStorage {
+        &self.big_map_storage
+    }
+
+    fn big_map_storage_mut(&mut self) -> &mut Self::BigMapStorage {
         &mut self.big_map_storage
     }
 

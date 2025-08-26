@@ -3741,10 +3741,10 @@ mod interpreter_tests {
         let mut ctx = Ctx::default();
         let mut gas = Gas::default();
         let big_map_id = ctx
-            .big_map_storage()
+            .big_map_storage_mut()
             .big_map_new(&Type::Int, &Type::String)
             .unwrap();
-        ctx.big_map_storage()
+        ctx.big_map_storage_mut()
             .big_map_update(
                 &big_map_id,
                 TypedValue::int(1),

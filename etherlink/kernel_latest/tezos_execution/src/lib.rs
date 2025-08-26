@@ -411,7 +411,11 @@ impl<'a, Host: Runtime> CtxTrait<'a>
         self.origination_nonce.operation.0 .0
     }
 
-    fn big_map_storage(&mut self) -> &mut mir::ast::big_map::InMemoryLazyStorage<'a> {
+    fn big_map_storage(&self) -> &mir::ast::big_map::InMemoryLazyStorage<'a> {
+        &self.lazy_storage
+    }
+
+    fn big_map_storage_mut(&mut self) -> &mut mir::ast::big_map::InMemoryLazyStorage<'a> {
         &mut self.lazy_storage
     }
 
