@@ -610,9 +610,6 @@ let jobs pipeline_type =
   let changeset_octez_or_doc =
     Changeset.(changeset_octez @ changeset_octez_docs)
   in
-  let changeset_octez_or_kernels_or_doc =
-    Changeset.(changeset_octez_or_kernels @ changeset_octez_docs)
-  in
   (* The build_x86_64 jobs are split in two to keep the artifact size
      under the 1GB hard limit set by GitLab. *)
   (* [job_build_x86_64_release] builds the released executables. *)
@@ -669,20 +666,12 @@ let jobs pipeline_type =
 
   let job_build_kernels =
     job_build_kernels
-      ~rules:
-        (make_rules
-           ~changes:changeset_octez_or_kernels_or_doc
-           ~dependent:true
-           ())
+      ~rules:(make_rules ~changes:changeset_octez_or_kernels ~dependent:true ())
       ()
   in
   let job_build_dsn_node =
     job_build_dsn_node
-      ~rules:
-        (make_rules
-           ~changes:changeset_octez_or_kernels_or_doc
-           ~dependent:true
-           ())
+      ~rules:(make_rules ~changes:changeset_octez_or_kernels ~dependent:true ())
       ()
   in
   let job_tezt_fetch_records =

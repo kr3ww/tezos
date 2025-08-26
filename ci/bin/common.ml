@@ -230,7 +230,50 @@ let changeset_images_rust_sdk_bindings =
       "scripts/version.sh";
     ]
 
-let changeset_images = Changeset.make ["images/**/*"]
+let changeset_images_monitoring =
+  let changeset_images_runtime =
+    Changeset.make
+      [
+        "images/ci/Dockerfile.runtime";
+        "images/ci/zcash-params/**/*";
+        "images/create_ci_images.sh";
+        "images/ci.inc.sh";
+        "scripts/version.sh";
+      ]
+  in
+  Changeset.(
+    changeset_images_runtime
+    @ Changeset.make
+        ["images/ci/Dockerfile.monitoring"; "images/ci/datadog/**/*"])
+
+let changeset_images_build_test =
+  Changeset.(
+    changeset_images_monitoring
+    @ Changeset.make
+        [
+          "images/ci/Dockerfile.build";
+          "images/ci/Dockerfile.prebuild";
+          "images/ci/Dockerfile.test";
+          "images/ci/inputs";
+          "images/ci/install-rust.sh";
+          "images/ci/octez-deps.opam.locked";
+          "images/ci/poetry.lock";
+          "images/ci/pyproject.toml";
+          "images/ci/scripts/*";
+          "images/ci/stdcompat.opam.locked";
+        ])
+
+let changeset_images_e2etest =
+  Changeset.(
+    changeset_images_monitoring
+    @ Changeset.make
+        [
+          "images/ci/Dockerfile.e2etest";
+          "images/ci/e2etest/**/*";
+          "images/ci/.cargo/**/*";
+          "images/ci/scripts/*";
+          "scripts/install_dal_trusted_setup.sh";
+        ])
 
 let changeset_images_clientlibs =
   Changeset.make ["images/client-libs-dependencies/**/*"]
@@ -266,9 +309,17 @@ let changeset_etherlink =
 (** Only if octez source code has changed, if the images has changed or
     if kernels.mk changed. *)
 let changeset_octez_or_kernels =
+  let changeset_kernels = Changeset.(make ["src/kernel_*/**/*"]) in
   Changeset.(
-    changeset_base @ changeset_octez @ changeset_images
-    @ make ["scripts/ci/**/*"; "kernels.mk"; "etherlink.mk"])
+    changeset_base @ changeset_etherlink @ changeset_kernels
+    @ changeset_images_e2etest
+    @ make
+        [
+          "scripts/kernels_check_clang.sh";
+          "scripts/check-format-rust.sh";
+          "kernels.mk";
+          "etherlink.mk";
+        ])
 
 (** Only if documentation has changed *)
 
@@ -414,7 +465,8 @@ let changeset_kaitai_e2e_files, changeset_kaitai_checks_files =
       ]
   in
   ( Changeset.(changeset_base @ changeset_images_clientlibs @ changeset_kaitai),
-    Changeset.(changeset_base @ changeset_images @ changeset_kaitai) )
+    Changeset.(changeset_base @ changeset_images_build_test @ changeset_kaitai)
+  )
 
 (** Set of OCaml files for type checking ([dune build @check]). *)
 let changeset_ocaml_check_files =
@@ -571,12 +623,14 @@ let changeset_test_evm_compatibility =
 
 let changeset_mir =
   Changeset.(
-    changeset_base @ changeset_images (* Run if the test image is updated *)
+    changeset_base
+    @ changeset_images_build_test (* Run if the test image is updated *)
     @ make ["contrib/mir/**/*"])
 
 let changeset_mir_tzt =
   Changeset.(
-    changeset_base @ changeset_images (* Run if the test image is updated *)
+    changeset_base
+    @ changeset_images_build_test (* Run if the test image is updated *)
     @ make ["contrib/mir/**/*"; "tzt_reference_test_suite/**/*"])
 
 (* This version of the job builds both released and experimental executables.

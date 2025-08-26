@@ -1150,48 +1150,30 @@ oc.build_kernels:
   - gcp
   rules:
   - changes:
-    - '**/*.rst'
     - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
-    - brassaia-eio/**/*
-    - brassaia/**/*
-    - brassaia/**/*.ml*
-    - client-libs/**/*.ml*
-    - cohttp/**/*
-    - data-encoding/**/*
-    - data-encoding/**/*.ml*
-    - docs/**/*
-    - dune
-    - dune-project
-    - dune-workspace
     - etherlink.mk
     - etherlink/**/*
-    - etherlink/**/*.ml*
-    - grafazos/doc/**/*
-    - images/**/*
-    - irmin/**/*
-    - irmin/**/*.ml*
+    - images/ci.inc.sh
+    - images/ci/.cargo/**/*
+    - images/ci/Dockerfile.e2etest
+    - images/ci/Dockerfile.monitoring
+    - images/ci/Dockerfile.runtime
+    - images/ci/datadog/**/*
+    - images/ci/e2etest/**/*
+    - images/ci/scripts/*
+    - images/ci/zcash-params/**/*
+    - images/create_ci_images.sh
     - kernels.mk
-    - michelson_test_scripts/**/*
-    - opam/**/*
-    - opentelemetry/**/*
-    - prometheus/**/*
-    - resto/**/*
-    - rust-toolchain
-    - script-inputs/**/*
-    - script-inputs/**/*/
-    - scripts/**/*
-    - scripts/**/*/
-    - scripts/ci/**/*
-    - sdk/**/*
-    - src/**/*
-    - src/**/*.ml*
-    - tezt/**/*
-    - tezt/**/*.ml*
-    - tzt_reference_test_suite/**/*
-    - vendors/**/*.ml*
+    - scripts/check-format-rust.sh
+    - scripts/install_dal_trusted_setup.sh
+    - scripts/kernels_check_clang.sh
+    - scripts/version.sh
+    - sdk/rust/**/*
+    - src/kernel_*/**/*
+    - src/kernel_sdk/**/*
     when: on_success
   dependencies:
   - oc.docker:rust-toolchain:amd64
@@ -1240,48 +1222,30 @@ oc.build_dsn_node:
   - gcp
   rules:
   - changes:
-    - '**/*.rst'
     - .gitlab-ci.yml
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - Makefile
-    - brassaia-eio/**/*
-    - brassaia/**/*
-    - brassaia/**/*.ml*
-    - client-libs/**/*.ml*
-    - cohttp/**/*
-    - data-encoding/**/*
-    - data-encoding/**/*.ml*
-    - docs/**/*
-    - dune
-    - dune-project
-    - dune-workspace
     - etherlink.mk
     - etherlink/**/*
-    - etherlink/**/*.ml*
-    - grafazos/doc/**/*
-    - images/**/*
-    - irmin/**/*
-    - irmin/**/*.ml*
+    - images/ci.inc.sh
+    - images/ci/.cargo/**/*
+    - images/ci/Dockerfile.e2etest
+    - images/ci/Dockerfile.monitoring
+    - images/ci/Dockerfile.runtime
+    - images/ci/datadog/**/*
+    - images/ci/e2etest/**/*
+    - images/ci/scripts/*
+    - images/ci/zcash-params/**/*
+    - images/create_ci_images.sh
     - kernels.mk
-    - michelson_test_scripts/**/*
-    - opam/**/*
-    - opentelemetry/**/*
-    - prometheus/**/*
-    - resto/**/*
-    - rust-toolchain
-    - script-inputs/**/*
-    - script-inputs/**/*/
-    - scripts/**/*
-    - scripts/**/*/
-    - scripts/ci/**/*
-    - sdk/**/*
-    - src/**/*
-    - src/**/*.ml*
-    - tezt/**/*
-    - tezt/**/*.ml*
-    - tzt_reference_test_suite/**/*
-    - vendors/**/*.ml*
+    - scripts/check-format-rust.sh
+    - scripts/install_dal_trusted_setup.sh
+    - scripts/kernels_check_clang.sh
+    - scripts/version.sh
+    - sdk/rust/**/*
+    - src/kernel_*/**/*
+    - src/kernel_sdk/**/*
     when: on_success
   dependencies:
   - oc.docker:rust-toolchain:amd64
@@ -1746,7 +1710,22 @@ kaitai_checks:
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - client-libs/*kaitai*/**/*
-    - images/**/*
+    - images/ci.inc.sh
+    - images/ci/Dockerfile.build
+    - images/ci/Dockerfile.monitoring
+    - images/ci/Dockerfile.prebuild
+    - images/ci/Dockerfile.runtime
+    - images/ci/Dockerfile.test
+    - images/ci/datadog/**/*
+    - images/ci/inputs
+    - images/ci/install-rust.sh
+    - images/ci/octez-deps.opam.locked
+    - images/ci/poetry.lock
+    - images/ci/pyproject.toml
+    - images/ci/scripts/*
+    - images/ci/stdcompat.opam.locked
+    - images/ci/zcash-params/**/*
+    - images/create_ci_images.sh
     - scripts/ci/datadog_send_job_info.sh
     - scripts/install_build_deps.js.sh
     - scripts/slim-mode.sh
@@ -2229,7 +2208,23 @@ mir_unit:
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - contrib/mir/**/*
-    - images/**/*
+    - images/ci.inc.sh
+    - images/ci/Dockerfile.build
+    - images/ci/Dockerfile.monitoring
+    - images/ci/Dockerfile.prebuild
+    - images/ci/Dockerfile.runtime
+    - images/ci/Dockerfile.test
+    - images/ci/datadog/**/*
+    - images/ci/inputs
+    - images/ci/install-rust.sh
+    - images/ci/octez-deps.opam.locked
+    - images/ci/poetry.lock
+    - images/ci/pyproject.toml
+    - images/ci/scripts/*
+    - images/ci/stdcompat.opam.locked
+    - images/ci/zcash-params/**/*
+    - images/create_ci_images.sh
+    - scripts/version.sh
     when: on_success
   needs:
   - oc.docker:ci:amd64
@@ -2263,7 +2258,23 @@ mir_tzt:
     - .gitlab/ci/pipelines/before_merging.yml
     - .gitlab/ci/pipelines/merge_train.yml
     - contrib/mir/**/*
-    - images/**/*
+    - images/ci.inc.sh
+    - images/ci/Dockerfile.build
+    - images/ci/Dockerfile.monitoring
+    - images/ci/Dockerfile.prebuild
+    - images/ci/Dockerfile.runtime
+    - images/ci/Dockerfile.test
+    - images/ci/datadog/**/*
+    - images/ci/inputs
+    - images/ci/install-rust.sh
+    - images/ci/octez-deps.opam.locked
+    - images/ci/poetry.lock
+    - images/ci/pyproject.toml
+    - images/ci/scripts/*
+    - images/ci/stdcompat.opam.locked
+    - images/ci/zcash-params/**/*
+    - images/create_ci_images.sh
+    - scripts/version.sh
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
