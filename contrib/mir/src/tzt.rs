@@ -150,7 +150,7 @@ fn typecheck_stack<'a>(
 
     stk.into_iter()
         .map(|(t, v)| {
-            let t = parse_ty(&mut ctx, &mut gas, &t)?;
+            let t = parse_ty(&mut gas, &t)?;
             let tc_val = typecheck_value(&v, &mut ctx, &mut gas, &t)?;
             Ok((t, tc_val))
         })
@@ -243,7 +243,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
         };
 
         let parameter = match m_parameter {
-            Some(p) => Some(p.get_entrypoints(&mut Ctx::default(), &mut gas::Gas::default())?),
+            Some(p) => Some(p.get_entrypoints(&mut gas::Gas::default())?),
             None => None,
         };
 
@@ -277,9 +277,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
                         typecheck_value(&ahm, &mut Ctx::default(), &mut gas::Gas::default(), &Type::Address)?;
                         TypedValue::Address)
                     .hash;
-                    let entrypoints = ctm
-                        .get_entrypoints(&mut Ctx::default(), &mut gas::Gas::default())
-                        .unwrap();
+                    let entrypoints = ctm.get_entrypoints(&mut gas::Gas::default()).unwrap();
                     match a.get(&address_hash) {
                         None => {
                             a.insert(address_hash, entrypoints);
@@ -304,8 +302,8 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
                         TypedValue::Int)
                         .clone(),
                     );
-                    let key_ty = parse_ty(&mut Ctx::default(), &mut gas::Gas::default(), &key_ty)?;
-                    let val_ty = parse_ty(&mut Ctx::default(), &mut gas::Gas::default(), &val_ty)?;
+                    let key_ty = parse_ty(&mut gas::Gas::default(), &key_ty)?;
+                    let val_ty = parse_ty(&mut gas::Gas::default(), &val_ty)?;
                     let elts = match elts {
                         Micheline::Seq(elts) => elts,
                         _ => return Err("Big map elements must be a sequence".into()),

@@ -257,7 +257,7 @@ impl<'a> Micheline<'a> {
         gas: &mut Gas,
         value_type: &Micheline,
     ) -> Result<TypedValue<'a>, TcError> {
-        let ty = parse_ty(ctx, gas, value_type)?;
+        let ty = parse_ty(gas, value_type)?;
         typecheck_value(self, ctx, gas, &ty)
     }
 
@@ -277,7 +277,7 @@ impl<'a> Micheline<'a> {
     ) -> Result<Instruction<'a>, TcError> {
         let entrypoints = self_type
             .map(|ty| {
-                let (entrypoints, _, ty) = parse_parameter_ty_with_entrypoints(ctx, gas, ty)?;
+                let (entrypoints, _, ty) = parse_parameter_ty_with_entrypoints(gas, ty)?;
                 ty.ensure_prop(gas, TypeProperty::Passable)?;
                 Ok::<_, TcError>(entrypoints)
             })
@@ -285,21 +285,21 @@ impl<'a> Micheline<'a> {
 
         let TopIsLast(checked_stack) = stack
             .iter()
-            .map(|ty| parse_ty(ctx, gas, ty))
+            .map(|ty| parse_ty(gas, ty))
             .collect::<Result<_, TcError>>()?;
         let mut opt_stack = FailingTypeStack::Ok(checked_stack);
         typecheck_instruction(self, ctx, gas, entrypoints.as_ref(), &mut opt_stack)
     }
 
     /// Parse `Micheline` as a type. Validates the type.
-    pub fn parse_ty(&self, ctx: &mut Ctx, gas: &mut Gas) -> Result<Type, TcError> {
-        parse_ty(ctx, gas, self)
+    pub fn parse_ty(&self, gas: &mut Gas) -> Result<Type, TcError> {
+        parse_ty(gas, self)
     }
 
     /// Interpreting `Micheline` as a contract parameter type, collect its
     /// entrypoints into [Entrypoints].
-    pub fn get_entrypoints(&self, ctx: &mut Ctx, gas: &mut Gas) -> Result<Entrypoints, TcError> {
-        let (entrypoints, _, _) = parse_parameter_ty_with_entrypoints(ctx, gas, self)?;
+    pub fn get_entrypoints(&self, gas: &mut Gas) -> Result<Entrypoints, TcError> {
+        let (entrypoints, _, _) = parse_parameter_ty_with_entrypoints(gas, self)?;
         Ok(entrypoints)
     }
 
@@ -350,13 +350,12 @@ impl<'a> Micheline<'a> {
             }
         }
         let (entrypoints, anns, parameter) = parse_parameter_ty_with_entrypoints(
-            ctx,
             gas,
             parameter_ty.ok_or(TcError::MissingTopLevelElt(Prim::parameter))?,
         )?;
         let storage = storage_ty
             .ok_or(TcError::MissingTopLevelElt(Prim::storage))?
-            .parse_ty(ctx, gas)?;
+            .parse_ty(gas)?;
         parameter.ensure_prop(gas, TypeProperty::Passable)?;
         storage.ensure_prop(gas, TypeProperty::Storable)?;
         let mut stack = tc_stk![Type::new_pair(parameter.clone(), storage.clone())];
@@ -384,12 +383,11 @@ impl<'a> Micheline<'a> {
     }
 }
 
-pub(crate) fn parse_ty(ctx: &mut Ctx, gas: &mut Gas, ty: &Micheline) -> Result<Type, TcError> {
-    parse_ty_with_entrypoints(ctx, gas, ty, None, &mut HashMap::new(), Vec::new())
+pub(crate) fn parse_ty(gas: &mut Gas, ty: &Micheline) -> Result<Type, TcError> {
+    parse_ty_with_entrypoints(gas, ty, None, &mut HashMap::new(), Vec::new())
 }
 
 fn parse_ty_with_entrypoints<'a>(
-    ctx: &mut Ctx,
     gas: &mut Gas,
     ty: &Micheline<'a>,
     mut entrypoints: Option<&mut Entrypoints>,
@@ -400,17 +398,15 @@ fn parse_ty_with_entrypoints<'a>(
     use Prim::*;
     gas.consume(gas::tc_cost::PARSE_TYPE_STEP)?;
     fn make_pair(
-        ctx: &mut Ctx,
         gas: &mut Gas,
         args: (&Micheline, &Micheline, &[Micheline]),
         // NB: the tuple models a slice of at least 2 elements
     ) -> Result<Type, TcError> {
         Ok(match args {
-            (ty1, ty2, []) => Type::new_pair(parse_ty(ctx, gas, ty1)?, parse_ty(ctx, gas, ty2)?),
-            (ty1, ty2, [ty3, rest @ ..]) => Type::new_pair(
-                parse_ty(ctx, gas, ty1)?,
-                make_pair(ctx, gas, (ty2, ty3, rest))?,
-            ),
+            (ty1, ty2, []) => Type::new_pair(parse_ty(gas, ty1)?, parse_ty(gas, ty2)?),
+            (ty1, ty2, [ty3, rest @ ..]) => {
+                Type::new_pair(parse_ty(gas, ty1)?, make_pair(gas, (ty2, ty3, rest))?)
+            }
         })
     }
     let unexpected = || Err(TcError::UnexpectedMicheline(format!("{ty:?}")));
@@ -446,7 +442,7 @@ fn parse_ty_with_entrypoints<'a>(
         App(chain_id, ..) => unexpected()?,
 
         App(ticket, [t], _) => {
-            let t = parse_ty(ctx, gas, t)?;
+            let t = parse_ty(gas, t)?;
             // NB: The inner type of ticket only needs to be comparable.
             // See https://tezos.gitlab.io/michelson-reference/#type-ticket
             t.ensure_prop(gas, TypeProperty::Comparable)?;
@@ -457,51 +453,35 @@ fn parse_ty_with_entrypoints<'a>(
         App(timestamp, [], _) => Type::Timestamp,
         App(timestamp, ..) => unexpected()?,
 
-        App(pair, [ty1, ty2, rest @ ..], _) => make_pair(ctx, gas, (ty1, ty2, rest))?,
+        App(pair, [ty1, ty2, rest @ ..], _) => make_pair(gas, (ty1, ty2, rest))?,
         App(pair, ..) => unexpected()?,
 
         App(or, [l, r], _) => Type::new_or(
-            parse_ty_with_entrypoints(
-                ctx,
-                gas,
-                l,
-                entrypoints.as_deref_mut(),
-                routed_annotations,
-                {
-                    let mut new_path = path.clone();
-                    new_path.push(Direction::Left);
-                    new_path
-                },
-            )?,
-            parse_ty_with_entrypoints(
-                ctx,
-                gas,
-                r,
-                entrypoints.as_deref_mut(),
-                routed_annotations,
-                {
-                    let mut new_path = path.clone();
-                    new_path.push(Direction::Right);
-                    new_path
-                },
-            )?,
+            parse_ty_with_entrypoints(gas, l, entrypoints.as_deref_mut(), routed_annotations, {
+                let mut new_path = path.clone();
+                new_path.push(Direction::Left);
+                new_path
+            })?,
+            parse_ty_with_entrypoints(gas, r, entrypoints.as_deref_mut(), routed_annotations, {
+                let mut new_path = path.clone();
+                new_path.push(Direction::Right);
+                new_path
+            })?,
         ),
 
         App(or, ..) => unexpected()?,
 
-        App(option, [t], _) => Type::new_option(parse_ty(ctx, gas, t)?),
+        App(option, [t], _) => Type::new_option(parse_ty(gas, t)?),
         App(option, ..) => unexpected()?,
 
-        App(list, [t], _) => Type::new_list(parse_ty(ctx, gas, t)?),
+        App(list, [t], _) => Type::new_list(parse_ty(gas, t)?),
         App(list, ..) => unexpected()?,
 
-        App(lambda, [ty1, ty2], _) => {
-            Type::new_lambda(parse_ty(ctx, gas, ty1)?, parse_ty(ctx, gas, ty2)?)
-        }
+        App(lambda, [ty1, ty2], _) => Type::new_lambda(parse_ty(gas, ty1)?, parse_ty(gas, ty2)?),
         App(lambda, ..) => unexpected()?,
 
         App(contract, [t], _) => {
-            let t = parse_ty(ctx, gas, t)?;
+            let t = parse_ty(gas, t)?;
             // NB: despite `contract` type being duplicable and packable, its
             // argument doesn't need to be. The only constraint is that it needs
             // to be passable, as it represents the contract's parameter type.
@@ -512,24 +492,24 @@ fn parse_ty_with_entrypoints<'a>(
         App(contract, ..) => unexpected()?,
 
         App(set, [k], _) => {
-            let k = parse_ty(ctx, gas, k)?;
+            let k = parse_ty(gas, k)?;
             k.ensure_prop(gas, TypeProperty::Comparable)?;
             Type::new_set(k)
         }
         App(set, ..) => unexpected()?,
 
         App(map, [k, v], _) => {
-            let k = parse_ty(ctx, gas, k)?;
+            let k = parse_ty(gas, k)?;
             k.ensure_prop(gas, TypeProperty::Comparable)?;
-            let v = parse_ty(ctx, gas, v)?;
+            let v = parse_ty(gas, v)?;
             Type::new_map(k, v)
         }
         App(map, ..) => unexpected()?,
 
         App(big_map, [k, v], _) => {
-            let k = parse_ty(ctx, gas, k)?;
+            let k = parse_ty(gas, k)?;
             k.ensure_prop(gas, TypeProperty::Comparable)?;
-            let v = parse_ty(ctx, gas, v)?;
+            let v = parse_ty(gas, v)?;
             v.ensure_prop(gas, TypeProperty::BigMapValue)?;
             Type::new_big_map(k, v)
         }
@@ -597,7 +577,6 @@ fn parse_ty_with_entrypoints<'a>(
 
 #[allow(clippy::type_complexity)]
 fn parse_parameter_ty_with_entrypoints<'a>(
-    ctx: &mut Ctx,
     gas: &mut Gas,
     parameter_ty: &Micheline<'a>,
 ) -> Result<
@@ -611,7 +590,6 @@ fn parse_parameter_ty_with_entrypoints<'a>(
     let mut entrypoints = Entrypoints::new();
     let mut routed_annotations = HashMap::new();
     let parameter = parse_ty_with_entrypoints(
-        ctx,
         gas,
         parameter_ty,
         Some(&mut entrypoints),
@@ -1460,7 +1438,7 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(MAP, expect_args!(1 seq), _), _) => unexpected_micheline!(),
 
         (App(PUSH, [t, v], _), ..) => {
-            let t = parse_ty(ctx, gas, t)?;
+            let t = parse_ty(gas, t)?;
             t.ensure_prop(gas, TypeProperty::Pushable)?;
             let v = typecheck_value(v, ctx, gas, &t)?;
             stack.push(t);
@@ -1596,7 +1574,7 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(SOME, expect_args!(0), _), _) => unexpected_micheline!(),
 
         (App(NONE, [ty], _), _) => {
-            let ty = parse_ty(ctx, gas, ty)?;
+            let ty = parse_ty(gas, ty)?;
             stack.push(T::new_option(ty));
             I::None
         }
@@ -1626,7 +1604,7 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(AMOUNT, expect_args!(0), _), _) => unexpected_micheline!(),
 
         (App(NIL, [ty], _), ..) => {
-            let ty = parse_ty(ctx, gas, ty)?;
+            let ty = parse_ty(gas, ty)?;
             stack.push(T::new_list(ty));
             I::Nil
         }
@@ -1664,7 +1642,7 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(CONCAT, expect_args!(0), _), _) => unexpected_micheline!(),
 
         (App(EMPTY_SET, [ty], _), _) => {
-            let ty = parse_ty(ctx, gas, ty)?;
+            let ty = parse_ty(gas, ty)?;
             ty.ensure_prop(gas, TypeProperty::Comparable)?;
             stack.push(T::new_set(ty));
             I::EmptySet
@@ -1672,18 +1650,18 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(EMPTY_SET, expect_args!(1), _), _) => unexpected_micheline!(),
 
         (App(EMPTY_MAP, [kty, vty], _), _) => {
-            let kty = parse_ty(ctx, gas, kty)?;
+            let kty = parse_ty(gas, kty)?;
             kty.ensure_prop(gas, TypeProperty::Comparable)?;
-            let vty = parse_ty(ctx, gas, vty)?;
+            let vty = parse_ty(gas, vty)?;
             stack.push(T::new_map(kty.clone(), vty));
             I::EmptyMap
         }
         (App(EMPTY_MAP, expect_args!(2), _), _) => unexpected_micheline!(),
 
         (App(EMPTY_BIG_MAP, [kty, vty], _), _) => {
-            let kty = parse_ty(ctx, gas, kty)?;
+            let kty = parse_ty(gas, kty)?;
             kty.ensure_prop(gas, TypeProperty::Comparable)?;
-            let vty = parse_ty(ctx, gas, vty)?;
+            let vty = parse_ty(gas, vty)?;
             vty.ensure_prop(gas, TypeProperty::BigMapValue)?;
             stack.push(T::new_big_map(kty.clone(), vty.clone()));
             I::EmptyBigMap(kty, vty)
@@ -1875,7 +1853,7 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(PACK, expect_args!(0), _), _) => unexpected_micheline!(),
 
         (App(UNPACK, [ty], _), [.., T::Bytes]) => {
-            let ty = parse_ty(ctx, gas, ty)?;
+            let ty = parse_ty(gas, ty)?;
             // NB: one would suppose the type needs to be packable, but that's
             // not quite correct, as `contract _` is forbidden. The correct
             // constraint is seemingly "pushable", as "pushable" is just
@@ -1934,7 +1912,7 @@ pub(crate) fn typecheck_instruction<'a>(
 
         (App(LEFT, [ty_right], _), [.., _]) => {
             let ty_left = pop!();
-            let ty_right = parse_ty(ctx, gas, ty_right)?;
+            let ty_right = parse_ty(gas, ty_right)?;
             stack.push(T::new_or(ty_left, ty_right));
             I::Left
         }
@@ -1943,7 +1921,7 @@ pub(crate) fn typecheck_instruction<'a>(
 
         (App(RIGHT, [ty_left], _), [.., _]) => {
             let ty_right = pop!();
-            let ty_left = parse_ty(ctx, gas, ty_left)?;
+            let ty_left = parse_ty(gas, ty_left)?;
             stack.push(T::new_or(ty_left, ty_right));
             I::Right
         }
@@ -1951,8 +1929,8 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(RIGHT, expect_args!(1), _), _) => unexpected_micheline!(),
 
         (App(prim @ (LAMBDA | LAMBDA_REC), [ty1, ty2, Seq(instrs)], _), ..) => {
-            let in_ty = parse_ty(ctx, gas, ty1)?;
-            let out_ty = parse_ty(ctx, gas, ty2)?;
+            let in_ty = parse_ty(gas, ty1)?;
+            let out_ty = parse_ty(gas, ty2)?;
             stack.push(Type::new_lambda(in_ty.clone(), out_ty.clone()));
             let res =
                 typecheck_lambda(instrs, ctx, gas, in_ty, out_ty, matches!(prim, LAMBDA_REC))?;
@@ -2085,7 +2063,7 @@ pub(crate) fn typecheck_instruction<'a>(
             }
             // if no entrypoint is specified, default is assumed
             let entrypoint = entrypoint.unwrap_or_default();
-            let t = parse_ty(ctx, gas, t)?;
+            let t = parse_ty(gas, t)?;
             stack.push(T::new_option(T::new_contract(t.clone())));
             I::Contract(t, entrypoint)
         }
@@ -2153,7 +2131,7 @@ pub(crate) fn typecheck_instruction<'a>(
 
         (App(EMIT, [t], anns), [.., _]) => {
             let emit_val_type = pop!();
-            let emit_type_arg = parse_ty(ctx, gas, t)?;
+            let emit_type_arg = parse_ty(gas, t)?;
             ensure_ty_eq(gas, &emit_type_arg, &emit_val_type)?;
             // NB: the docs for the EMIT instruction
             // https://tezos.gitlab.io/michelson-reference/#instr-EMIT claim
