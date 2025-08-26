@@ -40,9 +40,7 @@ fn run_contract(parameter: Micheline, storage: Micheline) {
     let contract_micheline = contract();
     let mut ctx = Ctx::default();
     let mut gas = Gas::default();
-    let contract_typechecked = contract_micheline
-        .typecheck_script(&mut ctx, &mut gas)
-        .unwrap();
+    let contract_typechecked = contract_micheline.typecheck_script(&mut gas).unwrap();
 
     let (_, new_storage) = contract_typechecked
         .interpret(
