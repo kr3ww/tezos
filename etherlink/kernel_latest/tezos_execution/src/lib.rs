@@ -9,6 +9,7 @@ use mir::ast::{AddressHash, Entrypoint, OperationInfo, TransferTokens};
 use mir::{
     ast::{IntoMicheline, Micheline},
     context::Ctx,
+    gas::Gas,
     parser::Parser,
 };
 use num_bigint::{BigInt, BigUint};
@@ -168,6 +169,7 @@ pub fn execute_internal_operations<'a, Host: Runtime>(
     sender_account: &mut TezlinkOriginatedAccount,
     parser: &'a Parser<'a>,
     ctx: &mut Ctx<'a>,
+    gas: &mut Gas,
     all_internal_receipts: &mut Vec<InternalOperationSum>,
     origination_nonce: &mut OriginationNonce,
 ) -> Result<(), ApplyOperationError> {
@@ -231,6 +233,7 @@ pub fn execute_internal_operations<'a, Host: Runtime>(
                         value,
                         parser,
                         ctx,
+                        gas,
                         all_internal_receipts,
                         origination_nonce,
                     );
@@ -354,6 +357,7 @@ pub fn transfer<'a, Host: Runtime>(
     param: Micheline<'a>,
     parser: &'a Parser<'a>,
     ctx: &mut Ctx<'a>,
+    gas: &mut Gas,
     all_internal_receipts: &mut Vec<InternalOperationSum>,
     origination_nonce: &mut OriginationNonce,
 ) -> Result<TransferSuccess, TransferError> {
@@ -421,8 +425,9 @@ pub fn transfer<'a, Host: Runtime>(
             let storage = dest_account
                 .storage(host)
                 .map_err(|_| TransferError::FailedToFetchContractStorage)?;
-            let (internal_operations, new_storage) =
-                execute_smart_contract(code, storage, entrypoint, param, parser, ctx)?;
+            let (internal_operations, new_storage) = execute_smart_contract(
+                code, storage, entrypoint, param, parser, ctx, gas,
+            )?;
             dest_account
                 .set_storage(host, &new_storage)
                 .map_err(|_| TransferError::FailedToUpdateContractStorage)?;
@@ -434,6 +439,7 @@ pub fn transfer<'a, Host: Runtime>(
                 &mut dest_account,
                 parser,
                 ctx,
+                gas,
                 all_internal_receipts,
                 origination_nonce,
             )
@@ -482,6 +488,7 @@ pub fn transfer_external<Host: Runtime>(
         None => (&Entrypoint::default(), Micheline::from(())),
     };
     let mut ctx = Ctx::default();
+    let mut gas = Gas::default();
     ctx.source = address_from_contract(source_contract.clone());
     ctx.operation_group_hash = origination_nonce.operation.0 .0;
     ctx.set_origination_counter(origination_nonce.index);
@@ -497,6 +504,7 @@ pub fn transfer_external<Host: Runtime>(
         value,
         &parser,
         &mut ctx,
+        &mut gas,
         all_internal_receipts,
         origination_nonce,
     )
@@ -525,16 +533,18 @@ fn originate_contract<Host: Runtime>(
     if typecheck {
         let parser = Parser::new();
         let mut ctx = Ctx::default();
+        let mut gas = Gas::default();
         let contract_micheline = Micheline::decode_raw(&parser.arena, &script.code)
             .map_err(|e| OriginationError::MichelineDecodeError(e.to_string()))?;
-        let contract_typechecked =
-            contract_micheline.typecheck_script(&mut ctx).map_err(|e| {
+        let contract_typechecked = contract_micheline
+            .typecheck_script(&mut ctx, &mut gas)
+            .map_err(|e| {
                 OriginationError::MirTypecheckingError(format!("Script : {e}"))
             })?;
         let storage_micheline = Micheline::decode_raw(&parser.arena, &script.storage)
             .map_err(|e| OriginationError::MichelineDecodeError(e.to_string()))?;
         contract_typechecked
-            .typecheck_storage(&mut ctx, &storage_micheline)
+            .typecheck_storage(&mut ctx, &mut gas, &storage_micheline)
             .map_err(|e| {
                 OriginationError::MirTypecheckingError(format!("Storage : {e}"))
             })?;
@@ -745,15 +755,17 @@ fn execute_smart_contract<'a>(
     value: Micheline<'a>,
     parser: &'a Parser<'a>,
     ctx: &mut Ctx<'a>,
+    gas: &mut Gas,
 ) -> Result<(impl Iterator<Item = OperationInfo<'a>>, Vec<u8>), TransferError> {
     // Parse and typecheck the contract
     let contract_micheline = Micheline::decode_raw(&parser.arena, &code)?;
-    let contract_typechecked = contract_micheline.typecheck_script(ctx)?;
+    let contract_typechecked = contract_micheline.typecheck_script(ctx, gas)?;
     let storage_micheline = Micheline::decode_raw(&parser.arena, &storage)?;
 
     // Execute the contract
     let (internal_operations, new_storage) = contract_typechecked.interpret(
         ctx,
+        gas,
         &parser.arena,
         value,
         entrypoint,
