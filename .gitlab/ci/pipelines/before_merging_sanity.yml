@@ -59,6 +59,7 @@ sanity_ci_duplicate:
   - make --silent -C manifest check
   - make --silent -C ci check
   after_script:
+  - echo $CI_PROJECT_DIR
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 docker:hadolint:
