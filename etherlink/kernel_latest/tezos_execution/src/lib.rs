@@ -15,6 +15,7 @@ use mir::{
 use num_bigint::{BigInt, BigUint};
 use num_traits::ops::checked::CheckedMul;
 use num_traits::ops::checked::CheckedSub;
+use std::collections::HashMap;
 use tezos_crypto_rs::{hash::ContractKt1Hash, PublicKeyWithHash};
 use tezos_data_encoding::types::Narith;
 use tezos_evm_logging::{log, Level::*, Verbosity};
@@ -416,26 +417,31 @@ pub fn transfer<'a, Host: Runtime>(
             let storage = dest_account
                 .storage(host)
                 .map_err(|_| TransferError::FailedToFetchContractStorage)?;
-            let ctx = Ctx {
-                sender: address_from_contract(sender_contract.clone()),
-                amount: amount.0.clone().try_into().map_err(
-                    |err: num_bigint::TryFromBigIntError<num_bigint::BigUint>| {
-                        TransferError::MirAmountToNarithError(err.to_string())
-                    },
-                )?,
-                self_address: address_from_contract(dest_contract.clone()),
-                balance: balance.0.try_into().map_err(
-                    |err: num_bigint::TryFromBigIntError<num_bigint::BigUint>| {
-                        TransferError::MirAmountToNarithError(err.to_string())
-                    },
-                )?,
-                source: source.clone(),
-                operation_group_hash: origination_nonce.operation.0 .0,
-                ..Ctx::default()
-            };
-            let (internal_operations, new_storage) = execute_smart_contract(
-                code, storage, entrypoint, param, parser, &ctx, state, gas,
-            )?;
+            let (internal_operations, new_storage) = {
+                let ctx = Ctx {
+                    sender: address_from_contract(sender_contract.clone()),
+                    amount: amount.0.clone().try_into().map_err(
+                        |err: num_bigint::TryFromBigIntError<num_bigint::BigUint>| {
+                            TransferError::MirAmountToNarithError(err.to_string())
+                        },
+                    )?,
+                    self_address: address_from_contract(dest_contract.clone()),
+                    balance: balance.0.try_into().map_err(
+                        |err: num_bigint::TryFromBigIntError<num_bigint::BigUint>| {
+                            TransferError::MirAmountToNarithError(err.to_string())
+                        },
+                    )?,
+                    source: source.clone(),
+                    operation_group_hash: origination_nonce.operation.0 .0,
+                    lookup_contract: Box::new(|address| {
+                        get_contract_entrypoint(host, context, address)
+                    }),
+                    ..Ctx::default()
+                };
+                execute_smart_contract(
+                    code, storage, entrypoint, param, parser, &ctx, state, gas,
+                )
+            }?;
             dest_account
                 .set_storage(host, &new_storage)
                 .map_err(|_| TransferError::FailedToUpdateContractStorage)?;
@@ -462,6 +468,32 @@ pub fn transfer<'a, Host: Runtime>(
             })
         }
     }
+}
+
+fn get_contract_entrypoint(
+    host: &impl Runtime,
+    context: &context::Context,
+    address: &AddressHash,
+) -> Option<HashMap<mir::ast::Entrypoint, mir::ast::Type>> {
+    let contract = contract_from_address(address.clone()).ok()?;
+    let contract_account =
+        TezlinkOriginatedAccount::from_contract(context, &contract).ok()?;
+    let code = contract_account.code(host).ok()?;
+    let mut gas = Gas::default();
+    let parser = Parser::new();
+    let micheline = Micheline::decode_raw(&parser.arena, &code).ok()?;
+    let typechecked = micheline.typecheck_script(&mut gas).ok()?;
+    let entrypoints_annotations = typechecked.annotations;
+    // Cast  the entry_points_annotations to the expected type
+    let entrypoints = entrypoints_annotations
+        .into_iter()
+        .filter_map(|(field_annotation, (_, ty))| {
+            mir::ast::Entrypoint::try_from(field_annotation)
+                .ok()
+                .map(|entrypoint| (entrypoint, ty.clone()))
+        })
+        .collect();
+    Some(entrypoints)
 }
 
 // Handles manager transfer operations.
