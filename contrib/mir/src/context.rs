@@ -11,7 +11,6 @@
 use crate::ast::big_map::{InMemoryLazyStorage, LazyStorage};
 use crate::ast::michelson_address::entrypoint::Entrypoints;
 use crate::ast::michelson_address::AddressHash;
-use crate::gas::Gas;
 use num_bigint::{BigInt, BigUint};
 use std::collections::HashMap;
 use tezos_crypto_rs::{hash::OperationHash, public_key_hash::PublicKeyHash};
@@ -19,8 +18,6 @@ use tezos_crypto_rs::{hash::OperationHash, public_key_hash::PublicKeyHash};
 #[allow(missing_docs)]
 pub trait CtxTrait<'a> {
     type BigMapStorage: LazyStorage<'a>;
-
-    fn gas(&mut self) -> &mut Gas;
 
     fn amount(&self) -> i64;
 
@@ -61,8 +58,6 @@ pub trait CtxTrait<'a> {
 /// [Ctx] includes "outer context" required for typechecking and interpreting
 /// Michelson.
 pub struct Ctx<'a> {
-    /// [Gas] counter. Defaults to [`Gas::default()`]
-    pub gas: Gas,
     /// Transfer amount that initiated this execution. Defaults to `0`
     pub amount: i64,
     /// Contract balance. Defaults to `0`.
@@ -179,7 +174,6 @@ impl<'a> Ctx<'a> {
 impl Default for Ctx<'_> {
     fn default() -> Self {
         Ctx {
-            gas: Gas::default(),
             balance: 0,
             amount: 0,
             level: 0u32.into(),
@@ -211,10 +205,6 @@ impl Default for Ctx<'_> {
 
 impl<'a> CtxTrait<'a> for Ctx<'a> {
     type BigMapStorage = InMemoryLazyStorage<'a>;
-
-    fn gas(&mut self) -> &mut Gas {
-        &mut self.gas
-    }
 
     fn amount(&self) -> i64 {
         self.amount

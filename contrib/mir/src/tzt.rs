@@ -143,13 +143,14 @@ fn typecheck_stack<'a>(
     m_big_maps: Option<InMemoryLazyStorage<'a>>,
 ) -> Result<Vec<(Type, TypedValue<'a>)>, TcError> {
     let mut ctx = Ctx::default();
+    let mut gas = gas::Gas::default();
     populate_ctx_with_known_contracts(&mut ctx, self_param, m_other_contracts);
     ctx.set_big_map_storage(m_big_maps.unwrap_or_default());
 
     stk.into_iter()
         .map(|(t, v)| {
-            let t = parse_ty(&mut ctx, &t)?;
-            let tc_val = typecheck_value(&v, &mut ctx, &t)?;
+            let t = parse_ty(&mut ctx, &mut gas, &t)?;
+            let tc_val = typecheck_value(&v, &mut ctx, &mut gas, &t)?;
             Ok((t, tc_val))
         })
         .collect()
@@ -232,7 +233,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
         let self_addr = match m_self {
             Some(s) => Some(
                 irrefutable_match!(
-                typecheck_value(&s, &mut Ctx::default(), &Type::Address)?;
+                typecheck_value(&s, &mut Ctx::default(), &mut gas::Gas::default(), &Type::Address)?;
                 TypedValue::Address
                 )
                 .hash,
@@ -241,13 +242,13 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
         };
 
         let parameter = match m_parameter {
-            Some(p) => Some(p.get_entrypoints(&mut Ctx::default())?),
+            Some(p) => Some(p.get_entrypoints(&mut Ctx::default(), &mut gas::Gas::default())?),
             None => None,
         };
 
         let source = match m_source {
             Some(s) => Some(irrefutable_match!(
-            typecheck_value(&s, &mut Ctx::default(), &Type::KeyHash)?;
+            typecheck_value(&s, &mut Ctx::default(), &mut gas::Gas::default(), &Type::KeyHash)?;
             TypedValue::KeyHash
             )),
             None => None,
@@ -256,7 +257,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
         let sender = match m_sender {
             Some(s) => Some(
                 irrefutable_match!(
-                typecheck_value(&s, &mut Ctx::default(), &Type::Address)?;
+                typecheck_value(&s, &mut Ctx::default(), &mut gas::Gas::default(), &Type::Address)?;
                 TypedValue::Address
                 )
                 .hash,
@@ -269,10 +270,12 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
                 let mut a = HashMap::new();
                 for (ahm, ctm) in oc {
                     let address_hash = irrefutable_match!(
-                        typecheck_value(&ahm, &mut Ctx::default(), &Type::Address)?;
+                        typecheck_value(&ahm, &mut Ctx::default(), &mut gas::Gas::default(), &Type::Address)?;
                         TypedValue::Address)
                     .hash;
-                    let entrypoints = ctm.get_entrypoints(&mut Ctx::default()).unwrap();
+                    let entrypoints = ctm
+                        .get_entrypoints(&mut Ctx::default(), &mut gas::Gas::default())
+                        .unwrap();
                     match a.get(&address_hash) {
                         None => {
                             a.insert(address_hash, entrypoints);
@@ -293,12 +296,12 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
                 for (idx, key_ty, val_ty, elts) in bm {
                     let idx = BigMapId(
                         irrefutable_match!(
-                        typecheck_value(&idx, &mut Ctx::default(), &Type::Int)?;
+                        typecheck_value(&idx, &mut Ctx::default(), &mut gas::Gas::default(), &Type::Int)?;
                         TypedValue::Int)
                         .clone(),
                     );
-                    let key_ty = parse_ty(&mut Ctx::default(), &key_ty)?;
-                    let val_ty = parse_ty(&mut Ctx::default(), &val_ty)?;
+                    let key_ty = parse_ty(&mut Ctx::default(), &mut gas::Gas::default(), &key_ty)?;
+                    let val_ty = parse_ty(&mut Ctx::default(), &mut gas::Gas::default(), &val_ty)?;
                     let elts = match elts {
                         Micheline::Seq(elts) => elts,
                         _ => return Err("Big map elements must be a sequence".into()),
@@ -311,10 +314,20 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
                                 // pattern match with a condition to ensure length is 2
                                 Micheline::App(Prim::Elt, kv, _) if kv.len() == 2 => {
                                     let (k_raw, v_raw) = (&kv[0], &kv[1]);
-                                    let k = typecheck_value(k_raw, &mut Ctx::default(), &key_ty)
-                                        .unwrap();
-                                    let v = typecheck_value(v_raw, &mut Ctx::default(), &val_ty)
-                                        .unwrap();
+                                    let k = typecheck_value(
+                                        k_raw,
+                                        &mut Ctx::default(),
+                                        &mut gas::Gas::default(),
+                                        &key_ty,
+                                    )
+                                    .unwrap();
+                                    let v = typecheck_value(
+                                        v_raw,
+                                        &mut Ctx::default(),
+                                        &mut gas::Gas::default(),
+                                        &val_ty,
+                                    )
+                                    .unwrap();
                                     Ok((k, v))
                                 }
                                 _ => Err(
@@ -369,7 +382,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
             chain_id: m_chain_id
                 .map(|v| {
                     Ok::<_, TcError>(irrefutable_match!(
-                    typecheck_value(&v, &mut Ctx::default(), &Type::ChainId)?;
+                    typecheck_value(&v, &mut Ctx::default(), &mut gas::Gas::default(), &Type::ChainId)?;
                     TypedValue::ChainId
                     ))
                 })
@@ -492,6 +505,7 @@ pub(crate) enum TztOutput<'a> {
 fn execute_tzt_test_code<'a>(
     code: Micheline<'a>,
     ctx: &mut Ctx<'a>,
+    gas: &mut gas::Gas,
     arena: &'a Arena<Micheline<'a>>,
     m_parameter: Option<Entrypoints>,
     input: Vec<(Type, TypedValue<'a>)>,
@@ -510,9 +524,9 @@ fn execute_tzt_test_code<'a>(
     // This value along with the test expectation
     // from the test file will be used to decide if
     // the test was a success or a fail.
-    let typechecked_code = typecheck_instruction(&code, ctx, Some(&parameter), &mut t_stack)?;
+    let typechecked_code = typecheck_instruction(&code, ctx, gas, Some(&parameter), &mut t_stack)?;
     let mut i_stack: IStack = TopIsFirst::from(vals).0;
-    typechecked_code.interpret(ctx, arena, &mut i_stack)?;
+    typechecked_code.interpret(ctx, gas, arena, &mut i_stack)?;
     Ok((t_stack, i_stack))
 }
 
@@ -528,7 +542,7 @@ pub fn run_tzt_test<'a>(
     // expectation from the test, and declare the result of the test
     // accordingly.
     let mut ctx = Ctx::default();
-    ctx.gas = crate::gas::Gas::default();
+    let mut gas = crate::gas::Gas::default();
     ctx.amount = test.amount.unwrap_or_default();
     ctx.balance = test.balance.unwrap_or_default();
     ctx.chain_id = test.chain_id.unwrap_or(Ctx::default().chain_id);
@@ -549,7 +563,13 @@ pub fn run_tzt_test<'a>(
 
     ctx.now = test.now.clone().unwrap_or(Ctx::default().now);
 
-    let execution_result =
-        execute_tzt_test_code(test.code, &mut ctx, arena, test.parameter, test.input);
-    check_expectation(&mut ctx, test.output, execution_result)
+    let execution_result = execute_tzt_test_code(
+        test.code,
+        &mut ctx,
+        &mut gas,
+        arena,
+        test.parameter,
+        test.input,
+    );
+    check_expectation(&mut ctx, &mut gas, test.output, execution_result)
 }

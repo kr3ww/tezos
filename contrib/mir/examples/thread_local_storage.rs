@@ -9,6 +9,7 @@
 
 use mir::ast::*;
 use mir::context::Ctx;
+use mir::gas::Gas;
 use mir::parser::Parser;
 use std::cell::RefCell;
 
@@ -30,13 +31,17 @@ fn run_contract(parameter: Micheline) {
     let parser = Parser::new();
     let contract_micheline = parser.parse_top_level(SCRIPT).unwrap();
     let mut ctx = Ctx::default();
-    let contract_typechecked = contract_micheline.typecheck_script(&mut ctx).unwrap();
+    let mut gas = Gas::default();
+    let contract_typechecked = contract_micheline
+        .typecheck_script(&mut ctx, &mut gas)
+        .unwrap();
     STORAGE.with(|storage| {
         storage.replace_with(|storage| {
             let storage = Micheline::decode_raw(&parser.arena, storage).unwrap();
             let (_, new_storage) = contract_typechecked
                 .interpret(
                     &mut ctx,
+                    &mut gas,
                     &parser.arena,
                     parameter,
                     &Entrypoint::default(),

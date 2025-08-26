@@ -7,6 +7,7 @@
 
 use mir::ast::*;
 use mir::context::Ctx;
+use mir::gas::Gas;
 use mir::parser::Parser;
 
 /// A simple contract that peformas arithmetic operations on an integer storage.
@@ -43,12 +44,13 @@ fn run_contract<'a>(
     entrypoint: &str,
     contract_typechecked: &ContractScript<'a>,
     ctx: &mut Ctx<'a>,
+    gas: &mut Gas,
     parser: &'a Parser<'a>,
 ) {
     let entrypoint =
         Entrypoint::try_from(entrypoint).expect("Entrypoint should be valid, check the string");
     let (_, new_storage) = contract_typechecked
-        .interpret(ctx, &parser.arena, parameter, &entrypoint, &storage)
+        .interpret(ctx, gas, &parser.arena, parameter, &entrypoint, &storage)
         .unwrap();
     let TypedValue::Int(storage_int) = &new_storage else {
         unreachable!()
@@ -60,13 +62,17 @@ fn main() {
     let parser = Parser::new();
     let contract_micheline = parser.parse_top_level(SCRIPT).unwrap();
     let mut ctx = Ctx::default();
-    let contract_typechecked = contract_micheline.typecheck_script(&mut ctx).unwrap();
+    let mut gas = Gas::default();
+    let contract_typechecked = contract_micheline
+        .typecheck_script(&mut ctx, &mut gas)
+        .unwrap();
     run_contract(
         30.into(),
         20.into(),
         "increment",
         &contract_typechecked,
         &mut ctx,
+        &mut gas,
         &parser,
     ); // prints "50"
     run_contract(
@@ -75,6 +81,7 @@ fn main() {
         "decrement",
         &contract_typechecked,
         &mut ctx,
+        &mut gas,
         &parser,
     ); // prints "-20"
     run_contract(
@@ -83,6 +90,7 @@ fn main() {
         "set",
         &contract_typechecked,
         &mut ctx,
+        &mut gas,
         &parser,
     ); // prints "7"
     run_contract(
@@ -91,6 +99,7 @@ fn main() {
         "double",
         &contract_typechecked,
         &mut ctx,
+        &mut gas,
         &parser,
     ); // prints "18"
     run_contract(
@@ -99,6 +108,7 @@ fn main() {
         "reset",
         &contract_typechecked,
         &mut ctx,
+        &mut gas,
         &parser,
     ); // prints "0"
 }

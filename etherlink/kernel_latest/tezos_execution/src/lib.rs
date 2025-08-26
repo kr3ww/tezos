@@ -340,7 +340,7 @@ fn execute_internal_operations<'a, Host: Runtime>(
     Ok(())
 }
 
-struct Ctx<'a, Host, Context, Gas, OpCounter, OrigNonce> {
+struct Ctx<'a, Host, Context, OpCounter, OrigNonce> {
     host: Host,
     context: Context,
     sender: AddressHash,
@@ -352,7 +352,6 @@ struct Ctx<'a, Host, Context, Gas, OpCounter, OrigNonce> {
     chain_id: ChainId,
 
     source: PublicKeyHash,
-    gas: Gas,
     operation_counter: OpCounter,
     origination_nonce: OrigNonce,
 
@@ -360,7 +359,7 @@ struct Ctx<'a, Host, Context, Gas, OpCounter, OrigNonce> {
 }
 
 impl<'a, Host: Runtime> CtxTrait<'a>
-    for Ctx<'a, &mut Host, &Context, &mut mir::gas::Gas, &mut u128, &mut OriginationNonce>
+    for Ctx<'a, &mut Host, &Context, &mut u128, &mut OriginationNonce>
 {
     type BigMapStorage = mir::ast::big_map::InMemoryLazyStorage<'a>;
 
@@ -382,10 +381,6 @@ impl<'a, Host: Runtime> CtxTrait<'a>
 
     fn balance(&self) -> i64 {
         self.balance
-    }
-
-    fn gas(&mut self) -> &mut mir::gas::Gas {
-        self.gas
     }
 
     fn level(&self) -> BigUint {
@@ -515,7 +510,6 @@ fn transfer<'a, Host: Runtime>(
             let mut ctx = Ctx {
                 host,
                 context,
-                gas,
                 source: source_account.pkh().clone(),
                 sender,
                 amount,
@@ -529,10 +523,9 @@ fn transfer<'a, Host: Runtime>(
                 lazy_storage: mir::ast::big_map::InMemoryLazyStorage::new(),
             };
             let (internal_operations, new_storage) = execute_smart_contract(
-                code, storage, entrypoint, param, parser, &mut ctx,
+                code, storage, entrypoint, param, parser, &mut ctx, gas,
             )?;
             let host = ctx.host;
-            let gas = ctx.gas;
             dest_account
                 .set_storage(host, &new_storage)
                 .map_err(|_| TransferError::FailedToUpdateContractStorage)?;
@@ -574,12 +567,11 @@ fn get_contract_entrypoint(
     let code = contract_account.code(host).ok()?;
     let parser = Parser::new();
     let micheline = Micheline::decode_raw(&parser.arena, &code).ok()?;
-    // Note: to typecheck a script, MIR only uses the ctx argument to
-    // consume gas, so it's not a problem to use default values here
-    // except the gas field which should be propagated here.
+    // Note: to typecheck a script, MIR does not use the ctx argument,
+    // so it's not a problem to use default values here
     // TODO (Linear issue L2-383): handle gas consumption here.
     let typechecked = micheline
-        .typecheck_script(&mut mir::context::Ctx::default())
+        .typecheck_script(&mut mir::context::Ctx::default(), &mut Gas::default())
         .ok()?;
     let entrypoints_annotations = typechecked.annotations;
     // Cast  the entry_points_annotations to the expected type
@@ -670,16 +662,18 @@ fn originate_contract<Host: Runtime>(
     if typecheck {
         let parser = Parser::new();
         let mut ctx = mir::context::Ctx::default();
+        let mut gas = Gas::default();
         let contract_micheline = Micheline::decode_raw(&parser.arena, &script.code)
             .map_err(|e| OriginationError::MichelineDecodeError(e.to_string()))?;
-        let contract_typechecked =
-            contract_micheline.typecheck_script(&mut ctx).map_err(|e| {
+        let contract_typechecked = contract_micheline
+            .typecheck_script(&mut ctx, &mut gas)
+            .map_err(|e| {
                 OriginationError::MirTypecheckingError(format!("Script : {e}"))
             })?;
         let storage_micheline = Micheline::decode_raw(&parser.arena, &script.storage)
             .map_err(|e| OriginationError::MichelineDecodeError(e.to_string()))?;
         contract_typechecked
-            .typecheck_storage(&mut ctx, &storage_micheline)
+            .typecheck_storage(&mut ctx, &mut gas, &storage_micheline)
             .map_err(|e| {
                 OriginationError::MirTypecheckingError(format!("Storage : {e}"))
             })?;
@@ -872,15 +866,17 @@ fn execute_smart_contract<'a>(
     value: Micheline<'a>,
     parser: &'a Parser<'a>,
     ctx: &mut impl CtxTrait<'a>,
+    gas: &mut Gas,
 ) -> Result<(impl Iterator<Item = OperationInfo<'a>>, Vec<u8>), TransferError> {
     // Parse and typecheck the contract
     let contract_micheline = Micheline::decode_raw(&parser.arena, &code)?;
-    let contract_typechecked = contract_micheline.typecheck_script(ctx)?;
+    let contract_typechecked = contract_micheline.typecheck_script(ctx, gas)?;
     let storage_micheline = Micheline::decode_raw(&parser.arena, &storage)?;
 
     // Execute the contract
     let (internal_operations, new_storage) = contract_typechecked.interpret(
         ctx,
+        gas,
         &parser.arena,
         value,
         entrypoint,

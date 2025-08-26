@@ -11,6 +11,7 @@ use super::*;
 
 fn check_error_expectation<'a>(
     ctx: &mut Ctx<'a>,
+    gas: &mut gas::Gas,
     err_exp: ErrorExpectation<'a>,
     err: TestError<'a>,
 ) -> Result<(), TztTestError<'a>> {
@@ -27,7 +28,7 @@ fn check_error_expectation<'a>(
             Ok(())
         }
         (Ex::InterpreterError(i_error), Er::InterpreterError(res_i_error))
-            if unify_interpreter_error(ctx, &i_error, &res_i_error) =>
+            if unify_interpreter_error(ctx, gas, &i_error, &res_i_error) =>
         {
             Ok(())
         }
@@ -58,6 +59,7 @@ fn compare_typed_stacks(
 
 fn unify_interpreter_error<'a>(
     ctx: &mut Ctx<'a>,
+    gas: &mut gas::Gas,
     exp: &InterpreterErrorExpectation<'a>,
     err: &InterpretError,
 ) -> bool {
@@ -66,7 +68,7 @@ fn unify_interpreter_error<'a>(
         (FailedWith(value), InterpretError::FailedWith(typ, failed_typed_value)) => {
             // Here we typecheck the untyped value from the expectation using the
             // typed of the failed value we get from the interpreter.
-            match typecheck_value(value, ctx, typ) {
+            match typecheck_value(value, ctx, gas, typ) {
                 Ok(exp_typed_val) => {
                     compare_typed_values(exp_typed_val, failed_typed_value.clone())
                 }
@@ -83,6 +85,7 @@ fn unify_interpreter_error<'a>(
 
 pub fn check_expectation<'a>(
     ctx: &mut Ctx<'a>,
+    gas: &mut gas::Gas,
     expected: TestExpectation<'a>,
     real: Result<(FailingTypeStack, IStack<'a>), TestError<'a>>,
 ) -> Result<(), TztTestError<'a>> {
@@ -121,6 +124,6 @@ pub fn check_expectation<'a>(
             // a failure, fail the test.
             Err(UnexpectedSuccess(e, i_stack))
         }
-        (ExpectError(err_exp), Err(t_error)) => check_error_expectation(ctx, err_exp, t_error),
+        (ExpectError(err_exp), Err(t_error)) => check_error_expectation(ctx, gas, err_exp, t_error),
     }
 }

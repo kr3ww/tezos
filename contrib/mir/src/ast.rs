@@ -967,15 +967,16 @@ mod test_untypers {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::{ast::test_strategies as TS, context::Ctx, typechecker::typecheck_value};
+    use crate::{ast::test_strategies as TS, context::Ctx, gas::Gas, typechecker::typecheck_value};
 
     proptest! {
         #[test]
         fn value_typecheck_untype_roundtrip(typed in TS::typed_value_and_type()) {
             let arena = Arena::new();
             let mut ctx = Ctx::default();
+            let mut gas = Gas::default();
             let untyped = typed.val.clone().into_micheline_optimized_legacy(&arena);
-            let typed_ = typecheck_value(&untyped, &mut ctx, &typed.ty);
+            let typed_ = typecheck_value(&untyped, &mut ctx, &mut gas, &typed.ty);
             assert_eq!(typed_, Ok(typed.val))
         }
     }
