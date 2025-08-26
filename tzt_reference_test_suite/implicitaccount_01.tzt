@@ -1,0 +1,3 @@
+code { IMPLICIT_ACCOUNT } ;
+input { Stack_elt key_hash "tz2W9bQBwqtoBpLmRWJeXJb7niwHKgCJASWr" } ;
+output { Stack_elt (contract unit) "tz2W9bQBwqtoBpLmRWJeXJb7niwHKgCJASWr" }
