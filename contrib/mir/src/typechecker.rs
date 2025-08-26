@@ -253,7 +253,7 @@ impl<'a> Micheline<'a> {
     /// Validates the type.
     pub fn typecheck_value(
         &self,
-        ctx: &mut Ctx,
+        ctx: &Ctx,
         gas: &mut Gas,
         value_type: &Micheline,
     ) -> Result<TypedValue<'a>, TcError> {
@@ -1431,7 +1431,7 @@ pub(crate) fn typecheck_instruction<'a>(
             let t = parse_ty(gas, t)?;
             t.ensure_prop(gas, TypeProperty::Pushable)?;
             // Typechecking a value in a pushable type never uses the context
-            let v = typecheck_value(v, &mut Ctx::default(), gas, &t)?;
+            let v = typecheck_value(v, &Ctx::default(), gas, &t)?;
             stack.push(t);
             I::Push(v)
         }
@@ -2206,7 +2206,7 @@ pub(crate) fn typecheck_instruction<'a>(
 }
 
 pub(crate) fn typecheck_contract_address(
-    _ctx: &mut Ctx,
+    _ctx: &Ctx,
     _gas: &mut Gas,
     address: Address,
     ep: Entrypoint,
@@ -2289,7 +2289,7 @@ fn get_nth_field_ref(mut m: u16, mut ty: &mut Type) -> Result<&mut Type, Type> {
 /// illegal types like `set operation` or `contract operation`.
 pub(crate) fn typecheck_value<'a>(
     v: &Micheline<'a>,
-    ctx: &mut Ctx,
+    ctx: &Ctx,
     gas: &mut Gas,
     t: &Type,
 ) -> Result<TypedValue<'a>, TcError> {
@@ -2640,7 +2640,7 @@ where
 }
 
 fn typecheck_set<'a>(
-    ctx: &mut Ctx,
+    ctx: &Ctx,
     gas: &mut Gas,
     set_ty: &Type,
     elem_ty: &Type,
@@ -2667,7 +2667,7 @@ fn typecheck_set<'a>(
 
 // A helper function that handles the common map-typechecking logic.
 fn typecheck_map_common<'a, V, F>(
-    ctx: &mut Ctx,
+    ctx: &Ctx,
     gas: &mut Gas,
     map_ty: &Type,
     key_type: &Type,
@@ -2675,7 +2675,7 @@ fn typecheck_map_common<'a, V, F>(
     check_parse_value: F,
 ) -> Result<BTreeMap<TypedValue<'a>, V>, TcError>
 where
-    F: Fn(&Micheline<'a>, &mut Ctx, &mut Gas) -> Result<V, TcError>,
+    F: Fn(&Micheline<'a>, &Ctx, &mut Gas) -> Result<V, TcError>,
 {
     gas.consume(gas::tc_cost::construct_map(
         key_type.size_for_gas(),
@@ -2685,7 +2685,7 @@ where
     let ctx_cell = std::cell::RefCell::new(ctx);
     let gas_cell = std::cell::RefCell::new(gas);
     let tc_elt = |mich: &Micheline<'a>,
-                  local_ctx: &mut Ctx,
+                  local_ctx: &Ctx,
                   gas: &mut Gas|
      -> Result<(TypedValue<'a>, V), TcError> {
         match mich {
@@ -2718,7 +2718,7 @@ where
 }
 
 fn typecheck_map<'a>(
-    ctx: &mut Ctx,
+    ctx: &Ctx,
     gas: &mut Gas,
     map_ty: &Type,
     key_type: &Type,
@@ -2737,7 +2737,7 @@ fn typecheck_map<'a>(
 }
 
 fn typecheck_big_map<'a>(
-    ctx: &mut Ctx,
+    ctx: &Ctx,
     gas: &mut Gas,
     map_ty: &Type,
     key_type: &Type,
@@ -3851,7 +3851,7 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_value(
                 &"foo".into(),
-                &mut Ctx::default(),
+                &Ctx::default(),
                 &mut Gas::default(),
                 &Type::String
             ),
@@ -5952,11 +5952,11 @@ mod typecheck_tests {
     // because `list unit` is not comparable and therefore `map (list unit) unit` is
     // not well formed.
     fn test_invalid_map_value() {
-        let mut ctx = Ctx::default();
+        let ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
             Micheline::Seq(&[]).typecheck_value(
-                &mut ctx,
+                &ctx,
                 &mut gas,
                 &app!(map[app!(list[app!(unit)]), app!(unit)])
             ),
@@ -6028,11 +6028,11 @@ mod typecheck_tests {
     // because `list unit` is not comparable and therefore `big_map (list unit) unit` is
     // not well formed.
     fn test_invalid_big_map_value() {
-        let mut ctx = Ctx::default();
+        let ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
             Micheline::Seq(&[]).typecheck_value(
-                &mut ctx,
+                &ctx,
                 &mut gas,
                 &app!(big_map[app!(list[app!(unit)]), app!(unit)])
             ),
@@ -6057,7 +6057,7 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_value(
                 &Micheline::Int(0.into()),
-                &mut ctx,
+                &ctx,
                 &mut gas,
                 &Type::new_big_map(Type::Int, Type::Int)
             ),
@@ -6073,7 +6073,7 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_value(
                 &Micheline::Int(5.into()),
-                &mut ctx,
+                &ctx,
                 &mut gas,
                 &Type::new_big_map(Type::Int, Type::Int)
             ),
@@ -6086,7 +6086,7 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_value(
                 &Micheline::Int(0.into()),
-                &mut ctx,
+                &ctx,
                 &mut gas,
                 &Type::new_big_map(Type::Nat, Type::Int)
             ),
@@ -6097,7 +6097,7 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_value(
                 &Micheline::Int(0.into()),
-                &mut ctx,
+                &ctx,
                 &mut gas,
                 &Type::new_big_map(Type::Int, Type::Nat)
             ),
@@ -6108,7 +6108,7 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_value(
                 &seq!(app!(Elt[7, 8])),
-                &mut ctx,
+                &ctx,
                 &mut gas,
                 &Type::new_big_map(Type::Int, Type::Int)
             ),
@@ -6124,7 +6124,7 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_value(
                 &seq!(app!(Elt["a", 8])),
-                &mut ctx,
+                &ctx,
                 &mut gas,
                 &Type::new_big_map(Type::Int, Type::Int)
             ),
@@ -6138,7 +6138,7 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_value(
                 &app!(Pair[0, seq!(app!(Elt[7, 8]))]),
-                &mut ctx,
+                &ctx,
                 &mut gas,
                 &Type::new_big_map(Type::Int, Type::Int)
             ),
@@ -6152,7 +6152,7 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_value(
                 &app!(Pair[0, seq!(app!(Elt[7, app!(Some[8])]))]),
-                &mut ctx,
+                &ctx,
                 &mut gas,
                 &Type::new_big_map(Type::Int, Type::Int)
             ),
@@ -6168,7 +6168,7 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_value(
                 &app!(Pair[0, seq!(app!(Elt[7, app!(None)]))]),
-                &mut ctx,
+                &ctx,
                 &mut gas,
                 &Type::new_big_map(Type::Int, Type::Int)
             ),
@@ -7492,7 +7492,7 @@ mod typecheck_tests {
 
     #[test]
     fn typecheck_forged_ticket() {
-        let mut ctx = Ctx::default();
+        let ctx = Ctx::default();
         let mut gas = Gas::default();
         let ticket: super::Ticket = super::Ticket {
             ticketer: AddressHash::try_from("tz1T1K14rZ46m1GT1kPVwZWkSHxNSDZgM71h").unwrap(),
@@ -7502,7 +7502,7 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_value(
                 &parse("Pair \"tz1T1K14rZ46m1GT1kPVwZWkSHxNSDZgM71h\" (Pair Unit 5)").unwrap(),
-                &mut ctx,
+                &ctx,
                 &mut gas,
                 &Type::new_ticket(Type::Unit)
             ),
@@ -7512,12 +7512,12 @@ mod typecheck_tests {
 
     #[test]
     fn typecheck_contract_value() {
-        let mut ctx = Ctx::default();
+        let ctx = Ctx::default();
         let mut gas = Gas::default();
         assert_eq!(
             typecheck_value(
                 &parse("\"tz1T1K14rZ46m1GT1kPVwZWkSHxNSDZgM71h\"").unwrap(),
-                &mut ctx,
+                &ctx,
                 &mut gas,
                 &Type::new_contract(Type::Unit)
             ),
@@ -7529,7 +7529,7 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_value(
                 &parse("\"tz1T1K14rZ46m1GT1kPVwZWkSHxNSDZgM71h\"").unwrap(),
-                &mut ctx,
+                &ctx,
                 &mut gas,
                 &Type::new_contract(Type::new_ticket(Type::Unit))
             ),
@@ -7541,7 +7541,7 @@ mod typecheck_tests {
         assert_eq!(
             typecheck_value(
                 &parse("\"tz1T1K14rZ46m1GT1kPVwZWkSHxNSDZgM71h\"").unwrap(),
-                &mut ctx,
+                &ctx,
                 &mut gas,
                 &Type::new_contract(Type::Int)
             ),

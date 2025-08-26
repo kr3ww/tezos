@@ -151,7 +151,7 @@ fn typecheck_stack<'a>(
     stk.into_iter()
         .map(|(t, v)| {
             let t = parse_ty(&mut gas, &t)?;
-            let tc_val = typecheck_value(&v, &mut ctx, &mut gas, &t)?;
+            let tc_val = typecheck_value(&v, &ctx, &mut gas, &t)?;
             Ok((t, tc_val))
         })
         .collect()
@@ -234,7 +234,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
         let self_addr = match m_self {
             Some(s) => Some(
                 irrefutable_match!(
-                typecheck_value(&s, &mut Ctx::default(), &mut gas::Gas::default(), &Type::Address)?;
+                typecheck_value(&s, &Ctx::default(), &mut gas::Gas::default(), &Type::Address)?;
                 TypedValue::Address
                 )
                 .hash,
@@ -250,7 +250,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
         let source = match m_source {
             Some(s) => Some(
                 irrefutable_match!(
-                typecheck_value(&s, &mut Ctx::default(), &mut gas::Gas::default(), &Type::Address)?;
+                typecheck_value(&s, &Ctx::default(), &mut gas::Gas::default(), &Type::Address)?;
                 TypedValue::Address
                 )
                 .hash,
@@ -261,7 +261,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
         let sender = match m_sender {
             Some(s) => Some(
                 irrefutable_match!(
-                typecheck_value(&s, &mut Ctx::default(), &mut gas::Gas::default(), &Type::Address)?;
+                typecheck_value(&s, &Ctx::default(), &mut gas::Gas::default(), &Type::Address)?;
                 TypedValue::Address
                 )
                 .hash,
@@ -274,7 +274,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
                 let mut a = HashMap::new();
                 for (ahm, ctm) in oc {
                     let address_hash = irrefutable_match!(
-                        typecheck_value(&ahm, &mut Ctx::default(), &mut gas::Gas::default(), &Type::Address)?;
+                        typecheck_value(&ahm, &Ctx::default(), &mut gas::Gas::default(), &Type::Address)?;
                         TypedValue::Address)
                     .hash;
                     let entrypoints = ctm.get_entrypoints(&mut gas::Gas::default()).unwrap();
@@ -298,7 +298,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
                 for (idx, key_ty, val_ty, elts) in bm {
                     let idx = BigMapId(
                         irrefutable_match!(
-                        typecheck_value(&idx, &mut Ctx::default(), &mut gas::Gas::default(), &Type::Int)?;
+                        typecheck_value(&idx, &Ctx::default(), &mut gas::Gas::default(), &Type::Int)?;
                         TypedValue::Int)
                         .clone(),
                     );
@@ -318,14 +318,14 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
                                     let (k_raw, v_raw) = (&kv[0], &kv[1]);
                                     let k = typecheck_value(
                                         k_raw,
-                                        &mut Ctx::default(),
+                                        &Ctx::default(),
                                         &mut gas::Gas::default(),
                                         &key_ty,
                                     )
                                     .unwrap();
                                     let v = typecheck_value(
                                         v_raw,
-                                        &mut Ctx::default(),
+                                        &Ctx::default(),
                                         &mut gas::Gas::default(),
                                         &val_ty,
                                     )
@@ -384,7 +384,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
             chain_id: m_chain_id
                 .map(|v| {
                     Ok::<_, TcError>(irrefutable_match!(
-                    typecheck_value(&v, &mut Ctx::default(), &mut gas::Gas::default(), &Type::ChainId)?;
+                    typecheck_value(&v, &Ctx::default(), &mut gas::Gas::default(), &Type::ChainId)?;
                     TypedValue::ChainId
                     ))
                 })

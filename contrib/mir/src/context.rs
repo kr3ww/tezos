@@ -51,7 +51,7 @@ pub struct Ctx<'a> {
     /// also [Self::set_known_contracts]. Defaults to returning [None] for any
     /// address.
     #[cfg(feature = "runtime_entrypoint_verification")]
-    pub lookup_contract: Box<dyn FnMut(&AddressHash) -> Option<Entrypoints>>,
+    pub lookup_contract: Box<dyn Fn(&AddressHash) -> Option<Entrypoints>>,
     /// A function that maps public key hashes (i.e. effectively implicit
     /// account addresses) to their corresponding voting powers. Note that if
     /// you provide a custom function here, you also must define
