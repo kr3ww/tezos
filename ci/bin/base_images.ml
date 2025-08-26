@@ -25,6 +25,8 @@ let fedora_releases = ["39"; "42"]
 
 let fedora_matrix = [[("RELEASE", fedora_releases)]]
 
+let alpine_matrix = [[("RELEASE", ["3.20"])]]
+
 let jobs =
   let make_job_base_images ~__POS__ ~name ~matrix ~distribution ?image_path
       ?(changes = Changeset.make []) dockerfile =
@@ -92,11 +94,20 @@ let jobs =
       ~changes
       "images/base-images/Dockerfile.rpm"
   in
+  let job_alpine_based_images =
+    make_job_base_images
+      ~__POS__
+      ~name:"oc.base-images.alpine"
+      ~distribution:"alpine"
+      ~matrix:alpine_matrix
+      "images/base-images/Dockerfile.alpine"
+  in
   [
     job_debian_based_images;
     job_ubuntu_based_images;
     job_fedora_based_images;
     job_rockylinux_based_images;
+    job_alpine_based_images;
   ]
 
 let child_pipeline =

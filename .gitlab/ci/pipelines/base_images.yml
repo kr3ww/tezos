@@ -158,3 +158,26 @@ oc.base-images.rockylinux:
     matrix:
     - RELEASE:
       - "9.6"
+
+oc.base-images.alpine:
+  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  stage: images
+  tags:
+  - gcp_very_high_cpu
+  dependencies: []
+  timeout: 60 minutes
+  before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - ./scripts/ci/docker_initialize.sh
+  script:
+  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.alpine
+  services:
+  - docker:${DOCKER_VERSION}-dind
+  variables:
+    DOCKER_VERSION: 24.0.7
+    DISTRIBUTION: alpine
+    IMAGE_PATH: alpine
+  parallel:
+    matrix:
+    - RELEASE:
+      - "3.20"
