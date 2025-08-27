@@ -105,9 +105,9 @@ struct CodeInfo {
     code_hash: FixedBytes<32>,
 }
 
-struct Ticket {
+pub struct Ticket {
     path: OwnedPath,
-    balance: U256,
+    pub balance: U256,
 }
 
 pub struct StorageAccount {
@@ -372,7 +372,7 @@ impl StorageAccount {
         Ok(())
     }
 
-    fn read_ticket_balance(
+    pub fn read_ticket_balance(
         &self,
         host: &impl Runtime,
         ticket_hash: &U256,

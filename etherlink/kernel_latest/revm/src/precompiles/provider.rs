@@ -4,10 +4,11 @@
 // SPDX-License-Identifier: MIT
 
 use revm::{
-    context::{Cfg, ContextTr, LocalContextTr},
+    context::{Cfg, ContextTr, JournalEntryTr, LocalContextTr},
     handler::{EthPrecompiles, PrecompileProvider},
     interpreter::{CallInput, Gas, InputsImpl, InstructionResult, InterpreterResult},
     primitives::{Address, Bytes},
+    Journal,
 };
 
 use crate::{
@@ -39,7 +40,7 @@ impl EtherlinkPrecompiles {
         CUSTOMS.contains(address) || self.builtins.contains(address)
     }
 
-    fn run_custom_precompile<CTX>(
+    fn run_custom_precompile<DB, ENTRY, CTX>(
         &mut self,
         context: &mut CTX,
         address: &Address,
@@ -48,7 +49,8 @@ impl EtherlinkPrecompiles {
         gas_limit: u64,
     ) -> Result<Option<InterpreterResult>, String>
     where
-        CTX: ContextTr,
+        ENTRY: JournalEntryTr,
+        CTX: ContextTr<Journal = Journal<DB, ENTRY>>,
         CTX::Db: PrecompileDatabase,
     {
         // NIT: can probably do this more efficiently by keeping an immutable
@@ -93,9 +95,10 @@ impl EtherlinkPrecompiles {
     }
 }
 
-impl<CTX> PrecompileProvider<CTX> for EtherlinkPrecompiles
+impl<DB, ENTRY, CTX> PrecompileProvider<CTX> for EtherlinkPrecompiles
 where
-    CTX: ContextTr,
+    ENTRY: JournalEntryTr,
+    CTX: ContextTr<Journal = Journal<DB, ENTRY>>,
     CTX::Db: PrecompileDatabase,
 {
     type Output = InterpreterResult;

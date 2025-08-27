@@ -5,9 +5,10 @@
 use alloy_sol_types::{sol, SolEvent, SolValue};
 use primitive_types::U256;
 use revm::{
-    context::ContextTr,
+    context::{ContextTr, JournalEntryTr},
     interpreter::{Gas, InputsImpl, InstructionResult, InterpreterResult},
-    primitives::Bytes,
+    primitives::{alloy_primitives::IntoLogData, Bytes, Log},
+    Journal,
 };
 
 use crate::{
@@ -30,6 +31,14 @@ sol! {
 }
 
 sol! {
+    event TicketTableChange (
+        uint256 ticket_hash,
+        address owner,
+        uint256 cumulated_amount,
+    );
+}
+
+sol! {
     event DepositTableInput (
         uint256 deposit_id
     );
@@ -46,7 +55,7 @@ sol! {
     }
 }
 
-pub(crate) fn table_precompile<CTX>(
+pub(crate) fn table_precompile<DB, ENTRY, CTX>(
     input: &[u8],
     context: &mut CTX,
     is_static: bool,
@@ -54,7 +63,8 @@ pub(crate) fn table_precompile<CTX>(
     gas_limit: u64,
 ) -> Result<InterpreterResult, String>
 where
-    CTX: ContextTr,
+    ENTRY: JournalEntryTr,
+    CTX: ContextTr<Journal = Journal<DB, ENTRY>>,
     CTX::Db: PrecompileDatabase,
 {
     if transfer.target_address != TABLE_PRECOMPILE_ADDRESS {
@@ -76,17 +86,41 @@ where
                 TicketTableInput::abi_decode_data(input_data)
                     .map_err(|e| e.to_string())?;
 
-            let Ok(added) =
+            let logs = &context.journal().logs;
+
+            let mut cache = None;
+            for log in logs.iter().rev() {
+                if log.address == TABLE_PRECOMPILE_ADDRESS {
+                    let ticket = TicketTableChange::decode_log_data(&log.data).unwrap();
+                    if ticket.owner == owner && ticket.ticket_hash == ticket_hash {
+                        cache = Some(ticket.cumulated_amount);
+                        break;
+                    }
+                }
+            }
+
+            let value = cache.unwrap_or_else(|| {
                 context
-                    .db_mut()
-                    .ticket_balance_add(&ticket_hash, &owner, amount)
-            else {
-                return Ok(revert(&format!("adding {amount} balance to {owner} failed, ref. ticket hash: {ticket_hash}")));
+                    .db()
+                    .read_ticket_balance(&ticket_hash, &owner)
+                    .unwrap()
+            });
+
+            let cumulated_amount = value.checked_add(amount).unwrap();
+
+            let data = TicketTableChange {
+                owner,
+                ticket_hash,
+                cumulated_amount,
+            }
+            .into_log_data();
+
+            let log = Log {
+                address: TABLE_PRECOMPILE_ADDRESS,
+                data,
             };
 
-            if !added {
-                return Ok(revert("ticket balance overflow"));
-            }
+            context.journal_mut().log(log);
 
             let result = InterpreterResult {
                 result: InstructionResult::Return,
@@ -162,6 +196,13 @@ where
         [0x14, 0xdb, 0x7b, 0x18, input_data @ ..] => {
             let (deposit_id,) = DepositTableInput::abi_decode_data(input_data)
                 .map_err(|e| e.to_string())?;
+
+            let data = DepositTableInput { deposit_id }.into_log_data();
+            let log = Log {
+                address: TABLE_PRECOMPILE_ADDRESS,
+                data,
+            };
+            context.journal_mut().log(log);
 
             if context
                 .db_mut()

@@ -94,6 +94,11 @@ pub(crate) trait PrecompileDatabase: Database {
         deposit_id: &U256,
     ) -> Result<Option<FaDepositWithProxy>, Error>;
     fn remove_deposit_from_queue(&mut self, deposit_id: &U256) -> Result<(), Error>;
+    fn read_ticket_balance(
+        &self,
+        ticket_hash: &U256,
+        owner: &Address,
+    ) -> Result<U256, Error>;
 }
 
 macro_rules! abort_on_error {
@@ -215,6 +220,17 @@ impl<Host: Runtime> PrecompileDatabase for EtherlinkVMDB<'_, Host> {
     ) -> Result<bool, Error> {
         let mut account_zero = self.get_or_create_account(Address::ZERO)?;
         account_zero.ticket_balance_add(self.host, ticket_hash, owner, amount)
+    }
+
+    fn read_ticket_balance(
+        &self,
+        ticket_hash: &U256,
+        owner: &Address,
+    ) -> Result<U256, Error> {
+        let account_zero = self.get_or_create_account(Address::ZERO)?;
+        Ok(account_zero
+            .read_ticket_balance(self.host, ticket_hash, owner)?
+            .balance)
     }
 
     fn ticket_balance_remove(
