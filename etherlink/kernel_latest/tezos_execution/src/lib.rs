@@ -168,7 +168,7 @@ pub fn execute_internal_operations<'a, Host: Runtime>(
     sender_contract: &Contract,
     sender_account: &mut TezlinkOriginatedAccount,
     parser: &'a Parser<'a>,
-    ctx: &mut Ctx<'a>,
+    source: &AddressHash,
     state: &mut InterpreterState,
     gas: &mut Gas,
     all_internal_receipts: &mut Vec<InternalOperationSum>,
@@ -233,7 +233,7 @@ pub fn execute_internal_operations<'a, Host: Runtime>(
                             .map_or(&Entrypoint::default(), |param| &param.entrypoint),
                         value,
                         parser,
-                        ctx,
+                        source,
                         state,
                         gas,
                         all_internal_receipts,
@@ -282,7 +282,7 @@ pub fn execute_internal_operations<'a, Host: Runtime>(
                         result: ContentResult::Skipped,
                     })
                 } else {
-                    let source_contract = contract_from_address(ctx.source.clone())?;
+                    let source_contract = contract_from_address(source.clone())?;
                     let receipt = originate_contract(
                         host,
                         context,
@@ -358,7 +358,7 @@ pub fn transfer<'a, Host: Runtime>(
     entrypoint: &Entrypoint,
     param: Micheline<'a>,
     parser: &'a Parser<'a>,
-    ctx: &mut Ctx<'a>,
+    source: &AddressHash,
     state: &mut InterpreterState,
     gas: &mut Gas,
     all_internal_receipts: &mut Vec<InternalOperationSum>,
@@ -407,29 +407,34 @@ pub fn transfer<'a, Host: Runtime>(
                 dest_contract,
                 &mut dest_account,
             )?;
-            ctx.sender = address_from_contract(sender_contract.clone());
-            ctx.amount = amount.0.clone().try_into().map_err(
-                |err: num_bigint::TryFromBigIntError<num_bigint::BigUint>| {
-                    TransferError::MirAmountToNarithError(err.to_string())
-                },
-            )?;
-            ctx.self_address = address_from_contract(dest_contract.clone());
             let balance = dest_account
                 .balance(host)
                 .map_err(|_| TransferError::FailedToFetchSenderBalance)?;
-            ctx.balance = balance.0.try_into().map_err(
-                |err: num_bigint::TryFromBigIntError<num_bigint::BigUint>| {
-                    TransferError::MirAmountToNarithError(err.to_string())
-                },
-            )?;
             let code = dest_account
                 .code(host)
                 .map_err(|_| TransferError::FailedToFetchContractCode)?;
             let storage = dest_account
                 .storage(host)
                 .map_err(|_| TransferError::FailedToFetchContractStorage)?;
+            let mut ctx = Ctx {
+                sender: address_from_contract(sender_contract.clone()),
+                amount: amount.0.clone().try_into().map_err(
+                    |err: num_bigint::TryFromBigIntError<num_bigint::BigUint>| {
+                        TransferError::MirAmountToNarithError(err.to_string())
+                    },
+                )?,
+                self_address: address_from_contract(dest_contract.clone()),
+                balance: balance.0.try_into().map_err(
+                    |err: num_bigint::TryFromBigIntError<num_bigint::BigUint>| {
+                        TransferError::MirAmountToNarithError(err.to_string())
+                    },
+                )?,
+                source: source.clone(),
+                operation_group_hash: origination_nonce.operation.0 .0,
+                ..Ctx::default()
+            };
             let (internal_operations, new_storage) = execute_smart_contract(
-                code, storage, entrypoint, param, parser, ctx, state, gas,
+                code, storage, entrypoint, param, parser, &mut ctx, state, gas,
             )?;
             dest_account
                 .set_storage(host, &new_storage)
@@ -441,7 +446,7 @@ pub fn transfer<'a, Host: Runtime>(
                 dest_contract,
                 &mut dest_account,
                 parser,
-                ctx,
+                source,
                 state,
                 gas,
                 all_internal_receipts,
@@ -491,11 +496,9 @@ pub fn transfer_external<Host: Runtime>(
         ),
         None => (&Entrypoint::default(), Micheline::from(())),
     };
-    let mut ctx = Ctx::default();
     let mut state = InterpreterState::default();
     let mut gas = Gas::default();
-    ctx.source = address_from_contract(source_contract.clone());
-    ctx.operation_group_hash = origination_nonce.operation.0 .0;
+    let source = address_from_contract(source_contract.clone());
     state.set_origination_counter(origination_nonce.index);
 
     transfer(
@@ -508,7 +511,7 @@ pub fn transfer_external<Host: Runtime>(
         entrypoint,
         value,
         &parser,
-        &mut ctx,
+        &source,
         &mut state,
         &mut gas,
         all_internal_receipts,
