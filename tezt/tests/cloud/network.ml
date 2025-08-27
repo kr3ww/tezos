@@ -23,15 +23,15 @@ let public_encoding =
       case
         (Tag 2)
         ~title:"mainnet"
-        empty
-        (function `Mainnet -> Some () | _ -> None)
-        (fun () -> `Mainnet);
+        string
+        (function `Mainnet -> Some "mainnet" | _ -> None)
+        (function "mainnet" -> `Mainnet | _ -> assert false);
       case
         (Tag 3)
         ~title:"ghostnet"
-        empty
-        (function `Ghostnet -> Some () | _ -> None)
-        (fun () -> `Ghostnet);
+        string
+        (function `Ghostnet -> Some "ghostnet" | _ -> None)
+        (function "ghostnet" -> `Ghostnet | _ -> assert false);
       case
         (Tag 4)
         ~title:"nextnet"
@@ -47,15 +47,15 @@ let public_encoding =
       case
         (Tag 6)
         ~title:"rionet"
-        empty
-        (function `Rionet -> Some () | _ -> None)
-        (fun () -> `Rionet);
+        string
+        (function `Rionet -> Some "rionet" | _ -> None)
+        (function "rionet" -> `Rionet | _ -> assert false);
       case
         (Tag 7)
         ~title:"seoulnet"
-        empty
-        (function `Seoulnet -> Some () | _ -> None)
-        (fun () -> `Seoulnet);
+        string
+        (function `Seoulnet -> Some "seoulnet" | _ -> None)
+        (function "seoulnet" -> `Seoulnet | _ -> assert false);
     ]
 
 let encoding =
@@ -65,21 +65,21 @@ let encoding =
       case
         (Tag 1)
         ~title:"sandbox"
-        empty
-        (function `Sandbox -> Some () | _ -> None)
-        (fun () -> `Sandbox);
+        string
+        (function `Sandbox -> Some "sandbox" | _ -> None)
+        (function "sandbox" -> `Sandbox | _ -> assert false);
       case
         (Tag 2)
         ~title:"mainnet"
-        empty
-        (function `Mainnet -> Some () | _ -> None)
-        (fun () -> `Mainnet);
+        string
+        (function `Mainnet -> Some "mainnet" | _ -> None)
+        (function "mainnet" -> `Mainnet | _ -> assert false);
       case
         (Tag 3)
         ~title:"ghostnet"
-        empty
-        (function `Ghostnet -> Some () | _ -> None)
-        (fun () -> `Ghostnet);
+        string
+        (function `Ghostnet -> Some "ghostnet" | _ -> None)
+        (function "ghostnet" -> `Ghostnet | _ -> assert false);
       case
         (Tag 4)
         ~title:"nextnet"
@@ -95,15 +95,15 @@ let encoding =
       case
         (Tag 6)
         ~title:"rionet"
-        empty
-        (function `Rionet -> Some () | _ -> None)
-        (fun () -> `Rionet);
+        string
+        (function `Rionet -> Some "rionet" | _ -> None)
+        (function "rionet" -> `Rionet | _ -> assert false);
       case
         (Tag 7)
         ~title:"seoulnet"
-        empty
-        (function `Seoulnet -> Some () | _ -> None)
-        (fun () -> `Seoulnet);
+        string
+        (function `Seoulnet -> Some "seoulnet" | _ -> None)
+        (function "seoulnet" -> `Seoulnet | _ -> assert false);
     ]
 
 type stake_repartition =
