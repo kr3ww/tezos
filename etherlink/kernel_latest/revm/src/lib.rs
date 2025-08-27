@@ -395,15 +395,21 @@ mod test {
     };
 
     use crate::{
-        precompiles::constants::WITHDRAWAL_SOL_ADDR,
-        precompiles::initializer::init_precompile_bytecodes,
+        precompiles::{
+            constants::TABLE_PRECOMPILE_ADDRESS, provider::EtherlinkPrecompiles,
+        },
+        run_transaction,
+        storage::world_state_handler::account_path,
+        ExecutionOutcome,
+    };
+    use crate::{
+        precompiles::{
+            constants::{FA_WITHDRAWAL_SOL_ADDR, WITHDRAWAL_SOL_ADDR},
+            initializer::init_precompile_bytecodes,
+        },
         storage::world_state_handler::{
             new_world_state_handler, WITHDRAWALS_TICKETER_PATH,
         },
-    };
-    use crate::{
-        precompiles::provider::EtherlinkPrecompiles, run_transaction,
-        storage::world_state_handler::account_path, ExecutionOutcome,
     };
 
     mod utilities {
@@ -665,6 +671,50 @@ mod test {
             }
             other => panic!("ERROR: ended up in {other:?}"),
         }
+    }
+
+    #[test]
+    fn test_cumulative_log() {
+        let mut host = MockKernelHost::default();
+        let mut world_state_handler = new_world_state_handler().unwrap();
+        let block_constants = block_constants_with_no_fees();
+        init_precompile_bytecodes(&mut host, &mut world_state_handler).unwrap();
+        let caller_info = AccountInfo {
+            balance: U256::MAX,
+            nonce: 0,
+            code_hash: Default::default(),
+            code: None,
+        };
+        let mut storage_account = world_state_handler
+            .get_or_create(&host, &account_path(&FA_WITHDRAWAL_SOL_ADDR).unwrap())
+            .unwrap();
+        storage_account.set_info(&mut host, caller_info).unwrap();
+        let amount = U256::ZERO;
+
+        let ExecutionOutcome {
+            result,
+            withdrawals,
+        } = run_transaction(
+            &mut host,
+            DEFAULT_SPEC_ID,
+            &block_constants,
+            &mut world_state_handler,
+            EtherlinkPrecompiles::new(),
+            FA_WITHDRAWAL_SOL_ADDR,
+            Some(TABLE_PRECOMPILE_ADDRESS),
+            Bytes::from_hex("TODO").unwrap(),
+            10_000_000,
+            0,
+            amount,
+            AccessList(vec![]),
+            vec![],
+            None,
+        )
+        .unwrap();
+        let zero_account = world_state_handler
+            .get_or_create(&host, &account_path(&Address::ZERO).unwrap())
+            .unwrap();
+        // let a = zero_account.read_ticket_balance(&host, ticket_hash, owner);
     }
 
     #[test]
