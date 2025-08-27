@@ -7,7 +7,7 @@ use primitive_types::U256;
 use revm::{
     context::{ContextTr, JournalEntryTr},
     interpreter::{Gas, InputsImpl, InstructionResult, InterpreterResult},
-    primitives::{alloy_primitives::IntoLogData, Bytes, Log},
+    primitives::{alloy_primitives::IntoLogData, Address, Bytes, Log},
     Journal,
 };
 
@@ -55,6 +55,64 @@ sol! {
     }
 }
 
+fn get_ticket_balance<DB, ENTRY, CTX>(
+    ticket_hash: &revm::primitives::U256,
+    owner: &Address,
+    context: &mut CTX,
+) -> Result<revm::primitives::U256, String>
+where
+    ENTRY: JournalEntryTr,
+    CTX: ContextTr<Journal = Journal<DB, ENTRY>>,
+    CTX::Db: PrecompileDatabase,
+{
+    let logs = &context.journal().logs;
+
+    let mut cache = None;
+    for log in logs.iter().rev() {
+        if log.address == TABLE_PRECOMPILE_ADDRESS {
+            let ticket = TicketTableChange::decode_log_data(&log.data).unwrap();
+            if &ticket.owner == owner && &ticket.ticket_hash == ticket_hash {
+                cache = Some(ticket.cumulated_amount);
+                break;
+            }
+        }
+    }
+
+    Ok(cache.unwrap_or_else(|| {
+        context
+            .db()
+            .read_ticket_balance(ticket_hash, &owner)
+            .unwrap()
+    }))
+}
+
+fn register_ticket_balance<DB, ENTRY, CTX>(
+    ticket_hash: revm::primitives::U256,
+    owner: Address,
+    cumulated_amount: revm::primitives::U256,
+    context: &mut CTX,
+) -> Result<(), String>
+where
+    ENTRY: JournalEntryTr,
+    CTX: ContextTr<Journal = Journal<DB, ENTRY>>,
+    CTX::Db: PrecompileDatabase,
+{
+    let data = TicketTableChange {
+        owner,
+        ticket_hash,
+        cumulated_amount,
+    }
+    .into_log_data();
+
+    let log = Log {
+        address: TABLE_PRECOMPILE_ADDRESS,
+        data,
+    };
+
+    context.journal_mut().log(log);
+    Ok(())
+}
+
 pub(crate) fn table_precompile<DB, ENTRY, CTX>(
     input: &[u8],
     context: &mut CTX,
@@ -86,41 +144,9 @@ where
                 TicketTableInput::abi_decode_data(input_data)
                     .map_err(|e| e.to_string())?;
 
-            let logs = &context.journal().logs;
-
-            let mut cache = None;
-            for log in logs.iter().rev() {
-                if log.address == TABLE_PRECOMPILE_ADDRESS {
-                    let ticket = TicketTableChange::decode_log_data(&log.data).unwrap();
-                    if ticket.owner == owner && ticket.ticket_hash == ticket_hash {
-                        cache = Some(ticket.cumulated_amount);
-                        break;
-                    }
-                }
-            }
-
-            let value = cache.unwrap_or_else(|| {
-                context
-                    .db()
-                    .read_ticket_balance(&ticket_hash, &owner)
-                    .unwrap()
-            });
-
+            let value = get_ticket_balance(&ticket_hash, &owner, context).unwrap();
             let cumulated_amount = value.checked_add(amount).unwrap();
-
-            let data = TicketTableChange {
-                owner,
-                ticket_hash,
-                cumulated_amount,
-            }
-            .into_log_data();
-
-            let log = Log {
-                address: TABLE_PRECOMPILE_ADDRESS,
-                data,
-            };
-
-            context.journal_mut().log(log);
+            register_ticket_balance(ticket_hash, owner, cumulated_amount, context)?;
 
             let result = InterpreterResult {
                 result: InstructionResult::Return,
@@ -135,17 +161,9 @@ where
                 TicketTableInput::abi_decode_data(input_data)
                     .map_err(|e| e.to_string())?;
 
-            let Ok(removed) =
-                context
-                    .db_mut()
-                    .ticket_balance_remove(&ticket_hash, &owner, amount)
-            else {
-                return Ok(revert(&format!("removing {amount} balance from {owner} failed, ref. ticket hash: {ticket_hash}")));
-            };
-
-            if !removed {
-                return Ok(revert("insufficient ticket balance"));
-            }
+            let value = get_ticket_balance(&ticket_hash, &owner, context).unwrap();
+            let cumulated_amount = value.checked_sub(amount).unwrap();
+            register_ticket_balance(ticket_hash, owner, cumulated_amount, context)?;
 
             let result = InterpreterResult {
                 result: InstructionResult::Return,
@@ -159,6 +177,7 @@ where
             let (deposit_id,) = DepositTableInput::abi_decode_data(input_data)
                 .map_err(|e| e.to_string())?;
 
+            // HERE READ FROM LOGS
             let Some(deposit) = context
                 .db()
                 .read_deposit_from_queue(&deposit_id)
@@ -203,16 +222,6 @@ where
                 data,
             };
             context.journal_mut().log(log);
-
-            if context
-                .db_mut()
-                .remove_deposit_from_queue(&deposit_id)
-                .is_err()
-            {
-                return Ok(revert(&format!(
-                    "removing deposit with id {deposit_id} failed"
-                )));
-            }
 
             let result = InterpreterResult {
                 result: InstructionResult::Return,

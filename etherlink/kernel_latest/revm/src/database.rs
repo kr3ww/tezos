@@ -77,12 +77,6 @@ pub(crate) trait PrecompileDatabase: Database {
     fn ticketer(&self) -> Result<ContractKt1Hash, Error>;
     fn push_withdrawal(&mut self, withdrawal: Withdrawal);
     fn take_withdrawals(&mut self) -> Vec<Withdrawal>;
-    fn ticket_balance_remove(
-        &mut self,
-        ticket_hash: &U256,
-        owner: &Address,
-        amount: U256,
-    ) -> Result<bool, Error>;
     fn read_deposit_from_queue(
         &self,
         deposit_id: &U256,
@@ -221,16 +215,6 @@ impl<Host: Runtime> PrecompileDatabase for EtherlinkVMDB<'_, Host> {
         Ok(account_zero
             .read_ticket_balance(self.host, ticket_hash, owner)?
             .balance)
-    }
-
-    fn ticket_balance_remove(
-        &mut self,
-        ticket_hash: &U256,
-        owner: &Address,
-        amount: U256,
-    ) -> Result<bool, Error> {
-        let mut account_zero = self.get_or_create_account(Address::ZERO)?;
-        account_zero.ticket_balance_remove(self.host, ticket_hash, owner, amount)
     }
 
     fn read_deposit_from_queue(

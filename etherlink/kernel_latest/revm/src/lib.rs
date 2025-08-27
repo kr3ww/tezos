@@ -8,8 +8,9 @@ use std::collections::HashMap;
 use crate::{
     database::PrecompileDatabase,
     precompiles::{
-        constants::TABLE_PRECOMPILE_ADDRESS, send_outbox_message::Withdrawal,
-        table::TicketTableChange,
+        constants::TABLE_PRECOMPILE_ADDRESS,
+        send_outbox_message::Withdrawal,
+        table::{DepositTableInput, TicketTableChange},
     },
 };
 use alloy_sol_types::SolEvent;
@@ -334,6 +335,16 @@ pub fn run_transaction<'a, Host: Runtime>(
                             (event.owner, event.ticket_hash),
                             event.cumulated_amount,
                         );
+                    }
+                    &DepositTableInput::SIGNATURE_HASH => {
+                        let event = DepositTableInput::decode_log_data(log).unwrap();
+                        evm.db_mut()
+                            .remove_deposit_from_queue(&event.deposit_id)
+                            .map_err(|e| {
+                                EVMError::Database(custom(format!(
+                                    "Removing deposit from queue failed: {e}"
+                                )))
+                            })?;
                     }
                     _ => {}
                 }
