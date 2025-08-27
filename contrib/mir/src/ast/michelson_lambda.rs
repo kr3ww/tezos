@@ -154,7 +154,7 @@ mod tests {
             .unwrap();
         let mut stack = stk![];
         code.interpret(
-            &mut Ctx::default(),
+            &Ctx::default(),
             &mut InterpreterState::default(),
             &mut Gas::default(),
             &arena,
@@ -192,7 +192,7 @@ mod tests {
             .unwrap();
         let mut stack = stk![];
         code.interpret(
-            &mut Ctx::default(),
+            &Ctx::default(),
             &mut InterpreterState::default(),
             &mut Gas::default(),
             &arena,
@@ -251,7 +251,7 @@ mod tests {
             .unwrap();
         let mut stack = stk![];
         code.interpret(
-            &mut Ctx::default(),
+            &Ctx::default(),
             &mut InterpreterState::default(),
             &mut Gas::default(),
             &arena,

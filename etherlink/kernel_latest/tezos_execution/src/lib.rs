@@ -648,7 +648,7 @@ fn originate_contract<Host: Runtime>(
 ) -> Result<OriginationSuccess, OriginationError> {
     if typecheck {
         let parser = Parser::new();
-        let mut ctx = mir::context::Ctx::default();
+        let ctx = mir::context::Ctx::default();
         let mut gas = Gas::default();
         let contract_micheline = Micheline::decode_raw(&parser.arena, &script.code)
             .map_err(|e| OriginationError::MichelineDecodeError(e.to_string()))?;
@@ -659,7 +659,7 @@ fn originate_contract<Host: Runtime>(
         let storage_micheline = Micheline::decode_raw(&parser.arena, &script.storage)
             .map_err(|e| OriginationError::MichelineDecodeError(e.to_string()))?;
         contract_typechecked
-            .typecheck_storage(&mut ctx, &mut gas, &storage_micheline)
+            .typecheck_storage(&ctx, &mut gas, &storage_micheline)
             .map_err(|e| {
                 OriginationError::MirTypecheckingError(format!("Storage : {e}"))
             })?;
