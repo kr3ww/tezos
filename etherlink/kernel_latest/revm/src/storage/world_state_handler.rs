@@ -410,6 +410,24 @@ impl StorageAccount {
         }
     }
 
+    pub fn ticket_balance_write(
+        &mut self,
+        host: &mut impl Runtime,
+        ticket_hash: &U256,
+        owner: &Address,
+        amount: U256,
+    ) -> Result<(), Error> {
+        let path = concat(
+            &self.path,
+            &concat(
+                &TICKET_STORAGE_PATH,
+                &concat(&path_from_u256(ticket_hash)?, &account_path(owner)?)?,
+            )?,
+        )?;
+        write_u256_le(host, &path, amount)?;
+        Ok(())
+    }
+
     pub fn ticket_balance_remove(
         &mut self,
         host: &mut impl Runtime,

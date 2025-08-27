@@ -3,7 +3,16 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::{database::PrecompileDatabase, precompiles::send_outbox_message::Withdrawal};
+use std::collections::HashMap;
+
+use crate::{
+    database::PrecompileDatabase,
+    precompiles::{
+        constants::TABLE_PRECOMPILE_ADDRESS, send_outbox_message::Withdrawal,
+        table::TicketTableChange,
+    },
+};
+use alloy_sol_types::SolEvent;
 use database::EtherlinkVMDB;
 use helpers::storage::u256_to_le_bytes;
 use inspectors::{
@@ -311,6 +320,31 @@ pub fn run_transaction<'a, Host: Runtime>(
         evm.db_mut().initialize_storage()?;
 
         let execution_result = evm.transact_commit(&tx)?;
+
+        let logs = execution_result.logs();
+
+        let mut tickets = HashMap::new();
+
+        for log in logs {
+            if log.address == TABLE_PRECOMPILE_ADDRESS {
+                match log.data.topics().get(0).unwrap() {
+                    &TicketTableChange::SIGNATURE_HASH => {
+                        let event = TicketTableChange::decode_log_data(log).unwrap();
+                        tickets.insert(
+                            (event.owner, event.ticket_hash),
+                            event.cumulated_amount,
+                        );
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        for ((owner, ticket_hash), cumulated_amount) in tickets {
+            evm.db_mut()
+                .ticket_balance_write(&ticket_hash, &owner, cumulated_amount)
+                .unwrap();
+        }
 
         let withdrawals = evm.db_mut().take_withdrawals();
 

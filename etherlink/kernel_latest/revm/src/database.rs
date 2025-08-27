@@ -77,12 +77,6 @@ pub(crate) trait PrecompileDatabase: Database {
     fn ticketer(&self) -> Result<ContractKt1Hash, Error>;
     fn push_withdrawal(&mut self, withdrawal: Withdrawal);
     fn take_withdrawals(&mut self) -> Vec<Withdrawal>;
-    fn ticket_balance_add(
-        &mut self,
-        ticket_hash: &U256,
-        owner: &Address,
-        amount: U256,
-    ) -> Result<bool, Error>;
     fn ticket_balance_remove(
         &mut self,
         ticket_hash: &U256,
@@ -99,6 +93,12 @@ pub(crate) trait PrecompileDatabase: Database {
         ticket_hash: &U256,
         owner: &Address,
     ) -> Result<U256, Error>;
+    fn ticket_balance_write(
+        &mut self,
+        ticket_hash: &U256,
+        owner: &Address,
+        amount: U256,
+    ) -> Result<(), Error>;
 }
 
 macro_rules! abort_on_error {
@@ -212,16 +212,6 @@ impl<Host: Runtime> PrecompileDatabase for EtherlinkVMDB<'_, Host> {
         mem::take(&mut self.withdrawals)
     }
 
-    fn ticket_balance_add(
-        &mut self,
-        ticket_hash: &U256,
-        owner: &Address,
-        amount: U256,
-    ) -> Result<bool, Error> {
-        let mut account_zero = self.get_or_create_account(Address::ZERO)?;
-        account_zero.ticket_balance_add(self.host, ticket_hash, owner, amount)
-    }
-
     fn read_ticket_balance(
         &self,
         ticket_hash: &U256,
@@ -249,6 +239,16 @@ impl<Host: Runtime> PrecompileDatabase for EtherlinkVMDB<'_, Host> {
     ) -> Result<Option<FaDepositWithProxy>, Error> {
         let account_zero = self.get_or_create_account(Address::ZERO)?;
         account_zero.read_deposit_from_queue(self.host, deposit_id)
+    }
+
+    fn ticket_balance_write(
+        &mut self,
+        ticket_hash: &U256,
+        owner: &Address,
+        amount: U256,
+    ) -> Result<(), Error> {
+        let mut account_zero = self.get_or_create_account(Address::ZERO)?;
+        account_zero.ticket_balance_write(self.host, ticket_hash, owner, amount)
     }
 
     fn remove_deposit_from_queue(&mut self, deposit_id: &U256) -> Result<(), Error> {
