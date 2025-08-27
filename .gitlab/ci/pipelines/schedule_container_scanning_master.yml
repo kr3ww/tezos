@@ -9,7 +9,7 @@ stages:
 - images
 - test
 
-oc.docker:ci:amd64:
+fresh-cache.oc.docker:ci:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: images
   tags:
@@ -33,7 +33,7 @@ oc.docker:ci:amd64:
     reports:
       dotenv: ci_image_tag.env
 
-datadog_pipeline_trace:
+fresh-cache.datadog_pipeline_trace:
   image: datadog/ci:v2.44.0
   stage: start
   tags:
@@ -51,7 +51,7 @@ datadog_pipeline_trace:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
-container_scanning:
+fresh-cache.container_scanning:
   stage: test
   tags:
   - gcp
@@ -75,17 +75,17 @@ container_scanning:
     - gl-dependency-scanning-report.json
     - '"**/gl-sbom-*.cdx.json"'
 
-container_scanning_slack_notification:
+fresh-cache.container_scanning_slack_notification:
   image: ${ci_image_name}/monitoring:${ci_image_tag}
   stage: test
   tags:
   - gcp
   needs:
-  - oc.docker:ci:amd64
-  - container_scanning
+  - fresh-cache.oc.docker:ci:amd64
+  - fresh-cache.container_scanning
   dependencies:
-  - oc.docker:ci:amd64
-  - container_scanning
+  - fresh-cache.oc.docker:ci:amd64
+  - fresh-cache.container_scanning
   timeout: 60 minutes
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
