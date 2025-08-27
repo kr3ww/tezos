@@ -94,9 +94,11 @@ rollup-node.build:static-arm64-binaries:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  - key: rust-targets-$CI_JOB_NAME_SLUG
+  - key: rust-targets-$CI_JOB_NAME_SLUG-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_target
+    fallback_keys:
+    - rust-targets-$CI_JOB_NAME_SLUG
     policy: pull-push
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -141,9 +143,11 @@ rollup-node.build:static-x86_64-binaries:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  - key: rust-targets-$CI_JOB_NAME_SLUG
+  - key: rust-targets-$CI_JOB_NAME_SLUG-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_target
+    fallback_keys:
+    - rust-targets-$CI_JOB_NAME_SLUG
     policy: pull-push
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh

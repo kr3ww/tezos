@@ -1467,13 +1467,14 @@ let job_docker_authenticated ?(skip_docker_initialization = false)
 
 (** {2 Caches} *)
 module Cache = struct
-  let enable_dune_cache ?key ?(path = "$CI_PROJECT_DIR/_dune_cache")
-      ?(cache_size = "5GB") ?(copy_mode = false) ?policy job =
-    let key =
-      Option.value
-        ~default:
-          ("dune_cache-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))
-        key
+  let enable_dune_cache ?(push = false) job =
+    let path = "$CI_PROJECT_DIR/_dune_cache" in
+    let cache_size = "5GB" in
+    let copy_mode = false in
+    let policy = if push then Gitlab_ci.Types.Pull_push else Pull in
+    let key = sf "dune_cache-$CI_COMMIT_REF_SLUG" in
+    let fallback_keys =
+      [("dune_cache-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))]
     in
     job
     |> append_variables
@@ -1482,9 +1483,13 @@ module Cache = struct
            ("DUNE_CACHE_STORAGE_MODE", if copy_mode then "copy" else "hardlink");
            ("DUNE_CACHE_ROOT", path);
          ]
-    |> append_cache (cache ?policy ~key [path])
+    |> append_cache (cache ~policy ~key ~fallback_keys [path])
     |> append_after_script
-         ["eval $(opam env)"; "dune cache trim --size=" ^ cache_size]
+         [
+           "eval $(opam env)";
+           sf "export DUNE_CACHE_ROOT=%s" path;
+           "dune cache trim --size=" ^ cache_size;
+         ]
 
   let enable_sccache ?key ?error_log ?idle_timeout ?log
       ?(path = "$CI_PROJECT_DIR/_sccache") ?(cache_size = "5G") job =
@@ -1525,10 +1530,14 @@ module Cache = struct
 
   let enable_cargo_target_caches ?key job =
     let key =
+      let open Gitlab_ci.Predefined_vars in
       Option.value
         ~default:
-          ("rust-targets-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))
+          (sf "rust-targets-%s-$CI_COMMIT_REF_SLUG" (show ci_job_name_slug))
         key
+    in
+    let fallback_keys =
+      [("rust-targets-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))]
     in
     let cache_dir = "$CI_PROJECT_DIR" // "_target" in
     job
@@ -1539,7 +1548,7 @@ module Cache = struct
            ( "OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR",
              cache_dir // "etherlink_wasm_runtime" );
          ]
-    |> append_cache (cache ~key [cache_dir])
+    |> append_cache (cache ~key ~fallback_keys [cache_dir])
 end
 
 (** A set of internally and externally built images.

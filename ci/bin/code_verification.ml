@@ -609,18 +609,16 @@ let jobs pipeline_type =
       ~__POS__
       ~arch:Amd64
       ~cpu:Very_high
-      ~storage:Ramfs
+      ~storage:Network
       ~dependencies:dependencies_needs_start
       ~rules:(make_rules ~changes:changeset_octez_or_doc ())
       ~sccache_size:"2G"
       ()
+    |> enable_dune_cache ~push:true
   in
   (* 'oc.build_x86_64-exp-dev-extra' builds the developer and experimental
      executables, as well as the tezt test suite used by the subsequent
      'tezt' jobs and TPS evaluation tool. *)
-  let build_cache_key =
-    "dune-build-cache-" ^ Gitlab_ci.Predefined_vars.(show ci_pipeline_id)
-  in
   let job_build_x86_64_extra_dev =
     job_build_dynamic_binaries
       ~name:"oc.build_amd64-extra-dev"
@@ -630,7 +628,7 @@ let jobs pipeline_type =
       ~dependencies:dependencies_needs_start
       ~rules:(make_rules ~changes:changeset_octez_or_doc ())
       "script-inputs/dev-executables"
-    |> enable_dune_cache ~key:build_cache_key ~policy:Push
+    |> enable_dune_cache
   in
   let job_build_x86_64_extra_exp =
     job_build_dynamic_binaries
@@ -641,7 +639,7 @@ let jobs pipeline_type =
       ~dependencies:dependencies_needs_start
       ~rules:(make_rules ~changes:changeset_octez_or_doc ())
       "script-inputs/experimental-executables"
-    |> enable_dune_cache ~key:build_cache_key ~policy:Push
+    |> enable_dune_cache
   in
 
   let build_arm_rules = make_rules ~label:"ci--arm64" ~manual:Yes () in
@@ -901,7 +899,7 @@ let jobs pipeline_type =
            the log and to reduce time to merge of other MRs further
            down the merge train. *)
         ["dune build @check --stop-on-first-error"]
-      |> enable_dune_cache ~cache_size:"3GB"
+      |> enable_dune_cache
     in
     (* This job triggers the debian child pipeline automatically if any
        files in the changeset is modified. It's the same as
@@ -1138,9 +1136,7 @@ let jobs pipeline_type =
             script
           |> enable_cargo_cache |> enable_sccache
         in
-        if arch = Amd64 then
-          enable_dune_cache ~key:build_cache_key ~policy:Pull job
-        else job
+        if arch = Amd64 then enable_dune_cache job else job
       in
       let oc_unit_non_proto_x86_64 =
         job_unit_test
@@ -1329,8 +1325,7 @@ let jobs pipeline_type =
              ~eval_opam:true
              [])
         ["./scripts/ci/script:snapshot_alpha_and_link.sh"]
-      |> enable_cargo_cache |> enable_sccache
-      |> enable_dune_cache ~key:build_cache_key ~policy:Pull
+      |> enable_cargo_cache |> enable_sccache |> enable_dune_cache
     in
     let job_oc_script_test_release_versions : tezos_job =
       job

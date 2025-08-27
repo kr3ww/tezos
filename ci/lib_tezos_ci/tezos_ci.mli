@@ -197,14 +197,7 @@ module Cache : sig
     Cache Storage Mode} to [copy]. If [false], [hardlink] mode is
     used, which is typically more performant but requires that the
     build and cache folder be on the same volume. *)
-  val enable_dune_cache :
-    ?key:string ->
-    ?path:string ->
-    ?cache_size:string ->
-    ?copy_mode:bool ->
-    ?policy:Gitlab_ci.Types.cache_policy ->
-    tezos_job ->
-    tezos_job
+  val enable_dune_cache : ?push:bool -> tezos_job -> tezos_job
 
   (** Add variable enabling sccache.
 
