@@ -182,7 +182,7 @@ let main ~data_dir ~cctxt ?signer ?(genesis_timestamp = Misc.now ())
       ~data_dir
       ~service_namespace:"evm_node"
       ~service_name:"sequencer"
-      configuration.opentelemetry
+      configuration.opentelemetry.config
   in
   let is_sandbox = Option.is_some sandbox_config in
   let {rollup_node_endpoint; keep_alive; _} = configuration in
