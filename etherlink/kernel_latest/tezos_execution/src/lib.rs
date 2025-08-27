@@ -416,7 +416,7 @@ pub fn transfer<'a, Host: Runtime>(
             let storage = dest_account
                 .storage(host)
                 .map_err(|_| TransferError::FailedToFetchContractStorage)?;
-            let mut ctx = Ctx {
+            let ctx = Ctx {
                 sender: address_from_contract(sender_contract.clone()),
                 amount: amount.0.clone().try_into().map_err(
                     |err: num_bigint::TryFromBigIntError<num_bigint::BigUint>| {
@@ -434,7 +434,7 @@ pub fn transfer<'a, Host: Runtime>(
                 ..Ctx::default()
             };
             let (internal_operations, new_storage) = execute_smart_contract(
-                code, storage, entrypoint, param, parser, &mut ctx, state, gas,
+                code, storage, entrypoint, param, parser, &ctx, state, gas,
             )?;
             dest_account
                 .set_storage(host, &new_storage)
@@ -763,7 +763,7 @@ fn execute_smart_contract<'a>(
     entrypoint: &Entrypoint,
     value: Micheline<'a>,
     parser: &'a Parser<'a>,
-    ctx: &mut Ctx<'a>,
+    ctx: &Ctx<'a>,
     state: &mut InterpreterState,
     gas: &mut Gas,
 ) -> Result<(impl Iterator<Item = OperationInfo<'a>>, Vec<u8>), TransferError> {
