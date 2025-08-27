@@ -132,7 +132,7 @@ let main ?network ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync
       ~data_dir
       ~service_namespace:"evm_node"
       ~service_name:"observer"
-      config.opentelemetry
+      config.opentelemetry.config
   in
   let*? {evm_node_endpoint; rollup_node_tracking} =
     Configuration.observer_config_exn config

@@ -266,7 +266,7 @@ let main ~data_dir ~evm_node_endpoint ?evm_node_private_endpoint
       ~data_dir
       ~service_namespace:"evm_node"
       ~service_name:"rpc"
-      config.opentelemetry
+      config.opentelemetry.config
   in
   let* time_between_blocks =
     Evm_services.get_time_between_blocks
