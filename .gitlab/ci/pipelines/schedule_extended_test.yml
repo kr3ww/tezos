@@ -1236,7 +1236,6 @@ opam:all_6:
       - tezos-protocol-demo-noops
       - tezos-protocol-demo-counter
       - tezos-protocol-alpha
-      - tezos-dal-node-services
       - tezos-benchmark
       - octez-shell-libs
       - octez-riscv-pvm
@@ -1244,6 +1243,7 @@ opam:all_6:
       - octez-performance-metrics
       - octez-lib-upnp
       - octez-l2-libs
+      - octez-baking-common-lib
       - efunc_core
       - dal_node_migrations
 
@@ -1843,6 +1843,7 @@ opam:all_7:
     - package:
       - tezt-tezos
       - tezos-openapi
+      - tezos-dal-node-services
       - octez-rustzcash-deps
       - octez-rust-tezos-context
       - octez-rust-deps
