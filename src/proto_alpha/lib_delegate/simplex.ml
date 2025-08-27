@@ -38,7 +38,9 @@ type 'speed cert = {
   fast_or_slow : 'speed fast_or_slow;
 }
 
-type any_cert = Any : 'speed cert -> any_cert
+type any_cert = Cert : 'speed cert -> any_cert
+
+let is_bottom_cert cert = is_bottom cert.consensus_data.block_payload_hash
 
 (* TODO-SX: move some of this to operation_repr.mli *)
 type packed_consensus_operation =
@@ -73,6 +75,7 @@ type consensus_breakdown = {
 type state = {
   current_level : level;
   current_round : round;
+  highest_non_bottom_cert : any_cert option;
   timeout_vote : Time.Protocol.t;
   timeout_final : Time.Protocol.t;
   sent_vote : bool;
@@ -81,18 +84,36 @@ type state = {
 
 type should_propose = unit
 
-let start_round delta =
+let start_round params level previous_state_and_certs_opt =
+  let round, highest_non_bottom_cert =
+    match previous_state_and_certs_opt with
+    | None -> (Round.zero, None)
+    | Some (previous_state, fast_cert, slow_cert) ->
+        assert (Raw_level.equal previous_state.current_level level) ;
+        assert (Raw_level.equal fast_cert.consensus_data.level level) ;
+        assert (Raw_level.equal slow_cert.consensus_data.level level) ;
+        let previous_round = previous_state.current_round in
+        assert (Round.equal fast_cert.consensus_data.round previous_round) ;
+        assert (Round.equal slow_cert.consensus_data.round previous_round) ;
+        let highest_non_bottom_cert =
+          if not (is_bottom_cert slow_cert) then Some (Cert slow_cert)
+          else if not (is_bottom_cert fast_cert) then Some (Cert fast_cert)
+          else previous_state.highest_non_bottom_cert
+        in
+        (Round.succ previous_round, highest_non_bottom_cert)
+  in
   let now = Time.System.(now () |> to_protocol) in
-
   {
     current_level = level;
-    current_round = Round.zero;
-    timeout_vote = Time.Protocol.add now (Int64.mul 2L delta);
-    timeout_final = Time.Protocol.add now (Int64.mul 3L delta);
+    current_round = round;
+    highest_non_bottom_cert;
+    timeout_vote = Time.Protocol.add now (Int64.mul 2L params.delta);
+    timeout_final = Time.Protocol.add now (Int64.mul 3L params.delta);
+    sent_vote = false;
+    sent_final = false;
   }
 
-let start_level level commit_on_previous_level =
-  {current_level = level; current_round = Round.zero}
+let start_level params level = start_round params level None
 
 type action =
   | Start_new_level of commit
@@ -164,8 +185,35 @@ let may_start_new_round state consensus_breakdown () =
         Some (Start_new_round (fast_cert, slow_cert))
       else None
 
-let may_vote state current_proposal_opt () =
-  match current_proposal_opt with None -> None | Some proposal -> todo
+type proposal = {payload_hash : payload_hash}
+
+(* Precondition: the proposal, if there is one, is valid. In
+   particular, it is authored by the leader for the current level and
+   round. *)
+let may_vote state valid_proposal_opt () =
+  match valid_proposal_opt with
+  | None -> None
+  | Some proposal ->
+      let proposal_payload_is_correct =
+        match state.highest_non_bottom_cert with
+        | None ->
+            (* No previous proposal got a certificate at the current
+               level, so the proposal may have any payload. *)
+            true
+        | Some (Cert cert) ->
+            Block_payload_hash.equal
+              proposal.payload_hash
+              cert.consensus_data.block_payload_hash
+      in
+      if proposal_payload_is_correct && not state.sent_vote then
+        Some
+          (Vote
+             {
+               level = state.current_level;
+               round = state.current_round;
+               block_payload_hash = proposal.payload_hash;
+             })
+      else None
 
 let may_final state consensus_breakdown () =
   match consensus_breakdown.slow_cert with
@@ -176,6 +224,8 @@ let may_final state consensus_breakdown () =
         && not state.sent_final
       then Some (Final slow_cert.consensus_data)
       else None
+
+let compute_consensus_breakdown _ = assert false (*TODO*)
 
 let next_action state params consensus_status current_proposal_opt =
   let consensus_breakdown = compute_consensus_breakdown consensus_status in

@@ -53,7 +53,7 @@ end
 type loop_state = {
   heads_stream : Baking_state.proposal Lwt_stream.t;
   get_valid_blocks_stream : Baking_state.proposal Lwt_stream.t Lwt.t;
-  qc_stream : Operation_worker.event Lwt_stream.t;
+  operations_wakeup_stream : unit Lwt_stream.t;
   forge_event_stream : forge_event Lwt_stream.t;
   future_block_stream :
     [`New_future_head of proposal | `New_future_valid_proposal of proposal]
@@ -69,8 +69,8 @@ type loop_state = {
     [`New_future_head of proposal | `New_future_valid_proposal of proposal]
     Lwt.t
     option;
-  mutable last_get_qc_event :
-    [`QC_reached of Operation_worker.event option] Lwt.t option;
+  (* mutable last_get_qc_event : *)
+  (*   [`QC_reached of Operation_worker.event option] Lwt.t option; *)
   mutable last_forge_event :
     [`New_forge_event of forge_event option] Lwt.t option;
 }
@@ -80,8 +80,10 @@ type events =
   | `New_future_valid_proposal of proposal
   | `New_valid_proposal of proposal option
   | `New_head_proposal of proposal option
-  | `QC_reached of Operation_worker.event option
-  | `New_forge_event of forge_event option
+  | `Operation_worker_ping
+  | (* | `QC_reached of Operation_worker.event option *)
+    `New_forge_event of
+    forge_event option
   | `Termination
   | `Timeout of timeout_kind ]
   Lwt.t
@@ -97,14 +99,14 @@ let create_loop_state ?get_valid_blocks_stream ~heads_stream ~forge_event_stream
   {
     heads_stream;
     get_valid_blocks_stream;
-    qc_stream = Operation_worker.get_quorum_event_stream operation_worker;
+    operations_wakeup_stream =
+      Operation_worker.get_wakeup_stream operation_worker;
     forge_event_stream;
     future_block_stream;
     push_future_block = (fun x -> push_future_block (Some x));
     last_get_head_event = None;
     last_get_valid_block_event = None;
     last_future_block_event = None;
-    last_get_qc_event = None;
     last_forge_event = None;
   }
 
@@ -175,17 +177,22 @@ let rec wait_next_event ~timeout loop_state =
         t
     | Some t -> t
   in
-  let get_qc_event () =
-    match loop_state.last_get_qc_event with
-    | None ->
-        let t =
-          let*! e = Lwt_stream.get loop_state.qc_stream in
-          Lwt.return (`QC_reached e)
-        in
-        loop_state.last_get_qc_event <- Some t ;
-        t
-    | Some t -> t
+  (* let get_qc_event () = *)
+  (*   match loop_state.last_get_qc_event with *)
+  (*   | None -> *)
+  (*       let t = *)
+  (*         let*! e = Lwt_stream.get loop_state.qc_stream in *)
+  (*         Lwt.return (`QC_reached e) *)
+  (*       in *)
+  (*       loop_state.last_get_qc_event <- Some t ; *)
+  (*       t *)
+  (*   | Some t -> t *)
+  (* in *)
+  let get_operation_worker_ping () =
+    let*! _ = Lwt_stream.get loop_state.operations_wakeup_stream in
+    Lwt.return `Operation_worker_ping
   in
+
   let get_forge_event () =
     match loop_state.last_forge_event with
     | None ->
@@ -206,7 +213,7 @@ let rec wait_next_event ~timeout loop_state =
         (get_head_event () :> events);
         (get_valid_block_event () :> events);
         (get_future_block_event () :> events);
-        (get_qc_event () :> events);
+        (get_operation_worker_ping () :> events);
         (get_forge_event () :> events);
         (timeout :> events);
       ]
@@ -224,10 +231,11 @@ let rec wait_next_event ~timeout loop_state =
       (* Node connection lost *)
       loop_state.last_get_head_event <- None ;
       tzfail Baking_errors.Node_connection_lost
-  | `QC_reached None ->
-      (* Not supposed to happen: exit the loop *)
-      loop_state.last_get_qc_event <- None ;
-      return_none
+      (* | `QC_reached None -> *)
+      (*     (\* Not supposed to happen: exit the loop *\) *)
+      (*     loop_state.last_get_qc_event <- None ; *)
+      (*     return_none *)
+  | `Operation_worker_ping -> assert false (*TODO*)
   | `New_forge_event None ->
       (* Not supposed to happen: exit the loop *)
       loop_state.last_forge_event <- None ;
@@ -274,15 +282,15 @@ let rec wait_next_event ~timeout loop_state =
       in
       loop_state.last_future_block_event <- None ;
       return_some (New_valid_proposal proposal)
-  | `QC_reached
-      (Some (Operation_worker.Prequorum_reached (candidate, preattestation_qc)))
-    ->
-      loop_state.last_get_qc_event <- None ;
-      return_some (Prequorum_reached (candidate, preattestation_qc))
-  | `QC_reached
-      (Some (Operation_worker.Quorum_reached (candidate, attestation_qc))) ->
-      loop_state.last_get_qc_event <- None ;
-      return_some (Quorum_reached (candidate, attestation_qc))
+  (* | `QC_reached *)
+  (*     (Some (Operation_worker.Prequorum_reached (candidate, preattestation_qc))) *)
+  (*   -> *)
+  (*     loop_state.last_get_qc_event <- None ; *)
+  (*     return_some (Prequorum_reached (candidate, preattestation_qc)) *)
+  (* | `QC_reached *)
+  (*     (Some (Operation_worker.Quorum_reached (candidate, attestation_qc))) -> *)
+  (*     loop_state.last_get_qc_event <- None ; *)
+  (*     return_some (Quorum_reached (candidate, attestation_qc)) *)
   | `New_forge_event (Some event) ->
       loop_state.last_forge_event <- None ;
       return_some (New_forge_event event)
@@ -1032,6 +1040,13 @@ let run cctxt ?dal_node_rpc_ctxt ?canceler ?(stop_on_event = fun _ -> false)
       ~current_proposal
       ~constants
       delegates
+  in
+  let simplex_state =
+    let params = assert false (*TODO-SX*) in
+    let current_level =
+      Raw_level.of_int32_exn current_proposal.block.shell.level
+    in
+    Simplex.start_level params current_level
   in
   let _promise =
     register_dal_profiles
