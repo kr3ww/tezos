@@ -94,6 +94,9 @@ pub(crate) trait PrecompileDatabase: Database {
         deposit_id: &U256,
     ) -> Result<Option<FaDepositWithProxy>, Error>;
     fn remove_deposit_from_queue(&mut self, deposit_id: &U256) -> Result<(), Error>;
+    fn initialize_storage(&mut self) -> Result<(), Error>;
+    fn commit_storage(&mut self) -> Result<(), Error>;
+    fn drop_storage(&mut self) -> Result<(), Error>;
 }
 
 macro_rules! abort_on_error {
@@ -238,6 +241,18 @@ impl<Host: Runtime> PrecompileDatabase for EtherlinkVMDB<'_, Host> {
     fn remove_deposit_from_queue(&mut self, deposit_id: &U256) -> Result<(), Error> {
         let account_zero = self.get_or_create_account(Address::ZERO)?;
         account_zero.remove_deposit_from_queue(self.host, deposit_id)
+    }
+
+    fn initialize_storage(&mut self) -> Result<(), Error> {
+        self.initialize_storage()
+    }
+
+    fn commit_storage(&mut self) -> Result<(), Error> {
+        self.commit_storage()
+    }
+
+    fn drop_storage(&mut self) -> Result<(), Error> {
+        self.drop_storage()
     }
 }
 

@@ -79,6 +79,10 @@ impl EtherlinkPrecompiles {
                 Ok(Some(interpreter_res))
             }
             TABLE_PRECOMPILE_ADDRESS => {
+                context
+                    .db_mut()
+                    .initialize_storage()
+                    .map_err(|e| e.to_string())?;
                 let result = table_precompile(
                     &input_bytes,
                     context,
@@ -86,6 +90,14 @@ impl EtherlinkPrecompiles {
                     inputs,
                     gas_limit,
                 )?;
+                if result.result.is_error() || result.result.is_revert() {
+                    context.db_mut().drop_storage().map_err(|e| e.to_string())?;
+                } else {
+                    context
+                        .db_mut()
+                        .commit_storage()
+                        .map_err(|e| e.to_string())?;
+                }
                 Ok(Some(result))
             }
             _ => Ok(None),
