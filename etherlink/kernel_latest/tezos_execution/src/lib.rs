@@ -8,7 +8,7 @@ use context::Context;
 use mir::ast::{AddressHash, Entrypoint, OperationInfo, PublicKeyHash, TransferTokens};
 use mir::{
     ast::{IntoMicheline, Micheline},
-    context::CtxTrait,
+    context::{CtxTrait, InterpreterState},
     gas::Gas,
     parser::Parser,
 };
@@ -161,9 +161,9 @@ fn execute_internal_operations<'a, Host: Runtime>(
     parser: &'a Parser<'a>,
     source_account: &TezlinkImplicitAccount,
     gas: &mut Gas,
-    operation_counter: &mut u128,
+    state: &mut InterpreterState,
     all_internal_receipts: &mut Vec<InternalOperationSum>,
-    origination_nonce: &mut OriginationNonce,
+    operation_group_hash: [u8; 32],
     level: &BlockNumber,
     now: &Timestamp,
     chain_id: &ChainId,
@@ -228,9 +228,9 @@ fn execute_internal_operations<'a, Host: Runtime>(
                         parser,
                         source_account,
                         gas,
-                        operation_counter,
+                        state,
                         all_internal_receipts,
-                        origination_nonce,
+                        operation_group_hash,
                         level,
                         now,
                         chain_id,
@@ -340,7 +340,7 @@ fn execute_internal_operations<'a, Host: Runtime>(
     Ok(())
 }
 
-struct Ctx<'a, Host, Context, OpCounter, OrigNonce> {
+struct Ctx<'a, Host, Context> {
     host: Host,
     context: Context,
     sender: AddressHash,
@@ -352,15 +352,12 @@ struct Ctx<'a, Host, Context, OpCounter, OrigNonce> {
     chain_id: ChainId,
 
     source: PublicKeyHash,
-    operation_counter: OpCounter,
-    origination_nonce: OrigNonce,
+    operation_group_hash: [u8; 32],
 
     lazy_storage: mir::ast::big_map::InMemoryLazyStorage<'a>,
 }
 
-impl<'a, Host: Runtime> CtxTrait<'a>
-    for Ctx<'a, &mut Host, &Context, &mut u128, &mut OriginationNonce>
-{
+impl<'a, Host: Runtime> CtxTrait<'a> for Ctx<'a, &mut Host, &Context> {
     type BigMapStorage = mir::ast::big_map::InMemoryLazyStorage<'a>;
 
     fn sender(&self) -> AddressHash {
@@ -408,7 +405,7 @@ impl<'a, Host: Runtime> CtxTrait<'a>
     }
 
     fn operation_group_hash(&self) -> [u8; 32] {
-        self.origination_nonce.operation.0 .0
+        self.operation_group_hash
     }
 
     fn big_map_storage(&self) -> &mir::ast::big_map::InMemoryLazyStorage<'a> {
@@ -417,18 +414,6 @@ impl<'a, Host: Runtime> CtxTrait<'a>
 
     fn big_map_storage_mut(&mut self) -> &mut mir::ast::big_map::InMemoryLazyStorage<'a> {
         &mut self.lazy_storage
-    }
-
-    fn origination_counter(&mut self) -> u32 {
-        let c: &mut u32 = &mut self.origination_nonce.index;
-        *c += 1;
-        *c
-    }
-
-    fn operation_counter(&mut self) -> u128 {
-        let c: &mut u128 = self.operation_counter;
-        *c += 1;
-        *c
     }
 
     fn lookup_contract(
@@ -452,9 +437,9 @@ fn transfer<'a, Host: Runtime>(
     parser: &'a Parser<'a>,
     source_account: &TezlinkImplicitAccount,
     gas: &mut Gas,
-    operation_counter: &mut u128,
+    state: &mut InterpreterState,
     all_internal_receipts: &mut Vec<InternalOperationSum>,
-    origination_nonce: &mut OriginationNonce,
+    operation_group_hash: [u8; 32],
     level: &BlockNumber,
     now: &Timestamp,
     chain_id: &ChainId,
@@ -519,15 +504,14 @@ fn transfer<'a, Host: Runtime>(
                 amount,
                 self_address,
                 balance,
-                operation_counter,
-                origination_nonce,
                 level: *level,
                 now: *now,
                 chain_id: chain_id.clone(),
+                operation_group_hash,
                 lazy_storage: mir::ast::big_map::InMemoryLazyStorage::new(),
             };
             let (internal_operations, new_storage) = execute_smart_contract(
-                code, storage, entrypoint, param, parser, &mut ctx, gas,
+                code, storage, entrypoint, param, parser, &mut ctx, state, gas,
             )?;
             let host = ctx.host;
             dest_account
@@ -541,9 +525,9 @@ fn transfer<'a, Host: Runtime>(
                 parser,
                 source_account,
                 gas,
-                ctx.operation_counter,
+                state,
                 all_internal_receipts,
-                ctx.origination_nonce,
+                ctx.operation_group_hash,
                 level,
                 now,
                 chain_id,
@@ -620,6 +604,9 @@ fn transfer_external<Host: Runtime>(
         None => (&Entrypoint::default(), Micheline::from(())),
     };
 
+    let mut state = InterpreterState::default();
+    state.set_origination_counter(origination_nonce.index);
+
     transfer(
         host,
         context,
@@ -631,9 +618,9 @@ fn transfer_external<Host: Runtime>(
         &parser,
         source_account,
         &mut mir::gas::Gas::default(),
-        &mut 0,
+        &mut state,
         all_internal_receipts,
-        origination_nonce,
+        origination_nonce.operation.0 .0,
         level,
         now,
         chain_id,
@@ -858,6 +845,7 @@ fn apply_balance_changes(
 }
 
 /// Executes the entrypoint logic of an originated smart contract and returns the new storage.
+#[allow(clippy::too_many_arguments)]
 fn execute_smart_contract<'a>(
     code: Vec<u8>,
     storage: Vec<u8>,
@@ -865,6 +853,7 @@ fn execute_smart_contract<'a>(
     value: Micheline<'a>,
     parser: &'a Parser<'a>,
     ctx: &mut impl CtxTrait<'a>,
+    state: &mut InterpreterState,
     gas: &mut Gas,
 ) -> Result<(impl Iterator<Item = OperationInfo<'a>>, Vec<u8>), TransferError> {
     // Parse and typecheck the contract
@@ -875,6 +864,7 @@ fn execute_smart_contract<'a>(
     // Execute the contract
     let (internal_operations, new_storage) = contract_typechecked.interpret(
         ctx,
+        state,
         gas,
         &parser.arena,
         value,

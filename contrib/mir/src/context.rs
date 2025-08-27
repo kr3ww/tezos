@@ -51,10 +51,6 @@ pub trait CtxTrait<'a> {
     fn big_map_storage(&self) -> &Self::BigMapStorage;
 
     fn big_map_storage_mut(&mut self) -> &mut Self::BigMapStorage;
-
-    fn origination_counter(&mut self) -> u32;
-
-    fn operation_counter(&mut self) -> u128;
 }
 
 /// [Ctx] includes "outer context" required for typechecking and interpreting
@@ -117,11 +113,16 @@ pub struct Ctx<'a> {
     /// admit a custom implementation of [LazyStorage] trait. Defaults to a new,
     /// empty, [InMemoryLazyStorage].
     pub big_map_storage: InMemoryLazyStorage<'a>,
+}
+
+/// [InterpreterState] represents the state which can be modified during execution.
+#[derive(Default)]
+pub struct InterpreterState {
     origination_counter: u32,
     operation_counter: u128,
 }
 
-impl<'a> Ctx<'a> {
+impl InterpreterState {
     /// Increment the internal operation counter and return it. Used as a nonce
     /// for operations.
     pub fn operation_counter(&mut self) -> u128 {
@@ -134,6 +135,21 @@ impl<'a> Ctx<'a> {
         self.operation_counter = v;
     }
 
+    /// Increment origination counter and return its new value. Used as a nonce
+    /// to generate unique contract addresses for the `CREATE_CONTRACT`
+    /// instruction.
+    pub fn origination_counter(&mut self) -> u32 {
+        self.origination_counter += 1;
+        self.origination_counter
+    }
+
+    /// Forcibly set an origination counter. Mostly useful in tests.
+    pub fn set_origination_counter(&mut self, v: u32) {
+        self.origination_counter = v;
+    }
+}
+
+impl<'a> Ctx<'a> {
     /// Set a reasonable implementation for [Self::lookup_contract] by providing
     /// something that can convert to [`HashMap<AddressHash, Entrypoints>`].
     pub fn set_known_contracts(&mut self, v: impl Into<HashMap<AddressHash, Entrypoints>>) {
@@ -158,19 +174,6 @@ impl<'a> Ctx<'a> {
         self.total_voting_power = map.values().sum();
         self.voting_powers = Box::new(move |x| map.get(x).unwrap_or(&0u32.into()).clone());
     }
-
-    /// Increment origination counter and return its new value. Used as a nonce
-    /// to generate unique contract addresses for the `CREATE_CONTRACT`
-    /// instruction.
-    pub fn origination_counter(&mut self) -> u32 {
-        self.origination_counter += 1;
-        self.origination_counter
-    }
-
-    /// Forcibly set an origination counter. Mostly useful in tests.
-    pub fn set_origination_counter(&mut self, v: u32) {
-        self.origination_counter = v;
-    }
 }
 
 impl Default for Ctx<'_> {
@@ -191,7 +194,6 @@ impl Default for Ctx<'_> {
             voting_powers: Box::new(|_| 0u32.into()),
             total_voting_power: 0u32.into(),
             big_map_storage: InMemoryLazyStorage::new(),
-            operation_counter: 0,
             operation_group_hash: OperationHash::from_base58_check(
                 "onvsLP3JFZia2mzZKWaFuFkWg2L5p3BDUhzh5Kr6CiDDN3rtQ1D",
                 // "2EouXpxkPGxAvVKCpdCJnfp2wEMWR7Up5DERRZ1Yo99xCLjkCVuq",
@@ -200,7 +202,6 @@ impl Default for Ctx<'_> {
             .as_ref()
             .try_into()
             .unwrap(),
-            origination_counter: 0,
         }
     }
 }
@@ -269,15 +270,5 @@ impl<'a> CtxTrait<'a> for Ctx<'a> {
 
     fn big_map_storage_mut(&mut self) -> &mut Self::BigMapStorage {
         &mut self.big_map_storage
-    }
-
-    fn origination_counter(&mut self) -> u32 {
-        self.origination_counter += 1;
-        self.origination_counter
-    }
-
-    fn operation_counter(&mut self) -> u128 {
-        self.operation_counter += 1;
-        self.operation_counter
     }
 }

@@ -6,7 +6,7 @@
 /******************************************************************************/
 
 use mir::ast::*;
-use mir::context::Ctx;
+use mir::context::{Ctx, InterpreterState};
 use mir::gas::Gas;
 use mir::parser::Parser;
 
@@ -38,19 +38,29 @@ static SCRIPT: &str = r#" parameter (or (or (or (or (int %decrement) (int %incre
         }"#;
 
 /// We pass storage as a parameter, generally it would be stored somewhere.
+#[allow(clippy::too_many_arguments)]
 fn run_contract<'a>(
     parameter: Micheline<'a>,
     storage: Micheline<'a>,
     entrypoint: &str,
     contract_typechecked: &ContractScript<'a>,
     ctx: &mut Ctx<'a>,
+    state: &mut InterpreterState,
     gas: &mut Gas,
     parser: &'a Parser<'a>,
 ) {
     let entrypoint =
         Entrypoint::try_from(entrypoint).expect("Entrypoint should be valid, check the string");
     let (_, new_storage) = contract_typechecked
-        .interpret(ctx, gas, &parser.arena, parameter, &entrypoint, &storage)
+        .interpret(
+            ctx,
+            state,
+            gas,
+            &parser.arena,
+            parameter,
+            &entrypoint,
+            &storage,
+        )
         .unwrap();
     let TypedValue::Int(storage_int) = &new_storage else {
         unreachable!()
@@ -62,6 +72,7 @@ fn main() {
     let parser = Parser::new();
     let contract_micheline = parser.parse_top_level(SCRIPT).unwrap();
     let mut ctx = Ctx::default();
+    let mut state = InterpreterState::default();
     let mut gas = Gas::default();
     let contract_typechecked = contract_micheline.typecheck_script(&mut gas).unwrap();
     run_contract(
@@ -70,6 +81,7 @@ fn main() {
         "increment",
         &contract_typechecked,
         &mut ctx,
+        &mut state,
         &mut gas,
         &parser,
     ); // prints "50"
@@ -79,6 +91,7 @@ fn main() {
         "decrement",
         &contract_typechecked,
         &mut ctx,
+        &mut state,
         &mut gas,
         &parser,
     ); // prints "-20"
@@ -88,6 +101,7 @@ fn main() {
         "set",
         &contract_typechecked,
         &mut ctx,
+        &mut state,
         &mut gas,
         &parser,
     ); // prints "7"
@@ -97,6 +111,7 @@ fn main() {
         "double",
         &contract_typechecked,
         &mut ctx,
+        &mut state,
         &mut gas,
         &parser,
     ); // prints "18"
@@ -106,6 +121,7 @@ fn main() {
         "reset",
         &contract_typechecked,
         &mut ctx,
+        &mut state,
         &mut gas,
         &parser,
     ); // prints "0"

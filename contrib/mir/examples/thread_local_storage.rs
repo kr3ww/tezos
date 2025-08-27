@@ -8,7 +8,7 @@
 //! Emulate persistent storage using `thread_local!`.
 
 use mir::ast::*;
-use mir::context::Ctx;
+use mir::context::{Ctx, InterpreterState};
 use mir::gas::Gas;
 use mir::parser::Parser;
 use std::cell::RefCell;
@@ -31,6 +31,7 @@ fn run_contract(parameter: Micheline) {
     let parser = Parser::new();
     let contract_micheline = parser.parse_top_level(SCRIPT).unwrap();
     let mut ctx = Ctx::default();
+    let mut state = InterpreterState::default();
     let mut gas = Gas::default();
     let contract_typechecked = contract_micheline.typecheck_script(&mut gas).unwrap();
     STORAGE.with(|storage| {
@@ -39,6 +40,7 @@ fn run_contract(parameter: Micheline) {
             let (_, new_storage) = contract_typechecked
                 .interpret(
                     &mut ctx,
+                    &mut state,
                     &mut gas,
                     &parser.arena,
                     parameter,

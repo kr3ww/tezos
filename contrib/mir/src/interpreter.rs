@@ -27,7 +27,7 @@ use crate::ast::michelson_address::entrypoint::Direction;
 use crate::ast::*;
 #[cfg(feature = "bls")]
 use crate::bls;
-use crate::context::CtxTrait;
+use crate::context::{CtxTrait, InterpreterState};
 use crate::gas::Gas;
 use crate::gas::{interpret_cost, OutOfGas};
 use crate::irrefutable_match::irrefutable_match;
@@ -80,9 +80,11 @@ impl<'a> ContractScript<'a> {
     /// Interpret a typechecked contract script using the provided parameter and
     /// storage. Parameter and storage are given as `Micheline`, as this
     /// allows ensuring they satisfy the types expected by the script.
+    #[allow(clippy::too_many_arguments)]
     pub fn interpret(
         &self,
         ctx: &mut impl CtxTrait<'a>,
+        state: &mut InterpreterState,
         gas: &mut Gas,
         arena: &'a Arena<Micheline<'a>>,
         parameter: Micheline<'a>,
@@ -94,7 +96,7 @@ impl<'a> ContractScript<'a> {
         let storage = self.typecheck_storage(ctx, gas, storage)?;
         let tc_val = TypedValue::new_pair(wrapped_parameter, storage);
         let mut stack = stk![tc_val];
-        self.code.interpret(ctx, gas, arena, &mut stack)?;
+        self.code.interpret(ctx, state, gas, arena, &mut stack)?;
         use TypedValue as V;
         match stack.pop().expect("empty execution stack") {
             V::Pair(p) => match *p {
@@ -169,23 +171,25 @@ impl<'a> Instruction<'a> {
     pub fn interpret(
         &self,
         ctx: &mut impl CtxTrait<'a>,
+        state: &mut InterpreterState,
         gas: &mut Gas,
         arena: &'a Arena<Micheline<'a>>,
         stack: &mut IStack<'a>,
     ) -> Result<(), InterpretError<'a>> {
-        interpret_one(self, ctx, gas, arena, stack)
+        interpret_one(self, ctx, state, gas, arena, stack)
     }
 }
 
 fn interpret<'a>(
     ast: &[Instruction<'a>],
     ctx: &mut impl CtxTrait<'a>,
+    state: &mut InterpreterState,
     gas: &mut Gas,
     arena: &'a Arena<Micheline<'a>>,
     stack: &mut IStack<'a>,
 ) -> Result<(), InterpretError<'a>> {
     for i in ast {
-        i.interpret(ctx, gas, arena, stack)?;
+        i.interpret(ctx, state, gas, arena, stack)?;
     }
     gas.consume(interpret_cost::INTERPRET_RET)?;
     Ok(())
@@ -201,6 +205,7 @@ fn unreachable_state() -> ! {
 fn interpret_one<'a>(
     i: &Instruction<'a>,
     ctx: &mut impl CtxTrait<'a>,
+    state: &mut InterpreterState,
     gas: &mut Gas,
     arena: &'a Arena<Micheline<'a>>,
     stack: &mut IStack<'a>,
@@ -841,7 +846,7 @@ fn interpret_one<'a>(
             gas.consume(interpret_cost::dip(*opt_height)?)?;
             let protected_height: u16 = opt_height.unwrap_or(1);
             let mut protected = stack.split_off(protected_height as usize);
-            interpret(nested, ctx, gas, arena, stack)?;
+            interpret(nested, ctx, state, gas, arena, stack)?;
             gas.consume(interpret_cost::undip(protected_height)?)?;
             stack.append(&mut protected);
         }
@@ -902,9 +907,9 @@ fn interpret_one<'a>(
         I::If(nested_t, nested_f) => {
             gas.consume(interpret_cost::IF)?;
             if pop!(V::Bool) {
-                interpret(nested_t, ctx, gas, arena, stack)?;
+                interpret(nested_t, ctx, state, gas, arena, stack)?;
             } else {
-                interpret(nested_f, ctx, gas, arena, stack)?;
+                interpret(nested_f, ctx, state, gas, arena, stack)?;
             }
         }
         I::IfNone(when_none, when_some) => {
@@ -912,9 +917,9 @@ fn interpret_one<'a>(
             match pop!(V::Option) {
                 Some(x) => {
                     stack.push(*x);
-                    interpret(when_some, ctx, gas, arena, stack)?
+                    interpret(when_some, ctx, state, gas, arena, stack)?
                 }
-                None => interpret(when_none, ctx, gas, arena, stack)?,
+                None => interpret(when_none, ctx, state, gas, arena, stack)?,
             }
         }
         I::IfCons(when_cons, when_nil) => {
@@ -923,11 +928,11 @@ fn interpret_one<'a>(
             match lst.uncons() {
                 Some(x) => {
                     stack.push(x);
-                    interpret(when_cons, ctx, gas, arena, stack)?
+                    interpret(when_cons, ctx, state, gas, arena, stack)?
                 }
                 None => {
                     pop!();
-                    interpret(when_nil, ctx, gas, arena, stack)?;
+                    interpret(when_nil, ctx, state, gas, arena, stack)?;
                 }
             }
         }
@@ -937,11 +942,11 @@ fn interpret_one<'a>(
             match or {
                 Or::Left(x) => {
                     stack.push(x);
-                    interpret(when_left, ctx, gas, arena, stack)?
+                    interpret(when_left, ctx, state, gas, arena, stack)?
                 }
                 Or::Right(x) => {
                     stack.push(x);
-                    interpret(when_right, ctx, gas, arena, stack)?;
+                    interpret(when_right, ctx, state, gas, arena, stack)?;
                 }
             }
         }
@@ -1003,7 +1008,7 @@ fn interpret_one<'a>(
             loop {
                 gas.consume(interpret_cost::LOOP)?;
                 if pop!(V::Bool) {
-                    interpret(nested, ctx, gas, arena, stack)?;
+                    interpret(nested, ctx, state, gas, arena, stack)?;
                 } else {
                     gas.consume(interpret_cost::LOOP_EXIT)?;
                     break;
@@ -1017,7 +1022,7 @@ fn interpret_one<'a>(
                 match *pop!(V::Or) {
                     Or::Left(x) => {
                         stack.push(x);
-                        interpret(nested, ctx, gas, arena, stack)?;
+                        interpret(nested, ctx, state, gas, arena, stack)?;
                     }
                     Or::Right(x) => {
                         stack.push(x);
@@ -1035,7 +1040,7 @@ fn interpret_one<'a>(
                     for i in lst {
                         gas.consume(interpret_cost::PUSH)?;
                         stack.push(i);
-                        interpret(nested, ctx, gas, arena, stack)?;
+                        interpret(nested, ctx, state, gas, arena, stack)?;
                     }
                 }
                 overloads::Iter::Set => {
@@ -1043,7 +1048,7 @@ fn interpret_one<'a>(
                     for v in set {
                         gas.consume(interpret_cost::PUSH)?;
                         stack.push(v);
-                        interpret(nested, ctx, gas, arena, stack)?;
+                        interpret(nested, ctx, state, gas, arena, stack)?;
                     }
                 }
                 overloads::Iter::Map => {
@@ -1051,7 +1056,7 @@ fn interpret_one<'a>(
                     for (k, v) in map {
                         gas.consume(interpret_cost::PUSH)?;
                         stack.push(V::new_pair(k, v));
-                        interpret(nested, ctx, gas, arena, stack)?;
+                        interpret(nested, ctx, state, gas, arena, stack)?;
                     }
                 }
             }
@@ -1065,7 +1070,7 @@ fn interpret_one<'a>(
                     .map(|elem| {
                         gas.consume(interpret_cost::PUSH)?;
                         stack.push(elem);
-                        interpret(nested, ctx, gas, arena, stack)?;
+                        interpret(nested, ctx, state, gas, arena, stack)?;
                         Ok(pop!())
                     })
                     .collect::<Result<_, InterpretError>>()?;
@@ -1078,7 +1083,7 @@ fn interpret_one<'a>(
                     Some(elem) => {
                         gas.consume(interpret_cost::PUSH)?;
                         stack.push(*elem);
-                        interpret(nested, ctx, gas, arena, stack)?;
+                        interpret(nested, ctx, state, gas, arena, stack)?;
                         Some(pop!())
                     }
                     None => None,
@@ -1092,7 +1097,7 @@ fn interpret_one<'a>(
                     gas.consume(interpret_cost::PUSH)?;
                     let val_temp = std::mem::replace(val, V::Unit);
                     stack.push(V::new_pair(key.clone(), val_temp));
-                    interpret(nested, ctx, gas, arena, stack)?;
+                    interpret(nested, ctx, state, gas, arena, stack)?;
                     *val = pop!();
                 }
                 stack.push(V::Map(map));
@@ -1431,7 +1436,7 @@ fn interpret_one<'a>(
             let param = pop!();
             let mutez_amount = pop!(V::Mutez);
             let contract_address = pop!(V::Contract);
-            let counter = ctx.operation_counter();
+            let counter = state.operation_counter();
             gas.consume(interpret_cost::TRANSFER_TOKENS)?;
             stack.push(V::new_operation(
                 Operation::TransferTokens(TransferTokens {
@@ -1444,7 +1449,7 @@ fn interpret_one<'a>(
         }
         I::SetDelegate => {
             let opt_keyhash = pop!(V::Option).map(|kh| irrefutable_match!(*kh; V::KeyHash));
-            let counter: u128 = ctx.operation_counter();
+            let counter: u128 = state.operation_counter();
             gas.consume(interpret_cost::SET_DELEGATE)?;
             stack.push(V::new_operation(
                 Operation::SetDelegate(SetDelegate(opt_keyhash)),
@@ -1528,12 +1533,12 @@ fn interpret_one<'a>(
                                 // See Note: Rc in lambdas
                                 let code = Rc::clone(code);
                                 let mut stk = stk![V::Lambda(closure), arg];
-                                interpret(&code, ctx, gas, arena, &mut stk)?;
+                                interpret(&code, ctx, state, gas, arena, &mut stk)?;
                                 stk
                             }
                             Lambda::Lambda { code, .. } => {
                                 let mut stk = stk![arg];
-                                interpret(code, ctx, gas, arena, &mut stk)?;
+                                interpret(code, ctx, state, gas, arena, &mut stk)?;
                                 stk
                             }
                         };
@@ -1727,7 +1732,7 @@ fn interpret_one<'a>(
             stack.push(TypedValue::Nat(ctx.total_voting_power()))
         }
         I::Emit { tag, arg_ty } => {
-            let counter: u128 = ctx.operation_counter();
+            let counter: u128 = state.operation_counter();
             let emit_val = pop!();
             gas.consume(interpret_cost::EMIT)?;
             stack.push(TypedValue::new_operation(
@@ -1755,13 +1760,13 @@ fn interpret_one<'a>(
         }
         I::CreateContract(cs, micheline) => {
             gas.consume(interpret_cost::CREATE_CONTRACT)?;
-            let counter: u128 = ctx.operation_counter();
+            let counter: u128 = state.operation_counter();
             let opt_keyhash = pop!(V::Option)
                 .as_ref()
                 .map(|keyhash| irrefutable_match!(keyhash.as_ref(); V::KeyHash).clone());
             let amount = pop!(V::Mutez);
             let storage = pop!();
-            let origination_counter = ctx.origination_counter();
+            let origination_counter = state.origination_counter();
             let address =
                 compute_contract_address(&ctx.operation_group_hash(), origination_counter);
             stack.push(TypedValue::Address(Address {
@@ -1780,7 +1785,7 @@ fn interpret_one<'a>(
                 counter,
             ))
         }
-        I::Seq(nested) => interpret(nested, ctx, gas, arena, stack)?,
+        I::Seq(nested) => interpret(nested, ctx, state, gas, arena, stack)?,
     }
     Ok(())
 }
@@ -1851,21 +1856,23 @@ mod interpreter_tests {
     fn interpret<'a>(
         ast: &[Instruction<'a>],
         ctx: &mut impl CtxTrait<'a>,
+        state: &mut InterpreterState,
         gas: &mut Gas,
         stack: &mut IStack<'a>,
     ) -> Result<(), InterpretError<'a>> {
         let temp = Box::leak(Box::default());
-        super::interpret(ast, ctx, gas, temp, stack)
+        super::interpret(ast, ctx, state, gas, temp, stack)
     }
 
     fn interpret_one<'a>(
         i: &Instruction<'a>,
         ctx: &mut impl CtxTrait<'a>,
+        state: &mut InterpreterState,
         gas: &mut Gas,
         stack: &mut IStack<'a>,
     ) -> Result<(), InterpretError<'a>> {
         let temp = Box::leak(Box::default());
-        super::interpret_one(i, ctx, gas, temp, stack)
+        super::interpret_one(i, ctx, state, gas, temp, stack)
     }
 
     #[test]
@@ -1873,10 +1880,16 @@ mod interpreter_tests {
         let mut stack = stk![V::nat(10), V::nat(20)];
         let expected_stack = stk![V::nat(30)];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
-        assert!(
-            interpret_one(&Add(overloads::Add::NatNat), &mut ctx, &mut gas, &mut stack).is_ok()
-        );
+        assert!(interpret_one(
+            &Add(overloads::Add::NatNat),
+            &mut ctx,
+            &mut state,
+            &mut gas,
+            &mut stack
+        )
+        .is_ok());
         assert_eq!(stack, expected_stack);
     }
 
@@ -1892,8 +1905,12 @@ mod interpreter_tests {
         ) {
             let mut stack = stk![input2, input1];
             let ctx = &mut Ctx::default();
+            let state = &mut InterpreterState::default();
             let gas = &mut Gas::default();
-            assert_eq!(interpret_one(&Sub(overload), ctx, gas, &mut stack), Ok(()));
+            assert_eq!(
+                interpret_one(&Sub(overload), ctx, state, gas, &mut stack),
+                Ok(())
+            );
             assert_eq!(stack, stk![output]);
             // assert some gas is consumed, exact values are subject to change
             assert!(Gas::default().milligas() > gas.milligas());
@@ -1977,10 +1994,12 @@ mod interpreter_tests {
         ];
         let expected_stack = stk![V::Bls12381Fr(bls::Fr::one())];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         assert!(interpret_one(
             &Add(overloads::Add::Bls12381Fr),
             &mut ctx,
+            &mut state,
             &mut gas,
             &mut stack
         )
@@ -1997,10 +2016,12 @@ mod interpreter_tests {
         ];
         let expected_stack = stk![V::new_bls12381_g1(bls::G1::one())];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         assert!(interpret_one(
             &Add(overloads::Add::Bls12381G1),
             &mut ctx,
+            &mut state,
             &mut gas,
             &mut stack
         )
@@ -2017,10 +2038,12 @@ mod interpreter_tests {
         ];
         let expected_stack = stk![V::new_bls12381_g2(bls::G2::one())];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         assert!(interpret_one(
             &Add(overloads::Add::Bls12381G2),
             &mut ctx,
+            &mut state,
             &mut gas,
             &mut stack
         )
@@ -2032,10 +2055,12 @@ mod interpreter_tests {
     fn test_add_mutez() {
         let mut stack = stk![V::Mutez(2i64.pow(62)), V::Mutez(20)];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         assert!(interpret_one(
             &Add(overloads::Add::MutezMutez),
             &mut ctx,
+            &mut state,
             &mut gas,
             &mut stack
         )
@@ -2046,6 +2071,7 @@ mod interpreter_tests {
             interpret_one(
                 &Add(overloads::Add::MutezMutez),
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &mut stk![V::Mutez(2i64.pow(62)), V::Mutez(2i64.pow(62))]
             ),
@@ -2055,6 +2081,7 @@ mod interpreter_tests {
             interpret_one(
                 &Add(overloads::Add::MutezMutez),
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &mut stk![
                     V::Mutez((2u64.pow(63) - 1).try_into().unwrap()),
@@ -2067,6 +2094,7 @@ mod interpreter_tests {
             interpret_one(
                 &Add(overloads::Add::MutezMutez),
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &mut stk![
                     V::Mutez(1),
@@ -2092,10 +2120,12 @@ mod interpreter_tests {
         let mut stack = stk![V::Int("662688060".parse().unwrap()), V::Timestamp(int_o1),];
         let expected_stack = stk![V::Timestamp(int_result)];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         assert!(interpret_one(
             &Add(overloads::Add::TimestampInt),
             &mut ctx,
+            &mut state,
             &mut gas,
             &mut stack
         )
@@ -2118,10 +2148,12 @@ mod interpreter_tests {
         let mut stack = stk![V::Timestamp(int_o2), V::Int("29489840".parse().unwrap()),];
         let expected_stack = stk![V::Timestamp(int_result)];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         assert!(interpret_one(
             &Add(overloads::Add::IntTimestamp),
             &mut ctx,
+            &mut state,
             &mut gas,
             &mut stack
         )
@@ -2144,10 +2176,12 @@ mod interpreter_tests {
         let mut stack = stk![V::Int("662688060".parse().unwrap()), V::Timestamp(int_o1),];
         let expected_stack = stk![V::Timestamp(int_result)];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         assert!(interpret_one(
             &Sub(overloads::Sub::TimestampInt),
             &mut ctx,
+            &mut state,
             &mut gas,
             &mut stack
         )
@@ -2170,10 +2204,12 @@ mod interpreter_tests {
         let mut stack = stk![V::Timestamp(int_o2), V::Timestamp(int_o1),];
         let expected_stack = stk![V::Int("29489840".parse().unwrap())];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         assert!(interpret_one(
             &Sub(overloads::Sub::TimestampTimestamp),
             &mut ctx,
+            &mut state,
             &mut gas,
             &mut stack
         )
@@ -2188,8 +2224,9 @@ mod interpreter_tests {
         fn check(instr: Instruction, val1: TypedValue, val2: TypedValue, expected: TypedValue) {
             let mut stack = stk![val2, val1];
             let mut ctx = Ctx::default();
+            let mut state = InterpreterState::default();
             let mut gas = Gas::default();
-            assert!(interpret_one(&instr, &mut ctx, &mut gas, &mut stack).is_ok());
+            assert!(interpret_one(&instr, &mut ctx, &mut state, &mut gas, &mut stack).is_ok());
             assert_eq!(stack, stk![expected]);
         }
 
@@ -2385,8 +2422,9 @@ mod interpreter_tests {
         fn check(instr: overloads::Not, inp: TypedValue, expected: TypedValue) {
             let mut stack = stk![inp];
             let mut ctx = Ctx::default();
+            let mut state = InterpreterState::default();
             let mut gas = Gas::default();
-            assert!(interpret_one(&Not(instr), &mut ctx, &mut gas, &mut stack).is_ok());
+            assert!(interpret_one(&Not(instr), &mut ctx, &mut state, &mut gas, &mut stack).is_ok());
             assert_eq!(stack, stk![expected]);
         }
 
@@ -2421,10 +2459,12 @@ mod interpreter_tests {
         let mut stack = stk![V::nat(20), V::nat(5), V::nat(10)];
         let expected_stack = stk![V::nat(25), V::nat(10)];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         assert!(interpret_one(
             &Dip(None, vec![Add(overloads::Add::NatNat)]),
             &mut ctx,
+            &mut state,
             &mut gas,
             &mut stack
         )
@@ -2437,10 +2477,12 @@ mod interpreter_tests {
         let mut stack = stk![V::nat(20), V::nat(5), V::nat(10)];
         let expected_stack = stk![V::nat(5), V::nat(10)];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         assert!(interpret_one(
             &Dip(Some(2), vec![Drop(None)]),
             &mut ctx,
+            &mut state,
             &mut gas,
             &mut stack
         )
@@ -2453,8 +2495,9 @@ mod interpreter_tests {
         let mut stack = stk![V::nat(20), V::nat(5), V::nat(10)];
         let expected_stack = stk![V::nat(20), V::nat(5)];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
-        assert!(interpret_one(&Drop(None), &mut ctx, &mut gas, &mut stack).is_ok());
+        assert!(interpret_one(&Drop(None), &mut ctx, &mut state, &mut gas, &mut stack).is_ok());
         assert_eq!(stack, expected_stack);
     }
 
@@ -2463,8 +2506,9 @@ mod interpreter_tests {
         let mut stack = stk![V::nat(20), V::nat(5), V::nat(10)];
         let expected_stack = stk![V::nat(20)];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
-        assert!(interpret_one(&Drop(Some(2)), &mut ctx, &mut gas, &mut stack).is_ok());
+        assert!(interpret_one(&Drop(Some(2)), &mut ctx, &mut state, &mut gas, &mut stack).is_ok());
         assert_eq!(stack, expected_stack);
     }
 
@@ -2473,8 +2517,9 @@ mod interpreter_tests {
         let mut stack = stk![V::nat(20), V::nat(5), V::nat(10)];
         let expected_stack = stk![V::nat(20), V::nat(5), V::nat(10), V::nat(10)];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
-        assert!(interpret_one(&Dup(None), &mut ctx, &mut gas, &mut stack).is_ok());
+        assert!(interpret_one(&Dup(None), &mut ctx, &mut state, &mut gas, &mut stack).is_ok());
         assert_eq!(stack, expected_stack);
     }
 
@@ -2483,8 +2528,9 @@ mod interpreter_tests {
         let mut stack = stk![V::nat(20), V::nat(5), V::nat(10)];
         let expected_stack = stk![V::nat(20), V::nat(5), V::nat(10), V::nat(5)];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
-        assert!(interpret_one(&Dup(Some(2)), &mut ctx, &mut gas, &mut stack).is_ok());
+        assert!(interpret_one(&Dup(Some(2)), &mut ctx, &mut state, &mut gas, &mut stack).is_ok());
         assert_eq!(stack, expected_stack);
     }
 
@@ -2496,8 +2542,9 @@ mod interpreter_tests {
             let mut stack = stk![V::int(20), V::int(arg.into())];
             let expected_stack = stk![V::int(20), V::Bool(result)];
             let mut ctx = Ctx::default();
+            let mut state = InterpreterState::default();
             let mut gas = Gas::default();
-            assert!(interpret_one(&instr, &mut ctx, &mut gas, &mut stack).is_ok());
+            assert!(interpret_one(&instr, &mut ctx, &mut state, &mut gas, &mut stack).is_ok());
             assert_eq!(stack, expected_stack);
             assert!(gas.milligas() < Gas::default().milligas());
         }
@@ -2550,10 +2597,12 @@ mod interpreter_tests {
         let mut stack = stk![V::int(20), V::int(5), V::Bool(true)];
         let expected_stack = stk![V::int(20)];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         assert!(interpret_one(
             &If(vec![Drop(None)], vec![Add(overloads::Add::IntInt)]),
             &mut ctx,
+            &mut state,
             &mut gas,
             &mut stack,
         )
@@ -2566,10 +2615,12 @@ mod interpreter_tests {
         let mut stack = stk![V::int(20), V::int(5), V::Bool(false)];
         let expected_stack = stk![V::int(25)];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         assert!(interpret_one(
             &If(vec![Drop(None)], vec![Add(overloads::Add::IntInt)]),
             &mut ctx,
+            &mut state,
             &mut gas,
             &mut stack,
         )
@@ -2584,8 +2635,9 @@ mod interpreter_tests {
             let mut stack = stk![V::nat(20), V::Int(arg.into())];
             let expected_stack = stk![V::nat(20), V::Nat(res.into())];
             let mut ctx = Ctx::default();
+            let mut state = InterpreterState::default();
             let mut gas = Gas::default();
-            assert!(interpret_one(&Abs, &mut ctx, &mut gas, &mut stack).is_ok());
+            assert!(interpret_one(&Abs, &mut ctx, &mut state, &mut gas, &mut stack).is_ok());
             assert_eq!(stack, expected_stack);
             assert!(gas.milligas() < Gas::default().milligas());
         }
@@ -2601,8 +2653,9 @@ mod interpreter_tests {
             let mut stack = stk![V::nat(20), V::Int(arg.into())];
             let expected_stack = stk![V::nat(20), V::new_option(res.map(|x| V::Nat(x.into())))];
             let mut ctx = Ctx::default();
+            let mut state = InterpreterState::default();
             let mut gas = Gas::default();
-            assert!(interpret_one(&IsNat, &mut ctx, &mut gas, &mut stack).is_ok());
+            assert!(interpret_one(&IsNat, &mut ctx, &mut state, &mut gas, &mut stack).is_ok());
             assert_eq!(stack, expected_stack);
             assert!(gas.milligas() < Gas::default().milligas());
         }
@@ -2616,8 +2669,16 @@ mod interpreter_tests {
         let mut stack = stk![V::nat(20), V::nat(10)];
         let expected_stack = stk![V::nat(20), V::int(10)];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
-        assert!(interpret_one(&Int(overloads::Int::Nat), &mut ctx, &mut gas, &mut stack).is_ok());
+        assert!(interpret_one(
+            &Int(overloads::Int::Nat),
+            &mut ctx,
+            &mut state,
+            &mut gas,
+            &mut stack
+        )
+        .is_ok());
         assert_eq!(stack, expected_stack);
     }
 
@@ -2627,10 +2688,12 @@ mod interpreter_tests {
         let mut stack = stk![V::Bls12381Fr(bls::Fr::one())];
         let expected_stack = stk![V::int(1)];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         assert!(interpret_one(
             &Int(overloads::Int::Bls12381Fr),
             &mut ctx,
+            &mut state,
             &mut gas,
             &mut stack
         )
@@ -2644,10 +2707,16 @@ mod interpreter_tests {
             let mut stack = stk![V::Bytes(hex::decode(input).unwrap())];
             let expected_stack = stk![V::Int(result.into())];
             let mut ctx = Ctx::default();
+            let mut state = InterpreterState::default();
             let mut gas = Gas::default();
-            assert!(
-                interpret_one(&Int(overloads::Int::Bytes), &mut ctx, &mut gas, &mut stack).is_ok()
-            );
+            assert!(interpret_one(
+                &Int(overloads::Int::Bytes),
+                &mut ctx,
+                &mut state,
+                &mut gas,
+                &mut stack
+            )
+            .is_ok());
             assert_eq!(stack, expected_stack);
         }
         // checked against octez-client
@@ -2672,8 +2741,9 @@ mod interpreter_tests {
             let mut stack = stk![V::Bytes(hex::decode(input).unwrap())];
             let expected_stack = stk![V::Nat(result.into())];
             let mut ctx = Ctx::default();
+            let mut state = InterpreterState::default();
             let mut gas = Gas::default();
-            assert!(interpret_one(&Nat, &mut ctx, &mut gas, &mut stack).is_ok());
+            assert!(interpret_one(&Nat, &mut ctx, &mut state, &mut gas, &mut stack).is_ok());
             assert_eq!(stack, expected_stack);
         }
         // checked against octez-client
@@ -2701,10 +2771,12 @@ mod interpreter_tests {
                 let mut stack = stk![V::Nat(input.into())];
                 let expected_stack = stk![V::Bytes(hex::decode(result).unwrap())];
                 let mut ctx = Ctx::default();
+                let mut state = InterpreterState::default();
                 let mut gas = Gas::default();
                 assert!(interpret_one(
                     &Bytes(overloads::Bytes::Nat),
                     &mut ctx,
+                    &mut state,
                     &mut gas,
                     &mut stack
                 )
@@ -2728,10 +2800,12 @@ mod interpreter_tests {
                 let mut stack = stk![V::Int(input.into())];
                 let expected_stack = stk![V::Bytes(hex::decode(result).unwrap())];
                 let mut ctx = Ctx::default();
+                let mut state = InterpreterState::default();
                 let mut gas = Gas::default();
                 assert!(interpret_one(
                     &Bytes(overloads::Bytes::Int),
                     &mut ctx,
+                    &mut state,
                     &mut gas,
                     &mut stack
                 )
@@ -2756,8 +2830,11 @@ mod interpreter_tests {
         let mut stack = stk![V::nat(20), V::nat(10)];
         let expected_stack = stk![V::nat(20), V::nat(10), V::nat(0)];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
-        assert!(interpret_one(&Push(V::nat(0)), &mut ctx, &mut gas, &mut stack).is_ok());
+        assert!(
+            interpret_one(&Push(V::nat(0)), &mut ctx, &mut state, &mut gas, &mut stack).is_ok()
+        );
         assert_eq!(stack, expected_stack);
     }
 
@@ -2766,6 +2843,7 @@ mod interpreter_tests {
         let mut stack = stk![V::nat(20), V::nat(10), V::Bool(false)];
         let expected_stack = stk![V::nat(20), V::nat(10)];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         assert!(interpret_one(
             &Loop(vec![
@@ -2774,6 +2852,7 @@ mod interpreter_tests {
                 Push(V::Bool(false))
             ]),
             &mut ctx,
+            &mut state,
             &mut gas,
             &mut stack,
         )
@@ -2786,6 +2865,7 @@ mod interpreter_tests {
         let mut stack = stk![V::nat(20), V::nat(10), V::Bool(true)];
         let expected_stack = stk![V::nat(20), V::nat(11)];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         assert!(interpret_one(
             &Loop(vec![
@@ -2794,6 +2874,7 @@ mod interpreter_tests {
                 Push(V::Bool(false))
             ]),
             &mut ctx,
+            &mut state,
             &mut gas,
             &mut stack,
         )
@@ -2806,6 +2887,7 @@ mod interpreter_tests {
         let mut stack = stk![V::nat(20), V::int(10), V::Bool(true)];
         let expected_stack = stk![V::nat(20), V::int(0)];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         assert!(interpret_one(
             &Loop(vec![
@@ -2815,6 +2897,7 @@ mod interpreter_tests {
                 Gt
             ]),
             &mut ctx,
+            &mut state,
             &mut gas,
             &mut stack,
         )
@@ -2826,11 +2909,13 @@ mod interpreter_tests {
     fn loop_left_0() {
         let mut stack = stk![V::new_or(Or::Right(V::nat(0)))];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         assert_eq!(
             interpret_one(
                 &LoopLeft(vec![Failwith(Type::Nat)]),
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &mut stack
             ),
@@ -2843,11 +2928,13 @@ mod interpreter_tests {
     fn loop_left_1() {
         let mut stack = stk![V::new_or(Or::Left(V::nat(0)))];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         assert_eq!(
             interpret_one(
                 &LoopLeft(vec![Drop(None), Push(V::new_or(Or::Right(V::int(1))))]),
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &mut stack
             ),
@@ -2869,6 +2956,7 @@ mod interpreter_tests {
         assert!(interpret_one(
             &Iter(overloads::Iter::List, vec![Cons]),
             &mut Ctx::default(),
+            &mut InterpreterState::default(),
             &mut Gas::default(),
             &mut stack,
         )
@@ -2884,6 +2972,7 @@ mod interpreter_tests {
         assert!(interpret_one(
             &Iter(overloads::Iter::List, vec![Drop(None)]),
             &mut Ctx::default(),
+            &mut InterpreterState::default(),
             &mut Gas::default(),
             &mut stack,
         )
@@ -2904,6 +2993,7 @@ mod interpreter_tests {
         assert!(interpret_one(
             &Iter(overloads::Iter::Set, vec![Cons]),
             &mut Ctx::default(),
+            &mut InterpreterState::default(),
             &mut Gas::default(),
             &mut stack,
         )
@@ -2925,6 +3015,7 @@ mod interpreter_tests {
         assert!(interpret_one(
             &Iter(overloads::Iter::Set, vec![Add(overloads::Add::IntInt)]),
             &mut Ctx::default(),
+            &mut InterpreterState::default(),
             &mut Gas::default(),
             &mut stack,
         )
@@ -2949,6 +3040,7 @@ mod interpreter_tests {
         assert!(interpret_one(
             &Iter(overloads::Iter::Map, vec![Cons]),
             &mut Ctx::default(),
+            &mut InterpreterState::default(),
             &mut Gas::default(),
             &mut stack,
         )
@@ -2975,6 +3067,7 @@ mod interpreter_tests {
         assert!(interpret_one(
             &Iter(overloads::Iter::Map, vec![Car, Add(overloads::Add::IntInt)]),
             &mut Ctx::default(),
+            &mut InterpreterState::default(),
             &mut Gas::default(),
             &mut stack,
         )
@@ -2992,11 +3085,13 @@ mod interpreter_tests {
             expected_map_gas_cost: u32,
         ) {
             let mut ctx = Ctx::default();
+            let mut state = InterpreterState::default();
             let mut gas = Gas::default();
 
             assert!(interpret_one(
                 &Map(overload, vec![ISome]),
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &mut input_stack,
             )
@@ -3068,6 +3163,7 @@ mod interpreter_tests {
             assert!(interpret_one(
                 &Map(overload, vec![ISome]),
                 &mut Ctx::default(),
+                &mut InterpreterState::default(),
                 &mut Gas::default(),
                 &mut stack,
             )
@@ -3090,6 +3186,7 @@ mod interpreter_tests {
             assert!(interpret_one(
                 &Map(overload, vec![Cons, Unit]),
                 &mut Ctx::default(),
+                &mut InterpreterState::default(),
                 &mut Gas::default(),
                 &mut input_stack,
             )
@@ -3151,6 +3248,7 @@ mod interpreter_tests {
                 vec![Dip(None, vec![Not(overloads::Not::Bool)])]
             ),
             &mut Ctx::default(),
+            &mut InterpreterState::default(),
             &mut Gas::default(),
             &mut stack,
         )
@@ -3172,6 +3270,7 @@ mod interpreter_tests {
                 vec![Add(overloads::Add::IntInt), Unit]
             ),
             &mut Ctx::default(),
+            &mut InterpreterState::default(),
             &mut Gas::default(),
             &mut stack,
         )
@@ -3184,8 +3283,9 @@ mod interpreter_tests {
         let mut stack = stk![V::nat(20), V::int(10)];
         let expected_stack = stk![V::int(10), V::nat(20)];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
-        assert!(interpret_one(&Swap, &mut ctx, &mut gas, &mut stack).is_ok());
+        assert!(interpret_one(&Swap, &mut ctx, &mut state, &mut gas, &mut stack).is_ok());
         assert_eq!(stack, expected_stack);
     }
 
@@ -3195,6 +3295,7 @@ mod interpreter_tests {
             interpret_one(
                 &Failwith(Type::Nat),
                 &mut Ctx::default(),
+                &mut InterpreterState::default(),
                 &mut Gas::default(),
                 &mut stk![V::nat(20)]
             ),
@@ -3209,6 +3310,7 @@ mod interpreter_tests {
             interpret(
                 &[Push(V::String("foo".to_owned()))],
                 &mut Ctx::default(),
+                &mut InterpreterState::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -3224,6 +3326,7 @@ mod interpreter_tests {
             interpret(
                 &[Push(V::Unit)],
                 &mut Ctx::default(),
+                &mut InterpreterState::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -3236,8 +3339,9 @@ mod interpreter_tests {
     fn unit_instruction() {
         let mut stack = stk![];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
-        assert!(interpret(&[Unit], &mut ctx, &mut gas, &mut stack).is_ok());
+        assert!(interpret(&[Unit], &mut ctx, &mut state, &mut gas, &mut stack).is_ok());
         assert_eq!(stack, stk![V::Unit]);
         assert_eq!(
             gas.milligas(),
@@ -3249,6 +3353,7 @@ mod interpreter_tests {
     fn push_pair() {
         let mut stack = stk![];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         assert!(interpret(
             &[Push(V::new_pair(
@@ -3256,6 +3361,7 @@ mod interpreter_tests {
                 V::new_pair(V::nat(3), V::Bool(false))
             ))],
             &mut ctx,
+            &mut state,
             &mut gas,
             &mut stack
         )
@@ -3277,10 +3383,12 @@ mod interpreter_tests {
     fn push_option() {
         let mut stack = stk![];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         assert!(interpret(
             &[Push(V::new_option(Some(V::int(-5))))],
             &mut ctx,
+            &mut state,
             &mut gas,
             &mut stack
         )
@@ -3296,6 +3404,7 @@ mod interpreter_tests {
     fn car() {
         let mut stack = stk![];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         assert!(interpret(
             &[
@@ -3306,6 +3415,7 @@ mod interpreter_tests {
                 Car
             ],
             &mut ctx,
+            &mut state,
             &mut gas,
             &mut stack
         )
@@ -3324,6 +3434,7 @@ mod interpreter_tests {
     fn cdr() {
         let mut stack = stk![];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         assert!(interpret(
             &[
@@ -3334,6 +3445,7 @@ mod interpreter_tests {
                 Cdr
             ],
             &mut ctx,
+            &mut state,
             &mut gas,
             &mut stack
         )
@@ -3354,6 +3466,7 @@ mod interpreter_tests {
         assert!(interpret(
             &[Pair],
             &mut Ctx::default(),
+            &mut InterpreterState::default(),
             &mut Gas::default(),
             &mut stack
         )
@@ -3365,8 +3478,12 @@ mod interpreter_tests {
     fn pair_n_3() {
         let mut stack = stk![V::String("foo".into()), V::Unit, V::nat(42), V::Bool(false)]; // NB: bool is top
         let ctx = &mut Ctx::default();
+        let state = &mut InterpreterState::default();
         let gas = &mut Gas::default();
-        assert_eq!(interpret_one(&PairN(3), ctx, gas, &mut stack), Ok(()));
+        assert_eq!(
+            interpret_one(&PairN(3), ctx, state, gas, &mut stack),
+            Ok(())
+        );
         assert_eq!(
             stack,
             stk![
@@ -3381,8 +3498,12 @@ mod interpreter_tests {
     fn pair_n_4() {
         let mut stack = stk![V::String("foo".into()), V::Unit, V::nat(42), V::Bool(false)]; // NB: bool is top
         let ctx = &mut Ctx::default();
+        let state = &mut InterpreterState::default();
         let gas = &mut Gas::default();
-        assert_eq!(interpret_one(&PairN(4), ctx, gas, &mut stack), Ok(()));
+        assert_eq!(
+            interpret_one(&PairN(4), ctx, state, gas, &mut stack),
+            Ok(())
+        );
         assert_eq!(
             stack,
             stk![V::new_pair(
@@ -3399,6 +3520,7 @@ mod interpreter_tests {
         assert!(interpret(
             &[Unpair],
             &mut Ctx::default(),
+            &mut InterpreterState::default(),
             &mut Gas::default(),
             &mut stack
         )
@@ -3413,8 +3535,12 @@ mod interpreter_tests {
             V::new_pair(V::nat(42), V::new_pair(V::Unit, V::String("foo".into())))
         )];
         let ctx = &mut Ctx::default();
+        let state = &mut InterpreterState::default();
         let gas = &mut Gas::default();
-        assert_eq!(interpret_one(&UnpairN(3), ctx, gas, &mut stack), Ok(()));
+        assert_eq!(
+            interpret_one(&UnpairN(3), ctx, state, gas, &mut stack),
+            Ok(())
+        );
         assert_eq!(
             stack,
             stk![
@@ -3433,8 +3559,12 @@ mod interpreter_tests {
             V::new_pair(V::nat(42), V::new_pair(V::Unit, V::String("foo".into())))
         )];
         let ctx = &mut Ctx::default();
+        let state = &mut InterpreterState::default();
         let gas = &mut Gas::default();
-        assert_eq!(interpret_one(&UnpairN(4), ctx, gas, &mut stack), Ok(()));
+        assert_eq!(
+            interpret_one(&UnpairN(4), ctx, state, gas, &mut stack),
+            Ok(())
+        );
         assert_eq!(
             stack,
             stk![V::String("foo".into()), V::Unit, V::nat(42), V::Bool(false)],
@@ -3448,6 +3578,7 @@ mod interpreter_tests {
         assert!(interpret(
             &[Pair, Car],
             &mut Ctx::default(),
+            &mut InterpreterState::default(),
             &mut Gas::default(),
             &mut stack
         )
@@ -3461,6 +3592,7 @@ mod interpreter_tests {
         assert!(interpret(
             &[Pair, Cdr],
             &mut Ctx::default(),
+            &mut InterpreterState::default(),
             &mut Gas::default(),
             &mut stack
         )
@@ -3474,8 +3606,12 @@ mod interpreter_tests {
         // with Some
         let mut stack = stk![V::new_option(Some(V::int(42)))];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
-        assert_eq!(interpret(&code, &mut ctx, &mut gas, &mut stack), Ok(()));
+        assert_eq!(
+            interpret(&code, &mut ctx, &mut state, &mut gas, &mut stack),
+            Ok(())
+        );
         assert_eq!(stack, stk![V::int(42)]);
         assert_eq!(
             gas.milligas(),
@@ -3489,8 +3625,12 @@ mod interpreter_tests {
         // with None
         let mut stack = stk![V::new_option(None)];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
-        assert_eq!(interpret(&code, &mut ctx, &mut gas, &mut stack), Ok(()));
+        assert_eq!(
+            interpret(&code, &mut ctx, &mut state, &mut gas, &mut stack),
+            Ok(())
+        );
         assert_eq!(stack, stk![V::int(5)]);
         assert_eq!(
             gas.milligas(),
@@ -3506,8 +3646,12 @@ mod interpreter_tests {
         let code = vec![IfCons(vec![Swap, Drop(None)], vec![Push(V::int(0))])];
         let mut stack = stk![V::List(vec![V::int(1), V::int(2)].into())];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
-        assert_eq!(interpret(&code, &mut ctx, &mut gas, &mut stack), Ok(()));
+        assert_eq!(
+            interpret(&code, &mut ctx, &mut state, &mut gas, &mut stack),
+            Ok(())
+        );
         assert_eq!(stack, stk![V::int(1)]);
         assert_eq!(
             gas.milligas(),
@@ -3524,8 +3668,12 @@ mod interpreter_tests {
         let code = vec![IfCons(vec![Swap, Drop(None)], vec![Push(V::int(0))])];
         let mut stack = stk![V::List(vec![].into())];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
-        assert_eq!(interpret(&code, &mut ctx, &mut gas, &mut stack), Ok(()));
+        assert_eq!(
+            interpret(&code, &mut ctx, &mut state, &mut gas, &mut stack),
+            Ok(())
+        );
         assert_eq!(stack, stk![V::int(0)]);
         assert_eq!(
             gas.milligas(),
@@ -3541,8 +3689,12 @@ mod interpreter_tests {
         let code = vec![IfLeft(vec![], vec![Drop(None), Push(V::int(0))])];
         let mut stack = stk![V::new_or(or::Or::Left(V::int(1)))];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
-        assert_eq!(interpret(&code, &mut ctx, &mut gas, &mut stack), Ok(()));
+        assert_eq!(
+            interpret(&code, &mut ctx, &mut state, &mut gas, &mut stack),
+            Ok(())
+        );
         assert_eq!(stack, stk![V::int(1)]);
         assert_eq!(
             gas.milligas(),
@@ -3555,8 +3707,12 @@ mod interpreter_tests {
         let code = vec![IfLeft(vec![], vec![Drop(None), Push(V::int(0))])];
         let mut stack = stk![V::new_or(or::Or::Right(V::Unit))];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
-        assert_eq!(interpret(&code, &mut ctx, &mut gas, &mut stack), Ok(()));
+        assert_eq!(
+            interpret(&code, &mut ctx, &mut state, &mut gas, &mut stack),
+            Ok(())
+        );
         assert_eq!(stack, stk![V::int(0)]);
         assert_eq!(
             gas.milligas(),
@@ -3572,8 +3728,9 @@ mod interpreter_tests {
     fn some() {
         let mut stack = stk![V::int(5)];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
-        assert!(interpret(&[ISome], &mut ctx, &mut gas, &mut stack).is_ok());
+        assert!(interpret(&[ISome], &mut ctx, &mut state, &mut gas, &mut stack).is_ok());
         assert_eq!(stack, stk![V::new_option(Some(V::int(5)))]);
         assert_eq!(
             gas.milligas(),
@@ -3585,8 +3742,16 @@ mod interpreter_tests {
     fn none() {
         let mut stack = stk![];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
-        assert!(interpret(&[Instruction::None], &mut ctx, &mut gas, &mut stack).is_ok());
+        assert!(interpret(
+            &[Instruction::None],
+            &mut ctx,
+            &mut state,
+            &mut gas,
+            &mut stack
+        )
+        .is_ok());
         assert_eq!(stack, stk![V::new_option(None)]);
         assert_eq!(
             gas.milligas(),
@@ -3601,8 +3766,8 @@ mod interpreter_tests {
                 let mut stack = stk!$expr;
                 let expected_cost = interpret_cost::compare(&stack[0], &stack[1]).unwrap()
                     + interpret_cost::INTERPRET_RET;
-                let mut ctx = Ctx::default(); let mut gas = Gas::default();
-                assert!(interpret(&[Compare], &mut ctx, &mut gas, &mut stack).is_ok());
+                let mut ctx = Ctx::default(); let mut state = InterpreterState::default(); let mut gas = Gas::default();
+                assert!(interpret(&[Compare], &mut ctx, &mut state, &mut gas, &mut stack).is_ok());
                 assert_eq!(stack, stk!$res);
                 assert_eq!(gas.milligas(), Gas::default().milligas() - expected_cost);
             };
@@ -3629,9 +3794,13 @@ mod interpreter_tests {
     fn amount() {
         let mut stack = stk![];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         ctx.amount = 100500;
-        assert_eq!(interpret(&[Amount], &mut ctx, &mut gas, &mut stack), Ok(()));
+        assert_eq!(
+            interpret(&[Amount], &mut ctx, &mut state, &mut gas, &mut stack),
+            Ok(())
+        );
         assert_eq!(stack, stk![V::Mutez(100500)]);
         assert_eq!(
             gas.milligas(),
@@ -3643,11 +3812,13 @@ mod interpreter_tests {
     fn push_int_list() {
         let mut stack = stk![];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         assert_eq!(
             interpret(
                 &[Push(V::List(vec![V::int(1), V::int(2), V::int(3),].into()))],
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &mut stack
             ),
@@ -3667,8 +3838,12 @@ mod interpreter_tests {
     fn nil() {
         let mut stack = stk![];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
-        assert_eq!(interpret(&[Nil], &mut ctx, &mut gas, &mut stack), Ok(()));
+        assert_eq!(
+            interpret(&[Nil], &mut ctx, &mut state, &mut gas, &mut stack),
+            Ok(())
+        );
         assert_eq!(stack, stk![V::List(vec![].into())]);
         assert_eq!(
             gas.milligas(),
@@ -3680,8 +3855,12 @@ mod interpreter_tests {
     fn cons() {
         let mut stack = stk![V::List(vec![V::int(321)].into()), V::int(123)];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
-        assert_eq!(interpret(&[Cons], &mut ctx, &mut gas, &mut stack), Ok(()));
+        assert_eq!(
+            interpret(&[Cons], &mut ctx, &mut state, &mut gas, &mut stack),
+            Ok(())
+        );
         assert_eq!(stack, stk![V::List(vec![V::int(123), V::int(321)].into())]);
         assert_eq!(
             gas.milligas(),
@@ -3693,13 +3872,20 @@ mod interpreter_tests {
     fn push_map() {
         let mut stack = stk![];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let map = BTreeMap::from([
             (V::int(1), V::String("foo".to_owned())),
             (V::int(2), V::String("bar".to_owned())),
         ]);
         assert_eq!(
-            interpret(&[Push(V::Map(map.clone()))], &mut ctx, &mut gas, &mut stack),
+            interpret(
+                &[Push(V::Map(map.clone()))],
+                &mut ctx,
+                &mut state,
+                &mut gas,
+                &mut stack
+            ),
             Ok(())
         );
         assert_eq!(stack, stk![V::Map(map)]);
@@ -3712,6 +3898,7 @@ mod interpreter_tests {
     #[test]
     fn get_map() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let map = BTreeMap::from([
             (V::int(1), V::String("foo".to_owned())),
@@ -3719,7 +3906,13 @@ mod interpreter_tests {
         ]);
         let mut stack = stk![V::Map(map), V::int(1)];
         assert_eq!(
-            interpret(&[Get(overloads::Get::Map)], &mut ctx, &mut gas, &mut stack),
+            interpret(
+                &[Get(overloads::Get::Map)],
+                &mut ctx,
+                &mut state,
+                &mut gas,
+                &mut stack
+            ),
             Ok(())
         );
         assert_eq!(
@@ -3739,6 +3932,7 @@ mod interpreter_tests {
         // overlay semantics are tested in big_map module, here we only check
         // the interpreter works
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let big_map_id = ctx
             .big_map_storage_mut()
@@ -3765,7 +3959,13 @@ mod interpreter_tests {
         };
         let mut stack = stk![TypedValue::BigMap(big_map), TypedValue::int(1)];
         assert_eq!(
-            interpret_one(&Get(overloads::Get::BigMap), &mut ctx, &mut gas, &mut stack),
+            interpret_one(
+                &Get(overloads::Get::BigMap),
+                &mut ctx,
+                &mut state,
+                &mut gas,
+                &mut stack
+            ),
             Ok(())
         );
         assert_eq!(
@@ -3783,6 +3983,7 @@ mod interpreter_tests {
     #[test]
     fn get_map_none() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let map = BTreeMap::from([
             (V::int(1), V::String("foo".to_owned())),
@@ -3790,7 +3991,13 @@ mod interpreter_tests {
         ]);
         let mut stack = stk![V::Map(map), V::int(100500)];
         assert_eq!(
-            interpret(&[Get(overloads::Get::Map)], &mut ctx, &mut gas, &mut stack),
+            interpret(
+                &[Get(overloads::Get::Map)],
+                &mut ctx,
+                &mut state,
+                &mut gas,
+                &mut stack
+            ),
             Ok(())
         );
         assert_eq!(stack, stk![V::Option(None)]);
@@ -3812,6 +4019,7 @@ mod interpreter_tests {
                 interpret_one(
                     &GetN(n),
                     &mut Ctx::default(),
+                    &mut InterpreterState::default(),
                     &mut Gas::default(),
                     &mut stack
                 ),
@@ -3861,6 +4069,7 @@ mod interpreter_tests {
                 interpret_one(
                     &UpdateN(n),
                     &mut Ctx::default(),
+                    &mut InterpreterState::default(),
                     &mut Gas::default(),
                     &mut stack
                 ),
@@ -3915,6 +4124,7 @@ mod interpreter_tests {
     #[test]
     fn mem_map() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let map = BTreeMap::from([
             (TypedValue::int(1), TypedValue::String("foo".to_owned())),
@@ -3922,7 +4132,13 @@ mod interpreter_tests {
         ]);
         let mut stack = stk![TypedValue::Map(map), TypedValue::int(1)];
         assert_eq!(
-            interpret(&[Mem(overloads::Mem::Map)], &mut ctx, &mut gas, &mut stack),
+            interpret(
+                &[Mem(overloads::Mem::Map)],
+                &mut ctx,
+                &mut state,
+                &mut gas,
+                &mut stack
+            ),
             Ok(())
         );
         assert_eq!(stack, stk![TypedValue::Bool(true)]);
@@ -3937,6 +4153,7 @@ mod interpreter_tests {
     #[test]
     fn mem_big_map() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let big_map_id = ctx
             .big_map_storage
@@ -3968,7 +4185,13 @@ mod interpreter_tests {
         };
         let mut stack = stk![TypedValue::BigMap(big_map), TypedValue::int(1)];
         assert_eq!(
-            interpret_one(&Mem(overloads::Mem::BigMap), &mut ctx, &mut gas, &mut stack),
+            interpret_one(
+                &Mem(overloads::Mem::BigMap),
+                &mut ctx,
+                &mut state,
+                &mut gas,
+                &mut stack
+            ),
             Ok(())
         );
         assert_eq!(stack, stk![TypedValue::Bool(true)]);
@@ -3981,6 +4204,7 @@ mod interpreter_tests {
     #[test]
     fn mem_map_absent() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let map = BTreeMap::from([
             (TypedValue::int(1), TypedValue::String("foo".to_owned())),
@@ -3988,7 +4212,13 @@ mod interpreter_tests {
         ]);
         let mut stack = stk![TypedValue::Map(map), TypedValue::int(100500)];
         assert_eq!(
-            interpret(&[Mem(overloads::Mem::Map)], &mut ctx, &mut gas, &mut stack),
+            interpret(
+                &[Mem(overloads::Mem::Map)],
+                &mut ctx,
+                &mut state,
+                &mut gas,
+                &mut stack
+            ),
             Ok(())
         );
         assert_eq!(stack, stk![TypedValue::Bool(false)]);
@@ -3997,11 +4227,18 @@ mod interpreter_tests {
     #[test]
     fn mem_set() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let set = BTreeSet::from([TypedValue::int(1), TypedValue::int(2)]);
         let mut stack = stk![TypedValue::Set(set), TypedValue::int(1)];
         assert_eq!(
-            interpret(&[Mem(overloads::Mem::Set)], &mut ctx, &mut gas, &mut stack),
+            interpret(
+                &[Mem(overloads::Mem::Set)],
+                &mut ctx,
+                &mut state,
+                &mut gas,
+                &mut stack
+            ),
             Ok(())
         );
         assert_eq!(stack, stk![TypedValue::Bool(true)]);
@@ -4016,11 +4253,18 @@ mod interpreter_tests {
     #[test]
     fn mem_set_absent() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let set = BTreeSet::from([TypedValue::int(1), TypedValue::int(2)]);
         let mut stack = stk![TypedValue::Set(set), TypedValue::int(100500)];
         assert_eq!(
-            interpret(&[Mem(overloads::Mem::Set)], &mut ctx, &mut gas, &mut stack),
+            interpret(
+                &[Mem(overloads::Mem::Set)],
+                &mut ctx,
+                &mut state,
+                &mut gas,
+                &mut stack
+            ),
             Ok(())
         );
         assert_eq!(stack, stk![TypedValue::Bool(false)]);
@@ -4029,10 +4273,11 @@ mod interpreter_tests {
     #[test]
     fn empty_set() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let mut stack = stk![];
         assert_eq!(
-            interpret(&[EmptySet], &mut ctx, &mut gas, &mut stack),
+            interpret(&[EmptySet], &mut ctx, &mut state, &mut gas, &mut stack),
             Ok(())
         );
         assert_eq!(stack, stk![TypedValue::Set(BTreeSet::new())]);
@@ -4045,10 +4290,11 @@ mod interpreter_tests {
     #[test]
     fn empty_map() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let mut stack = stk![];
         assert_eq!(
-            interpret(&[EmptyMap], &mut ctx, &mut gas, &mut stack),
+            interpret(&[EmptyMap], &mut ctx, &mut state, &mut gas, &mut stack),
             Ok(())
         );
         assert_eq!(stack, stk![TypedValue::Map(BTreeMap::new())]);
@@ -4061,12 +4307,14 @@ mod interpreter_tests {
     #[test]
     fn empty_big_map() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let mut stack = stk![];
         assert_eq!(
             interpret_one(
                 &EmptyBigMap(Type::Int, Type::Unit),
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &mut stack
             ),
@@ -4085,6 +4333,7 @@ mod interpreter_tests {
     #[test]
     fn update_set_insert() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let set = BTreeSet::new();
         let mut stack = stk![
@@ -4096,6 +4345,7 @@ mod interpreter_tests {
             interpret(
                 &[Update(overloads::Update::Set)],
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &mut stack
             ),
@@ -4116,6 +4366,7 @@ mod interpreter_tests {
     #[test]
     fn update_set_remove() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let set = BTreeSet::from([TypedValue::int(1)]);
         let mut stack = stk![
@@ -4127,6 +4378,7 @@ mod interpreter_tests {
             interpret(
                 &[Update(overloads::Update::Set)],
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &mut stack
             ),
@@ -4144,6 +4396,7 @@ mod interpreter_tests {
     #[test]
     fn update_set_insert_when_exists() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let set = BTreeSet::from([TypedValue::int(1)]);
         let mut stack = stk![
@@ -4155,6 +4408,7 @@ mod interpreter_tests {
             interpret(
                 &[Update(overloads::Update::Set)],
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &mut stack
             ),
@@ -4172,6 +4426,7 @@ mod interpreter_tests {
     #[test]
     fn update_set_remove_when_absent() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let mut stack = stk![
             TypedValue::Set(BTreeSet::new()),
@@ -4182,6 +4437,7 @@ mod interpreter_tests {
             interpret(
                 &[Update(overloads::Update::Set)],
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &mut stack
             ),
@@ -4199,6 +4455,7 @@ mod interpreter_tests {
     #[test]
     fn update_map_insert() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let map = BTreeMap::new();
         let mut stack = stk![
@@ -4210,6 +4467,7 @@ mod interpreter_tests {
             interpret(
                 &[Update(overloads::Update::Map)],
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &mut stack
             ),
@@ -4233,6 +4491,7 @@ mod interpreter_tests {
     #[test]
     fn update_map_update() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let map = BTreeMap::from([(V::int(1), V::String("bar".to_owned()))]);
         let mut stack = stk![
@@ -4244,6 +4503,7 @@ mod interpreter_tests {
             interpret(
                 &[Update(overloads::Update::Map)],
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &mut stack
             ),
@@ -4267,6 +4527,7 @@ mod interpreter_tests {
     #[test]
     fn update_map_remove() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let map = BTreeMap::from([(V::int(1), V::String("bar".to_owned()))]);
         let mut stack = stk![V::Map(map), V::new_option(None), V::int(1)];
@@ -4274,6 +4535,7 @@ mod interpreter_tests {
             interpret(
                 &[Update(overloads::Update::Map)],
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &mut stack
             ),
@@ -4291,12 +4553,14 @@ mod interpreter_tests {
     #[test]
     fn size_string() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let mut stack = stk![TypedValue::String("abc".into())];
         assert_eq!(
             interpret(
                 &[Size(overloads::Size::String)],
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &mut stack
             ),
@@ -4312,12 +4576,14 @@ mod interpreter_tests {
     #[test]
     fn size_bytes() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let mut stack = stk![TypedValue::Bytes(b"abc".to_vec())];
         assert_eq!(
             interpret(
                 &[Size(overloads::Size::Bytes)],
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &mut stack
             ),
@@ -4329,6 +4595,7 @@ mod interpreter_tests {
     #[test]
     fn size_list() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let list = (1..=3).map(TypedValue::nat).collect();
         let mut stack = stk![TypedValue::List(list)];
@@ -4336,6 +4603,7 @@ mod interpreter_tests {
             interpret(
                 &[Size(overloads::Size::List)],
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &mut stack
             ),
@@ -4351,6 +4619,7 @@ mod interpreter_tests {
     #[test]
     fn size_set() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let set = (1..=3).map(TypedValue::nat).collect();
         let mut stack = stk![TypedValue::Set(set)];
@@ -4358,6 +4627,7 @@ mod interpreter_tests {
             interpret(
                 &[Size(overloads::Size::Set)],
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &mut stack
             ),
@@ -4369,6 +4639,7 @@ mod interpreter_tests {
     #[test]
     fn size_map() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let map = BTreeMap::from([
             (TypedValue::nat(1), TypedValue::nat(1)),
@@ -4379,6 +4650,7 @@ mod interpreter_tests {
             interpret(
                 &[Size(overloads::Size::Map)],
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &mut stack
             ),
@@ -4390,6 +4662,7 @@ mod interpreter_tests {
     #[test]
     fn get_and_update_map_insert() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let map = BTreeMap::new();
         let mut stack = stk![
@@ -4401,6 +4674,7 @@ mod interpreter_tests {
             interpret_one(
                 &GetAndUpdate(overloads::GetAndUpdate::Map),
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &mut stack
             ),
@@ -4422,6 +4696,7 @@ mod interpreter_tests {
     #[test]
     fn get_and_update_map_update() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let map = BTreeMap::from([(V::int(1), V::String("bar".to_owned()))]);
         let mut stack = stk![
@@ -4433,6 +4708,7 @@ mod interpreter_tests {
             interpret_one(
                 &GetAndUpdate(overloads::GetAndUpdate::Map),
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &mut stack
             ),
@@ -4454,6 +4730,7 @@ mod interpreter_tests {
     #[test]
     fn get_and_update_map_remove() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let map = BTreeMap::from([(V::int(1), V::String("bar".to_owned()))]);
         let mut stack = stk![V::Map(map), V::new_option(None), V::int(1)];
@@ -4461,6 +4738,7 @@ mod interpreter_tests {
             interpret_one(
                 &GetAndUpdate(overloads::GetAndUpdate::Map),
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &mut stack
             ),
@@ -4488,6 +4766,7 @@ mod interpreter_tests {
             result: impl IntoIterator<Item = (TypedValue<'a>, Option<TypedValue<'a>>)>,
         ) {
             let mut ctx = Ctx::default();
+            let mut state = InterpreterState::default();
             let mut gas = Gas::default();
             let id = ctx
                 .big_map_storage
@@ -4514,6 +4793,7 @@ mod interpreter_tests {
                 interpret_one(
                     &Update(overloads::Update::BigMap),
                     &mut ctx,
+                    &mut state,
                     &mut gas,
                     &mut stack
                 ),
@@ -4582,6 +4862,7 @@ mod interpreter_tests {
             result: impl IntoIterator<Item = (TypedValue<'a>, Option<TypedValue<'a>>)>,
         ) {
             let mut ctx = Ctx::default();
+            let mut state = InterpreterState::default();
             let mut gas = Gas::default();
             let id = ctx
                 .big_map_storage
@@ -4608,6 +4889,7 @@ mod interpreter_tests {
                 interpret_one(
                     &GetAndUpdate(overloads::GetAndUpdate::BigMap),
                     &mut ctx,
+                    &mut state,
                     &mut gas,
                     &mut stack
                 ),
@@ -4686,6 +4968,7 @@ mod interpreter_tests {
                     Seq(vec![Seq(vec![Seq(vec![])])]),
                 ],
                 &mut Ctx::default(),
+                &mut InterpreterState::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4701,6 +4984,7 @@ mod interpreter_tests {
             interpret(
                 &[Add(overloads::Add::IntNat)],
                 &mut Ctx::default(),
+                &mut InterpreterState::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4716,6 +5000,7 @@ mod interpreter_tests {
             interpret(
                 &[Add(overloads::Add::IntNat)],
                 &mut Ctx::default(),
+                &mut InterpreterState::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4731,6 +5016,7 @@ mod interpreter_tests {
             interpret(
                 &[Add(overloads::Add::NatInt)],
                 &mut Ctx::default(),
+                &mut InterpreterState::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4746,6 +5032,7 @@ mod interpreter_tests {
             interpret(
                 &[Add(overloads::Add::NatInt)],
                 &mut Ctx::default(),
+                &mut InterpreterState::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4764,6 +5051,7 @@ mod interpreter_tests {
             interpret(
                 &[Concat(overloads::Concat::TwoStrings)],
                 &mut Ctx::default(),
+                &mut InterpreterState::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4782,6 +5070,7 @@ mod interpreter_tests {
             interpret(
                 &[Concat(overloads::Concat::TwoBytes)],
                 &mut Ctx::default(),
+                &mut InterpreterState::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4804,6 +5093,7 @@ mod interpreter_tests {
             interpret(
                 &[Concat(overloads::Concat::ListOfStrings)],
                 &mut Ctx::default(),
+                &mut InterpreterState::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4821,6 +5111,7 @@ mod interpreter_tests {
             interpret(
                 &[Concat(overloads::Concat::ListOfStrings)],
                 &mut Ctx::default(),
+                &mut InterpreterState::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4836,6 +5127,7 @@ mod interpreter_tests {
             interpret(
                 &[Concat(overloads::Concat::ListOfStrings)],
                 &mut Ctx::default(),
+                &mut InterpreterState::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4858,6 +5150,7 @@ mod interpreter_tests {
             interpret(
                 &[Concat(overloads::Concat::ListOfBytes)],
                 &mut Ctx::default(),
+                &mut InterpreterState::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4873,6 +5166,7 @@ mod interpreter_tests {
             interpret(
                 &[Concat(overloads::Concat::ListOfBytes)],
                 &mut Ctx::default(),
+                &mut InterpreterState::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -4890,6 +5184,7 @@ mod interpreter_tests {
         interpret(
             &[Add(overloads::Add::NatInt)],
             &mut Ctx::default(),
+            &mut InterpreterState::default(),
             &mut Gas::default(),
             &mut stack,
         )
@@ -4900,11 +5195,15 @@ mod interpreter_tests {
     fn chain_id_instr() {
         let chain_id = super::ChainId::from_base58_check("NetXynUjJNZm7wi").unwrap();
         let ctx = &mut Ctx::default();
+        let state = &mut InterpreterState::default();
         let gas = &mut Gas::default();
         ctx.chain_id = chain_id.clone();
         let start_milligas = gas.milligas();
         let stk = &mut stk![];
-        assert_eq!(interpret(&[Instruction::ChainId], ctx, gas, stk), Ok(()));
+        assert_eq!(
+            interpret(&[Instruction::ChainId], ctx, state, gas, stk),
+            Ok(())
+        );
         assert_eq!(stk, &stk![V::ChainId(chain_id)]);
         assert_eq!(
             start_milligas - gas.milligas(),
@@ -4916,7 +5215,13 @@ mod interpreter_tests {
     fn pack_instr() {
         let stack = &mut stk![TypedValue::new_pair(TypedValue::int(12), TypedValue::Unit)];
         assert_eq!(
-            interpret(&[Pack], &mut Ctx::default(), &mut Gas::default(), stack),
+            interpret(
+                &[Pack],
+                &mut Ctx::default(),
+                &mut InterpreterState::default(),
+                &mut Gas::default(),
+                stack
+            ),
             Ok(())
         );
         assert_eq!(
@@ -4929,10 +5234,11 @@ mod interpreter_tests {
     fn self_instr() {
         let stk = &mut stk![];
         let ctx = &mut Ctx::default();
+        let state = &mut InterpreterState::default();
         let gas = &mut Gas::default();
         ctx.self_address = "KT18amZmM5W7qDWVt2pH6uj7sCEd3kbzLrHT".try_into().unwrap();
         assert_eq!(
-            interpret(&[ISelf(Entrypoint::default())], ctx, gas, stk),
+            interpret(&[ISelf(Entrypoint::default())], ctx, state, gas, stk),
             Ok(())
         );
         assert_eq!(
@@ -4957,10 +5263,11 @@ mod interpreter_tests {
             tt.param.clone()
         ];
         let ctx = &mut Ctx::default();
+        let state = &mut InterpreterState::default();
         let gas = &mut Gas::default();
-        ctx.set_operation_counter(100);
+        state.set_operation_counter(100);
         let start_milligas = gas.milligas();
-        assert_eq!(interpret(&[TransferTokens], ctx, gas, stk), Ok(()));
+        assert_eq!(interpret(&[TransferTokens], ctx, state, gas, stk), Ok(()));
         assert_eq!(
             stk,
             &stk![V::new_operation(Operation::TransferTokens(tt), 101)]
@@ -4979,10 +5286,11 @@ mod interpreter_tests {
         ));
         let stk = &mut stk![V::new_option(Some(V::KeyHash(sd.0.clone().unwrap())))];
         let ctx = &mut Ctx::default();
+        let state = &mut InterpreterState::default();
         let gas = &mut Gas::default();
-        ctx.set_operation_counter(100);
+        state.set_operation_counter(100);
         let start_milligas = gas.milligas();
-        assert_eq!(interpret(&[I::SetDelegate], ctx, gas, stk), Ok(()));
+        assert_eq!(interpret(&[I::SetDelegate], ctx, state, gas, stk), Ok(()));
         assert_eq!(
             stk,
             &stk![V::new_operation(Operation::SetDelegate(sd), 101)]
@@ -5007,10 +5315,17 @@ mod interpreter_tests {
             V::new_option(Some(V::KeyHash(sd.0.clone().unwrap())))
         ];
         let ctx = &mut Ctx::default();
+        let state = &mut InterpreterState::default();
         let gas = &mut Gas::default();
-        ctx.set_operation_counter(100);
+        state.set_operation_counter(100);
         assert_eq!(
-            interpret(&[I::SetDelegate, I::Swap, I::SetDelegate], ctx, gas, stk),
+            interpret(
+                &[I::SetDelegate, I::Swap, I::SetDelegate],
+                ctx,
+                state,
+                gas,
+                stk
+            ),
             Ok(())
         );
         assert_eq!(
@@ -5026,12 +5341,14 @@ mod interpreter_tests {
     fn self_instr_ep() {
         let stk = &mut stk![];
         let ctx = &mut Ctx::default();
+        let state = &mut InterpreterState::default();
         let gas = &mut Gas::default();
         ctx.self_address = "KT18amZmM5W7qDWVt2pH6uj7sCEd3kbzLrHT".try_into().unwrap();
         assert_eq!(
             interpret(
                 &[ISelf(Entrypoint::try_from("foo").unwrap())],
                 ctx,
+                state,
                 gas,
                 stk
             ),
@@ -5055,6 +5372,7 @@ mod interpreter_tests {
                 interpret_one(
                     &CheckSignature,
                     &mut Ctx::default(),
+                    &mut InterpreterState::default(),
                     &mut Gas::default(),
                     &mut stack
                 ),
@@ -5072,8 +5390,9 @@ mod interpreter_tests {
         let contract = V::Contract(address.clone());
         let stk = &mut stk![contract];
         let ctx = &mut Ctx::default();
+        let state = &mut InterpreterState::default();
         let gas = &mut Gas::default();
-        assert_eq!(interpret(&[Address], ctx, gas, stk), Ok(()));
+        assert_eq!(interpret(&[Address], ctx, state, gas, stk), Ok(()));
         assert_eq!(stk, &stk![V::Address(address)]);
         assert_eq!(
             gas.milligas(),
@@ -5086,10 +5405,11 @@ mod interpreter_tests {
         fn test(str: &str, offset: u64, length: u64, expected: Option<&str>) {
             let stk = &mut stk![V::String(str.to_string()), V::nat(length), V::nat(offset)];
             let ctx = &mut Ctx::default();
+            let state = &mut InterpreterState::default();
             let gas = &mut Gas::default();
             let expected = expected.map(|str| V::String(str.to_string()));
             assert_eq!(
-                interpret(&[Slice(overloads::Slice::String)], ctx, gas, stk),
+                interpret(&[Slice(overloads::Slice::String)], ctx, state, gas, stk),
                 Ok(())
             );
             assert_eq!(stk, &stk![V::new_option(expected)]);
@@ -5109,10 +5429,11 @@ mod interpreter_tests {
         fn test(bytes: &[u8], offset: u64, length: u64, expected: Option<&[u8]>) {
             let stk = &mut stk![V::Bytes(bytes.to_vec()), V::nat(length), V::nat(offset)];
             let ctx = &mut Ctx::default();
+            let state = &mut InterpreterState::default();
             let gas = &mut Gas::default();
             let expected = expected.map(|bytes| V::Bytes(bytes.to_vec()));
             assert_eq!(
-                interpret(&[Slice(overloads::Slice::Bytes)], ctx, gas, stk),
+                interpret(&[Slice(overloads::Slice::Bytes)], ctx, state, gas, stk),
                 Ok(())
             );
             assert_eq!(stk, &stk![V::new_option(expected)]);
@@ -5131,8 +5452,16 @@ mod interpreter_tests {
     fn left() {
         let mut stack = stk![V::nat(10)];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
-        assert!(interpret(&[Instruction::Left], &mut ctx, &mut gas, &mut stack).is_ok());
+        assert!(interpret(
+            &[Instruction::Left],
+            &mut ctx,
+            &mut state,
+            &mut gas,
+            &mut stack
+        )
+        .is_ok());
         assert_eq!(stack, stk![V::new_or(or::Or::Left(V::nat(10)))]);
         assert_eq!(
             gas.milligas(),
@@ -5144,8 +5473,16 @@ mod interpreter_tests {
     fn right() {
         let mut stack = stk![V::nat(10)];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
-        assert!(interpret(&[Instruction::Right], &mut ctx, &mut gas, &mut stack).is_ok());
+        assert!(interpret(
+            &[Instruction::Right],
+            &mut ctx,
+            &mut state,
+            &mut gas,
+            &mut stack
+        )
+        .is_ok());
         assert_eq!(stack, stk![V::new_or(or::Or::Right(V::nat(10)))]);
         assert_eq!(
             gas.milligas(),
@@ -5157,6 +5494,7 @@ mod interpreter_tests {
     fn ticket() {
         let mut stack = stk![V::nat(100), TypedValue::Unit];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let expected_ticket = V::new_ticket(crate::ast::Ticket {
             ticketer: ctx.self_address.clone(),
@@ -5167,7 +5505,13 @@ mod interpreter_tests {
 
         let start_milligas = gas.milligas();
         assert_eq!(
-            interpret(&[Ticket(Type::Unit)], &mut ctx, &mut gas, &mut stack),
+            interpret(
+                &[Ticket(Type::Unit)],
+                &mut ctx,
+                &mut state,
+                &mut gas,
+                &mut stack
+            ),
             Ok(())
         );
         assert_eq!(stack, stk![V::new_option(Some(expected_ticket))]);
@@ -5182,6 +5526,7 @@ mod interpreter_tests {
         use crate::ast::Ticket;
 
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let ticket = Ticket {
             ticketer: ctx.self_address.clone(),
@@ -5193,7 +5538,7 @@ mod interpreter_tests {
         let mut stack = stk![ticket_val.clone()];
         let start_milligas = gas.milligas();
         assert_eq!(
-            interpret(&[ReadTicket], &mut ctx, &mut gas, &mut stack),
+            interpret(&[ReadTicket], &mut ctx, &mut state, &mut gas, &mut stack),
             Ok(())
         );
         let ticketer_address = super::Address {
@@ -5226,7 +5571,13 @@ mod interpreter_tests {
             TypedValue::new_pair(TypedValue::int(1), TypedValue::nat(5))
         ];
         assert_eq!(
-            interpret_one(&Exec, &mut Ctx::default(), &mut Gas::default(), &mut stack),
+            interpret_one(
+                &Exec,
+                &mut Ctx::default(),
+                &mut InterpreterState::default(),
+                &mut Gas::default(),
+                &mut stack
+            ),
             Ok(())
         );
         assert_eq!(stack, stk![TypedValue::int(6)]);
@@ -5258,7 +5609,13 @@ mod interpreter_tests {
             TypedValue::new_pair(TypedValue::Bool(true), TypedValue::nat(5))
         ];
         assert_eq!(
-            interpret_one(&Exec, &mut Ctx::default(), &mut Gas::default(), &mut stack),
+            interpret_one(
+                &Exec,
+                &mut Ctx::default(),
+                &mut InterpreterState::default(),
+                &mut Gas::default(),
+                &mut stack
+            ),
             Ok(())
         );
         assert_eq!(stack, stk![TypedValue::nat(10)]);
@@ -5290,7 +5647,13 @@ mod interpreter_tests {
             TypedValue::new_pair(TypedValue::Bool(false), TypedValue::nat(5))
         ];
         assert_eq!(
-            interpret_one(&Exec, &mut Ctx::default(), &mut Gas::default(), &mut stack),
+            interpret_one(
+                &Exec,
+                &mut Ctx::default(),
+                &mut InterpreterState::default(),
+                &mut Gas::default(),
+                &mut stack
+            ),
             Ok(())
         );
         assert_eq!(stack, stk![TypedValue::nat(5)]);
@@ -5307,8 +5670,9 @@ mod interpreter_tests {
                 .unwrap()
         )];
         let ctx = &mut Ctx::default();
+        let state = &mut InterpreterState::default();
         let gas = &mut Gas::default();
-        assert_eq!(interpret_one(&HashKey, ctx, gas, &mut stack), Ok(()));
+        assert_eq!(interpret_one(&HashKey, ctx, state, gas, &mut stack), Ok(()));
         assert_eq!(
             stack,
             stk![V::KeyHash(
@@ -5332,6 +5696,7 @@ mod interpreter_tests {
             interpret_one(
                 &Apply { arg_ty: Type::Int },
                 &mut Ctx::default(),
+                &mut InterpreterState::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -5347,7 +5712,13 @@ mod interpreter_tests {
         );
         stack.push(TypedValue::nat(5));
         assert_eq!(
-            interpret_one(&Exec, &mut Ctx::default(), &mut Gas::default(), &mut stack),
+            interpret_one(
+                &Exec,
+                &mut Ctx::default(),
+                &mut InterpreterState::default(),
+                &mut Gas::default(),
+                &mut stack
+            ),
             Ok(())
         );
         assert_eq!(stack, stk![TypedValue::int(6)]);
@@ -5379,6 +5750,7 @@ mod interpreter_tests {
             interpret_one(
                 &Apply { arg_ty: Type::Bool },
                 &mut Ctx::default(),
+                &mut InterpreterState::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -5394,7 +5766,13 @@ mod interpreter_tests {
         );
         stack.push(TypedValue::nat(5));
         assert_eq!(
-            interpret_one(&Exec, &mut Ctx::default(), &mut Gas::default(), &mut stack),
+            interpret_one(
+                &Exec,
+                &mut Ctx::default(),
+                &mut InterpreterState::default(),
+                &mut Gas::default(),
+                &mut stack
+            ),
             Ok(())
         );
         assert_eq!(stack, stk![TypedValue::nat(10)]);
@@ -5426,6 +5804,7 @@ mod interpreter_tests {
             interpret_one(
                 &Apply { arg_ty: Type::Bool },
                 &mut Ctx::default(),
+                &mut InterpreterState::default(),
                 &mut Gas::default(),
                 &mut stack
             ),
@@ -5441,7 +5820,13 @@ mod interpreter_tests {
         );
         stack.push(TypedValue::nat(5));
         assert_eq!(
-            interpret_one(&Exec, &mut Ctx::default(), &mut Gas::default(), &mut stack),
+            interpret_one(
+                &Exec,
+                &mut Ctx::default(),
+                &mut InterpreterState::default(),
+                &mut Gas::default(),
+                &mut stack
+            ),
             Ok(())
         );
         assert_eq!(stack, stk![TypedValue::nat(5)]);
@@ -5453,6 +5838,7 @@ mod interpreter_tests {
 
         // Test successful execution
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let ticket = Ticket {
             ticketer: ctx.self_address.clone(),
@@ -5465,7 +5851,7 @@ mod interpreter_tests {
 
         let start_milligas = gas.milligas();
         assert_eq!(
-            interpret(&[SplitTicket], &mut ctx, &mut gas, &mut stack),
+            interpret(&[SplitTicket], &mut ctx, &mut state, &mut gas, &mut stack),
             Ok(())
         );
 
@@ -5495,7 +5881,7 @@ mod interpreter_tests {
         // When one of the amounts is zero
         let mut stack = stk![V::new_pair(V::nat(0), V::nat(100)), ticket_val.clone(),];
         assert_eq!(
-            interpret_one(&SplitTicket, &mut ctx, &mut gas, &mut stack),
+            interpret_one(&SplitTicket, &mut ctx, &mut state, &mut gas, &mut stack),
             Ok(())
         );
         assert_eq!(stack, stk![V::new_option(None),]);
@@ -5503,7 +5889,7 @@ mod interpreter_tests {
         // When one of the amounts is zero
         let mut stack = stk![V::new_pair(V::nat(100), V::nat(0)), ticket_val.clone(),];
         assert_eq!(
-            interpret_one(&SplitTicket, &mut ctx, &mut gas, &mut stack),
+            interpret_one(&SplitTicket, &mut ctx, &mut state, &mut gas, &mut stack),
             Ok(())
         );
         assert_eq!(stack, stk![V::new_option(None),]);
@@ -5511,7 +5897,7 @@ mod interpreter_tests {
         // When sum of the amounts is larger than original ticekt
         let mut stack = stk![V::new_pair(V::nat(70), V::nat(80)), ticket_val];
         assert_eq!(
-            interpret_one(&SplitTicket, &mut ctx, &mut gas, &mut stack),
+            interpret_one(&SplitTicket, &mut ctx, &mut state, &mut gas, &mut stack),
             Ok(())
         );
         assert_eq!(stack, stk![V::new_option(None),]);
@@ -5523,6 +5909,7 @@ mod interpreter_tests {
 
         // Test successful execution
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let ticket = Ticket {
             ticketer: ctx.self_address.clone(),
@@ -5539,7 +5926,7 @@ mod interpreter_tests {
         let mut stack = stk![V::new_pair(ticket_left, ticket_right),];
         let start_milligas = gas.milligas();
         assert_eq!(
-            interpret(&[JoinTickets], &mut ctx, &mut gas, &mut stack),
+            interpret(&[JoinTickets], &mut ctx, &mut state, &mut gas, &mut stack),
             Ok(())
         );
         assert_eq!(
@@ -5560,6 +5947,7 @@ mod interpreter_tests {
 
         // When content is different
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let ticket = Ticket {
             ticketer: ctx.self_address.clone(),
@@ -5575,7 +5963,7 @@ mod interpreter_tests {
         });
         let mut stack = stk![V::new_pair(ticket_left, ticket_right),];
         assert_eq!(
-            interpret_one(&JoinTickets, &mut ctx, &mut gas, &mut stack),
+            interpret_one(&JoinTickets, &mut ctx, &mut state, &mut gas, &mut stack),
             Ok(())
         );
         assert_eq!(stack, stk![V::new_option(None),]);
@@ -5583,6 +5971,7 @@ mod interpreter_tests {
         // When Ticketer is different
         use crate::interpreter::AddressHash;
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let ticket = Ticket {
             ticketer: AddressHash::try_from("KT1BRd2ka5q2cPRdXALtXD1QZ38CPam2j1ye").unwrap(),
@@ -5598,7 +5987,7 @@ mod interpreter_tests {
         });
         let mut stack = stk![V::new_pair(ticket_left, ticket_right),];
         assert_eq!(
-            interpret_one(&JoinTickets, &mut ctx, &mut gas, &mut stack),
+            interpret_one(&JoinTickets, &mut ctx, &mut state, &mut gas, &mut stack),
             Ok(())
         );
         assert_eq!(stack, stk![V::new_option(None),]);
@@ -5612,7 +6001,13 @@ mod interpreter_tests {
             let input = hex::decode(input).unwrap();
             let mut stack = stk![V::Bytes(input)];
             assert_eq!(
-                interpret_one(&i, &mut Ctx::default(), &mut Gas::default(), &mut stack),
+                interpret_one(
+                    &i,
+                    &mut Ctx::default(),
+                    &mut InterpreterState::default(),
+                    &mut Gas::default(),
+                    &mut stack
+                ),
                 Ok(())
             );
             assert_eq!(stack.len(), 1);
@@ -5658,12 +6053,13 @@ mod interpreter_tests {
     #[test]
     fn balance() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         ctx.balance = 70;
         let mut stack = stk![];
         let start_milligas = gas.milligas();
         assert_eq!(
-            interpret(&[Balance], &mut ctx, &mut gas, &mut stack),
+            interpret(&[Balance], &mut ctx, &mut state, &mut gas, &mut stack),
             Ok(())
         );
         assert_eq!(stack, stk![V::Mutez(70),]);
@@ -5689,6 +6085,7 @@ mod interpreter_tests {
         ) {
             use crate::ast::michelson_address::entrypoint::Entrypoints;
             let mut ctx = Ctx::default();
+            let mut state = InterpreterState::default();
             let mut gas = Gas::default();
             if let Some(e) = opt_entrypoints {
                 ctx.set_known_contracts({
@@ -5700,7 +6097,7 @@ mod interpreter_tests {
 
             let start_milligas = gas.milligas();
             assert_eq!(
-                interpret(&[instr], &mut ctx, &mut gas, &mut start_stack),
+                interpret(&[instr], &mut ctx, &mut state, &mut gas, &mut start_stack),
                 Ok(())
             );
             assert_eq!(start_stack, stack_expect);
@@ -5909,11 +6306,15 @@ mod interpreter_tests {
     #[test]
     fn level() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         ctx.level = 70u32.into();
         let mut stack = stk![];
         let start_milligas = gas.milligas();
-        assert_eq!(interpret(&[Level], &mut ctx, &mut gas, &mut stack), Ok(()));
+        assert_eq!(
+            interpret(&[Level], &mut ctx, &mut state, &mut gas, &mut stack),
+            Ok(())
+        );
         assert_eq!(stack, stk![V::nat(70),]);
         assert_eq!(
             start_milligas - gas.milligas(),
@@ -5924,12 +6325,13 @@ mod interpreter_tests {
     #[test]
     fn min_block_time() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         ctx.min_block_time = 70u32.into();
         let mut stack = stk![];
         let start_milligas = gas.milligas();
         assert_eq!(
-            interpret(&[MinBlockTime], &mut ctx, &mut gas, &mut stack),
+            interpret(&[MinBlockTime], &mut ctx, &mut state, &mut gas, &mut stack),
             Ok(())
         );
         assert_eq!(stack, stk![V::nat(70),]);
@@ -5943,12 +6345,13 @@ mod interpreter_tests {
     fn self_address() {
         let addr = super::Address::try_from("KT1BRd2ka5q2cPRdXALtXD1QZ38CPam2j1ye").unwrap();
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         ctx.self_address = addr.hash.clone();
         let mut stack = stk![];
         let start_milligas = gas.milligas();
         assert_eq!(
-            interpret(&[SelfAddress], &mut ctx, &mut gas, &mut stack),
+            interpret(&[SelfAddress], &mut ctx, &mut state, &mut gas, &mut stack),
             Ok(())
         );
         assert_eq!(stack, stk![V::Address(addr),]);
@@ -5962,11 +6365,15 @@ mod interpreter_tests {
     fn sender() {
         let addr = super::Address::try_from("KT1BRd2ka5q2cPRdXALtXD1QZ38CPam2j1ye").unwrap();
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         ctx.sender = addr.hash.clone();
         let mut stack = stk![];
         let start_milligas = gas.milligas();
-        assert_eq!(interpret(&[Sender], &mut ctx, &mut gas, &mut stack), Ok(()));
+        assert_eq!(
+            interpret(&[Sender], &mut ctx, &mut state, &mut gas, &mut stack),
+            Ok(())
+        );
         assert_eq!(stack, stk![V::Address(addr),]);
         assert_eq!(
             start_milligas - gas.milligas(),
@@ -5978,11 +6385,15 @@ mod interpreter_tests {
     fn source() {
         let addr = super::PublicKeyHash::try_from("tz1TSbthBCECxmnABv73icw7yyyvUWFLAoSP").unwrap();
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         ctx.source = addr.clone();
         let mut stack = stk![];
         let start_milligas = gas.milligas();
-        assert_eq!(interpret(&[Source], &mut ctx, &mut gas, &mut stack), Ok(()));
+        assert_eq!(
+            interpret(&[Source], &mut ctx, &mut state, &mut gas, &mut stack),
+            Ok(())
+        );
         assert_eq!(
             stack,
             stk![V::Address(super::Address {
@@ -5999,11 +6410,15 @@ mod interpreter_tests {
     #[test]
     fn now() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         ctx.now = 7000i32.into();
         let mut stack = stk![];
         let start_milligas = gas.milligas();
-        assert_eq!(interpret(&[Now], &mut ctx, &mut gas, &mut stack), Ok(()));
+        assert_eq!(
+            interpret(&[Now], &mut ctx, &mut state, &mut gas, &mut stack),
+            Ok(())
+        );
         assert_eq!(stack, stk![V::timestamp(7000),]);
         assert_eq!(
             start_milligas - gas.milligas(),
@@ -6014,12 +6429,19 @@ mod interpreter_tests {
     #[test]
     fn implicit_account() {
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let key_hash = PublicKeyHash::try_from("tz3d9na7gPpt5jxdjGBFzoGQigcStHB8w1uq").unwrap();
         let mut stack = stk![V::KeyHash(key_hash)];
         let start_milligas = gas.milligas();
         assert_eq!(
-            interpret(&[ImplicitAccount], &mut ctx, &mut gas, &mut stack),
+            interpret(
+                &[ImplicitAccount],
+                &mut ctx,
+                &mut state,
+                &mut gas,
+                &mut stack
+            ),
             Ok(())
         );
         assert_eq!(
@@ -6041,6 +6463,7 @@ mod interpreter_tests {
         let key_hash_3 = PublicKeyHash::try_from("tz3hpojUX9dYL5KLusv42SCBiggB77a2QLGx").unwrap();
 
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         ctx.set_voting_powers([
             (key_hash_1.clone(), 30u32.into()),
@@ -6049,7 +6472,7 @@ mod interpreter_tests {
         let mut stack = stk![TypedValue::KeyHash(key_hash_2.clone())];
         let start_milligas = gas.milligas();
         assert_eq!(
-            interpret(&[VotingPower], &mut ctx, &mut gas, &mut stack),
+            interpret(&[VotingPower], &mut ctx, &mut state, &mut gas, &mut stack),
             Ok(())
         );
         assert_eq!(stack, stk![V::nat(50)]);
@@ -6060,12 +6483,13 @@ mod interpreter_tests {
 
         // When key_hash is not in context.
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         ctx.set_voting_powers([(key_hash_1, 30u32.into()), (key_hash_2, 50u32.into())]);
         let mut stack = stk![TypedValue::KeyHash(key_hash_3)];
         let start_milligas = gas.milligas();
         assert_eq!(
-            interpret(&[VotingPower], &mut ctx, &mut gas, &mut stack),
+            interpret(&[VotingPower], &mut ctx, &mut state, &mut gas, &mut stack),
             Ok(())
         );
         assert_eq!(stack, stk![V::nat(0)]);
@@ -6080,12 +6504,19 @@ mod interpreter_tests {
         let key_hash_1 = PublicKeyHash::try_from("tz3d9na7gPpt5jxdjGBFzoGQigcStHB8w1uq").unwrap();
         let key_hash_2 = PublicKeyHash::try_from("tz4T8ydHwYeoLHmLNcECYVq3WkMaeVhZ81h7").unwrap();
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         ctx.set_voting_powers([(key_hash_1, 30u32.into()), (key_hash_2, 50u32.into())]);
         let mut stack = stk![];
         let start_milligas = gas.milligas();
         assert_eq!(
-            interpret(&[TotalVotingPower], &mut ctx, &mut gas, &mut stack),
+            interpret(
+                &[TotalVotingPower],
+                &mut ctx,
+                &mut state,
+                &mut gas,
+                &mut stack
+            ),
             Ok(())
         );
         assert_eq!(stack, stk![V::nat(80)]);
@@ -6100,8 +6531,9 @@ mod interpreter_tests {
         use crate::ast::annotations::FieldAnnotation;
 
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
-        ctx.set_operation_counter(100);
+        state.set_operation_counter(100);
 
         let mut stack = stk![TypedValue::nat(20)];
         let start_milligas = gas.milligas();
@@ -6112,6 +6544,7 @@ mod interpreter_tests {
                     arg_ty: Left(Type::Nat)
                 }],
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &mut stack
             ),
@@ -6135,8 +6568,9 @@ mod interpreter_tests {
 
         // When type contain annotations
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
-        ctx.set_operation_counter(100);
+        state.set_operation_counter(100);
         use crate::parser::test_helpers::parse;
 
         let mut stack = stk![TypedValue::nat(20)];
@@ -6149,6 +6583,7 @@ mod interpreter_tests {
                     arg_ty: Or::Right(emit_type_mich.clone())
                 }],
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &mut stack
             ),
@@ -6185,8 +6620,12 @@ mod interpreter_tests {
             )
         ]))];
         let ctx = &mut Ctx::default();
+        let state = &mut InterpreterState::default();
         let gas = &mut Gas::default();
-        assert_eq!(interpret_one(&PairingCheck, ctx, gas, &mut stack), Ok(()));
+        assert_eq!(
+            interpret_one(&PairingCheck, ctx, state, gas, &mut stack),
+            Ok(())
+        );
         assert_eq!(stack, stk![V::Bool(true)]);
         assert!(Gas::default().milligas() > gas.milligas());
     }
@@ -6203,8 +6642,12 @@ mod interpreter_tests {
         ) {
             let mut stack = stk![input2, input1];
             let ctx = &mut Ctx::default();
+            let state = &mut InterpreterState::default();
             let gas = &mut Gas::default();
-            assert_eq!(interpret_one(&Mul(overload), ctx, gas, &mut stack), Ok(()));
+            assert_eq!(
+                interpret_one(&Mul(overload), ctx, state, gas, &mut stack),
+                Ok(())
+            );
             assert_eq!(stack, stk![output]);
             // assert some gas is consumed, exact values are subject to change
             assert!(Gas::default().milligas() > gas.milligas());
@@ -6406,8 +6849,12 @@ mod interpreter_tests {
         ) {
             let mut stack = stk![input2, input1];
             let ctx = &mut Ctx::default();
+            let state = &mut InterpreterState::default();
             let gas = &mut Gas::default();
-            assert_eq!(interpret_one(&EDiv(overload), ctx, gas, &mut stack), Ok(()));
+            assert_eq!(
+                interpret_one(&EDiv(overload), ctx, state, gas, &mut stack),
+                Ok(())
+            );
             assert_eq!(stack, stk![output]);
             // assert some gas is consumed, exact values are subject to change
             assert!(Gas::default().milligas() > gas.milligas());
@@ -6743,8 +7190,12 @@ mod interpreter_tests {
         fn test_neg(overload: overloads::Neg, input: TypedValue, output: TypedValue) {
             let mut stack = stk![input];
             let ctx = &mut Ctx::default();
+            let state = &mut InterpreterState::default();
             let gas = &mut Gas::default();
-            assert_eq!(interpret_one(&Neg(overload), ctx, gas, &mut stack), Ok(()));
+            assert_eq!(
+                interpret_one(&Neg(overload), ctx, state, gas, &mut stack),
+                Ok(())
+            );
             assert_eq!(stack, stk![output]);
             // assert some gas is consumed, exact values are subject to change
             assert!(Gas::default().milligas() > gas.milligas());
@@ -6819,8 +7270,12 @@ mod interpreter_tests {
         ) {
             let mut stack = stk![input2, input1];
             let ctx = &mut Ctx::default();
+            let state = &mut InterpreterState::default();
             let gas = &mut Gas::default();
-            assert_eq!(interpret_one(&Lsl(overload), ctx, gas, &mut stack), Ok(()));
+            assert_eq!(
+                interpret_one(&Lsl(overload), ctx, state, gas, &mut stack),
+                Ok(())
+            );
             assert_eq!(stack, stk![output]);
             // assert some gas is consumed, exact values are subject to change
             assert!(Gas::default().milligas() > gas.milligas());
@@ -6881,8 +7336,12 @@ mod interpreter_tests {
         ) {
             let mut stack = stk![input2, input1];
             let ctx = &mut Ctx::default();
+            let state = &mut InterpreterState::default();
             let gas = &mut Gas::default();
-            assert_eq!(interpret_one(&Lsr(overload), ctx, gas, &mut stack), Ok(()));
+            assert_eq!(
+                interpret_one(&Lsr(overload), ctx, state, gas, &mut stack),
+                Ok(())
+            );
             assert_eq!(stack, stk![output]);
             // assert some gas is consumed, exact values are subject to change
             assert!(Gas::default().milligas() > gas.milligas());
@@ -6952,8 +7411,12 @@ mod interpreter_tests {
         fn test(v1: i64, v2: i64, res: Option<i64>) {
             let mut stack = stk![V::Mutez(v2), V::Mutez(v1)];
             let ctx = &mut Ctx::default();
+            let state = &mut InterpreterState::default();
             let gas = &mut Gas::default();
-            assert_eq!(interpret_one(&SubMutez, ctx, gas, &mut stack), Ok(()));
+            assert_eq!(
+                interpret_one(&SubMutez, ctx, state, gas, &mut stack),
+                Ok(())
+            );
             assert_eq!(stack, stk![V::new_option(res.map(V::Mutez))]);
             // assert some gas is consumed, exact values are subject to change
             assert!(Gas::default().milligas() > gas.milligas());
@@ -6973,8 +7436,9 @@ mod interpreter_tests {
         let mut stack = stk![V::Unit, V::nat(10), V::int(20), V::Bool(true), V::nat(5)];
         let expected_stack = stk![V::nat(10), V::int(20), V::Bool(true), V::nat(5), V::Unit,];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
-        assert!(interpret_one(&Dig(4), &mut ctx, &mut gas, &mut stack).is_ok());
+        assert!(interpret_one(&Dig(4), &mut ctx, &mut state, &mut gas, &mut stack).is_ok());
         assert_eq!(stack, expected_stack);
     }
 
@@ -6983,8 +7447,9 @@ mod interpreter_tests {
         let mut stack = stk![V::Unit, V::nat(10), V::int(20), V::Bool(true), V::nat(5)];
         let expected_stack = stk![V::nat(5), V::Unit, V::nat(10), V::int(20), V::Bool(true),];
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
-        assert!(interpret_one(&Dug(4), &mut ctx, &mut gas, &mut stack).is_ok());
+        assert!(interpret_one(&Dug(4), &mut ctx, &mut state, &mut gas, &mut stack).is_ok());
         assert_eq!(stack, expected_stack);
     }
 
@@ -6992,9 +7457,10 @@ mod interpreter_tests {
     fn unpack() {
         let mut stack = stk![V::Bytes(hex::decode("0500f1a2f3ad07").unwrap())];
         let ctx = &mut Ctx::default();
+        let state = &mut InterpreterState::default();
         let gas = &mut Gas::default();
         assert_eq!(
-            interpret_one(&Unpack(Type::Int), ctx, gas, &mut stack),
+            interpret_one(&Unpack(Type::Int), ctx, state, gas, &mut stack),
             Ok(())
         );
         assert_eq!(stack, stk![V::new_option(Some(V::int(-987654321)))]);
@@ -7005,9 +7471,10 @@ mod interpreter_tests {
     fn unpack_bad_input() {
         let mut stack = stk![V::Bytes(hex::decode("05ffff").unwrap())];
         let ctx = &mut Ctx::default();
+        let state = &mut InterpreterState::default();
         let gas = &mut Gas::default();
         assert_eq!(
-            interpret_one(&Unpack(Type::Int), ctx, gas, &mut stack),
+            interpret_one(&Unpack(Type::Int), ctx, state, gas, &mut stack),
             Ok(())
         );
         assert_eq!(stack, stk![V::new_option(None)]);
@@ -7017,9 +7484,10 @@ mod interpreter_tests {
     fn unpack_bad_type() {
         let mut stack = stk![V::Bytes(hex::decode("0500f1a2f3ad07").unwrap())];
         let ctx = &mut Ctx::default();
+        let state = &mut InterpreterState::default();
         let gas = &mut Gas::default();
         assert_eq!(
-            interpret_one(&Unpack(Type::Unit), ctx, gas, &mut stack),
+            interpret_one(&Unpack(Type::Unit), ctx, state, gas, &mut stack),
             Ok(())
         );
         assert_eq!(stack, stk![V::new_option(None)]);
@@ -7033,8 +7501,9 @@ mod interpreter_tests {
             parse("{ parameter unit; storage unit; code { DROP; UNIT; NIL operation; PAIR; }}")
                 .unwrap();
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
-        ctx.set_operation_counter(100);
+        state.set_operation_counter(100);
         let cs = cs_mich.typecheck_script(&mut gas).unwrap();
         let expected_addr = "KT1D5WSrhAnvHDrcNg8AtDoQCFaeikYjim6K";
         let expected_op = TypedValue::new_operation(
@@ -7058,6 +7527,7 @@ mod interpreter_tests {
             interpret(
                 &[CreateContract(Rc::new(cs), &cs_mich)],
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &mut stack
             ),

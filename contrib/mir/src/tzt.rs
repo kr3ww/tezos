@@ -503,6 +503,7 @@ pub(crate) enum TztOutput<'a> {
 fn execute_tzt_test_code<'a>(
     code: Micheline<'a>,
     ctx: &mut Ctx<'a>,
+    state: &mut InterpreterState,
     gas: &mut gas::Gas,
     arena: &'a Arena<Micheline<'a>>,
     m_parameter: Option<Entrypoints>,
@@ -524,7 +525,7 @@ fn execute_tzt_test_code<'a>(
     // the test was a success or a fail.
     let typechecked_code = typecheck_instruction(&code, gas, Some(&parameter), &mut t_stack)?;
     let mut i_stack: IStack = TopIsFirst::from(vals).0;
-    typechecked_code.interpret(ctx, gas, arena, &mut i_stack)?;
+    typechecked_code.interpret(ctx, state, gas, arena, &mut i_stack)?;
     Ok((t_stack, i_stack))
 }
 
@@ -540,6 +541,7 @@ pub fn run_tzt_test<'a>(
     // expectation from the test, and declare the result of the test
     // accordingly.
     let mut ctx = Ctx::default();
+    let mut state = InterpreterState::default();
     let mut gas = crate::gas::Gas::default();
     ctx.amount = test.amount.unwrap_or_default();
     ctx.balance = test.balance.unwrap_or_default();
@@ -564,6 +566,7 @@ pub fn run_tzt_test<'a>(
     let execution_result = execute_tzt_test_code(
         test.code,
         &mut ctx,
+        &mut state,
         &mut gas,
         arena,
         test.parameter,

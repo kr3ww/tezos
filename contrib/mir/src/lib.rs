@@ -79,7 +79,7 @@
 //!
 //! ```
 //! use mir::ast::*;
-//! use mir::context::Ctx;
+//! use mir::context::{Ctx, InterpreterState};
 //! use mir::gas::Gas;
 //! use mir::parser::Parser;
 //! use typed_arena::Arena;
@@ -100,6 +100,7 @@
 //! let parser = Parser::new();
 //! let contract_micheline = parser.parse_top_level(script).unwrap();
 //! let mut ctx = Ctx::default();
+//! let mut state = InterpreterState::default();
 //! let mut gas = Gas::default();
 //! // You can change various things about the context here, see [Ctx]
 //! // documentation.
@@ -115,7 +116,7 @@
 //! // from `parser` for simplicity, you may also opt to create a new one to
 //! // potentially save a bit of memory (depends on the workload).
 //! let (operations_iter, new_storage) = contract_typechecked
-//!     .interpret(&mut ctx, &mut gas, &parser.arena, parameter, &Entrypoint::default(), &storage)
+//!     .interpret(&mut ctx, &mut state, &mut gas, &parser.arena, parameter, &Entrypoint::default(), &storage)
 //!     .unwrap();
 //! let TypedValue::Int(new_storage_int) = &new_storage else { unreachable!() };
 //! assert_eq!(new_storage_int, &22698374052006863956975682u128.into());
@@ -157,7 +158,7 @@ mod tests {
 
     use crate::ast::annotations::FieldAnnotation;
     use crate::ast::*;
-    use crate::context::Ctx;
+    use crate::context::{Ctx, InterpreterState};
     use crate::gas::Gas;
 
     use crate::interpreter;
@@ -186,7 +187,13 @@ mod tests {
         let mut istack = stk![TypedValue::nat(10)];
         let temp = Arena::new();
         assert!(ast
-            .interpret(&mut Ctx::default(), &mut Gas::default(), &temp, &mut istack)
+            .interpret(
+                &mut Ctx::default(),
+                &mut InterpreterState::default(),
+                &mut Gas::default(),
+                &temp,
+                &mut istack
+            )
             .is_ok());
         assert!(istack.len() == 1 && istack[0] == TypedValue::int(55));
     }
@@ -196,11 +203,12 @@ mod tests {
         let ast = parse("{ PUSH mutez 100; PUSH mutez 500; ADD }").unwrap();
         let temp = Arena::new();
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let ast = ast.typecheck_instruction(&mut gas, None, &[]).unwrap();
         let mut istack = stk![];
         assert!(ast
-            .interpret(&mut ctx, &mut gas, &temp, &mut istack)
+            .interpret(&mut ctx, &mut state, &mut gas, &temp, &mut istack)
             .is_ok());
         assert_eq!(istack, stk![TypedValue::Mutez(600)]);
     }
@@ -214,9 +222,12 @@ mod tests {
         let mut istack = stk![TypedValue::nat(5)];
         let temp = Arena::new();
         let mut ctx = Ctx::default();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         report_gas(&mut gas, |gas| {
-            assert!(ast.interpret(&mut ctx, gas, &temp, &mut istack).is_ok());
+            assert!(ast
+                .interpret(&mut ctx, &mut state, gas, &temp, &mut istack)
+                .is_ok());
         });
         assert_eq!(Gas::default().milligas() - gas.milligas(), 1287);
     }
@@ -230,9 +241,10 @@ mod tests {
         let mut istack = stk![TypedValue::nat(5)];
         let temp = Arena::new();
         let ctx = &mut Ctx::default();
+        let state = &mut InterpreterState::default();
         let gas = &mut Gas::new(1);
         assert_eq!(
-            ast.interpret(ctx, gas, &temp, &mut istack),
+            ast.interpret(ctx, state, gas, &temp, &mut istack),
             Err(interpreter::InterpretError::OutOfGas(crate::gas::OutOfGas)),
         );
     }
@@ -246,7 +258,13 @@ mod tests {
         let mut istack = stk![TypedValue::new_option(Some(TypedValue::nat(5)))];
         let temp = Arena::new();
         assert!(ast
-            .interpret(&mut Ctx::default(), &mut Gas::default(), &temp, &mut istack)
+            .interpret(
+                &mut Ctx::default(),
+                &mut InterpreterState::default(),
+                &mut Gas::default(),
+                &temp,
+                &mut istack
+            )
             .is_ok());
         assert_eq!(istack, stk![TypedValue::nat(6)]);
     }
@@ -369,6 +387,7 @@ mod tests {
     fn vote_contract() {
         let arena = typed_arena::Arena::new();
         let ctx = &mut Ctx::default();
+        let state = &mut InterpreterState::default();
         let gas = &mut Gas::default();
         ctx.amount = 5_000_000;
         use crate::lexer::Prim;
@@ -379,6 +398,7 @@ mod tests {
             .unwrap()
             .interpret(
                 ctx,
+                state,
                 gas,
                 &arena,
                 "foo".into(),
@@ -411,6 +431,7 @@ mod tests {
         mut input_stack: Stack<TypedValue<'a>>,
         output_stack: Stack<TypedValue<'a>>,
         mut ctx: Ctx<'a>,
+        mut state: InterpreterState,
         mut gas: Gas,
     ) {
         let ast = parse(instr).unwrap();
@@ -422,7 +443,7 @@ mod tests {
             FailingTypeStack::Ok(output_type_stack)
         );
         assert!(ast
-            .interpret(&mut ctx, &mut gas, arena, &mut input_stack)
+            .interpret(&mut ctx, &mut state, &mut gas, arena, &mut input_stack)
             .is_ok());
         assert_eq!(input_stack, output_stack);
     }
@@ -445,6 +466,7 @@ mod tests {
                 }
             )))],
             Ctx::default(),
+            InterpreterState::default(),
             Gas::default(),
         );
     }
@@ -480,6 +502,7 @@ mod tests {
                 ),
             ],
             Ctx::default(),
+            InterpreterState::default(),
             Gas::default(),
         );
     }
@@ -519,6 +542,7 @@ mod tests {
                 })
             ))),],
             Ctx::default(),
+            InterpreterState::default(),
             Gas::default(),
         );
     }
@@ -552,6 +576,7 @@ mod tests {
             )],
             stk![TypedValue::new_option(Some(TypedValue::new_ticket(ticket))),],
             Ctx::default(),
+            InterpreterState::default(),
             Gas::default(),
         );
     }
@@ -565,11 +590,11 @@ mod tests {
             stk![Type::Mutez],
             stk![],
             stk![TypedValue::Mutez(45),],
-            {
-                let mut c = Ctx::default();
-                c.balance = 45;
-                c
+            Ctx {
+                balance: 45,
+                ..Ctx::default()
             },
+            InterpreterState::default(),
             Gas::default(),
         )
     }
@@ -590,6 +615,7 @@ mod tests {
                 c.set_known_contracts(HashMap::new());
                 c
             },
+            InterpreterState::default(),
             Gas::default(),
         );
 
@@ -607,6 +633,7 @@ mod tests {
                 c.set_known_contracts(HashMap::new());
                 c
             },
+            InterpreterState::default(),
             Gas::default(),
         );
 
@@ -626,6 +653,7 @@ mod tests {
                 c.set_known_contracts(HashMap::new());
                 c
             },
+            InterpreterState::default(),
             Gas::default(),
         );
 
@@ -643,6 +671,7 @@ mod tests {
                 c.set_known_contracts(HashMap::new());
                 c
             },
+            InterpreterState::default(),
             Gas::default(),
         );
 
@@ -668,6 +697,7 @@ mod tests {
                 });
                 c
             },
+            InterpreterState::default(),
             Gas::default(),
         );
 
@@ -694,6 +724,7 @@ mod tests {
                 });
                 c
             },
+            InterpreterState::default(),
             Gas::default(),
         );
 
@@ -723,6 +754,7 @@ mod tests {
                 });
                 c
             },
+            InterpreterState::default(),
             Gas::default(),
         );
 
@@ -750,6 +782,7 @@ mod tests {
                 });
                 c
             },
+            InterpreterState::default(),
             Gas::default(),
         );
     }
@@ -763,11 +796,11 @@ mod tests {
             stk![Type::Nat],
             stk![],
             stk![TypedValue::nat(45),],
-            {
-                let mut c = Ctx::default();
-                c.level = 45u32.into();
-                c
+            Ctx {
+                level: 45u32.into(),
+                ..Ctx::default()
             },
+            InterpreterState::default(),
             Gas::default(),
         );
     }
@@ -781,11 +814,11 @@ mod tests {
             stk![Type::Nat],
             stk![],
             stk![TypedValue::nat(45),],
-            {
-                let mut c = Ctx::default();
-                c.min_block_time = 45u32.into();
-                c
+            Ctx {
+                min_block_time: 45u32.into(),
+                ..Ctx::default()
             },
+            InterpreterState::default(),
             Gas::default(),
         );
     }
@@ -800,11 +833,11 @@ mod tests {
             stk![Type::Address],
             stk![],
             stk![TypedValue::Address(addr.clone())],
-            {
-                let mut c = Ctx::default();
-                c.self_address = addr.hash;
-                c
+            Ctx {
+                self_address: addr.hash,
+                ..Ctx::default()
             },
+            InterpreterState::default(),
             Gas::default(),
         );
     }
@@ -819,11 +852,11 @@ mod tests {
             stk![Type::Address],
             stk![],
             stk![TypedValue::Address(addr.clone())],
-            {
-                let mut c = Ctx::default();
-                c.sender = addr.hash;
-                c
+            Ctx {
+                sender: addr.hash,
+                ..Ctx::default()
             },
+            InterpreterState::default(),
             Gas::default(),
         );
     }
@@ -841,11 +874,11 @@ mod tests {
                 hash: addr.clone().into(),
                 entrypoint: Entrypoint::default()
             })],
-            {
-                let mut c = Ctx::default();
-                c.source = addr;
-                c
+            Ctx {
+                source: addr,
+                ..Ctx::default()
             },
+            InterpreterState::default(),
             Gas::default(),
         );
     }
@@ -860,6 +893,7 @@ mod tests {
             stk![],
             stk![TypedValue::timestamp(1571659294)],
             Ctx::default(),
+            InterpreterState::default(),
             Gas::default(),
         );
         run_e2e_test(
@@ -870,6 +904,7 @@ mod tests {
             stk![],
             stk![TypedValue::timestamp(1571659294)],
             Ctx::default(),
+            InterpreterState::default(),
             Gas::default(),
         );
     }
@@ -883,11 +918,11 @@ mod tests {
             stk![Type::Timestamp],
             stk![],
             stk![TypedValue::timestamp(4500),],
-            {
-                let mut c = Ctx::default();
-                c.now = 4500i32.into();
-                c
+            Ctx {
+                now: 4500i32.into(),
+                ..Ctx::default()
             },
+            InterpreterState::default(),
             Gas::default(),
         );
     }
@@ -905,6 +940,7 @@ mod tests {
                 Address::try_from("tz3d9na7gPpt5jxdjGBFzoGQigcStHB8w1uq").unwrap()
             )],
             Ctx::default(),
+            InterpreterState::default(),
             Gas::default(),
         );
     }
@@ -929,6 +965,7 @@ mod tests {
                 ]);
                 c
             },
+            InterpreterState::default(),
             Gas::default(),
         );
 
@@ -944,6 +981,7 @@ mod tests {
                 c.set_voting_powers([(key_hash_1, 30u32.into()), (key_hash_2, 50u32.into())]);
                 c
             },
+            InterpreterState::default(),
             Gas::default(),
         );
     }
@@ -964,6 +1002,7 @@ mod tests {
                 c.set_voting_powers([(key_hash_1, 30u32.into()), (key_hash_2, 50u32.into())]);
                 c
             },
+            InterpreterState::default(),
             Gas::default(),
         );
     }
@@ -984,10 +1023,11 @@ mod tests {
                 }),
                 101
             )],
+            Ctx::default(),
             {
-                let mut ctx = Ctx::default();
-                ctx.set_operation_counter(100);
-                ctx
+                let mut state = InterpreterState::default();
+                state.set_operation_counter(100);
+                state
             },
             Gas::default(),
         );
@@ -1006,10 +1046,11 @@ mod tests {
                 }),
                 101
             )],
+            Ctx::default(),
             {
-                let mut ctx = Ctx::default();
-                ctx.set_operation_counter(100);
-                ctx
+                let mut state = InterpreterState::default();
+                state.set_operation_counter(100);
+                state
             },
             Gas::default(),
         );
@@ -1028,10 +1069,11 @@ mod tests {
                 }),
                 101
             )],
+            Ctx::default(),
             {
-                let mut ctx = Ctx::default();
-                ctx.set_operation_counter(100);
-                ctx
+                let mut state = InterpreterState::default();
+                state.set_operation_counter(100);
+                state
             },
             Gas::default(),
         );
@@ -1057,6 +1099,7 @@ mod tests {
                 TypedValue::new_pair(TypedValue::Unit, TypedValue::Unit),
             ],
             Ctx::default(),
+            InterpreterState::default(),
             Gas::default(),
         );
     }
@@ -1095,6 +1138,7 @@ mod tests {
                 TypedValue::nat(10),
             ],
             Ctx::default(),
+            InterpreterState::default(),
             Gas::default(),
         );
     }
@@ -1137,18 +1181,21 @@ mod tests {
                 TypedValue::Address(Address::try_from(expected_addr).unwrap()),
                 expected_op
             ],
-            {
-                let mut ctx = Ctx::default();
-                ctx.set_operation_counter(100);
-                ctx.set_origination_counter(0);
-                ctx.operation_group_hash = OperationHash::from_base58_check(
+            Ctx {
+                operation_group_hash: OperationHash::from_base58_check(
                     "onvsLP3JFZia2mzZKWaFuFkWg2L5p3BDUhzh5Kr6CiDDN3rtQ1D",
                 )
                 .unwrap()
                 .as_ref()
                 .try_into()
-                .unwrap();
-                ctx
+                .unwrap(),
+                ..Ctx::default()
+            },
+            {
+                let mut state = InterpreterState::default();
+                state.set_operation_counter(100);
+                state.set_origination_counter(0);
+                state
             },
             Gas::default(),
         );
@@ -1205,7 +1252,7 @@ mod tests {
 #[cfg(test)]
 mod multisig_tests {
     use crate::ast::*;
-    use crate::context::Ctx;
+    use crate::context::{Ctx, InterpreterState};
     use crate::gas::Gas;
     use crate::interpreter::{ContractInterpretError, InterpretError};
     use crate::lexer::Prim;
@@ -1237,11 +1284,12 @@ mod multisig_tests {
         $ ANTI_REPLAY_COUNTER='111'
     */
     fn make_ctx<'a>() -> Ctx<'a> {
-        let mut ctx = Ctx::default();
-        ctx.self_address = "KT1BFATQpdP5xJGErJyk2vfL46dvFanWz87H".try_into().unwrap();
-        ctx.chain_id =
-            tezos_crypto_rs::hash::ChainId::try_from(hex::decode("f3d48554").unwrap()).unwrap();
-        ctx
+        Ctx {
+            self_address: "KT1BFATQpdP5xJGErJyk2vfL46dvFanWz87H".try_into().unwrap(),
+            chain_id: tezos_crypto_rs::hash::ChainId::try_from(hex::decode("f3d48554").unwrap())
+                .unwrap(),
+            ..Ctx::default()
+        }
     }
 
     fn anti_replay_counter() -> BigUint {
@@ -1281,6 +1329,7 @@ mod multisig_tests {
     fn multisig_transfer() {
         let temp = Arena::new();
         let mut ctx = make_ctx();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let threshold = BigUint::from(1u32);
 
@@ -1307,6 +1356,7 @@ mod multisig_tests {
             .unwrap()
             .interpret(
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &temp,
                 pair(
@@ -1357,6 +1407,7 @@ mod multisig_tests {
     fn multisig_set_delegate() {
         let temp = Arena::new();
         let mut ctx = make_ctx();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let threshold = BigUint::from(1u32);
 
@@ -1382,6 +1433,7 @@ mod multisig_tests {
             .unwrap()
             .interpret(
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &temp,
                 pair(
@@ -1429,6 +1481,7 @@ mod multisig_tests {
     fn invalid_signature() {
         let temp = Arena::new();
         let mut ctx = make_ctx();
+        let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let threshold = 1;
         let new_delegate = "tz1V8fDHpHzN8RrZqiYCHaJM9EocsYZch5Cy";
@@ -1440,6 +1493,7 @@ mod multisig_tests {
             .unwrap()
             .interpret(
                 &mut ctx,
+                &mut state,
                 &mut gas,
                 &temp,
                 pair(
