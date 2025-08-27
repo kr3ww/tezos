@@ -55,37 +55,6 @@ sol! {
     }
 }
 
-fn get_ticket_balance<DB, ENTRY, CTX>(
-    ticket_hash: &revm::primitives::U256,
-    owner: &Address,
-    context: &mut CTX,
-) -> Result<revm::primitives::U256, String>
-where
-    ENTRY: JournalEntryTr,
-    CTX: ContextTr<Journal = Journal<DB, ENTRY>>,
-    CTX::Db: PrecompileDatabase,
-{
-    let logs = &context.journal().logs;
-
-    let mut cache = None;
-    for log in logs.iter().rev() {
-        if log.address == TABLE_PRECOMPILE_ADDRESS {
-            let ticket = TicketTableChange::decode_log_data(&log.data).unwrap();
-            if &ticket.owner == owner && &ticket.ticket_hash == ticket_hash {
-                cache = Some(ticket.cumulated_amount);
-                break;
-            }
-        }
-    }
-
-    Ok(cache.unwrap_or_else(|| {
-        context
-            .db()
-            .read_ticket_balance(ticket_hash, &owner)
-            .unwrap()
-    }))
-}
-
 fn register_ticket_balance<DB, ENTRY, CTX>(
     ticket_hash: revm::primitives::U256,
     owner: Address,
@@ -144,7 +113,10 @@ where
                 TicketTableInput::abi_decode_data(input_data)
                     .map_err(|e| e.to_string())?;
 
-            let value = get_ticket_balance(&ticket_hash, &owner, context).unwrap();
+            let value = context
+                .db()
+                .read_ticket_balance(&ticket_hash, &owner, &context.journal().logs)
+                .unwrap();
             let cumulated_amount = value.checked_add(amount).unwrap();
             register_ticket_balance(ticket_hash, owner, cumulated_amount, context)?;
 
@@ -161,7 +133,10 @@ where
                 TicketTableInput::abi_decode_data(input_data)
                     .map_err(|e| e.to_string())?;
 
-            let value = get_ticket_balance(&ticket_hash, &owner, context).unwrap();
+            let value = context
+                .db()
+                .read_ticket_balance(&ticket_hash, &owner, &context.journal().logs)
+                .unwrap();
             let cumulated_amount = value.checked_sub(amount).unwrap();
             register_ticket_balance(ticket_hash, owner, cumulated_amount, context)?;
 

@@ -7,7 +7,10 @@ use std::mem;
 
 use crate::{
     helpers::legacy::FaDepositWithProxy,
-    precompiles::send_outbox_message::Withdrawal,
+    precompiles::{
+        constants::TABLE_PRECOMPILE_ADDRESS, send_outbox_message::Withdrawal,
+        table::TicketTableChange,
+    },
     storage::{
         block::{get_block_hash, BLOCKS_STORED},
         code::CodeStorage,
@@ -17,8 +20,11 @@ use crate::{
     },
     Error,
 };
+use alloy_sol_types::SolEvent;
 use revm::{
-    primitives::{Address, HashMap, StorageKey, StorageValue, B256, KECCAK_EMPTY, U256},
+    primitives::{
+        Address, HashMap, Log, StorageKey, StorageValue, B256, KECCAK_EMPTY, U256,
+    },
     state::{Account, AccountInfo, Bytecode, EvmStorage, EvmStorageSlot},
     Database, DatabaseCommit,
 };
@@ -86,6 +92,7 @@ pub(crate) trait PrecompileDatabase: Database {
         &self,
         ticket_hash: &U256,
         owner: &Address,
+        logs: &Vec<Log>,
     ) -> Result<U256, Error>;
     fn ticket_balance_write(
         &mut self,
@@ -210,11 +217,25 @@ impl<Host: Runtime> PrecompileDatabase for EtherlinkVMDB<'_, Host> {
         &self,
         ticket_hash: &U256,
         owner: &Address,
+        logs: &Vec<Log>,
     ) -> Result<U256, Error> {
-        let account_zero = self.get_or_create_account(Address::ZERO)?;
-        Ok(account_zero
-            .read_ticket_balance(self.host, ticket_hash, owner)?
-            .balance)
+        let mut cache = None;
+        for log in logs.iter().rev() {
+            if log.address == TABLE_PRECOMPILE_ADDRESS {
+                let ticket = TicketTableChange::decode_log_data(&log.data).unwrap();
+                if &ticket.owner == owner && &ticket.ticket_hash == ticket_hash {
+                    cache = Some(ticket.cumulated_amount);
+                    break;
+                }
+            }
+        }
+        Ok(cache.unwrap_or_else(|| {
+            let account_zero = self.get_or_create_account(Address::ZERO).unwrap();
+            account_zero
+                .read_ticket_balance(self.host, ticket_hash, owner)
+                .unwrap()
+                .balance
+        }))
     }
 
     fn read_deposit_from_queue(
