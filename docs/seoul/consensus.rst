@@ -369,7 +369,7 @@ For example, let's assume this similar timeline of a slashed baker who replaces 
 
    Unlike the previous timeline, the baker adds more tez to make up for the slashed amount before the end of cycle ``n + 2``.
 
-#. Cycle ``n + 3``: Unlike the previous timeline, the baker bas baking rights because the tez they added in cycle ``n + 2`` makes up for the slashed tez.
+#. Cycle ``n + 3``: Unlike the previous timeline, the baker has baking rights because the tez they added in cycle ``n + 2`` makes up for the slashed tez.
    Because they added tez, their current stake is at least as large as the stake that their rights were calculated on at the end of cycle ``n + 2``.
 #. Cycle ``n + 4``: Similar to the previous cycle, the baker has baking rights.
 #. Cycle ``n + 5``: The baker becomes inactive again because they were inactive in cycle ``n + 2`` and therefore have no rights in this cycle.
