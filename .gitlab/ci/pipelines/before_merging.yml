@@ -176,7 +176,7 @@ trigger:
   - echo 'Trigger pipeline!'
   - CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
   - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
-    --tags mr_number:$CI_MERGE_REQUEST_IID
+    --tags mr_number:$CI_MERGE_REQUEST_IID --tags pipeline_start_time:$(date +%s)
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 

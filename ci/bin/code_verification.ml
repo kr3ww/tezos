@@ -360,7 +360,8 @@ let jobs pipeline_type =
               "CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}";
               "DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline \
                --tags pipeline_type:$PIPELINE_TYPE --tags \
-               mr_number:$CI_MERGE_REQUEST_IID";
+               mr_number:$CI_MERGE_REQUEST_IID --tags \
+               pipeline_start_time:$(date +%s)";
             ]
         in
         let make_dependencies ~before_merging ~schedule_extended_test:_ =
