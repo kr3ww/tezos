@@ -118,7 +118,7 @@ workflow:
     variables:
       PIPELINE_TYPE: non_release_tag_test
     when: always
-  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "EXTENDED_TESTS"
+  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "CACHE_REFRESH"
     variables:
       PIPELINE_TYPE: schedule_cache_refresh
     when: always
@@ -339,7 +339,7 @@ include:
     when: always
 - local: .gitlab/ci/pipelines/schedule_cache_refresh.yml
   rules:
-  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "EXTENDED_TESTS"
+  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "CACHE_REFRESH"
     when: always
 - local: .gitlab/ci/pipelines/schedule_extended_test.yml
   rules:

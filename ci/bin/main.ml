@@ -349,7 +349,7 @@ let () =
   let open Rules in
   register
     "schedule_cache_refresh"
-    schedule_extended_tests (* TODO recheck *)
+    schedule_cache_refresh
     ~jobs:
       (Code_verification.jobs_cache_refresh
       |> List.map (with_interruptible false))
