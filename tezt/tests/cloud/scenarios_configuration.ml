@@ -306,3 +306,98 @@ module DAL = struct
                (opt "enable_network_health_monitoring" bool)
                (opt "tezlink" bool))))
 end
+
+type stresstest_conf = {tps : int; seed : int}
+
+let stresstest_encoding =
+  let open Data_encoding in
+  conv
+    (fun {tps; seed} -> (tps, seed))
+    (fun (tps, seed) -> {tps; seed})
+    (obj2 (req "tps" int31) (req "seed" int31))
+
+let stresstest_to_string {tps; seed} =
+  Format.sprintf "TPS : %d / SEED : %d" tps seed
+
+module LAYER1 = struct
+  type t = {
+    stake : Network.stake_repartition option;
+    network : Network.t option;
+    snapshot : Snapshot_helpers.t option;
+    stresstest : stresstest_conf option;
+    maintenance_delay : int option;
+    migration_offset : int option;
+    ppx_profiling : bool option;
+    ppx_profiling_backends : string list;
+    octez_release : string option;
+    signing_delay : (float * float) option;
+    fixed_random_seed : int option;
+  }
+
+  let encoding =
+    let open Data_encoding in
+    conv
+      (fun {
+             stake;
+             network;
+             snapshot;
+             stresstest;
+             maintenance_delay;
+             migration_offset;
+             ppx_profiling;
+             ppx_profiling_backends;
+             octez_release;
+             signing_delay;
+             fixed_random_seed;
+           }
+         ->
+        ( ( stake,
+            network,
+            snapshot,
+            stresstest,
+            maintenance_delay,
+            migration_offset,
+            ppx_profiling,
+            ppx_profiling_backends,
+            octez_release,
+            signing_delay ),
+          fixed_random_seed ))
+      (fun ( ( stake,
+               network,
+               snapshot,
+               stresstest,
+               maintenance_delay,
+               migration_offset,
+               ppx_profiling,
+               ppx_profiling_backends,
+               octez_release,
+               signing_delay ),
+             fixed_random_seed )
+         ->
+        {
+          stake;
+          network;
+          snapshot;
+          stresstest;
+          maintenance_delay;
+          migration_offset;
+          ppx_profiling;
+          ppx_profiling_backends;
+          octez_release;
+          signing_delay;
+          fixed_random_seed;
+        })
+      (merge_objs
+         (obj10
+            (opt "stake" Network.stake_repartition_encoding)
+            (opt "network" Network.encoding)
+            (opt "snapshot" Snapshot_helpers.encoding)
+            (opt "stresstest" stresstest_encoding)
+            (opt "maintenance_delay" int31)
+            (opt "migration_offset" int31)
+            (opt "ppx_profiling" bool)
+            (dft "ppx_profiling_backends" (list string) [])
+            (opt "octez_release" string)
+            (opt "Signing_delay" (tup2 float float)))
+         (obj1 (opt "fixed_random_seed" int31)))
+end

@@ -89,6 +89,56 @@ let snapshot_typ : Snapshot_helpers.t Clap.typ =
       try Some (parse_snapshot (Some snapshot)) with _exn -> None)
     ~show:to_string
 
+let stake_repartition_typ : Network.stake_repartition Clap.typ =
+  let open Network in
+  let parse_public_network (net : string) : public option =
+    try Option.map to_public (parse net) with _ -> None
+  in
+  Clap.typ
+    ~name:"stake_repartition"
+    ~dummy:(Custom [100])
+    ~parse:(fun str ->
+      (* If it is a list of int, then a custom repartition has been selected. *)
+      let int_list_regexp = Str.regexp {|\([0-9]+,\( ?\)\)*[0-9]+$|} in
+      if Str.string_match int_list_regexp str 0 then
+        Some
+          (Custom (str |> String.split_on_char ',' |> List.map int_of_string))
+        (* Else we expect a network name, potentially followed by how many bakers should be created. *)
+      else
+        match String.split_on_char '_' str with
+        | [network] ->
+            Option.map
+              (fun network -> Mimic {network; max_nb_bakers = None})
+              (parse_public_network network)
+        | [network; n_str] -> (
+            try
+              let n = int_of_string n_str in
+              Option.map
+                (fun network -> Mimic {network; max_nb_bakers = Some n})
+                (parse_public_network network)
+            with _ -> None)
+        | _ -> None)
+    ~show:(function
+      | Custom l ->
+          l |> List.map string_of_int |> String.concat (String.make 1 ',')
+      | Mimic {network; max_nb_bakers = None} -> to_string network
+      | Mimic {network; max_nb_bakers = Some n} ->
+          Format.sprintf "%s_%d" (to_string network) n)
+
+let stresstest_conf_typ : Scenarios_configuration.stresstest_conf Clap.typ =
+  let open Scenarios_configuration in
+  Clap.typ
+    ~name:"stresstest"
+    ~dummy:{tps = 0; seed = 0}
+    ~parse:(fun str ->
+      match str |> String.split_on_char '/' with
+      | [n] ->
+          Some
+            {tps = int_of_string n; seed = Random.int 1073741823 (* 2^30 -1 *)}
+      | [n; seed] -> Some {tps = int_of_string n; seed = int_of_string seed}
+      | _ -> None)
+    ~show:stresstest_to_string
+
 exception Scenario_mismatch
 
 module type Dal = sig
@@ -182,7 +232,7 @@ module Dal () : Dal = struct
   let section =
     Clap.section
       ~description:
-        "All the options related to running DAL scenarios onto the cloud"
+        "All the options related to running DAL scenarios onto the cloud."
       "DAL"
 
   let config =
@@ -316,42 +366,6 @@ module Dal () : Dal = struct
       ~set_long:"bootstrap"
       (let default = match network with `Sandbox -> true | _ -> false in
        Option.value ~default config.bootstrap)
-
-  let stake_repartition_typ : Network.stake_repartition Clap.typ =
-    let open Network in
-    let parse_public_network (net : string) : public option =
-      try Option.map to_public (parse net) with _ -> None
-    in
-    Clap.typ
-      ~name:"stake_repartition"
-      ~dummy:(Custom [100])
-      ~parse:(fun str ->
-        (* If it is a list of int, then a custom repartition has been selected. *)
-        let int_list_regexp = Str.regexp {|\([0-9]+,\( ?\)\)*[0-9]+$|} in
-        if Str.string_match int_list_regexp str 0 then
-          Some
-            (Custom (str |> String.split_on_char ',' |> List.map int_of_string))
-          (* Else we expect a network name, potentially followed by how many bakers should be created. *)
-        else
-          match String.split_on_char '_' str with
-          | [network] ->
-              Option.map
-                (fun network -> Mimic {network; max_nb_bakers = None})
-                (parse_public_network network)
-          | [network; n_str] -> (
-              try
-                let n = int_of_string n_str in
-                Option.map
-                  (fun network -> Mimic {network; max_nb_bakers = Some n})
-                  (parse_public_network network)
-              with _ -> None)
-          | _ -> None)
-      ~show:(function
-        | Custom l ->
-            l |> List.map string_of_int |> String.concat (String.make 1 ',')
-        | Mimic {network; max_nb_bakers = None} -> to_string network
-        | Mimic {network; max_nb_bakers = Some n} ->
-            Format.sprintf "%s_%d" (to_string network) n)
 
   let stake =
     Clap.default
@@ -715,13 +729,13 @@ module Dal () : Dal = struct
 end
 
 module type Layer1 = sig
-  val network : Network.t option
+  val network : Network.t
 
-  val stake : int list option
+  val stake : Network.stake_repartition
 
-  val stresstest : (int * int) option
+  val stresstest : Scenarios_configuration.stresstest_conf option
 
-  val maintenance_delay : int option
+  val maintenance_delay : int
 
   val migration_offset : int option
 
@@ -729,7 +743,7 @@ module type Layer1 = sig
 
   val fixed_random_seed : int option
 
-  val snapshot : Snapshot_helpers.t option
+  val snapshot : Snapshot_helpers.t
 
   val octez_release : string option
 
@@ -740,80 +754,86 @@ module type Layer1 = sig
   val ppx_profiling_backends : string list
 end
 
-module Layer1_default = struct
-  let default_maintenance_delay = 1
-
-  let default_ppx_profiling = false
-
-  let default_ppx_profiling_backends = []
-end
-
 module Layer1 () = struct
-  (** Keep the CLI arguments optional because they can be defined in a
-      config file. Parameters consistency will be checked in the Layer1
-      scenario. *)
+  let scenario_name = "LAYER1"
 
   let section =
     Clap.section
       ~description:
-        "All the options related to running Layer 1 scenarios onto the cloud. \
-         Note that in order to run these tests, you need to specify both \
-         [cloud] and [layer1] tags on the command line"
+        "All the options related to running Layer 1 scenarios onto the cloud."
       "LAYER1"
 
-  let network : Network.t option =
-    Clap.optional
+  let config =
+    match Tezt_cloud_cli.scenario_specific_json with
+    | None ->
+        Data_encoding.Json.destruct
+          Scenarios_configuration.LAYER1.encoding
+          (`O [])
+    | Some (name, options) when name = scenario_name -> (
+        try
+          Data_encoding.Json.destruct
+            Scenarios_configuration.LAYER1.encoding
+            options
+        with
+        | Json_encoding.Cannot_destruct (_, e) as exn ->
+            Log.error
+              "Cannot load config file: %s - %s"
+              (Printexc.to_string exn)
+              (Printexc.to_string e) ;
+            raise exn
+        | e -> raise e)
+    | Some (name, _options) ->
+        Log.error
+          "Configuration file mismatch. This config file is for scenario %s \
+           whereas the command was launched for scenario %s"
+          name
+          scenario_name ;
+        raise Scenario_mismatch
+
+  let network =
+    Clap.default
       ~section
       ~long:"network"
-      ~placeholder:"<ghostnet|mainnet>"
+      ~placeholder:
+        "<network> \
+         (sandbox,ghostnet,nextnet-YYYY-MM-DD,weeklynet-YYYY-MM-DD,...)"
       ~description:"Allow to specify a network to use for the scenario"
       network_typ
-      ()
+      (Option.value ~default:`Ghostnet config.network)
 
   let stake =
-    Clap.optional
+    Clap.default
       ~section
       ~long:"stake"
-      ~placeholder:"<integer>,<integer>,<integer>,..."
+      ~placeholder:"<integer>, <integer>, <integer>, ...|<network>(_<integer>)?"
       ~description:
-        "By default, each delegate will run its own baker node. If that is \
-         what you want, --stake option only takes one integer that is the \
-         number of active bakers on the network (you need to know that number \
-         before starting the experiment). If you want to aggregate delegates \
-         into pools, use a comma-separated list of integers representing \
-         relative weights defining the expected stake repartition. Delegates \
-         will be distributed amongst pools in order to (approximately) respect \
-         the given stake distribution."
-      (Clap.list_of_int ~dummy:[] "stake")
-      ()
+        "Specify the stake distribution. If a list of integers is provided, \
+         each number specifies the number of shares held by one baker. The \
+         total stake is proportional to the sum of all shares. If a network is \
+         provided share repartitions is the same as on this network (truncated \
+         to the N biggest delegates if <network>_<N> is given)."
+      stake_repartition_typ
+      (Option.value ~default:(Network.Custom []) config.stake)
 
   let stresstest =
-    let typ =
-      let parse string =
-        try
-          match string |> String.split_on_char '/' with
-          | [n] -> Some (int_of_string n, Random.int 1073741823 (* 2^30 -1 *))
-          | [n; seed] -> Some (int_of_string n, int_of_string seed)
-          | _ -> None
-        with exn -> raise exn
-      in
-      let show (tps, seed) = string_of_int tps ^ "/" ^ string_of_int seed in
-      Clap.typ ~name:"stresstest" ~dummy:(0, 0) ~parse ~show
+    let from_cli =
+      Clap.optional
+        ~section
+        ~long:"stresstest"
+        ~placeholder:"TPS[/seed]"
+        ~description:
+          "A Public key hash and its public key are automatically retrieved \
+           from the yes wallet to fund fresh accounts for reaching TPS \
+           stresstest traffic generation. A seed for stresstest initialization \
+           can also be specified."
+        stresstest_conf_typ
+        ()
     in
-    Clap.optional
-      ~section
-      ~long:"stresstest"
-      ~placeholder:"TPS[/seed]"
-      ~description:
-        "A Public key hash and its public key are automatically retrieved from \
-         the yes wallet to fund fresh accounts for reaching TPS stresstest \
-         traffic generation. A seed for stresstest initialization can also be \
-         specified."
-      typ
-      ()
+    Option.fold ~none:config.stresstest ~some:Option.some from_cli
 
   let maintenance_delay =
-    Clap.optional_int
+    let default_maintenance_delay = 1 in
+    Clap.default_int
       ~section
       ~long:"maintenance-delay"
       ~placeholder:"N"
@@ -821,17 +841,20 @@ module Layer1 () = struct
         (sf
            "Each baker has maintenance delayed by (position in the list * N). \
             Default is %d. Use 0 for disabling mainteance delay"
-           Layer1_default.default_maintenance_delay)
-      ()
+           default_maintenance_delay)
+      (Option.value ~default:default_maintenance_delay config.maintenance_delay)
 
   let migration_offset =
-    Clap.optional_int
-      ~section
-      ~long:"migration-offset"
-      ~description:
-        "After how many levels we will perform a UAU to upgrade to the next \
-         protocol."
-      ()
+    let from_cli =
+      Clap.optional_int
+        ~section
+        ~long:"migration-offset"
+        ~description:
+          "After how many levels we will perform a UAU to upgrade to the next \
+           protocol."
+        ()
+    in
+    Option.fold ~none:config.migration_offset ~some:Option.some from_cli
 
   let signing_delay =
     let typ =
@@ -868,23 +891,26 @@ module Layer1 () = struct
       ()
 
   let snapshot =
-    Clap.optional
+    Clap.default
       ~section
       ~long:"snapshot"
       ~description:
-        "Either a path the a local file or url of the snapshot to use for \
-         bootstrapping the experiment"
+        "Snapshot file, which is stored locally, to initiate the scenario with \
+         some data"
       snapshot_typ
-      ()
+      (Option.value ~default:No_snapshot config.snapshot)
 
   let octez_release =
-    Clap.optional_string
-      ~section
-      ~long:"octez-release"
-      ~placeholder:"<tag>"
-      ~description:
-        "Use the octez release <tag> instead of local octez binaries."
-      ()
+    let from_cli =
+      Clap.optional_string
+        ~section
+        ~long:"octez-release"
+        ~placeholder:"<tag>"
+        ~description:
+          "Use the octez release <tag> instead of local octez binaries."
+        ()
+    in
+    Option.fold ~none:config.octez_release ~some:Option.some from_cli
 
   let vms_config =
     Clap.optional_string
@@ -899,21 +925,21 @@ module Layer1 () = struct
     Clap.flag
       ~section
       ~set_long:"ppx-profiling"
-      ~unset_long:"no-ppx-profiling"
       ~description:
         "Enable PPX profiling on all components. The level of verbosity is by \
-         default `Debug`. "
-      false
+         default `Debug` and the format of the output is `txt`. "
+      (Option.value ~default:false config.ppx_profiling)
 
   let ppx_profiling_backends =
-    Clap.list_string
-      ~section
-      ~long:"ppx-profiling-backends"
-      ~description:
-        "Select the backends used by the profiler, bypassing the defaults \
-         selection: always `txt` and `json`, and also `prometheus` if \
-         `--prometheus` and `opentelemetry` if `--opentelemetry`."
-      ()
+    config.ppx_profiling_backends
+    @ Clap.list_string
+        ~section
+        ~long:"ppx-profiling-backends"
+        ~description:
+          "Select the backends used by the profiler, bypassing the defaults \
+           selection: always `txt` and `json`, and also `prometheus` if \
+           `--prometheus` and `opentelemetry` if `--opentelemetry`."
+        ()
 end
 
 module type Tezlink = sig

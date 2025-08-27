@@ -80,3 +80,30 @@ module DAL : sig
 
   val encoding : t Data_encoding.t
 end
+
+(** Stresstest parameters
+    - [tps]: targeted number of transactions per second
+    - [seed]: seed used for stresstest traffic generation *)
+type stresstest_conf = {tps : int; seed : int}
+
+val stresstest_encoding : stresstest_conf Data_encoding.t
+
+val stresstest_to_string : stresstest_conf -> string
+
+module LAYER1 : sig
+  type t = {
+    stake : Network.stake_repartition option;
+    network : Network.t option;
+    snapshot : Snapshot_helpers.t option;
+    stresstest : stresstest_conf option;
+    maintenance_delay : int option;
+    migration_offset : int option;
+    ppx_profiling : bool option;
+    ppx_profiling_backends : string list;
+    octez_release : string option;
+    signing_delay : (float * float) option;
+    fixed_random_seed : int option;
+  }
+
+  val encoding : t Data_encoding.t
+end
