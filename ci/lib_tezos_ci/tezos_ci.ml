@@ -129,9 +129,9 @@ let set_tezos_job_cache_policy policy job =
     match generic_job with
     | Trigger_job _ -> generic_job
     | Job job ->
+        let open Gitlab_ci.Types in
         let new_job =
           let set_policy old_policy =
-            let open Gitlab_ci.Types in
             match old_policy with
             | Pull_push -> policy
             | Pull -> Pull
@@ -141,13 +141,10 @@ let set_tezos_job_cache_policy policy job =
             match job.cache with
             | None -> job.cache
             | Some cache_list ->
-                (* dummy remove *)
-                let _new_policy = set_policy Pull in
-                Some cache_list
-            (* fixme
+                Some
                   (cache_list
                   |> List.map (fun cache ->
-                         {cache with policy = set_policy cache.policy})) *)
+                         {cache with policy = set_policy cache.policy}))
           in
           {job with cache = new_cache}
         in
