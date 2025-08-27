@@ -496,7 +496,7 @@ fn transfer<'a, Host: Runtime>(
             let storage = dest_account
                 .storage(host)
                 .map_err(|_| TransferError::FailedToFetchContractStorage)?;
-            let mut ctx = Ctx {
+            let ctx = Ctx {
                 host,
                 context,
                 source: source_account.pkh().clone(),
@@ -511,7 +511,7 @@ fn transfer<'a, Host: Runtime>(
                 lazy_storage: mir::ast::big_map::InMemoryLazyStorage::new(),
             };
             let (internal_operations, new_storage) = execute_smart_contract(
-                code, storage, entrypoint, param, parser, &mut ctx, state, gas,
+                code, storage, entrypoint, param, parser, &ctx, state, gas,
             )?;
             let host = ctx.host;
             dest_account
@@ -852,7 +852,7 @@ fn execute_smart_contract<'a>(
     entrypoint: &Entrypoint,
     value: Micheline<'a>,
     parser: &'a Parser<'a>,
-    ctx: &mut impl CtxTrait<'a>,
+    ctx: &impl CtxTrait<'a>,
     state: &mut InterpreterState,
     gas: &mut Gas,
 ) -> Result<(impl Iterator<Item = OperationInfo<'a>>, Vec<u8>), TransferError> {
