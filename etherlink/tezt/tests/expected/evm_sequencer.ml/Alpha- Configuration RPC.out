@@ -68,7 +68,8 @@
     "headers": [],
     "batch_traces": 400,
     "batch_logs": 400,
-    "batch_timeout_ms": 500
+    "batch_timeout_ms": 500,
+    "trace_host_functions": false
   },
   "tx_pool": {
     "max_size": 1000,
@@ -147,7 +148,8 @@
     "headers": [],
     "batch_traces": 400,
     "batch_logs": 400,
-    "batch_timeout_ms": 500
+    "batch_timeout_ms": 500,
+    "trace_host_functions": false
   },
   "tx_pool": {
     "max_size": 1000,
@@ -231,7 +233,8 @@
     "headers": [],
     "batch_traces": 400,
     "batch_logs": 400,
-    "batch_timeout_ms": 500
+    "batch_timeout_ms": 500,
+    "trace_host_functions": false
   },
   "tx_pool": {
     "max_size": 1000,
