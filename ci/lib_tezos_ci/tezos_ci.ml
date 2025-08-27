@@ -9,8 +9,6 @@ module Rules = Rules
 module Runner = Runner
 open Gitlab_ci.Util
 
-let set_tezos_job_cache_policy _ j = j
-
 let failwith fmt = Format.kasprintf (fun s -> failwith s) fmt
 
 module Cli = struct
@@ -123,6 +121,39 @@ type tezos_job = {
   template : Gitlab_ci.Types.template option;
   image_builders : tezos_job list;
 }
+
+(* open Gitlab_ci.Types *)
+let set_tezos_job_cache_policy policy job =
+  let generic_job = job.job in
+  let new_generic_job =
+    match generic_job with
+    | Trigger_job _ -> generic_job
+    | Job job ->
+        let new_job =
+          let set_policy old_policy =
+            let open Gitlab_ci.Types in
+            match old_policy with
+            | Pull_push -> policy
+            | Pull -> Pull
+            | Push -> Push
+          in
+          let new_cache =
+            match job.cache with
+            | None -> job.cache
+            | Some cache_list ->
+                (* dummy remove *)
+                let _new_policy = set_policy Pull in
+                Some cache_list
+            (* fixme
+                  (cache_list
+                  |> List.map (fun cache ->
+                         {cache with policy = set_policy cache.policy})) *)
+          in
+          {job with cache = new_cache}
+        in
+        Job new_job
+  in
+  {job with job = new_generic_job}
 
 type tezos_image =
   | Internal of {
