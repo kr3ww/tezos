@@ -348,6 +348,19 @@ let () =
   let open Pipeline in
   let open Rules in
   register
+    "schedule_cache_refresh"
+    schedule_extended_tests (* TODO recheck *)
+    ~jobs:
+      (Code_verification.jobs_cache_refresh
+      |> List.map (with_interruptible false))
+    ~description:
+      "Scheduled, full version of 'before_merging', daily on 'master'.\n\n\
+       This pipeline unconditionally executes all jobs in 'before_merging' \
+       pipelines, daily on the 'master_branch'. Regular 'before_merging' \
+       pipelines run only subset of all jobs depending on files modified by \
+       the MR. This \"safety net\"-pipeline ensures that all jobs run at least \
+       daily. This pipeline refreshes caches - push policy" ;
+  register
     "schedule_extended_test"
     schedule_extended_tests
     ~jobs:

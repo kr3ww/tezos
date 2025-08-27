@@ -9,6 +9,8 @@ module Rules = Rules
 module Runner = Runner
 open Gitlab_ci.Util
 
+let set_tezos_job_cache_policy _ j = j
+
 let failwith fmt = Format.kasprintf (fun s -> failwith s) fmt
 
 module Cli = struct

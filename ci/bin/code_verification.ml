@@ -2219,3 +2219,7 @@ let jobs pipeline_type =
     | Schedule_extended_test -> []
   in
   start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual
+
+let jobs_cache_refresh =
+  jobs Schedule_extended_test
+  |> List.map (Tezos_ci.set_tezos_job_cache_policy Gitlab_ci.Types.Push)

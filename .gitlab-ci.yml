@@ -120,6 +120,10 @@ workflow:
     when: always
   - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "EXTENDED_TESTS"
     variables:
+      PIPELINE_TYPE: schedule_cache_refresh
+    when: always
+  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "EXTENDED_TESTS"
+    variables:
       PIPELINE_TYPE: schedule_extended_test
     when: always
   - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "EXTENDED_RPC_TESTS"
@@ -332,6 +336,10 @@ include:
       !~ /^octez-smart-rollup-node-v\d+(\.\d+)?(?:\-(rc|beta)\d+)?$/ && $CI_COMMIT_TAG
       !~ /^tezos-sdk-v\d+\.\d+\.\d+$/ && $CI_COMMIT_TAG !~ /^teztale-v\d+\.\d+$/ &&
       $CI_COMMIT_TAG !~ /^grafazos-v\d+\.\d+$/
+    when: always
+- local: .gitlab/ci/pipelines/schedule_cache_refresh.yml
+  rules:
+  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "EXTENDED_TESTS"
     when: always
 - local: .gitlab/ci/pipelines/schedule_extended_test.yml
   rules:
