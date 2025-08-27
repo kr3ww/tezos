@@ -455,7 +455,6 @@ let prepare_block (global_state : global_state) (block_to_bake : block_to_bake)
        unsigned_block_header
      [@profiler.record_s {verbosity = Info} "sign block header"])
   in
-
   let* () =
     match seed_nonce_opt with
     | None ->
