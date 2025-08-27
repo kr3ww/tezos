@@ -308,22 +308,14 @@ pub fn run_transaction<'a, Host: Runtime>(
             spec_id,
         );
 
-        evm.db_mut().initialize_storage()?;
-
         let execution_result = evm.transact_commit(&tx)?;
 
         let withdrawals = evm.db_mut().take_withdrawals();
 
-        if !evm.db_mut().commit_status() {
-            // If something went wrong while commiting we drop the state changes
-            // made to the durable storage to avoid ending up in inconsistent state.
-            evm.db_mut().drop_storage()?;
-
+        if !evm.db().commit_status() {
             return Err(EVMError::Custom(
                 "Comitting ended up in an incorrect state change: reverting.".to_owned(),
             ));
-        } else {
-            evm.db_mut().commit_storage()?;
         }
 
         Ok(ExecutionOutcome {
