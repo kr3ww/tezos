@@ -350,7 +350,11 @@
         integer ∈ [-2^30, 2^30] /* Some */ || null /* None */,
       "batch_timeout_ms"?:
         integer ∈ [-2^30, 2^30]
-        /* Milliseconds after which we emit a batch, even incomplete */ }
+        /* Milliseconds after which we emit a batch, even incomplete */,
+      "trace_host_functions"?:
+        boolean
+        /* Activate tracing for kernel host functions. Only recommended for
+           debug or profiling as this will emit a lot of spans. */ }
     || boolean
     /* opentelemetry_boolean */
     || null
