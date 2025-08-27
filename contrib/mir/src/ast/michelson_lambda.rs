@@ -137,7 +137,7 @@ mod tests {
             },
             TypedValue,
         },
-        context::Ctx,
+        context::{Ctx, InterpreterState},
         gas::Gas,
         irrefutable_match::irrefutable_match,
         parser::Parser,
@@ -153,8 +153,14 @@ mod tests {
             .typecheck_instruction(&mut Gas::default(), None, &[])
             .unwrap();
         let mut stack = stk![];
-        code.interpret(&mut Ctx::default(), &mut Gas::default(), &arena, &mut stack)
-            .unwrap();
+        code.interpret(
+            &mut Ctx::default(),
+            &mut InterpreterState::default(),
+            &mut Gas::default(),
+            &arena,
+            &mut stack,
+        )
+        .unwrap();
         let closure = irrefutable_match!(stack.pop().unwrap(); TypedValue::Lambda);
         let arena = Arena::new();
         assert_eq!(
@@ -185,8 +191,14 @@ mod tests {
             .typecheck_instruction(&mut Gas::default(), None, &[])
             .unwrap();
         let mut stack = stk![];
-        code.interpret(&mut Ctx::default(), &mut Gas::default(), &arena, &mut stack)
-            .unwrap();
+        code.interpret(
+            &mut Ctx::default(),
+            &mut InterpreterState::default(),
+            &mut Gas::default(),
+            &arena,
+            &mut stack,
+        )
+        .unwrap();
         let closure = irrefutable_match!(stack.pop().unwrap(); TypedValue::Lambda);
         let arena = Arena::new();
         assert_eq!(
@@ -238,8 +250,14 @@ mod tests {
             .typecheck_instruction(&mut Gas::default(), None, &[])
             .unwrap();
         let mut stack = stk![];
-        code.interpret(&mut Ctx::default(), &mut Gas::default(), &arena, &mut stack)
-            .unwrap();
+        code.interpret(
+            &mut Ctx::default(),
+            &mut InterpreterState::default(),
+            &mut Gas::default(),
+            &arena,
+            &mut stack,
+        )
+        .unwrap();
         let closure = irrefutable_match!(stack.pop().unwrap(); TypedValue::Lambda);
         let arena = Arena::new();
         assert_eq!(

@@ -8,7 +8,7 @@ use context::Context;
 use mir::ast::{AddressHash, Entrypoint, OperationInfo, TransferTokens};
 use mir::{
     ast::{IntoMicheline, Micheline},
-    context::Ctx,
+    context::{Ctx, InterpreterState},
     gas::Gas,
     parser::Parser,
 };
@@ -169,6 +169,7 @@ pub fn execute_internal_operations<'a, Host: Runtime>(
     sender_account: &mut TezlinkOriginatedAccount,
     parser: &'a Parser<'a>,
     ctx: &mut Ctx<'a>,
+    state: &mut InterpreterState,
     gas: &mut Gas,
     all_internal_receipts: &mut Vec<InternalOperationSum>,
     origination_nonce: &mut OriginationNonce,
@@ -233,6 +234,7 @@ pub fn execute_internal_operations<'a, Host: Runtime>(
                         value,
                         parser,
                         ctx,
+                        state,
                         gas,
                         all_internal_receipts,
                         origination_nonce,
@@ -357,6 +359,7 @@ pub fn transfer<'a, Host: Runtime>(
     param: Micheline<'a>,
     parser: &'a Parser<'a>,
     ctx: &mut Ctx<'a>,
+    state: &mut InterpreterState,
     gas: &mut Gas,
     all_internal_receipts: &mut Vec<InternalOperationSum>,
     origination_nonce: &mut OriginationNonce,
@@ -426,7 +429,7 @@ pub fn transfer<'a, Host: Runtime>(
                 .storage(host)
                 .map_err(|_| TransferError::FailedToFetchContractStorage)?;
             let (internal_operations, new_storage) = execute_smart_contract(
-                code, storage, entrypoint, param, parser, ctx, gas,
+                code, storage, entrypoint, param, parser, ctx, state, gas,
             )?;
             dest_account
                 .set_storage(host, &new_storage)
@@ -439,6 +442,7 @@ pub fn transfer<'a, Host: Runtime>(
                 &mut dest_account,
                 parser,
                 ctx,
+                state,
                 gas,
                 all_internal_receipts,
                 origination_nonce,
@@ -488,10 +492,11 @@ pub fn transfer_external<Host: Runtime>(
         None => (&Entrypoint::default(), Micheline::from(())),
     };
     let mut ctx = Ctx::default();
+    let mut state = InterpreterState::default();
     let mut gas = Gas::default();
     ctx.source = address_from_contract(source_contract.clone());
     ctx.operation_group_hash = origination_nonce.operation.0 .0;
-    ctx.set_origination_counter(origination_nonce.index);
+    state.set_origination_counter(origination_nonce.index);
 
     transfer(
         host,
@@ -504,6 +509,7 @@ pub fn transfer_external<Host: Runtime>(
         value,
         &parser,
         &mut ctx,
+        &mut state,
         &mut gas,
         all_internal_receipts,
         origination_nonce,
@@ -747,6 +753,7 @@ fn apply_balance_changes(
 }
 
 /// Executes the entrypoint logic of an originated smart contract and returns the new storage.
+#[allow(clippy::too_many_arguments)]
 fn execute_smart_contract<'a>(
     code: Vec<u8>,
     storage: Vec<u8>,
@@ -754,6 +761,7 @@ fn execute_smart_contract<'a>(
     value: Micheline<'a>,
     parser: &'a Parser<'a>,
     ctx: &mut Ctx<'a>,
+    state: &mut InterpreterState,
     gas: &mut Gas,
 ) -> Result<(impl Iterator<Item = OperationInfo<'a>>, Vec<u8>), TransferError> {
     // Parse and typecheck the contract
@@ -764,6 +772,7 @@ fn execute_smart_contract<'a>(
     // Execute the contract
     let (internal_operations, new_storage) = contract_typechecked.interpret(
         ctx,
+        state,
         gas,
         &parser.arena,
         value,
