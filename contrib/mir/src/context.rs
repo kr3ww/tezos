@@ -18,7 +18,7 @@ use tezos_crypto_rs::{hash::OperationHash, public_key_hash::PublicKeyHash};
 
 /// [Ctx] includes "outer context" required for typechecking and interpreting
 /// Michelson.
-pub struct Ctx<'a> {
+pub struct Ctx<'a, 'b> {
     /// Transfer amount that initiated this execution. Defaults to `0`
     pub amount: i64,
     /// Contract balance. Defaults to `0`.
@@ -51,7 +51,7 @@ pub struct Ctx<'a> {
     /// also [Self::set_known_contracts]. Defaults to returning [None] for any
     /// address.
     #[cfg(feature = "runtime_entrypoint_verification")]
-    pub lookup_contract: Box<dyn Fn(&AddressHash) -> Option<Entrypoints>>,
+    pub lookup_contract: Box<dyn Fn(&AddressHash) -> Option<Entrypoints> + 'b>,
     /// A function that maps public key hashes (i.e. effectively implicit
     /// account addresses) to their corresponding voting powers. Note that if
     /// you provide a custom function here, you also must define
@@ -113,7 +113,7 @@ impl InterpreterState {
     }
 }
 
-impl<'a> Ctx<'a> {
+impl<'a> Ctx<'a, '_> {
     /// Set a reasonable implementation for [Self::lookup_contract] by providing
     /// something that can convert to [`HashMap<AddressHash, Entrypoints>`].
     #[cfg(feature = "runtime_entrypoint_verification")]
@@ -141,7 +141,7 @@ impl<'a> Ctx<'a> {
     }
 }
 
-impl Default for Ctx<'_> {
+impl Default for Ctx<'_, '_> {
     fn default() -> Self {
         Ctx {
             balance: 0,

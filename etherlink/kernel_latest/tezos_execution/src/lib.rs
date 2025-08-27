@@ -763,7 +763,7 @@ fn execute_smart_contract<'a>(
     entrypoint: &Entrypoint,
     value: Micheline<'a>,
     parser: &'a Parser<'a>,
-    ctx: &Ctx<'a>,
+    ctx: &Ctx<'a, '_>,
     state: &mut InterpreterState,
     gas: &mut Gas,
 ) -> Result<(impl Iterator<Item = OperationInfo<'a>>, Vec<u8>), TransferError> {

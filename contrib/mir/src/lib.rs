@@ -430,7 +430,7 @@ mod tests {
         output_type_stack: TypeStack,
         mut input_stack: Stack<TypedValue<'a>>,
         output_stack: Stack<TypedValue<'a>>,
-        ctx: Ctx<'a>,
+        ctx: Ctx<'a, '_>,
         mut state: InterpreterState,
         mut gas: Gas,
     ) {
@@ -1276,7 +1276,7 @@ mod multisig_tests {
         $ CHAIN_ID='0xf3d48554'
         $ ANTI_REPLAY_COUNTER='111'
     */
-    fn make_ctx<'a>() -> Ctx<'a> {
+    fn make_ctx<'a>() -> Ctx<'a, 'static> {
         Ctx {
             self_address: "KT1BFATQpdP5xJGErJyk2vfL46dvFanWz87H".try_into().unwrap(),
             chain_id: tezos_crypto_rs::hash::ChainId::try_from(hex::decode("f3d48554").unwrap())

@@ -506,7 +506,7 @@ pub(crate) enum TztOutput<'a> {
 
 fn execute_tzt_test_code<'a>(
     code: Micheline<'a>,
-    ctx: &mut Ctx<'a>,
+    ctx: &mut Ctx<'a, '_>,
     state: &mut InterpreterState,
     gas: &mut gas::Gas,
     arena: &'a Arena<Micheline<'a>>,

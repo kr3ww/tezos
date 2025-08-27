@@ -83,7 +83,7 @@ impl<'a> ContractScript<'a> {
     #[allow(clippy::too_many_arguments)]
     pub fn interpret(
         &self,
-        ctx: &Ctx<'a>,
+        ctx: &Ctx<'a, '_>,
         state: &mut InterpreterState,
         gas: &mut Gas,
         arena: &'a Arena<Micheline<'a>>,
@@ -117,7 +117,7 @@ impl<'a> ContractScript<'a> {
         arena: &'a Arena<Micheline<'a>>,
         parameter: Micheline<'a>,
         entrypoint: &Entrypoint,
-        ctx: &Ctx<'a>,
+        ctx: &Ctx<'a, '_>,
         gas: &mut Gas,
     ) -> Result<TypedValue<'a>, TcError> {
         let parsed_annotation = FieldAnnotation::from_string(entrypoint.to_string());
@@ -152,7 +152,7 @@ impl<'a> ContractScript<'a> {
     /// Returns a `Result` containing the typechecked `TypedValue` if successful, or a `TcError` if the typechecking fails.
     pub fn typecheck_storage(
         &self,
-        ctx: &Ctx<'a>,
+        ctx: &Ctx<'a, '_>,
         gas: &mut Gas,
         storage: &Micheline<'a>,
     ) -> Result<TypedValue<'a>, TcError> {
@@ -170,7 +170,7 @@ impl<'a> Instruction<'a> {
     /// When the instruction can't be executed on the provided stack.
     pub fn interpret(
         &self,
-        ctx: &Ctx<'a>,
+        ctx: &Ctx<'a, '_>,
         state: &mut InterpreterState,
         gas: &mut Gas,
         arena: &'a Arena<Micheline<'a>>,
@@ -182,7 +182,7 @@ impl<'a> Instruction<'a> {
 
 fn interpret<'a>(
     ast: &[Instruction<'a>],
-    ctx: &Ctx<'a>,
+    ctx: &Ctx<'a, '_>,
     state: &mut InterpreterState,
     gas: &mut Gas,
     arena: &'a Arena<Micheline<'a>>,
@@ -204,7 +204,7 @@ fn unreachable_state() -> ! {
 
 fn interpret_one<'a>(
     i: &Instruction<'a>,
-    ctx: &Ctx<'a>,
+    ctx: &Ctx<'a, '_>,
     state: &mut InterpreterState,
     gas: &mut Gas,
     arena: &'a Arena<Micheline<'a>>,
@@ -1846,7 +1846,7 @@ mod interpreter_tests {
 
     fn interpret<'a>(
         ast: &[Instruction<'a>],
-        ctx: &Ctx<'a>,
+        ctx: &Ctx<'a, '_>,
         state: &mut InterpreterState,
         gas: &mut Gas,
         stack: &mut IStack<'a>,
@@ -1857,7 +1857,7 @@ mod interpreter_tests {
 
     fn interpret_one<'a>(
         i: &Instruction<'a>,
-        ctx: &Ctx<'a>,
+        ctx: &Ctx<'a, '_>,
         state: &mut InterpreterState,
         gas: &mut Gas,
         stack: &mut IStack<'a>,

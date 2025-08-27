@@ -44,7 +44,7 @@ fn run_contract<'a>(
     storage: Micheline<'a>,
     entrypoint: &str,
     contract_typechecked: &ContractScript<'a>,
-    ctx: &mut Ctx<'a>,
+    ctx: &mut Ctx<'a, '_>,
     state: &mut InterpreterState,
     gas: &mut Gas,
     parser: &'a Parser<'a>,
