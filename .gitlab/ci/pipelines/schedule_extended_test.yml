@@ -205,7 +205,7 @@ fresh-cache.oc.ocaml_fmt:
     key: dune_cache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_dune_cache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -349,15 +349,15 @@ fresh-cache.oc.build_arm64-released:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   - key: rust-targets-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_target
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -402,15 +402,15 @@ fresh-cache.oc.build_arm64-extra-dev:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   - key: rust-targets-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_target
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -462,15 +462,15 @@ fresh-cache.oc.build_arm64-extra-exp:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   - key: rust-targets-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_target
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -522,15 +522,15 @@ fresh-cache.oc.build:static-x86_64-linux-binaries:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   - key: rust-targets-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_target
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -570,15 +570,15 @@ fresh-cache.oc.build:static-arm64-linux-binaries:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   - key: rust-targets-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_target
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -618,15 +618,15 @@ fresh-cache.oc.build_x86_64-released:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   - key: rust-targets-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_target
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -672,15 +672,15 @@ fresh-cache.oc.build_amd64-extra-dev:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   - key: rust-targets-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_target
-    policy: pull-push
+    policy: pull
   - key: dune-build-cache-$CI_PIPELINE_ID
     paths:
     - $CI_PROJECT_DIR/_dune_cache
@@ -742,15 +742,15 @@ fresh-cache.oc.build_amd64-extra-exp:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   - key: rust-targets-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_target
-    policy: pull-push
+    policy: pull
   - key: dune-build-cache-$CI_PIPELINE_ID
     paths:
     - $CI_PROJECT_DIR/_dune_cache
@@ -812,11 +812,11 @@ fresh-cache.wasm-runtime-check:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -849,11 +849,11 @@ fresh-cache.oc.build_kernels:
   - key: kernels-sccache
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -897,11 +897,11 @@ fresh-cache.oc.build_dsn_node:
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -971,11 +971,11 @@ fresh-cache.build_octez_source:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1015,15 +1015,15 @@ fresh-cache.etherlink.build:static-x86_64:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   - key: rust-targets-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_target
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1065,15 +1065,15 @@ fresh-cache.etherlink.build:static-arm64:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   - key: rust-targets-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_target
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1115,11 +1115,11 @@ fresh-cache.build-layer1-profiling:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1196,11 +1196,11 @@ fresh-cache.opam:all_6:
   - key: opam-sccache
     paths:
     - $CI_PROJECT_DIR/_build/_sccache
-    policy: pull-push
+    policy: pull
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1267,11 +1267,11 @@ fresh-cache.opam:exec_6:
   - key: opam-sccache
     paths:
     - $CI_PROJECT_DIR/_build/_sccache
-    policy: pull-push
+    policy: pull
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1326,11 +1326,11 @@ fresh-cache.opam:all_2:
   - key: opam-sccache
     paths:
     - $CI_PROJECT_DIR/_build/_sccache
-    policy: pull-push
+    policy: pull
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1399,11 +1399,11 @@ fresh-cache.opam:all_1:
   - key: opam-sccache
     paths:
     - $CI_PROJECT_DIR/_build/_sccache
-    policy: pull-push
+    policy: pull
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1461,11 +1461,11 @@ fresh-cache.opam:all_3:
   - key: opam-sccache
     paths:
     - $CI_PROJECT_DIR/_build/_sccache
-    policy: pull-push
+    policy: pull
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1534,11 +1534,11 @@ fresh-cache.opam:exec_4:
   - key: opam-sccache
     paths:
     - $CI_PROJECT_DIR/_build/_sccache
-    policy: pull-push
+    policy: pull
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1592,11 +1592,11 @@ fresh-cache.opam:all_4:
   - key: opam-sccache
     paths:
     - $CI_PROJECT_DIR/_build/_sccache
-    policy: pull-push
+    policy: pull
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1664,11 +1664,11 @@ fresh-cache.opam:exec_1:
   - key: opam-sccache
     paths:
     - $CI_PROJECT_DIR/_build/_sccache
-    policy: pull-push
+    policy: pull
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1732,11 +1732,11 @@ fresh-cache.opam:all_5:
   - key: opam-sccache
     paths:
     - $CI_PROJECT_DIR/_build/_sccache
-    policy: pull-push
+    policy: pull
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1805,11 +1805,11 @@ fresh-cache.opam:all_7:
   - key: opam-sccache
     paths:
     - $CI_PROJECT_DIR/_build/_sccache
-    policy: pull-push
+    policy: pull
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1916,11 +1916,11 @@ fresh-cache.kaitai_checks:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1985,11 +1985,11 @@ fresh-cache.oc.check_lift_limits_patch:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -2051,11 +2051,11 @@ fresh-cache.oc.integration:compiler-rejections:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -2107,11 +2107,11 @@ fresh-cache.oc.script:snapshot_alpha_and_link:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   - key: dune-build-cache-$CI_PIPELINE_ID
     paths:
     - $CI_PROJECT_DIR/_dune_cache
@@ -2249,7 +2249,7 @@ fresh-cache.mir_unit:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -2275,7 +2275,7 @@ fresh-cache.mir_tzt:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -2301,11 +2301,11 @@ fresh-cache.test_sdk_rust:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -2336,11 +2336,11 @@ fresh-cache.test_sdk_bindings:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -2375,11 +2375,11 @@ fresh-cache.test_kernels:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -2415,11 +2415,11 @@ fresh-cache.test_etherlink_kernel:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -2455,11 +2455,11 @@ fresh-cache.test_etherlink_firehose:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -2491,11 +2491,11 @@ fresh-cache.audit_riscv_deps:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -2529,11 +2529,11 @@ fresh-cache.check_riscv_kernels:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -2569,11 +2569,11 @@ fresh-cache.test_evm_compatibility:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -2609,7 +2609,7 @@ fresh-cache.ocaml-check:
     key: dune_cache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_dune_cache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -2647,11 +2647,11 @@ fresh-cache.oc.unit:non-proto-x86_64:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   - key: dune-build-cache-$CI_PIPELINE_ID
     paths:
     - $CI_PROJECT_DIR/_dune_cache
@@ -2712,11 +2712,11 @@ fresh-cache.oc.unit:etherlink-x86_64:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   - key: dune-build-cache-$CI_PIPELINE_ID
     paths:
     - $CI_PROJECT_DIR/_dune_cache
@@ -2777,11 +2777,11 @@ fresh-cache.oc.unit:other-x86_64:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   - key: dune-build-cache-$CI_PIPELINE_ID
     paths:
     - $CI_PROJECT_DIR/_dune_cache
@@ -2842,11 +2842,11 @@ fresh-cache.oc.unit:proto-x86_64:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   - key: dune-build-cache-$CI_PIPELINE_ID
     paths:
     - $CI_PROJECT_DIR/_dune_cache
@@ -2907,11 +2907,11 @@ fresh-cache.oc.unit:non-proto-arm64:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -2987,11 +2987,11 @@ fresh-cache.oc.unit:protocol_compiles:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -3732,11 +3732,11 @@ fresh-cache.documentation:odoc:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -3818,11 +3818,11 @@ fresh-cache.documentation:docgen:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    policy: pull
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    policy: pull
   interruptible: false
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
