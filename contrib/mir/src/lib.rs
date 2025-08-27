@@ -189,7 +189,7 @@ mod tests {
         let temp = Arena::new();
         assert!(ast
             .interpret(
-                &mut Ctx::default(),
+                &Ctx::default(),
                 &mut InterpreterState::default(),
                 &mut Gas::default(),
                 &temp,
@@ -203,13 +203,13 @@ mod tests {
     fn interpret_mutez_push_add() {
         let ast = parse("{ PUSH mutez 100; PUSH mutez 500; ADD }").unwrap();
         let temp = Arena::new();
-        let mut ctx = Ctx::default();
+        let ctx = Ctx::default();
         let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let ast = ast.typecheck_instruction(&mut gas, None, &[]).unwrap();
         let mut istack = stk![];
         assert!(ast
-            .interpret(&mut ctx, &mut state, &mut gas, &temp, &mut istack)
+            .interpret(&ctx, &mut state, &mut gas, &temp, &mut istack)
             .is_ok());
         assert_eq!(istack, stk![TypedValue::Mutez(600)]);
     }
@@ -222,12 +222,12 @@ mod tests {
             .unwrap();
         let mut istack = stk![TypedValue::nat(5)];
         let temp = Arena::new();
-        let mut ctx = Ctx::default();
+        let ctx = Ctx::default();
         let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         report_gas(&mut gas, |gas| {
             assert!(ast
-                .interpret(&mut ctx, &mut state, gas, &temp, &mut istack)
+                .interpret(&ctx, &mut state, gas, &temp, &mut istack)
                 .is_ok());
         });
         assert_eq!(Gas::default().milligas() - gas.milligas(), 1287);
@@ -241,7 +241,7 @@ mod tests {
             .unwrap();
         let mut istack = stk![TypedValue::nat(5)];
         let temp = Arena::new();
-        let ctx = &mut Ctx::default();
+        let ctx = &Ctx::default();
         let state = &mut InterpreterState::default();
         let gas = &mut Gas::new(1);
         assert_eq!(
@@ -260,7 +260,7 @@ mod tests {
         let temp = Arena::new();
         assert!(ast
             .interpret(
-                &mut Ctx::default(),
+                &Ctx::default(),
                 &mut InterpreterState::default(),
                 &mut Gas::default(),
                 &temp,
@@ -430,7 +430,7 @@ mod tests {
         output_type_stack: TypeStack,
         mut input_stack: Stack<TypedValue<'a>>,
         output_stack: Stack<TypedValue<'a>>,
-        mut ctx: Ctx<'a>,
+        ctx: Ctx<'a>,
         mut state: InterpreterState,
         mut gas: Gas,
     ) {
@@ -443,7 +443,7 @@ mod tests {
             FailingTypeStack::Ok(output_type_stack)
         );
         assert!(ast
-            .interpret(&mut ctx, &mut state, &mut gas, arena, &mut input_stack)
+            .interpret(&ctx, &mut state, &mut gas, arena, &mut input_stack)
             .is_ok());
         assert_eq!(input_stack, output_stack);
     }
@@ -1321,7 +1321,7 @@ mod multisig_tests {
     #[test]
     fn multisig_transfer() {
         let temp = Arena::new();
-        let mut ctx = make_ctx();
+        let ctx = make_ctx();
         let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let threshold = BigUint::from(1u32);
@@ -1348,7 +1348,7 @@ mod multisig_tests {
             .typecheck_script(&mut gas)
             .unwrap()
             .interpret(
-                &mut ctx,
+                &ctx,
                 &mut state,
                 &mut gas,
                 &temp,
@@ -1399,7 +1399,7 @@ mod multisig_tests {
     #[test]
     fn multisig_set_delegate() {
         let temp = Arena::new();
-        let mut ctx = make_ctx();
+        let ctx = make_ctx();
         let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let threshold = BigUint::from(1u32);
@@ -1425,7 +1425,7 @@ mod multisig_tests {
             .typecheck_script(&mut gas)
             .unwrap()
             .interpret(
-                &mut ctx,
+                &ctx,
                 &mut state,
                 &mut gas,
                 &temp,
@@ -1473,7 +1473,7 @@ mod multisig_tests {
     #[test]
     fn invalid_signature() {
         let temp = Arena::new();
-        let mut ctx = make_ctx();
+        let ctx = make_ctx();
         let mut state = InterpreterState::default();
         let mut gas = Gas::default();
         let threshold = 1;
@@ -1485,7 +1485,7 @@ mod multisig_tests {
             .typecheck_script(&mut gas)
             .unwrap()
             .interpret(
-                &mut ctx,
+                &ctx,
                 &mut state,
                 &mut gas,
                 &temp,

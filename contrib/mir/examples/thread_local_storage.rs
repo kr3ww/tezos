@@ -30,7 +30,7 @@ fn run_contract(parameter: Micheline) {
     }
     let parser = Parser::new();
     let contract_micheline = parser.parse_top_level(SCRIPT).unwrap();
-    let mut ctx = Ctx::default();
+    let ctx = Ctx::default();
     let mut state = InterpreterState::default();
     let mut gas = Gas::default();
     let contract_typechecked = contract_micheline.typecheck_script(&mut gas).unwrap();
@@ -39,7 +39,7 @@ fn run_contract(parameter: Micheline) {
             let storage = Micheline::decode_raw(&parser.arena, storage).unwrap();
             let (_, new_storage) = contract_typechecked
                 .interpret(
-                    &mut ctx,
+                    &ctx,
                     &mut state,
                     &mut gas,
                     &parser.arena,
