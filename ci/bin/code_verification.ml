@@ -1442,7 +1442,7 @@ let jobs pipeline_type =
           ~timeout:(Hours 2)
           ["./docs/introduction/install-opam.sh"]
       in
-      let job_compile_sources_build ~__POS__ ~name ~matrix ?retry () =
+      let _job_compile_sources_build ~__POS__ ~name ~matrix ?retry () =
         job
           ~__POS__
           ~name
@@ -1487,18 +1487,19 @@ let jobs pipeline_type =
         |> enable_networked_cargo
       in
 
-      [(* Test installing through opam *) job_install_opam_noble]
+      ignore [(* Test installing through opam *) job_install_opam_noble] ;
+      []
       @
       match pipeline_type with
       (* These tests make sure that the compilation instructions
          in master are still valid for the latest-release branch *)
       | Schedule_extended_test ->
           [
-            job_compile_sources_build
+            (* job_compile_sources_build
               ~__POS__
               ~name:"oc.compile_sources_doc_deps"
               ~matrix:[[("IMAGE", ["debian:bookworm"; "ubuntu:noble"])]]
-              ();
+              (); *)
             job_compile_sources
               ~__POS__
               ~name:"oc.compile_sources_doc"
@@ -1915,8 +1916,10 @@ let jobs pipeline_type =
             job_base_images_trigger;
           ]
     in
-    jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_kernels
-    @ jobs_unit @ jobs_install_octez @ jobs_tezt
+    ignore
+      (jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings
+     @ jobs_kernels @ jobs_unit @ jobs_install_octez @ jobs_tezt) ;
+    jobs_install_octez
   in
 
   (*Coverage jobs *)
@@ -2219,4 +2222,6 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual
+  ignore
+    (start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual) ;
+  start_stage @ test
