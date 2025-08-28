@@ -91,14 +91,22 @@ val stresstest_encoding : stresstest_conf Data_encoding.t
 val stresstest_to_string : stresstest_conf -> string
 
 module LAYER1 : sig
+  module Default : sig
+    val default_maintenance_delay : int
+
+    val default_ppx_profiling : bool
+
+    val default_ppx_profiling_backends : 'a list
+  end
+
   type t = {
-    stake : Network.stake_repartition option;
-    network : Network.t option;
-    snapshot : Snapshot_helpers.t option;
+    stake : Network.stake_repartition;
+    network : Network.t;
+    snapshot : Snapshot_helpers.t;
     stresstest : stresstest_conf option;
-    maintenance_delay : int option;
+    maintenance_delay : int;
     migration_offset : int option;
-    ppx_profiling : bool option;
+    ppx_profiling : bool;
     ppx_profiling_backends : string list;
     octez_release : string option;
     signing_delay : (float * float) option;

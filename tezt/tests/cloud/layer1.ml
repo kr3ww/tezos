@@ -308,18 +308,7 @@ end
 
     - [stresstest]: See the description of [stresstest_conf]
   *)
-type configuration = {
-  stake : int list;
-  network : Network.t;
-  snapshot : Snapshot_helpers.t;
-  stresstest : Scenarios_configuration.stresstest_conf option;
-  maintenance_delay : int;
-  migration_offset : int option;
-  ppx_profiling : bool;
-  ppx_profiling_backends : string list;
-  signing_delay : (float * float) option;
-  fixed_random_seed : int option;
-}
+type configuration = Scenarios_configuration.LAYER1.t
 
 type bootstrap = {
   agent : Agent.t;
@@ -612,20 +601,19 @@ let init ~(configuration : configuration) cloud next_agent =
   in
   let* baker_agents =
     let* n =
-      if configuration.stake = [] then
-        number_of_bakers
-          ~snapshot:configuration.snapshot
-          ~network:configuration.network
-          ~ppx_profiling:configuration.ppx_profiling
-          ~ppx_profiling_backends:configuration.ppx_profiling_backends
-          cloud
-          bootstrap_agent
-          bootstrap_name
-      else
-        Lwt.return
-          (match configuration.stake with
-          | [n] -> n
-          | _ -> List.length configuration.stake)
+      match configuration.stake with
+      | Custom [] ->
+          number_of_bakers
+            ~snapshot:configuration.snapshot
+            ~network:configuration.network
+            ~ppx_profiling:configuration.ppx_profiling
+            ~ppx_profiling_backends:configuration.ppx_profiling_backends
+            cloud
+            bootstrap_agent
+            bootstrap_name
+      | Custom [n] -> Lwt.return n
+      | Custom l -> Lwt.return (List.length l)
+      | _ -> assert false
     in
     let () = toplog "Preparing agents for bakers (%d)" n in
     List.init n (fun i -> i)
@@ -650,7 +638,7 @@ let init ~(configuration : configuration) cloud next_agent =
         String_map.fold (fun _alias a acc -> a :: acc) baker_accounts []
       in
       match configuration.stake with
-      | [] ->
+      | Custom [] ->
           let res =
             List.map
               (fun (baker_account, consensus_key_opt) ->
@@ -660,7 +648,7 @@ let init ~(configuration : configuration) cloud next_agent =
               baker_accounts
           in
           Lwt.return res
-      | [x] ->
+      | Custom [x] ->
           if List.compare_length_with baker_accounts x != 0 then
             Test.fail
               "The number of agents (%d) is not the same as the number of \
@@ -676,7 +664,7 @@ let init ~(configuration : configuration) cloud next_agent =
               baker_accounts
           in
           Lwt.return res
-      | stake ->
+      | Custom stake ->
           let* accounts =
             toplog
               "init_network: Fetching baker accounts baking power from client" ;
@@ -709,6 +697,7 @@ let init ~(configuration : configuration) cloud next_agent =
               baker_accounts
           in
           distribute_delegates stake accounts |> return
+      | _ -> assert false
     in
     Lwt_list.mapi_p
       (fun i accounts ->
@@ -955,7 +944,7 @@ let register (module Cli : Scenarios_cli.Layer1) =
           Test.fail
             "Stake mimic behaviour has not been implemented for LAYER1 \
              scenario yet."
-      | Custom stake -> stake
+      | stake -> stake
     in
     let network = Cli.network in
     let stresstest = Cli.stresstest in
@@ -966,6 +955,7 @@ let register (module Cli : Scenarios_cli.Layer1) =
     let ppx_profiling_backends = Cli.ppx_profiling_backends in
     let signing_delay = Cli.signing_delay in
     let fixed_random_seed = Cli.fixed_random_seed in
+    let octez_release = Cli.octez_release in
     {
       stake;
       network;
@@ -977,6 +967,7 @@ let register (module Cli : Scenarios_cli.Layer1) =
       ppx_profiling_backends;
       signing_delay;
       fixed_random_seed;
+      octez_release;
     }
   in
 
@@ -986,8 +977,9 @@ let register (module Cli : Scenarios_cli.Layer1) =
     `Bootstrap
     ::
     (match configuration.stake with
-    | [n] -> List.init n (fun i -> `Baker i)
-    | stake -> List.mapi (fun i _ -> `Baker i) stake)
+    | Custom [n] -> List.init n (fun i -> `Baker i)
+    | Custom stake -> List.mapi (fun i _ -> `Baker i) stake
+    | Mimic _ -> assert false)
     @
     match configuration.stresstest with
     | None -> []

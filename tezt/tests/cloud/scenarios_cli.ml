@@ -765,15 +765,13 @@ module Layer1 () = struct
 
   let config =
     match Tezt_cloud_cli.scenario_specific_json with
-    | None ->
-        Data_encoding.Json.destruct
-          Scenarios_configuration.LAYER1.encoding
-          (`O [])
+    | None -> None
     | Some (name, options) when name = scenario_name -> (
         try
           Data_encoding.Json.destruct
             Scenarios_configuration.LAYER1.encoding
             options
+          |> Option.some
         with
         | Json_encoding.Cannot_destruct (_, e) as exn ->
             Log.error
@@ -790,8 +788,43 @@ module Layer1 () = struct
           scenario_name ;
         raise Scenario_mismatch
 
+  let mandatory_from_cli_or_config (type a) (typ : a Clap.typ) ?section ?last
+      ?long ?long_synonyms ?short ?short_synonyms ?placeholder ?description
+      ~from_config () =
+    (* If the config exists, then the parameter is available as it is required
+       in the config. In that case, the parameter is optional. Otherwise, it is
+       mandatory. *)
+    match Option.map from_config config with
+    | Some config_param -> (
+        let from_cli =
+          Clap.optional
+            ?section
+            ?last
+            ?long
+            ?long_synonyms
+            ?short
+            ?short_synonyms
+            ?placeholder
+            ?description
+            typ
+            ()
+        in
+        match from_cli with None -> config_param | Some p -> p)
+    | None ->
+        Clap.mandatory
+          ?section
+          ?last
+          ?long
+          ?long_synonyms
+          ?short
+          ?short_synonyms
+          ?placeholder
+          ?description
+          typ
+          ()
+
   let network =
-    Clap.default
+    mandatory_from_cli_or_config
       ~section
       ~long:"network"
       ~placeholder:
@@ -799,10 +832,11 @@ module Layer1 () = struct
          (sandbox,ghostnet,nextnet-YYYY-MM-DD,weeklynet-YYYY-MM-DD,...)"
       ~description:"Allow to specify a network to use for the scenario"
       network_typ
-      (Option.value ~default:`Ghostnet config.network)
+      ~from_config:(fun config -> config.network)
+      ()
 
   let stake =
-    Clap.default
+    mandatory_from_cli_or_config
       ~section
       ~long:"stake"
       ~placeholder:"<integer>, <integer>, <integer>, ...|<network>(_<integer>)?"
@@ -813,7 +847,8 @@ module Layer1 () = struct
          provided share repartitions is the same as on this network (truncated \
          to the N biggest delegates if <network>_<N> is given)."
       stake_repartition_typ
-      (Option.value ~default:(Network.Custom []) config.stake)
+      ~from_config:(fun config -> config.stake)
+      ()
 
   let stresstest =
     let from_cli =
@@ -829,10 +864,23 @@ module Layer1 () = struct
         stresstest_conf_typ
         ()
     in
-    Option.fold ~none:config.stresstest ~some:Option.some from_cli
+    let from_config =
+      Option.fold
+        ~none:None
+        ~some:(fun (c : Scenarios_configuration.LAYER1.t) -> c.stresstest)
+        config
+    in
+    Option.fold ~none:from_config ~some:Option.some from_cli
 
   let maintenance_delay =
-    let default_maintenance_delay = 1 in
+    let default_maintenance_delay =
+      Scenarios_configuration.LAYER1.Default.default_maintenance_delay
+    in
+    let from_config =
+      Option.map
+        (fun (c : Scenarios_configuration.LAYER1.t) -> c.maintenance_delay)
+        config
+    in
     Clap.default_int
       ~section
       ~long:"maintenance-delay"
@@ -842,9 +890,15 @@ module Layer1 () = struct
            "Each baker has maintenance delayed by (position in the list * N). \
             Default is %d. Use 0 for disabling mainteance delay"
            default_maintenance_delay)
-      (Option.value ~default:default_maintenance_delay config.maintenance_delay)
+      (Option.value ~default:default_maintenance_delay from_config)
 
   let migration_offset =
+    let from_config =
+      Option.fold
+        ~none:None
+        ~some:(fun (c : Scenarios_configuration.LAYER1.t) -> c.migration_offset)
+        config
+    in
     let from_cli =
       Clap.optional_int
         ~section
@@ -854,7 +908,7 @@ module Layer1 () = struct
            protocol."
         ()
     in
-    Option.fold ~none:config.migration_offset ~some:Option.some from_cli
+    Option.fold ~none:from_config ~some:Option.some from_cli
 
   let signing_delay =
     let typ =
@@ -891,14 +945,15 @@ module Layer1 () = struct
       ()
 
   let snapshot =
-    Clap.default
+    mandatory_from_cli_or_config
       ~section
       ~long:"snapshot"
       ~description:
         "Snapshot file, which is stored locally, to initiate the scenario with \
          some data"
       snapshot_typ
-      (Option.value ~default:No_snapshot config.snapshot)
+      ~from_config:(fun c -> c.snapshot)
+      ()
 
   let octez_release =
     let from_cli =
@@ -910,7 +965,13 @@ module Layer1 () = struct
           "Use the octez release <tag> instead of local octez binaries."
         ()
     in
-    Option.fold ~none:config.octez_release ~some:Option.some from_cli
+    let from_config =
+      Option.fold
+        ~none:None
+        ~some:(fun (c : Scenarios_configuration.LAYER1.t) -> c.octez_release)
+        config
+    in
+    Option.fold ~none:from_config ~some:Option.some from_cli
 
   let vms_config =
     Clap.optional_string
@@ -922,16 +983,29 @@ module Layer1 () = struct
       ()
 
   let ppx_profiling =
+    let from_config =
+      Option.map
+        (fun (c : Scenarios_configuration.LAYER1.t) -> c.ppx_profiling)
+        config
+    in
     Clap.flag
       ~section
       ~set_long:"ppx-profiling"
       ~description:
         "Enable PPX profiling on all components. The level of verbosity is by \
          default `Debug` and the format of the output is `txt`. "
-      (Option.value ~default:false config.ppx_profiling)
+      (Option.value ~default:false from_config)
 
   let ppx_profiling_backends =
-    config.ppx_profiling_backends
+    let from_config =
+      Option.fold
+        ~none:
+          Scenarios_configuration.LAYER1.Default.default_ppx_profiling_backends
+        ~some:(fun (c : Scenarios_configuration.LAYER1.t) ->
+          c.ppx_profiling_backends)
+        config
+    in
+    from_config
     @ Clap.list_string
         ~section
         ~long:"ppx-profiling-backends"

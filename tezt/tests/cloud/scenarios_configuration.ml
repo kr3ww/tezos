@@ -320,14 +320,22 @@ let stresstest_to_string {tps; seed} =
   Format.sprintf "TPS : %d / SEED : %d" tps seed
 
 module LAYER1 = struct
+  module Default = struct
+    let default_maintenance_delay = 1
+
+    let default_ppx_profiling = false
+
+    let default_ppx_profiling_backends = []
+  end
+
   type t = {
-    stake : Network.stake_repartition option;
-    network : Network.t option;
-    snapshot : Snapshot_helpers.t option;
+    stake : Network.stake_repartition;
+    network : Network.t;
+    snapshot : Snapshot_helpers.t;
     stresstest : stresstest_conf option;
-    maintenance_delay : int option;
+    maintenance_delay : int;
     migration_offset : int option;
-    ppx_profiling : bool option;
+    ppx_profiling : bool;
     ppx_profiling_backends : string list;
     octez_release : string option;
     signing_delay : (float * float) option;
@@ -389,14 +397,17 @@ module LAYER1 = struct
         })
       (merge_objs
          (obj10
-            (opt "stake" Network.stake_repartition_encoding)
-            (opt "network" Network.encoding)
-            (opt "snapshot" Snapshot_helpers.encoding)
+            (req "stake" Network.stake_repartition_encoding)
+            (req "network" Network.encoding)
+            (req "snapshot" Snapshot_helpers.encoding)
             (opt "stresstest" stresstest_encoding)
-            (opt "maintenance_delay" int31)
+            (dft "maintenance_delay" int31 Default.default_maintenance_delay)
             (opt "migration_offset" int31)
-            (opt "ppx_profiling" bool)
-            (dft "ppx_profiling_backends" (list string) [])
+            (dft "ppx_profiling" bool Default.default_ppx_profiling)
+            (dft
+               "ppx_profiling_backends"
+               (list string)
+               Default.default_ppx_profiling_backends)
             (opt "octez_release" string)
             (opt "Signing_delay" (tup2 float float)))
          (obj1 (opt "fixed_random_seed" int31)))
