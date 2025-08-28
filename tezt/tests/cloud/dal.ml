@@ -21,6 +21,7 @@ type configuration = {
   stake_machine_type : string list;
   dal_node_producers : int list; (* slot indices *)
   observer_slot_indices : int list;
+  archiver_slot_indices : int list list;
   observer_pkhs : string list;
   protocol : Protocol.t;
   producer_machine_type : string option;
@@ -833,6 +834,14 @@ let init ~(configuration : configuration) etherlink_configuration cloud
         return (`Slot_index slot_index, agent))
       configuration.observer_slot_indices
   in
+  let* archivers_slot_index_agents =
+    Lwt_list.map_s
+      (fun slot_indexes ->
+        let name = name_of (Observer (`Indexes slot_indexes)) in
+        let* agent = next_agent ~name in
+        return (`Slot_indexes slot_indexes, agent))
+      configuration.archiver_slot_indices
+  in
   let* observers_bakers_agents =
     Lwt_list.map_s
       (fun pkh ->
@@ -935,7 +944,8 @@ let init ~(configuration : configuration) etherlink_configuration cloud
           ~topic
           i
           agent)
-      (observers_slot_index_agents @ observers_bakers_agents)
+      (observers_slot_index_agents @ archivers_slot_index_agents
+     @ observers_bakers_agents)
   in
   let () = toplog "Init: all producers and observers have been initialized" in
   let* echo_rollup =
@@ -1213,6 +1223,7 @@ let register (module Cli : Scenarios_cli.Dal) =
               index)
     in
     let observer_slot_indices = Cli.observer_slot_indices in
+    let archiver_slot_indices = Cli.archiver_slot_indices in
     let observer_pkhs = Cli.observer_pkhs in
     let protocol = Cli.protocol in
     let producer_machine_type = Cli.producer_machine_type in
@@ -1278,6 +1289,7 @@ let register (module Cli : Scenarios_cli.Dal) =
         stake_machine_type;
         dal_node_producers;
         observer_slot_indices;
+        archiver_slot_indices;
         observer_pkhs;
         protocol;
         producer_machine_type;
@@ -1333,6 +1345,9 @@ let register (module Cli : Scenarios_cli.Dal) =
            List.map
              (fun index -> Observer (`Index index))
              configuration.observer_slot_indices;
+           List.map
+             (fun indexes -> Observer (`Indexes indexes))
+             configuration.archiver_slot_indices;
            List.map (fun pkh -> Observer (`Pkh pkh)) configuration.observer_pkhs;
            (if etherlink_configuration <> None then [Etherlink_operator] else []);
            (match etherlink_configuration with

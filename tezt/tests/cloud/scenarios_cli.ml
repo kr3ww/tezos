@@ -43,6 +43,9 @@ module Clap = struct
       | l -> "[" ^ show_list ~sep:sep_in show_elm l
     in
     list ~sep:sep_out ~dummy ~name parse_inner show_inner
+
+  let list_of_list_of_int ?dummy name =
+    list_of_list ~name ?dummy int_of_string string_of_int
 end
 
 let network_typ : Network.t Clap.typ =
@@ -93,6 +96,8 @@ module type Dal = sig
   val producer_machine_type : string option
 
   val observer_slot_indices : int list
+
+  val archiver_slot_indices : int list list
 
   val observer_pkhs : string list
 
@@ -387,14 +392,14 @@ module Dal () : Dal = struct
         (Clap.list_of_int "observer_slot_indices")
         []
 
-  let single_observer_slot_indices =
-    config.single_observer_slot_indices
+  let archiver_slot_indices =
+    config.archiver_slot_indices
     @ Clap.default
         ~section
-        ~long:"single-observer-slot-indices"
-        ~placeholder:"<slot_index>,<slot_index>,..."
+        ~long:"archiver-slot-indices"
+        ~placeholder:"[<slot_index>;..],[<slot_index>;...],..."
         ~description:"An observer will be created to observe all slots indexes."
-        (Clap.list ~name:"observer_slot_indices" list_of_int string_of_int_list)
+        (Clap.list_of_list_of_int "archiver_slot_indices")
         []
 
   let observer_pkhs =
