@@ -946,8 +946,8 @@ fresh-cache.oc.tezt:fetch-records:
   - dune exec scripts/ci/update_records/update.exe -- --log-file tezt-fetch-records.log
     --from last-successful-schedule-extended-test --info
   after_script:
-  - ./scripts/ci/filter_corrupted_records.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - ./scripts/ci/filter_corrupted_records.sh
   artifacts:
     expire_in: 4 hours
     paths:
@@ -1212,9 +1212,9 @@ fresh-cache.opam:all_6:
   - opam install --yes ${package}.dev
   - opam reinstall --yes --with-test ${package}.dev
   after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
     RUNTEZTALIAS: "true"
@@ -1283,9 +1283,9 @@ fresh-cache.opam:exec_6:
   - opam install --yes ${package}.dev
   - opam reinstall --yes --with-test ${package}.dev
   after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
     RUNTEZTALIAS: "true"
@@ -1342,9 +1342,9 @@ fresh-cache.opam:all_2:
   - opam install --yes ${package}.dev
   - opam reinstall --yes --with-test ${package}.dev
   after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
     RUNTEZTALIAS: "true"
@@ -1415,9 +1415,9 @@ fresh-cache.opam:all_1:
   - opam install --yes ${package}.dev
   - opam reinstall --yes --with-test ${package}.dev
   after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
     RUNTEZTALIAS: "true"
@@ -1477,9 +1477,9 @@ fresh-cache.opam:all_3:
   - opam install --yes ${package}.dev
   - opam reinstall --yes --with-test ${package}.dev
   after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
     RUNTEZTALIAS: "true"
@@ -1550,9 +1550,9 @@ fresh-cache.opam:exec_4:
   - opam install --yes ${package}.dev
   - opam reinstall --yes --with-test ${package}.dev
   after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
     RUNTEZTALIAS: "true"
@@ -1608,9 +1608,9 @@ fresh-cache.opam:all_4:
   - opam install --yes ${package}.dev
   - opam reinstall --yes --with-test ${package}.dev
   after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
     RUNTEZTALIAS: "true"
@@ -1680,9 +1680,9 @@ fresh-cache.opam:exec_1:
   - opam install --yes ${package}.dev
   - opam reinstall --yes --with-test ${package}.dev
   after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
     RUNTEZTALIAS: "true"
@@ -1748,9 +1748,9 @@ fresh-cache.opam:all_5:
   - opam install --yes ${package}.dev
   - opam reinstall --yes --with-test ${package}.dev
   after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
     RUNTEZTALIAS: "true"
@@ -1821,9 +1821,9 @@ fresh-cache.opam:all_7:
   - opam install --yes ${package}.dev
   - opam reinstall --yes --with-test ${package}.dev
   after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
     RUNTEZTALIAS: "true"

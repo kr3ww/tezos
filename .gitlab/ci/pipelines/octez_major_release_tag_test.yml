@@ -1266,8 +1266,8 @@ fresh-cache.publish:release-page:
   script:
   - ./scripts/releases/publish_release_page.sh
   after_script:
-  - cp /tmp/release_page*/index.md ./index.md
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - cp /tmp/release_page*/index.md ./index.md
   variables:
     S3_BUCKET: release-page-test.nomadic-labs.com
     DISTRIBUTION_ID: E19JF46UG3Z747

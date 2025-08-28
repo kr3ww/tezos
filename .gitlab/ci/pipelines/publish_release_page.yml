@@ -67,8 +67,8 @@ fresh-cache.publish:release-page:
   script:
   - ./scripts/releases/publish_release_page.sh
   after_script:
-  - cp /tmp/release_page*/index.md ./index.md
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - cp /tmp/release_page*/index.md ./index.md
   variables:
     S3_BUCKET: site-prod.octez.tezos.com
     BUCKET_PATH: /releases
