@@ -96,6 +96,12 @@ pub(crate) trait PrecompileDatabase: Database {
     fn remove_deposit_from_queue(&mut self, deposit_id: &U256) -> Result<(), Error>;
 }
 
+pub(crate) trait LayeredDB {
+    fn checkpoint(&mut self);
+    fn checkpoint_revert(&mut self);
+    fn checkpoint_commit(&mut self);
+}
+
 macro_rules! abort_on_error {
     ($obj:expr, $expr:expr, $msg:expr) => {
         if let Err(err) = $expr {
@@ -238,6 +244,43 @@ impl<Host: Runtime> PrecompileDatabase for EtherlinkVMDB<'_, Host> {
     fn remove_deposit_from_queue(&mut self, deposit_id: &U256) -> Result<(), Error> {
         let account_zero = self.get_or_create_account(Address::ZERO)?;
         account_zero.remove_deposit_from_queue(self.host, deposit_id)
+    }
+}
+
+impl<Host: Runtime> LayeredDB for EtherlinkVMDB<'_, Host> {
+    fn checkpoint(&mut self) {
+        self.world_state_handler
+            .begin_transaction(self.host)
+            .unwrap_or_else(|err| {
+                self.abort();
+                log!(self.host, LogError, "LayeredDB `checkpoint` error: {err:?}");
+            });
+    }
+
+    fn checkpoint_revert(&mut self) {
+        self.world_state_handler
+            .rollback_transaction(self.host)
+            .unwrap_or_else(|err| {
+                self.abort();
+                log!(
+                    self.host,
+                    LogError,
+                    "LayeredDB `checkpoint_revert` error: {err:?}"
+                );
+            });
+    }
+
+    fn checkpoint_commit(&mut self) {
+        self.world_state_handler
+            .commit_transaction(self.host)
+            .unwrap_or_else(|err| {
+                self.abort();
+                log!(
+                    self.host,
+                    LogError,
+                    "LayeredDB `checkpoint_commit` error: {err:?}"
+                );
+            });
     }
 }
 
