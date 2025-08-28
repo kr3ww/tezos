@@ -68,4 +68,5 @@ cd tezos
 echo $PWD
 cd -
 echo $PWD
-./scripts/ci/datadog_send_job_script_step_time.sh
+git restore .
+[ -f "./scripts/ci/datadog_send_job_script_step_time.sh" ]
