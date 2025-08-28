@@ -31,9 +31,10 @@ fresh-cache.datadog_pipeline_trace:
   - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
     --tags mr_number:$CI_MERGE_REQUEST_IID
   - SCRIPT_STEP_END=$(date +%s)
+  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -53,9 +54,10 @@ fresh-cache.oc.docker-build-rockylinux-dependencies:
   script:
   - ./scripts/ci/build-packages-dependencies.sh images/packages/rpm-deps-build.Dockerfile
   - SCRIPT_STEP_END=$(date +%s)
+  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -90,9 +92,10 @@ fresh-cache.oc.docker-systemd-tests-rpm-rockylinux:
   script:
   - ./scripts/ci/build-packages-dependencies.sh images/packages/rpm-systemd-tests.Dockerfile
   - SCRIPT_STEP_END=$(date +%s)
+  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -135,9 +138,10 @@ fresh-cache.oc.build-rockylinux:
   - export CARGO_NET_OFFLINE=false
   - ./scripts/ci/build-rpm-packages.sh binaries
   - SCRIPT_STEP_END=$(date +%s)
+  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -187,9 +191,10 @@ fresh-cache.oc.build-rockylinux-data:
   - export CARGO_NET_OFFLINE=false
   - ./scripts/ci/build-rpm-packages.sh zcash
   - SCRIPT_STEP_END=$(date +%s)
+  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -237,9 +242,10 @@ fresh-cache.rpm_repo_rockylinux:
   script:
   - ./scripts/ci/create_rpm_repo.sh rockylinux 9.3
   - SCRIPT_STEP_END=$(date +%s)
+  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -268,9 +274,10 @@ fresh-cache.oc.install_bin_rockylinux_9.3.doc:
   script:
   - ./docs/introduction/install-bin-rpm.sh rockylinux 9.3
   - SCRIPT_STEP_END=$(date +%s)
+  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables: {}
@@ -296,9 +303,10 @@ fresh-cache.oc.install_bin_rockylinux_93_systemd:
   - ./scripts/ci/systemd-packages-test.sh scripts/packaging/tests/rpm/rpm-install.sh
     images/packages/rpm-systemd-tests.Dockerfile
   - SCRIPT_STEP_END=$(date +%s)
+  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:

@@ -23,9 +23,10 @@ fresh-cache.datadog_pipeline_trace:
   - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
     --tags mr_number:$CI_MERGE_REQUEST_IID
   - SCRIPT_STEP_END=$(date +%s)
+  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -45,9 +46,10 @@ fresh-cache.docker:promote_to_latest:
   script:
   - ./scripts/ci/docker_promote_to_latest.sh
   - SCRIPT_STEP_END=$(date +%s)
+  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:

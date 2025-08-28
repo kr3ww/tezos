@@ -39,9 +39,10 @@ fresh-cache.datadog_pipeline_trace:
   - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
     --tags mr_number:$CI_MERGE_REQUEST_IID
   - SCRIPT_STEP_END=$(date +%s)
+  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -61,9 +62,10 @@ fresh-cache.oc.docker-systemd_tests_debian:
   script:
   - ./scripts/ci/build-packages-dependencies.sh images/packages/debian-systemd-tests.Dockerfile
   - SCRIPT_STEP_END=$(date +%s)
+  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -98,9 +100,10 @@ fresh-cache.oc.docker-build-debian-dependencies:
   script:
   - ./scripts/ci/build-packages-dependencies.sh images/packages/debian-deps-build.Dockerfile
   - SCRIPT_STEP_END=$(date +%s)
+  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -143,9 +146,10 @@ fresh-cache.oc.build-debian:
   - export CARGO_NET_OFFLINE=false
   - ./scripts/ci/build-debian-packages.sh binaries
   - SCRIPT_STEP_END=$(date +%s)
+  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -185,9 +189,10 @@ fresh-cache.oc.build-data_packages:
   - export CARGO_NET_OFFLINE=false
   - ./scripts/ci/build-debian-packages.sh zcash
   - SCRIPT_STEP_END=$(date +%s)
+  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -224,9 +229,10 @@ fresh-cache.apt_repo_debian:
   script:
   - ./scripts/ci/create_debian_repo.sh debian bookworm
   - SCRIPT_STEP_END=$(date +%s)
+  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -260,9 +266,10 @@ fresh-cache.oc.lintian_debian:
   script:
   - ./scripts/ci/lintian_debian_packages.sh debian bookworm
   - SCRIPT_STEP_END=$(date +%s)
+  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables: {}
@@ -284,9 +291,10 @@ fresh-cache.oc.install_bin_debian_bookworm:
   script:
   - ./docs/introduction/install-bin-deb.sh debian bookworm
   - SCRIPT_STEP_END=$(date +%s)
+  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -313,9 +321,10 @@ fresh-cache.oc.install_bin_debian_bookworm_systemd_test:
   - ./scripts/ci/systemd-packages-test.sh scripts/packaging/tests/deb/install-bin-deb.sh
     images/packages/debian-systemd-tests.Dockerfile
   - SCRIPT_STEP_END=$(date +%s)
+  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -350,9 +359,10 @@ fresh-cache.oc.install_bin_debian_bookworm_systemd_custom_datadir:
   - ./scripts/ci/systemd-packages-test.sh scripts/packaging/tests/deb/install-bin-deb.sh
     images/packages/debian-systemd-tests.Dockerfile
   - SCRIPT_STEP_END=$(date +%s)
+  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -388,9 +398,10 @@ fresh-cache.oc.install_bin_debian_bookworm_systemd_agnostic_baker:
   - ./scripts/ci/systemd-packages-test.sh scripts/packaging/tests/deb/install-bin-deb.sh
     images/packages/debian-systemd-tests.Dockerfile
   - SCRIPT_STEP_END=$(date +%s)
+  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -426,9 +437,10 @@ fresh-cache.oc.upgrade_bin_debian_bookworm-systemd:
   - ./scripts/ci/systemd-packages-test.sh scripts/packaging/tests/deb/upgrade-systemd-test.sh
     images/packages/debian-systemd-tests.Dockerfile
   - SCRIPT_STEP_END=$(date +%s)
+  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:

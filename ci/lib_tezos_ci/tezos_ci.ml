@@ -1028,10 +1028,10 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
         script
         @ [
             "SCRIPT_STEP_END=$(date +%s)";
+            "SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))";
             "echo \"SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN\"";
             "echo \"SCRIPT_STEP_END=$SCRIPT_STEP_END\"";
-            "echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo \
-             $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))";
+            "echo \"SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME\"";
           ];
       services;
       stage = Some (Stage.name stage);
