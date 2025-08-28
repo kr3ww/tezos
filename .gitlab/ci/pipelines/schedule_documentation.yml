@@ -16,12 +16,15 @@ fresh-cache.oc.docker:ci:amd64:
   timeout: 90 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./images/ci_create_ci_images.sh
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -45,6 +48,7 @@ fresh-cache.datadog_pipeline_trace:
   interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
@@ -53,6 +57,8 @@ fresh-cache.datadog_pipeline_trace:
     --tags mr_number:$CI_MERGE_REQUEST_IID
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -82,6 +88,7 @@ fresh-cache.oc.build:static-x86_64-linux-binaries:
   interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
@@ -91,6 +98,8 @@ fresh-cache.oc.build:static-x86_64-linux-binaries:
   - ./scripts/ci/build_static_binaries.sh
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -129,6 +138,7 @@ fresh-cache.documentation:odoc:
   interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -142,6 +152,8 @@ fresh-cache.documentation:odoc:
   - make -C docs odoc
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -171,6 +183,7 @@ fresh-cache.documentation:manuals:
   interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -178,6 +191,8 @@ fresh-cache.documentation:manuals:
   - scripts/ci/documentation:manuals_static.sh
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   artifacts:
@@ -211,6 +226,7 @@ fresh-cache.documentation:docgen:
   interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -219,6 +235,8 @@ fresh-cache.documentation:docgen:
   - make -C docs -j docexes-gen
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -254,6 +272,7 @@ fresh-cache.documentation:build_all:
   interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   - . $HOME/.venv/bin/activate
@@ -263,6 +282,8 @@ fresh-cache.documentation:build_all:
   - make -C docs -j _build/octezdoc.txt
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   artifacts:
@@ -295,6 +316,7 @@ fresh-cache.documentation:publish:
   interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   - . $HOME/.venv/bin/activate
@@ -307,6 +329,8 @@ fresh-cache.documentation:publish:
   - ./scripts/ci/doc_publish.sh
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh

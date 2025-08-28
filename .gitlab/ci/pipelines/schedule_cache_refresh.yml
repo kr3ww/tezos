@@ -16,6 +16,7 @@ fresh-cache.datadog_pipeline_trace:
   interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
@@ -24,6 +25,8 @@ fresh-cache.datadog_pipeline_trace:
     --tags mr_number:$CI_MERGE_REQUEST_IID
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -38,6 +41,7 @@ fresh-cache.sanity_ci:
   interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
@@ -47,5 +51,7 @@ fresh-cache.sanity_ci:
   - make --silent -C ci check
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'

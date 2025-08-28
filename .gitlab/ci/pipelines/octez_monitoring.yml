@@ -20,12 +20,15 @@ fresh-cache.oc.docker:ci:arm64:
   timeout: 90 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./images/ci_create_ci_images.sh
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -51,12 +54,15 @@ fresh-cache.oc.docker:ci:amd64:
   timeout: 90 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./images/ci_create_ci_images.sh
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -79,6 +85,7 @@ fresh-cache.datadog_pipeline_trace:
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
@@ -87,6 +94,8 @@ fresh-cache.datadog_pipeline_trace:
     --tags mr_number:$CI_MERGE_REQUEST_IID
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -109,6 +118,7 @@ fresh-cache.build-layer1-profiling:
     policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
@@ -125,6 +135,8 @@ fresh-cache.build-layer1-profiling:
   - mv octez-client octez-binaries/x86_64/
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -158,6 +170,7 @@ fresh-cache.teztale.build:static-arm64:
     policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
@@ -168,6 +181,8 @@ fresh-cache.teztale.build:static-arm64:
   - make teztale
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - mkdir -p ./teztale-binaries/arm64
@@ -204,6 +219,7 @@ fresh-cache.teztale.build:static-x86_64:
     policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
@@ -214,6 +230,8 @@ fresh-cache.teztale.build:static-x86_64:
   - make teztale
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - mkdir -p ./teztale-binaries/x86_64

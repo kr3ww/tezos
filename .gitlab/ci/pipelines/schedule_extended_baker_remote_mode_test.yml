@@ -16,12 +16,15 @@ fresh-cache.oc.docker:rust-toolchain:amd64:
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_rust_toolchain_build.sh
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -42,12 +45,15 @@ fresh-cache.oc.docker:ci:amd64:
   timeout: 90 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./images/ci_create_ci_images.sh
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -83,6 +89,7 @@ fresh-cache.tezt:
   interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -104,6 +111,8 @@ fresh-cache.tezt:
     --junit-tag 'dd_tags[tezt-tag.memory_hungry]=memory_hungry'
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -150,6 +159,7 @@ fresh-cache.tezt-time-sensitive:
   interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -171,6 +181,8 @@ fresh-cache.tezt-time-sensitive:
     --junit-tag 'dd_tags[tezt-tag.memory_hungry]=memory_hungry'
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -216,6 +228,7 @@ fresh-cache.tezt-slow:
   interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -236,6 +249,8 @@ fresh-cache.tezt-slow:
     --junit-tag 'dd_tags[tezt-tag.etherlink]=etherlink' --junit-tag 'dd_tags[tezt-tag.memory_hungry]=memory_hungry'
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -283,6 +298,7 @@ fresh-cache.tezt-extra:
   interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -304,6 +320,8 @@ fresh-cache.tezt-extra:
     --junit-tag 'dd_tags[tezt-tag.memory_hungry]=memory_hungry'
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -351,6 +369,7 @@ fresh-cache.tezt-flaky:
   interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -372,6 +391,8 @@ fresh-cache.tezt-flaky:
     --junit-tag 'dd_tags[tezt-tag.memory_hungry]=memory_hungry'
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -418,6 +439,7 @@ fresh-cache.oc.build_x86_64-released:
   interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
@@ -428,6 +450,8 @@ fresh-cache.oc.build_x86_64-released:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -473,6 +497,7 @@ fresh-cache.oc.build_amd64-extra-dev:
   interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
@@ -483,6 +508,8 @@ fresh-cache.oc.build_amd64-extra-dev:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -535,6 +562,7 @@ fresh-cache.oc.build_amd64-extra-exp:
   interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
@@ -545,6 +573,8 @@ fresh-cache.oc.build_amd64-extra-exp:
   - ./scripts/ci/build_full_unreleased.sh
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -593,6 +623,7 @@ fresh-cache.oc.build_kernels:
   interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
@@ -601,6 +632,8 @@ fresh-cache.oc.build_kernels:
   - make -f etherlink.mk evm_kernel.wasm
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -634,6 +667,7 @@ fresh-cache.oc.tezt:fetch-records:
   interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
@@ -644,6 +678,8 @@ fresh-cache.oc.tezt:fetch-records:
     --from last-successful-schedule-extended-test --info
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/filter_corrupted_records.sh
@@ -666,6 +702,7 @@ fresh-cache.datadog_pipeline_trace:
   interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
@@ -674,5 +711,7 @@ fresh-cache.datadog_pipeline_trace:
     --tags mr_number:$CI_MERGE_REQUEST_IID
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'

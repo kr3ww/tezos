@@ -16,6 +16,7 @@ fresh-cache.oc.docker:rust-sdk-bindings:amd64:
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -23,6 +24,8 @@ fresh-cache.oc.docker:rust-sdk-bindings:amd64:
   - ./scripts/ci/docker_rust_sdk_bindings_build.sh
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -43,6 +46,7 @@ fresh-cache.check_sdk_version:
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
@@ -52,6 +56,8 @@ fresh-cache.check_sdk_version:
   - ./contrib/sdk-bindings/scripts/ci/check_tag_version.sh
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -77,6 +83,7 @@ fresh-cache.build_python_sdk_linux:
     policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - export CARGO_NET_OFFLINE=false
   - . $HOME/.venv/bin/activate
@@ -86,6 +93,8 @@ fresh-cache.build_python_sdk_linux:
   - make -C contrib/sdk-bindings/rust -f python.mk build
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -117,6 +126,7 @@ fresh-cache.build_python_sdk_macos:
     policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - export CARGO_NET_OFFLINE=false
   - export CARGO_HOME=$HOME/.cargo
@@ -132,6 +142,8 @@ fresh-cache.build_python_sdk_macos:
   - make -C contrib/sdk-bindings/rust -f python.mk build
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -165,6 +177,8 @@ fresh-cache.build_python_sdk_windows:
   - make -C $Env:CI_PROJECT_DIR/contrib/sdk-bindings/rust -f python.mk build
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -192,6 +206,7 @@ fresh-cache.publish_sdk:
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - . ./scripts/ci/datadog_send_job_info.sh
   - . $HOME/.venv/bin/activate
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -199,6 +214,8 @@ fresh-cache.publish_sdk:
   - make -C contrib/sdk-bindings publish
   after_script:
   - SCRIPT_STEP_END=$(date +%s)
+  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
+  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:

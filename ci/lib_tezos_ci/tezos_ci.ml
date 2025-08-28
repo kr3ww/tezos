@@ -1001,6 +1001,8 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
       after_script =
         Some
           ("SCRIPT_STEP_END=$(date +%s)"
+         :: "echo \"SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN\""
+         :: "echo \"SCRIPT_STEP_END=$SCRIPT_STEP_END\""
          :: "echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo \
              $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))"
          :: ". ./scripts/ci/datadog_send_job_cache_info.sh 'after'"
@@ -1012,6 +1014,7 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
         Some
           (if datadog then
              "SCRIPT_STEP_BEGIN=$(date +%s)"
+             :: "echo \"SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN\""
              :: ". ./scripts/ci/datadog_send_job_info.sh" :: before_script
              @ [". ./scripts/ci/datadog_send_job_cache_info.sh 'before'"]
            else before_script);
