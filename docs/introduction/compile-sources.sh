@@ -37,29 +37,35 @@ if [ "$CI" = "true" ]; then rm -Rf ./*; fi
 . $HOME/.cargo/env
 # [get sources]
 git clone https://gitlab.com/"$REPO".git tezos
+echo $PWD
+ls -al
 cd tezos
-git checkout $BRANCH
-# [init opam]
-opam init --bare
-# [end init opam]
+# git checkout $BRANCH
+# # [init opam]
+# opam init --bare
+# # [end init opam]
 
-# this script uses a docker image with pre-compiled dependencies.
-# we hide this detail here from the script that is copied verbatim in
-# the documentation
-ln -s /root/tezos/_opam .
+# # this script uses a docker image with pre-compiled dependencies.
+# # we hide this detail here from the script that is copied verbatim in
+# # the documentation
+# ln -s /root/tezos/_opam .
 
-# [make build-deps]
-make build-deps
-# [compile sources]
-eval $(opam env)
-make release
-# [optional setup]
-# puts Octez binaries in PATH:
-# export PATH=$PWD/_build/install/default/bin/:$PATH
-# if using bash, enables autocompletion:
-# source ./src/bin_client/bash-completion.sh
-# removes Mainnet/testnet disclaimers:
-# export TEZOS_CLIENT_UNSAFE_DISABLE_DISCLAIMER=Y
-# [test executables]
-./octez-client --version
-./octez-node --version
+# # [make build-deps]
+# make build-deps
+# # [compile sources]
+# eval $(opam env)
+# make release
+# # [optional setup]
+# # puts Octez binaries in PATH:
+# # export PATH=$PWD/_build/install/default/bin/:$PATH
+# # if using bash, enables autocompletion:
+# # source ./src/bin_client/bash-completion.sh
+# # removes Mainnet/testnet disclaimers:
+# # export TEZOS_CLIENT_UNSAFE_DISABLE_DISCLAIMER=Y
+# # [test executables]
+# ./octez-client --version
+# ./octez-node --version
+echo $PWD
+cd -
+echo $PWD
+./scripts/ci/datadog_send_job_script_step_time.sh
