@@ -154,9 +154,9 @@ fresh-cache.teztale.build:static-arm64:
   script:
   - make teztale
   after_script:
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - mkdir -p ./teztale-binaries/arm64
   - mv octez-teztale-* ./teztale-binaries/arm64/
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
     PROFILE: static
@@ -197,9 +197,9 @@ fresh-cache.teztale.build:static-x86_64:
   script:
   - make teztale
   after_script:
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - mkdir -p ./teztale-binaries/x86_64
   - mv octez-teztale-* ./teztale-binaries/x86_64/
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
     PROFILE: static

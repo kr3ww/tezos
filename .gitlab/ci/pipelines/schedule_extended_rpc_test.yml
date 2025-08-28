@@ -609,8 +609,8 @@ fresh-cache.oc.tezt:fetch-records:
   - dune exec scripts/ci/update_records/update.exe -- --log-file tezt-fetch-records.log
     --from last-successful-schedule-extended-test --info
   after_script:
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/filter_corrupted_records.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   artifacts:
     expire_in: 4 hours
     paths:
