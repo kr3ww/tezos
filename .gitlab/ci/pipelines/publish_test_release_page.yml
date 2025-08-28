@@ -14,11 +14,14 @@ fresh-cache.oc.docker:ci:amd64:
   dependencies: []
   timeout: 90 minutes
   before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./images/ci_create_ci_images.sh
   after_script:
+  - SCRIPT_STEP_END=$(date +%s)
+  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
   - docker:${DOCKER_VERSION}-dind
@@ -39,6 +42,7 @@ fresh-cache.datadog_pipeline_trace:
   allow_failure: true
   timeout: 60 minutes
   before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
@@ -46,6 +50,8 @@ fresh-cache.datadog_pipeline_trace:
   - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
     --tags mr_number:$CI_MERGE_REQUEST_IID
   after_script:
+  - SCRIPT_STEP_END=$(date +%s)
+  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 fresh-cache.publish:release-page:
@@ -60,6 +66,7 @@ fresh-cache.publish:release-page:
   - fresh-cache.oc.docker:ci:amd64
   timeout: 60 minutes
   before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - sudo apk add aws-cli pandoc
   - eval $(opam env)
@@ -67,6 +74,8 @@ fresh-cache.publish:release-page:
   script:
   - ./scripts/releases/publish_release_page.sh
   after_script:
+  - SCRIPT_STEP_END=$(date +%s)
+  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cp /tmp/release_page*/index.md ./index.md
   variables:

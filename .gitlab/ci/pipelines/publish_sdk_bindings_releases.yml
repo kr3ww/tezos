@@ -15,12 +15,15 @@ fresh-cache.oc.docker:rust-sdk-bindings:amd64:
   dependencies: []
   timeout: 60 minutes
   before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_rust_sdk_bindings_build.sh
   after_script:
+  - SCRIPT_STEP_END=$(date +%s)
+  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
   - docker:${DOCKER_VERSION}-dind
@@ -39,6 +42,7 @@ fresh-cache.check_sdk_version:
   dependencies: []
   timeout: 60 minutes
   before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
@@ -47,6 +51,8 @@ fresh-cache.check_sdk_version:
     --tags mr_number:$CI_MERGE_REQUEST_IID
   - ./contrib/sdk-bindings/scripts/ci/check_tag_version.sh
   after_script:
+  - SCRIPT_STEP_END=$(date +%s)
+  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 fresh-cache.build_python_sdk_linux:
@@ -70,6 +76,7 @@ fresh-cache.build_python_sdk_linux:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
   before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - export CARGO_NET_OFFLINE=false
   - . $HOME/.venv/bin/activate
@@ -78,6 +85,8 @@ fresh-cache.build_python_sdk_linux:
   script:
   - make -C contrib/sdk-bindings/rust -f python.mk build
   after_script:
+  - SCRIPT_STEP_END=$(date +%s)
+  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -107,6 +116,7 @@ fresh-cache.build_python_sdk_macos:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
   before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - export CARGO_NET_OFFLINE=false
   - export CARGO_HOME=$HOME/.cargo
@@ -121,6 +131,8 @@ fresh-cache.build_python_sdk_macos:
   script:
   - make -C contrib/sdk-bindings/rust -f python.mk build
   after_script:
+  - SCRIPT_STEP_END=$(date +%s)
+  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -152,6 +164,8 @@ fresh-cache.build_python_sdk_windows:
   script:
   - make -C $Env:CI_PROJECT_DIR/contrib/sdk-bindings/rust -f python.mk build
   after_script:
+  - SCRIPT_STEP_END=$(date +%s)
+  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     TAGS: saas-windows-medium-amd64
@@ -177,12 +191,15 @@ fresh-cache.publish_sdk:
   - fresh-cache.build_python_sdk_windows
   timeout: 60 minutes
   before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . $HOME/.venv/bin/activate
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - make -C contrib/sdk-bindings publish
   after_script:
+  - SCRIPT_STEP_END=$(date +%s)
+  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     MATURIN_REPOSITORY: testpypi

@@ -19,6 +19,7 @@ fresh-cache.datadog_pipeline_trace:
   allow_failure: true
   timeout: 60 minutes
   before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
@@ -26,6 +27,8 @@ fresh-cache.datadog_pipeline_trace:
   - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
     --tags mr_number:$CI_MERGE_REQUEST_IID
   after_script:
+  - SCRIPT_STEP_END=$(date +%s)
+  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 fresh-cache.oc.install-homebrew:
@@ -39,6 +42,7 @@ fresh-cache.oc.install-homebrew:
   allow_failure: true
   timeout: 60 minutes
   before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - apt-get update && apt-get install -y git curl
   - ./scripts/packaging/homebrew_install.sh
@@ -49,6 +53,8 @@ fresh-cache.oc.install-homebrew:
     libsqlite3-dev protobuf-compiler libhidapi-dev pkg-config zlib1g-dev libpq-dev
   - ./scripts/packaging/test_homebrew_install.sh
   after_script:
+  - SCRIPT_STEP_END=$(date +%s)
+  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     CARGO_NET_OFFLINE: "false"
@@ -61,6 +67,7 @@ fresh-cache.oc.build-homebrew:
   dependencies: []
   timeout: 60 minutes
   before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
@@ -68,6 +75,8 @@ fresh-cache.oc.build-homebrew:
   - apt-get update && apt-get install -y git curl
   - ./scripts/packaging/homebrew_release.sh
   after_script:
+  - SCRIPT_STEP_END=$(date +%s)
+  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     CARGO_NET_OFFLINE: "false"
@@ -83,6 +92,7 @@ fresh-cache.oc.install-homebrew-macosx:
   allow_failure: true
   timeout: 60 minutes
   before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
@@ -90,6 +100,8 @@ fresh-cache.oc.install-homebrew-macosx:
   - eval $(/opt/homebrew/bin/brew shellenv)
   - ./scripts/packaging/test_homebrew_install.sh
   after_script:
+  - SCRIPT_STEP_END=$(date +%s)
+  - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     TAGS: saas-macos-medium-m1

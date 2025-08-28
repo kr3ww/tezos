@@ -1000,7 +1000,10 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
       name = "fresh-cache." ^ name;
       after_script =
         Some
-          (". ./scripts/ci/datadog_send_job_cache_info.sh 'after'"
+          ("SCRIPT_STEP_END=$(date +%s)"
+         :: "echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo \
+             $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))"
+         :: ". ./scripts/ci/datadog_send_job_cache_info.sh 'after'"
          :: after_script);
       allow_failure;
       artifacts;
@@ -1008,7 +1011,8 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
       before_script =
         Some
           (if datadog then
-             (". ./scripts/ci/datadog_send_job_info.sh" :: before_script)
+             "SCRIPT_STEP_BEGIN=$(date +%s)"
+             :: ". ./scripts/ci/datadog_send_job_info.sh" :: before_script
              @ [". ./scripts/ci/datadog_send_job_cache_info.sh 'before'"]
            else before_script);
       cache;
