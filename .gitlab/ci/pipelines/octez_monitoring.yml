@@ -25,11 +25,11 @@ fresh-cache.oc.docker:ci:arm64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./images/ci_create_ci_images.sh
-  after_script:
   - SCRIPT_STEP_END=$(date +%s)
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
   - docker:${DOCKER_VERSION}-dind
@@ -59,11 +59,11 @@ fresh-cache.oc.docker:ci:amd64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./images/ci_create_ci_images.sh
-  after_script:
   - SCRIPT_STEP_END=$(date +%s)
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
   - docker:${DOCKER_VERSION}-dind
@@ -92,11 +92,11 @@ fresh-cache.datadog_pipeline_trace:
   - CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
   - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
     --tags mr_number:$CI_MERGE_REQUEST_IID
-  after_script:
   - SCRIPT_STEP_END=$(date +%s)
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 fresh-cache.build-layer1-profiling:
@@ -133,11 +133,11 @@ fresh-cache.build-layer1-profiling:
   - mkdir -p octez-binaries/x86_64/
   - mv octez-node octez-binaries/x86_64/
   - mv octez-client octez-binaries/x86_64/
-  after_script:
   - SCRIPT_STEP_END=$(date +%s)
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -179,11 +179,11 @@ fresh-cache.teztale.build:static-arm64:
   - . ./scripts/ci/sccache-start.sh
   script:
   - make teztale
-  after_script:
   - SCRIPT_STEP_END=$(date +%s)
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - mkdir -p ./teztale-binaries/arm64
   - mv octez-teztale-* ./teztale-binaries/arm64/
@@ -228,11 +228,11 @@ fresh-cache.teztale.build:static-x86_64:
   - . ./scripts/ci/sccache-start.sh
   script:
   - make teztale
-  after_script:
   - SCRIPT_STEP_END=$(date +%s)
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - mkdir -p ./teztale-binaries/x86_64
   - mv octez-teztale-* ./teztale-binaries/x86_64/

@@ -1000,12 +1000,7 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
       name = "fresh-cache." ^ name;
       after_script =
         Some
-          ("SCRIPT_STEP_END=$(date +%s)"
-         :: "echo \"SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN\""
-         :: "echo \"SCRIPT_STEP_END=$SCRIPT_STEP_END\""
-         :: "echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo \
-             $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))"
-         :: ". ./scripts/ci/datadog_send_job_cache_info.sh 'after'"
+          (". ./scripts/ci/datadog_send_job_cache_info.sh 'after'"
          :: after_script);
       allow_failure;
       artifacts;
@@ -1029,7 +1024,15 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
          fetch all the dependencies of the preceding jobs. *)
       dependencies = Some dependencies;
       rules;
-      script;
+      script =
+        script
+        @ [
+            "SCRIPT_STEP_END=$(date +%s)";
+            "echo \"SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN\"";
+            "echo \"SCRIPT_STEP_END=$SCRIPT_STEP_END\"";
+            "echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo \
+             $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))";
+          ];
       services;
       stage = Some (Stage.name stage);
       variables;

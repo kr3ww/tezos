@@ -27,11 +27,11 @@ fresh-cache.datadog_pipeline_trace:
   - CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
   - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
     --tags mr_number:$CI_MERGE_REQUEST_IID
-  after_script:
   - SCRIPT_STEP_END=$(date +%s)
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 fresh-cache.oc.base-images.debian:
@@ -55,11 +55,11 @@ fresh-cache.oc.base-images.debian:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian
-  after_script:
   - SCRIPT_STEP_END=$(date +%s)
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
   - docker:${DOCKER_VERSION}-dind
@@ -94,11 +94,11 @@ fresh-cache.oc.base-images.ubuntu:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian
-  after_script:
   - SCRIPT_STEP_END=$(date +%s)
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
   - docker:${DOCKER_VERSION}-dind
@@ -133,11 +133,11 @@ fresh-cache.oc.base-images.fedora:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - scripts/ci/build-base-images.sh images/base-images/Dockerfile.rpm
-  after_script:
   - SCRIPT_STEP_END=$(date +%s)
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
   - docker:${DOCKER_VERSION}-dind
@@ -172,11 +172,11 @@ fresh-cache.oc.base-images.rockylinux:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - scripts/ci/build-base-images.sh images/base-images/Dockerfile.rpm
-  after_script:
   - SCRIPT_STEP_END=$(date +%s)
   - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
   - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
   - echo $SCRIPT_STEP_BEGIN ; echo $SCRIPT_STEP_END ; echo $((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
+  after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
   - docker:${DOCKER_VERSION}-dind
