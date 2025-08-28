@@ -22,7 +22,7 @@ oc.docker:rust-sdk-bindings:amd64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_rust_sdk_bindings_build.sh
-  - . ./scripts/ci/datadog_send_job_script_step_time.sh
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -51,7 +51,7 @@ check_sdk_version:
   - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
     --tags mr_number:$CI_MERGE_REQUEST_IID
   - ./contrib/sdk-bindings/scripts/ci/check_tag_version.sh
-  - . ./scripts/ci/datadog_send_job_script_step_time.sh
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -85,7 +85,7 @@ build_python_sdk_linux:
   - . ./scripts/ci/sccache-start.sh
   script:
   - make -C contrib/sdk-bindings/rust -f python.mk build
-  - . ./scripts/ci/datadog_send_job_script_step_time.sh
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -131,7 +131,7 @@ build_python_sdk_macos:
   - . ./scripts/ci/sccache-start.sh
   script:
   - make -C contrib/sdk-bindings/rust -f python.mk build
-  - . ./scripts/ci/datadog_send_job_script_step_time.sh
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -163,7 +163,7 @@ build_python_sdk_windows:
   - choco install make
   script:
   - make -C $Env:CI_PROJECT_DIR/contrib/sdk-bindings/rust -f python.mk build
-  - . ./scripts/ci/datadog_send_job_script_step_time.sh
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -197,7 +197,7 @@ publish_sdk:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - make -C contrib/sdk-bindings publish
-  - . ./scripts/ci/datadog_send_job_script_step_time.sh
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:

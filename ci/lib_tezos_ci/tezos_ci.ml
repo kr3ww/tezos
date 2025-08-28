@@ -994,7 +994,8 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
          fetch all the dependencies of the preceding jobs. *)
       dependencies = Some dependencies;
       rules;
-      script = script @ [". ./scripts/ci/datadog_send_job_script_step_time.sh"];
+      script =
+        script @ [". ./scripts/ci/datadog_send_job_script_step_time.sh || true"];
       services;
       stage = Some (Stage.name stage);
       variables;
