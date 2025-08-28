@@ -1024,15 +1024,7 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
          fetch all the dependencies of the preceding jobs. *)
       dependencies = Some dependencies;
       rules;
-      script =
-        script
-        @ [
-            "SCRIPT_STEP_END=$(date +%s)";
-            "SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))";
-            "echo \"SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN\"";
-            "echo \"SCRIPT_STEP_END=$SCRIPT_STEP_END\"";
-            "echo \"SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME\"";
-          ];
+      script = script @ [". ./scripts/ci/datadog_send_job_script_step_time.sh"];
       services;
       stage = Some (Stage.name stage);
       variables;

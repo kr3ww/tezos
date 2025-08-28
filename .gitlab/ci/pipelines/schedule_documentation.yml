@@ -21,11 +21,7 @@ fresh-cache.oc.docker:ci:amd64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./images/ci_create_ci_images.sh
-  - SCRIPT_STEP_END=$(date +%s)
-  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
-  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
-  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -56,11 +52,7 @@ fresh-cache.datadog_pipeline_trace:
   - CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
   - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
     --tags mr_number:$CI_MERGE_REQUEST_IID
-  - SCRIPT_STEP_END=$(date +%s)
-  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
-  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
-  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -98,11 +90,7 @@ fresh-cache.oc.build:static-x86_64-linux-binaries:
   - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/build_static_binaries.sh
-  - SCRIPT_STEP_END=$(date +%s)
-  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
-  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
-  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -153,11 +141,7 @@ fresh-cache.documentation:odoc:
   - opam update
   - opam install --yes odoc.2.4.4
   - make -C docs odoc
-  - SCRIPT_STEP_END=$(date +%s)
-  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
-  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
-  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -193,11 +177,7 @@ fresh-cache.documentation:manuals:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - scripts/ci/documentation:manuals_static.sh
-  - SCRIPT_STEP_END=$(date +%s)
-  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
-  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
-  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   artifacts:
@@ -238,11 +218,7 @@ fresh-cache.documentation:docgen:
   - . ./scripts/ci/sccache-start.sh
   script:
   - make -C docs -j docexes-gen
-  - SCRIPT_STEP_END=$(date +%s)
-  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
-  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
-  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -286,11 +262,7 @@ fresh-cache.documentation:build_all:
   script:
   - make -C docs -j sphinx
   - make -C docs -j _build/octezdoc.txt
-  - SCRIPT_STEP_END=$(date +%s)
-  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
-  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
-  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   artifacts:
@@ -334,11 +306,7 @@ fresh-cache.documentation:publish:
   - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/doc_publish.sh
-  - SCRIPT_STEP_END=$(date +%s)
-  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
-  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
-  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh

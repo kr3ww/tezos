@@ -21,11 +21,7 @@ fresh-cache.oc.docker:ci:arm64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./images/ci_create_ci_images.sh
-  - SCRIPT_STEP_END=$(date +%s)
-  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
-  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
-  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -56,11 +52,7 @@ fresh-cache.oc.docker:ci:amd64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./images/ci_create_ci_images.sh
-  - SCRIPT_STEP_END=$(date +%s)
-  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
-  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
-  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -90,11 +82,7 @@ fresh-cache.datadog_pipeline_trace:
   - CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
   - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
     --tags mr_number:$CI_MERGE_REQUEST_IID
-  - SCRIPT_STEP_END=$(date +%s)
-  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
-  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
-  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -131,11 +119,7 @@ fresh-cache.teztale.build-arm64:
   - make teztale
   - mkdir -p ./teztale-binaries/arm64
   - mv octez-teztale-* ./teztale-binaries/arm64/
-  - SCRIPT_STEP_END=$(date +%s)
-  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
-  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
-  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -184,11 +168,7 @@ fresh-cache.teztale.build-x86_64:
   - make teztale
   - mkdir -p ./teztale-binaries/x86_64
   - mv octez-teztale-* ./teztale-binaries/x86_64/
-  - SCRIPT_STEP_END=$(date +%s)
-  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
-  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
-  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -224,11 +204,7 @@ fresh-cache.teztale.gitlab_release:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./teztale/scripts/releases/create_gitlab_release.sh
-  - SCRIPT_STEP_END=$(date +%s)
-  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
-  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
-  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   retry: 0
@@ -256,11 +232,7 @@ fresh-cache.teztale.release_page:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./teztale/scripts/releases/publish_release_page.sh
-  - SCRIPT_STEP_END=$(date +%s)
-  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
-  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
-  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:

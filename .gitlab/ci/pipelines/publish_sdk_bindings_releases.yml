@@ -22,11 +22,7 @@ fresh-cache.oc.docker:rust-sdk-bindings:amd64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_rust_sdk_bindings_build.sh
-  - SCRIPT_STEP_END=$(date +%s)
-  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
-  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
-  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -55,11 +51,7 @@ fresh-cache.check_sdk_version:
   - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
     --tags mr_number:$CI_MERGE_REQUEST_IID
   - ./contrib/sdk-bindings/scripts/ci/check_tag_version.sh
-  - SCRIPT_STEP_END=$(date +%s)
-  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
-  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
-  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -93,11 +85,7 @@ fresh-cache.build_python_sdk_linux:
   - . ./scripts/ci/sccache-start.sh
   script:
   - make -C contrib/sdk-bindings/rust -f python.mk build
-  - SCRIPT_STEP_END=$(date +%s)
-  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
-  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
-  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -143,11 +131,7 @@ fresh-cache.build_python_sdk_macos:
   - . ./scripts/ci/sccache-start.sh
   script:
   - make -C contrib/sdk-bindings/rust -f python.mk build
-  - SCRIPT_STEP_END=$(date +%s)
-  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
-  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
-  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -179,11 +163,7 @@ fresh-cache.build_python_sdk_windows:
   - choco install make
   script:
   - make -C $Env:CI_PROJECT_DIR/contrib/sdk-bindings/rust -f python.mk build
-  - SCRIPT_STEP_END=$(date +%s)
-  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
-  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
-  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -217,11 +197,7 @@ fresh-cache.publish_sdk:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - make -C contrib/sdk-bindings publish
-  - SCRIPT_STEP_END=$(date +%s)
-  - SCRIPT_STEP_TIME=$((SCRIPT_STEP_END - SCRIPT_STEP_BEGIN))
-  - echo "SCRIPT_STEP_BEGIN=$SCRIPT_STEP_BEGIN"
-  - echo "SCRIPT_STEP_END=$SCRIPT_STEP_END"
-  - echo "SCRIPT_STEP_TIME=$SCRIPT_STEP_TIME"
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
