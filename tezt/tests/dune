@@ -5,7 +5,7 @@
  (name main)
  (instrumentation (backend bisect_ppx --bisect-sigterm))
  (libraries
-  octez-rust-deps
+  octez-evm-node-libs.evm_node_rust_deps
   octez-libs.test-helpers
   octez-libs.tezt-wrapper
   str

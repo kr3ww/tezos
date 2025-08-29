@@ -353,6 +353,26 @@ let evm_node_lib_dev =
         lwt_domain;
       ]
 
+let floodgate_lib =
+  private_lib
+    "floodgate_lib"
+    ~path:"etherlink/bin_floodgate/lib_floodgate"
+    ~opam:"floodgate"
+    ~deps:
+      [
+        bls12_381_archive;
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_base_unix;
+        efunc_core;
+        octez_rpc_http |> open_;
+        octez_rpc_http_client_unix;
+        octez_clic;
+        evm_node_lib_dev |> open_;
+        evm_node_lib_dev_encoding |> open_;
+        evm_node_config |> open_;
+        octez_workers;
+      ]
+
 let _octez_evm_node_tests =
   tests
     [
@@ -418,6 +438,7 @@ let _tezt_etherlink =
         tezt_tezos |> open_ |> open_ ~m:"Runnable.Syntax";
         tezt_etherlink |> open_;
         evm_node_lib_dev_encoding;
+        floodgate_lib;
         Protocol.(main alpha);
       ]
     ~with_macos_security_framework:true
@@ -535,20 +556,7 @@ let _floodgate_bin =
     ~release_status:Unreleased
     ~opam:"floodgate"
     ~synopsis:"Tool to flood an EVM chain with transaction batches"
-    ~deps:
-      [
-        bls12_381_archive;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        efunc_core;
-        octez_rpc_http |> open_;
-        octez_rpc_http_client_unix;
-        octez_clic;
-        evm_node_lib_dev |> open_;
-        evm_node_lib_dev_encoding |> open_;
-        evm_node_config |> open_;
-        octez_workers;
-      ]
+    ~deps:[floodgate_lib]
 
 let _outbox_monitor =
   public_exe
