@@ -20,7 +20,8 @@ let bottom = Block_payload_hash.zero
 
 let is_bottom payload_hash = Block_payload_hash.equal payload_hash bottom
 
-(* Same as Operation_repr.consensus_aggregate_content *)
+(* Same as Operation_repr.consensus_aggregate_content
+TODO: move to Operation_repr (and rename to consensus_target? attested_content? *)
 type consensus_data = {
   level : level;
   round : round;
@@ -82,8 +83,12 @@ type state = {
   sent_final : bool;
 }
 
-type should_propose = unit
+let set_vote_sent state = {state with sent_vote = true}
 
+let set_final_sent state = {state with sent_final = true}
+
+(* Whenever start_round is called, baker should propose if it owns the
+   proposer for this round *)
 let start_round params level previous_state_and_certs_opt =
   let round, highest_non_bottom_cert =
     match previous_state_and_certs_opt with

@@ -23,7 +23,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-open Protocol.Alpha_context
+open Protocol
+open Alpha_context
 module Events = Baking_events.Scheduling
 open Baking_state
 open Baking_state_types
@@ -82,8 +83,7 @@ type events =
   | `New_head_proposal of proposal option
   | `Operation_worker_ping
   | (* | `QC_reached of Operation_worker.event option *)
-    `New_forge_event of
-    forge_event option
+    `New_forge_event of forge_event option
   | `Termination
   | `Timeout of timeout_kind ]
   Lwt.t
@@ -786,8 +786,129 @@ let compute_bootstrap_event state =
     in
     return @@ Baking_state.Timeout (End_of_round {ending_round})
 
+(* The branch is the latest finalized block. *)
+let get_attestation_branch ~attested_level:_ = TODO
+
+let craft_operations kind (consensus_data : Simplex.consensus_data) state =
+  let delegates_and_slots =
+    (*TODO: this should be handled by Baking_state*)
+    List.map
+      (fun (delegate_slot : delegate_slot) ->
+        (delegate_slot.delegate, delegate_slot.first_slot))
+      (Delegate_slots.own_delegates state.level_state.delegate_slots)
+  in
+  let batch_branch =
+    get_attestation_branch ~attested_level:consensus_data.level
+  in
+  let unsigned_consensus_vote_batch =
+    Baking_state.make_unsigned_consensus_vote_batch
+      kind
+      consensus_data
+      ~batch_branch
+      delegates_and_slots
+  in
+  let request =
+    match kind with
+    | Preattestation ->
+        Forge_and_sign_preattestations
+          {unsigned_preattestations = unsigned_consensus_vote_batch}
+    | Attestation ->
+        Forge_and_sign_attestations
+          {unsigned_attestations = unsigned_consensus_vote_batch}
+  in
+  state.global_state.forge_worker_hooks.push_request request
+(* TODO: for now, let's assume that forged operations should always be injected *)
+
+let block_kind state highest_non_bottom_cert =
+  match highest_non_bottom_cert with
+  | None ->
+      let pool =
+        Operation_worker.get_current_operations
+          state.global_state.operation_worker
+      in
+      (*TODO: should also take operations from last proposal?*)
+      (*TODO: filter consensus ops*)
+      Some (Fresh pool)
+  | Some (Simplex.Cert {consensus_data; _}) -> (
+      match get_proposal consensus_data.level consensus_data.round with
+      | None -> (*TODO: should not happen*) None
+      | Some proposal ->
+          assert (
+            Block_payload_hash.equal
+              proposal.block.payload_hash
+              consensus_data.block_payload_hash) ;
+          let consensus_operations =
+            (Operation_worker.get_current_operations
+               state.global_state.operation_worker)
+              .consensus |> Operation_pool.Operation_set.elements
+          in
+          (*TODO: get consensus ops from old proposal (unless all
+            operations from proposals added to operation worker?) and
+            filter consensus ops*)
+          Some
+            (Reproposal
+               {
+                 consensus_operations;
+                 payload_hash = consensus_data.block_payload_hash;
+                 payload_round = consensus_data.round;
+                 (*Note: payload_round should not be needed anymore*)
+                 payload = proposal.block.payload;
+               }))
+
+let propose_block state level round highest_non_bottom_cert delegate =
+  let predecessor_opt =
+    Option.bind (Raw_level.pred level) (fun predecessor_level ->
+        Raw_level.Map.find predecessor_level state.final_blocks)
+  in
+  match (predecessor_opt, block_kind state highest_non_bottom_cert) with
+  | None, _ | _, None ->
+      ()
+      (*should not happen*)
+      (* TODO: what if level=0? baker should not have to bake at level 0, but where is this ensured? *)
+  | Some predecessor, Some kind ->
+      let force_apply =
+        (* This is used as a safety net by applying blocks in case validation-only
+       did not produce correct block. *)
+        Round.(round >= state.global_state.config.force_apply_from_round)
+      in
+      let block_to_bake : block_to_bake =
+        {predecessor; round; delegate; kind; force_apply}
+      in
+      let request = Forge_and_sign_block block_to_bake in
+      state.global_state.forge_worker_hooks.push_request request
+
+let may_propose_block state (simplex_state : Simplex.state) =
+  match todo_own_proposer with
+  | None -> ()
+  | Some proposer ->
+      propose_block
+        state
+        simplex_state.current_level
+        simplex_state.current_round
+        simplex_state.highest_non_bottom_cert
+        proposer
+
+let start_next_level state simplex_state params =
+  let simplex_state =
+    Simplex.start_level
+      params
+      (Raw_level.succ simplex_state.Simplex.current_level)
+  in
+  may_propose_block state simplex_state ;
+  simplex_state
+
+let start_next_round state simplex_state params (fast_cert, slow_cert) =
+  let simplex_state =
+    Simplex.start_round
+      params
+      simplex_state.Simplex.current_level
+      (Some (simplex_state, fast_cert, slow_cert))
+  in
+  may_propose_block state simplex_state ;
+  simplex_state
+
 let rec automaton_loop ?(stop_on_event = fun _ -> false) ~config ~on_error
-    loop_state state event =
+    loop_state state event (simplex_state : Simplex.state) =
   let open Lwt_result_syntax in
   let state_recorder ~new_state =
     match config.Baking_configuration.state_recorder with
@@ -796,65 +917,104 @@ let rec automaton_loop ?(stop_on_event = fun _ -> false) ~config ~on_error
     | Baking_configuration.Memory -> return_unit
   in
   () [@profiler.reset_block_section event] ;
-  (let*! state', action =
-     (State_transitions.step
-        state
-        event
-      [@profiler.record_s
-        {verbosity = Notice} (Format.asprintf "Step : %a" pp_short_event event)])
-   in
-   let* state'' =
-     let*! state_res =
-       let* state'' =
-         (Baking_actions.perform_action
-            state'
-            action
-          [@profiler.record_s
-            {verbosity = Notice}
-              (Format.asprintf "Action : %a" Baking_actions.pp_action action)])
-       in
-       let* () =
-         may_record_new_state ~previous_state:state ~new_state:state''
-       in
-       return state''
-     in
-     match state_res with
-     | Ok state'' -> return state''
-     | Error error ->
-         let* () = on_error error in
-         (* Still try to record the intermediate state; ignore potential
+
+  let params = todo in
+  let consensus_status =
+    Operation_worker.get_consensus_status
+      operation_worker
+      simplex_state.current_level
+      simplex_state.current_round
+  in
+  let current_proposal_opt =
+    get_proposal simplex_state.current_level simplex_state.current_round
+  in
+  let action_opt =
+    Simplex.next_action
+      simplex_state
+      params
+      consensus_status
+      current_proposal_opt
+  in
+  let simplex_state =
+    match action_opt with
+    | None -> simplex_state
+    | Some (Start_new_level _) ->
+        let simplex_state = start_next_level state simplex_state params in
+        simplex_state
+    | Some (Start_new_round (fast_cert, slow_cert)) ->
+        let simplex_state =
+          start_next_round state simplex_state params (fast_cert, slow_cert)
+        in
+        simplex_state
+    | Some (Vote consensus_data) ->
+        craft_operations Preattestation consensus_data state ;
+        Simplex.set_vote_sent simplex_state
+    | Some (Final consensus_data) ->
+        craft_operations Attestation consensus_data state ;
+        Simplex.set_final_sent simplex_state
+  in
+
+  ((let*! state', action =
+      (State_transitions.step
+         state
+         event
+       [@profiler.record_s
+         {verbosity = Notice} (Format.asprintf "Step : %a" pp_short_event event)])
+    in
+    let* state'' =
+      let*! state_res =
+        let* state'' =
+          (Baking_actions.perform_action
+             state'
+             action
+           [@profiler.record_s
+             {verbosity = Notice}
+               (Format.asprintf "Action : %a" Baking_actions.pp_action action)])
+        in
+        let* () =
+          may_record_new_state ~previous_state:state ~new_state:state''
+        in
+        return state''
+      in
+      match state_res with
+      | Ok state'' -> return state''
+      | Error error ->
+          let* () = on_error error in
+          (* Still try to record the intermediate state; ignore potential
             errors. *)
-         let*! _ = state_recorder ~new_state:state' in
-         return state'
-   in
-   let* next_timeout =
-     (compute_next_timeout
-        state''
-      [@profiler.record_s {verbosity = Notice} "Timeout : compute next timeout"])
-   in
-   let* event_opt =
-     (wait_next_event
-        ~timeout:
-          (let*! e = next_timeout in
-           Lwt.return (`Timeout e))
-        loop_state [@profiler.record_s {verbosity = Notice} "Wait : next event"])
-   in
-   () [@profiler.stop] ;
-   match event_opt with
-   | None ->
-       (* Termination *)
-       return_none
-   | Some event ->
-       if stop_on_event event then return_some event
-       else
-         automaton_loop
-           ~stop_on_event
-           ~config
-           ~on_error
-           loop_state
-           state''
-           event)
-  [@profiler.record_s {verbosity = Notice} "Scheduler loop"]
+          let*! _ = state_recorder ~new_state:state' in
+          return state'
+    in
+    let* next_timeout =
+      (compute_next_timeout
+         state''
+       [@profiler.record_s
+         {verbosity = Notice} "Timeout : compute next timeout"])
+    in
+    let* event_opt =
+      (wait_next_event
+         ~timeout:
+           (let*! e = next_timeout in
+            Lwt.return (`Timeout e))
+         loop_state
+       [@profiler.record_s {verbosity = Notice} "Wait : next event"])
+    in
+    () [@profiler.stop] ;
+    match event_opt with
+    | None ->
+        (* Termination *)
+        return_none
+    | Some event ->
+        if stop_on_event event then return_some event
+        else
+          automaton_loop
+            ~stop_on_event
+            ~config
+            ~on_error
+            loop_state
+            state''
+            event)
+  [@profiler.record_s {verbosity = Notice} "Scheduler loop"])
 
 let perform_sanity_check cctxt ~chain_id =
   let open Lwt_result_syntax in
@@ -1042,7 +1202,10 @@ let run cctxt ?dal_node_rpc_ctxt ?canceler ?(stop_on_event = fun _ -> false)
       delegates
   in
   let simplex_state =
-    let params = assert false (*TODO-SX*) in
+    let params =
+      assert false
+      (*TODO-SX*)
+    in
     let current_level =
       Raw_level.of_int32_exn current_proposal.block.shell.level
     in

@@ -334,7 +334,7 @@ type unsigned_consensus_vote = {
   dal_content : dal_content option;
 }
 
-type batch_content = {
+type batch_content = Simplex.consensus_data = {
   level : Raw_level.t;
   round : Round.t;
   block_payload_hash : Block_payload_hash.t;
@@ -501,6 +501,7 @@ type forge_event =
 
 type forge_request =
   | Forge_and_sign_block of block_to_bake
+  (*TODO: merge into Forge_and_sign_operations*)
   | Forge_and_sign_preattestations of {
       unsigned_preattestations : unsigned_consensus_vote_batch;
     }

@@ -130,7 +130,7 @@ val unsigned_consensus_vote_encoding_for_logging__cannot_decode :
 
 (** A batch content contains information common to all consensus operation in a
     batch of consensus votes. *)
-type batch_content = {
+type batch_content = Simplex.consensus_data = {
   level : Raw_level.t;
   round : Round.t;
   block_payload_hash : Block_payload_hash.t;
