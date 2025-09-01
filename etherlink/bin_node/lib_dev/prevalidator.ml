@@ -2,12 +2,15 @@
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
 (* Copyright (c) 2025 Nomadic Labs <contact@nomadic-labs.com>                *)
+(* Copyright (c) 2025 Functori <contact@functori.com>                        *)
 (*                                                                           *)
 (*****************************************************************************)
 
 open Ethereum_types
 
-type error += Gas_limit_too_low of string | Prague_not_enabled
+type error +=
+  | Gas_limit_too_low of {gas_limit : Z.t; cost : Z.t}
+  | Prague_not_enabled
 
 let () =
   register_error_kind
@@ -16,14 +19,22 @@ let () =
     ~title:"Gas limit too low"
     ~description:
       "Transaction with a gas limit below the set threshold is not allowed"
-    ~pp:(fun ppf gas_limit ->
+    ~pp:(fun ppf (gas_limit, cost) ->
       Format.fprintf
         ppf
-        "Transaction with a gas limit below %s is not allowed"
-        gas_limit)
-    Data_encoding.(obj1 (req "gas_limit" string))
-    (function Gas_limit_too_low gas_limit -> Some gas_limit | _ -> None)
-    (fun gas_limit -> Gas_limit_too_low gas_limit) ;
+        "The provided gas limit (%a) is insufficient to cover the transaction \
+         cost of %a gas. Please increase the gas limit or use eth_estimateGas \
+         to get the recommended amount."
+        Z.pp_print
+        gas_limit
+        Z.pp_print
+        cost)
+    Data_encoding.(
+      obj2 (req "gas_limit" Data_encoding.z) (req "cost" Data_encoding.z))
+    (function
+      | Gas_limit_too_low {gas_limit; cost} -> Some (gas_limit, cost)
+      | _ -> None)
+    (fun (gas_limit, cost) -> Gas_limit_too_low {gas_limit; cost}) ;
   register_error_kind
     `Permanent
     ~id:"evm_node_prague_not_enabled"
@@ -34,6 +45,31 @@ let () =
     Data_encoding.empty
     (function Prague_not_enabled -> Some () | _ -> None)
     (fun () -> Prague_not_enabled)
+
+module K = struct
+  (* Constants extracted from several EIPs. 
+     For more details see:
+     - https://eips.ethereum.org/EIPS/eip-7623
+     - https://eips.ethereum.org/EIPS/eip-3860 *)
+
+  let base_intrisic_gas_cost = 21_000
+
+  let zero_bytes_cost = 4
+
+  let nonzero_bytes_cost = 16
+
+  let standard_token_cost = 4
+
+  let total_cost_floor_per_token = 10
+
+  let base_creation_cost = 32_000
+
+  let initcode_word_cost = 2
+
+  let word_size = 32
+end
+
+let is_prague_enabled ~storage_version = storage_version >= 37
 
 type mode = Minimal | Full
 
@@ -291,25 +327,80 @@ let validate_tx_data_size ~max_number_of_chunks
     return @@ Error "Transaction data exceeded the allowed size."
   else return (Ok ())
 
+let is_contract_creation ~calldata ~to_ ~authorization_list =
+  Bytes.length calldata != 0
+  && Option.is_none to_
+  && List.is_empty authorization_list
+
+(* This is the minimal gas that will be consumed before execution, i.e
+   the cost induced by calldata:
+   [ gas_used - execution_gas_used = calldata_cost ]
+   Ref. https://eips.ethereum.org/EIPS/eip-7623 *)
+let calldata_cost ~storage_version ~transaction =
+  let calldata = transaction.Transaction.data in
+  let calldata_size = Bytes.length calldata in
+  if calldata_size = 0 then 0
+  else
+    let zero_bytes, nonzero_bytes =
+      Bytes.fold_left
+        (fun (zeros, nonzeros) c ->
+          if c = '\x00' then (zeros + 1, nonzeros) else (zeros, nonzeros + 1))
+        (0, 0)
+        calldata
+    in
+    let is_contract_creation =
+      is_contract_creation
+        ~calldata
+        ~to_:transaction.to_
+        ~authorization_list:transaction.authorization_list
+    in
+    let creation_cost =
+      if is_contract_creation then
+        let calldata_words =
+          (* Ensures rounding up when `calldata_size` is not a multiple of `K.word_size`. *)
+          (calldata_size + K.word_size - 1) / K.word_size
+        in
+        K.base_creation_cost + (K.initcode_word_cost * calldata_words)
+      else 0
+    in
+    let tokens_in_calldata =
+      (K.zero_bytes_cost * zero_bytes) + (K.nonzero_bytes_cost * nonzero_bytes)
+    in
+    if is_prague_enabled ~storage_version then
+      Int.max
+        (tokens_in_calldata + creation_cost)
+        (K.total_cost_floor_per_token
+        * (tokens_in_calldata / K.standard_token_cost))
+    else tokens_in_calldata + creation_cost
+
+let validate_minimum_gas_requirement ~session ~transaction =
+  let open Lwt_result_syntax in
+  let minimum_da_fees =
+    Fees.da_fees_gas_limit_overhead
+      ~da_fee_per_byte:(Qty session.da_fee_per_bytes)
+      ~minimum_base_fee_per_gas:session.minimum_base_fee_per_gas
+      transaction.Transaction.data
+  in
+  let calldata_cost =
+    calldata_cost ~storage_version:session.storage_version ~transaction
+  in
+  let minimum_gas_limit_required =
+    Z.(minimum_da_fees + of_int calldata_cost + of_int K.base_intrisic_gas_cost)
+  in
+  let gas_limit = transaction.gas_limit in
+  let* () =
+    (* Early exit for a transaction with a gas limit that can't cover the minimum
+       required, i.e: min da fees + (potential) calldata cost + base intrisic gas cost. *)
+    when_ (gas_limit < minimum_gas_limit_required) @@ fun () ->
+    fail [Gas_limit_too_low {gas_limit; cost = minimum_gas_limit_required}]
+  in
+  return (Ok ())
+
 let minimal_validation ~next_nonce ~max_number_of_chunks ctxt transaction
     ~caller =
   let open Lwt_result_syntax in
   let (Session session) = ctxt.session in
-  let minimum_gas_limit =
-    let base_intrisic_gas_cost = Z.of_int 21_000 in
-    let da_inclusion_fees =
-      Fees.da_fees_gas_limit_overhead
-        ~da_fee_per_byte:(Qty session.da_fee_per_bytes)
-        ~minimum_base_fee_per_gas:session.minimum_base_fee_per_gas
-        transaction.Transaction.data
-    in
-    Z.add da_inclusion_fees base_intrisic_gas_cost
-  in
-  let* () =
-    (* Early exit: transaction with a gas limit below `minimum_gas_limit` is not allowed. *)
-    when_ (transaction.Transaction.gas_limit < minimum_gas_limit) @@ fun () ->
-    fail [Gas_limit_too_low (Z.to_string minimum_gas_limit)]
-  in
+  let** () = validate_minimum_gas_requirement ~session ~transaction in
   let** () = validate_chain_id ctxt transaction in
   let** () = validate_nonce ~next_nonce transaction in
   let** () = validate_sender_not_a_contract session caller in
@@ -424,7 +515,7 @@ module Handlers = struct
     let* () =
       when_
         (txn.transaction_type = Transaction.Eip7702
-        && session.storage_version < 37)
+        && not (is_prague_enabled ~storage_version:session.storage_version))
       @@ fun () -> tzfail Prague_not_enabled
     in
     valid_transaction_object ctxt session ctxt.mode hash txn
