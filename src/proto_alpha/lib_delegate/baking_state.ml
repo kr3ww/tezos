@@ -334,7 +334,7 @@ type unsigned_consensus_vote = {
   dal_content : dal_content option;
 }
 
-type batch_content = Simplex.consensus_data = {
+type batch_content = {
   level : Raw_level.t;
   round : Round.t;
   block_payload_hash : Block_payload_hash.t;

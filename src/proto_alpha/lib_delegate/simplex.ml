@@ -22,7 +22,7 @@ let is_bottom payload_hash = Block_payload_hash.equal payload_hash bottom
 
 (* Same as Operation_repr.consensus_aggregate_content
 TODO: move to Operation_repr (and rename to consensus_target? attested_content? *)
-type consensus_data = {
+type consensus_data = Baking_state.batch_content = {
   level : level;
   round : round;
   block_payload_hash : payload_hash;
@@ -190,15 +190,24 @@ let may_start_new_round state consensus_breakdown () =
         Some (Start_new_round (fast_cert, slow_cert))
       else None
 
-type proposal = {payload_hash : payload_hash}
+type valid_proposal = {
+  proposal : Baking_state.proposal;
+  level : level;
+  round : round;
+  payload_hash : payload_hash;
+  is_applied : bool;
+}
+
+(* type proposal = {payload_hash : payload_hash} *)
+type proposal = Baking_state.proposal
 
 (* Precondition: the proposal, if there is one, is valid. In
    particular, it is authored by the leader for the current level and
    round. *)
-let may_vote state valid_proposal_opt () =
+let may_vote state (valid_proposal_opt : valid_proposal option) () =
   match valid_proposal_opt with
   | None -> None
-  | Some proposal ->
+  | Some valid_proposal ->
       let proposal_payload_is_correct =
         match state.highest_non_bottom_cert with
         | None ->
@@ -207,7 +216,7 @@ let may_vote state valid_proposal_opt () =
             true
         | Some (Cert cert) ->
             Block_payload_hash.equal
-              proposal.payload_hash
+              valid_proposal.payload_hash
               cert.consensus_data.block_payload_hash
       in
       if proposal_payload_is_correct && not state.sent_vote then
@@ -216,7 +225,7 @@ let may_vote state valid_proposal_opt () =
              {
                level = state.current_level;
                round = state.current_round;
-               block_payload_hash = proposal.payload_hash;
+               block_payload_hash = valid_proposal.payload_hash;
              })
       else None
 

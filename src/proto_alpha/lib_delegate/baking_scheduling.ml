@@ -51,9 +51,29 @@ module Profiler = struct
     | _ -> ()
 end
 
+module Level_round_map = struct
+  type 'a t = 'a Round.Map.t Raw_level.Map.t
+
+  let find level round t =
+    Option.bind (Raw_level.Map.find level t) (Round.Map.find round)
+
+  let update level round f t =
+    Raw_level.Map.update
+      level
+      (fun round_map_opt ->
+        let round_map =
+          match round_map_opt with Some v -> v | None -> Round.Map.empty
+        in
+        Some (Round.Map.update round f round_map))
+      t
+end
+
 type loop_state = {
+  proposals : Simplex.valid_proposal Level_round_map.t;
+      (* Invariant: proposals in this map are valid *)
+  final_blocks : block_info Raw_level.Map.t;
   heads_stream : Baking_state.proposal Lwt_stream.t;
-  get_valid_blocks_stream : Baking_state.proposal Lwt_stream.t Lwt.t;
+  valid_blocks_stream : Baking_state.proposal Lwt_stream.t;
   operations_wakeup_stream : unit Lwt_stream.t;
   forge_event_stream : forge_event Lwt_stream.t;
   future_block_stream :
@@ -88,17 +108,14 @@ type events =
   | `Timeout of timeout_kind ]
   Lwt.t
 
-let create_loop_state ?get_valid_blocks_stream ~heads_stream ~forge_event_stream
+let create_loop_state ~valid_blocks_stream ~heads_stream ~forge_event_stream
     operation_worker =
   let future_block_stream, push_future_block = Lwt_stream.create () in
-  let get_valid_blocks_stream =
-    match get_valid_blocks_stream with
-    | None -> Lwt.return (Lwt_stream.create () |> fst)
-    | Some vbs_t -> vbs_t
-  in
   {
+    proposals = Raw_level.Map.empty;
+    final_blocks = Raw_level.Map.empty;
     heads_stream;
-    get_valid_blocks_stream;
+    valid_blocks_stream;
     operations_wakeup_stream =
       Operation_worker.get_wakeup_stream operation_worker;
     forge_event_stream;
@@ -144,18 +161,18 @@ let rec wait_next_event ~timeout loop_state =
         t
     | Some t -> t
   in
-  let get_valid_block_event () =
-    match loop_state.last_get_valid_block_event with
-    | None ->
-        let t =
-          let*! valid_blocks_stream = loop_state.get_valid_blocks_stream in
-          let*! e = Lwt_stream.get valid_blocks_stream in
-          Lwt.return (`New_valid_proposal e)
-        in
-        loop_state.last_get_valid_block_event <- Some t ;
-        t
-    | Some t -> t
-  in
+  (* let get_valid_block_event () = *)
+  (*   match loop_state.last_get_valid_block_event with *)
+  (*   | None -> *)
+  (*       let t = *)
+  (*         let*! valid_blocks_stream = loop_state.get_valid_blocks_stream in *)
+  (*         let*! e = Lwt_stream.get valid_blocks_stream in *)
+  (*         Lwt.return (`New_valid_proposal e) *)
+  (*       in *)
+  (*       loop_state.last_get_valid_block_event <- Some t ; *)
+  (*       t *)
+  (*   | Some t -> t *)
+  (* in *)
   let get_future_block_event () =
     (* n.b. we should also consume the available elements in the
        block_stream before starting baking. *)
@@ -211,7 +228,7 @@ let rec wait_next_event ~timeout loop_state =
       [
         terminated;
         (get_head_event () :> events);
-        (get_valid_block_event () :> events);
+        (* (get_valid_block_event () :> events); *)
         (get_future_block_event () :> events);
         (get_operation_worker_ping () :> events);
         (get_forge_event () :> events);
@@ -786,10 +803,29 @@ let compute_bootstrap_event state =
     in
     return @@ Baking_state.Timeout (End_of_round {ending_round})
 
-(* The branch is the latest finalized block. *)
-let get_attestation_branch ~attested_level:_ = TODO
+let get_proposal_opt loop_state level round =
+  Level_round_map.find level round loop_state.proposals
+(* |> Option.map (fun valid_proposal -> valid_proposal.Simplex.proposal) *)
 
-let craft_operations kind (consensus_data : Simplex.consensus_data) state =
+(* The branch is the grandparent of the attested block. *)
+let get_attestation_branch state ~attested_level =
+  let branch_level =
+    match Option.bind (Raw_level.pred attested_level) Raw_level.pred with
+    | Some level -> level
+    | None -> (* Level 0 (Genesis) is final *) Raw_level.of_int32_exn 0l
+  in
+  match Raw_level.Map.find branch_level state.final_blocks with
+  | Some block -> block.hash
+  | None -> (
+      (* Should not happen except maybe at baker start? Try to get next level block instead *)
+      match
+        Raw_level.Map.find (Raw_level.succ branch_level) state.final_blocks
+      with
+      | Some (block : block_info) -> block
+      | None -> todo)
+
+let craft_operations kind (consensus_data : Simplex.consensus_data) loop_state
+    state =
   let delegates_and_slots =
     (*TODO: this should be handled by Baking_state*)
     List.map
@@ -798,7 +834,7 @@ let craft_operations kind (consensus_data : Simplex.consensus_data) state =
       (Delegate_slots.own_delegates state.level_state.delegate_slots)
   in
   let batch_branch =
-    get_attestation_branch ~attested_level:consensus_data.level
+    get_attestation_branch loop_state ~attested_level:consensus_data.level
   in
   let unsigned_consensus_vote_batch =
     Baking_state.make_unsigned_consensus_vote_batch
@@ -819,7 +855,7 @@ let craft_operations kind (consensus_data : Simplex.consensus_data) state =
   state.global_state.forge_worker_hooks.push_request request
 (* TODO: for now, let's assume that forged operations should always be injected *)
 
-let block_kind state highest_non_bottom_cert =
+let block_kind loop_state state highest_non_bottom_cert =
   match highest_non_bottom_cert with
   | None ->
       let pool =
@@ -830,12 +866,14 @@ let block_kind state highest_non_bottom_cert =
       (*TODO: filter consensus ops*)
       Some (Fresh pool)
   | Some (Simplex.Cert {consensus_data; _}) -> (
-      match get_proposal consensus_data.level consensus_data.round with
+      match
+        get_proposal_opt loop_state consensus_data.level consensus_data.round
+      with
       | None -> (*TODO: should not happen*) None
-      | Some proposal ->
+      | Some valid_proposal ->
           assert (
             Block_payload_hash.equal
-              proposal.block.payload_hash
+              valid_proposal.payload_hash
               consensus_data.block_payload_hash) ;
           let consensus_operations =
             (Operation_worker.get_current_operations
@@ -852,15 +890,18 @@ let block_kind state highest_non_bottom_cert =
                  payload_hash = consensus_data.block_payload_hash;
                  payload_round = consensus_data.round;
                  (*Note: payload_round should not be needed anymore*)
-                 payload = proposal.block.payload;
+                 payload = valid_proposal.proposal.block.payload;
                }))
 
-let propose_block state level round highest_non_bottom_cert delegate =
+let propose_block loop_state state level round highest_non_bottom_cert delegate
+    =
   let predecessor_opt =
     Option.bind (Raw_level.pred level) (fun predecessor_level ->
-        Raw_level.Map.find predecessor_level state.final_blocks)
+        Raw_level.Map.find predecessor_level loop_state.final_blocks)
   in
-  match (predecessor_opt, block_kind state highest_non_bottom_cert) with
+  match
+    (predecessor_opt, block_kind loop_state state highest_non_bottom_cert)
+  with
   | None, _ | _, None ->
       ()
       (*should not happen*)
@@ -877,35 +918,80 @@ let propose_block state level round highest_non_bottom_cert delegate =
       let request = Forge_and_sign_block block_to_bake in
       state.global_state.forge_worker_hooks.push_request request
 
-let may_propose_block state (simplex_state : Simplex.state) =
+let may_propose_block loop_state state (simplex_state : Simplex.state) =
   match todo_own_proposer with
   | None -> ()
   | Some proposer ->
       propose_block
+        loop_state
         state
         simplex_state.current_level
         simplex_state.current_round
         simplex_state.highest_non_bottom_cert
         proposer
 
-let start_next_level state simplex_state params =
+let start_next_level loop_state state simplex_state params =
   let simplex_state =
     Simplex.start_level
       params
       (Raw_level.succ simplex_state.Simplex.current_level)
   in
-  may_propose_block state simplex_state ;
+  may_propose_block loop_state state simplex_state ;
   simplex_state
 
-let start_next_round state simplex_state params (fast_cert, slow_cert) =
+let start_next_round loop_state state simplex_state params (fast_cert, slow_cert)
+    =
   let simplex_state =
     Simplex.start_round
       params
       simplex_state.Simplex.current_level
       (Some (simplex_state, fast_cert, slow_cert))
   in
-  may_propose_block state simplex_state ;
+  may_propose_block loop_state state simplex_state ;
   simplex_state
+
+(* Precondition: proposal is valid according to the protocol. *)
+let record_valid_proposal map (proposal : proposal) ~is_applied =
+  let level =
+    (* Cannot fail if the proposal is indeed valid *)
+    Raw_level.of_int32_exn proposal.block.shell.level
+  in
+  let round = proposal.block.round in
+  Level_round_map.update
+    level
+    round
+    (function
+      | None ->
+          let payload_hash = proposal.block.payload_hash in
+          Some {Simplex.proposal; level; round; payload_hash; is_applied}
+      | Some old_valid_proposal ->
+          if
+            Block_hash.equal
+              proposal.block.hash
+              old_valid_proposal.proposal.block.hash
+          then
+            Some
+              {
+                old_valid_proposal with
+                is_applied = old_valid_proposal.is_applied || is_applied;
+              }
+          else (*TODO-SX warning?*) Some old_valid_proposal)
+    map
+
+let update_proposals loop_state =
+  let proposals =
+    List.fold_left
+      (record_valid_proposal ~is_applied:false)
+      loop_state.proposals
+      (Lwt_stream.get_available loop_state.valid_blocks_stream)
+  in
+  let proposals =
+    List.fold_left
+      (record_valid_proposal ~is_applied:true)
+      proposals
+      (Lwt_stream.get_available loop_state.heads_stream)
+  in
+  {loop_state with proposals}
 
 let rec automaton_loop ?(stop_on_event = fun _ -> false) ~config ~on_error
     loop_state state event (simplex_state : Simplex.state) =
@@ -918,15 +1004,20 @@ let rec automaton_loop ?(stop_on_event = fun _ -> false) ~config ~on_error
   in
   () [@profiler.reset_block_section event] ;
 
+  let loop_state = update_proposals loop_state in
+
   let params = todo in
   let consensus_status =
     Operation_worker.get_consensus_status
-      operation_worker
+      state.global_state.operation_worker
       simplex_state.current_level
       simplex_state.current_round
   in
   let current_proposal_opt =
-    get_proposal simplex_state.current_level simplex_state.current_round
+    get_proposal_opt
+      loop_state
+      simplex_state.current_level
+      simplex_state.current_round
   in
   let action_opt =
     Simplex.next_action
@@ -939,18 +1030,25 @@ let rec automaton_loop ?(stop_on_event = fun _ -> false) ~config ~on_error
     match action_opt with
     | None -> simplex_state
     | Some (Start_new_level _) ->
-        let simplex_state = start_next_level state simplex_state params in
+        let simplex_state =
+          start_next_level loop_state state simplex_state params
+        in
         simplex_state
     | Some (Start_new_round (fast_cert, slow_cert)) ->
         let simplex_state =
-          start_next_round state simplex_state params (fast_cert, slow_cert)
+          start_next_round
+            loop_state
+            state
+            simplex_state
+            params
+            (fast_cert, slow_cert)
         in
         simplex_state
     | Some (Vote consensus_data) ->
-        craft_operations Preattestation consensus_data state ;
+        craft_operations Preattestation consensus_data loop_state state ;
         Simplex.set_vote_sent simplex_state
     | Some (Final consensus_data) ->
-        craft_operations Attestation consensus_data state ;
+        craft_operations Attestation consensus_data loop_state state ;
         Simplex.set_final_sent simplex_state
   in
 
@@ -1177,6 +1275,9 @@ let run cctxt ?dal_node_rpc_ctxt ?canceler ?(stop_on_event = fun _ -> false)
   let* heads_stream, _block_stream_stopper =
     Node_rpc.monitor_heads cctxt ~cache ~chain ()
   in
+  let* valid_blocks_stream, (_stream_stopper : unit -> unit) =
+    Node_rpc.monitor_valid_proposals cctxt ~cache ~chain ()
+  in
   let* current_proposal =
     let*! proposal = Lwt_stream.get heads_stream in
     match proposal with
@@ -1232,18 +1333,12 @@ let run cctxt ?dal_node_rpc_ctxt ?canceler ?(stop_on_event = fun _ -> false)
           let*! _ = Lwt_canceler.cancel revelation_worker_canceler in
           Lwt.return_unit))
     canceler ;
-  let get_valid_blocks_stream =
-    let*! vbs = Node_rpc.monitor_valid_proposals cctxt ~cache ~chain () in
-    match vbs with
-    | Error _ -> Stdlib.failwith "Failed to get the validated blocks stream"
-    | Ok (vbs, _) -> Lwt.return vbs
-  in
   let forge_event_stream =
     initial_state.global_state.forge_worker_hooks.get_forge_event_stream ()
   in
   let loop_state =
     create_loop_state
-      ~get_valid_blocks_stream
+      ~valid_blocks_stream
       ~forge_event_stream
       ~heads_stream
       initial_state.global_state.operation_worker
