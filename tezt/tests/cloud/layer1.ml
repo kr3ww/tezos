@@ -187,7 +187,11 @@ module Node = struct
 
   let client ~node agent =
     let name = Tezt_cloud.Agent.name agent ^ "-client" in
-    Client.Agent.create ~name ~endpoint:(Client.Node node) agent
+    (* Client.Agent.create ~name ~endpoint:(Node node) agent *)
+    Client.Agent.create
+      ~name
+      ~endpoint:(Foreign_endpoint (Node.as_rpc_endpoint ~local:true node))
+      agent
 
   (** Initialize the node,
       create the associated client,
@@ -539,7 +543,9 @@ let init_baker_i i (configuration : configuration) cloud ~peers
     if configuration.without_dal then Lwt.return_none
     else
       let name = name ^ "-dal-node" in
-      let* dal_node = Dal_node.Agent.create ~name cloud agent ~node in
+      let* dal_node =
+        Dal_node.Agent.create ~local:true ~name cloud agent ~node
+      in
       let attester_profiles =
         List.map (fun {delegate; _} -> delegate.public_key_hash) accounts
       in
@@ -584,6 +590,7 @@ let init_baker_i i (configuration : configuration) cloud ~peers
       Agnostic_baker.Agent.init
         ~env
         ~name
+        ~local:true
         ~delegates:
           (List.map
              (fun ({consensus; _} : baker_account) -> consensus.public_key_hash)
@@ -631,7 +638,7 @@ let init_producer_i i (configuration : configuration) slot_index
   in
   let* dal_node =
     let name = name ^ "-dal-node" in
-    let* dal_node = Dal_node.Agent.create ~name cloud agent ~node in
+    let* dal_node = Dal_node.Agent.create ~local:true ~name cloud agent ~node in
     let* () =
       Dal_node.init_config
         ~expected_pow:26.
@@ -702,6 +709,7 @@ let init_network ~peers (configuration : configuration) cloud teztale
       let disable_shard_validation = true in
       let* dal_node =
         Dal_node.Agent.create
+          ~local:true
           ~name:"bootstrap-dal-node"
           cloud
           agent

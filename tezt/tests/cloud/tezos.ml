@@ -636,15 +636,15 @@ module Dal_node = struct
         agent ;
       Lwt.return node
 
-    let create ?net_port ?path ~name ?disable_shard_validation ?ignore_pkhs
-        ~node agent =
+    let create ?local ?net_port ?path ~name ?disable_shard_validation
+        ?ignore_pkhs ~node agent =
       create_from_endpoint
         ?net_port
         ?path
         ~name
         ?disable_shard_validation
         ?ignore_pkhs
-        ~l1_node_endpoint:(Node.as_rpc_endpoint node)
+        ~l1_node_endpoint:(Node.as_rpc_endpoint ?local node)
         agent
 
     let run ?prometheus ?otel ?(memtrace = false) ?event_level
@@ -916,7 +916,7 @@ module Agnostic_baker = struct
 
   module Agent = struct
     let init ?(group = "L1") ?env ?name ?event_sections_levels ~delegates
-        ?(path = Uses.path Constant.octez_agnostic_baker) ~client
+        ?(path = Uses.path Constant.octez_agnostic_baker) ?local ~client
         ?dal_node_rpc_endpoint ?dal_node_timeout_percentage
         ~ppx_profiling_verbosity ~ppx_profiling_backends
         ?allow_fixed_random_seed ?allow_signing_delay ?extra_arguments node
@@ -941,6 +941,7 @@ module Agnostic_baker = struct
         ?name
         ~event_level:`Notice
         ?runner
+        ?local
         ~path
         ~delegates
         ?dal_node_rpc_endpoint
