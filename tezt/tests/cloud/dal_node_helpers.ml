@@ -374,8 +374,8 @@ let producers_not_ready ~producers =
 
 let init_observer cloud ~data_dir ~simulate_network ~external_rpc ~network
     ~snapshot ~memtrace ~ppx_profiling_verbosity ~ppx_profiling_backends
-    ~disable_shard_validation ~node_p2p_endpoint ~dal_node_p2p_endpoint teztale
-    ~topic i agent : observer Lwt.t =
+    ~disable_shard_validation ~disable_amplification ~node_p2p_endpoint
+    ~dal_node_p2p_endpoint teztale ~topic i agent : observer Lwt.t =
   let name = name_of_daemon (Observer_l1_node i) in
   let data_dir = data_dir |> Option.map (fun data_dir -> data_dir // name) in
   let env, with_yes_crypto = may_set_yes_crypto_env simulate_network in
@@ -399,6 +399,7 @@ let init_observer cloud ~data_dir ~simulate_network ~external_rpc ~network
       ~name:(name_of_daemon (Observer_dal_node i))
       ~node
       ~disable_shard_validation
+      ~disable_amplification
       cloud
       agent
   in

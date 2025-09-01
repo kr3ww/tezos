@@ -112,6 +112,7 @@ val init_observer :
   ppx_profiling_verbosity:string option ->
   ppx_profiling_backends:string list ->
   disable_shard_validation:bool ->
+  disable_amplification:bool ->
   node_p2p_endpoint:string ->
   dal_node_p2p_endpoint:string option ->
   Tezos.Teztale.t option ->
