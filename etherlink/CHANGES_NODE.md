@@ -14,6 +14,8 @@
   after the blueprints have been committed to disk. (!18989)
 - Remove fallback for `/evm/v2/blueprint/` and `/evm/v2/blueprints/range` making
   version 0.30 deprecated.
+- To stay aligned with Ethereum standards, the sequencer will now refuse
+  transactions with a gas limit that can't cover calldata cost. (!19130)
 
 ### Metrics changes
 
