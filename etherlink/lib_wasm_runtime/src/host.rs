@@ -107,16 +107,16 @@ impl Host {
     }
 
     pub fn start_span(&mut self, span_name: &str) -> Result<(), BindingsError> {
-        self.scope = self.scope.start(span_name)?;
+        self.scope.start(span_name)?;
         Ok (())
     }
 
     pub fn close_span(&mut self) -> Result<(), BindingsError> {
-        self.scope = self.scope.close()?;
+        self.scope.close()?;
         Ok (())
     }
 
-    pub fn close_all_spans(self) -> Result<(), BindingsError> {
+    pub fn close_all_spans(&mut self) -> Result<(), BindingsError> {
         self.scope.close_all()?;
         Ok (())
     }

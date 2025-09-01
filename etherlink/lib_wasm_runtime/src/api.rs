@@ -138,8 +138,8 @@ pub fn wasm_runtime_run(
 ) -> Result<EvmTree, Error> {
     let ctxt = ctxt.as_mut();
     let mut inputs_buffer = InputsBuffer::new(level, inputs.into_vec());
-    let root_scope = Scope::root(otel_scope);
-    let scope = root_scope.start("wasm_runtime_run")?;
+    let mut scope = Scope::new(otel_scope);
+    scope.start("wasm_runtime_run")?;
     loop {
         let host = Host::new(
             &scope,

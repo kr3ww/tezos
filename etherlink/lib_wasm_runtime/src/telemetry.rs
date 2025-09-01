@@ -7,51 +7,37 @@ use crate::{
 };
 
 #[derive(Clone)]
-pub enum Scope {
-    Root(OpenTelemetryScope),
-    Nested(OpenTelemetryScope, Box<Scope>)
+pub struct Scope {
+    scopes: Vec<OpenTelemetryScope>,
 }
 
 impl Scope {
+    pub fn new(root: OpenTelemetryScope) -> Self {
+        Self { scopes: vec![root] }
+    }
+
     pub fn current(&self) -> &OpenTelemetryScope {
-        match self {
-            Scope::Root(s) | Scope::Nested(s, _) => &s
+        self.scopes.last().unwrap()
+    }
+
+    pub fn start(&mut self, span_name: &str) -> Result<(), BindingsError> {
+        let oscope = bindings::open_span(self.current(), span_name)?;
+        self.scopes.push(oscope);
+        Ok(())
+    }
+
+    pub fn close(&mut self) -> Result<(), BindingsError> {
+        if self.scopes.len() > 1 {
+            let oscope = self.scopes.pop().unwrap();
+            bindings::close_span(&oscope)?;
         }
+        Ok(())
     }
 
-    pub fn root(oscope: OpenTelemetryScope) -> Scope {
-        Scope::Root(oscope)
-    }
-
-    pub fn start(&self, span_name: &str) -> Result<Scope, BindingsError> {
-        let oscope = self.current();
-        let oscope = bindings::open_span(oscope, span_name)?;
-        Ok(Scope::Nested(oscope, Box::new(self.clone())))
-    }
-
-    pub fn close(&self) -> Result<Scope, BindingsError> {
-        match self {
-            Scope::Root(_) => {
-                // Don't close root scope, it's opened outside runtime
-                Ok(self.clone())
-            },
-            Scope::Nested(s, scope) => {
-                bindings::close_span(&s)?;
-                Ok(*scope.clone())
-            },
+    pub fn close_all(&mut self) -> Result<(), BindingsError> {
+        while self.scopes.len() > 1 {
+            self.close()?;
         }
-    }
-
-    pub fn close_all(self) -> Result<(), BindingsError> {
-        match self {
-            Scope::Root(_) => {
-                // Don't close root scope, it's opened outside runtime
-                Ok(())
-            },
-            Scope::Nested(s, scope) => {
-                bindings::close_span(&s)?;
-                (*scope).close_all()
-            },
-        }
+        Ok(())
     }
 }
