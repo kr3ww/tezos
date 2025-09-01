@@ -1,0 +1,1798 @@
+#!/bin/sh
+# shellcheck disable=SC3028,SC2294,SC2162,SC2086,SC2140,SC2124,SC2145,SC2016,SC2015,SC2046,SC2005,SC2034,SC3040,SC2294,SC3040,SC2034
+# octez-setup7 — portable configurator for Octez nodes & bakers
+# Supports: systemd, launchd, none; gum/dialog/whiptail/plain TUI; custom data-dir; snapshot import; teztnets; rpc/p2p; list/update/remove/status.
+# POSIX /bin/sh compatible (dash-friendly).
+set -eu
+IFS='
+	'
+
+# --------- utils ---------
+say() { printf '%s\n' "$*"; }
+warn() { printf 'WARNING: %s\n' "$*" >&2; }
+die() {
+  printf 'error: %s\n' "$*" >&2
+  exit 1
+}
+have() { command -v "$1" > /dev/null 2>&1; }
+need_root() { [ "${EUID:-$(id -u)}" -eq 0 ] || die "This action requires root (sudo)."; }
+
+DRY_RUN="${DRY_RUN:-0}"
+# Expert preview (0/1); can be set via --expert, EXPERT=1 or OCTEZ_EXPERT=1
+EXPERT="${EXPERT:-${OCTEZ_EXPERT:-0}}"
+
+do_run() {
+  if [ "$DRY_RUN" -eq 1 ]; then
+    printf '[DRY-RUN] %s\n' "$*" >&2
+  else
+
+    eval "$@"
+  fi
+}
+
+OS="$(uname -s)"
+detect_backend() {
+  case "$OS" in
+  Darwin) echo "launchd" ;;
+  *) if have systemctl; then echo "systemd"; else echo "none"; fi ;;
+  esac
+}
+BACKEND="${BACKEND:-$(detect_backend)}"
+
+# Binary discovery
+OCTEZ_PREFIX="${OCTEZ_PREFIX:-}"
+OCTEZ_BIN_DIR="${OCTEZ_BIN_DIR:-${OCTEZ_PREFIX:+$OCTEZ_PREFIX/bin}}"
+find_bin() {
+  n="$1"
+  if [ -n "${OCTEZ_BIN_DIR:-}" ] && [ -x "$OCTEZ_BIN_DIR/$n" ]; then
+    printf '%s/%s' "$OCTEZ_BIN_DIR" "$n"
+    return 0
+  fi
+  if have "$n"; then
+    command -v "$n"
+    return 0
+  fi
+  die "cannot find $n (set OCTEZ_PREFIX or OCTEZ_BIN_DIR or PATH)"
+}
+NODE_BIN="$(find_bin octez-node || true)"
+BAKER_BIN="$(find_bin octez-baker || true)"
+
+# Paths
+brew_prefix() { if have brew; then brew --prefix 2> /dev/null || true; fi; }
+DEFAULT_LINUX_CONF="/etc/octez/instances"
+DEFAULT_LINUX_DATA="/var/lib/octez"
+DEFAULT_MAC_PREFIX="$(brew_prefix)"
+[ -n "$DEFAULT_MAC_PREFIX" ] || DEFAULT_MAC_PREFIX="/usr/local"
+DEFAULT_MAC_CONF="$DEFAULT_MAC_PREFIX/etc/octez/instances"
+DEFAULT_MAC_DATA="$DEFAULT_MAC_PREFIX/var/octez"
+DEFAULT_USER_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/octez/instances"
+DEFAULT_USER_DATA="${XDG_DATA_HOME:-$HOME/.local/share}/octez"
+
+conf_root() {
+  if [ -n "${CONF_ROOT:-}" ]; then
+    echo "$CONF_ROOT"
+    return
+  fi
+  case "$BACKEND" in
+  systemd) echo "$DEFAULT_LINUX_CONF" ;;
+  launchd) echo "$DEFAULT_MAC_CONF" ;;
+  none) echo "$DEFAULT_USER_CONF" ;;
+  esac
+}
+conf_dir() {
+  inst="$1"
+  printf '%s/%s' "$(conf_root)" "$inst"
+}
+data_root() {
+  if [ -n "${DATA_ROOT:-}" ]; then
+    echo "$DATA_ROOT"
+    return
+  fi
+  case "$BACKEND" in
+  systemd) echo "$DEFAULT_LINUX_DATA" ;;
+  launchd) echo "$DEFAULT_MAC_DATA" ;;
+  none) echo "$DEFAULT_USER_DATA" ;;
+  esac
+}
+data_dir() {
+  inst="$1"
+  printf '%s/%s' "$(data_root)" "$inst"
+}
+
+# --------- UI (gum/dialog/whiptail/plain) ---------
+UI="plain"
+pick_ui() {
+  case "${OCTEZ_UI:-}" in
+  gum | dialog | whiptail | plain)
+    UI="$OCTEZ_UI"
+    return
+    ;;
+  esac
+  if have gum; then
+    UI="gum"
+    return
+  fi
+  if have dialog; then
+    UI="dialog"
+    return
+  fi
+  if have whiptail; then
+    UI="whiptail"
+    return
+  fi
+  UI="plain"
+}
+pick_ui
+
+ui_msg() {
+  case "$UI" in
+  gum) gum style --bold "$*" ;;
+  dialog) dialog --msgbox "$*" 7 74 ;;
+  whiptail) whiptail --title "octez-setup" --msgbox "$*" 7 74 ;;
+  *) printf '%s\n' "$*" ;;
+  esac
+}
+ui_warn() {
+  case "$UI" in
+  gum) gum style --foreground 196 --bold "$*" ;;
+  dialog) dialog --msgbox "WARNING: $*" 7 74 ;;
+  whiptail) whiptail --title "WARNING" --msgbox "$*" 7 74 ;;
+  *) printf 'WARNING: %s\n' "$*" ;;
+  esac
+}
+ui_confirm() {
+  prompt="$1"
+  case "$UI" in
+  gum)
+    gum confirm "$prompt"
+    return $?
+    ;;
+  dialog)
+    dialog --yesno "$prompt" 8 74
+    return $?
+    ;;
+  whiptail)
+    whiptail --title "octez-setup" --yesno "$prompt" 8 74
+    return $?
+    ;;
+  *)
+    printf '%s [y/N]: ' "$prompt"
+    if read ans; then case "${ans:-N}" in y | Y) return 0 ;; *) return 1 ;; esac else return 1; fi
+    ;;
+  esac
+}
+ui_input() {
+  prompt="$1"
+  def="${2:-}"
+  case "$UI" in
+  gum)
+    v="$(gum input --placeholder "$def" --prompt "$prompt " || true)"
+    if [ -z "$v" ] && [ -n "$def" ]; then
+      printf '%s' "$def"
+      return 0
+    fi
+    [ -n "$v" ] || return 1
+    printf '%s' "$v"
+    ;;
+  dialog)
+    tmp="$(mktemp)"
+    if dialog --inputbox "$prompt" 9 74 "$def" 2> "$tmp"; then
+      cat "$tmp"
+      rm -f "$tmp"
+    else
+      rm -f "$tmp"
+      return 1
+    fi
+    ;;
+  whiptail)
+    tmp="$(mktemp)"
+    if whiptail --title "octez-setup" --inputbox "$prompt" 9 74 "$def" 2> "$tmp"; then
+      cat "$tmp"
+      rm -f "$tmp"
+    else
+      rm -f "$tmp"
+      return 1
+    fi
+    ;;
+  *)
+    if [ -n "$def" ]; then printf '%s (%s): ' "$prompt" "$def"; else printf '%s: ' "$prompt"; fi
+    if read v; then printf '%s' "${v:-$def}"; else return 1; fi
+    ;;
+  esac
+}
+ui_menu() {
+  title="$1"
+  shift
+  case "$UI" in
+  gum)
+    choice="$(printf '%s\n' "$@" | gum choose --header "$title" || true)"
+    [ -n "$choice" ] || return 1
+    printf '%s\n' "$choice"
+    ;;
+  dialog | whiptail)
+    tmp="$(mktemp)"
+    height=18
+    width=74
+    mheight=10
+    idx=1
+    args=""
+    for opt in "$@"; do
+      args="$args $idx \\"$opt\\""
+      idx=$((idx + 1))
+    done
+    if [ "$UI" = "dialog" ]; then
+      if ! sh -c "dialog --menu \\"\\$0\\" $height $width $mheight $args 2>\\\"$tmp\\\"" "$title"; then
+        rm -f "$tmp"
+        return 1
+      fi
+    else
+      if ! sh -c "whiptail --title \\"octez-setup\\" --menu \\"\\$0\\" $height $width $mheight $args 2>\\\"$tmp\\\"" "$title"; then
+        rm -f "$tmp"
+        return 1
+      fi
+    fi
+    sel="$(cat "$tmp")"
+    rm -f "$tmp"
+    idx=1
+    for opt in "$@"; do
+      [ "$sel" = "$idx" ] && {
+        printf '%s\n' "$opt"
+        return 0
+      }
+      idx=$((idx + 1))
+    done
+    return 1
+    ;;
+  *)
+    printf '%s\n' "$title"
+    i=1
+    for o in "$@"; do
+      printf '  %d) %s\n' "$i" "$o"
+      i=$((i + 1))
+    done
+    printf 'Select [1-%d]: ' "$#"
+    if read ch; then
+      i=1
+      for o in "$@"; do
+        [ "$i" = "${ch:-1}" ] && {
+          printf '%s\n' "$o"
+          return 0
+        }
+        i=$((i + 1))
+      done
+      return 1
+    else return 1; fi
+    ;;
+  esac
+}
+
+# Expert helpers: allow editing commands/args before running
+maybe_edit_cmd() {
+  what="$1"
+  line="$2"
+  if [ "${EXPERT:-0}" -eq 1 ]; then
+    ui_msg "About to run:\n$line"
+    edited="$(ui_input "Edit $what command (Enter to accept)" "$line" || true)"
+    [ -n "$edited" ] || edited="$line"
+    printf '%s' "$edited"
+  else
+    printf '%s' "$line"
+  fi
+}
+maybe_edit_args() {
+  what="$1"
+  args="$2"
+  if [ "${EXPERT:-0}" -eq 1 ]; then
+    edited="$(ui_input "Edit $what args (Enter to accept)" "$args" || true)"
+    [ -n "$edited" ] || edited="$args"
+    printf '%s' "$edited"
+  else
+    printf '%s' "$args"
+  fi
+}
+
+# --------- Expert editor helpers ---------
+choose_editor() {
+  ed="${OCTEZ_EDITOR:-${EDITOR:-${VISUAL:-}}}"
+  if [ -z "$ed" ]; then
+    for e in nano vi vim ed; do
+      if command -v "$e" > /dev/null 2>&1; then
+        ed="$e"
+        break
+      fi
+    done
+  fi
+  [ -n "$ed" ] || die "No editor found. Set EDITOR or install nano/vi."
+  printf '%s' "$ed"
+}
+open_in_editor() {
+  ed="$(choose_editor)"
+  # If editor contains spaces/flags (e.g., "code -w"), run via sh -c
+  if printf '%s' "$ed" | grep -q '[[:space:]]'; then
+    sh -c "$ed \"$@\""
+  else
+    "$ed" "$@"
+  fi
+}
+edit_files() {
+  # usage: edit_files FILE [FILE...]
+  files="$@"
+  [ -n "$files" ] || return 0
+  open_in_editor "$@"
+}
+
+# Paths for service artifacts
+systemd_unit_path() {
+  role="$1"
+  printf '/etc/systemd/system/octez-%s@.service' "$role"
+}
+systemd_dropin_dir() {
+  role="$1"
+  inst="$2"
+  printf '/etc/systemd/system/octez-%s@%s.service.d' "$role" "$inst"
+}
+systemd_dropin_file() {
+  role="$1"
+  inst="$2"
+  printf '/etc/systemd/system/octez-%s@%s.service.d/override.conf' "$role" "$inst"
+}
+launchd_plist_path() {
+  role="$1"
+  inst="$2"
+  printf '/Library/LaunchDaemons/com.octez.%s.%s.plist' "$role" "$inst"
+}
+env_file_path() {
+  role="$1"
+  inst="$2"
+  printf '%s/%s.env' "$(conf_dir "$inst")" "$role"
+}
+run_script_path() {
+  role="$1"
+  inst="$2"
+  printf '%s/octez-run-%s-%s.sh' "$(data_dir "$inst")" "$role" "$inst"
+}
+
+# --------- teztnets & snapshots ---------
+
+TEZTNETS_URL="${TEZTNETS_URL:-https://teztnets.com/teztnets.json}"
+TEZ_JSON_CACHE=""
+
+fetch_teztnets_json() {
+  [ -n "$TEZ_JSON_CACHE" ] && [ -f "$TEZ_JSON_CACHE" ] && return 0
+  if have curl; then
+    json="$(curl -fsSL "$TEZTNETS_URL" || true)"
+  else json="$(wget -qO- "$TEZTNETS_URL" 2> /dev/null || true)"; fi
+  [ -n "$json" ] || return 1
+  TEZ_JSON_CACHE="$(mktemp)"
+  printf '%s' "$json" > "$TEZ_JSON_CACHE"
+  return 0
+}
+fetch_teztnets_pairs() {
+  fetch_teztnets_json || return 1
+  have jq || return 1
+  jq -r '
+    .[] |
+    {label: (.human_name // .name // .id // .chain_name // .slug),
+     net:   (.network_json_url // .network // .json // .config_url // .network_url // .network_config_url // .chain_json_url)} |
+    select(.label and .net) | "\(.label)|\(.net)"
+  ' < "$TEZ_JSON_CACHE" | sed '/|$/d'
+}
+resolve_snapshot_url_from_teztnets() {
+  lbl="$1"
+  hist="$2"
+  fetch_teztnets_json || return 1
+  have jq || return 1
+  jq -r --arg h "$lbl" --arg k "$hist" '
+    .[] | select((.human_name // .name // .id // .chain_name // .slug) == $h)
+    | (
+        (.snapshots[$k] // .snapshots[$k].url // .snapshots[$k].href)
+        // (.snapshot[$k] // .snapshot_urls[$k] // .["snapshot_" + $k])
+        // ((.snapshots // .snapshot // .snapshot_urls // .available_snapshots) | map(select((.kind // .type) == $k) | (.url // .href)) | first)
+      )
+  ' < "$TEZ_JSON_CACHE"
+}
+guess_tzinit_url() {
+  lbl="$1"
+  mode="$2"
+  slug="$(printf '%s' "$lbl" | tr '[:upper:]' '[:lower:]' | tr -cd '[:alnum:]-')"
+  printf 'https://snapshots.tzinit.org/%s/%s' "$slug" "$mode"
+}
+is_url() { case "$1" in http://* | https://* | ftp://*) return 0 ;; *) return 1 ;; esac }
+
+# download to /tmp; print ONLY the path on stdout
+download_snapshot() {
+  src="$1"
+  out="$(mktemp /tmp/octez-snapshot.XXXXXX)"
+  printf 'Downloading snapshot to %s ...\n' "$out" >&2
+  if have curl; then
+    curl -L --fail --progress-bar -o "$out" "$src"
+  elif have wget; then
+    wget -O "$out" "$src"
+  else
+    printf 'error: need curl or wget to download snapshot\n' >&2
+    return 1
+  fi
+  chmod 0644 "$out" || true
+  printf '%s' "$out"
+}
+
+# snapshot info helpers (best-effort)
+node_supports_snapshot_json() { "$NODE_BIN" snapshot info --help 2> /dev/null | grep -q -- '--json' || return 1; }
+snapshot_detect_history() {
+  f="$1"
+  if node_supports_snapshot_json && have jq; then
+    "$NODE_BIN" snapshot info --json "$f" 2> /dev/null | jq -r '.history_mode // .historyMode // .mode // empty' | head -n1
+  else
+    "$NODE_BIN" snapshot info "$f" 2> /dev/null | sed -nE 's/.*([Hh]istory|[Mm]ode)[^:]*:[[:space:]]*([[:alpha:]]+).*/\2/p' | head -n1 | tr '[:upper:]' '[:lower:]'
+  fi
+}
+snapshot_detect_chain() {
+  f="$1"
+  if node_supports_snapshot_json && have jq; then
+    "$NODE_BIN" snapshot info --json "$f" 2> /dev/null | jq -r '.chain_name // .chain // .network // empty' | head -n1
+  else
+    "$NODE_BIN" snapshot info "$f" 2> /dev/null | sed -nE 's/.*([Cc]hain|[Nn]etwork)[^:]*:[[:space:]]*([^,]+).*/\2/p' | head -n1
+  fi
+}
+
+# --------- file ops ---------
+install_dir() {
+  p="$1"
+  m="${2:-0755}"
+  o="${3:-}"
+  g="${4:-}"
+  if [ "$DRY_RUN" -eq 1 ]; then printf '[DRY-RUN] install -d -m %s %s\n' "$m" "$p" >&2; else install -d -m "$m" "$p"; fi
+  if [ -n "$o" ] || [ -n "$g" ]; then
+    if [ "${EUID:-$(id -u)}" -ne 0 ]; then
+      warn "cannot chown $p (not root)"
+      return
+    fi
+    owner="$o"
+    [ -n "$owner" ] || owner="$(stat -c '%U' "$p" 2> /dev/null || echo root)"
+    group="$g"
+    [ -n "$group" ] || group="$(stat -c '%G' "$p" 2> /dev/null || echo root)"
+    if [ "$DRY_RUN" -eq 1 ]; then printf '[DRY-RUN] chown %s:%s %s\n' "$owner" "$group" "$p" >&2; else chown "$owner:$group" "$p" || true; fi
+  fi
+}
+
+# write_env: write per-role env file with proper ownership
+write_env() {
+  role="$1"
+  inst="$2"
+  shift 2
+  f="$(conf_dir "$inst")/$role.env"
+  case "$BACKEND" in
+  systemd)
+    owner="root"
+    group="root"
+    ;;
+  launchd)
+    owner="root"
+    group="wheel"
+    ;;
+  none)
+    owner="$(id -un)"
+    group="$(id -gn)"
+    ;;
+  esac
+  write_file "$f" 0644 "$owner" "$group" "$@"
+  say "Wrote $f"
+}
+
+write_file() {
+  f="$1"
+  m="$2"
+  o="$3"
+  g="$4"
+  shift 4
+  d="$(dirname "$f")"
+  [ -d "$d" ] || install_dir "$d" 0755
+  tmp="$(mktemp)"
+  printf '%s\n' "$*" > "$tmp"
+  if [ "$DRY_RUN" -eq 1 ]; then
+    printf '[DRY-RUN] install -m %s %s %s\n' "$m" "$tmp" "$f" >&2
+    rm -f "$tmp"
+    return
+  fi
+  install -m "$m" "$tmp" "$f"
+  rm -f "$tmp"
+  if [ -n "$o" ] || [ -n "$g" ]; then
+    if [ "${EUID:-$(id -u)}" -ne 0 ]; then
+      warn "cannot chown $f (not root)"
+      return
+    fi
+    owner="$o"
+    [ -n "$owner" ] || owner="$(stat -c '%U' "$f" 2> /dev/null || echo root)"
+    group="$g"
+    [ -n "$group" ] || group="$(stat -c '%G' "$f" 2> /dev/null || echo root)"
+    chown "$owner:$group" "$f" || true
+  fi
+}
+read_env_value() {
+  key="$1"
+  file="$2"
+  val=""
+  [ -f "$file" ] || {
+    printf '%s' "$val"
+    return 0
+  }
+  while IFS='=' read -r k v; do
+    case "$k" in '' | '#'*) continue ;; esac
+    if [ "$k" = "$key" ]; then
+      v="${v%
+}"
+      v="${v#\"}"
+      v="${v%\"}"
+      val="$v"
+      break
+    fi
+  done < "$file"
+  printf '%s' "$val"
+}
+
+# --------- systemd / launchd writers ---------
+ensure_user_group() {
+  user="$1"
+  group="${2:-$1}"
+  case "$BACKEND" in
+  systemd)
+    need_root
+    if have systemd-sysusers; then
+      tmp="$(mktemp)"
+      cat > "$tmp" << EOF
+u $user - "Octez runtime user"
+g $group - -
+m $user $group
+EOF
+      do_run "systemd-sysusers $tmp"
+      rm -f "$tmp"
+    else
+      if ! id -u "$user" > /dev/null 2>&1; then do_run "useradd --system --no-create-home --shell /usr/sbin/nologin $user"; fi
+      if ! getent group "$group" > /dev/null 2>&1; then do_run "groupadd --system $group"; fi
+      do_run "usermod -a -G $group $user || true"
+    fi
+    ;;
+  *) : ;;
+  esac
+}
+
+write_systemd_unit() {
+  role="$1"
+  need_root
+  unit="/etc/systemd/system/octez-$role@.service"
+  if [ -f "$unit" ]; then return; fi
+  body="[Unit]
+Description=Octez $role (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=octez
+Group=octez
+StateDirectory=octez/%i
+LogsDirectory=octez
+EnvironmentFile=-/etc/octez/instances/%i/$role.env
+"
+  if [ "$role" = "node" ]; then
+    body="$body"'ExecStart='"$NODE_BIN"' run --data-dir=${OCTEZ_DATA_DIR} ${OCTEZ_NODE_ARGS}
+'
+  else
+    body="$body"'ExecStart='"$BAKER_BIN"' start ${OCTEZ_BAKER_ARGS}
+'
+  fi
+  body="$body"'Restart=on-failure
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target'
+  write_file "$unit" 0644 root root "$body"
+  do_run "systemctl daemon-reload"
+  say "Installed $unit"
+}
+
+write_systemd_dropin_node() {
+  inst="$1"
+  custom="$2"
+  need_root
+  d="/etc/systemd/system/octez-node@${inst}.service.d"
+  install_dir "$d" 0755 root root
+  body="[Service]
+Environment=OCTEZ_DATA_DIR=${custom}
+ReadWritePaths=${custom}
+"
+  write_file "$d/override.conf" 0644 root root "$body"
+  do_run "systemctl daemon-reload"
+  say "Installed drop-in for octez-node@$inst to use $custom"
+}
+
+ensure_log_dir_launchd() {
+  need_root
+  install -d -m 0755 /var/log/octez
+  chown root:wheel /var/log/octez || true
+}
+
+split_words() { printf '%s' "$1" | tr '\t' ' ' | awk 'BEGIN{FS=" "}{for(i=1;i<=NF;i++) if($i!="") print $i}'; }
+
+write_launchd_plist() {
+  role="$1"
+  inst="$2"
+  need_root
+  label="com.octez.$role.$inst"
+  plist="/Library/LaunchDaemons/$label.plist"
+  envf="$(conf_dir "$inst")/$role.env"
+  dat="$(read_env_value 'OCTEZ_DATA_DIR' "$envf" || true)"
+  [ -n "$dat" ] || dat="$(data_dir "$inst")"
+  if [ "$role" = "node" ]; then
+    bin="$NODE_BIN"
+    key="OCTEZ_NODE_ARGS"
+  else
+    bin="$BAKER_BIN"
+    key="OCTEZ_BAKER_ARGS"
+  fi
+  extra=""
+  [ -f "$envf" ] && extra="$(read_env_value "$key" "$envf")" || true
+
+  pa="<array>
+    <string>$bin</string>"
+  [ "$role" = "node" ] && pa="$pa
+    <string>run</string>"
+  pa="$pa
+    <string>--data-dir</string>
+    <string>$dat</string>"
+  if [ -n "$extra" ]; then for t in $(split_words "$extra"); do pa="$pa
+    <string>$t</string>"; done; fi
+  pa="$pa
+  </array>"
+
+  body="<?xml version=\"1.0\" encoding=\"UTF-8\"?>
+<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">
+<plist version=\"1.0\"><dict>
+  <key>Label</key><string>$label</string>
+  <key>ProgramArguments</key>
+  $pa
+  <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>/var/log/octez/$role-$inst.out</string>
+  <key>StandardErrorPath</key><string>/var/log/octez/$role-$inst.err</string>
+</dict></plist>"
+  write_file "$plist" 0644 root wheel "$body"
+  ensure_log_dir_launchd
+  say "Installed $plist"
+}
+
+enable_start() {
+  role="$1"
+  inst="$2"
+  case "$BACKEND" in
+  systemd)
+    need_root
+    do_run "systemctl enable --now octez-$role@$inst"
+    ;;
+  launchd)
+    need_root
+    do_run "launchctl bootstrap system /Library/LaunchDaemons/com.octez.$role.$inst.plist || true"
+    do_run "launchctl kickstart -kp system/com.octez.$role.$inst"
+    ;;
+  none)
+    runsh="$(data_dir "$inst")/octez-run-$role-$inst.sh"
+    if [ ! -f "$runsh" ]; then
+      body="#!/bin/sh
+set -eu
+. \"$(conf_dir "$inst")/$role.env\"
+if [ \"$role\" = node ]; then
+  exec \"$NODE_BIN\" run --data-dir=\"\${OCTEZ_DATA_DIR}\" \${OCTEZ_NODE_ARGS:-}
+else
+  exec \"$BAKER_BIN\" start \${OCTEZ_BAKER_ARGS:-}
+fi"
+      write_file "$runsh" 0755 "" "" "$body"
+    fi
+    say "No service manager. Run: $runsh"
+    ;;
+  esac
+}
+
+restart_service() {
+  role="$1"
+  inst="$2"
+  case "$BACKEND" in
+  systemd)
+    need_root
+    do_run "systemctl restart octez-$role@$inst"
+    ;;
+  launchd)
+    need_root
+    do_run "launchctl kickstart -kp system/com.octez.$role.$inst"
+    ;;
+  none) say "backend=none: restart by running the generated script." ;;
+  esac
+}
+
+# --------- list helpers ---------
+extract_extra_node_args() {
+  args="$1"
+  # Remove canonical flags and their immediate values (or --flag=value)
+  printf '%s\n' "$args" | awk '
+  {
+    for (i=1; i<=NF; i++) {
+      tok=$i
+      if (tok=="--network" || tok=="--rpc-addr" || tok=="--net-addr") { i++; continue }
+      if (tok ~ /^--network=/ || tok ~ /^--rpc-addr=/ || tok ~ /^--net-addr=/) { continue }
+      printf "%s ", tok
+    }
+  } END { print "" }'
+}
+
+get_flag_value() {
+  args="$1"
+  flag="$2"
+  printf '%s\n' "$args" | awk -v f="--"$(printf '%s' "$flag") '
+  {
+    for (i=1; i<=NF; i++) {
+      if ($i == f)             { if ((i+1) <= NF) { print $(i+1); exit } }
+      if (index($i, f"=") == 1){ sub("^"f"=","",$i); print $i; exit }
+    }
+  }'
+}
+service_status_node() {
+  inst="$1"
+  case "$BACKEND" in
+  systemd) systemctl is-active --quiet "octez-node@$inst" && echo active || echo inactive ;;
+  launchd) launchctl list | grep -q "com.octez.node.$inst" && echo loaded || echo unloaded ;;
+  none) echo manual ;;
+  esac
+}
+service_status_baker() {
+  inst="$1"
+  case "$BACKEND" in
+  systemd) systemctl is-active --quiet "octez-baker@$inst" && echo active || echo inactive ;;
+  launchd) launchctl list | grep -q "com.octez.baker.$inst" && echo loaded || echo unloaded ;;
+  none) echo manual ;;
+  esac
+}
+
+discover_instances() { # prints role:inst per line
+  root="$(conf_root)"
+  [ -d "$root" ] || return 0
+  for d in "$root"/*; do
+    [ -d "$d" ] || continue
+    inst="$(basename "$d")"
+    [ -f "$d/node.env" ] && echo "node:$inst"
+    [ -f "$d/baker.env" ] && echo "baker:$inst"
+  done
+}
+
+discover_instances_by_role() { # $1=node|baker -> prints inst per line
+  role="$1"
+  root="$(conf_root)"
+  [ -d "$root" ] || return 0
+  for d in "$root"/*; do
+    [ -d "$d" ] || continue
+    inst="$(basename "$d")"
+    [ -f "$d/$role.env" ] && echo "$inst"
+  done
+}
+
+ui_pick_instance() { # $1=node|baker -> echoes chosen inst
+  role="$1"
+  items="$(discover_instances_by_role "$role" | sort)"
+  [ -n "$items" ] || {
+    ui_warn "No $role instances found."
+    return 1
+  }
+  # build argc safely for dialog/whiptail
+  opts=""
+  IFS='
+'
+  for x in $items; do
+    x_esc=$(printf '%s' "$x" | sed 's/"/\\"/g')
+    opts="$opts \"$x_esc\""
+  done
+  sel="$(eval "ui_menu 'Pick $role instance' $opts")" || return 1
+  printf '%s' "$sel"
+}
+
+ui_pick_target_for_remove() { # echoes "role inst" OR "both inst"
+  root="$(conf_root)"
+  [ -d "$root" ] || {
+    ui_warn "No instances."
+    return 1
+  }
+  opts=""
+  IFS='
+'
+  # collect node/baker/both entries
+  for d in "$root"/*; do
+    [ -d "$d" ] || continue
+    inst="$(basename "$d")"
+    hasn=0
+    hasb=0
+    [ -f "$d/node.env" ] && hasn=1
+    [ -f "$d/baker.env" ] && hasb=1
+    [ $hasn -eq 1 ] && opts="$opts \"node:$inst\""
+    [ $hasb -eq 1 ] && opts="$opts \"baker:$inst\""
+    [ $hasn -eq 1 ] && [ $hasb -eq 1 ] && opts="$opts \"both:$inst\""
+  done
+  [ -n "$opts" ] || {
+    ui_warn "No services found."
+    return 1
+  }
+  sel="$(eval "ui_menu 'Select what to remove' $opts")" || return 1
+  # normalize to "role inst"
+  role="${sel%%:*}"
+  inst="${sel#*:}"
+  printf '%s %s' "$role" "$inst"
+}
+
+# --------- commands ---------
+usage() {
+  cat << 'EOF'
+octez-setup7 [--verbose] [--dry-run] [--backend systemd|launchd|none]
+             [--conf-root DIR] [--data-root DIR]
+             [--bin-dir DIR|--prefix DIR]
+             <command> ...
+
+Commands:
+  node      Create/configure a node instance
+  baker     Create/configure a baker instance
+  list      List all discovered instances
+  update    Update an instance env (node/baker) and restart
+  status    Show instance/service status
+  remove    Disable/remove an instance (use --purge)
+  doctor    Check environment
+  --tui     Interactive setup
+EOF
+}
+
+cmd_node() {
+  inst="mainnet"
+  net="mainnet"
+  rpc="127.0.0.1:8732"
+  net_addr=""
+  enable=0
+  start=0
+  extra=""
+  init_from="genesis"
+  snapshot_src=""
+  history_mode="rolling"
+  custom_ddir=""
+  force=0
+  net_label=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+    --instance)
+      inst="$2"
+      shift 2
+      ;;
+    --network)
+      net="$2"
+      shift 2
+      ;;
+    --rpc-addr)
+      rpc="$2"
+      shift 2
+      ;;
+    --net-addr)
+      net_addr="$2"
+      shift 2
+      ;;
+    --data-dir)
+      custom_ddir="$2"
+      shift 2
+      ;;
+    --extra-args)
+      extra="$2"
+      shift 2
+      ;;
+    --init-from)
+      init_from="$2"
+      shift 2
+      ;;
+    --snapshot)
+      snapshot_src="$2"
+      shift 2
+      ;;
+    --history-mode)
+      history_mode="$2"
+      shift 2
+      ;;
+    --net-label)
+      net_label="$2"
+      shift 2
+      ;;
+    --force)
+      force=1
+      shift
+      ;;
+    --enable)
+      enable=1
+      shift
+      ;;
+    --start)
+      start=1
+      shift
+      ;;
+    *) die "unknown flag for node: $1" ;;
+    esac
+  done
+
+  [ -n "$NODE_BIN" ] || die "octez-node not found"
+
+  if [ "$BACKEND" = "systemd" ] && [ "${EUID:-$(id -u)}" -ne 0 ]; then
+    say "Not root → falling back to backend=none (per-user)."
+    BACKEND=none
+    CONF_ROOT="${CONF_ROOT:-$DEFAULT_USER_CONF}"
+    DATA_ROOT="${DATA_ROOT:-$DEFAULT_USER_DATA}"
+  fi
+  if [ "$BACKEND" = "systemd" ]; then ensure_user_group octez octez; fi
+
+  cdir="$(conf_dir "$inst")"
+  # Decide effective data dir
+  if [ -n "${custom_ddir:-}" ]; then ddir="$custom_ddir"; else ddir="$(data_dir "$inst")"; fi
+
+  # Create dirs
+  if [ "$BACKEND" = "systemd" ]; then
+    install_dir "$cdir" 0755 root root
+    install_dir "$ddir" 0750 octez octez
+  else
+    install_dir "$cdir" 0755
+    install_dir "$ddir" 0755
+  fi
+
+  node_args="--network $net --rpc-addr $rpc"
+  [ -n "$net_addr" ] && node_args="$node_args --net-addr $net_addr"
+  [ -n "$extra" ] && node_args="$node_args $extra"
+  node_args="$(maybe_edit_args node "$node_args")"
+
+  write_env node "$inst" \
+    "OCTEZ_DATA_DIR=$ddir" \
+    "OCTEZ_NET=$net" \
+    "OCTEZ_HISTORY_MODE=$history_mode" \
+    "OCTEZ_NODE_ARGS=$node_args"
+
+  case "$BACKEND" in
+  systemd)
+    write_systemd_unit node
+    default_ddir="/var/lib/octez/$inst"
+    if [ -n "${custom_ddir:-}" ] && [ "$custom_ddir" != "$default_ddir" ]; then
+      write_systemd_dropin_node "$inst" "$custom_ddir"
+    fi
+    ;;
+  launchd) write_launchd_plist node "$inst" ;;
+  none) : ;;
+  esac
+
+  # Expert: offer to edit service files before enabling
+  if [ "${EXPERT:-0}" -eq 1 ]; then
+    if ui_confirm "Open editor to tweak service files (env/unit/drop-in) now?"; then
+      case "$BACKEND" in
+      systemd | launchd) cmd_edit --role node --instance "$inst" --restart ;;
+      none) cmd_edit --role node --instance "$inst" ;;
+      esac
+    fi
+  fi
+
+  # Initialize config for selected network BEFORE import (idempotent)
+  if [ ! -f "$ddir/config.json" ]; then
+    # history-mode only if supported by this octez-node
+    HM=""
+    "$NODE_BIN" config init --help 2> /dev/null | grep -q -- '--history-mode' && HM="--history-mode $history_mode" || true
+
+    # Optional init-only flags (do NOT persist to OCTEZ_NODE_ARGS)
+    INIT_OPTS=""
+    [ -n "${rpc_addr:-}" ] && INIT_OPTS="$INIT_OPTS --rpc-addr \"$rpc_addr\""
+    [ -n "${net_addr:-}" ] && INIT_OPTS="$INIT_OPTS --net-addr \"$net_addr\""
+
+    # Do NOT swallow errors here: if init fails, stop
+    do_run "\"$NODE_BIN\" config init --data-dir=\"$ddir\" --network \"$net\" $HM $INIT_OPTS"
+
+    # Sanity: config.json must exist and must not be mainnet
+    if [ ! -f "$ddir/config.json" ]; then
+      say "ERROR: $ddir/config.json missing after config init (network: $net)"
+      return 1
+    fi
+    if grep -qi '"mainnet"' "$ddir/config.json"; then
+      say "ERROR: config initialized to MAINNET (network URL likely wrong: $net)"
+      return 1
+    fi
+  fi
+
+  # At this point, only runtime extras belong in OCTEZ_NODE_ARGS (often empty).
+  # Do NOT put --network/--rpc-addr/--net-addr here; they live in config.json.
+  write_env node "$inst" \
+    "OCTEZ_DATA_DIR=$ddir" \
+    "OCTEZ_NODE_ARGS=${EXTRA_RUN_ARGS:-}"
+
+  # Initial sync
+  case "$init_from" in
+  snapshot)
+    [ -n "${snapshot_src:-}" ] || die "--init-from snapshot requires --snapshot <url-or-path>"
+    orig="$snapshot_src"
+    src="$snapshot_src"
+    if is_url "$src"; then
+      say "Downloading snapshot from: $src"
+      src="$(download_snapshot "$src")"
+    fi
+    [ -f "$src" ] || die "Snapshot file not found: $src"
+
+    # stop if running
+    case "$BACKEND" in
+    systemd) if systemctl is-active --quiet "octez-node@$inst"; then
+      need_root
+      do_run "systemctl stop octez-node@$inst"
+    fi ;;
+    launchd) if launchctl list | grep -q "com.octez.node.$inst"; then
+      need_root
+      do_run "launchctl bootout system /Library/LaunchDaemons/com.octez.node.$inst.plist || true"
+    fi ;;
+    none) : ;;
+    esac
+
+    # Validate snapshot (best-effort)
+    det_hist="$(snapshot_detect_history "$src" || true)"
+    det_chain="$(snapshot_detect_chain "$src" || true)"
+    [ -n "$det_hist" ] && say "Snapshot info: history=$det_hist"
+    [ -n "$det_chain" ] && say "Snapshot info: chain=$det_chain"
+    if [ -n "$det_hist" ] && [ "$det_hist" != "$history_mode" ] && [ $force -ne 1 ]; then
+      die "Snapshot history '$det_hist' != requested '$history_mode' (use --force to override)."
+    fi
+    if [ -n "$net_label" ] && [ -n "$det_chain" ] && [ $force -ne 1 ]; then
+      a="$(printf '%s' "$net_label" | tr '[:upper:]' '[:lower:]')"
+      b="$(printf '%s' "$det_chain" | tr '[:upper:]' '[:lower:]')"
+      case "$b" in *"$a"*) : ;; *) die "Snapshot chain '$det_chain' doesn’t look like '$net_label' (use --force to override)." ;; esac
+    fi
+
+    say "Importing snapshot: $src"
+    do_run "\"$NODE_BIN\" snapshot import --data-dir=\"$ddir\" \"$src\""
+    is_url "$orig" && rm -f "$src" || true
+    say "Snapshot import complete."
+    ;;
+  genesis | "") : ;;
+  *) die "unknown --init-from value: $init_from" ;;
+  esac
+
+  if [ $enable -eq 1 ] || [ $start -eq 1 ]; then
+    enable_start node "$inst"
+  else
+    say "Node prepared. Use --enable --start."
+  fi
+}
+
+cmd_baker() {
+  inst="mainnet"
+  delegate=""
+  keyref=""
+  enable=0
+  start=0
+  extra=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+    --instance)
+      inst="$2"
+      shift 2
+      ;;
+    --delegate)
+      delegate="$2"
+      shift 2
+      ;;
+    --key | --keyref)
+      keyref="$2"
+      shift 2
+      ;;
+    --extra-args)
+      extra="$2"
+      shift 2
+      ;;
+    --enable)
+      enable=1
+      shift
+      ;;
+    --start)
+      start=1
+      shift
+      ;;
+    *) die "unknown flag for baker: $1" ;;
+    esac
+  done
+  [ -n "$BAKER_BIN" ] || die "octez-baker not found"
+
+  if [ "$BACKEND" = "systemd" ] && [ "${EUID:-$(id -u)}" -ne 0 ]; then
+    say "Not root → falling back to backend=none (per-user)."
+    BACKEND=none
+    CONF_ROOT="${CONF_ROOT:-$DEFAULT_USER_CONF}"
+    DATA_ROOT="${DATA_ROOT:-$DEFAULT_USER_DATA}"
+  fi
+  if [ "$BACKEND" = "systemd" ]; then ensure_user_group octez octez; fi
+
+  cdir="$(conf_dir "$inst")"
+  ddir="$(data_dir "$inst")"
+  if [ "$BACKEND" = "systemd" ]; then
+    install_dir "$cdir" 0755 root root
+    install_dir "$ddir" 0750 octez octez
+  else
+    install_dir "$cdir" 0755
+    install_dir "$ddir" 0755
+  fi
+
+  args="$extra"
+  [ -n "$delegate" ] && args="--delegate $delegate $args"
+  [ -n "$keyref" ] && args="$args --consensus-key $keyref"
+  args="$(maybe_edit_args baker "$args")"
+  write_env baker "$inst" "OCTEZ_DATA_DIR=$ddir" "OCTEZ_BAKER_ARGS=$args"
+
+  case "$BACKEND" in
+  systemd) write_systemd_unit baker ;;
+  launchd) write_launchd_plist baker "$inst" ;;
+  none) : ;;
+  esac
+
+  # Expert: offer to edit service files before enabling
+  if [ "${EXPERT:-0}" -eq 1 ]; then
+    if ui_confirm "Open editor to tweak service files (env/unit/drop-in) now?"; then
+      case "$BACKEND" in
+      systemd | launchd) cmd_edit --role node --instance "$inst" --restart ;;
+      none) cmd_edit --role node --instance "$inst" ;;
+      esac
+    fi
+  fi
+
+  if [ $enable -eq 1 ] || [ $start -eq 1 ]; then enable_start baker "$inst"; else say "Baker prepared. Use --enable --start."; fi
+}
+
+cmd_list() {
+  root="$(conf_root)"
+  if [ ! -d "$root" ]; then
+    say "No instances found in $root"
+    return 0
+  fi
+  say "Instances in $root:"
+  any=0
+  for d in "$root"/*; do
+    [ -d "$d" ] || continue
+    inst="$(basename "$d")"
+    nodef="$d/node.env"
+    bakerf="$d/baker.env"
+    if [ -f "$nodef" ]; then
+      net="$(read_env_value OCTEZ_NET "$nodef" || echo '')"
+      hist="$(read_env_value OCTEZ_HISTORY_MODE "$nodef" || echo '')"
+      args="$(read_env_value OCTEZ_NODE_ARGS "$nodef" || echo '')"
+      rpc="$(get_flag_value "$args" rpc-addr)"
+      [ -n "$rpc" ] || rpc="(n/a)"
+      p2p="$(get_flag_value "$args" net-addr)"
+      [ -n "$p2p" ] || p2p="(n/a)"
+      ddir_env="$(read_env_value OCTEZ_DATA_DIR "$nodef" || true)"
+      [ -n "$ddir_env" ] && ddir="$ddir_env" || ddir="$(data_dir "$inst")"
+      real="$(readlink -f "$ddir" 2> /dev/null || printf '%s' "$ddir")"
+      size="$(du -sh "$real" 2> /dev/null | awk '{print $1}')"
+      [ -n "$size" ] || size="?"
+      status="$(service_status_node "$inst")"
+      extra_shown="$(extract_extra_node_args "$args" | sed "s/[[:space:]]*$//")"
+      [ -n "$net" ] || net="(unknown)"
+      [ -n "$hist" ] || hist="(unknown)"
+      if [ -n "$extra_shown" ]; then
+        say "  node:  $inst  net=$net  rpc=$rpc  p2p=$p2p  mode=$hist  status=$status  data=$real ($size)  extra=$extra_shown"
+      else
+        say "  node:  $inst  net=$net  rpc=$rpc  p2p=$p2p  mode=$hist  status=$status  data=$real ($size)"
+      fi
+      any=1
+    fi
+    if [ -f "$bakerf" ]; then
+      bargs="$(read_env_value OCTEZ_BAKER_ARGS "$bakerf" || echo '')"
+      delegate="$(get_flag_value "$bargs" delegate)"
+      [ -n "$delegate" ] || delegate="(unset)"
+      bstat="$(service_status_baker "$inst")"
+      say "  baker: $inst  delegate=$delegate  status=$bstat"
+      any=1
+    fi
+  done
+  [ $any -eq 1 ] || say "No instances found in $root"
+}
+
+cmd_update() {
+  role="node"
+  inst=""
+  net=""
+  rpc=""
+  extra=""
+  keyref=""
+  delegate=""
+  net_addr=""
+  ddir_override=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+    --role)
+      role="$2"
+      shift 2
+      ;;
+    --instance)
+      inst="$2"
+      shift 2
+      ;;
+    --network)
+      net="$2"
+      shift 2
+      ;;
+    --rpc-addr)
+      rpc="$2"
+      shift 2
+      ;;
+    --net-addr)
+      net_addr="$2"
+      shift 2
+      ;;
+    --data-dir)
+      ddir_override="$2"
+      shift 2
+      ;;
+    --extra-args)
+      extra="$2"
+      shift 2
+      ;;
+    --delegate)
+      delegate="$2"
+      shift 2
+      ;;
+    --key | --keyref)
+      keyref="$2"
+      shift 2
+      ;;
+    *) die "unknown flag for update: $1" ;;
+    esac
+  done
+  [ -n "$inst" ] || die "update requires --instance NAME"
+  cdir="$(conf_dir "$inst")"
+  [ -d "$cdir" ] || die "instance $inst not found"
+  case "$role" in
+  node)
+    envf="$cdir/node.env"
+    [ -f "$envf" ] || die "node env not found for $inst"
+    ddir="$(read_env_value OCTEZ_DATA_DIR "$envf" || echo "$(data_dir "$inst")")"
+    [ -n "$ddir_override" ] && ddir="$ddir_override"
+    old_args="$(read_env_value OCTEZ_NODE_ARGS "$envf" || true)"
+    [ -n "$net" ] || net="$(read_env_value OCTEZ_NET "$envf" || echo mainnet)"
+    if [ -z "$rpc" ]; then
+      rpc="$(printf '%s\n' "$old_args" | awk '{for(i=1;i<=NF;i++) if($i=="--rpc-addr"){print $(i+1); exit} if($i ~ /^--rpc-addr=/){sub(/^--rpc-addr=/,"",$i); print $i; exit}}')"
+      [ -n "$rpc" ] || rpc="127.0.0.1:8732"
+    fi
+    if [ -z "$net_addr" ]; then
+      net_addr="$(printf '%s\n' "$old_args" | awk '{for(i=1;i<=NF;i++) if($i=="--net-addr"){print $(i+1); exit} if($i ~ /^--net-addr=/){sub(/^--net-addr=/,"",$i); print $i; exit}}')"
+    fi
+    new="--network $net --rpc-addr $rpc"
+    [ -n "$net_addr" ] && new="$new --net-addr $net_addr"
+    [ -n "$extra" ] && new="$new $extra"
+    write_env node "$inst" "OCTEZ_DATA_DIR=$ddir" "OCTEZ_NET=$net" "OCTEZ_NODE_ARGS=$new"
+    if [ "$BACKEND" = "systemd" ] && [ -n "$ddir_override" ] && [ "$ddir_override" != "/var/lib/octez/$inst" ]; then
+      write_systemd_dropin_node "$inst" "$ddir_override"
+    fi
+    restart_service node "$inst"
+    ;;
+  baker)
+    envf="$cdir/baker.env"
+    [ -f "$envf" ] || die "baker env not found for $inst"
+    ddir="$(data_dir "$inst")"
+    args=""
+    [ -n "$delegate" ] && args="--delegate $delegate $args"
+    [ -n "$keyref" ] && args="$args --consensus-key $keyref"
+    [ -n "$extra" ] && args="$args $extra"
+    [ -n "$args" ] || args="$(read_env_value OCTEZ_BAKER_ARGS "$envf" || true)"
+    write_env baker "$inst" "OCTEZ_DATA_DIR=$ddir" "OCTEZ_BAKER_ARGS=$args"
+    restart_service baker "$inst"
+    ;;
+  *) die "unknown role: $role" ;;
+  esac
+}
+
+cmd_status() {
+  inst="${1:-}"
+  case "$BACKEND" in
+  systemd)
+    if [ -n "$inst" ]; then
+      systemctl status "octez-node@$inst" --no-pager || true
+      systemctl status "octez-baker@$inst" --no-pager || true
+    else
+      systemctl list-units "octez-*@*" --no-pager || true
+    fi
+    ;;
+  launchd)
+    launchctl list | grep -E 'com\.octez\.' || say "No octez services."
+    ;;
+  none)
+    say "backend=none: check generated run scripts under $(data_root)/<instance>."
+    ;;
+  esac
+}
+
+cmd_remove() {
+  inst="${1:-}"
+  [ -n "$inst" ] || die "Usage: octez-setup7 remove <instance> [--purge] [--only node|baker|all]"
+  shift || true
+  purge=0
+  only="all"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+    --purge)
+      purge=1
+      shift
+      ;;
+    --only)
+      only="$2"
+      shift 2
+      ;;
+    *) break ;;
+    esac
+  done
+  case "$BACKEND" in
+  systemd)
+    need_root
+    [ "$only" = "node" ] && do_run "systemctl disable --now octez-node@$inst || true"
+    [ "$only" = "baker" ] && do_run "systemctl disable --now octez-baker@$inst || true"
+    [ "$only" = "all" ] && {
+      do_run "systemctl disable --now octez-node@$inst || true"
+      do_run "systemctl disable --now octez-baker@$inst || true"
+    }
+    ;;
+  launchd)
+    need_root
+    [ "$only" = "node" ] && do_run "launchctl bootout system /Library/LaunchDaemons/com.octez.node.$inst.plist || true"
+    [ "$only" = "baker" ] && do_run "launchctl bootout system /Library/LaunchDaemons/com.octez.baker.$inst.plist || true"
+    [ "$only" = "all" ] && {
+      do_run "launchctl bootout system /Library/LaunchDaemons/com.octez.node.$inst.plist || true"
+      do_run "launchctl bootout system /Library/LaunchDaemons/com.octez.baker.$inst.plist || true"
+    }
+    ;;
+  none) : ;;
+  esac
+
+  # Expert: offer to edit service files before enabling
+  if [ "${EXPERT:-0}" -eq 1 ]; then
+    if ui_confirm "Open editor to tweak service files (env/unit/drop-in) now?"; then
+      case "$BACKEND" in
+      systemd | launchd) cmd_edit --role node --instance "$inst" --restart ;;
+      none) cmd_edit --role node --instance "$inst" ;;
+      esac
+    fi
+  fi
+  say "Disabled services for $inst ($only)."
+  if [ $purge -eq 1 ]; then
+    cdir="$(conf_dir "$inst")"
+    ddir="$(data_dir "$inst")"
+    do_run "rm -rf \"$cdir\" \"$ddir\""
+    say "Purged $cdir and $ddir."
+  fi
+}
+
+cmd_doctor() {
+  say "Backend: $BACKEND  UI: $UI"
+  [ -n "$NODE_BIN" ] && say "node: $NODE_BIN" || say "node: MISSING"
+  [ -n "$BAKER_BIN" ] && say "baker: $BAKER_BIN" || say "baker: MISSING"
+}
+
+cmd_edit() {
+  role="node"
+  inst=""
+  all=1
+  do_restart=0
+  unit=0
+  dropin=0
+  envf=0
+  plist=0
+  runf=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+    --role)
+      role="$2"
+      shift 2
+      ;;
+    --instance)
+      inst="$2"
+      shift 2
+      ;;
+    --unit)
+      unit=1
+      all=0
+      shift
+      ;;
+    --dropin)
+      dropin=1
+      all=0
+      shift
+      ;;
+    --env)
+      envf=1
+      all=0
+      shift
+      ;;
+    --plist)
+      plist=1
+      all=0
+      shift
+      ;;
+    --run)
+      runf=1
+      all=0
+      shift
+      ;;
+    --restart)
+      do_restart=1
+      shift
+      ;;
+    *) die "unknown flag for edit: $1" ;;
+    esac
+  done
+  [ -n "$inst" ] || die "edit requires --instance NAME"
+  files=""
+  case "$BACKEND" in
+  systemd)
+    # Ensure unit exists
+    need_root
+    write_systemd_unit "$role"
+    u="$(systemd_unit_path "$role")"
+    e="$(env_file_path "$role" "$inst")"
+    ddir="$(systemd_dropin_dir "$role" "$inst")"
+    df="$(systemd_dropin_file "$role" "$inst")"
+    [ $all -eq 1 ] || true
+    [ $all -eq 1 ] && unit=1 && dropin=1 && envf=1
+    [ $unit -eq 1 ] && files="$files $u"
+    [ $dropin -eq 1 ] && {
+      install_dir "$ddir" 0755 root root
+      [ -f "$df" ] || :
+      files="$files $df"
+    }
+    [ $envf -eq 1 ] && {
+      install_dir "$(dirname "$e")" 0755 root root
+      [ -f "$e" ] || touch "$e"
+      files="$files $e"
+    }
+    ;;
+  launchd)
+    need_root
+    p="$(launchd_plist_path "$role" "$inst")"
+    [ -f "$p" ] || write_launchd_plist "$role" "$inst"
+    e="$(env_file_path "$role" "$inst")"
+    install_dir "$(dirname "$e")" 0755 root wheel
+    [ -f "$e" ] || touch "$e"
+    [ $all -eq 1 ] && plist=1 && envf=1
+    [ $plist -eq 1 ] && files="$files $p"
+    [ $envf -eq 1 ] && files="$files $e"
+    ;;
+  none)
+    e="$(env_file_path "$role" "$inst")"
+    [ -f "$e" ] || touch "$e"
+    r="$(run_script_path "$role" "$inst")"
+    [ -f "$r" ] || :
+    [ $all -eq 1 ] && envf=1 && runf=1
+    [ $envf -eq 1 ] && files="$files $e"
+    [ $runf -eq 1 ] && [ -f "$r" ] && files="$files $r"
+    ;;
+  esac
+  # Trim spaces
+  set -- $files
+  [ $# -gt 0 ] || die "No files to edit for $role/$inst on backend=$BACKEND"
+  edit_files "$@"
+  case "$BACKEND" in
+  systemd)
+    need_root
+    do_run "systemctl daemon-reload"
+    [ $do_restart -eq 1 ] && do_run "systemctl restart octez-$role@$inst" || true
+    ;;
+  launchd)
+    need_root
+    do_run "launchctl bootout system $(launchd_plist_path "$role" "$inst") || true"
+    do_run "launchctl bootstrap system $(launchd_plist_path "$role" "$inst")"
+    do_run "launchctl kickstart -kp system/com.octez.$role.$inst"
+    ;;
+  none) : ;;
+  esac
+
+  # Expert: offer to edit service files before enabling
+  if [ "${EXPERT:-0}" -eq 1 ]; then
+    if ui_confirm "Open editor to tweak service files (env/unit/drop-in) now?"; then
+      case "$BACKEND" in
+      systemd | launchd) cmd_edit --role node --instance "$inst" --restart ;;
+      none) cmd_edit --role node --instance "$inst" ;;
+      esac
+    fi
+  fi
+}
+
+# --------- TUI ---------
+tui_main() {
+  while :; do
+    choice="$(ui_menu 'octez-setup7: choose action' 'Create node' 'Create baker' 'List instances' 'Update node' 'Update baker' 'Remove instance' 'Exit')" || return 1
+    case "$choice" in
+    "Create node")
+      inst="$(ui_input 'Instance name' 'mainnet')" || {
+        say "Canceled."
+        continue
+      }
+
+      net_choice="$(ui_menu 'Choose network source' 'mainnet' 'ghostnet' 'Public networks (teztnets.com)' 'Custom URL')" || {
+        say "Canceled."
+        continue
+      }
+      case "$net_choice" in
+      mainnet | ghostnet)
+        NET_LABEL="$net_choice"
+        net="$net_choice"
+        ;;
+      'Public networks (teztnets.com)')
+        pairs="$(fetch_teztnets_pairs || true)"
+        if [ -n "$pairs" ]; then
+          opts=""
+          IFS='
+'
+          for line in $pairs; do
+            lab="${line%%|*}"
+            lab_esc=$(printf '%s' "$lab" | sed 's/"/\\"/g')
+            opts="$opts \"$lab_esc\""
+          done
+          sel="$(eval "ui_menu 'Pick a public network' $opts 'Cancel'")" || {
+            say "Canceled."
+            continue
+          }
+          [ "$sel" = "Cancel" ] && {
+            say "Canceled."
+            continue
+          }
+          for line in $pairs; do
+            lab="${line%%|*}"
+            url="${line#*|}"
+            [ "$lab" = "$sel" ] && {
+              NET_LABEL="$lab"
+              net="$url"
+              break
+            }
+          done
+        else
+          ui_warn "Could not fetch teztnets (need curl/wget + jq)."
+          NET_LABEL=""
+          net="$(ui_input 'Enter network JSON URL' 'https://example.com/network.json')" || {
+            say "Canceled."
+            continue
+          }
+        fi
+        ;;
+      'Custom URL')
+        NET_LABEL=""
+        net="$(ui_input 'Enter custom network JSON URL' 'https://example.com/network.json')" || {
+          say "Canceled."
+          continue
+        }
+        ;;
+      esac
+
+      rpc="$(ui_input 'RPC listen address' '127.0.0.1:8732')" || {
+        say "Canceled."
+        continue
+      }
+      p2p="$(ui_input 'P2P net address (net-addr)' '0.0.0.0:9732')" || {
+        say "Canceled."
+        continue
+      }
+      default_ddir="$(data_dir "$inst")"
+      ddir_inp="$(ui_input 'Data directory (Enter to keep default)' "$default_ddir")" || {
+        say "Canceled."
+        continue
+      }
+
+      init_from="genesis"
+      snapshot_src=""
+      history_mode="rolling"
+      syncm="$(ui_menu 'Initial sync method' 'from genesis (normal)' 'import snapshot')" || {
+        say "Canceled."
+        continue
+      }
+      if [ "$syncm" = "import snapshot" ]; then
+        history_mode="$(ui_menu 'History mode' rolling archive full)" || {
+          say "Canceled."
+          continue
+        }
+        init_from="snapshot"
+        auto_url=""
+        if [ -n "${NET_LABEL:-}" ]; then
+          auto_url="$(resolve_snapshot_url_from_teztnets "$NET_LABEL" "$history_mode" 2> /dev/null || true)"
+          [ "$auto_url" = "null" ] && auto_url=""
+          [ -n "$auto_url" ] || auto_url="$(guess_tzinit_url "$NET_LABEL" "$history_mode")"
+        fi
+        if [ -n "$auto_url" ]; then
+          say "Suggested snapshot ($NET_LABEL / $history_mode):"
+          say "  $auto_url"
+          if ui_confirm "Use this snapshot?"; then
+            snapshot_src="$auto_url"
+          else
+            snapshot_src="$(ui_input 'Enter custom snapshot URL or local file path' "$auto_url")" || {
+              say "Canceled."
+              continue
+            }
+          fi
+        else
+          snapshot_src="$(ui_input 'Enter snapshot URL or local file path' '')" || {
+            say "Canceled."
+            continue
+          }
+        fi
+      fi
+
+      msg="Create node $inst on $net listening rpc=$rpc p2p=$p2p?"
+      [ "$init_from" = "snapshot" ] && msg="$msg\nSnapshot: $snapshot_src"
+      if ui_confirm "$msg"; then
+        args="--instance \"$inst\" --network \"$net\" --rpc-addr \"$rpc\" --net-addr \"$p2p\" --data-dir \"$ddir_inp\" --history-mode \"$history_mode\""
+        [ -n "${NET_LABEL:-}" ] && args="$args --net-label \"$NET_LABEL\""
+        [ "$init_from" = "snapshot" ] && args="$args --init-from snapshot --snapshot \"$snapshot_src\""
+        args="$args --enable --start"
+        eval "cmd_node $args"
+      fi
+      ;;
+    "Create baker")
+      inst="$(ui_input 'Instance name' 'mainnet')" || {
+        say "Canceled."
+        continue
+      }
+      delg="$(ui_input 'Delegate (tz1...)' '' || true)"
+      keyr="$(ui_input 'Consensus keyref (optional)' '' || true)"
+      if ui_confirm "Create baker $inst?"; then
+        args="--instance \"$inst\""
+        [ -n "$delg" ] && args="$args --delegate \"$delg\""
+        [ -n "$keyr" ] && args="$args --key \"$keyr\""
+        args="$args --enable --start"
+        eval "cmd_baker $args"
+      fi
+      ;;
+    "List instances") cmd_list ;;
+    "Update node")
+      inst="$(ui_pick_instance node)" || {
+        say "Canceled."
+        continue
+      }
+      net="$(ui_input 'New network (blank to keep)' '' || true)"
+      rpc="$(ui_input 'New rpc addr (blank to keep)' '' || true)"
+      p2p="$(ui_input 'New net-addr (blank to keep)' '' || true)"
+      ddir_new="$(ui_input 'New data-dir (blank to keep)' '' || true)"
+      extra="$(ui_input 'Extra args (append, optional)' '' || true)"
+      if ui_confirm "Update node $inst?"; then
+        args="--role node --instance \"$inst\""
+        [ -n "$net" ] && args="$args --network \"$net\""
+        [ -n "$rpc" ] && args="$args --rpc-addr \"$rpc\""
+        [ -n "$p2p" ] && args="$args --net-addr \"$p2p\""
+        [ -n "$ddir_new" ] && args="$args --data-dir \"$ddir_new\""
+        [ -n "$extra" ] && args="$args --extra-args '$extra'"
+        eval "cmd_update $args"
+      fi
+      ;;
+    "Update baker")
+      inst="$(ui_pick_instance baker)" || {
+        say "Canceled."
+        continue
+      }
+
+      delg="$(ui_input 'Delegate (blank keep)' '' || true)"
+      keyr="$(ui_input 'Consensus keyref (blank keep)' '' || true)"
+      extra="$(ui_input 'Extra args (append, optional)' '' || true)"
+      if ui_confirm "Update baker $inst?"; then
+        args="--role baker --instance \"$inst\""
+        [ -n "$delg" ] && args="$args --delegate \"$delg\""
+        [ -n "$keyr" ] && args="$args --key \"$keyr\""
+        [ -n "$extra" ] && args="$args --extra-args '$extra'"
+        eval "cmd_update $args"
+      fi
+      ;;
+    "Remove instance")
+      pick="$(ui_pick_target_for_remove)" || {
+        say "Canceled."
+        continue
+      }
+      role="$(printf '%s' "$pick" | awk '{print $1}')"
+      inst="$(printf '%s' "$pick" | awk '{print $2}')"
+      purge=0
+      ui_confirm "Also purge data directory for $inst?" && purge=1 || true
+      case "$role" in
+      node | baker) args="--only $role" ;;
+      both) args="--only all" ;;
+      *)
+        ui_warn "Unknown selection"
+        continue
+        ;;
+      esac
+      if ui_confirm "Really remove $role of instance '$inst' (purge=$purge)?"; then
+        if [ $purge -eq 1 ]; then cmd_remove "$inst" --purge $args; else cmd_remove "$inst" $args; fi
+      fi
+      ;;
+    "Exit") break ;;
+    esac
+  done
+}
+
+cmd_tui() { tui_main; }
+
+# --------- main ---------
+if [ $# -lt 1 ]; then
+  usage
+  exit 1
+fi
+while [ $# -gt 0 ]; do
+  case "$1" in
+  --expert)
+    EXPERT=1
+    shift
+    ;;
+  --verbose)
+    VERBOSE=1
+    shift
+    ;;
+  --dry-run)
+    DRY_RUN=1
+    shift
+    ;;
+  --backend)
+    BACKEND="$2"
+    shift 2
+    ;;
+  --conf-root)
+    CONF_ROOT="$2"
+    shift 2
+    ;;
+  --data-root)
+    DATA_ROOT="$2"
+    shift 2
+    ;;
+  --bin-dir)
+    OCTEZ_BIN_DIR="$2"
+    shift 2
+    ;;
+  --prefix)
+    OCTEZ_PREFIX="$2"
+    OCTEZ_BIN_DIR="$2/bin"
+    shift 2
+    ;;
+  --tui)
+    cmd_tui
+    exit 0
+    ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  node)
+    shift
+    cmd_node "$@"
+    exit 0
+    ;;
+  baker)
+    shift
+    cmd_baker "$@"
+    exit 0
+    ;;
+  list)
+    shift
+    cmd_list "$@"
+    exit 0
+    ;;
+  update)
+    shift
+    cmd_update "$@"
+    exit 0
+    ;;
+  status)
+    shift
+    cmd_status "$@"
+    exit 0
+    ;;
+  edit)
+    shift
+    cmd_edit "$@"
+    exit 0
+    ;;
+  remove)
+    shift
+    cmd_remove "$@"
+    exit 0
+    ;;
+  doctor)
+    shift
+    cmd_doctor
+    exit 0
+    ;;
+  *) die "unknown command/flag: $1" ;;
+  esac
+done

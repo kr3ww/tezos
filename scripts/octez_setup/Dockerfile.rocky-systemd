@@ -1,0 +1,36 @@
+
+FROM rockylinux:9
+ENV container docker
+
+# Base deps (include the config-manager plugin)
+# hadolint ignore=DL3041
+RUN dnf -y update && dnf -y install \
+    systemd dbus sudo jq dialog newt procps gnupg2 dnf-plugins-core tar which \
+  && dnf clean all
+
+# Enable CRB + EPEL
+RUN dnf -y config-manager --set-enabled crb \
+ && dnf -y install https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm \
+ && dnf -y makecache \
+ &&  dnf clean all
+
+# Octez repo
+RUN dnf -y config-manager --add-repo "https://packages.nomadic-labs.com/rockylinux/dists/9.3/" \
+ && rpm --import "https://packages.nomadic-labs.com/rockylinux/octez.asc" \
+ && dnf -y makecache
+
+# HID libs (provide libhidapi-libusb.so.0), then Octez pkgs
+# hadolint ignore=DL3041
+RUN dnf -y install --nobest hidapi || dnf -y install --nobest hidapi-libs \
+ && dnf -y install --nobest octez-node octez-client octez-baker \
+ && dnf clean all
+
+WORKDIR /opt
+COPY octez-setup /opt/octez-setup
+RUN chmod +x /opt/octez-setup
+COPY run-tests.sh /opt/run-tests.sh
+COPY run-weekly-snapshot.sh /opt/run-weekly-snapshot.sh
+RUN chmod +x /opt/run-tests.sh /opt/run-weekly-snapshot.sh
+
+VOLUME ["/sys/fs/cgroup"]
+CMD ["/sbin/init"]
