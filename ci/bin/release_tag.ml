@@ -226,7 +226,6 @@ let octez_jobs ?(test = false) ?(major = true) release_tag_pipeline_type =
       ~dependencies:(Dependent [])
       ~__POS__
       ~arch:Arm64
-      ~storage:Ramfs
       ~release:true
       ()
   in
@@ -236,7 +235,6 @@ let octez_jobs ?(test = false) ?(major = true) release_tag_pipeline_type =
       ~__POS__
       ~arch:Amd64
       ~cpu:Very_high
-      ~storage:Ramfs
       ~release:true
       ()
   in
@@ -436,7 +434,6 @@ let octez_evm_node_jobs ?(test = false) () =
       ~__POS__
       ~arch:Amd64
       ~cpu:Very_high
-      ~storage:Ramfs
       ~executable_files:"script-inputs/octez-evm-node-executable"
       ~release:true
       ~version_executable:"octez-evm-node"
@@ -446,7 +443,6 @@ let octez_evm_node_jobs ?(test = false) () =
     job_build_static_binaries
       ~__POS__
       ~arch:Arm64
-      ~storage:Ramfs
       ~executable_files:"script-inputs/octez-evm-node-executable"
       ~release:true
       ~version_executable:"octez-evm-node"

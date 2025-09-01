@@ -589,7 +589,7 @@ let changeset_mir_tzt =
      (no need to test that we pass the -static flag twice)
    - released variants exist, that are used in release tag pipelines
      (they do not build experimental executables) *)
-let job_build_static_binaries ~__POS__ ~arch ?(cpu = Runner.CPU.Normal) ?storage
+let job_build_static_binaries ~__POS__ ~arch ?(cpu = Runner.CPU.Normal)
     ?(executable_files = "script-inputs/octez-released-executables")
     ?(experimental_executables = "script-inputs/octez-experimental-executables")
     ?version_executable ?(release = false) ?rules ?dependencies ?retry () :
@@ -617,7 +617,6 @@ let job_build_static_binaries ~__POS__ ~arch ?(cpu = Runner.CPU.Normal) ?storage
     ~stage:Stages.build
     ~arch
     ~cpu
-    ?storage
     ~name
     ?retry
     ~image:Images.CI.build
