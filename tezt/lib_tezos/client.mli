@@ -38,7 +38,7 @@ type ai_vote = On | Off | Pass
 
 (** A string representation of an endpoint suitable to be used as a CLI
     argument (e.g., [http://127.0.0.1:5893]). *)
-val string_of_endpoint : ?hostname:bool -> endpoint -> string
+val string_of_endpoint : ?hostname:bool -> ?from:Runner.t -> endpoint -> string
 
 (** Values that can be passed to the client's [--media-type] argument *)
 type media_type = Json | Binary | Any
@@ -61,7 +61,7 @@ val rpc_port : endpoint -> int
     contacted. If [from] is provided, and if [from] and [endpoint] live in the
     same address, then ["127.0.0.1"] is returned (or ["localhost"] if
     [hostname] is [true]. *)
-val address : ?hostname:bool -> ?from:endpoint -> endpoint -> string
+val address : ?hostname:bool -> ?from:Runner.t -> endpoint -> string
 
 (** [scheme endpoint] returns “http” or “https” depending on the configuration
     of the endpoint. *)

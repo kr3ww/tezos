@@ -137,10 +137,7 @@ let address ?(hostname = false) ?from peer =
         Some (Runner.create ~address:(Endpoint.rpc_host endpoint) ())
     | peer -> runner peer
   in
-  match from with
-  | None -> Runner.address ~hostname (runner peer)
-  | Some endpoint ->
-      Runner.address ~hostname ?from:(runner endpoint) (runner peer)
+  Runner.address ~hostname ?from (runner peer)
 
 let create_with_mode ?runner ?(path = Uses.path Constant.octez_client)
     ?(admin_path = Uses.path Constant.octez_admin_client) ?name
@@ -191,8 +188,13 @@ let mode_to_endpoint = function
   | Client (Some endpoint, _) | Light (_, endpoint :: _) | Proxy endpoint ->
       Some endpoint
 
-let string_of_endpoint ?hostname e =
-  sf "%s://%s:%d%s" (scheme e) (address ?hostname e) (rpc_port e) (rpc_path e)
+let string_of_endpoint ?hostname ?from e =
+  sf
+    "%s://%s:%d%s"
+    (scheme e)
+    (address ?hostname ?from e)
+    (rpc_port e)
+    (rpc_path e)
 
 (* [?endpoint] can be used to override the default node stored in the client.
    Mockup nodes do not use [--endpoint] at all: RPCs are mocked up.
@@ -200,11 +202,17 @@ let string_of_endpoint ?hostname e =
    that contains a list of endpoints.
 *)
 let endpoint_arg ?(endpoint : endpoint option) client =
-  let either o1 o2 = match (o1, o2) with Some _, _ -> o1 | _ -> o2 in
+  let client_endpoint = mode_to_endpoint client.mode in
   (* pass [?endpoint] first: it has precedence over client.mode *)
-  match either endpoint (mode_to_endpoint client.mode) with
+  match match endpoint with Some e -> Some e | None -> client_endpoint with
   | None -> []
-  | Some e -> ["--endpoint"; string_of_endpoint e]
+  | Some e ->
+      [
+        "--endpoint";
+        string_of_endpoint
+          ?from:(Option.fold ~none:None ~some:runner client_endpoint)
+          e;
+      ]
 
 let media_type_arg client =
   match client with
@@ -469,7 +477,9 @@ module Admin = struct
         "address";
         Printf.sprintf
           "%s:%d"
-          (address ?from:endpoint (Node peer))
+          (address
+             ?from:(Option.fold ~none:None ~some:runner endpoint)
+             (Node peer))
           (Node.net_port peer);
       ]
 
@@ -482,7 +492,9 @@ module Admin = struct
         "address";
         Printf.sprintf
           "%s:%d"
-          (address ?from:endpoint (Node peer))
+          (address
+             ?from:(Option.fold ~none:None ~some:runner endpoint)
+             (Node peer))
           (Node.net_port peer);
       ]
 
@@ -501,7 +513,9 @@ module Admin = struct
         "address";
         Printf.sprintf
           "%s:%d"
-          (address ?from:endpoint (Node peer))
+          (address
+             ?from:(Option.fold ~none:None ~some:runner endpoint)
+             (Node peer))
           (Node.net_port peer);
       ]
 
@@ -518,7 +532,7 @@ module Admin = struct
         Printf.sprintf
           "%s:%d"
           (address
-             ?from:endpoint
+             ?from:(Option.fold ~none:None ~some:runner endpoint)
              (Foreign_endpoint (P2p_node.as_rpc_endpoint peer)))
           (P2p_node.net_port peer);
       ]
