@@ -214,6 +214,17 @@ let not_equal_tez ~loc (a : Alpha_context.Tez.t) (b : Alpha_context.Tez.t) =
 let equal_tez_repr ~loc (a : Tez_repr.t) (b : Tez_repr.t) =
   equal ~loc Tez_repr.( = ) "Tez_repr aren't equal" Tez_repr.pp a b
 
+(* raw_level *)
+let equal_raw_level ~loc (a : Alpha_context.Raw_level.t)
+    (b : Alpha_context.Raw_level.t) =
+  equal
+    ~loc
+    Alpha_context.Raw_level.( = )
+    "Level aren't equal"
+    Alpha_context.Raw_level.pp
+    a
+    b
+
 (* level_repr *)
 let equal_level_repr ~loc (a : Level_repr.t) (b : Level_repr.t) =
   equal ~loc Level_repr.( = ) "Level_repr aren't equal" Level_repr.pp a b

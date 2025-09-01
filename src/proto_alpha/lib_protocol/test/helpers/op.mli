@@ -388,7 +388,7 @@ val increase_paid_storage :
     {li [?forge_proof]: use a provided [proof] instead of creating a
     correct proof for [pkh]. Useful for forging non-honest reveal
     operations}
-    
+
     {li [?storage_limit:Z.t]: forces a storage limit, otherwise
     set to [Z.zero]}}
 *)
@@ -634,6 +634,7 @@ val sc_rollup_origination :
   ?gas_limit:gas_limit ->
   ?storage_limit:Z.t ->
   ?whitelist:Sc_rollup.Whitelist.t ->
+  ?origination_level:Raw_level.t ->
   Context.t ->
   Contract.t ->
   Sc_rollup.Kind.t ->

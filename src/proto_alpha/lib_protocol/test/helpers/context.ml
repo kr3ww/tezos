@@ -698,6 +698,15 @@ module Sc_rollup = struct
       ()
       ()
 
+  let last_cemented_commitment ctxt sc_rollup =
+    Environment.RPC_context.make_call1
+      Plugin.RPC.Sc_rollup.S.last_cemented_commitment_hash_with_level
+      rpc_ctxt
+      ctxt
+      sc_rollup
+      ()
+      ()
+
   let genesis_info ctxt sc_rollup =
     Environment.RPC_context.make_call1
       Plugin.RPC.Sc_rollup.S.genesis_info

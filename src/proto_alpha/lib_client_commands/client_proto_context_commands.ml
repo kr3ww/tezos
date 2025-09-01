@@ -3385,7 +3385,7 @@ let commands_rw () =
     command
       ~group
       ~desc:"Originate a new smart rollup."
-      (args9
+      (args10
          fee_arg
          dry_run_switch
          verbose_signing_switch
@@ -3394,7 +3394,17 @@ let commands_rw () =
          storage_limit_arg
          counter_arg
          (Client_keys.force_switch ())
-         whitelist_arg)
+         whitelist_arg
+         (Tezos_clic.arg
+            ~long:"origination-level"
+            ~placeholder:"origination level"
+            ~doc:
+              "Origination level for the created rollup.\n\
+               The level from witch the smart rollup must start to produce \
+               commitment, it must be inferior or equal to the level of \
+               creation (i.e. the level of the block containing the \
+               origination operation)."
+            (raw_level_parameter ())))
       (prefixes ["originate"; "smart"; "rollup"]
       @@ Smart_rollup_alias.Address.fresh_alias_param
            ~name:"alias"
@@ -3429,7 +3439,8 @@ let commands_rw () =
              storage_limit,
              counter,
              force,
-             whitelist )
+             whitelist,
+             origination_level )
            alias
            source
            kind
@@ -3463,6 +3474,7 @@ let commands_rw () =
             ~boot_sector
             ~parameters_ty
             ?whitelist
+            ?origination_level
             ()
         in
         match res with

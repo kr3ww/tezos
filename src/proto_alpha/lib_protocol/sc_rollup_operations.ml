@@ -76,6 +76,16 @@ type error +=
   | (* Permanent *)
       Sc_rollup_outdated_whitelist_update of
       outdated_whitelist_update
+  | (* Temporary *)
+      Sc_rollup_origination_level_in_future of {
+      origination_level : Raw_level.t;
+      current_level : Raw_level.t;
+    }
+  | (* Permanent *)
+      Sc_rollup_origination_level_too_old of {
+      origination_level : Raw_level.t;
+      min_origination_level : Raw_level.t;
+    }
 
 type execute_outbox_message_result = {
   paid_storage_size_diff : Z.t;
@@ -159,7 +169,64 @@ let () =
             last_update.message_index)
     outdated_whitelist_update_encoding
     (function Sc_rollup_outdated_whitelist_update e -> Some e | _ -> None)
-    (fun e -> Sc_rollup_outdated_whitelist_update e)
+    (fun e -> Sc_rollup_outdated_whitelist_update e) ;
+  let description = "Origination level in future" in
+  register_error_kind
+    `Temporary
+    ~id:"smart_rollup_origination_level_in_future"
+    ~title:description
+    ~description
+    ~pp:(fun ppf -> function
+      | origination_level, current_level ->
+          Format.fprintf
+            ppf
+            "%s: Origination level %a must be inferior or equal to current \
+             level %a."
+            description
+            Raw_level.pp
+            origination_level
+            Raw_level.pp
+            current_level)
+    Data_encoding.(
+      obj2
+        (req "origination_level" Raw_level.encoding)
+        (req "current_level" Raw_level.encoding))
+    (function
+      | Sc_rollup_origination_level_in_future {origination_level; current_level}
+        ->
+          Some (origination_level, current_level)
+      | _ -> None)
+    (fun (origination_level, current_level) ->
+      Sc_rollup_origination_level_in_future {origination_level; current_level}) ;
+  let description = "Origination level is too far in the past" in
+  register_error_kind
+    `Permanent
+    ~id:"smart_rollup_origination_level_too_old"
+    ~title:description
+    ~description
+    ~pp:(fun ppf -> function
+      | origination_level, min_level ->
+          Format.fprintf
+            ppf
+            "%s: Origination level %a must less than a month old (for this \
+             current block, at minimum %a)."
+            description
+            Raw_level.pp
+            origination_level
+            Raw_level.pp
+            min_level)
+    Data_encoding.(
+      obj2
+        (req "origination_level" Raw_level.encoding)
+        (req "min_origination_level" Raw_level.encoding))
+    (function
+      | Sc_rollup_origination_level_too_old
+          {origination_level; min_origination_level} ->
+          Some (origination_level, min_origination_level)
+      | _ -> None)
+    (fun (origination_level, min_origination_level) ->
+      Sc_rollup_origination_level_too_old
+        {origination_level; min_origination_level})
 
 type origination_result = {
   address : Sc_rollup.Address.t;
@@ -305,7 +372,8 @@ let validate_untyped_parameters_ty ctxt parameters_ty =
      for L1 to L2 messages is not propagated to the rollup. *)
   validate_parameters_ty ctxt arg_type entrypoint
 
-let originate ?whitelist ctxt ~kind ~boot_sector ~parameters_ty =
+let originate ?whitelist ?origination_level ctxt ~kind ~boot_sector
+    ~parameters_ty =
   let open Lwt_result_syntax in
   let*? ctxt =
     let open Result_syntax in
@@ -337,10 +405,39 @@ let originate ?whitelist ctxt ~kind ~boot_sector ~parameters_ty =
              ~boot_sector_size_in_bytes
   in
   let*! genesis_hash = Sc_rollup.genesis_state_hash_of kind ~boot_sector in
+  let* origination_level =
+    match origination_level with
+    | None -> return (Level.current ctxt).level
+    | Some origination_level ->
+        let current_level = (Alpha_context.Level.current ctxt).level in
+
+        let*? () =
+          error_unless
+            Raw_level.(origination_level <= current_level)
+            (Sc_rollup_origination_level_in_future
+               {origination_level; current_level})
+        in
+        let max_lookahead_in_blocks =
+          Int32.to_int
+          @@ Alpha_context.Constants.sc_rollup_max_lookahead_in_blocks ctxt
+        in
+        let min_origination_level =
+          match Raw_level.sub current_level max_lookahead_in_blocks with
+          | Some min_origination_level -> min_origination_level
+          | None -> Raw_level.root
+        in
+        let*? () =
+          error_unless
+            Raw_level.(min_origination_level < origination_level)
+            (Sc_rollup_origination_level_too_old
+               {origination_level; min_origination_level})
+        in
+        return origination_level
+  in
   let genesis_commitment =
     Sc_rollup.Commitment.genesis_commitment
       ~genesis_state_hash:genesis_hash
-      ~origination_level:(Level.current ctxt).level
+      ~origination_level
   in
   let+ address, size, genesis_commitment_hash, ctxt =
     Sc_rollup.originate ?whitelist ctxt ~kind ~parameters_ty ~genesis_commitment
