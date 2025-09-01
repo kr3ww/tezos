@@ -44,6 +44,10 @@ oc.compile_sources_doc:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./docs/introduction/compile-sources.sh tezos/tezos latest-release
+  - echo $PWD
+  - cd -
+  - echo ls -al
+  - git restore .
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'

@@ -1483,7 +1483,13 @@ let jobs pipeline_type =
                {!Common.cargo_home}. That CARGO_HOME used is outside the
                CI_PROJECT_DIR, and is thus uncachable. *)
           ~variables:[("CARGO_HOME", "/home/opam/.cargo")]
-          [sf "./docs/introduction/compile-sources.sh %s %s" project branch]
+          [
+            sf "./docs/introduction/compile-sources.sh %s %s" project branch;
+            "echo $PWD";
+            "cd -";
+            "echo ls -al";
+            "git restore .";
+          ]
         |> enable_networked_cargo
       in
 
