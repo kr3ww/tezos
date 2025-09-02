@@ -21,4 +21,6 @@ pub enum Error {
     Crypto(CryptoError),
     #[error("Entrypoint failure: {0:?}")]
     Entrypoint(#[from] entrypoint::EntrypointError),
+    #[error("Micheline parsing failure: {0:?}")]
+    Parsing(String),
 }
