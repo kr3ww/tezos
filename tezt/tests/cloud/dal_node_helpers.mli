@@ -20,6 +20,12 @@ type observer = {
   topic : [`Pkh of string | `Slot_indexes of int list | `Slot_index of int];
 }
 
+type archiver = {
+  node : Node.t;
+  dal_node : Dal_node.t;
+  topic : [`Slot_indexes of int list | `Slot_index of int];
+}
+
 type producer = {
   node : Node.t;
   dal_node : Dal_node.t;
@@ -113,3 +119,24 @@ val init_observer :
   int ->
   Agent.t ->
   observer Lwt.t
+
+(** Initialize a DAL archiver node and DAL node. *)
+val init_archiver :
+  Cloud.t ->
+  data_dir:string option ->
+  simulate_network:Network_simulation.t ->
+  external_rpc:bool ->
+  network:Network.t ->
+  snapshot:Snapshot_helpers.t ->
+  memtrace:bool ->
+  ppx_profiling_verbosity:string option ->
+  ppx_profiling_backends:string list ->
+  disable_shard_validation:bool ->
+  disable_amplification:bool ->
+  node_p2p_endpoint:string ->
+  dal_node_p2p_endpoint:string option ->
+  Tezos.Teztale.t option ->
+  topic:[`Slot_index of int | `Slot_indexes of int list] ->
+  int ->
+  Agent.t ->
+  archiver Lwt.t

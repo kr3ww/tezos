@@ -11,6 +11,7 @@ type t =
   | Baker of int
   | Producer of int
   | Observer of [`Index of int | `Indexes of int list | `Pkh of string]
+  | Archiver of [`Index of int | `Indexes of int list]
   | Reverse_proxy
   | Etherlink_operator
   | Etherlink_dal_operator
@@ -31,6 +32,10 @@ let rex_observer_index = rex "dal-observer-(\\d+)"
 let rex_observer_indexes = rex "dal-observer-([0-9-]+)"
 
 let rex_observer_pkh = rex "dal-observer-([a-zA-Z0-9]+)"
+
+let rex_archiver_index = rex "dal-archiver-(\\d+)"
+
+let rex_archiver_indexes = rex "dal-archiver-([0-9-]+)"
 
 let rex_reverse_proxy = rex "dal-reverse-proxy"
 
@@ -81,6 +86,8 @@ let name_of = function
   | Observer (`Indexes l) -> rex_replace_indexes rex_observer_indexes l
   | Observer (`Pkh pkh) ->
       rex_replace_string rex_observer_pkh (String.sub pkh 0 8)
+  | Archiver (`Index i) -> rex_replace_index rex_archiver_index i
+  | Archiver (`Indexes l) -> rex_replace_indexes rex_archiver_indexes l
   | Reverse_proxy -> rex_constant rex_reverse_proxy
   | Etherlink_operator -> rex_constant rex_etherlink_operator
   | Etherlink_dal_operator -> rex_constant rex_etherlink_dal_operator
@@ -99,6 +106,8 @@ type daemon =
   | Producer_dal_node of int
   | Observer_l1_node of int
   | Observer_dal_node of int
+  | Archiver_l1_node of int
+  | Archiver_dal_node of int
   | Echo_rollup_node of string
   | Etherlink_sc_rollup_node of string
   | Etherlink_evm_node of string
@@ -111,6 +120,8 @@ let name_of_daemon = function
   | Producer_dal_node i -> Format.asprintf "producer-dal-node-%i" i
   | Observer_l1_node i -> Format.asprintf "observer-node-%i" i
   | Observer_dal_node i -> Format.asprintf "observer-dal-node-%i" i
+  | Archiver_l1_node i -> Format.asprintf "archiver-node-%i" i
+  | Archiver_dal_node i -> Format.asprintf "archiver-dal-node-%i" i
   | Echo_rollup_node name -> Format.asprintf "%s-rollup-node" name
   | Etherlink_sc_rollup_node name ->
       Format.asprintf "etherlink-%s-rollup-node" name

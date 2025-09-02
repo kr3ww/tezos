@@ -76,6 +76,7 @@ type t = {
   producers : Dal_node_helpers.producer list;
       (* NOTE: they have the observer profile*)
   observers : Dal_node_helpers.observer list;
+  archivers : Dal_node_helpers.archiver list;
   etherlink : Etherlink_helpers.etherlink option;
   echo_rollup : Echo_rollup.operator option;
   time_between_blocks : int;
@@ -795,16 +796,18 @@ let init_sandbox_and_activate_protocol cloud (configuration : configuration)
 let obtain_some_node_rpc_endpoint agent network (bootstrap : bootstrap)
     (bakers : Baker_helpers.baker list)
     (producers : Dal_node_helpers.producer list)
-    (observers : Dal_node_helpers.observer list) etherlink =
+    (observers : Dal_node_helpers.observer list)
+    (archivers : Dal_node_helpers.archiver list) etherlink =
   match (agent, network) with
   | None, #Network.public -> (
-      match (bakers, producers, observers, etherlink) with
-      | baker :: _, _, _, _ -> Node.as_rpc_endpoint baker.node
-      | [], producer :: _, _, _ -> Node.as_rpc_endpoint producer.node
-      | [], [], observer :: _, _ -> Node.as_rpc_endpoint observer.node
-      | [], [], [], Some etherlink ->
+      match (bakers, producers, observers, archivers, etherlink) with
+      | baker :: _, _, _, _, _ -> Node.as_rpc_endpoint baker.node
+      | [], producer :: _, _, _, _ -> Node.as_rpc_endpoint producer.node
+      | [], [], observer :: _, _, _ -> Node.as_rpc_endpoint observer.node
+      | [], [], [], archiver :: _, _ -> Node.as_rpc_endpoint archiver.node
+      | [], [], [], [], Some etherlink ->
           Node.as_rpc_endpoint etherlink.Etherlink_helpers.operator.node
-      | [], [], [], None -> bootstrap.node_rpc_endpoint)
+      | [], [], [], [], None -> bootstrap.node_rpc_endpoint)
   | _ -> bootstrap.node_rpc_endpoint
 
 let init ~(configuration : configuration) etherlink_configuration cloud
@@ -837,7 +840,7 @@ let init ~(configuration : configuration) etherlink_configuration cloud
   let* archivers_slot_index_agents =
     Lwt_list.map_s
       (fun slot_indexes ->
-        let name = name_of (Observer (`Indexes slot_indexes)) in
+        let name = name_of (Archiver (`Indexes slot_indexes)) in
         let* agent = next_agent ~name in
         return (`Slot_indexes slot_indexes, agent))
       configuration.archiver_slot_indices
@@ -938,14 +941,38 @@ let init ~(configuration : configuration) etherlink_configuration cloud
           ~ppx_profiling_verbosity:configuration.ppx_profiling_verbosity
           ~ppx_profiling_backends:configuration.ppx_profiling_backends
           ~disable_shard_validation:configuration.disable_shard_validation
+            (* TODO one shot stuff, do a proper config *)
+          ~disable_amplification:false
           ~node_p2p_endpoint:bootstrap.node_p2p_endpoint
           ~dal_node_p2p_endpoint:bootstrap.dal_node_p2p_endpoint
           teztale
           ~topic
           i
           agent)
-      (observers_slot_index_agents @ archivers_slot_index_agents
-     @ observers_bakers_agents)
+      (observers_slot_index_agents @ observers_bakers_agents)
+  and* archivers =
+    Lwt_list.mapi_p
+      (fun i (topic, agent) ->
+        Dal_node_helpers.init_archiver
+          cloud
+          ~data_dir:configuration.data_dir
+          ~simulate_network:configuration.simulate_network
+          ~external_rpc:configuration.external_rpc
+          ~network:configuration.network
+          ~snapshot:configuration.snapshot
+          ~memtrace:configuration.memtrace
+          ~ppx_profiling_verbosity:configuration.ppx_profiling_verbosity
+          ~ppx_profiling_backends:configuration.ppx_profiling_backends
+          ~disable_shard_validation:configuration.disable_shard_validation
+            (* TODO one shot stuff, do a proper config *)
+          ~disable_amplification:true
+          ~node_p2p_endpoint:bootstrap.node_p2p_endpoint
+          ~dal_node_p2p_endpoint:bootstrap.dal_node_p2p_endpoint
+          teztale
+          ~topic
+          i
+          agent)
+      archivers_slot_index_agents
   in
   let () = toplog "Init: all producers and observers have been initialized" in
   let* echo_rollup =
@@ -991,6 +1018,7 @@ let init ~(configuration : configuration) etherlink_configuration cloud
       bakers
       producers
       observers
+      archivers
       etherlink
   in
   let* constants =
@@ -1043,6 +1071,7 @@ let init ~(configuration : configuration) etherlink_configuration cloud
       bakers;
       producers;
       observers;
+      archivers;
       echo_rollup;
       etherlink;
       time_between_blocks;
@@ -1346,7 +1375,7 @@ let register (module Cli : Scenarios_cli.Dal) =
              (fun index -> Observer (`Index index))
              configuration.observer_slot_indices;
            List.map
-             (fun indexes -> Observer (`Indexes indexes))
+             (fun indexes -> Archiver (`Indexes indexes))
              configuration.archiver_slot_indices;
            List.map (fun pkh -> Observer (`Pkh pkh)) configuration.observer_pkhs;
            (if etherlink_configuration <> None then [Etherlink_operator] else []);
@@ -1396,8 +1425,8 @@ let register (module Cli : Scenarios_cli.Dal) =
            | Producer _ ->
                let machine_type = configuration.producer_machine_type in
                Agent.Configuration.make ?docker_image ?machine_type ~name ()
-           | Observer _ | Etherlink_dal_operator | Etherlink_dal_observer _
-           | Echo_rollup_dal_observer _ ->
+           | Observer _ | Archiver _ | Etherlink_dal_operator
+           | Etherlink_dal_observer _ | Echo_rollup_dal_observer _ ->
                Agent.Configuration.make ?docker_image ~name ()
            | Echo_rollup_operator -> default_vm_configuration ~name
            | Etherlink_operator -> default_vm_configuration ~name

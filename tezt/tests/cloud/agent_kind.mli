@@ -21,6 +21,8 @@ type t =
   | Producer of int  (** A DAL slot producer node, identified by index. *)
   | Observer of [`Index of int | `Indexes of int list | `Pkh of string]
       (** A DAL observer node, either indexed or associated with a public key hash. *)
+  | Archiver of [`Index of int | `Indexes of int list]
+      (** A DAL archiver node, either indexed. *)
   | Reverse_proxy
       (** A reverse proxy between rollup nodes and multiple DAL nodes. *)
   | Etherlink_operator  (** The main Etherlink rollup operator node. *)
@@ -80,6 +82,8 @@ type daemon =
   | Producer_dal_node of int
   | Observer_l1_node of int
   | Observer_dal_node of int
+  | Archiver_l1_node of int
+  | Archiver_dal_node of int
   | Echo_rollup_node of string
   | Etherlink_sc_rollup_node of string
   | Etherlink_evm_node of string
