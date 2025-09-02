@@ -90,6 +90,12 @@ val base_images_daily : If.t
     [TZ_SCHEDULE_KIND] set to [opam.daily]. *)
 val opam_daily : If.t
 
+(** A rule that is true for scheduled merge-train cache refresh pipelines.
+
+    Such pipelines have [CI_PIPELINE_SOURCE] set to [scheduled] and
+    [TZ_SCHEDULE_KIND] set to [CACHE_REFRESH]. *)
+val schedule_cache_refresh : If.t
+
 (** A rule that is true for scheduled extended RPC test pipelines.
 
     Such pipelines have [CI_PIPELINE_SOURCE] set to [scheduled] and

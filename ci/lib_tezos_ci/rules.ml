@@ -65,6 +65,9 @@ let base_images_daily =
 
 let opam_daily = scheduled && var "TZ_SCHEDULE_KIND" == str "opam.daily"
 
+let schedule_cache_refresh =
+  scheduled && var "TZ_SCHEDULE_KIND" == str "CACHE_REFRESH"
+
 let schedule_extended_rpc_tests =
   scheduled && var "TZ_SCHEDULE_KIND" == str "EXTENDED_RPC_TESTS"
 
