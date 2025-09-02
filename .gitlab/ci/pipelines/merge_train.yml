@@ -1384,7 +1384,7 @@ build_octez_source:
   - tar xf octez.tar.bz2
   - cd octez/
   - eval $(opam env)
-  - make octez
+  - make release
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh

@@ -824,7 +824,7 @@ let jobs pipeline_type =
           "tar xf octez.tar.bz2";
           "cd octez/";
           "eval $(opam env)";
-          "make octez";
+          "make release";
         ]
       |> enable_cargo_cache
       |> enable_sccache ~cache_size:"2G"
