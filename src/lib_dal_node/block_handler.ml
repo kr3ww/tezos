@@ -470,8 +470,8 @@ let process_block_data ctxt cctxt store proto_parameters block_level
      ~attested_level:block_level
    [@profiler.record_s {verbosity = Notice} "inject_entrapment_evidences"])
 
-let process_block ctxt cctxt l1_crawler proto_parameters finalized_shell_header
-    finalized_block_hash =
+let process_block (ctxt : Node_context.t) cctxt l1_crawler proto_parameters
+    finalized_shell_header finalized_block_hash =
   let open Lwt_result_syntax in
   let store = Node_context.get_store ctxt in
   let block_level = finalized_shell_header.Block_header.level in
@@ -497,11 +497,18 @@ let process_block ctxt cctxt l1_crawler proto_parameters finalized_shell_header
   let*? block_round = Plugin.get_round finalized_shell_header.fitness in
   Dal_metrics.layer1_block_finalized ~block_level ;
   Dal_metrics.layer1_block_finalized_round ~block_round ;
+  let shards_count =
+    List.map
+      (fun slot ->
+        (slot.slot_level, Store.Shards.number_of_shards_available_for_slot slot))
+      (Node_context.get_config ctxt)
+  in
   let*! () =
     Event.emit_layer1_node_final_block
       ~hash:finalized_block_hash
       ~level:block_level
       ~round:block_round
+      ~shards_count
   in
   let () =
     match Crawler.last_seen_head l1_crawler with
