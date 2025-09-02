@@ -181,6 +181,10 @@ module Shards_disk = struct
       0
       shard_indexes
 
+  let number_of_shards_available_for_slot store slot_id =
+    let open Lwt_result_syntax in
+    KVS.count_values store file_layout slot_id
+
   let write_all shards_store slot_id shards =
     let open Lwt_result_syntax in
     let* () =
@@ -284,6 +288,13 @@ module Shards_cache = struct
             if Int_map.mem shard_index shards then count + 1 else count)
           0
           shard_indexes
+
+  let number_of_shards_available_for_slot cache slot_id =
+    Lwt_result_syntax.return
+    @@
+    match Slot_map.find_opt cache slot_id with
+    | None -> 0
+    | Some shards -> Int_map.cardinal shards
 
   (** [write_all ~silent cache slot_id shards]:
       - If [silent = true], do not emit events/metrics for shard storage.
@@ -392,6 +403,10 @@ module Shards = struct
   let source_target {disk; cache} slot_id =
     if Cache.has_slot cache slot_id then `Cache cache
     else match disk with Some d -> `Disk d | None -> `Cache cache
+
+  let number_of_shards_available_for_slot = function
+    | `Disk store -> Disk.number_of_shards_available_for_slot store
+    | `Cache cache -> Cache.number_of_shards_available_for_slot cache
 
   let number_of_shards_available st slot_id shard_indexes =
     match source_target st slot_id with

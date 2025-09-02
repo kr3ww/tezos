@@ -25,6 +25,11 @@ module Shards : sig
   val number_of_shards_available :
     t -> Types.slot_id -> int list -> int tzresult Lwt.t
 
+  (** [number_of_shards_available store slot_id ] returns the
+      number of shards stored for the given [slot_id]. *)
+  val number_of_shards_available_for_slot :
+    t -> Types.slot_id -> int tzresult Lwt.t
+
   (** [write_all store slot_id shards] adds to the shard store all the
       given shards of the given slot id. *)
   val write_all :
