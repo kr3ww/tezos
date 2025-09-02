@@ -60,20 +60,24 @@ oc.build:static-x86_64-linux-binaries:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
-  - key: rust-targets-$CI_JOB_NAME_SLUG-$CI_COMMIT_REF_SLUG
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: rust-targets-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_target
     fallback_keys:
     - rust-targets-$CI_JOB_NAME_SLUG
-    policy: pull-push
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
@@ -127,14 +131,18 @@ documentation.docgen:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   interruptible: true
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -200,14 +208,18 @@ documentation.odoc:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   interruptible: true
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh

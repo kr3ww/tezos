@@ -1491,20 +1491,20 @@ module Cache = struct
            "dune cache trim --size=" ^ cache_size;
          ]
 
-  let enable_sccache ?key ?error_log ?idle_timeout ?log
+  let enable_sccache ?(push = false) ?error_log ?idle_timeout ?log
       ?(path = "$CI_PROJECT_DIR/_sccache") ?(cache_size = "5G") job =
-    let key =
-      Option.value
-        ~default:("sccache-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))
-        key
+    let key = sf "sscache-$CI_COMMIT_REF_SLUG" in
+    let fallback_keys =
+      [("sccache-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))]
     in
+    let policy = if push then Gitlab_ci.Types.Pull_push else Pull in
     job
     |> append_variables
          ([("SCCACHE_DIR", path); ("SCCACHE_CACHE_SIZE", cache_size)]
          @ opt_var "SCCACHE_ERROR_LOG" Fun.id error_log
          @ opt_var "SCCACHE_IDLE_TIMEOUT" Fun.id idle_timeout
          @ opt_var "SCCACHE_LOG" Fun.id log)
-    |> append_cache (cache ~key [path])
+    |> append_cache (cache ~key ~fallback_keys ~policy [path])
     (* Starts sccache and sets [RUSTC_WRAPPER] *)
     |> append_before_script [". ./scripts/ci/sccache-start.sh"]
     |> append_after_script ["./scripts/ci/sccache-stop.sh"]
@@ -1519,27 +1519,25 @@ module Cache = struct
 
   let enable_networked_cargo = append_variables [("CARGO_NET_OFFLINE", "false")]
 
-  let enable_cargo_cache job =
+  let enable_cargo_cache ?(push = false) job =
+    let key = sf "cargo-$CI_COMMIT_REF_SLUG" in
+    let fallback_keys =
+      [("cargo-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))]
+    in
+    let policy = if push then Gitlab_ci.Types.Pull_push else Pull in
     job
     |> append_cache
-         (cache
-            ~key:("cargo-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))
-            [cargo_home // "registry/cache"])
+         (cache ~key ~fallback_keys ~policy [cargo_home // "registry/cache"])
     (* Allow Cargo to access the network *)
     |> enable_networked_cargo
 
-  let enable_cargo_target_caches ?key job =
-    let key =
-      let open Gitlab_ci.Predefined_vars in
-      Option.value
-        ~default:
-          (sf "rust-targets-%s-$CI_COMMIT_REF_SLUG" (show ci_job_name_slug))
-        key
-    in
+  let enable_cargo_target_caches ?(push = false) job =
+    let key = sf "rust-targets-$CI_COMMIT_REF_SLUG" in
     let fallback_keys =
       [("rust-targets-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))]
     in
     let cache_dir = "$CI_PROJECT_DIR" // "_target" in
+    let policy = if push then Gitlab_ci.Types.Pull_push else Pull in
     job
     |> append_variables
          [
@@ -1548,7 +1546,7 @@ module Cache = struct
            ( "OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR",
              cache_dir // "etherlink_wasm_runtime" );
          ]
-    |> append_cache (cache ~key ~fallback_keys [cache_dir])
+    |> append_cache (cache ~key ~fallback_keys ~policy [cache_dir])
 end
 
 (** A set of internally and externally built images.

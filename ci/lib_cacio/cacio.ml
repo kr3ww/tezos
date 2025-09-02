@@ -34,7 +34,7 @@ let show_stage = function
 type need = Job | Artifacts
 
 type sccache_config = {
-  key : string option;
+  push : bool option;
   error_log : string option;
   idle_timeout : string option;
   log : string option;
@@ -42,8 +42,12 @@ type sccache_config = {
   cache_size : string option;
 }
 
-let sccache ?key ?error_log ?idle_timeout ?log ?path ?cache_size () =
-  {key; error_log; idle_timeout; log; path; cache_size}
+let sccache ?push ?error_log ?idle_timeout ?log ?path ?cache_size () =
+  {push; error_log; idle_timeout; log; path; cache_size}
+
+type cargo_cache_config = {push : bool option}
+
+let cargo_cache ?push () = {push}
 
 (* Conditions are disjunctions: the job is included in the pipeline if
    ANY file in [changed] changed, or if the merge request has ANY of the [label]s. *)
@@ -73,7 +77,7 @@ type job = {
   variables : Gitlab_ci.Types.variables option;
   script : string list;
   artifacts : Gitlab_ci.Types.artifacts option;
-  cargo_cache : bool;
+  cargo_cache : cargo_cache_config option;
   sccache : sccache_config option;
   allow_failure : Gitlab_ci.Types.allow_failure_job option;
 }
@@ -439,14 +443,15 @@ let convert_graph ~with_condition (graph : fixed_job_graph) : tezos_job_graph =
                 ?artifacts
                 ?allow_failure
                 script
-              |> (if cargo_cache then Tezos_ci.Cache.enable_cargo_cache
-                  else Fun.id)
+              |> (match cargo_cache with
+                 | None -> Fun.id
+                 | Some {push} -> Tezos_ci.Cache.enable_cargo_cache ?push)
               |>
               match sccache with
               | None -> Fun.id
-              | Some {key; error_log; idle_timeout; log; path; cache_size} ->
+              | Some {push; error_log; idle_timeout; log; path; cache_size} ->
                   Tezos_ci.Cache.enable_sccache
-                    ?key
+                    ?push
                     ?error_log
                     ?idle_timeout
                     ?log
@@ -504,7 +509,7 @@ module type COMPONENT_API = sig
     ?needs_legacy:(need * Tezos_ci.tezos_job) list ->
     ?variables:Gitlab_ci.Types.variables ->
     ?artifacts:Gitlab_ci.Types.artifacts ->
-    ?cargo_cache:bool ->
+    ?cargo_cache:cargo_cache_config ->
     ?sccache:sccache_config ->
     ?allow_failure:Gitlab_ci.Types.allow_failure_job ->
     string ->
@@ -547,7 +552,7 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
 
   let job ~__POS__:source_location ~stage ~description ?provider ?arch ?cpu
       ?storage ~image ?only_if_changed ?(force_if_label = []) ?(needs = [])
-      ?(needs_legacy = []) ?variables ?artifacts ?(cargo_cache = false) ?sccache
+      ?(needs_legacy = []) ?variables ?artifacts ?cargo_cache ?sccache
       ?allow_failure name script =
     let name = Component.name ^ "." ^ name in
     (* Check that no dependency is in an ulterior stage. *)

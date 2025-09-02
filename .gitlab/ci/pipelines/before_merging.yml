@@ -443,15 +443,19 @@ oc.build_arm64-released:
   - oc.docker:ci:arm64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
     policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
     policy: pull-push
-  - key: rust-targets-$CI_JOB_NAME_SLUG-$CI_COMMIT_REF_SLUG
+  - key: rust-targets-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_target
     fallback_keys:
@@ -500,20 +504,24 @@ oc.build_arm64-extra-dev:
   - oc.docker:ci:arm64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
-  - key: rust-targets-$CI_JOB_NAME_SLUG-$CI_COMMIT_REF_SLUG
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: rust-targets-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_target
     fallback_keys:
     - rust-targets-$CI_JOB_NAME_SLUG
-    policy: pull-push
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
@@ -564,20 +572,24 @@ oc.build_arm64-extra-exp:
   - oc.docker:ci:arm64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
-  - key: rust-targets-$CI_JOB_NAME_SLUG-$CI_COMMIT_REF_SLUG
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: rust-targets-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_target
     fallback_keys:
     - rust-targets-$CI_JOB_NAME_SLUG
-    policy: pull-push
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
@@ -654,20 +666,24 @@ oc.build:static-x86_64-linux-binaries:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
-  - key: rust-targets-$CI_JOB_NAME_SLUG-$CI_COMMIT_REF_SLUG
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: rust-targets-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_target
     fallback_keys:
     - rust-targets-$CI_JOB_NAME_SLUG
-    policy: pull-push
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
@@ -733,20 +749,24 @@ oc.build:static-arm64-linux-binaries:
   - oc.docker:ci:arm64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
-  - key: rust-targets-$CI_JOB_NAME_SLUG-$CI_COMMIT_REF_SLUG
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: rust-targets-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_target
     fallback_keys:
     - rust-targets-$CI_JOB_NAME_SLUG
-    policy: pull-push
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
@@ -824,15 +844,19 @@ oc.build_x86_64-released:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
     policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
     policy: pull-push
-  - key: rust-targets-$CI_JOB_NAME_SLUG-$CI_COMMIT_REF_SLUG
+  - key: rust-targets-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_target
     fallback_keys:
@@ -933,20 +957,24 @@ oc.build_amd64-extra-dev:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
-  - key: rust-targets-$CI_JOB_NAME_SLUG-$CI_COMMIT_REF_SLUG
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: rust-targets-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_target
     fallback_keys:
     - rust-targets-$CI_JOB_NAME_SLUG
-    policy: pull-push
+    policy: pull
   - key: dune_cache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_dune_cache
@@ -1049,20 +1077,24 @@ oc.build_amd64-extra-exp:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
-  - key: rust-targets-$CI_JOB_NAME_SLUG-$CI_COMMIT_REF_SLUG
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: rust-targets-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_target
     fallback_keys:
     - rust-targets-$CI_JOB_NAME_SLUG
-    policy: pull-push
+    policy: pull
   - key: dune_cache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_dune_cache
@@ -1131,14 +1163,18 @@ wasm-runtime-check:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
@@ -1210,14 +1246,18 @@ oc.build_kernels:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
   cache:
-  - key: sccache-$CI_JOB_NAME_SLUG
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
-  - key: cargo-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -1300,14 +1340,18 @@ oc.build_dsn_node:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
   cache:
-  - key: sccache-$CI_JOB_NAME_SLUG
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
-  - key: cargo-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -1399,14 +1443,18 @@ build_octez_source:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
@@ -1451,20 +1499,24 @@ etherlink.build:static-x86_64:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
-  - key: rust-targets-$CI_JOB_NAME_SLUG-$CI_COMMIT_REF_SLUG
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: rust-targets-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_target
     fallback_keys:
     - rust-targets-$CI_JOB_NAME_SLUG
-    policy: pull-push
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
@@ -1511,20 +1563,24 @@ etherlink.build:static-arm64:
   - oc.docker:ci:arm64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
-  - key: rust-targets-$CI_JOB_NAME_SLUG-$CI_COMMIT_REF_SLUG
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: rust-targets-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_target
     fallback_keys:
     - rust-targets-$CI_JOB_NAME_SLUG
-    policy: pull-push
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
@@ -1588,14 +1644,18 @@ build-layer1-profiling:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
@@ -1767,14 +1827,18 @@ kaitai_checks:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
@@ -1844,14 +1908,18 @@ oc.check_lift_limits_patch:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
@@ -1944,14 +2012,18 @@ oc.integration:compiler-rejections:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
@@ -2044,14 +2116,18 @@ oc.script:snapshot_alpha_and_link:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   - key: dune_cache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_dune_cache
@@ -2238,10 +2314,12 @@ mir_unit:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
-    key: cargo-$CI_JOB_NAME_SLUG
+    key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -2273,10 +2351,12 @@ mir_tzt:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
-    key: cargo-$CI_JOB_NAME_SLUG
+    key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -2310,14 +2390,18 @@ test_sdk_rust:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -2357,14 +2441,18 @@ test_sdk_bindings:
   - oc.docker:rust-sdk-bindings:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . $HOME/.venv/bin/activate
@@ -2407,14 +2495,18 @@ test_kernels:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -2458,14 +2550,18 @@ test_etherlink_kernel:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -2507,14 +2603,18 @@ test_etherlink_firehose:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -2549,14 +2649,18 @@ audit_riscv_deps:
   dependencies: []
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -2597,14 +2701,18 @@ check_riscv_kernels:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -2647,14 +2755,18 @@ test_evm_compatibility:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -2764,14 +2876,18 @@ oc.unit:non-proto-x86_64:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   - key: dune_cache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_dune_cache
@@ -2840,14 +2956,18 @@ oc.unit:etherlink-x86_64:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   - key: dune_cache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_dune_cache
@@ -2934,14 +3054,18 @@ oc.unit:other-x86_64:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   - key: dune_cache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_dune_cache
@@ -3028,14 +3152,18 @@ oc.unit:proto-x86_64:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   - key: dune_cache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_dune_cache
@@ -3122,14 +3250,18 @@ oc.unit:non-proto-arm64:
   - oc.docker:ci:arm64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
@@ -3253,14 +3385,18 @@ oc.unit:protocol_compiles:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
@@ -4431,14 +4567,18 @@ documentation.docgen:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   interruptible: true
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -4554,14 +4694,18 @@ documentation.odoc:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   interruptible: true
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -4741,14 +4885,18 @@ teztale.build-arm64:
   - oc.docker:ci:arm64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   interruptible: true
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -4792,14 +4940,18 @@ teztale.build-x86_64:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
-  - key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
-    policy: pull-push
-  - key: sccache-$CI_JOB_NAME_SLUG
+    fallback_keys:
+    - cargo-$CI_JOB_NAME_SLUG
+    policy: pull
+  - key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   interruptible: true
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh

@@ -106,7 +106,7 @@ let job_odoc =
          ~expire_in:(Duration (Hours 4))
          (* Path must be terminated with / to expose artifact (gitlab-org/gitlab#/36706) *)
          ["docs/_build/api/odoc/"; "docs/odoc.log"])
-    ~cargo_cache:true
+    ~cargo_cache:(Cacio.cargo_cache ())
     ~sccache:(Cacio.sccache ())
     [
       "eval $(opam env)";
@@ -204,7 +204,7 @@ let job_docgen =
            "docs/api/errors.rst";
            "docs/shell/p2p_api.rst";
          ])
-    ~cargo_cache:true
+    ~cargo_cache:(Cacio.cargo_cache ())
     ~sccache:(Cacio.sccache ())
     ["eval $(opam env)"; "make -C docs -j docexes-gen"]
 
@@ -271,7 +271,7 @@ let job_publish =
     ~stage:Publish
     ~description:"Publish the documentation to octez.com/docs."
     ~needs:[(Artifacts, job_build_all `full `static)]
-    ~cargo_cache:true
+    ~cargo_cache:(Cacio.cargo_cache ())
     ~sccache:(Cacio.sccache ())
     [
       "eval $(opam env)";

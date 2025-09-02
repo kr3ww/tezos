@@ -53,7 +53,7 @@ type sccache_config
 
     See {!Tezos_ci.enable_sccache}. *)
 val sccache :
-  ?key:string ->
+  ?push:bool ->
   ?error_log:string ->
   ?idle_timeout:string ->
   ?log:string ->
@@ -61,6 +61,14 @@ val sccache :
   ?cache_size:string ->
   unit ->
   sccache_config
+
+(** Configuration of cargo_cache. *)
+type cargo_cache_config
+
+(** Make an cargo_cache configuration.
+
+    See {!Tezos_ci.enable_cargo_cache}. *)
+val cargo_cache : ?push:bool -> unit -> cargo_cache_config
 
 (** Pipeline jobs.
 
@@ -204,7 +212,7 @@ module type COMPONENT_API = sig
     ?needs_legacy:(need * Tezos_ci.tezos_job) list ->
     ?variables:Gitlab_ci.Types.variables ->
     ?artifacts:Gitlab_ci.Types.artifacts ->
-    ?cargo_cache:bool ->
+    ?cargo_cache:cargo_cache_config ->
     ?sccache:sccache_config ->
     ?allow_failure:Gitlab_ci.Types.allow_failure_job ->
     string ->

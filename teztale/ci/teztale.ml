@@ -34,7 +34,7 @@ let job_build =
          ~when_:On_success
          ["teztale-binaries/" ^ arch_string ^ "/octez-teztale-*"])
     ~variables:[("PROFILE", "static")]
-    ~cargo_cache:true
+    ~cargo_cache:(Cacio.cargo_cache ())
     ~sccache:(Cacio.sccache ~cache_size:"2G" ())
     [
       "./scripts/ci/take_ownership.sh";

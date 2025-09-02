@@ -103,10 +103,12 @@ oc.build-rockylinux:
   dependencies: []
   timeout: 60 minutes
   cache:
-    key: sccache-$CI_JOB_NAME_SLUG
+    key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -149,10 +151,12 @@ oc.build-rockylinux-data:
   dependencies: []
   timeout: 60 minutes
   cache:
-    key: sccache-$CI_JOB_NAME_SLUG
+    key: sscache-$CI_COMMIT_REF_SLUG
     paths:
     - $CI_PROJECT_DIR/_sccache
-    policy: pull-push
+    fallback_keys:
+    - sccache-$CI_JOB_NAME_SLUG
+    policy: pull
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
