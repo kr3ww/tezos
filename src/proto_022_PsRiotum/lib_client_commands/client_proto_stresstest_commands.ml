@@ -1923,8 +1923,171 @@ let fund_accounts_from_source : Protocol_client_context.full Tezos_clic.command
       let*! () = log Notice (fun () -> cctxt#message "Done.@.") in
       return_unit)
 
+type dal_state = {
+  current_head_on_start : Block_hash.t;
+  mutable source : source_origin;
+  targeted_slot : int option;
+  mutable last_block : Block_hash.t;
+  mutable last_level : int;
+  mutable target_block : Block_hash.t;
+      (** The block on top of which we are injecting transactions (HEAD~2). *)
+  new_block_condition : unit Lwt_condition.t;
+}
+
+let mk_dal_commitment (cctxt : Protocol_client_context.full) state
+    (src : source) =
+  let open Lwt_result_syntax in
+  (* TODO: use state.targeted_slot *)
+  let slot_index = Dal.Slot_index.zero in
+  let commitment = Alpha_context.Dal.Slot.Commitment.zero in
+  let commitment_proof = Alpha_context.Dal.Slot.Commitment_proof.zero in
+  let commitment : Dal.Operations.Publish_commitment.t =
+    {slot_index; commitment; commitment_proof}
+  in
+  let* counter =
+    Alpha_services.Contract.counter cctxt (`Main, `Head 0) src.pkh
+  in
+  let counter = Manager_counter.succ counter in
+  let dal_publish_commitment =
+    Manager_operation
+      {
+        source = src.pkh;
+        fee = Tez.of_mutez_exn 800L;
+        counter;
+        gas_limit = cost_of_manager_operation;
+        storage_limit = Z.zero;
+        operation = Dal_publish_commitment commitment;
+      }
+  in
+  let op = Single dal_publish_commitment in
+  let*! () =
+    log Info (fun () ->
+        cctxt#message
+          "injecting dal publish commitment from %a "
+          Signature.Public_key_hash.pp
+          src.pkh)
+  in
+  (* NB: regardless of our best efforts to keep track of counters, injection can fail with
+         "counter in the future" if a block switch happens in between the moment we
+         get the branch and the moment we inject, and the new block does not include
+         all the operations we injected. *)
+  let* _ = inject_contents cctxt state.target_block src.sk op in
+  return_unit
+
+let launch_dal (cctxt : Protocol_client_context.full) (_parameters : parameters)
+    (state : dal_state) =
+  let on_new_head :
+      Block_hash.t * Tezos_base.Block_header.t -> unit tzresult Lwt.t =
+    (* Because of how Tenderbake works the target block should stay 2
+       blocks in the past because this guarantees that we are targeting a
+       block that is decided. *)
+    let open Lwt_result_syntax in
+    let update_target_block () =
+      let* target_block =
+        Shell_services.Blocks.hash cctxt ~block:(`Head 2) ()
+      in
+      state.target_block <- target_block ;
+      return_unit
+    in
+    fun (new_block_hash, new_block_header) ->
+      let* () = update_target_block () in
+      let* () =
+        if not (Block_hash.equal new_block_hash state.last_block) then (
+          state.last_block <- new_block_hash ;
+          state.last_level <- Int32.to_int new_block_header.shell.level ;
+          mk_dal_commitment cctxt state state.source.source)
+        else return_unit
+      in
+      Lwt_condition.broadcast state.new_block_condition () ;
+      return_unit
+  in
+  let open Lwt_result_syntax in
+  let* heads_iteration, stopper = heads_iter cctxt on_new_head in
+  (* The head iteration stops at protocol change. *)
+  let* () = Lwt.pick [heads_iteration] in
+  (match Lwt.state heads_iteration with Lwt.Return _ -> () | _ -> stopper ()) ;
+  return_unit
+
+let slot_arg =
+  let open Tezos_clic in
+  arg
+    ~long:"slot"
+    ~placeholder:"integer | +integer"
+    ~doc:"Slot for which the DAL publish commitment will be created"
+    (parameter (fun (cctxt : Protocol_client_context.full) s ->
+         let open Lwt_result_syntax in
+         match int_of_string s with
+         | exception _ ->
+             cctxt#error "While parsing --slot: invalid integer literal"
+         | i when i <= 0 ->
+             cctxt#error "While parsing --slot: negative integer or zero"
+         | i -> return i))
+
+let generate_dal_commitment =
+  let open Tezos_clic in
+  command
+    ~group
+    ~desc:"Generate dal commitment"
+    (args4 level_limit_arg verbose_arg debug_arg slot_arg)
+    (prefixes ["stresstest"; "dal"; "commitment"; "from"]
+    @@ source_key_arg @@ stop)
+    (fun (level_limit, verbose_flag, debug_flag, targeted_slot)
+         source_pkh
+         (cctxt : Protocol_client_context.full)
+       ->
+      let open Lwt_result_syntax in
+      (verbosity :=
+         match (debug_flag, verbose_flag) with
+         | true, _ -> Debug
+         | false, true -> Info
+         | false, false -> Notice) ;
+      let parameters =
+        default_parameters
+        |> set_option level_limit (fun parameter level_limit ->
+               {parameter with level_limit = Some level_limit})
+      in
+      let* current_head_on_start = Shell_services.Blocks.hash cctxt () in
+      let* header_on_start =
+        Shell_services.Blocks.Header.shell_header cctxt ()
+      in
+      let* () =
+        if header_on_start.level <= 2l then
+          cctxt#error
+            "The level of the head (%a) needs to be greater than 2 and is \
+             actually %ld."
+            Block_hash.pp
+            current_head_on_start
+            header_on_start.level
+        else return_unit
+      in
+      let* current_target_block =
+        Shell_services.Blocks.hash cctxt ~block:(`Head 2) ()
+      in
+      let*! source = normalize_source cctxt (Wallet_pkh source_pkh) in
+      let source =
+        match source with Some source -> source | None -> assert false
+      in
+      let state : dal_state =
+        {
+          current_head_on_start;
+          source;
+          targeted_slot;
+          last_block = current_head_on_start;
+          last_level = Int32.to_int header_on_start.level;
+          target_block = current_target_block;
+          new_block_condition = Lwt_condition.create ();
+        }
+      in
+      ignore
+        (Lwt_exit.register_clean_up_callback
+           ~loc:__LOC__
+           ~after:[]
+           (fun _retcode -> Lwt.return_unit)) ;
+      launch_dal cctxt parameters state)
+
 let commands =
   [
+    generate_dal_commitment;
     generate_random_transactions;
     estimate_transaction_costs;
     Smart_contracts.originate_command;
