@@ -20,7 +20,7 @@ tezos-smart-rollup-host.workspace = true
 num-bigint.workspace = true
 tezos_data_encoding.workspace = true
 nom.workspace = true
-
+tezos-evm-logging.workspace = true
 rlp.workspace = true
 mir.workspace = true
 

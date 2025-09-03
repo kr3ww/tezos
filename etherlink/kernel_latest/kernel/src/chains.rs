@@ -525,6 +525,12 @@ impl ChainConfigTrait for MichelsonChainConfig {
 
         // Create a Tezos block from the block in progress
         let tezblock = TezBlock::new(number, timestamp, previous_hash, applied)?;
+        if !tezblock.operations.is_empty() {
+            host.write_debug(&format!(
+                "Creating TezBlock with {:?} operations",
+                tezblock.operations
+            ));
+        }
         let new_block = L2Block::Tezlink(tezblock);
         let root = self.storage_root_path();
         crate::block_storage::store_current(host, &root, &new_block)

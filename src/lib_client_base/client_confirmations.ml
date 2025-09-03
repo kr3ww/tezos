@@ -44,18 +44,19 @@ type operation_status =
 let wait_for_operation_inclusion (ctxt : #Client_context.full) ~chain
     ?(predecessors = 10) ?(confirmations = 1) ?branch operation_hash =
   let open Lwt_result_syntax in
+  let debug msg =
+    prerr_endline msg ;
+    flush stderr
+  in
+  debug "Execution Step: Starting wait_for_operation_inclusion" ;
   let exception WrapError of error list in
   let exception Outdated of Operation_hash.t in
-  (* Table of known blocks:
-     - None: if neither the block or its predecessors contains the operation
-     - (Some ((hash, i, j), n)):
-          if the `hash` contains the operation in list `i` at position `j`
-          and if `hash` denotes the `n-th` predecessors of the block. *)
   let blocks : ((Block_hash.t * int * int) * int) option Block_hash.Table.t =
     Block_hash.Table.create ~random:true confirmations
   in
-  (* Fetch _all_ the 'unknown' predecessors af a block. *)
+  debug "Execution Step: Created blocks table" ;
   let fetch_predecessors (hash, header) =
+    debug "Execution Step: Fetching predecessors" ;
     let rec loop acc (_hash, header) =
       let predecessor = header.Block_header.predecessor in
       if Block_hash.Table.mem blocks predecessor then return acc
@@ -72,7 +73,9 @@ let wait_for_operation_inclusion (ctxt : #Client_context.full) ~chain
     in
     let*! r = loop [(hash, header.Block_header.shell)] (hash, header.shell) in
     match r with
-    | Ok blocks -> Lwt.return blocks
+    | Ok blocks ->
+        debug "Execution Step: Successfully fetched predecessors" ;
+        Lwt.return blocks
     | Error err ->
         let*! () =
           ctxt#warning
@@ -80,20 +83,24 @@ let wait_for_operation_inclusion (ctxt : #Client_context.full) ~chain
             pp_print_trace
             err
         in
-        (* Will be retried when a new head arrives *)
+        debug "Execution Step: Error while fetching predecessors" ;
         Lwt.return_nil
   in
-  (* Check whether a block as enough confirmations. This function
-     assumes that the block predecessor has been processed already. *)
   let process hash header =
+    debug "Execution Step: Processing block" ;
     let block = `Hash (hash, 0) in
+    debug ("Execution Step: Processing block " ^ Block_hash.to_b58check hash) ;
     let predecessor = header.Tezos_base.Block_header.predecessor in
+    debug
+      ("Execution Step: Predecessor is " ^ Block_hash.to_b58check predecessor) ;
     let pred_block =
       WithExceptions.Option.to_exn ~none:Not_found
       @@ Block_hash.Table.find blocks predecessor
     in
+    debug "Execution Step: Found predecessor in table" ;
     match pred_block with
     | Some (block_with_op, n) ->
+        debug "Execution Step: Predecessor had the operation" ;
         let*! () =
           ctxt#answer
             "Operation received %d confirmations as of block: %a"
@@ -102,9 +109,20 @@ let wait_for_operation_inclusion (ctxt : #Client_context.full) ~chain
             hash
         in
         Block_hash.Table.add blocks hash (Some (block_with_op, n + 1)) ;
-        if n + 1 < confirmations then return Pending
-        else return (Confirmed block_with_op)
+        if n + 1 < confirmations then (
+          debug "Execution Step: Operation still pending" ;
+          return Pending)
+        else (
+          debug "Execution Step: Operation confirmed" ;
+          return (Confirmed block_with_op))
     | None -> (
+        debug
+          "Execution Step: Predecessor did not have the operation, checking \
+           current block" ;
+        debug
+          (Printf.sprintf
+             "Execution Step: Fetching operations for block %s"
+             (Block_hash.to_b58check hash)) ;
         let* operations =
           Shell_services.Blocks.Operation_hashes.operation_hashes
             ctxt
@@ -112,9 +130,11 @@ let wait_for_operation_inclusion (ctxt : #Client_context.full) ~chain
             ~block
             ()
         in
+        debug "Execution Step: Fetched operations in block" ;
         match in_block operation_hash operations with
         | None ->
             Block_hash.Table.add blocks hash None ;
+            debug "Execution Step: Operation still not found" ;
             return Still_not_found
         | Some (i, j) ->
             let*! () =
@@ -126,11 +146,15 @@ let wait_for_operation_inclusion (ctxt : #Client_context.full) ~chain
                 j
             in
             Block_hash.Table.add blocks hash (Some ((hash, i, j), 0)) ;
-            if confirmations <= 0 then return (Confirmed (hash, i, j))
-            else return Pending)
+            if confirmations <= 0 then (
+              debug "Execution Step: Operation confirmed immediately" ;
+              return (Confirmed (hash, i, j)))
+            else (
+              debug "Execution Step: Operation pending" ;
+              return Pending))
   in
-  (* Checks if the given branch is considered alive.*)
   let check_branch_alive () =
+    debug "Execution Step: Checking if branch is alive" ;
     match branch with
     | Some branch_hash -> (
         let*! r =
@@ -138,7 +162,9 @@ let wait_for_operation_inclusion (ctxt : #Client_context.full) ~chain
         in
         match r with
         | Ok live_blocks ->
-            if Block_hash.Set.mem branch_hash live_blocks then Lwt.return_unit
+            if Block_hash.Set.mem branch_hash live_blocks then (
+              debug "Execution Step: Branch is alive" ;
+              Lwt.return_unit)
             else
               let*! () =
                 ctxt#error
@@ -148,18 +174,28 @@ let wait_for_operation_inclusion (ctxt : #Client_context.full) ~chain
                   Operation_hash.pp
                   operation_hash
               in
+              debug "Execution Step: Branch is outdated" ;
               Lwt.fail (Outdated operation_hash)
-        | Error err -> Lwt.fail (WrapError err))
-    | None -> Lwt.return_unit
+        | Error err ->
+            debug "Execution Step: Error while checking branch" ;
+            Lwt.fail (WrapError err))
+    | None ->
+        debug "Execution Step: No branch specified" ;
+        Lwt.return_unit
   in
   let* stream, stop = Shell_services.Monitor.heads ctxt chain in
   let*! o = Lwt_stream.get stream in
   match o with
-  | None -> assert false
+  | None ->
+      debug "Execution Step: No head found in stream" ;
+      assert false
   | Some (head, _) ->
+      debug "Execution Step: Head found, starting loop" ;
       let rec loop n =
-        if n >= 0 then
-          (*Search for the operation in the n head predecessors*)
+        if n >= 0 then (
+          debug
+            ("Execution Step: Searching in head predecessors, n = "
+           ^ string_of_int n) ;
           let block = `Hash (head, n) in
           let* hash = Shell_services.Blocks.hash ctxt ~chain ~block () in
           let* shell =
@@ -168,17 +204,19 @@ let wait_for_operation_inclusion (ctxt : #Client_context.full) ~chain
           let* r = process hash shell in
           match r with
           | Confirmed block ->
+              debug "Execution Step: Operation confirmed in loop" ;
               stop () ;
               return block
-          | Pending | Still_not_found -> loop (n - 1)
-        else
-          (*Search for the operation in new heads*)
+          | Pending | Still_not_found ->
+              debug "Execution Step: Operation not found, continuing loop" ;
+              loop (n - 1))
+        else (
+          debug "Execution Step: Searching in new heads" ;
           let* o =
             Lwt.catch
               (fun () ->
                 Lwt_result.ok
                 @@
-                (*Fetching potential unknown blocks from potential new heads*)
                 let stream = Lwt_stream.map_list_s fetch_predecessors stream in
                 Lwt_stream.find_s
                   (fun (hash, header) ->
@@ -195,12 +233,16 @@ let wait_for_operation_inclusion (ctxt : #Client_context.full) ~chain
                 | WrapError e -> Lwt.return_error e | exn -> Lwt.reraise exn)
           in
           match o with
-          | None -> failwith "..."
+          | None ->
+              debug "Execution Step: No new head found" ;
+              failwith "..."
           | Some (hash, _) -> (
               stop () ;
               match Block_hash.Table.find blocks hash with
               | None | Some None -> assert false
-              | Some (Some (hash, _)) -> return hash)
+              | Some (Some (hash, _)) ->
+                  debug "Execution Step: Operation confirmed in new head" ;
+                  return hash))
       in
       let* block_hook =
         match branch with
@@ -228,7 +270,6 @@ let wait_for_operation_inclusion (ctxt : #Client_context.full) ~chain
             in
             let head_level = Int32.to_int head_header.level in
             let block_hook = min predecessors (head_level - 1) in
-            (* this assertion ensures that the RPC call right below does not fail *)
             assert (head_level - (block_hook + 1) >= 0) ;
             return block_hook
       in

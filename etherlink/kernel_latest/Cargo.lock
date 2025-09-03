@@ -3356,6 +3356,7 @@ dependencies = [
  "primitive-types",
  "rand 0.9.1",
  "rlp",
+ "tezos-evm-logging-latest",
  "tezos-smart-rollup",
  "tezos-smart-rollup-host",
  "tezos_crypto_rs",

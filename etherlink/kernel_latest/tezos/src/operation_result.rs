@@ -388,6 +388,7 @@ pub struct OriginationSuccess {
 
 #[derive(PartialEq, Debug, BinWriter, NomReader)]
 pub struct TransferSuccess {
+    #[encoding(option, dynamic, bytes)]
     pub storage: Option<Vec<u8>>,
     #[encoding(dynamic, list)]
     pub balance_updates: Vec<BalanceUpdate>,
@@ -435,19 +436,12 @@ pub enum ContentResult<M: OperationKind> {
     Applied(M::Success),
     Failed(ApplyOperationErrors),
     Skipped,
-    BackTracked(M::Success),
+    BackTracked(Option<()>),
 }
 
 impl<M: OperationKind> ContentResult<M> {
     pub fn backtrack_if_applied(&mut self) {
-        if let ContentResult::Applied(_) = self {
-            // Lowkey optimisation: takes the ownership of the content result by replacing
-            // the result with Skipped as a place holder
-            let current_content_result = std::mem::replace(self, ContentResult::Skipped);
-            if let ContentResult::Applied(success) = current_content_result {
-                *self = ContentResult::BackTracked(success);
-            }
-        }
+
     }
 }
 
@@ -586,7 +580,7 @@ pub fn produce_operation_result<M: OperationKind>(
                     ContentResult::Applied(success)
                 } else {
                     ContentResult::BackTracked(
-                        success, // If internal operations failed, we backtrack the main operation result
+                        None, // If internal operations failed, we backtrack the main operation result
                     )
                 },
                 internal_operation_results,

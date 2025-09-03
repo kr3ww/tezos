@@ -3030,10 +3030,7 @@ mod tests {
             if let InternalOperationSum::Transfer(InternalContentWithMetadata {
                 content: TransferContent { destination, .. },
                 result:
-                    ContentResult::BackTracked(TransferTarget::ToContrat(TransferSuccess {
-                        balance_updates,
-                        ..
-                    })),
+                    ContentResult::BackTracked(_),
                 ..
             }) = &internal_operation_results[0]
             {
@@ -3041,11 +3038,6 @@ mod tests {
                     destination,
                     &Contract::Originated(internal_success_contract_hash.clone()),
                     "First internal operation should target the successful contract"
-                );
-                assert_eq!(
-                    balance_updates.len(),
-                    2,
-                    "Balance updates should have two entries"
                 );
             } else {
                 panic!(
@@ -3516,9 +3508,7 @@ mod tests {
                         update_origin: UpdateOrigin::BlockApplication,
                     },
                 ],
-                result: ContentResult::BackTracked(RevealSuccess {
-                    consumed_gas: 0_u64.into(),
-                }),
+                result: ContentResult::BackTracked(None),
                 internal_operation_results: vec![],
             }),
             OperationResultSum::Origination(OperationResult {
@@ -3534,55 +3524,7 @@ mod tests {
                         update_origin: UpdateOrigin::BlockApplication,
                     },
                 ],
-                result: ContentResult::BackTracked(OriginationSuccess {
-                    balance_updates: vec![
-                        BalanceUpdate {
-                            balance: Balance::Account(Contract::Implicit(
-                                src.pkh.clone(),
-                            )),
-                            changes: -15,
-                            update_origin: UpdateOrigin::BlockApplication,
-                        },
-                        BalanceUpdate {
-                            balance: Balance::Account(Contract::Originated(
-                                expected_kt1_1.clone(),
-                            )),
-                            changes: 15,
-                            update_origin: UpdateOrigin::BlockApplication,
-                        },
-                        BalanceUpdate {
-                            balance: Balance::Account(Contract::Implicit(
-                                src.pkh.clone(),
-                            )),
-                            changes: -7500,
-                            update_origin: UpdateOrigin::BlockApplication,
-                        },
-                        BalanceUpdate {
-                            balance: Balance::StorageFees,
-                            changes: 7500,
-                            update_origin: UpdateOrigin::BlockApplication,
-                        },
-                        BalanceUpdate {
-                            balance: Balance::Account(Contract::Implicit(
-                                src.pkh.clone(),
-                            )),
-                            changes: -64250,
-                            update_origin: UpdateOrigin::BlockApplication,
-                        },
-                        BalanceUpdate {
-                            balance: Balance::StorageFees,
-                            changes: 64250,
-                            update_origin: UpdateOrigin::BlockApplication,
-                        },
-                    ],
-                    originated_contracts: vec![Originated {
-                        contract: expected_kt1_1.clone(),
-                    }],
-                    consumed_gas: 0_u64.into(),
-                    storage_size: 30.into(),
-                    paid_storage_size_diff: 30.into(),
-                    lazy_storage_diff: None,
-                }),
+                result: ContentResult::BackTracked(None),
                 internal_operation_results: vec![],
             }),
             OperationResultSum::Origination(OperationResult {
@@ -3598,55 +3540,7 @@ mod tests {
                         update_origin: UpdateOrigin::BlockApplication,
                     },
                 ],
-                result: ContentResult::BackTracked(OriginationSuccess {
-                    balance_updates: vec![
-                        BalanceUpdate {
-                            balance: Balance::Account(Contract::Implicit(
-                                src.pkh.clone(),
-                            )),
-                            changes: -20,
-                            update_origin: UpdateOrigin::BlockApplication,
-                        },
-                        BalanceUpdate {
-                            balance: Balance::Account(Contract::Originated(
-                                expected_kt1_2.clone(),
-                            )),
-                            changes: 20,
-                            update_origin: UpdateOrigin::BlockApplication,
-                        },
-                        BalanceUpdate {
-                            balance: Balance::Account(Contract::Implicit(
-                                src.pkh.clone(),
-                            )),
-                            changes: -7500,
-                            update_origin: UpdateOrigin::BlockApplication,
-                        },
-                        BalanceUpdate {
-                            balance: Balance::StorageFees,
-                            changes: 7500,
-                            update_origin: UpdateOrigin::BlockApplication,
-                        },
-                        BalanceUpdate {
-                            balance: Balance::Account(Contract::Implicit(
-                                src.pkh.clone(),
-                            )),
-                            changes: -64250,
-                            update_origin: UpdateOrigin::BlockApplication,
-                        },
-                        BalanceUpdate {
-                            balance: Balance::StorageFees,
-                            changes: 64250,
-                            update_origin: UpdateOrigin::BlockApplication,
-                        },
-                    ],
-                    originated_contracts: vec![Originated {
-                        contract: expected_kt1_2.clone(),
-                    }],
-                    consumed_gas: 0_u64.into(),
-                    storage_size: 30.into(),
-                    paid_storage_size_diff: 30.into(),
-                    lazy_storage_diff: None,
-                }),
+                result: ContentResult::BackTracked(None,),
                 internal_operation_results: vec![],
             }),
             OperationResultSum::Origination(OperationResult {

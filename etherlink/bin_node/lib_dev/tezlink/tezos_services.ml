@@ -130,6 +130,10 @@ struct
     let operations =
       Data_encoding.Binary.to_bytes_exn Data_encoding.bytes bytes
     in
+    print_endline
+      (Printf.sprintf
+         "Deserializing operations of size %d bytes"
+         (Bytes.length operations)) ;
     let operations =
       Data_encoding.Binary.of_bytes_exn
         Data_encoding.(
@@ -140,6 +144,8 @@ struct
                bytes))
         operations
     in
+    print_endline
+      (Printf.sprintf "Deserialized %d operations" (List.length operations)) ;
     let operations =
       List.map
         (fun ( hash,
@@ -161,6 +167,8 @@ struct
             : operation))
         operations
     in
+    print_endline
+      (Printf.sprintf "Converted %d operations" (List.length operations)) ;
     return operations
 end
 

@@ -427,6 +427,8 @@ let build_block_static_directory ~l2_chain_id
                ~chain_id
                block.operations
            in
+           print_endline
+             (Printf.sprintf "Found %d operations" (List.length operations)) ;
            return
            @@ List.map
                 (fun (op : Tezos_services.Current_block_services.operation) ->
