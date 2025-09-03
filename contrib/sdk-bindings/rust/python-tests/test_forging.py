@@ -6,11 +6,13 @@ from tezos import (
     forge_message,
     forge_operation,
     Operation,
+    MichelineManager,
     PublicKey,
     PublicKeyHash,
     BlsSignature,
     Contract,
     BlockHash,
+    Entrypoint,
 )
 
 def test_message_forging():
@@ -141,6 +143,43 @@ def test_delegation_forging():
     raw_delegation = delegation.forge()
     expected_bytes = bytes.fromhex('6e02ebfd1371b542831b4be730161d08885c5312e442c518c6bb015a01ff01a7b4ff0f28869d9f9c27d653c73aee41bd7fc777')
     assert raw_delegation == expected_bytes
+
+
+def test_transfer_ticket_forging():
+    """
+    octez-codec encode "023-PtSeouLo.operation.contents" from '{
+      "kind": "transfer_ticket",
+      "source": "tz3QGN21eCcYGbgJmKRrWuousGQ3bMY5h9Cn",
+      "fee": "465",
+      "counter": "9229",
+      "gas_limit": "203",
+      "storage_limit": "92",
+      "ticket_contents": { "prim": "Left", "args": [ { "int": "5" } ] },
+      "ticket_ty": { "prim": "or", "args": [ { "prim": "int" }, { "prim": "nat" } ] },
+      "ticket_ticketer": "tz4FUMswNwamuvJ7UZuHZi9m6utbcXKZcxZQ",
+      "ticket_amount": "73106",
+      "destination": "tz4FUMswNwamuvJ7UZuHZi9m6utbcXKZcxZQ",
+      "entrypoint": "custom"
+    }'
+    """
+    micheline_manager = MichelineManager()
+
+    transfer_ticket = Operation.transfer_ticket(
+        source=PublicKeyHash.from_b58check("tz3QGN21eCcYGbgJmKRrWuousGQ3bMY5h9Cn"),
+        fee=465,
+        counter=9229,
+        gas_limit=203,
+        storage_limit=92,
+        ticket_contents=micheline_manager.parse('Left 5'),
+        ticket_ty=micheline_manager.parse("or int nat"),
+        ticket_ticketer=Contract.from_b58check("tz4FUMswNwamuvJ7UZuHZi9m6utbcXKZcxZQ"),
+        ticket_amount=73106,
+        destination=Contract.from_b58check("tz4FUMswNwamuvJ7UZuHZi9m6utbcXKZcxZQ"),
+        entrypoint=Entrypoint("custom"),
+    )
+    raw_transfer_ticket = transfer_ticket.forge()
+    expected_bytes = bytes.fromhex('9e022b2e33740e90ec23a2b510d3fc38959d45c33855d1038d48cb015c0000000405050005000000060764035b0362000346f13d5f8e603db7fb5f5dcd53950993f7b6763c92bb04000346f13d5f8e603db7fb5f5dcd53950993f7b6763c00000006637573746f6d')
+    assert raw_transfer_ticket == expected_bytes
 
 
 def test_operation_forging():

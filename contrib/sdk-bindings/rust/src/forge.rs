@@ -70,11 +70,12 @@ pub mod operation {
     use super::*;
     use crate::entrypoint::Entrypoint;
     use crate::hash::{BlsSignature, Contract, PublicKey, PublicKeyHash};
+    use crate::micheline::Micheline;
     use crate::Error;
     use tezos_data_encoding::enc::BinWriter;
     use tezos_protocol::operation::{
         DelegationContent, ManagerOperationContent, OperationContent, OriginationContent,
-        Parameters, RevealContent, Script, TransactionContent,
+        Parameters, RevealContent, Script, TransactionContent, TransferTicketContent,
     };
 
     #[derive(uniffi::Object, Debug)]
@@ -202,6 +203,39 @@ pub mod operation {
             }))
         }
 
+        #[allow(clippy::too_many_arguments)]
+        /// Build a transfer-ticket operation.
+        #[uniffi::constructor]
+        pub fn transfer_ticket(
+            source: &PublicKeyHash,
+            fee: u64,
+            counter: u64,
+            gas_limit: u64,
+            storage_limit: u64,
+            ticket_contents: Micheline,
+            ticket_ty: Micheline,
+            ticket_ticketer: &Contract,
+            ticket_amount: u64,
+            destination: &Contract,
+            entrypoint: &Entrypoint,
+        ) -> Self {
+            Self(OperationContent::TransferTicket(ManagerOperationContent {
+                source: source.0.clone(),
+                fee: fee.into(),
+                counter: counter.into(),
+                gas_limit: gas_limit.into(),
+                storage_limit: storage_limit.into(),
+                operation: TransferTicketContent {
+                    ticket_contents: ticket_contents.encode(),
+                    ticket_ty: ticket_ty.encode(),
+                    ticket_ticketer: ticket_ticketer.0.clone(),
+                    ticket_amount: ticket_amount.into(),
+                    destination: destination.0.clone(),
+                    entrypoint: entrypoint.0.clone().into(),
+                },
+            }))
+        }
+
         #[doc = "Forge the operation."]
         pub fn forge(&self) -> Result<Vec<u8>, Error> {
             self.0
@@ -216,6 +250,7 @@ mod tests {
     use super::*;
     use crate::entrypoint::Entrypoint;
     use crate::hash::{BlockHash, BlsSignature, Contract, PublicKey, PublicKeyHash};
+    use crate::micheline::Micheline;
     use operation::*;
 
     // All messages bytes were generated using `octez-codec encode "alpha.script.expr" from '{ "string": "$MSG" }'`
@@ -621,6 +656,59 @@ mod tests {
         assert_eq!(
             bytes, raw_delegation,
             "Delegation must be forged into the expected bytes"
+        );
+    }
+
+    /*
+    octez-codec encode "023-PtSeouLo.operation.contents" from '{
+      "kind": "transfer_ticket",
+      "source": "tz1hnPhMh2wM9h4Hc7QhrVAYN2uGaCY8Avce",
+      "fee": "97",
+      "counter": "8388",
+      "gas_limit": "227",
+      "storage_limit": "761",
+      "ticket_contents": { "int": "100000" },
+      "ticket_ty": { "prim": "mutez" },
+      "ticket_ticketer": "KT1WAzRzNRw3J2VucbrGbJQmMr5TtRXbrxpw",
+      "ticket_amount": "1000",
+      "destination": "tz3dvPvUePzNHz4UEdcv9f1zbifYgzAfjLwr",
+      "entrypoint": "stake"
+    }'
+    */
+    #[test]
+    fn transfer_ticket() {
+        let source = PublicKeyHash::from_b58check("tz1hnPhMh2wM9h4Hc7QhrVAYN2uGaCY8Avce").unwrap();
+
+        let (fee, counter, gas_limit, storage_limit, ticket_amount) = (97, 8388, 227, 761, 1000);
+        let ticket_contents = Micheline::parse("100000").unwrap();
+        let ticket_ty = Micheline::parse("mutez").unwrap();
+        let ticket_ticketer =
+            Contract::from_b58check("KT1WAzRzNRw3J2VucbrGbJQmMr5TtRXbrxpw").unwrap();
+        let destination = Contract::from_b58check("tz3dvPvUePzNHz4UEdcv9f1zbifYgzAfjLwr").unwrap();
+        let entrypoint = Entrypoint::new("stake").unwrap();
+        let transfer_ticket = Operation::transfer_ticket(
+            &source,
+            fee,
+            counter,
+            gas_limit,
+            storage_limit,
+            ticket_contents,
+            ticket_ty,
+            &ticket_ticketer,
+            ticket_amount,
+            &destination,
+            &entrypoint,
+        );
+        let raw_transfer_ticket = transfer_ticket.forge().expect(&format!(
+            "Forging operation {:?} should succeed",
+            transfer_ticket
+        ));
+
+        let bytes =
+            hex::decode("9e00f2e7a0d74a5a5344f2c00fd17a89ddb486df19ab61c441e301f9050000000400a09a0c00000002036a01ecd3862bd4aa2c81ede5fb63e00370b5cc05ec3500e8070002c0f93b8af614acd14441ff392a97f2ed66542ac7000000057374616b65").unwrap();
+        assert_eq!(
+            bytes, raw_transfer_ticket,
+            "Transfer-ticket must be forged into the expected bytes"
         );
     }
 

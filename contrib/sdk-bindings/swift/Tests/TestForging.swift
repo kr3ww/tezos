@@ -13,6 +13,7 @@ class TestForging: XCTestCase {
       ("transactionForging", transactionForging),
       ("originationForging", originationForging),
       ("delegationForging", delegationForging),
+      ("transferTicketForging", transferTicketForging),
       ("operationForging", operationForging),
     ]
 
@@ -179,6 +180,61 @@ class TestForging: XCTestCase {
           0x2b, 0xc9, 0x5f, 0x7e, 0x5f, 0x41, 0xac, 0x78
         ]
         XCTAssertEqual(Array(rawDelegation), expectedBytes)
+    }
+
+    /*
+    octez-codec encode "023-PtSeouLo.operation.contents" from '{
+      "kind": "transfer_ticket",
+      "source": "tz2E2in7AzcP9FxLFijzFEhkqH56ZHnstC6D",
+      "fee": "66831",
+      "counter": "26",
+      "gas_limit": "572",
+      "storage_limit": "33525",
+      "ticket_contents": { "string": "NetXfmBQWdhte7c" },
+      "ticket_ty": { "prim": "chain_id" },
+      "ticket_ticketer": "KT1W2QXMvHWJ2YudUiWDRtGBnZ3sXP4A3Pkx",
+      "ticket_amount": "5",
+      "destination": "KT1W2QXMvHWJ2YudUiWDRtGBnZ3sXP4A3Pkx",
+      "entrypoint": "get"
+    }'
+    */
+    func transferTicketForging() {
+        let michelineManager = MichelineManager()
+
+        let source = try! PublicKeyHash.fromB58check(data: "tz2E2in7AzcP9FxLFijzFEhkqH56ZHnstC6D")
+        let ticketContents = try! michelineManager.parse(micheline: #""NetXfmBQWdhte7c""#)
+        let ticketTy = try! michelineManager.parse(micheline: "chain_id")
+        let contract = try! Contract.fromB58check(data: "KT1W2QXMvHWJ2YudUiWDRtGBnZ3sXP4A3Pkx")
+        let entrypoint = try! Entrypoint(name: "get")
+        let transferTicket = Operation.transferTicket(
+          source: source,
+          fee: 66831,
+          counter: 26,
+          gasLimit: 572,
+          storageLimit: 33525,
+          ticketContents: ticketContents,
+          ticketTy: ticketTy,
+          ticketTicketer: contract,
+          ticketAmount: 5,
+          destination: contract,
+          entrypoint: entrypoint
+        )
+        let rawTransferTicket = try! transferTicket.forge()
+        let expectedBytes: [UInt8] = [
+          0x9e, 0x01, 0x3e, 0xb1, 0x27, 0x6e, 0x1f, 0x29, 0x4b, 0xb9,
+          0x8b, 0xbc, 0x51, 0xd9, 0xf4, 0x31, 0x3f, 0xb2, 0xec, 0x54,
+          0xb9, 0xe4, 0x8f, 0x8a, 0x04, 0x1a, 0xbc, 0x04, 0xf5, 0x85,
+          0x02, 0x00, 0x00, 0x00, 0x14, 0x01, 0x00, 0x00, 0x00, 0x0f,
+          0x4e, 0x65, 0x74, 0x58, 0x66, 0x6d, 0x42, 0x51, 0x57, 0x64,
+          0x68, 0x74, 0x65, 0x37, 0x63, 0x00, 0x00, 0x00, 0x02, 0x03,
+          0x74, 0x01, 0xeb, 0x33, 0xe4, 0x56, 0xde, 0x2b, 0x2b, 0x80,
+          0x95, 0x61, 0xb8, 0x3d, 0x06, 0x4c, 0xfb, 0x2a, 0x7a, 0xa7,
+          0x73, 0x2c, 0x00, 0x05, 0x01, 0xeb, 0x33, 0xe4, 0x56, 0xde,
+          0x2b, 0x2b, 0x80, 0x95, 0x61, 0xb8, 0x3d, 0x06, 0x4c, 0xfb,
+          0x2a, 0x7a, 0xa7, 0x73, 0x2c, 0x00, 0x00, 0x00, 0x00, 0x03,
+          0x67, 0x65, 0x74
+        ]
+        XCTAssertEqual(Array(rawTransferTicket), expectedBytes)
     }
 
     /*
