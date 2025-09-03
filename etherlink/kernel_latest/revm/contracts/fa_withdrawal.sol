@@ -47,15 +47,8 @@ contract FAWithdrawal is ReentrancySafe {
     /// @param depositId The identifier of the deposit to claim.
     function claim(uint256 depositId) external payable nonReentrant {
         // Retrieve deposit
-        bytes memory input = abi.encodeCall(ITable.find_deposit, (depositId));
-        (bool success, bytes memory output) = Constants.ticketTable.call(input);
-        require(success, "Could not find deposit");
-
-        // Decode deposit data
-        ITable.FaDepositWithProxy memory deposit = abi.decode(
-            output,
-            (ITable.FaDepositWithProxy)
-        );
+        ITable.FaDepositWithProxy memory deposit = ITable(Constants.ticketTable)
+            .find_deposit(depositId);
 
         // Encode call data sent to the deposit proxy
         bytes memory proxyCallData = abi.encodeCall(
@@ -77,15 +70,11 @@ contract FAWithdrawal is ReentrancySafe {
         // If proxy succeeds it becomes the ticketOwner if not fallback on the receiver
         address ticketOwner = proxySuccess ? deposit.proxy : deposit.receiver;
 
-        // Call ticketTable.ticket_balance_add
-        bytes memory ticketData = abi.encodeCall(
-            ITable.ticket_balance_add,
-            (deposit.ticketHash, ticketOwner, deposit.amount)
-        );
-        (bool ticketSuccess, ) = Constants.ticketTable.call(ticketData);
-        require(
-            ticketSuccess,
-            "Failed to increment ticket balance: ticket_balance_add call was unsuccessful"
+        // Increase the corresponding ticket balance
+        ITable(Constants.ticketTable).ticket_balance_add(
+            deposit.ticketHash,
+            ticketOwner,
+            deposit.amount
         );
 
         // Emit claimed deposit event
@@ -99,12 +88,7 @@ contract FAWithdrawal is ReentrancySafe {
         );
 
         // Remove deposit
-        bytes memory remove = abi.encodeCall(
-            ITable.remove_deposit,
-            (depositId)
-        );
-        (bool removeSuccess, ) = Constants.ticketTable.call(remove);
-        require(removeSuccess, "Could not remove deposit");
+        ITable(Constants.ticketTable).remove_deposit(depositId);
     }
 
     /// @notice Withdraw a specific amount of FA ticket.
@@ -131,33 +115,21 @@ contract FAWithdrawal is ReentrancySafe {
         // Get and increment global counter
         uint256 counter = ICounter(Constants.globalCounter).get_and_increment();
 
-        // Call ticketTable.ticket_balance_remove
-        bytes memory ticketData = abi.encodeCall(
-            ITable.ticket_balance_remove,
-            (ticketHash, ticketOwner, amount)
-        );
-        (bool ticketSuccess, ) = Constants.ticketTable.call(ticketData);
-        require(
-            ticketSuccess,
-            "Failed to decrement ticket balance: ticket_balance_remove call was unsuccessful"
+        // Decrease the corresponding ticket balance
+        ITable(Constants.ticketTable).ticket_balance_remove(
+            ticketHash,
+            ticketOwner,
+            amount
         );
 
-        // Call outboxSender.push_fa_withdrawal_to_outbox
-        bytes memory outboxData = abi.encodeCall(
-            IOutbox.push_fa_withdrawal_to_outbox,
-            (routingInfo, amount, ticketer, content)
-        );
-        (bool outboxSuccess, bytes memory encoded) = Constants
-            .outboxSender
-            .call(outboxData);
-        require(
-            outboxSuccess,
-            "Failed to produce message: push_fa_withdrawal_to_outbox call unsuccessful"
-        );
-        IOutbox.RoutingInfo memory decoded = abi.decode(
-            encoded,
-            (IOutbox.RoutingInfo)
-        );
+        // Emit standard FA withdrawal outbox message
+        IOutbox.RoutingInfo memory decoded = IOutbox(Constants.outboxSender)
+            .push_fa_withdrawal_to_outbox(
+                routingInfo,
+                amount,
+                ticketer,
+                content
+            );
 
         // Emit withdrawal event
         emit Withdrawal(
@@ -207,21 +179,16 @@ contract FAWithdrawal is ReentrancySafe {
         // Get and increment global counter
         uint256 counter = ICounter(Constants.globalCounter).get_and_increment();
 
-        // Call ticketTable.ticket_balance_remove
-        bytes memory ticketData = abi.encodeCall(
-            ITable.ticket_balance_remove,
-            (ticketHash, ticketOwner, amount)
-        );
-        (bool ticketSuccess, ) = Constants.ticketTable.call(ticketData);
-        require(
-            ticketSuccess,
-            "Failed to decrement ticket balance: ticket_balance_remove call was unsuccessful"
+        // Decrease the corresponding ticket balance
+        ITable(Constants.ticketTable).ticket_balance_remove(
+            ticketHash,
+            ticketOwner,
+            amount
         );
 
-        // Call outboxSender.push_fast_fa_withdrawal_to_outbox
-        bytes memory outboxData = abi.encodeCall(
-            IOutbox.push_fast_fa_withdrawal_to_outbox,
-            (
+        // Emit fast FA withdrawal outbox message
+        IOutbox.RoutingInfo memory decoded = IOutbox(Constants.outboxSender)
+            .push_fast_fa_withdrawal_to_outbox(
                 routingInfo,
                 amount,
                 ticketer,
@@ -229,19 +196,7 @@ contract FAWithdrawal is ReentrancySafe {
                 fastWithdrawalContract,
                 payload,
                 counter
-            )
-        );
-        (bool outboxSuccess, bytes memory encoded) = Constants
-            .outboxSender
-            .call(outboxData);
-        require(
-            outboxSuccess,
-            "Failed to produce message: push_fast_fa_withdrawal_to_outbox call unsuccessful"
-        );
-        IOutbox.RoutingInfo memory decoded = abi.decode(
-            encoded,
-            (IOutbox.RoutingInfo)
-        );
+            );
 
         // Emit withdrawal event
         emit FastFaWithdrawal(

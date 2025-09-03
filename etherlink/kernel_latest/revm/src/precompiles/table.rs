@@ -51,7 +51,6 @@ sol! {
         }
     }
 }
-
 pub(crate) fn table_precompile<CTX, DB>(
     input: &[u8],
     context: &mut CTX,
@@ -99,7 +98,7 @@ where
             {
                 return Ok(revert(format!("adding {amount} balance to {owner} failed, ref. ticket hash: {ticket_hash}, err: {err}")));
             };
-            None
+            Bytes::from(true.abi_encode())
         }
         Table::TableCalls::ticket_balance_remove(Table::ticket_balance_removeCall {
             ticket_hash,
@@ -113,7 +112,7 @@ where
             {
                 return Ok(revert(format!("removing {amount} balance from {owner} failed, ref. ticket hash: {ticket_hash}, err: {err}")));
             };
-            None
+            Bytes::from(true.abi_encode())
         }
         Table::TableCalls::find_deposit(Table::find_depositCall { deposit_id }) => {
             // Only internal error is emitted here
@@ -136,7 +135,7 @@ where
                 ))
                 .unwrap_or_default(),
             };
-            Some(Bytes::copy_from_slice(&sol_deposit.abi_encode_params()))
+            Bytes::from(sol_deposit.abi_encode())
         }
         Table::TableCalls::remove_deposit(Table::remove_depositCall { deposit_id }) => {
             if context
@@ -148,13 +147,13 @@ where
                     "removing deposit with id {deposit_id} failed"
                 )));
             }
-            None
+            Bytes::from(true.abi_encode())
         }
     };
 
     Ok(InterpreterResult {
         result: InstructionResult::Return,
         gas,
-        output: output.unwrap_or_default(),
+        output,
     })
 }

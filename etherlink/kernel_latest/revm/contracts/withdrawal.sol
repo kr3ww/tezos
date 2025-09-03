@@ -52,22 +52,16 @@ contract XTZWithdrawal is ReentrancySafe {
         // Get and increment global counter
         uint256 counter = ICounter(Constants.globalCounter).get_and_increment();
 
-        // Call push_withdrawal_to_outbox
-        bytes memory outboxData = abi.encodeCall(
-            IOutbox.push_withdrawal_to_outbox,
-            (target, mutezAmount)
-        );
-        (bool outboxSuccess, bytes memory receiver) = Constants
-            .outboxSender
-            .call(outboxData);
-        require(outboxSuccess, "Call to the outbox sender failed");
+        // Emit standard XTZ withdrawal outbox message
+        bytes22 receiver = IOutbox(Constants.outboxSender)
+            .push_withdrawal_to_outbox(target, mutezAmount);
 
         // Burn (send to burnAddress)
         (bool sent, ) = Constants.burnAddress.call{value: weiAmount}("");
         require(sent, "Failed to burn");
 
         // Emit withdrawal event
-        emit Withdrawal(weiAmount, msg.sender, bytes22(receiver), counter);
+        emit Withdrawal(weiAmount, msg.sender, receiver, counter);
     }
 
     /// @notice Perform a fast XTZ withdrawal using a Base58-encoded target and contract.
@@ -86,15 +80,15 @@ contract XTZWithdrawal is ReentrancySafe {
         // Get and increment global counter
         uint256 counter = ICounter(Constants.globalCounter).get_and_increment();
 
-        // Call push_fast_withdrawal_to_outbox
-        bytes memory outboxData = abi.encodeCall(
-            IOutbox.push_fast_withdrawal_to_outbox,
-            (target, fastWithdrawalContract, payload, mutezAmount, counter)
-        );
-        (bool outboxSuccess, bytes memory receiver) = Constants
-            .outboxSender
-            .call(outboxData);
-        require(outboxSuccess, "Call to the outbox sender failed");
+        // Emit fast XTZ withdrawal outbox message
+        bytes22 receiver = IOutbox(Constants.outboxSender)
+            .push_fast_withdrawal_to_outbox(
+                target,
+                fastWithdrawalContract,
+                payload,
+                mutezAmount,
+                counter
+            );
 
         // Burn (send to burnAddress)
         (bool sent, ) = Constants.burnAddress.call{value: weiAmount}("");
@@ -102,7 +96,7 @@ contract XTZWithdrawal is ReentrancySafe {
 
         // Emit fast withdrawal event
         emit FastWithdrawal(
-            bytes22(receiver),
+            receiver,
             counter,
             weiAmount,
             block.timestamp,

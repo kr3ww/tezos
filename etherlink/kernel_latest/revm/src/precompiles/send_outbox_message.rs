@@ -290,7 +290,7 @@ where
                 destination,
             );
             context.journal_mut().push_withdrawal(withdrawal);
-            Ok(Bytes::from(fixed_target))
+            Ok(Bytes::from(fixed_target.abi_encode()))
         }
         SendOutboxMessage::SendOutboxMessageCalls::push_fast_withdrawal_to_outbox(
             SendOutboxMessage::push_fast_withdrawal_to_outboxCall {
@@ -336,7 +336,7 @@ where
                 fast_withdrawal_contract,
             );
             context.journal_mut().push_withdrawal(withdrawal);
-            Ok(Bytes::from(fixed_target))
+            Ok(Bytes::from(fixed_target.abi_encode()))
         }
         SendOutboxMessage::SendOutboxMessageCalls::push_fa_withdrawal_to_outbox(
             SendOutboxMessage::push_fa_withdrawal_to_outboxCall {
@@ -378,7 +378,7 @@ where
                 proxy: fixed_proxy,
             };
             context.journal_mut().push_withdrawal(withdrawal);
-            Ok(Bytes::copy_from_slice(&routing_info.abi_encode()))
+            Ok(Bytes::from(routing_info.abi_encode()))
         }
         SendOutboxMessage::SendOutboxMessageCalls::push_fast_fa_withdrawal_to_outbox(
             SendOutboxMessage::push_fast_fa_withdrawal_to_outboxCall {
@@ -435,7 +435,7 @@ where
                 proxy: fixed_proxy,
             };
             context.journal_mut().push_withdrawal(withdrawal);
-            Ok(Bytes::copy_from_slice(&routing_info.abi_encode()))
+            Ok(Bytes::from(routing_info.abi_encode()))
         }
     }
 }
