@@ -274,6 +274,12 @@ let spawn_identity_generate ?expected_pow node =
 let identity_generate ?expected_pow node =
   spawn_identity_generate ?expected_pow node |> Process.check
 
+let remove_identity_json_file node =
+  let filename = sf "%s/identity.json" (data_dir node) in
+  if Sys.file_exists filename then (
+    Log.info "Removing file %s" filename ;
+    Sys.remove filename)
+
 let show_history_mode = function
   | Archive -> "archive"
   | Full None -> "full"
@@ -1001,8 +1007,9 @@ let get_peers node =
 
 let remove_peers_json_file node =
   let filename = sf "%s/peers.json" (data_dir node) in
-  Log.info "Removing file %s" filename ;
-  Sys.remove filename
+  if Sys.file_exists filename then (
+    Log.info "Removing file %s" filename ;
+    Sys.remove filename)
 
 (** [runlike_command_arguments node command arguments]
     evaluates in a list of strings containing all command

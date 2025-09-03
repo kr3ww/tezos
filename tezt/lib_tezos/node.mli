@@ -353,6 +353,10 @@ val identity_generate : ?expected_pow:int -> t -> unit Lwt.t
 (** Same as [identity_generate], but do not wait for the process to exit. *)
 val spawn_identity_generate : ?expected_pow:int -> t -> Process.t
 
+(** Removes the file identity.json that is at the root of data-dir.
+    This file contains the p2p identity of the node. *)
+val remove_identity_json_file : t -> unit
+
 (** Convert an history mode into a string.
 
     The result is suitable to be passed to the node on the command-line. *)
