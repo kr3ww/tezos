@@ -924,7 +924,8 @@ let job_build_dsn_node ?rules () : tezos_job =
          ~expire_in:(Duration (Days 1))
          ~when_:On_success
          ["octez-dsn-node"])
-  |> enable_kernels |> enable_sccache |> enable_cargo_cache
+  |> enable_kernels |> enable_sccache ~push:true
+  |> enable_cargo_cache ~push:true
 
 let job_build_layer1_profiling ?rules ?(expire_in = Duration (Days 1)) () =
   job
