@@ -1,86 +1,104 @@
-# When copying this image, feel free to change to debian:stable if you
-# encounter any dependency issue
-FROM debian:sid AS base
+FROM archlinux:latest AS base
 
-# ignore "Pin versions in apt get install" and "Delete the apt-get
-# lists after installing something" hadolint warnings. The apt-get
-# list will be deleted later.
-# hadolint ignore=DL3008,DL3009
+# Base packages
+RUN pacman -Syu --noconfirm archlinux-keyring && \
+  pacman -Syu --noconfirm --needed \
+  iana-etc openssh \
+  gmp curl libev hidapi \
+  postgresql postgresql-libs \
+  docker screen file \
+  iproute2 \
+  emacs wget ca-certificates jq nginx which \
+  libfaketime \
+  sudo git tar && \
+  pacman -Scc --noconfirm
 
-RUN apt-get update && apt-get install -y \
-    # netbase is needed to handle transport services
-    netbase \
-    # openssh-server is needed for sshd
-    openssh-server \
-    # Tezos dependencies
-    libgmp-dev curl libev-dev libhidapi-dev \
-    # Teztale dependencies
-    libpq-dev \
-    # Dependencies needed for tezt-cloud
-    docker.io docker-cli screen file \
-    # iproute2 installs traffic control tooling
-    iproute2 \
-    # Can be used to monitor process individually
-    prometheus-process-exporter \
-    # emacs can be useful for debugging
-    emacs \
-    # wget is needed to get the microsoft keys and repo (in this dockerfile) and also to import snapshots (in some scenario)
-    wget \
-    # Necessary certificates for mirages dependencies
-    ca-certificates \
-    # jq is useful for pretty-printing json
-    jq \
-    # nginx is used as reverse proxy to balance the load between DAL nodes
-    nginx \
-    # libfaketime allows us to set the current date inside docker
-    libfaketime \
-    # tzkt depends on PGSQL
-    postgresql \
-    # to run commands as postgres user
-    sudo \
-    # to clone Tzkt sources
-    git \
-    # DL3015: Use --no-install-recommends
-    --no-install-recommends
+# process-exporter (upstream tarball)
+ARG PROCESS_EXPORTER_VERSION=0.8.6
+RUN set -eux; \
+  arch="$(uname -m)"; \
+  case "$arch" in \
+  x86_64)  PKGARCH=amd64 ;; \
+  aarch64) PKGARCH=arm64 ;; \
+  armv7l)  PKGARCH=armv7 ;; \
+  armv6l)  PKGARCH=armv6 ;; \
+  *) echo "Unsupported arch: $arch" >&2; exit 1 ;; \
+  esac; \
+  url="https://github.com/ncabatoff/process-exporter/releases/download/v${PROCESS_EXPORTER_VERSION}/process-exporter-${PROCESS_EXPORTER_VERSION}.linux-${PKGARCH}.tar.gz"; \
+  wget -q "${url}" -O /tmp/process-exporter.tgz; \
+  tar -xzf /tmp/process-exporter.tgz -C /tmp; \
+  mv /tmp/process-exporter-*/process-exporter /usr/local/bin/process-exporter; \
+  rm -rf /tmp/process-exporter*; \
+  chmod +x /usr/local/bin/process-exporter
 
-# Add Microsoft keys and repo, to be able to install dotnet to run TZKT
+# sshd setup
+RUN mkdir -p /run/sshd /root/.ssh && ssh-keygen -A
 
-# ignore "Pin versions in apt get install" hadolint warning.
-# hadolint ignore=DL3008
-RUN wget -q https://packages.microsoft.com/config/debian/12/packages-microsoft-prod.deb -O packages-microsoft-prod.deb && \
-    dpkg -i packages-microsoft-prod.deb && \
-    rm packages-microsoft-prod.deb && \
-    # dotnet is used to compile and run TZKT
-    apt-get update && apt-get install -y dotnet-sdk-9.0 \
-    # DL3015: Use --no-install-recommends
-    --no-install-recommends  && \
-    # DL3009: Delete the apt-get lists after Installing
-    rm -rf /var/lib/apt/lists/* && \
-    # This directory is necessary for running sshd
-    mkdir -p /run/sshd && \
-    # A server ssh also requires a key. We generate one for all the main schemes
-    mkdir -p /root/.ssh && \
-    ssh-keygen -A
-# The public key giving access in ssh to the container
+# SSH key (optional)
 ARG SSH_PUBLIC_KEY
-# The key is added to already existing keys
-RUN echo $SSH_PUBLIC_KEY >> /root/.ssh/authorized_keys
-# Copy zcash params from local machine to the remote one
+RUN [ -n "$SSH_PUBLIC_KEY" ] && printf '%s\n' "$SSH_PUBLIC_KEY" >> /root/.ssh/authorized_keys || true
+
+# Copy parameters (paths provided at build-time)
 ARG ZCASH_PARAMS_PATH
 COPY $ZCASH_PARAMS_PATH /usr/local/share/zcash-params
-# Copy DAL trusted setup from local macine to the remote machine
 ARG DAL_TRUSTED_SETUP_PATH
 COPY $DAL_TRUSTED_SETUP_PATH /usr/local/share/dal-trusted-setup
-# In order to use libfaketime with ssh calls, we need to set few things
-RUN sed -i 's/#PermitUserEnvironment no/PermitUserEnvironment yes/' /etc/ssh/sshd_config && \
-    echo 'LD_PRELOAD=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1' >> /root/.ssh/environment
-# We run the ssh server but not as a daemon on the port 30000
-CMD ["-D", "-p", "30000", "-e"]
-ENTRYPOINT ["/usr/sbin/sshd"]
 
+# Allow per-user env and preload Arch's libfaketime
+RUN sed -i 's/^\(#\s*\)\?PermitUserEnvironment .*/PermitUserEnvironment yes/' /etc/ssh/sshd_config && \
+  echo 'LD_PRELOAD=/usr/lib/faketime/libfaketime.so.1' >> /root/.ssh/environment
+
+
+RUN set -eux; \
+    curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh; \
+    chmod +x /tmp/dotnet-install.sh; \
+    /tmp/dotnet-install.sh --channel 9.0 --install-dir /usr/share/dotnet; \
+    ln -s /usr/share/dotnet/dotnet /usr/bin/dotnet; \
+    rm -f /tmp/dotnet-install.sh; \
+    mkdir -p /run/sshd; \
+    mkdir -p /root/.ssh; \
+    ssh-keygen -A
+
+# --- PostgreSQL "service" shim (so `service postgresql start` works) ---
+RUN set -eux; \
+  mkdir -p /run/postgresql && chown postgres:postgres /run/postgresql; \
+  install -d -o postgres -g postgres /var/lib/postgres /var/lib/postgres/data; \
+  cat > /usr/local/bin/service <<'EOF' && chmod +x /usr/local/bin/service && ln -sf /usr/local/bin/service /usr/sbin/service
+#!/bin/sh
+set -eu
+cmd="${1:-}"
+sub="${2:-}"
+pgdata=/var/lib/postgres/data
+pgrun=/run/postgresql
+case "$cmd" in
+  postgresql)
+    case "$sub" in
+      start)
+        [ -s "$pgdata/PG_VERSION" ] || su - postgres -c "initdb -D \"$pgdata\" --locale=C --encoding=UTF8"
+        su - postgres -c "pg_ctl -D \"$pgdata\" -o \"-k $pgrun\" -l \"$pgdata/logfile\" start"
+        ;;
+      stop)
+        su - postgres -c "pg_ctl -D \"$pgdata\" stop -m fast"
+        ;;
+      status)
+        su - postgres -c "pg_ctl -D \"$pgdata\" status" || exit 3
+        ;;
+      *)
+        echo "usage: service postgresql {start|stop|status}" >&2; exit 2;;
+    esac
+    ;;
+  *)
+    echo "service: unsupported unit on this image" >&2; exit 127;;
+esac
+EOF
+
+# Run sshd in the foreground on port 30000
+CMD ["-D", "-p", "30000", "-e"]
+ENTRYPOINT ["/usr/bin/sshd"]
+
+# -------- second stage: binaries --------
 FROM base AS full
-# Path where binaries should be stored on the docker container
 ARG BINARIES_DESTINATION_PATH
-COPY ./smart-rollup-installer $BINARIES_DESTINATION_PATH/smart-rollup-installer
-COPY ./evm_kernel.wasm $BINARIES_DESTINATION_PATH/evm_kernel.wasm
-COPY ./octez-evm-node  $BINARIES_DESTINATION_PATH/octez-evm-node
+COPY ./smart-rollup-installer ${BINARIES_DESTINATION_PATH}/smart-rollup-installer
+COPY ./evm_kernel.wasm        ${BINARIES_DESTINATION_PATH}/evm_kernel.wasm
+COPY ./octez-evm-node         ${BINARIES_DESTINATION_PATH}/octez-evm-node
