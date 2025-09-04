@@ -1508,6 +1508,105 @@ let test_tezlink_origination =
     ~error_msg:"Wrong balance for bootstrap1: expected %R, actual %L" ;
   unit
 
+let generate_encodings_for_unit_tests () =
+  let protocol = Michelson_contracts.tezlink_protocol in
+  Test.register
+    ~__FILE__
+    ~title:"generate encodings for unit tests"
+    ~tags:[]
+    ~uses_node:false
+  @@ fun () ->
+  (* Initialize a mockup client using the protocol version targetted
+     by Tezlink. *)
+  let client = Client.create_with_mode Mockup in
+  let* () = Client.create_mockup ~protocol client in
+
+  let extract_operation_hex process =
+    let* output = Process.check_and_read_stdout process in
+    match output =~* rex "Operation: 0x(.*)" with
+    | None -> Test.fail "Did not find serialized operation in client output"
+    | Some s -> return s
+  in
+
+  let* reveal_hex =
+    (* Import a fixed secret key *)
+    let alice_key = "edsk44ifgGvYJW7zEUasv156yPgVSUbNocwzXy4eMXjV2BSPBvQv3A" in
+    let* () =
+      Client.import_secret_key client (Unencrypted alice_key) ~alias:"alice"
+    in
+    (* Fund alice first *)
+    let* () =
+      Client.transfer
+        ~amount:(Tez.of_int 2)
+        ~giver:"bootstrap1"
+        ~receiver:"alice"
+        ~burn_cap:Tez.one
+        client
+    in
+    (* We use --dry-run to get the serialized operation *)
+    let*? process = Client.reveal ~dry_run:true ~src:"alice" client in
+    extract_operation_hex process
+  in
+
+  let* transfer_hex =
+    let process =
+      Client.spawn_transfer
+        ~amount:Tez.one
+        ~giver:"bootstrap2"
+        ~receiver:"bootstrap1"
+        ~dry_run:true
+        client
+    in
+    extract_operation_hex process
+  in
+
+  let* contract_call_hex =
+    let* contract, _contract_address =
+      Client.originate_contract_at
+        ~alias:"my-counter"
+        ~amount:Tez.zero
+        ~src:"bootstrap1"
+        ~burn_cap:Tez.one
+        client
+        ["entrypoints"; "simple_entrypoints"]
+        protocol
+    in
+    let process =
+      Client.spawn_transfer
+        ~amount:Tez.one
+        ~giver:"bootstrap1"
+        ~receiver:contract
+        ~entrypoint:"B"
+        ~arg:(sf "%S" "Hello")
+        ~burn_cap:Tez.one
+        ~dry_run:true
+        client
+    in
+    extract_operation_hex process
+  in
+
+  let* reveal_transfer_batch_hex =
+    let process =
+      Client.spawn_transfer
+        ~amount:Tez.one
+        ~giver:"alice"
+        ~receiver:"bootstrap1"
+        ~burn_cap:Tez.one
+        ~dry_run:true
+        client
+    in
+    extract_operation_hex process
+  in
+
+  Log.info "const REVEAL_HEX: &'static str = %S;" reveal_hex ;
+  Log.info "const TRANSFER_HEX: &'static str = %S;" transfer_hex ;
+  Log.info "const CONTRACT_CALL_HEX: &'static str = %S;" contract_call_hex ;
+  Log.info
+    "const REVEAL_TRANSFER_BATCH_HEX: &'static str = %S;"
+    reveal_transfer_batch_hex ;
+
+  unit
+
 let () =
   test_observer_starts [Alpha] ;
   test_describe_endpoint [Alpha] ;
@@ -1543,4 +1642,5 @@ let () =
   test_tezlink_sandbox () ;
   test_tezlink_internal_operation [Alpha] ;
   test_tezlink_internal_receipts [Alpha] ;
-  test_tezlink_origination [Alpha]
+  test_tezlink_origination [Alpha] ;
+  generate_encodings_for_unit_tests ()
