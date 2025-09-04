@@ -11,7 +11,10 @@ use revm::{
 };
 use tezos_evm_logging::{log, Level};
 use tezos_evm_runtime::runtime::Runtime;
-use tezos_smart_rollup_host::{path::{OwnedPath, RefPath}, runtime::RuntimeError};
+use tezos_smart_rollup_host::{
+    path::{OwnedPath, RefPath},
+    runtime::RuntimeError,
+};
 
 use crate::{
     helpers::storage::{bytes_hash, concat, read_u64_le_default, write_u64_le},
@@ -89,12 +92,13 @@ impl CodeStorage {
         Ok(code_hash)
     }
 
-    pub fn get_code(&self, host: &impl Runtime) -> Result<Bytecode, Error> {
+    pub fn get_code(&self, host: &impl Runtime) -> Result<Option<Bytecode>, Error> {
         let code_path = concat(&self.path, &CODE_PATH)?;
         match host.store_read_all(&code_path) {
-            Ok(bytes ) => Bytecode::new_raw_checked(Bytes::from(bytes))
+            Ok(bytes) => Bytecode::new_raw_checked(Bytes::from(bytes))
+                .map(Some)
                 .map_err(|err| Error::Custom(err.to_string())),
-            Err(RuntimeError::PathNotFound) => Ok(Bytecode::new()),
+            Err(RuntimeError::PathNotFound) => Ok(None),
             Err(err) => Err(Error::Custom(err.to_string())),
         }
     }
@@ -154,7 +158,8 @@ mod test {
             CodeStorage::new(&code_hash).expect("Could not create code storage");
         let found_code = code_storage
             .get_code(&host)
-            .expect("Could not retrieve code");
+            .expect("Could not retrieve code")
+            .unwrap();
         assert_eq!(
             found_code,
             Bytecode::new_raw_checked(Bytes::from(code))
@@ -245,7 +250,7 @@ mod test {
         let code_hash = CodeStorage::add(&mut host, &code).unwrap();
         let code_storage = CodeStorage::new(&code_hash).unwrap();
         CodeStorage::delete(&mut host, &code_hash).unwrap();
-        let empty_code = code_storage.get_code(&host).unwrap();
+        let empty_code = code_storage.get_code(&host).unwrap().unwrap();
         let empty_hash = empty_code.hash_slow();
 
         assert_eq!(empty_code, Bytecode::new());

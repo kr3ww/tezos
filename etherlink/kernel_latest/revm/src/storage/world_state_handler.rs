@@ -193,30 +193,28 @@ impl StorageAccount {
         }
     }
 
-    pub fn code(&self, host: &impl Runtime) -> Result<Option<Bytecode>, Error> {
+    pub fn code(&self, host: &mut impl Runtime) -> Result<Option<Bytecode>, Error> {
         let code_hash = self.code_hash(host)?;
         if B256::from(code_hash) == KECCAK_EMPTY {
             return Ok(Some(Bytecode::new()));
-        };
-        let code_storage = CodeStorage::new(&code_hash)?;
-        let bytecode = code_storage.get_code(host)?;
-        if bytecode == Bytecode::new() {
-            let path = concat(&self.path, &CODE_PATH)?;
-            match host.store_read_all(&path) {
-                Ok(bytes) => {
-                    // NB: [new_raw_checked] here is great as it's backward-compatible
-                    // but also future proof. It will check if the decoded bytes is
-                    // a legacy code, an EIP-7702 EOA's code or an EOF code.
-                    Ok(Some(
-                        Bytecode::new_raw_checked(Bytes::from(bytes))
-                            .map_err(|_| RuntimeError::DecodingError)?,
-                    ))
-                }
-                Err(RuntimeError::PathNotFound) => Ok(None),
-                Err(err) => Err(Error::Runtime(err)),
-            }
-        } else {
+        }
+
+        if let Some(bytecode) = CodeStorage::new(&code_hash)?.get_code(host)? {
             return Ok(Some(bytecode));
+        }
+
+        // Confirm revert and state change is not a problem
+        let path = concat(&self.path, &CODE_PATH)?;
+        match host.store_read_all(&path) {
+            Ok(bytes) => {
+                CodeStorage::add(host, &bytes)?;
+                host.store_delete(&path)?;
+                Bytecode::new_raw_checked(Bytes::from(bytes))
+                    .map_err(|_| Error::Runtime(RuntimeError::DecodingError))
+                    .map(Some)
+            }
+            Err(RuntimeError::PathNotFound) => Ok(None),
+            Err(err) => Err(Error::Runtime(err)),
         }
     }
 
@@ -298,7 +296,10 @@ impl StorageAccount {
             }
         } else {
             let code_hash = self.code_hash(host)?;
-            CodeInfo { code: None, code_hash }
+            CodeInfo {
+                code: None,
+                code_hash,
+            }
         };
 
         Ok(code_info)
