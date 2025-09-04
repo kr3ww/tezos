@@ -45,6 +45,10 @@ pub struct EtherlinkVMDB<'a, Host: Runtime> {
     /// This is used in order to avoid the problem of EIP-3607 for address
     /// zero which contains the forwarder code.
     caller: Address,
+    /// In-memory snapshot to save the information that was in the database before
+    /// executing the transaction which allow us to not write in database again if
+    /// the data didn't changed.
+    original_account_info: HashMap<Address, AccountInfo>,
 }
 
 enum AccountState {
@@ -67,6 +71,7 @@ impl<'a, Host: Runtime> EtherlinkVMDB<'a, Host> {
             commit_status: true,
             withdrawals: vec![],
             caller,
+            original_account_info: HashMap::new(),
         }
     }
 }
@@ -138,11 +143,38 @@ impl<Host: Runtime> EtherlinkVMDB<'_, Host> {
         ) {
             Ok(mut storage_account) => match account_state {
                 AccountState::Touched((info, storage)) => {
-                    abort_on_error!(
-                        self,
-                        storage_account.set_info(self.host, info),
-                        "DatabaseCommit `set_info`"
-                    );
+                    match self.original_account_info.get(&address) {
+                        Some(cached_info) => {
+                            if cached_info.balance != info.balance {
+                                abort_on_error!(
+                                    self,
+                                    storage_account.set_balance(self.host, info.balance),
+                                    "DatabaseCommit `set_balance`"
+                                );
+                            }
+                            if cached_info.nonce != info.nonce {
+                                abort_on_error!(
+                                    self,
+                                    storage_account.set_nonce(self.host, info.nonce),
+                                    "DatabaseCommit `set_nonce`"
+                                );
+                            }
+                            if cached_info.code_hash != info.code_hash {
+                                abort_on_error!(
+                                    self,
+                                    storage_account.set_code(self.host, info.code),
+                                    "DatabaseCommit `set_code`"
+                                );
+                            }
+                        }
+                        _ => {
+                            abort_on_error!(
+                                self,
+                                storage_account.set_info(self.host, info),
+                                "DatabaseCommit `set_info`"
+                            );
+                        }
+                    }
 
                     for (
                         key,
@@ -236,6 +268,19 @@ impl<Host: Runtime> Database for EtherlinkVMDB<'_, Host> {
             Some(storage_account) => storage_account.info(self.host)?,
             None => AccountInfo::default(),
         };
+
+        // The code isn't remembered because it will often be None here even if
+        // it exist in the database. If we save it we would save a different state
+        // from the database.
+        self.original_account_info.insert(
+            address,
+            AccountInfo {
+                balance: account_info.balance,
+                nonce: account_info.nonce,
+                code_hash: account_info.code_hash,
+                code: None,
+            },
+        );
 
         if self.caller == Address::ZERO && address == Address::ZERO {
             // HACK: [PRECOMPILE_ZERO_ADDRESS_AND_SIMULATION]
@@ -355,5 +400,6 @@ impl<Host: Runtime> DatabaseCommit for EtherlinkVMDB<'_, Host> {
                 AccountState::Touched((account.info, account.storage)),
             );
         }
+        self.original_account_info.clear();
     }
 }
