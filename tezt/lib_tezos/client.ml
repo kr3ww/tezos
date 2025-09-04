@@ -1250,7 +1250,7 @@ let add_address ?force client ~alias ~src =
 let spawn_transfer ?env ?hooks ?(log_requests = false) ?log_output ?endpoint
     ?(wait = "none") ?burn_cap ?fee ?fee_cap ?gas_limit ?safety_guard
     ?storage_limit ?counter ?entrypoint ?arg ?(simulation = false)
-    ?(force = false) ~amount ~giver ~receiver client =
+    ?(force = false) ?(dry_run = false) ~amount ~giver ~receiver client =
   spawn_command
     ?env
     ?log_output
@@ -1273,7 +1273,8 @@ let spawn_transfer ?env ?hooks ?(log_requests = false) ?log_output ?endpoint
     @ optional_arg "entrypoint" Fun.id entrypoint
     @ optional_arg "arg" Fun.id arg
     @ (if simulation then ["--simulation"] else [])
-    @ if force then ["--force"] else [])
+    @ (if force then ["--force"] else [])
+    @ if dry_run then ["--dry-run"] else [])
 
 let transfer ?env ?hooks ?log_requests ?log_output ?endpoint ?wait ?burn_cap
     ?fee ?fee_cap ?gas_limit ?safety_guard ?storage_limit ?counter ?entrypoint
@@ -1424,7 +1425,7 @@ let call_contract ?hooks ?endpoint ?burn_cap ~src ~destination ?entrypoint ?arg
   |> Process.check
 
 let reveal ?endpoint ?(log_requests = false) ?(wait = "none") ?fee ?fee_cap
-    ?(force_low_fee = false) ~src client =
+    ?(force_low_fee = false) ?(dry_run = false) ~src client =
   let value =
     spawn_command
       ?endpoint
@@ -1434,7 +1435,8 @@ let reveal ?endpoint ?(log_requests = false) ?(wait = "none") ?fee ?fee_cap
       @ ["reveal"; "key"; "for"; src]
       @ optional_arg "fee" Tez.to_string fee
       @ optional_arg "fee-cap" Tez.to_string fee_cap
-      @ if force_low_fee then ["--force-low-fee"] else [])
+      @ (if force_low_fee then ["--force-low-fee"] else [])
+      @ if dry_run then ["--dry-run"] else [])
   in
   {value; run = Process.check}
 

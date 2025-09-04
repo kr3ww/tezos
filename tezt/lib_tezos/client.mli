@@ -922,6 +922,7 @@ val spawn_transfer :
   ?arg:string ->
   ?simulation:bool ->
   ?force:bool ->
+  ?dry_run:bool ->
   amount:Tez.t ->
   giver:string ->
   receiver:string ->
@@ -1044,6 +1045,7 @@ val reveal :
   ?fee:Tez.t ->
   ?fee_cap:Tez.t ->
   ?force_low_fee:bool ->
+  ?dry_run:bool ->
   src:string ->
   t ->
   unit Runnable.process
