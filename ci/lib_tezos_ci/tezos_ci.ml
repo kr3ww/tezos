@@ -151,6 +151,8 @@ let set_tezos_job_cache_policy policy job =
   in
   {job with job = new_generic_job}
 
+let no_changeset_rules job = job (* TODO *)
+
 type tezos_image =
   | Internal of {
       image : Gitlab_ci.Types.image;
