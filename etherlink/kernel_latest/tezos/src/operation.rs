@@ -372,6 +372,7 @@ mod tests {
         public_key::PublicKey,
     };
     use tezos_smart_rollup::types::{Contract, PublicKeyHash};
+    use pretty_assertions::assert_eq;
 
     #[test]
     fn operation_rlp_roundtrip() {
