@@ -374,11 +374,6 @@ mod tests {
     use tezos_smart_rollup::types::{Contract, PublicKeyHash};
     use pretty_assertions::assert_eq;
 
-    const REVEAL_HEX: &'static str = "8fcf233671b6a04fcf679d2a381c2544ea6c1ea29ba6157776ed842426e5cab86b00ba3bed311a5d7b06dc4daf3c94c5c406927e4bcf930202a90100009d05b06ea36a6ad464d94dc07a38b77b80b577c1ae51bbd8d20105cd5aed496c006a5d4040e14a4bda5b95a7ddf892d52662afd037ddf6564f52505054c299ea9e7d6397dc00930bc3b2fa8a755924935bbdab183ed7b27168fb626e4a3321fe09";
-    const TRANSFER_HEX: &'static str = "8fcf233671b6a04fcf679d2a381c2544ea6c1ea29ba6157776ed842426e5cab86c00e7670f32038107a59a2b9cfefae36ea21f5aa63cd30301f91000c0843d000002298c03ed7d454a101eb7022bc95f7e5f41ac7800404792546c6f4d4212bec303caaa6f507bf45491e162c82f67e40aeba51f736ad1e863c2f7f6108a4af45d013d71f67ca3093d42d3698d8e319f3410458a1d07";
-    const CONTRACT_CALL_HEX: &'static str = "8fcf233671b6a04fcf679d2a381c2544ea6c1ea29ba6157776ed842426e5cab86c0002298c03ed7d454a101eb7022bc95f7e5f41ac78950303e40a00c0843d01449d4b0b6c29acf7e0caa000830490766987500a00ffff01420000000a010000000548656c6c6ff16d458acecbb3774f21e97d1dc3770641bab1fa72ba397affcfb68729cba132b76b7e15e375f4d69529b02624ba93cb3258cc66997a7ca4192deada284bd20c";
-const REVEAL_TRANSFER_BATCH_HEX: &'static str = "8fcf233671b6a04fcf679d2a381c2544ea6c1ea29ba6157776ed842426e5cab86b00ba3bed311a5d7b06dc4daf3c94c5c406927e4bcf940202ab0100009d05b06ea36a6ad464d94dc07a38b77b80b577c1ae51bbd8d20105cd5aed496c006c00ba3bed311a5d7b06dc4daf3c94c5c406927e4bcfed0203b51000c0843d000002298c03ed7d454a101eb7022bc95f7e5f41ac78006c7157e12e95a182e2d6caa7c7d275faf1dbaf97ec974b89c1ca1e27b43d063b975a4425b0c88d4cc00d88df6c6ca0328bfbd329a53eef6b59506e5cbc7dc90b";
-
     #[test]
     fn operation_rlp_roundtrip() {
         let operation = make_dummy_reveal_operation();
@@ -446,7 +441,7 @@ const REVEAL_TRANSFER_BATCH_HEX: &'static str = "8fcf233671b6a04fcf679d2a381c254
         };
 
         // This bytes sequence comes from the command just above the test
-        let operation_bytes = hex::decode(REVEAL_HEX).unwrap();
+        let operation_bytes = hex::decode("8fcf233671b6a04fcf679d2a381c2544ea6c1ea29ba6157776ed842426e5cab86b00ba3bed311a5d7b06dc4daf3c94c5c406927e4bcf930202a90100009d05b06ea36a6ad464d94dc07a38b77b80b577c1ae51bbd8d20105cd5aed496c006a5d4040e14a4bda5b95a7ddf892d52662afd037ddf6564f52505054c299ea9e7d6397dc00930bc3b2fa8a755924935bbdab183ed7b27168fb626e4a3321fe09").unwrap();
 
         let operation = Operation::nom_read_exact(&operation_bytes)
             .expect("Decoding operation should have succeeded");
@@ -493,7 +488,7 @@ const REVEAL_TRANSFER_BATCH_HEX: &'static str = "8fcf233671b6a04fcf679d2a381c254
         };
 
         // This bytes sequence comes from the command just above the test
-        let operation_bytes = hex::decode(TRANSFER_HEX).unwrap();
+        let operation_bytes = hex::decode("8fcf233671b6a04fcf679d2a381c2544ea6c1ea29ba6157776ed842426e5cab86c00e7670f32038107a59a2b9cfefae36ea21f5aa63c8b0201a90100c0843d000002298c03ed7d454a101eb7022bc95f7e5f41ac780026d58f30f5f8caf70878ad4efc82d71cff01b76e584958411e5a89ea2a8908e37ffc28f0af92fa651c32f6cc7362d9c735344d590360864fbf0b156c3443b108").unwrap();
 
         let operation = Operation::nom_read_exact(&operation_bytes)
             .expect("Decoding operation should have succeeded");
@@ -576,7 +571,7 @@ const REVEAL_TRANSFER_BATCH_HEX: &'static str = "8fcf233671b6a04fcf679d2a381c254
         };
 
         // This bytes sequence comes from the command just above the test
-        let operation_bytes = hex::decode(CONTRACT_CALL_HEX).unwrap();
+        let operation_bytes = hex::decode("8fcf233671b6a04fcf679d2a381c2544ea6c1ea29ba6157776ed842426e5cab86c0002298c03ed7d454a101eb7022bc95f7e5f41ac78950302e40a00c0843d014151d57ddff98da8cd49f0f2cbf89465bcf267a400ffff01420000000a010000000548656c6c6f3f391b739b8583427a69f0879cc5c5fd30bced4fcfc680fc37a39960e82dec2efbba8feae60b24f7fb4fdb4e553d9d9a34ac9c93b9e966da21b37ece0d63b00c").unwrap();
 
         let operation = Operation::nom_read_exact(&operation_bytes)
             .expect("Decoding operation should have succeeded");
@@ -652,7 +647,7 @@ const REVEAL_TRANSFER_BATCH_HEX: &'static str = "8fcf233671b6a04fcf679d2a381c254
         };
 
         // This bytes sequence comes from the command just above the test
-        let operation_bytes = hex::decode(REVEAL_TRANSFER_BATCH_HEX).unwrap();
+        let operation_bytes = hex::decode("8fcf233671b6a04fcf679d2a381c2544ea6c1ea29ba6157776ed842426e5cab86b00ba3bed311a5d7b06dc4daf3c94c5c406927e4bcf940202ab0100009d05b06ea36a6ad464d94dc07a38b77b80b577c1ae51bbd8d20105cd5aed496c006c00ba3bed311a5d7b06dc4daf3c94c5c406927e4bcfed0203b51000c0843d000002298c03ed7d454a101eb7022bc95f7e5f41ac78006c7157e12e95a182e2d6caa7c7d275faf1dbaf97ec974b89c1ca1e27b43d063b975a4425b0c88d4cc00d88df6c6ca0328bfbd329a53eef6b59506e5cbc7dc90b").unwrap();
 
         let operation = Operation::nom_read_exact(&operation_bytes)
             .expect("Decoding operation should have succeeded");
