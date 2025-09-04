@@ -19,7 +19,8 @@ oc.docker:rust-sdk-bindings:amd64:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/docker_rust_sdk_bindings_build.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/docker_rust_sdk_bindings_build.sh"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -42,10 +43,10 @@ check_sdk_version:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
-  - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
-    --tags mr_number:$CI_MERGE_REQUEST_IID
-  - ./contrib/sdk-bindings/scripts/ci/check_tag_version.sh
+  - scripts/wrap_datadog_trace.sh "CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
+    && DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
+    --tags mr_number:$CI_MERGE_REQUEST_IID && ./contrib/sdk-bindings/scripts/ci/check_tag_version.sh"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -76,7 +77,8 @@ build_python_sdk_linux:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - make -C contrib/sdk-bindings/rust -f python.mk build
+  - scripts/wrap_datadog_trace.sh "make -C contrib/sdk-bindings/rust -f python.mk
+    build" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -119,7 +121,8 @@ build_python_sdk_macos:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - make -C contrib/sdk-bindings/rust -f python.mk build
+  - scripts/wrap_datadog_trace.sh "make -C contrib/sdk-bindings/rust -f python.mk
+    build" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -150,7 +153,8 @@ build_python_sdk_windows:
   - pip install maturin==1.5.1
   - choco install make
   script:
-  - make -C $Env:CI_PROJECT_DIR/contrib/sdk-bindings/rust -f python.mk build
+  - scripts/wrap_datadog_trace.sh "make -C $Env:CI_PROJECT_DIR/contrib/sdk-bindings/rust
+    -f python.mk build" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -181,7 +185,8 @@ publish_sdk:
   - . $HOME/.venv/bin/activate
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - make -C contrib/sdk-bindings publish
+  - scripts/wrap_datadog_trace.sh "make -C contrib/sdk-bindings publish" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:

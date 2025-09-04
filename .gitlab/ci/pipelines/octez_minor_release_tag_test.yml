@@ -18,7 +18,8 @@ oc.docker:ci:amd64:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./images/ci_create_ci_images.sh
+  - scripts/wrap_datadog_trace.sh "./images/ci_create_ci_images.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -42,7 +43,8 @@ oc.docker:ci:arm64:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./images/ci_create_ci_images.sh
+  - scripts/wrap_datadog_trace.sh "./images/ci_create_ci_images.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -71,9 +73,9 @@ datadog_pipeline_trace:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
-  - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
-    --tags mr_number:$CI_MERGE_REQUEST_IID
+  - scripts/wrap_datadog_trace.sh "CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
+    && DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
+    --tags mr_number:$CI_MERGE_REQUEST_IID" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -107,7 +109,8 @@ oc.build:static-x86_64-linux-binaries:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - ./scripts/ci/build_static_binaries.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/build_static_binaries.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -155,7 +158,8 @@ oc.build:static-arm64-linux-binaries:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - ./scripts/ci/build_static_binaries.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/build_static_binaries.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -188,7 +192,8 @@ oc.docker:amd64:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/docker_release.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/docker_release.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -215,7 +220,8 @@ oc.docker:arm64:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/docker_release.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/docker_release.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -239,11 +245,9 @@ oc.install-release-homebrew:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/install-gsutil.sh
-  - apt install -y git build-essential
-  - ./scripts/packaging/homebrew_install.sh
-  - eval $(/home/linuxbrew/.linuxbrew/bin/brew shellenv)
-  - ./scripts/packaging/homebrew_release.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/install-gsutil.sh && apt install -y
+    git build-essential && ./scripts/packaging/homebrew_install.sh && eval $(/home/linuxbrew/.linuxbrew/bin/brew
+    shellenv) && ./scripts/packaging/homebrew_release.sh" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   artifacts:
@@ -268,7 +272,8 @@ docker:merge_manifests:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/docker_merge_manifests.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/docker_merge_manifests.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -298,8 +303,8 @@ gitlab:release:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/restrict_export_to_octez_source.sh
-  - ./scripts/ci/gitlab-release.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/restrict_export_to_octez_source.sh
+    && ./scripts/ci/gitlab-release.sh" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   id_tokens:
@@ -334,7 +339,8 @@ oc.docker-build-debian-dependencies:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/build-packages-dependencies.sh images/packages/debian-deps-build.Dockerfile
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/build-packages-dependencies.sh images/packages/debian-deps-build.Dockerfile"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -374,8 +380,8 @@ oc.build-debian:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - export CARGO_NET_OFFLINE=false
-  - ./scripts/ci/build-debian-packages.sh binaries
+  - scripts/wrap_datadog_trace.sh "export CARGO_NET_OFFLINE=false && ./scripts/ci/build-debian-packages.sh
+    binaries" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -412,8 +418,8 @@ oc.build-data_packages:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - export CARGO_NET_OFFLINE=false
-  - ./scripts/ci/build-debian-packages.sh zcash
+  - scripts/wrap_datadog_trace.sh "export CARGO_NET_OFFLINE=false && ./scripts/ci/build-debian-packages.sh
+    zcash" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -446,7 +452,8 @@ apt_repo_debian:
   - apt install -y apt-utils debsigs jq
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/create_debian_repo.sh debian bookworm
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/create_debian_repo.sh debian bookworm"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -470,7 +477,8 @@ oc.docker-build-ubuntu-dependencies:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/build-packages-dependencies.sh images/packages/debian-deps-build.Dockerfile
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/build-packages-dependencies.sh images/packages/debian-deps-build.Dockerfile"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -510,8 +518,8 @@ oc.build-ubuntu:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - export CARGO_NET_OFFLINE=false
-  - ./scripts/ci/build-debian-packages.sh binaries
+  - scripts/wrap_datadog_trace.sh "export CARGO_NET_OFFLINE=false && ./scripts/ci/build-debian-packages.sh
+    binaries" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -554,7 +562,8 @@ apt_repo_ubuntu:
   - apt install -y apt-utils debsigs jq
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/create_debian_repo.sh ubuntu noble jammy
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/create_debian_repo.sh ubuntu noble
+    jammy" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -578,7 +587,8 @@ oc.docker-build-rockylinux-dependencies:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/build-packages-dependencies.sh images/packages/rpm-deps-build.Dockerfile
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/build-packages-dependencies.sh images/packages/rpm-deps-build.Dockerfile"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -610,7 +620,8 @@ oc.docker-systemd-tests-rpm-rockylinux:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/build-packages-dependencies.sh images/packages/rpm-systemd-tests.Dockerfile
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/build-packages-dependencies.sh images/packages/rpm-systemd-tests.Dockerfile"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -649,8 +660,8 @@ oc.build-rockylinux:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - export CARGO_NET_OFFLINE=false
-  - ./scripts/ci/build-rpm-packages.sh binaries
+  - scripts/wrap_datadog_trace.sh "export CARGO_NET_OFFLINE=false && ./scripts/ci/build-rpm-packages.sh
+    binaries" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -696,8 +707,8 @@ oc.build-rockylinux-data:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - export CARGO_NET_OFFLINE=false
-  - ./scripts/ci/build-rpm-packages.sh zcash
+  - scripts/wrap_datadog_trace.sh "export CARGO_NET_OFFLINE=false && ./scripts/ci/build-rpm-packages.sh
+    zcash" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -742,7 +753,8 @@ rpm_repo_rockylinux:
   - ./scripts/ci/prepare-rpm-repo.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/create_rpm_repo.sh rockylinux 9.3
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/create_rpm_repo.sh rockylinux 9.3"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -766,7 +778,8 @@ oc.docker-build-fedora-dependencies:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/build-packages-dependencies.sh images/packages/rpm-deps-build.Dockerfile
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/build-packages-dependencies.sh images/packages/rpm-deps-build.Dockerfile"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -799,7 +812,8 @@ oc.docker-systemd-tests-rpm-fedora:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/build-packages-dependencies.sh images/packages/rpm-systemd-tests.Dockerfile
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/build-packages-dependencies.sh images/packages/rpm-systemd-tests.Dockerfile"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -839,8 +853,8 @@ oc.build-fedora:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - export CARGO_NET_OFFLINE=false
-  - ./scripts/ci/build-rpm-packages.sh binaries
+  - scripts/wrap_datadog_trace.sh "export CARGO_NET_OFFLINE=false && ./scripts/ci/build-rpm-packages.sh
+    binaries" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -887,8 +901,8 @@ oc.build-fedora-data:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - export CARGO_NET_OFFLINE=false
-  - ./scripts/ci/build-rpm-packages.sh zcash
+  - scripts/wrap_datadog_trace.sh "export CARGO_NET_OFFLINE=false && ./scripts/ci/build-rpm-packages.sh
+    zcash" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -934,7 +948,8 @@ rpm_repo_fedora:
   - ./scripts/ci/prepare-rpm-repo.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/create_rpm_repo.sh fedora 39 42
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/create_rpm_repo.sh fedora 39 42" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -960,7 +975,8 @@ docker:promote_to_latest:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/docker_promote_to_latest.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/docker_promote_to_latest.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -983,7 +999,8 @@ opam:release:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/opam-release.sh --dry-run
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/opam-release.sh --dry-run" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   retry: 0
@@ -1011,7 +1028,8 @@ publish:release-page:
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/releases/publish_release_page.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/releases/publish_release_page.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - cp /tmp/release_page*/index.md ./index.md

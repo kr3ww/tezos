@@ -33,9 +33,9 @@ datadog_pipeline_trace:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
-  - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
-    --tags mr_number:$CI_MERGE_REQUEST_IID
+  - scripts/wrap_datadog_trace.sh "CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
+    && DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
+    --tags mr_number:$CI_MERGE_REQUEST_IID" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -51,7 +51,8 @@ oc.docker-systemd_tests_debian:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/build-packages-dependencies.sh images/packages/debian-systemd-tests.Dockerfile
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/build-packages-dependencies.sh images/packages/debian-systemd-tests.Dockerfile"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -84,7 +85,8 @@ oc.docker-systemd_tests_ubuntu:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/build-packages-dependencies.sh images/packages/debian-systemd-tests.Dockerfile
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/build-packages-dependencies.sh images/packages/debian-systemd-tests.Dockerfile"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -117,7 +119,8 @@ oc.docker-build-debian-dependencies:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/build-packages-dependencies.sh images/packages/debian-deps-build.Dockerfile
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/build-packages-dependencies.sh images/packages/debian-deps-build.Dockerfile"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -157,8 +160,8 @@ oc.build-debian:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - export CARGO_NET_OFFLINE=false
-  - ./scripts/ci/build-debian-packages.sh binaries
+  - scripts/wrap_datadog_trace.sh "export CARGO_NET_OFFLINE=false && ./scripts/ci/build-debian-packages.sh
+    binaries" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -195,8 +198,8 @@ oc.build-data_packages:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - export CARGO_NET_OFFLINE=false
-  - ./scripts/ci/build-debian-packages.sh zcash
+  - scripts/wrap_datadog_trace.sh "export CARGO_NET_OFFLINE=false && ./scripts/ci/build-debian-packages.sh
+    zcash" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -229,7 +232,8 @@ apt_repo_debian:
   - apt install -y apt-utils debsigs jq
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/create_debian_repo.sh debian bookworm
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/create_debian_repo.sh debian bookworm"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -253,7 +257,8 @@ oc.docker-build-ubuntu-dependencies:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/build-packages-dependencies.sh images/packages/debian-deps-build.Dockerfile
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/build-packages-dependencies.sh images/packages/debian-deps-build.Dockerfile"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -293,8 +298,8 @@ oc.build-ubuntu:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - export CARGO_NET_OFFLINE=false
-  - ./scripts/ci/build-debian-packages.sh binaries
+  - scripts/wrap_datadog_trace.sh "export CARGO_NET_OFFLINE=false && ./scripts/ci/build-debian-packages.sh
+    binaries" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -337,7 +342,8 @@ apt_repo_ubuntu:
   - apt install -y apt-utils debsigs jq
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/create_debian_repo.sh ubuntu noble jammy
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/create_debian_repo.sh ubuntu noble
+    jammy" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -367,7 +373,8 @@ oc.lintian_debian:
   - apt-get install lintian parallel -y
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/lintian_debian_packages.sh debian bookworm
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/lintian_debian_packages.sh debian
+    bookworm" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables: {}
@@ -385,7 +392,8 @@ oc.install_bin_debian_bookworm:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./docs/introduction/install-bin-deb.sh debian bookworm
+  - scripts/wrap_datadog_trace.sh "./docs/introduction/install-bin-deb.sh debian bookworm"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -407,8 +415,8 @@ oc.install_bin_debian_bookworm_systemd_test:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/systemd-packages-test.sh scripts/packaging/tests/deb/install-bin-deb.sh
-    images/packages/debian-systemd-tests.Dockerfile
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/systemd-packages-test.sh scripts/packaging/tests/deb/install-bin-deb.sh
+    images/packages/debian-systemd-tests.Dockerfile" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -438,8 +446,8 @@ oc.install_bin_debian_bookworm_systemd_custom_datadir:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/systemd-packages-test.sh scripts/packaging/tests/deb/install-bin-deb.sh
-    images/packages/debian-systemd-tests.Dockerfile
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/systemd-packages-test.sh scripts/packaging/tests/deb/install-bin-deb.sh
+    images/packages/debian-systemd-tests.Dockerfile" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -470,8 +478,8 @@ oc.install_bin_debian_bookworm_systemd_agnostic_baker:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/systemd-packages-test.sh scripts/packaging/tests/deb/install-bin-deb.sh
-    images/packages/debian-systemd-tests.Dockerfile
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/systemd-packages-test.sh scripts/packaging/tests/deb/install-bin-deb.sh
+    images/packages/debian-systemd-tests.Dockerfile" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -502,8 +510,8 @@ oc.upgrade_bin_debian_bookworm-systemd:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/systemd-packages-test.sh scripts/packaging/tests/deb/upgrade-systemd-test.sh
-    images/packages/debian-systemd-tests.Dockerfile
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/systemd-packages-test.sh scripts/packaging/tests/deb/upgrade-systemd-test.sh
+    images/packages/debian-systemd-tests.Dockerfile" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -535,7 +543,8 @@ oc.lintian_ubuntu:
   - apt-get install lintian parallel -y
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/lintian_debian_packages.sh ubuntu jammy noble
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/lintian_debian_packages.sh ubuntu
+    jammy noble" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables: {}
@@ -553,7 +562,8 @@ oc.install_bin_ubunty_jammy:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./docs/introduction/install-bin-deb.sh ubuntu jammy
+  - scripts/wrap_datadog_trace.sh "./docs/introduction/install-bin-deb.sh ubuntu jammy"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -572,7 +582,8 @@ oc.install_bin_ubunty_noble:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./docs/introduction/install-bin-deb.sh ubuntu noble
+  - scripts/wrap_datadog_trace.sh "./docs/introduction/install-bin-deb.sh ubuntu noble"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -594,8 +605,8 @@ oc.install_bin_ubuntu_noble_systemd:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/systemd-packages-test.sh scripts/packaging/tests/deb/install-bin-deb.sh
-    images/packages/debian-systemd-tests.Dockerfile
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/systemd-packages-test.sh scripts/packaging/tests/deb/install-bin-deb.sh
+    images/packages/debian-systemd-tests.Dockerfile" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -625,8 +636,8 @@ oc.upgrade_bin_ubuntu_jammy_systemd_test:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/systemd-packages-test.sh scripts/packaging/tests/deb/upgrade-systemd-test.sh
-    images/packages/debian-systemd-tests.Dockerfile
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/systemd-packages-test.sh scripts/packaging/tests/deb/upgrade-systemd-test.sh
+    images/packages/debian-systemd-tests.Dockerfile" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -656,8 +667,8 @@ oc.upgrade_bin_ubuntu_noble_systemd_test:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/systemd-packages-test.sh scripts/packaging/tests/deb/upgrade-systemd-test.sh
-    images/packages/debian-systemd-tests.Dockerfile
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/systemd-packages-test.sh scripts/packaging/tests/deb/upgrade-systemd-test.sh
+    images/packages/debian-systemd-tests.Dockerfile" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:

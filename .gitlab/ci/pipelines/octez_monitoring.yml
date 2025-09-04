@@ -22,7 +22,8 @@ oc.docker:ci:amd64:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./images/ci_create_ci_images.sh
+  - scripts/wrap_datadog_trace.sh "./images/ci_create_ci_images.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -46,7 +47,8 @@ oc.docker:ci:arm64:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./images/ci_create_ci_images.sh
+  - scripts/wrap_datadog_trace.sh "./images/ci_create_ci_images.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -75,9 +77,9 @@ datadog_pipeline_trace:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
-  - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
-    --tags mr_number:$CI_MERGE_REQUEST_IID
+  - scripts/wrap_datadog_trace.sh "CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
+    && DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
+    --tags mr_number:$CI_MERGE_REQUEST_IID" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -106,13 +108,11 @@ build-layer1-profiling:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - scripts/slim-mode.sh on
-  - scripts/custom-flags.sh set -opaque
-  - TEZOS_PPX_PROFILER=profiling make build OCTEZ_EXECUTABLES?="octez-node octez-client"
-  - TEZOS_PPX_PROFILER=opentelemetry make build OCTEZ_EXECUTABLES?="octez-node octez-client"
-  - mkdir -p octez-binaries/x86_64/
-  - mv octez-node octez-binaries/x86_64/
-  - mv octez-client octez-binaries/x86_64/
+  - scripts/wrap_datadog_trace.sh "scripts/slim-mode.sh on && scripts/custom-flags.sh
+    set -opaque && TEZOS_PPX_PROFILER=profiling make build OCTEZ_EXECUTABLES?="octez-node
+    octez-client" && TEZOS_PPX_PROFILER=opentelemetry make build OCTEZ_EXECUTABLES?="octez-node
+    octez-client" && mkdir -p octez-binaries/x86_64/ && mv octez-node octez-binaries/x86_64/
+    && mv octez-client octez-binaries/x86_64/" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -152,7 +152,7 @@ teztale.build:static-arm64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - make teztale
+  - scripts/wrap_datadog_trace.sh "make teztale" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - mkdir -p ./teztale-binaries/arm64
@@ -195,7 +195,7 @@ teztale.build:static-x86_64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - make teztale
+  - scripts/wrap_datadog_trace.sh "make teztale" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - mkdir -p ./teztale-binaries/x86_64

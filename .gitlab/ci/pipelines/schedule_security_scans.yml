@@ -17,7 +17,8 @@ oc.docker:ci:amd64:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./images/ci_create_ci_images.sh
+  - scripts/wrap_datadog_trace.sh "./images/ci_create_ci_images.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -42,9 +43,9 @@ datadog_pipeline_trace:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
-  - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
-    --tags mr_number:$CI_MERGE_REQUEST_IID
+  - scripts/wrap_datadog_trace.sh "CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
+    && DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
+    --tags mr_number:$CI_MERGE_REQUEST_IID" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -65,7 +66,8 @@ container_scanning_tezos-tezos-latest:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - . ./scripts/ci/container_scanning_generate_reports.sh
+  - scripts/wrap_datadog_trace.sh ". ./scripts/ci/container_scanning_generate_reports.sh"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -94,7 +96,8 @@ container_scanning_tezos-tezos-octez-evm-node-latest:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - . ./scripts/ci/container_scanning_generate_reports.sh
+  - scripts/wrap_datadog_trace.sh ". ./scripts/ci/container_scanning_generate_reports.sh"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -123,7 +126,8 @@ container_scanning_tezos-tezos-master:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - . ./scripts/ci/container_scanning_generate_reports.sh
+  - scripts/wrap_datadog_trace.sh ". ./scripts/ci/container_scanning_generate_reports.sh"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -152,7 +156,8 @@ container_scanning_tezos-debian-unstable-master:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - . ./scripts/ci/container_scanning_generate_reports.sh
+  - scripts/wrap_datadog_trace.sh ". ./scripts/ci/container_scanning_generate_reports.sh"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -181,7 +186,8 @@ container_scanning_tezos-debian-bookworm-master:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - . ./scripts/ci/container_scanning_generate_reports.sh
+  - scripts/wrap_datadog_trace.sh ". ./scripts/ci/container_scanning_generate_reports.sh"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -210,7 +216,8 @@ container_scanning_tezos-ubuntu-noble-master:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - . ./scripts/ci/container_scanning_generate_reports.sh
+  - scripts/wrap_datadog_trace.sh ". ./scripts/ci/container_scanning_generate_reports.sh"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -239,7 +246,8 @@ container_scanning_tezos-ubuntu-jammy-master:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - . ./scripts/ci/container_scanning_generate_reports.sh
+  - scripts/wrap_datadog_trace.sh ". ./scripts/ci/container_scanning_generate_reports.sh"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -268,7 +276,8 @@ container_scanning_tezos-fedora-39-master:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - . ./scripts/ci/container_scanning_generate_reports.sh
+  - scripts/wrap_datadog_trace.sh ". ./scripts/ci/container_scanning_generate_reports.sh"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -297,7 +306,8 @@ container_scanning_tezos-fedora-42-master:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - . ./scripts/ci/container_scanning_generate_reports.sh
+  - scripts/wrap_datadog_trace.sh ". ./scripts/ci/container_scanning_generate_reports.sh"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -326,7 +336,8 @@ container_scanning_tezos-rockylinux-9.6-master:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - . ./scripts/ci/container_scanning_generate_reports.sh
+  - scripts/wrap_datadog_trace.sh ". ./scripts/ci/container_scanning_generate_reports.sh"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -372,8 +383,10 @@ container_scanning_merge_reports:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - 'jq --slurp ''{ version: .[0].version, scan: .[0].scan, vulnerabilities: map(.vulnerabilities[]),
-    remediations: map(.remediations[])}'' gl-container-scanning-report-*> gl-container-scanning-report.json'
+  - 'scripts/wrap_datadog_trace.sh "jq --slurp ''{ version: .[0].version, scan: .[0].scan,
+    vulnerabilities: map(.vulnerabilities[]), remediations: map(.remediations[])}''
+    gl-container-scanning-report-*> gl-container-scanning-report.json" job-$CI_JOB_ID
+    stage:script'
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   artifacts:

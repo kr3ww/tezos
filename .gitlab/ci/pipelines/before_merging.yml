@@ -21,7 +21,8 @@ oc.docker:ci:amd64:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./images/ci_create_ci_images.sh
+  - scripts/wrap_datadog_trace.sh "./images/ci_create_ci_images.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -46,7 +47,8 @@ oc.docker:jsonnet:amd64:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/docker_jsonnet_build.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/docker_jsonnet_build.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -69,7 +71,8 @@ oc.docker:client-libs-dependencies:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/docker_client_libs_dependencies_build.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/docker_client_libs_dependencies_build.sh"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -92,7 +95,8 @@ oc.docker:rust-toolchain:amd64:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/docker_rust_toolchain_build.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/docker_rust_toolchain_build.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -116,7 +120,8 @@ oc.docker:rust-sdk-bindings:amd64:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/docker_rust_sdk_bindings_build.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/docker_rust_sdk_bindings_build.sh"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -139,7 +144,8 @@ oc.docker:ci:arm64:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./images/ci_create_ci_images.sh
+  - scripts/wrap_datadog_trace.sh "./images/ci_create_ci_images.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -173,10 +179,9 @@ trigger:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - echo 'Trigger pipeline!'
-  - CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
-  - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
-    --tags mr_number:$CI_MERGE_REQUEST_IID
+  - scripts/wrap_datadog_trace.sh "echo 'Trigger pipeline!' && CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
+    && DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
+    --tags mr_number:$CI_MERGE_REQUEST_IID" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -194,8 +199,8 @@ sanity_ci:
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - make --silent -C manifest check
-  - make --silent -C ci check
+  - scripts/wrap_datadog_trace.sh "make --silent -C manifest check && make --silent
+    -C ci check" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -216,8 +221,8 @@ docker:hadolint:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - hadolint build.Dockerfile
-  - hadolint Dockerfile
+  - scripts/wrap_datadog_trace.sh "hadolint build.Dockerfile && hadolint Dockerfile"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -250,8 +255,8 @@ oc.ocaml_fmt:
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - scripts/lint.sh --check-ocamlformat
-  - dune build --profile=dev @fmt
+  - scripts/wrap_datadog_trace.sh "scripts/lint.sh --check-ocamlformat && dune build
+    --profile=dev @fmt" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
@@ -283,9 +288,9 @@ oc.semgrep:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - echo "OCaml code linting. For information on how to reproduce locally, check out
-    scripts/semgrep/README.md"
-  - sh ./scripts/semgrep/lint-all-ocaml-sources.sh
+  - scripts/wrap_datadog_trace.sh "echo "OCaml code linting. For information on how
+    to reproduce locally, check out scripts/semgrep/README.md" && sh ./scripts/semgrep/lint-all-ocaml-sources.sh"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -319,12 +324,10 @@ oc.misc_checks:
   - . $HOME/.venv/bin/activate
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/lint_misc_check.sh
-  - scripts/check_wasm_pvm_regressions.sh check
-  - etherlink/scripts/check_evm_store_migrations.sh check
-  - ./scripts/check_rollup_node_sql_migrations.sh check
-  - ./src/lib_dal_node/scripts/check_dal_store_migrations.sh check
-  - ./scripts/ci/lint_check_licenses.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/lint_misc_check.sh && scripts/check_wasm_pvm_regressions.sh
+    check && etherlink/scripts/check_evm_store_migrations.sh check && ./scripts/check_rollup_node_sql_migrations.sh
+    check && ./src/lib_dal_node/scripts/check_dal_store_migrations.sh check && ./scripts/ci/lint_check_licenses.sh"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -347,8 +350,8 @@ check_jsonnet:
   - cd ../
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - scripts/lint.sh --check-jsonnet-format
-  - scripts/lint.sh --check-jsonnet-lint
+  - scripts/wrap_datadog_trace.sh "scripts/lint.sh --check-jsonnet-format && scripts/lint.sh
+    --check-jsonnet-lint" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -371,7 +374,7 @@ check_rust_fmt:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - scripts/check-format-rust.sh
+  - scripts/wrap_datadog_trace.sh "scripts/check-format-rust.sh" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -400,7 +403,8 @@ nix:
   - echo 'extra-experimental-features = flakes nix-command' > ~/.config/nix/nix.conf
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - nix run .#ci-check-version-sh-lock
+  - scripts/wrap_datadog_trace.sh "nix run .#ci-check-version-sh-lock" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   artifacts:
@@ -422,7 +426,8 @@ commit_titles:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/check_commit_messages.sh || exit $?
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/check_commit_messages.sh || exit $?"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -460,7 +465,8 @@ oc.build_arm64-released:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - ./scripts/ci/build_full_unreleased.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/build_full_unreleased.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -515,7 +521,8 @@ oc.build_arm64-extra-dev:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - ./scripts/ci/build_full_unreleased.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/build_full_unreleased.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -577,7 +584,8 @@ oc.build_arm64-extra-exp:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - ./scripts/ci/build_full_unreleased.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/build_full_unreleased.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -664,7 +672,8 @@ oc.build:static-x86_64-linux-binaries:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - ./scripts/ci/build_static_binaries.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/build_static_binaries.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -741,7 +750,8 @@ oc.build:static-arm64-linux-binaries:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - ./scripts/ci/build_static_binaries.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/build_static_binaries.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -831,7 +841,8 @@ oc.build_x86_64-released:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - ./scripts/ci/build_full_unreleased.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/build_full_unreleased.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -930,7 +941,8 @@ oc.build_amd64-extra-dev:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - ./scripts/ci/build_full_unreleased.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/build_full_unreleased.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -1041,7 +1053,8 @@ oc.build_amd64-extra-exp:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - ./scripts/ci/build_full_unreleased.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/build_full_unreleased.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -1110,7 +1123,8 @@ wasm-runtime-check:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - etherlink/lib_wasm_runtime/lint.sh
+  - scripts/wrap_datadog_trace.sh "etherlink/lib_wasm_runtime/lint.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -1186,8 +1200,8 @@ oc.build_kernels:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - make -f kernels.mk build
-  - make -f etherlink.mk evm_kernel.wasm
+  - scripts/wrap_datadog_trace.sh "make -f kernels.mk build && make -f etherlink.mk
+    evm_kernel.wasm" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -1276,7 +1290,8 @@ oc.build_dsn_node:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - make -f etherlink.mk octez-dsn-node
+  - scripts/wrap_datadog_trace.sh "make -f etherlink.mk octez-dsn-node" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -1337,8 +1352,9 @@ oc.tezt:fetch-records:
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - dune exec scripts/ci/update_records/update.exe -- --log-file tezt-fetch-records.log
-    --from last-successful-schedule-extended-test --info
+  - scripts/wrap_datadog_trace.sh "dune exec scripts/ci/update_records/update.exe
+    -- --log-file tezt-fetch-records.log --from last-successful-schedule-extended-test
+    --info" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/filter_corrupted_records.sh
@@ -1378,14 +1394,10 @@ build_octez_source:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - ./scripts/ci/restrict_export_to_octez_source.sh
-  - ./scripts/ci/create_octez_tarball.sh octez
-  - mv octez.tar.bz2 ../
-  - cd ../
-  - tar xf octez.tar.bz2
-  - cd octez/
-  - eval $(opam env)
-  - make octez
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/restrict_export_to_octez_source.sh
+    && ./scripts/ci/create_octez_tarball.sh octez && mv octez.tar.bz2 ../ && cd ../
+    && tar xf octez.tar.bz2 && cd octez/ && eval $(opam env) && make octez" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -1434,7 +1446,7 @@ etherlink.build:static-x86_64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - make evm-node-static
+  - scripts/wrap_datadog_trace.sh "make evm-node-static" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -1492,7 +1504,7 @@ etherlink.build:static-arm64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - make evm-node-static
+  - scripts/wrap_datadog_trace.sh "make evm-node-static" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -1563,13 +1575,11 @@ build-layer1-profiling:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - scripts/slim-mode.sh on
-  - scripts/custom-flags.sh set -opaque
-  - TEZOS_PPX_PROFILER=profiling make build OCTEZ_EXECUTABLES?="octez-node octez-client"
-  - TEZOS_PPX_PROFILER=opentelemetry make build OCTEZ_EXECUTABLES?="octez-node octez-client"
-  - mkdir -p octez-binaries/x86_64/
-  - mv octez-node octez-binaries/x86_64/
-  - mv octez-client octez-binaries/x86_64/
+  - scripts/wrap_datadog_trace.sh "scripts/slim-mode.sh on && scripts/custom-flags.sh
+    set -opaque && TEZOS_PPX_PROFILER=profiling make build OCTEZ_EXECUTABLES?="octez-node
+    octez-client" && TEZOS_PPX_PROFILER=opentelemetry make build OCTEZ_EXECUTABLES?="octez-node
+    octez-client" && mkdir -p octez-binaries/x86_64/ && mv octez-node octez-binaries/x86_64/
+    && mv octez-client octez-binaries/x86_64/" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -1628,7 +1638,8 @@ select_tezts:
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - scripts/ci/select_tezts.sh || exit $?
+  - scripts/wrap_datadog_trace.sh "scripts/ci/select_tezts.sh || exit $?" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   artifacts:
@@ -1741,9 +1752,10 @@ kaitai_checks:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - make -C ${CI_PROJECT_DIR} check-kaitai-struct-files || (echo 'Octez encodings
-    and Kaitai files seem to be out of sync. You might need to run `make check-kaitai-struct-files`
-    and commit the resulting diff.' ; false)
+  - scripts/wrap_datadog_trace.sh "make -C ${CI_PROJECT_DIR} check-kaitai-struct-files
+    || (echo 'Octez encodings and Kaitai files seem to be out of sync. You might need
+    to run `make check-kaitai-struct-files` and commit the resulting diff.' ; false)"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -1778,8 +1790,8 @@ kaitai_e2e_checks:
   - . ./scripts/install_build_deps.js.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./client-libs/kaitai-struct-files/scripts/kaitai_e2e.sh client-libs/kaitai-struct-files/files
-    2>/dev/null
+  - scripts/wrap_datadog_trace.sh "./client-libs/kaitai-struct-files/scripts/kaitai_e2e.sh
+    client-libs/kaitai-struct-files/files 2>/dev/null" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -1818,10 +1830,9 @@ oc.check_lift_limits_patch:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - '[ $(git apply --numstat src/bin_tps_evaluation/lift_limits.patch | cut -f3) =
-    "src/proto_alpha/lib_protocol/main.ml" ]'
-  - git apply src/bin_tps_evaluation/lift_limits.patch
-  - dune build @src/proto_alpha/lib_protocol/check
+  - scripts/wrap_datadog_trace.sh "[ $(git apply --numstat src/bin_tps_evaluation/lift_limits.patch
+    | cut -f3) = "src/proto_alpha/lib_protocol/main.ml" ] && git apply src/bin_tps_evaluation/lift_limits.patch
+    && dune build @src/proto_alpha/lib_protocol/check" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -1857,7 +1868,8 @@ oc.python_check:
   - . $HOME/.venv/bin/activate
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/lint_misc_python_check.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/lint_misc_python_check.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -1918,7 +1930,8 @@ oc.integration:compiler-rejections:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - dune build @runtest_rejections
+  - scripts/wrap_datadog_trace.sh "dune build @runtest_rejections" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -1971,7 +1984,8 @@ oc.script:test-gen-genesis:
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - dune build scripts/gen-genesis/gen_genesis.exe
+  - scripts/wrap_datadog_trace.sh "dune build scripts/gen-genesis/gen_genesis.exe"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -2023,7 +2037,8 @@ oc.script:snapshot_alpha_and_link:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - ./scripts/ci/script:snapshot_alpha_and_link.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/script:snapshot_alpha_and_link.sh"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -2085,7 +2100,8 @@ oc.script:test_octez_release_versions:
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/test_octez_release_version.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/test_octez_release_version.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -2114,9 +2130,9 @@ oc.script:b58_prefix:
   - . $HOME/.venv/bin/activate
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - poetry run pylint scripts/b58_prefix/b58_prefix.py --disable=missing-docstring
-    --disable=invalid-name
-  - poetry run pytest scripts/b58_prefix/test_b58_prefix.py
+  - scripts/wrap_datadog_trace.sh "poetry run pylint scripts/b58_prefix/b58_prefix.py
+    --disable=missing-docstring --disable=invalid-name && poetry run pytest scripts/b58_prefix/test_b58_prefix.py"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -2151,7 +2167,8 @@ oc.test-liquidity-baking-scripts:
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/test_liquidity_baking_scripts.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/test_liquidity_baking_scripts.sh"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -2170,7 +2187,8 @@ oc:scripts:release_script_values:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - scripts/ci/test_release_values.sh
+  - scripts/wrap_datadog_trace.sh "scripts/ci/test_release_values.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -2202,7 +2220,8 @@ mir_unit:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - cargo test --manifest-path contrib/mir/Cargo.toml
+  - scripts/wrap_datadog_trace.sh "cargo test --manifest-path contrib/mir/Cargo.toml"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -2237,7 +2256,8 @@ mir_tzt:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - cargo run --manifest-path contrib/mir/Cargo.toml --bin tzt_runner tzt_reference_test_suite/*.tzt
+  - scripts/wrap_datadog_trace.sh "cargo run --manifest-path contrib/mir/Cargo.toml
+    --bin tzt_runner tzt_reference_test_suite/*.tzt" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -2279,8 +2299,8 @@ test_sdk_rust:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - make -C sdk/rust check
-  - make -C sdk/rust test
+  - scripts/wrap_datadog_trace.sh "make -C sdk/rust check && make -C sdk/rust test"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -2327,8 +2347,8 @@ test_sdk_bindings:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - make -C contrib/sdk-bindings check
-  - make -C contrib/sdk-bindings test
+  - scripts/wrap_datadog_trace.sh "make -C contrib/sdk-bindings check && make -C contrib/sdk-bindings
+    test" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -2376,8 +2396,8 @@ test_kernels:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - make -f kernels.mk check
-  - make -f kernels.mk test
+  - scripts/wrap_datadog_trace.sh "make -f kernels.mk check && make -f kernels.mk
+    test" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -2427,8 +2447,8 @@ test_etherlink_kernel:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - make -f etherlink.mk check
-  - make -f etherlink.mk test
+  - scripts/wrap_datadog_trace.sh "make -f etherlink.mk check && make -f etherlink.mk
+    test" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -2476,7 +2496,8 @@ test_etherlink_firehose:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - make -C etherlink/firehose check
+  - scripts/wrap_datadog_trace.sh "make -C etherlink/firehose check" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -2518,7 +2539,7 @@ audit_riscv_deps:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - make -C src/riscv audit
+  - scripts/wrap_datadog_trace.sh "make -C src/riscv audit" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -2566,8 +2587,8 @@ check_riscv_kernels:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - make -C src/riscv CHECK_FLAGS= EXTRA_FLAGS='--no-default-features --features ci'
-    check
+  - scripts/wrap_datadog_trace.sh "make -C src/riscv CHECK_FLAGS= EXTRA_FLAGS='--no-default-features
+    --features ci' check" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -2616,11 +2637,10 @@ test_evm_compatibility:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - make -f etherlink.mk EVM_EVALUATION_FEATURES=disable-file-logs evm-evaluation-assessor
-  - git clone --depth 1 --branch v14.1@etherlink https://github.com/functori/tests
-    ethereum_tests
-  - ./evm-evaluation-assessor --eth-tests ./ethereum_tests/ --resources ./etherlink/kernel_latest/evm_evaluation/resources/
-    -c
+  - scripts/wrap_datadog_trace.sh "make -f etherlink.mk EVM_EVALUATION_FEATURES=disable-file-logs
+    evm-evaluation-assessor && git clone --depth 1 --branch v14.1@etherlink https://github.com/functori/tests
+    ethereum_tests && ./evm-evaluation-assessor --eth-tests ./ethereum_tests/ --resources
+    ./etherlink/kernel_latest/evm_evaluation/resources/ -c" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -2665,7 +2685,8 @@ ocaml-check:
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - dune build @check --stop-on-first-error
+  - scripts/wrap_datadog_trace.sh "dune build @check --stop-on-first-error" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
@@ -2736,7 +2757,7 @@ oc.unit:non-proto-x86_64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - make $MAKE_TARGETS
+  - scripts/wrap_datadog_trace.sh "make $MAKE_TARGETS" job-$CI_JOB_ID stage:script
   - ./scripts/ci/merge_coverage.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -2809,7 +2830,7 @@ oc.unit:etherlink-x86_64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - make $MAKE_TARGETS
+  - scripts/wrap_datadog_trace.sh "make $MAKE_TARGETS" job-$CI_JOB_ID stage:script
   - ./scripts/ci/merge_coverage.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -2900,7 +2921,7 @@ oc.unit:other-x86_64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - make $MAKE_TARGETS
+  - scripts/wrap_datadog_trace.sh "make $MAKE_TARGETS" job-$CI_JOB_ID stage:script
   - ./scripts/ci/merge_coverage.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -2991,7 +3012,7 @@ oc.unit:proto-x86_64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - make $MAKE_TARGETS
+  - scripts/wrap_datadog_trace.sh "make $MAKE_TARGETS" job-$CI_JOB_ID stage:script
   - ./scripts/ci/merge_coverage.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -3078,7 +3099,7 @@ oc.unit:non-proto-arm64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - make $MAKE_TARGETS
+  - scripts/wrap_datadog_trace.sh "make $MAKE_TARGETS" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -3148,7 +3169,7 @@ oc.unit:webassembly-x86_64:
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - make test-webassembly
+  - scripts/wrap_datadog_trace.sh "make test-webassembly" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -3209,7 +3230,8 @@ oc.unit:protocol_compiles:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - dune build @runtest_compile_protocol
+  - scripts/wrap_datadog_trace.sh "dune build @runtest_compile_protocol" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -3243,7 +3265,7 @@ de.unit:x86_64:
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - dune runtest data-encoding
+  - scripts/wrap_datadog_trace.sh "dune runtest data-encoding" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -3272,7 +3294,7 @@ de.unit:arm64:
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - dune runtest data-encoding
+  - scripts/wrap_datadog_trace.sh "dune runtest data-encoding" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -3301,7 +3323,7 @@ resto.unit:x86_64:
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - dune runtest resto
+  - scripts/wrap_datadog_trace.sh "dune runtest resto" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -3330,7 +3352,7 @@ resto.unit:arm64:
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - dune runtest resto
+  - scripts/wrap_datadog_trace.sh "dune runtest resto" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -3351,7 +3373,8 @@ oc.install_opam_noble:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./docs/introduction/install-opam.sh
+  - scripts/wrap_datadog_trace.sh "./docs/introduction/install-opam.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -3376,8 +3399,8 @@ oc.compile_sources_doc_master:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./docs/introduction/compile-sources.sh ${CI_MERGE_REQUEST_SOURCE_PROJECT_PATH:-tezos/tezos}
-    ${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-master}
+  - scripts/wrap_datadog_trace.sh "./docs/introduction/compile-sources.sh ${CI_MERGE_REQUEST_SOURCE_PROJECT_PATH:-tezos/tezos}
+    ${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-master}" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -3445,11 +3468,11 @@ tezt:
   - . ./scripts/version.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
+  - scripts/wrap_datadog_trace.sh "echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
-  - ./scripts/ci/tezt.sh --with-select-tezts "${TESTS}" --from-record tezt/records
+    && ./scripts/ci/tezt.sh --with-select-tezts "${TESTS}" --from-record tezt/records
     --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --list-tsv > selected_tezts.tsv
-  - ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh --send-junit
+    && ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh --send-junit
     --with-select-tezts "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log
     --global-timeout 1800 --test-timeout 540 --on-unknown-regression-files fail --junit
     ${JUNIT} --junit-mem-peak 'dd_tags[memory.peak]' --from-record tezt/records --job
@@ -3459,7 +3482,7 @@ tezt:
     --junit-tag 'dd_tags[tezt-tag.slow]=slow' --junit-tag 'dd_tags[tezt-tag.extra]=extra'
     --junit-tag 'dd_tags[tezt-tag.infrastructure]=infrastructure' --junit-tag 'dd_tags[tezt-tag.layer1]=layer1'
     --junit-tag 'dd_tags[tezt-tag.tezos2]=tezos2' --junit-tag 'dd_tags[tezt-tag.etherlink]=etherlink'
-    --junit-tag 'dd_tags[tezt-tag.memory_hungry]=memory_hungry'
+    --junit-tag 'dd_tags[tezt-tag.memory_hungry]=memory_hungry'" job-$CI_JOB_ID stage:script
   - ./scripts/ci/merge_coverage.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -3544,11 +3567,11 @@ tezt-time-sensitive:
   - . ./scripts/version.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
+  - scripts/wrap_datadog_trace.sh "echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
-  - ./scripts/ci/tezt.sh --with-select-tezts "${TESTS}" --from-record tezt/records
+    && ./scripts/ci/tezt.sh --with-select-tezts "${TESTS}" --from-record tezt/records
     --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --list-tsv > selected_tezts.tsv
-  - ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh --send-junit
+    && ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh --send-junit
     --with-select-tezts "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log
     --global-timeout 1800 --test-timeout 540 --on-unknown-regression-files fail --junit
     ${JUNIT} --junit-mem-peak 'dd_tags[memory.peak]' --from-record tezt/records --job
@@ -3558,7 +3581,7 @@ tezt-time-sensitive:
     --junit-tag 'dd_tags[tezt-tag.slow]=slow' --junit-tag 'dd_tags[tezt-tag.extra]=extra'
     --junit-tag 'dd_tags[tezt-tag.infrastructure]=infrastructure' --junit-tag 'dd_tags[tezt-tag.layer1]=layer1'
     --junit-tag 'dd_tags[tezt-tag.tezos2]=tezos2' --junit-tag 'dd_tags[tezt-tag.etherlink]=etherlink'
-    --junit-tag 'dd_tags[tezt-tag.memory_hungry]=memory_hungry'
+    --junit-tag 'dd_tags[tezt-tag.memory_hungry]=memory_hungry'" job-$CI_JOB_ID stage:script
   - ./scripts/ci/merge_coverage.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -3643,11 +3666,11 @@ tezt-slow:
   - . ./scripts/version.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
+  - scripts/wrap_datadog_trace.sh "echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
-  - ./scripts/ci/tezt.sh --with-select-tezts "${TESTS}" --from-record tezt/records
+    && ./scripts/ci/tezt.sh --with-select-tezts "${TESTS}" --from-record tezt/records
     --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --list-tsv > selected_tezts.tsv
-  - ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh --send-junit
+    && ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh --send-junit
     --with-select-tezts "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log
     --global-timeout 1800 --on-unknown-regression-files fail --junit ${JUNIT} --junit-mem-peak
     'dd_tags[memory.peak]' --from-record tezt/records --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1}
@@ -3656,7 +3679,8 @@ tezt-slow:
     --junit-tag 'dd_tags[tezt-tag.time_sensitive]=time_sensitive' --junit-tag 'dd_tags[tezt-tag.slow]=slow'
     --junit-tag 'dd_tags[tezt-tag.extra]=extra' --junit-tag 'dd_tags[tezt-tag.infrastructure]=infrastructure'
     --junit-tag 'dd_tags[tezt-tag.layer1]=layer1' --junit-tag 'dd_tags[tezt-tag.tezos2]=tezos2'
-    --junit-tag 'dd_tags[tezt-tag.etherlink]=etherlink' --junit-tag 'dd_tags[tezt-tag.memory_hungry]=memory_hungry'
+    --junit-tag 'dd_tags[tezt-tag.etherlink]=etherlink' --junit-tag 'dd_tags[tezt-tag.memory_hungry]=memory_hungry'"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -3739,11 +3763,11 @@ tezt-extra:
   - . ./scripts/version.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
+  - scripts/wrap_datadog_trace.sh "echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
-  - ./scripts/ci/tezt.sh --with-select-tezts "${TESTS}" --from-record tezt/records
+    && ./scripts/ci/tezt.sh --with-select-tezts "${TESTS}" --from-record tezt/records
     --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --list-tsv > selected_tezts.tsv
-  - ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh --send-junit
+    && ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh --send-junit
     --with-select-tezts "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log
     --global-timeout 1800 --test-timeout 540 --on-unknown-regression-files fail --junit
     ${JUNIT} --junit-mem-peak 'dd_tags[memory.peak]' --from-record tezt/records --job
@@ -3753,7 +3777,7 @@ tezt-extra:
     --junit-tag 'dd_tags[tezt-tag.slow]=slow' --junit-tag 'dd_tags[tezt-tag.extra]=extra'
     --junit-tag 'dd_tags[tezt-tag.infrastructure]=infrastructure' --junit-tag 'dd_tags[tezt-tag.layer1]=layer1'
     --junit-tag 'dd_tags[tezt-tag.tezos2]=tezos2' --junit-tag 'dd_tags[tezt-tag.etherlink]=etherlink'
-    --junit-tag 'dd_tags[tezt-tag.memory_hungry]=memory_hungry'
+    --junit-tag 'dd_tags[tezt-tag.memory_hungry]=memory_hungry'" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -3836,11 +3860,11 @@ tezt-flaky:
   - . ./scripts/version.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
+  - scripts/wrap_datadog_trace.sh "echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
-  - ./scripts/ci/tezt.sh --with-select-tezts "${TESTS}" --from-record tezt/records
+    && ./scripts/ci/tezt.sh --with-select-tezts "${TESTS}" --from-record tezt/records
     --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --list-tsv > selected_tezts.tsv
-  - ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh --send-junit
+    && ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh --send-junit
     --with-select-tezts "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log
     --global-timeout 1800 --test-timeout 540 --on-unknown-regression-files fail --junit
     ${JUNIT} --junit-mem-peak 'dd_tags[memory.peak]' --from-record tezt/records --job
@@ -3850,7 +3874,7 @@ tezt-flaky:
     --junit-tag 'dd_tags[tezt-tag.slow]=slow' --junit-tag 'dd_tags[tezt-tag.extra]=extra'
     --junit-tag 'dd_tags[tezt-tag.infrastructure]=infrastructure' --junit-tag 'dd_tags[tezt-tag.layer1]=layer1'
     --junit-tag 'dd_tags[tezt-tag.tezos2]=tezos2' --junit-tag 'dd_tags[tezt-tag.etherlink]=etherlink'
-    --junit-tag 'dd_tags[tezt-tag.memory_hungry]=memory_hungry'
+    --junit-tag 'dd_tags[tezt-tag.memory_hungry]=memory_hungry'" job-$CI_JOB_ID stage:script
   - ./scripts/ci/merge_coverage.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -3930,11 +3954,11 @@ tezt:static-binaries:
   - mv octez-binaries/x86_64/octez-* .
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
+  - scripts/wrap_datadog_trace.sh "echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
-  - ./scripts/ci/tezt.sh --with-select-tezts "${TESTS}" --from-record tezt/records
+    && ./scripts/ci/tezt.sh --with-select-tezts "${TESTS}" --from-record tezt/records
     --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --list-tsv > selected_tezts.tsv
-  - ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh --send-junit
+    && ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh --send-junit
     --with-select-tezts "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log
     --global-timeout 1800 --test-timeout 540 --on-unknown-regression-files fail --junit
     ${JUNIT} --junit-mem-peak 'dd_tags[memory.peak]' --from-record tezt/records --job
@@ -3944,7 +3968,7 @@ tezt:static-binaries:
     --junit-tag 'dd_tags[tezt-tag.slow]=slow' --junit-tag 'dd_tags[tezt-tag.extra]=extra'
     --junit-tag 'dd_tags[tezt-tag.infrastructure]=infrastructure' --junit-tag 'dd_tags[tezt-tag.layer1]=layer1'
     --junit-tag 'dd_tags[tezt-tag.tezos2]=tezos2' --junit-tag 'dd_tags[tezt-tag.etherlink]=etherlink'
-    --junit-tag 'dd_tags[tezt-tag.memory_hungry]=memory_hungry'
+    --junit-tag 'dd_tags[tezt-tag.memory_hungry]=memory_hungry'" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -4023,11 +4047,11 @@ tezt-riscv-slow-sequential:
   - . ./scripts/version.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
+  - scripts/wrap_datadog_trace.sh "echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
-  - ./scripts/ci/tezt.sh --without-select-tezts "${TESTS}" --from-record tezt/records
+    && ./scripts/ci/tezt.sh --without-select-tezts "${TESTS}" --from-record tezt/records
     --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --list-tsv > selected_tezts.tsv
-  - ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh --send-junit
+    && ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh --send-junit
     --without-select-tezts "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log
     --global-timeout 1800 --on-unknown-regression-files fail --junit ${JUNIT} --junit-mem-peak
     'dd_tags[memory.peak]' --from-record tezt/records --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1}
@@ -4036,7 +4060,8 @@ tezt-riscv-slow-sequential:
     --junit-tag 'dd_tags[tezt-tag.time_sensitive]=time_sensitive' --junit-tag 'dd_tags[tezt-tag.slow]=slow'
     --junit-tag 'dd_tags[tezt-tag.extra]=extra' --junit-tag 'dd_tags[tezt-tag.infrastructure]=infrastructure'
     --junit-tag 'dd_tags[tezt-tag.layer1]=layer1' --junit-tag 'dd_tags[tezt-tag.tezos2]=tezos2'
-    --junit-tag 'dd_tags[tezt-tag.etherlink]=etherlink' --junit-tag 'dd_tags[tezt-tag.memory_hungry]=memory_hungry'
+    --junit-tag 'dd_tags[tezt-tag.etherlink]=etherlink' --junit-tag 'dd_tags[tezt-tag.memory_hungry]=memory_hungry'"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -4111,7 +4136,8 @@ oc.unified_coverage:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/report_coverage.sh || exit $?
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/report_coverage.sh || exit $?" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
@@ -4220,7 +4246,8 @@ oc.docker:amd64:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/docker_release.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/docker_release.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -4254,7 +4281,8 @@ oc.docker:arm64:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/docker_release.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/docker_release.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -4283,7 +4311,8 @@ oc.script.docker_verify_image_arm64:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/docker_verify_signature.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/docker_verify_signature.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -4309,7 +4338,8 @@ oc.script.docker_verify_image_amd64:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/docker_verify_signature.sh
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/docker_verify_signature.sh" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
@@ -4335,8 +4365,8 @@ documentation.rst-check:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - . $HOME/.venv/bin/activate
-  - make --silent -C docs sphinx-check
+  - scripts/wrap_datadog_trace.sh ". $HOME/.venv/bin/activate && make --silent -C
+    docs sphinx-check" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -4386,8 +4416,8 @@ documentation.docgen:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - eval $(opam env)
-  - make -C docs -j docexes-gen
+  - scripts/wrap_datadog_trace.sh "eval $(opam env) && make -C docs -j docexes-gen"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -4450,8 +4480,8 @@ documentation.manuals:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - eval $(opam env)
-  - make -C docs -j octez-gen
+  - scripts/wrap_datadog_trace.sh "eval $(opam env) && make -C docs -j octez-gen"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   artifacts:
@@ -4509,13 +4539,10 @@ documentation.odoc:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - eval $(opam env)
-  - export OPAMFETCH='wget'
-  - opam remote add default https://opam.ocaml.org/
-  - opam repo add archive git+https://github.com/ocaml/opam-repository-archive
-  - opam update
-  - opam install --yes odoc.2.4.4
-  - make -C docs odoc-lite
+  - scripts/wrap_datadog_trace.sh "eval $(opam env) && export OPAMFETCH='wget' &&
+    opam remote add default https://opam.ocaml.org/ && opam repo add archive git+https://github.com/ocaml/opam-repository-archive
+    && opam update && opam install --yes odoc.2.4.4 && make -C docs odoc-lite" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -4573,10 +4600,9 @@ documentation.build_all:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - eval $(opam env)
-  - . $HOME/.venv/bin/activate
-  - make -C docs -j sphinx
-  - make -C docs -j _build/octezdoc.txt
+  - scripts/wrap_datadog_trace.sh "eval $(opam env) && . $HOME/.venv/bin/activate
+    && make -C docs -j sphinx && make -C docs -j _build/octezdoc.txt" job-$CI_JOB_ID
+    stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   artifacts:
@@ -4631,11 +4657,9 @@ documentation.linkcheck:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - . ./scripts/version.sh
-  - eval $(opam env)
-  - . $HOME/.venv/bin/activate
-  - make -C docs redirectcheck
-  - make -C docs linkcheck
+  - scripts/wrap_datadog_trace.sh ". ./scripts/version.sh && eval $(opam env) && .
+    $HOME/.venv/bin/activate && make -C docs redirectcheck && make -C docs linkcheck"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -4661,8 +4685,9 @@ documentation.install_python_bookworm:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./docs/developer/install-python-debian-ubuntu.sh ${CI_MERGE_REQUEST_SOURCE_PROJECT_PATH:-tezos/tezos}
-    ${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-master}
+  - scripts/wrap_datadog_trace.sh "./docs/developer/install-python-debian-ubuntu.sh
+    ${CI_MERGE_REQUEST_SOURCE_PROJECT_PATH:-tezos/tezos} ${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-master}"
+    job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
@@ -4696,12 +4721,9 @@ teztale.build-arm64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - ./scripts/ci/take_ownership.sh
-  - . ./scripts/version.sh
-  - eval $(opam env)
-  - make teztale
-  - mkdir -p ./teztale-binaries/arm64
-  - mv octez-teztale-* ./teztale-binaries/arm64/
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/take_ownership.sh && . ./scripts/version.sh
+    && eval $(opam env) && make teztale && mkdir -p ./teztale-binaries/arm64 && mv
+    octez-teztale-* ./teztale-binaries/arm64/" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -4747,12 +4769,9 @@ teztale.build-x86_64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - ./scripts/ci/take_ownership.sh
-  - . ./scripts/version.sh
-  - eval $(opam env)
-  - make teztale
-  - mkdir -p ./teztale-binaries/x86_64
-  - mv octez-teztale-* ./teztale-binaries/x86_64/
+  - scripts/wrap_datadog_trace.sh "./scripts/ci/take_ownership.sh && . ./scripts/version.sh
+    && eval $(opam env) && make teztale && mkdir -p ./teztale-binaries/x86_64 && mv
+    octez-teztale-* ./teztale-binaries/x86_64/" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
@@ -4788,9 +4807,8 @@ grafazos.build:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - cd grafazos/
-  - jb install github.com/grafana/grafonnet/gen/grafonnet-v11.1.0@1ce5aec
-  - make
+  - scripts/wrap_datadog_trace.sh "cd grafazos/ && jb install github.com/grafana/grafonnet/gen/grafonnet-v11.1.0@1ce5aec
+    && make" job-$CI_JOB_ID stage:script
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   artifacts:

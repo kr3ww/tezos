@@ -992,7 +992,12 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
          fetch all the dependencies of the preceding jobs. *)
       dependencies = Some dependencies;
       rules;
-      script;
+      script =
+        [
+          sf
+            "scripts/wrap_datadog_trace.sh \"%s\" job-$CI_JOB_ID stage:script"
+            (String.concat " && " script);
+        ];
       services;
       stage = Some (Stage.name stage);
       variables;
