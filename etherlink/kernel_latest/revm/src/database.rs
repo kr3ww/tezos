@@ -45,10 +45,10 @@ pub struct EtherlinkVMDB<'a, Host: Runtime> {
     /// This is used in order to avoid the problem of EIP-3607 for address
     /// zero which contains the forwarder code.
     caller: Address,
+    memory_cache: HashMap<Address, AccountInfo>,
 }
 
 enum AccountState {
-    Created((AccountInfo, EvmStorage)),
     Touched((AccountInfo, EvmStorage)),
     SelfDestructed(B256),
 }
@@ -68,6 +68,7 @@ impl<'a, Host: Runtime> EtherlinkVMDB<'a, Host> {
             commit_status: true,
             withdrawals: vec![],
             caller,
+            memory_cache: HashMap::new(),
         }
     }
 }
@@ -139,45 +140,38 @@ impl<Host: Runtime> EtherlinkVMDB<'_, Host> {
         ) {
             Ok(mut storage_account) => match account_state {
                 AccountState::Touched((info, storage)) => {
-                    abort_on_error!(
-                        self,
-                        storage_account.set_balance(self.host, info.balance),
-                        "balance"
-                    );
-                    abort_on_error!(
-                        self,
-                        storage_account.set_nonce(self.host, info.nonce),
-                        "nonce"
-                    );
-
-                    for (
-                        key,
-                        EvmStorageSlot {
-                            original_value,
-                            present_value,
-                            ..
-                        },
-                    ) in storage
-                    {
-                        if original_value != present_value {
+                    match self.memory_cache.get(&address) {
+                        Some(cached_info) => {
+                            if cached_info.balance != info.balance {
+                                abort_on_error!(
+                                    self,
+                                    storage_account.set_balance(self.host, info.balance),
+                                    "DatabaseCommit `set_info`"
+                                );
+                            }
+                            if cached_info.nonce != info.nonce {
+                                abort_on_error!(
+                                    self,
+                                    storage_account.set_nonce(self.host, info.nonce),
+                                    "DatabaseCommit `set_info`"
+                                );
+                            }
+                            if cached_info.code_hash != info.code_hash {
+                                abort_on_error!(
+                                    self,
+                                    storage_account.set_code(self.host, info.code),
+                                    "DatabaseCommit `set_info`"
+                                );
+                            }
+                        }
+                        _ => {
                             abort_on_error!(
                                 self,
-                                storage_account.set_storage(
-                                    self.host,
-                                    &key,
-                                    &present_value,
-                                ),
-                                "DatabaseCommit `set_storage`"
+                                storage_account.set_info(self.host, info),
+                                "DatabaseCommit `set_info`"
                             );
                         }
                     }
-                }
-                AccountState::Created((info, storage)) => {
-                    abort_on_error!(
-                        self,
-                        storage_account.set_info(self.host, info),
-                        "DatabaseCommit `set_info`"
-                    );
 
                     for (
                         key,
@@ -271,6 +265,15 @@ impl<Host: Runtime> Database for EtherlinkVMDB<'_, Host> {
             Some(storage_account) => storage_account.info(self.host)?,
             None => AccountInfo::default(),
         };
+        self.memory_cache.insert(
+            address,
+            AccountInfo {
+                balance: account_info.balance,
+                nonce: account_info.nonce,
+                code_hash: account_info.code_hash,
+                code: None,
+            },
+        );
 
         if self.caller == Address::ZERO && address == Address::ZERO {
             // HACK: [PRECOMPILE_ZERO_ADDRESS_AND_SIMULATION]
@@ -384,17 +387,11 @@ impl<Host: Runtime> DatabaseCommit for EtherlinkVMDB<'_, Host> {
                 continue;
             }
 
-            if account.is_created() {
-                self.update_account(
-                    address,
-                    AccountState::Created((account.info, account.storage)),
-                );
-            } else {
-                self.update_account(
-                    address,
-                    AccountState::Touched((account.info, account.storage)),
-                );
-            }
+            self.update_account(
+                address,
+                AccountState::Touched((account.info, account.storage)),
+            );
         }
+        self.memory_cache.clear();
     }
 }
