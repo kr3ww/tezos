@@ -48,6 +48,7 @@ pub struct EtherlinkVMDB<'a, Host: Runtime> {
 }
 
 enum AccountState {
+    Created((AccountInfo, EvmStorage)),
     Touched((AccountInfo, EvmStorage)),
     SelfDestructed(B256),
 }
@@ -138,6 +139,40 @@ impl<Host: Runtime> EtherlinkVMDB<'_, Host> {
         ) {
             Ok(mut storage_account) => match account_state {
                 AccountState::Touched((info, storage)) => {
+                    abort_on_error!(
+                        self,
+                        storage_account.set_balance(self.host, info.balance),
+                        "balance"
+                    );
+                    abort_on_error!(
+                        self,
+                        storage_account.set_nonce(self.host, info.nonce),
+                        "nonce"
+                    );
+
+                    for (
+                        key,
+                        EvmStorageSlot {
+                            original_value,
+                            present_value,
+                            ..
+                        },
+                    ) in storage
+                    {
+                        if original_value != present_value {
+                            abort_on_error!(
+                                self,
+                                storage_account.set_storage(
+                                    self.host,
+                                    &key,
+                                    &present_value,
+                                ),
+                                "DatabaseCommit `set_storage`"
+                            );
+                        }
+                    }
+                }
+                AccountState::Created((info, storage)) => {
                     abort_on_error!(
                         self,
                         storage_account.set_info(self.host, info),
@@ -349,11 +384,17 @@ impl<Host: Runtime> DatabaseCommit for EtherlinkVMDB<'_, Host> {
                 continue;
             }
 
-            // The account is touched, the changes are naturally commited to the database.
-            self.update_account(
-                address,
-                AccountState::Touched((account.info, account.storage)),
-            );
+            if account.is_created() {
+                self.update_account(
+                    address,
+                    AccountState::Created((account.info, account.storage)),
+                );
+            } else {
+                self.update_account(
+                    address,
+                    AccountState::Touched((account.info, account.storage)),
+                );
+            }
         }
     }
 }
