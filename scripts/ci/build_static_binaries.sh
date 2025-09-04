@@ -83,6 +83,8 @@ for input_file in $EXECUTABLE_FILES; do
     # Write access is needed by strip below.
     chmod +w "octez-binaries/$ARCH/$executable"
 
+    # HACK - not sure why it failed in https://gitlab.com/tezos/tezos/-/jobs/11246913881
+    RELEASE=true
     if [ "$RELEASE" == "true" ]; then
       strip --strip-debug "octez-binaries/$ARCH/$executable"
       upx -6q "octez-binaries/$ARCH/$executable"
