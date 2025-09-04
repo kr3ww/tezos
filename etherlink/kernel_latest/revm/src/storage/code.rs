@@ -9,8 +9,9 @@ use revm::{
     primitives::{Bytes, B256},
     state::Bytecode,
 };
+use tezos_evm_logging::{log, Level};
 use tezos_evm_runtime::runtime::Runtime;
-use tezos_smart_rollup_host::path::{OwnedPath, RefPath};
+use tezos_smart_rollup_host::{path::{OwnedPath, RefPath}, runtime::RuntimeError};
 
 use crate::{
     helpers::storage::{bytes_hash, concat, read_u64_le_default, write_u64_le},
@@ -52,6 +53,7 @@ impl CodeStorage {
     }
 
     fn exists(&self, host: &impl Runtime) -> Result<bool, Error> {
+        //log!(host, Level::Info, "AURELIEN: has 5");
         let store_has_code = host.store_has(&self.path)?;
         Ok(store_has_code.is_some())
     }
@@ -88,17 +90,12 @@ impl CodeStorage {
     }
 
     pub fn get_code(&self, host: &impl Runtime) -> Result<Bytecode, Error> {
-        if self.exists(host)? {
-            let code_path = concat(&self.path, &CODE_PATH)?;
-            Bytecode::new_raw_checked(Bytes::from(host.store_read_all(&code_path)?))
-                .map_err(|err| Error::Custom(err.to_string()))
-        } else {
-            // `Bytecode::new()` creates a new legacy analyzed bytecode with exactly
-            // one STOP (`0x00`) opcode.
-            // This is a bit counter-intuitive as if the code doesn't exist we would
-            // expect the code to be empty to match the code hash (KECCAK_EMPTY).
-            // This is an internal mechanism of REVM needed for `LegacyAnalyzedBytecode`.
-            Ok(Bytecode::new())
+        let code_path = concat(&self.path, &CODE_PATH)?;
+        match host.store_read_all(&code_path) {
+            Ok(bytes ) => Bytecode::new_raw_checked(Bytes::from(bytes))
+                .map_err(|err| Error::Custom(err.to_string())),
+            Err(RuntimeError::PathNotFound) => Ok(Bytecode::new()),
+            Err(err) => Err(Error::Custom(err.to_string())),
         }
     }
 

@@ -28,7 +28,7 @@ use revm::{
 };
 use storage::world_state_handler::{account_path, WorldStateHandler};
 use tezos_ethereum::block::BlockConstants;
-use tezos_evm_logging::{trace, tracing::instrument};
+use tezos_evm_logging::{log, trace, tracing::instrument, Level};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use thiserror::Error;
@@ -256,6 +256,7 @@ pub fn run_transaction<'a, Host: Runtime>(
     authorization_list: Vec<SignedAuthorization>,
     tracer_input: Option<TracerInput>,
 ) -> Result<ExecutionOutcome, EVMError<Error>> {
+    //log!(host, Level::Info, "AURELIEN: Starting EVM transaction execution");
     let block_env = block_env(block_constants)?;
     let tx = tx_env(
         host,
@@ -325,6 +326,7 @@ pub fn run_transaction<'a, Host: Runtime>(
                 "Comitting ended up in an incorrect state change: reverting.".to_owned(),
             ));
         }
+        //log!(host, Level::Info, "AURELIEN: Ending EVM transaction execution");
 
         Ok(ExecutionOutcome {
             result: execution_result,

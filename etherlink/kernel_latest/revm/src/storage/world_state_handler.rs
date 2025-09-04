@@ -8,7 +8,7 @@ use revm::{
     primitives::{hex::FromHex, Address, Bytes, FixedBytes, B256, KECCAK_EMPTY, U256},
     state::{AccountInfo, Bytecode},
 };
-use tezos_evm_logging::tracing::instrument;
+use tezos_evm_logging::{log, tracing::instrument, Level};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_host::{
     path::{OwnedPath, RefPath},
@@ -185,6 +185,7 @@ impl StorageAccount {
     pub fn code_exists(&self, host: &impl Runtime) -> Result<bool, Error> {
         let path = concat(&self.path, &CODE_HASH_PATH)?;
 
+        //log!(host, Level::Info, "AURELIEN: has 2");
         match host.store_has(&path) {
             Ok(Some(ValueType::Value | ValueType::ValueWithSubtree)) => Ok(true),
             Ok(Some(ValueType::Subtree) | None) => Ok(false),
@@ -193,27 +194,29 @@ impl StorageAccount {
     }
 
     pub fn code(&self, host: &impl Runtime) -> Result<Option<Bytecode>, Error> {
-        let path = concat(&self.path, &CODE_PATH)?;
-
-        match host.store_read_all(&path) {
-            Ok(bytes) => {
-                // NB: [new_raw_checked] here is great as it's backward-compatible
-                // but also future proof. It will check if the decoded bytes is
-                // a legacy code, an EIP-7702 EOA's code or an EOF code.
-                Ok(Some(
-                    Bytecode::new_raw_checked(Bytes::from(bytes))
-                        .map_err(|_| RuntimeError::DecodingError)?,
-                ))
+        let code_hash = self.code_hash(host)?;
+        if B256::from(code_hash) == KECCAK_EMPTY {
+            return Ok(Some(Bytecode::new()));
+        };
+        let code_storage = CodeStorage::new(&code_hash)?;
+        let bytecode = code_storage.get_code(host)?;
+        if bytecode == Bytecode::new() {
+            let path = concat(&self.path, &CODE_PATH)?;
+            match host.store_read_all(&path) {
+                Ok(bytes) => {
+                    // NB: [new_raw_checked] here is great as it's backward-compatible
+                    // but also future proof. It will check if the decoded bytes is
+                    // a legacy code, an EIP-7702 EOA's code or an EOF code.
+                    Ok(Some(
+                        Bytecode::new_raw_checked(Bytes::from(bytes))
+                            .map_err(|_| RuntimeError::DecodingError)?,
+                    ))
+                }
+                Err(RuntimeError::PathNotFound) => Ok(None),
+                Err(err) => Err(Error::Runtime(err)),
             }
-            Err(RuntimeError::PathNotFound) => {
-                let code_hash = self.code_hash(host)?;
-                if B256::from(code_hash) == KECCAK_EMPTY {
-                    return Ok(Some(Bytecode::new()));
-                };
-                let code_storage = CodeStorage::new(&code_hash)?;
-                Ok(Some(code_storage.get_code(host)?))
-            }
-            Err(err) => Err(Error::Runtime(err)),
+        } else {
+            return Ok(Some(bytecode));
         }
     }
 
@@ -222,6 +225,7 @@ impl StorageAccount {
         host: &mut impl Runtime,
         code: Option<Bytecode>,
     ) -> Result<(), Error> {
+        //log!(host, Level::Info, "AURELIEN: enter code");
         let code_hash = match code {
             // There is nothing to store if there's no code or if the legacy analyzed
             // bytecode is just the STOP instruction (0x00).
@@ -235,6 +239,7 @@ impl StorageAccount {
                 if !self.code_exists(host)? {
                     CodeStorage::add(host, code.original_byte_slice())?
                 } else {
+                    //log!(host, Level::Info, "AURELIEN: has 5.1.2");
                     match self.code(host)? {
                         None => CodeStorage::add(host, code.original_byte_slice())?,
                         Some(current_code) => {
@@ -293,12 +298,7 @@ impl StorageAccount {
             }
         } else {
             let code_hash = self.code_hash(host)?;
-            let code = if B256::from(code_hash) == KECCAK_EMPTY {
-                Some(Bytecode::new())
-            } else {
-                self.code(host)?
-            };
-            CodeInfo { code, code_hash }
+            CodeInfo { code: None, code_hash }
         };
 
         Ok(code_info)
@@ -344,6 +344,7 @@ impl StorageAccount {
         if code_hash != &KECCAK_EMPTY {
             CodeStorage::delete(host, code_hash)?;
             let code_hash_path = concat(&self.path, &CODE_HASH_PATH)?;
+            //log!(host, Level::Info, "AURELIEN: has 3");
             if host.store_has(&code_hash_path)?.is_some() {
                 host.store_delete(&code_hash_path)?
             }
@@ -359,6 +360,7 @@ impl StorageAccount {
         // If nothing was ever stored state-wise, we have nothing
         // to clear, it means the storage account was created and
         // destructed within the same transaction.
+        //log!(host, Level::Info, "AURELIEN: has 1");
         if host.store_has(&self.path)?.is_some() {
             self.set_balance(host, U256::ZERO)?;
             self.set_nonce(host, 0)?;
@@ -392,10 +394,11 @@ impl StorageAccount {
 
     pub fn clear_storage(&mut self, host: &mut impl Runtime) -> Result<(), Error> {
         let path = concat(&self.path, &STORAGE_ROOT_PATH)?;
-        if host.store_has(&path)?.is_some() {
-            host.store_delete(&path)?
+        //log!(host, Level::Info, "AURELIEN: has 4");
+        match host.store_delete(&path) {
+            Ok(()) | Err(RuntimeError::PathNotFound) => Ok(()),
+            Err(err) => Err(Error::Custom(err.to_string())),
         }
-        Ok(())
     }
 
     pub(crate) fn read_global_counter(&self, host: &impl Runtime) -> Result<U256, Error> {

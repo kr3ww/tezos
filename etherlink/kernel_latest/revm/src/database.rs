@@ -23,7 +23,7 @@ use revm::{
 };
 use tezos_crypto_rs::hash::{ContractKt1Hash, HashTrait};
 use tezos_ethereum::block::BlockConstants;
-use tezos_evm_logging::{log, tracing::instrument, Level::Error as LogError};
+use tezos_evm_logging::{log, tracing::instrument, Level::{self, Error as LogError}};
 use tezos_evm_runtime::runtime::Runtime;
 
 pub struct EtherlinkVMDB<'a, Host: Runtime> {
@@ -259,6 +259,7 @@ impl<Host: Runtime> Database for EtherlinkVMDB<'_, Host> {
     type Error = Error;
 
     fn basic(&mut self, address: Address) -> Result<Option<AccountInfo>, Self::Error> {
+        //log!(self.host, Level::Info, "AURELIEN: basic {address:x}");
         let storage_account =
             StorageAccount::get_account(self.host, self.world_state_handler, address)?;
         let account_info = match storage_account {
@@ -293,10 +294,13 @@ impl<Host: Runtime> Database for EtherlinkVMDB<'_, Host> {
 
     fn code_by_hash(&mut self, code_hash: B256) -> Result<Bytecode, Self::Error> {
         let code_storage = CodeStorage::new(&code_hash)?;
+        //log!(self.host, Level::Info, "AURELIEN: has 5.2 {code_hash:x}");
         let bytecode = code_storage.get_code(self.host)?;
-
+        //let len = bytecode.len();
+        //log!(self.host, Level::Info, "AURELIEN: has 5.2 {len}");
         Ok(bytecode)
     }
+
 
     fn storage(
         &mut self,
