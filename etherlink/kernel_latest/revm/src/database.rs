@@ -300,8 +300,7 @@ impl<Host: Runtime> Database for EtherlinkVMDB<'_, Host> {
 
     fn code_by_hash(&mut self, code_hash: B256) -> Result<Bytecode, Self::Error> {
         let code_storage = CodeStorage::new(&code_hash)?;
-        let bytecode = code_storage.get_code(self.host)?;
-
+        let bytecode = code_storage.get_code(self.host)?.unwrap_or_default();
         Ok(bytecode)
     }
 

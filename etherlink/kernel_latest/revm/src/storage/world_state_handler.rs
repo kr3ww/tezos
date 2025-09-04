@@ -192,27 +192,27 @@ impl StorageAccount {
         }
     }
 
-    pub fn code(&self, host: &impl Runtime) -> Result<Option<Bytecode>, Error> {
-        let path = concat(&self.path, &CODE_PATH)?;
+    pub fn code(&self, host: &mut impl Runtime) -> Result<Option<Bytecode>, Error> {
+        let code_hash = self.code_hash(host)?;
+        if B256::from(code_hash) == KECCAK_EMPTY {
+            return Ok(Some(Bytecode::new()));
+        }
 
+        if let Some(bytecode) = CodeStorage::new(&code_hash)?.get_code(host)? {
+            return Ok(Some(bytecode));
+        }
+
+        // Confirm revert and state change is not a problem
+        let path = concat(&self.path, &CODE_PATH)?;
         match host.store_read_all(&path) {
             Ok(bytes) => {
-                // NB: [new_raw_checked] here is great as it's backward-compatible
-                // but also future proof. It will check if the decoded bytes is
-                // a legacy code, an EIP-7702 EOA's code or an EOF code.
-                Ok(Some(
-                    Bytecode::new_raw_checked(Bytes::from(bytes))
-                        .map_err(|_| RuntimeError::DecodingError)?,
-                ))
+                CodeStorage::add(host, &bytes)?;
+                host.store_delete(&path)?;
+                Bytecode::new_raw_checked(Bytes::from(bytes))
+                    .map_err(|_| Error::Runtime(RuntimeError::DecodingError))
+                    .map(Some)
             }
-            Err(RuntimeError::PathNotFound) => {
-                let code_hash = self.code_hash(host)?;
-                if B256::from(code_hash) == KECCAK_EMPTY {
-                    return Ok(Some(Bytecode::new()));
-                };
-                let code_storage = CodeStorage::new(&code_hash)?;
-                Ok(Some(code_storage.get_code(host)?))
-            }
+            Err(RuntimeError::PathNotFound) => Ok(None),
             Err(err) => Err(Error::Runtime(err)),
         }
     }
@@ -293,12 +293,10 @@ impl StorageAccount {
             }
         } else {
             let code_hash = self.code_hash(host)?;
-            let code = if B256::from(code_hash) == KECCAK_EMPTY {
-                Some(Bytecode::new())
-            } else {
-                self.code(host)?
-            };
-            CodeInfo { code, code_hash }
+            CodeInfo {
+                code: None,
+                code_hash,
+            }
         };
 
         Ok(code_info)
@@ -576,13 +574,10 @@ mod test {
         let host = MockKernelHost::default();
         let storage_account =
             StorageAccount::from_address(&Address(FixedBytes::new([1; 20]))).unwrap();
-        let code_voucher = Bytecode::new();
 
-        check_account_code_info_fetching(
-            &host,
-            storage_account,
-            code_voucher,
-            KECCAK_EMPTY,
-        );
+        let CodeInfo { code, code_hash } =
+            storage_account.fetch_optimised_code_info(&host).unwrap();
+        assert_eq!(None, code);
+        assert_eq!(KECCAK_EMPTY, code_hash);
     }
 }

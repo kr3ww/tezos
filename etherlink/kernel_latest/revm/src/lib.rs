@@ -660,7 +660,7 @@ mod test {
                 assert_eq!(
                     bytecode,
                     contract_account
-                        .code(&host)
+                        .code(&mut host)
                         .unwrap()
                         .unwrap()
                         .original_bytes()

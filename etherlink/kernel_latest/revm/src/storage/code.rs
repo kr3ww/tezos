@@ -10,7 +10,10 @@ use revm::{
     state::Bytecode,
 };
 use tezos_evm_runtime::runtime::Runtime;
-use tezos_smart_rollup_host::path::{OwnedPath, RefPath};
+use tezos_smart_rollup_host::{
+    path::{OwnedPath, RefPath},
+    runtime::RuntimeError,
+};
 
 use crate::{
     helpers::storage::{bytes_hash, concat, read_u64_le_default, write_u64_le},
@@ -87,18 +90,14 @@ impl CodeStorage {
         Ok(code_hash)
     }
 
-    pub fn get_code(&self, host: &impl Runtime) -> Result<Bytecode, Error> {
-        if self.exists(host)? {
-            let code_path = concat(&self.path, &CODE_PATH)?;
-            Bytecode::new_raw_checked(Bytes::from(host.store_read_all(&code_path)?))
-                .map_err(|err| Error::Custom(err.to_string()))
-        } else {
-            // `Bytecode::new()` creates a new legacy analyzed bytecode with exactly
-            // one STOP (`0x00`) opcode.
-            // This is a bit counter-intuitive as if the code doesn't exist we would
-            // expect the code to be empty to match the code hash (KECCAK_EMPTY).
-            // This is an internal mechanism of REVM needed for `LegacyAnalyzedBytecode`.
-            Ok(Bytecode::new())
+    pub fn get_code(&self, host: &impl Runtime) -> Result<Option<Bytecode>, Error> {
+        let code_path = concat(&self.path, &CODE_PATH)?;
+        match host.store_read_all(&code_path) {
+            Ok(bytes) => Bytecode::new_raw_checked(Bytes::from(bytes))
+                .map(Some)
+                .map_err(|err| Error::Custom(err.to_string())),
+            Err(RuntimeError::PathNotFound) => Ok(None),
+            Err(err) => Err(Error::Custom(err.to_string())),
         }
     }
 
@@ -160,8 +159,10 @@ mod test {
             .expect("Could not retrieve code");
         assert_eq!(
             found_code,
-            Bytecode::new_raw_checked(Bytes::from(code))
-                .expect("Bytecode should be decodable")
+            Some(
+                Bytecode::new_raw_checked(Bytes::from(code))
+                    .expect("Bytecode should be decodable")
+            )
         );
     }
 
@@ -249,9 +250,7 @@ mod test {
         let code_storage = CodeStorage::new(&code_hash).unwrap();
         CodeStorage::delete(&mut host, &code_hash).unwrap();
         let empty_code = code_storage.get_code(&host).unwrap();
-        let empty_hash = empty_code.hash_slow();
 
-        assert_eq!(empty_code, Bytecode::new());
-        assert_eq!(empty_hash, KECCAK_EMPTY);
+        assert_eq!(empty_code, None);
     }
 }
