@@ -695,7 +695,10 @@ impl BinWriter for OperationWithMetadata {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::operation::{ManagerOperation, OriginationContent, TransferContent};
+    use crate::{
+        encoding_test_data,
+        operation::{ManagerOperation, OriginationContent, TransferContent},
+    };
     use pretty_assertions::assert_eq;
 
     fn dummy_failed_operation() -> OperationDataAndMetadata {
@@ -1009,8 +1012,10 @@ mod tests {
         let output = operation
             .to_bytes()
             .expect("Internal operation with metadata should be encodable");
-        let operation_and_receipt_bytes = "0100006b82198cb179e8306c1bedd08f12dc863f3288860000c0843d01b752c7f3de31759bce246416a6823e86b9756c6c0000000000000000400000006b82198cb179e8306c1bedd08f12dc863f328886fffffffffff0bdc0000001b752c7f3de31759bce246416a6823e86b9756c6c0000000000000f4240000000000000000000a08d0600000000";
-        assert_eq!(hex::encode(output), operation_and_receipt_bytes);
+        assert_eq!(
+            hex::encode(output),
+            encoding_test_data::internal_metadata::TRANSFERT_APPLIED
+        );
     }
 
     /*
