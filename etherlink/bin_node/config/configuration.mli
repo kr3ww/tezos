@@ -202,6 +202,8 @@ type gcp_kms = {
   gcloud_path : string;
 }
 
+type performance_profile = Default | Performance
+
 type telemetry_config = {
   config : Octez_telemetry.Opentelemetry_config.t;
   trace_host_functions : bool;

@@ -232,6 +232,8 @@ type rpc = {
 
 type db = {pool_size : int; max_conn_reuse_count : int option}
 
+type performance_profile = Default | Performance
+
 type telemetry_config = {
   config : Octez_telemetry.Opentelemetry_config.t;
   trace_host_functions : bool;
@@ -1488,6 +1490,9 @@ let db_encoding =
           "max_conn_reuse_count"
           ~description:"Maximum number of times a connection can be reused"
           int31))
+
+let performance_profile_encoding =
+  Data_encoding.string_enum [("default", Default); ("performance", Performance)]
 
 let default_telemetry_config =
   {

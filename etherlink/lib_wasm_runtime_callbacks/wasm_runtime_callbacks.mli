@@ -15,6 +15,8 @@ val store_get_hash :
   Irmin_context.tree -> string -> (bytes, Error_code.t) result
 
 module Internal_for_tests : sig
+  val pp_calls : Format.formatter -> unit -> unit
+
   val read_durable_value :
     Irmin_context.tree -> string -> (bytes, Error_code.t) result
 

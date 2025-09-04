@@ -59,7 +59,20 @@ module Key_parser = struct
 end
 
 module Impl = struct
+  let calls = String.Hashtbl.create 11
+
+  let pp_calls fmt () =
+    let total = String.Hashtbl.fold (fun _ -> ( + )) calls 0 in
+    Format.fprintf fmt "Total host function calls : %#d@." total ;
+    String.Hashtbl.iter (Format.fprintf fmt " - %s : %#d@.") calls ;
+    String.Hashtbl.clear calls
+
+  let rcall s =
+    let nb = String.Hashtbl.find_opt calls s |> Option.value ~default:0 in
+    String.Hashtbl.replace calls s (nb + 1)
+
   let otel_trace name scope key f =
+    rcall name ;
     let trace_id, parent, trace_host_funs = prepare_new_span scope in
     if not trace_host_funs then f None
     else

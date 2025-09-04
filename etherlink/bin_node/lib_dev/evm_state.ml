@@ -143,6 +143,11 @@ let execute ~pool ?execution_timestamp ?(wasm_pvm_fallback = false) ?profile
                     Stdlib.failwith "The WASM PVM raised an exception"
               else Lwt.reraise exn)
         in
+        Format.eprintf
+          "Executed level\n%a@."
+          Wasm_runtime_callbacks.Internal_for_tests.pp_calls
+          () ;
+
         return evm_state
   in
   (* The messages are accumulated during the execution and stored
