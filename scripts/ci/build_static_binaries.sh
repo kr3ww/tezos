@@ -19,6 +19,8 @@ set -u
 echo "Create destination directory"
 mkdir -pv "octez-binaries/$ARCH"
 
+echo "Executables: $EXECUTABLE_FILES"
+
 echo "Build and install static binaries"
 # shellcheck disable=SC2086
 ERROR=0
@@ -39,6 +41,8 @@ for input_file in $EXECUTABLE_FILES; do
 
   for i in $(seq $start_index $end_index); do
     executable="${bins[$i]}"
+
+    echo "Building $executable"
 
     # Skip empty lines
     [[ -z "$executable" ]] && continue
