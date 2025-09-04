@@ -888,7 +888,7 @@ let test_tezlink_transfer_and_wait =
     ~title:"Test Tezlink transfer and wait for inclusion"
     ~tags:["kernel"; "transfer"; "wait"]
     ~bootstrap_accounts:[Constant.bootstrap1]
-    ~time_between_blocks:(Time_between_blocks 0.1)
+    ~time_between_blocks:(Time_between_blocks 10.)
   @@ fun {sequencer; client; _} _protocol ->
   let endpoint =
     Client.(
@@ -898,13 +898,6 @@ let test_tezlink_transfer_and_wait =
   in
   let amount = Tez.one in
   let fee = Tez.one in
-  (* The branch of the operation injected by the client is the
-     grand-parent of the current block. Looking for operation hashes
-     relies on the operation_hashes RPC which is not implemented for
-     the genesis block. For this reason, we wait for block level 3
-     before building the operation to ensure that the operation's
-     branch is not genesis. *)
-  let* () = Evm_node.wait_for_blueprint_applied sequencer 3 in
   let* () =
     Client.transfer
       ~wait:"2"
