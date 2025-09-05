@@ -675,9 +675,6 @@ oc.build:static-x86_64-linux-binaries:
     - tezt/**/*
     - tzt_reference_test_suite/**/*
     when: on_success
-  needs:
-  - oc.docker:ci:amd64
-  - trigger
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -710,6 +707,7 @@ oc.build:static-x86_64-linux-binaries:
   variables:
     ARCH: x86_64
     EXECUTABLE_FILES: script-inputs/octez-released-executables script-inputs/octez-experimental-executables
+    DUNE_BUILD_JOBS: -j 12
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
     SCCACHE_CACHE_SIZE: 2G
@@ -754,9 +752,6 @@ oc.build:static-arm64-linux-binaries:
     - tzt_reference_test_suite/**/*
     when: manual
     allow_failure: true
-  needs:
-  - oc.docker:ci:arm64
-  - trigger
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
@@ -789,6 +784,7 @@ oc.build:static-arm64-linux-binaries:
   variables:
     ARCH: arm64
     EXECUTABLE_FILES: script-inputs/octez-released-executables script-inputs/octez-experimental-executables
+    DUNE_BUILD_JOBS: -j 12
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
     SCCACHE_CACHE_SIZE: 2G
