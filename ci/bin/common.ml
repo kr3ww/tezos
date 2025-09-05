@@ -628,7 +628,7 @@ let job_build_static_binaries ~__POS__ ~arch ?(cpu = Runner.CPU.Normal)
     ["./scripts/ci/build_static_binaries.sh"]
   |> enable_cargo_cache
   |> enable_sccache ~cache_size:"2G"
-  |> enable_cargo_target_caches
+  |> enable_cargo_target_caches |> enable_dune_cache
 
 (** Type of Docker build jobs.
 
