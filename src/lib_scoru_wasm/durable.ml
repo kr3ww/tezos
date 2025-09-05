@@ -267,6 +267,23 @@ let read_value_exn tree key offset num_bytes =
   let+ bytes = Chunked_byte_vector.load_bytes value offset num_bytes in
   Bytes.to_string bytes
 
+let move_tree_value_exn tree from_key to_key : t Lwt.t =
+  let open Lwt.Syntax in
+  assert_key_writeable from_key ;
+  assert_key_writeable to_key ;
+  let+ _opt = find_value tree from_key in
+  (* T.add tree (key_contents to_key) *)
+  (* let* tree =
+    match opt with
+    | Some vector ->
+        let* bytes = Chunked_byte_vector.to_string vector in
+        let* tree = write_value_exn tree to_key 0L bytes in
+        tree
+    | None -> tree
+  in
+  tree *)
+  assert false
+
 module Internal_for_tests = struct
   let key_is_readonly = function Readonly _ -> true | Writeable _ -> false
 

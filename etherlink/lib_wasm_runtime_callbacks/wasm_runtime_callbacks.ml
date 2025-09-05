@@ -92,6 +92,15 @@ module Impl = struct
             Ok tree
         | None -> return (Error Error_code.store_not_a_node))
 
+  let store_move_value tree key1 key2 =
+    Key_parser.with_key key1 @@ fun key1 ->
+    Key_parser.with_key key2 @@ fun key2 ->
+    Lwt_domain.run_in_main (fun () ->
+        let open Lwt_result_syntax in
+        let* vector = Vector.get tree key1 in
+        let*! tree = Vector.add_in_tree tree key2 vector in
+        return tree)
+
   let mem_tree tree key =
     Key_parser.with_key key @@ fun key ->
     Lwt_domain.run_in_main (fun () ->
@@ -244,6 +253,7 @@ let register () =
   Callback.register "layer2_store__store_delete" store_delete ;
   Callback.register "layer2_store__store_copy" store_copy ;
   Callback.register "layer2_store__store_move" store_move ;
+  Callback.register "layer2_store__store_move_value" store_move_value ;
   Callback.register "layer2_store__store_has" store_has ;
   Callback.register "layer2_store__store_get_hash" store_get_hash ;
   Callback.register "layer2_store__store_list_size" store_list_size ;

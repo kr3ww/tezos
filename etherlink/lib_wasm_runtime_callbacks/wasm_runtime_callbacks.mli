@@ -36,6 +36,12 @@ module Internal_for_tests : sig
     string ->
     (Irmin_context.tree, Error_code.t) result
 
+  val store_move_value :
+    Irmin_context.tree ->
+    string ->
+    string ->
+    (Irmin_context.tree, Error_code.t) result
+
   val mem_tree : Irmin_context.tree -> string -> (bool, Error_code.t) result
 
   val store_has : Irmin_context.tree -> string -> (int, Error_code.t) result

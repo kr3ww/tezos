@@ -165,6 +165,23 @@ let make ~version ~reveal_builtins ~write_debug state =
         state.durable <- durable ;
         result)
   in
+  let store_move_value =
+    fn
+      (i32 @-> i32 @-> i32 @-> i32 @-> returning1 i32)
+      (fun from_key_offset from_key_length to_key_offset to_key_length ->
+        with_mem @@ fun memory ->
+        let+ durable, result =
+          Host_funcs.Aux.store_move_value
+            ~durable:state.durable
+            ~memory
+            ~from_key_offset
+            ~from_key_length
+            ~to_key_offset
+            ~to_key_length
+        in
+        state.durable <- durable ;
+        result)
+  in
   let store_create =
     fn
       (i32 @-> i32 @-> i32 @-> returning1 i32)
@@ -357,7 +374,11 @@ let make ~version ~reveal_builtins ~write_debug state =
   let v3 = v2 @ [("reveal", reveal_raw)] in
   let v4 = v3 in
   let v5 = v4 in
-  let v6 = v5 @ [("ec_pairing_check_bls12_381", ec_pairing_check_bls12_381)] in
+  let v6 =
+    v5
+    @ [("ec_pairing_check_bls12_381", ec_pairing_check_bls12_381)]
+    @ [("store_move_value", store_move_value)]
+  in
   let extra =
     match version with
     | Wasm_pvm_state.V0 -> []

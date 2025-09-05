@@ -205,6 +205,15 @@ module Aux : sig
       to_key_length:int32 ->
       (Durable.t * int32) Lwt.t
 
+    val store_move_value :
+      durable:Durable.t ->
+      memory:memory ->
+      from_key_offset:int32 ->
+      from_key_length:int32 ->
+      to_key_offset:int32 ->
+      to_key_length:int32 ->
+      (Durable.t * int32) Lwt.t
+
     (** [store_create ~durable ~memory ~key_offset ~key_length ~size] allocates
         a new value under the given [key] if it doesn't exist. Returns [0] if
         the new value has been allocated, and [Error.code
@@ -387,6 +396,8 @@ module Internal_for_tests : sig
   val store_copy : Tezos_webassembly_interpreter.Instance.func_inst
 
   val store_move : Tezos_webassembly_interpreter.Instance.func_inst
+
+  val store_move_value : Tezos_webassembly_interpreter.Instance.func_inst
 
   val store_value_size : Tezos_webassembly_interpreter.Instance.func_inst
 

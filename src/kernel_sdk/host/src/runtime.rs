@@ -548,13 +548,27 @@ where
         }
     }
 
-    #[allow(unused_variables)] // Implemented in next commit
+    #[allow(unused_variables)]
     fn store_move_value(
         &mut self,
         from_path: &impl Path,
         to_path: &impl Path,
     ) -> Result<(), RuntimeError> {
-        todo!()
+        let res = unsafe {
+            SmartRollupCore::store_move_value(
+                self,
+                from_path.as_ptr(),
+                from_path.size(),
+                to_path.as_ptr(),
+                to_path.size(),
+            )
+        };
+        match Error::wrap(res) {
+            Ok(_) => Ok(()),
+            Err(e) => {
+                Err(RuntimeError::HostErr(e)).map_err(check_path_exists(self, from_path))
+            }
+        }
     }
 
     fn store_copy(

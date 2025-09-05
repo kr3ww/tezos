@@ -57,6 +57,7 @@ mod ocaml_imports {
         pub fn layer2_store__store_has(evm_tree: EvmTree, key: &str) -> Result<isize, isize>;
         pub fn layer2_store__store_copy(evm_tree: EvmTree, from: &str, to: &str) -> Result<EvmTree, isize>;
         pub fn layer2_store__store_move(evm_tree: EvmTree, from: &str, to: &str) -> Result<EvmTree, isize>;
+        pub fn layer2_store__store_move_value(evm_tree: EvmTree, from: &str, to: &str) -> Result<EvmTree, isize>;
         pub fn layer2_store__store_list_size(evm_tree: EvmTree, key: &str) -> Result<isize, isize>;
         pub fn layer2_store__store_value_size(evm_tree: EvmTree, key: &str) -> Result<isize, isize>;
         pub fn layer2_store__store_read(evm_tree: EvmTree, key: &str, offset: usize, num_bytes: usize) -> Result<OCamlBytes, isize>;
@@ -173,6 +174,24 @@ where
     let res = unsafe {
         ocaml_imports::layer2_store__store_move(&gc(), evm_tree.clone(), from.as_str(), to.as_str())
             .map_err(BindingsError::OCamlError)?
+    };
+
+    res.map_err(|i| BindingsError::HostFuncError(i as i32))
+}
+
+pub fn store_move_value<K>(evm_tree: &EvmTree, from: K, to: K) -> Result<EvmTree, BindingsError>
+where
+    K: Key,
+{
+    trace!("store_move_value({}, {})", from.as_str(), to.as_str());
+    let res = unsafe {
+        ocaml_imports::layer2_store__store_move_value(
+            &gc(),
+            evm_tree.clone(),
+            from.as_str(),
+            to.as_str(),
+        )
+        .map_err(BindingsError::OCamlError)?
     };
 
     res.map_err(|i| BindingsError::HostFuncError(i as i32))

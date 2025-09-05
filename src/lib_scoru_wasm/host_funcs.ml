@@ -205,6 +205,15 @@ module Aux = struct
       to_key_length:int32 ->
       (Durable.t * int32) Lwt.t
 
+    val store_move_value :
+      durable:Durable.t ->
+      memory:memory ->
+      from_key_offset:int32 ->
+      from_key_length:int32 ->
+      to_key_offset:int32 ->
+      to_key_length:int32 ->
+      (Durable.t * int32) Lwt.t
+
     val store_create :
       durable:Durable.t ->
       memory:memory ->
@@ -509,6 +518,21 @@ module Aux = struct
         let* to_key = load_key_from_memory to_key_offset to_key_length memory in
         let+ durable =
           guard (fun () -> Durable.move_tree_exn durable from_key to_key)
+        in
+        (durable, 0l)
+      in
+      extract_error durable res
+
+    let store_move_value ~durable ~memory ~from_key_offset ~from_key_length
+        ~to_key_offset ~to_key_length =
+      let open Lwt_result_syntax in
+      let*! res =
+        let* from_key =
+          load_key_from_memory from_key_offset from_key_length memory
+        in
+        let* to_key = load_key_from_memory to_key_offset to_key_length memory in
+        let+ durable =
+          guard (fun () -> Durable.move_tree_value_exn durable from_key to_key)
         in
         (durable, 0l)
       in
@@ -1192,6 +1216,17 @@ let store_move_type =
   let output_types = Vector.of_list Types.[NumType I32Type] in
   Types.FuncType (input_types, output_types)
 
+let store_move_value_name = "tezos_store_move_value"
+
+let store_move_value_type =
+  let open Instance in
+  let input_types =
+    Types.[NumType I32Type; NumType I32Type; NumType I32Type; NumType I32Type]
+    |> Vector.of_list
+  in
+  let output_types = Vector.of_list Types.[NumType I32Type] in
+  Types.FuncType (input_types, output_types)
+
 let store_move_ticks from_key_size to_key_size result =
   Tick_model.(
     with_error result (fun () ->
@@ -1215,6 +1250,33 @@ let store_move =
           let durable = Durable.of_storage_exn durable in
           let+ durable, code =
             Aux.store_move
+              ~durable
+              ~memory
+              ~from_key_offset
+              ~from_key_length
+              ~to_key_offset
+              ~to_key_length
+          in
+          ( Durable.to_storage durable,
+            [value code],
+            store_move_ticks to_key_length from_key_length code )
+      | _ -> raise Bad_input)
+
+let store_move_value =
+  Host_funcs.Host_func
+    (fun _input_buffer _output_buffer durable memories inputs ->
+      match inputs with
+      | [
+       Values.(Num (I32 from_key_offset));
+       Values.(Num (I32 from_key_length));
+       Values.(Num (I32 to_key_offset));
+       Values.(Num (I32 to_key_length));
+      ] ->
+          let open Lwt.Syntax in
+          let* memory = retrieve_memory memories in
+          let durable = Durable.of_storage_exn durable in
+          let+ durable, code =
+            Aux.store_move_value
               ~durable
               ~memory
               ~from_key_offset
@@ -1494,6 +1556,9 @@ let lookup_opt ~version name =
       Some (ExternFunc (HostFunc (store_copy_type, store_copy_name)))
   | "store_move" ->
       Some (ExternFunc (HostFunc (store_move_type, store_move_name)))
+  | "store_move_value" ->
+      Some
+        (ExternFunc (HostFunc (store_move_value_type, store_move_value_name)))
   | "store_value_size" ->
       Some
         (ExternFunc (HostFunc (store_value_size_type, store_value_size_name)))
@@ -1533,6 +1598,7 @@ let base =
       (store_delete_name, store_delete);
       (store_copy_name, store_copy);
       (store_move_name, store_move);
+      (store_move_value_name, store_move_value);
       (store_value_size_name, store_value_size);
       (reveal_preimage_name, reveal_preimage);
       (reveal_metadata_name, reveal_metadata);
@@ -1649,6 +1715,9 @@ module Internal_for_tests = struct
   let store_copy = Func.HostFunc (store_copy_type, store_copy_name)
 
   let store_move = Func.HostFunc (store_move_type, store_move_name)
+
+  let store_move_value =
+    Func.HostFunc (store_move_value_type, store_move_value_name)
 
   let store_create = Func.HostFunc (store_create_type, store_create_name)
 

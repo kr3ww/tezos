@@ -185,6 +185,8 @@ val write_value_exn :
 *)
 val read_value_exn : t -> key -> int64 -> int64 -> string Lwt.t
 
+val move_tree_value_exn : t -> key -> key -> t Lwt.t
+
 module Internal_for_tests : sig
   val key_is_readonly : key -> bool
 

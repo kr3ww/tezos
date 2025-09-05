@@ -98,6 +98,21 @@ unsafe impl SmartRollupCore for RollupHostWithInMemoryStorage {
             .store_move(from_path, from_path_len, to_path, to_path_len)
     }
 
+    unsafe fn store_move_value(
+        &self,
+        from_path: *const u8,
+        from_path_len: usize,
+        to_path: *const u8,
+        to_path_len: usize,
+    ) -> i32 {
+        self.store.borrow_mut().store_move_value(
+            from_path,
+            from_path_len,
+            to_path,
+            to_path_len,
+        )
+    }
+
     unsafe fn store_copy(
         &self,
         from_path: *const u8,
