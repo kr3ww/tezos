@@ -49,11 +49,11 @@ fresh-cache.oc.build:static-x86_64-linux-binaries:
     paths:
     - octez-binaries/$ARCH/*
 
-fresh-cache.oc.docker:ci:arm64:
+fresh-cache.oc.docker:ci:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: images
   tags:
-  - gcp_arm64
+  - gcp
   dependencies: []
   timeout: 90 minutes
   before_script:
@@ -70,7 +70,7 @@ fresh-cache.oc.docker:ci:arm64:
   variables:
     DOCKER_VERSION: 24.0.7
     CI_DOCKER_HUB: "false"
-    ARCH: arm64
+    ARCH: amd64
   artifacts:
     reports:
       dotenv: ci_image_tag.env
