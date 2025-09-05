@@ -43,6 +43,7 @@ module Parameters = struct
     keep_alive : bool;
     allow_fixed_random_seed : bool;
     allow_signing_delay : bool;
+    log_requests : bool;
   }
 
   type session_state = {mutable ready : bool}
@@ -94,7 +95,8 @@ let create_from_uris ?runner ?(path = Uses.path Constant.octez_agnostic_baker)
     ?dal_node_timeout_percentage ?(state_recorder = false)
     ?(node_version_check_bypass = false) ?node_version_allowed ~base_dir
     ~node_data_dir ~node_rpc_endpoint ?(keep_alive = false)
-    ?(allow_fixed_random_seed = false) ?(allow_signing_delay = false) () =
+    ?(allow_fixed_random_seed = false) ?(allow_signing_delay = false)
+    ?(log_requests = false) () =
   let remote_mode =
     Option.value
       remote_mode
@@ -127,6 +129,7 @@ let create_from_uris ?runner ?(path = Uses.path Constant.octez_agnostic_baker)
         keep_alive;
         allow_fixed_random_seed;
         allow_signing_delay;
+        log_requests;
       }
   in
   agnostic_baker
@@ -144,7 +147,7 @@ let create ?runner ?path ?name ?color ?event_pipe ?(delegates = []) ?votefile
     ?remote_mode ?operations_pool ?dal_node_rpc_endpoint
     ?dal_node_timeout_percentage ?(state_recorder = false)
     ?(node_version_check_bypass = false) ?node_version_allowed ?keep_alive
-    ?allow_fixed_random_seed ?allow_signing_delay node client =
+    ?allow_fixed_random_seed ?allow_signing_delay ?log_requests node client =
   let node_rpc_endpoint =
     Node.as_rpc_endpoint ~local:(Node.runner node = runner) node
   in
@@ -172,6 +175,7 @@ let create ?runner ?path ?name ?color ?event_pipe ?(delegates = []) ?votefile
       ?keep_alive
       ?allow_fixed_random_seed
       ?allow_signing_delay
+      ?log_requests
       ()
   in
   on_event agnostic_baker (handle_event agnostic_baker) ;
@@ -254,6 +258,11 @@ let run_args agnostic_baker =
       "allow-signing-delay"
       agnostic_baker.persistent_state.allow_signing_delay
   in
+  let log_requests =
+    Cli_arg.optional_switch
+      "log-requests"
+      agnostic_baker.persistent_state.log_requests
+  in
   let run_args =
     if agnostic_baker.persistent_state.remote_mode then ["remotely"]
     else ["with"; "local"; "node"; node_data_dir]
@@ -261,6 +270,7 @@ let run_args agnostic_baker =
   (if agnostic_baker.persistent_state.allow_fixed_random_seed then
      ["--allow-fixed-random-seed"]
    else [])
+  @ log_requests
   @ ["--endpoint"; node_addr; "--base-dir"; base_dir; "run"]
   @ run_args @ delegates @ liquidity_baking_toggle_vote @ votefile
   @ force_apply_from_round @ operations_pool @ dal_node_endpoint @ without_dal
@@ -327,7 +337,8 @@ let init ?env ?runner ?(path = Uses.path Constant.octez_agnostic_baker) ?name
     ?votefile ?liquidity_baking_toggle_vote ?force_apply_from_round ?remote_mode
     ?operations_pool ?dal_node_rpc_endpoint ?dal_node_timeout_percentage
     ?state_recorder ?node_version_check_bypass ?node_version_allowed ?keep_alive
-    ?allow_fixed_random_seed ?allow_signing_delay ?extra_arguments node client =
+    ?allow_fixed_random_seed ?allow_signing_delay ?extra_arguments ?log_requests
+    node client =
   let* () = Node.wait_for_ready node in
   let agnostic_baker =
     create
@@ -350,6 +361,7 @@ let init ?env ?runner ?(path = Uses.path Constant.octez_agnostic_baker) ?name
       ?keep_alive
       ?allow_fixed_random_seed
       ?allow_signing_delay
+      ?log_requests
       node
       client
   in

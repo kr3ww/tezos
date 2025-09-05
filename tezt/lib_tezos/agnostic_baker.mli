@@ -145,6 +145,7 @@ val create :
   ?keep_alive:bool ->
   ?allow_fixed_random_seed:bool ->
   ?allow_signing_delay:bool ->
+  ?log_requests:bool ->
   Node.t ->
   Client.t ->
   t
@@ -187,6 +188,7 @@ val create_from_uris :
   ?keep_alive:bool ->
   ?allow_fixed_random_seed:bool ->
   ?allow_signing_delay:bool ->
+  ?log_requests:bool ->
   unit ->
   t
 
@@ -250,6 +252,7 @@ val init :
   ?allow_fixed_random_seed:bool ->
   ?allow_signing_delay:bool ->
   ?extra_arguments:string list ->
+  ?log_requests:bool ->
   Node.t ->
   Client.t ->
   t Lwt.t
