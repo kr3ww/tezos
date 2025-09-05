@@ -622,10 +622,15 @@ let job_build_static_binaries ~__POS__ ~arch ?(cpu = Runner.CPU.Normal)
     ~image:Images.CI.build
     ~before_script:(before_script ~take_ownership:true ~eval_opam:true [])
     ~variables:
-      ([("ARCH", arch_string); ("EXECUTABLE_FILES", executable_files)]
+      ([
+         ("ARCH", arch_string);
+         ("EXECUTABLE_FILES", executable_files);
+         ("RELEASE", Format.sprintf "%b" release);
+       ]
       @ version_executable)
     ~artifacts
-    ["./scripts/ci/build_static_binaries.sh"]
+    ~parallel:(Matrix [[("BATCH", ["1"; "2"; "3"])]])
+    ["./scripts/ci/build_static_binaries.sh \"$BATCH/3\""]
   |> enable_cargo_cache
   |> enable_sccache ~cache_size:"2G"
   |> enable_cargo_target_caches |> enable_dune_cache

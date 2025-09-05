@@ -88,7 +88,7 @@ oc.build:static-x86_64-linux-binaries:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - ./scripts/ci/build_static_binaries.sh
+  - ./scripts/ci/build_static_binaries.sh "$BATCH/3"
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -98,6 +98,7 @@ oc.build:static-x86_64-linux-binaries:
   variables:
     ARCH: x86_64
     EXECUTABLE_FILES: script-inputs/octez-released-executables script-inputs/octez-experimental-executables
+    RELEASE: "false"
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
     SCCACHE_CACHE_SIZE: 2G
@@ -110,6 +111,12 @@ oc.build:static-x86_64-linux-binaries:
   artifacts:
     paths:
     - octez-binaries/$ARCH/*
+  parallel:
+    matrix:
+    - BATCH:
+      - "1"
+      - "2"
+      - "3"
 
 documentation.rst-check:
   image: ${ci_image_name_protected}/test:amd64--master

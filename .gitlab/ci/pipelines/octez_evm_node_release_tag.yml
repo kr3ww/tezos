@@ -116,7 +116,7 @@ oc.build:static-arm64-linux-binaries:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - ./scripts/ci/build_static_binaries.sh
+  - ./scripts/ci/build_static_binaries.sh "$BATCH/3"
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -126,6 +126,7 @@ oc.build:static-arm64-linux-binaries:
   variables:
     ARCH: arm64
     EXECUTABLE_FILES: script-inputs/octez-evm-node-executable
+    RELEASE: "true"
     VERSION_EXECUTABLE: octez-evm-node
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
@@ -140,6 +141,12 @@ oc.build:static-arm64-linux-binaries:
     expire_in: 90 days
     paths:
     - octez-binaries/$ARCH/*
+  parallel:
+    matrix:
+    - BATCH:
+      - "1"
+      - "2"
+      - "3"
 
 oc.build:static-x86_64-linux-binaries:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -174,7 +181,7 @@ oc.build:static-x86_64-linux-binaries:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - ./scripts/ci/build_static_binaries.sh
+  - ./scripts/ci/build_static_binaries.sh "$BATCH/3"
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -184,6 +191,7 @@ oc.build:static-x86_64-linux-binaries:
   variables:
     ARCH: x86_64
     EXECUTABLE_FILES: script-inputs/octez-evm-node-executable
+    RELEASE: "true"
     VERSION_EXECUTABLE: octez-evm-node
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
@@ -198,6 +206,12 @@ oc.build:static-x86_64-linux-binaries:
     expire_in: 90 days
     paths:
     - octez-binaries/$ARCH/*
+  parallel:
+    matrix:
+    - BATCH:
+      - "1"
+      - "2"
+      - "3"
 
 oc.docker:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
