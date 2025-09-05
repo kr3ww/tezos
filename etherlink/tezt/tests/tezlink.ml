@@ -961,6 +961,20 @@ let test_tezlink_reveal =
       ~error_msg:"Expected %R but got %L") ;
   unit
 
+let test_agnostic_baker_reaches_level_5 =
+  Protocol.register_test
+    ~__FILE__
+    ~uses:(fun _ -> [Constant.octez_agnostic_baker])
+    ~title:"Test agnostic baker reaches level 5"
+    ~tags:["baker"]
+  @@ fun protocol ->
+  let* node, client = Client.init_with_node `Client () in
+  let* () = Client.activate_protocol ~protocol client in
+  let* () = Client.bake_for_and_wait client in
+  let* _baker = Agnostic_baker.init ~log_requests:true node client in
+  let* _ = Node.wait_for_level node 5 in
+  unit
+
 let test_tezlink_bootstrap_block_info =
   (* This test just makes sure the block info call on block 2 does not fail
      catastrophically. We check block 2 in particular because at this level
@@ -1536,4 +1550,5 @@ let () =
   test_tezlink_sandbox () ;
   test_tezlink_internal_operation [Alpha] ;
   test_tezlink_internal_receipts [Alpha] ;
-  test_tezlink_origination [Alpha]
+  test_tezlink_origination [Alpha] ;
+  test_agnostic_baker_reaches_level_5 [Alpha]
