@@ -106,6 +106,21 @@ impl InMemoryStore {
             .unwrap_or_else(Error::code)
     }
 
+    pub unsafe fn store_move_value(
+        &mut self,
+        from_path: *const u8,
+        from_path_len: usize,
+        to_path: *const u8,
+        to_path_len: usize,
+    ) -> i32 {
+        let from_path = from_raw_parts(from_path, from_path_len);
+        let to_path = from_raw_parts(to_path, to_path_len);
+
+        self.handle_store_move_value(from_path, to_path)
+            .map(|_| 0)
+            .unwrap_or_else(Error::code)
+    }
+
     pub unsafe fn store_copy(
         &mut self,
         from_path: *const u8,
@@ -283,6 +298,20 @@ impl InMemoryStore {
         self.0.node_delete(&from_durable_prefix);
         self.0.node_insert(&to_durable_prefix, from_node);
 
+        Ok(())
+    }
+
+    pub(crate) fn handle_store_move_value(
+        &mut self,
+        from_path: &[u8],
+        to_path: &[u8],
+    ) -> Result<(), Error> {
+        let from_durable_prefix = validate_path(from_path)?;
+        let to_durable_prefix = validate_path(to_path)?;
+
+        let value = self.0.get_value(&from_durable_prefix).clone();
+        self.0.delete_value(&from_durable_prefix);
+        self.0.set_value(&to_durable_prefix, value);
         Ok(())
     }
 

@@ -164,6 +164,28 @@ pub unsafe trait SmartRollupCore {
         to_path_len: usize,
     ) -> i32;
 
+    /// Moves the value of `from_path` to `to_path`.
+    ///
+    /// Overwrites the destination, if it already exists. If `from_path` is a prefix/folder then the
+    /// subkeys are left as-is.
+    ///
+    /// e.g. if we have a store with `/x/y/z` containing a value `store_move /x/y /a/b` results in
+    /// an unmodified store as `/x/y` does not contain a value.
+    ///
+    /// If, however `/x/y` contained a value then the operation would result in a store with
+    /// `/a/b/z` containing the original `/x/y` value and path `/x/y/z` will hold its initial value.
+    ///
+    /// # Safety
+    /// - `from_path` and `to_path` must be pointers to correctly path encoded slices bytes.
+    /// - `from_path_len` and `to_path_len` must be length of those slices respectively.
+    unsafe fn store_move_value(
+        &self,
+        from_path: *const u8,
+        from_path_len: usize,
+        to_path: *const u8,
+        to_path_len: usize,
+    ) -> i32;
+
     /// Copies the value and/or subkeys of `from_path` to `to_path`.
     ///
     /// Overwrites the destination, if it already exists.

@@ -49,6 +49,13 @@ extern "C" {
         to_path_len: usize,
     ) -> i32;
 
+    pub(super) fn store_move_value(
+        from_path: *const u8,
+        from_path_len: usize,
+        to_path: *const u8,
+        to_path_len: usize,
+    ) -> i32;
+
     pub(super) fn store_copy(
         from_path: *const u8,
         from_path_len: usize,

@@ -170,6 +170,15 @@ pub trait Runtime {
         to_path: &impl Path,
     ) -> Result<(), RuntimeError>;
 
+    /// Move the value of durable storage from a location to a different location
+    ///
+    /// See [SmartRollupCore::store_move_value].
+    fn store_move_value(
+        &mut self,
+        from_path: &impl Path,
+        to_path: &impl Path,
+    ) -> Result<(), RuntimeError>;
+
     /// Copy one part of durable storage to a different location
     ///
     /// See [SmartRollupCore::store_copy].
@@ -537,6 +546,15 @@ where
                 Err(RuntimeError::HostErr(e)).map_err(check_path_exists(self, from_path))
             }
         }
+    }
+
+    #[allow(unused_variables)] // Implemented in next commit
+    fn store_move_value(
+        &mut self,
+        from_path: &impl Path,
+        to_path: &impl Path,
+    ) -> Result<(), RuntimeError> {
+        todo!()
     }
 
     fn store_copy(

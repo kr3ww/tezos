@@ -148,6 +148,17 @@ impl<Host: Runtime> SdkRuntime for SafeStorage<&mut Host> {
     }
 
     #[inline(always)]
+    fn store_move_value(
+        &mut self,
+        from_path: &impl Path,
+        to_path: &impl Path,
+    ) -> Result<(), RuntimeError> {
+        let from_path = safe_path(from_path)?;
+        let to_path = safe_path(to_path)?;
+        self.host.store_move_value(&from_path, &to_path)
+    }
+
+    #[inline(always)]
     fn store_copy(
         &mut self,
         from_path: &impl Path,

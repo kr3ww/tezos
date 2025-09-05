@@ -71,6 +71,15 @@ pub(super) unsafe fn store_move(
     unimplemented!()
 }
 
+pub(super) unsafe fn store_move_value(
+    _from_path: *const u8,
+    _from_path_len: usize,
+    _to_path: *const u8,
+    _to_path_len: usize,
+) -> i32 {
+    unimplemented!()
+}
+
 pub(super) unsafe fn store_copy(
     _from_path: *const u8,
     _from_path_len: usize,

@@ -163,6 +163,15 @@ impl<R: SdkRuntime, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRuntime> S
     }
 
     #[inline(always)]
+    fn store_move_value(
+        &mut self,
+        from_path: &impl Path,
+        to_path: &impl Path,
+    ) -> Result<(), RuntimeError> {
+        self.host.borrow_mut().store_move_value(from_path, to_path)
+    }
+
+    #[inline(always)]
     fn store_copy(
         &mut self,
         from_path: &impl Path,

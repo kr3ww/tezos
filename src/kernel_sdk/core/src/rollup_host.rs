@@ -101,6 +101,16 @@ unsafe impl SmartRollupCore for RollupHost {
         target_impl::store_move(from_path, from_path_len, to_path, to_path_len)
     }
 
+    unsafe fn store_move_value(
+        &self,
+        from_path: *const u8,
+        from_path_len: usize,
+        to_path: *const u8,
+        to_path_len: usize,
+    ) -> i32 {
+        target_impl::store_move_value(from_path, from_path_len, to_path, to_path_len)
+    }
+
     unsafe fn store_copy(
         &self,
         from_path: *const u8,
