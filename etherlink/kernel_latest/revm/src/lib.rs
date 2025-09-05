@@ -7,6 +7,7 @@ use crate::{journal::Journal, precompiles::send_outbox_message::Withdrawal};
 use database::EtherlinkVMDB;
 use helpers::storage::u256_to_le_bytes;
 use inspectors::{
+    caching::Caching,
     call_tracer::{CallTracer, CallTracerInput},
     noop::NoInspector,
     struct_logger::{StructLogger, StructLoggerInput},
@@ -18,13 +19,11 @@ use revm::{
         result::{EVMError, ExecResultAndState, ExecutionResult},
         transaction::{AccessList, SignedAuthorization},
         tx::TxEnvBuilder,
-        BlockEnv, CfgEnv, ContextTr, DBErrorMarker, Evm, TxEnv,
+        BlockEnv, CfgEnv, ContextTr, DBErrorMarker, TxEnv,
     },
     context_interface::block::BlobExcessGasAndPrice,
-    handler::{instructions::EthInstructions, EthFrame},
-    interpreter::interpreter::EthInterpreter,
     primitives::{hardfork::SpecId, Address, Bytes, FixedBytes, TxKind, U256},
-    Context, ExecuteCommitEvm, InspectEvm, MainBuilder,
+    Context, InspectCommitEvm, InspectEvm, MainBuilder,
 };
 use storage::world_state_handler::{account_path, WorldStateHandler};
 use tezos_ethereum::block::BlockConstants;
@@ -179,14 +178,6 @@ type EVMInnerContext<'a, Host> = Context<
     Journal<EtherlinkVMDB<'a, Host>>,
 >;
 
-type EvmContext<'a, Host> = Evm<
-    EVMInnerContext<'a, Host>,
-    (),
-    EthInstructions<EthInterpreter, EVMInnerContext<'a, Host>>,
-    EtherlinkPrecompiles,
-    EthFrame<EthInterpreter>,
->;
-
 #[instrument(skip_all)]
 fn evm_inspect<'a, Host: Runtime>(
     db: EtherlinkVMDB<'a, Host>,
@@ -210,31 +201,6 @@ fn evm_inspect<'a, Host: Runtime>(
     .with_tx(tx)
     .with_cfg(cfg)
     .build_mainnet_with_inspector(inspector)
-    .with_precompiles(precompiles)
-}
-
-#[instrument(skip_all)]
-fn evm<'a, Host: Runtime>(
-    db: EtherlinkVMDB<'a, Host>,
-    block: &'a BlockEnv,
-    tx: &'a TxEnv,
-    precompiles: EtherlinkPrecompiles,
-    chain_id: u64,
-    spec_id: SpecId,
-) -> EvmContext<'a, Host> {
-    let cfg = CfgEnv::new().with_chain_id(chain_id).with_spec(spec_id);
-
-    Context::<
-        BlockEnv,
-        TxEnv,
-        CfgEnv,
-        EtherlinkVMDB<'a, Host>,
-        Journal<EtherlinkVMDB<'a, Host>>,
-    >::new(db, spec_id)
-    .with_block(block)
-    .with_tx(tx)
-    .with_cfg(cfg)
-    .build_mainnet()
     .with_precompiles(precompiles)
 }
 
@@ -305,16 +271,17 @@ pub fn run_transaction<'a, Host: Runtime>(
             withdrawals,
         })
     } else {
-        let mut evm = evm(
+        let mut evm = evm_inspect(
             db,
             &block_env,
             &tx,
             precompiles,
             block_constants.chain_id.as_u64(),
             spec_id,
+            EtherlinkInspector::Caching(Caching::new()),
         );
 
-        let execution_result = trace!("evm.transact_commit", evm.transact_commit(&tx))?;
+        let result = trace!("evm.inspect_tx_commit", evm.inspect_tx_commit(&tx))?;
 
         let withdrawals = evm.db_mut().take_withdrawals();
 
@@ -327,7 +294,7 @@ pub fn run_transaction<'a, Host: Runtime>(
         }
 
         Ok(ExecutionOutcome {
-            result: execution_result,
+            result,
             withdrawals,
         })
     }

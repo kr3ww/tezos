@@ -6,6 +6,7 @@ use crate::{
     database::EtherlinkVMDB, precompiles::provider::EtherlinkPrecompiles,
     EVMInnerContext, Error,
 };
+use caching::Caching;
 use call_tracer::{CallTracer, CallTracerInput};
 use noop::NoInspector;
 use revm::{
@@ -32,6 +33,7 @@ use revm::{
 use struct_logger::{StructLogger, StructLoggerInput};
 use tezos_evm_runtime::runtime::Runtime;
 
+pub mod caching;
 pub mod call_tracer;
 pub mod noop;
 pub mod struct_logger;
@@ -146,6 +148,7 @@ pub enum EtherlinkInspector {
     NoOp(NoInspector),
     CallTracer(Box<CallTracer>),
     StructLogger(Box<StructLogger>),
+    Caching(Caching),
 }
 
 impl EtherlinkInspector {
@@ -155,7 +158,7 @@ impl EtherlinkInspector {
 
     pub fn get_transaction_hash(&self) -> Option<B256> {
         match self {
-            EtherlinkInspector::NoOp(_) => None,
+            EtherlinkInspector::NoOp(_) | EtherlinkInspector::Caching(_) => None,
             EtherlinkInspector::CallTracer(call_tracer) => call_tracer.transaction_hash,
             EtherlinkInspector::StructLogger(struct_logger) => {
                 struct_logger.transaction_hash
@@ -210,6 +213,9 @@ where
                     inputs,
                 )
             }
+            Self::Caching(caching) => {
+                <Caching as Inspector<CTX, INTR>>::call(caching, context, inputs)
+            }
         }
     }
 
@@ -242,6 +248,9 @@ where
                     outcome,
                 )
             }
+            Self::Caching(caching) => <Caching as Inspector<CTX, INTR>>::call_end(
+                caching, context, inputs, outcome,
+            ),
         }
     }
 
@@ -265,6 +274,9 @@ where
                     context,
                     inputs,
                 )
+            }
+            Self::Caching(caching) => {
+                <Caching as Inspector<CTX, INTR>>::create(caching, context, inputs)
             }
         }
     }
@@ -300,6 +312,9 @@ where
                     outcome,
                 )
             }
+            Self::Caching(caching) => <Caching as Inspector<CTX, INTR>>::create_end(
+                caching, context, inputs, outcome,
+            ),
         }
     }
 
@@ -326,6 +341,11 @@ where
                     context,
                 )
             }
+            Self::Caching(caching) => {
+                <Caching as Inspector<CTX, INTR>>::initialize_interp(
+                    caching, interp, context,
+                )
+            }
         }
     }
 
@@ -343,6 +363,9 @@ where
                     interp,
                     context,
                 )
+            }
+            Self::Caching(caching) => {
+                <Caching as Inspector<CTX, INTR>>::step(caching, interp, context)
             }
         }
     }
@@ -367,6 +390,9 @@ where
                     interp,
                     context,
                 )
+            }
+            Self::Caching(caching) => {
+                <Caching as Inspector<CTX, INTR>>::step_end(caching, interp, context)
             }
         }
     }

@@ -17,7 +17,9 @@ use crate::{
     Error,
 };
 use revm::{
-    primitives::{Address, HashMap, StorageKey, StorageValue, B256, KECCAK_EMPTY, U256},
+    primitives::{
+        hash_map::HashMap, Address, StorageKey, StorageValue, B256, KECCAK_EMPTY, U256,
+    },
     state::{Account, AccountInfo, Bytecode, EvmStorage, EvmStorageSlot},
     Database, DatabaseCommit,
 };
@@ -25,6 +27,14 @@ use tezos_crypto_rs::hash::{ContractKt1Hash, HashTrait};
 use tezos_ethereum::block::BlockConstants;
 use tezos_evm_logging::{log, tracing::instrument, Level::Error as LogError};
 use tezos_evm_runtime::runtime::Runtime;
+
+#[derive(Eq, PartialEq, Hash, Copy, Clone)]
+pub struct StorageKeyAdress {
+    pub address: Address,
+    pub key: StorageKey,
+}
+pub type StorageLayerCache = HashMap<StorageKeyAdress, StorageValue>;
+pub type StorageCache = HashMap<usize, StorageLayerCache>;
 
 pub struct EtherlinkVMDB<'a, Host: Runtime> {
     /// Runtime host
@@ -45,6 +55,16 @@ pub struct EtherlinkVMDB<'a, Host: Runtime> {
     /// This is used in order to avoid the problem of EIP-3607 for address
     /// zero which contains the forwarder code.
     caller: Address,
+    /// The storage cache is associating at each layer (usize) its
+    /// own cache (LayerCache). For each slot that is modified or
+    /// read during a call it will be added to the cache in its own
+    /// layer.
+    // NB: The cache is implicitly bounded in memory thanks to the
+    // gas limit, because at most we can do 300_000 different SSTORE
+    // which costs 100 gas (300_000 × 100 = 30M gas).
+    // In memory it means we take at most:
+    // 300_000 × 32B = 9_600_000B = 9.6MB
+    storage_cache: StorageCache,
 }
 
 enum AccountState {
@@ -67,6 +87,7 @@ impl<'a, Host: Runtime> EtherlinkVMDB<'a, Host> {
             commit_status: true,
             withdrawals: vec![],
             caller,
+            storage_cache: HashMap::with_capacity(10),
         }
     }
 }
@@ -184,6 +205,80 @@ impl<Host: Runtime> EtherlinkVMDB<'_, Host> {
             }
         }
     }
+
+    pub fn update_storage_cache(
+        &mut self,
+        storage_key_address: StorageKeyAdress,
+        value: StorageValue,
+        layer: Option<usize>,
+    ) {
+        let layer = layer.unwrap_or(self.storage_cache.len().saturating_sub(1));
+        if let Some(cache) = self.storage_cache.get_mut(&layer) {
+            cache.insert(storage_key_address, value);
+        } else {
+            let mut cache = HashMap::new();
+            cache.insert(storage_key_address, value);
+            self.storage_cache.insert(layer, cache);
+        }
+    }
+
+    fn find_storage_key(
+        &self,
+        storage_key_address: StorageKeyAdress,
+        current_layer: Option<usize>,
+    ) -> Option<U256> {
+        let current_layer =
+            current_layer.unwrap_or(self.storage_cache.len().saturating_sub(1));
+        for layer in (0..=current_layer).rev() {
+            if let Some(cache) = self.storage_cache.get(&layer) {
+                if let Some(value) = cache.get(&storage_key_address) {
+                    return Some(*value);
+                }
+            }
+        }
+        None
+    }
+
+    pub fn cached_storage_access(
+        &mut self,
+        storage_key_address: StorageKeyAdress,
+        layer: Option<usize>,
+    ) -> Result<U256, Error> {
+        if let Some(value) = self.find_storage_key(storage_key_address, layer) {
+            Ok(value)
+        } else {
+            let storage_account = StorageAccount::get_account(
+                self.host,
+                self.world_state_handler,
+                storage_key_address.address,
+            )?;
+            let storage_value = match storage_account {
+                Some(storage_account) => {
+                    let storage_value = storage_account
+                        .get_storage(self.host, &storage_key_address.key)?;
+                    self.update_storage_cache(storage_key_address, storage_value, layer);
+                    storage_value
+                }
+                None => StorageValue::default(),
+            };
+
+            Ok(storage_value)
+        }
+    }
+
+    pub fn revert_layer(&mut self, layer: &usize) {
+        self.storage_cache.remove(layer);
+    }
+
+    pub fn commit_storage_cache(&mut self, layer: usize) {
+        if let Some(cache) = self.storage_cache.remove(&layer) {
+            if let Some(prev_layer_cache) = self.storage_cache.get_mut(&layer) {
+                prev_layer_cache.extend(cache);
+            } else {
+                self.storage_cache.insert(layer, cache);
+            }
+        }
+    }
 }
 
 impl<Host: Runtime> DatabasePrecompileStateChanges for EtherlinkVMDB<'_, Host> {
@@ -263,16 +358,9 @@ impl<Host: Runtime> Database for EtherlinkVMDB<'_, Host> {
     fn storage(
         &mut self,
         address: Address,
-        index: StorageKey,
+        key: StorageKey,
     ) -> Result<StorageValue, Self::Error> {
-        let storage_account =
-            StorageAccount::get_account(self.host, self.world_state_handler, address)?;
-        let storage_value = match storage_account {
-            Some(storage_account) => storage_account.get_storage(self.host, &index)?,
-            None => StorageValue::default(),
-        };
-
-        Ok(storage_value)
+        self.cached_storage_access(StorageKeyAdress { address, key }, None)
     }
 
     fn block_hash(&mut self, number: u64) -> Result<B256, Self::Error> {
