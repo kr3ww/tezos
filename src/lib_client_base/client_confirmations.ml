@@ -89,8 +89,61 @@ let wait_for_operation_inclusion (ctxt : #Client_context.full) ~chain
     let block = `Hash (hash, 0) in
     let predecessor = header.Tezos_base.Block_header.predecessor in
     let pred_block =
-      WithExceptions.Option.to_exn ~none:Not_found
-      @@ Block_hash.Table.find blocks predecessor
+      match Block_hash.Table.find blocks predecessor with
+      | Some opt ->
+          Format.eprintf
+            "Found predecessor block (%a) in the table of blocks. The table \
+             contains:@;\
+             %a@."
+            Block_hash.pp
+            predecessor
+            (Format.pp_print_seq (fun fmt (key, opt) ->
+                 Format.fprintf
+                   fmt
+                   "%a -> %a"
+                   Block_hash.pp
+                   key
+                   (Format.pp_print_option
+                      ~none:(fun fmt () -> Format.fprintf fmt "None")
+                      (fun fmt ((block_hash, i, j), k) ->
+                        Format.fprintf
+                          fmt
+                          "(%a, %d, %d, %d)"
+                          Block_hash.pp
+                          block_hash
+                          i
+                          j
+                          k))
+                   opt))
+            (Block_hash.Table.to_seq blocks) ;
+          opt
+      | None ->
+          Format.eprintf
+            "Did not find predecessor block (%a) in the table of blocks. The \
+             table contains:@;\
+             %a@."
+            Block_hash.pp
+            predecessor
+            (Format.pp_print_seq (fun fmt (key, opt) ->
+                 Format.fprintf
+                   fmt
+                   "%a -> %a"
+                   Block_hash.pp
+                   key
+                   (Format.pp_print_option
+                      ~none:(fun fmt () -> Format.fprintf fmt "None")
+                      (fun fmt ((block_hash, i, j), k) ->
+                        Format.fprintf
+                          fmt
+                          "(%a, %d, %d, %d)"
+                          Block_hash.pp
+                          block_hash
+                          i
+                          j
+                          k))
+                   opt))
+            (Block_hash.Table.to_seq blocks) ;
+          Stdlib.failwith (Block_hash.to_b58check predecessor)
     in
     match pred_block with
     | Some (block_with_op, n) ->
