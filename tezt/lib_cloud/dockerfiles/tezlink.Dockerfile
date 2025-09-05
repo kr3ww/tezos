@@ -44,18 +44,20 @@ RUN apt-get update && apt-get install -y \
     --no-install-recommends
 
 # Add Microsoft keys and repo, to be able to install dotnet to run TZKT
+# We don't follow Microsoft instructions to install dotnet on Debian
+# (https://learn.microsoft.com/en-us/dotnet/core/install/linux-debian)
+# because this dockerfile is also intended to be a model for dockerfiles
+# based on other distributions.
 
 # ignore "Pin versions in apt get install" hadolint warning.
 # hadolint ignore=DL3008
-RUN wget -q https://packages.microsoft.com/config/debian/12/packages-microsoft-prod.deb -O packages-microsoft-prod.deb && \
-    dpkg -i packages-microsoft-prod.deb && \
-    rm packages-microsoft-prod.deb && \
+RUN set -eux; \
     # dotnet is used to compile and run TZKT
-    apt-get update && apt-get install -y dotnet-sdk-9.0 \
-    # DL3015: Use --no-install-recommends
-    --no-install-recommends  && \
-    # DL3009: Delete the apt-get lists after Installing
-    rm -rf /var/lib/apt/lists/* && \
+    curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh && \
+    chmod +x /tmp/dotnet-install.sh && \
+    /tmp/dotnet-install.sh --channel 9.0 --install-dir /usr/share/dotnet && \
+    ln -s /usr/share/dotnet/dotnet /usr/bin/dotnet && \
+    rm -f /tmp/dotnet-install.sh && \
     # This directory is necessary for running sshd
     mkdir -p /run/sshd && \
     # A server ssh also requires a key. We generate one for all the main schemes
