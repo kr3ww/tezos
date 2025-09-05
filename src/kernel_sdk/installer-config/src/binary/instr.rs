@@ -161,7 +161,7 @@ pub mod evaluation {
                 reveal_root_hash_to_store(host, hash, to)
             }
             ConfigInstruction::Move(MoveInstruction { from, to }) => {
-                Runtime::store_move(host, from, to)
+                Runtime::store_move_value(host, from, to)
                     .map_err(|_| "Couldn't move path during config application")
             }
             ConfigInstruction::Set(SetInstruction { value, to }) => {
