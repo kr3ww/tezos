@@ -969,9 +969,8 @@ let test_agnostic_baker_reaches_level_5 =
     ~tags:["baker"]
   @@ fun protocol ->
   let* node, client = Client.init_with_node `Client () in
-  let* () = Client.activate_protocol ~protocol client in
-  let* () = Client.bake_for_and_wait client in
-  let* _baker = Agnostic_baker.init ~log_requests:true node client in
+  let* () = Client.activate_protocol ~timestamp:Now ~protocol client in
+  let* _baker = Agnostic_baker.init node client in
   let* _ = Node.wait_for_level node 5 in
   unit
 
