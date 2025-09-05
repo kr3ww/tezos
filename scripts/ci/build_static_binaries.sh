@@ -43,14 +43,23 @@ for input_file in $EXECUTABLE_FILES; do
     # Skip empty lines
     [[ -z "$executable" ]] && continue
 
-    make static OCTEZ_EXECUTABLES="$executable" >> /tmp/compilation.log
+    # Run /usr/bin/time to get both duration and peak memory
+    TIME_LOG=$(mktemp)
+    /usr/bin/time -v make static OCTEZ_EXECUTABLES="$executable" \
+      >> /tmp/compilation.log 2>> "$TIME_LOG"
     status=$?
+
+    duration=$(grep "Elapsed (wall clock) time" "$TIME_LOG" | awk -F: '{ print  $5 ":" $6 }' | xargs)
+    peak_mem_kb=$(grep "Maximum resident set size" "$TIME_LOG" | awk '{print $6}')
+    peak_mem_mb=$((peak_mem_kb / 1024))
+
+    rm -f "$TIME_LOG"
 
     if [ $status -ne 0 ]; then
       echo "Build $executable: Failed."
       ERROR="$status"
     else
-      echo "Build $executable: OK"
+      echo "Build $executable: OK (time: $duration, peak memory: ${peak_mem_mb} MB).  "
     fi
 
     echo "Check executables and move them to the destination directory"
