@@ -145,7 +145,7 @@ build-parameters:
 .PHONY: $(ALL_EXECUTABLES)
 $(ALL_EXECUTABLES): check-slim-mode check-custom-flags
 	echo $(DUNE_BUILD_JOBS)
-	#dune build $(DUNE_BUILD_JOBS) $(COVERAGE_OPTIONS) --profile=$(PROFILE) _build/install/default/bin/$@
+	dune build $(DUNE_BUILD_JOBS) $(COVERAGE_OPTIONS) --profile=$(PROFILE) _build/install/default/bin/$@
 	cp -f _build/install/default/bin/$@ ./
 
 # If slim mode is active, kaitai updates should fail, as some protocol encoding
