@@ -900,6 +900,7 @@ let test_tezlink_transfer_and_wait =
   let fee = Tez.one in
   let* () =
     Client.transfer
+      ~log_requests:true
       ~wait:"2"
       ~endpoint
       ~fee
@@ -961,17 +962,47 @@ let test_tezlink_reveal =
       ~error_msg:"Expected %R but got %L") ;
   unit
 
-let test_agnostic_baker_reaches_level_5 =
+let test_transfer_and_wait_on_l1 =
+  let bootstrap_balance = Tez.of_mutez_int 3_800_000_000_000 in
   Protocol.register_test
     ~__FILE__
     ~uses:(fun _ -> [Constant.octez_agnostic_baker])
-    ~title:"Test agnostic baker reaches level 5"
+    ~title:"Test transfer with --wait on L1 using a baker"
     ~tags:["baker"]
   @@ fun protocol ->
   let* node, client = Client.init_with_node `Client () in
   let* () = Client.activate_protocol ~timestamp:Now ~protocol client in
   let* _baker = Agnostic_baker.init node client in
-  let* _ = Node.wait_for_level node 5 in
+
+  let amount = Tez.one in
+  let fee = Tez.one in
+  let* () =
+    Client.transfer
+      ~log_requests:true
+      ~wait:"2"
+      ~fee
+      ~amount
+      ~giver:Constant.bootstrap1.alias
+      ~receiver:Constant.bootstrap2.alias
+      ~burn_cap:Tez.one
+      client
+  in
+  let* balance1 =
+    Client.get_balance_for ~account:Constant.bootstrap1.alias client
+  in
+  let* balance2 =
+    Client.get_balance_for ~account:Constant.bootstrap2.alias client
+  in
+  Check.(
+    (Tez.to_mutez balance1
+    = Tez.to_mutez bootstrap_balance - Tez.to_mutez amount - Tez.to_mutez fee)
+      int)
+    ~error_msg:"Wrong balance for bootstrap1: expected %R, actual %L" ;
+  Check.(
+    (Tez.to_mutez balance2
+    = Tez.to_mutez bootstrap_balance + Tez.to_mutez amount)
+      int)
+    ~error_msg:"Wrong balance for bootstrap2: expected %R, actual %L" ;
   unit
 
 let test_tezlink_bootstrap_block_info =
@@ -1550,4 +1581,4 @@ let () =
   test_tezlink_internal_operation [Alpha] ;
   test_tezlink_internal_receipts [Alpha] ;
   test_tezlink_origination [Alpha] ;
-  test_agnostic_baker_reaches_level_5 [Alpha]
+  test_transfer_and_wait_on_l1 [Alpha]
