@@ -1509,10 +1509,13 @@ let test_tezlink_origination =
     ~error_msg:"Wrong balance for bootstrap1: expected %R, actual %L" ;
   unit
 
-let generate_encodings_for_unit_tests_2 () =
+let encoding_data_directory =
+  "etherlink/kernel_latest/tezos/src/encoding_test_data/"
+
+let generate_receipt_encoding_test_data () =
   let title = "generate encodings for unit tests" in
   let generated_file =
-    "etherlink/kernel_latest/tezos/src/encoding_test_data.rs"
+    "etherlink/kernel_latest/tezos/src/encoding_receipt_test_data.rs"
   in
   Encoding_regression.register_generating_test
     ~__FILE__
@@ -1527,9 +1530,7 @@ let generate_encodings_for_unit_tests_2 () =
   let generate_test_data ~json_description ~encoding ~name =
     let json =
       JSON.parse_file
-        (sf
-           "etherlink/kernel_latest/tezos/src/encoding_test_data/%s"
-           json_description)
+        (sf "%s/receipts/%s" encoding_data_directory json_description)
     in
     let* data =
       Codec.encode
@@ -1557,7 +1558,7 @@ let generate_encodings_for_unit_tests_2 () =
   unit
 
 let () =
-  generate_encodings_for_unit_tests_2 () ;
+  generate_receipt_encoding_test_data () ;
   test_observer_starts [Alpha] ;
   test_describe_endpoint [Alpha] ;
   test_tezlink_current_level [Alpha] ;
