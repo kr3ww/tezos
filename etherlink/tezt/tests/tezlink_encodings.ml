@@ -14,12 +14,12 @@
 *)
 
 let encoding_data_directory =
-  "etherlink/kernel_latest/tezos/src/encoding_test_data/"
+  "etherlink/kernel_latest/tezos/src/encoding_test_data"
 
-let generate_test_data ~json_description ~encoding =
+let generate_test_data ~directory ~json_description ~encoding =
   let json =
     JSON.parse_file
-      (sf "%s/receipts/%s" encoding_data_directory json_description)
+      (sf "%s/%s/%s" encoding_data_directory directory json_description)
   in
   let* data =
     Codec.encode
@@ -51,12 +51,13 @@ let generate_receipt_encoding_test_data () =
     ~generated_file
   @@ fun () ->
   let capture = Lwt.map Encoding_regression.capture in
+  let generate = generate_test_data ~directory:"receipts" in
 
   Encoding_regression.capture "#[cfg(test)]" ;
   Encoding_regression.capture "pub mod internal_metadata {" ;
   let* () =
     capture
-    @@ generate_test_data
+    @@ generate
          ~json_description:"transfert_applied.json"
          ~encoding:"operation.internal_and_metadata"
   in
