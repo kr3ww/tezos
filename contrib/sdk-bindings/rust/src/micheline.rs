@@ -1,5 +1,6 @@
 use crate::Error;
-use mir::parser::Parser;
+use mir::{ast::Annotations, lexer::Prim, parser::Parser};
+use tezos_data_encoding::types::BigInt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 #[allow(non_camel_case_types, clippy::upper_case_acronyms, missing_docs)]
@@ -362,6 +363,30 @@ impl<'a> Into<mir::ast::annotations::Annotation<'a>> for A {
     }
 }
 
+// fn testons(x: &mir::ast::micheline::Micheline<'_>) -> M {
+//     match x {
+//         mir::ast::Micheline::Seq(michelines) => {
+//             let v = michelines.iter().map(|m| testons(m)).collect();
+//             M::Seq(v)
+//         }
+//         mir::ast::Micheline::String(string) => M::String(string.clone()),
+//         mir::ast::Micheline::Int(big_int) => M::Int(big_int.try_into().unwrap()),
+//         mir::ast::Micheline::Bytes(items) => M::Bytes(items.to_owned()),
+//         mir::ast::Micheline::App(prim, michelines, annotations) => {
+//             let v = michelines.iter().map(|m| testons(m)).collect();
+//             M::App(todo!(), v, todo!())
+//         }
+//     }
+// }
+
+pub enum OwnedMicheline {
+    Int(BigInt),
+    String(String),
+    Bytes(Vec<u8>),
+    App(Prim, Vec<OwnedMicheline>, A), // adjust lifetime/ownership
+    Seq(Vec<OwnedMicheline>),
+}
+
 #[derive(Debug, Clone, Eq, PartialEq, uniffi::Enum)]
 pub enum M {
     Int(u64),
@@ -369,22 +394,6 @@ pub enum M {
     Bytes(Vec<u8>),
     App(P, Vec<M>, A),
     Seq(Vec<M>),
-}
-
-impl<'a> Into<mir::ast::micheline::Micheline<'a>> for M {
-    fn into(self) -> mir::ast::micheline::Micheline<'a> {
-        use mir::ast::micheline::Micheline;
-        match self {
-            M::Int(i) => Micheline::Int(i.into()),
-            M::String(s) => Micheline::String(s),
-            M::Bytes(b) => Micheline::Bytes(b),
-            M::App(p, ms, a) => Micheline::App(p.into(), &[], A::into(a)),
-            M::Seq(ms) => {
-                let v = ms.into_iter().map(|m| M::into::<Micheline<'a>>(m));
-                Micheline::Seq(v)
-            }
-        }
-    }
 }
 
 #[derive(uniffi::Object, Debug)]
