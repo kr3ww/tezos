@@ -34,7 +34,7 @@ pub struct CounterError {
     pub found: Narith,
 }
 
-#[derive(Error, Debug, PartialEq, Eq)]
+#[derive(Error, Debug, PartialEq)]
 pub enum ValidityError {
     #[error("Counter in the past: {0:?}.")]
     CounterInThePast(CounterError),
@@ -76,7 +76,7 @@ pub enum ValidityError {
     RuntimeError(#[from] RuntimeError),
 }
 
-#[derive(Error, Debug, PartialEq, Eq, NomReader, BinWriter)]
+#[derive(Error, Debug, PartialEq)]
 pub enum RevealError {
     #[error("Revelation failed because the public key {0} was already revealed.")]
     PreviouslyRevealedKey(PublicKey),
@@ -90,7 +90,7 @@ pub enum RevealError {
     FailedToWriteManager,
 }
 
-#[derive(thiserror::Error, Debug, PartialEq, Eq, BinWriter, NomReader)]
+#[derive(Error, Debug, PartialEq)]
 #[error("{contract:?} cannot spend {amount:?} as its balance is {balance:?}")]
 pub struct BalanceTooLow {
     pub contract: Contract,
@@ -98,7 +98,7 @@ pub struct BalanceTooLow {
     pub amount: Narith,
 }
 
-#[derive(Error, Debug, PartialEq, Eq, BinWriter, NomReader)]
+#[derive(Error, Debug, PartialEq)]
 pub enum TransferError {
     #[error(transparent)]
     BalanceTooLow(BalanceTooLow),
@@ -147,7 +147,7 @@ pub enum TransferError {
     EmptyImplicitTransfer,
 }
 
-#[derive(Error, Debug, PartialEq, Eq, NomReader)]
+#[derive(Error, Debug, PartialEq)]
 pub enum OriginationError {
     #[error("Failed to fetch source account")]
     FailedToFetchSourceAccount,
@@ -187,7 +187,7 @@ impl From<mir::typechecker::TcError> for TransferError {
     }
 }
 
-#[derive(Error, Debug, PartialEq, Eq, NomReader)]
+#[derive(Error, Debug, PartialEq)]
 pub enum ApplyOperationError {
     #[error("Reveal error: {0}")]
     Reveal(#[from] RevealError),
@@ -263,6 +263,16 @@ impl BinWriter for ApplyOperationError {
     }
 }
 
+// As we're encoding the ApplyOperationError with a bsong String, the NomReader function is broken.
+// This is not an issue as we never deserialize OperationError outside of tests.
+impl NomReader<'_> for ApplyOperationError {
+    fn nom_read(input: &'_ [u8]) -> tezos_nom::NomResult<'_, Self> {
+        Err(nom::Err::Error(DecodeError::from_error_kind(
+            input,
+            nom::error::ErrorKind::Fail,
+        )))
+    }
+}
 pub trait OperationKind {
     type Success: PartialEq + Debug + BinWriter + for<'a> NomReader<'a>;
 }
