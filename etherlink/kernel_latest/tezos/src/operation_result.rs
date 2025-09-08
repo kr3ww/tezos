@@ -511,6 +511,47 @@ pub struct OperationResult<M: OperationKind> {
     pub internal_operation_results: Vec<InternalOperationSum>,
 }
 
+impl<M: OperationKind> OperationResult<M> {
+    fn skipped() -> Self {
+        OperationResult {
+            balance_updates: vec![],
+            result: ContentResult::Skipped,
+            internal_operation_results: vec![],
+        }
+    }
+
+    pub fn produce_operation_result(
+        balance_updates: Vec<BalanceUpdate>,
+        result: Result<M::Success, ApplyOperationError>,
+        internal_operation_results: Vec<InternalOperationSum>,
+    ) -> Self {
+        match result {
+            Ok(success) => {
+                let all_internal_succeded = internal_operation_results
+                    .last()
+                    .is_none_or(InternalOperationSum::is_applied);
+                Self {
+                    balance_updates,
+                    result: if all_internal_succeded {
+                        ContentResult::Applied(success)
+                    } else {
+                        ContentResult::BackTracked(BacktrackedResult {
+                            errors: None,
+                            result: success, // If internal operations failed, we backtrack the main operation result
+                        })
+                    },
+                    internal_operation_results,
+                }
+            }
+            Err(operation_error) => Self {
+                balance_updates,
+                result: ContentResult::Failed(vec![operation_error].into()),
+                internal_operation_results,
+            },
+        }
+    }
+}
+
 #[derive(PartialEq, Debug, BinWriter, NomReader)]
 pub struct InternalContentWithMetadata<M: OperationKind> {
     pub sender: Contract,
@@ -585,60 +626,14 @@ impl OperationResultSum {
             }
         }
     }
-}
-
-pub fn produce_operation_result<M: OperationKind>(
-    balance_updates: Vec<BalanceUpdate>,
-    result: Result<M::Success, ApplyOperationError>,
-    internal_operation_results: Vec<InternalOperationSum>,
-) -> OperationResult<M> {
-    match result {
-        Ok(success) => {
-            let all_internal_succeded = internal_operation_results
-                .last()
-                .is_none_or(InternalOperationSum::is_applied);
-            OperationResult {
-                balance_updates,
-                result: if all_internal_succeded {
-                    ContentResult::Applied(success)
-                } else {
-                    ContentResult::BackTracked(BacktrackedResult {
-                        errors: None,
-                        result: success, // If internal operations failed, we backtrack the main operation result
-                    })
-                },
-                internal_operation_results,
+    pub fn produce_skipped_receipt(op: &ManagerOperation<OperationContent>) -> Self {
+        match op.operation {
+            OperationContent::Reveal(_) => Self::Reveal(OperationResult::skipped()),
+            OperationContent::Transfer(_) => Self::Transfer(OperationResult::skipped()),
+            OperationContent::Origination(_) => {
+                Self::Origination(OperationResult::skipped())
             }
         }
-        Err(operation_error) => OperationResult {
-            balance_updates,
-            result: ContentResult::Failed(vec![operation_error].into()),
-            internal_operation_results,
-        },
-    }
-}
-
-pub fn produce_skipped_receipt(
-    op: &ManagerOperation<OperationContent>,
-) -> OperationResultSum {
-    match op.operation {
-        OperationContent::Reveal(_) => {
-            OperationResultSum::Reveal(produce_skipped_result())
-        }
-        OperationContent::Transfer(_) => {
-            OperationResultSum::Transfer(produce_skipped_result())
-        }
-        OperationContent::Origination(_) => {
-            OperationResultSum::Origination(produce_skipped_result())
-        }
-    }
-}
-
-fn produce_skipped_result<M: OperationKind>() -> OperationResult<M> {
-    OperationResult {
-        balance_updates: vec![],
-        result: ContentResult::Skipped,
-        internal_operation_results: vec![],
     }
 }
 

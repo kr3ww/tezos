@@ -29,8 +29,8 @@ use tezos_tezlink::enc_wrappers::{BlockNumber, OperationHash};
 use tezos_tezlink::lazy_storage_diff::LazyStorageDiffList;
 use tezos_tezlink::operation::{Operation, OriginationContent, Script};
 use tezos_tezlink::operation_result::{
-    produce_skipped_receipt, ApplyOperationError, ContentResult,
-    InternalContentWithMetadata, InternalOperationSum, Originated, OriginationSuccess,
+    ApplyOperationError, ContentResult, InternalContentWithMetadata,
+    InternalOperationSum, OperationResult, Originated, OriginationSuccess,
     TransferTarget,
 };
 use tezos_tezlink::{
@@ -38,9 +38,9 @@ use tezos_tezlink::{
         ManagerOperation, OperationContent, Parameter, RevealContent, TransferContent,
     },
     operation_result::{
-        produce_operation_result, Balance, BalanceTooLow, BalanceUpdate, OperationError,
-        OperationResultSum, OriginationError, RevealError, RevealSuccess, TransferError,
-        TransferSuccess, UpdateOrigin,
+        Balance, BalanceTooLow, BalanceUpdate, OperationError, OperationResultSum,
+        OriginationError, RevealError, RevealSuccess, TransferError, TransferSuccess,
+        UpdateOrigin,
     },
 };
 
@@ -935,7 +935,7 @@ fn apply_batch<Host: Runtime>(
                 "Skipping this operation because we already failed on {:?}.",
                 first_failure
             );
-            produce_skipped_receipt(&content)
+            OperationResultSum::produce_skipped_receipt(&content)
         } else {
             apply_operation(
                 host,
@@ -983,7 +983,7 @@ fn apply_operation<Host: Runtime>(
     match &content.operation {
         OperationContent::Reveal(RevealContent { pk, .. }) => {
             let reveal_result = reveal(host, source_account, pk);
-            let manager_result = produce_operation_result(
+            let manager_result = OperationResult::produce_operation_result(
                 balance_updates,
                 reveal_result.map_err(Into::into),
                 internal_operations_receipts,
@@ -1008,7 +1008,7 @@ fn apply_operation<Host: Runtime>(
                 now,
                 chain_id,
             );
-            let manager_result = produce_operation_result(
+            let manager_result = OperationResult::produce_operation_result(
                 balance_updates,
                 transfer_result.map_err(Into::into),
                 internal_operations_receipts,
@@ -1038,7 +1038,7 @@ fn apply_operation<Host: Runtime>(
                 ),
                 Err(err) => Err(err),
             };
-            let manager_result = produce_operation_result(
+            let manager_result = OperationResult::produce_operation_result(
                 balance_updates,
                 origination_result.map_err(|e| e.into()),
                 internal_operations_receipts,
