@@ -9,6 +9,7 @@ uniffi::setup_scaffolding!();
 pub mod entrypoint;
 pub mod forge;
 pub mod keys;
+pub mod micheline;
 
 #[derive(Debug, uniffi::Error, thiserror::Error)]
 #[uniffi(flat_error)]
