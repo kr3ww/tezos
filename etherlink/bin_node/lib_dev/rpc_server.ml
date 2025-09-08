@@ -20,26 +20,60 @@ type evm_services_methods = {
 
 type block_production = [`Single_node | `Disabled]
 
+let allowed acl addr meth ~path =
+  match meth with
+  | #Resto.meth as meth -> (
+      let rule =
+        List.find_opt (fun (prefix, _) -> Ipaddr.Prefix.mem addr prefix) acl
+      in
+      match rule with
+      | None -> true (* allowed by default *)
+      | Some (_, acl_rule) -> Resto_acl.Acl.allowed acl_rule ~meth ~path)
+  | _ -> true
+
 module Resto = struct
-  let callback ~port server Evm_directory.{dir; extra} =
+  let ip_addr_of_conn (conn : Conduit_lwt_unix.flow * _) =
+    match fst conn with Conduit_lwt_unix.TCP {ip; _} -> Some ip | _ -> None
+
+  let allowed acl conn (meth : Cohttp.Code.meth) ~path =
+    match ip_addr_of_conn conn with
+    | None -> true
+    | Some ip ->
+        let path = Resto.Utils.decode_split_path path in
+        allowed acl ip meth ~path
+
+  let callback ~port ~cors ~acl server Evm_directory.{dir; extra} =
     let open Cohttp in
     let open Lwt_syntax in
     let callback_log conn req body =
       let path = Request.uri req |> Uri.path in
       let meth = Request.meth req in
-      match Evm_directory.EndpointMap.find (meth, path) extra with
-      | Some callback -> callback conn req body
-      | None ->
-          let uri = req |> Request.uri |> Uri.to_string in
-          let meth = req |> Request.meth |> Code.string_of_method in
-          let* body_str = body |> Cohttp_lwt.Body.to_string in
-          let* () = Events.callback_log ~uri ~meth ~body:body_str in
-          Octez_telemetry.HTTP_server.resto_callback
-            ~port
-            server
-            conn
-            req
-            (Cohttp_lwt.Body.of_string body_str)
+      match allowed acl conn meth ~path with
+      | false ->
+          let req_headers = Request.headers req in
+          let headers = Header.init () in
+          let headers =
+            Resto_cohttp.Cors.add_allow_origin
+              headers
+              cors
+              (Header.get req_headers "origin")
+          in
+          let response = Response.make ~status:`Unauthorized ~headers () in
+          return (`Response (response, `Empty))
+      | true -> (
+          match Evm_directory.EndpointMap.find (meth, path) extra with
+          | Some callback -> callback conn req body
+          | None ->
+              let uri = req |> Request.uri |> Uri.to_string in
+              let meth = req |> Request.meth |> Code.string_of_method in
+              let* body_str = body |> Cohttp_lwt.Body.to_string in
+              let* () = Events.callback_log ~uri ~meth ~body:body_str in
+              Octez_telemetry.HTTP_server.resto_callback
+                ~port
+                server
+                conn
+                req
+                (Cohttp_lwt.Body.of_string body_str))
     in
     Tezos_rpc_http_server.RPC_middleware.rpc_metrics_transform_callback
       ~update_metrics:Metrics.Rpc.update_metrics
@@ -52,21 +86,28 @@ module Resto = struct
     let open Lwt_result_syntax in
     let open Tezos_rpc_http_server in
     let Configuration.
-          {port; addr; cors_origins; cors_headers; max_active_connections; _} =
+          {
+            port;
+            addr;
+            cors_origins;
+            cors_headers;
+            max_active_connections;
+            acl;
+            _;
+          } =
       rpc
     in
 
     let p2p_addr = P2p_addr.of_string_exn addr in
     let host = Ipaddr.V6.to_string p2p_addr in
     let node = `TCP (`Port port) in
-    let acl = RPC_server.Acl.allow_all in
     let cors =
       Resto_cohttp.Cors.
         {allowed_headers = cors_headers; allowed_origins = cors_origins}
     in
     let server =
       RPC_server.init_server
-        ~acl
+        ~acl:RPC_server.Acl.allow_all
         ~cors
         ~media_types:Supported_media_types.all
         directory.Evm_directory.dir
@@ -93,7 +134,7 @@ module Resto = struct
         ~max_active_connections
         ~host
         server
-        ~callback:(callback ~port server directory)
+        ~callback:(callback ~port ~cors ~acl server directory)
         ~conn_closed
         node
     in
@@ -108,9 +149,23 @@ module Resto = struct
 end
 
 module Dream = struct
+  let allowed acl request =
+    let ip = Dream.client request in
+    match Ipaddr.of_string ip with
+    | Error _ -> true
+    | Ok ip ->
+        let meth = Dream.method_ request in
+        let[@warning "-3"] path = Dream.path request in
+        allowed acl ip meth ~path
+
+  let acl_middleware acl handler request =
+    match allowed acl request with
+    | false -> Dream.respond ~status:`Unauthorized ""
+    | true -> handler request
+
   let start_server rpc routes =
     let open Lwt_result_syntax in
-    let Configuration.{port; addr; cors_origins = _; cors_headers = _; _} =
+    let Configuration.{port; addr; acl; cors_origins = _; cors_headers = _; _} =
       rpc
     in
     let stop, resolve_stop = Lwt.wait () in
@@ -120,7 +175,8 @@ module Dream = struct
     in
     Lwt.dont_wait
       (fun () ->
-        routes |> Dream.router |> Dream.serve ~interface:addr ~port ~stop)
+        routes |> Dream.router |> acl_middleware acl
+        |> Dream.serve ~interface:addr ~port ~stop)
       (function
         | Unix.Unix_error (Unix.EADDRINUSE, _, _) ->
             Logs.err (fun m ->

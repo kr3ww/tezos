@@ -182,6 +182,7 @@ type rpc = {
     Tezos_rpc_http_server.RPC_server.Max_active_rpc_connections.t;
   batch_limit : limit;
   restricted_rpcs : restricted_rpcs;
+  acl : (Ipaddr.Prefix.t * Resto_acl.Acl.t) list;
 }
 
 type db = {

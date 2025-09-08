@@ -228,6 +228,7 @@ type rpc = {
     Tezos_rpc_http_server.RPC_server.Max_active_rpc_connections.t;
   batch_limit : limit;
   restricted_rpcs : restricted_rpcs;
+  acl : (Ipaddr.Prefix.t * Resto_acl.Acl.t) list;
 }
 
 type db = {pool_size : int; max_conn_reuse_count : int option}
@@ -337,13 +338,15 @@ let default_cors_origins = []
 
 let default_cors_headers = []
 
+let default_acl = []
+
 let default_rpc ?(rpc_port = default_rpc_port) ?(rpc_addr = default_rpc_addr)
     ?(cors_origins = default_cors_origins)
     ?(cors_headers = default_cors_headers) ?(batch_limit = Unlimited)
     ?(restricted_rpcs = Unrestricted)
     ?(max_active_connections =
-      Tezos_rpc_http_server.RPC_server.Max_active_rpc_connections.Unlimited) ()
-    =
+      Tezos_rpc_http_server.RPC_server.Max_active_rpc_connections.Unlimited)
+    ?(acl = default_acl) () =
   {
     port = rpc_port;
     addr = rpc_addr;
@@ -352,6 +355,7 @@ let default_rpc ?(rpc_port = default_rpc_port) ?(rpc_addr = default_rpc_addr)
     batch_limit;
     restricted_rpcs;
     max_active_connections;
+    acl;
   }
 
 let default_db = {pool_size = 8; max_conn_reuse_count = None}
@@ -1367,6 +1371,71 @@ let kernel_execution_encoding ?network data_dir =
             native_execution_policy_encoding
             default_native_execution_policy)))
 
+let ipaddr_prefix_encoding =
+  let open Data_encoding in
+  conv_with_guard
+    Ipaddr.Prefix.to_string
+    (fun s -> Ipaddr.Prefix.of_string s |> Result.map_error (fun (`Msg s) -> s))
+    string
+
+let ipaddr_encoding =
+  let open Data_encoding in
+  conv_with_guard
+    Ipaddr.to_string
+    (fun s -> Ipaddr.of_string s |> Result.map_error (fun (`Msg s) -> s))
+    string
+
+let acl_addr_encoding =
+  let open Data_encoding in
+  union
+    [
+      case (Tag 0) ~title:"CIDR" ipaddr_prefix_encoding Option.some Fun.id;
+      case
+        (Tag 1)
+        ~title:"ip_address"
+        ipaddr_encoding
+        (fun _ -> None)
+        Ipaddr.Prefix.of_addr;
+      case
+        (Tag 2)
+        ~title:"all"
+        (constant "all")
+        (fun _ -> None)
+        (fun () ->
+          (* matches any ipv4 or ipv6 address *)
+          Ipaddr.Prefix.of_string_exn "::/0");
+    ]
+
+let acl_matcher_encoding =
+  let open Data_encoding in
+  conv Resto_acl.Acl.to_string Resto_acl.Acl.parse string
+
+let acl_rule_encoding =
+  let open Data_encoding in
+  union
+    [
+      case
+        (Tag 0)
+        ~title:"blacklist"
+        (obj2
+           (req "addresses" acl_addr_encoding)
+           (req "blacklist" (list acl_matcher_encoding)))
+        (function
+          | p, Resto_acl.Acl.Allow_all {except} -> Some (p, except) | _ -> None)
+        (fun (p, except) -> (p, Resto_acl.Acl.Allow_all {except}));
+      case
+        (Tag 1)
+        ~title:"whitelist"
+        (obj2
+           (req "addresses" acl_addr_encoding)
+           (req "whitelist" (list acl_matcher_encoding)))
+        (function
+          | p, Resto_acl.Acl.Deny_all {except} -> Some (p, except) | _ -> None)
+        (fun (p, except) -> (p, Resto_acl.Acl.Deny_all {except}));
+    ]
+
+let acl_encoding = Data_encoding.list acl_rule_encoding
+
 let rpc_encoding =
   Data_encoding.(
     conv
@@ -1378,6 +1447,7 @@ let rpc_encoding =
              batch_limit;
              restricted_rpcs;
              max_active_connections;
+             acl;
            }
          ->
         ( port,
@@ -1386,14 +1456,16 @@ let rpc_encoding =
           cors_headers,
           batch_limit,
           restricted_rpcs,
-          max_active_connections ))
+          max_active_connections,
+          acl ))
       (fun ( port,
              addr,
              cors_origins,
              cors_headers,
              batch_limit,
              restricted_rpcs,
-             max_active_connections )
+             max_active_connections,
+             acl )
          ->
         {
           port;
@@ -1403,8 +1475,9 @@ let rpc_encoding =
           batch_limit;
           restricted_rpcs;
           max_active_connections;
+          acl;
         })
-      (obj7
+      (obj8
          (dft
             ~description:"The port used to bind the socket of the RPC server."
             "port"
@@ -1435,7 +1508,8 @@ let rpc_encoding =
          (dft
             "max_active_connections"
             Tezos_rpc_http_server.RPC_server.Max_active_rpc_connections.encoding
-            default_max_active_connections)))
+            default_max_active_connections)
+         (dft "acl" ~description:"Access control list" acl_encoding default_acl)))
 
 let websockets_config_encoding =
   let open Data_encoding in
@@ -1960,7 +2034,7 @@ module Cli = struct
     {preimages; preimages_endpoint; native_execution_policy}
 
   let patch_rpc ?rpc_addr ?rpc_port ?cors_origins ?cors_headers ?batch_limit
-      ?restricted_rpcs ?max_active_connections rpc =
+      ?restricted_rpcs ?max_active_connections ?acl rpc =
     {
       port = Option.value ~default:rpc.port rpc_port;
       addr = Option.value ~default:rpc.addr rpc_addr;
@@ -1971,6 +2045,7 @@ module Cli = struct
         Option.value ~default:rpc.restricted_rpcs restricted_rpcs;
       max_active_connections =
         Option.value ~default:rpc.max_active_connections max_active_connections;
+      acl = Option.value ~default:rpc.acl acl;
     }
 
   let patch_configuration_from_args ?rpc_addr ?rpc_port ?rpc_batch_limit
