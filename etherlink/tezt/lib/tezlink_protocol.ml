@@ -7,4 +7,4 @@
 
 let tezlink_protocol = Protocol.S023
 
-let tezlink_encoding_codec_prefix = "023-PtSeouLo"
+let tezlink_encoding_codec_prefix = Protocol.encoding_prefix tezlink_protocol
