@@ -208,7 +208,7 @@ let test_tezlink_protocols =
     in
     return @@ JSON.parse ~origin:"curl_protocols" res
   in
-  let protocol_hash = Protocol.hash Michelson_contracts.tezlink_protocol in
+  let protocol_hash = Protocol.hash Tezlink_protocol.tezlink_protocol in
 
   let* res = rpc_protocols () in
   Check.(
