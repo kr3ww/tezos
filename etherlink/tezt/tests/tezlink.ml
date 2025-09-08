@@ -1527,7 +1527,7 @@ let generate_receipt_encoding_test_data () =
     ~uses_admin_client:false
     ~generated_file
   @@ fun () ->
-  let generate_test_data ~json_description ~encoding ~name =
+  let generate_test_data ~json_description ~encoding =
     let json =
       JSON.parse_file
         (sf "%s/receipts/%s" encoding_data_directory json_description)
@@ -1537,6 +1537,9 @@ let generate_receipt_encoding_test_data () =
         ~name:
           (sf "%s.%s" Tezlink_protocol.tezlink_encoding_codec_prefix encoding)
         (JSON.unannotate json)
+    in
+    let name =
+      json_description |> Filename.chop_extension |> String.uppercase_ascii
     in
     return
     @@ Format.asprintf
@@ -1552,7 +1555,6 @@ let generate_receipt_encoding_test_data () =
     @@ generate_test_data
          ~json_description:"transfert_applied.json"
          ~encoding:"operation.internal_and_metadata"
-         ~name:"TRANSFERT_APPLIED"
   in
   Encoding_regression.capture "}" ;
   unit
