@@ -1509,58 +1509,7 @@ let test_tezlink_origination =
     ~error_msg:"Wrong balance for bootstrap1: expected %R, actual %L" ;
   unit
 
-let encoding_data_directory =
-  "etherlink/kernel_latest/tezos/src/encoding_test_data/"
-
-let generate_receipt_encoding_test_data () =
-  let title = "generate encodings for unit tests" in
-  let generated_file =
-    "etherlink/kernel_latest/tezos/src/encoding_receipt_test_data.rs"
-  in
-  Encoding_regression.register_generating_test
-    ~__FILE__
-    ~title
-    ~tags:["generate"]
-    ~uses:[Constant.octez_codec]
-    ~uses_node:false
-    ~uses_client:false
-    ~uses_admin_client:false
-    ~generated_file
-  @@ fun () ->
-  let generate_test_data ~json_description ~encoding =
-    let json =
-      JSON.parse_file
-        (sf "%s/receipts/%s" encoding_data_directory json_description)
-    in
-    let* data =
-      Codec.encode
-        ~name:
-          (sf "%s.%s" Tezlink_protocol.tezlink_encoding_codec_prefix encoding)
-        (JSON.unannotate json)
-    in
-    let name =
-      json_description |> Filename.chop_extension |> String.uppercase_ascii
-    in
-    return
-    @@ Format.asprintf
-         "    pub const %s : &'static str =\n        \"%s\";"
-         name
-         data
-  in
-  let capture = Lwt.map Encoding_regression.capture in
-
-  Encoding_regression.capture "#[cfg(test)]\npub mod internal_metadata {" ;
-  let* () =
-    capture
-    @@ generate_test_data
-         ~json_description:"transfert_applied.json"
-         ~encoding:"operation.internal_and_metadata"
-  in
-  Encoding_regression.capture "}" ;
-  unit
-
 let () =
-  generate_receipt_encoding_test_data () ;
   test_observer_starts [Alpha] ;
   test_describe_endpoint [Alpha] ;
   test_tezlink_current_level [Alpha] ;
