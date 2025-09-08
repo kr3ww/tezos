@@ -28,13 +28,13 @@ use tezos_smart_rollup::types::{PublicKey, PublicKeyHash};
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use thiserror::Error;
 
-#[derive(Debug, PartialEq, Eq, NomReader, BinWriter)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct CounterError {
     pub expected: Narith,
     pub found: Narith,
 }
 
-#[derive(Error, Debug, PartialEq, Eq, NomReader, BinWriter)]
+#[derive(Error, Debug, PartialEq, Eq)]
 pub enum ValidityError {
     #[error("Counter in the past: {0:?}.")]
     CounterInThePast(CounterError),
