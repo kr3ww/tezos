@@ -247,7 +247,21 @@
         || { /* blacklist
                 The list of JSON RPC API methods disallowed for this server. */
              "blacklist": [ $unistring ... ] },
-      "max_active_connections"?: $max_active_rpc_connections },
+      "max_active_connections"?: $max_active_rpc_connections,
+      "acl"?:
+        [ { /* blacklist */
+            "addresses":
+              $unistring /* CIDR */ || $unistring /* ip_address */ || "all",
+            "blacklist": [ $unistring ... ] }
+          || { /* whitelist */
+               "addresses":
+                 $unistring
+                 /* CIDR */
+                 || $unistring
+                 /* ip_address */
+                 || "all",
+               "whitelist": [ $unistring ... ] } ... ]
+        /* Access control list */ },
   "private_rpc"?:
     { "port"?:
         integer ∈ [1, 2^16-1]
@@ -281,7 +295,21 @@
         || { /* blacklist
                 The list of JSON RPC API methods disallowed for this server. */
              "blacklist": [ $unistring ... ] },
-      "max_active_connections"?: $max_active_rpc_connections },
+      "max_active_connections"?: $max_active_rpc_connections,
+      "acl"?:
+        [ { /* blacklist */
+            "addresses":
+              $unistring /* CIDR */ || $unistring /* ip_address */ || "all",
+            "blacklist": [ $unistring ... ] }
+          || { /* whitelist */
+               "addresses":
+                 $unistring
+                 /* CIDR */
+                 || $unistring
+                 /* ip_address */
+                 || "all",
+               "whitelist": [ $unistring ... ] } ... ]
+        /* Access control list */ },
   "websockets"?:
     { "max_message_length"?:
         integer ∈ [-2^30, 2^30]

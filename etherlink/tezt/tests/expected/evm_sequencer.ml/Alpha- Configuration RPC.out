@@ -54,7 +54,8 @@
     "cors_headers": [],
     "batch_limit": "unlimited",
     "restricted_rpcs": "unrestricted",
-    "max_active_connections": "unlimited"
+    "max_active_connections": "unlimited",
+    "acl": []
   },
   "finalized_view": false,
   "db": {
@@ -135,7 +136,8 @@
     "cors_headers": [],
     "batch_limit": "unlimited",
     "restricted_rpcs": "unrestricted",
-    "max_active_connections": "unlimited"
+    "max_active_connections": "unlimited",
+    "acl": []
   },
   "finalized_view": false,
   "db": {
@@ -221,7 +223,8 @@
     "cors_headers": [],
     "batch_limit": "unlimited",
     "restricted_rpcs": "unrestricted",
-    "max_active_connections": "unlimited"
+    "max_active_connections": "unlimited",
+    "acl": []
   },
   "finalized_view": false,
   "db": {
