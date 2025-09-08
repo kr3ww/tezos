@@ -191,7 +191,7 @@ docker:hadolint:
   tags:
   - gcp
   rules:
-  - when: always
+  - when: on_success
   needs: []
   dependencies: []
   timeout: 60 minutes
@@ -213,7 +213,7 @@ oc.ocaml_fmt:
   tags:
   - gcp
   rules:
-  - when: always
+  - when: on_success
   needs: []
   dependencies: []
   timeout: 60 minutes
@@ -249,7 +249,7 @@ oc.semgrep:
   tags:
   - gcp
   rules:
-  - when: always
+  - when: on_success
   needs: []
   dependencies: []
   timeout: 60 minutes
@@ -272,7 +272,7 @@ oc.misc_checks:
   tags:
   - gcp
   rules:
-  - when: always
+  - when: on_success
   needs: []
   dependencies: []
   timeout: 60 minutes
@@ -347,7 +347,7 @@ oc.build_arm64-released:
   tags:
   - gcp_arm64
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:arm64
   dependencies:
@@ -404,7 +404,7 @@ oc.build_arm64-extra-dev:
   tags:
   - gcp_arm64
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:arm64
   dependencies:
@@ -468,7 +468,7 @@ oc.build_arm64-extra-exp:
   tags:
   - gcp_arm64
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:arm64
   dependencies:
@@ -532,7 +532,7 @@ oc.build:static-x86_64-linux-binaries:
   tags:
   - gcp_very_high_cpu_ramfs
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:amd64
   dependencies:
@@ -585,7 +585,7 @@ oc.build:static-arm64-linux-binaries:
   tags:
   - gcp_arm64
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:arm64
   dependencies:
@@ -638,7 +638,7 @@ oc.build_x86_64-released:
   tags:
   - gcp_very_high_cpu_ramfs
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:amd64
   dependencies:
@@ -696,7 +696,7 @@ oc.build_amd64-extra-dev:
   tags:
   - gcp_very_high_cpu
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:amd64
   dependencies:
@@ -770,7 +770,7 @@ oc.build_amd64-extra-exp:
   tags:
   - gcp_very_high_cpu
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:amd64
   dependencies:
@@ -844,7 +844,7 @@ wasm-runtime-check:
   tags:
   - gcp
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:amd64
   dependencies:
@@ -937,7 +937,7 @@ oc.tezt:fetch-records:
   tags:
   - gcp
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:amd64
   dependencies:
@@ -973,7 +973,7 @@ build_octez_source:
   tags:
   - gcp_very_high_cpu_ramfs
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:amd64
   dependencies:
@@ -1022,7 +1022,7 @@ etherlink.build:static-x86_64:
   tags:
   - gcp_very_high_cpu
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:amd64
   dependencies:
@@ -1076,7 +1076,7 @@ etherlink.build:static-arm64:
   tags:
   - gcp_arm64
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:arm64
   dependencies:
@@ -1130,7 +1130,7 @@ build-layer1-profiling:
   tags:
   - gcp_very_high_cpu
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:amd64
   dependencies:
@@ -1936,7 +1936,7 @@ trigger:homebrew:
     PIPELINE_TYPE: schedule_extended_test-homebrew
     DOCKER_FORCE_BUILD: $DOCKER_FORCE_BUILD
   rules:
-  - when: always
+  - when: on_success
   needs: []
   trigger:
     include: .gitlab/ci/pipelines/homebrew.yml
@@ -1948,7 +1948,7 @@ trigger:base_images:
     PIPELINE_TYPE: schedule_extended_test-base_images
     DOCKER_FORCE_BUILD: $DOCKER_FORCE_BUILD
   rules:
-  - when: always
+  - when: on_success
   needs: []
   trigger:
     include: .gitlab/ci/pipelines/base_images.yml
@@ -1960,7 +1960,7 @@ kaitai_checks:
   tags:
   - gcp
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:amd64
   dependencies:
@@ -2007,7 +2007,7 @@ kaitai_e2e_checks:
   tags:
   - gcp
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:client-libs-dependencies
   - kaitai_checks
@@ -2035,7 +2035,7 @@ oc.check_lift_limits_patch:
   tags:
   - gcp
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:amd64
   dependencies:
@@ -2078,7 +2078,7 @@ oc.python_check:
   tags:
   - gcp
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:amd64
   dependencies:
@@ -2104,7 +2104,7 @@ oc.integration:compiler-rejections:
   tags:
   - gcp
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
@@ -2147,7 +2147,7 @@ oc.script:test-gen-genesis:
   tags:
   - gcp
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:amd64
   dependencies:
@@ -2171,7 +2171,7 @@ oc.script:snapshot_alpha_and_link:
   tags:
   - gcp_very_high_cpu
   rules:
-  - when: always
+  - when: on_success
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -2219,7 +2219,7 @@ oc.script:test_octez_release_versions:
   tags:
   - gcp
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
@@ -2248,7 +2248,7 @@ oc.script:b58_prefix:
   tags:
   - gcp
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:amd64
   dependencies:
@@ -2327,7 +2327,7 @@ mir_unit:
   tags:
   - gcp
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:amd64
   dependencies:
@@ -2357,7 +2357,7 @@ mir_tzt:
   tags:
   - gcp
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:amd64
   dependencies:
@@ -2715,7 +2715,7 @@ ocaml-check:
   tags:
   - gcp_very_high_cpu
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:amd64
   dependencies:
@@ -3152,7 +3152,7 @@ de.unit:x86_64:
   tags:
   - gcp
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
@@ -3179,7 +3179,7 @@ de.unit:arm64:
   tags:
   - gcp_arm64
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:arm64
   - oc.build_arm64-released
@@ -3206,7 +3206,7 @@ resto.unit:x86_64:
   tags:
   - gcp
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
@@ -3233,7 +3233,7 @@ resto.unit:arm64:
   tags:
   - gcp_arm64
   rules:
-  - when: always
+  - when: on_success
   needs:
   - oc.docker:ci:arm64
   - oc.build_arm64-released
@@ -3260,7 +3260,7 @@ oc.install_opam_noble:
   tags:
   - gcp
   rules:
-  - when: always
+  - when: on_success
   needs: []
   dependencies: []
   allow_failure: true
@@ -3284,7 +3284,7 @@ oc.compile_sources_doc_deps:
   tags:
   - gcp_very_high_cpu
   rules:
-  - when: always
+  - when: on_success
   needs: []
   dependencies: []
   timeout: 60 minutes
@@ -3313,7 +3313,7 @@ oc.compile_sources_doc:
   tags:
   - gcp_very_high_cpu_ramfs
   rules:
-  - when: always
+  - when: on_success
   needs: []
   dependencies: []
   timeout: 60 minutes
