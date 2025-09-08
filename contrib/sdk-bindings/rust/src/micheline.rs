@@ -379,6 +379,7 @@ impl<'a> Into<mir::ast::annotations::Annotation<'a>> for A {
 //     }
 // }
 
+#[derive(Clone, Copy)]
 pub enum OwnedMicheline {
     Int(BigInt),
     String(String),
@@ -394,6 +395,51 @@ pub enum M {
     Bytes(Vec<u8>),
     App(P, Vec<M>, A),
     Seq(Vec<M>),
+}
+
+pub struct MichelineArena {
+    owned: Vec<OwnedMicheline>,
+}
+
+impl MichelineArena {
+    pub fn new() -> Self {
+        Self { owned: Vec::new() }
+    }
+
+    pub fn insert<'a>(&'a mut self, owned: OwnedMicheline) -> mir::ast::Micheline<'a> {
+        // Push into arena so it lives as long as self
+        self.owned.push(owned);
+
+        // Get a reference to the just-inserted element
+        let last = self.owned.last().unwrap();
+
+        // Recurse: build a borrowed Micheline from it
+        match last {
+            OwnedMicheline::Int(i) => mir::ast::Micheline::Int(i.into()),
+            OwnedMicheline::String(s) => mir::ast::Micheline::String(s.clone()),
+            OwnedMicheline::Bytes(b) => mir::ast::Micheline::Bytes(b.clone()),
+            OwnedMicheline::App(p, args, ann) => {
+                // convert children inside arena too
+                let borrowed_args: Vec<mir::ast::Micheline<'a>> = args
+                    .iter()
+                    .map(|child| self.insert(child.clone()))
+                    .collect();
+
+                // store children inside arena to keep them alive
+                let slice = self
+                    .owned
+                    .last() // you’d need a proper mechanism here to keep children alive
+                    .unwrap();
+
+                mir::ast::Micheline::App(*p, &borrowed_args, todo!("FIX ME"))
+            }
+            OwnedMicheline::Seq(ms) => {
+                let borrowed_seq: Vec<mir::ast::Micheline<'a>> =
+                    ms.iter().map(|child| self.insert(child.clone())).collect();
+                mir::ast::Micheline::Seq(&borrowed_seq)
+            }
+        }
+    }
 }
 
 #[derive(uniffi::Object, Debug)]
