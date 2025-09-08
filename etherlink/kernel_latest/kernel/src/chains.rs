@@ -39,7 +39,7 @@ use tezos_tezlink::{
     enc_wrappers::BlockNumber,
     operation::{zip_operations, Operation},
     operation_result::{
-        OperationBatchWithMetadata, OperationDataAndMetadata, OperationError,
+        OperationBatchWithMetadata, OperationDataAndMetadata, ValidityError,
     },
 };
 
@@ -494,7 +494,10 @@ impl ChainConfigTrait for MichelsonChainConfig {
                 &self.chain_id,
             ) {
                 Ok(receipt) => receipt,
-                Err(OperationError::Validation(err)) => {
+                Err(ValidityError::RuntimeError(err)) => {
+                    return Err(err.into());
+                }
+                Err(err) => {
                     log!(
                         host,
                         Error,
@@ -502,9 +505,6 @@ impl ChainConfigTrait for MichelsonChainConfig {
                         err
                     );
                     continue;
-                }
-                Err(OperationError::RuntimeError(err)) => {
-                    return Err(err.into());
                 }
             };
 

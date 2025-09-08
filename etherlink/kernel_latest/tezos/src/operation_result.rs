@@ -72,6 +72,8 @@ pub enum ValidityError {
     EmptyBatch,
     #[error("Batch contains operations from multiple sources.")]
     MultipleSources,
+    #[error("Runtime error: {0}")]
+    RuntimeError(#[from] RuntimeError),
 }
 
 #[derive(Error, Debug, PartialEq, Eq, NomReader, BinWriter)]
@@ -201,14 +203,6 @@ pub enum ApplyOperationError {
     InternalOperationNonceOverflow(String),
 }
 
-#[derive(Error, Debug, PartialEq, Eq)]
-pub enum OperationError {
-    #[error("Validation error: {0}")]
-    Validation(#[from] ValidityError),
-    #[error("Runtime error: {0}")]
-    RuntimeError(#[from] RuntimeError),
-}
-
 fn elements_to_bson(elts: &[(&[u8], &[u8])]) -> Vec<u8> {
     // As per the BSON specification (https://bsonspec.org/spec.html), the BSON
     // document is made of the concatenation of the following values:
@@ -266,17 +260,6 @@ impl BinWriter for ApplyOperationError {
             tezos_enc::bytes(bson, out)?;
             Ok(())
         })(self, output)
-    }
-}
-
-// As we're encoding the OperationError with a single String, the NomReader function is broken.
-// This is not an issue as we never deserialize OperationError outside of tests.
-impl NomReader<'_> for OperationError {
-    fn nom_read(input: &'_ [u8]) -> tezos_nom::NomResult<'_, Self> {
-        Err(nom::Err::Error(DecodeError::from_error_kind(
-            input,
-            nom::error::ErrorKind::Fail,
-        )))
     }
 }
 

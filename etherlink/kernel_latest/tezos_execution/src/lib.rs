@@ -38,9 +38,8 @@ use tezos_tezlink::{
         ManagerOperation, OperationContent, Parameter, RevealContent, TransferContent,
     },
     operation_result::{
-        Balance, BalanceTooLow, BalanceUpdate, OperationError, OperationResultSum,
-        OriginationError, RevealError, RevealSuccess, TransferError, TransferSuccess,
-        UpdateOrigin,
+        Balance, BalanceTooLow, BalanceUpdate, OperationResultSum, OriginationError,
+        RevealError, RevealSuccess, TransferError, TransferSuccess, UpdateOrigin,
     },
 };
 
@@ -836,7 +835,7 @@ pub fn validate_and_apply_operation<Host: Runtime>(
     level: &BlockNumber,
     now: &Timestamp,
     chain_id: &ChainId,
-) -> Result<Vec<OperationResultSum>, OperationError> {
+) -> Result<Vec<OperationResultSum>, tezos_tezlink::operation_result::ValidityError> {
     let mut safe_host = SafeStorage {
         host,
         world_state: context.path(),
@@ -847,18 +846,7 @@ pub fn validate_and_apply_operation<Host: Runtime>(
     log!(safe_host, Debug, "Verifying that the batch is valid");
 
     let validation_info =
-        match validate::execute_validation(&mut safe_host, context, operation) {
-            Ok(validation_info) => validation_info,
-            Err(validity_err) => {
-                log!(
-                    safe_host,
-                    Debug,
-                    "Reverting the changes because the batch is invalid."
-                );
-                safe_host.revert()?;
-                return Err(OperationError::Validation(validity_err));
-            }
-        };
+        validate::execute_validation(&mut safe_host, context, operation)?;
 
     log!(safe_host, Debug, "Batch is valid!");
 
@@ -1085,7 +1073,7 @@ mod tests {
     use crate::ORIGINATION_COST;
     use crate::{
         account_storage::{Manager, TezlinkAccount},
-        context, validate_and_apply_operation, OperationError,
+        context, validate_and_apply_operation,
     };
 
     #[derive(Clone)]
@@ -1439,8 +1427,7 @@ mod tests {
             &ChainId::try_from_bytes(&[0, 0, 0, 0]).unwrap(),
         );
 
-        let expected_error =
-            OperationError::Validation(ValidityError::EmptyImplicitContract);
+        let expected_error = ValidityError::EmptyImplicitContract;
 
         assert_eq!(
             src_account.counter(&host).unwrap(),
@@ -1473,8 +1460,7 @@ mod tests {
             &ChainId::try_from_bytes(&[0, 0, 0, 0]).unwrap(),
         );
 
-        let expected_error =
-            OperationError::Validation(ValidityError::CantPayFees(100_u64.into()));
+        let expected_error = ValidityError::CantPayFees(100_u64.into());
 
         assert_eq!(
             src_account.counter(&host).unwrap(),
@@ -1507,11 +1493,10 @@ mod tests {
             &ChainId::try_from_bytes(&[0, 0, 0, 0]).unwrap(),
         );
 
-        let expected_error =
-            OperationError::Validation(ValidityError::CounterInTheFuture(CounterError {
-                expected: 1_u64.into(),
-                found: 15_u64.into(),
-            }));
+        let expected_error = ValidityError::CounterInTheFuture(CounterError {
+            expected: 1_u64.into(),
+            found: 15_u64.into(),
+        });
 
         assert_eq!(
             src_account.counter(&host).unwrap(),
@@ -1676,7 +1661,7 @@ mod tests {
             &ChainId::try_from_bytes(&[0, 0, 0, 0]).unwrap(),
         );
 
-        let expected_error = OperationError::Validation(ValidityError::InvalidSignature);
+        let expected_error = ValidityError::InvalidSignature;
 
         assert_eq!(
             account.counter(&host).unwrap(),
@@ -2707,8 +2692,7 @@ mod tests {
             &ChainId::try_from_bytes(&[0, 0, 0, 0]).unwrap(),
         );
 
-        let expected_error =
-            OperationError::Validation(ValidityError::CantPayFees(100_u64.into()));
+        let expected_error = ValidityError::CantPayFees(100_u64.into());
 
         assert_eq!(receipts, Err(expected_error));
 
