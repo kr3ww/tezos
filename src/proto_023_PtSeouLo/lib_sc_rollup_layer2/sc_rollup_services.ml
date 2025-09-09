@@ -272,6 +272,25 @@ module Block = struct
       ~output:Data_encoding.(list (obj2 (req "key" string) (req "value" bytes)))
       (path / "durable" / Sc_rollup.Kind.to_string pvm_kind / "values")
 
+  let durable_state_proof (pvm_kind : Sc_rollup.Kind.t) =
+    Tezos_rpc.Service.get_service
+      ~description:
+        "Compute PVM proof for the specified key from PVM durable storage. PVM \
+         state is taken with respect to the specified block level."
+      ~query:Query.key_query
+      ~output:Octez_smart_rollup.Rollup_node_services.Encodings.state_proof
+      (path / "durable" / Sc_rollup.Kind.to_string pvm_kind / "proof")
+
+  let verify_durable_state_proof (pvm_kind : Sc_rollup.Kind.t) =
+    Tezos_rpc.Service.post_service
+      ~description:
+        "Verify PVM proof for the specified key from PVM durable storage. PVM \
+         state is taken with respect to the specified block level."
+      ~query:Query.key_query
+      ~input:Octez_smart_rollup.Rollup_node_services.Encodings.state_proof
+      ~output:Data_encoding.(option bytes)
+      (path / "durable" / Sc_rollup.Kind.to_string pvm_kind / "verify_proof")
+
   let status =
     Tezos_rpc.Service.get_service
       ~description:"PVM status at block"
@@ -332,5 +351,20 @@ module Block = struct
               (req "commitment" Sc_rollup.Commitment.Hash.encoding)
               (req "proof" Encodings.hex_string))
         (path / "proofs" / "outbox" /: level_param / "messages")
+
+    let state_mem_proof =
+      Tezos_rpc.Service.get_service
+        ~description:"Compute membership proof in PVM state"
+        ~query:Query.key_query
+        ~output:Octez_smart_rollup.Rollup_node_services.Encodings.state_proof
+        (path / "proofs" / "state")
+
+    let verify_state_mem_proof =
+      Tezos_rpc.Service.post_service
+        ~description:"Verify membership proof in PVM state"
+        ~query:Query.key_query
+        ~input:Octez_smart_rollup.Rollup_node_services.Encodings.state_proof
+        ~output:Data_encoding.(option Variable.bytes)
+        (path / "proofs" / "state" / "verify")
   end
 end
