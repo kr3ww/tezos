@@ -6587,7 +6587,7 @@ end = struct
              or with [dune exec tezt/tests/main.exe -- -f test_logging.ml]. *)
           let _ =
             tezt
-              ["test_logging"]
+              ["test_logging"; "test_primitives"]
               ~path:(path // "lib_protocol/test/regression")
               ~with_macos_security_framework:true
               ~opam:(sf "tezos-protocol-%s-tests" name_dash)
@@ -6601,7 +6601,7 @@ end = struct
                   test_helpers |> if_some |> open_;
                   octez_micheline |> open_;
                 ]
-              ~dep_globs:["contracts/*.tz"; "expected/test_logging.ml/*.out"]
+              ~dep_globs:["contracts/*.tz"; "expected/*.ml/*.out"]
           in
           ()
       in

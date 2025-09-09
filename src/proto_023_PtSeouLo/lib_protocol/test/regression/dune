@@ -26,7 +26,7 @@
   -open Tezos_protocol_plugin_023_PtSeouLo
   -open Tezos_023_PtSeouLo_test_helpers
   -open Tezos_micheline)
- (modules test_logging))
+ (modules test_logging test_primitives))
 
 (executable
  (name main)
@@ -43,9 +43,7 @@
 (rule
  (alias runtest)
  (package tezos-protocol-023-PtSeouLo-tests)
- (deps
-  (glob_files contracts/*.tz)
-  (glob_files expected/test_logging.ml/*.out))
+ (deps (glob_files contracts/*.tz) (glob_files expected/*.ml/*.out))
  (enabled_if (<> false %{env:RUNTEZTALIAS=true}))
  (action (run %{dep:./main.exe} /flaky /ci_disabled)))
 
