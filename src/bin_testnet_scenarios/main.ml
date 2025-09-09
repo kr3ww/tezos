@@ -35,4 +35,5 @@ let () =
   Evm_rollup_upgrade.register ~testnet ;
   Dal.register () ;
   Upgrade_etherlink.register () ;
+  Fa2_index_address.register ~testnet ;
   Test.run ()
