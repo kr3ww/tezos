@@ -426,6 +426,7 @@ let _tezt_etherlink =
       "eth_call";
       "gc";
       "tezlink";
+      "tezlink_generate";
     ]
     ~path:"etherlink/tezt/tests"
     ~opam:"tezt-etherlink"
