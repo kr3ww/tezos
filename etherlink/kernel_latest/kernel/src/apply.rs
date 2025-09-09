@@ -288,7 +288,6 @@ pub struct TransactionResult {
     caller: H160,
     execution_outcome: Option<ExecutionOutcome>,
     gas_used: U256,
-    estimated_ticks_used: u64,
 }
 
 /// Technically incorrect: it is possible to do a call without sending any data,
@@ -304,6 +303,7 @@ fn log_transaction_type<Host: Runtime>(host: &Host, to: Option<H160>, data: &[u8
     }
 }
 
+#[derive(Debug)]
 pub struct ExecutionOutcome {
     /// How much gas was used for processing an entire transaction.
     pub gas_used: u64,
@@ -530,22 +530,19 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
         }
     };
 
-    let (gas_used, estimated_ticks_used) = match &execution_outcome {
+    let (gas_used) = match &execution_outcome {
         Some(execution_outcome) => {
             log!(
                 host,
                 Benchmarking,
                 "Transaction status: OK_{}.",
-                execution_outcome.is_success()
+                execution_outcome.result.is_success()
             );
-            (
-                execution_outcome.gas_used.into(),
-                execution_outcome.estimated_ticks_used,
-            )
+            execution_outcome.gas_used.into()
         }
         None => {
             log!(host, Benchmarking, "Transaction status: OK_UNKNOWN.");
-            (U256::zero(), 0)
+            U256::zero()
         }
     };
 
@@ -553,7 +550,6 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
         caller,
         execution_outcome,
         gas_used,
-        estimated_ticks_used,
     };
 
     Ok(ExecutionResult::Valid(transaction_result))
@@ -615,7 +611,6 @@ fn apply_deposit<Host: Runtime>(
     Ok(ExecutionResult::Valid(TransactionResult {
         caller: H160::zero(),
         gas_used: execution_outcome.gas_used.into(),
-        estimated_ticks_used: execution_outcome.estimated_ticks_used,
         execution_outcome: Some(execution_outcome),
     }))
 }
@@ -664,7 +659,6 @@ fn apply_fa_deposit<Host: Runtime>(
     Ok(ExecutionResult::Valid(TransactionResult {
         caller,
         gas_used: outcome.gas_used.into(),
-        estimated_ticks_used: outcome.estimated_ticks_used,
         execution_outcome: Some(outcome),
     }))
 }
@@ -675,7 +669,6 @@ pub const WITHDRAWAL_OUTBOX_QUEUE: RefPath =
 pub struct ExecutionInfo {
     pub receipt_info: TransactionReceiptInfo,
     pub object_info: TransactionObjectInfo,
-    pub estimated_ticks_used: u64,
     pub execution_gas_used: U256,
 }
 
@@ -710,7 +703,6 @@ pub fn handle_transaction_result<Host: Runtime>(
         caller,
         mut execution_outcome,
         gas_used,
-        estimated_ticks_used: ticks_used,
     } = transaction_result;
 
     let to = transaction.to();
@@ -725,12 +717,12 @@ pub fn handle_transaction_result<Host: Runtime>(
         log!(host, Benchmarking, "reason: {:?}", outcome.result);
         for message in outcome.withdrawals.drain(..) {
             match message {
-                evm_execution::handler::Withdrawal::Standard(message) => {
+                Withdrawal::Standard(message) => {
                     let outbox_message: OutboxMessage<RouterInterface> = message;
                     let len = outbox_queue.queue_message(host, outbox_message)?;
                     log!(host, Debug, "Length of the outbox queue: {}", len);
                 }
-                evm_execution::handler::Withdrawal::Fast(message) => {
+                Withdrawal::Fast(message) => {
                     let outbox_message: OutboxMessage<FastWithdrawalInterface> = message;
                     let len = outbox_queue.queue_message(host, outbox_message)?;
                     log!(host, Debug, "Length of the outbox queue: {}", len);
@@ -759,7 +751,6 @@ pub fn handle_transaction_result<Host: Runtime>(
     Ok(ExecutionInfo {
         receipt_info,
         object_info,
-        estimated_ticks_used: ticks_used,
         execution_gas_used: gas_used,
     })
 }
