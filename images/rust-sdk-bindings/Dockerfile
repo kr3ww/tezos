@@ -15,7 +15,7 @@ ENV LANG='C.UTF-8' LC_ALL='C.UTF-8' TZ='Etc/UTC'
 
 WORKDIR /root
 
-COPY ./scripts/install_datadog_static.sh /tmp/
+COPY ./scripts/install_datadog_static.sh scripts/install-gsutil.sh /tmp/
 
 # common packages
 # hadolint ignore=DL3008
@@ -46,7 +46,8 @@ RUN apt-get update && \
     uuid-dev && \
     rm -rf /var/lib/apt/lists/* && \
     /tmp/install_datadog_static.sh && \
-    rm /tmp/install_datadog_static.sh
+    /tmp/install-gsutil.sh && \
+    rm /tmp/install_datadog_static.sh /tmp/install-gsutil.sh
 
 # install toolchain
 ARG RUST_VERSION=1.83.0
@@ -61,8 +62,8 @@ RUN python3 -m venv .venv && \
 
 # install maturin
 ARG MATURIN_VERSION=1.5.1
-RUN pipx ensurepath
-RUN pipx install maturin==${MATURIN_VERSION}
+RUN pipx ensurepath && \
+    pipx install maturin==${MATURIN_VERSION}
 
 ENV PATH="/root/.local/bin/:$PATH"
 

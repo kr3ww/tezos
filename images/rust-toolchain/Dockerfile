@@ -12,13 +12,15 @@ ENV APT_PROXY=${APT_PROXY:-false}
 RUN echo "Acquire::http::Proxy::deb.debian.org \"$APT_PROXY\";" > /etc/apt/apt.conf.d/01proxy
 
 # install datadog static binary
-COPY scripts/install_datadog_static.sh /tmp
+COPY scripts/install_datadog_static.sh scripts/install-gsutil.sh  /tmp/
 #hadolint ignore=DL3008,DL3015
 RUN apt-get update && \
   apt-get -y install curl && \
   apt-get clean && \
   rm -rf /var/lib/apt/lists/* && \
-  /tmp/install_datadog_static.sh
+  /tmp/install_datadog_static.sh && \
+  /tmp/install-gsutil.sh && \
+  rm /tmp/install_datadog_static.sh /tmp/install-gsutil.sh
 
 # common packages to build rust
 # hadolint ignore=DL3008,DL3015
