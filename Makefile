@@ -50,7 +50,7 @@ BUILD_EXTRA ?=
 
 # set a default parallelism of dune
 # to be instantiated in the CI to avoid OOMs (e.g. "-j 12")
-DUNE_BUILD_JOBS ?=
+DUNE_BUILD_JOBS ?= $(shell nproc)
 
 
 # See first mention of TEZOS_WITHOUT_OPAM.
@@ -148,7 +148,7 @@ $(ALL_EXECUTABLES): check-slim-mode check-custom-flags
 	echo "Make var $(DUNE_BUILD_JOBS)"
 	echo "Env var $$DUNE_BUILD_JOBS"
 	env | grep "DUNE_BUILD_JOBS" || echo "DUNE_BUILD_JOBS not found in environment"
-	dune build $(DUNE_BUILD_JOBS) $(COVERAGE_OPTIONS) --profile=$(PROFILE) _build/install/default/bin/$@
+	dune build -j $(DUNE_BUILD_JOBS) $(COVERAGE_OPTIONS) --profile=$(PROFILE) _build/install/default/bin/$@
 	cp -f _build/install/default/bin/$@ ./
 
 # If slim mode is active, kaitai updates should fail, as some protocol encoding
@@ -256,7 +256,7 @@ endif
 	echo "Make var $(DUNE_BUILD_JOBS)"
 	echo "Env var $$DUNE_BUILD_JOBS"
 	env | grep "DUNE_BUILD_JOBS" || echo "DUNE_BUILD_JOBS not found in environment"
-	dune build --profile=$(PROFILE) $(COVERAGE_OPTIONS) $(DUNE_BUILD_JOBS) \
+	dune build --profile=$(PROFILE) $(COVERAGE_OPTIONS) -j $(DUNE_BUILD_JOBS) \
 		$(foreach b, $(OCTEZ_EXECUTABLES), _build/install/default/bin/${b}) \
 	 	$(BUILD_EXTRA) \
 	 	@copy-parameters
