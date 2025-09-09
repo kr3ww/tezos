@@ -694,8 +694,12 @@ impl BinWriter for OperationWithMetadata {
 
 #[cfg(test)]
 mod tests {
+
     use super::*;
-    use crate::operation::{ManagerOperation, OriginationContent, TransferContent};
+    use crate::{
+        encoding_test_data_helper::fetch_generated_data,
+        operation::{ManagerOperation, OriginationContent, TransferContent},
+    };
     use pretty_assertions::assert_eq;
 
     fn dummy_failed_operation() -> OperationDataAndMetadata {
@@ -930,35 +934,6 @@ mod tests {
         assert_eq!(hex::encode(output), operation_and_receipt_bytes);
     }
 
-    /*
-    octez-codec encode alpha.operation.internal_and_metadata from '{
-      "kind": "transaction",
-      "source": "tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb",
-      "nonce": 0,
-      "amount": "1000000",
-      "destination": "KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton",
-      "result": {
-        "status": "applied",
-        "consumed_milligas": "100000",
-        "storage_size": "0",
-        "paid_storage_size_diff": "0",
-        "balance_updates": [
-          {
-            "kind": "contract",
-            "contract": "tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb",
-            "change": "-1000000",
-            "origin": "block"
-          },
-          {
-            "kind": "contract",
-            "contract": "KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton",
-            "change": "1000000",
-            "origin": "block"
-          }
-        ]
-      }
-    }'
-    */
     #[test]
     fn tezos_compatibility_for_internal_operation_with_metadata() {
         let operation = InternalOperationSum::Transfer(InternalContentWithMetadata {
@@ -1009,40 +984,12 @@ mod tests {
         let output = operation
             .to_bytes()
             .expect("Internal operation with metadata should be encodable");
-        let operation_and_receipt_bytes = "0100006b82198cb179e8306c1bedd08f12dc863f3288860000c0843d01b752c7f3de31759bce246416a6823e86b9756c6c0000000000000000400000006b82198cb179e8306c1bedd08f12dc863f328886fffffffffff0bdc0000001b752c7f3de31759bce246416a6823e86b9756c6c0000000000000f4240000000000000000000a08d0600000000";
-        assert_eq!(hex::encode(output), operation_and_receipt_bytes);
+        assert_eq!(
+            hex::encode(output),
+            fetch_generated_data("receipts", "transfer_applied.json").trim()
+        );
     }
 
-    /*
-    ./octez-codec encode 023-PtSeouLo.operation.internal_and_metadata from '{
-      "kind": "transaction",
-      "source": "tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb",
-      "nonce": 0,
-      "amount": "1000000",
-      "destination": "KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton",
-      "result": {
-        "status": "backtracked",
-        "storage": {"string":"hello" },
-        "consumed_milligas": "100000",
-        "storage_size": "0",
-        "paid_storage_size_diff": "0",
-        "balance_updates": [
-          {
-            "kind": "contract",
-            "contract": "tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb",
-            "change": "-1000000",
-            "origin": "block"
-          },
-          {
-            "kind": "contract",
-            "contract": "KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton",
-            "change": "1000000",
-            "origin": "block"
-          }
-        ]
-      }
-    }'
-      */
     #[test]
     fn test_backtracked_encoding() {
         let operation = InternalOperationSum::Transfer(InternalContentWithMetadata {
@@ -1096,7 +1043,9 @@ mod tests {
         let output = operation
             .to_bytes()
             .expect("Internal operation with metadata should be encodable");
-        let operation_and_receipt_bytes = "0100006b82198cb179e8306c1bedd08f12dc863f3288860000c0843d01b752c7f3de31759bce246416a6823e86b9756c6c0000030000ff010000000568656c6c6f000000400000006b82198cb179e8306c1bedd08f12dc863f328886fffffffffff0bdc0000001b752c7f3de31759bce246416a6823e86b9756c6c0000000000000f4240000000000000000000a08d0600000000";
-        assert_eq!(hex::encode(output), operation_and_receipt_bytes);
+        assert_eq!(
+            hex::encode(output),
+            fetch_generated_data("receipts", "backtrack.json").trim()
+        );
     }
 }
