@@ -1,0 +1,56 @@
+{
+  "kind": "origination",
+  "source": "tz1WQGXKa2h5edfELL1XMBrDmcb4qLHQye4U",
+  "fee": "52",
+  "counter": "703",
+  "gas_limit": "5",
+  "storage_limit": "36",
+  "balance": "1924",
+  "script": {
+    "code": [
+      {
+        "prim": "parameter",
+        "args": [
+          {
+            "prim": "nat"
+          }
+        ]
+      },
+      {
+        "prim": "storage",
+        "args": [
+          {
+            "prim": "nat"
+          }
+        ]
+      },
+      {
+        "prim": "code",
+        "args": [
+          [
+            {
+              "prim": "UNPAIR"
+            },
+            {
+              "prim": "ADD"
+            },
+            {
+              "prim": "NIL",
+              "args": [
+                {
+                  "prim": "operation"
+                }
+              ]
+            },
+            {
+              "prim": "PAIR"
+            }
+          ]
+        ]
+      }
+    ],
+    "storage": {
+      "int": "0"
+    }
+  }
+}

@@ -67,3 +67,18 @@ let _ =
       "simple_origination.json";
       "simple_receipt.json";
     ]
+
+let _ =
+  List.map
+    (produce_unit_data ~encoding:"operation.contents" ~directory:"operations")
+    ["origination.json"]
+
+let _ =
+  List.map
+    (produce_unit_data ~encoding:"operation" ~directory:"operations")
+    [
+      "reveal_transfer_batch.json";
+      "smart_contract_transfer.json";
+      "transfer.json";
+      "reveal.json";
+    ]

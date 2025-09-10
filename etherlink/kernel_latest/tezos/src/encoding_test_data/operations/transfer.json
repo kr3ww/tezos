@@ -1,0 +1,16 @@
+{
+  "branch": "BLockGenesisGenesisGenesisGenesisGenesisCCCCCeZiLHU",
+  "contents": [
+    {
+      "kind": "transaction",
+      "source": "tz1gjaF81ZRRvdzjobyfVNsAeSC6PScjfQwN",
+      "fee": "267",
+      "counter": "1",
+      "gas_limit": "169",
+      "storage_limit": "0",
+      "amount": "1000000",
+      "destination": "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx"
+    }
+  ],
+  "signature": "sigT4yGRRhiMZCjGigdhopaXkshKrwDbYrPw3jGFZGkjpvpT57a6KmLa4mFVKBTNHR8NrmyMEt9Pgusac5HLqUoJie2MB5Pd"
+}

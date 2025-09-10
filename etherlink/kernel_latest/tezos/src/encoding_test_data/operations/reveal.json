@@ -1,0 +1,15 @@
+{
+  "branch": "BLockGenesisGenesisGenesisGenesisGenesisCCCCCeZiLHU",
+  "contents": [
+    {
+      "kind": "reveal",
+      "source": "tz1cckAZtxYwxAfwQuHnabTWfbp2ScWobxHH",
+      "fee": "275",
+      "counter": "2",
+      "gas_limit": "169",
+      "storage_limit": "0",
+      "public_key": "edpkuqNrmPPcy2S3G1uKYnxmg7Gov3c8q7AABKRs9EtTVtfDg5Fu7R"
+    }
+  ],
+  "signature": "sigbuPiC4jLnc17xWVXMRgKiWsTsckZ2jBeHYVamUWi2m8MBXGsL6SPf9SadUEzXM7D5NfpJiYnr5BhcVfm2zwrLGuvNSGVM"
+}
