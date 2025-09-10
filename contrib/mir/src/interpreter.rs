@@ -86,23 +86,38 @@ impl<'a> ContractScript<'a> {
         parameter: Micheline<'a>,
         entrypoint: &Entrypoint,
         storage: &Micheline<'a>,
-    ) -> Result<(Vec<OperationInfo<'a>>, TypedValue<'a>), ContractInterpretError<'a>> {
+    ) -> Result<(Vec<Box<OperationInfo<'a>>>, Box<TypedValue<'a>>), ContractInterpretError<'a>>
+    {
         let wrapped_parameter = self.wrap_parameter(arena, parameter, entrypoint, ctx)?;
         let storage = self.typecheck_storage(ctx, storage)?;
         let tc_val = TypedValue::new_pair(wrapped_parameter, storage);
+
         let mut stack = stk![tc_val];
         self.code.interpret(ctx, arena, &mut stack)?;
+
         use OwnedTypedValue as V;
-        match stack.pop().expect("empty execution stack").0.as_ref() {
+
+        let binding = stack.pop().expect("empty execution stack");
+
+        match binding.0.as_ref() {
             V::Pair(p) => {
-                let (ops, storage) = **p;
+                // Move the tuple out of the Box.
+                let (ops, storage) = &**p;
+
                 match ops.as_ref() {
-                    V::List(vec) => Ok((
-                        vec.into_iter()
-                            .map(|x| (**irrefutable_match!(x; V::Operation)))
-                            .collect(),
-                        storage,
-                    )),
+                    V::List(vec) => {
+                        // Consume the list and move each Operation out; no clones.
+                        let ops_vec: Vec<Box<OperationInfo<'a>>> = vec
+                            .into_iter()
+                            .map(|v| match (*v).as_ref() {
+                                V::Operation(op) => &**op, // move OperationInfo out of Box<OperationInfo>
+                                other => panic!("expected `operation`, got {other:?}"),
+                            })
+                            .map(|x| Box::new(*x))
+                            .collect();
+
+                        Ok((ops_vec, Box::new(*storage)))
+                    }
                     v => panic!("expected `list operation`, got {v:?}"),
                 }
             }
