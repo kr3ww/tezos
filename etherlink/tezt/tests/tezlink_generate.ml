@@ -50,10 +50,20 @@ let produce_unit_data ~encoding ~directory file =
 
   return @@ Regression.capture data
 
-(* Input data to be encoded using *.operation.internal_and_metadata. *)
-let produce_data_tests =
+let _ =
   List.map
     (produce_unit_data
        ~encoding:"operation.internal_and_metadata"
        ~directory:"receipts")
     ["transfer_applied.json"; "backtrack.json"]
+
+let _ =
+  List.map
+    (produce_unit_data
+       ~encoding:"operation.data_and_metadata"
+       ~directory:"receipts")
+    [
+      "failed_operation_with_metadata.json";
+      "simple_origination.json";
+      "simple_receipt.json";
+    ]
