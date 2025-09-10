@@ -112,6 +112,12 @@ pub enum Type {
     Bls12381G2,
 }
 
+impl AsRef<Type> for Type {
+    fn as_ref(&self) -> &Self {
+        &self
+    }
+}
+
 impl Type {
     /// Returns abstract size of the type representation. Used for gas cost
     /// estimation.
@@ -347,6 +353,12 @@ pub enum TypedValue<'a> {
     Bls12381G1(Box<bls::G1>),
     #[cfg(feature = "bls")]
     Bls12381G2(Box<bls::G2>),
+}
+
+impl<'a> AsRef<TypedValue<'a>> for TypedValue<'a> {
+    fn as_ref(&self) -> &Self {
+        &self
+    }
 }
 
 impl<'a> IntoMicheline<'a> for TypedValue<'a> {

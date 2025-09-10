@@ -62,9 +62,9 @@ pub use {stk, tc_stk};
 
 /// A stack abstraction based on `Vec`.
 #[derive(Debug, PartialEq, Eq, Clone)]
-pub struct Stack<T>(Vec<T>);
+pub struct Stack<T: AsRef<T> + Clone>(Vec<T>);
 
-impl<T> Stack<T> {
+impl<T: AsRef<T> + Clone> Stack<T> {
     /// Allocate a new empty stack.
     pub fn new() -> Stack<T> {
         Stack::stack_from_vec(Vec::new())
@@ -170,7 +170,11 @@ impl<T> Stack<T> {
     /// Borrow the stack content as an immutable slice. Note that stack top is
     /// the _rightmost_ element.
     pub fn as_slice(&self) -> &[T] {
-        self.0.as_slice()
+        self.0
+            .into_iter()
+            .map(|t| t.as_ref().clone())
+            .collect::<Vec<T>>()
+            .as_slice()
     }
 
     /// Split off the top `size` elements of the stack into a new `Stack`.
@@ -214,23 +218,23 @@ impl<T> Stack<T> {
 /// `from_iter()` implementation is slightly inefficient, still O(n), but
 /// the constant is a bit higher than necessary. If you're worried about
 /// efficiency, consider using [TopIsLast] with an explicit `rev()`.
-pub struct TopIsFirst<T>(pub Stack<T>);
+pub struct TopIsFirst<T: AsRef<T> + Clone>(pub Stack<T>);
 
 /// Newtype for specifying the order of elements in a [Stack] vs elements in
 /// a [Vec]/slice. Used in the [From] trait for [Stack]. _First_ element of
 /// the [Vec] will end up at the _bottom_ of the stack. `from()` conversion
 /// has O(1) complexity for vectors, O(n) for slices since those have to be
 /// cloned. See also [TopIsFirst].
-pub struct TopIsLast<T>(pub Stack<T>);
+pub struct TopIsLast<T: AsRef<T> + Clone>(pub Stack<T>);
 
-impl<T> From<Vec<T>> for TopIsFirst<T> {
+impl<T: AsRef<T> + Clone> From<Vec<T>> for TopIsFirst<T> {
     fn from(mut data: Vec<T>) -> Self {
         data.reverse();
         Self(Stack::stack_from_vec(data))
     }
 }
 
-impl<T> From<Vec<T>> for TopIsLast<T> {
+impl<T: AsRef<T> + Clone> From<Vec<T>> for TopIsLast<T> {
     fn from(data: Vec<T>) -> Self {
         Self(Stack::stack_from_vec(data))
     }
@@ -238,19 +242,19 @@ impl<T> From<Vec<T>> for TopIsLast<T> {
 
 macro_rules! boilerplate {
     ($nm:tt) => {
-        impl<T: Clone> From<&[T]> for $nm<T> {
+        impl<T: Clone + AsRef<T> + Clone> From<&[T]> for $nm<T> {
             fn from(data: &[T]) -> Self {
                 Vec::from(data).into()
             }
         }
 
-        impl<T, const N: usize> From<[T; N]> for $nm<T> {
+        impl<T: AsRef<T> + Clone, const N: usize> From<[T; N]> for $nm<T> {
             fn from(data: [T; N]) -> Self {
                 Vec::from(data).into()
             }
         }
 
-        impl<T> FromIterator<T> for $nm<T> {
+        impl<T: AsRef<T> + Clone> FromIterator<T> for $nm<T> {
             fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Self {
                 Self::from(Vec::from_iter(iter))
             }
@@ -261,13 +265,13 @@ macro_rules! boilerplate {
 boilerplate!(TopIsFirst);
 boilerplate!(TopIsLast);
 
-impl<T> Default for Stack<T> {
+impl<T: AsRef<T> + Clone> Default for Stack<T> {
     fn default() -> Self {
         Stack::new()
     }
 }
 
-impl<T> Index<usize> for Stack<T> {
+impl<T: AsRef<T> + Clone> Index<usize> for Stack<T> {
     type Output = <usize as SliceIndex<[T]>>::Output;
 
     /// Index into the stack. The top's index is `0`. Returns an immutable
@@ -277,7 +281,7 @@ impl<T> Index<usize> for Stack<T> {
     }
 }
 
-impl<T> IndexMut<usize> for Stack<T> {
+impl<T: AsRef<T> + Clone> IndexMut<usize> for Stack<T> {
     /// Index into the stack. The top's index is `0`. Returns a mutable
     /// reference to the element.
     fn index_mut(&mut self, index: usize) -> &mut Self::Output {
@@ -301,7 +305,7 @@ impl<T> Iterator for IntoIter<T> {
     }
 }
 
-impl<T> IntoIterator for Stack<T> {
+impl<T: AsRef<T> + Clone> IntoIterator for Stack<T> {
     type IntoIter = IntoIter<T>;
 
     type Item = T;
