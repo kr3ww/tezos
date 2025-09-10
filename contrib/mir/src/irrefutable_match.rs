@@ -54,7 +54,7 @@
 ///
 /// is equivalent to `expr`, and exists for the sake of convenience of
 /// implementing helper macros on top of this.
-macro_rules! irrefutable_match {
+macro_rules! irrefutable_match_raw {
     ($e:expr $(;)?) => {
         $e
     };
@@ -82,7 +82,51 @@ macro_rules! irrefutable_match {
     };
 }
 
+/// Same but adds an .as_ref() on first argument
+macro_rules! irrefutable_match {
+    ($e:expr $(;)?) => {
+        $e
+    };
+    ($e:expr; $p:path) => {
+        crate::irrefutable_match::irrefutable_match_raw!($e.as_ref(); $p)
+    };
+    ($e:expr; $p:path, $( $a:ident ),+) => {
+        #[allow(unused_parens)]
+        crate::irrefutable_match::irrefutable_match_raw!($e.as_ref(); $p($($a),*))
+    };
+}
+
+macro_rules! irrefutable_match_mut {
+    ($e:expr $(;)?) => {
+        $e
+    };
+    ($e:expr; $p:path) => {
+        match Rc::make_mut(&mut $e.0) {
+            #[allow(unused_parens)]
+            $p(i) => i,
+            i => panic!(
+                "assertion failed: `{:?}` doesn't match `{}`",
+                i,
+                std::stringify!($p(_))
+            ),
+        }
+    };
+    ($e:expr; $p:path, $( $a:ident ),+) => {
+        #[allow(unused_parens)]
+        let ($($a),*) = match Rc::make_mut(&mut $e.0) {
+            $p($($a),*) => ($($a),*),
+            i => panic!(
+                "assertion failed: `{:?}` doesn't match `{}`",
+                i,
+                std::stringify!($p($($a),*))
+            ),
+        };
+    };
+}
+
 pub(crate) use irrefutable_match;
+pub(crate) use irrefutable_match_mut;
+pub(crate) use irrefutable_match_raw;
 
 #[cfg(test)]
 mod tests {
@@ -100,7 +144,7 @@ mod tests {
 
     #[test]
     fn match_one() {
-        assert_eq!("foo", irrefutable_match!(Some("foo"); Some))
+        assert_eq!("foo", irrefutable_match_raw!(Some("foo"); Some))
     }
 
     #[test]
@@ -111,7 +155,7 @@ mod tests {
 
     #[test]
     fn match_several() {
-        irrefutable_match!(Tuple::Tuple3("foo", "bar", "baz"); Tuple::Tuple3, x, y, z);
+        irrefutable_match_raw!(Tuple::Tuple3("foo", "bar", "baz"); Tuple::Tuple3, x, y, z);
         assert_eq!(x, "foo");
         assert_eq!(y, "bar");
         assert_eq!(z, "baz");
@@ -122,6 +166,6 @@ mod tests {
         expected = r#"assertion failed: `Tuple1("foo")` doesn't match `Tuple::Tuple3 (_x, _y, _z)`"#
     )]
     fn match_several_fail() {
-        irrefutable_match!(Tuple::Tuple1("foo"); Tuple::Tuple3, _x, _y, _z);
+        irrefutable_match_raw!(Tuple::Tuple1("foo"); Tuple::Tuple3, _x, _y, _z);
     }
 }

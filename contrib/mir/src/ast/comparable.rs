@@ -5,6 +5,7 @@
 /*                                                                            */
 /******************************************************************************/
 
+use super::OwnedTypedValue;
 use super::TypedValue;
 
 // `TypedValue` is partially ordered: two `TypedValue`s are only
@@ -16,9 +17,9 @@ use super::TypedValue;
 // `Ord` being implemented) implementation of `PartialOrd`.
 
 #[allow(clippy::non_canonical_partial_ord_impl)]
-impl PartialOrd for TypedValue<'_> {
+impl PartialOrd for OwnedTypedValue<'_> {
     fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        use TypedValue::*;
+        use OwnedTypedValue::*;
         match (self, other) {
             (Int(a), Int(b)) => a.partial_cmp(b),
             (Int(..), _) => None,
@@ -41,10 +42,10 @@ impl PartialOrd for TypedValue<'_> {
             (Pair(l), Pair(r)) => l.partial_cmp(r),
             (Pair(..), _) => None,
 
-            (Option(x), Option(y)) => x.as_deref().partial_cmp(&y.as_deref()),
+            (Option(x), Option(y)) => x.partial_cmp(&y),
             (Option(..), _) => None,
 
-            (Or(x), Or(y)) => x.as_ref().partial_cmp(y.as_ref()),
+            (Or(x), Or(y)) => x.partial_cmp(y),
             (Or(..), _) => None,
 
             (Address(l), Address(r)) => l.partial_cmp(r),
@@ -80,6 +81,12 @@ impl PartialOrd for TypedValue<'_> {
     }
 }
 
+impl PartialOrd for TypedValue<'_> {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        self.0.as_ref().partial_cmp(other.0.as_ref())
+    }
+}
+
 impl Ord for TypedValue<'_> {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
         self.partial_cmp(other)
@@ -97,8 +104,8 @@ mod tests {
 
     #[test]
     fn compare() {
+        use OwnedTypedValue::*;
         use TypedValue as V;
-        use TypedValue::*;
         macro_rules! assert_cmp {
             ($c:expr; $($l:expr),*; $($r:expr),*; $ord:ident) => {
                 assert!($c($($l),*).partial_cmp(&$c($($r),*)) == Some(std::cmp::Ordering::$ord));
@@ -225,8 +232,7 @@ mod tests {
     fn compare_different_comparable() {
         // Comparable panics on different types
         use TypedValue as V;
-        use TypedValue::*;
-        let _ = Bool(true).cmp(&V::int(5)); //panics
+        let _ = V::Bool(true).cmp(&V::int(5)); //panics
     }
 }
 

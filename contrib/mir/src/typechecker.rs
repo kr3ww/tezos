@@ -36,7 +36,7 @@ use crate::bls;
 use crate::context::CtxTrait;
 use crate::gas::OutOfGas;
 use crate::gas::{self, tc_cost, Gas};
-use crate::irrefutable_match::irrefutable_match;
+use crate::irrefutable_match::{irrefutable_match, irrefutable_match_raw};
 use crate::lexer::Prim;
 use crate::stack::*;
 
@@ -580,7 +580,7 @@ fn parse_ty_with_entrypoints<'a, Ctx: CtxTrait<'a>>(
 
     if let Option::Some(eps) = entrypoints {
         // we just ensured it's an application of some type primitive
-        irrefutable_match!(ty; App, _prim, _args, anns);
+        irrefutable_match_raw!(ty; App, _prim, _args, anns);
         if let Option::Some(field_ann) = anns.get_single_field_ann()? {
             // NB: field annotations may be longer than entrypoints; however
             // it's not an error to have an overly-long field annotation, it
@@ -695,7 +695,7 @@ pub(crate) fn typecheck_instruction<'a>(
     // pop!() else {panic!()}` but with a clear error message.
     macro_rules! pop {
         ($($args:tt)*) => {
-            irrefutable_match!(
+            irrefutable_match_raw!(
                 stack.pop().expect("pop from empty stack!");
                 $($args)*
                 )
@@ -2038,8 +2038,8 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(JOIN_TICKETS, [], _), [.., T::Pair(tickets)])
             if matches!(tickets.as_ref(), (Type::Ticket(_), Type::Ticket(_))) =>
         {
-            let lt = irrefutable_match!(&tickets.0; Type::Ticket);
-            let rt = irrefutable_match!(&tickets.1; Type::Ticket);
+            let lt = irrefutable_match_raw!(&tickets.0; Type::Ticket);
+            let rt = irrefutable_match_raw!(&tickets.1; Type::Ticket);
 
             ensure_ty_eq(ctx.gas(), lt, rt)?;
             stack[0] = Type::new_option(tickets.0.clone());
@@ -2250,8 +2250,8 @@ pub(crate) fn typecheck_instruction<'a>(
 
 pub(crate) fn typecheck_contract_address<'a>(
     _ctx: &mut impl CtxTrait<'a>,
-    address: Address,
-    ep: Entrypoint,
+    address: &Address,
+    ep: &Entrypoint,
     typ: &Type,
 ) -> Result<Address, TcError> {
     // Among the entrypoints from the address and from the instruction, the defaults
@@ -2260,7 +2260,7 @@ pub(crate) fn typecheck_contract_address<'a>(
     let entrypoint = match (address.entrypoint.is_default(), ep.is_default()) {
         (true, true) => Entrypoint::default(),
         (false, true) => address.entrypoint,
-        (true, false) => ep,
+        (true, false) => ep.clone(),
         (false, false) => return Err(TcError::EntrypointAmbiguity),
     };
     match address.hash {
@@ -2330,8 +2330,8 @@ pub(crate) fn typecheck_value<'a>(
     t: &Type,
 ) -> Result<TypedValue<'a>, TcError> {
     use Micheline as V;
+    use OwnedTypedValue as TV;
     use Type as T;
-    use TypedValue as TV;
     ctx.gas().consume(gas::tc_cost::VALUE_STEP)?;
     macro_rules! invalid_value_for_type {
         () => {
@@ -2339,13 +2339,13 @@ pub(crate) fn typecheck_value<'a>(
         };
     }
     Ok(match (t, v) {
-        (T::Nat, V::Int(n)) => TV::Nat(BigUint::try_from(n)?),
-        (T::Int, V::Int(n)) => TV::Int(n.clone()),
-        (T::Bool, V::App(Prim::True, [], _)) => TV::Bool(true),
-        (T::Bool, V::App(Prim::False, [], _)) => TV::Bool(false),
-        (T::Mutez, V::Int(n)) if !n.is_negative() => TV::Mutez(i64::try_from(n)?),
-        (T::String, V::String(s)) => TV::String(s.clone()),
-        (T::Unit, V::App(Prim::Unit, [], _)) => TV::Unit,
+        (T::Nat, V::Int(n)) => TV::Nat(BigUint::try_from(n)?).into(),
+        (T::Int, V::Int(n)) => TV::Int(n.clone()).into(),
+        (T::Bool, V::App(Prim::True, [], _)) => TV::Bool(true).into(),
+        (T::Bool, V::App(Prim::False, [], _)) => TV::Bool(false).into(),
+        (T::Mutez, V::Int(n)) if !n.is_negative() => TV::Mutez(i64::try_from(n)?).into(),
+        (T::String, V::String(s)) => TV::String(s.clone()).into(),
+        (T::Unit, V::App(Prim::Unit, [], _)) => TV::Unit.into(),
         (T::Pair(pt), V::App(Prim::Pair, [vl, rest @ ..], _) | V::Seq([vl, rest @ ..]))
             if !rest.is_empty() =>
         {
@@ -2355,7 +2355,7 @@ pub(crate) fn typecheck_value<'a>(
                 [vr] => typecheck_value(vr, ctx, tr)?,
                 vrs => typecheck_value(&V::App(Prim::Pair, vrs, NO_ANNS), ctx, tr)?,
             };
-            TV::new_pair(l, r)
+            TypedValue::new_pair(l, r)
         }
         (T::Or(ot), V::App(prim @ (Prim::Left | Prim::Right), [val], _)) => {
             let (tl, tr) = ot.as_ref();
@@ -2364,22 +2364,23 @@ pub(crate) fn typecheck_value<'a>(
                 Prim::Right => crate::ast::Or::Right(typecheck_value(val, ctx, tr)?),
                 _ => unreachable!(),
             };
-            TV::new_or(typed_val)
+            TypedValue::new_or(typed_val)
         }
         (T::Option(ty), V::App(Prim::Some, [v], _)) => {
             let v = typecheck_value(v, ctx, ty)?;
-            TV::new_option(Some(v))
+            TypedValue::new_option(Some(v))
         }
-        (T::Option(_), V::App(Prim::None, [], _)) => TV::new_option(None),
+        (T::Option(_), V::App(Prim::None, [], _)) => TypedValue::new_option(None),
         (T::List(ty), V::Seq(vs)) => TV::List(
             vs.iter()
                 .map(|v| typecheck_value(v, ctx, ty))
                 .collect::<Result<_, TcError>>()?,
-        ),
-        (T::Set(ty), V::Seq(vs)) => TV::Set(typecheck_set(ctx, t, ty, vs)?),
+        )
+        .into(),
+        (T::Set(ty), V::Seq(vs)) => TV::Set(typecheck_set(ctx, t, ty, vs)?).into(),
         (T::Map(m), V::Seq(vs)) => {
             let (tk, tv) = m.as_ref();
-            TV::Map(typecheck_map(ctx, t, tk, tv, vs)?)
+            TV::Map(typecheck_map(ctx, t, tk, tv, vs)?).into()
         }
         // All valid instantiations of big map are mentioned in
         // https://tezos.gitlab.io/michelson-reference/#type-big_map
@@ -2387,7 +2388,7 @@ pub(crate) fn typecheck_value<'a>(
             // In-memory big maps have the same syntax as regular maps
             let (tk, tv) = m.as_ref();
             let map = typecheck_map(ctx, t, tk, tv, vs)?;
-            TV::BigMap(BigMap::new(tk.clone(), tv.clone(), map))
+            TV::BigMap(BigMap::new(tk.clone(), tv.clone(), map)).into()
         }
         (T::BigMap(m), v) => {
             let (id, vs_opt, diff) = match v {
@@ -2424,6 +2425,7 @@ pub(crate) fn typecheck_value<'a>(
                 key_type: tk.clone(),
                 value_type: tv.clone(),
             })
+            .into()
         }
         (T::Address, V::String(str)) => {
             ctx.gas().consume(gas::tc_cost::KEY_HASH_READABLE)?;
@@ -2431,35 +2433,40 @@ pub(crate) fn typecheck_value<'a>(
                 Address::from_base58_check(str)
                     .map_err(|e| TcError::ByteReprError(T::Address, e))?,
             )
+            .into()
         }
         (T::Address, V::Bytes(bs)) => {
             ctx.gas().consume(gas::tc_cost::KEY_HASH_OPTIMIZED)?;
             TV::Address(Address::from_bytes(bs).map_err(|e| TcError::ByteReprError(T::Address, e))?)
+                .into()
         }
         (T::Contract(ty), addr) => {
             let t_addr = irrefutable_match!(typecheck_value(addr, ctx, &T::Address)?; TV::Address);
-            typecheck_contract_address(ctx, t_addr, Entrypoint::default(), ty)
-                .map(TypedValue::Contract)?
+            let addr = typecheck_contract_address(ctx, t_addr, &Entrypoint::default(), ty)?;
+            TV::Contract(addr).into()
         }
         (T::ChainId, V::String(str)) => {
             ctx.gas().consume(gas::tc_cost::CHAIN_ID_READABLE)?;
             TV::ChainId(
                 ChainId::from_base58_check(str).map_err(|x| TcError::ChainIdError(x.into()))?,
             )
+            .into()
         }
         (T::ChainId, V::Bytes(bs)) => {
             use tezos_crypto_rs::hash::HashTrait;
             ctx.gas().consume(gas::tc_cost::CHAIN_ID_OPTIMIZED)?;
             TV::ChainId(ChainId::try_from_bytes(bs).map_err(|x| TcError::ChainIdError(x.into()))?)
+                .into()
         }
-        (T::Bytes, V::Bytes(bs)) => TV::Bytes(bs.clone()),
+        (T::Bytes, V::Bytes(bs)) => TV::Bytes(bs.clone()).into(),
         (T::Key, V::String(str)) => {
             ctx.gas().consume(gas::tc_cost::KEY_READABLE)?;
             TV::Key(Key::from_base58_check(str).map_err(|e| TcError::ByteReprError(T::Key, e))?)
+                .into()
         }
         (T::Key, V::Bytes(bs)) => {
             ctx.gas().consume(gas::tc_cost::KEY_OPTIMIZED)?;
-            TV::Key(Key::from_bytes(bs).map_err(|e| TcError::ByteReprError(T::Key, e))?)
+            TV::Key(Key::from_bytes(bs).map_err(|e| TcError::ByteReprError(T::Key, e))?).into()
         }
         (T::Signature, V::String(str)) => {
             ctx.gas().consume(gas::tc_cost::KEY_READABLE)?;
@@ -2467,12 +2474,14 @@ pub(crate) fn typecheck_value<'a>(
                 Signature::from_base58_check(str)
                     .map_err(|e| TcError::ByteReprError(T::Signature, e))?,
             )
+            .into()
         }
         (T::Signature, V::Bytes(bs)) => {
             ctx.gas().consume(gas::tc_cost::KEY_OPTIMIZED)?;
             TV::Signature(
                 Signature::from_bytes(bs).map_err(|e| TcError::ByteReprError(T::Signature, e))?,
             )
+            .into()
         }
         (T::KeyHash, V::String(str)) => {
             ctx.gas().consume(gas::tc_cost::KEY_HASH_READABLE)?;
@@ -2480,6 +2489,7 @@ pub(crate) fn typecheck_value<'a>(
                 PublicKeyHash::from_b58check(str)
                     .map_err(|e| TcError::ByteReprError(T::KeyHash, e.into()))?,
             )
+            .into()
         }
         (T::KeyHash, V::Bytes(bs)) => {
             ctx.gas().consume(gas::tc_cost::KEY_HASH_OPTIMIZED)?;
@@ -2492,19 +2502,20 @@ pub(crate) fn typecheck_value<'a>(
                     )),
                 )
             })?)
+            .into()
         }
-        (T::Timestamp, V::Int(n)) => TV::Timestamp(n.clone()),
+        (T::Timestamp, V::Int(n)) => TV::Timestamp(n.clone()).into(),
         (T::Timestamp, V::String(n)) => {
             ctx.gas()
                 .consume(gas::tc_cost::timestamp_decoding(n.len())?)?;
             // First, try to parse the string as an integer
             if let Ok(int_value) = n.parse::<i64>() {
-                TV::Timestamp(int_value.into())
+                TV::Timestamp(int_value.into()).into()
             } else {
                 // If integer parsing fails, try to parse as RFC3339 datetime
                 let dt = DateTime::parse_from_rfc3339(n);
                 match dt {
-                    Ok(dt) => TV::Timestamp(dt.timestamp().into()),
+                    Ok(dt) => TV::Timestamp(dt.timestamp().into()).into(),
                     Err(_) => return Err(invalid_value_for_type!()),
                 }
             }
@@ -2514,13 +2525,17 @@ pub(crate) fn typecheck_value<'a>(
             raw @ (V::Seq(instrs) | V::App(Prim::Lambda_rec, [V::Seq(instrs)], _)),
         ) => {
             let (in_ty, out_ty) = tys.as_ref();
-            TV::Lambda(Closure::Lambda(typecheck_lambda(
-                instrs,
-                ctx,
-                in_ty.clone(),
-                out_ty.clone(),
-                matches!(raw, V::App(Prim::Lambda_rec, ..)),
-            )?))
+            TV::Lambda(
+                Closure::Lambda(typecheck_lambda(
+                    instrs,
+                    ctx,
+                    in_ty.clone(),
+                    out_ty.clone(),
+                    matches!(raw, V::App(Prim::Lambda_rec, ..)),
+                )?)
+                .into(),
+            )
+            .into()
         }
         (
             T::Ticket(content_type),
@@ -2532,8 +2547,8 @@ pub(crate) fn typecheck_value<'a>(
             let ticketer = irrefutable_match!(ticketer; TV::Address);
             let content = typecheck_value(content, ctx, content_type)?;
             let amount = typecheck_value(amount, ctx, &T::Nat)?;
-            let amount = irrefutable_match!(amount; TV::Nat);
-            TV::new_ticket(Ticket {
+            let amount = irrefutable_match!(amount; TV::Nat).clone();
+            TypedValue::new_ticket(Ticket {
                 ticketer: ticketer.hash,
                 content_type: content_type.as_ref().clone(),
                 content,
@@ -2550,14 +2565,15 @@ pub(crate) fn typecheck_value<'a>(
                     Type::new_pair(content_type.clone(), Type::Nat),
                 ),
             ) {
-                Ok(TV::Pair(b)) => {
+                Ok(b) => {
+                    let b = irrefutable_match!(b; TV::Pair);
                     let address = irrefutable_match!(b.0; TV::Address);
                     let c = irrefutable_match!(b.1; TV::Pair);
-                    TV::new_ticket(Ticket {
+                    TypedValue::new_ticket(Ticket {
                         ticketer: address.hash,
                         content_type: content_type.clone(),
-                        content: c.0,
-                        amount: irrefutable_match!(c.1; TV::Nat),
+                        content: c.0.clone(),
+                        amount: irrefutable_match!(c.1; TV::Nat).clone(),
                     })
                 }
                 _ => return Err(invalid_value_for_type!()),
@@ -2566,22 +2582,26 @@ pub(crate) fn typecheck_value<'a>(
         #[cfg(feature = "bls")]
         (T::Bls12381Fr, V::Int(i)) => {
             ctx.gas().consume(gas::tc_cost::BLS_FR)?;
-            TV::Bls12381Fr(bls::Fr::from_big_int(i))
+            TV::Bls12381Fr(bls::Fr::from_big_int(i)).into()
         }
         #[cfg(feature = "bls")]
         (T::Bls12381Fr, V::Bytes(bs)) => {
             ctx.gas().consume(gas::tc_cost::BLS_FR)?;
-            TV::Bls12381Fr(bls::Fr::from_bytes(bs).ok_or_else(|| invalid_value_for_type!())?)
+            TV::Bls12381Fr(bls::Fr::from_bytes(bs).ok_or_else(|| invalid_value_for_type!())?).into()
         }
         #[cfg(feature = "bls")]
         (T::Bls12381G1, V::Bytes(bs)) => {
             ctx.gas().consume(gas::tc_cost::BLS_G1)?;
-            TV::new_bls12381_g1(bls::G1::from_bytes(bs).ok_or_else(|| invalid_value_for_type!())?)
+            TypedValue::new_bls12381_g1(
+                bls::G1::from_bytes(bs).ok_or_else(|| invalid_value_for_type!())?,
+            )
         }
         #[cfg(feature = "bls")]
         (T::Bls12381G2, V::Bytes(bs)) => {
             ctx.gas().consume(gas::tc_cost::BLS_G2)?;
-            TV::new_bls12381_g2(bls::G2::from_bytes(bs).ok_or_else(|| invalid_value_for_type!())?)
+            TypedValue::new_bls12381_g2(
+                bls::G2::from_bytes(bs).ok_or_else(|| invalid_value_for_type!())?,
+            )
         }
         (_, _) => return Err(invalid_value_for_type!()),
     })

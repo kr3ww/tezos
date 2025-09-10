@@ -283,7 +283,7 @@ pub mod interpret_cost {
     use num_traits::Zero;
 
     use super::{AsGasCost, BigIntByteSize, Log2i, OutOfGas};
-    use crate::ast::{Key, Micheline, Or, Ticket, TypedValue};
+    use crate::ast::{Key, Micheline, Or, OwnedTypedValue, Ticket, TypedValue};
 
     pub const DIP: u32 = 10;
     pub const DROP: u32 = 10;
@@ -576,7 +576,7 @@ pub mod interpret_cost {
     }
 
     pub fn compare(v1: &TypedValue, v2: &TypedValue) -> Result<u32, OutOfGas> {
-        use TypedValue as V;
+        use OwnedTypedValue as V;
         let cmp_bytes = |s1: u64, s2: u64| {
             // Approximating 35 + 0.024413 x term
             let v = Checked::from(std::cmp::min(s1, s2));
@@ -596,7 +596,7 @@ pub mod interpret_cost {
         fn incomparable() -> ! {
             unreachable!("Comparison of incomparable values")
         }
-        Ok(match (v1, v2) {
+        Ok(match (v1.0.as_ref(), v2.0.as_ref()) {
             (V::Nat(l), V::Nat(r)) => cmp_bytes(l.byte_size(), r.byte_size())?,
             (V::Nat(_), _) => incomparable(),
 
@@ -618,7 +618,7 @@ pub mod interpret_cost {
             (V::Unit, V::Unit) => 10,
             (V::Unit, _) => incomparable(),
 
-            (V::Pair(l), V::Pair(r)) => cmp_pair(l.as_ref(), r.as_ref())?,
+            (V::Pair(l), V::Pair(r)) => cmp_pair(l, r)?,
             (V::Pair(_), _) => incomparable(),
 
             (V::Option(l), V::Option(r)) => match (l, r) {
@@ -648,7 +648,7 @@ pub mod interpret_cost {
             (V::KeyHash(_), V::KeyHash(_)) => cmp_bytes(20u64, 20u64)?,
             (V::KeyHash(_), _) => incomparable(),
 
-            (V::Or(l), V::Or(r)) => match (l.as_ref(), r.as_ref()) {
+            (V::Or(l), V::Or(r)) => match (l, r) {
                 (Or::Left(x), Or::Left(y)) => cmp_or + compare(x, y)?,
                 (Or::Right(x), Or::Right(y)) => cmp_or + compare(x, y)?,
                 (Or::Left(_), Or::Right(_)) => cmp_or,

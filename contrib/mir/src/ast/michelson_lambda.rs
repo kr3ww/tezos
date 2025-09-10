@@ -68,19 +68,19 @@ pub enum Closure<'a> {
 
 impl<'a> IntoMicheline<'a> for Closure<'a> {
     fn into_micheline_optimized_legacy(
-        self,
+        &self,
         arena: &'a typed_arena::Arena<Micheline<'a>>,
     ) -> Micheline<'a> {
         match self {
-            Closure::Lambda(Lambda::Lambda { micheline_code, .. }) => micheline_code,
+            Closure::Lambda(Lambda::Lambda { micheline_code, .. }) => micheline_code.clone(),
             Closure::Lambda(Lambda::LambdaRec { micheline_code, .. }) => {
-                Micheline::prim1(arena, Prim::Lambda_rec, micheline_code)
+                Micheline::prim1(arena, Prim::Lambda_rec, micheline_code.clone())
             }
             Closure::Apply {
                 arg_ty,
                 arg_val,
                 closure,
-            } => match *closure {
+            } => match closure.as_ref() {
                 Closure::Lambda(Lambda::LambdaRec {
                     in_ty,
                     out_ty,
@@ -101,7 +101,7 @@ impl<'a> IntoMicheline<'a> for Closure<'a> {
                             Prim::LAMBDA_REC,
                             in_ty.into_micheline_optimized_legacy(arena),
                             out_ty.into_micheline_optimized_legacy(arena),
-                            micheline_code,
+                            micheline_code.clone(),
                         ),
                         Micheline::App(Prim::SWAP, &[], NO_ANNS),
                         Micheline::App(Prim::EXEC, &[], NO_ANNS),

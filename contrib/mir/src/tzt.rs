@@ -232,10 +232,11 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
         let self_addr = match m_self {
             Some(s) => Some(
                 irrefutable_match!(
-                typecheck_value(&s, &mut Ctx::default(), &Type::Address)?;
-                TypedValue::Address
+                typecheck_value(&s, &mut Ctx::default(), &Type::Address)?.clone();
+                OwnedTypedValue::Address
                 )
-                .hash,
+                .hash
+                .clone(),
             ),
             None => None,
         };
@@ -246,10 +247,13 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
         };
 
         let source = match m_source {
-            Some(s) => Some(irrefutable_match!(
-            typecheck_value(&s, &mut Ctx::default(), &Type::KeyHash)?;
-            TypedValue::KeyHash
-            )),
+            Some(s) => Some(
+                irrefutable_match!(
+                typecheck_value(&s, &mut Ctx::default(), &Type::KeyHash)?;
+                OwnedTypedValue::KeyHash
+                )
+                .clone(),
+            ),
             None => None,
         };
 
@@ -257,9 +261,10 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
             Some(s) => Some(
                 irrefutable_match!(
                 typecheck_value(&s, &mut Ctx::default(), &Type::Address)?;
-                TypedValue::Address
+                OwnedTypedValue::Address
                 )
-                .hash,
+                .hash
+                .clone(),
             ),
             None => None,
         };
@@ -270,8 +275,9 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
                 for (ahm, ctm) in oc {
                     let address_hash = irrefutable_match!(
                         typecheck_value(&ahm, &mut Ctx::default(), &Type::Address)?;
-                        TypedValue::Address)
-                    .hash;
+                        OwnedTypedValue::Address)
+                    .hash
+                    .clone();
                     let entrypoints = ctm.get_entrypoints(&mut Ctx::default()).unwrap();
                     match a.get(&address_hash) {
                         None => {
@@ -294,7 +300,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
                     let idx = BigMapId(
                         irrefutable_match!(
                         typecheck_value(&idx, &mut Ctx::default(), &Type::Int)?;
-                        TypedValue::Int)
+                        OwnedTypedValue::Int)
                         .clone(),
                     );
                     let key_ty = parse_ty(&mut Ctx::default(), &key_ty)?;
@@ -368,10 +374,13 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
             balance: m_balance,
             chain_id: m_chain_id
                 .map(|v| {
-                    Ok::<_, TcError>(irrefutable_match!(
-                    typecheck_value(&v, &mut Ctx::default(), &Type::ChainId)?;
-                    TypedValue::ChainId
-                    ))
+                    Ok::<_, TcError>(
+                        irrefutable_match!(
+                        typecheck_value(&v, &mut Ctx::default(), &Type::ChainId)?;
+                        OwnedTypedValue::ChainId
+                        )
+                        .clone(),
+                    )
                 })
                 .transpose()?,
             parameter,
