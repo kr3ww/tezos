@@ -283,7 +283,7 @@ pub mod interpret_cost {
     use num_traits::Zero;
 
     use super::{AsGasCost, BigIntByteSize, Log2i, OutOfGas};
-    use crate::ast::{Key, Micheline, Or, Ticket, TypedValue};
+    use crate::ast::{Key, Micheline, Or, OwnedTypedValue, Ticket, TypedValue};
 
     pub const DIP: u32 = 10;
     pub const DROP: u32 = 10;
@@ -575,7 +575,7 @@ pub mod interpret_cost {
     }
 
     pub fn compare(v1: &TypedValue, v2: &TypedValue) -> Result<u32, OutOfGas> {
-        use TypedValue as V;
+        use OwnedTypedValue as V;
         let cmp_bytes = |s1: u64, s2: u64| {
             // Approximating 35 + 0.024413 x term
             let v = Checked::from(std::cmp::min(s1, s2));
@@ -595,7 +595,7 @@ pub mod interpret_cost {
         fn incomparable() -> ! {
             unreachable!("Comparison of incomparable values")
         }
-        Ok(match (v1, v2) {
+        Ok(match (v1.0.as_ref(), v2.0.as_ref()) {
             (V::Nat(l), V::Nat(r)) => cmp_bytes(l.byte_size(), r.byte_size())?,
             (V::Nat(_), _) => incomparable(),
 

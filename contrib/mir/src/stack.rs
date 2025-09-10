@@ -118,8 +118,8 @@ impl<T> Stack<T> {
     }
 
     /// Push an element onto the top of the stack.
-    pub fn push(&mut self, elt: T) {
-        self.0.push(elt)
+    pub fn push(&mut self, elt: impl Into<T>) {
+        self.0.push(elt.into())
     }
 
     /// Pop an element off the top of the stack.

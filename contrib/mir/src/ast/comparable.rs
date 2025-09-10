@@ -5,6 +5,7 @@
 /*                                                                            */
 /******************************************************************************/
 
+use super::OwnedTypedValue;
 use super::TypedValue;
 
 // `TypedValue` is partially ordered: two `TypedValue`s are only
@@ -16,9 +17,9 @@ use super::TypedValue;
 // `Ord` being implemented) implementation of `PartialOrd`.
 
 #[allow(clippy::non_canonical_partial_ord_impl)]
-impl PartialOrd for TypedValue<'_> {
+impl PartialOrd for OwnedTypedValue<'_> {
     fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        use TypedValue::*;
+        use OwnedTypedValue::*;
         match (self, other) {
             (Int(a), Int(b)) => a.partial_cmp(b),
             (Int(..), _) => None,
@@ -77,6 +78,12 @@ impl PartialOrd for TypedValue<'_> {
             #[cfg(feature = "bls")]
             (Bls12381Fr(..) | Bls12381G1(..) | Bls12381G2(..), _) => None,
         }
+    }
+}
+
+impl PartialOrd for TypedValue<'_> {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        self.0.as_ref().partial_cmp(other.0.as_ref())
     }
 }
 

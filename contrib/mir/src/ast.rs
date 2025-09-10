@@ -313,20 +313,20 @@ impl<'a> IntoMicheline<'a> for &'_ Type {
 ///    use, it'll just return [None] for incomparable values.
 #[derive(Debug, Clone, Eq, PartialEq)]
 #[allow(missing_docs)]
-pub enum TypedValue<'a> {
+pub enum OwnedTypedValue<'a> {
     Int(BigInt),
     Nat(BigUint),
     Mutez(i64),
     Bool(bool),
     String(String),
     Unit,
-    Pair(Box<(Self, Self)>),
-    Option(Option<Box<Self>>),
-    List(MichelsonList<Self>),
-    Set(BTreeSet<Self>),
-    Map(BTreeMap<Self, Self>),
+    Pair(Box<(TypedValue<'a>, TypedValue<'a>)>),
+    Option(Option<Box<TypedValue<'a>>>),
+    List(MichelsonList<TypedValue<'a>>),
+    Set(BTreeSet<TypedValue<'a>>),
+    Map(BTreeMap<TypedValue<'a>, TypedValue<'a>>),
     BigMap(BigMap<'a>),
-    Or(Box<Or<Self, Self>>),
+    Or(Box<Or<TypedValue<'a>, TypedValue<'a>>>),
     Address(Address),
     ChainId(ChainId),
     Contract(Address),
@@ -347,194 +347,232 @@ pub enum TypedValue<'a> {
     Bls12381G2(Box<bls::G2>),
 }
 
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub struct TypedValue<'a>(pub Rc<OwnedTypedValue<'a>>);
+
+impl<'a> AsRef<OwnedTypedValue<'a>> for TypedValue<'a> {
+    fn as_ref(&self) -> &OwnedTypedValue<'a> {
+        self.0.as_ref()
+    }
+}
+
+impl<'a> TypedValue<'a> {
+    pub fn new(x: OwnedTypedValue) -> Self {
+        Self(Rc::new(x))
+    }
+}
+
+impl<'a> From<OwnedTypedValue<'a>> for TypedValue<'a> {
+    fn from(x: OwnedTypedValue<'a>) -> Self {
+        Self::new(x)
+    }
+}
+
+fn owned_typed_value_into_micheline_optimized_legacy<'a>(
+    x: &OwnedTypedValue<'a>,
+    arena: &'a Arena<Micheline<'a>>,
+) -> Micheline<'a> {
+    use Micheline as V;
+    use OwnedTypedValue as TV;
+    let go = |x: &OwnedTypedValue<'a>| owned_typed_value_into_micheline_optimized_legacy(x, arena);
+    let go_rc = |x: &TypedValue<'a>| x.into_micheline_optimized_legacy(arena);
+    let option_rc_into_micheline = |x: Option<&TypedValue<'a>>| match x {
+        None => V::prim0(Prim::None),
+        Some(x) => V::prim1(arena, Prim::Some, go_rc(x)),
+    };
+    let option_into_micheline = |x: &Option<OwnedTypedValue<'a>>| match x {
+        None => V::prim0(Prim::None),
+        Some(x) => V::prim1(arena, Prim::Some, go(x)),
+    };
+    match x {
+        TV::Int(i) => V::Int(i.clone()),
+        TV::Nat(u) => V::Int(u.clone().into()),
+        TV::Mutez(u) => V::Int(u.clone().into()),
+        TV::Bool(true) => V::prim0(Prim::True),
+        TV::Bool(false) => V::prim0(Prim::False),
+        TV::String(s) => V::String(s.clone()),
+        TV::Unit => V::prim0(Prim::Unit),
+        // This transformation for pairs deviates from the optimized representation of the
+        // reference implementation, because reference implementation optimizes the size of combs
+        // and uses an untyped representation that is the shortest.
+        TV::Pair(b) => V::prim2(arena, Prim::Pair, go_rc(&b.0), go_rc(&b.1)),
+        TV::List(l) => V::Seq(V::alloc_iter(arena, l.iter().map(go_rc))),
+        TV::Set(s) => V::Seq(V::alloc_iter(arena, s.into_iter().map(go_rc))),
+        TV::Map(m) => V::Seq(V::alloc_iter(
+            arena,
+            m.iter()
+                .map(|(key, val)| V::prim2(arena, Prim::Elt, go_rc(key), go_rc(val))),
+        )),
+        TV::BigMap(m) => {
+            let id_part = m.id.map(|i| V::Int(i.0));
+            let overlay_empty = m.overlay.is_empty();
+            let map_part = V::Seq(V::alloc_iter(
+                arena,
+                m.overlay.iter().map(|(key, val)| {
+                    V::prim2(
+                        arena,
+                        Prim::Elt,
+                        go_rc(&key),
+                        option_rc_into_micheline(val.as_ref()),
+                    )
+                }),
+            ));
+            match id_part {
+                Some(id_part) if overlay_empty => id_part,
+                Some(id_part) => V::prim2(arena, Prim::Pair, id_part, map_part),
+                None => map_part,
+            }
+        }
+        TV::Option(x) => option_rc_into_micheline(x.map(|v| *v).as_ref()),
+        TV::Or(or) => match **or {
+            Or::Left(x) => V::prim1(arena, Prim::Left, go_rc(&x)),
+            Or::Right(x) => V::prim1(arena, Prim::Right, go_rc(&x)),
+        },
+        TV::Address(x) => V::Bytes(x.to_bytes_vec()),
+        TV::ChainId(x) => V::Bytes(x.clone().into()),
+        TV::Bytes(x) => V::Bytes(x.clone()),
+        TV::Key(k) => V::Bytes(k.to_bytes_vec()),
+        TV::Signature(s) => V::Bytes(s.to_bytes_vec()),
+        TV::Lambda(lam) => lam.into_micheline_optimized_legacy(arena),
+        TV::KeyHash(s) => V::Bytes(s.to_bytes().unwrap()),
+        TV::Timestamp(s) => V::Int(s.clone()),
+        TV::Contract(x) => go(&TV::Address(x.clone())),
+        TV::Operation(operation_info) => match operation_info.operation {
+            Operation::TransferTokens(tt) => Micheline::prim3(
+                arena,
+                Prim::Transfer_tokens,
+                go_rc(&tt.param),
+                go(&TV::Address(tt.destination_address.clone())),
+                go(&TV::Mutez(tt.amount.clone())),
+            ),
+            Operation::SetDelegate(sd) => Micheline::prim1(
+                arena,
+                Prim::Set_delegate,
+                match sd.0 {
+                    Some(kh) => V::prim1(arena, Prim::Some, go(&TV::KeyHash(kh.clone()))),
+                    None => V::prim0(Prim::None),
+                },
+            ),
+            Operation::Emit(em) => Micheline::App(
+                Prim::Emit,
+                Micheline::alloc_seq(
+                    arena,
+                    [
+                        go_rc(&em.value.clone()),
+                        match em.arg_ty {
+                            Or::Right(mich) => mich,
+                            Or::Left(typ) => typ.into_micheline_optimized_legacy(arena),
+                        },
+                    ],
+                ),
+                match em.tag {
+                    Some(tag) => [Annotation::Field(tag.into_cow())].into(),
+                    None => annotations::NO_ANNS,
+                },
+            ),
+            Operation::CreateContract(cc) => Micheline::App(
+                Prim::Create_contract,
+                Micheline::alloc_seq(
+                    arena,
+                    [
+                        cc.micheline_code.clone(),
+                        go_rc(&TypedValue::new_option(cc.delegate.map(|x| {
+                            TypedValue::new(OwnedTypedValue::Address(Address {
+                                hash: AddressHash::from(x),
+                                entrypoint: Entrypoint::default(),
+                            }))
+                        }))),
+                        go(&OwnedTypedValue::Mutez(cc.amount.clone())),
+                        go_rc(&cc.storage),
+                    ],
+                ),
+                annotations::NO_ANNS,
+            ),
+        },
+        TV::Ticket(t) => go_rc(&unwrap_ticket(t.as_ref().clone())),
+        #[cfg(feature = "bls")]
+        TV::Bls12381Fr(x) => V::Bytes(x.to_bytes().to_vec()),
+        #[cfg(feature = "bls")]
+        TV::Bls12381G1(x) => V::Bytes(x.to_bytes().to_vec()),
+        #[cfg(feature = "bls")]
+        TV::Bls12381G2(x) => V::Bytes(x.to_bytes().to_vec()),
+    }
+}
+
 impl<'a> IntoMicheline<'a> for TypedValue<'a> {
     fn into_micheline_optimized_legacy(self, arena: &'a Arena<Micheline<'a>>) -> Micheline<'a> {
-        use Micheline as V;
-        use TypedValue as TV;
-        let go = |x: Self| x.into_micheline_optimized_legacy(arena);
-        let option_into_micheline = |x: Option<Self>| match x {
-            None => V::prim0(Prim::None),
-            Some(x) => V::prim1(arena, Prim::Some, go(x)),
-        };
-        match self {
-            TV::Int(i) => V::Int(i),
-            TV::Nat(u) => V::Int(u.into()),
-            TV::Mutez(u) => V::Int(u.into()),
-            TV::Bool(true) => V::prim0(Prim::True),
-            TV::Bool(false) => V::prim0(Prim::False),
-            TV::String(s) => V::String(s),
-            TV::Unit => V::prim0(Prim::Unit),
-            // This transformation for pairs deviates from the optimized representation of the
-            // reference implementation, because reference implementation optimizes the size of combs
-            // and uses an untyped representation that is the shortest.
-            TV::Pair(b) => V::prim2(arena, Prim::Pair, go(b.0), go(b.1)),
-            TV::List(l) => V::Seq(V::alloc_iter(arena, l.into_iter().map(go))),
-            TV::Set(s) => V::Seq(V::alloc_iter(arena, s.into_iter().map(go))),
-            TV::Map(m) => V::Seq(V::alloc_iter(
-                arena,
-                m.into_iter()
-                    .map(|(key, val)| V::prim2(arena, Prim::Elt, go(key), go(val))),
-            )),
-            TV::BigMap(m) => {
-                let id_part = m.id.map(|i| V::Int(i.0));
-                let overlay_empty = m.overlay.is_empty();
-                let map_part = V::Seq(V::alloc_iter(
-                    arena,
-                    m.overlay.into_iter().map(|(key, val)| {
-                        V::prim2(arena, Prim::Elt, go(key), option_into_micheline(val))
-                    }),
-                ));
-                match id_part {
-                    Some(id_part) if overlay_empty => id_part,
-                    Some(id_part) => V::prim2(arena, Prim::Pair, id_part, map_part),
-                    None => map_part,
-                }
-            }
-            TV::Option(x) => option_into_micheline(x.map(|v| *v)),
-            TV::Or(or) => match *or {
-                Or::Left(x) => V::prim1(arena, Prim::Left, go(x)),
-                Or::Right(x) => V::prim1(arena, Prim::Right, go(x)),
-            },
-            TV::Address(x) => V::Bytes(x.to_bytes_vec()),
-            TV::ChainId(x) => V::Bytes(x.into()),
-            TV::Bytes(x) => V::Bytes(x),
-            TV::Key(k) => V::Bytes(k.to_bytes_vec()),
-            TV::Signature(s) => V::Bytes(s.to_bytes_vec()),
-            TV::Lambda(lam) => lam.into_micheline_optimized_legacy(arena),
-            TV::KeyHash(s) => V::Bytes(s.to_bytes().unwrap()),
-            TV::Timestamp(s) => V::Int(s),
-            TV::Contract(x) => go(TV::Address(x)),
-            TV::Operation(operation_info) => match operation_info.operation {
-                Operation::TransferTokens(tt) => Micheline::prim3(
-                    arena,
-                    Prim::Transfer_tokens,
-                    go(tt.param),
-                    go(TV::Address(tt.destination_address)),
-                    go(TV::Mutez(tt.amount)),
-                ),
-                Operation::SetDelegate(sd) => Micheline::prim1(
-                    arena,
-                    Prim::Set_delegate,
-                    match sd.0 {
-                        Some(kh) => V::prim1(arena, Prim::Some, go(TV::KeyHash(kh))),
-                        None => V::prim0(Prim::None),
-                    },
-                ),
-                Operation::Emit(em) => Micheline::App(
-                    Prim::Emit,
-                    Micheline::alloc_seq(
-                        arena,
-                        [
-                            go(em.value),
-                            match em.arg_ty {
-                                Or::Right(mich) => mich,
-                                Or::Left(typ) => typ.into_micheline_optimized_legacy(arena),
-                            },
-                        ],
-                    ),
-                    match em.tag {
-                        Some(tag) => [Annotation::Field(tag.into_cow())].into(),
-                        None => annotations::NO_ANNS,
-                    },
-                ),
-                Operation::CreateContract(cc) => Micheline::App(
-                    Prim::Create_contract,
-                    Micheline::alloc_seq(
-                        arena,
-                        [
-                            cc.micheline_code.clone(),
-                            go(TypedValue::new_option(cc.delegate.map(|x| {
-                                TypedValue::Address(Address {
-                                    hash: AddressHash::from(x),
-                                    entrypoint: Entrypoint::default(),
-                                })
-                            }))),
-                            go(TypedValue::Mutez(cc.amount)),
-                            go(cc.storage),
-                        ],
-                    ),
-                    annotations::NO_ANNS,
-                ),
-            },
-            TV::Ticket(t) => go(unwrap_ticket(t.as_ref().clone())),
-            #[cfg(feature = "bls")]
-            TV::Bls12381Fr(x) => V::Bytes(x.to_bytes().to_vec()),
-            #[cfg(feature = "bls")]
-            TV::Bls12381G1(x) => V::Bytes(x.to_bytes().to_vec()),
-            #[cfg(feature = "bls")]
-            TV::Bls12381G2(x) => V::Bytes(x.to_bytes().to_vec()),
-        }
+        owned_typed_value_into_micheline_optimized_legacy(self.0.as_ref(), arena)
     }
 }
 
 pub(crate) fn unwrap_ticket(t: Ticket) -> TypedValue {
     use TypedValue as TV;
     TV::new_pair(
-        TV::Address(Address {
+        TV::new(OwnedTypedValue::Address(Address {
             hash: t.ticketer,
             entrypoint: Entrypoint::default(),
-        }),
-        TV::new_pair(t.content, TV::Nat(t.amount)),
+        })),
+        TV::new_pair(t.content, TV::new(OwnedTypedValue::Nat(t.amount))),
     )
 }
 
 impl<'a> TypedValue<'a> {
     /// Convenience function to construct a new [Self::Pair]. Allocates a new [Box].
-    pub fn new_pair(l: Self, r: Self) -> Self {
-        Self::Pair(Box::new((l, r)))
+    pub fn new_pair(l: impl Into<Self>, r: impl Into<Self>) -> Self {
+        Self::new(OwnedTypedValue::Pair(Box::new((l.into(), r.into()))))
     }
 
-    /// Convenience function to construct a new [Self::Option]. Allocates a new [Box].
+    /// Convenience function to construct a new [OwnedTypedValue::Option]. Allocates a new [Box].
     pub fn new_option(x: Option<Self>) -> Self {
-        Self::Option(x.map(Box::new))
+        Self::new(OwnedTypedValue::Option(x.map(Box::new)))
     }
 
-    /// Convenience function to construct a new [Self::Or]. Allocates a new [Box].
+    /// Convenience function to construct a new [OwnedTypedValue::Or]. Allocates a new [Box].
     pub fn new_or(x: Or<Self, Self>) -> Self {
-        Self::Or(Box::new(x))
+        Self::new(OwnedTypedValue::Or(Box::new(x)))
     }
 
-    /// Convenience function to construct a new [Self::Operation]. Allocates a new [Box].
+    /// Convenience function to construct a new [OwnedTypedValue::Operation]. Allocates a new [Box].
     pub fn new_operation(o: Operation<'a>, c: u128) -> Self {
-        Self::Operation(Box::new(OperationInfo {
+        Self::new(OwnedTypedValue::Operation(Box::new(OperationInfo {
             operation: o,
             counter: c,
-        }))
+        })))
     }
 
     /// Helper for more easily constructing `Int` variant with literals. Mostly
     /// useful in tests.
     pub fn int(n: impl Into<BigInt>) -> Self {
-        Self::Int(n.into())
+        Self::new(OwnedTypedValue::Int(n.into()))
     }
 
     /// Helper for more easily constructing `Nat` variant with literals. Mostly
     /// useful in tests.
     pub fn nat(n: u64) -> Self {
-        Self::Nat(n.into())
+        Self::new(OwnedTypedValue::Nat(n.into()))
     }
 
     /// Helper for more easily constructing `Timestamp` variant with literals. Mostly
     /// useful in tests.
     pub fn timestamp(n: impl Into<BigInt>) -> Self {
-        Self::Timestamp(n.into())
+        Self::new(OwnedTypedValue::Timestamp(n.into()))
     }
 
-    /// Convenience function to construct a new [Self::Ticket]. Allocates a new [Box].
+    /// Convenience function to construct a new [OwnedTypedValue::Ticket]. Allocates a new [Box].
     pub fn new_ticket(t: Ticket<'a>) -> Self {
-        Self::Ticket(Box::new(t))
+        Self::new(OwnedTypedValue::Ticket(Box::new(t)))
     }
 
-    /// Convenience function to construct a new [Self::Bls12381G1]. Allocates a new [Box].
+    /// Convenience function to construct a new [OwnedTypedValue::Bls12381G1]. Allocates a new [Box].
     #[cfg(feature = "bls")]
     pub fn new_bls12381_g1(x: bls::G1) -> Self {
-        Self::Bls12381G1(Box::new(x))
+        Self::new(OwnedTypedValue::Bls12381G1(Box::new(x)))
     }
 
-    /// Convenience function to construct a new [Self::Bls12381G2]. Allocates a new [Box].
+    /// Convenience function to construct a new [OwnedTypedValue::Bls12381G2]. Allocates a new [Box].
     #[cfg(feature = "bls")]
     pub fn new_bls12381_g2(x: bls::G2) -> Self {
-        Self::Bls12381G2(Box::new(x))
+        Self::new(OwnedTypedValue::Bls12381G2(Box::new(x)))
     }
 }
 

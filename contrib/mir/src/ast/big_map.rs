@@ -12,10 +12,11 @@ use std::{
     collections::{btree_map::Entry, BTreeMap},
     fmt::Display,
     mem,
+    rc::Rc,
 };
 use typed_arena::Arena;
 
-use super::{Micheline, Type, TypedValue};
+use super::{Micheline, OwnedTypedValue, Type, TypedValue};
 
 /// Id of big map in the lazy storage.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -469,8 +470,8 @@ impl<'a> TypedValue<'a> {
     /// maps inside it.
     fn collect_big_maps<'b>(&'b mut self, put_res: &mut impl FnMut(&'b mut BigMap<'a>)) {
         use crate::ast::Or::*;
-        use TypedValue::*;
-        match self {
+        use OwnedTypedValue::*;
+        match Rc::make_mut(&mut self.0) {
             Int(_) => {}
             Nat(_) => {}
             Mutez(_) => {}

@@ -59,7 +59,7 @@ macro_rules! irrefutable_match {
         $e
     };
     ($e:expr; $p:path) => {
-        match $e {
+        match $e.as_ref() {
             #[allow(unused_parens)]
             $p(i) => i,
             i => panic!(
@@ -71,7 +71,7 @@ macro_rules! irrefutable_match {
     };
     ($e:expr; $p:path, $( $a:ident ),+) => {
         #[allow(unused_parens)]
-        let ($($a),*) = match $e {
+        let ($($a),*) = match $e.as_ref() {
             $p($($a),*) => ($($a),*),
             i => panic!(
                 "assertion failed: `{:?}` doesn't match `{}`",
