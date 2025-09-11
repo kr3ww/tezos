@@ -5,9 +5,6 @@
 use account_storage::TezlinkAccount;
 use account_storage::{Manager, TezlinkImplicitAccount, TezlinkOriginatedAccount};
 use address::OriginationNonce;
-use balance_updates::{
-    compute_storage_balance_updates, compute_transfer_balance_updates,
-};
 use context::Context;
 use mir::ast::{AddressHash, Entrypoint, OperationInfo, PublicKeyHash, TransferTokens};
 use mir::{
@@ -17,7 +14,6 @@ use mir::{
     parser::Parser,
 };
 use num_bigint::BigUint;
-use num_traits::ops::checked::CheckedMul;
 use std::collections::HashMap;
 use tezos_crypto_rs::{
     hash::{ChainId, ContractKt1Hash},
@@ -44,7 +40,9 @@ use tezos_tezlink::{
     },
 };
 
-use crate::token_transfers::{apply_balance_changes, burn_tez, transfer_tez};
+use crate::token_transfers::{
+    pay_contract_storage_fees, pay_origination_fees, transfer_tez,
+};
 
 extern crate alloc;
 pub mod account_storage;
@@ -623,10 +621,21 @@ fn transfer_external<Host: Runtime>(
     .map(Into::into)
 }
 
-// Values from src/proto_023_PtSeouLo/lib_parameters/default_parameters.ml.
-const ORIGINATION_SIZE: u64 = 257;
-const COST_PER_BYTES: u64 = 250;
-const ORIGINATION_COST: u64 = ORIGINATION_SIZE * COST_PER_BYTES;
+fn typecheck_storage(script: &Script) -> Result<(), OriginationError> {
+    let parser = Parser::new();
+    let mut ctx = mir::context::Ctx::default();
+    let contract_micheline = Micheline::decode_raw(&parser.arena, &script.code)
+        .map_err(|e| OriginationError::MichelineDecodeError(e.to_string()))?;
+    let contract_typechecked = contract_micheline
+        .typecheck_script(&mut ctx)
+        .map_err(|e| OriginationError::MirTypecheckingError(format!("Script : {e}")))?;
+    let storage_micheline = Micheline::decode_raw(&parser.arena, &script.storage)
+        .map_err(|e| OriginationError::MichelineDecodeError(e.to_string()))?;
+    contract_typechecked
+        .typecheck_storage(&mut ctx, &storage_micheline)
+        .map_err(|e| OriginationError::MirTypecheckingError(format!("Storage : {e}")))?;
+    Ok(())
+}
 
 /// Originate a contract deployed by the public key hash given in parameter. For now
 /// the origination is not correctly implemented.
@@ -642,21 +651,7 @@ fn originate_contract<Host: Runtime>(
     typecheck: bool,
 ) -> Result<OriginationSuccess, OriginationError> {
     if typecheck {
-        let parser = Parser::new();
-        let mut ctx = mir::context::Ctx::default();
-        let contract_micheline = Micheline::decode_raw(&parser.arena, &script.code)
-            .map_err(|e| OriginationError::MichelineDecodeError(e.to_string()))?;
-        let contract_typechecked =
-            contract_micheline.typecheck_script(&mut ctx).map_err(|e| {
-                OriginationError::MirTypecheckingError(format!("Script : {e}"))
-            })?;
-        let storage_micheline = Micheline::decode_raw(&parser.arena, &script.storage)
-            .map_err(|e| OriginationError::MichelineDecodeError(e.to_string()))?;
-        contract_typechecked
-            .typecheck_storage(&mut ctx, &storage_micheline)
-            .map_err(|e| {
-                OriginationError::MirTypecheckingError(format!("Storage : {e}"))
-            })?;
+        typecheck_storage(script)?
     }
 
     // TODO: Handle lazy_storage diff, a lot of the origination is concerned
@@ -676,35 +671,29 @@ fn originate_contract<Host: Runtime>(
         return Err(OriginationError::CantOriginateEmptyContract);
     }
 
-    // Compute the initial_balance setup of the smart contract as a balance update for the origination.
-    let mut balance_updates = compute_transfer_balance_updates(
-        sender_account,
-        &smart_contract,
-        initial_balance,
-    )
-    .map_err(|_| OriginationError::FailedToComputeBalanceUpdate)?;
+    // Transfer the tez that the sender gives as initial balance for the new smart contract
+    let mut balance_updates =
+        transfer_tez(host, sender_account, initial_balance, &smart_contract)
+            .map_err(|_| OriginationError::FailedToApplyBalanceUpdate)?;
 
-    // Balance updates for the impacts of origination on storage space.
-    // storage_fees = total_size * COST_PER_BYTES
-    let storage_fees = BigUint::from(total_size)
-        .checked_mul(&BigUint::from(COST_PER_BYTES))
-        .ok_or(OriginationError::FailedToComputeBalanceUpdate)?;
-    let storage_fees_balance_updates =
-        compute_storage_balance_updates(source_account, storage_fees.clone())
-            .map_err(|_| OriginationError::FailedToComputeBalanceUpdate)?;
+    // Retrieve the balance of the source to debit the cost of the origination
+    let source_balance = source_account
+        .balance(host)
+        .map_err(|_| OriginationError::FailedToFetchSourceAccount)?;
+
+    // The source pays for the impacts of origination on storage space.
+    let (storage_fees_balance_updates, source_balance) =
+        pay_contract_storage_fees(host, source_account, source_balance, total_size)?;
     balance_updates.extend(storage_fees_balance_updates);
 
-    // Balance updates for the base origination cost.
-    let origination_fees_balance_updates =
-        compute_storage_balance_updates(source_account, ORIGINATION_COST.into())
-            .map_err(|_| OriginationError::FailedToComputeBalanceUpdate)?;
+    // The source pay for the base origination cost.
+    let (origination_fees_balance_updates, source_balance) =
+        pay_origination_fees(host, source_account, source_balance)?;
     balance_updates.extend(origination_fees_balance_updates);
 
-    // Apply the balance change, accordingly to the balance updates computed
-    apply_balance_changes(host, sender_account, &smart_contract, &initial_balance.0)
-        .map_err(|_| OriginationError::FailedToApplyBalanceUpdate)?;
-
-    let _ = burn_tez(host, source_account, &(ORIGINATION_COST + storage_fees))
+    // Update the source account with the new balance
+    source_account
+        .set_balance(host, &source_balance)
         .map_err(|_| OriginationError::FailedToApplyBalanceUpdate)?;
 
     let dummy_origination_sucess = OriginationSuccess {
@@ -968,9 +957,14 @@ fn apply_operation<Host: Runtime>(
 
 #[cfg(test)]
 mod tests {
+    use crate::balance_updates::{COST_PER_BYTES, ORIGINATION_COST};
     use crate::{
         account_storage::TezlinkOriginatedAccount, address::OriginationNonce,
         TezlinkImplicitAccount,
+    };
+    use crate::{
+        account_storage::{Manager, TezlinkAccount},
+        context, validate_and_apply_operation, OperationError,
     };
     use mir::ast::{Entrypoint, Micheline};
     use num_traits::ops::checked::CheckedSub;
@@ -997,13 +991,6 @@ mod tests {
             OriginationSuccess, RevealError, RevealSuccess, TransferError,
             TransferSuccess, TransferTarget, UpdateOrigin, ValidityError,
         },
-    };
-
-    use crate::COST_PER_BYTES;
-    use crate::ORIGINATION_COST;
-    use crate::{
-        account_storage::{Manager, TezlinkAccount},
-        context, validate_and_apply_operation, OperationError,
     };
 
     #[derive(Clone)]

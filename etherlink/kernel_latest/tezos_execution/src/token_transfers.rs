@@ -5,14 +5,17 @@
 
 use crate::{
     account_storage::{TezlinkAccount, TezlinkImplicitAccount},
-    balance_updates::{compute_fees_balance_updates, compute_transfer_balance_updates},
+    balance_updates::{
+        compute_fees_balance_updates, compute_storage_balance_updates,
+        compute_transfer_balance_updates, COST_PER_BYTES, ORIGINATION_COST,
+    },
 };
 use num_traits::ops::checked::CheckedSub;
 use tezos_data_encoding::types::Narith;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_tezlink::operation_result::{
-    BalanceTooLow, BalanceUpdate, TransferError, ValidityError,
+    BalanceTooLow, BalanceUpdate, OriginationError, TransferError, ValidityError,
 };
 
 /// Applies balance changes by updating both source and destination accounts.
@@ -72,15 +75,14 @@ pub(crate) fn transfer_tez<Host: Runtime>(
     Ok(balance_updates)
 }
 
-pub(crate) fn burn_tez(
-    host: &mut impl Runtime,
-    account: &impl TezlinkAccount,
+// Debit the balance of an account without commiting the result on the disk
+fn debit_source(
+    host: &impl Runtime,
+    account: &TezlinkImplicitAccount,
+    balance: Narith,
     amount: &num_bigint::BigUint,
 ) -> Result<Narith, TransferError> {
-    let balance = account
-        .balance(host)
-        .map_err(|_| TransferError::FailedToFetchSenderBalance)?;
-    let new_balance = match balance.0.checked_sub(amount) {
+    let new_src_balance = match balance.0.checked_sub(amount) {
         None => {
             log!(host, Debug, "Balance is too low");
             return Err(TransferError::BalanceTooLow(BalanceTooLow {
@@ -89,12 +91,9 @@ pub(crate) fn burn_tez(
                 amount: amount.into(),
             }));
         }
-        Some(new_balance) => new_balance.into(),
+        Some(new_source_balance) => new_source_balance.into(),
     };
-    account
-        .set_balance(host, &new_balance)
-        .map_err(|_| TransferError::FailedToApplyBalanceChanges)?;
-    Ok(new_balance)
+    Ok(new_src_balance)
 }
 
 /// Generates the balance updates for the validation fees payment
@@ -113,4 +112,41 @@ pub(crate) fn debit_validation_fees(
         .map_err(|_| ValidityError::FailedToUpdateBalance)?;
 
     Ok(vec![src_update, dest_update])
+}
+
+/// Generates the balance_updates for an origination and returns the new balance
+/// Doesn't write the new balance on the disk
+pub fn pay_origination_fees(
+    host: &impl Runtime,
+    account: &TezlinkImplicitAccount,
+    balance: Narith,
+) -> Result<(Vec<BalanceUpdate>, Narith), OriginationError> {
+    let balance_updates =
+        compute_storage_balance_updates(account, ORIGINATION_COST.into())
+            .map_err(|_| OriginationError::FailedToComputeBalanceUpdate)?;
+
+    let new_balance = debit_source(host, account, balance, &ORIGINATION_COST.into())
+        .map_err(|_| OriginationError::FailedToApplyBalanceUpdate)?;
+
+    Ok((balance_updates, new_balance))
+}
+
+/// Generates the balance_update and returns the new balance
+/// Doesn't write the new balance on the disk
+/// Balance updates for the impacts of origination on storage space.
+/// storage_fees = size * COST_PER_BYTES
+pub fn pay_contract_storage_fees(
+    host: &impl Runtime,
+    account: &TezlinkImplicitAccount,
+    balance: Narith,
+    size: u64,
+) -> Result<(Vec<BalanceUpdate>, Narith), OriginationError> {
+    let storage_fees = size * COST_PER_BYTES;
+    let balance_updates = compute_storage_balance_updates(account, storage_fees.into())
+        .map_err(|_| OriginationError::FailedToComputeBalanceUpdate)?;
+
+    let new_balance = debit_source(host, account, balance, &storage_fees.into())
+        .map_err(|_| OriginationError::FailedToApplyBalanceUpdate)?;
+
+    Ok((balance_updates, new_balance))
 }

@@ -3,11 +3,15 @@
 //
 // SPDX-License-Identifier: MIT
 
+use crate::account_storage::{TezlinkAccount, TezlinkImplicitAccount};
 use num_bigint::{BigInt, BigUint};
 use tezos_data_encoding::types::Narith;
 use tezos_tezlink::operation_result::{Balance, BalanceUpdate, UpdateOrigin};
 
-use crate::account_storage::{TezlinkAccount, TezlinkImplicitAccount};
+// Values from src/proto_023_PtSeouLo/lib_parameters/default_parameters.ml.
+pub const ORIGINATION_SIZE: u64 = 257;
+pub const COST_PER_BYTES: u64 = 250;
+pub const ORIGINATION_COST: u64 = ORIGINATION_SIZE * COST_PER_BYTES;
 
 /// Prepares balance updates when accounting fees in the format expected by the Tezos operation.
 pub fn compute_fees_balance_updates(
