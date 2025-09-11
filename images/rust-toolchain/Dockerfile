@@ -11,33 +11,31 @@ ARG APT_PROXY
 ENV APT_PROXY=${APT_PROXY:-false}
 RUN echo "Acquire::http::Proxy::deb.debian.org \"$APT_PROXY\";" > /etc/apt/apt.conf.d/01proxy
 
-# install datadog static binary
-COPY scripts/install_datadog_static.sh scripts/install-gsutil.sh  /tmp/
-#hadolint ignore=DL3008,DL3015
-RUN apt-get update && \
-  apt-get -y install curl && \
-  apt-get clean && \
-  rm -rf /var/lib/apt/lists/* && \
-  /tmp/install_datadog_static.sh && \
-  /tmp/install-gsutil.sh && \
-  rm /tmp/install_datadog_static.sh /tmp/install-gsutil.sh
-
 # common packages to build rust
 # hadolint ignore=DL3008,DL3015
 RUN apt-get update && \
     apt-get install --no-install-recommends -y \
-    ca-certificates file \
+    ca-certificates file curl \
     build-essential \
     git \
     gcc \
     tzdata \
     pkg-config autoconf automake autotools-dev libtool xutils-dev clang cmake \
-    sccache \
     musl-tools \
     wabt binutils-gold binutils-riscv64-unknown-elf gcc-riscv64-linux-gnu && \
     ln -s /usr/bin/riscv64-linux-gnu-gcc /usr/bin/riscv64-unknown-linux-musl-gcc && \
     ln -s /usr/bin/riscv64-unknown-elf-objdump /usr/local/bin/objdump && \
     rm -rf /var/lib/apt/lists/*
+
+# install datadog static binary
+COPY scripts/install_datadog_static.sh \
+     scripts/install-gsutil.sh \
+     scripts/install_sccache_static.sh /tmp/
+#hadolint ignore=DL3008,DL3015
+RUN /tmp/install_datadog_static.sh && \
+  /tmp/install-gsutil.sh && \
+  /tmp/install_sccache_static.sh && \
+  rm /tmp/install_datadog_static.sh /tmp/install-gsutil.sh /tmp/install_sccache_static.sh
 
 # install toolchain
 RUN curl https://sh.rustup.rs --silent --show-error --fail | \
