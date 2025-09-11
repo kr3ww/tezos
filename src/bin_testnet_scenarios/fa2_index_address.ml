@@ -142,7 +142,28 @@ let rec mint ~levels ~tokens_per_level admin contract addresses client =
       mint_new_tokens admin contract tokens client
       (* and* () = Client.bake_for_and_wait client  *)
     in
+    Log.info
+      "Minted %d tokens, %d levels remaining"
+      tokens_per_level
+      (levels - 1) ;
     mint ~levels:(levels - 1) ~tokens_per_level admin contract addresses client
+
+let get_next_address_index =
+  RPC_core.make
+    GET
+    [
+      "chains";
+      "main";
+      "blocks";
+      "head";
+      "context";
+      "raw";
+      "json";
+      "contracts";
+      "address_registry";
+      "next";
+    ]
+    (fun json -> JSON.as_string json |> int_of_string)
 
 let scenario ~(testnet : unit -> Testnet.t) () =
   let testnet = testnet () in
@@ -162,16 +183,30 @@ let scenario ~(testnet : unit -> Testnet.t) () =
   let* balance_before_mint =
     Client.get_balance_for ~account:admin.public_key_hash client
   in
+  let* address_index_before_mint =
+    Client.RPC.call client get_next_address_index
+  in
   let* _ = Node.wait_for_level node (level + 2) in
   let* () = mint ~levels ~tokens_per_level admin contract addresses client in
   let* balance_after_mint =
     Client.get_balance_for ~account:admin.public_key_hash client
   in
   let cost = Tez.(balance_before_mint - balance_after_mint) in
+  let* address_index_after_mint =
+    Client.RPC.call client get_next_address_index
+  in
+  let* storage_size =
+    Client.RPC.call client
+    @@ RPC.get_chain_block_context_contract_storage_used_space contract
+  in
   Log.info
     "Cost of minting %d tokens: %stez"
     (levels * tokens_per_level)
     (Tez.to_string cost) ;
+  Log.info
+    "Number of addresses indexed: %d"
+    (address_index_after_mint - address_index_before_mint) ;
+  Log.info "Size of the contract's storage: %d bytes" storage_size ;
   unit
 
 let register ~testnet =
