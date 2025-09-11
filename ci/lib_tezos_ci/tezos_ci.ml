@@ -1032,7 +1032,7 @@ let merge_variables ~default_variables variables =
   StringMap.union (fun _ _ v2 -> Some v2) m1 m2
   |> StringMap.to_seq |> List.of_seq |> List.rev
 
-let trigger_job ?(dependencies = Staged []) ?rules ?description
+let trigger_job ?(dependencies = Dependent []) ?rules ?description
     ?(variables = []) ~__POS__ ~stage ?parent_pipeline_name
     Pipeline.
       {
