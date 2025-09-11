@@ -5,7 +5,9 @@
 use account_storage::TezlinkAccount;
 use account_storage::{Manager, TezlinkImplicitAccount, TezlinkOriginatedAccount};
 use address::OriginationNonce;
-use balance_updates::compute_transfer_balance_updates;
+use balance_updates::{
+    compute_storage_balance_updates, compute_transfer_balance_updates,
+};
 use context::Context;
 use mir::ast::{AddressHash, Entrypoint, OperationInfo, PublicKeyHash, TransferTokens};
 use mir::{
@@ -14,7 +16,7 @@ use mir::{
     gas::Gas,
     parser::Parser,
 };
-use num_bigint::{BigInt, BigUint};
+use num_bigint::BigUint;
 use num_traits::ops::checked::CheckedMul;
 use num_traits::ops::checked::CheckedSub;
 use std::collections::HashMap;
@@ -38,9 +40,9 @@ use tezos_tezlink::{
         ManagerOperation, OperationContent, Parameter, RevealContent, TransferContent,
     },
     operation_result::{
-        produce_operation_result, Balance, BalanceTooLow, BalanceUpdate, OperationError,
+        produce_operation_result, BalanceTooLow, BalanceUpdate, OperationError,
         OperationResultSum, OriginationError, RevealError, RevealSuccess, TransferError,
-        TransferSuccess, UpdateOrigin,
+        TransferSuccess,
     },
 };
 
@@ -747,29 +749,6 @@ fn originate_contract<Host: Runtime>(
         lazy_storage_diff: None,
     };
     Ok(dummy_origination_sucess)
-}
-
-/// Prepares balance updates when accounting storage fees in the format expected by the Tezos operation.
-fn compute_storage_balance_updates(
-    source: &TezlinkImplicitAccount,
-    fee: BigUint,
-) -> Result<Vec<BalanceUpdate>, num_bigint::TryFromBigIntError<num_bigint::BigInt>> {
-    let source_delta = BigInt::from_biguint(num_bigint::Sign::Minus, fee.clone());
-    let block_fees = BigInt::from_biguint(num_bigint::Sign::Plus, fee);
-
-    let source_update = BalanceUpdate {
-        balance: Balance::Account(source.contract()),
-        changes: source_delta.try_into()?,
-        update_origin: UpdateOrigin::BlockApplication,
-    };
-
-    let block_fees = BalanceUpdate {
-        balance: Balance::StorageFees,
-        changes: block_fees.try_into()?,
-        update_origin: UpdateOrigin::BlockApplication,
-    };
-
-    Ok(vec![source_update, block_fees])
 }
 
 /// Applies balance changes by updating both source and destination accounts.
