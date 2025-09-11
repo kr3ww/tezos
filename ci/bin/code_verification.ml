@@ -572,7 +572,7 @@ let jobs pipeline_type =
   let dependencies_needs_start =
     make_dependencies
       ~before_merging:(fun job_start -> Dependent [Job job_start])
-      ~schedule_extended_test:(fun () -> Staged [])
+      ~schedule_extended_test:(fun () -> Dependent [])
   in
   (* Job [documentation:manuals] requires the build jobs, because it needs
      to run Octez executables to generate the man pages.
