@@ -18,7 +18,6 @@ use mir::{
 };
 use num_bigint::BigUint;
 use num_traits::ops::checked::CheckedMul;
-use num_traits::ops::checked::CheckedSub;
 use std::collections::HashMap;
 use tezos_crypto_rs::{
     hash::{ChainId, ContractKt1Hash},
@@ -40,13 +39,12 @@ use tezos_tezlink::{
         ManagerOperation, OperationContent, Parameter, RevealContent, TransferContent,
     },
     operation_result::{
-        produce_operation_result, BalanceTooLow, BalanceUpdate, OperationError,
-        OperationResultSum, OriginationError, RevealError, RevealSuccess, TransferError,
-        TransferSuccess,
+        produce_operation_result, BalanceUpdate, OperationError, OperationResultSum,
+        OriginationError, RevealError, RevealSuccess, TransferError, TransferSuccess,
     },
 };
 
-use crate::token_transfers::apply_balance_changes;
+use crate::token_transfers::{apply_balance_changes, burn_tez, transfer_tez};
 
 extern crate alloc;
 pub mod account_storage;
@@ -107,55 +105,6 @@ fn address_from_contract(contract: Contract) -> AddressHash {
         Contract::Originated(kt1) => AddressHash::Kt1(kt1),
         Contract::Implicit(hash) => AddressHash::Implicit(hash),
     }
-}
-
-fn transfer_tez<Host: Runtime>(
-    host: &mut Host,
-    giver_account: &impl TezlinkAccount,
-    amount: &Narith,
-    receiver_account: &impl TezlinkAccount,
-) -> Result<TransferSuccess, TransferError> {
-    let balance_updates =
-        compute_transfer_balance_updates(giver_account, receiver_account, amount)
-            .map_err(|_| TransferError::FailedToComputeBalanceUpdate)?;
-
-    apply_balance_changes(host, giver_account, receiver_account, &amount.0)?;
-    Ok(TransferSuccess {
-        storage: None,
-        lazy_storage_diff: None,
-        balance_updates,
-        ticket_receipt: vec![],
-        originated_contracts: vec![],
-        consumed_gas: 0_u64.into(),
-        storage_size: 0_u64.into(),
-        paid_storage_size_diff: 0_u64.into(),
-        allocated_destination_contract: false,
-    })
-}
-
-fn burn_tez(
-    host: &mut impl Runtime,
-    account: &impl TezlinkAccount,
-    amount: &num_bigint::BigUint,
-) -> Result<Narith, TransferError> {
-    let balance = account
-        .balance(host)
-        .map_err(|_| TransferError::FailedToFetchSenderBalance)?;
-    let new_balance = match balance.0.checked_sub(amount) {
-        None => {
-            log!(host, Debug, "Balance is too low");
-            return Err(TransferError::BalanceTooLow(BalanceTooLow {
-                contract: account.contract(),
-                balance: balance.clone(),
-                amount: amount.into(),
-            }));
-        }
-        Some(new_balance) => new_balance.into(),
-    };
-    account
-        .set_balance(host, &new_balance)
-        .map_err(|_| TransferError::FailedToApplyBalanceChanges)?;
-    Ok(new_balance)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -482,21 +431,29 @@ fn transfer<'a, Host: Runtime>(
             let _allocated = dest_account
                 .allocate(host)
                 .map_err(|_| TransferError::FailedToAllocateDestination)?;
-            transfer_tez(host, sender_account, amount, &dest_account).map(|success| {
-                TransferSuccess {
-                    // This boolean is kept at false on purpose to maintain compatibility with TZKT.
-                    // When transferring to a non-existent account, we need to allocate it (I/O to durable storage).
-                    // This incurs a cost, and TZKT expects balance updates in the operation receipt representing this cost.
-                    // So, as long as we don't have balance updates to represent this cost, we keep this boolean false.
-                    allocated_destination_contract: false,
-                    ..success
-                }
+            let balance_updates =
+                transfer_tez(host, sender_account, amount, &dest_account)?;
+            Ok(TransferSuccess {
+                storage: None,
+                lazy_storage_diff: None,
+                balance_updates,
+                ticket_receipt: vec![],
+                originated_contracts: vec![],
+                consumed_gas: 0_u64.into(),
+                storage_size: 0_u64.into(),
+                paid_storage_size_diff: 0_u64.into(),
+                // This boolean is kept at false on purpose to maintain compatibility with TZKT.
+                // When transferring to a non-existent account, we need to allocate it (I/O to durable storage).
+                // This incurs a cost, and TZKT expects balance updates in the operation receipt representing this cost.
+                // So, as long as we don't have balance updates to represent this cost, we keep this boolean false.
+                allocated_destination_contract: false,
             })
         }
         Contract::Originated(kt1) => {
             let dest_account = TezlinkOriginatedAccount::from_kt1(context, kt1)
                 .map_err(|_| TransferError::FailedToFetchDestinationAccount)?;
-            let receipt = transfer_tez(host, sender_account, amount, &dest_account)?;
+            let balance_updates =
+                transfer_tez(host, sender_account, amount, &dest_account)?;
             let sender = address_from_contract(sender_account.contract());
             let amount = amount.0.clone().try_into().map_err(
                 |err: num_bigint::TryFromBigIntError<num_bigint::BigUint>| {
@@ -563,7 +520,18 @@ fn transfer<'a, Host: Runtime>(
             log!(host, Debug, "Transfer operation succeeded");
             Ok(TransferSuccess {
                 storage: Some(new_storage),
-                ..receipt
+                lazy_storage_diff: None,
+                balance_updates,
+                ticket_receipt: vec![],
+                originated_contracts: vec![],
+                consumed_gas: 0_u64.into(),
+                storage_size: 0_u64.into(),
+                paid_storage_size_diff: 0_u64.into(),
+                // This boolean is kept at false on purpose to maintain compatibility with TZKT.
+                // When transferring to a non-existent account, we need to allocate it (I/O to durable storage).
+                // This incurs a cost, and TZKT expects balance updates in the operation receipt representing this cost.
+                // So, as long as we don't have balance updates to represent this cost, we keep this boolean false.
+                allocated_destination_contract: false,
             })
         }
     }

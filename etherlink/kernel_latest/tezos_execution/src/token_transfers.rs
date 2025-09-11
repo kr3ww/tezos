@@ -3,11 +3,14 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::account_storage::TezlinkAccount;
+use crate::{
+    account_storage::TezlinkAccount, balance_updates::compute_transfer_balance_updates,
+};
 use num_traits::ops::checked::CheckedSub;
+use tezos_data_encoding::types::Narith;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
-use tezos_tezlink::operation_result::{BalanceTooLow, TransferError};
+use tezos_tezlink::operation_result::{BalanceTooLow, BalanceUpdate, TransferError};
 
 /// Applies balance changes by updating both source and destination accounts.
 pub(crate) fn apply_balance_changes(
@@ -49,4 +52,44 @@ pub(crate) fn apply_balance_changes(
     new_giver_balance, new_receiver_balance);
 
     Ok(())
+}
+
+pub(crate) fn transfer_tez<Host: Runtime>(
+    host: &mut Host,
+    giver_account: &impl TezlinkAccount,
+    amount: &Narith,
+    receiver_account: &impl TezlinkAccount,
+) -> Result<Vec<BalanceUpdate>, TransferError> {
+    let balance_updates =
+        compute_transfer_balance_updates(giver_account, receiver_account, amount)
+            .map_err(|_| TransferError::FailedToComputeBalanceUpdate)?;
+
+    apply_balance_changes(host, giver_account, receiver_account, &amount.0)?;
+
+    Ok(balance_updates)
+}
+
+pub(crate) fn burn_tez(
+    host: &mut impl Runtime,
+    account: &impl TezlinkAccount,
+    amount: &num_bigint::BigUint,
+) -> Result<Narith, TransferError> {
+    let balance = account
+        .balance(host)
+        .map_err(|_| TransferError::FailedToFetchSenderBalance)?;
+    let new_balance = match balance.0.checked_sub(amount) {
+        None => {
+            log!(host, Debug, "Balance is too low");
+            return Err(TransferError::BalanceTooLow(BalanceTooLow {
+                contract: account.contract(),
+                balance: balance.clone(),
+                amount: amount.into(),
+            }));
+        }
+        Some(new_balance) => new_balance.into(),
+    };
+    account
+        .set_balance(host, &new_balance)
+        .map_err(|_| TransferError::FailedToApplyBalanceChanges)?;
+    Ok(new_balance)
 }
