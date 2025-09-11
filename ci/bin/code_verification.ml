@@ -853,23 +853,6 @@ let jobs pipeline_type =
           ~dependencies:dependencies_needs_start
           pipeline_type
   in
-  (* Dependencies for jobs that should run immediately after jobs
-     [job_build_x86_64] in [Before_merging] if they are present
-     (otherwise, they run immediately after [job_start]). In
-     [Scheduled_extended_test] we are not in a hurry and we let them
-     be [Staged []]. *)
-  let order_after_build =
-    make_dependencies
-      ~before_merging:(fun job_start ->
-        Dependent
-          (Job job_start
-          :: [
-               Optional job_build_x86_64_release;
-               Optional job_build_x86_64_extra_dev;
-               Optional job_build_x86_64_extra_exp;
-             ]))
-      ~schedule_extended_test:(fun () -> Staged [])
-  in
 
   (* Test jobs*)
   let test =
@@ -1310,8 +1293,7 @@ let jobs pipeline_type =
         ~stage:Stages.test
         ~image:Images.CI.build
         ~cpu:Very_high
-        ~dependencies:order_after_build
-          (* Since the above dependencies are only for ordering, we do not set [dependent] *)
+        ~dependencies:dependencies_needs_start
         ~rules:(make_rules ~changes:changeset_script_snapshot_alpha_and_link ())
         ~before_script:
           (before_script
