@@ -937,10 +937,12 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
           let dependencies =
             match dependencies with
             | Staged artifact_dependencies ->
+                (*
                 Dependent
                   (Artifacts builder
                   :: (artifact_dependencies |> List.map (fun d -> Artifacts d))
-                  )
+                  ) *)
+                Staged (builder :: artifact_dependencies)
             | Dependent dependencies ->
                 Dependent (Artifacts builder :: dependencies)
           in
