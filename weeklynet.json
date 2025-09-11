@@ -1,0 +1,10 @@
+{
+  "protocol": "alpha",
+  "network": "https://teztnets.com/weeklynet-2025-09-10",
+  "data-dir": "weeklynet_data_dir",
+  "operator": {
+    "public-key-hash": "tz1WQvAFk9ApnUkfnczx8qCEy4Gx9atTncfY",
+    "public-key": "edpkuRWobTbMH2n77T8BfBFmDYPX2Taw7FYnT4WBEkSErGq7Q1BSUv",
+    "unencrypted-secret-key": "edsk4cMeRhPDnEpsBjmV7Ypq83mbrWBthRDvHmntKkrANyNwhF7A5i"
+  }
+}
