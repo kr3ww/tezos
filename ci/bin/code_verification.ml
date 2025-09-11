@@ -1916,7 +1916,8 @@ let jobs pipeline_type =
                    ([e2etest]) cannot pass. *)
                 ("TEZOS_WITHOUT_OPAM", "true");
               ]
-            ~dependencies:(Staged dependencies)
+            ~dependencies:
+              (Dependent (dependencies |> List.map (fun j -> Job j)))
             (* On the development branches, we compute coverage.
                TODO: https://gitlab.com/tezos/tezos/-/issues/6173
                We propagate the exit code to temporarily allow corrupted coverage files. *)
