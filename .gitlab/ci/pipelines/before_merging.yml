@@ -4144,7 +4144,7 @@ oc.unified_coverage:
     - tezt/**/*
     - tzt_reference_test_suite/**/*
     when: on_success
-  needs:
+  dependencies:
   - oc.docker:ci:amd64
   - oc.unit:non-proto-x86_64
   - oc.unit:etherlink-x86_64
@@ -4153,8 +4153,6 @@ oc.unified_coverage:
   - tezt
   - tezt-time-sensitive
   - tezt-flaky
-  dependencies:
-  - oc.docker:ci:amd64
   allow_failure:
     exit_codes: 64
   timeout: 60 minutes
