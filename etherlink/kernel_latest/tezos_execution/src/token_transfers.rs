@@ -4,13 +4,16 @@
 // SPDX-License-Identifier: MIT
 
 use crate::{
-    account_storage::TezlinkAccount, balance_updates::compute_transfer_balance_updates,
+    account_storage::{TezlinkAccount, TezlinkImplicitAccount},
+    balance_updates::{compute_fees_balance_updates, compute_transfer_balance_updates},
 };
 use num_traits::ops::checked::CheckedSub;
 use tezos_data_encoding::types::Narith;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
-use tezos_tezlink::operation_result::{BalanceTooLow, BalanceUpdate, TransferError};
+use tezos_tezlink::operation_result::{
+    BalanceTooLow, BalanceUpdate, TransferError, ValidityError,
+};
 
 /// Applies balance changes by updating both source and destination accounts.
 pub(crate) fn apply_balance_changes(
@@ -92,4 +95,22 @@ pub(crate) fn burn_tez(
         .set_balance(host, &new_balance)
         .map_err(|_| TransferError::FailedToApplyBalanceChanges)?;
     Ok(new_balance)
+}
+
+/// Generates the balance updates for the validation fees payment
+/// and write on the disk the new balance given in parameter
+pub(crate) fn debit_validation_fees(
+    host: &mut impl Runtime,
+    account: &TezlinkImplicitAccount,
+    new_balance: &Narith,
+    fees: &Narith,
+) -> Result<Vec<BalanceUpdate>, ValidityError> {
+    let (src_update, dest_update) = compute_fees_balance_updates(account, fees)
+        .map_err(|_| ValidityError::FailedToComputeFeeBalanceUpdate)?;
+
+    account
+        .set_balance(host, new_balance)
+        .map_err(|_| ValidityError::FailedToUpdateBalance)?;
+
+    Ok(vec![src_update, dest_update])
 }

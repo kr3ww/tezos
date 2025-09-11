@@ -12,8 +12,9 @@ use tezos_tezlink::{
 };
 
 use crate::{
-    account_storage::{Manager, TezlinkAccount, TezlinkImplicitAccount},
+    account_storage::{Manager, TezlinkImplicitAccount},
     context::Context,
+    token_transfers::debit_validation_fees,
     BalanceUpdate,
 };
 
@@ -162,7 +163,7 @@ fn validate_individual_operation<Host: Runtime>(
     host: &Host,
     account: &TezlinkImplicitAccount,
     content: &ManagerOperation<OperationContent>,
-) -> Result<(Narith, Vec<BalanceUpdate>), ValidityError> {
+) -> Result<Narith, ValidityError> {
     account.check_counter_increment(host, &content.counter)?;
 
     // TODO: hard gas limit per operation is a Tezos constant, for now we took the one from ghostnet
@@ -203,11 +204,7 @@ fn validate_individual_operation<Host: Runtime>(
         new_balance
     );
 
-    let (src_delta, block_fees) =
-        crate::balance_updates::compute_fees_balance_updates(account, &content.fee)
-            .map_err(|_| ValidityError::FailedToComputeFeeBalanceUpdate)?;
-
-    Ok((new_balance, vec![src_delta, block_fees]))
+    Ok(new_balance)
 }
 
 pub struct ValidationInfo {
@@ -230,12 +227,10 @@ pub fn execute_validation<Host: Runtime>(
     let (pk, source_account) = validate_source(host, context, &unvalidated_operation)?;
     let mut balance_updates = vec![];
     for c in &unvalidated_operation {
-        let (new_source_balance, op_balance_updates) =
-            validate_individual_operation(host, &source_account, c)?;
+        let new_source_balance = validate_individual_operation(host, &source_account, c)?;
 
-        source_account
-            .set_balance(host, &new_source_balance)
-            .map_err(|_| ValidityError::FailedToUpdateBalance)?;
+        let op_balance_updates =
+            debit_validation_fees(host, &source_account, &new_source_balance, &c.fee)?;
 
         source_account
             .increment_counter(host)
