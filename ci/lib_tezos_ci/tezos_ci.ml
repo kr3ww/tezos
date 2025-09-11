@@ -788,8 +788,8 @@ let enc_git_strategy = function
 
 let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
     ?artifacts ?(before_script = []) ?cache ?id_tokens ?interruptible
-    ?(dependencies = Dependent []) ?(image_dependencies = []) ?services
-    ?variables ?(rules : Gitlab_ci.Types.job_rule list option)
+    ?(dependencies = Staged []) ?(image_dependencies = []) ?services ?variables
+    ?(rules : Gitlab_ci.Types.job_rule list option)
     ?(timeout = Gitlab_ci.Types.Minutes 60) ?(tag : Runner.Tag.t option)
     ?(cpu : Runner.CPU.t option) ?(storage : Runner.Storage.t option)
     ?interruptible_runner ?git_strategy ?coverage ?retry ?parallel ?description
@@ -937,10 +937,7 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
           let dependencies =
             match dependencies with
             | Staged artifact_dependencies ->
-                Dependent
-                  (Artifacts builder
-                  :: (artifact_dependencies |> List.map (fun d -> Artifacts d))
-                  )
+                Staged (builder :: artifact_dependencies)
             | Dependent dependencies ->
                 Dependent (Artifacts builder :: dependencies)
           in
@@ -1035,7 +1032,7 @@ let merge_variables ~default_variables variables =
   StringMap.union (fun _ _ v2 -> Some v2) m1 m2
   |> StringMap.to_seq |> List.of_seq |> List.rev
 
-let trigger_job ?(dependencies = Dependent []) ?rules ?description
+let trigger_job ?(dependencies = Staged []) ?rules ?description
     ?(variables = []) ~__POS__ ~stage ?parent_pipeline_name
     Pipeline.
       {
