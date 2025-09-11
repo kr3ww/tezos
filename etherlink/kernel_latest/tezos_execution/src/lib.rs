@@ -672,7 +672,7 @@ fn originate_contract<Host: Runtime>(
     // There's this line in the origination `assert (Compare.Z.(total_size >= Z.zero)) ;`
     // This error is unreachable because of the simulation, but as we don't have simulation
     // yet it's possible.
-    if total_size.eq(&0u64.into()) {
+    if total_size == 0u64 {
         return Err(OriginationError::CantOriginateEmptyContract);
     }
 
@@ -686,7 +686,7 @@ fn originate_contract<Host: Runtime>(
 
     // Balance updates for the impacts of origination on storage space.
     // storage_fees = total_size * COST_PER_BYTES
-    let storage_fees = BigUint::from(total_size.clone())
+    let storage_fees = BigUint::from(total_size)
         .checked_mul(&BigUint::from(COST_PER_BYTES))
         .ok_or(OriginationError::FailedToComputeBalanceUpdate)?;
     let storage_fees_balance_updates =
@@ -715,7 +715,7 @@ fn originate_contract<Host: Runtime>(
         // These are probably not the right values for storage_size and
         // paid_storage_size_diff, but having something different than 0
         // participates in having the TzKT front-end not crash when originating.
-        storage_size: total_size.clone().into(),
+        storage_size: total_size.into(),
         paid_storage_size_diff: total_size.into(),
         lazy_storage_diff: None,
     };
