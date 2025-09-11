@@ -590,7 +590,7 @@ let jobs pipeline_type =
   let dependencies_needs_start =
     make_dependencies
       ~before_merging:(fun job_start -> Dependent [Job job_start])
-      ~schedule_extended_test:(fun () -> Staged [])
+      ~schedule_extended_test:(fun () -> Dependent [])
   in
   (* Job [documentation:manuals] requires the build jobs, because it needs
      to run Octez executables to generate the man pages.
@@ -868,7 +868,7 @@ let jobs pipeline_type =
                Optional job_build_x86_64_extra_dev;
                Optional job_build_x86_64_extra_exp;
              ]))
-      ~schedule_extended_test:(fun () -> Staged [])
+      ~schedule_extended_test:(fun () -> Dependent [])
   in
 
   (* Test jobs*)
@@ -1915,7 +1915,9 @@ let jobs pipeline_type =
            the html, summary and cobertura reports. It also provide a coverage %
            for the merge request. *)
         let job_unified_coverage : tezos_job =
-          let dependencies = List.rev !jobs_with_coverage_output in
+          let dependencies =
+            List.rev !jobs_with_coverage_output |> List.map (fun j -> Job j)
+          in
           job
             ~__POS__
             ~image:Images.CI.e2etest
@@ -1934,7 +1936,7 @@ let jobs pipeline_type =
                    ([e2etest]) cannot pass. *)
                 ("TEZOS_WITHOUT_OPAM", "true");
               ]
-            ~dependencies:(Staged dependencies)
+            ~dependencies:(Dependent dependencies)
             (* On the development branches, we compute coverage.
                TODO: https://gitlab.com/tezos/tezos/-/issues/6173
                We propagate the exit code to temporarily allow corrupted coverage files. *)
