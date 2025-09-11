@@ -46,11 +46,14 @@ use tezos_tezlink::{
     },
 };
 
+use crate::token_transfers::apply_balance_changes;
+
 extern crate alloc;
 pub mod account_storage;
 mod address;
 mod balance_updates;
 pub mod context;
+mod token_transfers;
 mod validate;
 
 fn reveal<Host: Runtime>(
@@ -749,48 +752,6 @@ fn originate_contract<Host: Runtime>(
         lazy_storage_diff: None,
     };
     Ok(dummy_origination_sucess)
-}
-
-/// Applies balance changes by updating both source and destination accounts.
-fn apply_balance_changes(
-    host: &mut impl Runtime,
-    giver_account: &impl TezlinkAccount,
-    receiver_account: &impl TezlinkAccount,
-    amount: &num_bigint::BigUint,
-) -> Result<(), TransferError> {
-    let giver_balance = giver_account
-        .balance(host)
-        .map_err(|_| TransferError::FailedToFetchSenderBalance)?;
-    let new_giver_balance = match giver_balance.0.checked_sub(amount) {
-        None => {
-            log!(host, Debug, "Balance is too low");
-            return Err(TransferError::BalanceTooLow(BalanceTooLow {
-                contract: giver_account.contract(),
-                balance: giver_balance,
-                amount: amount.into(),
-            }));
-        }
-        Some(new_source_balance) => new_source_balance.into(),
-    };
-    giver_account
-        .set_balance(host, &new_giver_balance)
-        .map_err(|_| TransferError::FailedToApplyBalanceChanges)?;
-    let receiver_balance = receiver_account
-        .balance(host)
-        .map_err(|_| TransferError::FailedToFetchDestinationBalance)?
-        .0;
-    let new_receiver_balance = (&receiver_balance + amount).into();
-    receiver_account
-        .set_balance(host, &new_receiver_balance)
-        .map_err(|_| TransferError::FailedToUpdateDestinationBalance)?;
-
-    log!(
-        host,
-        Debug,
-        "Transfer: OK - the new balance of the giver is {:?} and the new balance of the receiver is {:?}",
-    new_giver_balance, new_receiver_balance);
-
-    Ok(())
 }
 
 /// Executes the entrypoint logic of an originated smart contract and returns the new storage.
