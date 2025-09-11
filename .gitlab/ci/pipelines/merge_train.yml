@@ -15,7 +15,6 @@ oc.docker:ci:amd64:
   stage: images
   tags:
   - gcp
-  needs: []
   dependencies: []
   timeout: 90 minutes
   before_script:
@@ -42,7 +41,6 @@ oc.docker:jsonnet:amd64:
   stage: images
   tags:
   - gcp
-  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -69,7 +67,6 @@ oc.docker:client-libs-dependencies:
   stage: images
   tags:
   - gcp
-  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -95,7 +92,6 @@ oc.docker:rust-toolchain:amd64:
   stage: images
   tags:
   - gcp
-  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -121,7 +117,6 @@ oc.docker:rust-sdk-bindings:amd64:
   stage: images
   tags:
   - gcp
-  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -148,7 +143,6 @@ oc.docker:ci:arm64:
   stage: images
   tags:
   - gcp_arm64
-  needs: []
   dependencies: []
   timeout: 90 minutes
   before_script:
@@ -185,7 +179,6 @@ trigger:
     when: manual
     allow_failure: false
   - when: always
-  needs: []
   dependencies: []
   timeout: 10 minutes
   before_script:
@@ -474,8 +467,6 @@ oc.build_arm64-released:
     when: on_success
   - when: manual
     allow_failure: true
-  needs:
-  - oc.docker:ci:arm64
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
@@ -533,8 +524,6 @@ oc.build_arm64-extra-dev:
     when: on_success
   - when: manual
     allow_failure: true
-  needs:
-  - oc.docker:ci:arm64
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
@@ -599,8 +588,6 @@ oc.build_arm64-extra-exp:
     when: on_success
   - when: manual
     allow_failure: true
-  needs:
-  - oc.docker:ci:arm64
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
@@ -1233,8 +1220,6 @@ oc.build_kernels:
     - tzt_reference_test_suite/**/*
     - vendors/**/*.ml*
     when: on_success
-  needs:
-  - oc.docker:rust-toolchain:amd64
   dependencies:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
@@ -1310,8 +1295,6 @@ oc.tezt:fetch-records:
     - tezt/**/*
     - tzt_reference_test_suite/**/*
     when: on_success
-  needs:
-  - oc.docker:ci:amd64
   dependencies:
   - oc.docker:ci:amd64
   allow_failure: true
@@ -1346,8 +1329,6 @@ build_octez_source:
   rules:
   - when: manual
     allow_failure: true
-  needs:
-  - oc.docker:ci:amd64
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -1403,8 +1384,6 @@ etherlink.build:static-x86_64:
     - src/kernel_sdk/**/*
     when: manual
     allow_failure: true
-  needs:
-  - oc.docker:ci:amd64
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -1465,8 +1444,6 @@ etherlink.build:static-arm64:
     - src/kernel_sdk/**/*
     when: manual
     allow_failure: true
-  needs:
-  - oc.docker:ci:arm64
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
@@ -1544,8 +1521,6 @@ build-layer1-profiling:
     - tezt/**/*
     - tzt_reference_test_suite/**/*
     when: on_success
-  needs:
-  - oc.docker:ci:amd64
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -1622,8 +1597,6 @@ select_tezts:
     - tezt/**/*
     - tzt_reference_test_suite/**/*
     when: on_success
-  needs:
-  - oc.docker:ci:amd64
   dependencies:
   - oc.docker:ci:amd64
   allow_failure:

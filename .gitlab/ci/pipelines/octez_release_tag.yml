@@ -12,7 +12,6 @@ oc.docker:ci:amd64:
   stage: images
   tags:
   - gcp
-  needs: []
   dependencies: []
   timeout: 90 minutes
   before_script:
@@ -39,7 +38,6 @@ oc.docker:ci:arm64:
   stage: images
   tags:
   - gcp_arm64
-  needs: []
   dependencies: []
   timeout: 90 minutes
   before_script:
@@ -70,7 +68,6 @@ datadog_pipeline_trace:
   stage: start
   tags:
   - gcp
-  needs: []
   dependencies: []
   allow_failure: true
   timeout: 60 minutes
@@ -352,7 +349,6 @@ oc.docker-build-debian-dependencies:
   stage: images
   tags:
   - $TAGS
-  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -497,7 +493,6 @@ oc.docker-build-ubuntu-dependencies:
   stage: images
   tags:
   - $TAGS
-  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -612,7 +607,6 @@ oc.docker-build-rockylinux-dependencies:
   stage: images
   tags:
   - $TAGS
-  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -647,7 +641,6 @@ oc.docker-systemd-tests-rpm-rockylinux:
   stage: images
   tags:
   - $TAGS
-  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -812,7 +805,6 @@ oc.docker-build-fedora-dependencies:
   stage: images
   tags:
   - $TAGS
-  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -848,7 +840,6 @@ oc.docker-systemd-tests-rpm-fedora:
   stage: images
   tags:
   - $TAGS
-  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -1016,8 +1007,6 @@ opam:release:
   stage: publish
   tags:
   - gcp_not_interruptible
-  needs:
-  - oc.docker:ci:amd64
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes

@@ -16,7 +16,6 @@ oc.docker:ci:amd64:
   stage: images
   tags:
   - gcp
-  needs: []
   dependencies: []
   timeout: 90 minutes
   before_script:
@@ -43,7 +42,6 @@ datadog_pipeline_trace:
   stage: start
   tags:
   - gcp
-  needs: []
   dependencies: []
   allow_failure: true
   timeout: 60 minutes
