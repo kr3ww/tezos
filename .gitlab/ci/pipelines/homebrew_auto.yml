@@ -23,7 +23,6 @@ datadog_pipeline_trace:
   stage: start
   tags:
   - gcp
-  needs: []
   dependencies: []
   allow_failure: true
   timeout: 60 minutes
@@ -71,7 +70,6 @@ oc.build-homebrew:
   stage: build
   tags:
   - gcp
-  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:
