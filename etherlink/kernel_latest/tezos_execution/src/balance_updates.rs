@@ -34,3 +34,31 @@ pub fn compute_fees_balance_updates(
 
     Ok((source_update, block_fees))
 }
+
+/// Prepares balance updates when transferring assests in the format expected by the Tezos operation.
+pub fn compute_transfer_balance_updates(
+    giver: &impl TezlinkAccount,
+    receiver: &impl TezlinkAccount,
+    amount: &Narith,
+) -> Result<Vec<BalanceUpdate>, num_bigint::TryFromBigIntError<num_bigint::BigInt>> {
+    if amount.eq(&0_u64.into()) {
+        return Ok(vec![]);
+    };
+
+    let giver_delta = BigInt::from_biguint(num_bigint::Sign::Minus, amount.into());
+    let receiver_delta = BigInt::from_biguint(num_bigint::Sign::Plus, amount.into());
+
+    let giver_update = BalanceUpdate {
+        balance: Balance::Account(giver.contract()),
+        changes: giver_delta.try_into()?,
+        update_origin: UpdateOrigin::BlockApplication,
+    };
+
+    let receiver_update = BalanceUpdate {
+        balance: Balance::Account(receiver.contract()),
+        changes: receiver_delta.try_into()?,
+        update_origin: UpdateOrigin::BlockApplication,
+    };
+
+    Ok(vec![giver_update, receiver_update])
+}
