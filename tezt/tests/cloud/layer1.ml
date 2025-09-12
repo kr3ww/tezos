@@ -163,7 +163,7 @@ module Node = struct
          (* The auto synchronistaion threshold is set to false so that the
              bootstrap node will be directly bootstraped *)
          [Synchronisation_threshold 0]
-       else [])
+       else [ (* Synchronisation_threshold 0 *) ])
       @ Node_helpers.isolated_args ~private_mode:false peers
     in
     let* () =
@@ -329,6 +329,7 @@ module Node = struct
         ~migration_offset
         (agent, node, name)
     in
+    toplog "L1 node %s initialised" name ;
     let* client =
       (* [~local] is set to false since the client might be called from the localhost/orchestrator *)
       client ~local:false ~node agent
@@ -428,7 +429,8 @@ let init_baker_i i (configuration : Scenarios_configuration.LAYER1.t) cloud
   in
   let* dal_node =
     if configuration.without_dal then Lwt.return_none
-    else
+    else (
+      toplog "init_baker: Initialize dal node" ;
       let name = name ^ "-dal-node" in
       let* dal_node = Dal_node.Agent.create ~name cloud agent ~node in
       let attester_profiles =
@@ -448,7 +450,7 @@ let init_baker_i i (configuration : Scenarios_configuration.LAYER1.t) cloud
           ~ppx_profiling_backends:configuration.ppx_profiling_backends
           dal_node
       in
-      Lwt.return_some dal_node
+      Lwt.return_some dal_node)
   in
   let* baker =
     toplog "init_baker: Initialize agnostic baker" ;
@@ -589,7 +591,8 @@ let init_network ~peers (configuration : Scenarios_configuration.LAYER1.t) cloud
   in
   let* dal_node =
     if configuration.without_dal then Lwt.return_none
-    else
+    else (
+      toplog "init_network: Initializing the bootstrap dal-node" ;
       let disable_shard_validation = true in
       let* dal_node =
         Dal_node.Agent.create
@@ -605,13 +608,14 @@ let init_network ~peers (configuration : Scenarios_configuration.LAYER1.t) cloud
       let* () = Node.wait_for_ready node in
       let* () =
         Dal_node.Agent.run
+          ~wait_ready:false
           ~event_level:`Notice
           ~disable_shard_validation
           ~ppx_profiling_verbosity:configuration.ppx_profiling_verbosity
           ~ppx_profiling_backends:configuration.ppx_profiling_backends
           dal_node
       in
-      Lwt.return_some dal_node
+      Lwt.return_some dal_node)
   in
   toplog "init_network: Add a Teztale archiver" ;
   let* () =
