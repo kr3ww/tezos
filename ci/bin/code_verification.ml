@@ -273,7 +273,7 @@ let jobs pipeline_type =
   let make_rules ?label ?changes ?(manual = No)
       ?(final_pipeline_disable = false) () =
     match pipeline_type with
-    | Schedule_extended_test -> [job_rule ~when_:On_success ()]
+    | Schedule_extended_test -> [job_rule ~when_:Always ()]
     | Before_merging | Merge_train -> (
         (* MR labels can be used to force tests to run. *)
         (if final_pipeline_disable then
