@@ -221,17 +221,20 @@ open struct
       ("fitness", Fitness.encoding)
 
   let layer1_node_final_block =
-    declare_3
+    declare_4
       ~section
       ~prefix_name_with_section:true
       ~name:"new_L1_final_block"
-      ~msg:"Finalized block {hash} at level {level}, round {round}"
+      ~msg:
+        "Finalized block {hash} at level {level}, round {round}, shard count \
+         {shards}"
       ~level:Notice
       ~pp1:Block_hash.pp
       ~pp4:Format.(pp_print_list pp_print_int)
       ("hash", Block_hash.encoding)
       ("level", Data_encoding.int32)
       ("round", Data_encoding.int32)
+      ("shards", Data_encoding.list Data_encoding.int31)
 
   let layer1_node_tracking_started =
     declare_0
@@ -1255,8 +1258,8 @@ let emit_reconstructed_slot ~size ~shards =
 let emit_layer1_node_new_head ~hash ~level ~fitness =
   emit layer1_node_new_head (hash, level, fitness)
 
-let emit_layer1_node_final_block ~hash ~level ~round =
-  emit layer1_node_final_block (hash, level, round)
+let emit_layer1_node_final_block ~hash ~level ~round ~shards_count =
+  emit layer1_node_final_block (hash, level, round, shards_count)
 
 let emit_layer1_node_tracking_started () = emit layer1_node_tracking_started ()
 

@@ -497,18 +497,51 @@ let process_block (ctxt : Node_context.t) cctxt l1_crawler proto_parameters
   let*? block_round = Plugin.get_round finalized_shell_header.fitness in
   Dal_metrics.layer1_block_finalized ~block_level ;
   Dal_metrics.layer1_block_finalized_round ~block_round ;
-  let shards_count =
-    List.map
-      (fun slot ->
-        (slot.slot_level, Store.Shards.number_of_shards_available_for_slot slot))
-      (Node_context.get_config ctxt)
-  in
-  let*! () =
-    Event.emit_layer1_node_final_block
-      ~hash:finalized_block_hash
-      ~level:block_level
-      ~round:block_round
-      ~shards_count
+  let* () =
+    match (Node_context.get_config ctxt).profile with
+    | Profile p -> (
+        let p = Profile_manager.get_profiles p in
+        match p with
+        | Bootstrap ->
+            let*! () =
+              Event.emit_layer1_node_final_block
+                ~hash:finalized_block_hash
+                ~level:block_level
+                ~round:block_round
+                ~shards_count:[0]
+            in
+            return_unit
+        | Controller p ->
+            let slot_indexes = Controller_profiles.get_all_slot_indexes p in
+            let* shards_count =
+              List.map_es
+                (fun slot ->
+                  let open Types.Slot_id in
+                  let slot : t =
+                    {slot_level = Int32.(sub block_level 8l); slot_index = slot}
+                  in
+                  Store.Shards.number_of_shards_available_for_slot
+                    (Store.shards (Node_context.get_store ctxt))
+                    slot)
+                slot_indexes
+            in
+            let*! () =
+              Event.emit_layer1_node_final_block
+                ~hash:finalized_block_hash
+                ~level:block_level
+                ~round:block_round
+                ~shards_count
+            in
+            return_unit)
+    | _ ->
+        let*! () =
+          Event.emit_layer1_node_final_block
+            ~hash:finalized_block_hash
+            ~level:block_level
+            ~round:block_round
+            ~shards_count:[-1]
+        in
+        return_unit
   in
   let () =
     match Crawler.last_seen_head l1_crawler with
