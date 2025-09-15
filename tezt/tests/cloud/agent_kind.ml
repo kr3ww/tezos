@@ -64,7 +64,7 @@ let rex_replace_index =
   fun r i -> replace_string index ~by:(string_of_int i) (show_rex r)
 
 let rex_replace_indexes =
-  let indexes = rex "\\(\\[0-9-\\]\\+)" in
+  let indexes = rex "\\(\\[0-9-\\]\\+\\)" in
   fun r l ->
     replace_string
       indexes
