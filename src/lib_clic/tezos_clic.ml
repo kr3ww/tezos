@@ -27,6 +27,31 @@ open Error_monad
 module StringMap = Map.Make (String)
 module StringSet = Set.Make (String)
 
+(* Format.pp_print_text pre OCaml 5.3
+   Required to avoid https://github.com/ocaml/ocaml/issues/14251 *)
+let pp_print_text ppf s =
+  let len = String.length s in
+  let left = ref 0 in
+  let right = ref 0 in
+  let flush () =
+    Format.pp_print_string ppf (String.sub s !left (!right - !left)) ;
+    incr right ;
+    left := !right
+  in
+  while !right <> len do
+    match s.[!right] with
+    | '\n' ->
+        flush () ;
+        Format.pp_force_newline ppf ()
+    | ' ' ->
+        flush () ;
+        Format.pp_print_space ppf ()
+    (* there is no specific support for '\t'
+         as it is unclear what a right semantics would be *)
+    | _ -> incr right
+  done ;
+  if !left <> len then flush ()
+
 type ('p, 'ctx) parameter = {
   converter : 'ctx -> string -> 'p tzresult Lwt.t;
   autocomplete : ('ctx -> string list tzresult Lwt.t) option;
@@ -191,14 +216,14 @@ let print_desc ppf doc =
           Some (String.sub doc (len + 1) (String.length doc - len - 1)) )
   in
   match long with
-  | None -> Format.pp_print_text ppf short
+  | None -> pp_print_text ppf short
   | Some long ->
       Format.fprintf
         ppf
         "%a@{<full>@\n%a@}"
-        Format.pp_print_text
+        pp_print_text
         short
-        Format.pp_print_text
+        pp_print_text
         long
 
 let print_label ppf = function
