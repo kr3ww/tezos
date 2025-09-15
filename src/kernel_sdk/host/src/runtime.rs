@@ -33,8 +33,6 @@ use alloc::string::String;
 #[derive(Copy, Eq, PartialEq, Clone, Debug)]
 /// Errors that may be returned when called [Runtime] methods.
 pub enum RuntimeError {
-    /// Attempted to read from/delete a key that does not exist.
-    PathNotFound,
     /// Attempted to get a subkey at an out-of-bounds index.
     StoreListIndexOutOfBounds,
     /// Errors returned by the host functions
@@ -55,7 +53,6 @@ impl std::error::Error for RuntimeError {
 impl core::fmt::Display for RuntimeError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::PathNotFound => write!(f, "RuntimeError::PathNotFound"),
             Self::HostErr(e) => e.fmt(f),
             Self::DecodingError => write!(f, "RuntimeError::DecodingError"),
             Self::StoreListIndexOutOfBounds => {
@@ -108,7 +105,7 @@ pub trait Runtime {
         path: &T,
         from_offset: usize,
         max_bytes: usize,
-    ) -> Result<Vec<u8>, RuntimeError>;
+    ) -> Result<Option<Vec<u8>>, RuntimeError>;
 
     /// Read up to `buffer.len()` from the given path in storage.
     ///
@@ -122,11 +119,11 @@ pub trait Runtime {
         path: &T,
         from_offset: usize,
         buffer: &mut [u8],
-    ) -> Result<usize, RuntimeError>;
+    ) -> Result<Option<usize>, RuntimeError>;
 
     /// Read an entire value from the given path in storage.
     #[cfg(feature = "alloc")]
-    fn store_read_all(&self, path: &impl Path) -> Result<Vec<u8>, RuntimeError>;
+    fn store_read_all(&self, path: &impl Path) -> Result<Option<Vec<u8>>, RuntimeError>;
 
     /// Write the bytes given by `src` to storage at `path`, starting `at_offset`.
     ///
@@ -204,7 +201,7 @@ pub trait Runtime {
     fn reveal_dal_parameters(&self) -> RollupDalParameters;
 
     /// Return the size of value stored at `path`
-    fn store_value_size(&self, path: &impl Path) -> Result<usize, RuntimeError>;
+    fn store_value_size(&self, path: &impl Path) -> Result<Option<usize>, RuntimeError>;
 
     /// Mark the kernel for reboot.
     ///
@@ -241,7 +238,7 @@ pub trait Runtime {
 
     /// The runtime_version the kernel is using.
     #[cfg(feature = "alloc")]
-    fn runtime_version(&self) -> Result<String, RuntimeError>;
+    fn runtime_version(&self) -> Result<Option<String>, RuntimeError>;
 }
 
 const REBOOT_PATH: RefPath = RefPath::assert_from(b"/kernel/env/reboot");
@@ -322,7 +319,7 @@ where
         path: &T,
         from_offset: usize,
         max_bytes: usize,
-    ) -> Result<Vec<u8>, RuntimeError> {
+    ) -> Result<Option<Vec<u8>>, RuntimeError> {
         use tezos_smart_rollup_core::MAX_FILE_CHUNK_SIZE;
 
         let mut buffer = Vec::with_capacity(max_bytes);
@@ -338,9 +335,10 @@ where
             // returns the total bytes written.
             buffer.set_len(usize::min(MAX_FILE_CHUNK_SIZE, max_bytes));
 
-            let size = self
-                .store_read_slice(path, from_offset, &mut buffer)
-                .map_err(check_path_has_value(self, path))?;
+            let Some(size) = self.store_read_slice(path, from_offset, &mut buffer)?
+            else {
+                return Ok(None);
+            };
 
             // SAFETY:
             // We ensure that we set the length of the vector to the
@@ -349,7 +347,7 @@ where
             buffer.set_len(size);
         }
 
-        Ok(buffer)
+        Ok(Some(buffer))
     }
 
     fn store_read_slice<T: Path>(
@@ -357,7 +355,7 @@ where
         path: &T,
         from_offset: usize,
         buffer: &mut [u8],
-    ) -> Result<usize, RuntimeError> {
+    ) -> Result<Option<usize>, RuntimeError> {
         let result = unsafe {
             self.store_read(
                 path.as_ptr(),
@@ -369,16 +367,19 @@ where
         };
 
         match Error::wrap(result) {
-            Ok(i) => Ok(i),
+            Ok(i) => Ok(Some(i)),
+            Err(_) if !path_has_value(self, path) => Ok(None),
             Err(e) => Err(RuntimeError::HostErr(e)),
         }
     }
 
     #[cfg(feature = "alloc")]
-    fn store_read_all(&self, path: &impl Path) -> Result<Vec<u8>, RuntimeError> {
+    fn store_read_all(&self, path: &impl Path) -> Result<Option<Vec<u8>>, RuntimeError> {
         use tezos_smart_rollup_core::MAX_FILE_CHUNK_SIZE;
 
-        let length = Runtime::store_value_size(self, path)?;
+        let Some(length) = Runtime::store_value_size(self, path)? else {
+            return Ok(None);
+        };
         let mut buffer: Vec<u8> = Vec::with_capacity(length);
 
         // SAFETY: the algorithm goes as follows:
@@ -415,7 +416,7 @@ where
                 buffer.set_len(offset + chunk_size)
             };
         }
-        Ok(buffer)
+        Ok(Some(buffer))
     }
 
     fn store_write<T: Path>(
@@ -485,7 +486,7 @@ where
 
     fn store_delete<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError> {
         if let Ok(None) = Runtime::store_has(self, path) {
-            return Err(RuntimeError::PathNotFound);
+            return Ok(());
         }
 
         let res =
@@ -532,10 +533,8 @@ where
             )
         };
         match Error::wrap(res) {
-            Ok(_) => Ok(()),
-            Err(e) => {
-                Err(RuntimeError::HostErr(e)).map_err(check_path_exists(self, from_path))
-            }
+            Err(e) if path_exists(self, from_path) => Err(RuntimeError::HostErr(e)),
+            _ => Ok(()),
         }
     }
 
@@ -554,10 +553,8 @@ where
             )
         };
         match Error::wrap(res) {
-            Ok(_) => Ok(()),
-            Err(e) => {
-                Err(RuntimeError::HostErr(e)).map_err(check_path_exists(self, from_path))
-            }
+            Err(e) if path_exists(self, from_path) => Err(RuntimeError::HostErr(e)),
+            _ => Ok(()),
         }
     }
 
@@ -665,15 +662,14 @@ where
         }
     }
 
-    fn store_value_size(&self, path: &impl Path) -> Result<usize, RuntimeError> {
-        let res = unsafe {
+    fn store_value_size(&self, path: &impl Path) -> Result<Option<usize>, RuntimeError> {
+        let res: i32 = unsafe {
             SmartRollupCore::store_value_size(self, path.as_ptr(), path.size())
         };
         match Error::wrap(res) {
-            Ok(size) => Ok(size),
-            Err(e) => {
-                Err(RuntimeError::HostErr(e)).map_err(check_path_has_value(self, path))
-            }
+            Ok(size) => Ok(Some(size)),
+            Err(_) if !path_has_value(self, path) => Ok(None),
+            Err(e) => Err(RuntimeError::HostErr(e)),
         }
     }
 
@@ -727,42 +723,27 @@ where
     }
 
     #[cfg(feature = "alloc")]
-    fn runtime_version(&self) -> Result<String, RuntimeError> {
+    fn runtime_version(&self) -> Result<Option<String>, RuntimeError> {
         const PATH_VERSION: RefPath =
             RefPath::assert_from_readonly(b"/readonly/wasm_version");
-        let bytes = Runtime::store_read(self, &PATH_VERSION, 0, 9)?;
+        let Some(bytes) = Runtime::store_read(self, &PATH_VERSION, 0, 9)? else {
+            return Ok(None);
+        };
         // SAFETY: This storage can only contains valid version string which are utf8 safe.
         let version = unsafe { alloc::string::String::from_utf8_unchecked(bytes) };
-        Ok(version)
+        Ok(Some(version))
     }
 }
 
-fn check_path_has_value<'a>(
-    runtime: &'a impl Runtime,
-    path: &'a impl Path,
-) -> impl FnOnce(RuntimeError) -> RuntimeError + 'a {
-    |err| {
-        if let Ok(Some(ValueType::Value | ValueType::ValueWithSubtree)) =
-            runtime.store_has(path)
-        {
-            err
-        } else {
-            RuntimeError::PathNotFound
-        }
-    }
+fn path_has_value(runtime: &impl Runtime, path: &impl Path) -> bool {
+    matches!(
+        runtime.store_has(path),
+        Ok(Some(ValueType::Value | ValueType::ValueWithSubtree))
+    )
 }
 
-fn check_path_exists<'a, T: Path>(
-    runtime: &'a impl Runtime,
-    path: &'a T,
-) -> impl FnOnce(RuntimeError) -> RuntimeError + 'a {
-    |err| {
-        if let Ok(Some(_)) = runtime.store_has(path) {
-            err
-        } else {
-            RuntimeError::PathNotFound
-        }
-    }
+fn path_exists(runtime: &impl Runtime, path: &impl Path) -> bool {
+    matches!(runtime.store_has(path), Ok(Some(_)))
 }
 
 #[cfg(test)]
@@ -961,7 +942,7 @@ mod tests {
         // Assert
         let expected = std::iter::repeat(b'2').take(READ_SIZE / FRACTION).collect();
 
-        assert_eq!(Ok(expected), result);
+        assert_eq!(Ok(Some(expected)), result);
     }
 
     #[test]
@@ -993,7 +974,7 @@ mod tests {
         // Assert
         let expected = std::iter::repeat(b'Z').take(READ_SIZE / FRACTION).collect();
 
-        assert_eq!(Ok(expected), result);
+        assert_eq!(Ok(Some(expected)), result);
     }
 
     #[test]
@@ -1009,7 +990,7 @@ mod tests {
         let result = mock.store_read(&path, offset, READ_SIZE);
 
         // Assert
-        assert_eq!(Err(RuntimeError::PathNotFound), result);
+        assert_eq!(Ok(None), result);
     }
 
     #[test]
@@ -1069,7 +1050,7 @@ mod tests {
         expected.extend_from_slice(&VALUE_SECOND_CHUNK);
         expected.extend_from_slice(&VALUE_LAST_CHUNK);
 
-        assert_eq!(Ok(expected), result);
+        assert_eq!(Ok(Some(expected)), result);
     }
 
     #[test]
@@ -1194,7 +1175,7 @@ mod tests {
         value.extend_from_slice(&VALUE_SECOND_CHUNK);
         value.extend_from_slice(&VALUE_LAST_CHUNK);
         let result = mock.store_write_all(&PATH, &value);
-        let result_read = Runtime::store_read_all(&mock, &PATH).unwrap();
+        let result_read = Runtime::store_read_all(&mock, &PATH).unwrap().unwrap();
 
         // Assert
         assert_eq!(Ok(()), result);
@@ -1236,7 +1217,7 @@ mod tests {
         let result = mock.store_delete(&path);
 
         // Assert
-        assert_eq!(Err(RuntimeError::PathNotFound), result);
+        assert_eq!(Ok(()), result);
     }
 
     #[test]
@@ -1333,7 +1314,7 @@ mod tests {
         mock.expect_store_value_size()
             .return_const(i32::try_from(size).unwrap());
         let value_size = mock.store_value_size(&PATH);
-        assert_eq!(size, value_size.unwrap());
+        assert_eq!(Ok(Some(size)), value_size);
     }
 
     #[test]
@@ -1345,10 +1326,7 @@ mod tests {
         mock.expect_store_has()
             .return_const(tezos_smart_rollup_core::VALUE_TYPE_NONE);
 
-        assert_eq!(
-            Err(RuntimeError::PathNotFound),
-            mock.store_value_size(&PATH)
-        );
+        assert_eq!(Ok(None), mock.store_value_size(&PATH));
     }
 
     #[test]
