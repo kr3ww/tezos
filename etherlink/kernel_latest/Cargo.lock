@@ -2484,6 +2484,10 @@ dependencies = [
  "revm-etherlink",
  "serde",
  "serde_json",
+ "tezos-evm-logging-latest",
+ "tezos-evm-runtime-latest",
+ "tezos-smart-rollup-core",
+ "tezos-smart-rollup-host",
 ]
 
 [[package]]
