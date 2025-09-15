@@ -85,24 +85,31 @@ let init_constants ?(default = Test) ?(reward_per_block = 0L)
       (Protocol.Issuance_bonus_repr.max_bonus_parameter_of_Q_exn Q.zero)
   else Empty
 
+type init_delegate_spec = {
+  name : string;
+  algo : Signature.algo option;  (** None means a random non-BLS algo. *)
+  full_balance_mutez : int64 option;
+      (** None means {!Account.default_initial_full_balance}. *)
+}
+
 (** Initialize the test, given some initial parameters.
     [algo] defines the algorithm used for the [delegates_name_list].
     If not set, a random algorithm is selected for each.
-    To use a different algorithm for each delegate, use [delegates_with_algo] *)
-let begin_test ?(delegates_with_algo = []) ?algo ?(burn_rewards = false)
+    To use a different algorithm for each delegate or non-default
+    initial balances, use [delegates_with_spec] *)
+let begin_test ?(delegates_with_spec = []) ?algo ?(burn_rewards = false)
     ?(force_attest_all = false) ?(force_preattest_all = false)
     ?(check_finalized_every_block = []) ?(disable_default_checks = false)
     delegates_name_list : (constants, t) scenarios =
   exec (fun (constants : constants) ->
       let open Lwt_result_syntax in
-      let delegates_name_algo =
-        List.map (fun x -> (x, algo)) delegates_name_list
-        @ List.map (fun (x, algo) -> (x, Some algo)) delegates_with_algo
+      let delegates_specs =
+        List.map
+          (fun name -> {name; algo; full_balance_mutez = None})
+          delegates_name_list
+        @ delegates_with_spec
       in
-      assert (not @@ List.is_empty delegates_name_algo) ;
-      let delegates_name_list, delegates_algo_list =
-        List.split delegates_name_algo
-      in
+      assert (not @@ List.is_empty delegates_specs) ;
       (* Do not disable default checks, unless for a good reason *)
       let check_finalized_every_block =
         if disable_default_checks then check_finalized_every_block
@@ -112,15 +119,30 @@ let begin_test ?(delegates_with_algo = []) ?algo ?(burn_rewards = false)
       in
       (* Override threshold value if activate *)
       let* block, delegates =
-        Context.init_with_constants_algo_list constants delegates_algo_list
+        let default = Tez.to_mutez Account.default_initial_full_balance in
+        Context.init_with_constants_algos_and_balances
+          constants
+          (List.map
+             (fun {algo; full_balance_mutez; _} ->
+               (algo, Option.value full_balance_mutez ~default))
+             delegates_specs)
       in
       let*? init_level = Context.get_level (B block) in
       let*? account_map =
         List.fold_left2
           ~when_different_lengths:[Inconsistent_number_of_bootstrap_accounts]
-          (fun account_map name contract ->
-            let liquid = Account.default_initial_spendable_balance in
-            let init_staked = Account.default_initial_staked_balance in
+          (fun account_map {name; algo = _; full_balance_mutez} contract ->
+            let initial_full_balance =
+              match full_balance_mutez with
+              | Some v -> Tez.of_mutez v
+              | None -> Account.default_initial_full_balance
+            in
+            let init_staked =
+              Account.bootstrap_initial_staked_balance
+                ~constants
+                ~initial_full_balance
+            in
+            let liquid = Tez.(initial_full_balance -! init_staked) in
             let frozen_deposits = Frozen_tez.init init_staked name name in
             let frozen_rights =
               List.fold_left
@@ -152,7 +174,7 @@ let begin_test ?(delegates_with_algo = []) ?algo ?(burn_rewards = false)
             Log.debug "Initial total balance: %a" Tez.pp total_balance ;
             account_map)
           String.Map.empty
-          delegates_name_list
+          delegates_specs
           delegates
       in
       let* total_supply = Context.get_total_supply (B block) in
@@ -192,3 +214,8 @@ let begin_test ?(delegates_with_algo = []) ?algo ?(burn_rewards = false)
         else return_unit
       in
       return (block, state))
+
+let bls_delegates names =
+  List.map
+    (fun name -> {name; algo = Some Bls; full_balance_mutez = None})
+    names

@@ -358,7 +358,7 @@ let test_consensus_threshold =
   --> set S.consensus_committee_size 1000
   --> set S.consensus_threshold_size req_attestations
   --> begin_test
-        ~delegates_with_algo:[("delegate_1", Bls); ("delegate_2", Bls)]
+        ~delegates_with_spec:(bls_delegates ["delegate_1"; "delegate_2"])
         ["delegate_3"]
   (* Genesis cannot be attested *)
   --> next_block
@@ -412,7 +412,7 @@ let test_include_valid_dal_content =
   --> set S.Dal.number_of_slots number_of_slots
   --> set S.consensus_rights_delay consensus_rights_delay
   --> begin_test
-        ~delegates_with_algo:[("delegate_1", Bls); ("delegate_2", Bls)]
+        ~delegates_with_spec:(bls_delegates ["delegate_1"; "delegate_2"])
         ["delegate_3"]
   --> next_block
   (* setup companion keys *)

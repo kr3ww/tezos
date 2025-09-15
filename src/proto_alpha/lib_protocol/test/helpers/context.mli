@@ -464,9 +464,9 @@ val init_with_constants_n :
   int ->
   (Block.t * Alpha_context.Contract.t list) tzresult Lwt.t
 
-val init_with_constants_algo_list :
+val init_with_constants_algos_and_balances :
   Constants.Parametric.t ->
-  Signature.algo option list ->
+  (Signature.algo option * int64) list ->
   (Block.t * Alpha_context.Contract.t list) tzresult Lwt.t
 
 val init_with_constants1 :

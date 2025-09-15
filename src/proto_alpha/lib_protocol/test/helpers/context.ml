@@ -829,12 +829,15 @@ let create_bootstrap_accounts ?algo n =
   let bootstrap_accounts = Account.make_bootstrap_accounts accounts in
   return (bootstrap_accounts, contracts)
 
-let create_bootstrap_accounts_algo_list algo_list =
+let create_bootstrap_accounts_algos_and_balances algos_and_balances =
+  let algo_list, bootstrap_balances = List.split algos_and_balances in
   let accounts = Account.generate_accounts_with_algo_list algo_list in
   let contracts =
     List.map (fun a -> Alpha_context.Contract.Implicit Account.(a.pkh)) accounts
   in
-  let bootstrap_accounts = Account.make_bootstrap_accounts accounts in
+  let bootstrap_accounts =
+    Account.make_bootstrap_accounts ~bootstrap_balances accounts
+  in
   (bootstrap_accounts, contracts)
 
 let init_with_constants_gen ?algo tup constants =
@@ -852,12 +855,10 @@ let init_with_constants_gen ?algo tup constants =
 let init_with_constants_n ?algo constants n =
   init_with_constants_gen ?algo (TList n) constants
 
-let init_with_constants_algo_list constants algo_list =
+let init_with_constants_algos_and_balances constants algos_and_balances =
   let open Lwt_result_syntax in
-  let n = List.length algo_list in
-  let tup = TList n in
   let bootstrap_accounts, contracts =
-    create_bootstrap_accounts_algo_list algo_list
+    create_bootstrap_accounts_algos_and_balances algos_and_balances
   in
   let parameters =
     Tezos_protocol_alpha_parameters.Default_parameters.parameters_of_constants
@@ -865,7 +866,7 @@ let init_with_constants_algo_list constants algo_list =
       constants
   in
   let* blk = Block.genesis_with_parameters parameters in
-  return (blk, tup_get tup contracts)
+  return (blk, contracts)
 
 let init_with_constants1 = init_with_constants_gen T1
 
