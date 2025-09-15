@@ -260,10 +260,6 @@ let jobs pipeline_type =
      - automatic in scheduled pipelines;
      - conditional in [before_merging] pipelines.
 
-     If a job has non-optional dependencies, then [dependent] must be
-     set to [true] to ensure that we only run the job in case previous
-     jobs succeeded (setting [when: on_success]).
-
      If [label] is set, add rule that selects the job in
      [Before_merging] pipelines for merge requests with the given
      label. Rules for manual start can be configured using [manual].
@@ -274,14 +270,10 @@ let jobs pipeline_type =
 
      If [final_pipeline_disable] is set to true (default false), this job is
      disabled in final [Before_merging] pipelines. *)
-  let make_rules ?label ?changes ?(manual = No) ?(dependent = false)
+  let make_rules ?label ?changes ?(manual = No)
       ?(final_pipeline_disable = false) () =
     match pipeline_type with
-    | Schedule_extended_test ->
-        (* The scheduled pipeline always runs all jobs unconditionally
-           -- unless they are dependent on a previous job (which is
-           not [job_start] defined below), in the pipeline. *)
-        [job_rule ~when_:(if dependent then On_success else Always) ()]
+    | Schedule_extended_test -> [job_rule ~when_:On_success ()]
     | Before_merging | Merge_train -> (
         (* MR labels can be used to force tests to run. *)
         (if final_pipeline_disable then
@@ -498,8 +490,7 @@ let jobs pipeline_type =
         ~image:Images.jsonnet_master
         ~stage
         ~dependencies
-        ~rules:
-          (make_rules ~dependent:true ~changes:changeset_jsonnet_fmt_files ())
+        ~rules:(make_rules ~changes:changeset_jsonnet_fmt_files ())
         ~before_script:
           [
             "cd grafazos/";
@@ -521,7 +512,7 @@ let jobs pipeline_type =
         ~image:Images.rust_toolchain_master
         ~stage
         ~dependencies
-        ~rules:(make_rules ~dependent:true ~changes:changeset_rust_fmt_files ())
+        ~rules:(make_rules ~changes:changeset_rust_fmt_files ())
         ["scripts/check-format-rust.sh"]
     in
     let job_commit_titles : tezos_job =
@@ -630,11 +621,7 @@ let jobs pipeline_type =
 
   let job_build_kernels =
     job_build_kernels
-      ~rules:
-        (make_rules
-           ~changes:changeset_octez_or_kernels_or_doc
-           ~dependent:true
-           ())
+      ~rules:(make_rules ~changes:changeset_octez_or_kernels_or_doc ())
       ()
   in
   let job_tezt_fetch_records =
@@ -1047,7 +1034,7 @@ let jobs pipeline_type =
            dependencies failed. Moreover, the ordering serves no purpose
            on scheduled pipelines, so we might even remove them for that
            [pipeline_type]. *)
-        make_rules ~changes:changeset_octez ~dependent:true ()
+        make_rules ~changes:changeset_octez ()
       in
       let job_unit_test ~__POS__ ?(image = Images.CI.build) ?timeout
           ?parallel_vector ?(rules = rules) ~arch ?(cpu = Runner.CPU.Normal)
@@ -1121,7 +1108,7 @@ let jobs pipeline_type =
           ~__POS__
           ~name:"oc.unit:etherlink-x86_64"
           ~arch:Amd64
-          ~rules:(make_rules ~changes:changeset_etherlink ~dependent:true ())
+          ~rules:(make_rules ~changes:changeset_etherlink ())
           ~make_targets:["test-etherlink-unit"]
           ()
         |> Coverage.enable_instrumentation |> Coverage.enable_output_artifact
@@ -1351,11 +1338,7 @@ let jobs pipeline_type =
                Artifacts job_build_x86_64_extra_exp;
                Artifacts job_build_x86_64_extra_dev;
              ])
-        ~rules:
-          (make_rules
-             ~dependent:true
-             ~changes:changeset_test_liquidity_baking_scripts
-             ())
+        ~rules:(make_rules ~changes:changeset_test_liquidity_baking_scripts ())
         ~before_script:(before_script ~source_version:true ~eval_opam:true [])
         ["./scripts/ci/test_liquidity_baking_scripts.sh"]
     in
@@ -1527,15 +1510,13 @@ let jobs pipeline_type =
 
          Tezt jobs are selected whenever a file in [changeset_octez] is modified.
          The tezt jobs are dependent (they need the binaries and such). *)
-      let rules = make_rules ~dependent:true ~changes:changeset_octez () in
+      let rules = make_rules ~changes:changeset_octez () in
       (* Rules for tezt jobs that are started manually.
 
          These jobs can only be manually started on [before_merging]
          pipelines when its artifact dependencies exist, which they do
          when [changeset_octez] is changed. *)
-      let rules_manual =
-        make_rules ~dependent:true ~manual:(On_changes changeset_octez) ()
-      in
+      let rules_manual = make_rules ~manual:(On_changes changeset_octez) () in
       let coverage_expiry = Duration (Days 3) in
       let keep_going =
         match pipeline_type with Schedule_extended_test -> true | _ -> false
@@ -1699,8 +1680,7 @@ let jobs pipeline_type =
           ~image:Images.rust_toolchain
           ~stage:Stages.test
           ~dependencies:dependencies_needs_start
-          ~rules:
-            (make_rules ~dependent:true ~changes:changeset_test_sdk_rust ())
+          ~rules:(make_rules ~changes:changeset_test_sdk_rust ())
           ["make -C sdk/rust check"; "make -C sdk/rust test"]
         |> enable_cargo_cache |> enable_sccache
       in
@@ -1710,8 +1690,7 @@ let jobs pipeline_type =
       let job_test_sdk_bindings =
         Sdk_bindings_ci.job_test
           ~dependencies:dependencies_needs_start
-          ~rules:
-            (make_rules ~dependent:true ~changes:changeset_test_sdk_bindings ())
+          ~rules:(make_rules ~changes:changeset_test_sdk_bindings ())
           ()
       in
       [job_test_sdk_bindings]
@@ -1725,7 +1704,7 @@ let jobs pipeline_type =
           ~name
           ~image
           ~stage
-          ~rules:(make_rules ~dependent:true ~changes ())
+          ~rules:(make_rules ~changes ())
           script
         |> enable_kernels |> enable_cargo_cache |> enable_sccache
       in
