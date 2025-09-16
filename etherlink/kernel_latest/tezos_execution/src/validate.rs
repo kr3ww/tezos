@@ -11,6 +11,7 @@ use tezos_smart_rollup::types::PublicKeyHash;
 use tezos_tezlink::operation::{ManagerOperation, OperationContent, RevealContent};
 use thiserror::Error;
 
+use crate::account_storage::TezlinkAccountError;
 use crate::{
     account_storage::{Manager, TezlinkAccount, TezlinkImplicitAccount},
     context::Context,
@@ -43,26 +44,16 @@ pub enum ValidityError {
     StorageLimitTooHigh,
     #[error("Invalid signature.")]
     InvalidSignature,
-    #[error("Failed to fetch account")]
-    FailedToFetchAccount,
-    #[error("Failed to compute fee balance update")]
-    FailedToComputeFeeBalanceUpdate,
-    #[error("Failed to fetch counter")]
-    FailedToFetchCounter,
-    #[error("Failed to fetch manager key")]
-    FailedToFetchManagerKey,
-    #[error("Failed to fetch balance")]
-    FailedToFetchBalance,
-    #[error("Failed to update balance")]
-    FailedToUpdateBalance,
-    #[error("Failed to increment counter.")]
-    FailedToIncrementCounter,
     #[error("Batch is empty.")]
     EmptyBatch,
     #[error("Batch contains operations from multiple sources.")]
     MultipleSources,
-    #[error("Runtime error: {0}")]
+    #[error("Failed to compute fee balance update")]
+    FailedToComputeFeeBalanceUpdate(num_bigint::TryFromBigIntError<num_bigint::BigInt>),
+    #[error("Runtime error: {0}, host method failed.")]
     RuntimeError(#[from] RuntimeError),
+    #[error(transparent)]
+    TezlinkAccountError(#[from] TezlinkAccountError),
 }
 
 impl TezlinkImplicitAccount {
@@ -75,9 +66,7 @@ impl TezlinkImplicitAccount {
         host: &impl Runtime,
         counter: &Narith,
     ) -> Result<(), ValidityError> {
-        let contract_counter = self
-            .counter(host)
-            .map_err(|_| ValidityError::FailedToFetchCounter)?;
+        let contract_counter = self.counter(host)?;
         // The provided counter value must be the successor of the manager's counter.
         let expected_counter = Narith(&contract_counter.0 + 1_u64);
 
@@ -117,7 +106,7 @@ impl TezlinkImplicitAccount {
     fn get_manager_key(
         &self,
         host: &impl Runtime,
-    ) -> Result<Result<PublicKey, ValidityError>, tezos_storage::error::Error> {
+    ) -> Result<Result<PublicKey, ValidityError>, TezlinkAccountError> {
         let manager = self.manager(host).ok();
         match manager {
             None => Ok(Err(ValidityError::MissingManagerContract)),
@@ -143,9 +132,7 @@ fn get_revealed_key<Host: Runtime>(
 ) -> Result<PublicKey, ValidityError> {
     match first_content {
         OperationContent::Reveal(RevealContent { pk, proof: _ }) => Ok(pk.clone()),
-        _ => account
-            .get_manager_key(host)
-            .map_err(|_| ValidityError::FailedToFetchManagerKey)?,
+        _ => account.get_manager_key(host)?,
     }
 }
 
@@ -190,14 +177,10 @@ fn validate_source<Host: Runtime>(
         }
     }
 
-    let account = TezlinkImplicitAccount::from_public_key_hash(context, source)
-        .map_err(|_| ValidityError::FailedToFetchAccount)?;
+    let account = TezlinkImplicitAccount::from_public_key_hash(context, source)?;
 
     // Account must exist in the durable storage
-    if !account
-        .allocated(host)
-        .map_err(|_| ValidityError::FailedToFetchBalance)?
-    {
+    if !account.allocated(host)? {
         return Err(ValidityError::EmptyImplicitContract);
     }
 
@@ -236,12 +219,11 @@ fn validate_individual_operation<Host: Runtime>(
     );
 
     // The manager account must be solvent to pay the announced fees.
-    let new_balance = match account.simulate_spending(host, &content.fee) {
-        Ok(Some(new_balance)) => new_balance,
-        Ok(None) => {
+    let new_balance = match account.simulate_spending(host, &content.fee)? {
+        Some(new_balance) => new_balance,
+        None => {
             return Err(ValidityError::CantPayFees(content.fee.clone()));
         }
-        Err(_) => return Err(ValidityError::FailedToFetchBalance),
     };
     log!(
         host,
@@ -253,7 +235,7 @@ fn validate_individual_operation<Host: Runtime>(
 
     let (src_delta, block_fees) =
         crate::compute_fees_balance_updates(account, &content.fee)
-            .map_err(|_| ValidityError::FailedToComputeFeeBalanceUpdate)?;
+            .map_err(ValidityError::FailedToComputeFeeBalanceUpdate)?;
 
     Ok((new_balance, vec![src_delta, block_fees]))
 }
@@ -281,13 +263,9 @@ pub fn execute_validation<Host: Runtime>(
         let (new_source_balance, op_balance_updates) =
             validate_individual_operation(host, &source_account, c)?;
 
-        source_account
-            .set_balance(host, &new_source_balance)
-            .map_err(|_| ValidityError::FailedToUpdateBalance)?;
+        source_account.set_balance(host, &new_source_balance)?;
 
-        source_account
-            .increment_counter(host)
-            .map_err(|_| ValidityError::FailedToIncrementCounter)?;
+        source_account.increment_counter(host)?;
 
         balance_updates.push(op_balance_updates);
     }
