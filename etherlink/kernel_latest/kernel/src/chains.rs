@@ -38,9 +38,7 @@ use tezos_tezlink::{
     block::{AppliedOperation, TezBlock},
     enc_wrappers::BlockNumber,
     operation::{zip_operations, Operation},
-    operation_result::{
-        OperationBatchWithMetadata, OperationDataAndMetadata, ValidityError,
-    },
+    operation_result::{OperationBatchWithMetadata, OperationDataAndMetadata},
 };
 
 pub const ETHERLINK_SAFE_STORAGE_ROOT_PATH: RefPath =
@@ -494,7 +492,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
                 &self.chain_id,
             ) {
                 Ok(receipt) => receipt,
-                Err(ValidityError::RuntimeError(err)) => {
+                Err(tezos_execution::ValidityError::RuntimeError(err)) => {
                     return Err(err.into());
                 }
                 Err(err) => {

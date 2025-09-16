@@ -5,17 +5,65 @@
 use tezos_data_encoding::types::Narith;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
+use tezos_smart_rollup::host::RuntimeError;
 use tezos_smart_rollup::types::PublicKey;
-use tezos_tezlink::{
-    operation::{ManagerOperation, OperationContent, RevealContent},
-    operation_result::{CounterError, ValidityError},
-};
+use tezos_smart_rollup::types::PublicKeyHash;
+use tezos_tezlink::operation::{ManagerOperation, OperationContent, RevealContent};
+use thiserror::Error;
 
 use crate::{
     account_storage::{Manager, TezlinkAccount, TezlinkImplicitAccount},
     context::Context,
     BalanceUpdate,
 };
+
+#[derive(Debug, PartialEq)]
+pub struct CounterError {
+    pub expected: Narith,
+    pub found: Narith,
+}
+
+#[derive(Error, Debug, PartialEq)]
+pub enum ValidityError {
+    #[error("Counter in the past: {0:?}.")]
+    CounterInThePast(CounterError),
+    #[error("Counter in the future: {0:?}.")]
+    CounterInTheFuture(CounterError),
+    #[error("Missing manager contract.")]
+    MissingManagerContract,
+    #[error("The manager key for {0} has not been revealed yet.")]
+    UnrevealedManagerKey(PublicKeyHash),
+    #[error("Cannot pay {0:?} in fees.")]
+    CantPayFees(Narith),
+    #[error("Empty implicit contract.")]
+    EmptyImplicitContract,
+    #[error("Gas limit is too high.")]
+    GasLimitTooHigh,
+    #[error("Storage limit is too high.")]
+    StorageLimitTooHigh,
+    #[error("Invalid signature.")]
+    InvalidSignature,
+    #[error("Failed to fetch account")]
+    FailedToFetchAccount,
+    #[error("Failed to compute fee balance update")]
+    FailedToComputeFeeBalanceUpdate,
+    #[error("Failed to fetch counter")]
+    FailedToFetchCounter,
+    #[error("Failed to fetch manager key")]
+    FailedToFetchManagerKey,
+    #[error("Failed to fetch balance")]
+    FailedToFetchBalance,
+    #[error("Failed to update balance")]
+    FailedToUpdateBalance,
+    #[error("Failed to increment counter.")]
+    FailedToIncrementCounter,
+    #[error("Batch is empty.")]
+    EmptyBatch,
+    #[error("Batch contains operations from multiple sources.")]
+    MultipleSources,
+    #[error("Runtime error: {0}")]
+    RuntimeError(#[from] RuntimeError),
+}
 
 impl TezlinkImplicitAccount {
     /// Inspired from `contract_storage.ml` in the Tezos protocol

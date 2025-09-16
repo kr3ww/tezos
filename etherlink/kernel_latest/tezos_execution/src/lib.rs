@@ -52,6 +52,7 @@ mod address;
 pub mod context;
 mod mir_ctx;
 mod validate;
+pub use validate::ValidityError;
 
 fn reveal<Host: Runtime>(
     host: &mut Host,
@@ -835,7 +836,7 @@ pub fn validate_and_apply_operation<Host: Runtime>(
     level: &BlockNumber,
     now: &Timestamp,
     chain_id: &ChainId,
-) -> Result<Vec<OperationResultSum>, tezos_tezlink::operation_result::ValidityError> {
+) -> Result<Vec<OperationResultSum>, ValidityError> {
     let mut safe_host = SafeStorage {
         host,
         world_state: context.path(),
@@ -1040,7 +1041,7 @@ fn apply_operation<Host: Runtime>(
 mod tests {
     use crate::{
         account_storage::TezlinkOriginatedAccount, address::OriginationNonce,
-        TezlinkImplicitAccount,
+        validate::ValidityError, TezlinkImplicitAccount,
     };
     use mir::ast::{Entrypoint, Micheline};
     use num_traits::ops::checked::CheckedSub;
@@ -1061,11 +1062,10 @@ mod tests {
         },
         operation_result::{
             ApplyOperationError, ApplyOperationErrors, BacktrackedResult, Balance,
-            BalanceTooLow, BalanceUpdate, ContentResult, CounterError,
-            InternalContentWithMetadata, InternalOperationSum, OperationKind,
-            OperationResult, OperationResultSum, Originated, OriginationError,
-            OriginationSuccess, RevealError, RevealSuccess, TransferError,
-            TransferSuccess, TransferTarget, UpdateOrigin, ValidityError,
+            BalanceTooLow, BalanceUpdate, ContentResult, InternalContentWithMetadata,
+            InternalOperationSum, OperationKind, OperationResult, OperationResultSum,
+            Originated, OriginationError, OriginationSuccess, RevealError, RevealSuccess,
+            TransferError, TransferSuccess, TransferTarget, UpdateOrigin,
         },
     };
 
@@ -1493,10 +1493,11 @@ mod tests {
             &ChainId::try_from_bytes(&[0, 0, 0, 0]).unwrap(),
         );
 
-        let expected_error = ValidityError::CounterInTheFuture(CounterError {
-            expected: 1_u64.into(),
-            found: 15_u64.into(),
-        });
+        let expected_error =
+            ValidityError::CounterInTheFuture(crate::validate::CounterError {
+                expected: 1_u64.into(),
+                found: 15_u64.into(),
+            });
 
         assert_eq!(
             src_account.counter(&host).unwrap(),
