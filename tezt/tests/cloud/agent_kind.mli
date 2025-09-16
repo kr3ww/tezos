@@ -65,7 +65,11 @@ module Logs : sig
       a no-op (with a corresponding warning). Any missing directory is automatically
       created. *)
   val scp_logs :
-    destination_root:string -> daemon_name:string -> Agent.t -> unit Lwt.t
+    ?log_dir_name:string ->
+    destination_root:string ->
+    daemon_name:string ->
+    Agent.t ->
+    unit Lwt.t
 
   val scp_profiling :
     destination_root:string -> daemon_name:string -> Agent.t -> unit Lwt.t
