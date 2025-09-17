@@ -682,14 +682,17 @@ fn originate_contract<Host: Runtime>(
         .map_err(|_| OriginationError::FailedToFetchSourceAccount)?;
 
     // The source pays for the impacts of origination on storage space.
-    let (storage_fees_balance_updates, source_balance) =
-        pay_contract_storage_fees(host, source_account, source_balance, total_size)?;
-    balance_updates.extend(storage_fees_balance_updates);
+    let source_balance = pay_contract_storage_fees(
+        host,
+        source_account,
+        source_balance,
+        total_size,
+        &mut balance_updates,
+    )?;
 
     // The source pay for the base origination cost.
-    let (origination_fees_balance_updates, source_balance) =
-        pay_origination_fees(host, source_account, source_balance)?;
-    balance_updates.extend(origination_fees_balance_updates);
+    let source_balance =
+        pay_origination_fees(host, source_account, source_balance, &mut balance_updates)?;
 
     // Update the source account with the new balance
     source_account

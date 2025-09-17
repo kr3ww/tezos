@@ -114,24 +114,26 @@ pub(crate) fn debit_validation_fees(
     Ok(vec![src_update, dest_update])
 }
 
-/// Generates the balance_updates for an origination and returns the new balance
+/// Extends the balance_updates when doing an origination and returns the new balance
 /// Doesn't write the new balance on the disk
 pub fn pay_origination_fees(
     host: &impl Runtime,
     account: &TezlinkImplicitAccount,
     balance: Narith,
-) -> Result<(Vec<BalanceUpdate>, Narith), OriginationError> {
-    let balance_updates =
+    balance_updates: &mut Vec<BalanceUpdate>,
+) -> Result<Narith, OriginationError> {
+    let origination_balance_updates =
         compute_storage_balance_updates(account, ORIGINATION_COST.into())
             .map_err(|_| OriginationError::FailedToComputeBalanceUpdate)?;
 
     let new_balance = debit_source(host, account, balance, &ORIGINATION_COST.into())
         .map_err(|_| OriginationError::FailedToApplyBalanceUpdate)?;
 
-    Ok((balance_updates, new_balance))
+    balance_updates.extend(origination_balance_updates);
+    Ok(new_balance)
 }
 
-/// Generates the balance_update and returns the new balance
+/// Extends the balance_update when paying storage fees and returns the new balance
 /// Doesn't write the new balance on the disk
 /// Balance updates for the impacts of origination on storage space.
 /// storage_fees = size * COST_PER_BYTES
@@ -140,13 +142,16 @@ pub fn pay_contract_storage_fees(
     account: &TezlinkImplicitAccount,
     balance: Narith,
     size: u64,
-) -> Result<(Vec<BalanceUpdate>, Narith), OriginationError> {
+    balance_updates: &mut Vec<BalanceUpdate>,
+) -> Result<Narith, OriginationError> {
     let storage_fees = size * COST_PER_BYTES;
-    let balance_updates = compute_storage_balance_updates(account, storage_fees.into())
-        .map_err(|_| OriginationError::FailedToComputeBalanceUpdate)?;
+    let storage_balance_updates =
+        compute_storage_balance_updates(account, storage_fees.into())
+            .map_err(|_| OriginationError::FailedToComputeBalanceUpdate)?;
 
     let new_balance = debit_source(host, account, balance, &storage_fees.into())
         .map_err(|_| OriginationError::FailedToApplyBalanceUpdate)?;
 
-    Ok((balance_updates, new_balance))
+    balance_updates.extend(storage_balance_updates);
+    Ok(new_balance)
 }
