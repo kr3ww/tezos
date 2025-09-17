@@ -19,7 +19,7 @@ use tezos_tezlink::operation_result::{
 };
 
 /// Applies balance changes by updating both source and destination accounts.
-pub(crate) fn apply_balance_changes(
+fn apply_balance_changes(
     host: &mut impl Runtime,
     giver_account: &impl TezlinkAccount,
     receiver_account: &impl TezlinkAccount,
