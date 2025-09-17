@@ -204,7 +204,7 @@ fn validate_individual_operation<Host: Runtime>(
     );
 
     let (src_delta, block_fees) =
-        crate::compute_fees_balance_updates(account, &content.fee)
+        crate::balance_updates::compute_fees_balance_updates(account, &content.fee)
             .map_err(|_| ValidityError::FailedToComputeFeeBalanceUpdate)?;
 
     Ok((new_balance, vec![src_delta, block_fees]))

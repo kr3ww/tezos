@@ -4,6 +4,10 @@
 
 use account_storage::TezlinkAccount;
 use account_storage::{Manager, TezlinkImplicitAccount, TezlinkOriginatedAccount};
+use address::OriginationNonce;
+use balance_updates::{
+    compute_storage_balance_updates, compute_transfer_balance_updates,
+};
 use context::Context;
 use mir::ast::{AddressHash, Entrypoint, OperationInfo, PublicKeyHash, TransferTokens};
 use mir::{
@@ -12,7 +16,7 @@ use mir::{
     gas::Gas,
     parser::Parser,
 };
-use num_bigint::{BigInt, BigUint};
+use num_bigint::BigUint;
 use num_traits::ops::checked::CheckedMul;
 use num_traits::ops::checked::CheckedSub;
 use std::collections::HashMap;
@@ -36,17 +40,16 @@ use tezos_tezlink::{
         ManagerOperation, OperationContent, Parameter, RevealContent, TransferContent,
     },
     operation_result::{
-        produce_operation_result, Balance, BalanceTooLow, BalanceUpdate, OperationError,
+        produce_operation_result, BalanceTooLow, BalanceUpdate, OperationError,
         OperationResultSum, OriginationError, RevealError, RevealSuccess, TransferError,
-        TransferSuccess, UpdateOrigin,
+        TransferSuccess,
     },
 };
-
-use crate::address::OriginationNonce;
 
 extern crate alloc;
 pub mod account_storage;
 mod address;
+mod balance_updates;
 pub mod context;
 mod validate;
 
@@ -110,7 +113,7 @@ fn transfer_tez<Host: Runtime>(
     receiver_account: &impl TezlinkAccount,
 ) -> Result<TransferSuccess, TransferError> {
     let balance_updates =
-        compute_balance_updates(giver_account, receiver_account, amount)
+        compute_transfer_balance_updates(giver_account, receiver_account, amount)
             .map_err(|_| TransferError::FailedToComputeBalanceUpdate)?;
 
     apply_balance_changes(host, giver_account, receiver_account, &amount.0)?;
@@ -703,9 +706,12 @@ fn originate_contract<Host: Runtime>(
     }
 
     // Compute the initial_balance setup of the smart contract as a balance update for the origination.
-    let mut balance_updates =
-        compute_balance_updates(sender_account, &smart_contract, initial_balance)
-            .map_err(|_| OriginationError::FailedToComputeBalanceUpdate)?;
+    let mut balance_updates = compute_transfer_balance_updates(
+        sender_account,
+        &smart_contract,
+        initial_balance,
+    )
+    .map_err(|_| OriginationError::FailedToComputeBalanceUpdate)?;
 
     // Balance updates for the impacts of origination on storage space.
     // storage_fees = total_size * COST_PER_BYTES
@@ -743,83 +749,6 @@ fn originate_contract<Host: Runtime>(
         lazy_storage_diff: None,
     };
     Ok(dummy_origination_sucess)
-}
-
-/// Prepares balance updates when accounting fees in the format expected by the Tezos operation.
-fn compute_fees_balance_updates(
-    source: &TezlinkImplicitAccount,
-    amount: &Narith,
-) -> Result<
-    (BalanceUpdate, BalanceUpdate),
-    num_bigint::TryFromBigIntError<num_bigint::BigInt>,
-> {
-    let source_delta = BigInt::from_biguint(num_bigint::Sign::Minus, amount.into());
-    let block_fees = BigInt::from_biguint(num_bigint::Sign::Plus, amount.into());
-
-    let source_update = BalanceUpdate {
-        balance: Balance::Account(source.contract()),
-        changes: source_delta.try_into()?,
-        update_origin: UpdateOrigin::BlockApplication,
-    };
-
-    let block_fees = BalanceUpdate {
-        balance: Balance::BlockFees,
-        changes: block_fees.try_into()?,
-        update_origin: UpdateOrigin::BlockApplication,
-    };
-
-    Ok((source_update, block_fees))
-}
-
-/// Prepares balance updates in the format expected by the Tezos operation.
-fn compute_balance_updates(
-    giver: &impl TezlinkAccount,
-    receiver: &impl TezlinkAccount,
-    amount: &Narith,
-) -> Result<Vec<BalanceUpdate>, num_bigint::TryFromBigIntError<num_bigint::BigInt>> {
-    if amount.eq(&0_u64.into()) {
-        return Ok(vec![]);
-    };
-
-    let giver_delta = BigInt::from_biguint(num_bigint::Sign::Minus, amount.into());
-    let receiver_delta = BigInt::from_biguint(num_bigint::Sign::Plus, amount.into());
-
-    let giver_update = BalanceUpdate {
-        balance: Balance::Account(giver.contract()),
-        changes: giver_delta.try_into()?,
-        update_origin: UpdateOrigin::BlockApplication,
-    };
-
-    let receiver_update = BalanceUpdate {
-        balance: Balance::Account(receiver.contract()),
-        changes: receiver_delta.try_into()?,
-        update_origin: UpdateOrigin::BlockApplication,
-    };
-
-    Ok(vec![giver_update, receiver_update])
-}
-
-/// Prepares balance updates when accounting storage fees in the format expected by the Tezos operation.
-fn compute_storage_balance_updates(
-    source: &TezlinkImplicitAccount,
-    fee: BigUint,
-) -> Result<Vec<BalanceUpdate>, num_bigint::TryFromBigIntError<num_bigint::BigInt>> {
-    let source_delta = BigInt::from_biguint(num_bigint::Sign::Minus, fee.clone());
-    let block_fees = BigInt::from_biguint(num_bigint::Sign::Plus, fee);
-
-    let source_update = BalanceUpdate {
-        balance: Balance::Account(source.contract()),
-        changes: source_delta.try_into()?,
-        update_origin: UpdateOrigin::BlockApplication,
-    };
-
-    let block_fees = BalanceUpdate {
-        balance: Balance::StorageFees,
-        changes: block_fees.try_into()?,
-        update_origin: UpdateOrigin::BlockApplication,
-    };
-
-    Ok(vec![source_update, block_fees])
 }
 
 /// Applies balance changes by updating both source and destination accounts.
