@@ -17,6 +17,7 @@ module Cli = struct
     | Overview_pipelines
     | List_pipelines
     | Describe_pipeline of {name : string}
+    | List_jobs_no_dd
 
   type config = {
     mutable verbose : bool;
@@ -70,6 +71,9 @@ module Cli = struct
           ( "--describe-pipeline",
             Arg.String (fun name -> config.action <- Describe_pipeline {name}),
             "NAME Describe a pipeline." );
+          ( "--list-jobs-no-dd",
+            Arg.Unit (fun () -> config.action <- List_jobs_no_dd),
+            " List jobs running on an image without datadog-ci." );
         ]
     in
     Arg.parse
@@ -667,6 +671,11 @@ module Pipeline = struct
           (fun pipeline -> Printf.eprintf "- %s\n" (name pipeline))
           pipelines ;
         exit 1
+
+  let list_jobs_no_dd () =
+    Printf.printf
+      "When done, list of jobs running on image without datadog-ci; + datadog \
+       query to see their frequency"
 end
 
 module Image = struct

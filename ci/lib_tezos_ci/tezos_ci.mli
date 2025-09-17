@@ -49,6 +49,7 @@ module Cli : sig
     | List_pipelines  (** List registered pipelines. *)
     | Describe_pipeline of {name : string}
         (** Describe a registered pipeline. *)
+    | List_jobs_no_dd  (** List jobs running on image without datadog-ci. *)
 
   (** Type of the command-line configuration for the generator binary. *)
   type config = {
@@ -175,6 +176,9 @@ module Pipeline : sig
       If no such pipeline is registered, [exit 1] is called and an
       error message is printed. *)
   val describe_pipeline : string -> unit
+
+  (** List jobs running on an image without [datadog-ci] *)
+  val list_jobs_no_dd : unit -> unit
 end
 
 module Cache : sig

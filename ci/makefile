@@ -25,6 +25,10 @@ overview-pipelines: manifest # List and describe the set of registered pipelines
 %.describe-pipeline: manifest # List and describe the set of registered pipelines
 	cd .. && . ./scripts/version.sh && dune exec ci/bin/main.exe -- --describe-pipeline $*
 
+.PHONY: list-jobs-no-dd
+list-jobs-no-dd: manifest # List and describe the set of jobs running on an image not containing datadog-ci
+	cd .. && . ./scripts/version.sh && dune exec ci/bin/main.exe -- --list-jobs-no-dd
+
 .PHONY: manifest
 manifest:
 	cd .. && ${MAKE} --silent -C manifest
