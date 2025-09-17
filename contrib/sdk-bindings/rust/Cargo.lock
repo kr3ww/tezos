@@ -1542,6 +1542,7 @@ dependencies = [
  "tezos_crypto_rs",
  "tezos_data_encoding",
  "thiserror",
+ "typed-arena",
  "uniffi",
 ]
 
