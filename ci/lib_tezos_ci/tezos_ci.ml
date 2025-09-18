@@ -262,7 +262,14 @@ module Pipeline = struct
             |> List.filter_map (fun Gitlab_ci.Types.{job; optional} ->
                    if not optional then Some job else None)
             |> String_set.of_list)
-      | None -> None
+      | None ->
+          (* TODO filter out jobs of images and start stages? *)
+          if
+            pipeline_name = "merge_train"
+            || pipeline_name = "schedule_extended_test"
+            || pipeline_name = "schedule_cache_refresh"
+          then Printf.printf "%s no needs for %s\n" pipeline_name job_name ;
+          None
     in
     let dependencies =
       match job with
