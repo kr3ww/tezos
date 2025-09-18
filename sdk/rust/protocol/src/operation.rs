@@ -5,7 +5,7 @@
 //! Tezos operations
 /// The whole module is inspired of `src/proto_alpha/lib_protocol/operation_repr.ml` to represent the operation
 use crate::contract::Contract;
-use crate::entrypoint::Entrypoint;
+use crate::entrypoint::{Entrypoint, SimpleEncodedEntrypoint};
 use tezos_crypto_rs::{
     hash::{
         SmartRollupCommitmentHash, SmartRollupHash, SmartRollupStateHash, {BlockHash, BlsSignature},
@@ -47,6 +47,9 @@ pub enum OperationContent {
     /// Set or clear a delegate.
     #[encoding(tag = 110)]
     Delegation(ManagerOperationContent<DelegationContent>),
+    /// Transfer ticket.
+    #[encoding(tag = 158)]
+    TransferTicket(ManagerOperationContent<TransferTicketContent>),
     // SMART_ROLLUP_OPERATION_TAG_OFFSET = 200;
     /// Cement a smart rollup commitment.
     #[encoding(tag = 202)] // SMART_ROLLUP_OPERATION_TAG_OFFSET + 2
@@ -212,6 +215,25 @@ pub struct Script {
 pub struct DelegationContent {
     /// Delegate to set, or `None` to clear.
     pub delegate: Option<PublicKeyHash>,
+}
+
+/// Transfer ticket operation payload.
+#[derive(PartialEq, Debug, Clone, NomReader, BinWriter)]
+pub struct TransferTicketContent {
+    /// Contents of the withdrawn ticket
+    #[encoding(dynamic, bytes)]
+    pub ticket_contents: Vec<u8>,
+    /// Type of the withdrawn ticket's contents
+    #[encoding(dynamic, bytes)]
+    pub ticket_ty: Vec<u8>,
+    /// Ticketer of the withdrawn ticket
+    pub ticket_ticketer: Contract,
+    /// Quantity of the withdrawn ticket.
+    pub ticket_amount: Narith,
+    /// The smart contract address that should receive the tickets.
+    pub destination: Contract,
+    /// The entrypoint of the smart contract address that should receive the tickets.
+    pub entrypoint: SimpleEncodedEntrypoint,
 }
 
 /// Smart rollup cement operation payload.
@@ -731,6 +753,64 @@ mod tests {
     }
 
     /*
+    octez-codec encode "023-PtSeouLo.operation.contents" from '{
+      "kind": "transfer_ticket",
+      "source": "tz4MFCwVMrN89ymtDsPMAXpdgug5SmGcLLJt",
+      "fee": "166",
+      "counter": "2638",
+      "gas_limit": "872",
+      "storage_limit": "45",
+      "ticket_contents": {
+        "prim": "Pair",
+        "args": [
+          { "int": "4" },
+          {
+            "string":
+              "BLsigAARuN6Shd2dG27Yv7bSN4FAre5Djs3sDDAvNFch5ZsGNnkcDZCgv1yHfLYXvuv9oMGFdM4UJVuk3ECva1scZ2NkLnTM7cApctzYU1pA6KJAYn4FWAn2DrCA8FWxS89ciJcdA6gZMD"
+          }
+        ]
+      },
+      "ticket_ty": { "prim": "pair", "args": [ { "prim": "nat" }, { "prim": "signature" } ] },
+      "ticket_ticketer": "KT1WtTP1yGNfJLvBSubDV1H5z1zsKKXzAyGS",
+      "ticket_amount": "52",
+      "destination": "tz3dTHYaJXtJ7LKG328bGtZsH1Zi6Mq3xYkb",
+      "entrypoint": "foo"
+    }'
+    */
+    #[test]
+    fn transfer_ticket_encoding() {
+        let operation = OperationContent::TransferTicket(ManagerOperationContent {
+            source: PublicKeyHash::from_b58check("tz4MFCwVMrN89ymtDsPMAXpdgug5SmGcLLJt").unwrap(),
+            fee: 166.into(),
+            counter: 2638.into(),
+            gas_limit: 872.into(),
+            storage_limit: 45.into(),
+            operation: TransferTicketContent {
+                // octez-client convert data 'Pair 4 "BLsigAARuN6Shd2dG27Yv7bSN4FAre5Djs3sDDAvNFch5ZsGNnkcDZCgv1yHfLYXvuv9oMGFdM4UJVuk3ECva1scZ2NkLnTM7cApctzYU1pA6KJAYn4FWAn2DrCA8FWxS89ciJcdA6gZMD"' from Michelson to binary
+                ticket_contents: hex::decode("07070004010000008e424c736967414152754e36536864326447323759763762534e344641726535446a733373444441764e466368355a73474e6e6b63445a436776317948664c5958767576396f4d4746644d34554a56756b33454376613173635a324e6b4c6e544d3763417063747a5955317041364b4a41596e344657416e32447243413846577853383963694a63644136675a4d44").unwrap(),
+                // octez-client convert data "pair nat signature" from Michelson to binary
+                ticket_ty: hex::decode("076503620367").unwrap(),
+                ticket_ticketer: Contract::from_b58check("KT1WtTP1yGNfJLvBSubDV1H5z1zsKKXzAyGS")
+                    .unwrap(),
+                ticket_amount: 52.into(),
+                destination: Contract::from_b58check("tz3dTHYaJXtJ7LKG328bGtZsH1Zi6Mq3xYkb")
+                    .unwrap(),
+                entrypoint: Entrypoint::try_from("foo").unwrap().into(),
+            },
+        });
+
+        let mut encoded_operation = Vec::new();
+        operation.bin_write(&mut encoded_operation).unwrap();
+
+        let bytes = hex::decode("9e038645200f1586a6c8d291fed4e57aa07da82ec594a601ce14e8062d0000009707070004010000008e424c736967414152754e36536864326447323759763762534e344641726535446a733373444441764e466368355a73474e6e6b63445a436776317948664c5958767576396f4d4746644d34554a56756b33454376613173635a324e6b4c6e544d3763417063747a5955317041364b4a41596e344657416e32447243413846577853383963694a63644136675a4d440000000607650362036701f4ab1300637efe3616ab27663ee0e4be07d80e4c00340002bbd8ad87394758c85afe4a9529a23b1204aa98bd00000003666f6f").unwrap();
+        assert_eq!(bytes, encoded_operation);
+
+        let (bytes, decoded_operation) = OperationContent::nom_read(&encoded_operation).unwrap();
+        assert_eq!(operation, decoded_operation);
+        assert!(bytes.is_empty());
+    }
+
+    /*
     octez-codec encode "023-PtSeouLo.operation.contents_list" from '[
       {
         "kind": "reveal",
@@ -865,6 +945,20 @@ mod tests {
         "gas_limit": "928",
         "storage_limit": "0",
         "delegate": "tz1QfAJGaWpTnrDg8KMGkAtUxAavYnJ7pn13"
+      },
+      {
+        "kind": "transfer_ticket",
+        "source": "tz2DdCuWDUQffJxQLJQb6fk1MDAzKcP9LtMy",
+        "fee": "783",
+        "counter": "5",
+        "gas_limit": "3525",
+        "storage_limit": "466",
+        "ticket_contents": { "prim": "Some", "args": [ { "bytes": "80" } ] },
+        "ticket_ty": { "prim": "option", "args": [ { "prim": "bytes" } ] },
+        "ticket_ticketer": "tz3dTHYaJXtJ7LKG328bGtZsH1Zi6Mq3xYkb",
+        "ticket_amount": "5041",
+        "destination": "tz1YoGoU5x8RsxLb7APXwCssPuH6gcQ9tqpR",
+        "entrypoint": "default"
       }
     ]'
     */
@@ -943,13 +1037,39 @@ mod tests {
             },
         });
 
+        let transfer_ticket = OperationContent::TransferTicket(ManagerOperationContent {
+            source: PublicKeyHash::from_b58check("tz2DdCuWDUQffJxQLJQb6fk1MDAzKcP9LtMy").unwrap(),
+            fee: 783.into(),
+            counter: 5.into(),
+            gas_limit: 3525.into(),
+            storage_limit: 466.into(),
+            operation: TransferTicketContent {
+                // octez-client convert data 'Some 0x80' from Michelson to binary
+                ticket_contents: hex::decode("05090a0000000180").unwrap(),
+                // octez-client convert data "option bytes" from Michelson to binary
+                ticket_ty: hex::decode("05630369").unwrap(),
+                ticket_ticketer: Contract::from_b58check("tz3dTHYaJXtJ7LKG328bGtZsH1Zi6Mq3xYkb")
+                    .unwrap(),
+                ticket_amount: 5041.into(),
+                destination: Contract::from_b58check("tz1YoGoU5x8RsxLb7APXwCssPuH6gcQ9tqpR")
+                    .unwrap(),
+                entrypoint: Entrypoint::default().into(),
+            },
+        });
+
         let content_list = OperationContentList {
-            contents: vec![reveal, transaction, origination, delegation],
+            contents: vec![
+                reveal,
+                transaction,
+                origination,
+                delegation,
+                transfer_ticket,
+            ],
         };
 
         let encoded_content_list = content_list.to_bytes().unwrap();
 
-        let bytes = hex::decode("6b013a3ea68f994f44c4790124ca15f6feda471f07c2d50301f910950201027844c87c7eda69da7248e3aa977247dbaff53c1fead305721cb0ba03001ae231006c013a3ea68f994f44c4790124ca15f6feda471f07c2dd0502b2190080ade204012c7806ce4f30169a32212537d5383b4810d0322c00ffff0a62616c616e63655f6f66000000290100000024747a336a38373378474b3231394472434b594c347573784d3845516748556d4464624a426d013a3ea68f994f44c4790124ca15f6feda471f07c2ef2d03c00dc0843d000000000024020000001f0500055f0369050103690502020000000e037a034c031b031a053d036d0342000000070a00000002dead6e013a3ea68f994f44c4790124ca15f6feda471f07c2bc0404a00700ff00370f64e2866fd59ff21271a806331465a54ccf79").unwrap();
+        let bytes = hex::decode("6b013a3ea68f994f44c4790124ca15f6feda471f07c2d50301f910950201027844c87c7eda69da7248e3aa977247dbaff53c1fead305721cb0ba03001ae231006c013a3ea68f994f44c4790124ca15f6feda471f07c2dd0502b2190080ade204012c7806ce4f30169a32212537d5383b4810d0322c00ffff0a62616c616e63655f6f66000000290100000024747a336a38373378474b3231394472434b594c347573784d3845516748556d4464624a426d013a3ea68f994f44c4790124ca15f6feda471f07c2ef2d03c00dc0843d000000000024020000001f0500055f0369050103690502020000000e037a034c031b031a053d036d0342000000070a00000002dead6e013a3ea68f994f44c4790124ca15f6feda471f07c2bc0404a00700ff00370f64e2866fd59ff21271a806331465a54ccf799e013a3ea68f994f44c4790124ca15f6feda471f07c28f0605c51bd2030000000805090a000000018000000004056303690002bbd8ad87394758c85afe4a9529a23b1204aa98bdb127000090592825e683fbba1d37ddc10c32342e6055585f0000000764656661756c74").unwrap();
         assert_eq!(bytes, encoded_content_list);
 
         let (bytes, decoded_content_list) =
