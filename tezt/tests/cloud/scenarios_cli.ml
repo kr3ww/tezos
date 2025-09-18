@@ -95,6 +95,8 @@ module type Dal = sig
 
   val producer_machine_type : string option
 
+  val archiver_machine_type : string option
+
   val observer_slot_indices : int list
 
   val archiver_slot_indices : int list list
@@ -379,6 +381,16 @@ module Dal () : Dal = struct
         ()
     in
     Option.fold ~none:config.producer_machine_type ~some:Option.some from_cli
+
+  let archiver_machine_type =
+    let from_cli =
+      Clap.optional_string
+        ~section
+        ~long:"archiver-machine-type"
+        ~description:"Machine type used for the DAL archivers"
+        ()
+    in
+    Option.fold ~none:config.archiver_machine_type ~some:Option.some from_cli
 
   let observer_slot_indices =
     config.observer_slot_indices

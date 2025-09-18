@@ -23,6 +23,7 @@ module DAL : sig
     producer_machine_type : string option;
     observer_slot_indices : int list;
     archiver_slot_indices : int list list;
+    archiver_machine_type : string option;
     observer_pkhs : string list;
     protocol : Protocol.t option;
     data_dir : string option;

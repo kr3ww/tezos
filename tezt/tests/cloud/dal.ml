@@ -25,6 +25,7 @@ type configuration = {
   observer_pkhs : string list;
   protocol : Protocol.t;
   producer_machine_type : string option;
+  archiver_machine_type : string option;
   (* The first argument is the deconnection frequency, the second is the
      reconnection delay *)
   echo_rollup : bool;
@@ -1256,6 +1257,7 @@ let register (module Cli : Scenarios_cli.Dal) =
     let observer_pkhs = Cli.observer_pkhs in
     let protocol = Cli.protocol in
     let producer_machine_type = Cli.producer_machine_type in
+    let archiver_machine_type = Cli.archiver_machine_type in
     let etherlink = Cli.etherlink in
     let etherlink_sequencer = Cli.etherlink_sequencer in
     let etherlink_producers = Cli.etherlink_producers in
@@ -1322,6 +1324,7 @@ let register (module Cli : Scenarios_cli.Dal) =
         observer_pkhs;
         protocol;
         producer_machine_type;
+        archiver_machine_type;
         echo_rollup;
         disconnect;
         network;
@@ -1425,8 +1428,11 @@ let register (module Cli : Scenarios_cli.Dal) =
            | Producer _ ->
                let machine_type = configuration.producer_machine_type in
                Agent.Configuration.make ?docker_image ?machine_type ~name ()
-           | Observer _ | Archiver _ | Etherlink_dal_operator
-           | Etherlink_dal_observer _ | Echo_rollup_dal_observer _ ->
+           | Archiver _ ->
+               let machine_type = configuration.archiver_machine_type in
+               Agent.Configuration.make ?docker_image ?machine_type ~name ()
+           | Observer _ | Etherlink_dal_operator | Etherlink_dal_observer _
+           | Echo_rollup_dal_observer _ ->
                Agent.Configuration.make ?docker_image ~name ()
            | Echo_rollup_operator -> default_vm_configuration ~name
            | Etherlink_operator -> default_vm_configuration ~name

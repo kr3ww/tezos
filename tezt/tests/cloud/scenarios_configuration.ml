@@ -23,6 +23,7 @@ module DAL = struct
     producer_machine_type : string option;
     observer_slot_indices : int list;
     archiver_slot_indices : int list list;
+    archiver_machine_type : string option;
     observer_pkhs : string list;
     protocol : Protocol.t option;
     data_dir : string option;
@@ -79,6 +80,7 @@ module DAL = struct
              producer_machine_type;
              observer_slot_indices;
              archiver_slot_indices;
+             archiver_machine_type;
              observer_pkhs;
              protocol;
              data_dir;
@@ -125,6 +127,7 @@ module DAL = struct
                   producer_machine_type,
                   observer_slot_indices,
                   archiver_slot_indices,
+                  archiver_machine_type,
                   observer_pkhs ),
                 (protocol, data_dir, etherlink, etherlink_sequencer) ) ),
             ( ( etherlink_producers,
@@ -164,6 +167,7 @@ module DAL = struct
                      producer_machine_type,
                      observer_slot_indices,
                      archiver_slot_indices,
+                     archiver_machine_type,
                      observer_pkhs ),
                    (protocol, data_dir, etherlink, etherlink_sequencer) ) ),
                ( ( etherlink_producers,
@@ -205,6 +209,7 @@ module DAL = struct
           producer_machine_type;
           observer_slot_indices;
           archiver_slot_indices;
+          archiver_machine_type;
           observer_pkhs;
           protocol;
           data_dir;
@@ -249,13 +254,14 @@ module DAL = struct
                   (dft "bakers" (list string) [])
                   (dft "stake_machine_type" (list string) []))
                (merge_objs
-                  (obj7
+                  (obj8
                      (dft "dal_producers_slot_indices" (list int31) [])
                      (opt "producers" int31)
                      (opt "producers_delay" int31)
                      (opt "producer_machine_type" string)
                      (dft "observer_slot_indices" (list int31) [])
                      (dft "archiver_slot_indices" (list (list int31)) [])
+                     (opt "archiver_machine_type" string)
                      (dft "observer_pkhs" (list string) []))
                   (obj4
                      (opt "protocol" Protocol.encoding)
