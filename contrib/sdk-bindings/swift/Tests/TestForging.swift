@@ -126,6 +126,8 @@ class TestForging: XCTestCase {
     func originationForging() {
         let delegate = try! PublicKeyHash.fromB58check(data: "tz1XFq85mnnXhyhzpNEpxFvrkcuNtFBsSsVu")
         let source = try! PublicKeyHash.fromB58check(data: "tz2RcdU4n2PvJHUNYkS8FPuvcnFmBqEccxb4")
+        let code = Micheline.seq(seq: [])
+        let storage = Micheline.app(prim: Prim.tUnit, seq: [], annots: [])
         let origination = Operation.origination(
           source: source,
           fee: 1,
@@ -133,7 +135,9 @@ class TestForging: XCTestCase {
           gasLimit: 500,
           storageLimit: 7000,
           balance: 90000,
-          delegate: delegate
+          delegate: delegate,
+          code: code,
+          storage: storage
         )
         let rawOrigination = try! origination.forge()
         let expectedBytes: [UInt8] = [

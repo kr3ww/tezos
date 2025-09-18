@@ -6,6 +6,8 @@ from tezos import (
     forge_message,
     forge_operation,
     Operation,
+    Micheline,
+    Prim,
     PublicKey,
     PublicKeyHash,
     BlsSignature,
@@ -109,7 +111,9 @@ def test_origination_forging():
         gas_limit=59,
         storage_limit=109,
         balance=90,
-        delegate=None
+        delegate=None,
+        code=Micheline.SEQ([]),
+        storage=Micheline.APP(Prim.T_UNIT, [], [])
     )
     raw_origination = origination.forge()
     expected_bytes = bytes.fromhex('6d023f3b21e54e98db3845a2a5033d96877f7f9cea8702db043b6d5a0000000005020000000000000002036c')

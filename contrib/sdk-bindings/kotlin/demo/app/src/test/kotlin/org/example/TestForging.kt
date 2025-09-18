@@ -102,7 +102,17 @@ class ForgingTest {
     @OptIn(kotlin.ExperimentalStdlibApi::class) // `hexToByteArray` is experimental
     @Test fun OriginationForging() {
         val source = PublicKeyHash.fromB58check("tz4F2fxv7sKQx9wyoRMteoJwZEZnV9WFU2wL")
-        val origination = Operation.origination(source = source, fee = 72UL, counter = 41UL, gasLimit = 8017UL, storageLimit = 77UL, balance = 400UL, delegate = source)
+        val origination = Operation.origination(
+	    source = source,
+	    fee = 72UL,
+	    counter = 41UL,
+	    gasLimit = 8017UL,
+	    storageLimit = 77UL,
+	    balance = 400UL,
+	    delegate = source,
+            code = Micheline.Seq(emptyList()),
+            storage = Micheline.App(Prim.T_UNIT, emptyList(), emptyList())
+	)
         val rawOrigination = origination.forge()
         val expectedBytes = "6d03421585a37470f6cbba7aeb70d11bc40b2b23dd684829d13e4d9003ff03421585a37470f6cbba7aeb70d11bc40b2b23dd6800000005020000000000000002036c".hexToByteArray()
         assertContentEquals(rawOrigination, expectedBytes)
@@ -212,7 +222,9 @@ class ForgingTest {
             gasLimit = 456UL,
             storageLimit = 428UL,
             balance = 0UL,
-            delegate = pkh
+            delegate = pkh,
+            code = Micheline.Seq(emptyList()),
+            storage = Micheline.App(Prim.T_UNIT, emptyList(), emptyList())
         )
         val transaction = Operation.transaction(
             source = pkh,

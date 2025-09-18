@@ -70,6 +70,7 @@ pub mod operation {
     use super::*;
     use crate::entrypoint::Entrypoint;
     use crate::hash::{BlsSignature, Contract, PublicKey, PublicKeyHash};
+    use crate::micheline::Micheline;
     use crate::Error;
     use tezos_data_encoding::enc::BinWriter;
     use tezos_protocol::operation::{
@@ -142,15 +143,8 @@ pub mod operation {
             }))
         }
 
+        #[allow(clippy::too_many_arguments)]
         /// Build a origination operation.
-        ///
-        /// Its script is always as follows:
-        ///   'script': {
-        ///     'code': [],
-        ///     'storage': {
-        ///       'prim': 'unit'
-        ///     }
-        ///   }
         #[uniffi::constructor]
         pub fn origination(
             source: &PublicKeyHash,
@@ -160,6 +154,8 @@ pub mod operation {
             storage_limit: u64,
             balance: u64,
             delegate: Option<Arc<PublicKeyHash>>,
+            code: Micheline,
+            storage: Micheline,
         ) -> Self {
             Self(OperationContent::Origination(ManagerOperationContent {
                 source: source.0.clone(),
@@ -171,10 +167,8 @@ pub mod operation {
                     balance: balance.into(),
                     delegate: delegate.map(|delegate| delegate.0.clone()),
                     script: Script {
-                        // Seq(&[]).encode(),
-                        code: vec![0x02, 0x00, 0x00, 0x00, 0x00],
-                        // Micheline::App(Prim::unit, &[], NO_ANNS).encode(),
-                        storage: vec![0x03, 0x6c],
+                        code: code.encode(),
+                        storage: storage.encode(),
                     },
                 },
             }))
@@ -216,6 +210,7 @@ mod tests {
     use super::*;
     use crate::entrypoint::Entrypoint;
     use crate::hash::{BlockHash, BlsSignature, Contract, PublicKey, PublicKeyHash};
+    use crate::micheline::{Micheline, Prim};
     use operation::*;
 
     // All messages bytes were generated using `octez-codec encode "alpha.script.expr" from '{ "string": "$MSG" }'`
@@ -493,6 +488,12 @@ mod tests {
     fn origination_forging() {
         let source = PublicKeyHash::from_b58check("tz4Quq6VcCeJVmCknjzTX5kcrhUzcMruoavF").unwrap();
         let (balance, fee, counter, gas_limit, storage_limit) = (0, 0, 812, 74, 98);
+        let code = Micheline::Seq { seq: vec![] };
+        let storage = Micheline::App {
+            prim: Prim::T_unit,
+            seq: vec![],
+            annots: vec![],
+        };
         let origination = Operation::origination(
             &source,
             fee,
@@ -501,6 +502,8 @@ mod tests {
             storage_limit,
             balance,
             None,
+            code,
+            storage,
         );
         let raw_origination = origination.forge().expect(&format!(
             "Forging operation {:?} should succeed",
@@ -536,6 +539,12 @@ mod tests {
     fn origination_delegated_contract_forging() {
         let source = PublicKeyHash::from_b58check("tz1SUWNMC3hUdBRzzrbTbiuGPH1KFVifTQw7").unwrap();
         let (balance, fee, counter, gas_limit, storage_limit) = (1_000_000, 1722, 461, 67_000, 1);
+        let code = Micheline::Seq { seq: vec![] };
+        let storage = Micheline::App {
+            prim: Prim::T_unit,
+            seq: vec![],
+            annots: vec![],
+        };
         let origination = Operation::origination(
             &source,
             fee,
@@ -544,6 +553,8 @@ mod tests {
             storage_limit,
             balance,
             Some(Arc::new(source.clone())),
+            code,
+            storage,
         );
         let raw_origination = origination.forge().expect(&format!(
             "Forging operation {:?} should succeed",
