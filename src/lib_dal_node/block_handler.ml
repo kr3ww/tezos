@@ -161,6 +161,86 @@ let may_update_topics ctxt proto_parameters ~block_level =
     (Node_context.get_gs_worker ctxt)
     committee
 
+(*
+- Ideally, we should use the right plugin to work with the corresponding cells
+- Even if older plugins don't provide the backpointer function, we'll use the
+  one from Alpha/protocol >= T for all cells, as the shape of cells and hashs
+  didn't change. But this will only work for cells produced with protocol >=
+  022_Rio, because the shape / hash function was different
+  + Not an issue for refutations, the 3 months conservative delay since Rio
+    activation is over
+  + Not an issue for Etherlink history replay, because it doesn't use DAL yet
+
+  Question: for the future, should we store the corresponding protocol for
+  each cell? to enable the use of the right plugin for the right skip list?
+  This will be needed if we migrate the skip list in the future. This may also
+  fix the issue of the only RPC that currently depend on the plugin (skip list RPC
+  used for refutations), which is not able to select the right plugin to use, so
+  it uses the last one.
+*)
+let check_skip_list_cells (module Plugin : Dal_plugin.T) ctxt _cctxt
+    _dal_constants ~attested_level =
+  let open Lwt_result_syntax in
+  let store = Node_context.get_store ctxt in
+  let attested_level = Int32.sub attested_level (Random.int32 8l) in
+  let* cells_with_hashes =
+    Store.Skip_list_cells.find_by_level store ~attested_level
+  in
+  let cells_with_hashes =
+    List.map
+      (fun (cell, hash, _slot_index) ->
+        ( Dal_proto_types.Skip_list_cell.to_proto
+            Plugin.Skip_list.cell_encoding
+            cell,
+          Dal_proto_types.Skip_list_hash.to_proto
+            Plugin.Skip_list.hash_encoding
+            hash ))
+      cells_with_hashes
+  in
+  match cells_with_hashes with
+  | [] ->
+      Format.eprintf
+        "@.@. No cell found for attested_level %ld. It's not indexed?@.@."
+        attested_level ;
+      return ()
+  | head :: rest ->
+      let* _ =
+        List.fold_left_es
+          (fun (old_c, old_h) ((new_c, new_h) as next) ->
+            let old_h' = Plugin.Skip_list.cell_hash old_c in
+            let new_h' = Plugin.Skip_list.cell_hash new_c in
+            if
+              Plugin.Skip_list.hash_equal old_h old_h'
+              && Plugin.Skip_list.hash_equal new_h new_h'
+            then
+              Format.eprintf "@.@. Cells hashs are ok for this slot index@.@."
+            else
+              Format.eprintf
+                "@.@. AIE: Wrong computed cells hash for this slot index@.@." ;
+
+            let back_p = Plugin.Skip_list.back_pointer old_c ~index:0 in
+            (match back_p with
+            | Error () ->
+                Format.eprintf
+                  "@.@. AIE: The protocol doesn't support back_pointers \
+                   access@.@."
+            (* Cannot be genesis, as there is another cell after it. *)
+            | Ok None ->
+                Format.eprintf "@.@. Genesis cell @.@." ;
+                assert false
+                (* Cannot be genesis, as there is another cell after it. *)
+            | Ok (Some back_h) ->
+                if Plugin.Skip_list.hash_equal new_h back_h then
+                  Format.eprintf "@.@. Cells are well chained@.@."
+                else Format.eprintf "@.@. AIE: Wrong cells chain@.@.") ;
+
+            return next)
+          head
+          rest
+      in
+
+      return ()
+
 let store_skip_list_cells ctxt cctxt dal_constants ~attested_level
     (module Plugin : Dal_plugin.T) =
   let open Lwt_result_syntax in
@@ -194,6 +274,14 @@ let store_skip_list_cells ctxt cctxt dal_constants ~attested_level
       cells_of_level
   in
   let store = Node_context.get_store ctxt in
+  let* () =
+    check_skip_list_cells
+      (module Plugin : Dal_plugin.T)
+      ctxt
+      cctxt
+      dal_constants
+      ~attested_level
+  in
   Store.Skip_list_cells.insert store ~attested_level cells_of_level
 
 (* This functions counts, for each slot, the number of shards attested by the bakers. *)
