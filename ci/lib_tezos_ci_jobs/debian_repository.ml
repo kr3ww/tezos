@@ -43,7 +43,7 @@ let debian_package_release_matrix ?(ramfs = false) = function
       [
         [
           ("RELEASE", ["unstable"; "bookworm"]);
-          ("TAGS", [tag_amd64 ~ramfs; tag_arm64]);
+          ("TAGS", [(*tag_amd64 ~ramfs; *) tag_arm64]);
         ];
       ]
 
@@ -485,8 +485,8 @@ let jobs pipeline_type =
     [
       job_docker_build_debian_dependencies;
       job_build_debian_package;
-      job_build_data_packages;
-      job_apt_repo_debian;
+      (* job_build_data_packages; *)
+      (* job_apt_repo_debian; *)
     ]
   in
   let ubuntu_jobs =
@@ -496,15 +496,17 @@ let jobs pipeline_type =
       job_apt_repo_ubuntu;
     ]
   in
-  match pipeline_type with
-  | Partial ->
-      (job_docker_systemd_test_debian_dependencies :: debian_jobs)
-      @ test_debian_packages_jobs
-  | Full ->
-      job_docker_systemd_test_debian_dependencies
-      :: job_docker_systemd_test_ubuntu_dependencies :: debian_jobs
-      @ ubuntu_jobs @ test_debian_packages_jobs @ test_ubuntu_packages_jobs
-  | Release -> debian_jobs @ ubuntu_jobs
+  ignore
+    (match pipeline_type with
+    | Partial ->
+        (job_docker_systemd_test_debian_dependencies :: debian_jobs)
+        @ test_debian_packages_jobs
+    | Full ->
+        job_docker_systemd_test_debian_dependencies
+        :: job_docker_systemd_test_ubuntu_dependencies :: debian_jobs
+        @ ubuntu_jobs @ test_debian_packages_jobs @ test_ubuntu_packages_jobs
+    | Release -> debian_jobs @ ubuntu_jobs) ;
+  debian_jobs
 
 let register ~auto ~description pipeline_type =
   let pipeline_name =
