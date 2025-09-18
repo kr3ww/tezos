@@ -512,7 +512,6 @@ mod test {
         let bytecode = CodeStorage::new(&code_hash_voucher)
             .unwrap()
             .get_code(host)
-            .unwrap()
             .unwrap_or_default();
 
         assert_eq!(code_voucher, bytecode);

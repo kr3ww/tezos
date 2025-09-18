@@ -311,8 +311,10 @@ impl<Host: Runtime> Database for EtherlinkVMDB<'_, Host> {
 
     fn code_by_hash(&mut self, code_hash: B256) -> Result<Bytecode, Self::Error> {
         let code_storage = CodeStorage::new(&code_hash)?;
-        let bytecode = code_storage.get_code(self.host)?;
-        Ok(bytecode.unwrap_or_default())
+        code_storage.get_code(self.host).or_else(|e| match e {
+            Error::Runtime(RuntimeError::PathNotFound) => Ok(Bytecode::default()),
+            _ => Err(e),
+        })
     }
 
     fn storage(

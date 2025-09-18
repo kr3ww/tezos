@@ -97,16 +97,14 @@ impl CodeStorage {
         Ok(code_hash)
     }
 
-    pub fn get_code(&self, host: &impl Runtime) -> Result<Option<Bytecode>, Error> {
-        if let Some(code) = get_precompile_bytecode(&self.hash)? {
-            return Ok(Some(code));
+    pub fn get_code(&self, host: &impl Runtime) -> Result<Bytecode, Error> {
+        if let Ok(code) = get_precompile_bytecode(&self.hash) {
+            return Ok(code);
         }
         let code_path = concat(&self.path, &CODE_PATH)?;
         match host.store_read_all(&code_path) {
             Ok(code_bytes) => Bytecode::new_raw_checked(Bytes::from(code_bytes))
-                .map(Some)
                 .map_err(|err| Error::Custom(err.to_string())),
-            Err(RuntimeError::PathNotFound) => Ok(None),
             Err(err) => Err(Error::Runtime(err)),
         }
     }
@@ -135,24 +133,24 @@ impl CodeStorage {
     }
 }
 
-pub fn get_precompile_bytecode(code_hash: &B256) -> Result<Option<Bytecode>, Error> {
+pub fn get_precompile_bytecode(code_hash: &B256) -> Result<Bytecode, Error> {
     if code_hash == &WITHDRAWAL_SOL_CODE_HASH {
-        Ok(Some(Bytecode::new_legacy(
+        Ok(Bytecode::new_legacy(
             Bytes::from_hex(WITHDRAWAL_SOL_CONTRACT)
                 .map_err(|err| Error::Custom(err.to_string()))?,
-        )))
+        ))
     } else if code_hash == &FA_BRIDGE_SOL_CODE_HASH {
-        Ok(Some(Bytecode::new_legacy(
+        Ok(Bytecode::new_legacy(
             Bytes::from_hex(FA_BRIDGE_SOL_CONTRACT)
                 .map_err(|err| Error::Custom(err.to_string()))?,
-        )))
+        ))
     } else if code_hash == &INTERNAL_FORWARDER_SOL_CODE_HASH {
-        Ok(Some(Bytecode::new_legacy(
+        Ok(Bytecode::new_legacy(
             Bytes::from_hex(INTERNAL_FORWARDER_SOL_CONTRACT)
                 .map_err(|err| Error::Custom(err.to_string()))?,
-        )))
+        ))
     } else {
-        Ok(None)
+        Err(Error::Runtime(RuntimeError::PathNotFound))
     }
 }
 
@@ -166,6 +164,7 @@ mod test {
         state::Bytecode,
     };
     use tezos_evm_runtime::runtime::MockKernelHost;
+    use tezos_smart_rollup_host::runtime::RuntimeError;
 
     #[test]
     fn test_empty_contract_hash_matches_default() {
@@ -186,10 +185,7 @@ mod test {
             .expect("Could not create code storage");
         let code_storage =
             CodeStorage::new(&code_hash).expect("Could not create code storage");
-        let found_code = code_storage
-            .get_code(&host)
-            .expect("Could not retrieve code")
-            .expect("Code should exist");
+        let found_code = code_storage.get_code(&host).expect("Code should exist");
         assert_eq!(
             found_code,
             Bytecode::new_raw_checked(Bytes::from(code))
@@ -280,8 +276,9 @@ mod test {
         let code_hash = CodeStorage::add(&mut host, &code, None).unwrap();
         let code_storage = CodeStorage::new(&code_hash).unwrap();
         CodeStorage::delete(&mut host, &code_hash).unwrap();
-        let empty_code = code_storage.get_code(&host).unwrap();
-
-        assert_eq!(empty_code, None);
+        assert_eq!(
+            code_storage.get_code(&host).unwrap_err(),
+            crate::Error::Runtime(RuntimeError::PathNotFound)
+        )
     }
 }

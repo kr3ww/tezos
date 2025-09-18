@@ -694,7 +694,6 @@ mod test {
                         .unwrap()
                         .get_code(&host)
                         .unwrap()
-                        .unwrap()
                         .original_bytes()
                 )
             }
