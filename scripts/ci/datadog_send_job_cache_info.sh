@@ -25,7 +25,6 @@ fi
 
 CARGO_CACHE_DIR=$CI_PROJECT_DIR/.cargo/registry/cache
 DUNE_CACHE_ROOT=$CI_PROJECT_DIR/_dune_cache
-SCCACHE_DIR=$CI_PROJECT_DIR/_sccache
 RUST_DEPS_TARGET_DIR=$CI_PROJECT_DIR/_target/rust_deps
 RUSTZCASH_DEPS_TARGET_DIR=$CI_PROJECT_DIR/_target/rustzcash_deps
 ETHERLINK_WASM_RUNTIME_TARGET_DIR=$CI_PROJECT_DIR/_target/etherlink_wasm_runtime
@@ -62,7 +61,6 @@ get_cache_size() {
 # Get cache sizes and set environment variables
 get_cache_size "$DUNE_CACHE_ROOT" "CACHE_DUNE"
 get_cache_size "$CARGO_CACHE_DIR" "CACHE_CARGO"
-get_cache_size "$SCCACHE_DIR" "CACHE_SCCACHE"
 get_cache_size "$RUST_DEPS_TARGET_DIR" "CACHE_RUST_DEPS"
 get_cache_size "$RUSTZCASH_DEPS_TARGET_DIR" "CACHE_RUSTZCASH_DEPS"
 get_cache_size "$ETHERLINK_WASM_RUNTIME_TARGET_DIR" "CACHE_ETHERLINK_WASM_RUNTIME"
@@ -74,6 +72,10 @@ if command -v datadog-ci > /dev/null 2>&1; then
   echo "CACHE_TAGS=$CACHE_TAGS"
   # FIXME LATER use "datadog-ci tag --level job --tags-file my_tags.json"
   eval "DATADOG_SITE=datadoghq.eu datadog-ci tag --level job ${CACHE_TAGS}"
+  if command -v sccache > /dev/null 2>&1; then
+    # send sccache metrics to datadog
+    ./scripts/ci/send_sccache_metrics.sh
+  fi
 else
   echo "'datadog-ci' not installed, no job info sent to Datadog"
 fi
