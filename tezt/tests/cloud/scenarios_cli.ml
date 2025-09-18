@@ -179,9 +179,11 @@ module Dal () : Dal = struct
             Scenarios_configuration.DAL.encoding
             options
         with
-        | Json_encoding.Cannot_destruct (_, e) as exn ->
+        | Json_encoding.Cannot_destruct (path, e) as exn ->
             Log.error
-              "Cannot load config file: %s - %s"
+              "Cannot load DAL config file at %a : %s - %s"
+              (fun path -> Json_query.print_path_as_json_pointer path)
+              path
               (Printexc.to_string exn)
               (Printexc.to_string e) ;
             raise exn
