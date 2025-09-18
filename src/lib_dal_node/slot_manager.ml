@@ -771,16 +771,16 @@ let store_slot_headers ~number_of_slots ~block_level slot_headers node_store =
 let update_selected_slot_headers_statuses ~block_level ~attestation_lag
     ~number_of_slots attested_slots node_store =
   let slot_header_statuses_store = Store.slot_header_statuses node_store in
-  Store.Statuses.update_selected_slot_headers_statuses
+  Store.Statuses.update_selected_slot_headers_statuses_2
     ~block_level
     ~attestation_lag
     ~number_of_slots
     attested_slots
     slot_header_statuses_store
 
-let get_slot_status ~slot_id node_store =
+let get_slot_status_3 ~slot_id node_store =
   let slot_header_statuses_store = Store.slot_header_statuses node_store in
-  Store.Statuses.get_slot_status ~slot_id slot_header_statuses_store
+  Store.Statuses.get_slot_status_2 ~slot_id slot_header_statuses_store
 
 let get_slot_shard (store : Store.t) (slot_id : Types.slot_id) shard_index =
   Store.Shards.read (Store.shards store) slot_id shard_index

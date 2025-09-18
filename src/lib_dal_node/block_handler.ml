@@ -88,7 +88,7 @@ let remove_old_level_stored_data proto_parameters ctxt current_level =
          let number_of_slots = proto_parameters.Types.number_of_slots in
          let* () =
            let* res =
-             Store.Statuses.remove_level_status
+             Store.Statuses.remove_level_status_2
                ~level:oldest_level
                (Store.slot_header_statuses store)
            in

@@ -255,7 +255,7 @@ module Slots_handlers = struct
     call_handler1 (fun () ->
         let store = Node_context.get_store ctxt in
         let slot_id : Types.slot_id = {slot_level; slot_index} in
-        Slot_manager.get_slot_status ~slot_id store)
+        Slot_manager.get_slot_status_3 ~slot_id store)
 
   let get_slot_shard ctxt slot_level slot_index shard_index () () =
     call_handler1 (fun () ->
@@ -324,7 +324,7 @@ module Profile_handlers = struct
             Lwt.return_some (`Ok (slot_index, num_stored))
           else
             let* res =
-              Store.Statuses.get_slot_status
+              Store.Statuses.get_slot_status_2
                 statuses_store
                 ~slot_id:{slot_level = published_level; slot_index}
             in

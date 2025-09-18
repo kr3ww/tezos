@@ -90,32 +90,32 @@ end
 module Statuses : sig
   (** A store keeping the attestation status of slot ids. *)
 
-  type t
+  type t2
 
   (** [update_selected_slot_headers_statuses ~block_level
       ~attestation_lag ~number_of_slots attested is_attested store]
       updates the status of all accepted slots at level [block_level -
       attestation_lag] to either `Attested ([attested] returns [true])
       or `Unattested (when [attested] returns [false]). *)
-  val update_selected_slot_headers_statuses :
+  val update_selected_slot_headers_statuses_2 :
     block_level:int32 ->
     attestation_lag:int ->
     number_of_slots:int ->
     (int -> bool) ->
-    t ->
+    t2 ->
     unit tzresult Lwt.t
 
   (** [get_slot_status ~slot_id store] returns the status associated
       to the given accepted [slot_id], or [None] if no status is
       associated to the [slot_id]. *)
-  val get_slot_status :
+  val get_slot_status_2 :
     slot_id:Types.slot_id ->
-    t ->
+    t2 ->
     (Types.header_status, [> Errors.other | Errors.not_found]) result Lwt.t
 
   (** [remove_level_status ~level store] removes the status of all the
       slot ids published at the given level. *)
-  val remove_level_status : level:int32 -> t -> unit tzresult Lwt.t
+  val remove_level_status_2 : level:int32 -> t2 -> unit tzresult Lwt.t
 end
 
 module Commitment_indexed_cache : sig
@@ -197,7 +197,7 @@ val skip_list_cells : t -> Dal_store_sqlite3.Skip_list_cells.t
 
 (** [slot_header_statuses t] returns the statuses store  associated with the store
     [t]. *)
-val slot_header_statuses : t -> Statuses.t
+val slot_header_statuses : t -> Statuses.t2
 
 (** [slots t] returns the slots store associated with the store
     [t]. *)

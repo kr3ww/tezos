@@ -185,7 +185,7 @@ val update_selected_slot_headers_statuses :
     accepted slot of id [slot_id] or [None] if no status is currently
     stored for that slot id.
 *)
-val get_slot_status :
+val get_slot_status_3 :
   slot_id:Types.slot_id ->
   Store.t ->
   (Types.header_status, [Errors.other | Errors.not_found]) result Lwt.t

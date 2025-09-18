@@ -660,7 +660,7 @@ module Traps = struct
 end
 
 module Statuses = struct
-  type t = (int32, int, Types.header_status) KVS.t
+  type t2 = (int32, int, Types.header_status) KVS.t
 
   let file_layout ~root_dir slot_level =
     (* The number of entries per file is the number of slots. We put
@@ -736,14 +736,14 @@ module Statuses = struct
             return_unit)
       (0 -- (number_of_slots - 1))
 
-  let update_selected_slot_headers_statuses ~block_level ~attestation_lag
+  let update_selected_slot_headers_statuses_2 ~block_level ~attestation_lag
       ~number_of_slots attested t =
     let published_level = Int32.(sub block_level (of_int attestation_lag)) in
     update_slot_headers_attestation ~published_level ~number_of_slots t attested
 
-  let get_slot_status ~slot_id t = find_status t slot_id
+  let get_slot_status_2 ~slot_id t = find_status t slot_id
 
-  let remove_level_status ~level t = KVS.remove_file t file_layout level
+  let remove_level_status_2 ~level t = KVS.remove_file t file_layout level
 end
 
 module Commitment_indexed_cache =
@@ -844,7 +844,7 @@ end
 
 (** Store context *)
 type t = {
-  slot_header_statuses : Statuses.t;
+  slot_header_statuses : Statuses.t2;
   shards : Shards.t;
   slots : Slots.t;
   traps : Traps.t;
