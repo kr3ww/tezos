@@ -230,7 +230,11 @@ open struct
          {shards}"
       ~level:Notice
       ~pp1:Block_hash.pp
-      ~pp4:Format.(pp_print_list pp_print_int)
+      ~pp4:
+        Format.(
+          pp_print_list
+            ~pp_sep:(fun ppf () -> pp_print_string ppf ",")
+            pp_print_int)
       ("hash", Block_hash.encoding)
       ("level", Data_encoding.int32)
       ("round", Data_encoding.int32)
