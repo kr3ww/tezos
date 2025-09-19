@@ -263,12 +263,29 @@ module Pipeline = struct
                    if not optional then Some job else None)
             |> String_set.of_list)
       | None ->
-          (* TODO filter out jobs of images and start stages? *)
+          (* TODO exclude all images jobs *)
+          let excluded_image_jobs =
+            [
+              "oc.docker:ci:amd64";
+              "oc.docker:ci:arm64";
+              "oc.docker:jsonnet:amd64";
+              "oc.docker:client-libs-dependencies";
+              "oc.docker:rust-toolchain:amd64";
+              "oc.docker:rust-sdk-bindings:amd64";
+            ]
+          in
           if
+            List.exists
+              (fun name -> String.equal name job_name)
+              excluded_image_jobs
+          then () (* TODO filter out jobs of images and start stages? *)
+          else
+            (*if
             pipeline_name = "merge_train"
             || pipeline_name = "schedule_extended_test"
             || pipeline_name = "schedule_cache_refresh"
-          then Printf.printf "%s no needs for %s\n" pipeline_name job_name ;
+          then *)
+            Printf.printf "%s no needs for %s\n" pipeline_name job_name ;
           None
     in
     let dependencies =
