@@ -679,10 +679,15 @@ pub fn start_simulation_mode<Host: Runtime>(
 #[cfg(test)]
 mod tests {
 
-    use evm_execution::{
-        account_storage, configuration::EVMVersion, precompiles::PrecompileBTreeMap,
-    };
+    use alloy_primitives::{hex::FromHex, Address};
+    use evm_execution::configuration::EVMVersion;
     use primitive_types::H256;
+    use revm::{context::transaction::AccessList, primitives::hardfork::SpecId};
+    use revm_etherlink::{
+        alloy_to_h160,
+        precompiles::provider::EtherlinkPrecompiles,
+        storage::world_state_handler::{account_path, new_world_state_handler},
+    };
     use tezos_ethereum::{block::BlockConstants, tx_signature::TxSignature};
     use tezos_evm_runtime::runtime::MockKernelHost;
 
@@ -773,45 +778,59 @@ mod tests {
         let block = BlockConstants::first_block(
             timestamp,
             chain_id.unwrap(),
-            block_fees.unwrap(),
+            dbg!(block_fees.unwrap()),
             crate::block::GAS_LIMIT,
             H160::zero(),
         );
-        let mut evm_account_storage = account_storage::init_account_storage().unwrap();
+        let mut evm_account_storage = new_world_state_handler().unwrap();
 
         let callee = None;
-        let caller = H160::from_low_u64_be(117);
+        let caller =
+            Address::from_hex("0x2424242424242424242424242424242424242424").unwrap();
+        // give some funds to caller
+        let mut caller_account = evm_account_storage
+            .get_or_create(host, &account_path(&caller).unwrap())
+            .unwrap();
+        let mut info = caller_account.info(host).unwrap();
+        info.balance = u256_to_alloy(&U256::from(u128::MAX));
+        caller_account.set_info_without_code(host, info).unwrap();
         let transaction_value = U256::from(0);
         let call_data: Vec<u8> = hex::decode(STORAGE_CONTRACT_INITIALIZATION).unwrap();
 
         // gas limit was estimated using Remix on Shanghai network (256,842)
         // plus a safety margin for gas accounting discrepancies
         let gas_limit = 300_000;
-        let gas_price = U256::from(21000);
-        // create contract
-        let outcome = evm_execution::run_transaction(
+        let gas_price = 1000000000u128; // 1 gwei
+                                        // create contract
+        let outcome = revm_etherlink::run_transaction(
             host,
+            SpecId::default(),
             &block,
             &mut evm_account_storage,
-            &PrecompileBTreeMap::new(),
-            &EVMVersion::current_test_config(),
-            callee,
+            EtherlinkPrecompiles::new(),
             caller,
-            call_data,
-            Some(gas_limit),
+            callee,
+            call_data.into(),
+            gas_limit,
             gas_price,
-            transaction_value,
-            false,
+            u256_to_alloy(&transaction_value),
+            AccessList::default(),
             None,
-            empty_access_list(),
+            None,
         );
+        dbg!(&outcome);
         assert!(outcome.is_ok(), "contract should have been created");
-        let outcome = outcome.unwrap();
-        assert!(
-            outcome.is_some(),
-            "execution should have produced some outcome"
-        );
-        outcome.unwrap().new_address().unwrap()
+        match outcome {
+            Ok(revm_etherlink::ExecutionOutcome {
+                result:
+                    revm::context::result::ExecutionResult::Success {
+                        output: revm::context::result::Output::Create(_, Some(address)),
+                        ..
+                    },
+                ..
+            }) => alloy_to_h160(&address),
+            other => panic!("ERROR: ended up in {other:?}"),
+        }
     }
 
     #[test]

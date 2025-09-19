@@ -17,10 +17,11 @@
 
 use crate::transaction::TransactionContent;
 
-use evm_execution::account_storage::{account_path, EthereumAccountStorage};
 use evm_execution::handler::ExecutionOutcome;
 use evm_execution::EthereumError;
 use primitive_types::{H160, H256, U256};
+use revm_etherlink::storage::world_state_handler::{account_path, WorldStateHandler};
+use revm_etherlink::{h160_to_alloy, u256_to_alloy};
 use tezos_ethereum::access_list::AccessListItem;
 use tezos_ethereum::block::BlockFees;
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
@@ -168,7 +169,7 @@ impl FeeUpdates {
     pub fn apply(
         &self,
         host: &mut impl Runtime,
-        accounts: &mut EthereumAccountStorage,
+        accounts: &mut WorldStateHandler,
         caller: H160,
         sequencer_pool_address: Option<H160>,
     ) -> Result<(), anyhow::Error> {
@@ -178,14 +179,20 @@ impl FeeUpdates {
             "Applying {self:?} for {caller}"
         );
 
-        let caller_account_path = account_path(&caller)?;
+        let caller_account_path = account_path(&h160_to_alloy(&caller))?;
         let mut caller_account = accounts.get_or_create(host, &caller_account_path)?;
-        if !caller_account.balance_remove(host, self.charge_user_amount)? {
+        let mut info = caller_account.info(host)?;
+        let Some(new_balance) = info
+            .balance
+            .checked_sub(u256_to_alloy(&self.charge_user_amount))
+        else {
             return Err(anyhow::anyhow!(
-                "Failed to charge {caller} additional fees of {}",
+                "Failed to charge {caller} additional fees of {}: insufficient balance",
                 self.charge_user_amount
             ));
-        }
+        };
+        info.balance = new_balance;
+        caller_account.set_info(host, info)?;
 
         let sequencer = match sequencer_pool_address {
             None => {
@@ -202,11 +209,20 @@ impl FeeUpdates {
             }
         };
 
-        let sequencer_account_path = account_path(&sequencer)?;
-        accounts
-            .get_or_create(host, &sequencer_account_path)?
-            .balance_add(host, self.compensate_sequencer_amount)?;
-
+        let sequencer_account_path = account_path(&h160_to_alloy(&sequencer))?;
+        let mut account = accounts.get_or_create(host, &sequencer_account_path)?;
+        let mut info = account.info(host)?;
+        let Some(new_balance) = info
+            .balance
+            .checked_add(u256_to_alloy(&self.compensate_sequencer_amount))
+        else {
+            return Err(anyhow::anyhow!(
+                "Failed to compensate sequencer {sequencer} of {}: balance overflow",
+                self.compensate_sequencer_amount
+            ));
+        };
+        info.balance = new_balance;
+        account.set_info(host, info)?;
         Ok(())
     }
 }
@@ -309,8 +325,10 @@ fn gas_as_u64(gas_for_fees: U256) -> Result<u64, EthereumError> {
 mod tests {
     use super::*;
     use evm::ExitSucceed;
-    use evm_execution::account_storage::{account_path, EthereumAccountStorage};
     use primitive_types::{H160, U256};
+    use revm_etherlink::{
+        alloy_to_u256, storage::world_state_handler::new_world_state_handler,
+    };
     use tezos_evm_runtime::runtime::MockKernelHost;
 
     use proptest::prelude::*;
@@ -363,8 +381,7 @@ mod tests {
     fn apply_updates_balances_no_sequencer() {
         // Arrange
         let mut host = MockKernelHost::default();
-        let mut evm_account_storage =
-            evm_execution::account_storage::init_account_storage().unwrap();
+        let mut evm_account_storage = new_world_state_handler().unwrap();
 
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
         let balance = U256::from(1000);
@@ -403,8 +420,7 @@ mod tests {
         let sequencer_address =
             address_from_str("0123456789ABCDEF0123456789ABCDEF01234567");
 
-        let mut evm_account_storage =
-            evm_execution::account_storage::init_account_storage().unwrap();
+        let mut evm_account_storage = new_world_state_handler().unwrap();
 
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
         let balance = U256::from(1000);
@@ -457,8 +473,7 @@ mod tests {
     fn apply_fails_user_charge_too_large() {
         // Arrange
         let mut host = MockKernelHost::default();
-        let mut evm_account_storage =
-            evm_execution::account_storage::init_account_storage().unwrap();
+        let mut evm_account_storage = new_world_state_handler().unwrap();
 
         let address = address_from_str("af1276cbb260bb13deddb4209ae99ae6e497f446");
         let balance = U256::from(1000);
@@ -511,27 +526,29 @@ mod tests {
 
     fn get_balance(
         host: &mut MockKernelHost,
-        evm_account_storage: &mut EthereumAccountStorage,
+        evm_account_storage: &mut WorldStateHandler,
         address: H160,
     ) -> U256 {
         let account = evm_account_storage
-            .get_or_create(host, &account_path(&address).unwrap())
+            .get_or_create(host, &account_path(&h160_to_alloy(&address)).unwrap())
             .unwrap();
-        account.balance(host).unwrap()
+        let info = account.info(host).unwrap();
+        alloy_to_u256(&info.balance)
     }
 
     fn set_balance(
         host: &mut MockKernelHost,
-        evm_account_storage: &mut EthereumAccountStorage,
+        evm_account_storage: &mut WorldStateHandler,
         address: H160,
         balance: U256,
     ) {
         let mut account = evm_account_storage
-            .get_or_create(host, &account_path(&address).unwrap())
+            .get_or_create(host, &account_path(&h160_to_alloy(&address)).unwrap())
             .unwrap();
-        assert!(account.balance(host).unwrap().is_zero());
-
-        account.balance_add(host, balance).unwrap();
+        let mut info = account.info(host).unwrap();
+        assert!(info.balance.is_zero());
+        info.balance = info.balance.saturating_add(u256_to_alloy(&balance));
+        account.set_info(host, info).unwrap();
     }
 
     fn mock_execution_outcome(gas_used: u64) -> ExecutionOutcome {

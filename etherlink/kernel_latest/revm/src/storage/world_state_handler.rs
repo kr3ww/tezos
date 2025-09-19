@@ -405,7 +405,7 @@ impl StorageAccount {
         )
     }
 
-    pub(crate) fn read_ticket_balance(
+    pub fn read_ticket_balance(
         &self,
         host: &impl Runtime,
         ticket_hash: &U256,

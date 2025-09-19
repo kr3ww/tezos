@@ -5,7 +5,7 @@
 
 use crate::{custom, Error};
 use primitive_types::{H160, H256, U256 as PU256};
-use revm::primitives::{Address, U256};
+use revm::primitives::{Address, B256, U256};
 use rlp::{Decodable, Rlp, RlpDecodable, RlpEncodable};
 
 #[derive(Debug, Eq, PartialEq, Clone, RlpEncodable, RlpDecodable, Default)]
@@ -42,4 +42,12 @@ pub fn alloy_to_u256(value: &U256) -> PU256 {
 
 pub fn alloy_to_h160(value: &Address) -> H160 {
     H160::from_slice(value.as_slice())
+}
+
+pub fn h256_to_alloy(value: &H256) -> B256 {
+    B256::from_slice(&value.to_fixed_bytes())
+}
+
+pub fn alloy_to_h256(value: &B256) -> H256 {
+    H256::from_slice(value.as_slice())
 }

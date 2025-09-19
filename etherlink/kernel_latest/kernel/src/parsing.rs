@@ -22,6 +22,7 @@ use crate::{
 use evm_execution::fa_bridge::deposit::FaDeposit;
 use evm_execution::fa_bridge::TICKS_PER_FA_DEPOSIT_PARSING;
 use primitive_types::U256;
+use revm_etherlink::alloy_to_u256;
 use rlp::Encodable;
 use sha3::{Digest, Keccak256};
 use tezos_crypto_rs::{hash::ContractKt1Hash, PublicKeySignatureVerifier};
@@ -686,7 +687,10 @@ impl<Mode: Parsable> InputResult<Mode> {
         match Deposit::try_parse(ticket, receiver, inbox_level, inbox_msg_id) {
             Ok((deposit, chain_id)) => {
                 log!(host, Info, "Parsed from input: {}", deposit.display());
-                Self::Input(Input::Deposit((deposit, chain_id)))
+                Self::Input(Input::Deposit((
+                    deposit,
+                    chain_id.map(|v| alloy_to_u256(&v)),
+                )))
             }
             Err(err) => {
                 log!(

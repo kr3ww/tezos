@@ -12,8 +12,8 @@ resolver = "2"
 members = [
   "ethereum",
   "kernel",
-  "evm_execution",
   "evm_evaluation",
+  "evm_execution",
   "indexable_storage",
   "logging",
   "storage",

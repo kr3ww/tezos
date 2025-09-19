@@ -10,13 +10,17 @@ use alloy_sol_types::SolEvent;
 use ethereum::Log;
 use evm::{Config, ExitError};
 use evm_execution::{
-    account_storage::{account_path, AccountStorageError, EthereumAccountStorage},
     handler::{ExecutionOutcome, ExecutionResult},
-    utilities::alloy::{h160_to_alloy, u256_to_alloy},
     EthereumError,
 };
-use primitive_types::{H160, H256, U256};
-use rlp::{Decodable, DecoderError, Encodable, Rlp, RlpEncodable};
+use primitive_types::{H160, H256};
+use revm::primitives::{Address, U256};
+use revm_etherlink::{
+    alloy_to_h160, alloy_to_u256, h160_to_alloy,
+    storage::world_state_handler::{account_path, WorldStateHandler},
+    u256_to_alloy,
+};
+use rlp::{Decodable, DecoderError, Encodable, Rlp, RlpStream};
 use sha3::{Digest, Keccak256};
 use tezos_ethereum::{
     rlp_helpers::{decode_field, next},
@@ -52,38 +56,47 @@ alloy_sol_types::sol! {
 }
 
 /// Native token deposit
-#[derive(Debug, PartialEq, Clone, RlpEncodable)]
+#[derive(Debug, PartialEq, Clone)]
 pub struct Deposit {
     /// Deposit amount in wei
     pub amount: U256,
     /// Deposit receiver on L2
-    pub receiver: H160,
+    pub receiver: Address,
     /// Inbox level containing the original deposit message
     pub inbox_level: u32,
     /// Inbox message id
     pub inbox_msg_id: u32,
 }
 
+impl Encodable for Deposit {
+    fn rlp_append(&self, s: &mut RlpStream) {
+        s.begin_list(4);
+        s.append(&alloy_to_u256(&self.amount));
+        s.append(&alloy_to_h160(&self.receiver));
+        s.append(&self.inbox_level);
+        s.append(&self.inbox_msg_id);
+    }
+}
+
 impl Deposit {
-    const RECEIVER_LENGTH: usize = std::mem::size_of::<H160>();
+    const RECEIVER_LENGTH: usize = std::mem::size_of::<Address>();
 
     const RECEIVER_AND_CHAIN_ID_LENGTH: usize =
         Self::RECEIVER_LENGTH + std::mem::size_of::<U256>();
 
     fn parse_receiver(
         input: MichelsonBytes,
-    ) -> Result<(H160, Option<U256>), BridgeError> {
+    ) -> Result<(Address, Option<U256>), BridgeError> {
         let input_bytes = input.0;
         let input_length = input_bytes.len();
         if input_length == Self::RECEIVER_LENGTH {
             // Legacy format, input is exactly the receiver EVM address
-            let receiver = H160::from_slice(&input_bytes);
+            let receiver = Address::from_slice(&input_bytes);
             Ok((receiver, None))
         } else if input_length == Self::RECEIVER_AND_CHAIN_ID_LENGTH {
             // input is receiver followed by chain id
-            let receiver = H160::from_slice(&input_bytes[..Self::RECEIVER_LENGTH]);
-            let chain_id =
-                U256::from_little_endian(&input_bytes[Self::RECEIVER_LENGTH..]);
+            let receiver = Address::from_slice(&input_bytes[..Self::RECEIVER_LENGTH]);
+            let chain_id = U256::from_le_slice(&input_bytes[Self::RECEIVER_LENGTH..]);
             Ok((receiver, Some(chain_id)))
         } else {
             Err(BridgeError::InvalidDepositReceiver(input_bytes))
@@ -105,8 +118,10 @@ impl Deposit {
         // bytes. Afterward it's transform to `u64` to use `eth_from_mutez`, it's
         // obviously safe as we deposit CTEZ and the amount is limited by
         // the XTZ quantity.
-        let amount_mutez: u64 = U256::from_little_endian(&amount_bytes).as_u64();
-        let amount: U256 = eth_from_mutez(amount_mutez);
+        let amount_mutez: u64 = U256::from_le_slice(&amount_bytes)
+            .try_into()
+            .map_err(|_| BridgeError::InvalidDepositReceiver(amount_bytes))?;
+        let amount: U256 = u256_to_alloy(&eth_from_mutez(amount_mutez));
 
         // EVM address of the receiver and chain id both come from the
         // Michelson byte parameter.
@@ -131,11 +146,10 @@ impl Deposit {
     /// Signature: Deposit(uint256,address,uint256,uint256)
     pub fn event_log(&self) -> Log {
         let event_data = SolBridgeDepositEvent {
-            receiver: h160_to_alloy(&self.receiver),
-            amount: u256_to_alloy(&self.amount).unwrap_or_default(),
-            inbox_level: u256_to_alloy(&U256::from(self.inbox_level)).unwrap_or_default(),
-            inbox_msg_id: u256_to_alloy(&U256::from(self.inbox_msg_id))
-                .unwrap_or_default(),
+            receiver: self.receiver,
+            amount: self.amount,
+            inbox_level: U256::from(self.inbox_level),
+            inbox_msg_id: U256::from(self.inbox_msg_id),
         };
 
         let data = SolBridgeDepositEvent::encode_data(&event_data);
@@ -178,8 +192,10 @@ impl Decodable for Deposit {
         match decoder.item_count()? {
             2 => {
                 let mut it = decoder.iter();
-                let amount: U256 = decode_field(&next(&mut it)?, "amount")?;
-                let receiver: H160 = decode_field(&next(&mut it)?, "receiver")?;
+                let amount: U256 =
+                    u256_to_alloy(&decode_field(&next(&mut it)?, "amount")?);
+                let receiver: Address =
+                    h160_to_alloy(&decode_field(&next(&mut it)?, "receiver")?);
                 Ok(Self {
                     amount,
                     receiver,
@@ -189,8 +205,10 @@ impl Decodable for Deposit {
             }
             4 => {
                 let mut it = decoder.iter();
-                let amount: U256 = decode_field(&next(&mut it)?, "amount")?;
-                let receiver: H160 = decode_field(&next(&mut it)?, "receiver")?;
+                let amount: U256 =
+                    u256_to_alloy(&decode_field(&next(&mut it)?, "amount")?);
+                let receiver: Address =
+                    h160_to_alloy(&decode_field(&next(&mut it)?, "address")?);
                 let inbox_level: u32 = decode_field(&next(&mut it)?, "inbox_level")?;
                 let inbox_msg_id: u32 = decode_field(&next(&mut it)?, "inbox_msg_id")?;
                 Ok(Self {
@@ -207,23 +225,32 @@ impl Decodable for Deposit {
 
 pub fn execute_deposit<Host: Runtime>(
     host: &mut Host,
-    evm_account_storage: &mut EthereumAccountStorage,
+    evm_account_storage: &mut WorldStateHandler,
     deposit: &Deposit,
     config: &Config,
 ) -> Result<ExecutionOutcome, EthereumError> {
     // We should be able to obtain an account for arbitrary H160 address
     // otherwise it is a fatal error.
-    let to_account_path =
-        account_path(&deposit.receiver).map_err(AccountStorageError::from)?;
+    let to_account_path = account_path(&deposit.receiver)
+        .map_err(|e| EthereumError::WrappedError(Cow::Owned(e.to_string())))?;
     let mut to_account = evm_account_storage.get_or_create(host, &to_account_path)?;
 
-    let result = match to_account.balance_add(host, deposit.amount) {
-        Ok(()) => ExecutionResult::TransferSucceeded,
-        Err(err) => {
-            log!(host, Info, "Deposit failed with {:?}", err);
+    let mut info = to_account
+        .info(host)
+        .map_err(|e| EthereumError::WrappedError(Cow::Owned(e.to_string())))?;
+    let result = match info.balance.checked_add(deposit.amount) {
+        Some(new_balance) => {
+            info.balance = new_balance;
+            ExecutionResult::TransferSucceeded
+        }
+        None => {
+            log!(host, Info, "Deposit failed");
             ExecutionResult::Error(ExitError::Other(Cow::from("Deposit failed")))
         }
     };
+    to_account
+        .set_info(host, info)
+        .map_err(|e| EthereumError::WrappedError(Cow::Owned(e.to_string())))?;
 
     let logs = if result.is_success() {
         vec![deposit.event_log()]
@@ -247,12 +274,13 @@ pub fn execute_deposit<Host: Runtime>(
 
 #[cfg(test)]
 mod tests {
+    use alloy_primitives::{Address, U256};
     use alloy_sol_types::SolEvent;
+    use evm_execution::configuration::EVMVersion;
     use evm_execution::fa_bridge::test_utils::create_fa_ticket;
-    use evm_execution::{
-        account_storage::init_account_storage, configuration::EVMVersion,
+    use revm_etherlink::{
+        storage::world_state_handler::new_world_state_handler, u256_to_alloy,
     };
-    use primitive_types::{H160, U256};
     use rlp::Decodable;
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_smart_rollup_encoding::michelson::MichelsonBytes;
@@ -274,8 +302,8 @@ mod tests {
 
     fn dummy_deposit() -> Deposit {
         Deposit {
-            amount: 1.into(),
-            receiver: H160([2u8; 20]),
+            amount: U256::from(1u64),
+            receiver: Address::from_slice(&[2u8; 20]),
             inbox_level: 3,
             inbox_msg_id: 4,
         }
@@ -296,8 +324,8 @@ mod tests {
         pretty_assertions::assert_eq!(
             deposit,
             Deposit {
-                amount: tezos_ethereum::wei::eth_from_mutez(2),
-                receiver: H160([1u8; 20]),
+                amount: u256_to_alloy(&tezos_ethereum::wei::eth_from_mutez(2)),
+                receiver: Address::from_slice(&[1u8; 20]),
                 inbox_level: 0,
                 inbox_msg_id: 0,
             }
@@ -319,27 +347,29 @@ mod tests {
         pretty_assertions::assert_eq!(
             deposit,
             Deposit {
-                amount: tezos_ethereum::wei::eth_from_mutez(2),
-                receiver: H160([1u8; 20]),
+                amount: u256_to_alloy(&tezos_ethereum::wei::eth_from_mutez(2)),
+                receiver: Address::from_slice(&[1u8; 20]),
                 inbox_level: 0,
                 inbox_msg_id: 0,
             }
         );
-        pretty_assertions::assert_eq!(chain_id, Some(U256::one()))
+        pretty_assertions::assert_eq!(chain_id, Some(U256::ONE))
     }
 
     #[test]
     fn deposit_decode_legacy() {
         let mut stream = rlp::RlpStream::new_list(2);
-        stream.append(&U256::one()).append(&H160([1u8; 20]));
+        stream
+            .append(&primitive_types::U256::one())
+            .append(&primitive_types::H160([1u8; 20]));
         let bytes = stream.out().to_vec();
         let decoder = rlp::Rlp::new(&bytes);
         let res = Deposit::decode(&decoder).unwrap();
         assert_eq!(
             res,
             Deposit {
-                amount: U256::one(),
-                receiver: H160([1u8; 20]),
+                amount: U256::ONE,
+                receiver: Address::from_slice(&[1u8; 20]),
                 inbox_level: 0,
                 inbox_msg_id: 0,
             }
@@ -349,7 +379,7 @@ mod tests {
     #[test]
     fn deposit_execution_outcome_contains_event() {
         let mut host = MockKernelHost::default();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_account_storage = new_world_state_handler().unwrap();
 
         let deposit = dummy_deposit();
 
@@ -380,7 +410,7 @@ mod tests {
     #[test]
     fn deposit_execution_fails_due_to_balance_overflow() {
         let mut host = MockKernelHost::default();
-        let mut evm_account_storage = init_account_storage().unwrap();
+        let mut evm_account_storage = new_world_state_handler().unwrap();
 
         let mut deposit = dummy_deposit();
         deposit.amount = U256::MAX;

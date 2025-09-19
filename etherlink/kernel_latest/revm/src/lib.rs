@@ -42,7 +42,10 @@ pub mod storage;
 mod database;
 mod helpers;
 
-pub use helpers::legacy::u256_to_alloy;
+pub use helpers::legacy::{
+    alloy_to_h160, alloy_to_h256, alloy_to_u256, h160_to_alloy, h256_to_alloy,
+    u256_to_alloy,
+};
 
 #[derive(Error, Debug, PartialEq, Eq, Clone)]
 pub enum Error {

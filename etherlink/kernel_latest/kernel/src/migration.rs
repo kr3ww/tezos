@@ -18,8 +18,6 @@ use crate::storage::{
     ENABLE_FA_BRIDGE, KERNEL_GOVERNANCE, KERNEL_SECURITY_GOVERNANCE,
     SEQUENCER_GOVERNANCE,
 };
-use evm_execution::account_storage::account_path;
-use evm_execution::account_storage::init_account_storage;
 use evm_execution::configuration::EVMVersion;
 use evm_execution::precompiles::SYSTEM_ACCOUNT_ADDRESS;
 use evm_execution::precompiles::WITHDRAWAL_ADDRESS;
@@ -28,6 +26,10 @@ use evm_execution::{
     NATIVE_TOKEN_TICKETER_PATH,
 };
 use primitive_types::U256;
+use revm_etherlink::storage::world_state_handler::{
+    account_path, new_world_state_handler,
+};
+use revm_etherlink::{h160_to_alloy, u256_to_alloy};
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup::storage::path::RefPath;
@@ -181,19 +183,28 @@ fn migrate_to<Host: Runtime>(
             // might clean the zero account by accident, and the account
             // must always exist as the ticket table is stored in the
             // zero address.
-            let account_storage = init_account_storage()?;
-            let account_path = account_path(&SYSTEM_ACCOUNT_ADDRESS)?;
+            let account_storage = new_world_state_handler()?;
+            let account_path = account_path(&h160_to_alloy(&SYSTEM_ACCOUNT_ADDRESS))?;
             let mut account = account_storage.get_or_create(host, &account_path)?;
-            account.increment_nonce(host)?;
+            let mut info = account.info(host)?;
+            info.nonce = info.nonce.checked_add(1).ok_or({
+                Error::UpgradeError(UpgradeProcessError::InternalUpgrade(
+                    "nonce overflow",
+                ))
+            })?;
+            account.set_info(host, info)?;
             Ok(MigrationStatus::Done)
         }
         StorageVersion::V20 => {
-            let account_storage = init_account_storage()?;
-            let mut withdrawal_precompiled = account_storage
-                .get_or_create(host, &account_path(&WITHDRAWAL_ADDRESS)?)?;
-            let balance = withdrawal_precompiled.balance(host)?;
-            if !balance.is_zero() {
-                withdrawal_precompiled.balance_remove(host, balance)?;
+            let account_storage = new_world_state_handler()?;
+            let mut withdrawal_precompiled = account_storage.get_or_create(
+                host,
+                &account_path(&h160_to_alloy(&WITHDRAWAL_ADDRESS))?,
+            )?;
+            let mut info = withdrawal_precompiled.info(host)?;
+            if !info.balance.is_zero() {
+                info.balance = u256_to_alloy(&U256::zero());
+                withdrawal_precompiled.set_info(host, info)?;
             }
             Ok(MigrationStatus::Done)
         }
