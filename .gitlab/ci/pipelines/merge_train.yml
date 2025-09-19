@@ -2006,14 +2006,7 @@ oc.script:snapshot_alpha_and_link:
     - src/proto_alpha/**/*
     when: on_success
   needs:
-  - job: oc.docker:ci:amd64
-  - job: trigger
-  - job: oc.build_x86_64-released
-    optional: true
-  - job: oc.build_amd64-extra-dev
-    optional: true
-  - job: oc.build_amd64-extra-exp
-    optional: true
+  - oc.docker:ci:amd64
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes

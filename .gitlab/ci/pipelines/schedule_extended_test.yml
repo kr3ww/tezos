@@ -2172,6 +2172,8 @@ oc.script:snapshot_alpha_and_link:
   - gcp_very_high_cpu
   rules:
   - when: always
+  needs:
+  - oc.docker:ci:amd64
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
