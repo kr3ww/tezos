@@ -112,6 +112,7 @@ let jobs pipeline_type =
       ~__POS__
       ~name
       ~stage:Stages.images
+      ~dependencies:(Dependent [])
       ~variables:
         (variables
            ~kind:"systemd-tests"
@@ -148,6 +149,7 @@ let jobs pipeline_type =
       ~__POS__
       ~name
       ~stage:Stages.images
+      ~dependencies:(Dependent [])
       ~variables:
         (variables
            [

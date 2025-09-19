@@ -350,6 +350,7 @@ oc.docker-build-debian-dependencies:
   stage: images
   tags:
   - $TAGS
+  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -494,6 +495,7 @@ oc.docker-build-ubuntu-dependencies:
   stage: images
   tags:
   - $TAGS
+  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:
