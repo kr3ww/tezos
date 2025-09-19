@@ -452,6 +452,9 @@ oc.docker:amd64:
   - gcp
   rules:
   - when: always
+  needs:
+  - oc.docker:rust-toolchain:amd64
+  - oc.docker:ci:amd64
   dependencies:
   - oc.docker:rust-toolchain:amd64
   - oc.docker:ci:amd64
@@ -482,6 +485,8 @@ oc.docker:arm64:
   - gcp_arm64
   rules:
   - when: always
+  needs:
+  - oc.docker:ci:arm64
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
