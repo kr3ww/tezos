@@ -35,10 +35,60 @@ macro_rules! generate_tests {
     };
 }
 
+generate_tests!(ChainId, "NetXxYTbFraUyya", "NetXquDoZ3qbg5J");
+
 generate_tests!(
     BlockHash,
     "BLzGG2VsshDHBxmgWpMbUQKX8LWEMLLG3fEEE8NaGpEmh4NSjsZ",
     "BL4d8vHu4UQQ9D7ZSF4adpA9HcFm1oG8QfrnDpg1UmXXHiTUHkH"
+);
+
+generate_tests!(
+    BlockMetadataHash,
+    "bm3CAj51P94UFpocbSaCad4ZV3ziBk1wMV6JEZHmxhYKho4hQwmy",
+    "bm4P1A7N7Fnqj6dwKSBws2gUkzHPcMoMTbBCd7rinKkWuNW8RECF"
+);
+
+generate_tests!(
+    BlockPayloadHash,
+    "vh1zrKd3QxBUBsaStgKNvTcxbktqM1j1hrB9NEZ8DTADhTTPF9sH",
+    "vh1mDXhMoNdjoUQiMGy4LnNAW9bB7NUmsGtGaqi1fZQZ877cPUsA"
+);
+
+generate_tests!(
+    OperationHash,
+    "opS8V6vNeErpFcrmV8H3jA1F2GBwBfEBtz2vddXVQkVUnLSgaow",
+    "op7o5avfAhSAnTb2TW12Ys5wA2Tujv4tzSAgmrx6NH8d5rEC7Wp"
+);
+
+generate_tests!(
+    OperationListListHash,
+    "LLob2Rk8yiUvMzfMcy6LA2cKKoSMuAKEEpcQpzmtDFcJ1kZQAPwZF",
+    "LLoaomcz2e9pXakCQqda1imMcauvVeRd3iA1JHUwZH5JgaUSaRVoa"
+);
+
+generate_tests!(
+    OperationMetadataHash,
+    "r3PP2kRSMYMbfnYatcmCtxQFUCEDyCsVwH9K9QRBK58YFCH9A85",
+    "r4oUxK7AwRmjHiavsf6YGEVtnv6Pq2ycqmoSrtY8Gw1bJJUoju2"
+);
+
+generate_tests!(
+    OperationMetadataListListHash,
+    "LLr1xNhvhXgaK1Z8iGjQrsVxLLQSJh1MEsC5FQmaJXnJaVzZ6dCKr",
+    "LLr2L4Zoz5PmjfCq8yiZZyNKVgu5D4VQVNjTt8VQHnR6fgvabTSZg"
+);
+
+generate_tests!(
+    ContextHash,
+    "CoW1qdL39BYJp23Ap1UyfM5WEXkRvg6qRJf8SbYnGRnozf39kaac",
+    "CoUoYob92w33CjfWUUngork7uK1zZunBw7F7Pohr7WmZ777nHtGa"
+);
+
+generate_tests!(
+    ProtocolHash,
+    "PsQoZqEds6DGnk4b22V752jihriXweWeYhzmRuePkPaUrKLqV2D",
+    "Pt8rEKcGqpqjQjqxY8Csc6GSiH9cayAoBDbmifANkXmYft7Pcnw"
 );
 
 generate_tests!(
@@ -80,6 +130,12 @@ generate_tests!(
 );
 
 generate_tests!(
+    CryptoboxPublicKeyHash,
+    "idtRKTCUq4s6yqeCRDaSnoTJFsnQeU",
+    "idqUcscgRdEK9pRBXYCAUTN9q4fjhk"
+);
+
+generate_tests!(
     PublicKeyEd25519,
     // sk: edsk4BYt5bFFa7rHeoZSxgbTUJFYJjSynS9tFgFBzjQpRTL4Gku2x2
     "edpkuWbLgKBsLVDE5dn678Y4ogZUjBQtCdh4HebhfJ9CaTR2o6WpFp",
@@ -109,6 +165,60 @@ generate_tests!(
     "BLpk1uJ3JLHwYWUrpk6rPmZ4jAjCzbQ3xjkW7HgumJMcT8WRiwTbYdzU9dF4mKK1hP4DaYvvCfZB",
     // sk: BLsk2CJPzPttewLrtdN5cTg6bXfMM2goVvMRKh2b9MPGZiZMcnKhwC
     "BLpk1zYRUvTi2pEQDhDNqpHCAR4Mocz3izibPgQCNJTBP8wA8cyGMMCadqbsU6Gj2WDqNQmKQhM8"
+);
+
+generate_tests!(
+    SeedEd25519,
+    "edsk3n7PjKQanQ7CgDcdM1P5jhJxz8VWu5Wf3ZQCvd8WyrQaG2wX4y",
+    "edsk3woC6tZLE2bnJA8V38HamWS1Ump416pGQJ4ZvgRpKU3XB4P8Qu"
+);
+
+generate_tests!(
+    SecretKeyEd25519,
+    "edsk3RuMYVPLgJxK3wQRJ7eD3Xe4XgWkA4zF6yPxJtphFXhfzEq7rk",
+    "edsk3ksFT7jXqYHtp78mRNHLsfEo1ukkdys2hAagMmB9SsCQmaNawK"
+);
+
+generate_tests!(
+    SecretKeySecp256k1,
+    "spsk1V95uCpXNb5FdrfBgMNPvZ6DycgPhcfCL9Vj8LW5MQjCdecCby",
+    "spsk3L67tmSyTqsxMk4qWzX3moJrucSs8SG6qwgYKd7yFvJyNysWSw"
+);
+
+generate_tests!(
+    SecretKeyP256,
+    "p2sk2Mx6Lzt2y8dV4NEyvwkd8HeMNst38ioFZEJ3zNqnp8ptFXF64Z",
+    "p2sk31efjRCG663vtM7cMxsGpubkhXdD3AJ9nTHE1gTanmCZoWDRqw"
+);
+
+generate_tests!(
+    SecretKeyBls,
+    "BLsk33Gc2uXfpzLLrqLrTUgHyTqWyKQFuSkW5Ag3fu81dR2RFtiNBJ",
+    "BLsk2dZx3hwEhPcuinehoA2gYAZKfNVtdu1ypL3NnnnvuHgXEokvBb"
+);
+
+generate_tests!(
+    EncryptedSecretKeyEd25519,
+    "edesk1heVoQYcChKupZj9GMkY1j5mfEjhEAuR28z6tKsgaLHn2yhrCReyG3SeY2L7KjdLGTJ53Er4DhJW2JppAGz",
+    "edesk1GjhjyLnRSS6E5VGNdur2AuhSgFrcJDPi6k5XsErBeN4ntfMDjwmFYx1qfGW3rsNMykm9ZLcP8fjtAqVE5k"
+);
+
+generate_tests!(
+    EncryptedSecretKeySecp256k1,
+    "spesk1aSe6HLtPM3dmfvEf8WZn3tZpc94sEvXostjQBKRk11ZQsxDG8MqdkmY6dofuZ3uJ4BnUeGz5JvGjXGk6Mt",
+    "spesk219wU7qZeENHfmobFCwLV2FP2BujugX4Cfn4GKsH3CNkdPMbj7j9gH4gznJnFfKWWiUocMhQVcSN9KNUfgr"
+);
+
+generate_tests!(
+    EncryptedSecretKeyP256,
+    "p2esk2TMXro38xJn237Gby1t5UeqFygeCTRbR4jiHvGrhcWmAYwmqqnV5idFvAywKhuDgfCmaU5xtqcjMH6wbrM6",
+    "p2esk284Qy8tmMng9YihrRRVRkhGUPPXqXETQAcSraoVy4DzJJPZmenmh38aXfqfpeTSZqmaWUvdmmKV64aEFp53"
+);
+
+generate_tests!(
+    EncryptedSecretKeyBls,
+    "BLesk1VhimkyvG2aLwE3cqJcMbPMMNsargoeHs4ZquxLbcU7NjBuNZi49mfajxRnJQKtjkB9B2QxymmNiFQdjVy3",
+    "BLesk1PfQpi5DXHV2owEi4nRDUhcT7JHDBS174b3aM7K3gH9jf9ohPSwXzDVvuK41BNskETj5Z7ZUfqtwRbsKkRb"
 );
 
 generate_tests!(
@@ -159,6 +269,30 @@ generate_tests!(
     // sk: BLsk2SdiXbRuYrWkfkSDbN1tCBGjGV7tTHxjVrokaiJsv17rDd8scd
     // msg: "a"
     "BLsigBjCT4gTkW7e3yaWrum16tApsZNxw12NQxjpJTTQJyjVt4yJeNjnqxNrzKzrLQ2VqkcJr8djGUeDS3fmgoDn4kukS5zEMGPxGaduG5nrpMd5Vzkray9D9nzpcakWrscVf11KzkH4A6"
+);
+
+generate_tests!(
+    NonceHash,
+    "nceVxhf9RaBy7Tj2aaYSP3uMsmTTGmFyYSHDMfAGdJatvV5Tjb536",
+    "nceVN61EZV8NkdGLKi9EWiRaCkPQLcqpWyitFR4KNq2qgMnvvHWX3"
+);
+
+generate_tests!(
+    OperationListHash,
+    "LowJ8CtmSHYnrcLwLEiiUJZLP2g2VX4SyeKFZKZakRmwpkKfZZDw",
+    "LoxCxrCgg7HzRQghfhA6z28j6f7qnW6UuJnTvReTSxwgWEEqwHmx"
+);
+
+generate_tests!(
+    SmartRollupHash,
+    "sr1HCEKvdLEhN4mVjuX81q3krevDBcmkPtJG",
+    "sr1Q6U829QvffhFbCJEquiQUoWrKrdyEee2t"
+);
+
+generate_tests!(
+    ScriptExprHash,
+    "expru1UgFJrzS2Z4p1G1Zdoy3Miq7SfwWfeE1EqroAoKRYh4GdVFEe",
+    "exprv9Egh1atCNMXboZzYBYZPpBUYZ9Fc6aio4G8QsiVnKZs8rVB7i"
 );
 
 generate_tests!(
