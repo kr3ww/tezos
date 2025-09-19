@@ -659,7 +659,32 @@ module Traps = struct
           []
 end
 
-module Statuses = struct
+module Statuses : sig
+  type t2
+
+  val init_1 : string -> string -> t2 tzresult Lwt.t
+
+  val add_status_1 :
+    t2 ->
+    Types.header_status ->
+    Types.slot_id ->
+    (unit, [> Errors.other]) result Lwt.t
+
+  val update_selected_slot_headers_statuses_2 :
+    block_level:int32 ->
+    attestation_lag:int ->
+    number_of_slots:int ->
+    (int -> bool) ->
+    t2 ->
+    unit tzresult Lwt.t
+
+  val get_slot_status_2 :
+    slot_id:Types.slot_id ->
+    t2 ->
+    (Types.header_status, [> Errors.other | Errors.not_found]) result Lwt.t
+
+  val remove_level_status_2 : level:int32 -> t2 -> unit tzresult Lwt.t
+end = struct
   type t2 = (int32, int, Types.header_status) KVS.t
 
   let file_layout ~root_dir slot_level =
@@ -677,11 +702,11 @@ module Statuses = struct
       ~number_of_keys_per_file
       ()
 
-  let init node_store_dir status_store_dir =
+  let init_1 node_store_dir status_store_dir =
     let root_dir = Filename.concat node_store_dir status_store_dir in
     KVS.init ~lru_size:Constants.status_store_lru_size ~root_dir
 
-  let add_status t status (slot_id : Types.slot_id) =
+  let add_status_1 t status (slot_id : Types.slot_id) =
     let open Lwt_result_syntax in
     let* () =
       KVS.write_value
@@ -721,14 +746,14 @@ module Statuses = struct
         let index = Types.Slot_id.{slot_level = published_level; slot_index} in
         if attested slot_index then (
           Dal_metrics.slot_attested ~set:true slot_index ;
-          add_status t `Attested index |> Errors.to_tzresult)
+          add_status_1 t `Attested index |> Errors.to_tzresult)
         else
           let* old_data_opt =
             find_status t index |> Errors.to_option_tzresult
           in
           Dal_metrics.slot_attested ~set:false slot_index ;
           if Option.is_some old_data_opt then
-            add_status t `Unattested index |> Errors.to_tzresult
+            add_status_1 t `Unattested index |> Errors.to_tzresult
           else
             (* There is no header that has been included in a block
                and selected for this index. So, the slot cannot be
@@ -963,7 +988,7 @@ let init config profile_ctxt proto_parameters =
   let open Lwt_result_syntax in
   let base_dir = Configuration_file.store_path config in
   let* () = check_version_and_may_upgrade base_dir in
-  let* slot_header_statuses = Statuses.init base_dir Stores_dirs.status in
+  let* slot_header_statuses = Statuses.init_1 base_dir Stores_dirs.status in
   let* shards =
     Shards.init ~profile_ctxt ~proto_parameters base_dir Stores_dirs.shard
   in
@@ -1004,7 +1029,7 @@ let add_slot_headers ~number_of_slots ~block_level slot_headers t =
         assert (Int32.equal published_level block_level) ;
         let index = Types.Slot_id.{slot_level = published_level; slot_index} in
         let* () =
-          Statuses.add_status slot_header_statuses `Waiting_attestation index
+          Statuses.add_status_1 slot_header_statuses `Waiting_attestation index
           |> Errors.to_tzresult
         in
         Slot_id_cache.add ~number_of_slots t.finalized_commitments slot_header ;
