@@ -48,12 +48,18 @@ let job_static_x86_64 =
 
 let octez_distribution_docker_jobs =
   let job_docker_amd64_experimental : tezos_job =
-    job_docker_build ~__POS__ ~rules:rules_always ~arch:Amd64 Experimental
+    job_docker_build
+      ~__POS__
+      ~rules:rules_always
+      ~dependencies:(Dependent [])
+      ~arch:Amd64
+      Experimental
   in
   let job_docker_arm64_experimental : tezos_job =
     job_docker_build
       ~__POS__
       ~rules:rules_always
+      ~dependencies:(Dependent [])
       ~arch:Arm64
       ~storage:Ramfs
       Experimental
