@@ -53,6 +53,7 @@ let jobs =
       ~name
       ~stage:Stages.images
       ~variables
+      ~dependencies:(Dependent [])
       ~rules:
         [
           job_rule ~changes:(Changeset.encode changes) ~when_:On_success ();
