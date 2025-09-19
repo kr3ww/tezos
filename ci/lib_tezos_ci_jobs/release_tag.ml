@@ -369,12 +369,14 @@ let octez_evm_node_jobs ?(test = false) () =
   let job_docker_amd64 =
     job_docker_build
       ~__POS__
+      ~dependencies:(Dependent [])
       ~arch:Amd64
       (if test then Test else Octez_evm_node_release)
   in
   let job_docker_arm64 =
     job_docker_build
       ~__POS__
+      ~dependencies:(Dependent [])
       ~arch:Arm64
       ~storage:Ramfs
       (if test then Test else Octez_evm_node_release)
