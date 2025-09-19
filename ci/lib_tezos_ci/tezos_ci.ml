@@ -1910,6 +1910,7 @@ module Coverage = struct
                  this job's opam-less image ([e2etest]) cannot pass. *)
                 ("TEZOS_WITHOUT_OPAM", "true");
               ]
+              (* TODO fix use Dependent instead of Staged *)
             ~dependencies:(Staged dependencies)
             (* TODO: https://gitlab.com/tezos/tezos/-/issues/6173
              We propagate the exit code to temporarily allow corrupted coverage files. *)
