@@ -42,6 +42,7 @@ oc.base-images.debian:
     when: on_success
   - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
+  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -79,6 +80,7 @@ oc.base-images.ubuntu:
     when: on_success
   - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
+  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -116,6 +118,7 @@ oc.base-images.fedora:
     when: on_success
   - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
+  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -153,6 +156,7 @@ oc.base-images.rockylinux:
     when: on_success
   - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
+  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -189,6 +193,7 @@ oc.base-images.rust:
     when: on_success
   - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
+  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:
