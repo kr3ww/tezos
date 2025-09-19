@@ -16,5 +16,8 @@ let jobs ?(test = false) () =
     (* Stage: start *)
     Tezos_ci.job_datadog_pipeline_trace;
     (* main job *)
-    Common.job_docker_promote_to_latest ~ci_docker_hub:(not test) ();
+    Common.job_docker_promote_to_latest
+      ~dependencies:(Dependent [])
+      ~ci_docker_hub:(not test)
+      ();
   ]

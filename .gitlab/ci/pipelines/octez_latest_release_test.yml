@@ -31,6 +31,7 @@ docker:promote_to_latest:
   stage: publish
   tags:
   - gcp_not_interruptible
+  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:
