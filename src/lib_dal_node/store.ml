@@ -1015,7 +1015,7 @@ let init config profile_ctxt proto_parameters =
       skip_list_cells_store;
     }
 
-let add_slot_headers ~number_of_slots ~block_level slot_headers t =
+let add_slot_headers_4 ~number_of_slots ~block_level slot_headers t =
   let module SI = Set.Make (Int) in
   let open Lwt_result_syntax in
   let slot_header_statuses = t.slot_header_statuses in

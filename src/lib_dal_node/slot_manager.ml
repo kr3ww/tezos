@@ -765,8 +765,9 @@ let publish_slot_data ctxt ~level_committee ~slot_size gs_worker
         shard_proofs
         gs_worker
 
-let store_slot_headers ~number_of_slots ~block_level slot_headers node_store =
-  Store.(add_slot_headers ~number_of_slots ~block_level slot_headers node_store)
+let store_slot_headers_4 ~number_of_slots ~block_level slot_headers node_store =
+  Store.(
+    add_slot_headers_4 ~number_of_slots ~block_level slot_headers node_store)
 
 let update_selected_slot_headers_statuses_4 ~block_level ~attestation_lag
     ~number_of_slots attested_slots node_store =

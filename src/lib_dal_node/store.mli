@@ -235,7 +235,7 @@ val init :
     - It is added to the 2D memory cache {!finalized_commitments}, indexed by
     publication level and slots indices.
 *)
-val add_slot_headers :
+val add_slot_headers_4 :
   number_of_slots:int ->
   block_level:int32 ->
   Dal_plugin.slot_header list ->

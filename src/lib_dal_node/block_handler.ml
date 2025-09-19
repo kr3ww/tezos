@@ -394,7 +394,7 @@ let process_block_data ctxt cctxt store proto_parameters block_level
        cctxt [@profiler.record_s {verbosity = Notice} "slot_headers"])
   in
   let* () =
-    (Slot_manager.store_slot_headers
+    (Slot_manager.store_slot_headers_4
        ~number_of_slots:proto_parameters.Types.number_of_slots
        ~block_level
        slot_headers
