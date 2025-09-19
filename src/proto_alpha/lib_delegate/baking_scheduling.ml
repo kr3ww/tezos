@@ -72,6 +72,7 @@ type loop_state = {
   proposals : Simplex.valid_proposal Level_round_map.t;
       (* Invariant: proposals in this map are valid *)
   final_blocks : block_info Raw_level.Map.t;
+      (* TODO: blocks are not actually final after commit proof, only payload *)
   heads_stream : Baking_state.proposal Lwt_stream.t;
   valid_blocks_stream : Baking_state.proposal Lwt_stream.t;
   operations_wakeup_stream : unit Lwt_stream.t;
@@ -821,17 +822,17 @@ let get_attestation_branch state ~attested_level =
       match
         Raw_level.Map.find (Raw_level.succ branch_level) state.final_blocks
       with
-      | Some (block : block_info) -> block
-      | None -> todo)
+      | Some (block : block_info) -> block.hash
+      | None -> assert false (* todo *))
 
 let craft_operations kind (consensus_data : Simplex.consensus_data) loop_state
     state =
   let delegates_and_slots =
     (*TODO: this should be handled by Baking_state*)
     List.map
-      (fun (delegate_slot : delegate_slot) ->
-        (delegate_slot.delegate, delegate_slot.first_slot))
-      (Delegate_slots.own_delegates state.level_state.delegate_slots)
+      (fun (delegate_info : delegate_info) ->
+        (delegate_info.delegate, delegate_info.attestation_slot))
+      (Delegate_infos.own_delegates state.level_state.delegate_infos)
   in
   let batch_branch =
     get_attestation_branch loop_state ~attested_level:consensus_data.level
@@ -918,8 +919,12 @@ let propose_block loop_state state level round highest_non_bottom_cert delegate
       let request = Forge_and_sign_block block_to_bake in
       state.global_state.forge_worker_hooks.push_request request
 
+let own_proposer state (simplex_state : Simplex.state) =
+  Baking_state.round_proposer state ~level:`Current simplex_state.current_round
+  |> Option.map (fun (delegate_info : delegate_info) -> delegate_info.delegate)
+
 let may_propose_block loop_state state (simplex_state : Simplex.state) =
-  match todo_own_proposer with
+  match own_proposer state simplex_state with
   | None -> ()
   | Some proposer ->
       propose_block
@@ -994,7 +999,7 @@ let update_proposals loop_state =
   {loop_state with proposals}
 
 let rec automaton_loop ?(stop_on_event = fun _ -> false) ~config ~on_error
-    loop_state state event (simplex_state : Simplex.state) =
+    loop_state (state : state) event (simplex_state : Simplex.state) =
   let open Lwt_result_syntax in
   let state_recorder ~new_state =
     match config.Baking_configuration.state_recorder with
@@ -1006,7 +1011,7 @@ let rec automaton_loop ?(stop_on_event = fun _ -> false) ~config ~on_error
 
   let loop_state = update_proposals loop_state in
 
-  let params = todo in
+  let params = Simplex.default_params state.global_state.constants in
   let consensus_status =
     Operation_worker.get_consensus_status
       state.global_state.operation_worker

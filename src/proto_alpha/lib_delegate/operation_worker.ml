@@ -27,6 +27,12 @@ open Protocol_client_context
 open Protocol
 open Alpha_context
 
+(* TODO-SX: move some of this to operation_repr.mli *)
+type packed_consensus_operation =
+  | Consensus_op : 'a Kind.consensus operation -> packed_consensus_operation
+
+type attesting_power = int64
+
 module Profiler = (val Profiler.wrap Baking_profiler.operation_worker_profiler)
 
 module Events = struct

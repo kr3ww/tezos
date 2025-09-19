@@ -10,6 +10,19 @@ type params = {
   consensus_committee_max_crashes (* aka p *) : attesting_power;
 }
 
+let default_params (constants : Constants.t) =
+  let consensus_committee_size =
+    Int64.of_int constants.parametric.consensus_committee_size
+  in
+  (* TODO: better spec of max_byzantines and max_crashes *)
+  let fifth = Int64.div consensus_committee_size 5L in
+  {
+    delta = 3L;
+    consensus_committee_size;
+    consensus_committee_max_byzantines = fifth;
+    consensus_committee_max_crashes = fifth;
+  }
+
 type level = Raw_level.t
 
 type round = Round.t
@@ -43,19 +56,15 @@ type any_cert = Cert : 'speed cert -> any_cert
 
 let is_bottom_cert cert = is_bottom cert.consensus_data.block_payload_hash
 
-(* TODO-SX: move some of this to operation_repr.mli *)
-type packed_consensus_operation =
-  | Consensus_op : 'a Kind.consensus operation -> packed_consensus_operation
-
 (* n-f-p Final(k,x) or n-p Vote(k,x) *)
-type commit = {operations : packed_consensus_operation list}
+type commit = {operations : Operation_worker.packed_consensus_operation list}
 
 type attesting_progress = {
   recorded_slots : Slot.Set.t;
       (* to avoid counting the power from the same slot multiple times *)
   total_attesting_power : attesting_power;
   op_count : int;
-  ops : packed_consensus_operation list;
+  ops : Operation_worker.packed_consensus_operation list;
 }
 
 type consensus_status = {

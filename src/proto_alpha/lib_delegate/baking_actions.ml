@@ -1020,7 +1020,7 @@ let inject_block ?(force_injection = false) ?(asynchronous = true) state
   in
   return new_state
 
-let prepare_waiting_for_quorum state =
+let _prepare_waiting_for_quorum state =
   let consensus_threshold =
     Delegate_infos.consensus_threshold state.level_state.delegate_infos
   in
@@ -1046,31 +1046,31 @@ let prepare_waiting_for_quorum state =
   in
   (consensus_threshold, consensus_committee, get_slot_voting_power, candidate)
 
-let start_waiting_for_preattestation_quorum state =
-  let consensus_threshold, consensus_committee, get_slot_voting_power, candidate
-      =
-    prepare_waiting_for_quorum state
-  in
-  let operation_worker = state.global_state.operation_worker in
-  Operation_worker.monitor_preattestation_quorum
-    operation_worker
-    ~consensus_threshold
-    ~consensus_committee
-    ~get_slot_voting_power
-    candidate
+(* let start_waiting_for_preattestation_quorum state = *)
+(*   let consensus_threshold, consensus_committee, get_slot_voting_power, candidate *)
+(*       = *)
+(*     prepare_waiting_for_quorum state *)
+(*   in *)
+(*   let operation_worker = state.global_state.operation_worker in *)
+(*   Operation_worker.monitor_preattestation_quorum *)
+(*     operation_worker *)
+(*     ~consensus_threshold *)
+(*     ~consensus_committee *)
+(*     ~get_slot_voting_power *)
+(*     candidate *)
 
-let start_waiting_for_attestation_quorum state =
-  let consensus_threshold, consensus_committee, get_slot_voting_power, candidate
-      =
-    prepare_waiting_for_quorum state
-  in
-  let operation_worker = state.global_state.operation_worker in
-  Operation_worker.monitor_attestation_quorum
-    operation_worker
-    ~consensus_threshold
-    ~consensus_committee
-    ~get_slot_voting_power
-    candidate
+(* let start_waiting_for_attestation_quorum state = *)
+(*   let consensus_threshold, consensus_committee, get_slot_voting_power, candidate *)
+(*       = *)
+(*     prepare_waiting_for_quorum state *)
+(*   in *)
+(*   let operation_worker = state.global_state.operation_worker in *)
+(*   Operation_worker.monitor_attestation_quorum *)
+(*     operation_worker *)
+(*     ~consensus_threshold *)
+(*     ~consensus_committee *)
+(*     ~get_slot_voting_power *)
+(*     candidate *)
 
 let compute_round (proposal : proposal) round_durations =
   let open Protocol in
@@ -1334,19 +1334,20 @@ let rec perform_action state (action : action) =
          [@profiler.record_s {verbosity = Info} "action : synchronize round"])
       in
       perform_action new_state new_action
-  | Watch_prequorum ->
-      let*! () =
-        (start_waiting_for_preattestation_quorum
-           state
-         [@profiler.record_s
-           {verbosity = Info} "action : wait for preattestation quorum"])
-      in
-      return state
-  | Watch_quorum ->
-      let*! () =
-        (start_waiting_for_attestation_quorum
-           state
-         [@profiler.record_s
-           {verbosity = Info} "action : wait for attestation quorum"])
-      in
-      return state
+  (* | Watch_prequorum -> *)
+  (*     let*! () = *)
+  (*       (start_waiting_for_preattestation_quorum *)
+  (*          state *)
+  (*        [@profiler.record_s *)
+  (*          {verbosity = Info} "action : wait for preattestation quorum"]) *)
+  (*     in *)
+  (*     return state *)
+  (* | Watch_quorum -> *)
+  (*     let*! () = *)
+  (*       (start_waiting_for_attestation_quorum *)
+  (*          state *)
+  (*        [@profiler.record_s *)
+  (*          {verbosity = Info} "action : wait for attestation quorum"]) *)
+  (*     in *)
+  (*     return state *)
+  | Watch_prequorum | Watch_quorum -> assert false

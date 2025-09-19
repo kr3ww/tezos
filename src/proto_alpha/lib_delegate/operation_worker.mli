@@ -35,6 +35,9 @@
 open Protocol
 open Alpha_context
 
+type packed_consensus_operation =
+  | Consensus_op : 'a Kind.consensus operation -> packed_consensus_operation
+
 (** {1 Datatypes}*)
 
 type t
