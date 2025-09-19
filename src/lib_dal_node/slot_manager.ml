@@ -768,7 +768,7 @@ let publish_slot_data ctxt ~level_committee ~slot_size gs_worker
 let store_slot_headers ~number_of_slots ~block_level slot_headers node_store =
   Store.(add_slot_headers ~number_of_slots ~block_level slot_headers node_store)
 
-let update_selected_slot_headers_statuses ~block_level ~attestation_lag
+let update_selected_slot_headers_statuses_4 ~block_level ~attestation_lag
     ~number_of_slots attested_slots node_store =
   let slot_header_statuses_store = Store.slot_header_statuses node_store in
   Store.Statuses.update_selected_slot_headers_statuses_2

@@ -173,7 +173,7 @@ val store_slot_headers :
     {!`Unattested} in the [store] if they previously had a "waiting for
     attestation" status.
 *)
-val update_selected_slot_headers_statuses :
+val update_selected_slot_headers_statuses_4 :
   block_level:int32 ->
   attestation_lag:int ->
   number_of_slots:int ->

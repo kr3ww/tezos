@@ -431,14 +431,14 @@ let process_block_data ctxt cctxt store proto_parameters block_level
        block_info [@profiler.record_f {verbosity = Notice} "dal_attestation"])
   in
   let* () =
-    (Slot_manager.update_selected_slot_headers_statuses
+    (Slot_manager.update_selected_slot_headers_statuses_4
        ~block_level
        ~attestation_lag:proto_parameters.attestation_lag
        ~number_of_slots:proto_parameters.number_of_slots
        (Plugin.is_attested dal_attestation)
        store
      [@profiler.record_s
-       {verbosity = Notice} "update_selected_slot_headers_statuses"])
+       {verbosity = Notice} "update_selected_slot_headers_statuses_4"])
   in
   let*! () =
     (remove_unattested_slots_and_shards
