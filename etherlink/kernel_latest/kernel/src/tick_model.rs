@@ -32,6 +32,7 @@ pub mod constants {
     /// Maximum number of reboots for a level as set by the PVM.
     pub(crate) const _MAX_NUMBER_OF_REBOOTS: u32 = 1_000;
 
+    #[allow(dead_code)]
     /// Overapproximation of the amount of ticks for a deposit. Should take
     /// everything into account, execution and registering
     pub const TICKS_FOR_DEPOSIT: u64 = 2_000_000;

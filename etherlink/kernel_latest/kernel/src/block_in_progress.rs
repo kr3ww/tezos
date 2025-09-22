@@ -17,9 +17,11 @@ use crate::tick_model;
 use crate::transaction::{Transaction, Transactions, Transactions::EthTxs};
 use alloy_consensus::proofs::ordered_trie_root_with_encoder;
 use alloy_consensus::EMPTY_ROOT_HASH;
+use alloy_primitives::logs_bloom;
 use anyhow::Context;
 use primitive_types::{H160, H256, U256};
 use revm_etherlink::storage::world_state_handler::EVM_ACCOUNTS_PATH;
+use revm_etherlink::{alloy_to_h160, alloy_to_log};
 use rlp::{Decodable, DecoderError, Encodable};
 use std::collections::VecDeque;
 use tezos_ethereum::block::{BlockConstants, BlockFees, EthBlock};
@@ -371,16 +373,7 @@ impl EthBlockInProgress {
         host: &mut Host,
     ) -> Result<(), anyhow::Error> {
         // account for gas
-        let Some(gas_used) = receipt_info
-            .execution_outcome
-            .as_ref()
-            .map(|eo| eo.gas_used)
-        else {
-            anyhow::bail!(
-                "No execution outcome on valid transaction 0x{}",
-                hex::encode(transaction.tx_hash)
-            );
-        };
+        let gas_used: u64 = receipt_info.execution_outcome.result.gas_used();
         host.add_execution_gas(gas_used);
 
         self.add_gas(receipt_info.overall_gas_used)?;
@@ -521,6 +514,7 @@ impl EthBlockInProgress {
             execution_outcome,
             effective_gas_price,
             type_,
+            overall_gas_used,
             ..
         } = receipt_info;
 
@@ -531,53 +525,37 @@ impl EthBlockInProgress {
             ..
         } = self;
 
-        match execution_outcome {
-            Some(outcome) => {
-                let is_success = outcome.is_success();
-                let contract_address = outcome.new_address();
-                let log_iter = outcome.logs.into_iter();
-                let logs: Vec<IndexedLog> = log_iter
-                    .enumerate()
-                    .map(|(i, log)| IndexedLog {
-                        log,
-                        index: i as u64 + logs_offset,
-                    })
-                    .collect();
-                self.logs_offset += logs.len() as u64;
-                TransactionReceipt {
-                    hash,
-                    index,
-                    block_number,
-                    from,
-                    to,
-                    cumulative_gas_used: cumulative_gas,
-                    effective_gas_price,
-                    gas_used: receipt_info.overall_gas_used,
-                    contract_address,
-                    logs_bloom: TransactionReceipt::logs_to_bloom(&logs),
-                    logs,
-                    type_,
-                    status: if is_success {
-                        TransactionStatus::Success
-                    } else {
-                        TransactionStatus::Failure
-                    },
-                }
-            }
-            None => TransactionReceipt {
-                hash,
-                index,
-                block_number,
-                from,
-                to,
-                cumulative_gas_used: cumulative_gas,
-                effective_gas_price,
-                gas_used: U256::zero(),
-                contract_address: None,
-                logs: vec![],
-                logs_bloom: Bloom::default(),
-                type_,
-                status: TransactionStatus::Failure,
+        let logs = execution_outcome
+            .result
+            .logs()
+            .iter()
+            .enumerate()
+            .map(|(i, log)| IndexedLog {
+                log: alloy_to_log(log.clone()),
+                index: i as u64 + logs_offset,
+            })
+            .collect::<Vec<_>>();
+        TransactionReceipt {
+            hash,
+            index,
+            block_number,
+            from,
+            to,
+            cumulative_gas_used: cumulative_gas,
+            effective_gas_price,
+            gas_used: overall_gas_used,
+            contract_address: execution_outcome
+                .contract_address()
+                .map(|addr| alloy_to_h160(&addr)),
+            logs,
+            logs_bloom: Bloom::from_slice(
+                logs_bloom(execution_outcome.result.logs()).0.as_slice(),
+            ),
+            type_,
+            status: if execution_outcome.result.is_success() {
+                TransactionStatus::Success
+            } else {
+                TransactionStatus::Failure
             },
         }
     }

@@ -25,13 +25,10 @@ use crate::{error::Error, storage};
 use crate::{parsable, parsing, retrieve_chain_id};
 
 use evm::Config;
-use evm_execution::handler::{
-    ExecutionOutcome, ExecutionResult as ExecutionOutcomeResult,
-};
 use evm_execution::trace::TracerInput;
 use evm_execution::EthereumError;
 use primitive_types::{H160, U256};
-use revm_etherlink::u256_to_alloy;
+use revm_etherlink::{u256_to_alloy, ExecutionOutcome};
 use rlp::{Decodable, DecoderError, Encodable, Rlp};
 use tezos_ethereum::access_list::empty_access_list;
 use tezos_ethereum::block::{BlockConstants, BlockFees};
@@ -64,9 +61,6 @@ pub const SIMULATION_ENCODING_VERSION: u8 = 0x01;
 pub const OK_TAG: u8 = 0x1;
 pub const ERR_TAG: u8 = 0x2;
 
-const OUT_OF_TICKS_MSG: &str = "The transaction would exhaust all the ticks it
-    is allocated. Try reducing its gas consumption or splitting the call in
-    multiple steps, if possible.";
 // Redefined Result as we cannot implement Decodable and Encodable traits on Result
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum SimulationResult<T, E> {
@@ -212,26 +206,19 @@ impl From<Result<Option<ExecutionOutcome>, EthereumError>>
 {
     fn from(result: Result<Option<ExecutionOutcome>, EthereumError>) -> Self {
         match result {
-            Ok(Some(ExecutionOutcome {
-                gas_used, result, ..
-            })) if result.is_success() => {
+            Ok(Some(ExecutionOutcome { result, .. })) if result.is_success() => {
                 Self::Ok(SimulationResult::Ok(ExecutionResult {
                     value: result.output().map(|x| x.to_vec()),
-                    gas_used: Some(gas_used),
+                    gas_used: Some(result.gas_used()),
                 }))
             }
-            Ok(Some(
-                outcome @ ExecutionOutcome {
-                    result: ExecutionOutcomeResult::CallReverted(_),
-                    ..
-                },
-            )) => Self::Ok(SimulationResult::Err(
-                outcome.output().unwrap_or_default().to_vec(),
-            )),
             Ok(Some(ExecutionOutcome {
-                result: ExecutionOutcomeResult::OutOfTicks,
+                result:
+                    revm::context_interface::result::ExecutionResult::Revert {
+                        output, ..
+                    },
                 ..
-            })) => Self::Err(String::from(OUT_OF_TICKS_MSG)),
+            })) => Self::Ok(SimulationResult::Err(output.to_vec())),
             Ok(Some(ExecutionOutcome { result, .. })) => {
                 let msg = format!("The transaction failed: {result:?}.");
                 Self::Err(msg)
@@ -500,13 +487,13 @@ impl Evaluation {
             evm_configuration,
             tracer_input,
         ) {
-            Ok(Some(outcome)) if !self.with_da_fees => {
+            Ok(outcome) if !self.with_da_fees => {
                 let result: SimulationResult<CallResult, String> =
                     Result::Ok(Some(outcome)).into();
 
                 Ok(result)
             }
-            Ok(Some(outcome)) => {
+            Ok(outcome) => {
                 let outcome = simulation_add_gas_for_fees(
                     outcome,
                     &constants.block_fees,
@@ -516,12 +503,6 @@ impl Evaluation {
 
                 let result: SimulationResult<CallResult, String> =
                     Result::Ok(Some(outcome)).into();
-
-                Ok(result)
-            }
-            Ok(None) => {
-                let result: SimulationResult<CallResult, String> =
-                    Result::Ok(None).into();
 
                 Ok(result)
             }

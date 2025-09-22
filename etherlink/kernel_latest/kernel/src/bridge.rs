@@ -8,17 +8,17 @@ use std::borrow::Cow;
 
 use alloy_sol_types::SolEvent;
 use ethereum::Log;
-use evm::{Config, ExitError};
-use evm_execution::{
-    handler::{ExecutionOutcome, ExecutionResult},
-    EthereumError,
-};
+use evm::Config;
+use evm_execution::EthereumError;
 use primitive_types::{H160, H256};
-use revm::primitives::{Address, U256};
+use revm::{
+    context::result::{ExecutionResult, Output, SuccessReason},
+    primitives::{Address, U256},
+};
 use revm_etherlink::{
-    alloy_to_h160, alloy_to_u256, h160_to_alloy,
+    alloy_to_h160, alloy_to_u256, h160_to_alloy, log_to_alloy,
     storage::world_state_handler::{account_path, WorldStateHandler},
-    u256_to_alloy,
+    u256_to_alloy, ExecutionOutcome,
 };
 use rlp::{Decodable, DecoderError, Encodable, Rlp, RlpStream};
 use sha3::{Digest, Keccak256};
@@ -29,8 +29,6 @@ use tezos_ethereum::{
 use tezos_evm_logging::{log, Level::Info};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup::michelson::{ticket::FA2_1Ticket, MichelsonBytes};
-
-use crate::tick_model;
 
 /// Keccak256 of Deposit(uint256,address,uint256,uint256)
 /// This is main topic (non-anonymous event): https://docs.soliditylang.org/en/latest/abi-spec.html#events
@@ -241,33 +239,29 @@ pub fn execute_deposit<Host: Runtime>(
     let result = match info.balance.checked_add(deposit.amount) {
         Some(new_balance) => {
             info.balance = new_balance;
-            ExecutionResult::TransferSucceeded
+            ExecutionResult::Success {
+                reason: SuccessReason::Return,
+                gas_used: config.gas_transaction_call,
+                gas_refunded: 0,
+                logs: vec![log_to_alloy(deposit.event_log())],
+                output: Output::Call(vec![].into()),
+            }
         }
         None => {
             log!(host, Info, "Deposit failed");
-            ExecutionResult::Error(ExitError::Other(Cow::from("Deposit failed")))
+            ExecutionResult::Revert {
+                gas_used: config.gas_transaction_call,
+                output: vec![].into(),
+            }
         }
     };
     to_account
         .set_info(host, info)
         .map_err(|e| EthereumError::WrappedError(Cow::Owned(e.to_string())))?;
 
-    let logs = if result.is_success() {
-        vec![deposit.event_log()]
-    } else {
-        vec![]
-    };
-
-    // TODO: estimate how emitting an event influenced tick consumption
-    let gas_used = config.gas_transaction_call;
-    let estimated_ticks_used = tick_model::constants::TICKS_FOR_DEPOSIT;
-
     let execution_outcome = ExecutionOutcome {
-        gas_used,
-        logs,
         result,
         withdrawals: vec![],
-        estimated_ticks_used,
     };
     Ok(execution_outcome)
 }
@@ -390,14 +384,11 @@ mod tests {
             &EVMVersion::current_test_config(),
         )
         .unwrap();
-        assert!(outcome.is_success());
-        assert_eq!(outcome.logs.len(), 1);
+        assert!(outcome.result.is_success());
+        assert_eq!(outcome.result.logs().len(), 1);
 
-        let log_data = alloy_primitives::LogData::new_unchecked(
-            outcome.logs[0].topics.iter().map(|x| x.0.into()).collect(),
-            outcome.logs[0].data.clone().into(),
-        );
-        let event = events::Deposit::decode_log_data(&log_data).unwrap();
+        let log_data = outcome.result.logs().first().unwrap();
+        let event = events::Deposit::decode_log_data(log_data).unwrap();
         assert_eq!(event.amount, alloy_primitives::U256::from(1));
         assert_eq!(
             event.receiver,
@@ -422,7 +413,7 @@ mod tests {
             &EVMVersion::current_test_config(),
         )
         .unwrap();
-        assert!(outcome.is_success());
+        assert!(outcome.result.is_success());
 
         let outcome = execute_deposit(
             &mut host,
@@ -431,8 +422,8 @@ mod tests {
             &EVMVersion::current_test_config(),
         )
         .unwrap();
-        assert!(!outcome.is_success());
-        assert!(outcome.logs.is_empty());
+        assert!(!outcome.result.is_success());
+        assert!(outcome.result.logs().is_empty());
     }
 
     #[test]

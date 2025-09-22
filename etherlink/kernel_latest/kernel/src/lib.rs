@@ -442,7 +442,6 @@ mod tests {
     use evm_execution::fa_bridge::test_utils::{
         convert_h160, convert_u256, dummy_ticket, kernel_wrapper, ticket_id, SolCall,
     };
-    use evm_execution::handler::RouterInterface;
     use evm_execution::precompiles::{
         FA_BRIDGE_PRECOMPILE_ADDRESS, SYSTEM_ACCOUNT_ADDRESS,
     };
@@ -450,6 +449,7 @@ mod tests {
     use evm_execution::NATIVE_TOKEN_TICKETER_PATH;
     use pretty_assertions::assert_eq;
     use primitive_types::{H160, U256};
+    use revm_etherlink::precompiles::send_outbox_message::RouterInterface;
     use revm_etherlink::storage::world_state_handler::{
         account_path, new_world_state_handler, WorldStateHandler,
     };

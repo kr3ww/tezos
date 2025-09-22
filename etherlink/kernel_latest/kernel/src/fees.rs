@@ -17,11 +17,10 @@
 
 use crate::transaction::TransactionContent;
 
-use evm_execution::handler::ExecutionOutcome;
 use evm_execution::EthereumError;
 use primitive_types::{H160, H256, U256};
 use revm_etherlink::storage::world_state_handler::{account_path, WorldStateHandler};
-use revm_etherlink::{h160_to_alloy, u256_to_alloy};
+use revm_etherlink::{h160_to_alloy, u256_to_alloy, ExecutionOutcome};
 use tezos_ethereum::access_list::AccessListItem;
 use tezos_ethereum::block::BlockFees;
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
@@ -163,7 +162,7 @@ impl FeeUpdates {
     }
 
     pub fn modify_outcome(&self, outcome: &mut ExecutionOutcome) {
-        outcome.gas_used = self.overall_gas_used.as_u64();
+        outcome.set_gas_used(self.overall_gas_used.as_u64());
     }
 
     pub fn apply(
@@ -245,7 +244,8 @@ pub fn simulation_add_gas_for_fees(
         &[],
     )?;
 
-    outcome.gas_used = outcome.gas_used.saturating_add(gas_for_fees);
+    let gas_used = outcome.result.gas_used();
+    outcome.set_gas_used(gas_used.saturating_add(gas_for_fees));
     Ok(outcome)
 }
 
@@ -324,10 +324,11 @@ fn gas_as_u64(gas_for_fees: U256) -> Result<u64, EthereumError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use evm::ExitSucceed;
     use primitive_types::{H160, U256};
+    use revm::context::result::{ExecutionResult, Output, SuccessReason};
     use revm_etherlink::{
         alloy_to_u256, storage::world_state_handler::new_world_state_handler,
+        ExecutionOutcome,
     };
     use tezos_evm_runtime::runtime::MockKernelHost;
 
@@ -553,14 +554,14 @@ mod tests {
 
     fn mock_execution_outcome(gas_used: u64) -> ExecutionOutcome {
         ExecutionOutcome {
-            gas_used,
-            logs: Vec::new(),
-            result: evm_execution::handler::ExecutionResult::CallSucceeded(
-                ExitSucceed::Stopped,
-                vec![],
-            ),
+            result: ExecutionResult::Success {
+                reason: SuccessReason::Return,
+                gas_used,
+                gas_refunded: 0,
+                logs: vec![],
+                output: Output::Call(vec![].into()),
+            },
             withdrawals: Vec::new(),
-            estimated_ticks_used: 1,
         }
     }
 

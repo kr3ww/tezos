@@ -5,7 +5,7 @@
 
 use crate::{custom, Error};
 use primitive_types::{H160, H256, U256 as PU256};
-use revm::primitives::{Address, B256, U256};
+use revm::primitives::{Address, Bytes, LogData, B256, U256};
 use rlp::{Decodable, Rlp, RlpDecodable, RlpEncodable};
 
 #[derive(Debug, Eq, PartialEq, Clone, RlpEncodable, RlpDecodable, Default)]
@@ -50,4 +50,22 @@ pub fn h256_to_alloy(value: &H256) -> B256 {
 
 pub fn alloy_to_h256(value: &B256) -> H256 {
     H256::from_slice(value.as_slice())
+}
+
+pub fn log_to_alloy(log: tezos_ethereum::Log) -> revm::primitives::Log {
+    revm::primitives::Log {
+        address: h160_to_alloy(&log.address),
+        data: LogData::new_unchecked(
+            log.topics.into_iter().map(|h| h256_to_alloy(&h)).collect(),
+            Bytes::from(log.data),
+        ),
+    }
+}
+
+pub fn alloy_to_log(log: revm::primitives::Log) -> tezos_ethereum::Log {
+    tezos_ethereum::Log {
+        address: alloy_to_h160(&log.address),
+        topics: log.topics().iter().map(alloy_to_h256).collect(),
+        data: log.data.data.0.into(),
+    }
 }

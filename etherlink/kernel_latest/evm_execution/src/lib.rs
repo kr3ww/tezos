@@ -27,10 +27,10 @@ use thiserror::Error;
 mod access_record;
 
 mod account_storage;
-pub mod code_storage;
+mod code_storage;
 pub mod configuration;
 pub mod fa_bridge;
-pub mod handler;
+mod handler;
 pub mod precompiles;
 pub mod storage;
 pub mod tick_model_opcodes;
