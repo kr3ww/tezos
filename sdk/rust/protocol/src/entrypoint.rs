@@ -203,11 +203,6 @@ impl TryFrom<&[u8]> for Entrypoint {
             check_ep_name(s)?;
             // SAFETY: we just checked all bytes are valid ASCII
             let ep = Entrypoint(unsafe { std::str::from_utf8_unchecked(s).to_owned() });
-            if ep.is_default() {
-                return Err(ByteReprError::WrongFormat(
-                    "explicit default entrypoint is forbidden in binary encoding".to_owned(),
-                ));
-            }
             Ok(ep)
         }
     }
@@ -322,11 +317,10 @@ mod tests {
 
     #[test]
     fn test_from_bytes() {
-        // explicit default entrypoints are forbidden in binary
-        assert!(matches!(
+        assert_eq!(
             Entrypoint::try_from(b"default" as &[u8]),
-            Err(ByteReprError::WrongFormat(_))
-        ));
+            Ok(Entrypoint::default())
+        );
         assert_eq!(
             Entrypoint::try_from(b"" as &[u8]),
             Ok(Entrypoint::default())
