@@ -107,7 +107,6 @@ build-layer1-profiling:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -157,7 +156,6 @@ teztale.build:static-arm64:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -204,7 +202,6 @@ teztale.build:static-x86_64:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:

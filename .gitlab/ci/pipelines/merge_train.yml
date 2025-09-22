@@ -486,7 +486,6 @@ oc.build_arm64-released:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -545,7 +544,6 @@ oc.build_arm64-extra-dev:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -611,7 +609,6 @@ oc.build_arm64-extra-exp:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -702,7 +699,6 @@ oc.build:static-x86_64-linux-binaries:
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -784,7 +780,6 @@ oc.build:static-arm64-linux-binaries:
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -879,7 +874,6 @@ oc.build_x86_64-released:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -982,7 +976,6 @@ oc.build_amd64-extra-dev:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -1097,7 +1090,6 @@ oc.build_amd64-extra-exp:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -1170,7 +1162,6 @@ wasm-runtime-check:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -1250,7 +1241,6 @@ oc.build_kernels:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -1364,7 +1354,6 @@ build_octez_source:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -1425,7 +1414,6 @@ etherlink.build:static-x86_64:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -1487,7 +1475,6 @@ etherlink.build:static-arm64:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -1562,7 +1549,6 @@ build-layer1-profiling:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -1746,7 +1732,6 @@ kaitai_checks:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -1829,7 +1814,6 @@ oc.check_lift_limits_patch:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -1935,7 +1919,6 @@ oc.integration:compiler-rejections:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -2046,7 +2029,6 @@ oc.script:snapshot_alpha_and_link:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -2318,7 +2300,6 @@ test_sdk_rust:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -2370,7 +2351,6 @@ test_sdk_bindings:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . $HOME/.venv/bin/activate
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -2423,7 +2403,6 @@ test_kernels:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -2478,7 +2457,6 @@ test_etherlink_kernel:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -2531,7 +2509,6 @@ test_etherlink_firehose:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -2577,7 +2554,6 @@ audit_riscv_deps:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -2629,7 +2605,6 @@ check_riscv_kernels:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -2683,7 +2658,6 @@ test_evm_compatibility:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -2809,7 +2783,6 @@ oc.unit:non-proto-x86_64:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -2886,7 +2859,6 @@ oc.unit:etherlink-x86_64:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -2981,7 +2953,6 @@ oc.unit:other-x86_64:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -3076,7 +3047,6 @@ oc.unit:proto-x86_64:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -3167,7 +3137,6 @@ oc.unit:non-proto-arm64:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -3304,7 +3273,6 @@ oc.unit:protocol_compiles:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -4446,7 +4414,6 @@ documentation.docgen:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -4573,7 +4540,6 @@ documentation.odoc:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -4770,7 +4736,6 @@ teztale.build-arm64:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:
@@ -4825,7 +4790,6 @@ teztale.build-x86_64:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/gcp_get_credentials.sh
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
   script:

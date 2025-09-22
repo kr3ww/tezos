@@ -1526,7 +1526,7 @@ module Cache = struct
     (* Starts sccache and sets [RUSTC_WRAPPER] *)
     |> append_before_script
          [
-           ". ./scripts/ci/gcp_get_credentials.sh";
+           (* ". ./scripts/ci/gcp_get_credentials.sh"; *)
            ". ./scripts/ci/sccache-start.sh";
            "sccache --show-stats | grep \"Cache location\" ";
          ]
