@@ -43,8 +43,13 @@ contract FABridge is ReentrancySafe {
         uint256 inboxMsgId
     );
 
-    /// @notice Claim a queued FA deposit identified by `depositId`.
-    /// @param depositId The identifier of the deposit to claim.
+    /// @notice Claims a previously queued FA deposit for later execution.
+    /// @dev
+    ///  - Consumes and processes a deposit that was registered via `queue`.
+    ///  - Can only be called once per depositId.
+    ///  - Ticket owner becomes L2 proxy most of the times.
+    ///  - When proxy fails fallback on the deposit receiver.
+    /// @param depositId Identifier of the queued deposit to claim.
     function claim(uint256 depositId) external payable nonReentrant {
         // Retrieve deposit
         bytes memory input = abi.encodeCall(ITable.find_deposit, (depositId));
@@ -63,7 +68,7 @@ contract FABridge is ReentrancySafe {
             (deposit.receiver, deposit.amount, deposit.ticketHash)
         );
 
-        // Encode and send to the system forwarded to call
+        // Encode and send to the system forwarder to call
         bytes memory systemInput = abi.encodeCall(
             InternalForwarder.forward,
             (deposit.proxy, proxyCallData)
@@ -107,12 +112,12 @@ contract FABridge is ReentrancySafe {
         require(removeSuccess, "Could not remove deposit");
     }
 
-    /// @notice Withdraw a specific amount of FA ticket.
-    /// @param ticketOwner The FA ticket owner.
-    /// @param routingInfo Routing information for the FA ticket transfer.
-    /// @param amount The amount of the FA ticket to withdraw.
-    /// @param ticketer The FA ticket issuer, encoded as `bytes22`.
-    /// @param content Metadata associated with the FA ticket used to build the outbox message.
+    /// @notice Withdraws a specific amount of FA tickets to L1.
+    /// @param ticketOwner   Address of the FA ticket owner (usually the L2 proxy).
+    /// @param routingInfo   Tuple containing the L1 receiver address and the L1 ticketer contract for routing.
+    /// @param amount        Amount of FA ticket balance to withdraw.
+    /// @param ticketer      L1 contract that issued the FA ticket, encoded as `bytes22`.
+    /// @param content       Metadata associated with the FA ticket, used to build the outbox message.
     function withdraw(
         address ticketOwner,
         bytes memory routingInfo,
@@ -170,23 +175,35 @@ contract FABridge is ReentrancySafe {
             counter
         );
 
-        // Call proxy
+        // Encode proxy data
         bytes memory proxyData = abi.encodeCall(
             IProxy.withdraw,
             (msg.sender, amount, ticketHash)
         );
-        (bool proxySuccess, ) = ticketOwner.call(proxyData);
+
+        // Send proxy data to the system forwarder
+        bytes memory systemInput = abi.encodeCall(
+            InternalForwarder.forward,
+            (ticketOwner, proxyData)
+        );
+        (bool forwarderSuccess, bytes memory proxyReturn) = Constants
+            .system
+            .call(systemInput);
+        require(forwarderSuccess, "System forwarder failed");
+
+        // Decode proxy execution return
+        (bool proxySuccess, ) = abi.decode(proxyReturn, (bool, bytes));
         require(proxySuccess, "Proxy withdraw failed");
     }
 
-    /// @notice Perform a fast withdrawal of FA ticket.
-    /// @param ticketOwner The FA ticket owner.
-    /// @param routingInfo Routing information for the FA ticket transfer.
-    /// @param amount The amount of FA the ticket to withdraw.
-    /// @param ticketer The ticket issuer, encoded as `bytes22`.
-    /// @param content Metadata associated with the ticket.
-    /// @param fastWithdrawalContract Address of the fast withdrawal lending contract to interact with.
-    /// @param payload Arbitrary payload data to send to the fast withdrawal contract.
+    /// @notice Performs a fast withdrawal of FA tickets to L1.
+    /// @param ticketOwner              Address of the FA ticket owner (usually the L2 proxy).
+    /// @param routingInfo              Tuple containing the L1 receiver address and the L1 ticketer contract for routing.
+    /// @param amount                   Amount of FA ticket balance to withdraw.
+    /// @param ticketer                 L1 contract that issued the FA ticket, encoded as `bytes22`.
+    /// @param content                  Metadata associated with the FA ticket, used to build the outbox message.
+    /// @param fastWithdrawalContract   Address of the L1 fast withdrawal lending contract to interact with.
+    /// @param payload                  Arbitrary payload data to forward to the fast withdrawal contract.
     function fa_fast_withdraw(
         address ticketOwner,
         bytes memory routingInfo,
@@ -256,12 +273,24 @@ contract FABridge is ReentrancySafe {
             payload
         );
 
-        // Call proxy
+        // Encode proxy data
         bytes memory proxyData = abi.encodeCall(
             IProxy.withdraw,
             (msg.sender, amount, ticketHash)
         );
-        (bool proxySuccess, ) = ticketOwner.call(proxyData);
+
+        // Send proxy data to the system forwarder
+        bytes memory systemInput = abi.encodeCall(
+            InternalForwarder.forward,
+            (ticketOwner, proxyData)
+        );
+        (bool forwarderSuccess, bytes memory proxyReturn) = Constants
+            .system
+            .call(systemInput);
+        require(forwarderSuccess, "System forwarder failed");
+
+        // Decode proxy execution return
+        (bool proxySuccess, ) = abi.decode(proxyReturn, (bool, bytes));
         require(proxySuccess, "Proxy withdraw failed");
     }
 }
