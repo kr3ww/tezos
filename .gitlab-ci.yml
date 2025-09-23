@@ -216,7 +216,8 @@ variables:
   OPAMRETRIES: "5"
   FF_USE_FASTZIP: "true"
   RUNTEZTALIAS: "false"
-  CARGO_HOME: $CI_PROJECT_DIR/.cargo
+  CACHE_PATH: ${CI_PROJECT_DIR}/.cache_external
+  CARGO_HOME: ${CACHE_PATH}/.cargo
   CARGO_NET_OFFLINE: "true"
   CARGO_TERM_QUIET: "true"
   FF_TIMESTAMPS: "true"

@@ -1499,10 +1499,10 @@ module Cache = struct
   let cargo_home =
     (* Note:
        - We want [CARGO_HOME] to be in a sub-folder of
-         {!ci_project_dir} to enable GitLab CI caching.
+         the cache path to improve performance and enable GitLab CI caching.
        - We want [CARGO_HOME] to be hidden from dune
          (thus the dot-prefix). *)
-    Gitlab_ci.Predefined_vars.(show ci_project_dir) // ".cargo"
+    "${CACHE_PATH}/.cargo"
 
   let enable_networked_cargo = append_variables [("CARGO_NET_OFFLINE", "false")]
 
@@ -1522,7 +1522,7 @@ module Cache = struct
           ("rust-targets-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))
         key
     in
-    let cache_dir = "$CI_PROJECT_DIR" // "_target" in
+    let cache_dir = "${CACHE_PATH}/.cargo-targets/_target" in
     job
     |> append_variables
          [

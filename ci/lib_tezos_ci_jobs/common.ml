@@ -35,14 +35,6 @@ let retry_default_config =
       retry = Some {max = 2; when_ = [Script_failure; Runner_system_failure]};
     }
 
-let cargo_home =
-  (* Note:
-     - We want [CARGO_HOME] to be in a sub-folder of
-       {!ci_project_dir} to enable GitLab CI caching.
-     - We want [CARGO_HOME] to be hidden from dune
-       (thus the dot-prefix). *)
-  Gitlab_ci.Predefined_vars.(show ci_project_dir) // ".cargo"
-
 (** The default [before_script:] section.
 
     In general, the result of this script should be used as the
@@ -63,6 +55,9 @@ let cargo_home =
       [./scripts/install_build_deps.js.sh] installing JavaScript
       dependencies and [node], [nvm] and [npm] available in the
       environment. (default: [false])
+    - [use_external_cache]: symlinks [${CACHE_PATH}] to [/cache-external].
+      This avoids putting cache in [/builds], which may be under pressure
+      like on ramfs. (default: [true])
 
    The unnamed argument of the function is appended to the end of the
    [before_script:] section, after any of the additions caused by the

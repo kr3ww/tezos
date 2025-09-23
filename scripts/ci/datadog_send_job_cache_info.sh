@@ -23,12 +23,12 @@ if [ "$1" != "before" ] && [ "$1" != "after" ]; then
   exit 1
 fi
 
-CARGO_CACHE_DIR=$CI_PROJECT_DIR/.cargo/registry/cache
+CARGO_CACHE_DIR=$CACHE_PATH/.cargo/registry/cache
 DUNE_CACHE_ROOT=$CI_PROJECT_DIR/_dune_cache
 SCCACHE_DIR=$CI_PROJECT_DIR/_sccache
-RUST_DEPS_TARGET_DIR=$CI_PROJECT_DIR/_target/rust_deps
-RUSTZCASH_DEPS_TARGET_DIR=$CI_PROJECT_DIR/_target/rustzcash_deps
-ETHERLINK_WASM_RUNTIME_TARGET_DIR=$CI_PROJECT_DIR/_target/etherlink_wasm_runtime
+RUST_DEPS_TARGET_DIR=$CACHE_PATH/.cargo-targets/_target/rust_deps
+RUSTZCASH_DEPS_TARGET_DIR=$CACHE_PATH/.cargo-targets/_target/rustzcash_deps
+ETHERLINK_WASM_RUNTIME_TARGET_DIR=$CACHE_PATH/.cargo-targets/_target/etherlink_wasm_runtime
 
 CACHE_TAGS=""
 

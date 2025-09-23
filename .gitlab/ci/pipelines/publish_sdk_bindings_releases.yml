@@ -67,7 +67,7 @@ build_python_sdk_linux:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - ${CACHE_PATH}/.cargo/registry/cache
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -106,7 +106,7 @@ build_python_sdk_macos:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - ${CACHE_PATH}/.cargo/registry/cache
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:

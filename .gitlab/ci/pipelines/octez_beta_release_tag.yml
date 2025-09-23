@@ -122,7 +122,7 @@ oc.build:static-x86_64-linux-binaries:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - ${CACHE_PATH}/.cargo/registry/cache
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -130,7 +130,7 @@ oc.build:static-x86_64-linux-binaries:
     policy: pull-push
   - key: rust-targets-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/_target
+    - ${CACHE_PATH}/.cargo-targets/_target
     policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -152,9 +152,9 @@ oc.build:static-x86_64-linux-binaries:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
     SCCACHE_CACHE_SIZE: 2G
-    OCTEZ_RUST_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rust_deps
-    OCTEZ_RUSTZCASH_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rustzcash_deps
-    OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR: $CI_PROJECT_DIR/_target/etherlink_wasm_runtime
+    OCTEZ_RUST_DEPS_TARGET_DIR: ${CACHE_PATH}/.cargo-targets/_target/rust_deps
+    OCTEZ_RUSTZCASH_DEPS_TARGET_DIR: ${CACHE_PATH}/.cargo-targets/_target/rustzcash_deps
+    OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR: ${CACHE_PATH}/.cargo-targets/_target/etherlink_wasm_runtime
   artifacts:
     expire_in: 90 days
     paths:
@@ -173,7 +173,7 @@ oc.build:static-arm64-linux-binaries:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - ${CACHE_PATH}/.cargo/registry/cache
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -181,7 +181,7 @@ oc.build:static-arm64-linux-binaries:
     policy: pull-push
   - key: rust-targets-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/_target
+    - ${CACHE_PATH}/.cargo-targets/_target
     policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -203,9 +203,9 @@ oc.build:static-arm64-linux-binaries:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
     SCCACHE_CACHE_SIZE: 2G
-    OCTEZ_RUST_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rust_deps
-    OCTEZ_RUSTZCASH_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rustzcash_deps
-    OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR: $CI_PROJECT_DIR/_target/etherlink_wasm_runtime
+    OCTEZ_RUST_DEPS_TARGET_DIR: ${CACHE_PATH}/.cargo-targets/_target/rust_deps
+    OCTEZ_RUSTZCASH_DEPS_TARGET_DIR: ${CACHE_PATH}/.cargo-targets/_target/rustzcash_deps
+    OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR: ${CACHE_PATH}/.cargo-targets/_target/etherlink_wasm_runtime
   artifacts:
     expire_in: 90 days
     paths:
@@ -1041,11 +1041,11 @@ octez-smart-rollup-node.build:static-arm64-binaries:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - ${CACHE_PATH}/.cargo/registry/cache
     policy: pull-push
   - key: rust-targets-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/_target
+    - ${CACHE_PATH}/.cargo-targets/_target
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -1070,9 +1070,9 @@ octez-smart-rollup-node.build:static-arm64-binaries:
     EXECUTABLE_FILES: script-inputs/smart-rollup-node-executable
     VERSION_EXECUTABLE: octez-smart-rollup-node
     CARGO_NET_OFFLINE: "false"
-    OCTEZ_RUST_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rust_deps
-    OCTEZ_RUSTZCASH_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rustzcash_deps
-    OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR: $CI_PROJECT_DIR/_target/etherlink_wasm_runtime
+    OCTEZ_RUST_DEPS_TARGET_DIR: ${CACHE_PATH}/.cargo-targets/_target/rust_deps
+    OCTEZ_RUSTZCASH_DEPS_TARGET_DIR: ${CACHE_PATH}/.cargo-targets/_target/rustzcash_deps
+    OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR: ${CACHE_PATH}/.cargo-targets/_target/etherlink_wasm_runtime
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
     SCCACHE_CACHE_SIZE: 2G
   artifacts:
@@ -1093,11 +1093,11 @@ octez-smart-rollup-node.build:static-x86_64-binaries:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - ${CACHE_PATH}/.cargo/registry/cache
     policy: pull-push
   - key: rust-targets-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/_target
+    - ${CACHE_PATH}/.cargo-targets/_target
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -1122,9 +1122,9 @@ octez-smart-rollup-node.build:static-x86_64-binaries:
     EXECUTABLE_FILES: script-inputs/smart-rollup-node-executable
     VERSION_EXECUTABLE: octez-smart-rollup-node
     CARGO_NET_OFFLINE: "false"
-    OCTEZ_RUST_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rust_deps
-    OCTEZ_RUSTZCASH_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rustzcash_deps
-    OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR: $CI_PROJECT_DIR/_target/etherlink_wasm_runtime
+    OCTEZ_RUST_DEPS_TARGET_DIR: ${CACHE_PATH}/.cargo-targets/_target/rust_deps
+    OCTEZ_RUSTZCASH_DEPS_TARGET_DIR: ${CACHE_PATH}/.cargo-targets/_target/rustzcash_deps
+    OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR: ${CACHE_PATH}/.cargo-targets/_target/etherlink_wasm_runtime
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
     SCCACHE_CACHE_SIZE: 2G
   artifacts:
@@ -1274,7 +1274,7 @@ teztale.build-arm64:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - ${CACHE_PATH}/.cargo/registry/cache
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
@@ -1322,7 +1322,7 @@ teztale.build-x86_64:
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
-    - $CI_PROJECT_DIR/.cargo/registry/cache
+    - ${CACHE_PATH}/.cargo/registry/cache
     policy: pull-push
   - key: sccache-$CI_JOB_NAME_SLUG
     paths:
