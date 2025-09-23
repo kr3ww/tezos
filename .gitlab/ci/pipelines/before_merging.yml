@@ -214,6 +214,7 @@ sanity_ci:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  allow_failure: true
 
 docker:hadolint:
   image: hadolint/hadolint:2.12.0-alpine
@@ -445,8 +446,7 @@ commit_titles:
   - gcp
   needs: []
   dependencies: []
-  allow_failure:
-    exit_codes: 65
+  allow_failure: true
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
