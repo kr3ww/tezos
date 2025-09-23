@@ -81,6 +81,25 @@ let init_cryptobox config proto_parameters profile =
       else return (cryptobox, None)
   | Error (`Fail msg) -> fail [Errors.Cryptobox_initialisation_failed msg]
 
+let prev_value = ref None
+
+(* Print GC live memory in MiB based on live_words (major heap only). *)
+let print_gc_live_mib () =
+  (* bytes per OCaml word (8 on 64-bit) *)
+  let w = Sys.word_size / 8 in
+  let s = Gc.stat () in
+  let mib =
+    float_of_int s.Gc.live_words *. float_of_int w /. (1024. *. 1024.)
+  in
+  prev_value := Some mib ;
+  Format.eprintf "[metrics:after_finalized_head] major_heap_size=%.3f MiB@." mib
+
+let pp_stream_size gs_worker kind func =
+  Format.eprintf
+    "[stream:%s] %d entries@."
+    kind
+    (func gs_worker |> Gossipsub.Worker.Stream.length)
+
 (* Monitor and process finalized heads. *)
 let on_new_finalized_head ctxt cctxt crawler =
   let open Lwt_result_syntax in
@@ -111,6 +130,23 @@ let on_new_finalized_head ctxt cctxt crawler =
              {verbosity = Notice; profiler_module = Profiler}
                "new_finalized_head"])
         in
+        let old_prev_value = !prev_value in
+        Gc.full_major () ;
+        print_gc_live_mib () ;
+        let () =
+          match (old_prev_value, !prev_value) with
+          | Some v1, Some v2 ->
+              Format.eprintf
+                "[metrics:after_finalized_head] major_heap_size_delta=%.3f \
+                 MiB@."
+                (v2 -. v1)
+          | _ -> ()
+        in
+        let gs_worker = Node_context.get_gs_worker ctxt in
+        let module W = Gossipsub.Worker in
+        pp_stream_size gs_worker "p2p_output_stream__" W.p2p_output_stream ;
+        pp_stream_size gs_worker "app_output_stream__" W.app_output_stream ;
+        pp_stream_size gs_worker "input_events_stream" W.input_events_stream ;
         loop ()
   in
   let*! () = Event.emit_layer1_node_tracking_started () in

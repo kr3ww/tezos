@@ -62,6 +62,8 @@ module Sliding_message_id_map (C : Gossipsub_intf.AUTOMATON_SUBCONFIG) : sig
   (** Shifts the sliding window by one slot. *)
   val shift : 'a t -> 'a t
 
+  val sizes : 'a t -> int * int
+
   module Introspection : sig
     module Map : Map.S with type key = Int64.t
 
@@ -104,6 +106,9 @@ end = struct
     latest_slot : Int64.t;
     window_size : int;
   }
+
+  let sizes t =
+    (Message_id.Map.cardinal t.values_with_counter, Map.cardinal t.slot_entries)
 
   let make ~window_size =
     {
@@ -166,6 +171,8 @@ end = struct
     in
     Seq.cons (t.latest_slot, t.latest_slot_entry) slots
 
+  let startup = ref (Unix.gettimeofday ())
+
   let shift t =
     let drop_old_values oldest_entries =
       Topic.Map.fold
@@ -191,9 +198,12 @@ end = struct
     let latest_slot = Int64.succ t.latest_slot in
     let latest_slot_entry = Topic.Map.empty in
     match Map.min_binding slot_entries with
-    | None -> {t with slot_entries; latest_slot; latest_slot_entry}
+    | None ->
+        Format.eprintf "[message_cache:shift] not needed@." ;
+        {t with slot_entries; latest_slot; latest_slot_entry}
     | Some (first_slot, entry) ->
         if Int64.(sub latest_slot first_slot < of_int t.window_size) then
+          let () = Format.eprintf "[message_cache:shift] not needed@." in
           {
             slot_entries;
             latest_slot;
@@ -202,6 +212,11 @@ end = struct
             window_size = t.window_size;
           }
         else
+          let () =
+            Format.eprintf
+              "[message_cache:shift] done at T0+%0.2f@."
+              (Unix.gettimeofday () -. !startup)
+          in
           {
             slot_entries = Map.remove first_slot slot_entries;
             latest_slot_entry;
@@ -332,13 +347,32 @@ module Make
          message_id
          t.first_seen_times_and_senders
 
+  let cpt = ref 0
+
   let shift t =
-    {
-      t with
-      messages = Sliding_message_id_map.shift t.messages;
-      first_seen_times_and_senders =
-        Sliding_message_id_map.shift t.first_seen_times_and_senders;
-    }
+    let t =
+      {
+        t with
+        messages = Sliding_message_id_map.shift t.messages;
+        first_seen_times_and_senders =
+          Sliding_message_id_map.shift t.first_seen_times_and_senders;
+      }
+    in
+    incr cpt ;
+    if !cpt mod 8 = 0 then (
+      let a, b = Sliding_message_id_map.sizes t.messages in
+      let c, d = Sliding_message_id_map.sizes t.first_seen_times_and_senders in
+      Format.eprintf
+        "[message_cache:messages] values_with_counter:%d - slot_entries:%d@."
+        a
+        b ;
+
+      Format.eprintf
+        "[message_cache:first_seen_times_and_senders] values_with_counter:%d - \
+         slot_entries:%d@."
+        c
+        d) ;
+    t
 
   module Introspection = struct
     module Map = Sliding_message_id_map.Introspection.Map
