@@ -979,6 +979,7 @@ oc.build_amd64-extra-dev:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   - 'sccache --show-stats | grep "Cache location" '
+  - sleep 3600 # debug purpose, to be removed
   script:
   - ./scripts/ci/build_full_unreleased.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
