@@ -12,7 +12,6 @@ oc.docker:ci:amd64:
   stage: images
   tags:
   - gcp
-  dependencies: []
   timeout: 90 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -38,7 +37,6 @@ datadog_pipeline_trace:
   stage: start
   tags:
   - gcp
-  dependencies: []
   allow_failure: true
   timeout: 60 minutes
   before_script:
@@ -109,7 +107,6 @@ documentation.rst-check:
   tags:
   - gcp
   needs: []
-  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -129,8 +126,6 @@ documentation.docgen:
   tags:
   - gcp
   needs:
-  - oc.docker:ci:amd64
-  dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
@@ -176,9 +171,6 @@ documentation.manuals:
   needs:
   - oc.docker:ci:amd64
   - oc.build:static-x86_64-linux-binaries
-  dependencies:
-  - oc.docker:ci:amd64
-  - oc.build:static-x86_64-linux-binaries
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -206,8 +198,6 @@ documentation.odoc:
   tags:
   - gcp
   needs:
-  - oc.docker:ci:amd64
-  dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
@@ -258,11 +248,6 @@ documentation.build_all:
   - documentation.odoc
   - documentation.manuals
   - documentation.docgen
-  dependencies:
-  - oc.docker:ci:amd64
-  - documentation.odoc
-  - documentation.manuals
-  - documentation.docgen
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -293,11 +278,6 @@ documentation.linkcheck:
   - documentation.manuals
   - documentation.docgen
   - documentation.build_all
-  dependencies:
-  - oc.docker:ci:amd64
-  - documentation.manuals
-  - documentation.docgen
-  - documentation.build_all
   allow_failure: true
   timeout: 60 minutes
   interruptible: false
@@ -321,7 +301,6 @@ documentation.install_python_bookworm:
   tags:
   - gcp
   needs: []
-  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -340,7 +319,6 @@ documentation.install_python_jammy:
   tags:
   - gcp
   needs: []
-  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -359,7 +337,6 @@ documentation.install_python_noble:
   tags:
   - gcp
   needs: []
-  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:

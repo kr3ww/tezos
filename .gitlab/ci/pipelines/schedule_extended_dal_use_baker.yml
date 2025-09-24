@@ -12,7 +12,6 @@ oc.docker:ci:amd64:
   stage: images
   tags:
   - gcp
-  dependencies: []
   timeout: 90 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -38,7 +37,6 @@ oc.docker:rust-toolchain:amd64:
   stage: images
   tags:
   - gcp
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -64,13 +62,6 @@ tezt:
   tags:
   - gcp_tezt
   needs:
-  - oc.docker:ci:amd64
-  - oc.build_x86_64-released
-  - oc.build_amd64-extra-exp
-  - oc.build_amd64-extra-dev
-  - oc.build_kernels
-  - oc.tezt:fetch-records
-  dependencies:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_amd64-extra-exp
@@ -136,13 +127,6 @@ tezt-time-sensitive:
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - oc.tezt:fetch-records
-  dependencies:
-  - oc.docker:ci:amd64
-  - oc.build_x86_64-released
-  - oc.build_amd64-extra-exp
-  - oc.build_amd64-extra-dev
-  - oc.build_kernels
-  - oc.tezt:fetch-records
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -195,13 +179,6 @@ tezt-slow:
   tags:
   - gcp_tezt
   needs:
-  - oc.docker:ci:amd64
-  - oc.build_x86_64-released
-  - oc.build_amd64-extra-exp
-  - oc.build_amd64-extra-dev
-  - oc.build_kernels
-  - oc.tezt:fetch-records
-  dependencies:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_amd64-extra-exp
@@ -267,13 +244,6 @@ tezt-extra:
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - oc.tezt:fetch-records
-  dependencies:
-  - oc.docker:ci:amd64
-  - oc.build_x86_64-released
-  - oc.build_amd64-extra-exp
-  - oc.build_amd64-extra-dev
-  - oc.build_kernels
-  - oc.tezt:fetch-records
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -327,13 +297,6 @@ tezt-flaky:
   tags:
   - gcp_tezt
   needs:
-  - oc.docker:ci:amd64
-  - oc.build_x86_64-released
-  - oc.build_amd64-extra-exp
-  - oc.build_amd64-extra-dev
-  - oc.build_kernels
-  - oc.tezt:fetch-records
-  dependencies:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_amd64-extra-exp
@@ -648,7 +611,6 @@ datadog_pipeline_trace:
   stage: start
   tags:
   - gcp
-  dependencies: []
   allow_failure: true
   timeout: 60 minutes
   interruptible: false

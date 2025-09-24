@@ -11,7 +11,6 @@ oc.docker:ci:amd64:
   stage: images
   tags:
   - gcp
-  dependencies: []
   timeout: 90 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -37,7 +36,6 @@ datadog_pipeline_trace:
   stage: start
   tags:
   - gcp
-  dependencies: []
   allow_failure: true
   timeout: 60 minutes
   before_script:
@@ -97,8 +95,6 @@ teztale.release_page:
     allow_failure: true
   needs:
   - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -131,8 +127,6 @@ grafazos.release_page:
   - when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
-  dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   interruptible: false

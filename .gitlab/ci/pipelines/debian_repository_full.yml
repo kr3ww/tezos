@@ -26,7 +26,6 @@ datadog_pipeline_trace:
   stage: start
   tags:
   - gcp
-  dependencies: []
   allow_failure: true
   timeout: 60 minutes
   before_script:
@@ -46,7 +45,6 @@ oc.docker-systemd_tests_debian:
   stage: images
   tags:
   - $TAGS
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -81,7 +79,6 @@ oc.docker-systemd_tests_ubuntu:
   stage: images
   tags:
   - $TAGS
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -116,7 +113,6 @@ oc.docker-build-debian-dependencies:
   stage: images
   tags:
   - $TAGS
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -153,7 +149,6 @@ oc.build-debian:
   - $TAGS
   needs:
   - oc.docker-build-debian-dependencies
-  dependencies: []
   timeout: 60 minutes
   cache:
     key: sccache-$CI_JOB_NAME_SLUG
@@ -199,7 +194,6 @@ oc.build-data_packages:
   - $TAGS
   needs:
   - oc.docker-build-debian-dependencies
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -230,9 +224,6 @@ apt_repo_debian:
   needs:
   - oc.build-debian
   - oc.build-data_packages
-  dependencies:
-  - oc.build-debian
-  - oc.build-data_packages
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -260,7 +251,6 @@ oc.docker-build-ubuntu-dependencies:
   stage: images
   tags:
   - $TAGS
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -297,7 +287,6 @@ oc.build-ubuntu:
   - $TAGS
   needs:
   - oc.docker-build-ubuntu-dependencies
-  dependencies: []
   timeout: 60 minutes
   cache:
     key: sccache-$CI_JOB_NAME_SLUG
@@ -344,9 +333,6 @@ apt_repo_ubuntu:
   needs:
   - oc.build-ubuntu
   - oc.build-data_packages
-  dependencies:
-  - oc.build-ubuntu
-  - oc.build-data_packages
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -376,8 +362,6 @@ oc.lintian_debian:
   - gcp
   needs:
   - oc.build-debian
-  dependencies:
-  - oc.build-debian
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -401,7 +385,6 @@ oc.install_bin_debian_bookworm:
   - gcp
   needs:
   - apt_repo_debian
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -423,7 +406,6 @@ oc.install_bin_debian_bookworm_systemd_test:
   needs:
   - oc.docker-systemd_tests_debian
   - apt_repo_debian
-  dependencies: []
   allow_failure: true
   timeout: 60 minutes
   before_script:
@@ -456,7 +438,6 @@ oc.upgrade_bin_debian_bookworm-systemd:
   needs:
   - oc.docker-systemd_tests_debian
   - apt_repo_debian
-  dependencies: []
   allow_failure: true
   timeout: 60 minutes
   before_script:
@@ -488,8 +469,6 @@ oc.lintian_ubuntu:
   - gcp
   needs:
   - oc.build-ubuntu
-  dependencies:
-  - oc.build-ubuntu
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -513,7 +492,6 @@ oc.install_bin_ubunty_jammy:
   - gcp
   needs:
   - apt_repo_ubuntu
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -534,7 +512,6 @@ oc.install_bin_ubunty_noble:
   - gcp
   needs:
   - apt_repo_ubuntu
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -556,7 +533,6 @@ oc.install_bin_ubuntu_noble_systemd:
   needs:
   - oc.docker-systemd_tests_ubuntu
   - apt_repo_ubuntu
-  dependencies: []
   allow_failure: true
   timeout: 60 minutes
   before_script:
@@ -589,7 +565,6 @@ oc.upgrade_bin_ubuntu_jammy_systemd_test:
   needs:
   - oc.docker-systemd_tests_ubuntu
   - apt_repo_ubuntu
-  dependencies: []
   allow_failure: true
   timeout: 60 minutes
   before_script:
@@ -622,7 +597,6 @@ oc.upgrade_bin_ubuntu_noble_systemd_test:
   needs:
   - oc.docker-systemd_tests_ubuntu
   - apt_repo_ubuntu
-  dependencies: []
   allow_failure: true
   timeout: 60 minutes
   before_script:

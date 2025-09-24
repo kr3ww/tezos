@@ -760,8 +760,7 @@ let resolve_dependencies job_name dependencies =
                 match dep with
                 | Job _ -> (needs ~optional:false, dependencies)
                 | Optional _ -> (needs ~optional:true, dependencies)
-                | Artifacts _ ->
-                    (needs ~optional:false, dep_name :: dependencies)
+                | Artifacts _ -> (needs ~optional:false, dependencies)
               in
               loop (needs, dependencies) deps
           | [] -> (Some (List.rev needs), List.rev dependencies)
@@ -777,7 +776,7 @@ let resolve_dependencies job_name dependencies =
         (List.length needs)
         job_name
   | _ -> ()) ;
-  (needs, dependencies)
+  (needs, match dependencies with [] -> None | _ :: _ -> Some dependencies)
 
 type git_strategy = Fetch | Clone | No_strategy
 
@@ -999,7 +998,8 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
          fetch no dependencies by default ([dependencies = Some
          []]), whereas the absence of [dependencies = None] would
          fetch all the dependencies of the preceding jobs. *)
-      dependencies = Some dependencies;
+      (* dependencies can now be [None] because there should always be a `needs` *)
+      dependencies;
       rules;
       script =
         script @ [". ./scripts/ci/datadog_send_job_script_step_time.sh || true"];
@@ -1044,12 +1044,17 @@ let trigger_job ?(dependencies = Staged []) ?rules ?description
         default = _;
       } : tezos_job =
   let job_name = "trigger:" ^ child_pipeline_name in
-  let needs, dependencies = resolve_dependencies job_name dependencies in
-  if dependencies != [] then
-    failwith
-      "[trigger_job] trigger job '%s' has artifact-dependencies, which is not \
+  let needs, _dependencies = resolve_dependencies job_name dependencies in
+  (*
+  begin
+  if match dependencies  with
+     | Some _ ->
+                                 failwith
+                                   "[trigger_job] trigger job '%s' has artifact-dependencies, which is not \
        allowed by GitLab CI."
-      job_name ;
+                                   job_name
+     | None -> ()
+  end; *)
   let pipeline_type =
     match parent_pipeline_name with
     | None -> child_pipeline_name

@@ -12,7 +12,6 @@ oc.docker:ci:amd64:
   stage: images
   tags:
   - gcp
-  dependencies: []
   timeout: 90 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -38,7 +37,6 @@ oc.docker:jsonnet:amd64:
   stage: images
   tags:
   - gcp
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -64,7 +62,6 @@ oc.docker:ci:arm64:
   stage: images
   tags:
   - gcp_arm64
-  dependencies: []
   timeout: 90 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -94,7 +91,6 @@ datadog_pipeline_trace:
   stage: start
   tags:
   - gcp
-  dependencies: []
   allow_failure: true
   timeout: 60 minutes
   before_script:
@@ -115,8 +111,6 @@ oc.build:static-x86_64-linux-binaries:
   tags:
   - gcp_very_high_cpu_ramfs
   needs:
-  - oc.docker:ci:amd64
-  dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
@@ -167,8 +161,6 @@ oc.build:static-arm64-linux-binaries:
   - gcp_arm64
   needs:
   - oc.docker:ci:arm64
-  dependencies:
-  - oc.docker:ci:arm64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -218,8 +210,6 @@ oc.docker:amd64:
   - gcp
   needs:
   - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -247,8 +237,6 @@ oc.docker:arm64:
   - gcp_arm64
   needs:
   - oc.docker:ci:arm64
-  dependencies:
-  - oc.docker:ci:arm64
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -275,7 +263,6 @@ oc.install-release-homebrew:
   tags:
   - gcp
   needs: []
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -305,7 +292,6 @@ docker:merge_manifests:
   needs:
   - oc.docker:amd64
   - oc.docker:arm64
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -330,10 +316,6 @@ gitlab:publish:
   tags:
   - gcp_not_interruptible
   needs:
-  - oc.build:static-x86_64-linux-binaries
-  - oc.build:static-arm64-linux-binaries
-  - oc.install-release-homebrew
-  dependencies:
   - oc.build:static-x86_64-linux-binaries
   - oc.build:static-arm64-linux-binaries
   - oc.install-release-homebrew
@@ -376,7 +358,6 @@ oc.docker-build-debian-dependencies:
   stage: images
   tags:
   - $TAGS
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -413,7 +394,6 @@ oc.build-debian:
   - $TAGS
   needs:
   - oc.docker-build-debian-dependencies
-  dependencies: []
   timeout: 60 minutes
   cache:
     key: sccache-$CI_JOB_NAME_SLUG
@@ -459,7 +439,6 @@ oc.build-data_packages:
   - $TAGS
   needs:
   - oc.docker-build-debian-dependencies
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -490,9 +469,6 @@ apt_repo_debian:
   needs:
   - oc.build-debian
   - oc.build-data_packages
-  dependencies:
-  - oc.build-debian
-  - oc.build-data_packages
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -520,7 +496,6 @@ oc.docker-build-ubuntu-dependencies:
   stage: images
   tags:
   - $TAGS
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -557,7 +532,6 @@ oc.build-ubuntu:
   - $TAGS
   needs:
   - oc.docker-build-ubuntu-dependencies
-  dependencies: []
   timeout: 60 minutes
   cache:
     key: sccache-$CI_JOB_NAME_SLUG
@@ -604,9 +578,6 @@ apt_repo_ubuntu:
   needs:
   - oc.build-ubuntu
   - oc.build-data_packages
-  dependencies:
-  - oc.build-ubuntu
-  - oc.build-data_packages
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -634,7 +605,6 @@ oc.docker-build-rockylinux-dependencies:
   stage: images
   tags:
   - $TAGS
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -668,7 +638,6 @@ oc.docker-systemd-tests-rpm-rockylinux:
   stage: images
   tags:
   - $TAGS
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -704,7 +673,6 @@ oc.build-rockylinux:
   - $TAGS
   needs:
   - oc.docker-build-rockylinux-dependencies
-  dependencies: []
   timeout: 60 minutes
   cache:
     key: sccache-$CI_JOB_NAME_SLUG
@@ -753,7 +721,6 @@ oc.build-rockylinux-data:
   - $TAGS
   needs:
   - oc.docker-build-rockylinux-dependencies
-  dependencies: []
   timeout: 60 minutes
   cache:
     key: sccache-$CI_JOB_NAME_SLUG
@@ -803,9 +770,6 @@ rpm_repo_rockylinux:
   needs:
   - oc.build-rockylinux
   - oc.build-rockylinux-data
-  dependencies:
-  - oc.build-rockylinux
-  - oc.build-rockylinux-data
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -832,7 +796,6 @@ oc.docker-build-fedora-dependencies:
   stage: images
   tags:
   - $TAGS
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -867,7 +830,6 @@ oc.docker-systemd-tests-rpm-fedora:
   stage: images
   tags:
   - $TAGS
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -904,7 +866,6 @@ oc.build-fedora:
   - $TAGS
   needs:
   - oc.docker-build-fedora-dependencies
-  dependencies: []
   timeout: 60 minutes
   cache:
     key: sccache-$CI_JOB_NAME_SLUG
@@ -954,7 +915,6 @@ oc.build-fedora-data:
   - $TAGS
   needs:
   - oc.docker-build-fedora-dependencies
-  dependencies: []
   timeout: 60 minutes
   cache:
     key: sccache-$CI_JOB_NAME_SLUG
@@ -1005,9 +965,6 @@ rpm_repo_fedora:
   needs:
   - oc.build-fedora
   - oc.build-fedora-data
-  dependencies:
-  - oc.build-fedora
-  - oc.build-fedora-data
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -1035,8 +992,6 @@ teztale.build-arm64:
   tags:
   - gcp_arm64
   needs:
-  - oc.docker:ci:arm64
-  dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
   cache:
@@ -1083,8 +1038,6 @@ teztale.build-x86_64:
   tags:
   - gcp_very_high_cpu_ramfs
   needs:
-  - oc.docker:ci:amd64
-  dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
@@ -1137,10 +1090,6 @@ teztale.release_page:
   - oc.docker:ci:amd64
   - teztale.build-x86_64
   - teztale.build-arm64
-  dependencies:
-  - oc.docker:ci:amd64
-  - teztale.build-x86_64
-  - teztale.build-arm64
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -1171,8 +1120,6 @@ grafazos.build:
   - gcp
   needs:
   - oc.docker:jsonnet:amd64
-  dependencies:
-  - oc.docker:jsonnet:amd64
   timeout: 60 minutes
   interruptible: true
   before_script:
@@ -1202,9 +1149,6 @@ grafazos.release_page:
   - when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
-  - grafazos.build
-  dependencies:
   - oc.docker:ci:amd64
   - grafazos.build
   timeout: 60 minutes

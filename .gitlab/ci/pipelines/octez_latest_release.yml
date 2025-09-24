@@ -10,7 +10,6 @@ datadog_pipeline_trace:
   stage: start
   tags:
   - gcp
-  dependencies: []
   allow_failure: true
   timeout: 60 minutes
   before_script:
@@ -30,7 +29,6 @@ docker:promote_to_latest:
   stage: publish
   tags:
   - gcp_not_interruptible
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)

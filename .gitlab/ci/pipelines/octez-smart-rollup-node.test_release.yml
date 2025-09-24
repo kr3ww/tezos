@@ -12,7 +12,6 @@ oc.docker:ci:amd64:
   stage: images
   tags:
   - gcp
-  dependencies: []
   timeout: 90 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -38,7 +37,6 @@ oc.docker:ci:arm64:
   stage: images
   tags:
   - gcp_arm64
-  dependencies: []
   timeout: 90 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -68,7 +66,6 @@ datadog_pipeline_trace:
   stage: start
   tags:
   - gcp
-  dependencies: []
   allow_failure: true
   timeout: 60 minutes
   before_script:
@@ -89,8 +86,6 @@ octez-smart-rollup-node.build:static-arm64-binaries:
   tags:
   - gcp_arm64
   needs:
-  - oc.docker:ci:arm64
-  dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
   cache:
@@ -141,8 +136,6 @@ octez-smart-rollup-node.build:static-x86_64-binaries:
   tags:
   - gcp_very_high_cpu
   needs:
-  - oc.docker:ci:amd64
-  dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
@@ -195,9 +188,6 @@ octez-smart-rollup-node.gitlab:octez-smart-rollup-node-release:
   needs:
   - octez-smart-rollup-node.build:static-x86_64-binaries
   - octez-smart-rollup-node.build:static-arm64-binaries
-  dependencies:
-  - octez-smart-rollup-node.build:static-x86_64-binaries
-  - octez-smart-rollup-node.build:static-arm64-binaries
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -220,10 +210,6 @@ octez-smart-rollup-node.release-page:
   - when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
-  - octez-smart-rollup-node.build:static-x86_64-binaries
-  - octez-smart-rollup-node.build:static-arm64-binaries
-  dependencies:
   - oc.docker:ci:amd64
   - octez-smart-rollup-node.build:static-x86_64-binaries
   - octez-smart-rollup-node.build:static-arm64-binaries
@@ -260,8 +246,6 @@ octez-smart-rollup-node.docker:arm64:
   - gcp_arm64
   needs:
   - oc.docker:ci:arm64
-  dependencies:
-  - oc.docker:ci:arm64
   timeout: 60 minutes
   interruptible: true
   before_script:
@@ -289,8 +273,6 @@ octez-smart-rollup-node.docker:amd64:
   tags:
   - gcp
   needs:
-  - oc.docker:ci:amd64
-  dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   interruptible: true
@@ -321,7 +303,6 @@ octez-smart-rollup-node.docker:merge_manifests:
   needs:
   - octez-smart-rollup-node.docker:amd64
   - octez-smart-rollup-node.docker:arm64
-  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
