@@ -47,7 +47,7 @@ pub fn init_precompile_bytecodes<'a, Host: Runtime>(
     )
 }
 
-fn init_precompile_bytecode<'a, Host: Runtime>(
+pub(crate) fn init_precompile_bytecode<'a, Host: Runtime>(
     host: &'a mut Host,
     world_state_handler: &'a mut WorldStateHandler,
     addr: &Address,

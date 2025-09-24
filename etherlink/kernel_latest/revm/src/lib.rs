@@ -375,6 +375,7 @@ mod test {
 
     use super::Error;
     use crate::helpers::storage::bytes_hash;
+    use crate::precompiles::initializer::init_precompile_bytecode;
     use crate::storage::code::{CodeStorage, EVM_CODES_PATH};
     use crate::test::utilities::CreateAndRevert::{
         createAndRevertCall, CreateAndRevertCalls,
@@ -467,9 +468,40 @@ mod test {
                     });
                 }
             }
+        }
 
+        sol! {
             contract FAWithdrawal {
-                function claim(uint256 deposit_id) external payable;
+                struct SolFaDepositWithProxy {
+                    uint256 amount;
+                    address receiver;
+                    address proxy;
+                    uint256 ticket_hash;
+                    uint256 inbox_level;
+                    uint256 inbox_msg_id;
+                }
+
+                struct SolFaDepositWithoutProxy {
+                    uint256 amount;
+                    address receiver;
+                    uint256 ticket_hash;
+                    uint256 inbox_level;
+                    uint256 inbox_msg_id;
+                }
+
+                function claim(uint256 deposit_id);
+
+                function queue(SolFaDepositWithProxy memory deposit);
+
+                function execute_without_proxy(SolFaDepositWithoutProxy memory deposit);
+
+                function withdraw(
+                    address ticketOwner,
+                    bytes memory routingInfo,
+                    uint256 amount,
+                    bytes22 ticketer,
+                    bytes memory content
+                );
             }
         }
     }
@@ -1342,5 +1374,99 @@ mod test {
                 "Authorization list cannot be empty per EIP-7702.".to_owned()
             )))
         );
+    }
+
+    #[test]
+    fn fa_deposit_critical() {
+        // forge build etherlink/kernel_latest/solidity_examples/etherlink_fa_proxy_mock.sol
+        const PROXY_BYTECODE: &str =  "0x608060405234801561000f575f5ffd5b506004361061003f575f3560e01c80630efe6a8b1461004357806395bf75fd1461005f578063b5c5f6721461007d575b5f5ffd5b61005d600480360381019061005891906101be565b610099565b005b6100676100e1565b604051610074919061021d565b60405180910390f35b610097600480360381019061009291906101be565b6100e5565b005b5f73ffffffffffffffffffffffffffffffffffffffff163373ffffffffffffffffffffffffffffffffffffffff16146100d0575f5ffd5b5f5481146100dc575f5ffd5b505050565b5f81565b5f73ffffffffffffffffffffffffffffffffffffffff163373ffffffffffffffffffffffffffffffffffffffff161461011c575f5ffd5b5f548114610128575f5ffd5b505050565b5f5ffd5b5f73ffffffffffffffffffffffffffffffffffffffff82169050919050565b5f61015a82610131565b9050919050565b61016a81610150565b8114610174575f5ffd5b50565b5f8135905061018581610161565b92915050565b5f819050919050565b61019d8161018b565b81146101a7575f5ffd5b50565b5f813590506101b881610194565b92915050565b5f5f5f606084860312156101d5576101d461012d565b5b5f6101e286828701610177565b93505060206101f3868287016101aa565b9250506040610204868287016101aa565b9150509250925092565b61021781610150565b82525050565b5f6020820190506102305f83018461020e565b9291505056fea2646970667358221220d9142309cb63d3974d212e7872dc88f484c4afbf05f97036f99288858ff07a6064736f6c634300081d0033";
+        let mut host = MockKernelHost::default();
+        let mut world_state_handler = new_world_state_handler().unwrap();
+        let block_constants = block_constants_with_no_fees();
+
+        let system = Address::ZERO;
+        let proxy = Address::from(&[1u8; 20]);
+        let caller = Address::from(&[2u8; 20]);
+        let receiver = Address::from(&[3u8; 20]);
+
+        init_precompile_bytecodes(&mut host, &mut world_state_handler).unwrap();
+        init_precompile_bytecode(
+            &mut host,
+            &mut world_state_handler,
+            &proxy,
+            PROXY_BYTECODE,
+        )
+        .unwrap();
+
+        let caller_info = AccountInfo {
+            balance: U256::MAX,
+            nonce: 0,
+            code_hash: Default::default(),
+            code: None,
+        };
+
+        let mut caller_account = world_state_handler
+            .get_or_create(&host, &account_path(&caller).unwrap())
+            .unwrap();
+
+        caller_account
+            .set_info_without_code(&mut host, caller_info)
+            .unwrap();
+
+        let deposit = FAWithdrawal::SolFaDepositWithProxy {
+            amount: U256::ONE,
+            receiver,
+            proxy,
+            inbox_level: U256::ZERO,
+            inbox_msg_id: U256::ZERO,
+            ticket_hash: Default::default(),
+        };
+
+        let result = run_transaction(
+            &mut host,
+            DEFAULT_SPEC_ID,
+            &block_constants,
+            &mut world_state_handler,
+            EtherlinkPrecompiles::new(),
+            // IMPORTANT NOTICE
+            system,
+            Some(FA_BRIDGE_SOL_ADDR),
+            FAWithdrawal::queueCall { deposit }.abi_encode().into(),
+            30_000_000,
+            0,
+            U256::ZERO,
+            AccessList(vec![]),
+            None,
+            None,
+        )
+        .unwrap();
+
+        let c = result.result;
+        println!("{c:?}");
+
+        let result = run_transaction(
+            &mut host,
+            DEFAULT_SPEC_ID,
+            &block_constants,
+            &mut world_state_handler,
+            EtherlinkPrecompiles::new(),
+            caller,
+            Some(FA_BRIDGE_SOL_ADDR),
+            FAWithdrawal::claimCall {
+                deposit_id: U256::ZERO,
+            }
+            .abi_encode()
+            .into(),
+            30_000_000,
+            0,
+            U256::ZERO,
+            AccessList(vec![]),
+            None,
+            None,
+        )
+        .unwrap();
+
+        let c = result.result;
+        println!("{c:?}");
     }
 }

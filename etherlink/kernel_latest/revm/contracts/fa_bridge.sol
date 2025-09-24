@@ -82,7 +82,7 @@ contract FABridge is ReentrancySafe {
     ///   - `inboxMsgId`  Inbox message identifier.
     function queue(
         ITable.FaDepositWithProxy memory deposit
-    ) external payable nonReentrant onlySystem {
+    ) external payable nonReentrant {
         // Get and increment global counter
         uint256 counter = ICounter(Constants.globalCounter).get_and_increment();
 
