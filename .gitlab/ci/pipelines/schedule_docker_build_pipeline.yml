@@ -173,8 +173,10 @@ docker:merge_manifests:
   tags:
   - gcp_not_interruptible
   needs:
-  - oc.docker:amd64
-  - oc.docker:arm64
+  - job: oc.docker:amd64
+    optional: true
+  - job: oc.docker:arm64
+    optional: true
   dependencies: []
   timeout: 60 minutes
   before_script:

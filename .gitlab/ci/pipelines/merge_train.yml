@@ -676,8 +676,9 @@ oc.build:static-x86_64-linux-binaries:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - trigger
+  - job: oc.docker:ci:amd64
+  - job: trigger
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -756,8 +757,9 @@ oc.build:static-arm64-linux-binaries:
     when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:arm64
-  - trigger
+  - job: oc.docker:ci:arm64
+  - job: trigger
+    optional: true
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
@@ -848,8 +850,9 @@ oc.build_x86_64-released:
     - vendors/**/*.ml*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - trigger
+  - job: oc.docker:ci:amd64
+  - job: trigger
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -945,8 +948,9 @@ oc.build_amd64-extra-dev:
     - vendors/**/*.ml*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - trigger
+  - job: oc.docker:ci:amd64
+  - job: trigger
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -1058,8 +1062,9 @@ oc.build_amd64-extra-exp:
     - vendors/**/*.ml*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - trigger
+  - job: oc.docker:ci:amd64
+  - job: trigger
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -1475,7 +1480,8 @@ trigger:debian_repository_partial_auto:
     - scripts/version.sh
     when: on_success
   needs:
-  - trigger
+  - job: trigger
+    optional: true
   trigger:
     include: .gitlab/ci/pipelines/debian_repository_partial_auto.yml
     strategy: depend
@@ -1500,7 +1506,8 @@ trigger:rpm_repository_partial_auto:
     - scripts/version.sh
     when: on_success
   needs:
-  - trigger
+  - job: trigger
+    optional: true
   trigger:
     include: .gitlab/ci/pipelines/rpm_repository_partial_auto.yml
     strategy: depend
@@ -1522,7 +1529,8 @@ trigger:homebrew_auto:
     - scripts/version.sh
     when: on_success
   needs:
-  - trigger
+  - job: trigger
+    optional: true
   trigger:
     include: .gitlab/ci/pipelines/homebrew_auto.yml
     strategy: depend
@@ -1536,8 +1544,9 @@ kaitai_checks:
   - when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
-  - trigger
+  - job: oc.docker:ci:amd64
+  - job: trigger
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -1617,8 +1626,9 @@ oc.check_lift_limits_patch:
     - src/proto_alpha/lib_protocol/main.ml
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - trigger
+  - job: oc.docker:ci:amd64
+  - job: trigger
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -1667,8 +1677,9 @@ oc.python_check:
     - pyproject.toml
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - trigger
+  - job: oc.docker:ci:amd64
+  - job: trigger
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -1719,10 +1730,13 @@ oc.integration:compiler-rejections:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - oc.build_x86_64-released
-  - oc.build_amd64-extra-dev
-  - oc.build_amd64-extra-exp
+  - job: oc.docker:ci:amd64
+  - job: oc.build_x86_64-released
+    optional: true
+  - job: oc.build_amd64-extra-dev
+    optional: true
+  - job: oc.build_amd64-extra-exp
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -1787,8 +1801,9 @@ oc.script:test-gen-genesis:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - trigger
+  - job: oc.docker:ci:amd64
+  - job: trigger
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -1821,6 +1836,7 @@ oc.script:snapshot_alpha_and_link:
   needs:
   - job: oc.docker:ci:amd64
   - job: trigger
+    optional: true
   - job: oc.build_x86_64-released
     optional: true
   - job: oc.build_amd64-extra-dev
@@ -1901,10 +1917,13 @@ oc.script:test_octez_release_versions:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - oc.build_x86_64-released
-  - oc.build_amd64-extra-dev
-  - oc.build_amd64-extra-exp
+  - job: oc.docker:ci:amd64
+  - job: oc.build_x86_64-released
+    optional: true
+  - job: oc.build_amd64-extra-dev
+    optional: true
+  - job: oc.build_amd64-extra-exp
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -1935,8 +1954,9 @@ oc.script:b58_prefix:
     - scripts/b58_prefix/test_b58_prefix.py
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - trigger
+  - job: oc.docker:ci:amd64
+  - job: trigger
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -1997,8 +2017,9 @@ oc:scripts:release_script_values:
   tags:
   - gcp
   needs:
-  - oc.docker:ci:amd64
-  - trigger
+  - job: oc.docker:ci:amd64
+  - job: trigger
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -2026,8 +2047,9 @@ mir_unit:
     - images/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - trigger
+  - job: oc.docker:ci:amd64
+  - job: trigger
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -2063,8 +2085,9 @@ mir_tzt:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - trigger
+  - job: oc.docker:ci:amd64
+  - job: trigger
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -2102,8 +2125,9 @@ test_sdk_rust:
     - sdk/rust/**/*
     when: on_success
   needs:
-  - oc.docker:rust-toolchain:amd64
-  - trigger
+  - job: oc.docker:rust-toolchain:amd64
+  - job: trigger
+    optional: true
   dependencies:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
@@ -2151,8 +2175,9 @@ test_sdk_bindings:
     - sdk/rust/**/*
     when: on_success
   needs:
-  - oc.docker:rust-sdk-bindings:amd64
-  - trigger
+  - job: oc.docker:rust-sdk-bindings:amd64
+  - job: trigger
+    optional: true
   dependencies:
   - oc.docker:rust-sdk-bindings:amd64
   timeout: 60 minutes
@@ -2203,8 +2228,9 @@ test_kernels:
     - src/riscv/**/*
     when: on_success
   needs:
-  - oc.docker:rust-toolchain:amd64
-  - oc.build_kernels
+  - job: oc.docker:rust-toolchain:amd64
+  - job: oc.build_kernels
+    optional: true
   dependencies:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
@@ -2256,8 +2282,9 @@ test_etherlink_kernel:
     - src/kernel_sdk/**/*
     when: on_success
   needs:
-  - oc.docker:rust-toolchain:amd64
-  - oc.build_kernels
+  - job: oc.docker:rust-toolchain:amd64
+  - job: oc.build_kernels
+    optional: true
   dependencies:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
@@ -2307,8 +2334,9 @@ test_etherlink_firehose:
     - scripts/version.sh
     when: on_success
   needs:
-  - oc.docker:rust-toolchain:amd64
-  - oc.build_kernels
+  - job: oc.docker:rust-toolchain:amd64
+  - job: oc.build_kernels
+    optional: true
   dependencies:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
@@ -2453,8 +2481,9 @@ test_evm_compatibility:
     - scripts/version.sh
     when: on_success
   needs:
-  - oc.docker:rust-toolchain:amd64
-  - oc.build_kernels
+  - job: oc.docker:rust-toolchain:amd64
+  - job: oc.build_kernels
+    optional: true
   dependencies:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
@@ -2506,8 +2535,9 @@ ocaml-check:
     - tezt/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - trigger
+  - job: oc.docker:ci:amd64
+  - job: trigger
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -2569,10 +2599,13 @@ oc.unit:non-proto-x86_64:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - oc.build_x86_64-released
-  - oc.build_amd64-extra-dev
-  - oc.build_amd64-extra-exp
+  - job: oc.docker:ci:amd64
+  - job: oc.build_x86_64-released
+    optional: true
+  - job: oc.build_amd64-extra-dev
+    optional: true
+  - job: oc.build_amd64-extra-exp
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -2644,10 +2677,13 @@ oc.unit:etherlink-x86_64:
     - src/kernel_sdk/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - oc.build_x86_64-released
-  - oc.build_amd64-extra-dev
-  - oc.build_amd64-extra-exp
+  - job: oc.docker:ci:amd64
+  - job: oc.build_x86_64-released
+    optional: true
+  - job: oc.build_amd64-extra-dev
+    optional: true
+  - job: oc.build_amd64-extra-exp
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -2737,10 +2773,13 @@ oc.unit:other-x86_64:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - oc.build_x86_64-released
-  - oc.build_amd64-extra-dev
-  - oc.build_amd64-extra-exp
+  - job: oc.docker:ci:amd64
+  - job: oc.build_x86_64-released
+    optional: true
+  - job: oc.build_amd64-extra-dev
+    optional: true
+  - job: oc.build_amd64-extra-exp
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -2830,10 +2869,13 @@ oc.unit:proto-x86_64:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - oc.build_x86_64-released
-  - oc.build_amd64-extra-dev
-  - oc.build_amd64-extra-exp
+  - job: oc.docker:ci:amd64
+  - job: oc.build_x86_64-released
+    optional: true
+  - job: oc.build_amd64-extra-dev
+    optional: true
+  - job: oc.build_amd64-extra-exp
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -2923,10 +2965,13 @@ oc.unit:non-proto-arm64:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:arm64
-  - oc.build_arm64-released
-  - oc.build_arm64-extra-dev
-  - oc.build_arm64-extra-exp
+  - job: oc.docker:ci:arm64
+  - job: oc.build_arm64-released
+    optional: true
+  - job: oc.build_arm64-extra-dev
+    optional: true
+  - job: oc.build_arm64-extra-exp
+    optional: true
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
@@ -3005,10 +3050,13 @@ oc.unit:webassembly-x86_64:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - oc.build_x86_64-released
-  - oc.build_amd64-extra-dev
-  - oc.build_amd64-extra-exp
+  - job: oc.docker:ci:amd64
+  - job: oc.build_x86_64-released
+    optional: true
+  - job: oc.build_amd64-extra-dev
+    optional: true
+  - job: oc.build_amd64-extra-exp
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 20 minutes
@@ -3058,10 +3106,13 @@ oc.unit:protocol_compiles:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - oc.build_x86_64-released
-  - oc.build_amd64-extra-dev
-  - oc.build_amd64-extra-exp
+  - job: oc.docker:ci:amd64
+  - job: oc.build_x86_64-released
+    optional: true
+  - job: oc.build_amd64-extra-dev
+    optional: true
+  - job: oc.build_amd64-extra-exp
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -3105,10 +3156,13 @@ de.unit:x86_64:
     - data-encoding/**
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - oc.build_x86_64-released
-  - oc.build_amd64-extra-dev
-  - oc.build_amd64-extra-exp
+  - job: oc.docker:ci:amd64
+  - job: oc.build_x86_64-released
+    optional: true
+  - job: oc.build_amd64-extra-dev
+    optional: true
+  - job: oc.build_amd64-extra-exp
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -3136,10 +3190,13 @@ de.unit:arm64:
     - data-encoding/**
     when: on_success
   needs:
-  - oc.docker:ci:arm64
-  - oc.build_arm64-released
-  - oc.build_arm64-extra-dev
-  - oc.build_arm64-extra-exp
+  - job: oc.docker:ci:arm64
+  - job: oc.build_arm64-released
+    optional: true
+  - job: oc.build_arm64-extra-dev
+    optional: true
+  - job: oc.build_arm64-extra-exp
+    optional: true
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
@@ -3167,10 +3224,13 @@ resto.unit:x86_64:
     - resto/**
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - oc.build_x86_64-released
-  - oc.build_amd64-extra-dev
-  - oc.build_amd64-extra-exp
+  - job: oc.docker:ci:amd64
+  - job: oc.build_x86_64-released
+    optional: true
+  - job: oc.build_amd64-extra-dev
+    optional: true
+  - job: oc.build_amd64-extra-exp
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 10 minutes
@@ -3198,10 +3258,13 @@ resto.unit:arm64:
     - resto/**
     when: on_success
   needs:
-  - oc.docker:ci:arm64
-  - oc.build_arm64-released
-  - oc.build_arm64-extra-dev
-  - oc.build_arm64-extra-exp
+  - job: oc.docker:ci:arm64
+  - job: oc.build_arm64-released
+    optional: true
+  - job: oc.build_arm64-extra-dev
+    optional: true
+  - job: oc.build_arm64-extra-exp
+    optional: true
   dependencies:
   - oc.docker:ci:arm64
   timeout: 10 minutes
@@ -3225,7 +3288,8 @@ oc.install_opam_noble:
   - when: manual
     allow_failure: true
   needs:
-  - trigger
+  - job: trigger
+    optional: true
   dependencies: []
   allow_failure: true
   timeout: 2 hours
@@ -3253,7 +3317,8 @@ oc.compile_sources_doc_master:
   - when: manual
     allow_failure: true
   needs:
-  - trigger
+  - job: trigger
+    optional: true
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -4104,7 +4169,8 @@ oc.script.docker_verify_image_arm64:
   - when: manual
     allow_failure: true
   needs:
-  - oc.docker:arm64
+  - job: oc.docker:arm64
+    optional: true
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -4132,7 +4198,8 @@ oc.script.docker_verify_image_amd64:
   - when: manual
     allow_failure: true
   needs:
-  - oc.docker:amd64
+  - job: oc.docker:amd64
+    optional: true
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -4161,8 +4228,9 @@ etherlink.lint_wasm_runtime:
     - src/lib_wasm_runtime/**/*.rs
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - trigger
+  - job: oc.docker:ci:amd64
+  - job: trigger
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -4208,8 +4276,9 @@ etherlink.build_evm_node_static_arm64:
     when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:arm64
-  - trigger
+  - job: oc.docker:ci:arm64
+  - job: trigger
+    optional: true
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
@@ -4268,8 +4337,9 @@ etherlink.build_evm_node_static_x86_64:
     when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
-  - trigger
+  - job: oc.docker:ci:amd64
+  - job: trigger
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -4560,11 +4630,12 @@ documentation.build_all:
     - vendors/**/*.ml*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - trigger
-  - documentation.odoc
-  - documentation.manuals
-  - documentation.docgen
+  - job: oc.docker:ci:amd64
+  - job: trigger
+    optional: true
+  - job: documentation.odoc
+  - job: documentation.manuals
+  - job: documentation.docgen
   dependencies:
   - oc.docker:ci:amd64
   - documentation.odoc
@@ -4619,11 +4690,12 @@ documentation.linkcheck:
     when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
-  - trigger
-  - documentation.manuals
-  - documentation.docgen
-  - documentation.build_all
+  - job: oc.docker:ci:amd64
+  - job: trigger
+    optional: true
+  - job: documentation.manuals
+  - job: documentation.docgen
+  - job: documentation.build_all
   dependencies:
   - oc.docker:ci:amd64
   - documentation.manuals
@@ -4660,7 +4732,8 @@ documentation.install_python_bookworm:
     - pyproject.toml
     when: on_success
   needs:
-  - trigger
+  - job: trigger
+    optional: true
   dependencies: []
   timeout: 60 minutes
   interruptible: true
@@ -4685,8 +4758,9 @@ teztale.build-arm64:
     - teztale/**/*
     when: on_success
   needs:
-  - oc.docker:ci:arm64
-  - trigger
+  - job: oc.docker:ci:arm64
+  - job: trigger
+    optional: true
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
@@ -4738,8 +4812,9 @@ teztale.build-x86_64:
     - teztale/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - trigger
+  - job: oc.docker:ci:amd64
+  - job: trigger
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -4791,8 +4866,9 @@ grafazos.build:
     - grafazos/**/*
     when: on_success
   needs:
-  - oc.docker:jsonnet:amd64
-  - trigger
+  - job: oc.docker:jsonnet:amd64
+  - job: trigger
+    optional: true
   dependencies:
   - oc.docker:jsonnet:amd64
   timeout: 60 minutes

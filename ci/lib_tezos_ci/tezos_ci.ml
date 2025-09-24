@@ -758,7 +758,7 @@ let resolve_dependencies job_name dependencies =
               in
               let needs, dependencies =
                 match dep with
-                | Job _ -> (needs ~optional:false, dependencies)
+                | Job _ -> (needs ~optional:true, dependencies)
                 | Optional _ -> (needs ~optional:true, dependencies)
                 | Artifacts _ ->
                     (needs ~optional:false, dep_name :: dependencies)
