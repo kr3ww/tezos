@@ -23,6 +23,7 @@ datadog_pipeline_trace:
   stage: start
   tags:
   - gcp
+  dependencies: []
   allow_failure: true
   timeout: 60 minutes
   before_script:
@@ -44,6 +45,7 @@ oc.install-homebrew:
   - gcp_very_high_cpu
   needs:
   - oc.build-homebrew
+  dependencies: []
   allow_failure: true
   timeout: 60 minutes
   before_script:
@@ -69,6 +71,7 @@ oc.build-homebrew:
   stage: build
   tags:
   - gcp
+  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -91,6 +94,7 @@ oc.install-homebrew-macosx:
   - $TAGS
   needs:
   - oc.build-homebrew
+  dependencies: []
   allow_failure: true
   timeout: 60 minutes
   before_script:
