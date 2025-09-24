@@ -44,6 +44,7 @@ let version_name = function
   | V4 -> "v4"
   | V5 -> "v5"
   | V6 -> "v6"
+  | V7 -> "v7"
 
 let capture_hash_of tree =
   Regression.capture @@ Context_hash.to_b58check

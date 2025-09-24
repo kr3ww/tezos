@@ -98,13 +98,8 @@ module V2_0_0 : sig
   val ticks_per_snapshot : Z.t
 
   (* The number of outboxes to keep, which is for a period of two
-     weeks. For a block time of 5 seconds, this equals to (60 * 60 *
-     24 * 14) / 5 = 241_920 blocks. We choose to consider 5 seconds
-     instead of 10 proposed in protocol P to remove the need to
-     introduce a new PVM version every time the block time is
-     modified. We believe 5 seconds is small enough to be "safe" for
-     multiple months. It does not create a critical issue, we will just keep
-     more outboxes than expected. *)
+     weeks. The value should be equal to
+     `smart_rollup_challenge_window_in_blocks + smart_rollup_max_active_outbox_levels` *)
   val outbox_validity_period : int32
 
   (* Maximum number of outbox messages per level.

@@ -107,7 +107,7 @@ module V2_0_0 = struct
 
   let ticks_per_snapshot = Z.of_int64 50_000_000_000_000L
 
-  let outbox_validity_period = 241_920l
+  let outbox_validity_period = 403_200l
 
   let outbox_message_limit = Z.of_int 100
 
