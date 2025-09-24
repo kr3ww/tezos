@@ -94,8 +94,8 @@ let run ?runner ?(rm = false) ?name ?(detach = false) ?network ?publish_ports
     ?runner
     ~color
     "docker"
-    (["run"] @ detach @ rm @ name @ macos_platform_arg @ volumes @ network
-   @ net_admin @ publish_ports
+    (["run"] @ ["--memory"] @ ["3g"] @ ["--memory-swap"] @ ["3g"] @ detach @ rm
+   @ name @ macos_platform_arg @ volumes @ network @ net_admin @ publish_ports
     @ Option.value ~default:[] custom_docker_options
     @ [Format.asprintf "%s" image]
     @ args)
