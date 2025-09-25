@@ -8,7 +8,7 @@ pub mod error;
 pub mod initializer;
 pub mod provider;
 pub mod send_outbox_message;
+pub mod table;
 
 mod global_counter;
 mod guard;
-mod table;

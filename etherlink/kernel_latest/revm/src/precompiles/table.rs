@@ -26,6 +26,19 @@ use crate::{
     },
 };
 
+pub const FA_DEPOSIT_QUEUE_GAS_LIMIT: u64 = 0;
+
+/// Overapproximation of the amount of ticks for parsing FA deposit.
+/// Also includes hashing costs.
+///
+/// Obtained by running the `bench_fa_deposit` and examining both
+/// `hashing_ticks` and `signature_verification_ticks` (parsing).
+/// The final value is maximum total plus +50% reserve.
+///
+/// NOTE that we have a hard cap because of the maximum inbox message size limitation.
+/// If it is lifted at some point in the future, we need to reflect that.
+pub const TICKS_PER_FA_DEPOSIT_PARSING: u64 = 3_500_000;
+
 sol! {
     contract Table {
         function ticket_balance_add(
