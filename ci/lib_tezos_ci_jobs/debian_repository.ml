@@ -17,6 +17,8 @@ open Tezos_ci
 open Tezos_ci.Cache
 open Common
 
+let job = job_no_deps
+
 let build_debian_packages_image =
   Image.mk_external
     ~image_path:"$DEP_IMAGE:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}"
@@ -223,7 +225,7 @@ let jobs pipeline_type =
            [
              ("DISTRIBUTION", "debian"); ("RELEASE", "bookworm"); ("TAGS", "gcp");
            ])
-      ~dependencies:(Dependent [Job job_docker_build_debian_dependencies])
+      ~dependencies:[Job job_docker_build_debian_dependencies]
       ~tag:Dynamic
       ~artifacts:(artifacts ["packages/$DISTRIBUTION/$RELEASE"])
       [
@@ -238,7 +240,7 @@ let jobs pipeline_type =
       ~__POS__
       ~name:"oc.build-debian"
       ~distribution:"debian"
-      ~dependencies:(Dependent [Job job_docker_build_debian_dependencies])
+      ~dependencies:[Job job_docker_build_debian_dependencies]
       ~script:"./scripts/ci/build-debian-packages.sh binaries"
       ~matrix:(debian_package_release_matrix ~ramfs:true pipeline_type)
       ()
@@ -248,7 +250,7 @@ let jobs pipeline_type =
       ~__POS__
       ~name:"oc.build-ubuntu"
       ~distribution:"ubuntu"
-      ~dependencies:(Dependent [Job job_docker_build_ubuntu_dependencies])
+      ~dependencies:[Job job_docker_build_ubuntu_dependencies]
       ~script:"./scripts/ci/build-debian-packages.sh binaries"
       ~matrix:(ubuntu_package_release_matrix ~ramfs:true pipeline_type)
       ()
@@ -261,11 +263,7 @@ let jobs pipeline_type =
       ~name:"apt_repo_debian"
       ~prefix:""
       ~dependencies:
-        (Dependent
-           [
-             Artifacts job_build_debian_package;
-             Artifacts job_build_data_packages;
-           ])
+        [Artifacts job_build_debian_package; Artifacts job_build_data_packages]
       ~variables:(archs_variables pipeline_type)
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
       ~image:Images.Base_images.debian_bookworm
@@ -277,11 +275,7 @@ let jobs pipeline_type =
       ~name:"apt_repo_ubuntu"
       ~prefix:""
       ~dependencies:
-        (Dependent
-           [
-             Artifacts job_build_ubuntu_package;
-             Artifacts job_build_data_packages;
-           ])
+        [Artifacts job_build_ubuntu_package; Artifacts job_build_data_packages]
       ~variables:(archs_variables pipeline_type)
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
       ~image:Images.Base_images.ubuntu_noble
@@ -340,20 +334,20 @@ let jobs pipeline_type =
       job_lintian
         ~__POS__
         ~name:"oc.lintian_ubuntu"
-        ~dependencies:(Dependent [Artifacts job_build_ubuntu_package])
+        ~dependencies:[Artifacts job_build_ubuntu_package]
         ~image:Images.Base_images.ubuntu_noble
         ["./scripts/ci/lintian_debian_packages.sh ubuntu jammy noble"];
       job_install_bin
         ~__POS__
         ~name:"oc.install_bin_ubunty_jammy"
-        ~dependencies:(Dependent [Job job_apt_repo_ubuntu])
+        ~dependencies:[Job job_apt_repo_ubuntu]
         ~variables:[("PREFIX", "")]
         ~image:Images.Base_images.ubuntu_jammy
         ["./docs/introduction/install-bin-deb.sh ubuntu jammy"];
       job_install_bin
         ~__POS__
         ~name:"oc.install_bin_ubunty_noble"
-        ~dependencies:(Dependent [Job job_apt_repo_ubuntu])
+        ~dependencies:[Job job_apt_repo_ubuntu]
         ~variables:[("PREFIX", "")]
         ~image:Images.Base_images.ubuntu_noble
         ["./docs/introduction/install-bin-deb.sh ubuntu noble"];
@@ -421,13 +415,13 @@ let jobs pipeline_type =
       job_lintian
         ~__POS__
         ~name:"oc.lintian_debian"
-        ~dependencies:(Dependent [Artifacts job_build_debian_package])
+        ~dependencies:[Artifacts job_build_debian_package]
         ~image:Images.Base_images.debian_bookworm
         ["./scripts/ci/lintian_debian_packages.sh debian bookworm"];
       job_install_bin
         ~__POS__
         ~name:"oc.install_bin_debian_bookworm"
-        ~dependencies:(Dependent [Job job_apt_repo_debian])
+        ~dependencies:[Job job_apt_repo_debian]
         ~variables:[("PREFIX", "")]
         ~image:Images.Base_images.debian_bookworm
         ["./docs/introduction/install-bin-deb.sh debian bookworm"];
