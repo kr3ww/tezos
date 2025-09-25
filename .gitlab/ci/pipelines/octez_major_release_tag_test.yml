@@ -303,10 +303,8 @@ docker:merge_manifests:
   tags:
   - gcp_not_interruptible
   needs:
-  - job: oc.docker:amd64
-    optional: true
-  - job: oc.docker:arm64
-    optional: true
+  - oc.docker:amd64
+  - oc.docker:arm64
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -332,11 +330,10 @@ gitlab:release:
   tags:
   - gcp_not_interruptible
   needs:
-  - job: docker:merge_manifests
-    optional: true
-  - job: oc.build:static-x86_64-linux-binaries
-  - job: oc.build:static-arm64-linux-binaries
-  - job: oc.install-release-homebrew
+  - docker:merge_manifests
+  - oc.build:static-x86_64-linux-binaries
+  - oc.build:static-arm64-linux-binaries
+  - oc.install-release-homebrew
   dependencies:
   - oc.build:static-x86_64-linux-binaries
   - oc.build:static-arm64-linux-binaries
@@ -414,8 +411,7 @@ oc.build-debian:
   tags:
   - $TAGS
   needs:
-  - job: oc.docker-build-debian-dependencies
-    optional: true
+  - oc.docker-build-debian-dependencies
   dependencies: []
   timeout: 60 minutes
   cache:
@@ -461,8 +457,7 @@ oc.build-data_packages:
   tags:
   - $TAGS
   needs:
-  - job: oc.docker-build-debian-dependencies
-    optional: true
+  - oc.docker-build-debian-dependencies
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -560,8 +555,7 @@ oc.build-ubuntu:
   tags:
   - $TAGS
   needs:
-  - job: oc.docker-build-ubuntu-dependencies
-    optional: true
+  - oc.docker-build-ubuntu-dependencies
   dependencies: []
   timeout: 60 minutes
   cache:
@@ -708,8 +702,7 @@ oc.build-rockylinux:
   tags:
   - $TAGS
   needs:
-  - job: oc.docker-build-rockylinux-dependencies
-    optional: true
+  - oc.docker-build-rockylinux-dependencies
   dependencies: []
   timeout: 60 minutes
   cache:
@@ -758,8 +751,7 @@ oc.build-rockylinux-data:
   tags:
   - $TAGS
   needs:
-  - job: oc.docker-build-rockylinux-dependencies
-    optional: true
+  - oc.docker-build-rockylinux-dependencies
   dependencies: []
   timeout: 60 minutes
   cache:
@@ -910,8 +902,7 @@ oc.build-fedora:
   tags:
   - $TAGS
   needs:
-  - job: oc.docker-build-fedora-dependencies
-    optional: true
+  - oc.docker-build-fedora-dependencies
   dependencies: []
   timeout: 60 minutes
   cache:
@@ -961,8 +952,7 @@ oc.build-fedora-data:
   tags:
   - $TAGS
   needs:
-  - job: oc.docker-build-fedora-dependencies
-    optional: true
+  - oc.docker-build-fedora-dependencies
   dependencies: []
   timeout: 60 minutes
   cache:
@@ -1250,10 +1240,8 @@ octez-smart-rollup-node.docker:merge_manifests:
   tags:
   - gcp_not_interruptible
   needs:
-  - job: octez-smart-rollup-node.docker:amd64
-    optional: true
-  - job: octez-smart-rollup-node.docker:arm64
-    optional: true
+  - octez-smart-rollup-node.docker:amd64
+  - octez-smart-rollup-node.docker:arm64
   dependencies: []
   timeout: 60 minutes
   interruptible: false
@@ -1529,8 +1517,7 @@ docker:promote_to_latest:
   tags:
   - gcp_not_interruptible
   needs:
-  - job: docker:merge_manifests
-    optional: true
+  - docker:merge_manifests
   dependencies: []
   timeout: 60 minutes
   before_script:

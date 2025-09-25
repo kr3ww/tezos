@@ -318,10 +318,8 @@ octez-smart-rollup-node.docker:merge_manifests:
   tags:
   - gcp_not_interruptible
   needs:
-  - job: octez-smart-rollup-node.docker:amd64
-    optional: true
-  - job: octez-smart-rollup-node.docker:arm64
-    optional: true
+  - octez-smart-rollup-node.docker:amd64
+  - octez-smart-rollup-node.docker:arm64
   dependencies: []
   timeout: 60 minutes
   interruptible: false

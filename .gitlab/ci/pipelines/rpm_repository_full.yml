@@ -115,8 +115,7 @@ oc.build-rockylinux:
   tags:
   - $TAGS
   needs:
-  - job: oc.docker-build-rockylinux-dependencies
-    optional: true
+  - oc.docker-build-rockylinux-dependencies
   dependencies: []
   timeout: 60 minutes
   cache:
@@ -165,8 +164,7 @@ oc.build-rockylinux-data:
   tags:
   - $TAGS
   needs:
-  - job: oc.docker-build-rockylinux-dependencies
-    optional: true
+  - oc.docker-build-rockylinux-dependencies
   dependencies: []
   timeout: 60 minutes
   cache:
@@ -317,8 +315,7 @@ oc.build-fedora:
   tags:
   - $TAGS
   needs:
-  - job: oc.docker-build-fedora-dependencies
-    optional: true
+  - oc.docker-build-fedora-dependencies
   dependencies: []
   timeout: 60 minutes
   cache:
@@ -368,8 +365,7 @@ oc.build-fedora-data:
   tags:
   - $TAGS
   needs:
-  - job: oc.docker-build-fedora-dependencies
-    optional: true
+  - oc.docker-build-fedora-dependencies
   dependencies: []
   timeout: 60 minutes
   cache:
@@ -451,8 +447,7 @@ oc.install_bin_fedora_39.doc:
   tags:
   - gcp
   needs:
-  - job: rpm_repo_fedora
-    optional: true
+  - rpm_repo_fedora
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -472,10 +467,8 @@ oc.install_bin_fedora_39_systemd:
   tags:
   - gcp
   needs:
-  - job: oc.docker-systemd-tests-rpm-fedora
-    optional: true
-  - job: rpm_repo_fedora
-    optional: true
+  - oc.docker-systemd-tests-rpm-fedora
+  - rpm_repo_fedora
   dependencies: []
   allow_failure: true
   timeout: 60 minutes
@@ -506,8 +499,7 @@ oc.install_bin_rockylinux_9.3.doc:
   tags:
   - gcp
   needs:
-  - job: rpm_repo_rockylinux
-    optional: true
+  - rpm_repo_rockylinux
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -527,10 +519,8 @@ oc.install_bin_rockylinux_93_systemd:
   tags:
   - gcp
   needs:
-  - job: oc.docker-systemd-tests-rpm-rockylinux
-    optional: true
-  - job: rpm_repo_rockylinux
-    optional: true
+  - oc.docker-systemd-tests-rpm-rockylinux
+  - rpm_repo_rockylinux
   dependencies: []
   allow_failure: true
   timeout: 60 minutes

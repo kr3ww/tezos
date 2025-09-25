@@ -221,8 +221,7 @@ oc.base-images.rust.merge:
   tags:
   - gcp
   needs:
-  - job: oc.base-images.rust
-    optional: true
+  - oc.base-images.rust
   dependencies: []
   timeout: 60 minutes
   before_script:

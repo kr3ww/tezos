@@ -152,8 +152,7 @@ oc.build-debian:
   tags:
   - $TAGS
   needs:
-  - job: oc.docker-build-debian-dependencies
-    optional: true
+  - oc.docker-build-debian-dependencies
   dependencies: []
   timeout: 60 minutes
   cache:
@@ -199,8 +198,7 @@ oc.build-data_packages:
   tags:
   - $TAGS
   needs:
-  - job: oc.docker-build-debian-dependencies
-    optional: true
+  - oc.docker-build-debian-dependencies
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -298,8 +296,7 @@ oc.build-ubuntu:
   tags:
   - $TAGS
   needs:
-  - job: oc.docker-build-ubuntu-dependencies
-    optional: true
+  - oc.docker-build-ubuntu-dependencies
   dependencies: []
   timeout: 60 minutes
   cache:
@@ -403,8 +400,7 @@ oc.install_bin_debian_bookworm:
   tags:
   - gcp
   needs:
-  - job: apt_repo_debian
-    optional: true
+  - apt_repo_debian
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -425,10 +421,8 @@ oc.install_bin_debian_bookworm_systemd_test:
   tags:
   - gcp
   needs:
-  - job: oc.docker-systemd_tests_debian
-    optional: true
-  - job: apt_repo_debian
-    optional: true
+  - oc.docker-systemd_tests_debian
+  - apt_repo_debian
   dependencies: []
   allow_failure: true
   timeout: 60 minutes
@@ -460,10 +454,8 @@ oc.upgrade_bin_debian_bookworm-systemd:
   tags:
   - gcp
   needs:
-  - job: oc.docker-systemd_tests_debian
-    optional: true
-  - job: apt_repo_debian
-    optional: true
+  - oc.docker-systemd_tests_debian
+  - apt_repo_debian
   dependencies: []
   allow_failure: true
   timeout: 60 minutes
@@ -520,8 +512,7 @@ oc.install_bin_ubunty_jammy:
   tags:
   - gcp
   needs:
-  - job: apt_repo_ubuntu
-    optional: true
+  - apt_repo_ubuntu
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -542,8 +533,7 @@ oc.install_bin_ubunty_noble:
   tags:
   - gcp
   needs:
-  - job: apt_repo_ubuntu
-    optional: true
+  - apt_repo_ubuntu
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -564,10 +554,8 @@ oc.install_bin_ubuntu_noble_systemd:
   tags:
   - gcp
   needs:
-  - job: oc.docker-systemd_tests_ubuntu
-    optional: true
-  - job: apt_repo_ubuntu
-    optional: true
+  - oc.docker-systemd_tests_ubuntu
+  - apt_repo_ubuntu
   dependencies: []
   allow_failure: true
   timeout: 60 minutes
@@ -599,10 +587,8 @@ oc.upgrade_bin_ubuntu_jammy_systemd_test:
   tags:
   - gcp
   needs:
-  - job: oc.docker-systemd_tests_ubuntu
-    optional: true
-  - job: apt_repo_ubuntu
-    optional: true
+  - oc.docker-systemd_tests_ubuntu
+  - apt_repo_ubuntu
   dependencies: []
   allow_failure: true
   timeout: 60 minutes
@@ -634,10 +620,8 @@ oc.upgrade_bin_ubuntu_noble_systemd_test:
   tags:
   - gcp
   needs:
-  - job: oc.docker-systemd_tests_ubuntu
-    optional: true
-  - job: apt_repo_ubuntu
-    optional: true
+  - oc.docker-systemd_tests_ubuntu
+  - apt_repo_ubuntu
   dependencies: []
   allow_failure: true
   timeout: 60 minutes

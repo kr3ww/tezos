@@ -1924,13 +1924,10 @@ oc.integration:compiler-rejections:
   rules:
   - when: always
   needs:
-  - job: oc.docker:ci:amd64
-  - job: oc.build_x86_64-released
-    optional: true
-  - job: oc.build_amd64-extra-dev
-    optional: true
-  - job: oc.build_amd64-extra-exp
-    optional: true
+  - oc.docker:ci:amd64
+  - oc.build_x86_64-released
+  - oc.build_amd64-extra-dev
+  - oc.build_amd64-extra-exp
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -2040,13 +2037,10 @@ oc.script:test_octez_release_versions:
   rules:
   - when: always
   needs:
-  - job: oc.docker:ci:amd64
-  - job: oc.build_x86_64-released
-    optional: true
-  - job: oc.build_amd64-extra-dev
-    optional: true
-  - job: oc.build_amd64-extra-exp
-    optional: true
+  - oc.docker:ci:amd64
+  - oc.build_x86_64-released
+  - oc.build_amd64-extra-dev
+  - oc.build_amd64-extra-exp
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -2278,9 +2272,8 @@ test_kernels:
   rules:
   - when: on_success
   needs:
-  - job: oc.docker:rust-toolchain:amd64
-  - job: oc.build_kernels
-    optional: true
+  - oc.docker:rust-toolchain:amd64
+  - oc.build_kernels
   dependencies:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
@@ -2321,9 +2314,8 @@ test_etherlink_kernel:
   rules:
   - when: on_success
   needs:
-  - job: oc.docker:rust-toolchain:amd64
-  - job: oc.build_kernels
-    optional: true
+  - oc.docker:rust-toolchain:amd64
+  - oc.build_kernels
   dependencies:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
@@ -2364,9 +2356,8 @@ test_etherlink_firehose:
   rules:
   - when: on_success
   needs:
-  - job: oc.docker:rust-toolchain:amd64
-  - job: oc.build_kernels
-    optional: true
+  - oc.docker:rust-toolchain:amd64
+  - oc.build_kernels
   dependencies:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
@@ -2485,9 +2476,8 @@ test_evm_compatibility:
   rules:
   - when: on_success
   needs:
-  - job: oc.docker:rust-toolchain:amd64
-  - job: oc.build_kernels
-    optional: true
+  - oc.docker:rust-toolchain:amd64
+  - oc.build_kernels
   dependencies:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
@@ -2566,13 +2556,10 @@ oc.unit:non-proto-x86_64:
   rules:
   - when: on_success
   needs:
-  - job: oc.docker:ci:amd64
-  - job: oc.build_x86_64-released
-    optional: true
-  - job: oc.build_amd64-extra-dev
-    optional: true
-  - job: oc.build_amd64-extra-exp
-    optional: true
+  - oc.docker:ci:amd64
+  - oc.build_x86_64-released
+  - oc.build_amd64-extra-dev
+  - oc.build_amd64-extra-exp
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -2637,13 +2624,10 @@ oc.unit:etherlink-x86_64:
   rules:
   - when: on_success
   needs:
-  - job: oc.docker:ci:amd64
-  - job: oc.build_x86_64-released
-    optional: true
-  - job: oc.build_amd64-extra-dev
-    optional: true
-  - job: oc.build_amd64-extra-exp
-    optional: true
+  - oc.docker:ci:amd64
+  - oc.build_x86_64-released
+  - oc.build_amd64-extra-dev
+  - oc.build_amd64-extra-exp
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -2708,13 +2692,10 @@ oc.unit:other-x86_64:
   rules:
   - when: on_success
   needs:
-  - job: oc.docker:ci:amd64
-  - job: oc.build_x86_64-released
-    optional: true
-  - job: oc.build_amd64-extra-dev
-    optional: true
-  - job: oc.build_amd64-extra-exp
-    optional: true
+  - oc.docker:ci:amd64
+  - oc.build_x86_64-released
+  - oc.build_amd64-extra-dev
+  - oc.build_amd64-extra-exp
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -2779,13 +2760,10 @@ oc.unit:proto-x86_64:
   rules:
   - when: on_success
   needs:
-  - job: oc.docker:ci:amd64
-  - job: oc.build_x86_64-released
-    optional: true
-  - job: oc.build_amd64-extra-dev
-    optional: true
-  - job: oc.build_amd64-extra-exp
-    optional: true
+  - oc.docker:ci:amd64
+  - oc.build_x86_64-released
+  - oc.build_amd64-extra-dev
+  - oc.build_amd64-extra-exp
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -2850,13 +2828,10 @@ oc.unit:non-proto-arm64:
   rules:
   - when: on_success
   needs:
-  - job: oc.docker:ci:arm64
-  - job: oc.build_arm64-released
-    optional: true
-  - job: oc.build_arm64-extra-dev
-    optional: true
-  - job: oc.build_arm64-extra-exp
-    optional: true
+  - oc.docker:ci:arm64
+  - oc.build_arm64-released
+  - oc.build_arm64-extra-dev
+  - oc.build_arm64-extra-exp
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
@@ -2910,13 +2885,10 @@ oc.unit:webassembly-x86_64:
   rules:
   - when: on_success
   needs:
-  - job: oc.docker:ci:amd64
-  - job: oc.build_x86_64-released
-    optional: true
-  - job: oc.build_amd64-extra-dev
-    optional: true
-  - job: oc.build_amd64-extra-exp
-    optional: true
+  - oc.docker:ci:amd64
+  - oc.build_x86_64-released
+  - oc.build_amd64-extra-dev
+  - oc.build_amd64-extra-exp
   dependencies:
   - oc.docker:ci:amd64
   timeout: 20 minutes
@@ -2941,13 +2913,10 @@ oc.unit:protocol_compiles:
   rules:
   - when: on_success
   needs:
-  - job: oc.docker:ci:amd64
-  - job: oc.build_x86_64-released
-    optional: true
-  - job: oc.build_amd64-extra-dev
-    optional: true
-  - job: oc.build_amd64-extra-exp
-    optional: true
+  - oc.docker:ci:amd64
+  - oc.build_x86_64-released
+  - oc.build_amd64-extra-dev
+  - oc.build_amd64-extra-exp
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -2987,13 +2956,10 @@ de.unit:x86_64:
   rules:
   - when: always
   needs:
-  - job: oc.docker:ci:amd64
-  - job: oc.build_x86_64-released
-    optional: true
-  - job: oc.build_amd64-extra-dev
-    optional: true
-  - job: oc.build_amd64-extra-exp
-    optional: true
+  - oc.docker:ci:amd64
+  - oc.build_x86_64-released
+  - oc.build_amd64-extra-dev
+  - oc.build_amd64-extra-exp
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -3017,13 +2983,10 @@ de.unit:arm64:
   rules:
   - when: always
   needs:
-  - job: oc.docker:ci:arm64
-  - job: oc.build_arm64-released
-    optional: true
-  - job: oc.build_arm64-extra-dev
-    optional: true
-  - job: oc.build_arm64-extra-exp
-    optional: true
+  - oc.docker:ci:arm64
+  - oc.build_arm64-released
+  - oc.build_arm64-extra-dev
+  - oc.build_arm64-extra-exp
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
@@ -3047,13 +3010,10 @@ resto.unit:x86_64:
   rules:
   - when: always
   needs:
-  - job: oc.docker:ci:amd64
-  - job: oc.build_x86_64-released
-    optional: true
-  - job: oc.build_amd64-extra-dev
-    optional: true
-  - job: oc.build_amd64-extra-exp
-    optional: true
+  - oc.docker:ci:amd64
+  - oc.build_x86_64-released
+  - oc.build_amd64-extra-dev
+  - oc.build_amd64-extra-exp
   dependencies:
   - oc.docker:ci:amd64
   timeout: 10 minutes
@@ -3077,13 +3037,10 @@ resto.unit:arm64:
   rules:
   - when: always
   needs:
-  - job: oc.docker:ci:arm64
-  - job: oc.build_arm64-released
-    optional: true
-  - job: oc.build_arm64-extra-dev
-    optional: true
-  - job: oc.build_arm64-extra-exp
-    optional: true
+  - oc.docker:ci:arm64
+  - oc.build_arm64-released
+  - oc.build_arm64-extra-dev
+  - oc.build_arm64-extra-exp
   dependencies:
   - oc.docker:ci:arm64
   timeout: 10 minutes

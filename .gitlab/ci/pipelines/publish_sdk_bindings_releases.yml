@@ -59,9 +59,8 @@ build_python_sdk_linux:
   tags:
   - gcp
   needs:
-  - job: oc.docker:rust-sdk-bindings:amd64
-  - job: check_sdk_version
-    optional: true
+  - oc.docker:rust-sdk-bindings:amd64
+  - check_sdk_version
   dependencies:
   - oc.docker:rust-sdk-bindings:amd64
   timeout: 60 minutes
@@ -101,8 +100,7 @@ build_python_sdk_macos:
   tags:
   - $TAGS
   needs:
-  - job: check_sdk_version
-    optional: true
+  - check_sdk_version
   dependencies: []
   timeout: 60 minutes
   cache:
@@ -147,8 +145,7 @@ build_python_sdk_windows:
   tags:
   - $TAGS
   needs:
-  - job: check_sdk_version
-    optional: true
+  - check_sdk_version
   dependencies: []
   timeout: 60 minutes
   before_script:
