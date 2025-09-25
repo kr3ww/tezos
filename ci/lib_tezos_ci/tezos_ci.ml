@@ -780,6 +780,10 @@ let resolve_dependencies job_name dependencies =
         (List.length needs)
         job_name
   | _ -> ()) ;
+  (* None if empty list *)
+  let dependencies =
+    match dependencies with [] -> None | _ :: _ -> Some dependencies
+  in
   (needs, dependencies)
 
 type git_strategy = Fetch | Clone | No_strategy
@@ -1002,7 +1006,7 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
          fetch no dependencies by default ([dependencies = Some
          []]), whereas the absence of [dependencies = None] would
          fetch all the dependencies of the preceding jobs. *)
-      dependencies = Some dependencies;
+      dependencies;
       rules;
       script =
         script @ [". ./scripts/ci/datadog_send_job_script_step_time.sh || true"];
@@ -1048,11 +1052,13 @@ let trigger_job ?(dependencies = Staged []) ?rules ?description
       } : tezos_job =
   let job_name = "trigger:" ^ child_pipeline_name in
   let needs, dependencies = resolve_dependencies job_name dependencies in
-  if dependencies != [] then
-    failwith
-      "[trigger_job] trigger job '%s' has artifact-dependencies, which is not \
-       allowed by GitLab CI."
-      job_name ;
+  (match dependencies with
+  | None -> ()
+  | Some _ ->
+      failwith
+        "[trigger_job] trigger job '%s' has artifact-dependencies, which is \
+         not allowed by GitLab CI."
+        job_name) ;
   let pipeline_type =
     match parent_pipeline_name with
     | None -> child_pipeline_name

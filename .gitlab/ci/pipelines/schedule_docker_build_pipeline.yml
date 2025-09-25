@@ -12,7 +12,6 @@ oc.docker:ci:amd64:
   stage: images
   tags:
   - gcp
-  dependencies: []
   timeout: 90 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -38,7 +37,6 @@ oc.docker:rust-toolchain:amd64:
   stage: images
   tags:
   - gcp
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -63,7 +61,6 @@ oc.docker:ci:arm64:
   stage: images
   tags:
   - gcp_arm64
-  dependencies: []
   timeout: 90 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -93,7 +90,6 @@ datadog_pipeline_trace:
   stage: start
   tags:
   - gcp
-  dependencies: []
   allow_failure: true
   timeout: 60 minutes
   before_script:
@@ -177,7 +173,6 @@ docker:merge_manifests:
     artifacts: false
   - job: oc.docker:arm64
     artifacts: false
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)

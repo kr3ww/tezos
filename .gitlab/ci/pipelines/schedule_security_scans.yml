@@ -11,7 +11,6 @@ oc.docker:ci:amd64:
   stage: images
   tags:
   - gcp
-  dependencies: []
   timeout: 90 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -37,7 +36,6 @@ datadog_pipeline_trace:
   stage: start
   tags:
   - gcp
-  dependencies: []
   allow_failure: true
   timeout: 60 minutes
   before_script:
@@ -58,7 +56,6 @@ container_scanning_tezos-tezos-latest:
   tags:
   - gcp
   needs: []
-  dependencies: []
   timeout: 60 minutes
   cache:
     key: trivy
@@ -89,7 +86,6 @@ container_scanning_tezos-tezos-octez-evm-node-latest:
   tags:
   - gcp
   needs: []
-  dependencies: []
   timeout: 60 minutes
   cache:
     key: trivy
@@ -120,7 +116,6 @@ container_scanning_tezos-tezos-master:
   tags:
   - gcp
   needs: []
-  dependencies: []
   timeout: 60 minutes
   cache:
     key: trivy
@@ -151,7 +146,6 @@ container_scanning_tezos-debian-unstable-master:
   tags:
   - gcp
   needs: []
-  dependencies: []
   timeout: 60 minutes
   cache:
     key: trivy
@@ -182,7 +176,6 @@ container_scanning_tezos-debian-bookworm-master:
   tags:
   - gcp
   needs: []
-  dependencies: []
   timeout: 60 minutes
   cache:
     key: trivy
@@ -213,7 +206,6 @@ container_scanning_tezos-debian-trixie-master:
   tags:
   - gcp
   needs: []
-  dependencies: []
   timeout: 60 minutes
   cache:
     key: trivy
@@ -244,7 +236,6 @@ container_scanning_tezos-ubuntu-noble-master:
   tags:
   - gcp
   needs: []
-  dependencies: []
   timeout: 60 minutes
   cache:
     key: trivy
@@ -275,7 +266,6 @@ container_scanning_tezos-ubuntu-jammy-master:
   tags:
   - gcp
   needs: []
-  dependencies: []
   timeout: 60 minutes
   cache:
     key: trivy
@@ -306,7 +296,6 @@ container_scanning_tezos-ubuntu-plucky-master:
   tags:
   - gcp
   needs: []
-  dependencies: []
   timeout: 60 minutes
   cache:
     key: trivy
@@ -337,7 +326,6 @@ container_scanning_tezos-fedora-39-master:
   tags:
   - gcp
   needs: []
-  dependencies: []
   timeout: 60 minutes
   cache:
     key: trivy
@@ -368,7 +356,6 @@ container_scanning_tezos-fedora-41-master:
   tags:
   - gcp
   needs: []
-  dependencies: []
   timeout: 60 minutes
   cache:
     key: trivy
@@ -399,7 +386,6 @@ container_scanning_tezos-fedora-42-master:
   tags:
   - gcp
   needs: []
-  dependencies: []
   timeout: 60 minutes
   cache:
     key: trivy
@@ -430,7 +416,6 @@ container_scanning_tezos-rockylinux-9.3-master:
   tags:
   - gcp
   needs: []
-  dependencies: []
   timeout: 60 minutes
   cache:
     key: trivy
@@ -461,7 +446,6 @@ container_scanning_tezos-rockylinux-9.6-master:
   tags:
   - gcp
   needs: []
-  dependencies: []
   timeout: 60 minutes
   cache:
     key: trivy
@@ -492,7 +476,6 @@ container_scanning_tezos-rockylinux-10.0-master:
   tags:
   - gcp
   needs: []
-  dependencies: []
   timeout: 60 minutes
   cache:
     key: trivy
@@ -539,7 +522,6 @@ container_scanning_merge_reports:
   - container_scanning_tezos-rockylinux-9.3-master
   - container_scanning_tezos-rockylinux-9.6-master
   - container_scanning_tezos-rockylinux-10.0-master
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
