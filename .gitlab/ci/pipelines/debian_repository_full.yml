@@ -230,7 +230,9 @@ apt_repo_debian:
   needs:
   - oc.build-debian
   - oc.build-data_packages
-  dependencies: []
+  dependencies:
+  - oc.build-debian
+  - oc.build-data_packages
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -342,7 +344,9 @@ apt_repo_ubuntu:
   needs:
   - oc.build-ubuntu
   - oc.build-data_packages
-  dependencies: []
+  dependencies:
+  - oc.build-ubuntu
+  - oc.build-data_packages
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -372,7 +376,8 @@ oc.lintian_debian:
   - gcp
   needs:
   - oc.build-debian
-  dependencies: []
+  dependencies:
+  - oc.build-debian
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -483,7 +488,8 @@ oc.lintian_ubuntu:
   - gcp
   needs:
   - oc.build-ubuntu
-  dependencies: []
+  dependencies:
+  - oc.build-ubuntu
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)

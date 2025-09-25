@@ -90,7 +90,8 @@ octez-smart-rollup-node.build:static-arm64-binaries:
   - gcp_arm64
   needs:
   - oc.docker:ci:arm64
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:arm64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -141,7 +142,8 @@ octez-smart-rollup-node.build:static-x86_64-binaries:
   - gcp_very_high_cpu
   needs:
   - oc.docker:ci:amd64
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -193,7 +195,9 @@ octez-smart-rollup-node.gitlab:octez-smart-rollup-node-release:
   needs:
   - octez-smart-rollup-node.build:static-x86_64-binaries
   - octez-smart-rollup-node.build:static-arm64-binaries
-  dependencies: []
+  dependencies:
+  - octez-smart-rollup-node.build:static-x86_64-binaries
+  - octez-smart-rollup-node.build:static-arm64-binaries
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -219,7 +223,10 @@ octez-smart-rollup-node.release-page:
   - oc.docker:ci:amd64
   - octez-smart-rollup-node.build:static-x86_64-binaries
   - octez-smart-rollup-node.build:static-arm64-binaries
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
+  - octez-smart-rollup-node.build:static-x86_64-binaries
+  - octez-smart-rollup-node.build:static-arm64-binaries
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -253,7 +260,8 @@ octez-smart-rollup-node.docker:arm64:
   - gcp_arm64
   needs:
   - oc.docker:ci:arm64
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:arm64
   timeout: 60 minutes
   interruptible: true
   before_script:
@@ -282,7 +290,8 @@ octez-smart-rollup-node.docker:amd64:
   - gcp
   needs:
   - oc.docker:ci:amd64
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   interruptible: true
   before_script:

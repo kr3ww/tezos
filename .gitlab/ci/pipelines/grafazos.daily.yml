@@ -59,7 +59,8 @@ grafazos.build:
   - gcp
   needs:
   - oc.docker:jsonnet:amd64
-  dependencies: []
+  dependencies:
+  - oc.docker:jsonnet:amd64
   timeout: 60 minutes
   interruptible: false
   before_script:

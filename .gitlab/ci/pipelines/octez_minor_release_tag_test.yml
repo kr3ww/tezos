@@ -90,7 +90,8 @@ oc.build:static-x86_64-linux-binaries:
   - gcp_very_high_cpu_ramfs
   needs:
   - oc.docker:ci:amd64
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -140,7 +141,8 @@ oc.build:static-arm64-linux-binaries:
   - gcp_arm64
   needs:
   - oc.docker:ci:arm64
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:arm64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -190,7 +192,8 @@ oc.docker:amd64:
   - gcp
   needs:
   - oc.docker:ci:amd64
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -218,7 +221,8 @@ oc.docker:arm64:
   - gcp_arm64
   needs:
   - oc.docker:ci:arm64
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:arm64
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -304,7 +308,10 @@ gitlab:release:
   - oc.build:static-x86_64-linux-binaries
   - oc.build:static-arm64-linux-binaries
   - oc.install-release-homebrew
-  dependencies: []
+  dependencies:
+  - oc.build:static-x86_64-linux-binaries
+  - oc.build:static-arm64-linux-binaries
+  - oc.install-release-homebrew
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -456,7 +463,9 @@ apt_repo_debian:
   needs:
   - oc.build-debian
   - oc.build-data_packages
-  dependencies: []
+  dependencies:
+  - oc.build-debian
+  - oc.build-data_packages
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -568,7 +577,9 @@ apt_repo_ubuntu:
   needs:
   - oc.build-ubuntu
   - oc.build-data_packages
-  dependencies: []
+  dependencies:
+  - oc.build-ubuntu
+  - oc.build-data_packages
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -765,7 +776,9 @@ rpm_repo_rockylinux:
   needs:
   - oc.build-rockylinux
   - oc.build-rockylinux-data
-  dependencies: []
+  dependencies:
+  - oc.build-rockylinux
+  - oc.build-rockylinux-data
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -965,7 +978,9 @@ rpm_repo_fedora:
   needs:
   - oc.build-fedora
   - oc.build-fedora-data
-  dependencies: []
+  dependencies:
+  - oc.build-fedora
+  - oc.build-fedora-data
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -1045,7 +1060,10 @@ publish:release-page:
   - oc.docker:ci:amd64
   - oc.build:static-x86_64-linux-binaries
   - oc.build:static-arm64-linux-binaries
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
+  - oc.build:static-x86_64-linux-binaries
+  - oc.build:static-arm64-linux-binaries
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)

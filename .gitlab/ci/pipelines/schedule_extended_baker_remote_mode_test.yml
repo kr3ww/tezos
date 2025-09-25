@@ -70,7 +70,13 @@ tezt:
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - oc.tezt:fetch-records
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
+  - oc.build_x86_64-released
+  - oc.build_amd64-extra-exp
+  - oc.build_amd64-extra-dev
+  - oc.build_kernels
+  - oc.tezt:fetch-records
   timeout: 40 minutes
   interruptible: false
   before_script:
@@ -130,7 +136,13 @@ tezt-time-sensitive:
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - oc.tezt:fetch-records
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
+  - oc.build_x86_64-released
+  - oc.build_amd64-extra-exp
+  - oc.build_amd64-extra-dev
+  - oc.build_kernels
+  - oc.tezt:fetch-records
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -189,7 +201,13 @@ tezt-slow:
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - oc.tezt:fetch-records
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
+  - oc.build_x86_64-released
+  - oc.build_amd64-extra-exp
+  - oc.build_amd64-extra-dev
+  - oc.build_kernels
+  - oc.tezt:fetch-records
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -249,7 +267,13 @@ tezt-extra:
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - oc.tezt:fetch-records
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
+  - oc.build_x86_64-released
+  - oc.build_amd64-extra-exp
+  - oc.build_amd64-extra-dev
+  - oc.build_kernels
+  - oc.tezt:fetch-records
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -309,7 +333,13 @@ tezt-flaky:
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - oc.tezt:fetch-records
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
+  - oc.build_x86_64-released
+  - oc.build_amd64-extra-exp
+  - oc.build_amd64-extra-dev
+  - oc.build_kernels
+  - oc.tezt:fetch-records
   allow_failure: true
   timeout: 60 minutes
   interruptible: false

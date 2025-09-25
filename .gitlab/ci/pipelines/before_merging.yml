@@ -679,7 +679,8 @@ oc.build:static-x86_64-linux-binaries:
   needs:
   - oc.docker:ci:amd64
   - trigger
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -758,7 +759,8 @@ oc.build:static-arm64-linux-binaries:
   needs:
   - oc.docker:ci:arm64
   - trigger
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:arm64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -849,7 +851,8 @@ oc.build_x86_64-released:
   needs:
   - oc.docker:ci:amd64
   - trigger
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -945,7 +948,8 @@ oc.build_amd64-extra-dev:
   needs:
   - oc.docker:ci:amd64
   - trigger
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -1057,7 +1061,8 @@ oc.build_amd64-extra-exp:
   needs:
   - oc.docker:ci:amd64
   - trigger
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -1534,7 +1539,8 @@ kaitai_checks:
   needs:
   - oc.docker:ci:amd64
   - trigger
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -1581,7 +1587,9 @@ kaitai_e2e_checks:
   needs:
   - oc.docker:client-libs-dependencies
   - kaitai_checks
-  dependencies: []
+  dependencies:
+  - oc.docker:client-libs-dependencies
+  - kaitai_checks
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -1612,7 +1620,8 @@ oc.check_lift_limits_patch:
   needs:
   - oc.docker:ci:amd64
   - trigger
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -1661,7 +1670,8 @@ oc.python_check:
   needs:
   - oc.docker:ci:amd64
   - trigger
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -1714,7 +1724,8 @@ oc.integration:compiler-rejections:
   - oc.build_x86_64-released
   - oc.build_amd64-extra-dev
   - oc.build_amd64-extra-exp
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -1779,7 +1790,8 @@ oc.script:test-gen-genesis:
   needs:
   - oc.docker:ci:amd64
   - trigger
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -1816,7 +1828,8 @@ oc.script:snapshot_alpha_and_link:
     optional: true
   - job: oc.build_amd64-extra-exp
     optional: true
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -1893,7 +1906,8 @@ oc.script:test_octez_release_versions:
   - oc.build_x86_64-released
   - oc.build_amd64-extra-dev
   - oc.build_amd64-extra-exp
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -1924,7 +1938,8 @@ oc.script:b58_prefix:
   needs:
   - oc.docker:ci:amd64
   - trigger
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -1959,7 +1974,11 @@ oc.test-liquidity-baking-scripts:
   - oc.build_x86_64-released
   - oc.build_amd64-extra-exp
   - oc.build_amd64-extra-dev
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
+  - oc.build_x86_64-released
+  - oc.build_amd64-extra-exp
+  - oc.build_amd64-extra-dev
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -1981,7 +2000,8 @@ oc:scripts:release_script_values:
   needs:
   - oc.docker:ci:amd64
   - trigger
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -2009,7 +2029,8 @@ mir_unit:
   needs:
   - oc.docker:ci:amd64
   - trigger
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
     key: cargo-$CI_JOB_NAME_SLUG
@@ -2045,7 +2066,8 @@ mir_tzt:
   needs:
   - oc.docker:ci:amd64
   - trigger
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
     key: cargo-$CI_JOB_NAME_SLUG
@@ -2083,7 +2105,8 @@ test_sdk_rust:
   needs:
   - oc.docker:rust-toolchain:amd64
   - trigger
-  dependencies: []
+  dependencies:
+  - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2131,7 +2154,8 @@ test_sdk_bindings:
   needs:
   - oc.docker:rust-sdk-bindings:amd64
   - trigger
-  dependencies: []
+  dependencies:
+  - oc.docker:rust-sdk-bindings:amd64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2182,7 +2206,8 @@ test_kernels:
   needs:
   - oc.docker:rust-toolchain:amd64
   - oc.build_kernels
-  dependencies: []
+  dependencies:
+  - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2234,7 +2259,8 @@ test_etherlink_kernel:
   needs:
   - oc.docker:rust-toolchain:amd64
   - oc.build_kernels
-  dependencies: []
+  dependencies:
+  - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2284,7 +2310,8 @@ test_etherlink_firehose:
   needs:
   - oc.docker:rust-toolchain:amd64
   - oc.build_kernels
-  dependencies: []
+  dependencies:
+  - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2377,7 +2404,8 @@ check_riscv_kernels:
     when: on_success
   needs:
   - oc.docker:rust-toolchain:amd64
-  dependencies: []
+  dependencies:
+  - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2428,7 +2456,8 @@ test_evm_compatibility:
   needs:
   - oc.docker:rust-toolchain:amd64
   - oc.build_kernels
-  dependencies: []
+  dependencies:
+  - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2480,7 +2509,8 @@ ocaml-check:
   needs:
   - oc.docker:ci:amd64
   - trigger
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
     key: dune_cache-$CI_JOB_NAME_SLUG
@@ -2544,7 +2574,8 @@ oc.unit:non-proto-x86_64:
   - oc.build_x86_64-released
   - oc.build_amd64-extra-dev
   - oc.build_amd64-extra-exp
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2618,7 +2649,8 @@ oc.unit:etherlink-x86_64:
   - oc.build_x86_64-released
   - oc.build_amd64-extra-dev
   - oc.build_amd64-extra-exp
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2710,7 +2742,8 @@ oc.unit:other-x86_64:
   - oc.build_x86_64-released
   - oc.build_amd64-extra-dev
   - oc.build_amd64-extra-exp
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2802,7 +2835,8 @@ oc.unit:proto-x86_64:
   - oc.build_x86_64-released
   - oc.build_amd64-extra-dev
   - oc.build_amd64-extra-exp
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2894,7 +2928,8 @@ oc.unit:non-proto-arm64:
   - oc.build_arm64-released
   - oc.build_arm64-extra-dev
   - oc.build_arm64-extra-exp
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:arm64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2975,7 +3010,8 @@ oc.unit:webassembly-x86_64:
   - oc.build_x86_64-released
   - oc.build_amd64-extra-dev
   - oc.build_amd64-extra-exp
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 20 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -3027,7 +3063,8 @@ oc.unit:protocol_compiles:
   - oc.build_x86_64-released
   - oc.build_amd64-extra-dev
   - oc.build_amd64-extra-exp
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -3073,7 +3110,8 @@ de.unit:x86_64:
   - oc.build_x86_64-released
   - oc.build_amd64-extra-dev
   - oc.build_amd64-extra-exp
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -3103,7 +3141,8 @@ de.unit:arm64:
   - oc.build_arm64-released
   - oc.build_arm64-extra-dev
   - oc.build_arm64-extra-exp
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:arm64
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -3133,7 +3172,8 @@ resto.unit:x86_64:
   - oc.build_x86_64-released
   - oc.build_amd64-extra-dev
   - oc.build_amd64-extra-exp
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 10 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -3163,7 +3203,8 @@ resto.unit:arm64:
   - oc.build_arm64-released
   - oc.build_arm64-extra-dev
   - oc.build_arm64-extra-exp
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:arm64
   timeout: 10 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -3275,7 +3316,14 @@ tezt:
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - oc.tezt:fetch-records
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
+  - select_tezts
+  - oc.build_x86_64-released
+  - oc.build_amd64-extra-exp
+  - oc.build_amd64-extra-dev
+  - oc.build_kernels
+  - oc.tezt:fetch-records
   timeout: 40 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -3367,7 +3415,14 @@ tezt-time-sensitive:
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - oc.tezt:fetch-records
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
+  - select_tezts
+  - oc.build_x86_64-released
+  - oc.build_amd64-extra-exp
+  - oc.build_amd64-extra-dev
+  - oc.build_kernels
+  - oc.tezt:fetch-records
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -3459,7 +3514,14 @@ tezt-slow:
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - oc.tezt:fetch-records
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
+  - select_tezts
+  - oc.build_x86_64-released
+  - oc.build_amd64-extra-exp
+  - oc.build_amd64-extra-dev
+  - oc.build_kernels
+  - oc.tezt:fetch-records
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -3548,7 +3610,14 @@ tezt-extra:
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - oc.tezt:fetch-records
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
+  - select_tezts
+  - oc.build_x86_64-released
+  - oc.build_amd64-extra-exp
+  - oc.build_amd64-extra-dev
+  - oc.build_kernels
+  - oc.tezt:fetch-records
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -3637,7 +3706,14 @@ tezt-flaky:
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - oc.tezt:fetch-records
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
+  - select_tezts
+  - oc.build_x86_64-released
+  - oc.build_amd64-extra-exp
+  - oc.build_amd64-extra-dev
+  - oc.build_kernels
+  - oc.tezt:fetch-records
   allow_failure: true
   timeout: 60 minutes
   before_script:
@@ -3728,7 +3804,13 @@ tezt:static-binaries:
   - oc.build_amd64-extra-dev
   - oc.build:static-x86_64-linux-binaries
   - oc.tezt:fetch-records
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
+  - select_tezts
+  - oc.build_amd64-extra-exp
+  - oc.build_amd64-extra-dev
+  - oc.build:static-x86_64-linux-binaries
+  - oc.tezt:fetch-records
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -3815,7 +3897,13 @@ tezt-riscv-slow-sequential:
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - oc.tezt:fetch-records
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
+  - oc.build_x86_64-released
+  - oc.build_amd64-extra-exp
+  - oc.build_amd64-extra-dev
+  - oc.build_kernels
+  - oc.tezt:fetch-records
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -4014,7 +4102,9 @@ oc.docker:amd64:
   needs:
   - oc.docker:rust-toolchain:amd64
   - oc.docker:ci:amd64
-  dependencies: []
+  dependencies:
+  - oc.docker:rust-toolchain:amd64
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -4049,7 +4139,8 @@ oc.docker:arm64:
     allow_failure: true
   needs:
   - oc.docker:ci:arm64
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:arm64
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -4138,7 +4229,8 @@ etherlink.lint_wasm_runtime:
   needs:
   - oc.docker:ci:amd64
   - trigger
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -4184,7 +4276,8 @@ etherlink.build_evm_node_static_arm64:
   needs:
   - oc.docker:ci:arm64
   - trigger
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:arm64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -4243,7 +4336,8 @@ etherlink.build_evm_node_static_x86_64:
   needs:
   - oc.docker:ci:amd64
   - trigger
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -4339,7 +4433,8 @@ documentation.docgen:
     when: on_success
   needs:
   - oc.docker:ci:amd64
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -4408,7 +4503,12 @@ documentation.manuals:
   - oc.build_amd64-extra-dev
   - oc.build_amd64-extra-exp
   - oc.build_kernels
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
+  - oc.build_x86_64-released
+  - oc.build_amd64-extra-dev
+  - oc.build_amd64-extra-exp
+  - oc.build_kernels
   timeout: 60 minutes
   interruptible: true
   before_script:
@@ -4458,7 +4558,8 @@ documentation.odoc:
     when: on_success
   needs:
   - oc.docker:ci:amd64
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -4530,7 +4631,11 @@ documentation.build_all:
   - documentation.odoc
   - documentation.manuals
   - documentation.docgen
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
+  - documentation.odoc
+  - documentation.manuals
+  - documentation.docgen
   timeout: 60 minutes
   interruptible: true
   before_script:
@@ -4585,7 +4690,11 @@ documentation.linkcheck:
   - documentation.manuals
   - documentation.docgen
   - documentation.build_all
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
+  - documentation.manuals
+  - documentation.docgen
+  - documentation.build_all
   allow_failure: true
   timeout: 60 minutes
   interruptible: true
@@ -4644,7 +4753,8 @@ teztale.build-arm64:
   needs:
   - oc.docker:ci:arm64
   - trigger
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:arm64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -4696,7 +4806,8 @@ teztale.build-x86_64:
   needs:
   - oc.docker:ci:amd64
   - trigger
-  dependencies: []
+  dependencies:
+  - oc.docker:ci:amd64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -4748,7 +4859,8 @@ grafazos.build:
   needs:
   - oc.docker:jsonnet:amd64
   - trigger
-  dependencies: []
+  dependencies:
+  - oc.docker:jsonnet:amd64
   timeout: 60 minutes
   interruptible: true
   before_script:
