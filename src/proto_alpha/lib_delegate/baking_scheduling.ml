@@ -998,6 +998,38 @@ let update_proposals loop_state =
   in
   {loop_state with proposals}
 
+let wait_for_stream_to_be_non_empty stream =
+  let open Lwt_syntax in
+  let* next = Lwt_stream.peek stream in
+  match next with
+  | Some _ -> return `Regular_event
+  | None -> return (`Error Baking_errors.Node_connection_lost)
+
+let wait_for_any_event loop_state ~operation_worker_ping ~next_timeout_opt =
+  let open Lwt_syntax in
+  let next_ping =
+    Lwt.choose
+      [
+        terminated;
+        wait_for_stream_to_be_non_empty loop_state.heads_stream;
+        wait_for_stream_to_be_non_empty loop_state.valid_blocks_stream;
+        (* wait_for_stream_to_be_non_empty loop_state.operations_wakeup_stream; *)
+        operation_worker_ping;
+      ]
+  in
+  match next_timeout_opt with
+  | None -> next_ping
+  | Some next_timeout ->
+      let wait_timeout =
+        let* () =
+          match sleep_until_ptime next_timeout with
+          | None -> return_unit
+          | Some p -> p
+        in
+        return `Regular_event
+      in
+      Lwt.choose [next_ping; wait_timeout]
+
 let rec automaton_loop ?(stop_on_event = fun _ -> false) ~config ~on_error
     loop_state (state : state) event (simplex_state : Simplex.state) =
   let open Lwt_result_syntax in
@@ -1008,7 +1040,6 @@ let rec automaton_loop ?(stop_on_event = fun _ -> false) ~config ~on_error
     | Baking_configuration.Memory -> return_unit
   in
   () [@profiler.reset_block_section event] ;
-
   let loop_state = update_proposals loop_state in
 
   let params = Simplex.default_params state.global_state.constants in
@@ -1024,100 +1055,128 @@ let rec automaton_loop ?(stop_on_event = fun _ -> false) ~config ~on_error
       simplex_state.current_level
       simplex_state.current_round
   in
-  let action_opt =
-    Simplex.next_action
+  let action_or_next_timeout_opt =
+    Simplex.next_action_or_timeout
       simplex_state
       params
       consensus_status
       current_proposal_opt
   in
-  let simplex_state =
-    match action_opt with
-    | None -> simplex_state
-    | Some (Start_new_level _) ->
+  let simplex_state, next_timeout_opt =
+    match action_or_next_timeout_opt with
+    | None -> (simplex_state, None)
+    | Some (`Next_timeout next_timeout) -> (simplex_state, Some next_timeout)
+    | Some (`Action action) ->
         let simplex_state =
-          start_next_level loop_state state simplex_state params
+          match action with
+          | Start_new_level _ ->
+              let simplex_state =
+                start_next_level loop_state state simplex_state params
+              in
+              simplex_state
+          | Start_new_round (fast_cert, slow_cert) ->
+              let simplex_state =
+                start_next_round
+                  loop_state
+                  state
+                  simplex_state
+                  params
+                  (fast_cert, slow_cert)
+              in
+              simplex_state
+          | Vote consensus_data ->
+              craft_operations Preattestation consensus_data loop_state state ;
+              Simplex.set_vote_sent simplex_state
+          | Final consensus_data ->
+              craft_operations Attestation consensus_data loop_state state ;
+              Simplex.set_final_sent simplex_state
         in
-        simplex_state
-    | Some (Start_new_round (fast_cert, slow_cert)) ->
-        let simplex_state =
-          start_next_round
-            loop_state
-            state
-            simplex_state
-            params
-            (fast_cert, slow_cert)
-        in
-        simplex_state
-    | Some (Vote consensus_data) ->
-        craft_operations Preattestation consensus_data loop_state state ;
-        Simplex.set_vote_sent simplex_state
-    | Some (Final consensus_data) ->
-        craft_operations Attestation consensus_data loop_state state ;
-        Simplex.set_final_sent simplex_state
+        (simplex_state, None)
   in
 
-  ((let*! state', action =
-      (State_transitions.step
-         state
-         event
-       [@profiler.record_s
-         {verbosity = Notice} (Format.asprintf "Step : %a" pp_short_event event)])
-    in
-    let* state'' =
-      let*! state_res =
-        let* state'' =
-          (Baking_actions.perform_action
-             state'
-             action
-           [@profiler.record_s
-             {verbosity = Notice}
-               (Format.asprintf "Action : %a" Baking_actions.pp_action action)])
-        in
-        let* () =
-          may_record_new_state ~previous_state:state ~new_state:state''
-        in
-        return state''
-      in
-      match state_res with
-      | Ok state'' -> return state''
-      | Error error ->
-          let* () = on_error error in
-          (* Still try to record the intermediate state; ignore potential
-            errors. *)
-          let*! _ = state_recorder ~new_state:state' in
-          return state'
-    in
-    let* next_timeout =
-      (compute_next_timeout
-         state''
-       [@profiler.record_s
-         {verbosity = Notice} "Timeout : compute next timeout"])
-    in
-    let* event_opt =
-      (wait_next_event
-         ~timeout:
-           (let*! e = next_timeout in
-            Lwt.return (`Timeout e))
-         loop_state
-       [@profiler.record_s {verbosity = Notice} "Wait : next event"])
-    in
-    () [@profiler.stop] ;
-    match event_opt with
-    | None ->
-        (* Termination *)
-        return_none
-    | Some event ->
-        if stop_on_event event then return_some event
-        else
-          automaton_loop
-            ~stop_on_event
-            ~config
-            ~on_error
-            loop_state
-            state''
-            event)
-  [@profiler.record_s {verbosity = Notice} "Scheduler loop"])
+  let*! event_kind =
+    (wait_for_any_event
+       loop_state
+       ~operation_worker_ping
+       ~next_timeout_opt
+     [@profiler.record_s {verbosity = Notice} "Wait : next event"])
+  in
+  () [@profiler.stop] ;
+  match event_kind with
+  | `Termination -> return_none
+  | `Error error -> tzfail error
+  | `Regular_event ->
+      (* TODO:  if stop_on_event event then return_some event *)
+      automaton_loop
+        ~stop_on_event
+        ~config
+        ~on_error
+        loop_state
+        state
+        event
+        simplex_state [@profiler.record_s {verbosity = Notice} "Scheduler loop"]
+
+(* ((let*! state', action = *)
+(*     (State_transitions.step *)
+(*        state *)
+(*        event *)
+(*      [@profiler.record_s *)
+(*        {verbosity = Notice} (Format.asprintf "Step : %a" pp_short_event event)]) *)
+(*   in *)
+(*   let* state'' = *)
+(*     let*! state_res = *)
+(*       let* state'' = *)
+(*         (Baking_actions.perform_action *)
+(*            state' *)
+(*            action *)
+(*          [@profiler.record_s *)
+(*            {verbosity = Notice} *)
+(*              (Format.asprintf "Action : %a" Baking_actions.pp_action action)]) *)
+(*       in *)
+(*       let* () = *)
+(*         may_record_new_state ~previous_state:state ~new_state:state'' *)
+(*       in *)
+(*       return state'' *)
+(*     in *)
+(*     match state_res with *)
+(*     | Ok state'' -> return state'' *)
+(*     | Error error -> *)
+(*         let* () = on_error error in *)
+(*         (\* Still try to record the intermediate state; ignore potential *)
+(*           errors. *\) *)
+(*         let*! _ = state_recorder ~new_state:state' in *)
+(*         return state' *)
+(*   in *)
+(*   let* next_timeout = *)
+(*     (compute_next_timeout *)
+(*        state'' *)
+(*      [@profiler.record_s *)
+(*        {verbosity = Notice} "Timeout : compute next timeout"]) *)
+(*   in *)
+(*   let* event_opt = *)
+(*     (wait_next_event *)
+(*        ~timeout: *)
+(*          (let*! e = next_timeout in *)
+(*           Lwt.return (`Timeout e)) *)
+(*        loop_state *)
+(*      [@profiler.record_s {verbosity = Notice} "Wait : next event"]) *)
+(*   in *)
+(*   () [@profiler.stop] ; *)
+(*   match event_opt with *)
+(*   | None -> *)
+(*       (\* Termination *\) *)
+(*       return_none *)
+(*   | Some event -> *)
+(*       if stop_on_event event then return_some event *)
+(*       else *)
+(*         automaton_loop *)
+(*           ~stop_on_event *)
+(*           ~config *)
+(*           ~on_error *)
+(*           loop_state *)
+(*           state'' *)
+(*           event) *)
+(* [@profiler.record_s {verbosity = Notice} "Scheduler loop"]) *)
 
 let perform_sanity_check cctxt ~chain_id =
   let open Lwt_result_syntax in

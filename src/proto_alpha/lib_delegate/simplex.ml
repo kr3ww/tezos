@@ -140,9 +140,9 @@ let may_start_new_level consensus_breakdown () =
   | Some commit -> Some (Start_new_level commit)
   | None -> None
 
-let may_timeout_vote state () =
+let may_timeout_vote state ~tnow () =
   if
-    Time.System.(now () > of_protocol_exn state.timeout_vote)
+    Time.System.(tnow > of_protocol_exn state.timeout_vote)
     && not state.sent_vote
   then
     Some
@@ -154,9 +154,9 @@ let may_timeout_vote state () =
          })
   else None
 
-let may_timeout_final state () =
+let may_timeout_final state ~tnow () =
   if
-    Time.System.(now () > of_protocol_exn state.timeout_final)
+    Time.System.(tnow > of_protocol_exn state.timeout_final)
     && not state.sent_final
   then
     Some
@@ -250,16 +250,38 @@ let may_final state consensus_breakdown () =
 
 let compute_consensus_breakdown _ = assert false (*TODO*)
 
-let next_action state params consensus_status current_proposal_opt =
+let next_timeout state ~tnow =
+  let timeout_vote = Time.System.of_protocol_exn state.timeout_vote in
+  if Time.System.(tnow < timeout_vote) && not state.sent_vote then
+    Some timeout_vote
+  else
+    let timeout_final = Time.System.of_protocol_exn state.timeout_final in
+    if Time.System.(tnow < timeout_final) && not state.sent_final then
+      Some timeout_final
+    else None
+
+let next_action_or_timeout state params consensus_status current_proposal_opt =
   let consensus_breakdown = compute_consensus_breakdown consensus_status in
-  List.find_map
-    (fun f -> f ())
-    [
-      may_start_new_level consensus_breakdown (*4.*);
-      may_timeout_vote state (*5.*);
-      may_timeout_final state (*6.*);
-      may_vote_bottom state params consensus_breakdown (*7.*);
-      may_start_new_round state consensus_breakdown (*8.*);
-      may_vote state current_proposal_opt (*2.*);
-      may_final state consensus_breakdown (*3.*);
-    ]
+  (* Getting current time only once to avoid e.g. in
+     [may_timeout_vote] we have not reached timeout timestamp yet but
+     then in [next_timeout] we have passed it. *)
+  let tnow = Time.System.now () in
+  let next_action_opt =
+    List.find_map
+      (fun f -> f ())
+      [
+        may_start_new_level consensus_breakdown (*4.*);
+        may_timeout_vote state ~tnow (*5.*);
+        may_timeout_final state ~tnow (*6.*);
+        may_vote_bottom state params consensus_breakdown (*7.*);
+        may_start_new_round state consensus_breakdown (*8.*);
+        may_vote state current_proposal_opt (*2.*);
+        may_final state consensus_breakdown (*3.*);
+      ]
+  in
+  match next_action_opt with
+  | Some action -> Some (`Action action)
+  | None -> (
+      match next_timeout state ~tnow with
+      | Some timeout -> Some (`Next_timeout timeout)
+      | None -> None)
