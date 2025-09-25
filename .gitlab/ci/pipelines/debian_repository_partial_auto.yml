@@ -113,7 +113,8 @@ oc.build-debian:
   tags:
   - $TAGS
   needs:
-  - oc.docker-build-debian-dependencies
+  - job: oc.docker-build-debian-dependencies
+    artifacts: false
   dependencies: []
   timeout: 60 minutes
   cache:
@@ -157,7 +158,8 @@ oc.build-data_packages:
   tags:
   - $TAGS
   needs:
-  - oc.docker-build-debian-dependencies
+  - job: oc.docker-build-debian-dependencies
+    artifacts: false
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -245,7 +247,8 @@ oc.install_bin_debian_bookworm:
   tags:
   - gcp
   needs:
-  - apt_repo_debian
+  - job: apt_repo_debian
+    artifacts: false
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -266,8 +269,10 @@ oc.install_bin_debian_bookworm_systemd_test:
   tags:
   - gcp
   needs:
-  - oc.docker-systemd_tests_debian
-  - apt_repo_debian
+  - job: oc.docker-systemd_tests_debian
+    artifacts: false
+  - job: apt_repo_debian
+    artifacts: false
   dependencies: []
   allow_failure: true
   timeout: 60 minutes
@@ -299,8 +304,10 @@ oc.upgrade_bin_debian_bookworm-systemd:
   tags:
   - gcp
   needs:
-  - oc.docker-systemd_tests_debian
-  - apt_repo_debian
+  - job: oc.docker-systemd_tests_debian
+    artifacts: false
+  - job: apt_repo_debian
+    artifacts: false
   dependencies: []
   allow_failure: true
   timeout: 60 minutes

@@ -161,7 +161,7 @@ type cache = {
 
 type service = {name : string}
 
-type need = {job : string; optional : bool}
+type need = {job : string; optional : bool; artifacts_ : bool}
 
 (** A matrix parallel job configuration.
 

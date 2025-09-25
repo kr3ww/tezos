@@ -326,11 +326,14 @@ end
 
 (** A job dependency.
 
-    - A job that depends on [Job j] will not start until [j] finishes.
+    - A job that depends on [Job j] will not start until [j]
+    finishes. Artifacts of [Job j] will not be available.
 
     - A job that depends on [Optional j] will not start until [j]
-    finishes, if it is present in the pipeline. For more information,
-    see
+    finishes, if it is present in the pipeline. Artifacts of [Optional
+    j] will not be available. (If the job can start even without the
+    job, we assume that any artifact of [j] will not be used.)  For
+    more information, see
     {{:https://docs.gitlab.com/ee/ci/yaml/#needsoptional}needs:optional}.
 
     - A job that depends on [Artefacts j] will not start until [j] finishes

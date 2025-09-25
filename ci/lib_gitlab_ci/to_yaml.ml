@@ -254,12 +254,18 @@ let enc_allow_failure_job (allow_failure : allow_failure_job) : value =
 let enc_needs (needs : need list) : value =
   (* Use terse encoding unless optional is set to true for at least one need *)
   let enc_need =
-    if List.for_all (fun {job = _; optional} -> optional = false) needs then
-      fun {job; optional = _} -> `String job
-    else fun {job; optional} ->
+    if
+      List.for_all
+        (fun {job = _; optional; artifacts_} ->
+          optional = false && artifacts_ = true)
+        needs
+    then fun {job; optional = _; artifacts_ = _} -> `String job
+    else fun {job; optional; artifacts_} ->
       `O
         ([("job", `String job)]
-        @ if optional then [("optional", `Bool true)] else [])
+        @
+        if optional then [("optional", `Bool true)]
+        else [] @ if artifacts_ then [] else [("artifacts", `Bool false)])
   in
   array enc_need needs
 

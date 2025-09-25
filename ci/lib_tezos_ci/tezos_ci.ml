@@ -259,7 +259,8 @@ module Pipeline = struct
       | Some needs ->
           Some
             (needs
-            |> List.filter_map (fun Gitlab_ci.Types.{job; optional} ->
+            |> List.filter_map
+                 (fun Gitlab_ci.Types.{job; optional; artifacts_ = _} ->
                    if not optional then Some job else None)
             |> String_set.of_list)
       | None -> None
@@ -753,15 +754,18 @@ let resolve_dependencies job_name dependencies =
               let dep_name =
                 match dep with Job j | Optional j | Artifacts j -> name j
               in
-              let needs ~optional =
-                Gitlab_ci.Types.{job = dep_name; optional} :: needs
+              let needs ~optional ~artifacts_ =
+                Gitlab_ci.Types.{job = dep_name; optional; artifacts_} :: needs
               in
               let needs, dependencies =
                 match dep with
-                | Job _ -> (needs ~optional:false, dependencies)
-                | Optional _ -> (needs ~optional:true, dependencies)
+                | Job _ ->
+                    (needs ~optional:false ~artifacts_:false, dependencies)
+                | Optional _ ->
+                    (needs ~optional:true ~artifacts_:false, dependencies)
                 | Artifacts _ ->
-                    (needs ~optional:false, dep_name :: dependencies)
+                    ( needs ~optional:false ~artifacts_:true,
+                      dep_name :: dependencies )
               in
               loop (needs, dependencies) deps
           | [] -> (Some (List.rev needs), List.rev dependencies)
