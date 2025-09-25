@@ -41,38 +41,6 @@ interface IOutbox {
     }
 }
 
-interface ITable {
-    function ticket_balance_add(
-        uint256 ticket_hash,
-        address owner,
-        uint256 amount
-    ) external;
-
-    function ticket_balance_remove(
-        uint256 ticket_hash,
-        address owner,
-        uint256 amount
-    ) external;
-
-    function queue_deposit(
-        FaDepositWithProxy memory deposit,
-        uint256 deposit_id
-    ) external;
-
-    function find_deposit(uint256 deposit_id) external;
-
-    function remove_deposit(uint256 deposit_id) external;
-
-    struct FaDepositWithProxy {
-        uint256 amount;
-        address receiver;
-        address proxy;
-        uint256 ticketHash;
-        uint256 inboxLevel;
-        uint256 inboxMsgId;
-    }
-}
-
 interface ICounter {
     function get_and_increment() external returns (uint256);
 }

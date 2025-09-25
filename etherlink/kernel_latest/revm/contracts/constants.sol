@@ -18,9 +18,6 @@ library Constants {
     address public constant outboxSender =
         0xFF00000000000000000000000000000000000003;
 
-    address public constant ticketTable =
-        0xFf00000000000000000000000000000000000004;
-
     address public constant globalCounter =
         0xff00000000000000000000000000000000000005;
 }

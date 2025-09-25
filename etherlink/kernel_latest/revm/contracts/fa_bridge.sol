@@ -61,6 +61,18 @@ contract FABridge is ReentrancySafe {
         uint256 inboxMsgId;
     }
 
+    struct FaDepositWithProxy {
+        uint256 amount;
+        address receiver;
+        address proxy;
+        uint256 ticketHash;
+        uint256 inboxLevel;
+        uint256 inboxMsgId;
+    }
+
+    mapping(uint256 => mapping(address => uint256)) public ticketBalances;
+    mapping(uint256 => FaDepositWithProxy) private queuedDeposits;
+
     modifier onlySystem() {
         require(
             msg.sender == Constants.system,
@@ -81,24 +93,20 @@ contract FABridge is ReentrancySafe {
     ///   - `inboxLevel`  Inbox level at which the deposit was submitted, directly correlated with L1 block levels.
     ///   - `inboxMsgId`  Inbox message identifier.
     function queue(
-        ITable.FaDepositWithProxy memory deposit
+        FaDepositWithProxy memory deposit
     ) external payable nonReentrant onlySystem {
         // Get and increment global counter
-        uint256 counter = ICounter(Constants.globalCounter).get_and_increment();
+        uint256 depositId = ICounter(Constants.globalCounter)
+            .get_and_increment();
 
         // Push deposit to the queue
-        bytes memory input = abi.encodeCall(
-            ITable.queue_deposit,
-            (deposit, counter)
-        );
-        (bool success, ) = Constants.ticketTable.call(input);
-        require(success, "Could not queue deposit");
+        queuedDeposits[depositId] = deposit;
 
         // Emit queued deposit event
         emit QueuedDeposit(
             deposit.ticketHash,
             deposit.proxy,
-            counter,
+            depositId,
             deposit.receiver,
             deposit.amount,
             deposit.inboxLevel,
@@ -119,13 +127,8 @@ contract FABridge is ReentrancySafe {
     function execute_without_proxy(
         FaDepositWithoutProxy memory deposit
     ) external payable nonReentrant onlySystem {
-        // Increase ticket balance of receiver as there is no proxy
-        bytes memory ticketData = abi.encodeCall(
-            ITable.ticket_balance_add,
-            (deposit.ticketHash, deposit.receiver, deposit.amount)
-        );
-        (bool ticketSuccess, ) = Constants.ticketTable.call(ticketData);
-        require(ticketSuccess, "Failed to increment ticket balance");
+        // Increase ticket balance
+        ticketBalances[deposit.ticketHash][deposit.receiver] += deposit.amount;
 
         // Emit claimed deposit event
         // We have receiver twice as both ticket owner and receiver
@@ -147,16 +150,9 @@ contract FABridge is ReentrancySafe {
     ///  - When proxy fails fallback on the deposit receiver.
     /// @param depositId Identifier of the queued deposit to claim.
     function claim(uint256 depositId) external payable nonReentrant {
-        // Retrieve deposit
-        bytes memory input = abi.encodeCall(ITable.find_deposit, (depositId));
-        (bool success, bytes memory output) = Constants.ticketTable.call(input);
-        require(success, "Could not find deposit");
-
-        // Decode deposit data
-        ITable.FaDepositWithProxy memory deposit = abi.decode(
-            output,
-            (ITable.FaDepositWithProxy)
-        );
+        // Find deposit
+        FaDepositWithProxy memory deposit = queuedDeposits[depositId];
+        require(deposit.ticketHash != 0, "Deposit does not exist");
 
         // Encode call data sent to the deposit proxy
         bytes memory proxyCallData = abi.encodeCall(
@@ -178,16 +174,8 @@ contract FABridge is ReentrancySafe {
         // If proxy succeeds it becomes the ticketOwner if not fallback on the receiver
         address ticketOwner = proxySuccess ? deposit.proxy : deposit.receiver;
 
-        // Call ticketTable.ticket_balance_add
-        bytes memory ticketData = abi.encodeCall(
-            ITable.ticket_balance_add,
-            (deposit.ticketHash, ticketOwner, deposit.amount)
-        );
-        (bool ticketSuccess, ) = Constants.ticketTable.call(ticketData);
-        require(
-            ticketSuccess,
-            "Failed to increment ticket balance: ticket_balance_add call was unsuccessful"
-        );
+        // Increase ticket balance
+        ticketBalances[deposit.ticketHash][ticketOwner] += deposit.amount;
 
         // Emit claimed deposit event
         emit Deposit(
@@ -200,12 +188,7 @@ contract FABridge is ReentrancySafe {
         );
 
         // Remove deposit
-        bytes memory remove = abi.encodeCall(
-            ITable.remove_deposit,
-            (depositId)
-        );
-        (bool removeSuccess, ) = Constants.ticketTable.call(remove);
-        require(removeSuccess, "Could not remove deposit");
+        delete queuedDeposits[depositId];
     }
 
     /// @notice Withdraws a specific amount of FA tickets to L1.
@@ -232,16 +215,12 @@ contract FABridge is ReentrancySafe {
         // Get and increment global counter
         uint256 counter = ICounter(Constants.globalCounter).get_and_increment();
 
-        // Call ticketTable.ticket_balance_remove
-        bytes memory ticketData = abi.encodeCall(
-            ITable.ticket_balance_remove,
-            (ticketHash, ticketOwner, amount)
-        );
-        (bool ticketSuccess, ) = Constants.ticketTable.call(ticketData);
+        // Decrease ticket balance
         require(
-            ticketSuccess,
-            "Failed to decrement ticket balance: ticket_balance_remove call was unsuccessful"
+            ticketBalances[ticketHash][ticketOwner] >= amount,
+            "Insufficient balance"
         );
+        ticketBalances[ticketHash][ticketOwner] += amount;
 
         // Call outboxSender.push_fa_withdrawal_to_outbox
         bytes memory outboxData = abi.encodeCall(
@@ -320,16 +299,12 @@ contract FABridge is ReentrancySafe {
         // Get and increment global counter
         uint256 counter = ICounter(Constants.globalCounter).get_and_increment();
 
-        // Call ticketTable.ticket_balance_remove
-        bytes memory ticketData = abi.encodeCall(
-            ITable.ticket_balance_remove,
-            (ticketHash, ticketOwner, amount)
-        );
-        (bool ticketSuccess, ) = Constants.ticketTable.call(ticketData);
+        // Decrease ticket balance
         require(
-            ticketSuccess,
-            "Failed to decrement ticket balance: ticket_balance_remove call was unsuccessful"
+            ticketBalances[ticketHash][ticketOwner] >= amount,
+            "Insufficient balance"
         );
+        ticketBalances[ticketHash][ticketOwner] += amount;
 
         // Call outboxSender.push_fast_fa_withdrawal_to_outbox
         bytes memory outboxData = abi.encodeCall(

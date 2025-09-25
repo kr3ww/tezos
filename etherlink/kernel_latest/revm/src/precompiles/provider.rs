@@ -61,6 +61,10 @@ impl EtherlinkPrecompiles {
         DB: DatabasePrecompileStateChanges,
         CTX: ContextTr<Db = DB, Journal = Journal<DB>>,
     {
+        context
+            .db_mut()
+            .log_node_message(tezos_evm_logging::Level::Info, &address.to_string());
+
         // NIT: can probably do this more efficiently by keeping an immutable
         // reference on the slice but next mutable call makes it nontrivial
         let input_bytes = match &inputs.input {
