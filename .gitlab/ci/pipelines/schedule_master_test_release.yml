@@ -116,8 +116,7 @@ oc.build:static-x86_64-linux-binaries:
   - gcp_very_high_cpu_ramfs
   needs:
   - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -167,8 +166,7 @@ oc.build:static-arm64-linux-binaries:
   - gcp_arm64
   needs:
   - oc.docker:ci:arm64
-  dependencies:
-  - oc.docker:ci:arm64
+  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -218,8 +216,7 @@ oc.docker:amd64:
   - gcp
   needs:
   - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -247,8 +244,7 @@ oc.docker:arm64:
   - gcp_arm64
   needs:
   - oc.docker:ci:arm64
-  dependencies:
-  - oc.docker:ci:arm64
+  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -335,10 +331,7 @@ gitlab:publish:
   - oc.build:static-x86_64-linux-binaries
   - oc.build:static-arm64-linux-binaries
   - oc.install-release-homebrew
-  dependencies:
-  - oc.build:static-x86_64-linux-binaries
-  - oc.build:static-arm64-linux-binaries
-  - oc.install-release-homebrew
+  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -494,9 +487,7 @@ apt_repo_debian:
   needs:
   - oc.build-debian
   - oc.build-data_packages
-  dependencies:
-  - oc.build-debian
-  - oc.build-data_packages
+  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -609,9 +600,7 @@ apt_repo_ubuntu:
   needs:
   - oc.build-ubuntu
   - oc.build-data_packages
-  dependencies:
-  - oc.build-ubuntu
-  - oc.build-data_packages
+  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -810,9 +799,7 @@ rpm_repo_rockylinux:
   needs:
   - oc.build-rockylinux
   - oc.build-rockylinux-data
-  dependencies:
-  - oc.build-rockylinux
-  - oc.build-rockylinux-data
+  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -1014,9 +1001,7 @@ rpm_repo_fedora:
   needs:
   - oc.build-fedora
   - oc.build-fedora-data
-  dependencies:
-  - oc.build-fedora
-  - oc.build-fedora-data
+  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -1045,8 +1030,7 @@ teztale.build-arm64:
   - gcp_arm64
   needs:
   - oc.docker:ci:arm64
-  dependencies:
-  - oc.docker:ci:arm64
+  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -1093,8 +1077,7 @@ teztale.build-x86_64:
   - gcp_very_high_cpu_ramfs
   needs:
   - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -1146,10 +1129,7 @@ teztale.release_page:
   - oc.docker:ci:amd64
   - teztale.build-x86_64
   - teztale.build-arm64
-  dependencies:
-  - oc.docker:ci:amd64
-  - teztale.build-x86_64
-  - teztale.build-arm64
+  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -1180,8 +1160,7 @@ grafazos.build:
   - gcp
   needs:
   - oc.docker:jsonnet:amd64
-  dependencies:
-  - oc.docker:jsonnet:amd64
+  dependencies: []
   timeout: 60 minutes
   interruptible: true
   before_script:
@@ -1213,9 +1192,7 @@ grafazos.release_page:
   needs:
   - oc.docker:ci:amd64
   - grafazos.build
-  dependencies:
-  - oc.docker:ci:amd64
-  - grafazos.build
+  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:

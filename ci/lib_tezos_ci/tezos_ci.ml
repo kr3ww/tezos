@@ -764,8 +764,7 @@ let resolve_dependencies job_name dependencies =
                 | Optional _ ->
                     (needs ~optional:true ~artifacts_:false, dependencies)
                 | Artifacts _ ->
-                    ( needs ~optional:false ~artifacts_:true,
-                      dep_name :: dependencies )
+                    (needs ~optional:false ~artifacts_:true, dependencies)
               in
               loop (needs, dependencies) deps
           | [] -> (Some (List.rev needs), List.rev dependencies)

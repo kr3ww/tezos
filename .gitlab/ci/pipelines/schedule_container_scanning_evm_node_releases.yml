@@ -89,9 +89,7 @@ container_scanning_slack_notification:
   needs:
   - oc.docker:ci:amd64
   - container_scanning
-  dependencies:
-  - oc.docker:ci:amd64
-  - container_scanning
+  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)

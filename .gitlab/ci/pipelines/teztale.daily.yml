@@ -89,8 +89,7 @@ teztale.build-arm64:
   - gcp_arm64
   needs:
   - oc.docker:ci:arm64
-  dependencies:
-  - oc.docker:ci:arm64
+  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -137,8 +136,7 @@ teztale.build-x86_64:
   - gcp_very_high_cpu_ramfs
   needs:
   - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
