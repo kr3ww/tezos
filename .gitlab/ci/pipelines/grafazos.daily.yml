@@ -11,6 +11,7 @@ oc.docker:jsonnet:amd64:
   stage: images
   tags:
   - gcp
+  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -36,6 +37,7 @@ datadog_pipeline_trace:
   stage: start
   tags:
   - gcp
+  dependencies: []
   allow_failure: true
   timeout: 60 minutes
   before_script:
@@ -57,6 +59,7 @@ grafazos.build:
   - gcp
   needs:
   - oc.docker:jsonnet:amd64
+  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:

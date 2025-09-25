@@ -12,6 +12,7 @@ oc.docker:ci:amd64:
   stage: images
   tags:
   - gcp
+  dependencies: []
   timeout: 90 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -37,6 +38,7 @@ oc.docker:rust-toolchain:amd64:
   stage: images
   tags:
   - gcp
+  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -68,6 +70,7 @@ tezt:
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - oc.tezt:fetch-records
+  dependencies: []
   timeout: 40 minutes
   interruptible: false
   before_script:
@@ -127,6 +130,7 @@ tezt-time-sensitive:
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - oc.tezt:fetch-records
+  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -185,6 +189,7 @@ tezt-slow:
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - oc.tezt:fetch-records
+  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -244,6 +249,7 @@ tezt-extra:
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - oc.tezt:fetch-records
+  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -303,6 +309,7 @@ tezt-flaky:
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - oc.tezt:fetch-records
+  dependencies: []
   allow_failure: true
   timeout: 60 minutes
   interruptible: false
@@ -611,6 +618,7 @@ datadog_pipeline_trace:
   stage: start
   tags:
   - gcp
+  dependencies: []
   allow_failure: true
   timeout: 60 minutes
   interruptible: false
