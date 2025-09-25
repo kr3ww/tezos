@@ -14,7 +14,6 @@ oc.docker:ci:amd64:
   stage: images
   tags:
   - gcp
-  dependencies: []
   timeout: 90 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -40,7 +39,6 @@ oc.docker:client-libs-dependencies:
   stage: images
   tags:
   - gcp
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -65,7 +63,6 @@ oc.docker:rust-toolchain:amd64:
   stage: images
   tags:
   - gcp
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -90,7 +87,6 @@ oc.docker:rust-sdk-bindings:amd64:
   stage: images
   tags:
   - gcp
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -116,7 +112,6 @@ oc.docker:ci:arm64:
   stage: images
   tags:
   - gcp_arm64
-  dependencies: []
   timeout: 90 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -146,7 +141,6 @@ datadog_pipeline_trace:
   stage: start
   tags:
   - gcp
-  dependencies: []
   allow_failure: true
   timeout: 60 minutes
   interruptible: false
@@ -168,7 +162,6 @@ sanity_ci:
   tags:
   - gcp
   needs: []
-  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -192,7 +185,6 @@ docker:hadolint:
   rules:
   - when: always
   needs: []
-  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -214,7 +206,6 @@ oc.ocaml_fmt:
   rules:
   - when: always
   needs: []
-  dependencies: []
   timeout: 60 minutes
   cache:
     key: dune_cache-$CI_JOB_NAME_SLUG
@@ -250,7 +241,6 @@ oc.semgrep:
   rules:
   - when: always
   needs: []
-  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -273,7 +263,6 @@ oc.misc_checks:
   rules:
   - when: always
   needs: []
-  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -302,7 +291,6 @@ check_jsonnet:
   rules:
   - when: on_success
   needs: []
-  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -327,7 +315,6 @@ check_rust_fmt:
   rules:
   - when: on_success
   needs: []
-  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -1043,7 +1030,6 @@ opam:all_6:
   needs:
   - oc.docker:ci:amd64
   - opam:prepare
-  dependencies: []
   timeout: 90 minutes
   cache:
   - key: opam-sccache
@@ -1114,7 +1100,6 @@ opam:exec_6:
   needs:
   - oc.docker:ci:amd64
   - opam:prepare
-  dependencies: []
   timeout: 90 minutes
   cache:
   - key: opam-sccache
@@ -1173,7 +1158,6 @@ opam:all_2:
   needs:
   - oc.docker:ci:amd64
   - opam:prepare
-  dependencies: []
   timeout: 90 minutes
   cache:
   - key: opam-sccache
@@ -1246,7 +1230,6 @@ opam:all_1:
   needs:
   - oc.docker:ci:amd64
   - opam:prepare
-  dependencies: []
   timeout: 90 minutes
   cache:
   - key: opam-sccache
@@ -1308,7 +1291,6 @@ opam:all_3:
   needs:
   - oc.docker:ci:amd64
   - opam:prepare
-  dependencies: []
   timeout: 90 minutes
   cache:
   - key: opam-sccache
@@ -1381,7 +1363,6 @@ opam:exec_4:
   needs:
   - oc.docker:ci:amd64
   - opam:prepare
-  dependencies: []
   timeout: 90 minutes
   cache:
   - key: opam-sccache
@@ -1439,7 +1420,6 @@ opam:all_4:
   needs:
   - oc.docker:ci:amd64
   - opam:prepare
-  dependencies: []
   timeout: 90 minutes
   cache:
   - key: opam-sccache
@@ -1511,7 +1491,6 @@ opam:exec_1:
   needs:
   - oc.docker:ci:amd64
   - opam:prepare
-  dependencies: []
   timeout: 90 minutes
   cache:
   - key: opam-sccache
@@ -1579,7 +1558,6 @@ opam:all_5:
   needs:
   - oc.docker:ci:amd64
   - opam:prepare
-  dependencies: []
   timeout: 90 minutes
   cache:
   - key: opam-sccache
@@ -1652,7 +1630,6 @@ opam:all_7:
   needs:
   - oc.docker:ci:amd64
   - opam:prepare
-  dependencies: []
   timeout: 90 minutes
   cache:
   - key: opam-sccache
@@ -1813,7 +1790,6 @@ kaitai_e2e_checks:
   needs:
   - oc.docker:client-libs-dependencies
   - kaitai_checks
-  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -1906,7 +1882,6 @@ oc.integration:compiler-rejections:
   - oc.build_x86_64-released
   - oc.build_amd64-extra-dev
   - oc.build_amd64-extra-exp
-  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2018,7 +1993,6 @@ oc.script:test_octez_release_versions:
   - oc.build_x86_64-released
   - oc.build_amd64-extra-dev
   - oc.build_amd64-extra-exp
-  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -2071,7 +2045,6 @@ oc.test-liquidity-baking-scripts:
   - oc.build_x86_64-released
   - oc.build_amd64-extra-exp
   - oc.build_amd64-extra-dev
-  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -2246,7 +2219,6 @@ test_kernels:
   needs:
   - oc.docker:rust-toolchain:amd64
   - oc.build_kernels
-  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2287,7 +2259,6 @@ test_etherlink_kernel:
   needs:
   - oc.docker:rust-toolchain:amd64
   - oc.build_kernels
-  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2328,7 +2299,6 @@ test_etherlink_firehose:
   needs:
   - oc.docker:rust-toolchain:amd64
   - oc.build_kernels
-  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2366,7 +2336,6 @@ audit_riscv_deps:
   rules:
   - when: on_success
   needs: []
-  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2405,7 +2374,6 @@ check_riscv_kernels:
   - when: on_success
   needs:
   - oc.docker:rust-toolchain:amd64
-  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2446,7 +2414,6 @@ test_evm_compatibility:
   needs:
   - oc.docker:rust-toolchain:amd64
   - oc.build_kernels
-  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2527,7 +2494,6 @@ oc.unit:non-proto-x86_64:
   - oc.build_x86_64-released
   - oc.build_amd64-extra-dev
   - oc.build_amd64-extra-exp
-  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2594,7 +2560,6 @@ oc.unit:etherlink-x86_64:
   - oc.build_x86_64-released
   - oc.build_amd64-extra-dev
   - oc.build_amd64-extra-exp
-  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2661,7 +2626,6 @@ oc.unit:other-x86_64:
   - oc.build_x86_64-released
   - oc.build_amd64-extra-dev
   - oc.build_amd64-extra-exp
-  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2728,7 +2692,6 @@ oc.unit:proto-x86_64:
   - oc.build_x86_64-released
   - oc.build_amd64-extra-dev
   - oc.build_amd64-extra-exp
-  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2795,7 +2758,6 @@ oc.unit:non-proto-arm64:
   - oc.build_arm64-released
   - oc.build_arm64-extra-dev
   - oc.build_arm64-extra-exp
-  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2851,7 +2813,6 @@ oc.unit:webassembly-x86_64:
   - oc.build_x86_64-released
   - oc.build_amd64-extra-dev
   - oc.build_amd64-extra-exp
-  dependencies: []
   timeout: 20 minutes
   interruptible: false
   before_script:
@@ -2878,7 +2839,6 @@ oc.unit:protocol_compiles:
   - oc.build_x86_64-released
   - oc.build_amd64-extra-dev
   - oc.build_amd64-extra-exp
-  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2920,7 +2880,6 @@ de.unit:x86_64:
   - oc.build_x86_64-released
   - oc.build_amd64-extra-dev
   - oc.build_amd64-extra-exp
-  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -2946,7 +2905,6 @@ de.unit:arm64:
   - oc.build_arm64-released
   - oc.build_arm64-extra-dev
   - oc.build_arm64-extra-exp
-  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -2972,7 +2930,6 @@ resto.unit:x86_64:
   - oc.build_x86_64-released
   - oc.build_amd64-extra-dev
   - oc.build_amd64-extra-exp
-  dependencies: []
   timeout: 10 minutes
   interruptible: false
   before_script:
@@ -2998,7 +2955,6 @@ resto.unit:arm64:
   - oc.build_arm64-released
   - oc.build_arm64-extra-dev
   - oc.build_arm64-extra-exp
-  dependencies: []
   timeout: 10 minutes
   interruptible: false
   before_script:
@@ -3019,7 +2975,6 @@ oc.install_opam_noble:
   - gcp
   rules:
   - when: always
-  dependencies: []
   allow_failure: true
   timeout: 2 hours
   interruptible: false
@@ -3042,7 +2997,6 @@ oc.compile_sources_doc_deps:
   - gcp_very_high_cpu
   rules:
   - when: always
-  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -3070,7 +3024,6 @@ oc.compile_sources_doc:
   - gcp_very_high_cpu_ramfs
   rules:
   - when: always
-  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -3105,7 +3058,6 @@ tezt:
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - oc.tezt:fetch-records
-  dependencies: []
   timeout: 40 minutes
   interruptible: false
   before_script:
@@ -3171,7 +3123,6 @@ tezt-time-sensitive:
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - oc.tezt:fetch-records
-  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -3236,7 +3187,6 @@ tezt-slow:
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - oc.tezt:fetch-records
-  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -3299,7 +3249,6 @@ tezt-extra:
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - oc.tezt:fetch-records
-  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -3361,7 +3310,6 @@ tezt-flaky:
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - oc.tezt:fetch-records
-  dependencies: []
   allow_failure: true
   timeout: 60 minutes
   interruptible: false
@@ -3426,7 +3374,6 @@ tezt:static-binaries:
   - oc.build_amd64-extra-dev
   - oc.build:static-x86_64-linux-binaries
   - oc.tezt:fetch-records
-  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -3487,7 +3434,6 @@ tezt-riscv-slow-sequential:
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - oc.tezt:fetch-records
-  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:

@@ -26,7 +26,6 @@ datadog_pipeline_trace:
   stage: start
   tags:
   - gcp
-  dependencies: []
   allow_failure: true
   timeout: 60 minutes
   before_script:
@@ -46,7 +45,6 @@ oc.docker-build-rockylinux-dependencies:
   stage: images
   tags:
   - $TAGS
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -79,7 +77,6 @@ oc.docker-systemd-tests-rpm-rockylinux:
   stage: images
   tags:
   - $TAGS
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -114,7 +111,6 @@ oc.build-rockylinux:
   - $TAGS
   needs:
   - oc.docker-build-rockylinux-dependencies
-  dependencies: []
   timeout: 60 minutes
   cache:
     key: sccache-$CI_JOB_NAME_SLUG
@@ -162,7 +158,6 @@ oc.build-rockylinux-data:
   - $TAGS
   needs:
   - oc.docker-build-rockylinux-dependencies
-  dependencies: []
   timeout: 60 minutes
   cache:
     key: sccache-$CI_JOB_NAME_SLUG
@@ -211,7 +206,6 @@ rpm_repo_rockylinux:
   needs:
   - oc.build-rockylinux
   - oc.build-rockylinux-data
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -240,7 +234,6 @@ oc.install_bin_rockylinux_9.3.doc:
   - gcp
   needs:
   - rpm_repo_rockylinux
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -261,7 +254,6 @@ oc.install_bin_rockylinux_93_systemd:
   needs:
   - oc.docker-systemd-tests-rpm-rockylinux
   - rpm_repo_rockylinux
-  dependencies: []
   allow_failure: true
   timeout: 60 minutes
   before_script:
