@@ -165,9 +165,6 @@ impl<Host: Runtime> EtherlinkVMDB<'_, Host> {
             Ok(mut storage_account) => match account_state {
                 AccountState::Touched((mut info, storage)) => {
                     if let Some(code) = info.code.take() {
-                        if address == Address::ZERO {
-                            println!("CODE UPDATE {:?}", code);
-                        }
                         abort_on_error!(
                             self,
                             CodeStorage::add(
@@ -180,9 +177,6 @@ impl<Host: Runtime> EtherlinkVMDB<'_, Host> {
                     }
                     // Avoid rewriting the account info if it hasn't changed
                     if self.original_account_infos.get(&address) != Some(&info) {
-                        if address == Address::ZERO {
-                            println!("NO INFO UPDATE");
-                        }
                         abort_on_error!(
                             self,
                             storage_account.set_info_without_code(self.host, info),
@@ -296,7 +290,7 @@ impl<Host: Runtime> Database for EtherlinkVMDB<'_, Host> {
     fn basic(&mut self, address: Address) -> Result<Option<AccountInfo>, Self::Error> {
         let storage_account =
             StorageAccount::get_account(self.host, self.world_state_handler, address)?;
-        let mut account_info = match storage_account {
+        let account_info = match storage_account {
             Some(storage_account) => storage_account.info(self.host)?,
             None => AccountInfo::default(),
         };
@@ -305,14 +299,16 @@ impl<Host: Runtime> Database for EtherlinkVMDB<'_, Host> {
             .insert(address, account_info.copy_without_code());
 
         if self.caller == Address::ZERO && address == Address::ZERO {
-            println!("ZERO");
             // HACK: [PRECOMPILE_ZERO_ADDRESS_AND_SIMULATION]
             // This can only happen in a simulation case only.
             // The zero address contains code for legacy reasons related to precompiles.
             // We must return empty code here otherwise the simulation will fail because
             // of EIP-3607.
-            account_info.code_hash = KECCAK_EMPTY;
-            account_info.code = None;
+            return Ok(Some(AccountInfo {
+                code_hash: KECCAK_EMPTY,
+                code: None,
+                ..account_info
+            }));
         }
 
         Ok(Some(account_info))
@@ -329,7 +325,6 @@ impl<Host: Runtime> Database for EtherlinkVMDB<'_, Host> {
         address: Address,
         index: StorageKey,
     ) -> Result<StorageValue, Self::Error> {
-        println!("STORAGE");
         let storage_account =
             StorageAccount::get_account(self.host, self.world_state_handler, address)?;
         let storage_value = match storage_account {

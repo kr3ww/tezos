@@ -375,6 +375,7 @@ mod test {
 
     use super::Error;
     use crate::helpers::storage::bytes_hash;
+    use crate::precompiles::constants::FEED_DEPOSIT_ADDR;
     use crate::precompiles::initializer::init_precompile_bytecode;
     use crate::storage::code::{CodeStorage, EVM_CODES_PATH};
     use crate::test::utilities::CreateAndRevert::{
@@ -1384,7 +1385,6 @@ mod test {
         let mut world_state_handler = new_world_state_handler().unwrap();
         let block_constants = block_constants_with_no_fees();
 
-        let system = Address::ZERO;
         let proxy = Address::from(&[1u8; 20]);
         let caller = Address::from(&[2u8; 20]);
         let receiver = Address::from(&[3u8; 20]);
@@ -1428,8 +1428,7 @@ mod test {
             &block_constants,
             &mut world_state_handler,
             EtherlinkPrecompiles::new(),
-            // IMPORTANT NOTICE
-            system,
+            FEED_DEPOSIT_ADDR,
             Some(FA_BRIDGE_SOL_ADDR),
             FAWithdrawal::queueCall { deposit }.abi_encode().into(),
             30_000_000,
@@ -1441,8 +1440,7 @@ mod test {
         )
         .unwrap();
 
-        let c = result.result;
-        println!("{c:?}");
+        println!("{:?}", result.result);
 
         let result = run_transaction(
             &mut host,
@@ -1466,7 +1464,6 @@ mod test {
         )
         .unwrap();
 
-        let c = result.result;
-        println!("{c:?}");
+        println!("{:?}", result.result);
     }
 }

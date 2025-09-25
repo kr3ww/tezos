@@ -11,7 +11,7 @@ use evm::Config;
 use evm_execution::account_storage::{EthereumAccount, EthereumAccountStorage};
 use evm_execution::fa_bridge::deposit::{FaDeposit, FaDepositWithProxy};
 use evm_execution::handler::{FastWithdrawalInterface, RouterInterface};
-use evm_execution::precompiles::{FA_BRIDGE_PRECOMPILE_ADDRESS, SYSTEM_ACCOUNT_ADDRESS};
+use evm_execution::precompiles::FA_BRIDGE_PRECOMPILE_ADDRESS;
 use evm_execution::storage::tracer;
 use evm_execution::trace::TracerInput::CallTracer;
 use evm_execution::trace::{
@@ -21,8 +21,10 @@ use evm_execution::trace::{
 use evm_execution::utilities::alloy::h160_to_alloy;
 use primitive_types::{H160, H256, U256};
 use revm::primitives::Log;
-use revm_etherlink::helpers::legacy::alloy_to_log;
-use revm_etherlink::precompiles::constants::FA_DEPOSIT_EXECUTION_COST;
+use revm_etherlink::helpers::legacy::{alloy_to_h160, alloy_to_log};
+use revm_etherlink::precompiles::constants::{
+    FA_DEPOSIT_EXECUTION_COST, FEED_DEPOSIT_ADDR,
+};
 use revm_etherlink::precompiles::send_outbox_message::Withdrawal;
 use revm_etherlink::{u256_to_alloy, ExecutionOutcome};
 use std::borrow::Cow;
@@ -643,7 +645,7 @@ fn apply_fa_deposit<Host: Runtime>(
         ..*block_constants
     };
 
-    let caller = SYSTEM_ACCOUNT_ADDRESS;
+    let caller = alloy_to_h160(&FEED_DEPOSIT_ADDR);
     let to = Some(FA_BRIDGE_PRECOMPILE_ADDRESS);
     let value = U256::zero();
     let gas_limit = FA_DEPOSIT_EXECUTION_COST;
