@@ -326,11 +326,14 @@ end
 
 (** A job dependency.
 
-    - A job that depends on [Job j] will not start until [j] finishes.
+    - A job that depends on [Job j] will not start until [j]
+    finishes. Artifacts of [j] will not be available.
 
     - A job that depends on [Optional j] will not start until [j]
-    finishes, if it is present in the pipeline. For more information,
-    see
+    finishes, if it is present in the pipeline. Artifacts of [j] will
+    not be available: if the job can succeed even without [j], we
+    assume that any artifact of [j] will not be used.  For more
+    information, see
     {{:https://docs.gitlab.com/ee/ci/yaml/#needsoptional}needs:optional}.
 
     - A job that depends on [Artefacts j] will not start until [j] finishes
@@ -438,6 +441,46 @@ val job :
   ?id_tokens:Gitlab_ci.Types.id_tokens ->
   ?interruptible:bool ->
   ?dependencies:dependencies ->
+  ?image_dependencies:Image.t list ->
+  ?services:Gitlab_ci.Types.service list ->
+  ?variables:Gitlab_ci.Types.variables ->
+  ?rules:Gitlab_ci.Types.job_rule list ->
+  ?timeout:Gitlab_ci.Types.time_interval ->
+  ?tag:Runner.Tag.t ->
+  ?cpu:Runner.CPU.t ->
+  ?storage:Runner.Storage.t ->
+  ?interruptible_runner:bool ->
+  ?git_strategy:git_strategy ->
+  ?coverage:string ->
+  ?retry:Gitlab_ci.Types.retry ->
+  ?parallel:Gitlab_ci.Types.parallel ->
+  ?description:string ->
+  ?dev_infra:bool ->
+  __POS__:string * int * int * int ->
+  ?image:Image.t ->
+  ?template:Gitlab_ci.Types.template ->
+  ?datadog:bool ->
+  stage:Stage.t ->
+  name:string ->
+  string list ->
+  tezos_job
+
+(** Diff with [job]
+
+    Translates each {!dependency} to [needs:]. No [dependencies:] generated.
+    Keywords as detailed in the documentation of {!dependency}.
+
+ *)
+val job_no_deps :
+  ?arch:Runner.Arch.t ->
+  ?after_script:string list ->
+  ?allow_failure:Gitlab_ci.Types.allow_failure_job ->
+  ?artifacts:Gitlab_ci.Types.artifacts ->
+  ?before_script:string list ->
+  ?cache:Gitlab_ci.Types.cache list ->
+  ?id_tokens:Gitlab_ci.Types.id_tokens ->
+  ?interruptible:bool ->
+  ?dependencies:dependency list ->
   ?image_dependencies:Image.t list ->
   ?services:Gitlab_ci.Types.service list ->
   ?variables:Gitlab_ci.Types.variables ->

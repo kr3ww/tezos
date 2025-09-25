@@ -734,6 +734,20 @@ type dependency =
   | Optional of tezos_job
   | Artifacts of tezos_job
 
+let need_of_dependency dep =
+  let dep_name =
+    match dep with Job j | Optional j | Artifacts j -> name_of_tezos_job j
+  in
+  let optional =
+    match dep with Optional _ -> true | Job _ | Artifacts _ -> false
+  in
+  let artifacts_ =
+    match dep with Artifacts _ -> true | Job _ | Optional _ -> false
+  in
+  (* Gitlab_ci.Types.{job = dep_name; need_optional = optional; need_artifact = artifacts} *)
+  Gitlab_ci.Types.{job = dep_name; optional; artifacts_}
+(* let needs_of_dependencies = List.map need_of_dependency *)
+
 type dependencies = Staged of tezos_job list | Dependent of dependency list
 
 let dependencies_add_artifact_dependency dependencies tezos_job =
@@ -1001,6 +1015,238 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
          []]), whereas the absence of [dependencies = None] would
          fetch all the dependencies of the preceding jobs. *)
       dependencies = Some dependencies;
+      rules;
+      script =
+        script @ [". ./scripts/ci/datadog_send_job_script_step_time.sh || true"];
+      services;
+      stage = Some (Stage.name stage);
+      variables;
+      timeout = Some timeout;
+      tags;
+      when_ = None;
+      coverage;
+      retry;
+      parallel;
+    }
+  in
+  {
+    job = Job job;
+    source_position = __POS__;
+    description;
+    stage;
+    image_builders;
+    template;
+  }
+
+let job_no_deps ?(arch : Runner.Arch.t option) ?(after_script = [])
+    ?allow_failure ?artifacts ?(before_script = []) ?cache ?id_tokens
+    ?interruptible ?(dependencies = []) ?(image_dependencies = []) ?services
+    ?variables ?(rules : Gitlab_ci.Types.job_rule list option)
+    ?(timeout = Gitlab_ci.Types.Minutes 60) ?(tag : Runner.Tag.t option)
+    ?(cpu : Runner.CPU.t option) ?(storage : Runner.Storage.t option)
+    ?interruptible_runner ?git_strategy ?coverage ?retry ?parallel ?description
+    ?(dev_infra = false) ~__POS__ ?image ?template ?(datadog = true) ~stage
+    ~name script : tezos_job =
+  (* The tezos/tezos CI uses singleton tags for its runners. *)
+  let tag : Runner.Tag.t =
+    let provider : Runner.Provider.t = if dev_infra then GCP_dev else GCP in
+    let show show_fun = function
+      | None -> "(unspecified)"
+      | Some x -> show_fun x
+    in
+    let provider_string = Runner.Provider.show provider in
+    let arch_string = show Runner.Arch.show_uniform arch in
+    let cpu_string = show Runner.CPU.show cpu in
+    let storage_string = show Runner.Storage.show storage in
+    let interruptible_runner_string =
+      show string_of_bool interruptible_runner
+    in
+    match tag with
+    | None -> (
+        match
+          Runner.Tag.choose
+            ~provider
+            ?arch
+            ?cpu
+            ?storage
+            ?interruptible:interruptible_runner
+            ()
+        with
+        | None ->
+            failwith
+              "job %S: no suitable runner tag found for provider = %s, arch = \
+               %s, cpu = %s, storage = %s, interruptible_runner = %s"
+              name
+              provider_string
+              arch_string
+              cpu_string
+              storage_string
+              interruptible_runner_string
+        | Some tag -> tag)
+    | Some Dynamic ->
+        (* Cannot check, assume the user knows what they are doing. *)
+        Dynamic
+    | Some tag ->
+        if
+          not
+            (Runner.Tag.has
+               ~provider
+               ?arch
+               ?cpu
+               ?storage
+               ?interruptible:interruptible_runner
+               tag)
+        then
+          failwith
+            "job %S: requested tag %s is not compatible with provider = %s, \
+             arch = %s, cpu = %s, storage = %s, interruptible_runner = %s"
+            name
+            (Runner.Tag.show tag)
+            provider_string
+            arch_string
+            cpu_string
+            storage_string
+            interruptible_runner_string ;
+        tag
+  in
+  (* Check [rules]. *)
+  (match rules with
+  | None -> ()
+  | Some [] ->
+      failwith
+        "In job '%s', ~rules is the empty list. Either specify a non-empty \
+         list, or do not specify ~rules."
+        name
+  | Some rules ->
+      Fun.flip List.iter rules @@ fun {changes; _} ->
+      let changes_count =
+        match changes with None -> 0 | Some list -> List.length list
+      in
+      if changes_count >= 50 then
+        (* See https://docs.gitlab.com/ci/yaml/#ruleschanges *)
+        failwith
+          "In job '%s', one of the ~rules has more than 50 entries in its \
+           changeset. This is not allowed by GitLab."
+          name) ;
+  let arch = if Option.is_some arch then arch else Runner.Tag.arch tag in
+  (match (image, arch) with
+  | Some (Internal {image = Image image_path; _}), None ->
+      failwith
+        "[job] the job '%s' has tag '%s' whose architecture is not statically \
+         known cannot use the image '%s' since it is Internal. Set a static \
+         tag or use an external image."
+        name
+        (Runner.Tag.show tag)
+        image_path
+  | _ -> ()) ;
+  let tags = Some [Runner.Tag.show tag] in
+  (match (parallel : Gitlab_ci.Types.parallel option) with
+  | Some (Vector n) when n < 2 ->
+      failwith
+        "[job] the argument [parallel] must be at least 2 or omitted, in job \
+         '%s'."
+        name
+  | Some (Matrix []) ->
+      failwith
+        "[job] the argument [matrix] must be at a non empty list of variables, \
+         in job '%s'."
+        name
+  | _ -> ()) ;
+  let image_dependencies =
+    (match image with
+    | Some (Internal image) -> [Internal image]
+    | Some (External _) | None -> [])
+    @ image_dependencies
+  in
+  (match (template, image) with
+  | Some _, Some _ ->
+      failwith
+        "[job] cannot specify both [image] and [template] in job '%s' as it \
+         would override the image defined in the template."
+        name
+  | None, _ | _, None -> ()) ;
+  let dependencies, image_builders =
+    ( Fun.flip List.iter image_dependencies @@ function
+      | External (Image image_path) ->
+          failwith
+            "It doesn't make any sense for job %s to depend on the external \
+             image %s"
+            name
+            image_path
+      | Internal _ -> () ) ;
+    let add_builder (dependencies, image_builders) = function
+      | External _ -> (dependencies, image_builders)
+      | Internal {builder_amd64; builder_arm64; _} ->
+          let builder =
+            match (arch, builder_arm64) with
+            | Some Amd64, _ -> builder_amd64
+            | Some Arm64, Some builder_arm64 -> builder_arm64
+            | Some Arm64, None ->
+                failwith "requested arm64 image for which there is no builder"
+            | None, _ -> failwith "unknown arch"
+          in
+          let image_builders = builder :: image_builders in
+          let dependencies = Artifacts builder :: dependencies in
+          (dependencies, image_builders)
+    in
+    List.fold_left add_builder (dependencies, []) image_dependencies
+  in
+  (* let needs, dependencies = resolve_dependencies name dependencies in *)
+  let needs = List.map need_of_dependency dependencies in
+  let variables =
+    match git_strategy with
+    | Some strategy ->
+        Some
+          (("GIT_STRATEGY", enc_git_strategy strategy)
+          :: Option.value ~default:[] variables)
+    | None -> variables
+  in
+  (match retry with
+  | Some Gitlab_ci.Types.{max; when_ = _} when max < 0 || max > 2 ->
+      failwith
+        "Invalid [retry:max] value '%d' for job '%s': must be 0, 1 or 2."
+        max
+        name
+  | _ -> ()) ;
+  (match
+     (Sys.getenv_opt Gitlab_ci.Predefined_vars.(show gitlab_user_login), tag)
+   with
+  | ( Some "nomadic-margebot",
+      ( Gcp_dev | Gcp_dev_arm64 | Gcp_not_interruptible_dev | Gcp_tezt_dev
+      | Gcp_high_cpu_dev | Gcp_very_high_cpu_dev | Gcp_very_high_cpu_ramfs_dev
+        ) ) ->
+      failwith
+        "[job] Attempting to merge a CI configuration using development \
+         runners (job: %s)"
+        name
+  | _ -> ()) ;
+  let job : Gitlab_ci.Types.job =
+    {
+      name;
+      after_script =
+        Some
+          (". ./scripts/ci/datadog_send_job_cache_info.sh 'after'"
+         :: after_script);
+      allow_failure;
+      artifacts;
+      (* Sending job-level info to Datadog is done first. This step should never fail, even if [datadog-ci] is not installed in the image running the job. *)
+      before_script =
+        Some
+          (if datadog then
+             "SCRIPT_STEP_BEGIN=$(date +%s)"
+             :: ". ./scripts/ci/datadog_send_job_info.sh" :: before_script
+             @ [". ./scripts/ci/datadog_send_job_cache_info.sh 'before'"]
+           else before_script);
+      cache;
+      id_tokens;
+      image = Option.map Image.image image;
+      interruptible;
+      (* In order to avoid stage dependencies, we always have [needs]
+         so that we can control precisely the job ordering. We are
+         unlikely to reach the limit of 50 jobs. *)
+      needs = Some needs;
+      (* We do not use [dependencies] because we always have [needs] (cf. above) and that Gitlab recommends to not combine [needs] with [both]. *)
+      dependencies = None;
       rules;
       script =
         script @ [". ./scripts/ci/datadog_send_job_script_step_time.sh || true"];
