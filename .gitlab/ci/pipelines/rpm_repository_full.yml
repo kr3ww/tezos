@@ -215,9 +215,7 @@ rpm_repo_rockylinux:
   needs:
   - oc.build-rockylinux
   - oc.build-rockylinux-data
-  dependencies:
-  - oc.build-rockylinux
-  - oc.build-rockylinux-data
+  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -417,9 +415,7 @@ rpm_repo_fedora:
   needs:
   - oc.build-fedora
   - oc.build-fedora-data
-  dependencies:
-  - oc.build-fedora
-  - oc.build-fedora-data
+  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)

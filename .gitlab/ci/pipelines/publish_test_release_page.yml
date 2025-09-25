@@ -97,8 +97,7 @@ teztale.release_page:
     allow_failure: true
   needs:
   - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -132,8 +131,7 @@ grafazos.release_page:
     allow_failure: true
   needs:
   - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:

@@ -272,9 +272,7 @@ gitlab:octez-evm-node-release:
   needs:
   - oc.build:static-x86_64-linux-binaries
   - oc.build:static-arm64-linux-binaries
-  dependencies:
-  - oc.build:static-x86_64-linux-binaries
-  - oc.build:static-arm64-linux-binaries
+  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:

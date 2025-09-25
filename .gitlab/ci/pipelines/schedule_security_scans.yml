@@ -539,23 +539,7 @@ container_scanning_merge_reports:
   - container_scanning_tezos-rockylinux-9.3-master
   - container_scanning_tezos-rockylinux-9.6-master
   - container_scanning_tezos-rockylinux-10.0-master
-  dependencies:
-  - oc.docker:ci:amd64
-  - container_scanning_tezos-tezos-latest
-  - container_scanning_tezos-tezos-octez-evm-node-latest
-  - container_scanning_tezos-tezos-master
-  - container_scanning_tezos-debian-unstable-master
-  - container_scanning_tezos-debian-bookworm-master
-  - container_scanning_tezos-debian-trixie-master
-  - container_scanning_tezos-ubuntu-noble-master
-  - container_scanning_tezos-ubuntu-jammy-master
-  - container_scanning_tezos-ubuntu-plucky-master
-  - container_scanning_tezos-fedora-39-master
-  - container_scanning_tezos-fedora-41-master
-  - container_scanning_tezos-fedora-42-master
-  - container_scanning_tezos-rockylinux-9.3-master
-  - container_scanning_tezos-rockylinux-9.6-master
-  - container_scanning_tezos-rockylinux-10.0-master
+  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
