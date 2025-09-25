@@ -204,8 +204,6 @@ oc.build_arm64-released:
     allow_failure: true
   needs:
   - oc.docker:ci:arm64
-  dependencies:
-  - oc.docker:ci:arm64
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -260,8 +258,6 @@ oc.build_arm64-extra-dev:
   - when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:arm64
-  dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
   cache:
@@ -324,8 +320,6 @@ oc.build_arm64-extra-exp:
   - when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:arm64
-  dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
   cache:

@@ -711,7 +711,7 @@ let job_build_released_binaries ?rules ~__POS__ ~arch ?retry ?cpu ?storage
       ["octez-*"; "src/proto_*/parameters/*.json"]
   in
   let job =
-    job
+    job_no_deps
       ?rules
       ?dependencies
       ~__POS__
@@ -777,7 +777,7 @@ let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?retry ?cpu ?storage
       ]
   in
   let job =
-    job
+    job_no_deps
       ?rules
       ?dependencies
       ~__POS__

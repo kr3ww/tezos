@@ -579,6 +579,11 @@ let jobs pipeline_type =
     | Before_merging | Merge_train -> Dependent [Job job_start]
     | Schedule_extended_test -> Dependent []
   in
+  let dependencies_needs_start_no_deps =
+    match pipeline_type with
+    | Before_merging | Merge_train -> [Job job_start]
+    | Schedule_extended_test -> []
+  in
   (* The build_x86_64 jobs are split in two to keep the artifact size
      under the 1GB hard limit set by GitLab. *)
   (* [job_build_x86_64_release] builds the released executables. *)
@@ -588,7 +593,7 @@ let jobs pipeline_type =
       ~arch:Amd64
       ~cpu:Very_high
       ~storage:Ramfs
-      ~dependencies:dependencies_needs_start
+      ~dependencies:dependencies_needs_start_no_deps
       ~rules:(make_rules ~changes:changeset_octez_or_doc ())
       ~sccache_size:"2G"
       ()
@@ -605,7 +610,7 @@ let jobs pipeline_type =
       ~__POS__
       ~arch:Amd64
       ~cpu:Very_high
-      ~dependencies:dependencies_needs_start
+      ~dependencies:dependencies_needs_start_no_deps
       ~rules:(make_rules ~changes:changeset_octez_or_doc ())
       "script-inputs/dev-executables"
     |> enable_dune_cache ~key:build_cache_key ~policy:Push
@@ -616,7 +621,7 @@ let jobs pipeline_type =
       ~__POS__
       ~arch:Amd64
       ~cpu:Very_high
-      ~dependencies:dependencies_needs_start
+      ~dependencies:dependencies_needs_start_no_deps
       ~rules:(make_rules ~changes:changeset_octez_or_doc ())
       "script-inputs/experimental-executables"
     |> enable_dune_cache ~key:build_cache_key ~policy:Push
