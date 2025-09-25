@@ -297,14 +297,17 @@ let batches_stats_tbl = Batches_stats.create 5
 
 let last_stat_level = ref None
 
-let update_batches_stats number_of_slots cryptobox batch_size head_level batch_l
-    duration =
+let update_batches_stats number_of_slots cryptobox batch_size head_level
+    batch_ll duration =
   let {Cryptobox.number_of_shards; _} = Cryptobox.parameters cryptobox in
   let shard_distribution = Array.init number_of_slots (fun _ -> 0) in
   List.iter
-    (fun ({slot_index; _}, elems) ->
-      shard_distribution.(slot_index) <- List.length elems)
-    batch_l ;
+    (fun l ->
+      List.iter
+        (fun ({slot_index; _}, elems) ->
+          shard_distribution.(slot_index) <- List.length elems)
+        l)
+    batch_ll ;
   let shard_percentage =
     float_of_int (Array.fold_left ( + ) 0 shard_distribution)
     /. (float_of_int number_of_shards *. float_of_int number_of_slots)
@@ -368,6 +371,17 @@ let may_finalize_batch_stats last_stat_level head_level =
             in
             last_stat_level := Some head_level
       else ()
+
+let chunk_seq n (seq : 'a Seq.t) : 'a list list =
+  assert (n >= 1) ;
+  let rec aux acc current len next =
+    match next () with
+    | Seq.Nil -> if current = [] then acc else current :: acc
+    | Seq.Cons (v, next') ->
+        if len + 1 = n then aux ((v :: current) :: acc) [] 0 next'
+        else aux acc (v :: current) (len + 1) next'
+  in
+  aux [] [] 0 seq
 
 let gossipsub_batch_validation ctxt cryptobox ~head_level proto_parameters batch
     =
@@ -495,16 +509,23 @@ let gossipsub_batch_validation ctxt cryptobox ~head_level proto_parameters batch
                   :: ({level; slot_index}, second_half)
                   :: remaining_to_treat))
     in
-    let batch_l = Batch_tbl.to_seq to_check_in_batch |> List.of_seq in
+    let domains = Tezos_bees.Task_worker.number_of_domains in
     let s = Unix.gettimeofday () in
-    treat_batch batch_l ;
+    let sub_batches = chunk_seq domains (Batch_tbl.to_seq to_check_in_batch) in
+    let p =
+      Tezos_bees.Task_worker.launch_tasks_and_wait
+        "batch"
+        treat_batch
+        sub_batches
+    in
+    let () = List.iter (function Ok () -> () | Error _ -> assert false) p in
     let duration = Unix.gettimeofday () -. s in
     update_batches_stats
       proto_parameters.number_of_slots
       cryptobox
       batch_size
       head_level
-      batch_l
+      sub_batches
       duration ;
     let () = may_finalize_batch_stats last_stat_level head_level in
     Array.to_list result
