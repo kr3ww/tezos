@@ -45,8 +45,8 @@ oc.install-homebrew:
   tags:
   - gcp_very_high_cpu
   needs:
-  - oc.build-homebrew
-  dependencies: []
+  - job: oc.build-homebrew
+    artifacts: false
   allow_failure: true
   timeout: 60 minutes
   before_script:
@@ -73,7 +73,6 @@ oc.build-homebrew:
   tags:
   - gcp
   needs: []
-  dependencies: []
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -95,8 +94,8 @@ oc.install-homebrew-macosx:
   tags:
   - $TAGS
   needs:
-  - oc.build-homebrew
-  dependencies: []
+  - job: oc.build-homebrew
+    artifacts: false
   allow_failure: true
   timeout: 60 minutes
   before_script:

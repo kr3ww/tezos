@@ -11,6 +11,7 @@ open Tezos_ci.Cache
 type homebrew_pipeline = Full | Release
 
 let jobs pipeline_type : tezos_job list =
+  let job = job_no_deps in
   let image = Images.Base_images.debian_bookworm in
   let stage = Stages.build in
 
@@ -42,7 +43,7 @@ let jobs pipeline_type : tezos_job list =
       ~allow_failure:Yes
       ~image
       ~stage
-      ~dependencies:(Dependent [Job job_create_homebrew_formula])
+      ~dependencies:[Job job_create_homebrew_formula]
       ~variables:[("DUNE_BUILD_JOBS", "-j 12")]
       ~before_script:
         [
@@ -67,7 +68,7 @@ let jobs pipeline_type : tezos_job list =
       ~name:"oc.install-homebrew-macosx"
       ~image:Images.macosx_14
       ~variables:[("TAGS", "saas-macos-medium-m1")]
-      ~dependencies:(Dependent [Job job_create_homebrew_formula])
+      ~dependencies:[Job job_create_homebrew_formula]
       ~stage
       ~description:"Run the homebrew installation on gitlab MacOSX runners"
       ~allow_failure:Yes
