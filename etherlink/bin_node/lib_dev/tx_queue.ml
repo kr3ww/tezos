@@ -16,24 +16,6 @@ type all_variant = [queue_variant | pending_variant]
 
 type 'a variant_callback = 'a -> unit Lwt.t
 
-(** tx is in the queue and wait to be injected into the upstream
-    node. *)
-type queue_request = {
-  hash : Ethereum_types.hash;
-  payload : Ethereum_types.hex;  (** payload of the transaction *)
-  queue_callback : queue_variant variant_callback;
-      (** callback to call with the response given by the upstream
-          node. *)
-}
-
-(** tx have been forwarded to the upstream node, now it's pending until confirmed. *)
-type pending_request = {
-  since : Time.System.t;
-      (** time when the transaction was injected into the upstream node. *)
-  pending_callback : pending_variant variant_callback;
-      (** callback to call when the pending transaction have been confirmed or is dropped. *)
-}
-
 type callback = all_variant variant_callback
 
 (** Inject transactions with either RPCs or on a websocket connection. *)
@@ -170,6 +152,69 @@ struct
     let length s = S.length s
   end
 
+  module Transactions_per_addr = struct
+    module S = String.Hashtbl
+
+    type t = int64 S.t
+
+    let empty ~start_size = S.create start_size
+
+    let remove s a = S.remove s (Tx.address_to_string a)
+
+    let find s a = S.find s (Tx.address_to_string a)
+
+    let add s a i = S.replace s (Tx.address_to_string a) i
+
+    let decrement s address =
+      let current = find s address in
+      match current with
+      | Some i when i <= 1L -> remove s address
+      | Some i -> add s address (Int64.pred i)
+      | None -> ()
+
+    let increment s address =
+      let current = find s address in
+      match current with
+      | Some i -> add s address (Int64.succ i)
+      | None -> add s address 1L
+
+    let length s = S.length s
+  end
+
+  type shared_info = {
+    tx_object : Transaction_objects.t;
+    tx_per_address : Transactions_per_addr.t;
+    address_nonce : Address_nonce.t;
+  }
+
+  let shared_info, shared_info_waker = Lwt.task ()
+
+  let mutex = Lwt_mutex.create ()
+
+  let with_shared_info f =
+    Lwt_mutex.with_lock mutex (fun () ->
+        let open Lwt_syntax in
+        let* shared_info = shared_info in
+        f shared_info)
+
+  (** tx is in the queue and wait to be injected into the upstream
+    node. *)
+  type queue_request = {
+    hash : Ethereum_types.hash;
+    payload : Ethereum_types.hex;  (** payload of the transaction *)
+    queue_callback : shared_info -> queue_variant variant_callback;
+        (** callback to call with the response given by the upstream
+          node. *)
+  }
+
+  (** tx have been forwarded to the upstream node, now it's pending until confirmed. *)
+  type pending_request = {
+    since : Time.System.t;
+        (** time when the transaction was injected into the upstream node. *)
+    pending_callback : shared_info -> pending_variant variant_callback;
+        (** callback to call when the pending transaction have been confirmed or is dropped. *)
+  }
+
   module Pending_transactions = struct
     open Ethereum_types
     module S = String.Hashtbl
@@ -209,41 +254,9 @@ struct
     let clear = S.clear
   end
 
-  module Transactions_per_addr = struct
-    module S = String.Hashtbl
-
-    type t = int64 S.t
-
-    let empty ~start_size = S.create start_size
-
-    let remove s a = S.remove s (Tx.address_to_string a)
-
-    let find s a = S.find s (Tx.address_to_string a)
-
-    let add s a i = S.replace s (Tx.address_to_string a) i
-
-    let decrement s address =
-      let current = find s address in
-      match current with
-      | Some i when i <= 1L -> remove s address
-      | Some i -> add s address (Int64.pred i)
-      | None -> ()
-
-    let increment s address =
-      let current = find s address in
-      match current with
-      | Some i -> add s address (Int64.succ i)
-      | None -> add s address 1L
-
-    let length s = S.length s
-  end
-
   type state = {
     mutable queue : queue_request Queue.t;
     pending : Pending_transactions.t;
-    tx_object : Transaction_objects.t;
-    tx_per_address : Transactions_per_addr.t;
-    address_nonce : Address_nonce.t;
     config : Configuration.tx_queue;
     keep_alive : bool;
     mutable locked : bool;
@@ -277,19 +290,12 @@ struct
 
     type ('a, 'b) t =
       | Inject : request -> ((unit, string) result, tztrace) t
-      | Find : {txn_hash : Ethereum_types.hash} -> (Tx.legacy option, tztrace) t
-      | Nonce : {
-          next_nonce : Ethereum_types.quantity;
-          address : Tx.address;
-        }
-          -> (Ethereum_types.quantity, tztrace) t
       | Tick : {evm_node_endpoint : endpoint} -> (unit, tztrace) t
       | Clear : (unit, tztrace) t
       | Lock_transactions : (unit, tztrace) t
       | Unlock_transactions : (unit, tztrace) t
       | Is_locked : (bool, tztrace) t
       | Content : (Ethereum_types.txpool, tztrace) t
-      | Size_info : (Metrics.Tx_pool.size_info, tztrace) t
       | Pop_transactions : {
           validation_state : 'a;
           validate_tx :
@@ -308,15 +314,12 @@ struct
     let name (type a b) (t : (a, b) t) =
       match t with
       | Inject _ -> "Inject"
-      | Find _ -> "Find"
-      | Nonce _ -> "Nonce"
       | Tick _ -> "Tick"
       | Clear -> "Clear"
       | Lock_transactions -> "Lock_transactions"
       | Unlock_transactions -> "Unlock_transactions"
       | Is_locked -> "Is_locked"
       | Content -> "Content"
-      | Size_info -> "Size_info"
       | Pop_transactions _ -> "Pop_transactions"
       | Confirm_transactions _ -> "Confirm_transactions"
 
@@ -357,30 +360,9 @@ struct
             (fun _ -> assert false);
           case
             Json_only
-            ~title:"Find"
-            (obj2
-               (req "request" (constant "find"))
-               (req "transaction_hash" Ethereum_types.hash_encoding))
-            (function
-              | View (Find {txn_hash}) -> Some ((), txn_hash) | _ -> None)
-            (fun _ -> assert false);
-          case
-            Json_only
             ~title:"Clear"
             (obj1 (req "request" (constant "clear")))
             (function View Clear -> Some () | _ -> None)
-            (fun _ -> assert false);
-          case
-            Json_only
-            ~title:"Nonce"
-            (obj3
-               (req "request" (constant "nonce"))
-               (req "next_nonce" Ethereum_types.quantity_encoding)
-               (req "address" Tx.address_encoding))
-            (function
-              | View (Nonce {next_nonce; address}) ->
-                  Some ((), next_nonce, address)
-              | _ -> None)
             (fun _ -> assert false);
           case
             Json_only
@@ -436,16 +418,12 @@ struct
       let open Format in
       match r with
       | Inject {payload = Hex txn; _} -> fprintf fmt "Inject %s" txn
-      | Find {txn_hash = Hash (Hex txn_hash)} -> fprintf fmt "Find %s" txn_hash
       | Tick _ -> fprintf fmt "Tick"
       | Clear -> fprintf fmt "Clear"
-      | Nonce {next_nonce = _; address} ->
-          fprintf fmt "Nonce %s" (Tx.address_to_string address)
       | Lock_transactions -> Format.fprintf fmt "Locking the transactions"
       | Unlock_transactions -> Format.fprintf fmt "Unlocking the transactions"
       | Is_locked -> Format.fprintf fmt "Checking if the tx queue is locked"
       | Content -> fprintf fmt "Content"
-      | Size_info -> fprintf fmt "Size_info"
       | Pop_transactions {validation_state = _; validate_tx = _} ->
           fprintf fmt "Popping transactions with validation function"
       | Confirm_transactions _ -> fprintf fmt "Confirming transactions"
@@ -531,6 +509,7 @@ struct
         in
 
         let* missed_callbacks =
+          with_shared_info @@ fun shared_info ->
           List.fold_left_es
             (fun callbacks (response : Rpc_encodings.JSONRPC.response) ->
               match response with
@@ -539,10 +518,11 @@ struct
                   | value, Some callback ->
                       let* () =
                         match value with
-                        | Ok _hash_encoded -> Lwt_result.ok (callback `Accepted)
+                        | Ok _hash_encoded ->
+                            Lwt_result.ok (callback shared_info `Accepted)
                         | Error error ->
                             let*! () = Tx_queue_events.rpc_error error in
-                            Lwt_result.ok (callback `Refused)
+                            Lwt_result.ok (callback shared_info `Refused)
                       in
                       return (M.remove req callbacks)
                   | _ -> return callbacks)
@@ -555,24 +535,11 @@ struct
         return_unit
 
     (** clear values and keep the allocated space *)
-    let clear
-        ({
-           queue;
-           pending;
-           tx_object;
-           tx_per_address;
-           address_nonce;
-           config = _;
-           keep_alive = _;
-           locked = _;
-         } :
-          state) =
+    let clear ({queue; pending; config = _; keep_alive = _; locked = _} : state)
+        =
       (* full matching so when a new element is added to the state it's not
          forgotten to clear it. *)
       String.Hashtbl.clear pending ;
-      String.Hashtbl.clear tx_object ;
-      String.Hashtbl.clear tx_per_address ;
-      String.Hashtbl.clear address_nonce ;
       Queue.clear queue ;
       ()
 
@@ -584,19 +551,22 @@ struct
 
     let pop_queue_until state ~validation_state ~validate_tx =
       let open Lwt_result_syntax in
+      with_shared_info @@ fun shared_info ->
       let rec aux validation_state rev_selected =
         match Queue.peek_opt state.queue with
         | None -> return rev_selected
         | Some {hash; payload; queue_callback} -> (
             let raw_tx = Ethereum_types.hex_to_bytes payload in
-            let tx_object = Transaction_objects.find state.tx_object hash in
+            let tx_object =
+              Transaction_objects.find shared_info.tx_object hash
+            in
             match tx_object with
             | None ->
                 (* Drop that tx because no tx_object associated. this is
                    an inpossible case, we log it to investigate. *)
                 let*! () = Tx_queue_events.missing_tx_object hash in
                 let _ = Queue.take state.queue in
-                let*! () = queue_callback `Refused in
+                let*! () = queue_callback shared_info `Refused in
                 aux validation_state rev_selected
             | Some tx_object -> (
                 let* is_valid = validate_tx validation_state raw_tx tx_object in
@@ -609,20 +579,20 @@ struct
                     (* `Drop, the current tx was evaluated and was refused
                        by the caller. *)
                     let _ = Queue.take state.queue in
-                    let*! () = queue_callback `Refused in
+                    let*! () = queue_callback shared_info `Refused in
                     aux validation_state rev_selected
                 | `Keep validation_state ->
                     (* `Keep, the current tx was evaluated and was validated
                        by the caller. *)
                     let _ = Queue.take state.queue in
-                    let*! () = queue_callback `Accepted in
+                    let*! () = queue_callback shared_info `Accepted in
                     aux validation_state ((raw_tx, tx_object) :: rev_selected)))
       in
       let* rev_selected = aux validation_state [] in
       return @@ List.rev rev_selected
 
-    let pending_callback state ~tx_nonce ~addr ~tx_object ~caller_callback =
-     fun (reason : pending_variant) ->
+    let pending_callback ~tx_nonce ~addr ~tx_object ~caller_callback =
+     fun shared_info (reason : pending_variant) ->
       let open Lwt_syntax in
       let* res =
         match reason with
@@ -631,9 +601,10 @@ struct
               Tx_queue_events.transaction_dropped
                 (Tx.hash_of_tx_object tx_object)
             in
+
             return
             @@ Address_nonce.remove
-                 state.address_nonce
+                 shared_info.address_nonce
                  ~addr
                  ~nonce:tx_nonce
                  ~rm:Tx.bitset_remove_nonce
@@ -644,7 +615,7 @@ struct
             in
             return
             @@ Address_nonce.confirm_nonce
-                 state.address_nonce
+                 shared_info.address_nonce
                  ~addr
                  ~nonce:tx_nonce
                  ~next:Tx.next_nonce
@@ -654,12 +625,16 @@ struct
         | Ok () -> return_unit
         | Error errs -> Tx_queue_events.callback_error errs
       in
-      Transactions_per_addr.decrement
-        state.tx_per_address
-        (Tx.from_address_of_tx_object tx_object) ;
-      Transaction_objects.remove
-        state.tx_object
-        (Tx.hash_of_tx_object tx_object) ;
+      let* () =
+        with_shared_info @@ fun shared_info ->
+        Transactions_per_addr.decrement
+          shared_info.tx_per_address
+          (Tx.from_address_of_tx_object tx_object) ;
+        Transaction_objects.remove
+          shared_info.tx_object
+          (Tx.hash_of_tx_object tx_object) ;
+        return_unit
+      in
       Lwt.dont_wait
         (fun () -> caller_callback (reason :> all_variant))
         (fun exn ->
@@ -667,9 +642,9 @@ struct
             [Error_monad.error_of_exn exn]) ;
       Lwt.return_unit
 
-    let queue_callback state ~tx_nonce ~addr ~tx_object ~pending_callback
-        ~caller_callback =
-     fun (reason : queue_variant) ->
+    let queue_callback (state : state) ~tx_nonce ~addr ~tx_object
+        ~pending_callback ~caller_callback =
+     fun shared_info (reason : queue_variant) ->
       let open Lwt_syntax in
       let* res =
         match reason with
@@ -681,14 +656,14 @@ struct
             return_ok_unit
         | `Refused ->
             Transactions_per_addr.decrement
-              state.tx_per_address
+              shared_info.tx_per_address
               (Tx.from_address_of_tx_object tx_object) ;
             Transaction_objects.remove
-              state.tx_object
+              shared_info.tx_object
               (Tx.hash_of_tx_object tx_object) ;
             return
             @@ Address_nonce.remove
-                 state.address_nonce
+                 shared_info.address_nonce
                  ~addr
                  ~nonce:tx_nonce
                  ~rm:Tx.bitset_remove_nonce
@@ -714,7 +689,7 @@ struct
       in
       let tx_nonce = Tx.nonce_of_tx_object tx_object in
       let pending_callback =
-        pending_callback state ~tx_nonce ~addr ~tx_object ~caller_callback
+        pending_callback ~tx_nonce ~addr ~tx_object ~caller_callback
       in
       let queue_callback =
         queue_callback
@@ -728,18 +703,22 @@ struct
       let*! () =
         Tx_queue_events.add_transaction (Tx.hash_of_tx_object tx_object)
       in
-      Transactions_per_addr.increment
-        state.tx_per_address
-        (Tx.from_address_of_tx_object tx_object) ;
-      Transaction_objects.add state.tx_object tx_object ;
-      let (Qty next_nonce) = next_nonce in
-      let*? () =
-        Address_nonce.add
-          state.address_nonce
-          ~addr
-          ~next_nonce
-          ~nonce:tx_nonce
-          ~add:Tx.bitset_add_nonce
+      let* () =
+        with_shared_info @@ fun shared_info ->
+        Transactions_per_addr.increment
+          shared_info.tx_per_address
+          (Tx.from_address_of_tx_object tx_object) ;
+        Transaction_objects.add shared_info.tx_object tx_object ;
+        let (Qty next_nonce) = next_nonce in
+        let*? () =
+          Address_nonce.add
+            shared_info.address_nonce
+            ~addr
+            ~next_nonce
+            ~nonce:tx_nonce
+            ~add:Tx.bitset_add_nonce
+        in
+        return_unit
       in
       Queue.add
         {hash = Tx.hash_of_tx_object tx_object; payload; queue_callback}
@@ -751,10 +730,12 @@ struct
       let open Lwt_result_syntax in
       if Compare.Int.(Queue.length state.queue < state.config.max_size) then
         (* Check number of txs by user in tx_queue. *)
-        let nb_txs_in_queue =
-          Transactions_per_addr.find
-            state.tx_per_address
-            (Tx.from_address_of_tx_object tx_object)
+        let* nb_txs_in_queue =
+          with_shared_info @@ fun shared_info ->
+          return
+          @@ Transactions_per_addr.find
+               shared_info.tx_per_address
+               (Tx.from_address_of_tx_object tx_object)
         in
         match nb_txs_in_queue with
         | Some i when i >= state.config.tx_per_addr_limit ->
@@ -789,9 +770,6 @@ struct
       let state = Worker.state self in
       match request with
       | Inject tx_info -> protect @@ fun () -> inject state tx_info
-      | Find {txn_hash} ->
-          protect @@ fun () ->
-          return @@ Transaction_objects.find state.tx_object txn_hash
       | Tick {evm_node_endpoint} ->
           protect @@ fun () ->
           let all_transactions = Queue.to_seq state.queue in
@@ -825,8 +803,10 @@ struct
               state.pending
           in
           let*! () =
+            with_shared_info @@ fun shared_info ->
             List.iter_s
-              (fun {pending_callback; _} -> pending_callback `Dropped)
+              (fun {pending_callback; _} ->
+                pending_callback shared_info `Dropped)
               txns
           in
 
@@ -838,31 +818,11 @@ struct
           in
 
           return_unit
-      | Size_info ->
-          protect @@ fun () ->
-          return
-            Metrics.Tx_pool.
-              {
-                number_of_transactions =
-                  Transaction_objects.length state.tx_object;
-                number_of_addresses =
-                  Transactions_per_addr.length state.tx_per_address;
-              }
       | Clear ->
           protect @@ fun () ->
           clear state ;
           let*! () = Tx_queue_events.cleared () in
           return_unit
-      | Nonce {next_nonce; address} ->
-          protect @@ fun () ->
-          let (Qty next_nonce) = next_nonce in
-          let*? next_gap =
-            Address_nonce.next_gap
-              state.address_nonce
-              ~addr:(Tx.address_to_string address)
-              ~next_nonce
-          in
-          return @@ Ethereum_types.Qty next_gap
       | Lock_transactions ->
           protect @@ fun () -> return (lock_transactions state)
       | Unlock_transactions ->
@@ -903,20 +863,26 @@ struct
           in
 
           (* Process pending and collect found transactions *)
-          let pending =
-            process_transactions
-              state.pending
-              (fun hash _v -> String.Hashtbl.find_opt state.tx_object hash)
-              Tx.AddressMap.empty
+          let* pending =
+            with_shared_info @@ fun shared_info ->
+            return
+            @@ process_transactions
+                 state.pending
+                 (fun hash _v ->
+                   String.Hashtbl.find_opt shared_info.tx_object hash)
+                 Tx.AddressMap.empty
           in
 
           (* Process tx_object separately to collect the queued (unmatched) transactions *)
-          let queued =
-            process_transactions
-              state.tx_object
-              (fun hash obj ->
-                if String.Hashtbl.mem state.pending hash then None else Some obj)
-              Tx.AddressMap.empty
+          let* queued =
+            with_shared_info @@ fun shared_info ->
+            return
+            @@ process_transactions
+                 shared_info.tx_object
+                 (fun hash obj ->
+                   if String.Hashtbl.mem state.pending hash then None
+                   else Some obj)
+                 Tx.AddressMap.empty
           in
 
           return (Tx.make_txpool ~pending ~queued)
@@ -926,12 +892,14 @@ struct
           else pop_queue_until state ~validate_tx ~validation_state
       | Confirm_transactions {confirmed_txs; clear_pending_queue_after} ->
           protect @@ fun () ->
+          with_shared_info @@ fun shared_info ->
           let*! () =
             Seq.S.iter
               (fun hash ->
                 let callback = Pending_transactions.pop state.pending hash in
                 match callback with
-                | Some {pending_callback; _} -> pending_callback `Confirmed
+                | Some {pending_callback; _} ->
+                    pending_callback shared_info `Confirmed
                 | None ->
                     (* delayed transactions hashes are part of confirmed
                        txs *)
@@ -942,7 +910,8 @@ struct
             let dropped = Pending_transactions.to_seq state.pending in
             let*! () =
               Seq.S.iter
-                (fun {pending_callback; _} -> pending_callback `Dropped)
+                (fun {pending_callback; _} ->
+                  pending_callback shared_info `Dropped)
                 dropped
             in
             (* Emptying the pending the dropped transactions *)
@@ -960,14 +929,6 @@ struct
           pending = Pending_transactions.empty ~start_size:(config.max_size / 4);
           (* start with /4 and let it grow if necessary to not allocate
              too much at start. *)
-          tx_object = Transaction_objects.empty ~start_size:(config.max_size / 4);
-          address_nonce = Address_nonce.empty ~start_size:(config.max_size / 10);
-          (* start with /10 and let it grow if necessary to not allocate
-             too much at start. It's expected to have less different
-             addresses than transactions. *)
-          tx_per_address = Transactions_per_addr.empty ~start_size:500;
-          (* Provide an arbitrary size for the initial hash tables, to
-             be revisited if needs be. *)
           config;
           keep_alive;
           locked = false;
@@ -1042,9 +1003,15 @@ struct
 
   let nonce ~next_nonce address =
     let open Lwt_result_syntax in
-    let*? w = Lazy.force worker in
-    Worker.Queue.push_request_and_wait w (Nonce {next_nonce; address})
-    |> handle_request_error
+    with_shared_info @@ fun shared_info ->
+    let (Ethereum_types.Qty next_nonce) = next_nonce in
+    let*? next_gap =
+      Address_nonce.next_gap
+        shared_info.address_nonce
+        ~addr:(Tx.address_to_string address)
+        ~next_nonce
+    in
+    return @@ Ethereum_types.Qty next_gap
 
   let inject ?(callback = fun _ -> Lwt_syntax.return_unit) ~next_nonce tx_object
       txn =
@@ -1064,10 +1031,9 @@ struct
 
   let find txn_hash =
     let open Lwt_result_syntax in
-    let* legacy_tx_object =
-      let*? w = Lazy.force worker in
-      Worker.Queue.push_request_and_wait w (Find {txn_hash})
-      |> handle_request_error
+    with_shared_info @@ fun shared_info ->
+    let legacy_tx_object =
+      Transaction_objects.find shared_info.tx_object txn_hash
     in
     (* TODO: https://gitlab.com/tezos/tezos/-/issues/7747
        We should instrument the TX queue to return the real
@@ -1081,8 +1047,15 @@ struct
 
   let size_info () =
     let open Lwt_result_syntax in
-    let*? w = Lazy.force worker in
-    Worker.Queue.push_request_and_wait w Size_info |> handle_request_error
+    with_shared_info @@ fun shared_info ->
+    return
+      Metrics.Tx_pool.
+        {
+          number_of_transactions =
+            Transaction_objects.length shared_info.tx_object;
+          number_of_addresses =
+            Transactions_per_addr.length shared_info.tx_per_address;
+        }
 
   let shutdown () =
     let open Lwt_result_syntax in
@@ -1142,7 +1115,20 @@ struct
     let* worker =
       Worker.launch table () {config; keep_alive} (module Handlers)
     in
+    let shared_info =
+      {
+        tx_object = Transaction_objects.empty ~start_size:(config.max_size / 4);
+        address_nonce = Address_nonce.empty ~start_size:(config.max_size / 10);
+        (* start with /10 and let it grow if necessary to not allocate
+             too much at start. It's expected to have less different
+             addresses than transactions. *)
+        tx_per_address = Transactions_per_addr.empty ~start_size:500;
+        (* Provide an arbitrary size for the initial hash tables, to
+             be revisited if needs be. *)
+      }
+    in
     Lwt.wakeup worker_waker worker ;
+    Lwt.wakeup shared_info_waker shared_info ;
     let*! () = Tx_queue_events.is_ready () in
     return_unit
 end
