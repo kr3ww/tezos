@@ -254,7 +254,7 @@ struct
     let clear = S.clear
   end
 
-  type state = {
+  type queue_state = {
     mutable queue : queue_request Queue.t;
     pending : Pending_transactions.t;
     config : Configuration.tx_queue;
@@ -262,25 +262,25 @@ struct
     mutable locked : bool;
   }
 
-  module Types = struct
-    type nonrec state = state
+  module Queue_types = struct
+    type nonrec state = queue_state
 
     type nonrec parameters = parameters
   end
 
-  module Name = struct
+  module Queue_name = struct
     type t = unit
 
     let encoding = Data_encoding.unit
 
-    let base = ["evm_node_worker"; "tx_queue"; ChainName.chain_name]
+    let base = ["evm_node_worker"; "tx_queue"; "queue"; ChainName.chain_name]
 
     let pp _fmt () = ()
 
     let equal () () = true
   end
 
-  module Request = struct
+  module Queue_request = struct
     type request = {
       next_nonce : Ethereum_types.quantity;
       payload : Ethereum_types.hex;
@@ -429,19 +429,18 @@ struct
       | Confirm_transactions _ -> fprintf fmt "Confirming transactions"
   end
 
-  module Worker = Octez_telemetry.Worker.MakeSingle (Name) (Request) (Types)
+  module Queue_worker =
+    Octez_telemetry.Worker.MakeSingle (Queue_name) (Queue_request) (Queue_types)
 
-  type worker = Worker.infinite Worker.queue Worker.t
+  type queue_worker = Queue_worker.infinite Queue_worker.queue Queue_worker.t
 
-  let tx_queue_event ?attrs name =
+  let queue_tx_queue_event ?attrs name =
     Opentelemetry_lwt.Event.make
       ?attrs
-      Format.(sprintf "%s/%s" (String.concat "." Name.base) name)
+      Format.(sprintf "%s/%s" (String.concat "." Queue_name.base) name)
 
-  module Handlers = struct
-    open Request
-
-    type self = worker
+  module Queue_handlers = struct
+    open Queue_request
 
     let uuid_seed = Random.get_state ()
 
@@ -455,7 +454,7 @@ struct
           Seq.fold_left
             (fun (rev_batch, callbacks) {hash; payload; queue_callback} ->
               Octez_telemetry.Trace.add_event (fun () ->
-                  tx_queue_event
+                  queue_tx_queue_event
                     ~attrs:Telemetry.Attributes.[Transaction.hash hash]
                     "selected_transaction") ;
               let req_id =
@@ -535,13 +534,16 @@ struct
         return_unit
 
     (** clear values and keep the allocated space *)
-    let clear ({queue; pending; config = _; keep_alive = _; locked = _} : state)
+    let clear
+        ({queue; pending; config = _; keep_alive = _; locked = _} : queue_state)
         =
       (* full matching so when a new element is added to the state it's not
          forgotten to clear it. *)
       String.Hashtbl.clear pending ;
       Queue.clear queue ;
       ()
+
+    type self = queue_worker
 
     let lock_transactions state = state.locked <- true
 
@@ -642,7 +644,7 @@ struct
             [Error_monad.error_of_exn exn]) ;
       Lwt.return_unit
 
-    let queue_callback (state : state) ~tx_nonce ~addr ~tx_object
+    let queue_callback (state : queue_state) ~tx_nonce ~addr ~tx_object
         ~pending_callback ~caller_callback =
      fun shared_info (reason : queue_variant) ->
       let open Lwt_syntax in
@@ -762,12 +764,12 @@ struct
         return (Error "Transaction limit was reached. Transaction is rejected.")
 
     let on_request : type r request_error.
-        worker ->
-        (r, request_error) Request.t ->
+        queue_worker ->
+        (r, request_error) Queue_request.t ->
         (r, request_error) result Lwt.t =
      fun self request ->
       let open Lwt_result_syntax in
-      let state = Worker.state self in
+      let state = Queue_worker.state self in
       match request with
       | Inject tx_info -> protect @@ fun () -> inject state tx_info
       | Tick {evm_node_endpoint} ->
@@ -934,7 +936,7 @@ struct
           locked = false;
         }
 
-    let on_error (type a b) _self _status_request (_r : (a, b) Request.t)
+    let on_error (type a b) _self _status_request (_r : (a, b) Queue_request.t)
         (_errs : b) : [`Continue | `Shutdown] tzresult Lwt.t =
       Lwt_result_syntax.return `Continue
 
@@ -951,9 +953,9 @@ struct
 
   type transaction_object = Tx.t
 
-  let table = Worker.create_table Queue
+  let queue_table = Queue_worker.create_table Queue
 
-  let worker_promise, worker_waker = Lwt.task ()
+  let queue_worker_promise, queue_worker_waker = Lwt.task ()
 
   type error += No_worker
 
@@ -969,26 +971,26 @@ struct
       (function Tx_queue_is_closed -> Some () | _ -> None)
       (fun () -> Tx_queue_is_closed)
 
-  let worker =
+  let queue_worker =
     lazy
-      (match Lwt.state worker_promise with
+      (match Lwt.state queue_worker_promise with
       | Lwt.Return worker -> Ok worker
       | Lwt.Fail e -> Result_syntax.tzfail (error_of_exn e)
       | Lwt.Sleep -> Result_syntax.tzfail No_worker)
 
-  let handle_request_error rq =
+  let handle_queue_request_error rq =
     let open Lwt_syntax in
     let* rq in
     match rq with
     | Ok res -> return_ok res
-    | Error (Worker.Request_error errs) -> Lwt.return_error errs
+    | Error (Queue_worker.Request_error errs) -> Lwt.return_error errs
     | Error (Closed None) -> Lwt.return_error [Tx_queue_is_closed]
     | Error (Closed (Some errs)) -> Lwt.return_error errs
     | Error (Any exn) -> Lwt.return_error [Exn exn]
 
-  let bind_worker f =
+  let bind_queue_worker f =
     let open Lwt_result_syntax in
-    let res = Lazy.force worker in
+    let res = Lazy.force queue_worker in
     match res with
     | Error [No_worker] ->
         (* There is no worker, nothing to do *)
@@ -996,9 +998,9 @@ struct
     | Error errs -> fail errs
     | Ok w -> f w
 
-  let push_request worker request =
+  let queue_push_request worker request =
     let open Lwt_result_syntax in
-    let*! (pushed : bool) = Worker.Queue.push_request worker request in
+    let*! (pushed : bool) = Queue_worker.Queue.push_request worker request in
     if not pushed then tzfail Tx_queue_is_closed else return_unit
 
   let nonce ~next_nonce address =
@@ -1016,11 +1018,11 @@ struct
   let inject ?(callback = fun _ -> Lwt_syntax.return_unit) ~next_nonce tx_object
       txn =
     let open Lwt_syntax in
-    let* worker = worker_promise in
-    Worker.Queue.push_request_and_wait
-      worker
+    let* queue_worker = queue_worker_promise in
+    Queue_worker.Queue.push_request_and_wait
+      queue_worker
       (Inject {next_nonce; payload = txn; tx_object; callback})
-    |> handle_request_error
+    |> handle_queue_request_error
 
   let add ~next_nonce tx_object ~raw_tx =
     let open Lwt_result_syntax in
@@ -1042,8 +1044,9 @@ struct
 
   let content () =
     let open Lwt_result_syntax in
-    let*? w = Lazy.force worker in
-    Worker.Queue.push_request_and_wait w Content |> handle_request_error
+    let*? w = Lazy.force queue_worker in
+    Queue_worker.Queue.push_request_and_wait w Content
+    |> handle_queue_request_error
 
   let size_info () =
     let open Lwt_result_syntax in
@@ -1059,18 +1062,20 @@ struct
 
   let shutdown () =
     let open Lwt_result_syntax in
-    bind_worker @@ fun w ->
+    bind_queue_worker @@ fun w ->
     let*! () = Tx_queue_events.shutdown () in
-    let*! () = Worker.shutdown w in
+    let*! () = Queue_worker.shutdown w in
     return_unit
 
   let clear () =
     let open Lwt_result_syntax in
-    let*? w = Lazy.force worker in
-    Worker.Queue.push_request_and_wait w Clear |> handle_request_error
+    let*? w = Lazy.force queue_worker in
+    Queue_worker.Queue.push_request_and_wait w Clear
+    |> handle_queue_request_error
 
   let tx_queue_tick ~evm_node_endpoint =
-    bind_worker @@ fun w -> push_request w (Tick {evm_node_endpoint})
+    bind_queue_worker @@ fun w ->
+    queue_push_request w (Tick {evm_node_endpoint})
 
   let tx_queue_beacon ~evm_node_endpoint ~tick_interval =
     let open Lwt_result_syntax in
@@ -1083,37 +1088,42 @@ struct
 
   let confirm_transactions ~clear_pending_queue_after ~confirmed_txs =
     let open Lwt_result_syntax in
-    let*? w = Lazy.force worker in
-    Worker.Queue.push_request_and_wait
+    let*? w = Lazy.force queue_worker in
+    Queue_worker.Queue.push_request_and_wait
       w
       (Confirm_transactions {confirmed_txs; clear_pending_queue_after})
-    |> handle_request_error
+    |> handle_queue_request_error
 
   let lock_transactions () =
-    bind_worker @@ fun w -> push_request w Lock_transactions
+    bind_queue_worker @@ fun w -> queue_push_request w Lock_transactions
 
   let unlock_transactions () =
-    bind_worker @@ fun w -> push_request w Unlock_transactions
+    bind_queue_worker @@ fun w -> queue_push_request w Unlock_transactions
 
   let is_locked () =
     let open Lwt_result_syntax in
-    let*? worker = Lazy.force worker in
-    Worker.Queue.push_request_and_wait worker Is_locked |> handle_request_error
+    let*? w = Lazy.force queue_worker in
+    Queue_worker.Queue.push_request_and_wait w Is_locked
+    |> handle_queue_request_error
 
   let pop_transactions ~maximum_cumulative_size:_ ~validate_tx
       ~initial_validation_state =
     let open Lwt_result_syntax in
-    let*? w = Lazy.force worker in
-    Worker.Queue.push_request_and_wait
+    let*? w = Lazy.force queue_worker in
+    Queue_worker.Queue.push_request_and_wait
       w
       (Pop_transactions
          {validate_tx; validation_state = initial_validation_state})
-    |> handle_request_error
+    |> handle_queue_request_error
 
   let start ~config ~keep_alive () =
     let open Lwt_result_syntax in
-    let* worker =
-      Worker.launch table () {config; keep_alive} (module Handlers)
+    let* queue_worker =
+      Queue_worker.launch
+        queue_table
+        ()
+        {config; keep_alive}
+        (module Queue_handlers)
     in
     let shared_info =
       {
@@ -1127,7 +1137,7 @@ struct
              be revisited if needs be. *)
       }
     in
-    Lwt.wakeup worker_waker worker ;
+    Lwt.wakeup queue_worker_waker queue_worker ;
     Lwt.wakeup shared_info_waker shared_info ;
     let*! () = Tx_queue_events.is_ready () in
     return_unit
