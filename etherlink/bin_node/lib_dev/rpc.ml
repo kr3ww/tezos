@@ -285,8 +285,10 @@ let main ~data_dir ~evm_node_endpoint ?evm_node_private_endpoint
   if not legacy_block_storage then
     Block_storage_setup.enable ~keep_alive:config.keep_alive ctxt.store ;
 
-  let* (module Rpc_backend) =
-    let+ evm_node_endpoint = Rollup_services.make_endpoint evm_node_endpoint in
+  let rpc_evm_node_endpoint = evm_node_endpoint in
+  let* evm_node_endpoint = Rollup_services.make_endpoint evm_node_endpoint in
+
+  let (module Rpc_backend) =
     Evm_ro_context.ro_backend ctxt config ~evm_node_endpoint
   in
 
@@ -302,7 +304,7 @@ let main ~data_dir ~evm_node_endpoint ?evm_node_private_endpoint
           (container_forward_request
              ~chain_family
              ~keep_alive:config.keep_alive
-             ~public_endpoint:evm_node_endpoint
+             ~public_endpoint:rpc_evm_node_endpoint
              ~private_endpoint)
     | None ->
         let start, tx_container = Tx_queue.tx_container ~chain_family in
@@ -338,7 +340,7 @@ let main ~data_dir ~evm_node_endpoint ?evm_node_private_endpoint
   let* server_public_finalizer =
     Rpc_server.start_public_server
       ~l2_chain_id
-      ~delegate_health_check_to:evm_node_endpoint
+      ~delegate_health_check_to:rpc_evm_node_endpoint
       ~evm_services:
         Evm_ro_context.(evm_services_methods ctxt time_between_blocks)
       ~data_dir
@@ -365,14 +367,12 @@ let main ~data_dir ~evm_node_endpoint ?evm_node_private_endpoint
     let (module Tx_container) =
       Services_backend_sig.tx_container_module tx_container
     in
-    Tx_container.tx_queue_beacon
-      ~evm_node_endpoint:(Rpc evm_node_endpoint)
-      ~tick_interval:0.05
+    Tx_container.tx_queue_beacon ~evm_node_endpoint ~tick_interval:0.05
   and* () =
     Blueprints_follower.start
       ~multichain:enable_multichain
       ~time_between_blocks
-      ~evm_node_endpoint
+      ~evm_node_endpoint:rpc_evm_node_endpoint
       ~next_blueprint_number
       ~on_new_blueprint:(fun (Qty number) blueprint ->
         let (Qty level) = blueprint.blueprint.number in
