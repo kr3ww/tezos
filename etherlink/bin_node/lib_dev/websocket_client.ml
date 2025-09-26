@@ -30,14 +30,24 @@ module Subscription_table = Hashtbl.Make (struct
   let hash = Hashtbl.hash
 end)
 
-type t = {
+type monitoring = {ping_timeout : float; ping_interval : float}
+
+type conn = {
   media : Media_type.t;
-  conn : Websocket_lwt_unix.conn;
+  mutable conn : Websocket_lwt_unix.conn;
   pending_requests : ((JSONRPC.value, exn) result -> unit) Request_table.t;
   subscriptions : (Data_encoding.json option -> unit) Subscription_table.t;
   binary : bool;
-  mutable id : int;
   process : unit Lwt.t;
+}
+
+type t = {
+  media : Media_type.t;
+  monitoring : monitoring option;
+  uri : Uri.t;
+  keep_alive : bool;
+  mutable id : int;
+  mutable current : conn Lwt.t option;
 }
 
 type 'a subscription = {
@@ -92,6 +102,15 @@ module Event = struct
       ~level:Debug
       ("exn", exn)
       ~pp1:pp_exn
+
+  let reconnecting =
+    declare_1
+      ~section
+      ~name:"websocket_client_reconnecting"
+      ~msg:"reconnecting websocket client in {delay}s"
+      ~level:Warning
+      ("delay", Data_encoding.float)
+      ~pp1:(fun ppf -> Format.fprintf ppf "%.1f")
 
   let decoding_error =
     declare_2
@@ -316,8 +335,6 @@ let monitor_connection ~ping_timeout ~ping_interval conn monitor_mbox =
   in
   loop ~push:true 0
 
-type monitoring = {ping_timeout : float; ping_interval : float}
-
 let is_tls_service = function "wss" | "https" | "imaps" -> true | _ -> false
 
 let system_service name =
@@ -343,7 +360,7 @@ let resolver =
   let rewrites = [("", Resolver_lwt_unix.system_resolver)] in
   Resolver_lwt.init ~service ~rewrites ()
 
-let connect ?monitoring media uri =
+let connect ?monitoring ?(on_close = Fun.id) media uri =
   let open Lwt_syntax in
   let* endp = Resolver_lwt.resolve_uri ~uri resolver in
   let ctx = Lazy.force Conduit_lwt_unix.default_ctx in
@@ -442,7 +459,9 @@ let connect ?monitoring media uri =
     let rec loop () =
       let* frame = get_frame () in
       match frame with
-      | None -> return_unit
+      | None ->
+          on_close () ;
+          return_unit
       | Some frame ->
           let* () = process_frame frame in
           loop ()
@@ -458,31 +477,85 @@ let connect ?monitoring media uri =
       media;
       conn;
       process;
-      id = 0;
       binary = is_binary media;
       pending_requests;
       subscriptions;
     }
 
-let disconnect {conn; _} = disconnect conn
-
-let send_jsonrpc_request client (request : JSONRPC.request) =
+let disconnect client =
   let open Lwt_syntax in
-  let message = client.media.construct JSONRPC.request_encoding request in
-  let opcode = if client.binary then Websocket.Frame.Opcode.Binary else Text in
+  match client.current with
+  | None -> return_unit
+  | Some current ->
+      let* current in
+      disconnect current.conn
+
+let get_conn ({media; monitoring; uri; current; _} as client) =
+  match current with
+  | Some conn -> conn
+  | None ->
+      let conn =
+        connect ?monitoring media uri ~on_close:(fun () ->
+            client.current <- None)
+      in
+      client.current <- Some conn ;
+      conn
+
+let create ?monitoring ?(keep_alive = true) media uri =
+  let client = {media; monitoring; uri; keep_alive; id = 0; current = None} in
+  let conn =
+    connect ?monitoring media uri ~on_close:(fun () -> client.current <- None)
+  in
+  client.current <- Some conn ;
+  client
+
+let connect client =
+  let open Lwt_result_syntax in
+  protect @@ fun () ->
+  let*! (_ : conn) = get_conn client in
+  return_unit
+
+let with_reconnect : type a. t -> (conn -> a Lwt.t) -> a Lwt.t =
+ fun client f ->
+  let open Lwt_syntax in
+  let rec retry delay =
+    Lwt.catch
+      (fun () ->
+        let* conn = get_conn client in
+        f conn)
+      (function
+        | Connection_closed when client.keep_alive ->
+            (* This first events is for tests in which we explicitly look for
+               it. *)
+            let* () = Events.retrying_connect ~endpoint:client.uri ~delay in
+            let* () = Event.(emit reconnecting) delay in
+            let* () = Lwt_unix.sleep delay in
+            let delay = delay *. 2. |> min 30. in
+            retry delay
+        | exn -> Lwt.reraise exn)
+  in
+  retry 0.5
+
+let send_jsonrpc_request_conn (conn : conn) (request : JSONRPC.request) =
+  let open Lwt_syntax in
+  let message = conn.media.construct JSONRPC.request_encoding request in
+  let opcode = if conn.binary then Websocket.Frame.Opcode.Binary else Text in
   let response, resolver = Lwt.task () in
   Request_table.replace
-    client.pending_requests
+    conn.pending_requests
     request.id
     (Lwt.wakeup_later_result resolver) ;
   let* () =
     Websocket_lwt_unix.write
-      client.conn
+      conn.conn
       (Websocket.Frame.create ~opcode ~content:message ())
   in
   let* response in
-  Request_table.remove client.pending_requests request.id ;
+  Request_table.remove conn.pending_requests request.id ;
   return response
+
+let send_jsonrpc_request client request =
+  with_reconnect client @@ fun conn -> send_jsonrpc_request_conn conn request
 
 type (_, _) call =
   | Call :
@@ -490,8 +563,8 @@ type (_, _) call =
       * 'input
       -> ('input, 'output) call
 
-let send_jsonrpc : type input output.
-    t -> (input, output) call -> output tzresult Lwt.t =
+let send_jsonrpc' : type input output.
+    t -> (input, output) call -> (output * conn) tzresult Lwt.t =
  fun client (Call ((module M), input)) ->
   let open Lwt_result_syntax in
   let id = new_id client in
@@ -503,17 +576,23 @@ let send_jsonrpc : type input output.
         id = Some id;
       }
   in
-  let*! response = send_jsonrpc_request client request in
+  with_reconnect client @@ fun conn ->
+  let*! response = send_jsonrpc_request_conn conn request in
   match response with
   | Error e -> tzfail (Request_failed (request, e))
   | Ok response ->
-      return @@ Data_encoding.Json.destruct M.output_encoding response
+      return (Data_encoding.Json.destruct M.output_encoding response, conn)
+
+let send_jsonrpc client call =
+  let open Lwt_result_syntax in
+  let+ res, _conn = send_jsonrpc' client call in
+  res
 
 let subscribe' client ~output_encoding (kind : Ethereum_types.Subscription.kind)
     =
   let open Lwt_result_syntax in
-  let* subscription_id =
-    send_jsonrpc client (Call ((module Subscribe), kind))
+  let* subscription_id, conn =
+    send_jsonrpc' client (Call ((module Subscribe), kind))
   in
   let stream, push = Lwt_stream.create () in
   let push x =
@@ -537,7 +616,7 @@ let subscribe' client ~output_encoding (kind : Ethereum_types.Subscription.kind)
     in
     push v
   in
-  Subscription_table.replace client.subscriptions subscription_id push ;
+  Subscription_table.replace conn.subscriptions subscription_id push ;
   let unsubscribe () =
     let* r =
       send_jsonrpc client (Call ((module Unsubscribe), subscription_id))
