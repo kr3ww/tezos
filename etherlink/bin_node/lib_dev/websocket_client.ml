@@ -35,7 +35,9 @@ type monitoring = {ping_timeout : float; ping_interval : float}
 type conn = {
   media : Media_type.t;
   mutable conn : Websocket_lwt_unix.conn;
-  pending_requests : ((JSONRPC.value, exn) result -> unit) Request_table.t;
+  pending_requests :
+    (((JSONRPC.value, exn) result -> unit) * Opentelemetry.Scope.t)
+    Request_table.t;
   subscriptions : (Data_encoding.json option -> unit) Subscription_table.t;
   binary : bool;
   process : unit Lwt.t;
@@ -267,7 +269,21 @@ let handle_response pending_requests subscriptions message =
   | Response {id; value} -> (
       match Request_table.find pending_requests id with
       | None -> Event.(emit ignored_message) message
-      | Some callback ->
+      | Some (callback, scope) ->
+          Opentelemetry.Trace.add_event scope (fun () ->
+              Opentelemetry_lwt.Event.make "received_response") ;
+          Opentelemetry.Scope.add_attrs scope (fun () ->
+              match value with
+              | Ok _ -> []
+              | Error {code; message; _} ->
+                  Opentelemetry.Scope.set_status
+                    scope
+                    {message; code = Status_code_error} ;
+                  [
+                    ("rpc.jsonrpc.error_code", `Int code);
+                    ("rpc.jsonrpc.error_message", `String message);
+                  ]) ;
+
           callback (Ok value) ;
           return_unit)
   | Notification {params = {result; subscription}} -> (
@@ -362,6 +378,29 @@ let resolver =
 
 let connect ?monitoring ?(on_close = Fun.id) media uri =
   let open Lwt_syntax in
+  Opentelemetry_lwt.Trace.with_ ~service_name:"Websocket_client" "connect"
+  @@ fun scope ->
+  Opentelemetry.Scope.add_attrs scope (fun () ->
+      let http_server_attr =
+        match Uri.host uri with
+        | Some server -> [("server.name", `String server)]
+        | None -> []
+      in
+      let http_port_attr =
+        match (Uri.scheme uri, Uri.port uri) with
+        | Some "http", None -> [("server.port", `Int 80)]
+        | Some "https", None -> [("server.port", `Int 443)]
+        | _, Some port -> [("server.port", `Int port)]
+        | _, _ -> []
+      in
+      let path = Uri.path uri in
+      [
+        ("http.route", `String path);
+        ("http.request.method", `String "GET");
+        ("http.request.header.content-type", `String (Media_type.name media));
+        ("url.full", `String (Uri.to_string uri));
+      ]
+      @ http_server_attr @ http_port_attr) ;
   let* endp = Resolver_lwt.resolve_uri ~uri resolver in
   let ctx = Lazy.force Conduit_lwt_unix.default_ctx in
   let* client = Conduit_lwt_unix.endp_to_client ~ctx endp in
@@ -468,7 +507,7 @@ let connect ?monitoring ?(on_close = Fun.id) media uri =
     in
     let+ () = loop () in
     Request_table.iter
-      (fun _ callback -> callback (Error Connection_closed))
+      (fun _ (callback, _) -> callback (Error Connection_closed))
       pending_requests ;
     Subscription_table.iter (fun _ callback -> callback None) subscriptions
   in
@@ -538,14 +577,47 @@ let with_reconnect : type a. t -> (conn -> a Lwt.t) -> a Lwt.t =
 
 let send_jsonrpc_request_conn (conn : conn) (request : JSONRPC.request) =
   let open Lwt_syntax in
+  Opentelemetry_lwt.Trace.with_
+    ~service_name:"Websocket_client"
+    ~kind:Span_kind_client
+    "send_jsonrpc"
+  @@ fun scope ->
+  Opentelemetry.Scope.add_attrs scope (fun () ->
+      let id_attrs =
+        match request.id with
+        | None -> []
+        | Some id ->
+            let v =
+              match id with
+              | Id_string s -> s
+              | Id_float f ->
+                  let ft = truncate f in
+                  if float_of_int ft = f then string_of_int ft
+                  else string_of_float f
+            in
+            [("rpc.jsonrpc.request_id", `String v)]
+      in
+      [
+        ("rpc.system", `String "jsonrpc");
+        ("rpc.method", `String request.method_);
+        ("rpc.jsonrpc.version", `String "2.0");
+      ]
+      @ id_attrs) ;
   let message = conn.media.construct JSONRPC.request_encoding request in
   let opcode = if conn.binary then Websocket.Frame.Opcode.Binary else Text in
   let response, resolver = Lwt.task () in
   Request_table.replace
     conn.pending_requests
     request.id
-    (Lwt.wakeup_later_result resolver) ;
+    (Lwt.wakeup_later_result resolver, scope) ;
   let* () =
+    Opentelemetry_lwt.Trace.with_
+      ~service_name:"Websocket_client"
+      ~kind:Span_kind_client
+      "write"
+    @@ fun scope ->
+    Opentelemetry.Scope.add_attrs scope (fun () ->
+        [("message.size", `Int (String.length message))]) ;
     Websocket_lwt_unix.write
       conn.conn
       (Websocket.Frame.create ~opcode ~content:message ())
