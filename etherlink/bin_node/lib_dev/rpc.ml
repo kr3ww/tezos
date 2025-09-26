@@ -285,7 +285,8 @@ let main ~data_dir ~evm_node_endpoint ?evm_node_private_endpoint
   if not legacy_block_storage then
     Block_storage_setup.enable ~keep_alive:config.keep_alive ctxt.store ;
 
-  let (module Rpc_backend) =
+  let* (module Rpc_backend) =
+    let+ evm_node_endpoint = Rollup_services.make_endpoint evm_node_endpoint in
     Evm_ro_context.ro_backend ctxt config ~evm_node_endpoint
   in
 

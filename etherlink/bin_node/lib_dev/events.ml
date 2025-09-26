@@ -220,6 +220,15 @@ let event_retrying_connect =
     ("endpoint", Data_encoding.string)
     ("delay", Data_encoding.float)
 
+let event_websocket_fallback =
+  Internal_event.Simple.declare_1
+    ~section
+    ~name:"retrying_websocket_fallback"
+    ~msg:
+      "cannot communicate with {endpoint} over websockets, falling back to RPC"
+    ~level:Warning
+    ("endpoint", Data_encoding.string)
+
 let event_deprecation_note =
   Internal_event.Simple.declare_1
     ~section
@@ -567,6 +576,9 @@ let event_kernel_log ~level ~kind ~msg =
 
 let retrying_connect ~endpoint ~delay =
   emit event_retrying_connect (Uri.to_string endpoint, delay)
+
+let websocket_fallback ~endpoint =
+  emit event_websocket_fallback (Uri.to_string endpoint)
 
 let preload_kernel commit = emit preload_kernel commit
 

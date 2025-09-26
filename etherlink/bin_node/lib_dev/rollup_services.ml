@@ -481,3 +481,32 @@ let tezos_level ~keep_alive base =
       level_opt
   in
   return level
+
+let make_endpoint ?(connection = `Auto) evm_node_endpoint =
+  let open Lwt_result_syntax in
+  match connection with
+  | `RPC -> return (Services_backend_sig.Rpc evm_node_endpoint)
+  | (`Auto | `Websocket) as conn -> (
+      (* Use websocket connection if available *)
+      let ws_client =
+        Websocket_client.create
+          ~monitoring:{ping_timeout = 10.; ping_interval = 10.}
+          ~keep_alive:true
+          Media_type.json
+          (Uri.with_path evm_node_endpoint (Uri.path evm_node_endpoint ^ "/ws"))
+      in
+      (* Attempt to establish websocket connection *)
+      let*! ok = Websocket_client.connect ws_client in
+      match ok with
+      | Ok () -> return (Services_backend_sig.Websocket ws_client)
+      | Error e -> (
+          match conn with
+          | `Websocket ->
+              (* Explicitly requested a websocket connection *)
+              fail e
+          | `Auto ->
+              (* Fallback to RPC *)
+              let*! () =
+                Events.websocket_fallback ~endpoint:evm_node_endpoint
+              in
+              return (Services_backend_sig.Rpc evm_node_endpoint)))

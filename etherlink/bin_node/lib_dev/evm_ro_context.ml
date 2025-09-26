@@ -220,7 +220,7 @@ let find_irmin_hash ctxt (block : Ethereum_types.Block_parameter.extended) =
 module MakeBackend (Ctxt : sig
   val ctxt : t
 
-  val evm_node_endpoint : Uri.t option
+  val evm_node_endpoint : Services_backend_sig.endpoint option
 
   val keep_alive : bool
 
@@ -296,7 +296,7 @@ struct
       let open Rollup_services in
       let open Lwt_result_syntax in
       match Ctxt.evm_node_endpoint with
-      | Some evm_node_endpoint ->
+      | Some (Rpc evm_node_endpoint) ->
           let methods = List.map send_raw_transaction_method messages in
 
           let* response =
@@ -312,6 +312,19 @@ struct
           let* () = check_batched_response response in
 
           return_unit
+      | Some (Websocket ws) ->
+          List.iter_es
+            (fun txn ->
+              let msg =
+                Hex.of_string txn |> Hex.show |> Ethereum_types.hex_of_string
+              in
+              let* (_hash : Ethereum_types.hash) =
+                Websocket_client.send_jsonrpc
+                  ws
+                  (Call ((module Rpc_encodings.Send_raw_transaction), msg))
+              in
+              return_unit)
+            messages
       | None -> assert false
   end
 
@@ -425,7 +438,7 @@ module Make (Base : sig
 
   val ctxt : t
 
-  val evm_node_endpoint : Uri.t option
+  val evm_node_endpoint : Services_backend_sig.endpoint option
 
   val keep_alive : bool
 
