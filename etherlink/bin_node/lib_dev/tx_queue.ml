@@ -254,6 +254,30 @@ struct
     let clear = S.clear
   end
 
+  let process_transactions tx_map lookup_fn acc =
+    String.Hashtbl.fold
+      (fun hash value acc ->
+        match lookup_fn hash value with
+        | Some (obj : Tx.legacy) ->
+            let existing_nonce_map =
+              Tx.AddressMap.find_opt (Tx.from_address_of_tx_object obj) acc
+              |> Option.value ~default:Ethereum_types.NonceMap.empty
+            in
+            let tx_nonce_opt = Tx.nonce_of_tx_object obj |> Tx.nonce_to_z_opt in
+            let updated_nonce_map =
+              match tx_nonce_opt with
+              | Some tx_nonce ->
+                  Ethereum_types.NonceMap.add tx_nonce obj existing_nonce_map
+              | None -> existing_nonce_map
+            in
+            Tx.AddressMap.add
+              (Tx.from_address_of_tx_object obj)
+              updated_nonce_map
+              acc
+        | None -> acc)
+      tx_map
+      acc
+
   type injector_state = {
     pending : Pending_transactions.t;
     keep_alive : bool;
@@ -279,9 +303,12 @@ struct
   end
 
   module Injector_request = struct
-    type ('a, 'b) t = Clear : (unit, tztrace) t
+    type ('a, 'b) t =
+      | Clear : (unit, tztrace) t
+      | Content : (Ethereum_types.txpool, tztrace) t
 
-    let name (type a b) (t : (a, b) t) = match t with Clear -> "Clear"
+    let name (type a b) (t : (a, b) t) =
+      match t with Content -> "Content" | Clear -> "Clear"
 
     type view = View : _ t -> view
 
@@ -296,13 +323,21 @@ struct
             Json_only
             ~title:"Clear"
             (obj1 (req "request" (constant "clear")))
-            (function View Clear -> Some ())
+            (function View Clear -> Some () | _ -> None)
+            (fun _ -> assert false);
+          case
+            Json_only
+            ~title:"Content"
+            (obj1 (req "request" (constant "content")))
+            (function View Content -> Some () | _ -> None)
             (fun _ -> assert false);
         ]
 
     let pp fmt (View r) =
       let open Format in
-      match r with Clear -> fprintf fmt "Clear"
+      match r with
+      | Clear -> fprintf fmt "Clear"
+      | Content -> fprintf fmt "Content"
   end
 
   module Injector_worker =
@@ -329,6 +364,26 @@ struct
           protect @@ fun () ->
           String.Hashtbl.clear state.pending ;
           return_unit
+      | Content ->
+          protect @@ fun () ->
+          (* Process pending and collect found transactions *)
+          with_shared_info @@ fun shared_info ->
+          let pending =
+            process_transactions
+              state.pending
+              (fun hash _v ->
+                String.Hashtbl.find_opt shared_info.tx_object hash)
+              Tx.AddressMap.empty
+          in
+          (* Process tx_object separately to collect the queued (unmatched) transactions *)
+          let queued =
+            process_transactions
+              shared_info.tx_object
+              (fun hash obj ->
+                if String.Hashtbl.mem state.pending hash then None else Some obj)
+              Tx.AddressMap.empty
+          in
+          return (Tx.make_txpool ~pending ~queued)
 
     type launch_error = tztrace
 
@@ -400,6 +455,12 @@ struct
     | Error (Closed (Some errs)) -> Lwt.return_error errs
     | Error (Any exn) -> Lwt.return_error [Exn exn]
 
+  let content () =
+    let open Lwt_result_syntax in
+    let*? w = Lazy.force injector_worker in
+    Injector_worker.Queue.push_request_and_wait w Injector_request.Content
+    |> handle_injector_request_error
+
   let injector_clear () =
     let open Lwt_result_syntax in
     let*? w = Lazy.force injector_worker in
@@ -447,7 +508,6 @@ struct
       | Lock_transactions : (unit, tztrace) t
       | Unlock_transactions : (unit, tztrace) t
       | Is_locked : (bool, tztrace) t
-      | Content : (Ethereum_types.txpool, tztrace) t
       | Pop_transactions : {
           validation_state : 'a;
           validate_tx :
@@ -471,7 +531,6 @@ struct
       | Lock_transactions -> "Lock_transactions"
       | Unlock_transactions -> "Unlock_transactions"
       | Is_locked -> "Is_locked"
-      | Content -> "Content"
       | Pop_transactions _ -> "Pop_transactions"
       | Confirm_transactions _ -> "Confirm_transactions"
 
@@ -536,12 +595,6 @@ struct
             (fun _ -> assert false);
           case
             Json_only
-            ~title:"Content"
-            (obj1 (req "request" (constant "content")))
-            (function View Content -> Some () | _ -> None)
-            (fun _ -> assert false);
-          case
-            Json_only
             ~title:"Pop_transactions"
             (obj1 (req "request" (constant "pop_transactions")))
             (function
@@ -575,7 +628,6 @@ struct
       | Lock_transactions -> Format.fprintf fmt "Locking the transactions"
       | Unlock_transactions -> Format.fprintf fmt "Unlocking the transactions"
       | Is_locked -> Format.fprintf fmt "Checking if the tx queue is locked"
-      | Content -> fprintf fmt "Content"
       | Pop_transactions {validation_state = _; validate_tx = _} ->
           fprintf fmt "Popping transactions with validation function"
       | Confirm_transactions _ -> fprintf fmt "Confirming transactions"
@@ -981,64 +1033,6 @@ struct
       | Unlock_transactions ->
           protect @@ fun () -> return (unlock_transactions state)
       | Is_locked -> protect @@ fun () -> return (is_locked state)
-      | Content ->
-          protect @@ fun () ->
-          let process_transactions tx_map lookup_fn acc =
-            String.Hashtbl.fold
-              (fun hash value acc ->
-                match lookup_fn hash value with
-                | Some (obj : Tx.legacy) ->
-                    let existing_nonce_map =
-                      Tx.AddressMap.find_opt
-                        (Tx.from_address_of_tx_object obj)
-                        acc
-                      |> Option.value ~default:Ethereum_types.NonceMap.empty
-                    in
-                    let tx_nonce_opt =
-                      Tx.nonce_of_tx_object obj |> Tx.nonce_to_z_opt
-                    in
-                    let updated_nonce_map =
-                      match tx_nonce_opt with
-                      | Some tx_nonce ->
-                          Ethereum_types.NonceMap.add
-                            tx_nonce
-                            obj
-                            existing_nonce_map
-                      | None -> existing_nonce_map
-                    in
-                    Tx.AddressMap.add
-                      (Tx.from_address_of_tx_object obj)
-                      updated_nonce_map
-                      acc
-                | None -> acc)
-              tx_map
-              acc
-          in
-
-          (* Process pending and collect found transactions *)
-          let* pending =
-            with_shared_info @@ fun shared_info ->
-            return
-            @@ process_transactions
-                 state.pending
-                 (fun hash _v ->
-                   String.Hashtbl.find_opt shared_info.tx_object hash)
-                 Tx.AddressMap.empty
-          in
-
-          (* Process tx_object separately to collect the queued (unmatched) transactions *)
-          let* queued =
-            with_shared_info @@ fun shared_info ->
-            return
-            @@ process_transactions
-                 shared_info.tx_object
-                 (fun hash obj ->
-                   if String.Hashtbl.mem state.pending hash then None
-                   else Some obj)
-                 Tx.AddressMap.empty
-          in
-
-          return (Tx.make_txpool ~pending ~queued)
       | Pop_transactions {validation_state; validate_tx} ->
           protect @@ fun () ->
           if is_locked state then return []
@@ -1178,12 +1172,6 @@ struct
        We should instrument the TX queue to return the real
        transaction objects. *)
     return (Option.map Tx.transaction_object_from_legacy legacy_tx_object)
-
-  let content () =
-    let open Lwt_result_syntax in
-    let*? w = Lazy.force queue_worker in
-    Queue_worker.Queue.push_request_and_wait w Content
-    |> handle_queue_request_error
 
   let size_info () =
     let open Lwt_result_syntax in
