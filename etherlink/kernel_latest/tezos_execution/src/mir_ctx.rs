@@ -213,7 +213,7 @@ impl<Host: Runtime> TezlinkCtx<'_, '_, Host> {
     }
 
     /// Update fields related to an operation
-    pub fn _update(
+    pub fn update(
         &mut self,
         sender: AddressHash,
         amount: i64,
