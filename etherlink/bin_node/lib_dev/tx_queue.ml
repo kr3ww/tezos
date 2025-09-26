@@ -205,6 +205,8 @@ struct
     queue_callback : shared_info -> queue_variant variant_callback;
         (** callback to call with the response given by the upstream
           node. *)
+    pending_callback : shared_info -> pending_variant variant_callback;
+        (** callback to call when the pending transaction have been confirmed or is dropped. *)
   }
 
   (** tx have been forwarded to the upstream node, now it's pending until confirmed. *)
@@ -304,6 +306,12 @@ struct
 
   module Injector_request = struct
     type ('a, 'b) t =
+      | Inject : {
+          evm_node_endpoint : endpoint;
+          transactions : queue_request Seq.t;
+        }
+          -> (unit, tztrace) t
+      | Drop : (unit, tztrace) t
       | Confirm_transactions : {
           confirmed_txs : Ethereum_types.hash Seq.t;
           clear_pending_queue_after : bool;
@@ -314,6 +322,8 @@ struct
 
     let name (type a b) (t : (a, b) t) =
       match t with
+      | Inject _ -> "Inject"
+      | Drop -> "Drop"
       | Confirm_transactions _ -> "Confirm_transactions"
       | Content -> "Content"
       | Clear -> "Clear"
@@ -322,11 +332,35 @@ struct
 
     let view req = View req
 
+    let endpoint_encoding =
+      let open Data_encoding in
+      conv
+        (function Rpc uri -> Uri.to_string uri | Websocket _ -> "[websocket]")
+        (fun _ -> assert false)
+        string
+
     let encoding =
       let open Data_encoding in
       (* This encoding is used to encode only *)
       union
         [
+          case
+            Json_only
+            ~title:"Inject"
+            (obj2
+               (req "request" (constant "inject"))
+               (req "evm_node_endpoint" endpoint_encoding))
+            (function
+              | View (Inject {evm_node_endpoint; transactions = _}) ->
+                  Some ((), evm_node_endpoint)
+              | _ -> None)
+            (fun _ -> assert false);
+          case
+            Json_only
+            ~title:"Drop"
+            (obj1 (req "request" (constant "drop")))
+            (function View Drop -> Some () | _ -> None)
+            (fun _ -> assert false);
           case
             Json_only
             ~title:"Clear"
@@ -358,6 +392,8 @@ struct
     let pp fmt (View r) =
       let open Format in
       match r with
+      | Inject _ -> fprintf fmt "Inject"
+      | Drop -> fprintf fmt "Drop"
       | Clear -> fprintf fmt "Clear"
       | Content -> fprintf fmt "Content"
       | Confirm_transactions _ -> fprintf fmt "Confirming transactions"
@@ -370,10 +406,113 @@ struct
   type injector_worker =
     Injector_worker.infinite Injector_worker.queue Injector_worker.t
 
+  let injector_tx_queue_event ?attrs name =
+    Opentelemetry_lwt.Event.make
+      ?attrs
+      Format.(sprintf "%s/%s" (String.concat "." Injector_name.base) name)
+
   module Injector_handlers = struct
     open Injector_request
 
     type self = injector_worker
+
+    let uuid_seed = Random.get_state ()
+
+    let send_transactions_batch state ~evm_node_endpoint transactions =
+      let open Lwt_result_syntax in
+      let module M = Map.Make (String) in
+      let module Srt = Rpc_encodings.Send_raw_transaction in
+      if Seq.is_empty transactions then return_unit
+      else
+        let rev_batch, callbacks =
+          Seq.fold_left
+            (fun (rev_batch, callbacks)
+                 {hash; payload; queue_callback; pending_callback}
+               ->
+              Octez_telemetry.Trace.add_event (fun () ->
+                  injector_tx_queue_event
+                    ~attrs:Telemetry.Attributes.[Transaction.hash hash]
+                    "selected_transaction") ;
+              let req_id =
+                Uuidm.(v4_gen uuid_seed () |> to_string ~upper:false)
+              in
+              let txn =
+                Rpc_encodings.JSONRPC.
+                  {
+                    method_ = Srt.method_;
+                    parameters =
+                      Some
+                        (Data_encoding.Json.construct
+                           Srt.input_encoding
+                           payload);
+                    id = Some (Id_string req_id);
+                  }
+              in
+              ( txn :: rev_batch,
+                M.add req_id (hash, queue_callback, pending_callback) callbacks
+              ))
+            ([], M.empty)
+            transactions
+        in
+        let batch = List.rev rev_batch in
+
+        let*! () = Tx_queue_events.injecting_transactions (List.length batch) in
+
+        let* responses =
+          match evm_node_endpoint with
+          | Rpc base ->
+              let* batch_response =
+                Rollup_services.call_service
+                  ~keep_alive:state.keep_alive
+                  ~base
+                  (Batch.dispatch_batch_service ~path:Resto.Path.root)
+                  ()
+                  ()
+                  (Batch batch)
+              in
+              return
+                (match batch_response with
+                | Singleton r -> [r]
+                | Batch rs -> rs)
+          | Websocket ws_client ->
+              List.map_ep
+                (fun req ->
+                  let*! response =
+                    Websocket_client.send_jsonrpc_request ws_client req
+                  in
+                  return Rpc_encodings.JSONRPC.{value = response; id = req.id})
+                batch
+        in
+
+        let* missed_callbacks =
+          with_shared_info @@ fun shared_info ->
+          List.fold_left_es
+            (fun callbacks (response : Rpc_encodings.JSONRPC.response) ->
+              match response with
+              | {id = Some (Id_string req); value} -> (
+                  match (value, M.find_opt req callbacks) with
+                  | value, Some (hash, queue_callback, pending_callback) ->
+                      let* () =
+                        match value with
+                        | Ok _hash_encoded ->
+                            Pending_transactions.add
+                              state.pending
+                              hash
+                              pending_callback ;
+                            Lwt_result.ok (queue_callback shared_info `Accepted)
+                        | Error error ->
+                            let*! () = Tx_queue_events.rpc_error error in
+                            Lwt_result.ok (queue_callback shared_info `Refused)
+                      in
+                      return (M.remove req callbacks)
+                  | _ -> return callbacks)
+              | _ -> failwith "Inconsistent response from the server")
+            callbacks
+            responses
+        in
+
+        assert (M.is_empty missed_callbacks) ;
+        return_unit
 
     let on_request : type r request_error.
         injector_worker ->
@@ -383,6 +522,24 @@ struct
       let open Lwt_result_syntax in
       let state = Injector_worker.state self in
       match request with
+      | Inject {evm_node_endpoint; transactions} ->
+          protect @@ fun () ->
+          send_transactions_batch state ~evm_node_endpoint transactions
+      | Drop ->
+          protect @@ fun () ->
+          let txns =
+            Pending_transactions.drop
+              ~max_lifespan:(Ptime.Span.of_int_s state.max_lifespan_s)
+              state.pending
+          in
+          let*! () =
+            with_shared_info @@ fun shared_info ->
+            List.iter_s
+              (fun {pending_callback; _} ->
+                pending_callback shared_info `Dropped)
+              txns
+          in
+          return_unit
       | Clear ->
           protect @@ fun () ->
           String.Hashtbl.clear state.pending ;
@@ -410,11 +567,13 @@ struct
       | Confirm_transactions {confirmed_txs; clear_pending_queue_after} ->
           protect @@ fun () ->
           let*! () =
+            with_shared_info @@ fun shared_info ->
             Seq.S.iter
               (fun hash ->
                 let callback = Pending_transactions.pop state.pending hash in
                 match callback with
-                | Some {pending_callback; _} -> pending_callback `Confirmed
+                | Some {pending_callback; _} ->
+                    pending_callback shared_info `Confirmed
                 | None ->
                     (* delayed transactions hashes are part of confirmed
                        txs *)
@@ -424,8 +583,10 @@ struct
           if clear_pending_queue_after then (
             let dropped = Pending_transactions.to_seq state.pending in
             let*! () =
+              with_shared_info @@ fun shared_info ->
               Seq.S.iter
-                (fun {pending_callback; _} -> pending_callback `Dropped)
+                (fun {pending_callback; _} ->
+                  pending_callback shared_info `Dropped)
                 dropped
             in
             (* Emptying the pending the dropped transactions *)
@@ -493,6 +654,11 @@ struct
     | Error errs -> fail errs
     | Ok w -> f w
 
+  let injector_push_request worker request =
+    let open Lwt_result_syntax in
+    let*! (pushed : bool) = Injector_worker.Queue.push_request worker request in
+    if not pushed then tzfail Tx_queue_is_closed else return_unit
+
   let handle_injector_request_error rq =
     let open Lwt_syntax in
     let* rq in
@@ -502,6 +668,13 @@ struct
     | Error (Closed None) -> Lwt.return_error [Tx_queue_is_closed]
     | Error (Closed (Some errs)) -> Lwt.return_error errs
     | Error (Any exn) -> Lwt.return_error [Exn exn]
+
+  let inject ~evm_node_endpoint ~transactions =
+    bind_injector_worker @@ fun w ->
+    injector_push_request w (Inject {evm_node_endpoint; transactions})
+
+  let injector_drop () =
+    bind_injector_worker @@ fun w -> injector_push_request w Drop
 
   let confirm_transactions ~clear_pending_queue_after ~confirmed_txs =
     bind_injector_worker @@ fun w ->
@@ -524,16 +697,14 @@ struct
 
   type queue_state = {
     mutable queue : queue_request Queue.t;
-    pending : Pending_transactions.t;
     config : Configuration.tx_queue;
-    keep_alive : bool;
     mutable locked : bool;
   }
 
   module Queue_types = struct
     type nonrec state = queue_state
 
-    type nonrec parameters = parameters
+    type nonrec parameters = Configuration.tx_queue
   end
 
   module Queue_name = struct
@@ -557,7 +728,7 @@ struct
     }
 
     type ('a, 'b) t =
-      | Inject : request -> ((unit, string) result, tztrace) t
+      | Add : request -> ((unit, string) result, tztrace) t
       | Tick : {evm_node_endpoint : endpoint} -> (unit, tztrace) t
       | Clear : (unit, tztrace) t
       | Lock_transactions : (unit, tztrace) t
@@ -575,7 +746,7 @@ struct
 
     let name (type a b) (t : (a, b) t) =
       match t with
-      | Inject _ -> "Inject"
+      | Add _ -> "Add"
       | Tick _ -> "Tick"
       | Clear -> "Clear"
       | Lock_transactions -> "Lock_transactions"
@@ -601,12 +772,12 @@ struct
         [
           case
             Json_only
-            ~title:"Inject"
+            ~title:"Add"
             (obj2
-               (req "request" (constant "inject"))
+               (req "request" (constant "add"))
                (req "payload" Ethereum_types.hex_encoding))
             (function
-              | View (Inject {payload; _}) -> Some ((), payload) | _ -> None)
+              | View (Add {payload; _}) -> Some ((), payload) | _ -> None)
             (fun _ -> assert false);
           case
             Json_only
@@ -657,7 +828,7 @@ struct
     let pp fmt (View r) =
       let open Format in
       match r with
-      | Inject {payload = Hex txn; _} -> fprintf fmt "Inject %s" txn
+      | Add _ -> fprintf fmt "Add"
       | Tick _ -> fprintf fmt "Tick"
       | Clear -> fprintf fmt "Clear"
       | Lock_transactions -> Format.fprintf fmt "Locking the transactions"
@@ -672,114 +843,8 @@ struct
 
   type queue_worker = Queue_worker.infinite Queue_worker.queue Queue_worker.t
 
-  let queue_tx_queue_event ?attrs name =
-    Opentelemetry_lwt.Event.make
-      ?attrs
-      Format.(sprintf "%s/%s" (String.concat "." Queue_name.base) name)
-
   module Queue_handlers = struct
     open Queue_request
-
-    let uuid_seed = Random.get_state ()
-
-    let send_transactions_batch ~evm_node_endpoint ~keep_alive transactions =
-      let open Lwt_result_syntax in
-      let module M = Map.Make (String) in
-      let module Srt = Rpc_encodings.Send_raw_transaction in
-      if Seq.is_empty transactions then return_unit
-      else
-        let rev_batch, callbacks =
-          Seq.fold_left
-            (fun (rev_batch, callbacks) {hash; payload; queue_callback} ->
-              Octez_telemetry.Trace.add_event (fun () ->
-                  queue_tx_queue_event
-                    ~attrs:Telemetry.Attributes.[Transaction.hash hash]
-                    "selected_transaction") ;
-              let req_id =
-                Uuidm.(v4_gen uuid_seed () |> to_string ~upper:false)
-              in
-              let txn =
-                Rpc_encodings.JSONRPC.
-                  {
-                    method_ = Srt.method_;
-                    parameters =
-                      Some
-                        (Data_encoding.Json.construct
-                           Srt.input_encoding
-                           payload);
-                    id = Some (Id_string req_id);
-                  }
-              in
-
-              (txn :: rev_batch, M.add req_id queue_callback callbacks))
-            ([], M.empty)
-            transactions
-        in
-        let batch = List.rev rev_batch in
-
-        let*! () = Tx_queue_events.injecting_transactions (List.length batch) in
-
-        let* responses =
-          match evm_node_endpoint with
-          | Rpc base ->
-              let* batch_response =
-                Rollup_services.call_service
-                  ~keep_alive
-                  ~base
-                  (Batch.dispatch_batch_service ~path:Resto.Path.root)
-                  ()
-                  ()
-                  (Batch batch)
-              in
-              return
-                (match batch_response with
-                | Singleton r -> [r]
-                | Batch rs -> rs)
-          | Websocket ws_client ->
-              List.map_ep
-                (fun req ->
-                  let*! response =
-                    Websocket_client.send_jsonrpc_request ws_client req
-                  in
-                  return Rpc_encodings.JSONRPC.{value = response; id = req.id})
-                batch
-        in
-
-        let* missed_callbacks =
-          with_shared_info @@ fun shared_info ->
-          List.fold_left_es
-            (fun callbacks (response : Rpc_encodings.JSONRPC.response) ->
-              match response with
-              | {id = Some (Id_string req); value} -> (
-                  match (value, M.find_opt req callbacks) with
-                  | value, Some callback ->
-                      let* () =
-                        match value with
-                        | Ok _hash_encoded ->
-                            Lwt_result.ok (callback shared_info `Accepted)
-                        | Error error ->
-                            let*! () = Tx_queue_events.rpc_error error in
-                            Lwt_result.ok (callback shared_info `Refused)
-                      in
-                      return (M.remove req callbacks)
-                  | _ -> return callbacks)
-              | _ -> failwith "Inconsistent response from the server")
-            callbacks
-            responses
-        in
-
-        assert (M.is_empty missed_callbacks) ;
-        return_unit
-
-    (** clear values and keep the allocated space *)
-    let clear
-        ({queue; pending; config = _; keep_alive = _; locked = _} : queue_state)
-        =
-      (* full matching so when a new element is added to the state it's not
-         forgotten to clear it. *)
-      String.Hashtbl.clear pending ;
-      Queue.clear queue ;
-      ()
 
     type self = queue_worker
 
@@ -795,7 +860,9 @@ struct
       let rec aux validation_state rev_selected =
         match Queue.peek_opt state.queue with
         | None -> return rev_selected
-        | Some {hash; payload; queue_callback} -> (
+        | Some {hash; payload; queue_callback; pending_callback = _} -> (
+            (* caller_callback is already part of queue_callback, no
+               necessary to recall it *)
             let raw_tx = Ethereum_types.hex_to_bytes payload in
             let tx_object =
               Transaction_objects.find shared_info.tx_object hash
@@ -831,32 +898,26 @@ struct
       let* rev_selected = aux validation_state [] in
       return @@ List.rev rev_selected
 
-    let pending_callback ~tx_nonce ~addr ~tx_object ~caller_callback =
+    let pending_callback ~tx_nonce ~addr ~tx_hash ~caller_callback =
      fun shared_info (reason : pending_variant) ->
       let open Lwt_syntax in
+      let addr_str = Tx.address_to_string addr in
       let* res =
         match reason with
         | `Dropped ->
-            let* () =
-              Tx_queue_events.transaction_dropped
-                (Tx.hash_of_tx_object tx_object)
-            in
-
+            let* () = Tx_queue_events.transaction_dropped tx_hash in
             return
             @@ Address_nonce.remove
                  shared_info.address_nonce
-                 ~addr
+                 ~addr:addr_str
                  ~nonce:tx_nonce
                  ~rm:Tx.bitset_remove_nonce
         | `Confirmed ->
-            let* () =
-              Tx_queue_events.transaction_confirmed
-                (Tx.hash_of_tx_object tx_object)
-            in
+            let* () = Tx_queue_events.transaction_confirmed tx_hash in
             return
             @@ Address_nonce.confirm_nonce
                  shared_info.address_nonce
-                 ~addr
+                 ~addr:addr_str
                  ~nonce:tx_nonce
                  ~next:Tx.next_nonce
       in
@@ -865,16 +926,8 @@ struct
         | Ok () -> return_unit
         | Error errs -> Tx_queue_events.callback_error errs
       in
-      let* () =
-        with_shared_info @@ fun shared_info ->
-        Transactions_per_addr.decrement
-          shared_info.tx_per_address
-          (Tx.from_address_of_tx_object tx_object) ;
-        Transaction_objects.remove
-          shared_info.tx_object
-          (Tx.hash_of_tx_object tx_object) ;
-        return_unit
-      in
+      Transactions_per_addr.decrement shared_info.tx_per_address addr ;
+      Transaction_objects.remove shared_info.tx_object tx_hash ;
       Lwt.dont_wait
         (fun () -> caller_callback (reason :> all_variant))
         (fun exn ->
@@ -882,92 +935,72 @@ struct
             [Error_monad.error_of_exn exn]) ;
       Lwt.return_unit
 
-    let queue_callback (state : queue_state) ~tx_nonce ~addr ~tx_object
-        ~pending_callback ~caller_callback =
-     fun shared_info (reason : queue_variant) ->
-      let open Lwt_syntax in
-      let* res =
-        match reason with
-        | `Accepted ->
-            Pending_transactions.add
-              state.pending
-              (Tx.hash_of_tx_object tx_object)
-              pending_callback ;
-            return_ok_unit
-        | `Refused ->
-            Transactions_per_addr.decrement
-              shared_info.tx_per_address
-              (Tx.from_address_of_tx_object tx_object) ;
-            Transaction_objects.remove
-              shared_info.tx_object
-              (Tx.hash_of_tx_object tx_object) ;
-            return
-            @@ Address_nonce.remove
-                 shared_info.address_nonce
-                 ~addr
-                 ~nonce:tx_nonce
-                 ~rm:Tx.bitset_remove_nonce
-      in
-      let* () =
-        match res with
-        | Ok () -> return_unit
-        | Error errs -> Tx_queue_events.callback_error errs
-      in
-      Lwt.dont_wait
-        (fun () -> caller_callback (reason :> all_variant))
-        (fun exn ->
-          Tx_queue_events.callback_error__dont_wait__use_with_care
-            [Error_monad.error_of_exn exn]) ;
-      Lwt.return_unit
+    let queue_callback ~tx_nonce ~addr ~tx_hash ~caller_callback =
+      let addr_str = Tx.address_to_string addr in
+      fun shared_info (reason : queue_variant) ->
+        let open Lwt_syntax in
+        let* res =
+          match reason with
+          | `Accepted -> return_ok_unit
+          | `Refused ->
+              Transactions_per_addr.decrement shared_info.tx_per_address addr ;
+              Transaction_objects.remove shared_info.tx_object tx_hash ;
+              return
+              @@ Address_nonce.remove
+                   shared_info.address_nonce
+                   ~addr:addr_str
+                   ~nonce:tx_nonce
+                   ~rm:Tx.bitset_remove_nonce
+        in
+        let* () =
+          match res with
+          | Ok () -> return_unit
+          | Error errs -> Tx_queue_events.callback_error errs
+        in
+        Lwt.dont_wait
+          (fun () -> caller_callback (reason :> all_variant))
+          (fun exn ->
+            Tx_queue_events.callback_error__dont_wait__use_with_care
+              [Error_monad.error_of_exn exn]) ;
+        Lwt.return_unit
 
     let add_tx_to_queue state
         {next_nonce; payload; tx_object; callback = caller_callback} =
       let open Lwt_result_syntax in
-      Tx_watcher.notify (Tx.hash_of_tx_object tx_object) ;
-      let addr =
-        Tx.address_to_string (Tx.from_address_of_tx_object tx_object)
-      in
+      let addr = Tx.from_address_of_tx_object tx_object in
       let tx_nonce = Tx.nonce_of_tx_object tx_object in
+      let tx_hash = Tx.hash_of_tx_object tx_object in
       let pending_callback =
-        pending_callback ~tx_nonce ~addr ~tx_object ~caller_callback
+        pending_callback ~tx_nonce ~addr ~tx_hash ~caller_callback
       in
       let queue_callback =
-        queue_callback
-          state
-          ~tx_nonce
-          ~addr
-          ~tx_object
-          ~pending_callback
-          ~caller_callback
+        queue_callback ~tx_nonce ~addr ~tx_hash ~caller_callback
       in
       let*! () =
         Tx_queue_events.add_transaction (Tx.hash_of_tx_object tx_object)
       in
-      let* () =
-        with_shared_info @@ fun shared_info ->
-        Transactions_per_addr.increment
-          shared_info.tx_per_address
-          (Tx.from_address_of_tx_object tx_object) ;
-        Transaction_objects.add shared_info.tx_object tx_object ;
-        let (Qty next_nonce) = next_nonce in
-        let*? () =
-          Address_nonce.add
-            shared_info.address_nonce
-            ~addr
-            ~next_nonce
-            ~nonce:tx_nonce
-            ~add:Tx.bitset_add_nonce
-        in
-        return_unit
+      with_shared_info @@ fun shared_info ->
+      Transactions_per_addr.increment
+        shared_info.tx_per_address
+        (Tx.from_address_of_tx_object tx_object) ;
+      Transaction_objects.add shared_info.tx_object tx_object ;
+      let (Qty next_nonce) = next_nonce in
+      let*? () =
+        Address_nonce.add
+          shared_info.address_nonce
+          ~addr:(Tx.address_to_string addr)
+          ~next_nonce
+          ~nonce:tx_nonce
+          ~add:Tx.bitset_add_nonce
       in
       Queue.add
-        {hash = Tx.hash_of_tx_object tx_object; payload; queue_callback}
+        {hash = tx_hash; payload; queue_callback; pending_callback}
         state.queue ;
       return_unit
 
-    let inject state
-        {next_nonce; payload; tx_object; callback = caller_callback} =
+    let add state ({tx_object; _} as tx_info) =
       let open Lwt_result_syntax in
+      Tx_watcher.notify (Tx.hash_of_tx_object tx_object) ;
       if Compare.Int.(Queue.length state.queue < state.config.max_size) then
         (* Check number of txs by user in tx_queue. *)
         let* nb_txs_in_queue =
@@ -992,11 +1025,7 @@ struct
                  "Limit of transaction for a user was reached. Transaction is \
                   rejected.")
         | Some _ | None ->
-            let* () =
-              add_tx_to_queue
-                state
-                {next_nonce; payload; tx_object; callback = caller_callback}
-            in
+            let* () = add_tx_to_queue state tx_info in
             return (Ok ())
       else
         return (Error "Transaction limit was reached. Transaction is rejected.")
@@ -1009,7 +1038,7 @@ struct
       let open Lwt_result_syntax in
       let state = Queue_worker.state self in
       match request with
-      | Inject tx_info -> protect @@ fun () -> inject state tx_info
+      | Add tx_info -> protect @@ fun () -> add state tx_info
       | Tick {evm_node_endpoint} ->
           protect @@ fun () ->
           let all_transactions = Queue.to_seq state.queue in
@@ -1037,30 +1066,14 @@ struct
           in
 
           state.queue <- Queue.of_seq remaining_transactions ;
-          let txns =
-            Pending_transactions.drop
-              ~max_lifespan:(Ptime.Span.of_int_s state.config.max_lifespan_s)
-              state.pending
-          in
-          let*! () =
-            with_shared_info @@ fun shared_info ->
-            List.iter_s
-              (fun {pending_callback; _} ->
-                pending_callback shared_info `Dropped)
-              txns
-          in
-
           let* () =
-            send_transactions_batch
-              ~keep_alive:state.keep_alive
-              ~evm_node_endpoint
-              transactions_to_inject
+            if Seq.is_empty transactions_to_inject then return_unit
+            else inject ~evm_node_endpoint ~transactions:transactions_to_inject
           in
-
-          return_unit
+          injector_drop ()
       | Clear ->
           protect @@ fun () ->
-          clear state ;
+          Queue.clear state.queue ;
           return_unit
       | Lock_transactions ->
           protect @@ fun () -> return (lock_transactions state)
@@ -1074,18 +1087,9 @@ struct
 
     type launch_error = tztrace
 
-    let on_launch _self () ({config; keep_alive} : parameters) =
+    let on_launch _self () config =
       let open Lwt_result_syntax in
-      return
-        {
-          queue = Queue.create ();
-          pending = Pending_transactions.empty ~start_size:(config.max_size / 4);
-          (* start with /4 and let it grow if necessary to not allocate
-             too much at start. *)
-          config;
-          keep_alive;
-          locked = false;
-        }
+      return {queue = Queue.create (); config; locked = false}
 
     let on_error (type a b) _self _status_request (_r : (a, b) Queue_request.t)
         (_errs : b) : [`Continue | `Shutdown] tzresult Lwt.t =
@@ -1152,18 +1156,18 @@ struct
     in
     return @@ Ethereum_types.Qty next_gap
 
-  let inject ?(callback = fun _ -> Lwt_syntax.return_unit) ~next_nonce tx_object
+  let add ?(callback = fun _ -> Lwt_syntax.return_unit) ~next_nonce tx_object
       txn =
     let open Lwt_syntax in
     let* queue_worker = queue_worker_promise in
     Queue_worker.Queue.push_request_and_wait
       queue_worker
-      (Inject {next_nonce; payload = txn; tx_object; callback})
+      (Add {next_nonce; payload = txn; tx_object; callback})
     |> handle_queue_request_error
 
   let add ~next_nonce tx_object ~raw_tx =
     let open Lwt_result_syntax in
-    let* res = inject ~next_nonce tx_object raw_tx in
+    let* res = add ~next_nonce tx_object raw_tx in
     match res with
     | Ok () -> return (Ok (Tx.hash_of_tx_object tx_object))
     | Error errs -> return (Error errs)
@@ -1264,11 +1268,7 @@ struct
         (module Injector_handlers)
     in
     let* queue_worker =
-      Queue_worker.launch
-        queue_table
-        ()
-        {config; keep_alive}
-        (module Queue_handlers)
+      Queue_worker.launch queue_table () config (module Queue_handlers)
     in
     let shared_info =
       {
