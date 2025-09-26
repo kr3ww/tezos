@@ -127,6 +127,7 @@ type experimental_features = {
   spawn_rpc : int option;
   l2_chains : l2_chain list option;
   periodic_snapshot_path : string option;
+  node_to_node_com : [`Auto | `RPC | `Websocket];
 }
 
 type gcp_key = {

@@ -198,7 +198,11 @@ let main ?network ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync
   let* () = Evm_ro_context.preload_known_kernels ro_ctxt in
 
   let rpc_evm_node_endpoint = evm_node_endpoint in
-  let* evm_node_endpoint = Rollup_services.make_endpoint evm_node_endpoint in
+  let* evm_node_endpoint =
+    Rollup_services.make_endpoint
+      ~connection:config.experimental_features.node_to_node_com
+      evm_node_endpoint
+  in
 
   let (module Rpc_backend) =
     Evm_ro_context.ro_backend ro_ctxt config ~evm_node_endpoint
