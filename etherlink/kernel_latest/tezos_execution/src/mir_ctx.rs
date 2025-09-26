@@ -2,8 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use std::collections::BTreeMap;
-
+use crate::account_storage::TezlinkImplicitAccount;
 use crate::address::OriginationNonce;
 use crate::context::{big_maps::*, Context};
 use crate::get_contract_entrypoint;
@@ -17,6 +16,7 @@ use mir::{
 };
 use num_bigint::BigUint;
 use primitive_types::H256;
+use std::collections::BTreeMap;
 use tezos_crypto_rs::blake2b::digest_256;
 use tezos_crypto_rs::hash::ChainId;
 use tezos_data_encoding::types::Zarith;
@@ -29,7 +29,7 @@ use tezos_tezlink::lazy_storage_diff::{
 };
 use typed_arena::Arena;
 
-pub struct Ctx<Host, Context, Gas, OpCounter, OrigNonce> {
+pub struct Ctx<Host, Context, Gas, OpCounter, OrigNonce, Source> {
     pub host: Host,
     pub context: Context,
     pub sender: AddressHash,
@@ -40,8 +40,7 @@ pub struct Ctx<Host, Context, Gas, OpCounter, OrigNonce> {
     pub now: Timestamp,
     pub big_map_diff: BTreeMap<Zarith, StorageDiff>,
     pub chain_id: ChainId,
-
-    pub source: PublicKeyHash,
+    pub source: Source,
     pub gas: Gas,
     pub operation_counter: OpCounter,
     pub origination_nonce: OrigNonce,
@@ -53,6 +52,7 @@ pub type TezlinkCtx<'a, 'b, Host> = Ctx<
     &'b mut mir::gas::Gas,
     &'b mut u128,
     &'b mut OriginationNonce,
+    &'b TezlinkImplicitAccount,
 >;
 
 #[macro_export]
@@ -62,6 +62,11 @@ macro_rules! make_default_ctx {
         let mut operation_counter = 0;
         let mut origination_nonce =
             OriginationNonce::initial(OperationHash(H256::zero()));
+        let source = TezlinkImplicitAccount::from_public_key_hash(
+            $context,
+            &"tz1TSbthBCECxmnABv73icw7yyyvUWFLAoSP".try_into().unwrap(),
+        )
+        .unwrap();
         let mut $ctx = Ctx {
             host: $host,
             context: $context,
@@ -78,7 +83,7 @@ macro_rules! make_default_ctx {
             big_map_diff: BTreeMap::new(),
             self_address: "KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi".try_into().unwrap(),
             sender: "KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi".try_into().unwrap(),
-            source: "tz1TSbthBCECxmnABv73icw7yyyvUWFLAoSP".try_into().unwrap(),
+            source: &source,
             operation_counter: &mut operation_counter,
             origination_nonce: &mut origination_nonce,
         };
@@ -91,7 +96,7 @@ impl<'a, 'b, Host: Runtime> CtxTrait<'_> for TezlinkCtx<'a, 'b, Host> {
     }
 
     fn source(&self) -> PublicKeyHash {
-        self.source.clone()
+        self.source.pkh().clone()
     }
 
     fn amount(&self) -> i64 {
