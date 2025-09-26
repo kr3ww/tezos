@@ -9,7 +9,6 @@ use mir::ast::{AddressHash, Entrypoint, OperationInfo, TransferTokens, TypedValu
 use mir::{
     ast::{IntoMicheline, Micheline},
     context::CtxTrait,
-    gas::Gas,
     parser::Parser,
 };
 use num_bigint::{BigInt, BigUint};
@@ -45,7 +44,7 @@ use tezos_tezlink::{
 };
 
 use crate::address::OriginationNonce;
-use crate::mir_ctx::{convert_big_map_diff, Ctx};
+use crate::mir_ctx::{convert_big_map_diff, Ctx, TezlinkCtx};
 
 extern crate alloc;
 pub mod account_storage;
@@ -157,27 +156,19 @@ fn burn_tez(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn execute_internal_operations<'a, Host: Runtime>(
-    host: &mut Host,
-    context: &context::Context,
+fn execute_internal_operations<'a, 'b, 'c, Host: Runtime>(
+    ctx: &mut TezlinkCtx<'b, 'c, Host>,
     internal_operations: impl Iterator<Item = OperationInfo<'a>>,
     sender_account: &TezlinkOriginatedAccount,
     parser: &'a Parser<'a>,
-    source_account: &TezlinkImplicitAccount,
-    gas: &mut Gas,
-    operation_counter: &mut u128,
     all_internal_receipts: &mut Vec<InternalOperationSum>,
-    origination_nonce: &mut OriginationNonce,
-    level: &BlockNumber,
-    now: &Timestamp,
-    chain_id: &ChainId,
 ) -> Result<(), ApplyOperationError> {
     let mut failed = None;
     for (index, OperationInfo { operation, counter }) in
         internal_operations.into_iter().enumerate()
     {
         log!(
-            host,
+            ctx.host,
             Debug,
             "Executing internal operation {:?} with counter {:?}",
             operation,
@@ -219,8 +210,7 @@ fn execute_internal_operations<'a, Host: Runtime>(
                     })
                 } else {
                     let receipt = transfer(
-                        host,
-                        context,
+                        ctx,
                         sender_account,
                         &content.amount,
                         &content.destination,
@@ -230,14 +220,7 @@ fn execute_internal_operations<'a, Host: Runtime>(
                             .map_or(&Entrypoint::default(), |param| &param.entrypoint),
                         value,
                         parser,
-                        source_account,
-                        gas,
-                        operation_counter,
                         all_internal_receipts,
-                        origination_nonce,
-                        level,
-                        now,
-                        chain_id,
                     );
                     InternalOperationSum::Transfer(InternalContentWithMetadata {
                         content,
@@ -284,10 +267,10 @@ fn execute_internal_operations<'a, Host: Runtime>(
                     })
                 } else {
                     let receipt = originate_contract(
-                        host,
-                        context,
+                        ctx.host,
+                        ctx.context,
                         address,
-                        source_account,
+                        ctx.source,
                         sender_account,
                         &amount,
                         &script.code,
@@ -323,7 +306,7 @@ fn execute_internal_operations<'a, Host: Runtime>(
             }
         };
         log!(
-            host,
+            ctx.host,
             Debug,
             "Internal operation executed successfully: {:?}",
             internal_receipt
@@ -332,7 +315,7 @@ fn execute_internal_operations<'a, Host: Runtime>(
     }
     if let Some(index) = failed {
         log!(
-            host,
+            ctx.host,
             Debug,
             "Internal operation execution failed at index {}",
             index
@@ -347,23 +330,15 @@ fn execute_internal_operations<'a, Host: Runtime>(
 
 /// Handles manager transfer operations for both implicit and originated contracts but with a MIR context.
 #[allow(clippy::too_many_arguments)]
-fn transfer<'a, Host: Runtime>(
-    host: &mut Host,
-    context: &context::Context,
+fn transfer<'a, 'b, 'c, Host: Runtime>(
+    ctx: &mut TezlinkCtx<'b, 'c, Host>,
     sender_account: &impl TezlinkAccount,
     amount: &Narith,
     dest_contract: &Contract,
     entrypoint: &Entrypoint,
     param: Micheline<'a>,
     parser: &'a Parser<'a>,
-    source_account: &TezlinkImplicitAccount,
-    gas: &mut Gas,
-    operation_counter: &mut u128,
     all_internal_receipts: &mut Vec<InternalOperationSum>,
-    origination_nonce: &mut OriginationNonce,
-    level: &BlockNumber,
-    now: &Timestamp,
-    chain_id: &ChainId,
 ) -> Result<TransferSuccess, TransferError> {
     match dest_contract {
         Contract::Implicit(pkh) => {
@@ -375,13 +350,14 @@ fn transfer<'a, Host: Runtime>(
                 return Err(TransferError::EmptyImplicitTransfer);
             };
 
-            let dest_account = TezlinkImplicitAccount::from_public_key_hash(context, pkh)
-                .map_err(|_| TransferError::FailedToFetchDestinationAccount)?;
+            let dest_account =
+                TezlinkImplicitAccount::from_public_key_hash(ctx.context, pkh)
+                    .map_err(|_| TransferError::FailedToFetchDestinationAccount)?;
             // Allocated is not being used on purpose (see below the comment on the allocated_destination_contract field)
             let _allocated = dest_account
-                .allocate(host)
+                .allocate(ctx.host)
                 .map_err(|_| TransferError::FailedToAllocateDestination)?;
-            transfer_tez(host, sender_account, amount, &dest_account).map(|success| {
+            transfer_tez(ctx.host, sender_account, amount, &dest_account).map(|success| {
                 TransferSuccess {
                     // This boolean is kept at false on purpose to maintain compatibility with TZKT.
                     // When transferring to a non-existent account, we need to allocate it (I/O to durable storage).
@@ -393,9 +369,9 @@ fn transfer<'a, Host: Runtime>(
             })
         }
         Contract::Originated(kt1) => {
-            let dest_account = TezlinkOriginatedAccount::from_kt1(context, kt1)
+            let dest_account = TezlinkOriginatedAccount::from_kt1(ctx.context, kt1)
                 .map_err(|_| TransferError::FailedToFetchDestinationAccount)?;
-            let receipt = transfer_tez(host, sender_account, amount, &dest_account)?;
+            let receipt = transfer_tez(ctx.host, sender_account, amount, &dest_account)?;
             let sender = address_from_contract(sender_account.contract());
             let amount = amount.0.clone().try_into().map_err(
                 |err: num_bigint::TryFromBigIntError<num_bigint::BigUint>| {
@@ -404,7 +380,7 @@ fn transfer<'a, Host: Runtime>(
             )?;
             let self_address = address_from_contract(dest_contract.clone());
             let balance = dest_account
-                .balance(host)
+                .balance(ctx.host)
                 .map_err(|_| TransferError::FailedToFetchSenderBalance)?;
             let balance = balance.0.try_into().map_err(
                 |err: num_bigint::TryFromBigIntError<num_bigint::BigUint>| {
@@ -412,55 +388,36 @@ fn transfer<'a, Host: Runtime>(
                 },
             )?;
             let code = dest_account
-                .code(host)
+                .code(ctx.host)
                 .map_err(|_| TransferError::FailedToFetchContractCode)?;
             let storage = dest_account
-                .storage(host)
+                .storage(ctx.host)
                 .map_err(|_| TransferError::FailedToFetchContractStorage)?;
-            let mut ctx = Ctx {
-                host,
-                context,
-                gas,
-                source: source_account,
-                sender,
-                amount,
-                self_address,
-                big_map_diff: BTreeMap::new(),
-                balance,
-                operation_counter,
-                origination_nonce,
-                level: *level,
-                now: *now,
-                chain_id: chain_id.clone(),
-            };
-            let (internal_operations, new_storage) = execute_smart_contract(
-                code, storage, entrypoint, param, parser, &mut ctx,
-            )?;
-            let host = ctx.host;
-            let gas = ctx.gas;
+
+            // Update the context with the new information of this internal operation
+            ctx.update(sender, amount, self_address, balance);
+
+            let (internal_operations, new_storage) =
+                execute_smart_contract(code, storage, entrypoint, param, parser, ctx)?;
             dest_account
-                .set_storage(host, &new_storage)
+                .set_storage(ctx.host, &new_storage)
                 .map_err(|_| TransferError::FailedToUpdateContractStorage)?;
             execute_internal_operations(
-                host,
-                context,
+                ctx,
                 internal_operations,
                 &dest_account,
                 parser,
-                source_account,
-                gas,
-                ctx.operation_counter,
                 all_internal_receipts,
-                ctx.origination_nonce,
-                level,
-                now,
-                chain_id,
             )
             .map_err(|err| {
                 TransferError::FailedToExecuteInternalOperation(err.to_string())
             })?;
-            log!(host, Debug, "Transfer operation succeeded");
-            let lazy_storage_diff = convert_big_map_diff(ctx.big_map_diff);
+            log!(ctx.host, Debug, "Transfer operation succeeded");
+
+            // Take the ownership of the big_map diff generated by this operation
+            // And reset the one in Ctx
+            let lazy_storage_diff =
+                convert_big_map_diff(std::mem::take(&mut ctx.big_map_diff));
             Ok(TransferSuccess {
                 storage: Some(new_storage),
                 lazy_storage_diff,
@@ -535,23 +492,33 @@ fn transfer_external<Host: Runtime>(
         None => (&Entrypoint::default(), Micheline::from(())),
     };
 
-    transfer(
+    let mut ctx = Ctx {
         host,
         context,
+        gas: &mut mir::gas::Gas::default(),
+        source: source_account,
+        // amount, self_address, sender, balance are placeholder values that are going to be filled
+        // within the transaction
+        amount: 0,
+        self_address: "KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi".try_into().unwrap(),
+        sender: "KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi".try_into().unwrap(),
+        balance: 0,
+        big_map_diff: BTreeMap::new(),
+        operation_counter: &mut 0,
+        origination_nonce,
+        level: *level,
+        now: *now,
+        chain_id: chain_id.clone(),
+    };
+    transfer(
+        &mut ctx,
         source_account,
         amount,
         dest,
         entrypoint,
         value,
         &parser,
-        source_account,
-        &mut mir::gas::Gas::default(),
-        &mut 0,
         all_internal_receipts,
-        origination_nonce,
-        level,
-        now,
-        chain_id,
     )
     .map(Into::into)
 }
