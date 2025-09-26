@@ -421,7 +421,7 @@ fn transfer<'a, Host: Runtime>(
                 host,
                 context,
                 gas,
-                source: source_account.pkh().clone(),
+                source: source_account,
                 sender,
                 amount,
                 self_address,
