@@ -27,7 +27,8 @@
     "rpc_server": "resto",
     "spawn_rpc": null,
     "l2_chains": null,
-    "periodic_snapshot_path": null
+    "periodic_snapshot_path": null,
+    "node_to_node_com": "auto"
   },
   "proxy": {
     "ignore_block_param": false
@@ -56,6 +57,13 @@
     "batch_limit": "unlimited",
     "restricted_rpcs": "unrestricted",
     "max_active_connections": "unlimited"
+  },
+  "websockets": {
+    "max_message_length": 4194304,
+    "monitor_heartbeat": {
+      "ping_interval": 5,
+      "ping_timeout": 30
+    }
   },
   "finalized_view": false,
   "db": {
@@ -114,7 +122,8 @@
     "rpc_server": "resto",
     "spawn_rpc": null,
     "l2_chains": null,
-    "periodic_snapshot_path": null
+    "periodic_snapshot_path": null,
+    "node_to_node_com": "auto"
   },
   "proxy": {
     "ignore_block_param": false
@@ -143,6 +152,13 @@
     "batch_limit": "unlimited",
     "restricted_rpcs": "unrestricted",
     "max_active_connections": "unlimited"
+  },
+  "websockets": {
+    "max_message_length": 4194304,
+    "monitor_heartbeat": {
+      "ping_interval": 5,
+      "ping_timeout": 30
+    }
   },
   "finalized_view": false,
   "db": {
@@ -205,7 +221,8 @@
     "rpc_server": "resto",
     "spawn_rpc": null,
     "l2_chains": null,
-    "periodic_snapshot_path": null
+    "periodic_snapshot_path": null,
+    "node_to_node_com": "auto"
   },
   "proxy": {
     "evm_node_endpoint": "hidden",
@@ -235,6 +252,13 @@
     "batch_limit": "unlimited",
     "restricted_rpcs": "unrestricted",
     "max_active_connections": "unlimited"
+  },
+  "websockets": {
+    "max_message_length": 4194304,
+    "monitor_heartbeat": {
+      "ping_interval": 5,
+      "ping_timeout": 30
+    }
   },
   "finalized_view": false,
   "db": {
