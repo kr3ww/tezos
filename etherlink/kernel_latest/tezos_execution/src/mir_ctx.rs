@@ -55,41 +55,6 @@ pub type TezlinkCtx<'a, 'b, Host> = Ctx<
     &'b TezlinkImplicitAccount,
 >;
 
-#[macro_export]
-macro_rules! make_default_ctx {
-    ($ctx:ident, $host: expr, $context: expr) => {
-        let mut gas = mir::gas::Gas::default();
-        let mut operation_counter = 0;
-        let mut origination_nonce =
-            OriginationNonce::initial(OperationHash(H256::zero()));
-        let source = TezlinkImplicitAccount::from_public_key_hash(
-            $context,
-            &"tz1TSbthBCECxmnABv73icw7yyyvUWFLAoSP".try_into().unwrap(),
-        )
-        .unwrap();
-        let mut $ctx = Ctx {
-            host: $host,
-            context: $context,
-            gas: &mut gas,
-            balance: 0,
-            amount: 0,
-            level: 0u32.into(),
-            now: 0i64.into(),
-            // default chain id NetXynUjJNZm7wi
-            chain_id: tezos_crypto_rs::hash::ChainId::try_from(vec![
-                0xf3, 0xd4, 0x85, 0x54,
-            ])
-            .unwrap(),
-            big_map_diff: BTreeMap::new(),
-            self_address: "KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi".try_into().unwrap(),
-            sender: "KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi".try_into().unwrap(),
-            source: &source,
-            operation_counter: &mut operation_counter,
-            origination_nonce: &mut origination_nonce,
-        };
-    };
-}
-
 impl<'a, 'b, Host: Runtime> CtxTrait<'_> for TezlinkCtx<'a, 'b, Host> {
     fn sender(&self) -> AddressHash {
         self.sender.clone()
@@ -406,6 +371,40 @@ mod tests {
     use std::collections::BTreeMap;
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_tezlink::enc_wrappers::OperationHash;
+
+    macro_rules! make_default_ctx {
+        ($ctx:ident, $host: expr, $context: expr) => {
+            let mut gas = mir::gas::Gas::default();
+            let mut operation_counter = 0;
+            let mut origination_nonce =
+                OriginationNonce::initial(OperationHash(H256::zero()));
+            let source = TezlinkImplicitAccount::from_public_key_hash(
+                $context,
+                &"tz1TSbthBCECxmnABv73icw7yyyvUWFLAoSP".try_into().unwrap(),
+            )
+            .unwrap();
+            let mut $ctx = Ctx {
+                host: $host,
+                context: $context,
+                gas: &mut gas,
+                balance: 0,
+                amount: 0,
+                level: 0u32.into(),
+                now: 0i64.into(),
+                // default chain id NetXynUjJNZm7wi
+                chain_id: tezos_crypto_rs::hash::ChainId::try_from(vec![
+                    0xf3, 0xd4, 0x85, 0x54,
+                ])
+                .unwrap(),
+                big_map_diff: BTreeMap::new(),
+                self_address: "KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi".try_into().unwrap(),
+                sender: "KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi".try_into().unwrap(),
+                source: &source,
+                operation_counter: &mut operation_counter,
+                origination_nonce: &mut origination_nonce,
+            };
+        };
+    }
 
     #[track_caller]
     fn check_is_dumped_map(map: BigMap, id: BigMapId) {

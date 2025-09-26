@@ -14,7 +14,6 @@ use mir::{
 use num_bigint::{BigInt, BigUint};
 use num_traits::ops::checked::CheckedMul;
 use num_traits::ops::checked::CheckedSub;
-use primitive_types::H256;
 use std::collections::{BTreeMap, HashMap};
 use tezos_crypto_rs::{
     hash::{ChainId, ContractKt1Hash},
@@ -267,10 +266,8 @@ fn execute_internal_operations<'a, 'b, 'c, Host: Runtime>(
                     })
                 } else {
                     let receipt = originate_contract(
-                        ctx.host,
-                        ctx.context,
+                        ctx,
                         address,
-                        ctx.source,
                         sender_account,
                         &amount,
                         &script.code,
@@ -517,23 +514,21 @@ fn typecheck_code_and_storage<'a, Ctx: mir::context::CtxTrait<'a>>(
         .map_err(|e| OriginationError::MirTypecheckingError(format!("Storage : {e}")))
 }
 
-fn handle_storage_with_big_maps<Host: Runtime>(
-    host: &mut Host,
-    context: &Context,
+fn handle_storage_with_big_maps<'a, 'b, Host: Runtime>(
+    ctx: &mut TezlinkCtx<'a, 'b, Host>,
     mut storage: TypedValue<'_>,
 ) -> Result<(Vec<u8>, Option<LazyStorageDiffList>), OriginationError> {
     let parser = Parser::new();
-    make_default_ctx!(ctx, host, context);
     let mut big_maps = vec![];
     storage.view_big_maps_mut(&mut big_maps);
 
     // Dump big_map allocation, starting with empty big_maps
-    mir::ast::big_map::dump_big_map_updates(&mut ctx, &[], &mut big_maps)
+    mir::ast::big_map::dump_big_map_updates(ctx, &[], &mut big_maps)
         .map_err(|err| OriginationError::MirBigMapAllocation(err.to_string()))?;
     let storage = storage
         .into_micheline_optimized_legacy(&parser.arena)
         .encode();
-    let lazy_storage_diff = convert_big_map_diff(ctx.big_map_diff);
+    let lazy_storage_diff = convert_big_map_diff(std::mem::take(&mut ctx.big_map_diff));
     Ok((storage, lazy_storage_diff))
 }
 
@@ -544,12 +539,9 @@ const ORIGINATION_COST: u64 = ORIGINATION_SIZE * COST_PER_BYTES;
 
 /// Originate a contract deployed by the public key hash given in parameter. For now
 /// the origination is not correctly implemented.
-#[allow(clippy::too_many_arguments)]
-fn originate_contract<Host: Runtime>(
-    host: &mut Host,
-    context: &Context,
+fn originate_contract<'a, 'b, Host: Runtime>(
+    ctx: &mut TezlinkCtx<'a, 'b, Host>,
     contract: ContractKt1Hash,
-    source_account: &TezlinkImplicitAccount,
     sender_account: &impl TezlinkAccount,
     initial_balance: &Narith,
     script_code: &[u8],
@@ -559,14 +551,14 @@ fn originate_contract<Host: Runtime>(
     // The big_maps vector will be filled only if the origination is "external"
 
     let (new_storage, lazy_storage_diff) =
-        handle_storage_with_big_maps(host, context, script_storage)?;
+        handle_storage_with_big_maps(ctx, script_storage)?;
 
     // Set the storage of the contract
-    let smart_contract = TezlinkOriginatedAccount::from_kt1(context, &contract)
+    let smart_contract = TezlinkOriginatedAccount::from_kt1(ctx.context, &contract)
         .map_err(|_| OriginationError::FailedToFetchOriginated)?;
 
     let total_size = smart_contract
-        .init(host, script_code, &new_storage)
+        .init(ctx.host, script_code, &new_storage)
         .map_err(|_| OriginationError::CantInitContract)?;
 
     // There's this line in the origination `assert (Compare.Z.(total_size >= Z.zero)) ;`
@@ -587,21 +579,26 @@ fn originate_contract<Host: Runtime>(
         .checked_mul(&BigUint::from(COST_PER_BYTES))
         .ok_or(OriginationError::FailedToComputeBalanceUpdate)?;
     let storage_fees_balance_updates =
-        compute_storage_balance_updates(source_account, storage_fees.clone())
+        compute_storage_balance_updates(ctx.source, storage_fees.clone())
             .map_err(|_| OriginationError::FailedToComputeBalanceUpdate)?;
     balance_updates.extend(storage_fees_balance_updates);
 
     // Balance updates for the base origination cost.
     let origination_fees_balance_updates =
-        compute_storage_balance_updates(source_account, ORIGINATION_COST.into())
+        compute_storage_balance_updates(ctx.source, ORIGINATION_COST.into())
             .map_err(|_| OriginationError::FailedToComputeBalanceUpdate)?;
     balance_updates.extend(origination_fees_balance_updates);
 
     // Apply the balance change, accordingly to the balance updates computed
-    apply_balance_changes(host, sender_account, &smart_contract, &initial_balance.0)
-        .map_err(|_| OriginationError::FailedToApplyBalanceUpdate)?;
+    apply_balance_changes(
+        ctx.host,
+        sender_account,
+        &smart_contract,
+        &initial_balance.0,
+    )
+    .map_err(|_| OriginationError::FailedToApplyBalanceUpdate)?;
 
-    let _ = burn_tez(host, source_account, &(ORIGINATION_COST + storage_fees))
+    let _ = burn_tez(ctx.host, ctx.source, &(ORIGINATION_COST + storage_fees))
         .map_err(|_| OriginationError::FailedToApplyBalanceUpdate)?;
 
     let dummy_origination_sucess = OriginationSuccess {
@@ -980,10 +977,8 @@ fn apply_operation<Host: Runtime>(
                 typecheck_code_and_storage(&mut ctx, &parser, script);
             let origination_result = match typechecked_storage {
                 Ok(storage) => originate_contract(
-                    ctx.host,
-                    context,
+                    &mut ctx,
                     address,
-                    source_account,
                     source_account,
                     balance,
                     &script.code,
