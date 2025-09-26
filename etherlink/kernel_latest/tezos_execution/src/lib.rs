@@ -459,25 +459,18 @@ fn get_contract_entrypoint(
 }
 
 // Handles manager transfer operations.
-#[allow(clippy::too_many_arguments)]
-fn transfer_external<Host: Runtime>(
-    host: &mut Host,
-    context: &context::Context,
-    source_account: &TezlinkImplicitAccount,
+fn transfer_external<'a, 'b, Host: Runtime>(
+    ctx: &mut TezlinkCtx<'a, 'b, Host>,
     amount: &Narith,
     dest: &Contract,
     parameter: &Option<Parameter>,
     all_internal_receipts: &mut Vec<InternalOperationSum>,
-    origination_nonce: &mut OriginationNonce,
-    level: &BlockNumber,
-    now: &Timestamp,
-    chain_id: &ChainId,
 ) -> Result<TransferTarget, TransferError> {
     log!(
-        host,
+        ctx.host,
         Debug,
         "Applying an external transfer operation from {} to {:?} of {:?} mutez with parameters {:?}",
-        source_account.pkh(),
+        ctx.source.pkh(),
         dest,
         amount,
         parameter
@@ -491,28 +484,9 @@ fn transfer_external<Host: Runtime>(
         ),
         None => (&Entrypoint::default(), Micheline::from(())),
     };
-
-    let mut ctx = Ctx {
-        host,
-        context,
-        gas: &mut mir::gas::Gas::default(),
-        source: source_account,
-        // amount, self_address, sender, balance are placeholder values that are going to be filled
-        // within the transaction
-        amount: 0,
-        self_address: "KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi".try_into().unwrap(),
-        sender: "KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi".try_into().unwrap(),
-        balance: 0,
-        big_map_diff: BTreeMap::new(),
-        operation_counter: &mut 0,
-        origination_nonce,
-        level: *level,
-        now: *now,
-        chain_id: chain_id.clone(),
-    };
     transfer(
-        &mut ctx,
-        source_account,
+        ctx,
+        ctx.source,
         amount,
         dest,
         entrypoint,
@@ -947,9 +921,28 @@ fn apply_operation<Host: Runtime>(
     chain_id: &ChainId,
 ) -> OperationResultSum {
     let mut internal_operations_receipts = Vec::new();
+    let mut ctx = Ctx {
+        host,
+        context,
+        gas: &mut mir::gas::Gas::default(),
+        source: source_account,
+        // amount, self_address, ender, balance are placeholder values that are going to be filled
+        // within the transaction
+        // Those fields don't make sense if we're in an origination or a reveal
+        amount: 0,
+        self_address: "KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi".try_into().unwrap(),
+        sender: "KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi".try_into().unwrap(),
+        balance: 0,
+        big_map_diff: BTreeMap::new(),
+        operation_counter: &mut 0,
+        origination_nonce,
+        level: *level,
+        now: *now,
+        chain_id: chain_id.clone(),
+    };
     match &content.operation {
         OperationContent::Reveal(RevealContent { pk, .. }) => {
-            let reveal_result = reveal(host, source_account, pk);
+            let reveal_result = reveal(ctx.host, source_account, pk);
             let manager_result = produce_operation_result(
                 balance_updates,
                 reveal_result.map_err(Into::into),
@@ -963,17 +956,11 @@ fn apply_operation<Host: Runtime>(
             parameters,
         }) => {
             let transfer_result = transfer_external(
-                host,
-                context,
-                source_account,
+                &mut ctx,
                 amount,
                 destination,
                 parameters,
                 &mut internal_operations_receipts,
-                origination_nonce,
-                level,
-                now,
-                chain_id,
             );
             let manager_result = produce_operation_result(
                 balance_updates,
@@ -987,9 +974,8 @@ fn apply_operation<Host: Runtime>(
             delegate: _,
             ref script,
         }) => {
-            let address = origination_nonce.generate_kt1();
+            let address = ctx.origination_nonce.generate_kt1();
             let parser = Parser::new();
-            make_default_ctx!(ctx, host, context);
             let typechecked_storage =
                 typecheck_code_and_storage(&mut ctx, &parser, script);
             let origination_result = match typechecked_storage {
