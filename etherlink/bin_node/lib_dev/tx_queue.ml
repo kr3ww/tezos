@@ -304,11 +304,19 @@ struct
 
   module Injector_request = struct
     type ('a, 'b) t =
+      | Confirm_transactions : {
+          confirmed_txs : Ethereum_types.hash Seq.t;
+          clear_pending_queue_after : bool;
+        }
+          -> (unit, tztrace) t
       | Clear : (unit, tztrace) t
       | Content : (Ethereum_types.txpool, tztrace) t
 
     let name (type a b) (t : (a, b) t) =
-      match t with Content -> "Content" | Clear -> "Clear"
+      match t with
+      | Confirm_transactions _ -> "Confirm_transactions"
+      | Content -> "Content"
+      | Clear -> "Clear"
 
     type view = View : _ t -> view
 
@@ -331,6 +339,20 @@ struct
             (obj1 (req "request" (constant "content")))
             (function View Content -> Some () | _ -> None)
             (fun _ -> assert false);
+          case
+            Json_only
+            ~title:"Confirm_transactions"
+            (obj3
+               (req "request" (constant "confirm_transactions"))
+               (req "confirmed_txs" (list Ethereum_types.hash_encoding))
+               (req "clear_pending_queue_after" bool))
+            (function
+              | View
+                  (Confirm_transactions
+                     {confirmed_txs; clear_pending_queue_after}) ->
+                  Some ((), List.of_seq confirmed_txs, clear_pending_queue_after)
+              | _ -> None)
+            (fun _ -> assert false);
         ]
 
     let pp fmt (View r) =
@@ -338,6 +360,7 @@ struct
       match r with
       | Clear -> fprintf fmt "Clear"
       | Content -> fprintf fmt "Content"
+      | Confirm_transactions _ -> fprintf fmt "Confirming transactions"
   end
 
   module Injector_worker =
@@ -384,6 +407,31 @@ struct
               Tx.AddressMap.empty
           in
           return (Tx.make_txpool ~pending ~queued)
+      | Confirm_transactions {confirmed_txs; clear_pending_queue_after} ->
+          protect @@ fun () ->
+          let*! () =
+            Seq.S.iter
+              (fun hash ->
+                let callback = Pending_transactions.pop state.pending hash in
+                match callback with
+                | Some {pending_callback; _} -> pending_callback `Confirmed
+                | None ->
+                    (* delayed transactions hashes are part of confirmed
+                       txs *)
+                    Lwt.return_unit)
+              confirmed_txs
+          in
+          if clear_pending_queue_after then (
+            let dropped = Pending_transactions.to_seq state.pending in
+            let*! () =
+              Seq.S.iter
+                (fun {pending_callback; _} -> pending_callback `Dropped)
+                dropped
+            in
+            (* Emptying the pending the dropped transactions *)
+            Pending_transactions.clear state.pending ;
+            return_unit)
+          else return_unit
 
     type launch_error = tztrace
 
@@ -455,6 +503,13 @@ struct
     | Error (Closed (Some errs)) -> Lwt.return_error errs
     | Error (Any exn) -> Lwt.return_error [Exn exn]
 
+  let confirm_transactions ~clear_pending_queue_after ~confirmed_txs =
+    bind_injector_worker @@ fun w ->
+    Injector_worker.Queue.push_request_and_wait
+      w
+      (Confirm_transactions {confirmed_txs; clear_pending_queue_after})
+    |> handle_injector_request_error
+
   let content () =
     let open Lwt_result_syntax in
     let*? w = Lazy.force injector_worker in
@@ -517,11 +572,6 @@ struct
             [`Keep of 'a | `Drop | `Stop] tzresult Lwt.t;
         }
           -> ((string * Tx.legacy) list, tztrace) t
-      | Confirm_transactions : {
-          confirmed_txs : Ethereum_types.hash Seq.t;
-          clear_pending_queue_after : bool;
-        }
-          -> (unit, tztrace) t
 
     let name (type a b) (t : (a, b) t) =
       match t with
@@ -532,7 +582,6 @@ struct
       | Unlock_transactions -> "Unlock_transactions"
       | Is_locked -> "Is_locked"
       | Pop_transactions _ -> "Pop_transactions"
-      | Confirm_transactions _ -> "Confirm_transactions"
 
     type view = View : _ t -> view
 
@@ -603,20 +652,6 @@ struct
                   Some ()
               | _ -> None)
             (fun _ -> assert false);
-          case
-            Json_only
-            ~title:"Confirm_transactions"
-            (obj3
-               (req "request" (constant "confirm_transactions"))
-               (req "confirmed_txs" (list Ethereum_types.hash_encoding))
-               (req "clear_pending_queue_after" bool))
-            (function
-              | View
-                  (Confirm_transactions
-                     {confirmed_txs; clear_pending_queue_after}) ->
-                  Some ((), List.of_seq confirmed_txs, clear_pending_queue_after)
-              | _ -> None)
-            (fun _ -> assert false);
         ]
 
     let pp fmt (View r) =
@@ -630,7 +665,6 @@ struct
       | Is_locked -> Format.fprintf fmt "Checking if the tx queue is locked"
       | Pop_transactions {validation_state = _; validate_tx = _} ->
           fprintf fmt "Popping transactions with validation function"
-      | Confirm_transactions _ -> fprintf fmt "Confirming transactions"
   end
 
   module Queue_worker =
@@ -1037,34 +1071,6 @@ struct
           protect @@ fun () ->
           if is_locked state then return []
           else pop_queue_until state ~validate_tx ~validation_state
-      | Confirm_transactions {confirmed_txs; clear_pending_queue_after} ->
-          protect @@ fun () ->
-          with_shared_info @@ fun shared_info ->
-          let*! () =
-            Seq.S.iter
-              (fun hash ->
-                let callback = Pending_transactions.pop state.pending hash in
-                match callback with
-                | Some {pending_callback; _} ->
-                    pending_callback shared_info `Confirmed
-                | None ->
-                    (* delayed transactions hashes are part of confirmed
-                       txs *)
-                    Lwt.return_unit)
-              confirmed_txs
-          in
-          if clear_pending_queue_after then (
-            let dropped = Pending_transactions.to_seq state.pending in
-            let*! () =
-              Seq.S.iter
-                (fun {pending_callback; _} ->
-                  pending_callback shared_info `Dropped)
-                dropped
-            in
-            (* Emptying the pending the dropped transactions *)
-            Pending_transactions.clear state.pending ;
-            return_unit)
-          else return_unit
 
     type launch_error = tztrace
 
@@ -1225,14 +1231,6 @@ struct
       loop ()
     in
     loop ()
-
-  let confirm_transactions ~clear_pending_queue_after ~confirmed_txs =
-    let open Lwt_result_syntax in
-    let*? w = Lazy.force queue_worker in
-    Queue_worker.Queue.push_request_and_wait
-      w
-      (Confirm_transactions {confirmed_txs; clear_pending_queue_after})
-    |> handle_queue_request_error
 
   let lock_transactions () =
     bind_queue_worker @@ fun w -> queue_push_request w Lock_transactions
