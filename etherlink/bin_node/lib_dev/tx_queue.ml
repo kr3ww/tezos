@@ -254,6 +254,158 @@ struct
     let clear = S.clear
   end
 
+  type injector_state = {
+    pending : Pending_transactions.t;
+    keep_alive : bool;
+    max_lifespan_s : int;
+  }
+
+  module Injector_types = struct
+    type nonrec state = injector_state
+
+    type nonrec parameters = parameters
+  end
+
+  module Injector_name = struct
+    type t = unit
+
+    let encoding = Data_encoding.unit
+
+    let base = ["evm_node_worker"; "tx_queue"; "injector"; ChainName.chain_name]
+
+    let pp _fmt () = ()
+
+    let equal () () = true
+  end
+
+  module Injector_request = struct
+    type ('a, 'b) t = Clear : (unit, tztrace) t
+
+    let name (type a b) (t : (a, b) t) = match t with Clear -> "Clear"
+
+    type view = View : _ t -> view
+
+    let view req = View req
+
+    let encoding =
+      let open Data_encoding in
+      (* This encoding is used to encode only *)
+      union
+        [
+          case
+            Json_only
+            ~title:"Clear"
+            (obj1 (req "request" (constant "clear")))
+            (function View Clear -> Some ())
+            (fun _ -> assert false);
+        ]
+
+    let pp fmt (View r) =
+      let open Format in
+      match r with Clear -> fprintf fmt "Clear"
+  end
+
+  module Injector_worker =
+    Octez_telemetry.Worker.MakeSingle (Injector_name) (Injector_request)
+      (Injector_types)
+
+  type injector_worker =
+    Injector_worker.infinite Injector_worker.queue Injector_worker.t
+
+  module Injector_handlers = struct
+    open Injector_request
+
+    type self = injector_worker
+
+    let on_request : type r request_error.
+        injector_worker ->
+        (r, request_error) Injector_request.t ->
+        (r, request_error) result Lwt.t =
+     fun self request ->
+      let open Lwt_result_syntax in
+      let state = Injector_worker.state self in
+      match request with
+      | Clear ->
+          protect @@ fun () ->
+          String.Hashtbl.clear state.pending ;
+          return_unit
+
+    type launch_error = tztrace
+
+    let on_launch _self () ({config; keep_alive} : parameters) =
+      let open Lwt_result_syntax in
+      return
+        {
+          pending = Pending_transactions.empty ~start_size:(config.max_size / 4);
+          (* start with /4 and let it grow if necessary to not allocate
+             too much at start. *)
+          keep_alive;
+          max_lifespan_s = config.max_lifespan_s;
+        }
+
+    let on_error (type a b) _self _status_request
+        (_r : (a, b) Injector_request.t) (_errs : b) :
+        [`Continue | `Shutdown] tzresult Lwt.t =
+      Lwt_result_syntax.return `Continue
+
+    let on_completion _ _ _ _ = Lwt.return_unit
+
+    let on_no_request _ = Lwt.return_unit
+
+    let on_close _ = Lwt.return_unit
+  end
+
+  type error += No_worker
+
+  type error += Tx_queue_is_closed
+
+  let () =
+    register_error_kind
+      `Permanent
+      ~id:(Format.sprintf "tx_queue_%s_is_closed" ChainName.chain_name)
+      ~title:"Tx_queue_is_closed"
+      ~description:"Failed to add a request to the Tx queue, it's closed."
+      Data_encoding.unit
+      (function Tx_queue_is_closed -> Some () | _ -> None)
+      (fun () -> Tx_queue_is_closed)
+
+  let injector_table = Injector_worker.create_table Queue
+
+  let injector_worker_promise, injector_worker_waker = Lwt.task ()
+
+  let injector_worker =
+    lazy
+      (match Lwt.state injector_worker_promise with
+      | Lwt.Return worker -> Ok worker
+      | Lwt.Fail e -> Result_syntax.tzfail (error_of_exn e)
+      | Lwt.Sleep -> Result_syntax.tzfail No_worker)
+
+  let bind_injector_worker f =
+    let open Lwt_result_syntax in
+    let res = Lazy.force injector_worker in
+    match res with
+    | Error [No_worker] ->
+        (* There is no worker, nothing to do *)
+        return_unit
+    | Error errs -> fail errs
+    | Ok w -> f w
+
+  let handle_injector_request_error rq =
+    let open Lwt_syntax in
+    let* rq in
+    match rq with
+    | Ok res -> return_ok res
+    | Error (Injector_worker.Request_error errs) -> Lwt.return_error errs
+    | Error (Closed None) -> Lwt.return_error [Tx_queue_is_closed]
+    | Error (Closed (Some errs)) -> Lwt.return_error errs
+    | Error (Any exn) -> Lwt.return_error [Exn exn]
+
+  let injector_clear () =
+    let open Lwt_result_syntax in
+    let*? w = Lazy.force injector_worker in
+    Injector_worker.Queue.push_request_and_wait w Clear
+    |> handle_injector_request_error
+
   type queue_state = {
     mutable queue : queue_request Queue.t;
     pending : Pending_transactions.t;
@@ -823,7 +975,6 @@ struct
       | Clear ->
           protect @@ fun () ->
           clear state ;
-          let*! () = Tx_queue_events.cleared () in
           return_unit
       | Lock_transactions ->
           protect @@ fun () -> return (lock_transactions state)
@@ -957,20 +1108,6 @@ struct
 
   let queue_worker_promise, queue_worker_waker = Lwt.task ()
 
-  type error += No_worker
-
-  type error += Tx_queue_is_closed
-
-  let () =
-    register_error_kind
-      `Permanent
-      ~id:(Format.sprintf "tx_queue_%s_is_closed" ChainName.chain_name)
-      ~title:"Tx_queue_is_closed"
-      ~description:"Failed to add a request to the Tx queue, it's closed."
-      Data_encoding.unit
-      (function Tx_queue_is_closed -> Some () | _ -> None)
-      (fun () -> Tx_queue_is_closed)
-
   let queue_worker =
     lazy
       (match Lwt.state queue_worker_promise with
@@ -1062,16 +1199,31 @@ struct
 
   let shutdown () =
     let open Lwt_result_syntax in
-    bind_queue_worker @@ fun w ->
+    let* () =
+      bind_injector_worker @@ fun w ->
+      let*! () = Injector_worker.shutdown w in
+      return_unit
+    in
+    let* () =
+      bind_queue_worker @@ fun w ->
+      let*! () = Queue_worker.shutdown w in
+      return_unit
+    in
     let*! () = Tx_queue_events.shutdown () in
-    let*! () = Queue_worker.shutdown w in
     return_unit
 
-  let clear () =
+  let queue_clear () =
     let open Lwt_result_syntax in
     let*? w = Lazy.force queue_worker in
     Queue_worker.Queue.push_request_and_wait w Clear
     |> handle_queue_request_error
+
+  let clear () =
+    let open Lwt_result_syntax in
+    let* () = queue_clear () in
+    let* () = injector_clear () in
+    let*! () = Tx_queue_events.cleared () in
+    return_unit
 
   let tx_queue_tick ~evm_node_endpoint =
     bind_queue_worker @@ fun w ->
@@ -1118,6 +1270,13 @@ struct
 
   let start ~config ~keep_alive () =
     let open Lwt_result_syntax in
+    let* injector_worker =
+      Injector_worker.launch
+        injector_table
+        ()
+        {config; keep_alive}
+        (module Injector_handlers)
+    in
     let* queue_worker =
       Queue_worker.launch
         queue_table
@@ -1137,6 +1296,7 @@ struct
              be revisited if needs be. *)
       }
     in
+    Lwt.wakeup injector_worker_waker injector_worker ;
     Lwt.wakeup queue_worker_waker queue_worker ;
     Lwt.wakeup shared_info_waker shared_info ;
     let*! () = Tx_queue_events.is_ready () in
