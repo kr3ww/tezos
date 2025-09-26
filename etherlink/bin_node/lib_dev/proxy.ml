@@ -56,10 +56,9 @@ let container_forward_tx (type f) ~(chain_family : f L2_types.chain_family)
 
       let clear () = Lwt_result_syntax.return_unit
 
-      let tx_queue_tick ~evm_node_endpoint:_ = Lwt_result_syntax.return_unit
+      let tx_queue_tick () = Lwt_result_syntax.return_unit
 
-      let tx_queue_beacon ~evm_node_endpoint:_ ~tick_interval:_ =
-        Lwt_result_syntax.return_unit
+      let tx_queue_beacon ~tick_interval:_ = Lwt_result_syntax.return_unit
 
       let lock_transactions () = Lwt_result_syntax.return_unit
 
@@ -210,7 +209,11 @@ let main
     | true, None ->
         let start, tx_container = Tx_queue.tx_container ~chain_family in
         let* () =
-          start ~config:config.tx_queue ~keep_alive:config.keep_alive ()
+          start
+            ~config:config.tx_queue
+            ~connection:Unset
+            ~keep_alive:config.keep_alive
+            ()
         in
         return
         @@ ( Some

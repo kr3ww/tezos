@@ -58,6 +58,14 @@ let rpc_error =
     ("code", Data_encoding.int32)
     ("message", Data_encoding.string)
 
+let conn_pool_error =
+  declare_1
+    ~section
+    ~name:"tx_queue_conn_pool_error"
+    ~msg:"a connection pool request failed : {response}"
+    ~level:Error
+    ("response", Data_encoding.string)
+
 let callback_error =
   declare_1
     ~section
@@ -121,6 +129,9 @@ let transaction_confirmed tx = emit transaction_confirmed tx
 
 let rpc_error (error : Rpc_encodings.JSONRPC.error) =
   emit rpc_error (Int32.of_int error.code, error.message)
+
+let conn_pool_error (response : Cohttp.Response.t) =
+  emit conn_pool_error (Format.asprintf "%a" Cohttp.Response.pp_hum response)
 
 let callback_error__dont_wait__use_with_care (error : tztrace) =
   emit__dont_wait__use_with_care callback_error error

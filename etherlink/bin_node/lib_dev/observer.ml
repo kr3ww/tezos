@@ -170,7 +170,17 @@ let main ?network ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync
 
   let* tx_container =
     let start, tx_container = Tx_queue.tx_container ~chain_family in
-    let* () = start ~config:config.tx_queue ~keep_alive:config.keep_alive () in
+    let conn_pool =
+      Octez_connpool.make ~n:config.tx_queue.conn_pool_size evm_node_endpoint
+    in
+    let*! () = Octez_connpool.warm conn_pool in
+    let* () =
+      start
+        ~config:config.tx_queue
+        ~connection:(Pool conn_pool)
+        ~keep_alive:config.keep_alive
+        ()
+    in
     return tx_container
   in
 
@@ -317,9 +327,5 @@ let main ?network ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync
         ()
     and* () =
       Drift_monitor.run ~evm_node_endpoint Evm_context.next_blueprint_number
-    and* () =
-      Tx_container.tx_queue_beacon
-        ~evm_node_endpoint:(Rpc evm_node_endpoint)
-        ~tick_interval:0.05
-    in
+    and* () = Tx_container.tx_queue_beacon ~tick_interval:0.05 in
     return_unit

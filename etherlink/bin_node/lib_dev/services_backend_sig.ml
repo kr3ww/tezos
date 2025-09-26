@@ -177,8 +177,11 @@ module Make (Backend : Backend) (Executor : Evm_execution.S) : S = struct
     | _ -> tzfail Node_error.Unexpected_multichain
 end
 
-(** Inject transactions with either RPCs or on a websocket connection. *)
-type endpoint = Rpc of Uri.t | Websocket of Websocket_client.t
+(** Inject transactions with either a connection pool or on a websocket client. *)
+type connection_type =
+  | Pool of Octez_connpool.t
+  | WsClient of Websocket_client.t
+  | Unset
 
 (** [Tx_container] is the signature of the module that deals with
     storing and forwarding transactions. the module type is used by
@@ -223,13 +226,12 @@ module type Tx_container = sig
   val clear : unit -> unit tzresult Lwt.t
 
   (** Trigger a tick in the [Tx_queue]. *)
-  val tx_queue_tick : evm_node_endpoint:endpoint -> unit tzresult Lwt.t
+  val tx_queue_tick : unit -> unit tzresult Lwt.t
 
   (** [tx_queue_beacon ~evm_node_endpoint ~tick_interval] is a never fulfilled
     promise which triggers a tick in the [Tx_queue] every
     [tick_interval] seconds. *)
-  val tx_queue_beacon :
-    evm_node_endpoint:endpoint -> tick_interval:float -> unit tzresult Lwt.t
+  val tx_queue_beacon : tick_interval:float -> unit tzresult Lwt.t
 
   (** [lock_transactions] locks the transactions in the queue, new
     transactions can be added but nothing can be retrieved with

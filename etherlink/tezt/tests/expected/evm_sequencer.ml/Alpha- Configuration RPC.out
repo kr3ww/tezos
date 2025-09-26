@@ -81,6 +81,7 @@
     "max_size": 1000,
     "max_transaction_batch_length": null,
     "max_lifespan": 4,
+    "conn_pool_size": 4,
     "tx_per_addr_limit": "16"
   },
   "performance_profile": "default"
@@ -168,6 +169,7 @@
     "max_size": 1000,
     "max_transaction_batch_length": null,
     "max_lifespan": 4,
+    "conn_pool_size": 4,
     "tx_per_addr_limit": "16"
   },
   "performance_profile": "default"
@@ -260,6 +262,7 @@
     "max_size": 1000,
     "max_transaction_batch_length": null,
     "max_lifespan": 4,
+    "conn_pool_size": 4,
     "tx_per_addr_limit": "16"
   },
   "performance_profile": "default"

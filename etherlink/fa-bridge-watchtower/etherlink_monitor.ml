@@ -906,9 +906,9 @@ let rpc_uri uri =
 let start db ~config ~notify_ws_change ~first_block =
   let open Lwt_result_syntax in
   let evm_node_endpoint = config.Config.evm_node_endpoint in
-  let tx_queue_endpoint =
-    ref (Services_backend_sig.Rpc (rpc_uri evm_node_endpoint))
-  in
+  let conn_pool = Octez_connpool.make ~n:4 evm_node_endpoint in
+  let*! () = Octez_connpool.warm conn_pool in
+  let tx_queue_connection = ref (Services_backend_sig.Pool conn_pool) in
   let run () =
     let*! ws_client =
       Websocket_client.connect
@@ -916,7 +916,7 @@ let start db ~config ~notify_ws_change ~first_block =
         Media_type.json
         (ws_uri evm_node_endpoint)
     in
-    tx_queue_endpoint := Services_backend_sig.Websocket ws_client ;
+    tx_queue_connection := Services_backend_sig.WsClient ws_client ;
     notify_ws_change ws_client ;
     let* () = init_db_pointers db ws_client ~first_block in
     let* chain_id = get_chain_id ws_client in
@@ -953,10 +953,7 @@ let start db ~config ~notify_ws_change ~first_block =
   let rec tx_queue_beacon () =
     let open Lwt_syntax in
     let (module Tx_container) = Tx_queue.tx_container in
-    let* res =
-      protect @@ fun () ->
-      Tx_container.tx_queue_tick ~evm_node_endpoint:!tx_queue_endpoint
-    in
+    let* res = protect @@ fun () -> Tx_container.tx_queue_tick () in
     let* () =
       match res with
       | Ok () -> return_unit
@@ -973,8 +970,10 @@ let start db ~config ~notify_ws_change ~first_block =
           max_size = 1000;
           max_transaction_batch_length = None;
           max_lifespan_s = 5;
+          conn_pool_size = 4;
           tx_per_addr_limit = 10000L;
         }
+      ~connection:!tx_queue_connection
       ~keep_alive:true
       ()
   in

@@ -100,6 +100,7 @@ type tx_queue = {
   max_size : int;
   max_transaction_batch_length : int option;
   max_lifespan_s : int;
+  conn_pool_size : int;
   tx_per_addr_limit : int64;
 }
 

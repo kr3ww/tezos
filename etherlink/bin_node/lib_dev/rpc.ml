@@ -185,10 +185,9 @@ module Forward_container
 
   let clear () = Lwt_result_syntax.return_unit
 
-  let tx_queue_tick ~evm_node_endpoint:_ = Lwt_result_syntax.return_unit
+  let tx_queue_tick () = Lwt_result_syntax.return_unit
 
-  let tx_queue_beacon ~evm_node_endpoint:_ ~tick_interval:_ =
-    Lwt_result_syntax.return_unit
+  let tx_queue_beacon ~tick_interval:_ = Lwt_result_syntax.return_unit
 
   let lock_transactions () = Lwt_result_syntax.return_unit
 
@@ -305,8 +304,18 @@ let main ~data_dir ~evm_node_endpoint ?evm_node_private_endpoint
              ~private_endpoint)
     | None ->
         let start, tx_container = Tx_queue.tx_container ~chain_family in
+        let conn_pool =
+          Octez_connpool.make
+            ~n:config.tx_queue.conn_pool_size
+            evm_node_endpoint
+        in
+        let*! () = Octez_connpool.warm conn_pool in
         let* () =
-          start ~config:config.tx_queue ~keep_alive:config.keep_alive ()
+          start
+            ~config:config.tx_queue
+            ~connection:(Pool conn_pool)
+            ~keep_alive:config.keep_alive
+            ()
         in
         return tx_container
   in
@@ -364,9 +373,7 @@ let main ~data_dir ~evm_node_endpoint ?evm_node_private_endpoint
     let (module Tx_container) =
       Services_backend_sig.tx_container_module tx_container
     in
-    Tx_container.tx_queue_beacon
-      ~evm_node_endpoint:(Rpc evm_node_endpoint)
-      ~tick_interval:0.05
+    Tx_container.tx_queue_beacon ~tick_interval:0.05
   and* () =
     Blueprints_follower.start
       ~multichain:enable_multichain

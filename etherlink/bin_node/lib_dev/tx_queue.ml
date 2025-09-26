@@ -6,7 +6,11 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-type parameters = {config : Configuration.tx_queue; keep_alive : bool}
+type parameters = {
+  config : Configuration.tx_queue;
+  connection : Services_backend_sig.connection_type;
+  keep_alive : bool;
+}
 
 type queue_variant = [`Accepted | `Refused]
 
@@ -35,11 +39,6 @@ type pending_request = {
 }
 
 type callback = all_variant variant_callback
-
-(** Inject transactions with either RPCs or on a websocket connection. *)
-type endpoint = Services_backend_sig.endpoint =
-  | Rpc of Uri.t
-  | Websocket of Websocket_client.t
 
 module Address_nonce = struct
   module S = String.Hashtbl
@@ -261,6 +260,7 @@ struct
     address_nonce : Address_nonce.t;
     config : Configuration.tx_queue;
     keep_alive : bool;
+    connection : Services_backend_sig.connection_type;
     mutable locked : bool;
   }
 
@@ -298,7 +298,7 @@ struct
           address : Tx.address;
         }
           -> (Ethereum_types.quantity, tztrace) t
-      | Tick : {evm_node_endpoint : endpoint} -> (unit, tztrace) t
+      | Tick : unit -> (unit, tztrace) t
       | Injection_confirmation : {
           txn_hash : Ethereum_types.hash;
           status : [`Accepted | `Refused];
@@ -345,13 +345,6 @@ struct
 
     let view req = View req
 
-    let endpoint_encoding =
-      let open Data_encoding in
-      conv
-        (function Rpc uri -> Uri.to_string uri | Websocket _ -> "[websocket]")
-        (fun _ -> assert false)
-        string
-
     let encoding =
       let open Data_encoding in
       (* This encoding is used to encode only *)
@@ -369,12 +362,8 @@ struct
           case
             Json_only
             ~title:"Tick"
-            (obj2
-               (req "request" (constant "tick"))
-               (req "evm_node_endpoint" endpoint_encoding))
-            (function
-              | View (Tick {evm_node_endpoint}) -> Some ((), evm_node_endpoint)
-              | _ -> None)
+            (obj1 (req "request" (constant "tick")))
+            (function View (Tick ()) -> Some () | _ -> None)
             (fun _ -> assert false);
           case
             Json_only
@@ -511,8 +500,7 @@ struct
 
     let uuid_seed = Random.get_state ()
 
-    let send_transactions_batch ~evm_node_endpoint ~keep_alive self transactions
-        =
+    let send_transactions_batch self transactions =
       let open Lwt_result_syntax in
       let module M = Map.Make (String) in
       let module Srt = Rpc_encodings.Send_raw_transaction in
@@ -549,64 +537,92 @@ struct
 
         let*! () = Tx_queue_events.injecting_transactions (List.length batch) in
 
-        let* responses =
-          match evm_node_endpoint with
-          | Rpc base ->
-              let* batch_response =
-                Rollup_services.call_service
-                  ~keep_alive
-                  ~base
-                  (Batch.dispatch_batch_service ~path:Resto.Path.root)
-                  ()
-                  ()
-                  (Batch batch)
-              in
-              return
-                (match batch_response with
-                | Singleton r -> [r]
-                | Batch rs -> rs)
-          | Websocket ws_client ->
-              List.map_ep
-                (fun req ->
-                  let*! response =
-                    Websocket_client.send_jsonrpc_request ws_client req
-                  in
-                  return Rpc_encodings.JSONRPC.{value = response; id = req.id})
-                batch
+        let process_response hashes (response : Rpc_encodings.JSONRPC.response)
+            =
+          match response.id with
+          | Some (Id_string req) -> (
+              match M.find_opt req hashes with
+              | Some txn_hash -> (
+                  match response.value with
+                  | Ok _hash_encoded ->
+                      let* () =
+                        let*! (_pushed : bool) =
+                          Worker.Queue.push_request
+                            self
+                            (Injection_confirmation
+                               {txn_hash; status = `Accepted})
+                        in
+                        return_unit
+                      in
+                      return (M.remove req hashes)
+                  | Error error ->
+                      let* () =
+                        let*! () = Tx_queue_events.rpc_error error in
+                        let*! (_pushed : bool) =
+                          Worker.Queue.push_request
+                            self
+                            (Injection_confirmation
+                               {txn_hash; status = `Refused})
+                        in
+                        return_unit
+                      in
+                      return (M.remove req hashes))
+              | None -> return hashes)
+          | _ -> failwith "Inconsistent response from the server"
         in
 
         let* missed_transactions =
-          List.fold_left_es
-            (fun hashes (response : Rpc_encodings.JSONRPC.response) ->
-              match response with
-              | {id = Some (Id_string req); value} -> (
-                  match (value, M.find_opt req hashes) with
-                  | value, Some txn_hash ->
-                      let* () =
-                        match value with
-                        | Ok _hash_encoded ->
-                            let*! (_pushed : bool) =
-                              Worker.Queue.push_request
-                                self
-                                (Injection_confirmation
-                                   {txn_hash; status = `Accepted})
-                            in
-                            return_unit
-                        | Error error ->
-                            let*! () = Tx_queue_events.rpc_error error in
-                            let*! (_pushed : bool) =
-                              Worker.Queue.push_request
-                                self
-                                (Injection_confirmation
-                                   {txn_hash; status = `Refused})
-                            in
-                            return_unit
+          match (Worker.state self).connection with
+          | Pool conn_pool ->
+              let req_to_string request =
+                Data_encoding.(
+                  request
+                  |> Json.construct Rpc_encodings.JSONRPC.request_encoding
+                  |> Json.to_string)
+              in
+              List.fold_left_es
+                (fun hashes req ->
+                  let* resp, body =
+                    Octez_connpool.post
+                      ~timeout:2.0
+                      ~headers:
+                        (Cohttp.Header.of_list
+                           [
+                             ("content-type", "application/json");
+                             ("accept", "application/json");
+                           ])
+                      ~body:(Cohttp_lwt.Body.of_string @@ req_to_string req)
+                      conn_pool
+                      ""
+                  in
+                  match
+                    ( Cohttp.Response.status resp,
+                      Data_encoding.Json.from_string body )
+                  with
+                  | `OK, Ok json ->
+                      let parsed =
+                        Data_encoding.Json.destruct
+                          Rpc_encodings.JSONRPC.response_encoding
+                          json
                       in
-                      return (M.remove req hashes)
-                  | _ -> return hashes)
-              | _ -> failwith "Inconsistent response from the server")
-            hashes
-            responses
+                      process_response hashes parsed
+                  | _, _ ->
+                      let*! () = Tx_queue_events.conn_pool_error resp in
+                      return hashes)
+                hashes
+                batch
+          | WsClient ws_client ->
+              let* responses =
+                List.map_ep
+                  (fun req ->
+                    let*! value =
+                      Websocket_client.send_jsonrpc_request ws_client req
+                    in
+                    return Rpc_encodings.JSONRPC.{value; id = req.id})
+                  batch
+              in
+              List.fold_left_es process_response hashes responses
+          | Unset -> return hashes
         in
 
         assert (M.is_empty missed_transactions) ;
@@ -624,6 +640,7 @@ struct
            keep_alive = _;
            locked = _;
            waiting_injection = _;
+           connection = _;
          } as state :
           state) =
       (* full matching so when a new element is added to the state it's not
@@ -852,7 +869,7 @@ struct
       | Find {txn_hash} ->
           protect @@ fun () ->
           return @@ Transaction_objects.find state.tx_object txn_hash
-      | Tick {evm_node_endpoint} ->
+      | Tick () ->
           protect @@ fun () ->
           let all_transactions = Queue.to_seq state.queue in
           let* transactions_to_inject, remaining_transactions =
@@ -902,11 +919,7 @@ struct
               let open Lwt_syntax in
               let* send_result =
                 protect @@ fun () ->
-                send_transactions_batch
-                  ~keep_alive:state.keep_alive
-                  ~evm_node_endpoint
-                  self
-                  transactions_to_inject
+                send_transactions_batch self transactions_to_inject
               in
               match send_result with
               | Ok () -> return_unit
@@ -1051,7 +1064,7 @@ struct
 
     type launch_error = tztrace
 
-    let on_launch _self () ({config; keep_alive} : parameters) =
+    let on_launch _self () ({config; connection; keep_alive} : parameters) =
       let open Lwt_result_syntax in
       return
         {
@@ -1070,6 +1083,7 @@ struct
              be revisited if needs be. *)
           config;
           keep_alive;
+          connection;
           locked = false;
         }
 
@@ -1196,13 +1210,12 @@ struct
     let*? w = Lazy.force worker in
     Worker.Queue.push_request_and_wait w Clear |> handle_request_error
 
-  let tx_queue_tick ~evm_node_endpoint =
-    bind_worker @@ fun w -> push_request w (Tick {evm_node_endpoint})
+  let tx_queue_tick () = bind_worker @@ fun w -> push_request w (Tick ())
 
-  let tx_queue_beacon ~evm_node_endpoint ~tick_interval =
+  let tx_queue_beacon ~tick_interval =
     let open Lwt_result_syntax in
     let rec loop () =
-      let* () = tx_queue_tick ~evm_node_endpoint in
+      let* () = tx_queue_tick () in
       let*! () = Lwt_unix.sleep tick_interval in
       loop ()
     in
@@ -1237,10 +1250,10 @@ struct
          {validate_tx; validation_state = initial_validation_state})
     |> handle_request_error
 
-  let start ~config ~keep_alive () =
+  let start ~config ~connection ~keep_alive () =
     let open Lwt_result_syntax in
     let* worker =
-      Worker.launch table () {config; keep_alive} (module Handlers)
+      Worker.launch table () {config; connection; keep_alive} (module Handlers)
     in
     Lwt.wakeup worker_waker worker ;
     let*! () = Tx_queue_events.is_ready () in

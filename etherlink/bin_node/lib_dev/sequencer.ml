@@ -233,6 +233,7 @@ let main ~data_dir ~cctxt ?(genesis_timestamp = Misc.now ())
     let* () =
       start
         ~config:configuration.tx_queue
+        ~connection:Unset
         ~keep_alive:configuration.keep_alive
         ()
     in

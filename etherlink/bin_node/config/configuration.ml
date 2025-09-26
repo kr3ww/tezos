@@ -85,6 +85,7 @@ type tx_queue = {
   max_size : int;
   max_transaction_batch_length : int option;
   max_lifespan_s : int;
+  conn_pool_size : int;
   tx_per_addr_limit : int64;
 }
 
@@ -93,6 +94,7 @@ let default_tx_queue =
     max_size = 1000;
     max_transaction_batch_length = None;
     max_lifespan_s = 4;
+    conn_pool_size = 4;
     tx_per_addr_limit = 16L;
   }
 
@@ -103,28 +105,36 @@ let tx_queue_encoding =
            max_size;
            max_transaction_batch_length;
            max_lifespan_s;
+           conn_pool_size;
            tx_per_addr_limit;
          }
        ->
-      (max_size, max_transaction_batch_length, max_lifespan_s, tx_per_addr_limit))
+      ( max_size,
+        max_transaction_batch_length,
+        max_lifespan_s,
+        conn_pool_size,
+        tx_per_addr_limit ))
     (fun ( max_size,
            max_transaction_batch_length,
            max_lifespan_s,
+           conn_pool_size,
            tx_per_addr_limit )
        ->
       {
         max_size;
         max_transaction_batch_length;
         max_lifespan_s;
+        conn_pool_size;
         tx_per_addr_limit;
       })
-    (obj4
+    (obj5
        (dft "max_size" int31 default_tx_queue.max_size)
        (dft
           "max_transaction_batch_length"
           (option int31)
           default_tx_queue.max_transaction_batch_length)
        (dft "max_lifespan" int31 default_tx_queue.max_lifespan_s)
+       (dft "conn_pool_size" int31 default_tx_queue.conn_pool_size)
        (dft "tx_per_addr_limit" int64 default_tx_queue.tx_per_addr_limit))
 
 type websocket_rate_limit = {

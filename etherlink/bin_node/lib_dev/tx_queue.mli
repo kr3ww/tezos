@@ -32,6 +32,7 @@ type callback = [`Accepted | `Confirmed | `Dropped | `Refused] -> unit Lwt.t
 val tx_container :
   chain_family:'f L2_types.chain_family ->
   (config:Configuration.tx_queue ->
+  connection:Services_backend_sig.connection_type ->
   keep_alive:bool ->
   unit ->
   unit tzresult Lwt.t)
