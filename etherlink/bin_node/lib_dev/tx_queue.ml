@@ -311,6 +311,9 @@ struct
           transactions : queue_request Seq.t;
         }
           -> (unit, tztrace) t
+      | Pending : {transactions : queue_request list} -> (unit, tztrace) t
+      (* This request is only for the sequencer to have a notion of
+         pending txs. *)
       | Drop : (unit, tztrace) t
       | Confirm_transactions : {
           confirmed_txs : Ethereum_types.hash Seq.t;
@@ -323,6 +326,7 @@ struct
     let name (type a b) (t : (a, b) t) =
       match t with
       | Inject _ -> "Inject"
+      | Pending _ -> "Pending"
       | Drop -> "Drop"
       | Confirm_transactions _ -> "Confirm_transactions"
       | Content -> "Content"
@@ -354,6 +358,12 @@ struct
               | View (Inject {evm_node_endpoint; transactions = _}) ->
                   Some ((), evm_node_endpoint)
               | _ -> None)
+            (fun _ -> assert false);
+          case
+            Json_only
+            ~title:"Pending"
+            (obj1 (req "request" (constant "pending")))
+            (function View (Pending _) -> Some () | _ -> None)
             (fun _ -> assert false);
           case
             Json_only
@@ -393,6 +403,7 @@ struct
       let open Format in
       match r with
       | Inject _ -> fprintf fmt "Inject"
+      | Pending _ -> fprintf fmt "Pending"
       | Drop -> fprintf fmt "Drop"
       | Clear -> fprintf fmt "Clear"
       | Content -> fprintf fmt "Content"
@@ -525,6 +536,13 @@ struct
       | Inject {evm_node_endpoint; transactions} ->
           protect @@ fun () ->
           send_transactions_batch state ~evm_node_endpoint transactions
+      | Pending {transactions} ->
+          protect @@ fun () ->
+          List.iter
+            (fun {hash; pending_callback; payload = _; queue_callback = _} ->
+              Pending_transactions.add state.pending hash pending_callback)
+            transactions ;
+          return_unit
       | Drop ->
           protect @@ fun () ->
           let txns =
@@ -672,6 +690,10 @@ struct
   let inject ~evm_node_endpoint ~transactions =
     bind_injector_worker @@ fun w ->
     injector_push_request w (Inject {evm_node_endpoint; transactions})
+
+  let pending ~transactions =
+    bind_injector_worker @@ fun w ->
+    injector_push_request w (Pending {transactions})
 
   let injector_drop () =
     bind_injector_worker @@ fun w -> injector_push_request w Drop
@@ -857,10 +879,12 @@ struct
     let pop_queue_until state ~validation_state ~validate_tx =
       let open Lwt_result_syntax in
       with_shared_info @@ fun shared_info ->
-      let rec aux validation_state rev_selected =
+      let rec aux validation_state (pending_txs, rev_selected) =
         match Queue.peek_opt state.queue with
-        | None -> return rev_selected
-        | Some {hash; payload; queue_callback; pending_callback = _} -> (
+        | None -> return (pending_txs, rev_selected)
+        | Some
+            ({hash; payload; queue_callback; pending_callback = _} as
+             full_tx_info) -> (
             (* caller_callback is already part of queue_callback, no
                necessary to recall it *)
             let raw_tx = Ethereum_types.hex_to_bytes payload in
@@ -874,11 +898,11 @@ struct
                 let*! () = Tx_queue_events.missing_tx_object hash in
                 let _ = Queue.take state.queue in
                 let*! () = queue_callback shared_info `Refused in
-                aux validation_state rev_selected
+                aux validation_state (pending_txs, rev_selected)
             | Some tx_object -> (
                 let* is_valid = validate_tx validation_state raw_tx tx_object in
                 match is_valid with
-                | `Stop -> return rev_selected
+                | `Stop -> return (pending_txs, rev_selected)
                 (* `Stop means that we don't pop transaction anymore. We
                    don't remove the last peek tx because it could be valid
                    for another call. *)
@@ -887,15 +911,19 @@ struct
                        by the caller. *)
                     let _ = Queue.take state.queue in
                     let*! () = queue_callback shared_info `Refused in
-                    aux validation_state rev_selected
+                    aux validation_state (pending_txs, rev_selected)
                 | `Keep validation_state ->
                     (* `Keep, the current tx was evaluated and was validated
                        by the caller. *)
                     let _ = Queue.take state.queue in
                     let*! () = queue_callback shared_info `Accepted in
-                    aux validation_state ((raw_tx, tx_object) :: rev_selected)))
+                    aux
+                      validation_state
+                      ( full_tx_info :: pending_txs,
+                        (raw_tx, tx_object) :: rev_selected )))
       in
-      let* rev_selected = aux validation_state [] in
+      let* txs_to_mark_pending, rev_selected = aux validation_state ([], []) in
+      let* () = pending ~transactions:txs_to_mark_pending in
       return @@ List.rev rev_selected
 
     let pending_callback ~tx_nonce ~addr ~tx_hash ~caller_callback =
