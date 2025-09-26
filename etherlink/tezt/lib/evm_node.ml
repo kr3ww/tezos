@@ -805,7 +805,7 @@ let mode_with_new_private_rpc (mode : mode) =
 
 let create ?(path = Uses.path Constant.octez_evm_node) ?name ?runner
     ?(mode = Proxy) ?history ?data_dir ?config_file ?rpc_addr ?rpc_port
-    ?restricted_rpcs ?spawn_rpc ?(websockets = false) endpoint =
+    ?restricted_rpcs ?spawn_rpc ?(websockets = true) endpoint =
   let arguments, rpc_addr, rpc_port =
     connection_arguments ?rpc_addr ?rpc_port ?runner ()
   in
@@ -1299,14 +1299,14 @@ let conditional_json_put_default ~name cond value_json ~default json =
       @@ if cond then value_json else default )
     json
 
+let json_put ~name v f json =
+  let value_json = f v in
+  JSON.put
+    (name, JSON.annotate ~origin:"evm_node.config_patch" @@ value_json)
+    json
+
 let optional_json_put ~name v f json =
-  match v with
-  | None -> json
-  | Some v ->
-      let value_json = f v in
-      JSON.put
-        (name, JSON.annotate ~origin:"evm_node.config_patch" @@ value_json)
-        json
+  match v with None -> json | Some v -> json_put ~name v f json
 
 (** [update_or_create_json ~origin key f json] is equivalent to
     [JSON.update key f json] but [json] can be [Null] in which case an
@@ -1322,7 +1322,8 @@ let update_or_create_json ~origin key f json =
 let patch_config_with_experimental_feature
     ?(drop_duplicate_when_injection = false)
     ?(blueprints_publisher_order_enabled = false) ?(next_wasm_runtime = true)
-    ?rpc_server ?spawn_rpc ?periodic_snapshot_path ?l2_chains () =
+    ?rpc_server ?spawn_rpc ?periodic_snapshot_path ?l2_chains
+    ?(node_to_node_com = `Auto) () =
   JSON.update "experimental_features" @@ fun json ->
   conditional_json_put
     drop_duplicate_when_injection
@@ -1356,6 +1357,10 @@ let patch_config_with_experimental_feature
                     ("chain_family", `String l2_chain_family);
                   ])
               l2_chains))
+  |> json_put ~name:"node_to_node_com" node_to_node_com (function
+       | `Auto -> `String "auto"
+       | `RPC -> `String "rpc"
+       | `Websocket -> `String "websocket")
 
 let patch_config_websockets_if_enabled ?max_message_length
     ?(monitor_heartbeat = true) ?rate_limit =
