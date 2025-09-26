@@ -206,6 +206,20 @@ impl<Host: Runtime> TezlinkCtx<'_, '_, Host> {
             }),
         );
     }
+
+    /// Update fields related to an operation
+    pub fn _update(
+        &mut self,
+        sender: AddressHash,
+        amount: i64,
+        self_address: AddressHash,
+        balance: i64,
+    ) {
+        self.sender = sender;
+        self.amount = amount;
+        self.self_address = self_address;
+        self.balance = balance;
+    }
 }
 
 /// Function to retrieve the hash of a TypedValue.
