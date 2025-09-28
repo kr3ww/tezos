@@ -8,15 +8,7 @@
 
 type parameters = {config : Configuration.tx_queue; keep_alive : bool}
 
-type queue_variant = [`Accepted | `Refused]
-
-type pending_variant = [`Confirmed | `Dropped]
-
-type all_variant = [queue_variant | pending_variant]
-
-type 'a variant_callback = 'a -> unit Lwt.t
-
-type callback = all_variant variant_callback
+type callback = [`Accepted | `Refused | `Confirmed | `Dropped] -> unit Lwt.t
 
 (** Inject transactions with either RPCs or on a websocket connection. *)
 type endpoint = Services_backend_sig.endpoint =
@@ -202,18 +194,16 @@ struct
   type queue_request = {
     hash : Ethereum_types.hash;
     payload : Ethereum_types.hex;  (** payload of the transaction *)
-    queue_callback : shared_info -> queue_variant variant_callback;
+    callback : shared_info -> callback;
         (** callback to call with the response given by the upstream
           node. *)
-    pending_callback : shared_info -> pending_variant variant_callback;
-        (** callback to call when the pending transaction have been confirmed or is dropped. *)
   }
 
   (** tx have been forwarded to the upstream node, now it's pending until confirmed. *)
   type pending_request = {
     since : Time.System.t;
         (** time when the transaction was injected into the upstream node. *)
-    pending_callback : shared_info -> pending_variant variant_callback;
+    callback : shared_info -> callback;
         (** callback to call when the pending transaction have been confirmed or is dropped. *)
   }
 
@@ -225,11 +215,11 @@ struct
 
     let empty ~start_size = S.create start_size
 
-    let add htbl (Hash (Hex hash)) pending_callback =
+    let add htbl (Hash (Hex hash)) callback =
       S.replace
         htbl
         hash
-        ({pending_callback; since = Time.System.now ()} : pending_request)
+        ({callback; since = Time.System.now ()} : pending_request)
 
     let pop htbl (Hash (Hex hash)) =
       match S.find htbl hash with
@@ -437,9 +427,7 @@ struct
       else
         let rev_batch, callbacks =
           Seq.fold_left
-            (fun (rev_batch, callbacks)
-                 {hash; payload; queue_callback; pending_callback}
-               ->
+            (fun (rev_batch, callbacks) {hash; payload; callback} ->
               Octez_telemetry.Trace.add_event (fun () ->
                   injector_tx_queue_event
                     ~attrs:Telemetry.Attributes.[Transaction.hash hash]
@@ -459,9 +447,7 @@ struct
                     id = Some (Id_string req_id);
                   }
               in
-              ( txn :: rev_batch,
-                M.add req_id (hash, queue_callback, pending_callback) callbacks
-              ))
+              (txn :: rev_batch, M.add req_id (hash, callback) callbacks))
             ([], M.empty)
             transactions
         in
@@ -502,18 +488,15 @@ struct
               match response with
               | {id = Some (Id_string req); value} -> (
                   match (value, M.find_opt req callbacks) with
-                  | value, Some (hash, queue_callback, pending_callback) ->
+                  | value, Some (hash, callback) ->
                       let* () =
                         match value with
                         | Ok _hash_encoded ->
-                            Pending_transactions.add
-                              state.pending
-                              hash
-                              pending_callback ;
-                            Lwt_result.ok (queue_callback shared_info `Accepted)
+                            Pending_transactions.add state.pending hash callback ;
+                            Lwt_result.ok (callback shared_info `Accepted)
                         | Error error ->
                             let*! () = Tx_queue_events.rpc_error error in
-                            Lwt_result.ok (queue_callback shared_info `Refused)
+                            Lwt_result.ok (callback shared_info `Refused)
                       in
                       return (M.remove req callbacks)
                   | _ -> return callbacks)
@@ -539,8 +522,8 @@ struct
       | Pending {transactions} ->
           protect @@ fun () ->
           List.iter
-            (fun {hash; pending_callback; payload = _; queue_callback = _} ->
-              Pending_transactions.add state.pending hash pending_callback)
+            (fun {hash; callback; payload = _} ->
+              Pending_transactions.add state.pending hash callback)
             transactions ;
           return_unit
       | Drop ->
@@ -553,8 +536,7 @@ struct
           let*! () =
             with_shared_info @@ fun shared_info ->
             List.iter_s
-              (fun {pending_callback; _} ->
-                pending_callback shared_info `Dropped)
+              (fun {callback; _} -> callback shared_info `Dropped)
               txns
           in
           return_unit
@@ -590,8 +572,7 @@ struct
               (fun hash ->
                 let callback = Pending_transactions.pop state.pending hash in
                 match callback with
-                | Some {pending_callback; _} ->
-                    pending_callback shared_info `Confirmed
+                | Some {callback; _} -> callback shared_info `Confirmed
                 | None ->
                     (* delayed transactions hashes are part of confirmed
                        txs *)
@@ -603,8 +584,7 @@ struct
             let*! () =
               with_shared_info @@ fun shared_info ->
               Seq.S.iter
-                (fun {pending_callback; _} ->
-                  pending_callback shared_info `Dropped)
+                (fun {callback; _} -> callback shared_info `Dropped)
                 dropped
             in
             (* Emptying the pending the dropped transactions *)
@@ -882,9 +862,7 @@ struct
       let rec aux validation_state (pending_txs, rev_selected) =
         match Queue.peek_opt state.queue with
         | None -> return (pending_txs, rev_selected)
-        | Some
-            ({hash; payload; queue_callback; pending_callback = _} as
-             full_tx_info) -> (
+        | Some ({hash; payload; callback} as full_tx_info) -> (
             (* caller_callback is already part of queue_callback, no
                necessary to recall it *)
             let raw_tx = Ethereum_types.hex_to_bytes payload in
@@ -897,7 +875,7 @@ struct
                    an inpossible case, we log it to investigate. *)
                 let*! () = Tx_queue_events.missing_tx_object hash in
                 let _ = Queue.take state.queue in
-                let*! () = queue_callback shared_info `Refused in
+                let*! () = callback shared_info `Refused in
                 aux validation_state (pending_txs, rev_selected)
             | Some tx_object -> (
                 let* is_valid = validate_tx validation_state raw_tx tx_object in
@@ -910,13 +888,13 @@ struct
                     (* `Drop, the current tx was evaluated and was refused
                        by the caller. *)
                     let _ = Queue.take state.queue in
-                    let*! () = queue_callback shared_info `Refused in
+                    let*! () = callback shared_info `Refused in
                     aux validation_state (pending_txs, rev_selected)
                 | `Keep validation_state ->
                     (* `Keep, the current tx was evaluated and was validated
                        by the caller. *)
                     let _ = Queue.take state.queue in
-                    let*! () = queue_callback shared_info `Accepted in
+                    let*! () = callback shared_info `Accepted in
                     aux
                       validation_state
                       ( full_tx_info :: pending_txs,
@@ -926,14 +904,16 @@ struct
       let* () = pending ~transactions:txs_to_mark_pending in
       return @@ List.rev rev_selected
 
-    let pending_callback ~tx_nonce ~addr ~tx_hash ~caller_callback =
-     fun shared_info (reason : pending_variant) ->
+    let callback ~tx_nonce ~addr ~tx_hash ~caller_callback =
+     fun shared_info reason ->
       let open Lwt_syntax in
       let addr_str = Tx.address_to_string addr in
       let* res =
         match reason with
         | `Dropped ->
             let* () = Tx_queue_events.transaction_dropped tx_hash in
+            Transactions_per_addr.decrement shared_info.tx_per_address addr ;
+            Transaction_objects.remove shared_info.tx_object tx_hash ;
             return
             @@ Address_nonce.remove
                  shared_info.address_nonce
@@ -942,55 +922,36 @@ struct
                  ~rm:Tx.bitset_remove_nonce
         | `Confirmed ->
             let* () = Tx_queue_events.transaction_confirmed tx_hash in
+            Transactions_per_addr.decrement shared_info.tx_per_address addr ;
+            Transaction_objects.remove shared_info.tx_object tx_hash ;
             return
             @@ Address_nonce.confirm_nonce
                  shared_info.address_nonce
                  ~addr:addr_str
                  ~nonce:tx_nonce
                  ~next:Tx.next_nonce
+        | `Accepted -> return_ok_unit
+        | `Refused ->
+            Transactions_per_addr.decrement shared_info.tx_per_address addr ;
+            Transaction_objects.remove shared_info.tx_object tx_hash ;
+            return
+            @@ Address_nonce.remove
+                 shared_info.address_nonce
+                 ~addr:addr_str
+                 ~nonce:tx_nonce
+                 ~rm:Tx.bitset_remove_nonce
       in
       let* () =
         match res with
         | Ok () -> return_unit
         | Error errs -> Tx_queue_events.callback_error errs
       in
-      Transactions_per_addr.decrement shared_info.tx_per_address addr ;
-      Transaction_objects.remove shared_info.tx_object tx_hash ;
       Lwt.dont_wait
-        (fun () -> caller_callback (reason :> all_variant))
+        (fun () -> caller_callback reason)
         (fun exn ->
           Tx_queue_events.callback_error__dont_wait__use_with_care
             [Error_monad.error_of_exn exn]) ;
       Lwt.return_unit
-
-    let queue_callback ~tx_nonce ~addr ~tx_hash ~caller_callback =
-      let addr_str = Tx.address_to_string addr in
-      fun shared_info (reason : queue_variant) ->
-        let open Lwt_syntax in
-        let* res =
-          match reason with
-          | `Accepted -> return_ok_unit
-          | `Refused ->
-              Transactions_per_addr.decrement shared_info.tx_per_address addr ;
-              Transaction_objects.remove shared_info.tx_object tx_hash ;
-              return
-              @@ Address_nonce.remove
-                   shared_info.address_nonce
-                   ~addr:addr_str
-                   ~nonce:tx_nonce
-                   ~rm:Tx.bitset_remove_nonce
-        in
-        let* () =
-          match res with
-          | Ok () -> return_unit
-          | Error errs -> Tx_queue_events.callback_error errs
-        in
-        Lwt.dont_wait
-          (fun () -> caller_callback (reason :> all_variant))
-          (fun exn ->
-            Tx_queue_events.callback_error__dont_wait__use_with_care
-              [Error_monad.error_of_exn exn]) ;
-        Lwt.return_unit
 
     let add_tx_to_queue state
         {next_nonce; payload; tx_object; callback = caller_callback} =
@@ -998,12 +959,7 @@ struct
       let addr = Tx.from_address_of_tx_object tx_object in
       let tx_nonce = Tx.nonce_of_tx_object tx_object in
       let tx_hash = Tx.hash_of_tx_object tx_object in
-      let pending_callback =
-        pending_callback ~tx_nonce ~addr ~tx_hash ~caller_callback
-      in
-      let queue_callback =
-        queue_callback ~tx_nonce ~addr ~tx_hash ~caller_callback
-      in
+      let callback = callback ~tx_nonce ~addr ~tx_hash ~caller_callback in
       let*! () =
         Tx_queue_events.add_transaction (Tx.hash_of_tx_object tx_object)
       in
@@ -1021,9 +977,7 @@ struct
           ~nonce:tx_nonce
           ~add:Tx.bitset_add_nonce
       in
-      Queue.add
-        {hash = tx_hash; payload; queue_callback; pending_callback}
-        state.queue ;
+      Queue.add {hash = tx_hash; payload; callback} state.queue ;
       return_unit
 
     let add state ({tx_object; _} as tx_info) =
