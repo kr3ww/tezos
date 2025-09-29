@@ -9,14 +9,14 @@ use serde::{Deserialize, Serialize};
 
 use tezos_crypto_rs::hash::{BlockHash, HashType};
 
-use crate::database::tezedge_database::{KVStoreKeyValueSchema, TezedgeDatabaseWithIterator};
+use crate::database::calathea_database::{CalatheaDatabaseWithIterator, KVStoreKeyValueSchema};
 use crate::persistent::database::{default_table_options, RocksDbKeyValueSchema};
 use crate::persistent::{BincodeEncoded, Decoder, Encoder, KeyValueSchema, SchemaError};
 use crate::{PersistentStorage, StorageError};
 
 use tezos_base::messages::{OperationsForBlock, OperationsForBlocksMessage};
 
-pub type OperationsStorageKV = dyn TezedgeDatabaseWithIterator<OperationsStorage> + Sync + Send;
+pub type OperationsStorageKV = dyn CalatheaDatabaseWithIterator<OperationsStorage> + Sync + Send;
 
 pub trait OperationsStorageReader: Sync + Send {
     fn get(&self, key: &OperationKey) -> Result<Option<OperationsForBlocksMessage>, StorageError>;

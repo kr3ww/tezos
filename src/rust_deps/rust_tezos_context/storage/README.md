@@ -1,4 +1,4 @@
-TezEdge storage
+Calathea storage
 ==============
 
 1. dbs - operational databases for storing metadata/indexes for block, operations, ...

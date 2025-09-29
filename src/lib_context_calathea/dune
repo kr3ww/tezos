@@ -2,8 +2,8 @@
 ; Edit file manifest/main.ml instead.
 
 (library
- (name tezos_context_tezedge)
- (public_name octez-libs.tezos-context-tezedge)
+ (name tezos_context_calathea)
+ (public_name octez-libs.tezos-context-calathea)
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-libs.base

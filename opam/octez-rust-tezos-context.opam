@@ -17,4 +17,4 @@ build: [
   ["dune" "runtest" "-p" name "-j" jobs] {with-test}
 ]
 available: os-family != "windows"
-synopsis: "OCaml API to Tezedge context"
+synopsis: "OCaml API to Calathea context"

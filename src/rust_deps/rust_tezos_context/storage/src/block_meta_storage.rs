@@ -16,16 +16,16 @@ use tezos_crypto_rs::hash::{
     OperationMetadataListListHash, ProtocolHash,
 };
 
-use crate::database::tezedge_database::{KVStoreKeyValueSchema, TezedgeDatabaseWithIterator};
+use crate::database::calathea_database::{CalatheaDatabaseWithIterator, KVStoreKeyValueSchema};
 use crate::persistent::database::{default_table_options, RocksDbKeyValueSchema};
 use crate::persistent::{BincodeEncoded, Decoder, Encoder, KeyValueSchema, SchemaError};
 use crate::predecessor_storage::{PredecessorKey, PredecessorStorage};
 use crate::{num_from_slice, PersistentStorage};
 use crate::{BlockHeaderWithHash, StorageError};
 
-pub type BlockMetaStorageKV = dyn TezedgeDatabaseWithIterator<BlockMetaStorage> + Sync + Send;
+pub type BlockMetaStorageKV = dyn CalatheaDatabaseWithIterator<BlockMetaStorage> + Sync + Send;
 pub type BlockAdditionalDataStorageKV =
-    dyn TezedgeDatabaseWithIterator<BlockAdditionalData> + Sync + Send;
+    dyn CalatheaDatabaseWithIterator<BlockAdditionalData> + Sync + Send;
 
 pub trait BlockMetaStorageReader: Sync + Send {
     fn get(&self, block_hash: &BlockHash) -> Result<Option<Meta>, StorageError>;
@@ -905,7 +905,7 @@ mod tests {
 
     use super::*;
     use crate::database;
-    use crate::database::tezedge_database::{TezedgeDatabase, TezedgeDatabaseBackendOptions};
+    use crate::database::calathea_database::{CalatheaDatabase, CalatheaDatabaseBackendOptions};
     use crate::tests_common;
 
     #[test]
@@ -1052,7 +1052,8 @@ mod tests {
             )
             .unwrap();
             let backend = database::rockdb_backend::RocksDBBackend::from_db(Arc::new(db)).unwrap();
-            let maindb = TezedgeDatabase::new(TezedgeDatabaseBackendOptions::RocksDB(backend), log);
+            let maindb =
+                CalatheaDatabase::new(CalatheaDatabaseBackendOptions::RocksDB(backend), log);
             let k: BlockHash = vec![44; 32].try_into().unwrap();
             let mut v = Meta {
                 is_applied: false,

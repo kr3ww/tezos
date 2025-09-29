@@ -1545,10 +1545,10 @@ let apply ?simulate ?cached_result ?(should_validate = true)
     } ~cache block_hash block_header operations =
   let open Lwt_result_syntax in
   let*! predecessor_context =
-    if cache = `Force_load && Context_ops.is_tezedge predecessor_context then
+    if cache = `Force_load && Context_ops.is_calathea predecessor_context then
       (* If we need to reload the context because of cache issues, we noticed
-         that it was not enough to simply replay the operation with Tezedge.
-         When we use Tezedge we must re-checkout the predecessor context so it
+         that it was not enough to simply replay the operation with Calathea.
+         When we use Calathea we must re-checkout the predecessor context so it
          reloads everything that's necessary. *)
       let index = Context_ops.index predecessor_context in
       Context_ops.checkout_exn index predecessor_resulting_context_hash

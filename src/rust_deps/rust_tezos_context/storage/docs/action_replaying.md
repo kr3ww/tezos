@@ -23,7 +23,7 @@ cargo run --release --bin context-actions-replayer -- --input /tmp/test_action_f
 
 Check log processing:
 ```
-dev@trace:~/tezedge$ cargo run --release --bin context-actions-replayer -- --input /tmp/test_action_file.data --output /tmp/context_action_replayer --context-kv-store rocksdb
+dev@trace:~/calathea$ cargo run --release --bin context-actions-replayer -- --input /tmp/test_action_file.data --output /tmp/context_action_replayer --context-kv-store rocksdb
     Finished release [optimized] target(s) in 0.26s
      Running `target/release/context-actions-replayer --input /tmp/test_action_file.data --output /tmp/context_action_replayer --context-kv-store rocksdb`
 Mar 24 09:20:21.070 INFO Context actions replayer starts..., target_context_kv_store: RocksDb, output_kv_store_dir: /tmp/context_action_replayer, output_stats_file: /tmp/context_action_replayer/RocksDb.stats.txt, input_file: /tmp/test_action_file.data
@@ -62,7 +62,7 @@ Mar 24 09:20:34.347 DEBG progress 99.7735849% - cycle nr: 0 block nr 1322 [22a2f
 Mar 24 09:20:34.353 DEBG progress 99.8490566% - cycle nr: 0 block nr 1323 [0ab5051298e44bafda6bbe91e3d7b20cc0558ebb24b2d442a24f70e03621ad9a] with 49 messages processed - 106 mb
 Mar 24 09:20:34.358 DEBG progress 99.9245283% - cycle nr: 0 block nr 1324 [0d5debe003599c10eab875e3a9e3f42f407d4f4aaa45132e1451a38dd4403b61] with 49 messages processed - 106 mb
 Mar 24 09:20:34.363 DEBG progress 100.0000000% - cycle nr: 0 block nr 1325 [edc03d23aeaef497cd81b42e5f8e1dbf077174462c267ebe7c5099e78fc9cb01] with 49 messages processed - 106 mb
-dev@trace:~/tezedge$
+dev@trace:~/calathea$
 ```
 - You can check also detailed generated statistics here:
 ```

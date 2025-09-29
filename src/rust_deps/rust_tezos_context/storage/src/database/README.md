@@ -1,6 +1,6 @@
 # Multi-Backend Database
 
-Multi-backend is an abstraction independent of the database api, this allows Tezedge node not have multiple databases configurable at runtime, currently available database backend options include
+Multi-backend is an abstraction independent of the database api, this allows Calathea node not have multiple databases configurable at runtime, currently available database backend options include
 
 - `sled` : Pure rust LSM key value store
 - `rocksdb` : Widely used LSM key value store from Facebook
@@ -20,7 +20,7 @@ Example:
 API
 
 ```rust
-pub trait TezedgeDatabaseBackendStore {
+pub trait CalatheaDatabaseBackendStore {
     fn put(&self, column: &'static str, key: &[u8], value: &[u8]) -> Result<(), Error>;
     fn delete(&self, column: &'static str, key: &[u8]) -> Result<(), Error>;
     fn merge(&self, column: &'static str, key: &[u8], value: &[u8]) -> Result<(), Error>;
@@ -50,7 +50,7 @@ pub trait TezedgeDatabaseBackendStore {
 }
 ```
 
-Database can be abstracted by implementing `TezedgeDatabaseBackendStore`
+Database can be abstracted by implementing `CalatheaDatabaseBackendStore`
 
 Examples:
 
@@ -61,10 +61,10 @@ Examples:
 
 [https://github.com/tezedge/tezedge/blob/develop/storage/src/database/sled_backend.rs](https://github.com/tezedge/tezedge/blob/develop/storage/src/database/sled_backend.rs)
 
-Edit `TezedgeDatabaseBackendConfiguration` enum and
+Edit `CalatheaDatabaseBackendConfiguration` enum and
 
 ```rust
-pub enum TezedgeDatabaseBackendConfiguration {
+pub enum CalatheaDatabaseBackendConfiguration {
     Sled,
     RocksDB,
     EdgeKV,
@@ -73,7 +73,7 @@ pub enum TezedgeDatabaseBackendConfiguration {
 ```
 
 ```rust
-impl TezedgeDatabaseBackendConfiguration {
+impl CalatheaDatabaseBackendConfiguration {
     ...
 
     pub fn supported_values(&self) -> Vec<&'static str> {
@@ -87,12 +87,12 @@ impl TezedgeDatabaseBackendConfiguration {
 ```
 
 ```rust
-pub fn new(backend_option: TezedgeDatabaseBackendOptions) -> Self {
+pub fn new(backend_option: CalatheaDatabaseBackendOptions) -> Self {
    match backend_option {
-      TezedgeDatabaseBackendOptions::SledDB(backend) => TezedgeDatabase {
+      CalatheaDatabaseBackendOptions::SledDB(backend) => CalatheaDatabase {
              backend: Arc::new(backend),
          },
-      TezedgeDatabaseBackendOptions::RocksDB(backend) => TezedgeDatabase {
+      CalatheaDatabaseBackendOptions::RocksDB(backend) => CalatheaDatabase {
          backend: Arc::new(backend),
       },
 			// Add match for backend
@@ -109,8 +109,8 @@ pub fn new(backend_option: TezedgeDatabaseBackendOptions) -> Self {
 
 ```
 # Open shell, type this code into the command line and then press Enter:
-git clone https://github.com/mambisi/tezedge
-cd tezedge
+git clone https://github.com/mambisi/calathea
+cd calathea
 git checkout muti-backend-database-documentation
 ```
 

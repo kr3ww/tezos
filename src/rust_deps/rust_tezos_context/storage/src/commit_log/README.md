@@ -1,6 +1,6 @@
 # Commit Log
 
-Commit log stores sequential data its used in Tezedge to store block headers, commit log stores data in a single file, commit log uses `zstd` for compression, compression is disabled by default, can be enabled when initializing commit log `CommitLog::new(path, true)` , the second argument of the initialization function enables or disables compression for commit log.
+Commit log stores sequential data its used in Calathea to store block headers, commit log stores data in a single file, commit log uses `zstd` for compression, compression is disabled by default, can be enabled when initializing commit log `CommitLog::new(path, true)` , the second argument of the initialization function enables or disables compression for commit log.
 
 ## Methods
 
@@ -58,12 +58,12 @@ for (index,msg) in messages {
 
 ### How to Run Test
 
-1. **Download TezEdge source code.**
+1. **Download Calathea source code.**
 
 ```
 # Open shell, type this code into the command line and then press Enter:
 git clone https://github.com/tezedge/tezedge
-cd tezedge
+cd calathea
 git checkout develop
 ```
 

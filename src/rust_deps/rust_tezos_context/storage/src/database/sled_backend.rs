@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 use crate::block_meta_storage;
-use crate::database::backend::{BackendIteratorMode, DBStats, TezedgeDatabaseBackendStore};
+use crate::database::backend::{BackendIteratorMode, CalatheaDatabaseBackendStore, DBStats};
+use crate::database::calathea_database::{KVStoreKeyValueSchema, TezdegeDatabaseBackendKV};
 use crate::database::error::Error;
-use crate::database::tezedge_database::{KVStoreKeyValueSchema, TezdegeDatabaseBackendKV};
 use crate::operations_meta_storage;
 use crate::{BlockMetaStorage, Direction, OperationsMetaStorage};
 use sled::{Config, IVec, Tree};
@@ -50,7 +50,7 @@ impl SledDBBackend {
     }
 }
 
-impl TezedgeDatabaseBackendStore for SledDBBackend {
+impl CalatheaDatabaseBackendStore for SledDBBackend {
     fn put(&self, column: &'static str, key: &[u8], value: &[u8]) -> Result<(), Error> {
         let mut stats = self.column_stats.write().map_err(|e| Error::GuardPoison {
             error: format!("{}", e),

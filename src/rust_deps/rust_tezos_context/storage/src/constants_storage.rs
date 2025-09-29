@@ -8,12 +8,12 @@ use rocksdb::{Cache, ColumnFamilyDescriptor};
 
 use tezos_crypto_rs::hash::ProtocolHash;
 
-use crate::database::tezedge_database::{KVStoreKeyValueSchema, TezedgeDatabaseWithIterator};
+use crate::database::calathea_database::{CalatheaDatabaseWithIterator, KVStoreKeyValueSchema};
 use crate::persistent::database::{default_table_options, RocksDbKeyValueSchema};
 use crate::persistent::KeyValueSchema;
 use crate::{IteratorMode, PersistentStorage, StorageError};
 
-pub type ConstantsStorageKV = dyn TezedgeDatabaseWithIterator<ConstantsStorage> + Sync + Send;
+pub type ConstantsStorageKV = dyn CalatheaDatabaseWithIterator<ConstantsStorage> + Sync + Send;
 
 type ConstantsKey = ProtocolHash;
 

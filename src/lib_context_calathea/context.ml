@@ -14,18 +14,18 @@
    it's handled really badly, we need to check thoroughly where it needs to be a
    [data_key]. *)
 
-module Tezedge = Octez_rust_tezos_context.Rust_tezedge_gen
+module Calathea = Octez_rust_tezos_context.Rust_calathea_gen
 
 [@@@warning "-duplicate-definitions"]
 
 type patch_context = t -> t tzresult Lwt.t
 
-(* TODO: get rid of this and use tezedge type directly *)
+(* TODO: get rid of this and use calathea type directly *)
 and extra_payload = {patch_context : patch_context option; base_path : string}
 
-and index = {index : Tezedge.index; extra : extra_payload}
+and index = {index : Calathea.index; extra : extra_payload}
 
-and t = {context : Tezedge.context; extra : extra_payload}
+and t = {context : Calathea.context; extra : extra_payload}
 
 [@@@warning "+duplicate-definitions"]
 
@@ -35,28 +35,28 @@ let data_key key = "data" :: key
 
 type value = bytes
 
-type tree = Tezedge.tree
+type tree = Calathea.tree
 
 let equal_config _ _ = assert false
 
 let mem_tree ctxt key =
-  Lwt.return (Tezedge.mem_tree ctxt.context (data_key key))
+  Lwt.return (Calathea.mem_tree ctxt.context (data_key key))
 
-let find_raw ctxt key = Tezedge.find ctxt.context key
+let find_raw ctxt key = Calathea.find ctxt.context key
 
 let find ctxt key = Lwt.return (find_raw ctxt (data_key key))
 
 let find_tree ctxt key =
-  Lwt.return (Tezedge.find_tree ctxt.context (data_key key))
+  Lwt.return (Calathea.find_tree ctxt.context (data_key key))
 
 let list ctxt ?offset ?length key =
   Lwt.return @@ Array.to_list
-  @@ Tezedge.list ctxt.context offset length (data_key key)
+  @@ Calathea.list ctxt.context offset length (data_key key)
 
-let length ctxt key = Lwt.return (Tezedge.length ctxt.context (data_key key))
+let length ctxt key = Lwt.return (Calathea.length ctxt.context (data_key key))
 
 let add_raw {context; extra} (key : key) (v : value) =
-  let context = Tezedge.add context key v in
+  let context = Calathea.add context key v in
   Lwt.return {context; extra}
 
 let add (ctxt : t) (key : key) (v : value) = add_raw ctxt (data_key key) v
@@ -64,11 +64,11 @@ let add (ctxt : t) (key : key) (v : value) = add_raw ctxt (data_key key) v
 [@@@warning "+duplicate-definitions"]
 
 let add_tree {context; extra} key tree =
-  let context = Tezedge.add_tree context (data_key key) tree in
+  let context = Calathea.add_tree context (data_key key) tree in
   Lwt.return {context; extra}
 
 let remove_raw {context; extra} key =
-  let context = Tezedge.remove context key in
+  let context = Calathea.remove context key in
   Lwt.return {context; extra}
 
 let remove ctxt key = remove_raw ctxt (data_key key)
@@ -76,46 +76,46 @@ let remove ctxt key = remove_raw ctxt (data_key key)
 let config _ = assert false
 
 module Tree = struct
-  let mem tree key = Lwt.return (Tezedge.tree_mem tree key)
+  let mem tree key = Lwt.return (Calathea.tree_mem tree key)
 
-  let mem_tree tree key = Lwt.return (Tezedge.tree_mem_tree tree key)
+  let mem_tree tree key = Lwt.return (Calathea.tree_mem_tree tree key)
 
-  let find tree key = Lwt.return (Tezedge.tree_find tree key)
+  let find tree key = Lwt.return (Calathea.tree_find tree key)
 
-  let find_tree tree key = Lwt.return (Tezedge.tree_find_tree tree key)
+  let find_tree tree key = Lwt.return (Calathea.tree_find_tree tree key)
 
   let list tree ?offset ?length key =
-    Lwt.return @@ Array.to_list @@ Tezedge.tree_list tree offset length key
+    Lwt.return @@ Array.to_list @@ Calathea.tree_list tree offset length key
 
-  let length tree key = Lwt.return (Tezedge.tree_length tree key)
+  let length tree key = Lwt.return (Calathea.tree_length tree key)
 
-  let add tree key value = Lwt.return (Tezedge.tree_add tree key value)
+  let add tree key value = Lwt.return (Calathea.tree_add tree key value)
 
   let add_tree tree key value =
-    Lwt.return (Tezedge.tree_add_tree tree key value)
+    Lwt.return (Calathea.tree_add_tree tree key value)
 
-  let remove tree key = Lwt.return (Tezedge.tree_remove tree key)
+  let remove tree key = Lwt.return (Calathea.tree_remove tree key)
 
   let fold ?depth t k ~order ~init ~f =
     let open Lwt_syntax in
-    let depth : Tezedge.o_caml_depth option =
+    let depth : Calathea.o_caml_depth option =
       Option.map
         (function
-          | `Eq i -> Tezedge.Eq i
+          | `Eq i -> Calathea.Eq i
           | `Le i -> Le i
           | `Lt i -> Lt i
           | `Ge i -> Ge i
           | `Gt i -> Gt i)
         depth
     in
-    let order : Tezedge.o_caml_order =
+    let order : Calathea.o_caml_order =
       match order with
-      | `Sorted -> Tezedge.Sorted
-      | `Undefined -> Tezedge.Undefined
+      | `Sorted -> Calathea.Sorted
+      | `Undefined -> Calathea.Undefined
     in
-    let walker = Tezedge.make_tree_walker t depth k order in
+    let walker = Calathea.make_tree_walker t depth k order in
     let rec aux acc =
-      match Tezedge.tree_walker_next walker with
+      match Calathea.tree_walker_next walker with
       | None -> Lwt.return acc
       | Some (key, tree) ->
           let* acc = f (Array.to_list key) tree acc in
@@ -125,24 +125,26 @@ module Tree = struct
 
   let config _ = assert false
 
-  let empty {context; _} = Tezedge.tree_empty context
+  let empty {context; _} = Calathea.tree_empty context
 
-  let is_empty tree = Tezedge.tree_is_empty tree
+  let is_empty tree = Calathea.tree_is_empty tree
 
   let kind tree =
-    match Tezedge.tree_kind tree with Tezedge.Value -> `Value | Tree -> `Tree
+    match Calathea.tree_kind tree with
+    | Calathea.Value -> `Value
+    | Tree -> `Tree
 
-  let to_value tree = Lwt.return (Tezedge.tree_to_value tree)
+  let to_value tree = Lwt.return (Calathea.tree_to_value tree)
 
   let of_value ctxt value =
-    Lwt.return (Tezedge.tree_of_value ctxt.context value)
+    Lwt.return (Calathea.tree_of_value ctxt.context value)
 
-  let hash tree = Context_hash.of_bytes_exn @@ Tezedge.tree_hash tree
+  let hash tree = Context_hash.of_bytes_exn @@ Calathea.tree_hash tree
 
-  let equal tree1 tree2 = Tezedge.tree_equal tree1 tree2
+  let equal tree1 tree2 = Calathea.tree_equal tree1 tree2
 
   let clear ?depth:_ _ =
-    (* It wasn't implemented in Tezedge branch, we'll see. *)
+    (* It wasn't implemented in Calathea branch, we'll see. *)
     assert false
 
   let pp _ _ = assert false
@@ -172,13 +174,13 @@ let verify_tree_proof _ _ = assert false
 let verify_stream_proof _ _ = assert false
 
 let fold ?depth t k ~order ~init ~f =
-  let tree = Tezedge.get_tree t.context in
+  let tree = Calathea.get_tree t.context in
   Tree.fold ?depth tree (data_key k) ~order ~init ~f
 
-let mem ctxt key = Lwt.return (Tezedge.mem ctxt.context (data_key key))
+let mem ctxt key = Lwt.return (Calathea.mem ctxt.context (data_key key))
 
 let index {context; extra} =
-  let index = Tezedge.index context in
+  let index = Calathea.index context in
   {index; extra}
 
 (* Copied from Tezos_base_unix.Socket *)
@@ -192,15 +194,19 @@ let init ?patch_context ?(readonly = false) dir =
   let socket_path =
     Filename.concat
       temp_dir
-      ("tezedge." ^ string_of_int (Unix.getgid ()) ^ ".sock")
+      ("calathea." ^ string_of_int (Unix.getgid ()) ^ ".sock")
   in
-  let index = Tezedge.index_init dir readonly socket_path in
+  let index = Calathea.index_init dir readonly socket_path in
   {index; extra = {patch_context; base_path = dir}}
 
-let close index = Tezedge.index_close index.index
+let close index = Calathea.index_close index.index
 
 let raw_commit ~time ?(message = "") context =
-  Tezedge.commit context.context (Time.Protocol.to_seconds time) "Tezos" message
+  Calathea.commit
+    context.context
+    (Time.Protocol.to_seconds time)
+    "Tezos"
+    message
 
 let commit ~time ?message context =
   Lwt.return @@ Context_hash.of_bytes_exn @@ raw_commit ~time ?message context
@@ -218,13 +224,13 @@ let fork_test_chain t ~protocol ~expiration =
 
 let hash ~time ?(message = "") {context; _} =
   let hash =
-    Tezedge.hash context (Time.Protocol.to_seconds time) "Tezos" message
+    Calathea.hash context (Time.Protocol.to_seconds time) "Tezos" message
   in
   Context_hash.of_bytes_exn hash
 
 let commit_genesis {index; extra} ~chain_id:_ ~time ~protocol =
   let open Lwt_result_syntax in
-  let context = Tezedge.context_init index in
+  let context = Calathea.context_init index in
   let context = {context; extra} in
   let* context =
     match extra.patch_context with
@@ -237,12 +243,12 @@ let commit_genesis {index; extra} ~chain_id:_ ~time ~protocol =
   return commit
 
 let exists (index : index) context_hash =
-  Tezedge.exists index.index context_hash
+  Calathea.exists index.index context_hash
 
 let checkout {index; extra} context_hash =
   Option.map
     (fun context -> {context; extra})
-    (Tezedge.checkout index context_hash)
+    (Calathea.checkout index context_hash)
 
 let checkout_exn index context_hash =
   match checkout index context_hash with
@@ -292,4 +298,4 @@ let commit_test_chain_genesis _ _ = assert false
 let merkle_tree_v2 _ctx _leaf_kind _key = assert false
 
 let export_snapshot {index = _; extra = {base_path; _}} context_hash ~path =
-  Tezedge.export_snapshot base_path context_hash path
+  Calathea.export_snapshot base_path context_hash path

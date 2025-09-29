@@ -14,19 +14,19 @@ use tezos_crypto_rs::hash::{ContextHash, FromBytesError};
 use crate::hash::HashingError;
 use crate::persistent::DBError;
 
-/// Print logs on stdout with the prefix `[tezedge.gc]`
+/// Print logs on stdout with the prefix `[calathea.gc]`
 macro_rules! log {
-    () => (println!("[tezedge.gc]"));
+    () => (println!("[calathea.gc]"));
     ($($arg:tt)*) => ({
-        println!("[tezedge.gc] {}", format_args!($($arg)*))
+        println!("[calathea.gc] {}", format_args!($($arg)*))
     })
 }
 
-/// Print logs on stderr with the prefix `[tezedge.gc]`
+/// Print logs on stderr with the prefix `[calathea.gc]`
 macro_rules! elog {
-    () => (eprintln!("[tezedge.gc]"));
+    () => (eprintln!("[calathea.gc]"));
     ($($arg:tt)*) => ({
-        eprintln!("[tezedge.gc] {}", format_args!($($arg)*));
+        eprintln!("[calathea.gc] {}", format_args!($($arg)*));
     })
 }
 

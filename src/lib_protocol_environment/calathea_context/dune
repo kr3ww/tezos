@@ -2,13 +2,13 @@
 ; Edit file manifest/main.ml instead.
 
 (library
- (name tezos_tezedge_context)
- (public_name octez-shell-libs.tezedge-context)
+ (name tezos_calathea_context)
+ (public_name octez-shell-libs.calathea-context)
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-libs.base
   octez-proto-libs.protocol-environment
-  octez-libs.tezos-context-tezedge)
+  octez-libs.tezos-context-calathea)
  (flags
   (:standard)
   -open Tezos_base.TzPervasives))

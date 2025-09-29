@@ -3,7 +3,7 @@
 
 // #![forbid(unsafe_code)]
 
-//! TezEdge implementation of the context API and storage for the Tezos economic protocol
+//! Calathea implementation of the context API and storage for the Tezos economic protocol
 //!
 //! ```no_compile
 //!                                                +----------+
@@ -113,19 +113,19 @@
 //! functionality that interacts with the repository (commit and checkout).
 //!
 
-/// Print logs on stdout with the prefix `[tezedge.context]`
+/// Print logs on stdout with the prefix `[calathea.context]`
 macro_rules! log {
-    () => (println!("[tezedge.context]"));
+    () => (println!("[calathea.context]"));
     ($($arg:tt)*) => ({
-        println!("[tezedge.context] {}", format_args!($($arg)*))
+        println!("[calathea.context] {}", format_args!($($arg)*))
     })
 }
 
-/// Print logs on stderr with the prefix `[tezedge.context]`
+/// Print logs on stderr with the prefix `[calathea.context]`
 macro_rules! elog {
-    () => (eprintln!("[tezedge.context]"));
+    () => (eprintln!("[calathea.context]"));
     ($($arg:tt)*) => ({
-        eprintln!("[tezedge.context] {}", format_args!($($arg)*));
+        eprintln!("[calathea.context] {}", format_args!($($arg)*));
     })
 }
 
@@ -150,10 +150,10 @@ use persistent::{DBError, KeyValueStoreBackend};
 use tezos_context_api::{ContextKey, ContextKeyOwned, ContextValue, StringTreeObject};
 use thiserror::Error;
 
+pub use calathea_context::CalatheaContext;
+pub use calathea_context::CalatheaIndex;
+pub use calathea_context::PatchContextFunction;
 pub use hash::ObjectHash;
-pub use tezedge_context::PatchContextFunction;
-pub use tezedge_context::TezedgeContext;
-pub use tezedge_context::TezedgeIndex;
 use tezos_timing::ContextMemoryUsage;
 use working_tree::working_tree::FoldOrder;
 use working_tree::working_tree::{FoldDepth, TreeWalker, WorkingTree};
@@ -166,8 +166,8 @@ pub mod persistent;
 
 use crate::persistent::{Flushable, Persistable};
 
+pub mod calathea_context;
 pub mod kv_store;
-pub mod tezedge_context;
 
 /// An unique tree identifier during a block application
 pub type TreeId = i32;
@@ -466,27 +466,27 @@ use std::sync::Arc;
 
 // TODO: move this static and its accessors to a better place
 lazy_static! {
-    pub static ref TEZEDGE_CONTEXT_REPOSITORY: RwLock<Option<Arc<RwLock<ContextKeyValueStore>>>> =
+    pub static ref CALATHEA_CONTEXT_REPOSITORY: RwLock<Option<Arc<RwLock<ContextKeyValueStore>>>> =
         RwLock::new(None);
 }
 
 #[derive(Debug)]
-pub enum TezedgeIndexError {
+pub enum CalatheaIndexError {
     LockPoisonError,
 }
 
 // Set the repository so that it can be accessed by the context IPC
-fn set_context_index(index: &TezedgeIndex) -> Result<(), TezedgeIndexError> {
-    TEZEDGE_CONTEXT_REPOSITORY
+fn set_context_index(index: &CalatheaIndex) -> Result<(), CalatheaIndexError> {
+    CALATHEA_CONTEXT_REPOSITORY
         .write()
         .replace(Arc::clone(&index.repository));
     Ok(())
 }
 
 // Obtain the context index (for context IPC access)
-pub fn get_context_index() -> Result<Option<TezedgeIndex>, TezedgeIndexError> {
-    Ok(TEZEDGE_CONTEXT_REPOSITORY
+pub fn get_context_index() -> Result<Option<CalatheaIndex>, CalatheaIndexError> {
+    Ok(CALATHEA_CONTEXT_REPOSITORY
         .read()
         .as_ref()
-        .map(|repository| TezedgeIndex::new(Arc::clone(repository), None)))
+        .map(|repository| CalatheaIndex::new(Arc::clone(repository), None)))
 }

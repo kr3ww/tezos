@@ -10,12 +10,12 @@ use num::BigInt;
 use rocksdb::{Cache, ColumnFamilyDescriptor};
 use serde::{Deserialize, Serialize};
 
-use crate::database::tezedge_database::{KVStoreKeyValueSchema, TezedgeDatabaseWithIterator};
+use crate::database::calathea_database::{CalatheaDatabaseWithIterator, KVStoreKeyValueSchema};
 use crate::persistent::database::{default_table_options, RocksDbKeyValueSchema};
 use crate::persistent::KeyValueSchema;
 use crate::{PersistentStorage, StorageError};
 
-pub type RewardStorageKV = dyn TezedgeDatabaseWithIterator<RewardStorage> + Sync + Send;
+pub type RewardStorageKV = dyn CalatheaDatabaseWithIterator<RewardStorage> + Sync + Send;
 
 /// Cycle number
 type RewardKey = i32;

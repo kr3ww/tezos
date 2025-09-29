@@ -9,13 +9,13 @@ use serde::{Deserialize, Serialize};
 use tezos_crypto_rs::hash::BlockHash;
 
 use crate::block_meta_storage::Meta;
-use crate::database::tezedge_database::{KVStoreKeyValueSchema, TezedgeDatabaseWithIterator};
+use crate::database::calathea_database::{CalatheaDatabaseWithIterator, KVStoreKeyValueSchema};
 use crate::persistent::database::{default_table_options, RocksDbKeyValueSchema};
 use crate::persistent::{BincodeEncoded, KeyValueSchema};
 use crate::{PersistentStorage, StorageError};
 
 pub type PredecessorsIndexStorageKV =
-    dyn TezedgeDatabaseWithIterator<PredecessorStorage> + Sync + Send;
+    dyn CalatheaDatabaseWithIterator<PredecessorStorage> + Sync + Send;
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct PredecessorKey {

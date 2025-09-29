@@ -2,8 +2,8 @@ use std::{ops::DerefMut, rc::Rc};
 
 use ocaml::{FromValue, Pointer, Runtime, Value};
 use tezos_context::{
-    self, IndexApi, ProtocolContextApi, ShellContextApi, TezedgeContext, TezedgeIndex,
-    initializer::initialize_tezedge_index,
+    self, CalatheaContext, CalatheaIndex, IndexApi, ProtocolContextApi, ShellContextApi,
+    initializer::initialize_calathea_index,
     kv_store,
     working_tree::{
         DirEntryKind,
@@ -12,17 +12,17 @@ use tezos_context::{
     },
 };
 use tezos_context_api::{
-    ContextKvStoreConfiguration, TezosContextTezEdgeStorageConfiguration,
-    TezosContextTezedgeOnDiskBackendOptions,
+    ContextKvStoreConfiguration, TezosContextCalatheaOnDiskBackendOptions,
+    TezosContextCalatheaStorageConfiguration,
 };
 use tezos_crypto_rs::hash::{ContextHash, HashTrait};
 
 #[ocaml::sig]
-pub struct Index(TezedgeIndex);
+pub struct Index(CalatheaIndex);
 ocaml::custom!(Index);
 
 #[ocaml::sig]
-pub struct Context(TezedgeContext);
+pub struct Context(CalatheaContext);
 ocaml::custom!(Context);
 
 #[ocaml::sig]
@@ -71,7 +71,7 @@ use slog_term;
 #[ocaml::sig("string -> bool -> string -> index")]
 pub fn index_init(base_path: String, read_only: bool, ipc_socket_path: String) -> Pointer<Index> {
     let storage_configuration = if read_only {
-        TezosContextTezEdgeStorageConfiguration {
+        TezosContextCalatheaStorageConfiguration {
             backend: ContextKvStoreConfiguration::ReadOnlyIpc,
             ipc_socket_path: Some(ipc_socket_path),
         }
@@ -91,16 +91,18 @@ pub fn index_init(base_path: String, read_only: bool, ipc_socket_path: String) -
             println!("handle_incoming_connections");
             server.handle_incoming_connections(&log);
         });
-        TezosContextTezEdgeStorageConfiguration {
-            backend: ContextKvStoreConfiguration::OnDisk(TezosContextTezedgeOnDiskBackendOptions {
-                base_path,
-                startup_check: true,
-            }),
+        TezosContextCalatheaStorageConfiguration {
+            backend: ContextKvStoreConfiguration::OnDisk(
+                TezosContextCalatheaOnDiskBackendOptions {
+                    base_path,
+                    startup_check: true,
+                },
+            ),
             ipc_socket_path: Some(ipc_socket_path),
         }
     };
     Pointer::alloc_custom(Index(
-        initialize_tezedge_index(&storage_configuration, None).expect("index_init"),
+        initialize_calathea_index(&storage_configuration, None).expect("index_init"),
     ))
 }
 
@@ -122,7 +124,7 @@ pub fn index(mut context: Pointer<Context>) -> Pointer<Index> {
 #[ocaml::sig("index -> context")]
 pub fn context_init(mut index: Pointer<Index>) -> Pointer<Context> {
     let index = index.as_mut();
-    let context = TezedgeContext::new(index.0.clone(), None, None);
+    let context = CalatheaContext::new(index.0.clone(), None, None);
     Pointer::alloc_custom(Context(context))
 }
 
@@ -264,7 +266,7 @@ pub fn length(mut ctxt: Pointer<Context>, key: ocaml::List<String>) -> usize {
     let x = ctxt.as_mut();
     let key: Vec<String> = key.into_vec();
     let key: Vec<&str> = key.iter().map(|s| s.as_str()).collect();
-    // TODO: There is a dedicated function in tezedge.
+    // TODO: There is a dedicated function in calathea.
     x.0.list(None, None, &key).expect("length").len()
 }
 
@@ -358,7 +360,7 @@ pub fn tree_walker_next(
 #[ocaml::func]
 #[ocaml::sig("context -> tree")]
 pub fn get_tree(mut context: Pointer<Context>) -> Pointer<Tree> {
-    let context: TezedgeContext = context.as_mut().0.clone();
+    let context: CalatheaContext = context.as_mut().0.clone();
     let tree = Rc::clone(&context.tree);
     ocaml::Pointer::alloc_custom(tree.into())
 }

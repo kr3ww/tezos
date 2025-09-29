@@ -1,7 +1,7 @@
 // Copyright (c) SimpleStaking, Viable Systems and Tezedge Contributors
 // SPDX-License-Identifier: MIT
 
-use crate::database::backend::{BackendIteratorMode, DBStats, TezedgeDatabaseBackendStore};
+use crate::database::backend::{BackendIteratorMode, CalatheaDatabaseBackendStore, DBStats};
 use crate::database::edgekv_backend::EdgeKVBackend;
 use crate::database::error::Error;
 use crate::database::rockdb_backend::RocksDBBackend;
@@ -82,23 +82,23 @@ pub type List<S> = Vec<(
     Result<<S as KeyValueSchema>::Value, SchemaError>,
 )>;
 
-pub enum TezedgeDatabaseBackendOptions {
+pub enum CalatheaDatabaseBackendOptions {
     SledDB(SledDBBackend),
     RocksDB(RocksDBBackend),
     EdgeKV(EdgeKVBackend),
 }
 
 #[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq, Hash, EnumIter)]
-pub enum TezedgeDatabaseBackendConfiguration {
+pub enum CalatheaDatabaseBackendConfiguration {
     Sled,
     RocksDB,
     EdgeKV,
 }
 
-impl TezedgeDatabaseBackendConfiguration {
+impl CalatheaDatabaseBackendConfiguration {
     pub fn possible_values() -> Vec<&'static str> {
         let mut possible_values = Vec::new();
-        for sp in TezedgeDatabaseBackendConfiguration::iter() {
+        for sp in CalatheaDatabaseBackendConfiguration::iter() {
             possible_values.extend(sp.supported_values());
         }
         possible_values
@@ -115,54 +115,54 @@ impl TezedgeDatabaseBackendConfiguration {
 
 #[allow(dead_code)]
 #[derive(Debug, Clone)]
-pub struct TezedgeDatabaseBackendConfigurationError(String);
+pub struct CalatheaDatabaseBackendConfigurationError(String);
 
-impl FromStr for TezedgeDatabaseBackendConfiguration {
-    type Err = TezedgeDatabaseBackendConfigurationError;
+impl FromStr for CalatheaDatabaseBackendConfiguration {
+    type Err = CalatheaDatabaseBackendConfigurationError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         let s = s.to_ascii_lowercase();
-        for sp in TezedgeDatabaseBackendConfiguration::iter() {
+        for sp in CalatheaDatabaseBackendConfiguration::iter() {
             if sp.supported_values().contains(&s.as_str()) {
                 return Ok(sp);
             }
         }
 
-        Err(TezedgeDatabaseBackendConfigurationError(format!(
+        Err(CalatheaDatabaseBackendConfigurationError(format!(
             "Invalid backend name: {}",
             s
         )))
     }
 }
 
-pub trait TezdegeDatabaseBackendKV: TezedgeDatabaseBackendStore {}
+pub trait TezdegeDatabaseBackendKV: CalatheaDatabaseBackendStore {}
 
-pub type TezedgeDatabaseBackend = dyn TezdegeDatabaseBackendKV + Send + Sync;
+pub type CalatheaDatabaseBackend = dyn TezdegeDatabaseBackendKV + Send + Sync;
 
-pub trait TezedgeDatabaseWithIterator<S: KVStoreKeyValueSchema>:
+pub trait CalatheaDatabaseWithIterator<S: KVStoreKeyValueSchema>:
     KVStore<S> + KVStoreWithSchemaIterator<S>
 {
 }
 
-impl<S: KVStoreKeyValueSchema> TezedgeDatabaseWithIterator<S> for TezedgeDatabase {}
+impl<S: KVStoreKeyValueSchema> CalatheaDatabaseWithIterator<S> for CalatheaDatabase {}
 
-pub struct TezedgeDatabase {
-    backend: Arc<TezedgeDatabaseBackend>,
+pub struct CalatheaDatabase {
+    backend: Arc<CalatheaDatabaseBackend>,
     log: slog::Logger,
 }
 
-impl TezedgeDatabase {
-    pub fn new(backend_option: TezedgeDatabaseBackendOptions, log: Logger) -> Self {
+impl CalatheaDatabase {
+    pub fn new(backend_option: CalatheaDatabaseBackendOptions, log: Logger) -> Self {
         match backend_option {
-            TezedgeDatabaseBackendOptions::SledDB(backend) => TezedgeDatabase {
+            CalatheaDatabaseBackendOptions::SledDB(backend) => CalatheaDatabase {
                 backend: Arc::new(backend),
                 log: log.clone(),
             },
-            TezedgeDatabaseBackendOptions::RocksDB(backend) => TezedgeDatabase {
+            CalatheaDatabaseBackendOptions::RocksDB(backend) => CalatheaDatabase {
                 backend: Arc::new(backend),
                 log: log.clone(),
             },
-            TezedgeDatabaseBackendOptions::EdgeKV(backend) => TezedgeDatabase {
+            CalatheaDatabaseBackendOptions::EdgeKV(backend) => CalatheaDatabase {
                 backend: Arc::new(backend),
                 log: log.clone(),
             },
@@ -187,13 +187,13 @@ impl TezedgeDatabase {
     }
 }
 
-impl Drop for TezedgeDatabase {
+impl Drop for CalatheaDatabase {
     fn drop(&mut self) {
         self.flush_checked();
     }
 }
 
-impl<S: KVStoreKeyValueSchema> KVStore<S> for TezedgeDatabase {
+impl<S: KVStoreKeyValueSchema> KVStore<S> for CalatheaDatabase {
     fn put(&self, key: &S::Key, value: &S::Value) -> Result<(), Error> {
         let key = key.encode()?;
         let value = value.encode()?;
@@ -247,7 +247,7 @@ impl<S: KVStoreKeyValueSchema> KVStore<S> for TezedgeDatabase {
     }
 }
 
-impl TezedgeDatabase {
+impl CalatheaDatabase {
     pub fn size(&self) -> HashMap<&'static str, usize> {
         self.backend.size()
     }
@@ -258,7 +258,7 @@ impl TezedgeDatabase {
     }
 }
 
-impl<S: KVStoreKeyValueSchema> KVStoreWithSchemaIterator<S> for TezedgeDatabase {
+impl<S: KVStoreKeyValueSchema> KVStoreWithSchemaIterator<S> for CalatheaDatabase {
     fn find<'a>(&'a self, mode: IteratorMode<S>) -> Result<BackendIterator<'a>, Error> {
         let mode = match mode {
             IteratorMode::Start => BackendIteratorMode::Start,

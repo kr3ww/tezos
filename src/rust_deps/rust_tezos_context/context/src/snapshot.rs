@@ -14,8 +14,8 @@ use crate::{
         storage::Storage, string_interner::StringInterner, working_tree::WorkingTree, Commit,
         ObjectReference,
     },
-    ContextKeyValueStore, IndexApi, ObjectHash, Persistent, ShellContextApi, TezedgeContext,
-    TezedgeIndex,
+    CalatheaContext, CalatheaIndex, ContextKeyValueStore, IndexApi, ObjectHash, Persistent,
+    ShellContextApi,
 };
 
 pub fn reload_context_readonly(context_path: String) -> Result<Persistent, Error> {
@@ -49,7 +49,7 @@ pub fn read_commit_tree(
     Error,
 > {
     let read_repo: Arc<RwLock<ContextKeyValueStore>> = Arc::new(RwLock::new(ctx));
-    let index = TezedgeIndex::new(Arc::clone(&read_repo), None);
+    let index = CalatheaIndex::new(Arc::clone(&read_repo), None);
     let context = index.checkout(checkout_context_hash)?.unwrap();
 
     // Take the commit from repository
@@ -121,7 +121,7 @@ pub fn create_new_database(
 
     let write_repo: Arc<RwLock<ContextKeyValueStore>> = Arc::new(RwLock::new(write_repo));
 
-    let index = TezedgeIndex::with_storage(write_repo.clone(), storage, string_interner);
+    let index = CalatheaIndex::with_storage(write_repo.clone(), storage, string_interner);
 
     // Make the `WorkingTree` use our new index
     tree.index = index.clone();
@@ -139,7 +139,7 @@ pub fn create_new_database(
         log(&format!(" Computing context hash ok {:?}", now.elapsed()));
     }
 
-    let context = TezedgeContext::new(index, parent_ref, Some(Rc::new(tree)));
+    let context = CalatheaContext::new(index, parent_ref, Some(Rc::new(tree)));
 
     let commit_context_hash = context.commit(
         commit.author.clone(),
@@ -163,7 +163,7 @@ pub fn recompute_hashes(
     let read_ctx = reload_context_readonly(snapshot_path.into())?;
     let read_repo: Arc<RwLock<ContextKeyValueStore>> = Arc::new(RwLock::new(read_ctx));
 
-    let index = TezedgeIndex::new(Arc::clone(&read_repo), None);
+    let index = CalatheaIndex::new(Arc::clone(&read_repo), None);
     let mut context = index.checkout(checkout_context_hash)?.unwrap();
 
     let commit: Commit = index

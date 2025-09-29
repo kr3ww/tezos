@@ -452,7 +452,7 @@ mod tests {
             parent_commit_ref: None,
             root_ref: ObjectReference::new(Some(hash_id), Some(0.into())),
             time: 0,
-            author: "Tezedge".to_string(),
+            author: "Calathea".to_string(),
             message: "persist changes".to_string(),
         };
 
@@ -463,7 +463,7 @@ mod tests {
         // parents count                   ->  00 00 00 00 00 00 00 00  (0)
         // commit time                     ->  00 00 00 00 00 00 00 00  (0)
         // commit author name length       ->  00 00 00 00 00 00 00 07  (7)
-        // commit author name ('Tezedge')  ->  54 65 7a 65 64 67 65     (Tezedge)
+        // commit author name ('Calathea') ->  43 61 6C 61 74 68 65 61  (Calathea)
         // commit message length           ->  00 00 00 00 00 00 00 0xf (15)
 
         let mut bytes = String::new();
@@ -471,8 +471,8 @@ mod tests {
         let dir_hash = "0d78b30e959c2a079e8ccb4ca19d428c95d29b2f02a35c1c58ef9c8972bc26aa"; // dir hash bytes
         let parents_count = "0000000000000000"; // 0
         let commit_time = "0000000000000000"; // 0
-        let commit_author_name_length = "0000000000000007"; // 7
-        let commit_author_name = "54657a65646765"; // 'Tezedge'
+        let commit_author_name_length = "0000000000000007"; // 8
+        let commit_author_name = "43616C6174686561"; // 'Calathea'
         let commit_message_length = "000000000000000f"; // 15
         let commit_message = "70657273697374206368616e676573"; // 'persist changes'
 

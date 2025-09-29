@@ -6,6 +6,7 @@ It contains the following libraries:
 
 - {{!module-Mocked}Mocked}
 - {{!module-Tezos_brassaia_context}Tezos_brassaia_context}
+- {{!module-Tezos_calathea_context}Tezos_calathea_context}
 - {{!module-Tezos_client_base}Tezos_client_base}: Tezos: common helpers for `octez-client`
 - {{!module-Tezos_client_base_unix}Tezos_client_base_unix}: Tezos: common helpers for `octez-client` (unix-specific fragment)
 - {{!module-Tezos_client_commands}Tezos_client_commands}: Tezos: protocol agnostic commands for `octez-client`
@@ -27,5 +28,4 @@ It contains the following libraries:
 - {{!module-Tezos_signer_backends}Tezos_signer_backends}: Tezos: remote-signature backends for `octez-client`
 - {{!module-Tezos_signer_services}Tezos_signer_services}: Tezos: descriptions of RPCs exported by `tezos-signer`
 - {{!module-Tezos_store}Tezos_store}: Store for `octez-node`
-- {{!module-Tezos_tezedge_context}Tezos_tezedge_context}
 - {{!module-Tezos_validation}Tezos_validation}: Library for block validation

@@ -6,13 +6,13 @@ use std::sync::Arc;
 use rocksdb::{Cache, ColumnFamilyDescriptor};
 
 use crate::database::backend::BackendIterator;
-use crate::database::tezedge_database::{KVStoreKeyValueSchema, TezedgeDatabaseWithIterator};
+use crate::database::calathea_database::{CalatheaDatabaseWithIterator, KVStoreKeyValueSchema};
 use crate::persistent::database::{default_table_options, RocksDbKeyValueSchema};
 use crate::persistent::{Decoder, Encoder, KeyValueSchema};
 use crate::{IteratorMode, PersistentStorage, StorageError};
 
 pub type ShellAutomatonActionIndexStorageKV =
-    dyn TezedgeDatabaseWithIterator<ShellAutomatonActionStorage> + Sync + Send;
+    dyn CalatheaDatabaseWithIterator<ShellAutomatonActionStorage> + Sync + Send;
 
 /// Storage for shell_automaton::Action.
 ///

@@ -299,11 +299,11 @@ pub enum TimingMessage {
     Checkout {
         context_hash: InlinedContextHash,
         irmin_time: Option<f64>,
-        tezedge_time: Option<f64>,
+        calathea_time: Option<f64>,
     },
     Commit {
         irmin_time: Option<f64>,
-        tezedge_time: Option<f64>,
+        calathea_time: Option<f64>,
     },
     Query(Box<Query>),
     InitTiming {
@@ -452,11 +452,11 @@ impl QueryStatsWithRange {
 #[serde(rename_all = "camelCase")]
 pub struct QueryData {
     pub root: String,
-    pub tezedge_count: usize,
+    pub calathea_count: usize,
     pub irmin_count: usize,
-    pub tezedge_mean_time: f64,
-    pub tezedge_max_time: f64,
-    pub tezedge_total_time: f64,
+    pub calathea_mean_time: f64,
+    pub calathea_max_time: f64,
+    pub calathea_total_time: f64,
     pub irmin_mean_time: f64,
     pub irmin_max_time: f64,
     pub irmin_total_time: f64,
@@ -466,13 +466,13 @@ pub struct QueryData {
 #[serde(rename_all = "camelCase")]
 pub struct QueryStats {
     pub data: QueryData,
-    pub tezedge_mem: f64,
-    pub tezedge_mem_tree: f64,
-    pub tezedge_find: f64,
-    pub tezedge_find_tree: f64,
-    pub tezedge_add: f64,
-    pub tezedge_add_tree: f64,
-    pub tezedge_remove: f64,
+    pub calathea_mem: f64,
+    pub calathea_mem_tree: f64,
+    pub calathea_find: f64,
+    pub calathea_find_tree: f64,
+    pub calathea_add: f64,
+    pub calathea_add_tree: f64,
+    pub calathea_remove: f64,
     pub irmin_mem: f64,
     pub irmin_mem_tree: f64,
     pub irmin_find: f64,
@@ -484,8 +484,8 @@ pub struct QueryStats {
 
 impl QueryStats {
     fn compute_mean(&mut self) {
-        let mean = self.data.tezedge_total_time / self.data.tezedge_count as f64;
-        self.data.tezedge_mean_time = mean.max(0.0);
+        let mean = self.data.calathea_total_time / self.data.calathea_count as f64;
+        self.data.calathea_mean_time = mean.max(0.0);
 
         let mean = self.data.irmin_total_time / self.data.irmin_count as f64;
         self.data.irmin_mean_time = mean.max(0.0);
@@ -494,41 +494,41 @@ impl QueryStats {
 
 #[derive(Default)]
 struct GlobalStatistics {
-    tezedge_global_stats: HashMap<String, QueryStatsWithRange>,
+    calathea_global_stats: HashMap<String, QueryStatsWithRange>,
     irmin_global_stats: HashMap<String, QueryStatsWithRange>,
-    tezedge_commit_stats: RangeStats,
+    calathea_commit_stats: RangeStats,
     irmin_commit_stats: RangeStats,
-    tezedge_checkout_stats: RangeStats,
+    calathea_checkout_stats: RangeStats,
     irmin_checkout_stats: RangeStats,
 }
 
 impl GlobalStatistics {
-    fn add_commit_times(&mut self, irmin_time: Option<f64>, tezedge_time: Option<f64>) {
-        self.tezedge_commit_stats.add_time(tezedge_time);
+    fn add_commit_times(&mut self, irmin_time: Option<f64>, calathea_time: Option<f64>) {
+        self.calathea_commit_stats.add_time(calathea_time);
         self.irmin_commit_stats.add_time(irmin_time);
     }
 
-    fn add_checkout_times(&mut self, irmin_time: Option<f64>, tezedge_time: Option<f64>) {
-        self.tezedge_checkout_stats.add_time(tezedge_time);
+    fn add_checkout_times(&mut self, irmin_time: Option<f64>, calathea_time: Option<f64>) {
+        self.calathea_checkout_stats.add_time(calathea_time);
         self.irmin_checkout_stats.add_time(irmin_time);
     }
 
     fn compute_mean(&mut self) {
-        for query in self.tezedge_global_stats.values_mut() {
+        for query in self.calathea_global_stats.values_mut() {
             query.compute_mean();
         }
         for query in self.irmin_global_stats.values_mut() {
             query.compute_mean();
         }
-        self.tezedge_checkout_stats.compute_mean();
+        self.calathea_checkout_stats.compute_mean();
         self.irmin_checkout_stats.compute_mean();
-        self.tezedge_commit_stats.compute_mean();
+        self.calathea_commit_stats.compute_mean();
         self.irmin_commit_stats.compute_mean();
     }
 
     fn update_stats(&mut self, root: &str, query: &Query) {
         for (global_stats, time) in &mut [
-            (Some(&mut self.tezedge_global_stats), query.tezedge_time),
+            (Some(&mut self.calathea_global_stats), query.calathea_time),
             (Some(&mut self.irmin_global_stats), query.irmin_time),
         ] {
             let global_stats = match global_stats {
@@ -610,7 +610,7 @@ pub struct Query {
     pub query_kind: QueryKind,
     pub key: InlinedString,
     pub irmin_time: Option<f64>,
-    pub tezedge_time: Option<f64>,
+    pub calathea_time: Option<f64>,
 }
 
 #[derive(Default)]
@@ -822,12 +822,12 @@ impl Timing {
             TimingMessage::Checkout {
                 context_hash,
                 irmin_time,
-                tezedge_time,
-            } => self.insert_checkout(sql, context_hash, irmin_time, tezedge_time),
+                calathea_time,
+            } => self.insert_checkout(sql, context_hash, irmin_time, calathea_time),
             TimingMessage::Commit {
                 irmin_time,
-                tezedge_time,
-            } => self.insert_commit(sql, irmin_time, tezedge_time),
+                calathea_time,
+            } => self.insert_commit(sql, irmin_time, calathea_time),
             TimingMessage::BlockMemoryUsage { stats } => self.insert_block_memory_usage(sql, stats),
             TimingMessage::InitTiming { .. } => Ok(()),
         }
@@ -1117,20 +1117,20 @@ impl Timing {
         sql: &Connection,
         context_hash: InlinedContextHash,
         irmin_time: Option<f64>,
-        tezedge_time: Option<f64>,
+        calathea_time: Option<f64>,
     ) -> Result<(), SQLError> {
         if self.current_block.is_none() {
             return Ok(());
         }
 
-        self.global.add_checkout_times(irmin_time, tezedge_time);
+        self.global.add_checkout_times(irmin_time, calathea_time);
 
         if let Some(protocol_stats) = self.get_stats_protocol_mut() {
-            protocol_stats.add_checkout_times(irmin_time, tezedge_time);
+            protocol_stats.add_checkout_times(irmin_time, calathea_time);
         };
 
         self.set_current_context(sql, context_hash)?;
-        self.checkout_time = Some((irmin_time, tezedge_time));
+        self.checkout_time = Some((irmin_time, calathea_time));
 
         Ok(())
     }
@@ -1149,19 +1149,19 @@ impl Timing {
         &mut self,
         sql: &Connection,
         irmin_time: Option<f64>,
-        tezedge_time: Option<f64>,
+        calathea_time: Option<f64>,
     ) -> Result<(), SQLError> {
         if self.current_block.is_none() {
             return Ok(());
         }
 
-        self.global.add_commit_times(irmin_time, tezedge_time);
+        self.global.add_commit_times(irmin_time, calathea_time);
 
         if let Some(protocol_stats) = self.get_stats_protocol_mut() {
-            protocol_stats.add_commit_times(irmin_time, tezedge_time);
+            protocol_stats.add_commit_times(irmin_time, calathea_time);
         };
 
-        self.sync_global_stats(sql, irmin_time, tezedge_time)?;
+        self.sync_global_stats(sql, irmin_time, calathea_time)?;
         self.sync_block_stats(sql)?;
 
         Ok(())
@@ -1205,9 +1205,9 @@ impl Timing {
                 let mut stmt = transaction.prepare_cached(
                     "
         INSERT INTO queries
-          (name, key_root, key_id, irmin_time, tezedge_time, block_id, operation_id, context_id)
+          (name, key_root, key_id, irmin_time, calathea_time, block_id, operation_id, context_id)
         VALUES
-          (:name, :key_root, :key_id, :irmin_time, :tezedge_time, :block_id, :operation_id, :context_id);
+          (:name, :key_root, :key_id, :irmin_time, :calathea_time, :block_id, :operation_id, :context_id);
                     "
                 )?;
 
@@ -1216,7 +1216,7 @@ impl Timing {
                     ":key_root": &root,
                     ":key_id": &key_id,
                     ":irmin_time": &query.irmin_time,
-                    ":tezedge_time": &query.tezedge_time,
+                    ":calathea_time": &query.calathea_time,
                     ":block_id": block_id,
                     ":operation_id": operation_id,
                     ":context_id": context_id
@@ -1266,21 +1266,21 @@ impl Timing {
             }
         };
 
-        let (value_tezedge, value_irmin) = match query.query_kind {
-            QueryKind::Mem => (&mut entry.tezedge_mem, &mut entry.irmin_mem),
-            QueryKind::MemTree => (&mut entry.tezedge_mem_tree, &mut entry.irmin_mem_tree),
-            QueryKind::Find => (&mut entry.tezedge_find, &mut entry.irmin_find),
-            QueryKind::FindTree => (&mut entry.tezedge_find_tree, &mut entry.irmin_find_tree),
-            QueryKind::Add => (&mut entry.tezedge_add, &mut entry.irmin_add),
-            QueryKind::AddTree => (&mut entry.tezedge_add_tree, &mut entry.irmin_add_tree),
-            QueryKind::Remove => (&mut entry.tezedge_remove, &mut entry.irmin_remove),
+        let (value_calathea, value_irmin) = match query.query_kind {
+            QueryKind::Mem => (&mut entry.calathea_mem, &mut entry.irmin_mem),
+            QueryKind::MemTree => (&mut entry.calathea_mem_tree, &mut entry.irmin_mem_tree),
+            QueryKind::Find => (&mut entry.calathea_find, &mut entry.irmin_find),
+            QueryKind::FindTree => (&mut entry.calathea_find_tree, &mut entry.irmin_find_tree),
+            QueryKind::Add => (&mut entry.calathea_add, &mut entry.irmin_add),
+            QueryKind::AddTree => (&mut entry.calathea_add_tree, &mut entry.irmin_add_tree),
+            QueryKind::Remove => (&mut entry.calathea_remove, &mut entry.irmin_remove),
         };
 
-        if let Some(time) = query.tezedge_time {
-            *value_tezedge += time;
-            entry.data.tezedge_count = entry.data.tezedge_count.saturating_add(1);
-            entry.data.tezedge_total_time += time;
-            entry.data.tezedge_max_time = entry.data.tezedge_max_time.max(time);
+        if let Some(time) = query.calathea_time {
+            *value_calathea += time;
+            entry.data.calathea_count = entry.data.calathea_count.saturating_add(1);
+            entry.data.calathea_total_time += time;
+            entry.data.calathea_max_time = entry.data.calathea_max_time.max(time);
         };
 
         if let Some(time) = query.irmin_time {
@@ -1304,15 +1304,15 @@ impl Timing {
             let mut query = sql.prepare_cached(
                 "
             INSERT INTO block_query_stats
-              (root, block_id, tezedge_count, irmin_count,
-               tezedge_mean_time, tezedge_max_time, tezedge_total_time, tezedge_mem_time, tezedge_mem_tree_time, tezedge_find_time,
-               tezedge_find_tree_time, tezedge_add_time, tezedge_add_tree_time, tezedge_remove_time,
+              (root, block_id, calathea_count, irmin_count,
+               calathea_mean_time, calathea_max_time, calathea_total_time, calathea_mem_time, calathea_mem_tree_time, calathea_find_time,
+               calathea_find_tree_time, calathea_add_time, calathea_add_tree_time, calathea_remove_time,
                irmin_mean_time, irmin_max_time, irmin_total_time, irmin_mem_time, irmin_mem_tree_time, irmin_find_time,
                irmin_find_tree_time, irmin_add_time, irmin_add_tree_time, irmin_remove_time)
             VALUES
-              (:root, :block_id, :tezedge_count, :irmin_count,
-               :tezedge_mean_time, :tezedge_max_time, :tezedge_total_time, :tezedge_mem_time, :tezedge_mem_tree_time, :tezedge_find_time,
-               :tezedge_find_tree_time, :tezedge_add_time, :tezedge_add_tree_time, :tezedge_remove_time,
+              (:root, :block_id, :calathea_count, :irmin_count,
+               :calathea_mean_time, :calathea_max_time, :calathea_total_time, :calathea_mem_time, :calathea_mem_tree_time, :calathea_find_time,
+               :calathea_find_tree_time, :calathea_add_time, :calathea_add_tree_time, :calathea_remove_time,
                :irmin_mean_time, :irmin_max_time, :irmin_total_time, :irmin_mem_time, :irmin_mem_tree_time, :irmin_find_time,
                :irmin_find_tree_time, :irmin_add_time, :irmin_add_tree_time, :irmin_remove_time)
                 ",
@@ -1321,21 +1321,21 @@ impl Timing {
             query.execute(named_params! {
                 ":root": root,
                 ":block_id": block_id,
-                ":tezedge_count": query_stats.data.tezedge_count,
+                ":calathea_count": query_stats.data.calathea_count,
                 ":irmin_count": query_stats.data.irmin_count,
-                ":tezedge_mean_time": query_stats.data.tezedge_mean_time,
-                ":tezedge_max_time": query_stats.data.tezedge_max_time,
-                ":tezedge_total_time": query_stats.data.tezedge_total_time,
+                ":calathea_mean_time": query_stats.data.calathea_mean_time,
+                ":calathea_max_time": query_stats.data.calathea_max_time,
+                ":calathea_total_time": query_stats.data.calathea_total_time,
                 ":irmin_mean_time": query_stats.data.irmin_mean_time,
                 ":irmin_max_time": query_stats.data.irmin_max_time,
                 ":irmin_total_time": query_stats.data.irmin_total_time,
-                ":tezedge_mem_time": query_stats.tezedge_mem,
-                ":tezedge_mem_tree_time": query_stats.tezedge_mem_tree,
-                ":tezedge_add_time": query_stats.tezedge_add,
-                ":tezedge_add_tree_time": query_stats.tezedge_add_tree,
-                ":tezedge_find_time": query_stats.tezedge_find,
-                ":tezedge_find_tree_time": query_stats.tezedge_find_tree,
-                ":tezedge_remove_time": query_stats.tezedge_remove,
+                ":calathea_mem_time": query_stats.calathea_mem,
+                ":calathea_mem_tree_time": query_stats.calathea_mem_tree,
+                ":calathea_add_time": query_stats.calathea_add,
+                ":calathea_add_tree_time": query_stats.calathea_add_tree,
+                ":calathea_find_time": query_stats.calathea_find,
+                ":calathea_find_tree_time": query_stats.calathea_find_tree,
+                ":calathea_remove_time": query_stats.calathea_remove,
                 ":irmin_mem_time": query_stats.irmin_mem,
                 ":irmin_mem_tree_time": query_stats.irmin_mem_tree,
                 ":irmin_add_time": query_stats.irmin_add,
@@ -1354,7 +1354,7 @@ impl Timing {
         &mut self,
         sql: &Connection,
         commit_time_irmin: Option<f64>,
-        commit_time_tezedge: Option<f64>,
+        commit_time_calathea: Option<f64>,
     ) -> Result<(), SQLError> {
         let block_id = self.current_block.as_ref().map(|(id, _)| id.as_str());
 
@@ -1365,9 +1365,9 @@ impl Timing {
         SET
           queries_count = :queries_count,
           checkout_time_irmin = :checkout_time_irmin,
-          checkout_time_tezedge = :checkout_time_tezedge,
+          checkout_time_calathea = :checkout_time_calathea,
           commit_time_irmin = :commit_time_irmin,
-          commit_time_tezedge = :commit_time_tezedge
+          commit_time_calathea = :commit_time_calathea
         WHERE
           id = :block_id;
             ",
@@ -1376,9 +1376,9 @@ impl Timing {
         query.execute(named_params! {
             ":queries_count": &self.nqueries,
             ":checkout_time_irmin": &self.checkout_time.as_ref().map(|(irmin, _)| irmin),
-            ":checkout_time_tezedge": &self.checkout_time.as_ref().map(|(_, tezedge)| tezedge),
+            ":checkout_time_calathea": &self.checkout_time.as_ref().map(|(_, calathea)| calathea),
             ":commit_time_irmin": &commit_time_irmin,
-            ":commit_time_tezedge": &commit_time_tezedge,
+            ":commit_time_calathea": &commit_time_calathea,
             ":block_id": block_id
         })?;
 
@@ -1405,10 +1405,10 @@ impl Timing {
     ) -> Result<(), SQLError> {
         for (global_stats, commits, checkouts, name) in &mut [
             (
-                &global.tezedge_global_stats,
-                &global.tezedge_commit_stats,
-                &global.tezedge_checkout_stats,
-                "tezedge",
+                &global.calathea_global_stats,
+                &global.calathea_commit_stats,
+                &global.calathea_checkout_stats,
+                "calathea",
             ),
             (
                 &global.irmin_global_stats,
@@ -1631,10 +1631,10 @@ impl Timing {
             };
 
             let (global_stats, commit_stats, checkout_stats) = match context_name {
-                "tezedge" => (
-                    &mut global_stats.tezedge_global_stats,
-                    &mut global_stats.tezedge_commit_stats,
-                    &mut global_stats.tezedge_checkout_stats,
+                "calathea" => (
+                    &mut global_stats.calathea_global_stats,
+                    &mut global_stats.calathea_commit_stats,
+                    &mut global_stats.calathea_checkout_stats,
                 ),
                 "irmin" => (
                     &mut global_stats.irmin_global_stats,
@@ -1818,7 +1818,7 @@ mod tests {
                     query_kind: QueryKind::Mem,
                     key: InlinedString::from(&["a", "b", "c"][..]),
                     irmin_time: Some(1.0),
-                    tezedge_time: Some(2.0),
+                    calathea_time: Some(2.0),
                 },
             )
             .unwrap();
@@ -1844,54 +1844,54 @@ mod tests {
         send_msg(TimingMessage::Checkout {
             context_hash,
             irmin_time: Some(1.0),
-            tezedge_time: Some(2.0),
+            calathea_time: Some(2.0),
         })
         .unwrap();
         send_msg(TimingMessage::Query(Box::new(Query {
             query_kind: QueryKind::Add,
             key: InlinedString::from(&["a", "b", "c"][..]),
             irmin_time: Some(1.0),
-            tezedge_time: Some(2.0),
+            calathea_time: Some(2.0),
         })))
         .unwrap();
         send_msg(TimingMessage::Query(Box::new(Query {
             query_kind: QueryKind::Find,
             key: InlinedString::from(&["a", "b", "c"][..]),
             irmin_time: Some(5.0),
-            tezedge_time: Some(6.0),
+            calathea_time: Some(6.0),
         })))
         .unwrap();
         send_msg(TimingMessage::Query(Box::new(Query {
             query_kind: QueryKind::Find,
             key: InlinedString::from(&["a", "b", "c"][..]),
             irmin_time: Some(50.0),
-            tezedge_time: Some(60.0),
+            calathea_time: Some(60.0),
         })))
         .unwrap();
         send_msg(TimingMessage::Query(Box::new(Query {
             query_kind: QueryKind::Mem,
             key: InlinedString::from(&["m", "n", "o"][..]),
             irmin_time: Some(10.0),
-            tezedge_time: Some(20.0),
+            calathea_time: Some(20.0),
         })))
         .unwrap();
         send_msg(TimingMessage::Query(Box::new(Query {
             query_kind: QueryKind::Add,
             key: InlinedString::from(&["m", "n", "o"][..]),
             irmin_time: Some(15.0),
-            tezedge_time: Some(26.0),
+            calathea_time: Some(26.0),
         })))
         .unwrap();
         send_msg(TimingMessage::Query(Box::new(Query {
             query_kind: QueryKind::Add,
             key: InlinedString::from(&["m", "n", "o"][..]),
             irmin_time: Some(150.0),
-            tezedge_time: Some(260.0),
+            calathea_time: Some(260.0),
         })))
         .unwrap();
         send_msg(TimingMessage::Commit {
             irmin_time: Some(15.0),
-            tezedge_time: Some(20.0),
+            calathea_time: Some(20.0),
         })
         .unwrap();
 

@@ -39,38 +39,38 @@ use crate::{
 // because it is not used on Rust, but we need a type to represent it.
 pub struct PatchContextFunction {}
 
-struct TezedgeIndexWithDeallocation<'a> {
-    index: &'a TezedgeIndex,
+struct CalatheaIndexWithDeallocation<'a> {
+    index: &'a CalatheaIndex,
 }
 
-impl std::ops::Deref for TezedgeIndexWithDeallocation<'_> {
-    type Target = TezedgeIndex;
+impl std::ops::Deref for CalatheaIndexWithDeallocation<'_> {
+    type Target = CalatheaIndex;
 
     fn deref(&self) -> &Self::Target {
         self.index
     }
 }
 
-impl Drop for TezedgeIndexWithDeallocation<'_> {
+impl Drop for CalatheaIndexWithDeallocation<'_> {
     fn drop(&mut self) {
         let mut storage = self.storage.borrow_mut();
         storage.deallocate();
     }
 }
 
-struct TezedgeContextWithDeallocation<'a> {
-    ctx: &'a TezedgeContext,
+struct CalatheaContextWithDeallocation<'a> {
+    ctx: &'a CalatheaContext,
 }
 
-impl std::ops::Deref for TezedgeContextWithDeallocation<'_> {
-    type Target = TezedgeContext;
+impl std::ops::Deref for CalatheaContextWithDeallocation<'_> {
+    type Target = CalatheaContext;
 
     fn deref(&self) -> &Self::Target {
         self.ctx
     }
 }
 
-impl Drop for TezedgeContextWithDeallocation<'_> {
+impl Drop for CalatheaContextWithDeallocation<'_> {
     fn drop(&mut self) {
         let mut storage = self.index.storage.borrow_mut();
         storage.deallocate();
@@ -80,7 +80,7 @@ impl Drop for TezedgeContextWithDeallocation<'_> {
 /// The index is how we interact with the actual storage used to store the
 /// context data. All reading and writing to the storage is done through the index.
 #[derive(Clone)]
-pub struct TezedgeIndex {
+pub struct CalatheaIndex {
     /// `repository` contains objects that were committed and serialized.
     /// This can be view as a map of `Hash -> object`.
     /// The `repository` contains objects from previous applied blocks, while `Self::storage`
@@ -104,7 +104,7 @@ use std::cell::RefMut;
 // standalone functions defined in a separate module that take the `index`
 // as an argument.
 // Also revise all errors defined, some may be obsolete now.
-impl TezedgeIndex {
+impl CalatheaIndex {
     pub fn new(
         repository: Arc<RwLock<ContextKeyValueStore>>,
         patch_context: Option<PatchContextFunction>,
@@ -138,16 +138,16 @@ impl TezedgeIndex {
     pub fn get_string_interner(&self) -> Result<RefMut<StringInterner>, DBError> {
         // When the context is reloaded/restarted, the existings strings (found the the db file)
         // are in the repository.
-        // We want `TezedgeIndex` to have its string interner updated with the one
+        // We want `CalatheaIndex` to have its string interner updated with the one
         // from the repository.
 
         let mut strings: RefMut<Option<StringInterner>> = self.string_interner.borrow_mut();
 
         if strings.is_some() {
-            // The strings are already in `TezedgeIndex`
+            // The strings are already in `CalatheaIndex`
             return Ok(RefMut::map(strings, |s| s.as_mut().unwrap())); // Do no fail
         }
-        // Strings are not in `TezedgeIndex`, we need to request them to
+        // Strings are not in `CalatheaIndex`, we need to request them to
         // the repository
         let mut repo = self.repository.write();
         let string_interner = repo.take_strings_on_reload();
@@ -183,8 +183,8 @@ impl TezedgeIndex {
         }
     }
 
-    fn with_deallocation(&self) -> TezedgeIndexWithDeallocation {
-        TezedgeIndexWithDeallocation { index: self }
+    fn with_deallocation(&self) -> CalatheaIndexWithDeallocation {
+        CalatheaIndexWithDeallocation { index: self }
     }
 
     /// Fetches object from the repository and deserialize it into `Self::storage`.
@@ -805,7 +805,7 @@ impl TezedgeIndex {
     }
 }
 
-impl IndexApi<TezedgeContext> for TezedgeIndex {
+impl IndexApi<CalatheaContext> for CalatheaIndex {
     /// Checks if `context_hash` exists in the repository.
     fn exists(&self, context_hash: &ContextHash) -> Result<bool, ContextError> {
         let object_ref = {
@@ -825,7 +825,10 @@ impl IndexApi<TezedgeContext> for TezedgeIndex {
             .is_ok())
     }
 
-    fn checkout(&self, context_hash: &ContextHash) -> Result<Option<TezedgeContext>, ContextError> {
+    fn checkout(
+        &self,
+        context_hash: &ContextHash,
+    ) -> Result<Option<CalatheaContext>, ContextError> {
         let object_ref = {
             let repository = self.repository.read();
 
@@ -858,7 +861,7 @@ impl IndexApi<TezedgeContext> for TezedgeIndex {
 
         let tree = WorkingTree::new_with_directory(index.clone(), dir_id);
 
-        Ok(Some(TezedgeContext::new(
+        Ok(Some(CalatheaContext::new(
             index,
             Some(object_ref),
             Some(Rc::new(tree)),
@@ -919,9 +922,9 @@ impl IndexApi<TezedgeContext> for TezedgeIndex {
 /// Handle that represents a specific context (obtained from a checkout).
 /// It is a persistent data structure, with each modification producing a new copy.
 #[derive(Clone)]
-pub struct TezedgeContext {
+pub struct CalatheaContext {
     /// Index used for fetching and saving objects from/to the repository.
-    pub index: TezedgeIndex,
+    pub index: CalatheaIndex,
     pub parent_commit_ref: Option<ObjectReference>,
     // NOTE: tree ids are not being used right now, but were used before to
     // identify specific versions of the tree in the context actions replayer.
@@ -931,7 +934,7 @@ pub struct TezedgeContext {
     pub tree: Rc<WorkingTree>,
 }
 
-impl ProtocolContextApi for TezedgeContext {
+impl ProtocolContextApi for CalatheaContext {
     fn add(&self, key: &ContextKey, value: &[u8]) -> Result<Self, ContextError> {
         let tree = self.tree.add(key, value)?;
 
@@ -991,7 +994,7 @@ impl ProtocolContextApi for TezedgeContext {
     }
 }
 
-impl ShellContextApi for TezedgeContext {
+impl ShellContextApi for CalatheaContext {
     fn commit(
         &self,
         author: String,
@@ -1076,10 +1079,10 @@ impl TreeIdGenerator {
     }
 }
 
-impl TezedgeContext {
+impl CalatheaContext {
     // NOTE: only used to start from scratch, otherwise checkout should be used
     pub fn new(
-        index: TezedgeIndex,
+        index: CalatheaIndex,
         parent_commit_ref: Option<ObjectReference>,
         tree: Option<Rc<WorkingTree>>,
     ) -> Self {
@@ -1114,8 +1117,8 @@ impl TezedgeContext {
         }
     }
 
-    fn with_deallocation(&self) -> TezedgeContextWithDeallocation<'_> {
-        TezedgeContextWithDeallocation { ctx: self }
+    fn with_deallocation(&self) -> CalatheaContextWithDeallocation<'_> {
+        CalatheaContextWithDeallocation { ctx: self }
     }
 
     fn commit_impl(
@@ -1146,17 +1149,17 @@ impl TezedgeContext {
 #[cfg(test)]
 mod tests {
     use tezos_context_api::{
-        ContextKvStoreConfiguration, TezosContextTezEdgeStorageConfiguration,
-        TezosContextTezedgeOnDiskBackendOptions,
+        ContextKvStoreConfiguration, TezosContextCalatheaOnDiskBackendOptions,
+        TezosContextCalatheaStorageConfiguration,
     };
 
     use super::*;
-    use crate::initializer::initialize_tezedge_context;
+    use crate::initializer::initialize_calathea_context;
 
     #[test]
     fn init_context() {
-        let context = initialize_tezedge_context(&TezosContextTezEdgeStorageConfiguration {
-            backend: ContextKvStoreConfiguration::InMem(TezosContextTezedgeOnDiskBackendOptions {
+        let context = initialize_calathea_context(&TezosContextCalatheaStorageConfiguration {
+            backend: ContextKvStoreConfiguration::InMem(TezosContextCalatheaOnDiskBackendOptions {
                 base_path: "".to_string(),
                 startup_check: false,
             }),

@@ -8,12 +8,12 @@ use serde::{Deserialize, Serialize};
 
 use tezos_crypto_rs::hash::ChainId;
 
-use crate::database::tezedge_database::{KVStoreKeyValueSchema, TezedgeDatabaseWithIterator};
+use crate::database::calathea_database::{CalatheaDatabaseWithIterator, KVStoreKeyValueSchema};
 use crate::persistent::database::{default_table_options, RocksDbKeyValueSchema};
 use crate::persistent::{BincodeEncoded, KeyValueSchema};
 use crate::StorageError;
 
-pub type SystemStorageKv = dyn TezedgeDatabaseWithIterator<SystemStorage> + Sync + Send;
+pub type SystemStorageKv = dyn CalatheaDatabaseWithIterator<SystemStorage> + Sync + Send;
 pub type DbVersion = i64;
 
 /// Represents storage of the system settings.

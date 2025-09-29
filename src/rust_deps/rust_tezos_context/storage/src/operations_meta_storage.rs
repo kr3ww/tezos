@@ -8,7 +8,7 @@ use rocksdb::{Cache, ColumnFamilyDescriptor, MergeOperands};
 
 use tezos_crypto_rs::hash::BlockHash;
 
-use crate::database::tezedge_database::{KVStoreKeyValueSchema, TezedgeDatabaseWithIterator};
+use crate::database::calathea_database::{CalatheaDatabaseWithIterator, KVStoreKeyValueSchema};
 use crate::persistent::database::{default_table_options, RocksDbKeyValueSchema};
 use crate::persistent::{Decoder, Encoder, KeyValueSchema, SchemaError};
 use crate::PersistentStorage;
@@ -18,7 +18,7 @@ use tezos_base::messages::OperationsForBlocksMessage;
 
 /// Convenience type for operation meta storage database
 pub type OperationsMetaStorageKV =
-    dyn TezedgeDatabaseWithIterator<OperationsMetaStorage> + Sync + Send;
+    dyn CalatheaDatabaseWithIterator<OperationsMetaStorage> + Sync + Send;
 
 /// Operation metadata storage
 #[derive(Clone)]

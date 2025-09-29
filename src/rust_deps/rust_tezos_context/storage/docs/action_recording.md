@@ -1,6 +1,6 @@
 ### Action Recording
 
-The tezedge node can be used for recording ContextAction that was executed by the node. By default, all the actions are stored in RocksDB database, but also file can be use as a storage.
+The calathea node can be used for recording ContextAction that was executed by the node. By default, all the actions are stored in RocksDB database, but also file can be use as a storage.
 There is a dedicated node parameter called `actions-store-backend` that can be used for specifying the desired 'action storage backend'
 
 ```
@@ -11,9 +11,9 @@ There is a dedicated node parameter called `actions-store-backend` that can be u
 One can start action recording by running the node:
 
 ```
-./run.sh node 
+./run.sh node
     --tezos-data-dir /tmp/light_node/tezos
-    --bootstrap-db-path /tmp/light_node/tezedge
+    --bootstrap-db-path /tmp/light_node/calathea
     --actions-store-backend file
     --network=<NETWORK>
 ```
@@ -27,9 +27,9 @@ there is one extra flag that might be useful:
 once set ContextActions will include `new_tree_hash` field which is expected context hash *after executing the action*
 
 
-File with already recorded actions can be found in 
+File with already recorded actions can be found in
 ```
-/tmp/light_node/tezedge/actionfile.bin
+/tmp/light_node/calathea/actionfile.bin
 ```
 With every processed block its appended at the end of the file - there is no rewriting  of already existing data.
 
@@ -48,8 +48,3 @@ single block is represented as `Vec<ContextAction>`
 
 
 There is dedicated [ActionFileReader](https://github.com/tezedge/tezedge/blob/develop/storage/src/action_file.rs#L61) that can be used for reading and deserializing following blocks
-
-
-
-
-

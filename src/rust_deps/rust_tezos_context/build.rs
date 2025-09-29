@@ -6,7 +6,7 @@ pub fn main() {
     let not_in_dune = std::env::var("INSIDE_DUNE").is_err();
 
     if not_in_dune {
-        ocaml_build::Sigs::new("ocaml-api/rust_tezedge_gen.ml")
+        ocaml_build::Sigs::new("ocaml-api/rust_calathea_gen.ml")
             .generate()
             .unwrap();
     }

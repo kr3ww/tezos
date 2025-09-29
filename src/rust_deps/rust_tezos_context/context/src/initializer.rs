@@ -9,7 +9,7 @@ use tezos_ipc::IpcError;
 
 use parking_lot::RwLock;
 pub use tezos_context_api::ContextKvStoreConfiguration;
-use tezos_context_api::TezosContextTezEdgeStorageConfiguration;
+use tezos_context_api::TezosContextCalatheaStorageConfiguration;
 use thiserror::Error;
 
 use crate::kv_store::in_memory::{InMemory, InMemoryConfiguration};
@@ -19,7 +19,7 @@ use crate::persistent::file::OpenFileError;
 use crate::persistent::lock::LockDatabaseError;
 use crate::serialize::DeserializationError;
 use crate::set_context_index;
-use crate::{ContextKeyValueStore, PatchContextFunction, TezedgeContext, TezedgeIndex};
+use crate::{CalatheaContext, CalatheaIndex, ContextKeyValueStore, PatchContextFunction};
 
 /// IPC communication errors
 #[derive(Debug, Error)]
@@ -110,7 +110,7 @@ fn spawn_reload_database(
     });
 
     // Wait for the spawned thread to lock the repository.
-    // This is necessary to make sure that `TezedgeIndex` doesn't start
+    // This is necessary to make sure that `CalatheaIndex` doesn't start
     // processing queries without having the repository synchronized
     // with data on disk
     if let Err(e) = recv.recv_timeout(Duration::from_secs(10)) {
@@ -120,10 +120,10 @@ fn spawn_reload_database(
     result
 }
 
-pub fn initialize_tezedge_index(
-    configuration: &TezosContextTezEdgeStorageConfiguration,
+pub fn initialize_calathea_index(
+    configuration: &TezosContextCalatheaStorageConfiguration,
     patch_context: Option<PatchContextFunction>,
-) -> Result<TezedgeIndex, IndexInitializationError> {
+) -> Result<CalatheaIndex, IndexInitializationError> {
     let repository: Arc<RwLock<ContextKeyValueStore>> = match configuration.backend {
         ContextKvStoreConfiguration::ReadOnlyIpc => match configuration.ipc_socket_path.clone() {
             None => return Err(IndexInitializationError::IpcSocketPathMissing),
@@ -147,23 +147,23 @@ pub fn initialize_tezedge_index(
     };
 
     // We reload the database in another thread, to avoid blocking on
-    // `initialize_tezedge_index`: Reloading can take lots of time
+    // `initialize_calathea_index`: Reloading can take lots of time
     if let Err(e) = spawn_reload_database(Arc::clone(&repository)) {
         elog!("Failed to spawn thread to reload database: {:?}", e);
     }
 
-    let index = TezedgeIndex::new(repository, patch_context);
+    let index = CalatheaIndex::new(repository, patch_context);
     set_context_index(&index);
     Ok(index)
 }
 
-pub fn close_tezedge_index(index: TezedgeIndex) {
+pub fn close_calathea_index(index: CalatheaIndex) {
     index.close()
 }
 
-pub fn initialize_tezedge_context(
-    configuration: &TezosContextTezEdgeStorageConfiguration,
-) -> Result<TezedgeContext, IndexInitializationError> {
-    let index = initialize_tezedge_index(configuration, None)?;
-    Ok(TezedgeContext::new(index, None, None))
+pub fn initialize_calathea_context(
+    configuration: &TezosContextCalatheaStorageConfiguration,
+) -> Result<CalatheaContext, IndexInitializationError> {
+    let index = initialize_calathea_index(configuration, None)?;
+    Ok(CalatheaContext::new(index, None, None))
 }

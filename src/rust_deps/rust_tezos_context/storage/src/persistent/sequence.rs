@@ -7,8 +7,8 @@ use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use thiserror::Error;
 
+use crate::database::calathea_database::{CalatheaDatabaseWithIterator, KVStoreKeyValueSchema};
 use crate::database::error::Error as DatabaseError;
-use crate::database::tezedge_database::{KVStoreKeyValueSchema, TezedgeDatabaseWithIterator};
 use crate::persistent::database::RocksDbKeyValueSchema;
 use crate::persistent::KeyValueSchema;
 /// Provider a system wide unique sequence generators backed by a permanent RocksDB storage.
@@ -27,7 +27,7 @@ pub struct Sequences {
 }
 
 pub type SequenceNumber = u64;
-pub type SequencerDatabase = dyn TezedgeDatabaseWithIterator<Sequences> + Sync + Send;
+pub type SequencerDatabase = dyn CalatheaDatabaseWithIterator<Sequences> + Sync + Send;
 
 impl Sequences {
     pub fn new(db: Arc<SequencerDatabase>, seq_batch_size: u16) -> Self {

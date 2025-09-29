@@ -10,12 +10,12 @@ use serde::{Deserialize, Serialize};
 
 use tezos_crypto_rs::hash::ProtocolHash;
 
-use crate::database::tezedge_database::{KVStoreKeyValueSchema, TezedgeDatabaseWithIterator};
+use crate::database::calathea_database::{CalatheaDatabaseWithIterator, KVStoreKeyValueSchema};
 use crate::persistent::database::{default_table_options, RocksDbKeyValueSchema};
 use crate::persistent::{BincodeEncoded, KeyValueSchema};
 use crate::{IteratorMode, PersistentStorage, StorageError};
 
-pub type CycleErasStorageKV = dyn TezedgeDatabaseWithIterator<CycleErasStorage> + Sync + Send;
+pub type CycleErasStorageKV = dyn CalatheaDatabaseWithIterator<CycleErasStorage> + Sync + Send;
 
 // TODO: double check the type
 type CycleErasKey = ProtocolHash;

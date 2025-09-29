@@ -65,7 +65,7 @@ pub struct TezosContextIrminStorageConfiguration {
 
 // Must be in sync with ffi_config.ml
 #[derive(Clone, Serialize, Deserialize, Debug)]
-pub struct TezosContextTezedgeOnDiskBackendOptions {
+pub struct TezosContextCalatheaOnDiskBackendOptions {
     pub base_path: String,
     pub startup_check: bool,
 }
@@ -74,13 +74,13 @@ pub struct TezosContextTezedgeOnDiskBackendOptions {
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub enum ContextKvStoreConfiguration {
     ReadOnlyIpc,
-    InMem(TezosContextTezedgeOnDiskBackendOptions),
-    OnDisk(TezosContextTezedgeOnDiskBackendOptions),
+    InMem(TezosContextCalatheaOnDiskBackendOptions),
+    OnDisk(TezosContextCalatheaOnDiskBackendOptions),
 }
 
 // Must be in sync with ffi_config.ml
 #[derive(Clone, Serialize, Deserialize, Debug)]
-pub struct TezosContextTezEdgeStorageConfiguration {
+pub struct TezosContextCalatheaStorageConfiguration {
     pub backend: ContextKvStoreConfiguration,
     pub ipc_socket_path: Option<String>,
 }
@@ -89,10 +89,10 @@ pub struct TezosContextTezEdgeStorageConfiguration {
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub enum TezosContextStorageConfiguration {
     IrminOnly(TezosContextIrminStorageConfiguration),
-    TezEdgeOnly(TezosContextTezEdgeStorageConfiguration),
+    CalatheaOnly(TezosContextCalatheaStorageConfiguration),
     Both(
         TezosContextIrminStorageConfiguration,
-        TezosContextTezEdgeStorageConfiguration,
+        TezosContextCalatheaStorageConfiguration,
     ),
 }
 
@@ -100,24 +100,24 @@ impl TezosContextStorageConfiguration {
     /// Used to produce a configuration for the readonly protocol runners from the configuration used in the main protocol runner.
     ///
     /// If only Irmin is enabled, the resulting configuration is the same.
-    /// If only TezEdge is enabled, the resulting configuration switches the backend to the readonly IPC implementation.
-    /// If both Irmin and TezEdge are enabled, an only-Irmin configuration is enabled.
+    /// If only Calathea is enabled, the resulting configuration switches the backend to the readonly IPC implementation.
+    /// If both Irmin and Calathea are enabled, an only-Irmin configuration is enabled.
     pub fn readonly(&self) -> Self {
         match self {
             TezosContextStorageConfiguration::IrminOnly(_) => self.clone(),
-            TezosContextStorageConfiguration::TezEdgeOnly(tezedge) => {
-                TezosContextStorageConfiguration::TezEdgeOnly(
-                    TezosContextTezEdgeStorageConfiguration {
+            TezosContextStorageConfiguration::CalatheaOnly(calathea) => {
+                TezosContextStorageConfiguration::CalatheaOnly(
+                    TezosContextCalatheaStorageConfiguration {
                         backend: ContextKvStoreConfiguration::ReadOnlyIpc,
-                        ..tezedge.clone()
+                        ..calathea.clone()
                     },
                 )
             }
-            TezosContextStorageConfiguration::Both(_irmin, tezedge) => {
-                TezosContextStorageConfiguration::TezEdgeOnly(
-                    TezosContextTezEdgeStorageConfiguration {
+            TezosContextStorageConfiguration::Both(_irmin, calathea) => {
+                TezosContextStorageConfiguration::CalatheaOnly(
+                    TezosContextCalatheaStorageConfiguration {
                         backend: ContextKvStoreConfiguration::ReadOnlyIpc,
-                        ..tezedge.clone()
+                        ..calathea.clone()
                     },
                 )
             }
@@ -133,11 +133,11 @@ impl TezosContextStorageConfiguration {
                     data_dir,
                 })
             }
-            TezosContextStorageConfiguration::TezEdgeOnly(_) => {
-                TezosContextStorageConfiguration::TezEdgeOnly(
-                    TezosContextTezEdgeStorageConfiguration {
+            TezosContextStorageConfiguration::CalatheaOnly(_) => {
+                TezosContextStorageConfiguration::CalatheaOnly(
+                    TezosContextCalatheaStorageConfiguration {
                         backend: ContextKvStoreConfiguration::OnDisk(
-                            TezosContextTezedgeOnDiskBackendOptions {
+                            TezosContextCalatheaOnDiskBackendOptions {
                                 base_path: data_dir,
                                 startup_check: false,
                             },
@@ -146,26 +146,26 @@ impl TezosContextStorageConfiguration {
                     },
                 )
             }
-            TezosContextStorageConfiguration::Both(_irmin, _tezedge) => self.clone(),
+            TezosContextStorageConfiguration::Both(_irmin, _calathea) => self.clone(),
         }
     }
 
     pub fn get_ipc_socket_path(&self) -> Option<String> {
         match self {
             TezosContextStorageConfiguration::IrminOnly(_) => None,
-            TezosContextStorageConfiguration::TezEdgeOnly(tezedge) => {
-                tezedge.ipc_socket_path.clone()
+            TezosContextStorageConfiguration::CalatheaOnly(calathea) => {
+                calathea.ipc_socket_path.clone()
             }
-            TezosContextStorageConfiguration::Both(_irmin, tezedge) => {
-                tezedge.ipc_socket_path.clone()
+            TezosContextStorageConfiguration::Both(_irmin, calathea) => {
+                calathea.ipc_socket_path.clone()
             }
         }
     }
 
-    pub fn tezedge_is_enabled(&self) -> bool {
+    pub fn calathea_is_enabled(&self) -> bool {
         match self {
             TezosContextStorageConfiguration::IrminOnly(_) => false,
-            TezosContextStorageConfiguration::TezEdgeOnly(_) => true,
+            TezosContextStorageConfiguration::CalatheaOnly(_) => true,
             TezosContextStorageConfiguration::Both(_, _) => true,
         }
     }

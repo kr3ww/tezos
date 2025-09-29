@@ -41,7 +41,7 @@ use crate::{
         working_tree::{PostCommitData, SerializeOutput, WorkingTree},
         Commit, Object, ObjectReference,
     },
-    ContextKeyValueStore, IndexApi, Map, Persistent, TezedgeIndex,
+    CalatheaIndex, ContextKeyValueStore, IndexApi, Map, Persistent,
 };
 use crate::{persistent::get_commit_hash, serialize::in_memory};
 
@@ -542,7 +542,7 @@ impl InMemory {
                 .configuration
                 .db_path
                 .clone()
-                .unwrap_or_else(|| "/tmp/tezedge".to_string());
+                .unwrap_or_else(|| "/tmp/calathea".to_string());
 
             let mut ondisk = Persistent::try_new(PersistentConfiguration {
                 db_path: Some(base_path),
@@ -557,7 +557,7 @@ impl InMemory {
                 .ok_or(ReloadError::LastCommitNotFound)?;
 
             let read_repo: Arc<RwLock<ContextKeyValueStore>> = Arc::new(RwLock::new(ondisk));
-            let index = TezedgeIndex::new(Arc::clone(&read_repo), None);
+            let index = CalatheaIndex::new(Arc::clone(&read_repo), None);
             let context = index
                 .checkout(&checkout_context_hash)?
                 .ok_or(ReloadError::CheckoutFailed)?;

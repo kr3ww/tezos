@@ -6,14 +6,14 @@ use std::path::Path;
 use derive_builder::Builder;
 
 use crate::commit_log::{CommitLogError, CommitLogs};
+use crate::database::calathea_database::{
+    CalatheaDatabase, CalatheaDatabaseBackendConfiguration, CalatheaDatabaseBackendOptions,
+    KVStoreKeyValueSchema,
+};
 use crate::database::edgekv_backend::EdgeKVBackend;
 use crate::database::error::Error as DatabaseError;
 use crate::database::rockdb_backend::RocksDBBackend;
 use crate::database::sled_backend::SledDBBackend;
-use crate::database::tezedge_database::{
-    KVStoreKeyValueSchema, TezedgeDatabase, TezedgeDatabaseBackendConfiguration,
-    TezedgeDatabaseBackendOptions,
-};
 use crate::initializer::{RocksDbColumnFactory, RocksDbConfig};
 pub use codec::{BincodeEncoded, Codec, Decoder, Encoder, SchemaError};
 pub use database::{DBError, KeyValueStoreWithSchema, KeyValueStoreWithSchemaIterator};
@@ -108,26 +108,26 @@ fn edgekv_db_cols() -> Vec<&'static str> {
 pub fn open_main_db<C: RocksDbColumnFactory>(
     rocks_db: Option<Arc<DB>>,
     config: &RocksDbConfig<C>,
-    backend_config: TezedgeDatabaseBackendConfiguration,
+    backend_config: CalatheaDatabaseBackendConfiguration,
     log: Logger,
-) -> Result<TezedgeDatabase, DatabaseError> {
+) -> Result<CalatheaDatabase, DatabaseError> {
     // TODO - TE-498: Todo Change this
     let backend = match backend_config {
-        TezedgeDatabaseBackendConfiguration::Sled => {
-            TezedgeDatabaseBackendOptions::SledDB(SledDBBackend::new(config.db_path.as_path())?)
+        CalatheaDatabaseBackendConfiguration::Sled => {
+            CalatheaDatabaseBackendOptions::SledDB(SledDBBackend::new(config.db_path.as_path())?)
         }
-        TezedgeDatabaseBackendConfiguration::RocksDB => {
+        CalatheaDatabaseBackendConfiguration::RocksDB => {
             if let Some(db) = rocks_db {
-                TezedgeDatabaseBackendOptions::RocksDB(RocksDBBackend::from_db(db)?)
+                CalatheaDatabaseBackendOptions::RocksDB(RocksDBBackend::from_db(db)?)
             } else {
                 return Err(DatabaseError::FailedToOpenDatabase);
             }
         }
-        TezedgeDatabaseBackendConfiguration::EdgeKV => TezedgeDatabaseBackendOptions::EdgeKV(
+        CalatheaDatabaseBackendConfiguration::EdgeKV => CalatheaDatabaseBackendOptions::EdgeKV(
             EdgeKVBackend::new(config.db_path.as_path(), edgekv_db_cols())?,
         ),
     };
-    Ok(TezedgeDatabase::new(backend, log))
+    Ok(CalatheaDatabase::new(backend, log))
 }
 
 #[allow(dead_code)]

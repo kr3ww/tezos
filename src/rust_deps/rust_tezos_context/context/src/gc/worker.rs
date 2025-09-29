@@ -154,7 +154,7 @@ pub(crate) struct GCThread {
     /// for reuse
     pending: ChunkedVec<HashId, PENDING_CHUNK_CAPACITY>,
     /// Debug mode, can be set with the environment variable
-    /// `TEZEDGE_GC_DEBUG`
+    /// `CALATHEA_GC_DEBUG`
     debug: bool,
     /// Number of `HashId` used in this block
     ///
@@ -362,7 +362,7 @@ impl GCThread {
         hashes_view: SharedIndexMapView<HashId, Option<Box<ObjectHash>>, OBJECTS_CHUNK_CAPACITY>,
         configuration: InMemoryConfiguration,
     ) -> Self {
-        let delay_between_snapshot = match std::env::var("TEZEDGE_GC_DELAY_SNAPSHOT_SEC")
+        let delay_between_snapshot = match std::env::var("CALATHEA_GC_DELAY_SNAPSHOT_SEC")
             .ok()
             .and_then(|d| d.parse().ok())
         {
@@ -392,8 +392,8 @@ impl GCThread {
     }
 
     pub(crate) fn run(mut self) {
-        // Enable debug logs when `TEZEDGE_GC_DEBUG` is present
-        self.debug = std::env::var("TEZEDGE_GC_DEBUG").is_ok();
+        // Enable debug logs when `CALATHEA_GC_DEBUG` is present
+        self.debug = std::env::var("CALATHEA_GC_DEBUG").is_ok();
 
         loop {
             let msg = self.recv.recv();
@@ -1015,7 +1015,7 @@ impl GCThread {
             .configuration
             .db_path
             .as_deref()
-            .unwrap_or("/tmp/tezedge-context");
+            .unwrap_or("/tmp/calathea-context");
 
         let mut path_snapshot = PathBuf::from(path_context);
         path_snapshot.pop();

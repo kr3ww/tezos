@@ -7,13 +7,13 @@ use std::sync::Arc;
 use rocksdb::{Cache, ColumnFamilyDescriptor};
 use serde::{Deserialize, Serialize};
 
-use crate::database::tezedge_database::{KVStoreKeyValueSchema, TezedgeDatabaseWithIterator};
+use crate::database::calathea_database::{CalatheaDatabaseWithIterator, KVStoreKeyValueSchema};
 use crate::persistent::database::{default_table_options, RocksDbKeyValueSchema};
 use crate::persistent::{Decoder, Encoder, KeyValueSchema, SchemaError};
 use crate::{PersistentStorage, StorageError};
 
 pub type ShellAutomatonActionMetaIndexStorageKV =
-    dyn TezedgeDatabaseWithIterator<ShellAutomatonActionMetaStorage> + Sync + Send;
+    dyn CalatheaDatabaseWithIterator<ShellAutomatonActionMetaStorage> + Sync + Send;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy)]
 pub enum ShellAutomatonActionMetaKey {

@@ -13,13 +13,13 @@ use serde::{Deserialize, Serialize};
 use tezos_base::messages::{MessageHash, OperationMessage};
 use tezos_crypto_rs::hash::{HashType, OperationHash};
 
-use crate::database::tezedge_database::{KVStoreKeyValueSchema, TezedgeDatabaseWithIterator};
+use crate::database::calathea_database::{CalatheaDatabaseWithIterator, KVStoreKeyValueSchema};
 use crate::persistent::database::RocksDbKeyValueSchema;
 use crate::persistent::{BincodeEncoded, Decoder, Encoder, KeyValueSchema, SchemaError};
 use crate::{num_from_slice, IteratorMode, PersistentStorage, StorageError};
 
 /// Convenience type for operation meta storage database
-pub type MempoolStorageKV = dyn TezedgeDatabaseWithIterator<MempoolStorage> + Sync + Send;
+pub type MempoolStorageKV = dyn CalatheaDatabaseWithIterator<MempoolStorage> + Sync + Send;
 
 /// TODO: do we need this?
 /// Distinct

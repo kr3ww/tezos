@@ -44,7 +44,7 @@ use crate::commit_log::{CommitLogError, CommitLogs};
 pub use crate::constants_storage::ConstantsStorage;
 pub use crate::cycle_eras_storage::CycleErasStorage;
 pub use crate::cycle_storage::CycleMetaStorage;
-use crate::database::tezedge_database::TezedgeDatabase;
+use crate::database::calathea_database::CalatheaDatabase;
 pub use crate::mempool_storage::{MempoolStorage, MempoolStorageKV};
 pub use crate::operations_meta_storage::{OperationsMetaStorage, OperationsMetaStorageKV};
 pub use crate::operations_storage::{
@@ -643,8 +643,10 @@ pub mod initializer {
     use rocksdb::{Cache, ColumnFamilyDescriptor, DB};
     use slog::{error, Logger};
 
+    use crate::database::calathea_database::{
+        CalatheaDatabase, CalatheaDatabaseBackendConfiguration,
+    };
     use crate::database::error::Error as DatabaseError;
-    use crate::database::tezedge_database::{TezedgeDatabase, TezedgeDatabaseBackendConfiguration};
     use crate::persistent::database::{open_kv, RocksDbKeyValueSchema};
     use crate::persistent::{open_main_db, DBError, DbConfiguration};
     use crate::{StorageError, SystemStorage};
@@ -743,8 +745,8 @@ pub mod initializer {
         config: &RocksDbConfig<C>,
         db_version: i64,
         expected_main_chain: &MainChain,
-        backend_config: TezedgeDatabaseBackendConfiguration,
-    ) -> Result<Arc<TezedgeDatabase>, DatabaseError> {
+        backend_config: CalatheaDatabaseBackendConfiguration,
+    ) -> Result<Arc<CalatheaDatabase>, DatabaseError> {
         let db = Arc::new(open_main_db(kv, config, backend_config, log.clone())?);
 
         match check_database_compatibility(db.clone(), db_version, expected_main_chain, log) {
@@ -759,7 +761,7 @@ pub mod initializer {
     }
 
     fn check_database_compatibility(
-        db: Arc<TezedgeDatabase>,
+        db: Arc<CalatheaDatabase>,
         expected_database_version: i64,
         expected_main_chain: &MainChain,
         log: &Logger,
@@ -823,7 +825,7 @@ pub mod initializer {
 #[derive(Clone)]
 pub struct PersistentStorage {
     /// key-value store for main db
-    main_db: Arc<TezedgeDatabase>,
+    main_db: Arc<CalatheaDatabase>,
     /// commit log store for storing plain block header data
     clog: Arc<CommitLogs>,
     /// autoincrement  id generators
@@ -831,12 +833,12 @@ pub struct PersistentStorage {
 }
 
 impl PersistentStorage {
-    pub fn new(main_db: Arc<TezedgeDatabase>, clog: Arc<CommitLogs>, seq: Arc<Sequences>) -> Self {
+    pub fn new(main_db: Arc<CalatheaDatabase>, clog: Arc<CommitLogs>, seq: Arc<Sequences>) -> Self {
         Self { clog, main_db, seq }
     }
 
     #[inline]
-    pub fn main_db(&self) -> Arc<TezedgeDatabase> {
+    pub fn main_db(&self) -> Arc<CalatheaDatabase> {
         self.main_db.clone()
     }
 
@@ -884,7 +886,7 @@ pub mod tests_common {
     use crate::reward_storage::RewardStorage;
 
     use super::*;
-    use crate::database::tezedge_database::TezedgeDatabaseBackendOptions;
+    use crate::database::calathea_database::CalatheaDatabaseBackendOptions;
 
     pub struct TmpStorage {
         persistent_storage: PersistentStorage,
@@ -947,38 +949,40 @@ pub mod tests_common {
                     ],
                     &cfg,
                 )?);
-                TezedgeDatabaseBackendOptions::RocksDB(
+                CalatheaDatabaseBackendOptions::RocksDB(
                     database::rockdb_backend::RocksDBBackend::from_db(kv)?,
                 )
             } else if cfg!(feature = "maindb-backend-sled") {
-                TezedgeDatabaseBackendOptions::SledDB(database::sled_backend::SledDBBackend::new(
+                CalatheaDatabaseBackendOptions::SledDB(database::sled_backend::SledDBBackend::new(
                     path.join("db"),
                 )?)
             } else if cfg!(feature = "maindb-backend-edgekv") {
-                TezedgeDatabaseBackendOptions::EdgeKV(database::edgekv_backend::EdgeKVBackend::new(
-                    path.join("db"),
-                    vec![
-                        block_storage::BlockPrimaryIndex::name(),
-                        block_storage::BlockByLevelIndex::name(),
-                        block_storage::BlockByContextHashIndex::name(),
-                        BlockMetaStorage::name(),
-                        OperationsStorage::name(),
-                        OperationsMetaStorage::name(),
-                        SystemStorage::name(),
-                        Sequences::name(),
-                        MempoolStorage::name(),
-                        ChainMetaStorage::name(),
-                        PredecessorStorage::name(),
-                        BlockAdditionalData::name(),
-                        CycleErasStorage::name(),
-                        CycleMetaStorage::name(),
-                        ConstantsStorage::name(),
-                        ShellAutomatonStateStorage::name(),
-                        ShellAutomatonActionStorage::name(),
-                        ShellAutomatonActionMetaStorage::name(),
-                        RewardStorage::name(),
-                    ],
-                )?)
+                CalatheaDatabaseBackendOptions::EdgeKV(
+                    database::edgekv_backend::EdgeKVBackend::new(
+                        path.join("db"),
+                        vec![
+                            block_storage::BlockPrimaryIndex::name(),
+                            block_storage::BlockByLevelIndex::name(),
+                            block_storage::BlockByContextHashIndex::name(),
+                            BlockMetaStorage::name(),
+                            OperationsStorage::name(),
+                            OperationsMetaStorage::name(),
+                            SystemStorage::name(),
+                            Sequences::name(),
+                            MempoolStorage::name(),
+                            ChainMetaStorage::name(),
+                            PredecessorStorage::name(),
+                            BlockAdditionalData::name(),
+                            CycleErasStorage::name(),
+                            CycleMetaStorage::name(),
+                            ConstantsStorage::name(),
+                            ShellAutomatonStateStorage::name(),
+                            ShellAutomatonActionStorage::name(),
+                            ShellAutomatonActionMetaStorage::name(),
+                            RewardStorage::name(),
+                        ],
+                    )?,
+                )
             } else {
                 let kv = Arc::new(open_kv(
                     path.join("db"),
@@ -1005,13 +1009,13 @@ pub mod tests_common {
                     ],
                     &cfg,
                 )?);
-                TezedgeDatabaseBackendOptions::RocksDB(
+                CalatheaDatabaseBackendOptions::RocksDB(
                     database::rockdb_backend::RocksDBBackend::from_db(kv)?,
                 )
             };
             // db storage - is used for db and sequences
 
-            let maindb = Arc::new(TezedgeDatabase::new(backend, log.clone()));
+            let maindb = Arc::new(CalatheaDatabase::new(backend, log.clone()));
             // commit log storage
             let clog = open_cl(&path, vec![BlockStorage::descriptor()], log)?;
 

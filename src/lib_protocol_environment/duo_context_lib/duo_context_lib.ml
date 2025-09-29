@@ -102,20 +102,20 @@ module Duo_memory_context = Make (struct
     }
 end)
 
-module Duo_irmin_tezedge_context = struct
+module Duo_irmin_calathea_context = struct
   include Make (struct
     let backend_1 = Internal.Irmin_disk
 
-    let backend_2 = Internal.Tezedge
+    let backend_2 = Internal.Calathea
 
     type index_1 = Tezos_context_disk.Context.index
 
-    type index_2 = Tezos_tezedge_context.Tezedge_context.C.index
+    type index_2 = Tezos_calathea_context.Calathea_context.C.index
 
-    let make_index irmin_index tezedge_index : Internal.index =
+    let make_index irmin_index calathea_index : Internal.index =
       {
         index_1 = Irmin_disk_index irmin_index;
-        index_2 = Tezedge_index tezedge_index;
+        index_2 = Calathea_index calathea_index;
       }
   end)
 end

@@ -217,4 +217,4 @@ val integrity_check :
   index ->
   unit Lwt.t
 
-val is_tezedge : t -> bool
+val is_calathea : t -> bool

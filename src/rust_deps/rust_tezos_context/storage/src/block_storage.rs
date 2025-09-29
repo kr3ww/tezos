@@ -11,7 +11,7 @@ use tezos_base::block_header::Level;
 use tezos_crypto_rs::hash::{BlockHash, ContextHash};
 
 use crate::commit_log::{CommitLogWithSchema, Location};
-use crate::database::tezedge_database::{KVStoreKeyValueSchema, TezedgeDatabaseWithIterator};
+use crate::database::calathea_database::{CalatheaDatabaseWithIterator, KVStoreKeyValueSchema};
 use crate::persistent::database::RocksDbKeyValueSchema;
 use crate::persistent::{BincodeEncoded, CommitLogSchema, KeyValueSchema};
 use crate::{BlockHeaderWithHash, Direction, IteratorMode, PersistentStorage, StorageError};
@@ -422,7 +422,7 @@ pub struct BlockPrimaryIndex {
     kv: Arc<BlockPrimaryIndexKV>,
 }
 
-pub type BlockPrimaryIndexKV = dyn TezedgeDatabaseWithIterator<BlockPrimaryIndex> + Sync + Send;
+pub type BlockPrimaryIndexKV = dyn CalatheaDatabaseWithIterator<BlockPrimaryIndex> + Sync + Send;
 
 impl BlockPrimaryIndex {
     fn new(kv: Arc<BlockPrimaryIndexKV>) -> Self {
@@ -491,7 +491,7 @@ pub struct BlockByLevelIndex {
     kv: Arc<BlockByLevelIndexKV>,
 }
 
-pub type BlockByLevelIndexKV = dyn TezedgeDatabaseWithIterator<BlockByLevelIndex> + Sync + Send;
+pub type BlockByLevelIndexKV = dyn CalatheaDatabaseWithIterator<BlockByLevelIndex> + Sync + Send;
 pub type BlockLevel = i32;
 
 impl BlockByLevelIndex {
@@ -594,7 +594,7 @@ pub struct BlockByContextHashIndex {
 }
 
 pub type BlockByContextHashIndexKV =
-    dyn TezedgeDatabaseWithIterator<BlockByContextHashIndex> + Sync + Send;
+    dyn CalatheaDatabaseWithIterator<BlockByContextHashIndex> + Sync + Send;
 
 impl BlockByContextHashIndex {
     #[allow(dead_code)]
@@ -656,7 +656,7 @@ mod tests {
 
     use super::*;
     use crate::database;
-    use crate::database::tezedge_database::{TezedgeDatabase, TezedgeDatabaseBackendOptions};
+    use crate::database::calathea_database::{CalatheaDatabase, CalatheaDatabaseBackendOptions};
     use crate::tests_common;
 
     #[test]
@@ -682,7 +682,8 @@ mod tests {
             )
             .unwrap();
             let backend = database::rockdb_backend::RocksDBBackend::from_db(Arc::new(db)).unwrap();
-            let maindb = TezedgeDatabase::new(TezedgeDatabaseBackendOptions::RocksDB(backend), log);
+            let maindb =
+                CalatheaDatabase::new(CalatheaDatabaseBackendOptions::RocksDB(backend), log);
             let index = BlockByLevelIndex::new(Arc::new(maindb));
 
             for i in [1161, 66441, 905, 66185, 649, 65929, 393, 65673].iter() {

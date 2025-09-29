@@ -32,7 +32,7 @@ use crate::working_tree::string_interner::{StringId, StringInterner};
 use crate::working_tree::working_tree::{PostCommitData, SerializeOutput, WorkingTree};
 use crate::working_tree::{Object, ObjectReference};
 use crate::{
-    gc::NotGarbageCollected, persistent::KeyValueStoreBackend, ObjectHash, TezedgeIndexError,
+    gc::NotGarbageCollected, persistent::KeyValueStoreBackend, CalatheaIndexError, ObjectHash,
 };
 
 pub struct ReadonlyIpcBackend {
@@ -372,15 +372,15 @@ pub enum ContextError {
 
 #[derive(Error, Debug)]
 pub enum IpcContextError {
-    #[error("Could not obtain a read lock to the TezEdge index")]
-    TezedgeIndexReadLockError,
+    #[error("Could not obtain a read lock to the Calathea index")]
+    CalatheaIndexReadLockError,
     #[error("IPC error: {reason}")]
     IpcError { reason: IpcError },
 }
 
-impl From<TezedgeIndexError> for IpcContextError {
-    fn from(_: TezedgeIndexError) -> Self {
-        Self::TezedgeIndexReadLockError
+impl From<CalatheaIndexError> for IpcContextError {
+    fn from(_: CalatheaIndexError) -> Self {
+        Self::CalatheaIndexReadLockError
     }
 }
 

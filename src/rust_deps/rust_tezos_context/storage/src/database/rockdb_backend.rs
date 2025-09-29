@@ -1,9 +1,9 @@
 // Copyright (c) SimpleStaking, Viable Systems and Tezedge Contributors
 // SPDX-License-Identifier: MIT
 
-use crate::database::backend::{BackendIteratorMode, DBStats, TezedgeDatabaseBackendStore};
+use crate::database::backend::{BackendIteratorMode, CalatheaDatabaseBackendStore, DBStats};
+use crate::database::calathea_database::TezdegeDatabaseBackendKV;
 use crate::database::error::Error;
-use crate::database::tezedge_database::TezdegeDatabaseBackendKV;
 use crate::initializer::{RocksDbColumnFactory, RocksDbConfig};
 use crate::persistent::database::default_kv_options;
 use crate::persistent::DbConfiguration;
@@ -56,7 +56,7 @@ impl RocksDBBackend {
 }
 impl TezdegeDatabaseBackendKV for RocksDBBackend {}
 
-impl TezedgeDatabaseBackendStore for RocksDBBackend {
+impl CalatheaDatabaseBackendStore for RocksDBBackend {
     fn put(&self, column: &'static str, key: &[u8], value: &[u8]) -> Result<(), Error> {
         let mut stats = self.column_stats.write().map_err(|e| Error::GuardPoison {
             error: format!("{}", e),

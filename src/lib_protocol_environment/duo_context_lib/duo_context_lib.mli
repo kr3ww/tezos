@@ -23,11 +23,11 @@ module Duo_memory_context : sig
     index
 end
 
-module Duo_irmin_tezedge_context : sig
+module Duo_irmin_calathea_context : sig
   include Duo_context_sig.EXPORTED
 
   val make_index :
     Tezos_context_disk.Context.index ->
-    Tezos_context_tezedge.Context.index ->
+    Tezos_context_calathea.Context.index ->
     index
 end

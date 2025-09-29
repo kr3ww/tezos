@@ -11,12 +11,12 @@ use serde::{Deserialize, Serialize};
 use tezos_base::block_header::Head;
 use tezos_crypto_rs::hash::{ChainId, HashType};
 
-use crate::database::tezedge_database::{KVStoreKeyValueSchema, TezedgeDatabaseWithIterator};
+use crate::database::calathea_database::{CalatheaDatabaseWithIterator, KVStoreKeyValueSchema};
 use crate::persistent::database::{default_table_options, RocksDbKeyValueSchema};
 use crate::persistent::{BincodeEncoded, Decoder, Encoder, KeyValueSchema, SchemaError};
 use crate::{PersistentStorage, StorageError};
 
-pub type ChainMetaStorageKv = dyn TezedgeDatabaseWithIterator<ChainMetaStorage> + Sync + Send;
+pub type ChainMetaStorageKv = dyn CalatheaDatabaseWithIterator<ChainMetaStorage> + Sync + Send;
 
 pub trait ChainMetaStorageReader: Sync + Send {
     /// Load current head for chain_id from dedicated storage

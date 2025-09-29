@@ -9,12 +9,12 @@ use serde::{Deserialize, Serialize};
 
 use tezos_api::ffi::CycleRollsOwnerSnapshot;
 
-use crate::database::tezedge_database::{KVStoreKeyValueSchema, TezedgeDatabaseWithIterator};
+use crate::database::calathea_database::{CalatheaDatabaseWithIterator, KVStoreKeyValueSchema};
 use crate::persistent::database::{default_table_options, RocksDbKeyValueSchema};
 use crate::persistent::{BincodeEncoded, KeyValueSchema};
 use crate::{IteratorMode, PersistentStorage, StorageError};
 
-pub type CycleMetaStorageKV = dyn TezedgeDatabaseWithIterator<CycleMetaStorage> + Sync + Send;
+pub type CycleMetaStorageKV = dyn CalatheaDatabaseWithIterator<CycleMetaStorage> + Sync + Send;
 
 type CycleKey = i32;
 

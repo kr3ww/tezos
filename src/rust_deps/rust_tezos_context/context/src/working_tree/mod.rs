@@ -225,9 +225,9 @@ impl DirEntry {
     /// Returns the object of this `DirEntry`.
     ///
     /// It returns `None` when the object has not been fetched from the repository.
-    /// In that case, `TezedgeIndex::get_object` must be used with the `HashId` of this
+    /// In that case, `CalatheaIndex::get_object` must be used with the `HashId` of this
     /// `DirEntry` to get the object.
-    /// Alternative method: `TezedgeIndex::dir_entry_object`.
+    /// Alternative method: `CalatheaIndex::dir_entry_object`.
     pub fn get_object(&self) -> Option<Object> {
         let inner = self.inner.get();
 

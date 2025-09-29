@@ -8,14 +8,14 @@
 open Tezos_protocol_environment
 
 module C = struct
-  include Tezos_context_tezedge.Context
+  include Tezos_context_calathea.Context
 
   let set_protocol = add_protocol
 end
 
 include Register (C)
 
-let impl_name = "tezedge"
+let impl_name = "calathea"
 
 let wrap_context ctxt =
   Context.make ~ops ~ctxt ~kind:Context ~equality_witness ~impl_name

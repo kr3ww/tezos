@@ -61,6 +61,7 @@ use tezos_crypto_rs::hash::FromBytesError;
 use tezos_timing::SerializeStats;
 
 use crate::{
+    calathea_context::CalatheaIndex,
     chunks::ChunkedVec,
     gc::GarbageCollectionError,
     kv_store::{in_memory::BATCH_CHUNK_CAPACITY, inline_boxed_slice::InlinedBoxedSlice},
@@ -68,7 +69,6 @@ use crate::{
         persistent::AbsoluteOffset, DeserializationError, SerializationError,
         SerializeObjectSignature,
     },
-    tezedge_context::TezedgeIndex,
 };
 use crate::{hash::ObjectHash, ContextKeyOwned};
 use crate::{
@@ -173,7 +173,7 @@ enum WorkingTreeRoot {
 #[derive(Clone)]
 pub struct WorkingTree {
     root: WorkingTreeRoot,
-    pub index: TezedgeIndex,
+    pub index: CalatheaIndex,
 }
 
 #[derive(Clone, Copy)]
@@ -644,12 +644,12 @@ impl<'a> SerializingData<'a> {
 
 impl WorkingTree {
     /// Creates a new working tree with an empty directory
-    pub fn new(index: TezedgeIndex) -> Self {
+    pub fn new(index: CalatheaIndex) -> Self {
         Self::new_with_directory(index, DirectoryId::empty())
     }
 
     /// Creates a new working tree with the directory `dir_id` as root.
-    pub fn new_with_directory(index: TezedgeIndex, dir_id: DirectoryId) -> Self {
+    pub fn new_with_directory(index: CalatheaIndex, dir_id: DirectoryId) -> Self {
         WorkingTree {
             index,
             root: WorkingTreeRoot::Directory(dir_id),
@@ -657,7 +657,7 @@ impl WorkingTree {
     }
 
     /// Creates a new working tree with the value `blob_id` as root.
-    pub fn new_with_value(index: TezedgeIndex, blob_id: BlobId) -> Self {
+    pub fn new_with_value(index: CalatheaIndex, blob_id: BlobId) -> Self {
         WorkingTree {
             index,
             root: WorkingTreeRoot::Value(blob_id),
@@ -1647,9 +1647,9 @@ impl WorkingTree {
 //*
 //*        let entries = storage.get_staged_entries().unwrap();
 //*        let commit_hash = storage
-//*            .commit(0, "Tezedge".to_string(), "persist changes".to_string())
+//*            .commit(0, "Calathea".to_string(), "persist changes".to_string())
 //*            .unwrap();
-//*        println!("\nCOMMIT time:0 author:'tezedge' message:'persist'");
+//*        println!("\nCOMMIT time:0 author:'calathea' message:'persist'");
 //*        println!("ROOT: {}", get_short_hash(&commit_hash));
 //*        if let Entry::Commit(c) = storage.get_entry(&commit_hash).unwrap() {
 //*            println!("{} : Commit{{time:{}, message:{}, author:{}, root_hash:{}, parent_commit_hash: None}}", get_short_hash(&commit_hash), c.time, c.message, c.author, get_short_hash(&c.root_hash));
