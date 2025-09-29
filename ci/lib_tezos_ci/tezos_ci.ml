@@ -787,7 +787,15 @@ let enc_git_strategy = function
   | No_strategy -> "none"
 
 module Canonical_merge_train_pipeline = struct
-  let no_rules = fun x -> x
+  let no_rules job =
+    let generic_job = job.job in
+    let new_generic_job =
+      let open Gitlab_ci.Types in
+      match generic_job with
+      | Trigger_job trigger_job -> Trigger_job {trigger_job with rules = None}
+      | Job job -> Job {job with rules = None}
+    in
+    {job with job = new_generic_job}
 
   let when_always = fun x -> x
 end
