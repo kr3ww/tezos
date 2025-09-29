@@ -1137,7 +1137,8 @@ let kernel_from_args network kernel =
     kernel
     (Option.bind network (function
       | Mainnet -> Some (In_memory Evm_node_supported_installers.mainnet)
-      | Testnet -> None))
+      | Testnet -> None
+      | Shadownet -> None))
 
 let add_tezlink_to_node_configuration tezlink_chain_id configuration =
   let open Configuration in
