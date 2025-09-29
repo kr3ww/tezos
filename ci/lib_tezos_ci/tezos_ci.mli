@@ -462,6 +462,12 @@ val job :
   string list ->
   tezos_job
 
+module Canonical_merge_train_pipeline : sig
+  val no_rules : tezos_job -> tezos_job
+
+  val when_always : tezos_job -> tezos_job
+end
+
 (** Define a trigger job for a child pipeline.
 
     The trigger job will be named [trigger:CHILD_PIPELINE_NAME].

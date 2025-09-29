@@ -786,6 +786,12 @@ let enc_git_strategy = function
   | Clone -> "clone"
   | No_strategy -> "none"
 
+module Canonical_merge_train_pipeline = struct
+  let no_rules = fun x -> x
+
+  let when_always = fun x -> x
+end
+
 let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
     ?artifacts ?(before_script = []) ?cache ?id_tokens ?interruptible
     ?(dependencies = Dependent []) ?(image_dependencies = []) ?services
