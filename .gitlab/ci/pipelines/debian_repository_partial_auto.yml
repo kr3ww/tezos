@@ -4,7 +4,7 @@
 default:
   interruptible: true
   retry:
-    max: 2
+    max: 0
     when:
     - script_failure
     - runner_system_failure

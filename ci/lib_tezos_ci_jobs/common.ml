@@ -32,7 +32,7 @@ let retry_default_config =
     {
       image = None;
       interruptible = Some true;
-      retry = Some {max = 2; when_ = [Script_failure; Runner_system_failure]};
+      retry = Some {max = 0; when_ = [Script_failure; Runner_system_failure]};
     }
 
 let cargo_home =
