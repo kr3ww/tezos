@@ -67,7 +67,17 @@ pub(crate) const PRECOMPILE_BURN_ADDRESS: Address = Address(FixedBytes::new([
     0x00, 0x00, 0x00, 0x00, 0xde, 0xad,
 ]));
 
-pub(crate) const CUSTOMS: [Address; 6] = [
+// WITHDRAWAL_SOL_ADDR and FA_BRIDGE_SOL_ADDR were excluded on purpose as they
+// don't fit EIP-2929 criteria. Accessing them requires fetching large blob of
+// code bytes. As such, loading their bytecodes should be charged accordingly.
+pub(crate) const WARM_CUSTOM_PRECOMPILES: [Address; 4] = [
+    SEND_OUTBOX_MESSAGE_PRECOMPILE_ADDRESS,
+    TABLE_PRECOMPILE_ADDRESS,
+    GLOBAL_COUNTER_PRECOMPILE_ADDRESS,
+    CHANGE_SEQUENCER_KEY_PRECOMPILE_ADDRESS,
+];
+
+pub(crate) const CUSTOM_PRECOMPILES: [Address; 6] = [
     WITHDRAWAL_SOL_ADDR,
     FA_BRIDGE_SOL_ADDR,
     SEND_OUTBOX_MESSAGE_PRECOMPILE_ADDRESS,

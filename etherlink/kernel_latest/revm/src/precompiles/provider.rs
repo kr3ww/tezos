@@ -16,9 +16,9 @@ use crate::{
     precompiles::{
         change_sequencer_key::change_sequencer_key_precompile,
         constants::{
-            CHANGE_SEQUENCER_KEY_PRECOMPILE_ADDRESS, CUSTOMS,
+            CHANGE_SEQUENCER_KEY_PRECOMPILE_ADDRESS, CUSTOM_PRECOMPILES,
             GLOBAL_COUNTER_PRECOMPILE_ADDRESS, SEND_OUTBOX_MESSAGE_PRECOMPILE_ADDRESS,
-            TABLE_PRECOMPILE_ADDRESS,
+            TABLE_PRECOMPILE_ADDRESS, WARM_CUSTOM_PRECOMPILES,
         },
         error::CustomPrecompileError,
         global_counter::global_counter_precompile,
@@ -42,11 +42,15 @@ impl EtherlinkPrecompiles {
     }
 
     fn warm_addresses(&self) -> Box<impl Iterator<Item = Address>> {
-        Box::new(self.builtins.warm_addresses().chain(CUSTOMS))
+        Box::new(
+            self.builtins
+                .warm_addresses()
+                .chain(WARM_CUSTOM_PRECOMPILES),
+        )
     }
 
     fn contains(&self, address: &Address) -> bool {
-        CUSTOMS.contains(address) || self.builtins.contains(address)
+        CUSTOM_PRECOMPILES.contains(address) || self.builtins.contains(address)
     }
 
     fn run_custom_precompile<CTX, DB>(
