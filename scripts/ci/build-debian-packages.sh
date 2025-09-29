@@ -24,4 +24,4 @@ scripts/packaging/build-deb-local.sh "$1"
 # Move the debian package to be packed as artifacts
 echo "Move the debian package to be packed as artifacts"
 mkdir -p "$BUILDDIR/packages/$DISTRIBUTION/$RELEASE"
-cp -va scripts/packaging/*.deb "$BUILDDIR/packages/$DISTRIBUTION/$RELEASE"
+mv -va scripts/packaging/*.deb "$BUILDDIR/packages/$DISTRIBUTION/$RELEASE"
