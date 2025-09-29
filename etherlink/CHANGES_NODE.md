@@ -31,6 +31,12 @@ features. They can be modified or removed without any deprecation notices. If
 you start using them, you probably want to use `octez-evm-node check config
 --config-file PATH` to assert your configuration file is still valid.*
 
+- New configuration `node_to_node_com` in `experimental_features` of
+  configuration file. Default value is `"rpc"` which makes EVM nodes communicate
+  with RPCs as is already the case, value `"websocket"` make EVM nodes
+  communicate over a single websocket connection, and `"auto"` tries to open a
+  websocket connection and falls back to `"rpc"` if it cannot. (!19395)
+
 ## Version 0.42 (2025-09-22)
 
 This release of the EVM node is a bug fix release which addresses a regression
