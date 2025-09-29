@@ -69,8 +69,14 @@ def generate_dot(jobs, stages=None):
                 for need in needs:
                     # Handle both string and dict formats
                     if isinstance(need, str):
+                        if need == "trigger":
+                            print(f"[string] trigger is ignored for {job_name}", file=sys.stderr)
+                            continue
                         print(f'  "{need}" -> "{job_name}";')
                     elif isinstance(need, dict) and 'job' in need:
+                        if need["job"] == "trigger":
+                            print(f"[dict] trigger is ignored for {job_name}", file=sys.stderr)
+                            continue
                         print(f'  "{need["job"]}" -> "{job_name}";')
 
     print("}")
