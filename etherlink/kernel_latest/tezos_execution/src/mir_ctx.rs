@@ -6,6 +6,7 @@ use crate::account_storage::TezlinkImplicitAccount;
 use crate::address::OriginationNonce;
 use crate::context::{big_maps::*, Context};
 use crate::get_contract_entrypoint;
+use mir::context::TypecheckTrait;
 use mir::parser::Parser;
 use mir::{
     ast::{
@@ -76,10 +77,6 @@ impl<'a, 'b, Host: Runtime> CtxTrait<'_> for TezlinkCtx<'a, 'b, Host> {
         self.balance
     }
 
-    fn gas(&mut self) -> &mut mir::gas::Gas {
-        self.gas
-    }
-
     fn level(&self) -> BigUint {
         self.level.block_number.into()
     }
@@ -118,6 +115,12 @@ impl<'a, 'b, Host: Runtime> CtxTrait<'_> for TezlinkCtx<'a, 'b, Host> {
         let c: &mut u128 = self.operation_counter;
         *c += 1;
         *c
+    }
+}
+
+impl<'a, 'b, Host: Runtime> TypecheckTrait<'_> for TezlinkCtx<'a, 'b, Host> {
+    fn gas(&mut self) -> &mut mir::gas::Gas {
+        self.gas
     }
 
     fn lookup_contract(
