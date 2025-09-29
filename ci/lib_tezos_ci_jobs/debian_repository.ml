@@ -43,7 +43,7 @@ let debian_package_release_matrix ?(ramfs = false) = function
       [
         [
           ("RELEASE", ["unstable"; "bookworm"]);
-          ("TAGS", [tag_amd64 ~ramfs; tag_arm64]);
+          ("TAGS", [(* tag_amd64 ~ramfs; *) tag_arm64]);
         ];
       ]
 
@@ -60,7 +60,7 @@ let ubuntu_package_release_matrix ?(ramfs = false) = function
       [
         [
           ("RELEASE", ["noble"; "jammy"]);
-          ("TAGS", [tag_amd64 ~ramfs; tag_arm64]);
+          ("TAGS", [(*tag_amd64 ~ramfs; *) tag_arm64]);
         ];
       ]
 

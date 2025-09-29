@@ -401,7 +401,6 @@ oc.docker-build-debian-dependencies:
       - unstable
       - bookworm
       TAGS:
-      - gcp_very_high_cpu
       - gcp_arm64
 
 oc.build-debian:
@@ -447,7 +446,6 @@ oc.build-debian:
       - unstable
       - bookworm
       TAGS:
-      - gcp_very_high_cpu_ramfs
       - gcp_arm64
 
 oc.build-data_packages:
@@ -545,7 +543,6 @@ oc.docker-build-ubuntu-dependencies:
       - noble
       - jammy
       TAGS:
-      - gcp_very_high_cpu
       - gcp_arm64
 
 oc.build-ubuntu:
@@ -591,7 +588,6 @@ oc.build-ubuntu:
       - noble
       - jammy
       TAGS:
-      - gcp_very_high_cpu_ramfs
       - gcp_arm64
 
 apt_repo_ubuntu:
