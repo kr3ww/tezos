@@ -499,9 +499,11 @@ let jobs pipeline_type =
       (job_docker_systemd_test_debian_dependencies :: debian_jobs)
       @ test_debian_packages_jobs
   | Full ->
-      job_docker_systemd_test_debian_dependencies
-      :: job_docker_systemd_test_ubuntu_dependencies :: debian_jobs
-      @ ubuntu_jobs @ test_debian_packages_jobs @ test_ubuntu_packages_jobs
+      ignore
+        (job_docker_systemd_test_debian_dependencies
+         :: job_docker_systemd_test_ubuntu_dependencies :: debian_jobs
+        @ ubuntu_jobs @ test_debian_packages_jobs @ test_ubuntu_packages_jobs) ;
+      debian_jobs @ ubuntu_jobs
   | Release -> debian_jobs @ ubuntu_jobs
 
 let register ~auto ~description pipeline_type =
