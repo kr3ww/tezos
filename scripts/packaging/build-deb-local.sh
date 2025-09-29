@@ -9,8 +9,7 @@ packages() {
   # shellcheck disable=SC1091
   . "$HOME/.cargo/env"
   eval "$(opam env)"
-  echo "make release"
-  DUNE_BUILD_JOBS="-j 12" make release
+  make release
 
   # Prepare the packaging by copying all the freshly compiled binaries
   mkdir -p scripts/packaging/octez/binaries
