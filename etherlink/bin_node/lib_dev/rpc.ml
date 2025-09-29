@@ -46,7 +46,7 @@ let install_finalizer_rpc ~(tx_container : _ Services_backend_sig.tx_container)
   telemetry_cleanup () ;
   let* () = Events.shutdown_node ~exit_status in
   let* () = server_public_finalizer () in
-  Misc.unwrap_error_monad @@ fun () -> Tx_container.shutdown ()
+  return_unit
 
 let set_metrics_level (ctxt : Evm_ro_context.t) =
   let open Lwt_result_syntax in
@@ -178,30 +178,26 @@ module Forward_container
     return tx_object
 
   let content () =
-    Lwt_result.return
-      Ethereum_types.{pending = AddressMap.empty; queued = AddressMap.empty}
+    Ethereum_types.{pending = AddressMap.empty; queued = AddressMap.empty}
 
-  let shutdown () = Lwt_result_syntax.return_unit
-
-  let clear () = Lwt_result_syntax.return_unit
+  let clear () = Lwt.return_unit
 
   let tx_queue_tick ~evm_node_endpoint:_ = Lwt_result_syntax.return_unit
 
   let tx_queue_beacon ~evm_node_endpoint:_ ~tick_interval:_ =
-    Lwt_result_syntax.return_unit
+    Lwt_utils.never_ending ()
 
-  let lock_transactions () = Lwt_result_syntax.return_unit
+  let lock_transactions () = ()
 
-  let unlock_transactions () = Lwt_result_syntax.return_unit
+  let unlock_transactions () = ()
 
-  let is_locked () = Lwt_result_syntax.return_false
+  let is_locked () = false
 
-  let confirm_transactions ~clear_pending_queue_after:_ ~confirmed_txs:_ =
-    Lwt_result_syntax.return_unit
+  let confirm_transactions ~confirmed_txs:_ ~clear_pending_queue_after:_ =
+    Lwt.return_unit
 
   let size_info () =
-    Lwt_result.return
-      Metrics.Tx_pool.{number_of_addresses = 0; number_of_transactions = 0}
+    Metrics.Tx_pool.{number_of_addresses = 0; number_of_transactions = 0}
 
   let pop_transactions ~maximum_cumulative_size:_ ~validate_tx:_
       ~initial_validation_state:_ =
@@ -294,21 +290,19 @@ let main ~data_dir ~evm_node_endpoint ?evm_node_private_endpoint
     Rpc_backend.single_chain_id_and_family ~config ~enable_multichain
   in
 
-  let* tx_container =
+  let tx_container =
     match evm_node_private_endpoint with
     | Some private_endpoint ->
-        return
-          (container_forward_request
-             ~chain_family
-             ~keep_alive:config.keep_alive
-             ~public_endpoint:evm_node_endpoint
-             ~private_endpoint)
+        container_forward_request
+          ~chain_family
+          ~keep_alive:config.keep_alive
+          ~public_endpoint:evm_node_endpoint
+          ~private_endpoint
     | None ->
-        let start, tx_container = Tx_queue.tx_container ~chain_family in
-        let* () =
-          start ~config:config.tx_queue ~keep_alive:config.keep_alive ()
-        in
-        return tx_container
+        Tx_queue.tx_container
+          ~chain_family
+          ~config:config.tx_queue
+          ~keep_alive:config.keep_alive
   in
 
   let* () = set_metrics_level ctxt in

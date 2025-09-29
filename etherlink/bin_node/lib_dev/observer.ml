@@ -65,7 +65,7 @@ let on_new_blueprint (type f)
               "Could not recover from failing to apply latest received \
                blueprint.")
     | Ok confirmed_txs ->
-        let* () =
+        let*! () =
           Tx_container.confirm_transactions
             ~clear_pending_queue_after:false
             ~confirmed_txs
@@ -121,7 +121,6 @@ let install_finalizer_observer ~rollup_node_tracking
   let* () = Option.iter_s (fun f -> f ()) finalizer_rpc_process in
   Misc.unwrap_error_monad @@ fun () ->
   let open Lwt_result_syntax in
-  let* () = Tx_container.shutdown () in
   let* () = Evm_context.shutdown () in
   when_ rollup_node_tracking @@ fun () -> Evm_events_follower.shutdown ()
 
@@ -168,10 +167,11 @@ let main ?network ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync
       ~l2_chains:config.experimental_features.l2_chains
   in
 
-  let* tx_container =
-    let start, tx_container = Tx_queue.tx_container ~chain_family in
-    let* () = start ~config:config.tx_queue ~keep_alive:config.keep_alive () in
-    return tx_container
+  let tx_container =
+    Tx_queue.tx_container
+      ~chain_family
+      ~config:config.tx_queue
+      ~keep_alive:config.keep_alive
   in
 
   let* _loaded =

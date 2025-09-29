@@ -6,6 +6,13 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+module type TXC =
+  Services_backend_sig.Tx_container
+    with type address = Ethereum_types.address
+     and type legacy_transaction_object =
+      Ethereum_types.legacy_transaction_object
+     and type transaction_object = Transaction_object.t
+
 type ctx = {
   db : Sqlite.t;
   ws_client : Websocket_client.t;
@@ -17,6 +24,7 @@ type ctx = {
   whitelist : Config.whitelist_item list option;
   mutable nonce : Ethereum_types.quantity;
   block_timeout : float;
+  tx_container : (module TXC);
 }
 
 module Craft = struct
@@ -55,8 +63,11 @@ end
 module Tx_queue = struct
   include Tx_queue
 
-  let start, Services_backend_sig.Evm_tx_container tx_container =
-    tx_container ~chain_family:EVM
+  let start ~config =
+    let (Services_backend_sig.Evm_tx_container tx_container) =
+      tx_container ~chain_family:EVM ~config ~keep_alive:true
+    in
+    tx_container
 
   let ( let**? ) v f =
     let open Lwt_result_syntax in
@@ -65,7 +76,7 @@ module Tx_queue = struct
   (* as found in etherlink/bin_floodgate/tx_queue.ml *)
   let transfer ctx ?to_ ?(value = Z.zero) ~data () =
     let open Lwt_result_syntax in
-    let (module Tx_container) = tx_container in
+    let (module Tx_container) = ctx.tx_container in
     let (Ethereum_types.Qty nonce as qnonce) = ctx.nonce in
     let txn = Craft.transfer ctx ~nonce ?to_ ~value ~data () in
     let tx_raw = Ethereum_types.hex_to_bytes txn in
@@ -675,7 +686,7 @@ let claim_selector =
 
 let is_claim_input = String.starts_with ~prefix:claim_selector
 
-let handle_confirmed_txs {db; ws_client; _} number =
+let handle_confirmed_txs {db; ws_client; tx_container; _} number =
   let open Lwt_result_syntax in
   let* b =
     Websocket_client.send_jsonrpc
@@ -728,8 +739,8 @@ let handle_confirmed_txs {db; ws_client; _} number =
                  (nonce, exec.transactionHash, exec.blockNumber)
              in
              let* () = Db.Deposits.set_claimed db nonce exec in
-             let (module Tx_container) = Tx_queue.tx_container in
-             let* () =
+             let (module Tx_container) = tx_container in
+             let*! () =
                Tx_container.confirm_transactions
                  ~clear_pending_queue_after:false
                  ~confirmed_txs:(Seq.cons tx_hash Seq.empty)
@@ -763,8 +774,8 @@ let claim_deposits ctx =
       in
       ctx.nonce <- nonce ;
       (* Clear queue because we reinject all missing claims. *)
-      let (module Tx_container) = Tx_queue.tx_container in
-      let* () = Tx_container.clear () in
+      let (module Tx_container) = ctx.tx_container in
+      let*! () = Tx_container.clear () in
       List.iter_es
         (fun deposit ->
           let (Qty deposit_id) = deposit.Db.nonce in
@@ -909,6 +920,16 @@ let start db ~config ~notify_ws_change ~first_block =
   let tx_queue_endpoint =
     ref (Services_backend_sig.Rpc (rpc_uri evm_node_endpoint))
   in
+  let tx_container =
+    Tx_queue.start
+      ~config:
+        {
+          max_size = 1000;
+          max_transaction_batch_length = None;
+          max_lifespan_s = 5;
+          tx_per_addr_limit = 10000L;
+        }
+  in
   let run () =
     let*! ws_client =
       Websocket_client.connect
@@ -936,6 +957,7 @@ let start db ~config ~notify_ws_change ~first_block =
           (if config.monitor_all_deposits then None else config.whitelist);
         nonce = Ethereum_types.Qty.zero;
         block_timeout = config.block_timeout;
+        tx_container;
       }
     in
     monitor_heads ctx
@@ -952,7 +974,7 @@ let start db ~config ~notify_ws_change ~first_block =
   in
   let rec tx_queue_beacon () =
     let open Lwt_syntax in
-    let (module Tx_container) = Tx_queue.tx_container in
+    let (module Tx_container) = tx_container in
     let* res =
       protect @@ fun () ->
       Tx_container.tx_queue_tick ~evm_node_endpoint:!tx_queue_endpoint
@@ -965,18 +987,6 @@ let start db ~config ~notify_ws_change ~first_block =
     in
     let*! () = Lwt_unix.sleep 0.5 in
     tx_queue_beacon ()
-  in
-  let* () =
-    Tx_queue.start
-      ~config:
-        {
-          max_size = 1000;
-          max_transaction_batch_length = None;
-          max_lifespan_s = 5;
-          tx_per_addr_limit = 10000L;
-        }
-      ~keep_alive:true
-      ()
   in
   Lwt.dont_wait tx_queue_beacon ignore ;
   loop ~first:true ()

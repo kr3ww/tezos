@@ -198,7 +198,7 @@ module type Tx_container = sig
     address ->
     Ethereum_types.quantity tzresult Lwt.t
 
-  (** [add ~next_nonce tx_object raw_tx] returns the next gap nonce
+  (** [addt ~next_nonce tx_object raw_tx] returns the next gap nonce
       available based on the pending transaction of the tx_container.
       [next_nonce] is the next expected nonce found in the backend. *)
   val add :
@@ -213,14 +213,10 @@ module type Tx_container = sig
 
   (** [content ()] returns all the transactions found in tx
       container. *)
-  val content : unit -> Ethereum_types.txpool tzresult Lwt.t
-
-  (** [shutdown ()] stops the tx container, waiting for the ongoing request
-    to be processed. *)
-  val shutdown : unit -> unit tzresult Lwt.t
+  val content : unit -> Ethereum_types.txpool
 
   (** [clear ()] removes the container data but keeps the allocated space *)
-  val clear : unit -> unit tzresult Lwt.t
+  val clear : unit -> unit Lwt.t
 
   (** Trigger a tick in the [Tx_queue]. *)
   val tx_queue_tick : evm_node_endpoint:endpoint -> unit tzresult Lwt.t
@@ -229,33 +225,33 @@ module type Tx_container = sig
     promise which triggers a tick in the [Tx_queue] every
     [tick_interval] seconds. *)
   val tx_queue_beacon :
-    evm_node_endpoint:endpoint -> tick_interval:float -> unit tzresult Lwt.t
+    evm_node_endpoint:endpoint -> tick_interval:float -> 'a tzresult Lwt.t
 
   (** [lock_transactions] locks the transactions in the queue, new
     transactions can be added but nothing can be retrieved with
     {!pop_transactions}. *)
-  val lock_transactions : unit -> unit tzresult Lwt.t
+  val lock_transactions : unit -> unit
 
   (** [unlock_transactions] unlocks the transactions if it was locked by
     {!lock_transactions}. *)
-  val unlock_transactions : unit -> unit tzresult Lwt.t
+  val unlock_transactions : unit -> unit
 
   (** [is_locked] checks if the queue is locked. *)
-  val is_locked : unit -> bool tzresult Lwt.t
+  val is_locked : unit -> bool
 
   (** The Tx_queue has a table of pending transactions. There are two
       ways for transactions to be removed from this table; either they
       are confirmed because they have been seen in a block or they are
       dropped.
 
-      [confirm_transactions ~clear_pending_queue_after ~confirmed_txs]
+      [confirm_transactions t ~clear_pending_queue_after ~confirmed_txs]
       confirms [confirmed_txs] hash. If [clear_pending_queue_after]
       then any other pending transactions in the tx_queue are
       dropped. *)
   val confirm_transactions :
-    clear_pending_queue_after:bool ->
     confirmed_txs:Ethereum_types.hash Seq.t ->
-    unit tzresult Lwt.t
+    clear_pending_queue_after:bool ->
+    unit Lwt.t
 
   (** The Tx_pool pops transactions until the sum of the sizes of the
       popped transactions reaches maximum_cumulative_size; it ignores
@@ -274,7 +270,7 @@ module type Tx_container = sig
     (string * legacy_transaction_object) list tzresult Lwt.t
 
   (** [size_info] returns the size of the tx container. *)
-  val size_info : unit -> Metrics.Tx_pool.size_info tzresult Lwt.t
+  val size_info : unit -> Metrics.Tx_pool.size_info
 end
 
 (** ['f tx_container] is a GADT parametrized by the same type argument

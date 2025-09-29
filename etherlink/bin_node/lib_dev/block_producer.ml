@@ -338,7 +338,7 @@ let produce_block_if_needed (type f) ~signer ~force ~timestamp ~delayed_hashes
     let (module Tx_container) =
       Services_backend_sig.tx_container_module tx_container
     in
-    let* () =
+    let*! () =
       Tx_container.confirm_transactions
         ~clear_pending_queue_after:true
         ~confirmed_txs
@@ -382,11 +382,11 @@ let produce_block (state : Types.state) ~force ~timestamp
             (* We stop producing blocks ahead of the upgrade *)
             let*! () = Block_producer_events.sunset () in
             state.sunset <- true ;
-            Tx_container.lock_transactions ()
+            Tx_container.lock_transactions () ;
+            return_unit
         | _ -> return_unit
       in
-      let* is_locked = Tx_container.is_locked () in
-      if is_locked then
+      if Tx_container.is_locked () then
         let*! () = Block_producer_events.production_locked () in
         return `No_block
       else

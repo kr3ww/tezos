@@ -31,11 +31,9 @@ type callback = [`Accepted | `Confirmed | `Dropped | `Refused] -> unit Lwt.t
     compatible with the Tx_container signature for the services. *)
 val tx_container :
   chain_family:'f L2_types.chain_family ->
-  (config:Configuration.tx_queue ->
+  config:Configuration.tx_queue ->
   keep_alive:bool ->
-  unit ->
-  unit tzresult Lwt.t)
-  * 'f Services_backend_sig.tx_container
+  'f Services_backend_sig.tx_container
 
 (**/*)
 

@@ -507,7 +507,7 @@ module State = struct
     let*! context = Irmin_context.checkout_exn ctxt.index checkpoint in
     let*! evm_state = Irmin_context.PVMState.get context in
     (* Clear the TX queue if needed, to preserve its invariants about nonces always increasing. *)
-    let* () =
+    let*! () =
       let (Ex_tx_container tx_container) = ctxt.tx_container in
       let (module Tx_container) =
         Services_backend_sig.tx_container_module tx_container

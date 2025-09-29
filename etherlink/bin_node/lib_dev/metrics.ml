@@ -227,8 +227,8 @@ end
 module Tx_pool = struct
   type size_info = {number_of_addresses : int; number_of_transactions : int}
 
-  let register (tx_pool_size_info : unit -> size_info tzresult Lwt.t) =
-    CollectorRegistry.register_lwt
+  let register (tx_pool_size_info : unit -> size_info) =
+    CollectorRegistry.register
       registry
       MetricInfo.
         {
@@ -239,14 +239,11 @@ module Tx_pool = struct
           label_names = [LabelName.v "kind"];
         }
       (fun () ->
-        let open Lwt_syntax in
-        let+ size_info = tx_pool_size_info () in
+        let {number_of_addresses; number_of_transactions} =
+          tx_pool_size_info ()
+        in
         let number_of_addresses, number_of_transactions =
-          match size_info with
-          | Ok {number_of_addresses; number_of_transactions} ->
-              ( Int.to_float number_of_addresses,
-                Int.to_float number_of_transactions )
-          | Error _ -> (0., 0.)
+          (Int.to_float number_of_addresses, Int.to_float number_of_transactions)
         in
         LabelSetMap.of_list
           [

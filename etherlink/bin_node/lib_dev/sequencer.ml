@@ -36,7 +36,6 @@ let install_finalizer_seq ~(tx_container : _ Services_backend_sig.tx_container)
   let* () = Option.iter_s (fun f -> f ()) finalizer_rpc_process in
   Misc.unwrap_error_monad @@ fun () ->
   let open Lwt_result_syntax in
-  let* () = Tx_container.shutdown () in
   let* () = Evm_events_follower.shutdown () in
   let* () = Blueprints_publisher.shutdown () in
   let* () = Signals_publisher.shutdown () in
@@ -228,15 +227,11 @@ let main ~data_dir ~cctxt ?(genesis_timestamp = Misc.now ())
       ~l2_chains:configuration.experimental_features.l2_chains
   in
 
-  let* tx_container =
-    let start, tx_container = Tx_queue.tx_container ~chain_family in
-    let* () =
-      start
-        ~config:configuration.tx_queue
-        ~keep_alive:configuration.keep_alive
-        ()
-    in
-    return tx_container
+  let tx_container =
+    Tx_queue.tx_container
+      ~chain_family
+      ~config:configuration.tx_queue
+      ~keep_alive:configuration.keep_alive
   in
   let (module Tx_container) =
     Services_backend_sig.tx_container_module tx_container

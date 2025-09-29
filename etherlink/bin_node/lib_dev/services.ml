@@ -951,7 +951,7 @@ let dispatch_request (type f) ~websocket
                     failwith
                       "Unsupported JSONRPC method in Tezlink: txpoolContent"
               in
-              let* txpool_content = Tx_container.content () in
+              let txpool_content = Tx_container.content () in
               rpc_ok txpool_content
             in
             build ~f module_ parameters

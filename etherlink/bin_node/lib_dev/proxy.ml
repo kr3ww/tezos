@@ -16,10 +16,7 @@ let install_finalizer ~(tx_container : _ Services_backend_sig.tx_container)
   Lwt_exit.register_clean_up_callback ~loc:__LOC__ @@ fun exit_status ->
   let* () = Events.shutdown_node ~exit_status in
   let* () = server_finalizer () in
-  Misc.unwrap_error_monad @@ fun () ->
-  let open Lwt_result_syntax in
-  let* () = Tx_container.shutdown () in
-  Evm_context.shutdown ()
+  Misc.unwrap_error_monad @@ fun () -> Evm_context.shutdown ()
 
 let container_forward_tx (type f) ~(chain_family : f L2_types.chain_family)
     ~evm_node_endpoint ~keep_alive :
@@ -46,37 +43,33 @@ let container_forward_tx (type f) ~(chain_family : f L2_types.chain_family)
             @@ Error
                  "the node is in read-only mode, it doesn't accept transactions"
 
-      let find _hash = Lwt_result.return None
+      let find _hash = Lwt_result_syntax.return_none
 
       let content () =
-        Lwt_result.return
-          Ethereum_types.{pending = AddressMap.empty; queued = AddressMap.empty}
+        Ethereum_types.{pending = AddressMap.empty; queued = AddressMap.empty}
 
-      let shutdown () = Lwt_result_syntax.return_unit
-
-      let clear () = Lwt_result_syntax.return_unit
+      let clear () = Lwt.return_unit
 
       let tx_queue_tick ~evm_node_endpoint:_ = Lwt_result_syntax.return_unit
 
       let tx_queue_beacon ~evm_node_endpoint:_ ~tick_interval:_ =
-        Lwt_result_syntax.return_unit
+        Lwt_utils.never_ending () |> Lwt_result.ok
 
-      let lock_transactions () = Lwt_result_syntax.return_unit
+      let lock_transactions () = ()
 
-      let unlock_transactions () = Lwt_result_syntax.return_unit
+      let unlock_transactions () = ()
 
-      let is_locked () = Lwt_result_syntax.return_false
+      let is_locked () = false
 
       let pop_transactions ~maximum_cumulative_size:_ ~validate_tx:_
           ~initial_validation_state:_ =
         Lwt_result_syntax.return_nil
 
       let size_info () =
-        Lwt_result.return
-          Metrics.Tx_pool.{number_of_addresses = 0; number_of_transactions = 0}
+        Metrics.Tx_pool.{number_of_addresses = 0; number_of_transactions = 0}
 
-      let confirm_transactions ~clear_pending_queue_after:_ ~confirmed_txs:_ =
-        Lwt_result_syntax.return_unit
+      let confirm_transactions ~confirmed_txs:_ ~clear_pending_queue_after:_ =
+        Lwt.return_unit
     end : Services_backend_sig.Tx_container
       with type address = Ethereum_types.address
        and type legacy_transaction_object =
@@ -130,7 +123,7 @@ let tx_queue_pop_and_inject (type f)
       let*! () = Tx_pool_events.transaction_injection_failed trace in
       return_unit
   | Ok hashes ->
-      let* () =
+      let*! () =
         Tx_container.confirm_transactions
           ~clear_pending_queue_after:true
           ~confirmed_txs:(List.to_seq hashes)
@@ -208,9 +201,11 @@ let main
         config.proxy.evm_node_endpoint )
     with
     | true, None ->
-        let start, tx_container = Tx_queue.tx_container ~chain_family in
-        let* () =
-          start ~config:config.tx_queue ~keep_alive:config.keep_alive ()
+        let tx_container =
+          Tx_queue.tx_container
+            ~chain_family
+            ~config:config.tx_queue
+            ~keep_alive:config.keep_alive
         in
         return
         @@ ( Some
