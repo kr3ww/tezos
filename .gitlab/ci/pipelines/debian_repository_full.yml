@@ -70,7 +70,6 @@ oc.docker-build-debian-dependencies:
   parallel:
     matrix:
     - RELEASE:
-      - unstable
       - bookworm
       TAGS:
       - gcp_arm64
@@ -115,7 +114,6 @@ oc.build-debian:
   parallel:
     matrix:
     - RELEASE:
-      - unstable
       - bookworm
       TAGS:
       - gcp_arm64
@@ -213,7 +211,6 @@ oc.docker-build-ubuntu-dependencies:
     matrix:
     - RELEASE:
       - noble
-      - jammy
       TAGS:
       - gcp_arm64
 
@@ -258,7 +255,6 @@ oc.build-ubuntu:
     matrix:
     - RELEASE:
       - noble
-      - jammy
       TAGS:
       - gcp_arm64
 
