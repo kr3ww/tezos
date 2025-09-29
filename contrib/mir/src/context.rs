@@ -19,9 +19,7 @@ use tezos_crypto_rs::{hash::OperationHash, public_key_hash::PublicKeyHash};
 use typed_arena::Arena;
 
 #[allow(missing_docs)]
-pub trait CtxTrait<'a>: LazyStorage<'a> {
-    fn gas(&mut self) -> &mut Gas;
-
+pub trait CtxTrait<'a>: LazyStorage<'a> + TypecheckTrait<'a> {
     fn amount(&self) -> i64;
 
     fn balance(&self) -> i64;
@@ -38,11 +36,6 @@ pub trait CtxTrait<'a>: LazyStorage<'a> {
 
     fn self_address(&self) -> AddressHash;
 
-    fn lookup_contract(
-        &self,
-        address: &AddressHash,
-    ) -> Option<HashMap<crate::ast::Entrypoint, crate::ast::Type>>;
-
     fn voting_power(&self, pkh: &PublicKeyHash) -> BigUint;
 
     fn now(&self) -> BigInt;
@@ -54,6 +47,16 @@ pub trait CtxTrait<'a>: LazyStorage<'a> {
     fn origination_counter(&mut self) -> u32;
 
     fn operation_counter(&mut self) -> u128;
+}
+
+#[allow(missing_docs)]
+pub trait TypecheckTrait<'a>: LazyStorage<'a> {
+    fn gas(&mut self) -> &mut Gas;
+
+    fn lookup_contract(
+        &self,
+        address: &AddressHash,
+    ) -> Option<HashMap<crate::ast::Entrypoint, crate::ast::Type>>;
 }
 
 /// [Ctx] includes "outer context" required for typechecking and interpreting
@@ -208,10 +211,6 @@ impl Default for Ctx<'_> {
 }
 
 impl<'a> CtxTrait<'a> for Ctx<'a> {
-    fn gas(&mut self) -> &mut Gas {
-        &mut self.gas
-    }
-
     fn amount(&self) -> i64 {
         self.amount
     }
@@ -244,13 +243,6 @@ impl<'a> CtxTrait<'a> for Ctx<'a> {
         self.self_address.clone()
     }
 
-    fn lookup_contract(
-        &self,
-        address: &AddressHash,
-    ) -> Option<HashMap<crate::ast::Entrypoint, crate::ast::Type>> {
-        (self.lookup_contract)(address)
-    }
-
     fn voting_power(&self, pkh: &PublicKeyHash) -> BigUint {
         (self.voting_powers)(pkh)
     }
@@ -275,6 +267,19 @@ impl<'a> CtxTrait<'a> for Ctx<'a> {
     fn operation_counter(&mut self) -> u128 {
         self.operation_counter += 1;
         self.operation_counter
+    }
+}
+
+impl<'a> TypecheckTrait<'a> for Ctx<'a> {
+    fn gas(&mut self) -> &mut Gas {
+        &mut self.gas
+    }
+
+    fn lookup_contract(
+        &self,
+        address: &AddressHash,
+    ) -> Option<HashMap<crate::ast::Entrypoint, crate::ast::Type>> {
+        (self.lookup_contract)(address)
     }
 }
 
