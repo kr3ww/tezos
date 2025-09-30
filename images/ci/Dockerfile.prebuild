@@ -122,6 +122,7 @@ RUN opam init --disable-sandboxing --no-setup --yes \
 # Add opam cache
 RUN opam admin cache \
  && opam update \
+ && opam depext --update \
  && opam clean
 
 USER root
