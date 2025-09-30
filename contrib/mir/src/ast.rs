@@ -398,6 +398,11 @@ impl<'a> IntoMicheline<'a> for TypedValue<'a> {
                         V::prim2(arena, Prim::Pair, id_part, map_part)
                     }
                 }
+                big_map::BigMapContent::Temporary {
+                    id,
+                    original: _,
+                    content,
+                } => todo!(),
             },
             TV::Option(x) => option_into_micheline(x.map(|v| *v)),
             TV::Or(or) => match *or {
