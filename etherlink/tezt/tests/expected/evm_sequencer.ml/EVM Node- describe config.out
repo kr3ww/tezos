@@ -157,7 +157,8 @@
         /* None */,
       "periodic_snapshot_path"?:
         /* Path to the periodic snapshot file */
-        $unistring /* Some */ || null /* None */ },
+        $unistring /* Some */ || null /* None */,
+      "node_to_node_com"?: "auto" | "websocket" | "rpc" },
   "proxy"?:
     { "finalized_view"?:
         boolean

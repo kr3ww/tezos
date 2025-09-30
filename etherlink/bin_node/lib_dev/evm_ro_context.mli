@@ -57,7 +57,7 @@ val preload_kernel_from_level :
 val next_blueprint_number : t -> Ethereum_types.quantity tzresult Lwt.t
 
 val ro_backend :
-  ?evm_node_endpoint:Uri.t ->
+  ?evm_node_endpoint:Services_backend_sig.endpoint ->
   t ->
   Configuration.t ->
   (module Services_backend_sig.S)

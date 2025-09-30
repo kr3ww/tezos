@@ -197,6 +197,13 @@ let main ?network ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync
   in
   let* () = Evm_ro_context.preload_known_kernels ro_ctxt in
 
+  let rpc_evm_node_endpoint = evm_node_endpoint in
+  let* evm_node_endpoint =
+    Rollup_services.make_endpoint
+      ~connection:config.experimental_features.node_to_node_com
+      evm_node_endpoint
+  in
+
   let (module Rpc_backend) =
     Evm_ro_context.ro_backend ro_ctxt config ~evm_node_endpoint
   in
@@ -310,16 +317,14 @@ let main ?network ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync
       Blueprints_follower.start
         ~multichain:enable_multichain
         ~time_between_blocks
-        ~evm_node_endpoint
+        ~evm_node_endpoint:rpc_evm_node_endpoint
         ~next_blueprint_number
-        ~on_new_blueprint:(on_new_blueprint tx_container evm_node_endpoint)
+        ~on_new_blueprint:(on_new_blueprint tx_container rpc_evm_node_endpoint)
         ~on_finalized_levels:(on_finalized_levels ~rollup_node_tracking)
         ()
     and* () =
       Drift_monitor.run ~evm_node_endpoint Evm_context.next_blueprint_number
     and* () =
-      Tx_container.tx_queue_beacon
-        ~evm_node_endpoint:(Rpc evm_node_endpoint)
-        ~tick_interval:0.05
+      Tx_container.tx_queue_beacon ~evm_node_endpoint ~tick_interval:0.05
     in
     return_unit

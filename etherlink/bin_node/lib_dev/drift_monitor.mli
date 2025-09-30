@@ -11,7 +11,7 @@
 
     It sets {!last_observed_drift} accordingly. *)
 val run :
-  evm_node_endpoint:Uri.t ->
+  evm_node_endpoint:Services_backend_sig.endpoint ->
   (unit -> Ethereum_types.quantity Lwt.t) ->
   'a tzresult Lwt.t
 

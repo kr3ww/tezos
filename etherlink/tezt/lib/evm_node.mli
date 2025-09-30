@@ -332,6 +332,7 @@ val patch_config_with_experimental_feature :
   ?spawn_rpc:int ->
   ?periodic_snapshot_path:string ->
   ?l2_chains:l2_setup list ->
+  ?node_to_node_com:[`Auto | `RPC | `Websocket] ->
   unit ->
   JSON.t ->
   JSON.t

@@ -165,6 +165,7 @@ type experimental_features = {
   spawn_rpc : int option;
   l2_chains : l2_chain list option;
   periodic_snapshot_path : string option;
+  node_to_node_com : [`Auto | `RPC | `Websocket];
 }
 
 type gcp_key = {
@@ -324,6 +325,7 @@ let default_experimental_features =
     spawn_rpc = None;
     l2_chains = default_l2_chains;
     periodic_snapshot_path = None;
+    node_to_node_com = `RPC;
   }
 
 let default_rpc_addr = "127.0.0.1"
@@ -1001,6 +1003,7 @@ let experimental_features_encoding =
            spawn_rpc;
            l2_chains : l2_chain list option;
            periodic_snapshot_path;
+           node_to_node_com;
          }
        ->
       ( ( drop_duplicate_on_injection,
@@ -1009,14 +1012,22 @@ let experimental_features_encoding =
           None,
           overwrite_simulation_tick_limit,
           None ),
-        (rpc_server, spawn_rpc, l2_chains, periodic_snapshot_path) ))
+        ( rpc_server,
+          spawn_rpc,
+          l2_chains,
+          periodic_snapshot_path,
+          node_to_node_com ) ))
     (fun ( ( drop_duplicate_on_injection,
              blueprints_publisher_order_enabled,
              enable_send_raw_transaction,
              _node_transaction_validation,
              overwrite_simulation_tick_limit,
              _next_wasm_runtime ),
-           (rpc_server, spawn_rpc, l2_chains, periodic_snapshot_path) )
+           ( rpc_server,
+             spawn_rpc,
+             l2_chains,
+             periodic_snapshot_path,
+             node_to_node_com ) )
        ->
       {
         drop_duplicate_on_injection;
@@ -1027,6 +1038,7 @@ let experimental_features_encoding =
         spawn_rpc;
         l2_chains;
         periodic_snapshot_path;
+        node_to_node_com;
       })
     (merge_objs
        (obj6
@@ -1077,7 +1089,7 @@ let experimental_features_encoding =
                 DEPRECATED: You should remove this option from your \
                 configuration file."
              bool))
-       (obj4
+       (obj5
           (dft
              "rpc_server"
              ~description:
@@ -1102,7 +1114,13 @@ let experimental_features_encoding =
              "periodic_snapshot_path"
              ~description:"Path to the periodic snapshot file"
              (option string)
-             default_experimental_features.periodic_snapshot_path)))
+             default_experimental_features.periodic_snapshot_path)
+          (dft
+             "node_to_node_com"
+             ~description:"Communication protocol between EVM nodes"
+             (string_enum
+                [("auto", `Auto); ("rpc", `RPC); ("websocket", `Websocket)])
+             default_experimental_features.node_to_node_com)))
 
 let proxy_encoding =
   let open Data_encoding in
