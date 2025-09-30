@@ -28,8 +28,8 @@ use tezos_tezlink::lazy_storage_diff::LazyStorageDiffList;
 use tezos_tezlink::operation::{Operation, OriginationContent, Script};
 use tezos_tezlink::operation_result::{
     produce_skipped_receipt, ApplyOperationError, ContentResult,
-    InternalContentWithMetadata, InternalOperationSum, Originated, OriginationSuccess,
-    TransferTarget,
+    InternalContentWithMetadata, InternalOperationSum, OperationKind, Originated,
+    OriginationSuccess, TransferTarget,
 };
 use tezos_tezlink::{
     operation::{
@@ -162,6 +162,28 @@ fn execute_internal_operations<'a, 'b, 'c, Host: Runtime>(
     all_internal_receipts: &mut Vec<InternalOperationSum>,
 ) -> Result<(), ApplyOperationError> {
     let mut failed = None;
+
+    #[inline]
+    fn run_or_skip<E, M: OperationKind>(
+        failed_at: &mut Option<usize>,
+        current_index: usize,
+        exec: impl FnOnce() -> Result<M::Success, E>,
+    ) -> ContentResult<M>
+    where
+        ApplyOperationError: From<E>,
+    {
+        if failed_at.is_some() {
+            return ContentResult::Skipped;
+        }
+        match exec() {
+            Ok(success) => ContentResult::Applied(success),
+            Err(err) => {
+                *failed_at = Some(current_index);
+                ContentResult::Failed(ApplyOperationError::from(err).into())
+            }
+        }
+    }
+
     for (index, OperationInfo { operation, counter }) in
         internal_operations.into_iter().enumerate()
     {
@@ -199,15 +221,8 @@ fn execute_internal_operations<'a, 'b, 'c, Host: Runtime>(
                         value: encoded_value,
                     }),
                 };
-                if failed.is_some() {
-                    InternalOperationSum::Transfer(InternalContentWithMetadata {
-                        content,
-                        sender: sender_account.contract(),
-                        nonce,
-                        result: ContentResult::Skipped,
-                    })
-                } else {
-                    let receipt = transfer(
+                let result = run_or_skip(&mut failed, index, || {
+                    transfer(
                         ctx,
                         sender_account,
                         &content.amount,
@@ -219,23 +234,18 @@ fn execute_internal_operations<'a, 'b, 'c, Host: Runtime>(
                         value,
                         parser,
                         all_internal_receipts,
-                    );
-                    InternalOperationSum::Transfer(InternalContentWithMetadata {
-                        content,
-                        sender: sender_account.contract(),
-                        nonce,
-                        result: match receipt {
-                            Ok(success) => ContentResult::Applied(success.into()),
-                            Err(err) => {
-                                failed = Some(index);
-                                ContentResult::Failed(
-                                    ApplyOperationError::from(err).into(),
-                                )
-                            }
-                        },
-                    })
-                }
+                    )
+                    .map(Into::into)
+                });
+
+                InternalOperationSum::Transfer(InternalContentWithMetadata {
+                    content,
+                    sender: sender_account.contract(),
+                    nonce,
+                    result,
+                })
             }
+
             mir::ast::Operation::CreateContract(mir::ast::CreateContract {
                 delegate,
                 amount,
@@ -252,45 +262,26 @@ fn execute_internal_operations<'a, 'b, 'c, Host: Runtime>(
                         .into_micheline_optimized_legacy(&parser.arena)
                         .encode(),
                 };
-                if failed.is_some() {
-                    InternalOperationSum::Origination(InternalContentWithMetadata {
-                        content: OriginationContent {
-                            balance: amount,
-                            delegate,
-                            script,
-                        },
-                        sender: sender_account.contract(),
-                        nonce,
-                        result: ContentResult::Skipped,
-                    })
-                } else {
-                    let receipt = originate_contract(
+                let result = run_or_skip(&mut failed, index, || {
+                    originate_contract(
                         ctx,
                         address,
                         sender_account,
                         &amount,
                         &script.code,
                         storage,
-                    );
-                    InternalOperationSum::Origination(InternalContentWithMetadata {
-                        content: OriginationContent {
-                            balance: amount,
-                            delegate,
-                            script,
-                        },
-                        sender: sender_account.contract(),
-                        nonce,
-                        result: match receipt {
-                            Ok(success) => ContentResult::Applied(success),
-                            Err(err) => {
-                                failed = Some(index);
-                                ContentResult::Failed(
-                                    ApplyOperationError::from(err).into(),
-                                )
-                            }
-                        },
-                    })
-                }
+                    )
+                });
+                InternalOperationSum::Origination(InternalContentWithMetadata {
+                    content: OriginationContent {
+                        balance: amount,
+                        delegate,
+                        script,
+                    },
+                    sender: sender_account.contract(),
+                    nonce,
+                    result,
+                })
             }
             mir::ast::Operation::SetDelegate(set_delegate) => {
                 return Err(ApplyOperationError::UnSupportedSetDelegate(format!(
