@@ -103,7 +103,8 @@ pub enum BigMapContent<'a> {
     /// identifier and an overlay
     Temporary {
         id: BigMapId,
-        overlay: BTreeMap<TypedValue<'a>, Option<TypedValue<'a>>>,
+        original: Option<BigMapId>,
+        content: BTreeMap<TypedValue<'a>, Option<TypedValue<'a>>>,
     },
 }
 
@@ -139,21 +140,6 @@ impl<'a> BigMap<'a> {
         Self::new(key_type, value_type, BTreeMap::new())
     }
 
-    fn get_from_big_map(
-        storage: &mut (impl LazyStorage<'a> + Temporary<'a> + ?Sized),
-        arena: &'a Arena<Micheline<'a>>,
-        id: &BigMapId,
-        key: &TypedValue,
-        overlay: &BTreeMap<TypedValue<'a>, Option<TypedValue<'a>>>,
-        temp: bool,
-    ) -> Result<Option<TypedValue<'a>>, LazyStorageError> {
-        match overlay.get(key) {
-            Some(change) => Ok(change.clone()),
-            None if temp => Ok(storage.temp_get(id, key)),
-            None => storage.big_map_get(arena, id, key),
-        }
-    }
-
     /// Michelson's `GET`.
     pub fn get(
         &self,
@@ -161,46 +147,66 @@ impl<'a> BigMap<'a> {
         key: &TypedValue,
         storage: &mut (impl LazyStorage<'a> + ?Sized),
     ) -> Result<Option<TypedValue<'a>>, LazyStorageError> {
-        match &self.content {
-            BigMapContent::InMemory(m) => Ok(m.get(key).cloned()),
+        Ok(match &self.content {
+            BigMapContent::InMemory(m) => m.get(key).cloned(),
             BigMapContent::FromLazyStorage(BigMapFromLazyStorage { id, overlay }) => {
-                Self::get_from_big_map(storage, arena, id, key, overlay, false)
+                match overlay.get(key) {
+                    // If the key is mentioned in the overlay, the associated value is
+                    // always used, even if it is `None` (and `get` returned
+                    // `Some(None)`) which means removal.
+                    Some(change) => change.clone(),
+                    None => storage.big_map_get(arena, id, key)?,
+                }
             }
-            BigMapContent::Temporary { id, overlay } => {
-                Self::get_from_big_map(storage, arena, id, key, overlay, true)
+            BigMapContent::Temporary {
+                id: _,
+                original,
+                content,
+            } => {
+                match (content.get(key), original) {
+                    // If the key is mentioned in the overlay, the associated value is
+                    // always used, even if it is `None` (and `get` returned
+                    // `Some(None)`) which means removal.
+                    (Some(change), _) => change.clone(),
+                    (None, Some(id)) => storage.big_map_get(arena, id, key)?,
+                    (_, _) => None,
+                }
             }
-        }
-    }
-
-    fn mem_from_big_map(
-        storage: &mut (impl LazyStorage<'a> + Temporary<'a> + ?Sized),
-        id: &BigMapId,
-        key: &TypedValue,
-        overlay: &BTreeMap<TypedValue<'a>, Option<TypedValue<'a>>>,
-        temp: bool,
-    ) -> Result<bool, LazyStorageError> {
-        match overlay.get(key) {
-            Some(change) => Ok(change.is_some()),
-            None if temp => Ok(storage.temp_mem(id, key)),
-            None => storage.big_map_mem(id, key),
-        }
+        })
     }
 
     /// Michelson's `MEM`.
     pub fn mem(
         &self,
         key: &TypedValue,
-        storage: &mut (impl LazyStorage<'a> + Temporary<'a> + ?Sized),
+        storage: &mut (impl LazyStorage<'a> + ?Sized),
     ) -> Result<bool, LazyStorageError> {
-        match &self.content {
-            BigMapContent::InMemory(m) => Ok(m.get(key).is_some()),
+        Ok(match &self.content {
+            BigMapContent::InMemory(m) => m.get(key).is_some(),
             BigMapContent::FromLazyStorage(BigMapFromLazyStorage { id, overlay }) => {
-                Self::mem_from_big_map(storage, id, key, overlay, false)
+                match overlay.get(key) {
+                    // If the key is mentioned in the overlay, the associated value is
+                    // always used, even if it is `None` (and `get` returned
+                    // `Some(None)`) which means removal.
+                    Some(change) => change.is_some(),
+                    None => storage.big_map_mem(id, key)?,
+                }
             }
-            BigMapContent::Temporary { id, overlay } => {
-                Self::mem_from_big_map(storage, id, key, overlay, true)
+            BigMapContent::Temporary {
+                id: _,
+                original,
+                content,
+            } => {
+                match (content.get(key), original) {
+                    // If the key is mentioned in the overlay, the associated value is
+                    // always used, even if it is `None` (and `get` returned
+                    // `Some(None)`) which means removal.
+                    (Some(_), _) => true,
+                    (None, Some(id)) => storage.big_map_mem(id, key)?,
+                    (_, _) => false,
+                }
             }
-        }
+        })
     }
 
     /// Michelson's `UPDATE`.
@@ -217,20 +223,28 @@ impl<'a> BigMap<'a> {
             BigMapContent::FromLazyStorage(BigMapFromLazyStorage { id: _, overlay }) => {
                 overlay.insert(key, value);
             }
-            BigMapContent::Temporary { id: _, overlay } => {
-                overlay.insert(key, value);
+            BigMapContent::Temporary {
+                id: _,
+                original: _,
+                content,
+            } => {
+                content.insert(key, value);
             }
         }
     }
 
     /// Length of the in-memory part of the big map
-    pub fn len_for_gas(&self, temporary: impl Temporary<'_>) -> usize {
+    pub fn len_for_gas(&self) -> usize {
         match &self.content {
             BigMapContent::InMemory(m) => m.len(),
             BigMapContent::FromLazyStorage(BigMapFromLazyStorage { id: _, overlay }) => {
                 overlay.len()
             }
-            BigMapContent::Temporary {id: _, overlay} =>
+            BigMapContent::Temporary {
+                id: _,
+                original: _,
+                content,
+            } => content.len(),
         }
     }
 }
@@ -357,13 +371,6 @@ pub trait LazyStorageBulkUpdate<'a>: LazyStorage<'a> {
 
 pub trait Temporary<'a> {
     fn new_temp_map(&mut self) -> BigMapId;
-
-    fn temp_get(&self, id: &BigMapId, key: &TypedValue) -> Option<TypedValue<'a>>;
-
-    fn temp_mem(&self, id: &BigMapId, key: &TypedValue) -> bool;
-
-    fn len_for_gas(&self, id: &BigMapId, overlay_len: usize) -> usize;
-
     fn temp_update(&mut self, id: &BigMapId, key: TypedValue<'a>, value: Option<TypedValue<'a>>);
     fn copy_temp_map(&mut self, id: &BigMapId) -> BigMapId;
     fn temp_update_bulk(&mut self);
@@ -402,7 +409,7 @@ pub struct InMemoryLazyStorage<'a> {
     big_maps: BTreeMap<BigMapId, MapInfo<'a>>,
 }
 
-impl<'a> Temporary<'a> for InMemoryLazyStorage<'a> {
+impl Temporary<'_> for InMemoryLazyStorage<'_> {
     fn new_temp_map(&mut self) -> BigMapId {
         let id = self.next_temp_id;
         self.next_temp_id += 1;
@@ -423,18 +430,6 @@ impl<'a> Temporary<'a> for InMemoryLazyStorage<'a> {
     }
 
     fn temp_update_bulk(&mut self) {}
-
-    fn temp_get(&self, id: &BigMapId, key: &TypedValue) -> Option<TypedValue<'a>> {
-        todo!()
-    }
-
-    fn temp_mem(&self, id: &BigMapId, key: &TypedValue) -> bool {
-        todo!()
-    }
-
-    fn len_for_gas(&self, id: &BigMapId) -> i64 {
-        todo!()
-    }
 }
 
 impl<'a> InMemoryLazyStorage<'a> {
@@ -835,7 +830,7 @@ pub fn dump_big_map_updates<'a, Storage: LazyStorage<'a> + Temporary<'a>>(
                 })
             }
             BigMapContent::Temporary {
-                id: _,
+                ref mut id,
                 ref mut original,
                 ref mut content,
             } => {
