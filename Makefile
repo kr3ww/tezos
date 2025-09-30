@@ -255,7 +255,7 @@ endif
 		@copy-parameters
 	mkdir -p $(OCTEZ_BIN_DIR)/
 	# TODO cp -> mv? maybe only if CI? true for all of the many cp in Makefile (always cp, no mv)
-	cp -f $(foreach b, $(OCTEZ_EXECUTABLES), _build/install/default/bin/${b}) $(OCTEZ_BIN_DIR)/
+	mv -f $(foreach b, $(OCTEZ_EXECUTABLES), _build/install/default/bin/${b}) $(OCTEZ_BIN_DIR)/
 
 # List protocols, i.e. directories proto_* in src with a TEZOS_PROTOCOL file.
 TEZOS_PROTOCOL_FILES=$(wildcard src/proto_*/lib_protocol/TEZOS_PROTOCOL)
