@@ -5,7 +5,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-type t = {pid : int; ic : Lwt_io.input_channel; oc : Lwt_io.output_channel}
+type t = {pid : int; ic : Bytes.t Eio.Stream.t; oc : Bytes.t Eio.Stream.t}
 
 let input_channel t = t.ic
 
@@ -35,9 +35,7 @@ let read_message ic =
   let open Lwt_result_syntax in
   Lwt.catch
     (fun () ->
-      let*! len = Lwt_io.read_int ic in
-      let msg = Bytes.create len in
-      let*! () = Lwt_io.read_into_exactly ic msg 0 len in
+      let msg = Eio.Stream.take ic in
       return (`Message msg))
     (function
       (* On incomplete message, we let the caller decide how to handle the error,
@@ -66,28 +64,15 @@ let write_message oc msg =
 let run f args =
   let open Lwt_result_syntax in
   let*! () = Lwt_io.flush_all () in
-  let ic_parent, oc_child = Lwt_io.pipe ~cloexec:true () in
-  let ic_child, oc_parent = Lwt_io.pipe ~cloexec:true () in
-  match Lwt_unix.fork () with
-  | 0 ->
-      (* Child *)
+  let oc_parent = Eio.Stream.create 128 in
+  let oc_child = Eio.Stream.create 128 in
+  let ic_parent = oc_child in
+  let ic_child = oc_parent in
 
-      (* Close useless ends *)
-      let*! () = Lwt_io.close ic_parent in
-      let*! () = Lwt_io.close oc_parent in
+  let () =
+    Eio.Fiber.fork
+      ~sw:(Tezos_base_unix.Event_loop.main_switch_exn ())
+      (fun () -> f ic_child oc_child args)
+  in
 
-      let run = f ic_child oc_child args in
-
-      (* Adds signal handlers in this child process *)
-      let (_ : Lwt_exit.clean_up_callback_id) =
-        Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _ ->
-            let () = Lwt.cancel run in
-            Lwt.return_unit)
-      in
-      let* () = run in
-      exit 0
-  | pid ->
-      (* Parent *)
-      let*! () = Lwt_io.close ic_child in
-      let*! () = Lwt_io.close oc_child in
-      return {pid; ic = ic_parent; oc = oc_parent}
+  return {pid = 42; ic = ic_parent; oc = oc_parent}
