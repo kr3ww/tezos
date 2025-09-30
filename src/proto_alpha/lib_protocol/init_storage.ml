@@ -156,6 +156,91 @@ let cleanup_values_for_protocol_t ctxt
   in
   return ctxt
 
+(* code used for migrating from S to T, related to reducing the
+   [dal.attestation_lag] parameter. *)
+module Dal_migrate_skip_list = struct
+  let update ctxt ~migration_level ~old_lag ~new_lag ~number_of_slots
+      ~number_of_shards =
+    let open Lwt_result_syntax in
+    let add_status =
+      let status =
+        Dal_attestation_repr.Accountability.
+          {
+            total_shards = number_of_shards;
+            attested_shards = 0;
+            is_proto_attested = false;
+          }
+      in
+      List.map (fun (slot, slot_publisher) -> (slot, slot_publisher, status))
+    in
+    let update_for_level ctxt slots_history cache ~published_level =
+      let* slots_history, cache =
+        (* We expect to put exactly [number_of_slots] cells in the cache. *)
+        let* published_slots =
+          Dal_slot_storage.find_slot_headers ctxt published_level
+        in
+        let published_slots = Option.value ~default:[] published_slots in
+        let slot_headers_statuses = add_status published_slots in
+        Dal_slot_repr.History.update_skip_list
+          slots_history
+          cache
+          ~number_of_slots
+          ~published_level
+          slot_headers_statuses
+        |> Lwt.return
+      in
+      return (ctxt, slots_history, cache)
+    in
+
+    let last_level = Raw_level_repr.add migration_level (old_lag - new_lag) in
+    let rec loop ctxt slots_history cache level =
+      if Raw_level_repr.(level > last_level) then
+        return (ctxt, slots_history, cache)
+      else
+        match Raw_level_repr.(sub level old_lag) with
+        | None -> loop ctxt slots_history cache (Raw_level_repr.succ level)
+        | Some published_level ->
+            Logging.log
+              Notice
+              "[init_storage] update skip_list for published_level %a@."
+              Raw_level_repr.pp
+              published_level ;
+            let* ctxt, slots_history, cache =
+              update_for_level ctxt slots_history cache ~published_level
+            in
+            loop ctxt slots_history cache (Raw_level_repr.succ level)
+    in
+    let* slots_history = Dal_slot_storage.get_slot_headers_history ctxt in
+    let* cells_list = Storage.Dal.Slot.LevelHistories.find ctxt in
+    let cells_list = match cells_list with None -> [] | Some list -> list in
+    let*? cache =
+      let capacity =
+        number_of_slots * (1 + old_lag - new_lag) |> Int64.of_int
+      in
+      List.fold_left_e
+        (fun cache (hash, cell) ->
+          Dal_slot_repr.History.History_cache.remember hash cell cache)
+        (Dal_slot_repr.History.History_cache.empty ~capacity)
+        cells_list
+    in
+    let* ctxt, slots_history, cache =
+      loop ctxt slots_history cache (Raw_level_repr.succ migration_level)
+    in
+    let*! ctxt = Storage.Dal.Slot.History.add ctxt slots_history in
+    let*! ctxt =
+      let cells_list =
+        Dal_slot_repr.History.History_cache.(view cache |> Map.bindings)
+      in
+      Logging.log
+        Notice
+        "[init_storage] adding %d cells to [LevelHistories]@."
+        (List.length cells_list) ;
+      Storage.Dal.Slot.LevelHistories.add ctxt cells_list
+    in
+
+    return ctxt
+end
+
 (* End of code to remove at next automatic protocol snapshot *)
 
 let prepare_first_block chain_id ctxt ~typecheck_smart_contract
@@ -246,7 +331,7 @@ let prepare_first_block chain_id ctxt ~typecheck_smart_contract
         let* ctxt = Sc_rollup_inbox_storage.init_inbox ~predecessor ctxt in
         let* ctxt = Address_registry_storage.init ctxt in
         return (ctxt, commitments_balance_updates @ bootstrap_balance_updates)
-        (* Start of Alpha stitching. Comment used for automatic snapshot *)
+    (* Start of Alpha stitching. Comment used for automatic snapshot *)
     | Alpha ->
         let* ctxt =
           Storage.Tenderbake.First_level_of_protocol.update ctxt level
@@ -256,8 +341,8 @@ let prepare_first_block chain_id ctxt ~typecheck_smart_contract
           Sc_rollup_refutation_storage.migrate_clean_refutation_games ctxt
         in
         return (ctxt, [])
-        (* End of Alpha stitching. Comment used for automatic snapshot *)
-        (* Start of alpha predecessor stitching. Comment used for automatic snapshot *)
+    (* End of Alpha stitching. Comment used for automatic snapshot *)
+    (* Start of alpha predecessor stitching. Comment used for automatic snapshot *)
     | S023 ->
         let* ctxt =
           Storage.Tenderbake.First_level_of_protocol.update ctxt level
@@ -280,6 +365,21 @@ let prepare_first_block chain_id ctxt ~typecheck_smart_contract
             Raw_context.patch_constants ctxt (fun c ->
                 {c with cycles_per_voting_period = 1l})
           else Lwt.return ctxt
+        in
+        let* ctxt =
+          match previous_proto_constants with
+          | Some previous_proto_constants ->
+              Dal_migrate_skip_list.update
+                ctxt
+                ~migration_level:level
+                ~old_lag:previous_proto_constants.dal.attestation_lag
+                ~new_lag:parametric.dal.attestation_lag
+                ~number_of_slots:parametric.dal.number_of_slots
+                ~number_of_shards:
+                  parametric.dal.cryptobox_parameters.number_of_shards
+          | None ->
+              (* unreachable because the previous protocol is S023 *)
+              assert false
         in
         let* ctxt = Address_registry_storage.init ctxt in
         return (ctxt, [])
