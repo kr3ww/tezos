@@ -1,7 +1,7 @@
 (*****************************************************************************)
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
-(* SPDX-FileCopyrightText: 2025 Nomadic Labs <contact@nomadic-labs.com>      *)
+(* SPDX-FileCopyrightText: 2024 Nomadic Labs <contact@nomadic-labs.com>      *)
 (*                                                                           *)
 (*****************************************************************************)
 
@@ -18,17 +18,17 @@ type error += Process_worker_ipc_error of string
 val pid : t -> int
 
 (** [output_channel pw] accesses the output channel of the process_worker [pw] *)
-val output_channel : t -> Bytes.t Eio.Stream.t
+val output_channel : t -> Lwt_io.output_channel
 
 (** [input_channel pw] accesses the input channel of the process_worker [pw] *)
-val input_channel : t -> Bytes.t Eio.Stream.t
+val input_channel : t -> Lwt_io.input_channel
 
 (** [read_message inchan] reads the message [msg] from the Lwt_io.input_channel
     [inchan]. The promise is fulfilled when the entire message, as sent by the
     [write_message] is received. It returns `End_of_file if the channel was
     closed, or Error if an unexpected error is raised. *)
 val read_message :
-  Bytes.t Eio.Stream.t ->
+  Lwt_io.input_channel ->
   ([`Message of bytes | `End_of_file], error trace) result Lwt.t
 
 (** [write_message outchan msg] writes the message [msg] to the
@@ -38,7 +38,7 @@ val read_message :
     was correctly written on the output channel, or `End_of_file if the channel
     was closed. Returns Error for unexpected errors *)
 val write_message :
-  Bytes.t Eio.Stream.t ->
+  Lwt_io.output_channel ->
   bytes ->
   ([`Write_ok | `End_of_file], error trace) result Lwt.t
 
@@ -54,6 +54,6 @@ val write_message :
     triggering a Lwt.cancel of the [f] function.
     *)
 val run :
-  (Bytes.t Eio.Stream.t -> Bytes.t Eio.Stream.t -> 'a -> unit tzresult Lwt.t) ->
+  (Lwt_io.input_channel -> Lwt_io.output_channel -> 'a -> unit tzresult Lwt.t) ->
   'a ->
   t tzresult Lwt.t
