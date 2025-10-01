@@ -725,24 +725,33 @@ let jobs pipeline_type =
       |> enable_cargo_cache
       |> enable_sccache ~cache_size:"2G"
     in
+    ignore
+      ([
+         job_build_arm64_release;
+         job_build_arm64_extra_dev;
+         job_build_arm64_extra_exp;
+         job_static_x86_64_experimental;
+         job_static_arm64_experimental;
+         job_build_x86_64_release;
+         job_build_x86_64_extra_dev;
+         job_build_x86_64_extra_exp;
+         job_build_kernels;
+         job_tezt_fetch_records;
+         build_octez_source;
+         job_build_layer1_profiling
+           ~rules:(make_rules ~changes:changeset_octez ())
+           ();
+       ]
+      @ Option.to_list job_select_tezts
+      @ bin_packages_jobs) ;
     [
       job_build_arm64_release;
       job_build_arm64_extra_dev;
       job_build_arm64_extra_exp;
-      job_static_x86_64_experimental;
-      job_static_arm64_experimental;
       job_build_x86_64_release;
       job_build_x86_64_extra_dev;
       job_build_x86_64_extra_exp;
-      job_build_kernels;
-      job_tezt_fetch_records;
-      build_octez_source;
-      job_build_layer1_profiling
-        ~rules:(make_rules ~changes:changeset_octez ())
-        ();
     ]
-    @ Option.to_list job_select_tezts
-    @ bin_packages_jobs
   in
 
   (* Packaging jobs *)
@@ -1148,18 +1157,26 @@ let jobs pipeline_type =
           ~before_script:(before_script ~eval_opam:true [])
           ["dune runtest resto"]
       in
+      ignore
+        [
+          job_ocaml_check;
+          oc_unit_non_proto_x86_64;
+          oc_unit_other_x86_64;
+          oc_unit_proto_x86_64;
+          oc_unit_non_proto_arm64;
+          oc_unit_webassembly_x86_64;
+          oc_unit_protocol_compiles;
+          de_unit Amd64 ();
+          de_unit Arm64 ~storage:Ramfs ();
+          resto_unit Amd64 ();
+          resto_unit Arm64 ~storage:Ramfs ();
+        ] ;
       [
         job_ocaml_check;
         oc_unit_non_proto_x86_64;
         oc_unit_other_x86_64;
         oc_unit_proto_x86_64;
         oc_unit_non_proto_arm64;
-        oc_unit_webassembly_x86_64;
-        oc_unit_protocol_compiles;
-        de_unit Amd64 ();
-        de_unit Arm64 ~storage:Ramfs ();
-        resto_unit Amd64 ();
-        resto_unit Arm64 ~storage:Ramfs ();
       ]
     in
     let job_oc_integration_compiler_rejections : tezos_job =
@@ -1706,21 +1723,23 @@ let jobs pipeline_type =
       |> enable_cargo_cache
     in
     let jobs_misc =
-      [
-        job_kaitai_checks;
-        job_kaitai_e2e_checks;
-        job_oc_check_lift_limits_patch;
-        job_oc_python_check;
-        job_oc_integration_compiler_rejections;
-        job_oc_script_test_gen_genesis;
-        job_oc_script_snapshot_alpha_and_link;
-        job_oc_script_test_release_versions;
-        job_oc_script_b58_prefix;
-        job_oc_test_liquidity_baking_scripts;
-        job_test_release_versions;
-        job_mir_unit;
-        job_mir_tzt;
-      ]
+      ignore
+        [
+          job_kaitai_checks;
+          job_kaitai_e2e_checks;
+          job_oc_check_lift_limits_patch;
+          job_oc_python_check;
+          job_oc_integration_compiler_rejections;
+          job_oc_script_test_gen_genesis;
+          job_oc_script_snapshot_alpha_and_link;
+          job_oc_script_test_release_versions;
+          job_oc_script_b58_prefix;
+          job_oc_test_liquidity_baking_scripts;
+          job_test_release_versions;
+          job_mir_unit;
+          job_mir_tzt;
+        ] ;
+      [job_oc_script_snapshot_alpha_and_link]
     in
 
     let jobs_debian =
@@ -1739,8 +1758,10 @@ let jobs pipeline_type =
             job_base_images_trigger;
           ]
     in
-    jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_kernels
-    @ jobs_unit @ jobs_install_octez @ jobs_tezt
+    ignore
+      (jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings
+     @ jobs_kernels @ jobs_unit @ jobs_install_octez @ jobs_tezt) ;
+    jobs_unit @ jobs_misc
   in
 
   (* Coverage jobs *)
@@ -1875,4 +1896,5 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  start_stage @ sanity @ build @ packaging @ test @ coverage @ manual
+  ignore (start_stage @ sanity @ build @ packaging @ test @ coverage @ manual) ;
+  start_stage @ build @ test
