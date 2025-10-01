@@ -8,7 +8,7 @@
 //! The "outer context" required for typechecking and interpreting Michelson.
 
 #![allow(clippy::type_complexity)]
-use crate::ast::big_map::{BigMapId, InMemoryLazyStorage, LazyStorage, LazyStorageError};
+use crate::ast::big_map::{BigMapId, Event, InMemoryLazyStorage, LazyStorage, LazyStorageError};
 use crate::ast::michelson_address::entrypoint::Entrypoints;
 use crate::ast::michelson_address::AddressHash;
 use crate::ast::{Micheline, Type, TypedValue};
@@ -19,7 +19,7 @@ use tezos_crypto_rs::{hash::OperationHash, public_key_hash::PublicKeyHash};
 use typed_arena::Arena;
 
 #[allow(missing_docs)]
-pub trait CtxTrait<'a>: LazyStorage<'a> + TypecheckTrait<'a> {
+pub trait CtxTrait<'a>: LazyStorage<'a> + TypecheckTrait<'a> + Event<'a> {
     fn amount(&self) -> i64;
 
     fn balance(&self) -> i64;
@@ -121,6 +121,7 @@ pub struct Ctx<'a> {
     /// admit a custom implementation of [LazyStorage] trait. Defaults to a new,
     /// empty, [InMemoryLazyStorage].
     pub big_map_storage: InMemoryLazyStorage<'a>,
+    temporary_counter: i64,
     origination_counter: u32,
     operation_counter: u128,
 }
@@ -196,6 +197,7 @@ impl Default for Ctx<'_> {
             voting_powers: Box::new(|_| 0u32.into()),
             total_voting_power: 0u32.into(),
             big_map_storage: InMemoryLazyStorage::new(),
+            temporary_counter: 1,
             operation_counter: 0,
             operation_group_hash: OperationHash::from_base58_check(
                 "onvsLP3JFZia2mzZKWaFuFkWg2L5p3BDUhzh5Kr6CiDDN3rtQ1D",
@@ -302,8 +304,9 @@ impl<'a> LazyStorage<'a> for Ctx<'a> {
         id: &BigMapId,
         key: TypedValue<'a>,
         value: Option<TypedValue<'a>>,
+        emit: bool,
     ) -> Result<(), LazyStorageError> {
-        self.big_map_storage.big_map_update(id, key, value)
+        self.big_map_storage.big_map_update(id, key, value, emit)
     }
 
     fn big_map_get_type(
@@ -317,15 +320,40 @@ impl<'a> LazyStorage<'a> for Ctx<'a> {
         &mut self,
         key_type: &Type,
         value_type: &Type,
+        emit: bool,
     ) -> Result<BigMapId, LazyStorageError> {
-        self.big_map_storage.big_map_new(key_type, value_type)
+        self.big_map_storage.big_map_new(key_type, value_type, emit)
     }
 
     fn big_map_remove(&mut self, id: &BigMapId) -> Result<(), LazyStorageError> {
         self.big_map_storage.big_map_remove(id)
     }
 
-    fn big_map_copy(&mut self, copied_id: &BigMapId) -> Result<BigMapId, LazyStorageError> {
-        self.big_map_storage.big_map_copy(copied_id)
+    fn big_map_copy(
+        &mut self,
+        copied_id: &BigMapId,
+        emit: bool,
+    ) -> Result<BigMapId, LazyStorageError> {
+        self.big_map_storage.big_map_copy(copied_id, emit)
     }
+
+    fn next_temp_id(&mut self) -> BigMapId {
+        let id = self.temporary_counter;
+        self.temporary_counter += 1;
+        (-id).into()
+    }
+}
+
+impl<'a> Event<'a> for Ctx<'a> {
+    fn event_new_temp_map(&mut self, _id: &BigMapId, _key_type: &Type, _value_type: &Type) {}
+
+    fn temp_update(
+        &mut self,
+        _id: &BigMapId,
+        _key: TypedValue<'a>,
+        _value: Option<TypedValue<'a>>,
+    ) {
+    }
+
+    fn event_copy_big_map(&mut self, _origin_id: &BigMapId, _dest_id: &BigMapId) {}
 }

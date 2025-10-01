@@ -401,8 +401,24 @@ impl<'a> IntoMicheline<'a> for TypedValue<'a> {
                 big_map::BigMapContent::Temporary {
                     id,
                     original: _,
-                    content,
-                } => todo!(),
+                    // Content is the internal representation of the temporary big_map
+                    content: _,
+                    overlay,
+                } => {
+                    let id_part = V::Int(id.value.into());
+                    let overlay_empty = overlay.is_empty();
+                    let map_part = V::Seq(V::alloc_iter(
+                        arena,
+                        overlay.into_iter().map(|(key, val)| {
+                            V::prim2(arena, Prim::Elt, go(key), option_into_micheline(val))
+                        }),
+                    ));
+                    if overlay_empty {
+                        id_part
+                    } else {
+                        V::prim2(arena, Prim::Pair, id_part, map_part)
+                    }
+                }
             },
             TV::Option(x) => option_into_micheline(x.map(|v| *v)),
             TV::Or(or) => match *or {

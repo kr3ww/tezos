@@ -6,6 +6,7 @@ use crate::account_storage::TezlinkImplicitAccount;
 use crate::address::OriginationNonce;
 use crate::context::{big_maps::*, Context};
 use crate::get_contract_entrypoint;
+use mir::ast::big_map::Event;
 use mir::context::TypecheckTrait;
 use mir::parser::Parser;
 use mir::{
@@ -40,6 +41,7 @@ pub struct Ctx<Host, Context, Gas, OpCounter, OrigNonce, Source> {
     pub level: BlockNumber,
     pub now: Timestamp,
     pub big_map_diff: BTreeMap<Zarith, StorageDiff>,
+    pub temporary_id: i64,
     pub chain_id: ChainId,
     pub source: Source,
     pub gas: Gas,
@@ -55,6 +57,40 @@ pub type TezlinkCtx<'a, 'b, Host> = Ctx<
     &'b mut OriginationNonce,
     &'b TezlinkImplicitAccount,
 >;
+
+impl<'a, 'b, Host: Runtime> Event<'_> for TezlinkCtx<'a, 'b, Host> {
+    fn event_new_temp_map(&mut self, id: &BigMapId, key_type: &Type, value_type: &Type) {
+        let parser = Parser::new();
+        let key_type_encoded = key_type
+            .into_micheline_optimized_legacy(&parser.arena)
+            .encode();
+        let value_type_encoded = value_type
+            .into_micheline_optimized_legacy(&parser.arena)
+            .encode();
+        self.big_map_diff_alloc(id.value.clone(), key_type_encoded, value_type_encoded);
+    }
+
+    fn temp_update(
+        &mut self,
+        id: &BigMapId,
+        key: TypedValue<'_>,
+        value: Option<TypedValue<'_>>,
+    ) {
+        let parser = Parser::new();
+        let key_encoded = key.into_micheline_optimized_legacy(&parser.arena).encode();
+        let key_hashed = digest_256(&key_encoded);
+        let value_encoded = value.map(|value| {
+            value
+                .into_micheline_optimized_legacy(&parser.arena)
+                .encode()
+        });
+        self.big_map_diff_update(&id.value, key_hashed, key_encoded, value_encoded);
+    }
+
+    fn event_copy_big_map(&mut self, origin_id: &BigMapId, dest_id: &BigMapId) {
+        self.big_map_diff_copy(dest_id.value.clone(), origin_id.value.clone());
+    }
+}
 
 impl<'a, 'b, Host: Runtime> CtxTrait<'_> for TezlinkCtx<'a, 'b, Host> {
     fn sender(&self) -> AddressHash {
@@ -258,6 +294,7 @@ impl<'a, 'b, 'c, Host: Runtime> LazyStorage<'a> for TezlinkCtx<'b, 'c, Host> {
         id: &BigMapId,
         key: TypedValue<'a>,
         value: Option<TypedValue<'a>>,
+        emit: bool,
     ) -> Result<(), LazyStorageError> {
         let parser = Parser::new();
         let key_encoded = key.into_micheline_optimized_legacy(&parser.arena).encode();
@@ -270,7 +307,9 @@ impl<'a, 'b, 'c, Host: Runtime> LazyStorage<'a> for TezlinkCtx<'b, 'c, Host> {
                 }
 
                 // Write the update in the big_map_diff
-                self.big_map_diff_update(&id.value, key_hashed, key_encoded, None);
+                if emit {
+                    self.big_map_diff_update(&id.value, key_hashed, key_encoded, None);
+                }
                 Ok(())
             }
             Some(v) => {
@@ -279,12 +318,14 @@ impl<'a, 'b, 'c, Host: Runtime> LazyStorage<'a> for TezlinkCtx<'b, 'c, Host> {
                 self.host.store_write_all(&value_path, &encoded)?;
 
                 // Write the update in the big_map_diff
-                self.big_map_diff_update(
-                    &id.value,
-                    key_hashed,
-                    key_encoded,
-                    Some(encoded),
-                );
+                if emit {
+                    self.big_map_diff_update(
+                        &id.value,
+                        key_hashed,
+                        key_encoded,
+                        Some(encoded),
+                    );
+                }
                 Ok(())
             }
         }
@@ -318,6 +359,7 @@ impl<'a, 'b, 'c, Host: Runtime> LazyStorage<'a> for TezlinkCtx<'b, 'c, Host> {
         &mut self,
         key_type: &Type,
         value_type: &Type,
+        emit: bool,
     ) -> Result<BigMapId, LazyStorageError> {
         let arena = Arena::new();
         let next_id_path = next_id_path(self.context)?;
@@ -335,11 +377,21 @@ impl<'a, 'b, 'c, Host: Runtime> LazyStorage<'a> for TezlinkCtx<'b, 'c, Host> {
             .map_err(|e| LazyStorageError::BinWriteError(e.to_string()))?;
 
         // Write in the diff that there was an allocation
-        self.big_map_diff_alloc(id.value.clone(), key_type_encoded, value_type_encoded);
+        if emit {
+            self.big_map_diff_alloc(
+                id.value.clone(),
+                key_type_encoded,
+                value_type_encoded,
+            );
+        }
         Ok(id)
     }
 
-    fn big_map_copy(&mut self, id: &BigMapId) -> Result<BigMapId, LazyStorageError> {
+    fn big_map_copy(
+        &mut self,
+        id: &BigMapId,
+        emit: bool,
+    ) -> Result<BigMapId, LazyStorageError> {
         let src_path = big_map_path(self.context, id)?;
         let next_id_path = next_id_path(self.context)?;
         let dest_id: BigMapId = read_nom_value(self.host, &next_id_path)
@@ -350,7 +402,9 @@ impl<'a, 'b, 'c, Host: Runtime> LazyStorage<'a> for TezlinkCtx<'b, 'c, Host> {
             .map_err(|e| LazyStorageError::BinWriteError(e.to_string()))?;
 
         // Write in the diff that there was a copy
-        self.big_map_diff_copy(dest_id.value.clone(), id.value.clone());
+        if emit {
+            self.big_map_diff_copy(dest_id.value.clone(), id.value.clone());
+        }
         Ok(dest_id)
     }
 
@@ -361,6 +415,12 @@ impl<'a, 'b, 'c, Host: Runtime> LazyStorage<'a> for TezlinkCtx<'b, 'c, Host> {
         // Write in the diff that there was a remove
         self.big_map_diff_remove(id.value.clone());
         Ok(())
+    }
+
+    fn next_temp_id(&mut self) -> BigMapId {
+        let id = self.temporary_id;
+        self.temporary_id += 1;
+        (-id).into()
     }
 }
 
@@ -403,6 +463,7 @@ mod tests {
                 self_address: "KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi".try_into().unwrap(),
                 sender: "KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi".try_into().unwrap(),
                 source: &source,
+                temporary_id: 1,
                 operation_counter: &mut operation_counter,
                 origination_nonce: &mut origination_nonce,
             };
@@ -416,6 +477,12 @@ mod tests {
             BigMapContent::FromLazyStorage(map) => {
                 assert_eq!((map.id, map.overlay), (id, BTreeMap::new()))
             }
+            BigMapContent::Temporary {
+                id: _,
+                original: _,
+                content: _,
+                overlay: _,
+            } => (),
         };
     }
 
@@ -482,12 +549,15 @@ mod tests {
     fn test_map_updates_to_storage() {
         let mut host = MockKernelHost::default();
         make_default_ctx!(storage, &mut host, &Context::init_context());
-        let map_id = storage.big_map_new(&Type::Int, &Type::String).unwrap();
+        let map_id = storage
+            .big_map_new(&Type::Int, &Type::String, false)
+            .unwrap();
         storage
             .big_map_update(
                 &map_id,
                 TypedValue::int(1),
                 Some(TypedValue::String("a".into())),
+                false,
             )
             .unwrap();
         storage
@@ -495,6 +565,7 @@ mod tests {
                 &map_id,
                 TypedValue::int(2),
                 Some(TypedValue::String("b".into())),
+                false,
             )
             .unwrap();
         storage
@@ -502,17 +573,19 @@ mod tests {
                 &map_id,
                 TypedValue::int(3),
                 Some(TypedValue::String("c".into())),
+                false,
             )
             .unwrap();
 
         storage
-            .big_map_update(&map_id, TypedValue::int(2), None)
+            .big_map_update(&map_id, TypedValue::int(2), None, false)
             .unwrap();
         storage
             .big_map_update(
                 &map_id,
                 TypedValue::int(3),
                 Some(TypedValue::String("gamma".into())),
+                false,
             )
             .unwrap();
 
@@ -550,7 +623,7 @@ mod tests {
         check_is_dumped_map(map, 0.into());
 
         let copied_id = storage
-            .big_map_copy(&0.into())
+            .big_map_copy(&0.into(), false)
             .expect("Failed to copy big_map in storage");
 
         assert_eq!(copied_id, 1.into());
@@ -569,9 +642,9 @@ mod tests {
     fn test_remove_big_map() {
         let mut host = MockKernelHost::default();
         make_default_ctx!(storage, &mut host, &Context::init_context());
-        let map_id = storage.big_map_new(&Type::Int, &Type::Int).unwrap();
+        let map_id = storage.big_map_new(&Type::Int, &Type::Int, false).unwrap();
         storage
-            .big_map_update(&map_id, TypedValue::int(0), Some(TypedValue::int(0)))
+            .big_map_update(&map_id, TypedValue::int(0), Some(TypedValue::int(0)), false)
             .unwrap();
         storage.big_map_remove(&map_id).unwrap();
         assert!(!storage.big_map_mem(&map_id, &TypedValue::int(0)).unwrap());
@@ -581,13 +654,23 @@ mod tests {
     fn test_remove_with_dump() {
         let mut host = MockKernelHost::default();
         make_default_ctx!(storage, &mut host, &Context::init_context());
-        let map_id1 = storage.big_map_new(&Type::Int, &Type::Int).unwrap();
+        let map_id1 = storage.big_map_new(&Type::Int, &Type::Int, false).unwrap();
         storage
-            .big_map_update(&map_id1, TypedValue::int(0), Some(TypedValue::int(0)))
+            .big_map_update(
+                &map_id1,
+                TypedValue::int(0),
+                Some(TypedValue::int(0)),
+                false,
+            )
             .unwrap();
-        let map_id2 = storage.big_map_new(&Type::Int, &Type::Int).unwrap();
+        let map_id2 = storage.big_map_new(&Type::Int, &Type::Int, false).unwrap();
         storage
-            .big_map_update(&map_id2, TypedValue::int(0), Some(TypedValue::int(0)))
+            .big_map_update(
+                &map_id2,
+                TypedValue::int(0),
+                Some(TypedValue::int(0)),
+                false,
+            )
             .unwrap();
         let content_diff = BigMapContent::FromLazyStorage(BigMapFromLazyStorage {
             id: map_id1.clone(),

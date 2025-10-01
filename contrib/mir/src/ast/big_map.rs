@@ -102,9 +102,23 @@ pub enum BigMapContent<'a> {
     /// Otherwise they come from the lazy storage and have both an
     /// identifier and an overlay
     Temporary {
+        /// ID of the temporary big map
         id: BigMapId,
+        /// When a big_map is pass to another contract, instead of copy
+        /// the whole big_map, we keep the id in the representation
         original: Option<BigMapId>,
+        /// Content of the temporary big map, the value is an optional
+        /// to prevent from searching in the original big_map if a value
+        /// was removed
         content: BTreeMap<TypedValue<'a>, Option<TypedValue<'a>>>,
+        /// In-memory part, carries the diff that is to be applied to the map in the
+        /// storage.
+        ///
+        /// Normally, execution of all writing instructions update this part, and at
+        /// certain key points like the end of the contract execution this diff is
+        /// dumped into the storage. Change in storage can be applied in-place or,
+        /// if necessary, with copy of the stored map.
+        overlay: BTreeMap<TypedValue<'a>, Option<TypedValue<'a>>>,
     },
 }
 
@@ -162,14 +176,18 @@ impl<'a> BigMap<'a> {
                 id: _,
                 original,
                 content,
+                overlay,
             } => {
-                match (content.get(key), original) {
+                match overlay.get(key) {
                     // If the key is mentioned in the overlay, the associated value is
                     // always used, even if it is `None` (and `get` returned
                     // `Some(None)`) which means removal.
-                    (Some(change), _) => change.clone(),
-                    (None, Some(id)) => storage.big_map_get(arena, id, key)?,
-                    (_, _) => None,
+                    Some(change) => change.clone(),
+                    None => match (content.get(key), original) {
+                        (Some(value), _) => value.clone(),
+                        (None, Some(id)) => storage.big_map_get(arena, id, key)?,
+                        (_, _) => None,
+                    },
                 }
             }
         })
@@ -196,14 +214,18 @@ impl<'a> BigMap<'a> {
                 id: _,
                 original,
                 content,
+                overlay,
             } => {
-                match (content.get(key), original) {
+                match overlay.get(key) {
                     // If the key is mentioned in the overlay, the associated value is
                     // always used, even if it is `None` (and `get` returned
                     // `Some(None)`) which means removal.
-                    (Some(_), _) => true,
-                    (None, Some(id)) => storage.big_map_mem(id, key)?,
-                    (_, _) => false,
+                    Some(change) => change.is_some(),
+                    None => match (content.get(key), original) {
+                        (Some(_), _) => true,
+                        (None, Some(id)) => storage.big_map_mem(id, key)?,
+                        (_, _) => false,
+                    },
                 }
             }
         })
@@ -226,9 +248,10 @@ impl<'a> BigMap<'a> {
             BigMapContent::Temporary {
                 id: _,
                 original: _,
-                content,
+                content: _,
+                overlay,
             } => {
-                content.insert(key, value);
+                overlay.insert(key, value);
             }
         }
     }
@@ -244,7 +267,8 @@ impl<'a> BigMap<'a> {
                 id: _,
                 original: _,
                 content,
-            } => content.len(),
+                overlay,
+            } => content.len() + overlay.len(),
         }
     }
 }
@@ -321,6 +345,7 @@ pub trait LazyStorage<'a> {
         id: &BigMapId,
         key: TypedValue<'a>,
         value: Option<TypedValue<'a>>,
+        emit: bool,
     ) -> Result<(), LazyStorageError>;
 
     /// Get key and value types of the map.
@@ -334,19 +359,23 @@ pub trait LazyStorage<'a> {
         &mut self,
         key_type: &Type,
         value_type: &Type,
+        emit: bool,
     ) -> Result<BigMapId, LazyStorageError>;
 
     /// Allocate a new big map, filling it with the contents from another map
     /// in the lazy storage.
     ///
     /// The specified big map id must point to a valid map in the lazy storage.
-    fn big_map_copy(&mut self, id: &BigMapId) -> Result<BigMapId, LazyStorageError>;
+    fn big_map_copy(&mut self, id: &BigMapId, emit: bool) -> Result<BigMapId, LazyStorageError>;
 
     /// Remove a big map.
     ///
     /// The caller is obliged to never use this big map ID in the given
     /// storage.
     fn big_map_remove(&mut self, id: &BigMapId) -> Result<(), LazyStorageError>;
+
+    /// Generate the id temporary big map.
+    fn next_temp_id(&mut self) -> BigMapId;
 }
 
 /// Bulk-update the big_map. This trait exists mostly for convenience, and has a
@@ -361,19 +390,30 @@ pub trait LazyStorageBulkUpdate<'a>: LazyStorage<'a> {
         &mut self,
         id: &BigMapId,
         entries_iter: impl IntoIterator<Item = (TypedValue<'a>, Option<TypedValue<'a>>)>,
+        emit: bool,
     ) -> Result<(), LazyStorageError> {
         for (k, v) in entries_iter {
-            self.big_map_update(id, k, v)?
+            self.big_map_update(id, k, v, emit)?
         }
         Ok(())
     }
 }
 
-pub trait Temporary<'a> {
-    fn new_temp_map(&mut self) -> BigMapId;
+/// This trait doesn't implement Temporary
+/// It's a trait that the implementation will use to specify what happens inside of
+/// MIR for the users of MIR to generate correct receipt for example.
+pub trait Event<'a> {
+    /// Event that a temporary big map was created.
+    ///
+    fn event_new_temp_map(&mut self, id: &BigMapId, key_type: &Type, value_type: &Type);
+
+    /// Event that an update as happened in a temporary big map
+    ///
     fn temp_update(&mut self, id: &BigMapId, key: TypedValue<'a>, value: Option<TypedValue<'a>>);
-    fn copy_temp_map(&mut self, id: &BigMapId) -> BigMapId;
-    fn temp_update_bulk(&mut self);
+
+    /// Event that a temporary big map has been copied
+    ///
+    fn event_copy_big_map(&mut self, origin_id: &BigMapId, dest_id: &BigMapId);
 }
 
 impl<'a, T: LazyStorage<'a> + ?Sized> LazyStorageBulkUpdate<'a> for T {}
@@ -409,12 +449,8 @@ pub struct InMemoryLazyStorage<'a> {
     big_maps: BTreeMap<BigMapId, MapInfo<'a>>,
 }
 
-impl Temporary<'_> for InMemoryLazyStorage<'_> {
-    fn new_temp_map(&mut self) -> BigMapId {
-        let id = self.next_temp_id;
-        self.next_temp_id += 1;
-        (-id).into()
-    }
+impl Event<'_> for InMemoryLazyStorage<'_> {
+    fn event_new_temp_map(&mut self, _id: &BigMapId, _key_type: &Type, _value_type: &Type) {}
 
     fn temp_update(
         &mut self,
@@ -424,12 +460,7 @@ impl Temporary<'_> for InMemoryLazyStorage<'_> {
     ) {
     }
 
-    fn copy_temp_map(&mut self, _id: &BigMapId) -> BigMapId {
-        let new_id = self.new_temp_map();
-        new_id.into()
-    }
-
-    fn temp_update_bulk(&mut self) {}
+    fn event_copy_big_map(&mut self, _origin_id: &BigMapId, _dest_id: &BigMapId) {}
 }
 
 impl<'a> InMemoryLazyStorage<'a> {
@@ -504,6 +535,7 @@ impl<'a> LazyStorage<'a> for InMemoryLazyStorage<'a> {
         id: &BigMapId,
         key: TypedValue<'a>,
         value: Option<TypedValue<'a>>,
+        _emit: bool,
     ) -> Result<(), LazyStorageError> {
         let info = self.access_big_map_mut(id)?;
         match value {
@@ -531,6 +563,7 @@ impl<'a> LazyStorage<'a> for InMemoryLazyStorage<'a> {
         &mut self,
         key_type: &Type,
         value_type: &Type,
+        _emit: bool,
     ) -> Result<BigMapId, LazyStorageError> {
         let id = self.get_next_id();
         self.big_maps.insert(
@@ -549,11 +582,21 @@ impl<'a> LazyStorage<'a> for InMemoryLazyStorage<'a> {
         Ok(())
     }
 
-    fn big_map_copy(&mut self, copied_id: &BigMapId) -> Result<BigMapId, LazyStorageError> {
+    fn big_map_copy(
+        &mut self,
+        copied_id: &BigMapId,
+        _emit: bool,
+    ) -> Result<BigMapId, LazyStorageError> {
         let id = self.get_next_id();
         let info = self.access_big_map(copied_id)?.clone();
         self.big_maps.insert(id.clone(), info);
         Ok(id)
+    }
+
+    fn next_temp_id(&mut self) -> BigMapId {
+        let id = self.next_temp_id;
+        self.next_temp_id += 1;
+        (-id).into()
     }
 }
 
@@ -621,15 +664,15 @@ mod test_big_map_operations {
     fn test_get_mem_backed_by_storage() {
         let arena = &Arena::new();
         let storage = &mut InMemoryLazyStorage::new();
-        let map_id = storage.big_map_new(&Type::Int, &Type::Int).unwrap();
+        let map_id = storage.big_map_new(&Type::Int, &Type::Int, false).unwrap();
         storage
-            .big_map_update(&map_id, TypedValue::int(0), Some(TypedValue::int(0)))
+            .big_map_update(&map_id, TypedValue::int(0), Some(TypedValue::int(0)), false)
             .unwrap();
         storage
-            .big_map_update(&map_id, TypedValue::int(1), Some(TypedValue::int(1)))
+            .big_map_update(&map_id, TypedValue::int(1), Some(TypedValue::int(1)), false)
             .unwrap();
         storage
-            .big_map_update(&map_id, TypedValue::int(2), Some(TypedValue::int(2)))
+            .big_map_update(&map_id, TypedValue::int(2), Some(TypedValue::int(2)), false)
             .unwrap();
         let content = BigMapContent::FromLazyStorage(BigMapFromLazyStorage {
             id: map_id,
@@ -760,7 +803,7 @@ impl<'a> TypedValue<'a> {
 /// After the call, [BigMap::overlay] field in all provided big maps is
 /// guaranteed to be empty and all [BigMap::id]s are guaranteed to be non-None.
 /// Also, some [BigMap::id] fields may change to avoid duplications.
-pub fn dump_big_map_updates<'a, Storage: LazyStorage<'a> + Temporary<'a>>(
+pub fn dump_big_map_updates<'a, Storage: LazyStorage<'a> + Event<'a>>(
     storage: &mut Storage,
     started_with_map_ids: &[BigMapId],
     finished_with_maps: &mut [&mut BigMap<'a>],
@@ -817,12 +860,13 @@ pub fn dump_big_map_updates<'a, Storage: LazyStorage<'a> + Temporary<'a>>(
             BigMapContent::InMemory(ref mut m) => {
                 // The entire big map is still in memory. We have to
                 // create a new map in the storage.
-                let id = storage.big_map_new(&map.key_type, &map.value_type)?;
+                let id = storage.big_map_new(&map.key_type, &map.value_type, true)?;
                 storage.big_map_bulk_update(
                     &id,
                     mem::take(m)
                         .into_iter()
                         .map(|(key, value)| (key, Some(value))),
+                    true,
                 )?;
                 map.content = BigMapContent::FromLazyStorage(BigMapFromLazyStorage {
                     id,
@@ -830,18 +874,27 @@ pub fn dump_big_map_updates<'a, Storage: LazyStorage<'a> + Temporary<'a>>(
                 })
             }
             BigMapContent::Temporary {
-                ref mut id,
+                ref id,
                 ref mut original,
                 ref mut content,
+                ref mut overlay,
             } => {
                 // Copy of temporary to a new big_map (if there's an original make a copy)
-                let id = match original {
-                    None => storage.big_map_new(&map.key_type, &map.value_type)?,
-                    Some(original) => storage.big_map_copy(original)?,
+                // As this is a copy of a temporary big_map we don't want to emit that we're creating
+                // a new big_map in the lazy storage
+                let new_id = match original {
+                    None => storage.big_map_new(&map.key_type, &map.value_type, false)?,
+                    Some(original) => storage.big_map_copy(original, false)?,
                 };
-                storage.big_map_bulk_update(&id, mem::take(content))?;
+                // The content of the temporary big_map is the part implied in the copy so it should not
+                // emit any event
+                storage.big_map_bulk_update(&new_id, mem::take(content), false)?;
+                storage.event_copy_big_map(id, &new_id);
+                // But the overlay should, it's the part of the temporary big_map that changed since
+                // it's creation
+                storage.big_map_bulk_update(&id, mem::take(overlay), true)?;
                 map.content = BigMapContent::FromLazyStorage(BigMapFromLazyStorage {
-                    id,
+                    id: new_id,
                     overlay: BTreeMap::new(),
                 })
             }
@@ -861,12 +914,12 @@ pub fn dump_big_map_updates<'a, Storage: LazyStorage<'a> + Temporary<'a>>(
         // If there are any big maps with duplicate ID, we first copy them in
         // the storage.
         for map in other_maps {
-            let new_id = storage.big_map_copy(&id)?;
-            storage.big_map_bulk_update(&new_id, mem::take(&mut map.overlay))?;
+            let new_id = storage.big_map_copy(&id, true)?;
+            storage.big_map_bulk_update(&new_id, mem::take(&mut map.overlay), true)?;
             map.id = new_id
         }
         // The only remaining big map we update in the lazy storage in-place.
-        storage.big_map_bulk_update(&id, mem::take(&mut main_map.overlay))?
+        storage.big_map_bulk_update(&id, mem::take(&mut main_map.overlay), true)?
     }
 
     Ok(())
@@ -879,7 +932,7 @@ pub fn dump_big_map_updates<'a, Storage: LazyStorage<'a> + Temporary<'a>>(
 /// After the call, [BigMap::overlay] field in all provided big maps is
 /// guaranteed to be empty and all [BigMap::id]s are guaranteed to be non-None.
 /// Also, some [BigMap::id] fields may change to avoid duplications.
-pub fn dump_temporary_big_maps<'a, Storage: LazyStorage<'a> + Temporary<'a>>(
+pub fn dump_temporary_big_maps<'a, Storage: LazyStorage<'a> + Event<'a>>(
     storage: &mut Storage,
     finished_with_maps: &mut [&mut BigMap<'a>],
 ) -> Result<(), LazyStorageError> {
@@ -923,20 +976,28 @@ pub fn dump_temporary_big_maps<'a, Storage: LazyStorage<'a> + Temporary<'a>>(
         match map.content {
             BigMapContent::FromLazyStorage(ref mut m) => {
                 // Insert to grouped_maps
-                let id = storage.copy_temp_map(&m.id);
-                for (key, value) in m.overlay.iter() {
+                let id = storage.next_temp_id();
+                storage.event_copy_big_map(&m.id, &id);
+                let mut content = BTreeMap::new();
+                let overlay = std::mem::take(&mut m.overlay);
+                for (key, value) in overlay.into_iter() {
                     storage.temp_update(&id, key.clone(), value.clone());
+                    content.insert(key, value);
                 }
                 map.content = BigMapContent::Temporary {
                     id,
                     original: Some(m.id.clone()),
-                    content: std::mem::take(&mut m.overlay),
+                    content,
+                    overlay: BTreeMap::new(),
                 };
             }
             BigMapContent::InMemory(ref mut m) => {
                 // The entire big map is still in memory. We have to
                 // create a new map in the storage.
-                let id = storage.new_temp_map();
+                let id = storage.next_temp_id();
+
+                storage.event_new_temp_map(&id, &map.key_type, &map.value_type);
+
                 let iterator = mem::take(m)
                     .into_iter()
                     .map(|(key, value)| (key, Some(value)));
@@ -949,17 +1010,20 @@ pub fn dump_temporary_big_maps<'a, Storage: LazyStorage<'a> + Temporary<'a>>(
                     id,
                     original: None,
                     content,
+                    overlay: BTreeMap::new(),
                 };
             }
             BigMapContent::Temporary {
                 ref mut id,
                 original: _,
                 content: _,
+                overlay: _,
             } => {
                 if temp_maps.contains(id) {
                     // Temporary copy to temporary (not much to do)
-                    let new_id = storage.copy_temp_map(&id);
-                    *id = new_id;
+                    let next_id = storage.next_temp_id();
+                    storage.event_copy_big_map(&id, &next_id);
+                    *id = next_id;
                 } else {
                     temp_maps.insert(id.clone());
                 }
@@ -969,30 +1033,6 @@ pub fn dump_temporary_big_maps<'a, Storage: LazyStorage<'a> + Temporary<'a>>(
 
     Ok(())
 }
-// pub fn dump_temporary_big_maps<'a>(
-//     storage: &mut impl LazyStorage<'a>,
-//     maps: &mut [&mut BigMap<'a>],
-// ) -> Result<(), LazyStorageError> {
-//     for map in maps {
-//         let map: &mut BigMap<'_> = map;
-//         match map.content {
-//             BigMapContent::InMemory(ref mut btree_map) => {
-//                 let content = std::mem::take(btree_map);
-//                 let id = storage.temp_big_map_new(content)?;
-//                 let content = BigMapContent::FromLazyStorage(BigMapFromLazyStorage {
-//                     id,
-//                     overlay: BTreeMap::new(),
-//                 });
-//                 map.content = content;
-//             }
-//             BigMapContent::FromLazyStorage(ref mut big_map_from_lazy_storage) => {
-//                 big_map_copy_temp();
-//             }
-//             BigMapContent::Temporary(big_map_id, btree_map) => todo!(),
-//         }
-//     }
-//     Ok(())
-// }
 
 #[cfg(test)]
 mod test_big_map_to_storage_update {
@@ -1008,9 +1048,10 @@ mod test_big_map_to_storage_update {
                 assert_eq!((map.id, map.overlay), (id, BTreeMap::new()))
             }
             BigMapContent::Temporary {
-                id,
-                original,
-                content,
+                id: _,
+                original: _,
+                content: _,
+                overlay: _,
             } => (),
         };
     }
@@ -1049,12 +1090,12 @@ mod test_big_map_to_storage_update {
     #[test]
     fn test_map_updates_to_storage() {
         let storage = &mut InMemoryLazyStorage::new();
-        let map_id = storage.big_map_new(&Type::Int, &Type::Int).unwrap();
+        let map_id = storage.big_map_new(&Type::Int, &Type::Int, false).unwrap();
         storage
-            .big_map_update(&map_id, TypedValue::int(0), Some(TypedValue::int(0)))
+            .big_map_update(&map_id, TypedValue::int(0), Some(TypedValue::int(0)), false)
             .unwrap();
         storage
-            .big_map_update(&map_id, TypedValue::int(1), Some(TypedValue::int(1)))
+            .big_map_update(&map_id, TypedValue::int(1), Some(TypedValue::int(1)), false)
             .unwrap();
         let content = BigMapContent::FromLazyStorage(BigMapFromLazyStorage {
             id: map_id,
@@ -1092,8 +1133,8 @@ mod test_big_map_to_storage_update {
     #[test]
     fn test_duplicate_ids() {
         let storage = &mut InMemoryLazyStorage::new();
-        let map_id1 = storage.big_map_new(&Type::Int, &Type::Int).unwrap();
-        let map_id2 = storage.big_map_new(&Type::Int, &Type::Int).unwrap();
+        let map_id1 = storage.big_map_new(&Type::Int, &Type::Int, false).unwrap();
+        let map_id2 = storage.big_map_new(&Type::Int, &Type::Int, false).unwrap();
         let content = BigMapContent::FromLazyStorage(BigMapFromLazyStorage {
             id: map_id1.clone(),
             overlay: BTreeMap::from([(TypedValue::int(11), Some(TypedValue::int(11)))]),
@@ -1161,13 +1202,23 @@ mod test_big_map_to_storage_update {
     #[test]
     fn test_remove_ids() {
         let storage = &mut InMemoryLazyStorage::new();
-        let map_id1 = storage.big_map_new(&Type::Int, &Type::Int).unwrap();
+        let map_id1 = storage.big_map_new(&Type::Int, &Type::Int, false).unwrap();
         storage
-            .big_map_update(&map_id1, TypedValue::int(0), Some(TypedValue::int(0)))
+            .big_map_update(
+                &map_id1,
+                TypedValue::int(0),
+                Some(TypedValue::int(0)),
+                false,
+            )
             .unwrap();
-        let map_id2 = storage.big_map_new(&Type::Int, &Type::Int).unwrap();
+        let map_id2 = storage.big_map_new(&Type::Int, &Type::Int, false).unwrap();
         storage
-            .big_map_update(&map_id2, TypedValue::int(0), Some(TypedValue::int(0)))
+            .big_map_update(
+                &map_id2,
+                TypedValue::int(0),
+                Some(TypedValue::int(0)),
+                false,
+            )
             .unwrap();
         let content = BigMapContent::FromLazyStorage(BigMapFromLazyStorage {
             id: map_id1.clone(),
