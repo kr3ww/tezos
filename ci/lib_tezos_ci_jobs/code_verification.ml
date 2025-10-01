@@ -349,9 +349,6 @@ let depending_on_pipeline_type :
      We just specialize its type to make it more clear what we are doing. *)
   Cacio.parameterize
 
-let build_cache_key =
-  "dune-build-cache-" ^ Gitlab_ci.Predefined_vars.(show ci_pipeline_id)
-
 let job_build_kernels =
   depending_on_pipeline_type @@ fun pipeline_type ->
   job_build_kernels
