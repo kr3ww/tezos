@@ -377,7 +377,7 @@ let job_build_x86_64_release =
     ~rules:(make_rules ~pipeline_type ~changes:changeset_octez_or_doc ())
     ~sccache_size:"2G"
     ()
-  |> enable_dune_cache ~policy:Pull_push
+  |> enable_dune_cache
 
 (* 'oc.build_x86_64-exp-dev-extra' builds the developer and experimental
    executables, as well as the tezt test suite used by the subsequent
@@ -392,7 +392,7 @@ let job_build_x86_64_extra_dev =
     ~dependencies:(dependencies_needs_start pipeline_type)
     ~rules:(make_rules ~pipeline_type ~changes:changeset_octez_or_doc ())
     "script-inputs/dev-executables"
-  |> enable_dune_cache ~policy:Pull_push
+  |> enable_dune_cache
 
 let job_build_x86_64_extra_exp =
   depending_on_pipeline_type @@ fun pipeline_type ->
@@ -404,7 +404,7 @@ let job_build_x86_64_extra_exp =
     ~dependencies:(dependencies_needs_start pipeline_type)
     ~rules:(make_rules ~pipeline_type ~changes:changeset_octez_or_doc ())
     "script-inputs/experimental-executables"
-  |> enable_dune_cache ~policy:Pull_push
+  |> enable_dune_cache
 
 (* Encodes the conditional [before_merging] pipeline and its unconditional variant
    [schedule_extended_test]. *)
