@@ -81,7 +81,7 @@ let default_max_domains = max (min (Domain.recommended_domain_count () / 2) 8) 1
 
 let number_of_domains = default_max_domains
 
-let worker =
+let make_worker () =
   let table = Worker.create_table Queue in
   Eio.Lazy.from_fun ~cancel:`Protect @@ fun () ->
   match
@@ -95,9 +95,42 @@ let worker =
   | Ok w -> w
   | Error _ -> assert false
 
+let worker_lock = Mutex.create ()
+
+let worker = ref (make_worker ())
+
+let worker_instance = ref None
+
+(* [get_worker] returns a worker instance, creating it if it doesn't exist.
+   Access is protected by a mutex to prevent race conditions from multiple
+   domains. *)
+let get_worker () =
+  Mutex.lock worker_lock ;
+  Fun.protect
+    ~finally:(fun () -> Mutex.unlock worker_lock)
+    (fun () ->
+      match !worker_instance with
+      | Some w -> w
+      | None ->
+          let w = Eio.Lazy.force !worker in
+          worker_instance := Some w ;
+          w)
+
+let shutdown () =
+  Mutex.lock worker_lock ;
+  Fun.protect
+    ~finally:(fun () -> Mutex.unlock worker_lock)
+    (fun () ->
+      match !worker_instance with
+      | None -> ()
+      | Some w ->
+          Worker.shutdown_eio w ;
+          worker := make_worker () ;
+          worker_instance := None)
+
 let launch_task_and_wait name on_request ?on_completion param =
   let r = Request.Task {name; on_request; param; on_completion} in
-  Worker.Queue.push_request_and_wait_eio (Eio.Lazy.force worker) r
+  Worker.Queue.push_request_and_wait_eio (get_worker ()) r
 
 let launch_tasks_and_wait ?(max_fibers = max_int) name func ?on_completion args
     =
@@ -109,4 +142,4 @@ let launch_tasks_and_wait ?(max_fibers = max_int) name func ?on_completion args
 
 let launch_task name on_request ?on_completion param =
   let r = Request.Task {name; on_request; param; on_completion} in
-  Worker.Queue.push_request_eio (Eio.Lazy.force worker) r
+  Worker.Queue.push_request_eio (get_worker ()) r

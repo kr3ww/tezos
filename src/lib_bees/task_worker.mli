@@ -53,3 +53,7 @@ val launch_tasks_and_wait :
     request is completed *)
 val launch_task :
   string -> ('a -> 'b) -> ?on_completion:('b -> unit) -> 'a -> bool
+
+(** [shutdown ()] stops the shared worker and releases its resources. The next
+    request recreates the worker on demand. *)
+val shutdown : unit -> unit

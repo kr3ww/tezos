@@ -81,7 +81,7 @@ module type T = sig
     type self
 
     (** The type of errors happening when launching an instance of a worker.  *)
-    type launch_error
+  type launch_error [@@warning "-34"]
 
     (** Builds the initial internal state of a worker at launch.
         It is possible to initialize the message queue.
@@ -719,7 +719,7 @@ struct
   let create_table buffer_kind =
     {buffer_kind; last_id = 0; instances = Nametbl.create ~random:true 10}
 
-  let init (type kind launch_error) (table : kind table) ?timeout name
+  let[@warning "-34"] init (type kind launch_error) (table : kind table) ?timeout name
       parameters =
     let buffer : kind buffer =
       match table.buffer_kind with
