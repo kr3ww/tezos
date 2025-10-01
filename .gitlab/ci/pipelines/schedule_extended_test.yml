@@ -331,10 +331,10 @@ oc.unit:non-proto-x86_64:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  - key: dune-build-cache-$CI_PIPELINE_ID
+  - key: dune_cache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_dune_cache
-    policy: pull
+    policy: pull-push
   interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -399,10 +399,10 @@ oc.unit:other-x86_64:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  - key: dune-build-cache-$CI_PIPELINE_ID
+  - key: dune_cache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_dune_cache
-    policy: pull
+    policy: pull-push
   interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -467,10 +467,10 @@ oc.unit:proto-x86_64:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  - key: dune-build-cache-$CI_PIPELINE_ID
+  - key: dune_cache-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/_dune_cache
-    policy: pull
+    policy: pull-push
   interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
