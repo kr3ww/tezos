@@ -1033,9 +1033,7 @@ let jobs pipeline_type =
             script
           |> enable_cargo_cache |> enable_sccache
         in
-        if arch = Amd64 then
-          enable_dune_cache ~key:build_cache_key ~policy:Pull job
-        else job
+        if arch = Amd64 then enable_dune_cache job else job
       in
       let oc_unit_non_proto_x86_64 =
         job_unit_test
