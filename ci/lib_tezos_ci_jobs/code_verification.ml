@@ -1211,8 +1211,7 @@ let jobs pipeline_type =
              ~eval_opam:true
              [])
         ["./scripts/ci/script:snapshot_alpha_and_link.sh"]
-      |> enable_cargo_cache |> enable_sccache
-      |> enable_dune_cache ~key:build_cache_key ~policy:Pull
+      |> enable_cargo_cache |> enable_sccache |> enable_dune_cache
     in
     let job_oc_script_test_release_versions : tezos_job =
       job
