@@ -5413,13 +5413,14 @@ module History_rpcs = struct
       publish ~max_level:migration_level starting_level Map_int.empty
     in
 
-    let* dal_parameters = Dal.Parameters.from_client client in
-    let lag = dal_parameters.attestation_lag in
-
+    let old_lag = dal_parameters.attestation_lag in
     let number_of_slots = dal_parameters.number_of_slots in
-    Log.info "attestation_lag = %d, number_of_slots = %d" lag number_of_slots ;
+    Log.info
+      "old attestation_lag = %d, old number_of_slots = %d"
+      old_lag
+      number_of_slots ;
 
-    let last_attested_level = last_confirmed_published_level + lag in
+    let last_attested_level = last_confirmed_published_level + old_lag in
     (* The maximum level that needs to be reached (we use +2 to make last
        attested level final). *)
     let max_level = last_attested_level + 2 in
@@ -5428,9 +5429,19 @@ module History_rpcs = struct
       wait_for_layer1_final_block dal_node last_attested_level
     in
 
-    let* first_level_new_proto = Client.level client in
+    let* new_proto_params =
+      Node.RPC.call node @@ RPC.get_chain_block_context_constants ()
+    in
+    let new_lag =
+      JSON.(
+        new_proto_params |-> "dal_parametric" |-> "attestation_lag" |> as_int)
+    in
+    Log.info "migrated to next protocol; new attestation_lag = %d" new_lag ;
+
+    let* second_level_new_proto = Client.level client in
+    assert (second_level_new_proto = migration_level + 1) ;
     Log.info "Publishing some commitments in the new protocol@." ;
-    let* commitments = publish ~max_level first_level_new_proto commitments in
+    let* commitments = publish ~max_level second_level_new_proto commitments in
 
     let module SeenIndexes = Set.Make (struct
       type t = int
@@ -5456,12 +5467,13 @@ module History_rpcs = struct
         (match check_level with
         | Some level ->
             assert (level >= first_dal_level) ;
-            let expected_level =
+            let expected_cell_level =
               if level = first_dal_level then (* the "level" of genesis *) 0
-              else level - lag
+              else if level >= migration_level then level - new_lag
+              else level - old_lag
             in
             Check.(
-              (cell_level = expected_level)
+              (cell_level = expected_cell_level)
                 int
                 ~error_msg:"Unexpected cell level: got %L, expected %R")
         | None -> ()) ;
