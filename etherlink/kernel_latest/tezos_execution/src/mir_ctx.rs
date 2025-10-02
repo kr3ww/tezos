@@ -14,7 +14,6 @@ use mir::{
         AddressHash, IntoMicheline, Micheline, PublicKeyHash, Type, TypedValue,
     },
     context::CtxTrait,
-    gas::Gas,
 };
 use num_bigint::BigUint;
 use primitive_types::H256;
@@ -48,10 +47,18 @@ pub struct Ctx<Host, Context, Gas, OpCounter, OrigNonce> {
     pub origination_nonce: OrigNonce,
 }
 
+pub type TezlinkCtx<'a, 'b, Host> = Ctx<
+    &'a mut Host,
+    &'b Context,
+    &'b mut mir::gas::Gas,
+    &'b mut u128,
+    &'b mut OriginationNonce,
+>;
+
 #[macro_export]
 macro_rules! make_default_ctx {
     ($ctx:ident, $host: expr, $context: expr) => {
-        let mut gas = Gas::default();
+        let mut gas = mir::gas::Gas::default();
         let mut operation_counter = 0;
         let mut origination_nonce =
             OriginationNonce::initial(OperationHash(H256::zero()));
@@ -78,9 +85,7 @@ macro_rules! make_default_ctx {
     };
 }
 
-impl<'a, Host: Runtime> CtxTrait<'a>
-    for Ctx<&mut Host, &Context, &mut mir::gas::Gas, &mut u128, &mut OriginationNonce>
-{
+impl<'a, 'b, Host: Runtime> CtxTrait<'_> for TezlinkCtx<'a, 'b, Host> {
     fn sender(&self) -> AddressHash {
         self.sender.clone()
     }
@@ -153,7 +158,7 @@ impl<'a, Host: Runtime> CtxTrait<'a>
     }
 }
 
-impl<Host: Runtime> Ctx<&mut Host, &Context, &mut Gas, &mut u128, &mut OriginationNonce> {
+impl<Host: Runtime> TezlinkCtx<'_, '_, Host> {
     /// Insert in the context a big_map diff that represents an allocation
     fn big_map_diff_alloc(&mut self, id: Zarith, key_type: Vec<u8>, value_type: Vec<u8>) {
         let allocation = StorageDiff::Alloc(Alloc {
@@ -231,9 +236,7 @@ pub fn convert_big_map_diff(
     }
 }
 
-impl<'a, Host: Runtime> LazyStorage<'a>
-    for Ctx<&mut Host, &Context, &mut Gas, &mut u128, &mut OriginationNonce>
-{
+impl<'a, 'b, 'c, Host: Runtime> LazyStorage<'a> for TezlinkCtx<'b, 'c, Host> {
     fn big_map_get(
         &mut self,
         arena: &'a Arena<Micheline<'a>>,
@@ -396,7 +399,7 @@ mod tests {
     }
 
     fn assert_big_map_eq<'a, Host: Runtime>(
-        ctx: &mut Ctx<&mut Host, &Context, &mut Gas, &mut u128, &mut OriginationNonce>,
+        ctx: &mut TezlinkCtx<'_, '_, Host>,
         arena: &'a Arena<Micheline<'a>>,
         id: &BigMapId,
         key_type: Type,
