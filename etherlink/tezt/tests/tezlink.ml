@@ -18,11 +18,12 @@ open Rpc.Syntax
 open Test_helpers
 open Setup
 
-let test_describe_endpoint =
+let register_tezlink_regression ?(time_between_blocks = Evm_node.Nothing) ~tags
+    ~title f =
   Protocol.register_regression_test
     ~__FILE__
-    ~tags:["tezlink"; "rpc"; "describe"]
-    ~title:"Test the /describe endpoint"
+    ~tags:("tezlink" :: tags)
+    ~title
     ~uses:(fun _protocol ->
       [
         Constant.octez_evm_node;
@@ -40,7 +41,7 @@ let test_describe_endpoint =
       };
     ]
   in
-  let* {sequencer; client; _} =
+  let* tezlink_setup =
     Setup.setup_sequencer
       ~mainnet_compat:false
       ~enable_dal:false
@@ -48,9 +49,16 @@ let test_describe_endpoint =
       ~l2_chains
       ~rpc_server:Evm_node.Resto
       ~spawn_rpc:(Port.fresh ())
-      ~time_between_blocks:Nothing
+      ~time_between_blocks
       protocol
   in
+  f tezlink_setup protocol
+
+let test_describe_endpoint =
+  register_tezlink_regression
+    ~tags:["rpc"; "describe"]
+    ~title:"Test the /describe endpoint"
+  @@ fun {sequencer; client; _} _protocol ->
   let hooks = Tezos_regression.hooks in
   let sequencer_endpoint = Evm_node.rpc_endpoint_record sequencer in
   (* List all the endpoint of the sequencer *)
@@ -1697,6 +1705,111 @@ let test_tezlink_forge_operations =
   Check.((res = expected_res) string ~error_msg:"Expected %R but got %L") ;
   unit
 
+let originate_contract ~sequencer ~client ~endpoint ~protocol ~filename ~storage
+    =
+  let* _alias, address =
+    Client.originate_contract_at
+      ~amount:Tez.zero
+      ~src:"bootstrap1"
+      ~init:storage
+      ~burn_cap:Tez.one
+      ~force:true
+      ~endpoint
+      client
+      ["big_maps"; filename]
+      protocol
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  return address
+
+let call_contract ~sequencer ~client ~endpoint ~address ~arg =
+  let transfer () =
+    Client.transfer
+      ~burn_cap:Tez.one
+      ~amount:Tez.zero
+        (* We need to wait for inclusion so that
+           octez-client receipt is complete with
+           lazy_storage_updates related to big_maps *)
+      ~wait:"0"
+      ~giver:"bootstrap1"
+      ~receiver:address
+      ~arg
+      ~hooks:Tezos_regression.hooks
+      ~endpoint
+      client
+  in
+  wait_for_application
+    ~time_between_blocks:1.
+    ~produce_block:(fun () -> produce_block sequencer)
+    transfer
+
+let test_big_map_transfer =
+  register_tezlink_regression
+    ~title:"Test of the big_map transfers"
+    ~tags:["big_map"; "compatibility"; "operations"]
+  @@ fun {sequencer; client; _} protocol ->
+  let*@ _ = produce_block sequencer in
+  let*@ _ = produce_block sequencer in
+  let*@ _ = produce_block sequencer in
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        Endpoint.
+          {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  (* This code comes from tezt/tests/contract_big_map_transfer.ml *)
+  let* () =
+    Lwt_list.iter_s
+      (fun (sender_filename, sender_storage) ->
+        Lwt_list.iter_s
+          (fun (receiver_filename, receiver_storage) ->
+            let () =
+              Regression.capture
+                (sf
+                   "Test transferring big map from %S to %S"
+                   sender_filename
+                   receiver_filename)
+            in
+            let* receiver =
+              originate_contract
+                ~sequencer
+                ~client
+                ~endpoint
+                ~protocol
+                ~filename:receiver_filename
+                ~storage:receiver_storage
+            in
+            let* sender =
+              originate_contract
+                ~sequencer
+                ~client
+                ~endpoint
+                ~protocol
+                ~filename:sender_filename
+                ~storage:sender_storage
+            in
+            let* () =
+              call_contract
+                ~sequencer
+                ~client
+                ~endpoint
+                ~address:sender
+                ~arg:(sf "%S" receiver)
+            in
+            unit)
+          [
+            ("receiver_drop", "Unit");
+            ("receiver_store", "{}");
+            ("receiver_store_updated", "{}");
+          ])
+      [
+        ("sender_fresh", "Unit");
+        ("sender_stored", "{Elt \"d\" 0x; }");
+        ("sender_stored_updated", "{Elt \"b\" 0x; Elt \"d\" 0x; }");
+      ]
+  in
+  unit
+
 let () =
   test_observer_starts [Alpha] ;
   test_describe_endpoint [Alpha] ;
@@ -1736,4 +1849,5 @@ let () =
   test_tezlink_internal_operation [Alpha] ;
   test_tezlink_internal_receipts [Alpha] ;
   test_tezlink_origination [Alpha] ;
-  test_tezlink_forge_operations [Alpha]
+  test_tezlink_forge_operations [Alpha] ;
+  test_big_map_transfer [Alpha]
