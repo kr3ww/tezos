@@ -77,7 +77,7 @@ type 'a message_error = 'a Worker.message_error =
 
 (* This is a conservative limit that aims to fit all machines, without
    overloading it.*)
-let default_max_domains = max (min (Domain.recommended_domain_count () / 2) 8) 1
+let default_max_domains = 4
 
 let number_of_domains = default_max_domains
 
