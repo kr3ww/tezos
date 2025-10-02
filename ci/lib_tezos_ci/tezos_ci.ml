@@ -123,6 +123,14 @@ type tezos_job = {
   runner_tag : Runner.Tag.t option;
 }
 
+let runs_on_ramfs job : bool =
+  match job.runner_tag with
+  | None -> false
+  | Some runner -> (
+      match Runner.Tag.storage runner with
+      | Some Ramfs -> true
+      | Some Network | None -> false)
+
 type tezos_image =
   | Internal of {
       image : Gitlab_ci.Types.image;
@@ -230,6 +238,7 @@ module Pipeline = struct
   (* Perform a set of static checks on the full pipeline before writing it. *)
   let precheck pipeline =
     let pipeline_name = name pipeline in
+    Printf.printf "\nPrechecking %s pipeline\n" pipeline_name ;
     let jobs = jobs pipeline in
     (* TODO: Have to figure out:
        - is it possible to have a [needs:] on a trigger job?
@@ -248,6 +257,7 @@ module Pipeline = struct
     Fun.flip List.iter jobs @@ fun tezos_job ->
     let job = tezos_job.job in
     let job_name = name_of_generic_job job in
+    if runs_on_ramfs tezos_job then Printf.printf "%s on ramfs\n" job_name ;
     (* Get the [needs:] / [dependencies:] of job *)
     let needs =
       let needs =
