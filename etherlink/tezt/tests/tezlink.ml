@@ -1751,51 +1751,54 @@ let test_big_map_transfer =
           {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
   in
   (* This code comes from tezt/tests/contract_big_map_transfer.ml *)
-  Lwt_list.iter_s
-    (fun (sender_filename, sender_storage) ->
-      Lwt_list.iter_s
-        (fun (receiver_filename, receiver_storage) ->
-          let () =
-            Regression.capture
-              (sf
-                 "Test transferring big map from %S to %S"
-                 sender_filename
-                 receiver_filename)
-          in
-          let* receiver =
-            originate_contract
-              ~client
-              ~endpoint
-              ~protocol
-              ~filename:receiver_filename
-              ~storage:receiver_storage
-          in
-          let* sender =
-            originate_contract
-              ~client
-              ~endpoint
-              ~protocol
-              ~filename:sender_filename
-              ~storage:sender_storage
-          in
-          let* () =
-            call_contract
-              ~client
-              ~endpoint
-              ~address:sender
-              ~arg:(sf "%S" receiver)
-          in
-          unit)
-        [
-          ("receiver_drop", "Unit");
-          ("receiver_store", "{}");
-          ("receiver_store_updated", "{}");
-        ])
-    [
-      ("sender_fresh", "Unit");
-      ("sender_stored", "{Elt \"d\" 0x; }");
-      ("sender_stored_updated", "{Elt \"b\" 0x; Elt \"d\" 0x; }");
-    ]
+  let* () =
+    Lwt_list.iter_s
+      (fun (sender_filename, sender_storage) ->
+        Lwt_list.iter_s
+          (fun (receiver_filename, receiver_storage) ->
+            let () =
+              Regression.capture
+                (sf
+                   "Test transferring big map from %S to %S"
+                   sender_filename
+                   receiver_filename)
+            in
+            let* receiver =
+              originate_contract
+                ~client
+                ~endpoint
+                ~protocol
+                ~filename:receiver_filename
+                ~storage:receiver_storage
+            in
+            let* sender =
+              originate_contract
+                ~client
+                ~endpoint
+                ~protocol
+                ~filename:sender_filename
+                ~storage:sender_storage
+            in
+            let* () =
+              call_contract
+                ~client
+                ~endpoint
+                ~address:sender
+                ~arg:(sf "%S" receiver)
+            in
+            unit)
+          [
+            ("receiver_drop", "Unit");
+            ("receiver_store", "{}");
+            ("receiver_store_updated", "{}");
+          ])
+      [
+        ("sender_fresh", "Unit");
+        ("sender_stored", "{Elt \"d\" 0x; }");
+        ("sender_stored_updated", "{Elt \"b\" 0x; Elt \"d\" 0x; }");
+      ]
+  in
+  unit
 
 let () =
   test_observer_starts [Alpha] ;
