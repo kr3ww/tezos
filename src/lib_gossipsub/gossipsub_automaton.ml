@@ -1201,6 +1201,7 @@ module Make (C : AUTOMATON_CONFIG) :
       let*? peers_in_mesh = initial_message_checks receive_message in
       match batching_configuration with
       | Sequentially ->
+          (* vicall: triggers the verify_shard functions.*)
           let*? () = check_message_valid sender topic message message_id in
           let* () =
             put_message_in_cache ~peer:(Some sender) message_id message topic

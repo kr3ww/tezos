@@ -32,9 +32,11 @@
 
     The [app_out_callback] is invoked when some application messages are put
     by the Gossipsub worker in the application output stream.
+    vicall: GOSSIPSUB --> APPLICATION
 
     The [app_in_callback] is invoked when p2p messages received via Octez p2p
     are forwarded to the input stream of the Gossipsub worker.
+    vicall: NETWORK --> GOSSIPAUTOMATON
 
     The [verbose] flag controls the amount of events produced for some frequent
     GS messages like the notification of messages to the application layer. *)

@@ -588,6 +588,10 @@ let maybe_register_trap traps_store ~traps_fraction message_id message =
           ~slot_index:slot_id.slot_index
           ~shard_index
       in
+      Format.printf
+        "[DEBUG] Adding trap for level %ld, slot %d@."
+        level
+        slot_id.slot_index ;
       Store.Traps.add
         traps_store
         ~slot_id

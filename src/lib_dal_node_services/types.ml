@@ -158,6 +158,7 @@ module Message_id = struct
   let get_topic {slot_index; pkh; _} = Topic.{slot_index; pkh}
 end
 
+(* vicall: Message type used in the received header*)
 module Message = struct
   type t = {share : Cryptobox.share; shard_proof : Cryptobox.shard_proof}
 

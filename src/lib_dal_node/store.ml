@@ -459,6 +459,7 @@ module Shards = struct
         proto_parameters
     in
     let cache_size = storage_period * proto_parameters.number_of_slots in
+    Format.printf "[DEBUG] CACHE SIZE %d@." cache_size ;
     let cache = Cache.init cache_size in
     return {disk; cache}
 
@@ -474,6 +475,14 @@ module Shards = struct
 
   let write_all {disk; cache} slot_id shards =
     let open Lwt_result_syntax in
+    let ds = Obj.(reachable_words (repr disk)) in
+    let cs = Obj.(reachable_words (repr cache)) in
+    Format.printf
+      "[DEBUG] Store.Disk size %f Mb@."
+      (float_of_int ds /. 8. /. 1024. /. 1024.) ;
+    Format.printf
+      "[DEBUG] Store.Cache size %f Mb@."
+      (float_of_int cs /. 8. /. 1024. /. 1024.) ;
     match disk with
     | None -> Cache.write_all cache slot_id shards
     | Some d ->
@@ -616,12 +625,18 @@ module Traps = struct
     let shard_index_map =
       Option.value ~default:Shard_index_map.empty shard_index_map_opt
     in
+    Format.printf
+      "[DEBUG] Shard_index_map size: %d@."
+      (Shard_index_map.cardinal t) ;
     let new_shard_index_map =
       Shard_index_map.add
         shard_index
         (delegate, share, shard_proof)
         shard_index_map
     in
+    Format.printf
+      "[DEBUG] Slot_index_map size: %d@."
+      (Slot_index_map.cardinal t) ;
     Slot_index_map.add slot_index new_shard_index_map t
 
   let add t ~slot_id ~shard_index ~delegate ~share ~shard_proof =
@@ -639,6 +654,7 @@ module Traps = struct
         ~share
         ~shard_proof
     in
+    Format.printf "[DEBUG] Level_map size: %d@." (Level_map.length t) ;
     Level_map.replace t slot_level new_slot_index_map
 
   let find t ~level =

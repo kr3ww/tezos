@@ -190,6 +190,7 @@ let gossipsub_app_messages_validation ctxt cryptobox ~head_level
                    message_id)
           in
           (if res = `Valid then
+             (* vicall: todo check store *)
              let store = Node_context.get_store ctxt in
              let traps_store = Store.traps store in
              (* TODO: https://gitlab.com/tezos/tezos/-/issues/7742

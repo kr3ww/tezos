@@ -312,7 +312,25 @@ module Make (C : Gossipsub_intf.WORKER_CONFIGURATION) :
 
   let state {state; _} = GS.Introspection.view state.gossip_state
 
-  let emit_app_output state e = Stream.push e state.app_output_stream
+  let cpt = ref 0
+
+  let emit_app_output state e =
+    incr cpt ;
+    if !cpt mod 10_000 = 0 then (
+      Format.printf "[DEBUG] emit_app_pushed: %d@." !cpt ;
+      let x = Obj.(reachable_words (repr state.app_output_stream)) in
+      Format.printf
+        "[DEBUG] emit_app_out: app_out_stream_length:%d@. -> \
+         app_out_stream_size: %fMb@."
+        (Stream.length state.app_output_stream)
+        (float_of_int x /. 8. /. 1024. /. 1024.) ;
+      Format.printf
+        "[DEBUG] emit_app_out: p2p_out_stream_length:%d@."
+        (Stream.length state.p2p_output_stream) ;
+      Format.printf
+        "[DEBUG] emit_app_out: events_stream_length:%d@."
+        (Stream.length state.events_stream)) ;
+    Stream.push e state.app_output_stream
 
   let emit_p2p_output =
     let update_sent_stats stats = function
@@ -815,6 +833,8 @@ module Make (C : Gossipsub_intf.WORKER_CONFIGURATION) :
               current_batch := Accumulating new_contents)
       | _ -> ()
 
+  let cpt = ref 0
+
   (** Handling messages received from the P2P network. *)
   let apply_p2p_message ~self ({gossip_state; _} as state) from_peer = function
     | Message_with_header {message; topic; message_id} ->
@@ -822,6 +842,12 @@ module Make (C : Gossipsub_intf.WORKER_CONFIGURATION) :
            {GS.sender = from_peer; topic; message_id; message}
          in
          let batching_configuration = state.message_handling in
+         incr cpt ;
+         (if !cpt mod 10_000 = 0 then
+            let state_size = Obj.(reachable_words (repr state)) in
+            Format.printf
+              "[DEBUG] Gossipsub_worker state size: %fMb@."
+              (float_of_int state_size /. 8. /. 1024. /. 1024.)) ;
          let new_state, output =
            GS.handle_receive_message
              ~batching_configuration

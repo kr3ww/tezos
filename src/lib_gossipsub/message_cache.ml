@@ -166,6 +166,7 @@ end = struct
     in
     Seq.cons (t.latest_slot, t.latest_slot_entry) slots
 
+  (* vicall: could this leak *)
   let shift t =
     let drop_old_values oldest_entries =
       Topic.Map.fold
@@ -190,25 +191,34 @@ end = struct
     in
     let latest_slot = Int64.succ t.latest_slot in
     let latest_slot_entry = Topic.Map.empty in
-    match Map.min_binding slot_entries with
-    | None -> {t with slot_entries; latest_slot; latest_slot_entry}
-    | Some (first_slot, entry) ->
-        if Int64.(sub latest_slot first_slot < of_int t.window_size) then
-          {
-            slot_entries;
-            latest_slot;
-            latest_slot_entry;
-            values_with_counter = t.values_with_counter;
-            window_size = t.window_size;
-          }
-        else
-          {
-            slot_entries = Map.remove first_slot slot_entries;
-            latest_slot_entry;
-            latest_slot;
-            values_with_counter = drop_old_values entry;
-            window_size = t.window_size;
-          }
+    Format.printf
+      "[DEBUG] Message cache size before clean: %d@."
+      (Map.cardinal slot_entries) ;
+    let res =
+      match Map.min_binding slot_entries with
+      | None -> {t with slot_entries; latest_slot; latest_slot_entry}
+      | Some (first_slot, entry) ->
+          if Int64.(sub latest_slot first_slot < of_int t.window_size) then
+            {
+              slot_entries;
+              latest_slot;
+              latest_slot_entry;
+              values_with_counter = t.values_with_counter;
+              window_size = t.window_size;
+            }
+          else
+            {
+              slot_entries = Map.remove first_slot slot_entries;
+              latest_slot_entry;
+              latest_slot;
+              values_with_counter = drop_old_values entry;
+              window_size = t.window_size;
+            }
+    in
+    Format.printf
+      "[DEBUG] Message cache size after clean: %d@."
+      (Map.cardinal slot_entries) ;
+    res
 
   module Introspection = struct
     module Map = Map

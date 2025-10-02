@@ -282,11 +282,16 @@ let transport_layer_inputs_handler gs_worker p2p_layer ~app_in_callback =
   in
   loop ()
 
+let cpt = ref 0
+
 (** This loop pops messages from application output stream and calls the given
     [app_messages_callback] on them. *)
 let app_messages_handler gs_worker ~app_out_callback ~verbose =
   let open Lwt_syntax in
   let rec loop app_output_stream =
+    incr cpt ;
+    if !cpt mod 10_000 = 0 then
+      Format.printf "[DEBUG] app_message_handler popped: %d@." !cpt ;
     let* Worker.{message; message_id; topic = _} =
       Worker.Stream.pop app_output_stream
     in

@@ -149,6 +149,7 @@ let connect_gossipsub_with_p2p proto_parameters gs_worker transport_layer
     let config = Node_context.get_config node_ctxt in
     config.disable_amplification
   in
+  (* vicall: Output of the gossipsub automaton, thus, input of the "app". *)
   let shards_out_handler shards =
     (* Counting potentially emitted message is a good way to count the number of shards validated. *)
     let save_and_notify = Store.Shards.write_all shards in
