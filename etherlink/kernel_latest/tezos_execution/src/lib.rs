@@ -52,14 +52,14 @@ pub mod context;
 mod mir_ctx;
 mod validate;
 
-fn reveal<Host: Runtime>(
-    host: &mut Host,
+fn reveal<'a, 'b, Host: Runtime>(
+    ctx: &mut TezlinkCtx<'a, 'b, Host>,
     source_account: &TezlinkImplicitAccount,
     public_key: &PublicKey,
 ) -> Result<RevealSuccess, RevealError> {
-    log!(host, Debug, "Applying a reveal operation");
+    log!(ctx.host, Debug, "Applying a reveal operation");
     let manager = source_account
-        .manager(host)
+        .manager(ctx.host)
         .map_err(|_| RevealError::UnretrievableManager)?;
 
     let expected_hash = match manager {
@@ -80,10 +80,10 @@ fn reveal<Host: Runtime>(
 
     // Set the public key as the manager
     source_account
-        .set_manager_public_key(host, public_key)
+        .set_manager_public_key(ctx.host, public_key)
         .map_err(|_| RevealError::FailedToWriteManager)?;
 
-    log!(host, Debug, "Reveal operation succeed");
+    log!(ctx.host, Debug, "Reveal operation succeed");
 
     Ok(RevealSuccess {
         consumed_gas: 0_u64.into(),
@@ -939,7 +939,7 @@ fn apply_operation<Host: Runtime>(
     };
     match &content.operation {
         OperationContent::Reveal(RevealContent { pk, .. }) => {
-            let reveal_result = reveal(ctx.host, source_account, pk);
+            let reveal_result = reveal(&mut ctx, source_account, pk);
             let manager_result = produce_operation_result(
                 balance_updates,
                 reveal_result.map_err(Into::into),
