@@ -18,7 +18,8 @@ open Rpc.Syntax
 open Test_helpers
 open Setup
 
-let register_tezlink_regression ~tags ~title f =
+let register_tezlink_regression ?(time_between_blocks = Evm_node.Nothing) ~tags
+    ~title f =
   Protocol.register_regression_test
     ~__FILE__
     ~tags:("tezlink" :: tags)
@@ -48,7 +49,7 @@ let register_tezlink_regression ~tags ~title f =
       ~l2_chains
       ~rpc_server:Evm_node.Resto
       ~spawn_rpc:(Port.fresh ())
-      ~time_between_blocks:Nothing
+      ~time_between_blocks
       protocol
   in
   f tezlink_setup protocol
@@ -1724,33 +1725,25 @@ let call_contract ~client ~endpoint ~address ~arg =
     Client.transfer
       ~burn_cap:Tez.one
       ~amount:Tez.zero
+        (* We need to wait for inclusion so that
+           octez-client receipt is complete with
+           lazy_storage_updates related to big_maps *)
+      ~wait:"0"
       ~giver:"bootstrap1"
       ~receiver:address
       ~arg
+      ~hooks:Tezos_regression.hooks
       ~endpoint
       client
   in
   unit
 
 let test_big_map_transfer =
-  register_tezlink_test
+  register_tezlink_regression
+    ~time_between_blocks:(Evm_node.Time_between_blocks 1.)
     ~title:"Test of the big_map transfers"
     ~tags:["big_map"; "compatibility"; "operations"]
-    ~additional_uses:[Constant.octez_codec]
   @@ fun {sequencer; client; _} protocol ->
-  let protocol_name =
-    Protocol.(
-      name protocol
-      ^ String.make
-          (max 0 (String.length (name Alpha) - String.length (name protocol)))
-          '-')
-  in
-  let l1_regression_file =
-    Format.sprintf
-      "%s- Test sending a big map from a contract to another.out"
-      protocol_name
-  in
-  Format.eprintf "Name of the protocol: %s@." l1_regression_file ;
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -1761,6 +1754,13 @@ let test_big_map_transfer =
     (fun (sender_filename, sender_storage) ->
       Lwt_list.iter_s
         (fun (receiver_filename, receiver_storage) ->
+          let () =
+            Regression.capture
+              (sf
+                 "Test transferring big map from %S to %S"
+                 sender_filename
+                 receiver_filename)
+          in
           let* receiver =
             originate_contract
               ~client
