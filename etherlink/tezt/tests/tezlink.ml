@@ -21,7 +21,7 @@ open Setup
 let test_describe_endpoint =
   Protocol.register_regression_test
     ~__FILE__
-    ~tags:["evm"; "rpc"; "describe"]
+    ~tags:["tezlink"; "rpc"; "describe"]
     ~title:"Test the /describe endpoint"
     ~uses:(fun _protocol ->
       [
