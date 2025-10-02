@@ -725,6 +725,9 @@ module Hooks : sig
   (** Jobs to add to [master] branch pipelines. *)
   val master : tezos_job list ref
 
+  (** Jobs to add to [global.daily] pipeline. *)
+  val global_daily : tezos_job list ref
+
   (** Jobs to add to the global release pipeline. *)
   val global_release : tezos_job list ref
 

@@ -331,6 +331,14 @@ let () =
   let open Pipeline in
   let open Rules in
   register
+    "global.daily"
+    global_daily
+    ~jobs:
+      ((Code_verification.jobs Schedule_extended_test
+       |> List.map (with_interruptible false))
+      @ !Hooks.global_daily)
+    ~description:"All daily jobs." ;
+  register
     "schedule_extended_test"
     schedule_extended_tests
     ~jobs:
