@@ -1750,6 +1750,7 @@ let test_big_map_transfer =
         Endpoint.
           {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
   in
+  (* This code comes from tezt/tests/contract_big_map_transfer.ml *)
   Lwt_list.iter_s
     (fun (sender_filename, sender_storage) ->
       Lwt_list.iter_s
