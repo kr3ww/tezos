@@ -120,6 +120,7 @@ type tezos_job = {
   stage : Stage.t;
   template : Gitlab_ci.Types.template option;
   image_builders : tezos_job list;
+  runner_tag : Runner.Tag.t option;
 }
 
 type tezos_image =
@@ -1021,6 +1022,7 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
     stage;
     image_builders;
     template;
+    runner_tag = Some tag;
   }
 
 (* helper function to merge two list of variables, giving the precedence
@@ -1079,6 +1081,7 @@ let trigger_job ?(dependencies = Staged []) ?rules ?description
     stage;
     image_builders = [];
     template = None;
+    runner_tag = None;
   }
 
 let map_non_trigger_job ?error_on_trigger (tezos_job : tezos_job)
