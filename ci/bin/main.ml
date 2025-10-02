@@ -334,8 +334,10 @@ let () =
     "schedule_extended_test"
     schedule_extended_tests
     ~jobs:
-      (Code_verification.jobs Schedule_extended_test
-      |> List.map (with_interruptible false))
+      (Tezos_ci.job_datadog_pipeline_trace
+      :: (Code_verification.jobs Schedule_extended_test
+         |> List.filter runs_on_ramfs
+         |> List.map (with_interruptible false)))
     ~description:
       "Scheduled, full version of 'before_merging', daily on 'master'.\n\n\
        This pipeline unconditionally executes all jobs in 'before_merging' \
