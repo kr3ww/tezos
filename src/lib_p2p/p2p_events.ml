@@ -23,6 +23,18 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+module Internal_event = struct
+  include Internal_event
+
+  module Simple = struct
+    include Simple
+
+    (* Override emit locally to do nothing *)
+    let emit (_ : 'a Internal_event.Simple.t) (_ : 'a) : unit Lwt.t =
+      Lwt.return_unit
+  end
+end
+
 let pp_first_element elem_enc ppf l =
   let open Format in
   pp_print_string ppf "[ " ;

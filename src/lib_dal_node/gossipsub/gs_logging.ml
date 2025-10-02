@@ -30,6 +30,13 @@ let pp_sep = Format.pp_print_space
 
 module Events = struct
   include Internal_event.Simple
+
+  let really_emit = emit
+
+  (* Override emit locally to do nothing *)
+  let emit (_ : 'a Internal_event.Simple.t) (_ : 'a) : unit Lwt.t =
+    Lwt.return_unit
+
   open Data_encoding
 
   let section = ["dal"; "gs"]
@@ -238,11 +245,11 @@ let event ~verbose =
   | P2P_input event -> (
       match event with
       | New_connection {peer; direct; trusted; bootstrap} ->
-          emit new_connection (peer, direct, trusted, bootstrap)
-      | Disconnection {peer} -> emit disconnection peer
+          really_emit new_connection (peer, direct, trusted, bootstrap)
+      | Disconnection {peer} -> really_emit disconnection peer
       | In_message {from_peer; p2p_message} -> (
           match p2p_message with
-          | Ping -> emit ping from_peer.peer_id
+          | Ping -> really_emit ping from_peer.peer_id
           | Message_with_header {message = _; topic; message_id} ->
               emit message_with_header (from_peer.peer_id, topic, message_id)
           | Subscribe {topic} -> emit subscribe (from_peer.peer_id, topic)

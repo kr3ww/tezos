@@ -25,6 +25,12 @@
 
 open Internal_event.Simple
 
+let really_emit = emit
+
+(* Override emit locally to do nothing *)
+let emit (_ : 'a Internal_event.Simple.t) (_ : 'a) : unit Lwt.t =
+  Lwt.return_unit
+
 let pp_int_list fmt l =
   Format.pp_print_list
     ~pp_sep:(fun fmt () -> Format.pp_print_string fmt ", ")
@@ -1261,7 +1267,7 @@ let emit_layer1_node_new_head ~hash ~level ~fitness =
   emit layer1_node_new_head (hash, level, fitness)
 
 let emit_layer1_node_final_block ~hash ~level ~round =
-  emit layer1_node_final_block (hash, level, round)
+  really_emit layer1_node_final_block (hash, level, round)
 
 let emit_layer1_node_tracking_started () = emit layer1_node_tracking_started ()
 
