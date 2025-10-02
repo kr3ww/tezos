@@ -2431,10 +2431,18 @@ pub(crate) fn typecheck_value<'a>(
             } else {
                 BTreeMap::default()
             };
-            let content = big_map::BigMapContent::FromLazyStorage(big_map::BigMapFromLazyStorage {
-                id: big_map_id,
-                overlay,
-            });
+            let content = if big_map_id.is_temporary() {
+                big_map::BigMapContent::Temporary {
+                    id: big_map_id,
+                    len: 0usize,
+                    overlay,
+                }
+            } else {
+                big_map::BigMapContent::FromLazyStorage(big_map::BigMapFromLazyStorage {
+                    id: big_map_id,
+                    overlay,
+                })
+            };
             TV::BigMap(BigMap {
                 content,
                 key_type: tk.clone(),

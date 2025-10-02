@@ -400,9 +400,7 @@ impl<'a> IntoMicheline<'a> for TypedValue<'a> {
                 }
                 big_map::BigMapContent::Temporary {
                     id,
-                    original: _,
-                    // Content is the internal representation of the temporary big_map
-                    content: _,
+                    len: _,
                     overlay,
                 } => {
                     let id_part = V::Int(id.value.into());

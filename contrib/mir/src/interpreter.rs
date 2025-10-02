@@ -103,7 +103,6 @@ impl<'a> ContractScript<'a> {
         self.code.interpret(ctx, arena, &mut stack)?;
 
         use TypedValue as V;
-
         // TODO: https://gitlab.com/tezos/tezos/-/issues/8061
         // Handle errors instead of panicking.
         let result = stack.pop().expect("empty execution stack");

@@ -938,6 +938,7 @@ fn apply_operation<Host: Runtime>(
         temporary_id: 1,
         now: *now,
         chain_id: chain_id.clone(),
+        temp_maps: BTreeMap::new(),
     };
     match &content.operation {
         OperationContent::Reveal(RevealContent { pk, .. }) => {

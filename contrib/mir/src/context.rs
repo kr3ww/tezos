@@ -342,6 +342,18 @@ impl<'a> LazyStorage<'a> for Ctx<'a> {
         self.temporary_counter += 1;
         (-id).into()
     }
+
+    fn temp_map_new(
+        &mut self,
+        key_type: &Type,
+        value_type: &Type,
+    ) -> Result<BigMapId, LazyStorageError> {
+        self.big_map_storage.temp_map_new(key_type, value_type)
+    }
+
+    fn temp_map_copy(&mut self, origin: &BigMapId) -> Result<(BigMapId, usize), LazyStorageError> {
+        self.big_map_storage.temp_map_copy(origin)
+    }
 }
 
 impl<'a> Event<'a> for Ctx<'a> {
