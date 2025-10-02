@@ -45,12 +45,20 @@ val validate_attestation :
   Dal.Attestation.t ->
   unit tzresult Lwt.t
 
-(** [apply_attestation ctxt attestation ~tb_slot ~power] records in the context
-    that the given [attestation] was issued by the delegate with initial
+(** [apply_attestation ctxt attestation ~level ~tb_slot ~power] records in the
+    context that the given [attestation] was issued by the delegate with initial
     Tenderbake slot [tb_slot] and the corresponding attester has the given
-    [power]. *)
+    [power]. If in protocol T, this is done only if [level] is strictly (TODO:
+    re-check ) higher than [attestation_level] after the first block of protocol
+    T. Otherwise, the function runs as if [attestation] is the empty one; this
+    is done in order to deal with corner cases around migration. *)
 val apply_attestation :
-  t -> Dal.Attestation.t -> tb_slot:Slot.t -> power:int -> t tzresult
+  t ->
+  Raw_level.t ->
+  Dal.Attestation.t ->
+  tb_slot:Slot.t ->
+  power:int ->
+  t tzresult Lwt.t
 
 (** [validate_publish_commitment ctxt slot] ensures that [slot_header] is
    valid and prevents an operation containing [slot_header] to be

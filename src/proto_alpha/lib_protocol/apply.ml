@@ -2318,11 +2318,12 @@ let record_preattestation ctxt (mode : mode) (content : consensus_content) :
             consensus_key
             Attesting_power.zero (* Fake power. *) )
 
-let record_dal_content ctxt slot ~dal_power = function
-  | None -> Result.return ctxt
+let record_dal_content ctxt level slot ~dal_power = function
+  | None -> Lwt_result_syntax.return ctxt
   | Some {attestation} ->
       Dal_apply.apply_attestation
         ctxt
+        level
         ~tb_slot:slot
         attestation
         ~power:dal_power
@@ -2353,7 +2354,9 @@ let record_attestation ctxt (mode : mode) (consensus : consensus_content)
           ~initial_slot:consensus.slot
           ~power:attesting_power
       in
-      let*? ctxt = record_dal_content ctxt consensus.slot ~dal_power dal in
+      let* ctxt =
+        record_dal_content ctxt consensus.level consensus.slot ~dal_power dal
+      in
       return (ctxt, mk_attestation_result consensus_key attesting_power)
   | Partial_construction _ ->
       (* In mempool mode, attestations are allowed for various levels
@@ -2373,31 +2376,30 @@ let record_attestation ctxt (mode : mode) (consensus : consensus_content)
             consensus_key
             Attesting_power.zero (* Fake power. *) )
 
-let record_attestations_aggregate ctxt (mode : mode) committee :
+let record_attestations_aggregate ctxt (mode : mode) committee level :
     (context * Kind.attestations_aggregate contents_result_list) tzresult Lwt.t
     =
   let open Lwt_result_syntax in
   match mode with
   | Application _ | Full_construction _ ->
       let slot_map = Consensus.allowed_attestations ctxt in
-      let*? ctxt, rev_committee, total_consensus_power =
-        let open Result_syntax in
-        List.fold_left_e
+      let* ctxt, rev_committee, total_consensus_power =
+        List.fold_left_es
           (fun (ctxt, consensus_keys, consensus_power) (slot, dal) ->
-            let* {
-                   consensus_key = {delegate; consensus_pkh; _};
-                   attesting_power;
-                   dal_power;
-                 } =
+            let*? {
+                    consensus_key = {delegate; consensus_pkh; _};
+                    attesting_power;
+                    dal_power;
+                  } =
               find_in_slot_map slot slot_map
             in
-            let* ctxt =
+            let*? ctxt =
               Consensus.record_attestation
                 ctxt
                 ~initial_slot:slot
                 ~power:attesting_power
             in
-            let* ctxt = record_dal_content ctxt slot ~dal_power dal in
+            let* ctxt = record_dal_content ctxt level slot ~dal_power dal in
             let key = ({delegate; consensus_pkh} : Consensus_key.t) in
             return
               ( ctxt,
@@ -2609,13 +2611,13 @@ let apply_contents_list (type kind) ctxt chain_id (mode : mode)
           Validate_errors.Consensus.(Aggregate_disabled)
       in
       record_preattestations_aggregate ctxt mode consensus_content committee
-  | Single (Attestations_aggregate {committee; _}) ->
+  | Single (Attestations_aggregate {committee; consensus_content}) ->
       let*? () =
         error_unless
           (Constants.aggregate_attestation ctxt)
           Validate_errors.Consensus.(Aggregate_disabled)
       in
-      record_attestations_aggregate ctxt mode committee
+      record_attestations_aggregate ctxt mode committee consensus_content.level
   | Single (Seed_nonce_revelation {level; nonce}) ->
       let level = Level.from_raw ctxt level in
       let* ctxt = Nonce.reveal ctxt level nonce in

@@ -61,9 +61,18 @@ let validate_attestation ctxt level slot consensus_key attestation =
     (let attester = pkh_of_consensus_key consensus_key in
      Dal_data_availibility_attester_not_in_committee {attester; level; slot})
 
-let apply_attestation ctxt attestation ~tb_slot ~power =
-  let open Result_syntax in
-  let* () = Dal.assert_feature_enabled ctxt in
+let apply_attestation ctxt level attestation ~tb_slot ~power =
+  let open Lwt_result_syntax in
+  let*? () = Dal.assert_feature_enabled ctxt in
+  let* first_level = First_level_of_protocol.get ctxt in
+  let lag = Constants.dal_attestation_lag ctxt in
+  let attestation =
+    if Raw_level.(level < add first_level lag) then
+      (* TODO: https://gitlab.com/tezos/tezos/-/issues/8065
+         CODE TO BE REVERTED IN PROTOCOL U *)
+      Dal.Attestation.empty
+    else attestation
+  in
   let ctxt =
     Dal.only_if_incentives_enabled
       ctxt
