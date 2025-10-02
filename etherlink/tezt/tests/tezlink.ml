@@ -18,11 +18,11 @@ open Rpc.Syntax
 open Test_helpers
 open Setup
 
-let test_describe_endpoint =
+let register_tezlink_regression ~tags ~title f =
   Protocol.register_regression_test
     ~__FILE__
-    ~tags:["tezlink"; "rpc"; "describe"]
-    ~title:"Test the /describe endpoint"
+    ~tags:("tezlink" :: tags)
+    ~title
     ~uses:(fun _protocol ->
       [
         Constant.octez_evm_node;
@@ -40,7 +40,7 @@ let test_describe_endpoint =
       };
     ]
   in
-  let* {sequencer; client; _} =
+  let* tezlink_setup =
     Setup.setup_sequencer
       ~mainnet_compat:false
       ~enable_dal:false
@@ -51,6 +51,13 @@ let test_describe_endpoint =
       ~time_between_blocks:Nothing
       protocol
   in
+  f tezlink_setup protocol
+
+let test_describe_endpoint =
+  register_tezlink_regression
+    ~tags:["rpc"; "describe"]
+    ~title:"Test the /describe endpoint"
+  @@ fun {sequencer; client; _} _protocol ->
   let hooks = Tezos_regression.hooks in
   let sequencer_endpoint = Evm_node.rpc_endpoint_record sequencer in
   (* List all the endpoint of the sequencer *)
