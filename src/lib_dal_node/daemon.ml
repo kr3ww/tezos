@@ -131,8 +131,8 @@ let on_new_finalized_head ctxt cctxt crawler =
                "new_finalized_head"])
         in
         let old_prev_value = !prev_value in
-        Gc.full_major () ;
-        print_gc_live_mib () ;
+        if Int32.to_int finalized_shell_header.level mod 450 = 0 then
+          print_gc_live_mib () ;
         let () =
           match (old_prev_value, !prev_value) with
           | Some v1, Some v2 ->
