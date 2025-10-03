@@ -168,6 +168,7 @@ let job_manuals =
     | `static -> ["scripts/ci/documentation:manuals_static.sh"]))
 
 let job_docgen =
+  Cacio.parameterize @@ fun () ->
   CI.job
     "docgen"
     ~__POS__
@@ -207,7 +208,7 @@ let job_build_all =
       [
         (Artifacts, job_odoc mode);
         (Artifacts, job_manuals executables_to_use);
-        (Artifacts, job_docgen);
+        (Artifacts, job_docgen ());
       ]
     ~artifacts:
       (Gitlab_ci.Util.artifacts
@@ -235,7 +236,7 @@ let job_linkcheck =
     ~needs:
       [
         (Artifacts, job_manuals executables_to_use);
-        (Artifacts, job_docgen);
+        (Artifacts, job_docgen ());
         (Artifacts, job_build_all mode executables_to_use);
       ]
     ~allow_failure:Yes

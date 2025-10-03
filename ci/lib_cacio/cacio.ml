@@ -724,6 +724,16 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
       rules
 
   let register_scheduled_pipeline ~description ?(legacy_jobs = []) name jobs =
+    (* hackish, possible cleaner alternatives:
+       - adding an argument in the function e.g. [refresh]
+       - create ADT for type of scheduled pipelines? e.g. Daily | Weekly | Update | Manual
+       - a more complex mechanism to make sure that all jobs are included? currently we may not have all the jobs  we need
+       Other approaches
+       - create a refresh pipeline for all existing pipelines -> seems heavy
+       - solve the OOM issues with a better cache and then we won't need cache refresh pipelines: ideal but longer term solution.  *)
+    if String.equal name "daily" then
+      Tezos_ci.Hooks.global_daily :=
+        convert_jobs ~with_condition:false jobs @ !Tezos_ci.Hooks.global_daily ;
     (* Scheduled pipelines are non-interruptible:
        we don't want them to be canceled just because
        a new commit was merged into master. *)
