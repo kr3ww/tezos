@@ -500,7 +500,7 @@ oc.build_arm64-released:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: arm64
     EXECUTABLE_FILES: script-inputs/released-executables
@@ -559,7 +559,7 @@ oc.build_arm64-extra-dev:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: arm64
     EXECUTABLE_FILES: script-inputs/dev-executables
@@ -625,7 +625,7 @@ oc.build_arm64-extra-exp:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: arm64
     EXECUTABLE_FILES: script-inputs/experimental-executables
@@ -713,7 +713,7 @@ oc.build:static-x86_64-linux-binaries:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: x86_64
     EXECUTABLE_FILES: script-inputs/octez-released-executables script-inputs/octez-experimental-executables
@@ -792,7 +792,7 @@ oc.build:static-arm64-linux-binaries:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: arm64
     EXECUTABLE_FILES: script-inputs/octez-released-executables script-inputs/octez-experimental-executables
@@ -884,7 +884,7 @@ oc.build_x86_64-released:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: x86_64
     EXECUTABLE_FILES: script-inputs/released-executables
@@ -984,7 +984,7 @@ oc.build_amd64-extra-dev:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
@@ -1096,7 +1096,7 @@ oc.build_amd64-extra-exp:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
@@ -1201,7 +1201,7 @@ oc.build_kernels:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     CC: clang
     NATIVE_TARGET: x86_64-unknown-linux-musl
@@ -1322,7 +1322,7 @@ build_octez_source:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_BUILD_JOBS: -j 12
     CARGO_NET_OFFLINE: "false"
@@ -1394,7 +1394,7 @@ build-layer1-profiling:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     PROFILE: static
     CARGO_NET_OFFLINE: "false"
@@ -1573,7 +1573,7 @@ kaitai_checks:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
@@ -1655,7 +1655,7 @@ oc.check_lift_limits_patch:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
@@ -1755,7 +1755,7 @@ oc.integration:compiler-rejections:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
@@ -1863,7 +1863,7 @@ oc.script:snapshot_alpha_and_link:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
@@ -2133,7 +2133,7 @@ test_sdk_rust:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
@@ -2183,7 +2183,7 @@ test_sdk_bindings:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
@@ -2234,7 +2234,7 @@ test_kernels:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     CC: clang
     NATIVE_TARGET: x86_64-unknown-linux-musl
@@ -2278,7 +2278,7 @@ audit_riscv_deps:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     CC: clang
     NATIVE_TARGET: x86_64-unknown-linux-musl
@@ -2329,7 +2329,7 @@ check_riscv_kernels:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     CC: clang
     NATIVE_TARGET: x86_64-unknown-linux-musl
@@ -2449,7 +2449,7 @@ oc.unit:non-proto-x86_64:
   - ./scripts/ci/merge_coverage.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
@@ -2541,7 +2541,7 @@ oc.unit:other-x86_64:
   - ./scripts/ci/merge_coverage.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
@@ -2633,7 +2633,7 @@ oc.unit:proto-x86_64:
   - ./scripts/ci/merge_coverage.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
@@ -2720,7 +2720,7 @@ oc.unit:non-proto-arm64:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: arm64
     MAKE_TARGETS: test-nonproto-unit test-webassembly
@@ -2853,7 +2853,7 @@ oc.unit:protocol_compiles:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
@@ -3948,7 +3948,7 @@ etherlink.lint_wasm_runtime:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
@@ -3998,7 +3998,7 @@ etherlink.unit_tests:
   - ./scripts/ci/merge_coverage.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
@@ -4068,7 +4068,7 @@ etherlink.test_evm_compatibility:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     CC: clang
     NATIVE_TARGET: x86_64-unknown-linux-musl
@@ -4117,7 +4117,7 @@ etherlink.test_firehose:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     CC: clang
     NATIVE_TARGET: x86_64-unknown-linux-musl
@@ -4169,7 +4169,7 @@ etherlink.test_kernel:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     CC: clang
     NATIVE_TARGET: x86_64-unknown-linux-musl
@@ -4222,7 +4222,7 @@ etherlink.build_evm_node_static_arm64:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"
     OCTEZ_RUST_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rust_deps
@@ -4282,7 +4282,7 @@ etherlink.build_evm_node_static_x86_64:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"
     OCTEZ_RUST_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target/rust_deps
@@ -4373,7 +4373,7 @@ documentation.docgen:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
@@ -4503,7 +4503,7 @@ documentation.odoc:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
@@ -4697,7 +4697,7 @@ teztale.build-arm64:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     PROFILE: static
     CARGO_NET_OFFLINE: "false"
@@ -4750,7 +4750,7 @@ teztale.build-x86_64:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - ./scripts/ci/sccache-stop.sh
+  - . ./scripts/ci/sccache-stop.sh
   variables:
     PROFILE: static
     CARGO_NET_OFFLINE: "false"
