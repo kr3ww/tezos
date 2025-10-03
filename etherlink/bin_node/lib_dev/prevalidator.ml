@@ -84,29 +84,24 @@ let is_prague_enabled ~storage_version = storage_version >= 37
 type mode = Minimal | Full
 
 module Types = struct
-  type etherlink_infos = {
-    minimum_base_fee_per_gas : Z.t;
-    base_fee_per_gas : Z.t;
-    da_fee_per_bytes : Z.t;
-    maximum_gas_per_transaction : Z.t;
-  }
+  type 'f chain_infos =
+    | Etherlink_chain_infos : {
+        minimum_base_fee_per_gas : Z.t;
+        base_fee_per_gas : Z.t;
+        da_fee_per_bytes : Z.t;
+        maximum_gas_per_transaction : Z.t;
+      }
+        -> L2_types.evm_chain_family chain_infos
+    | Tezlink_chain_infos : L2_types.michelson_chain_family chain_infos
 
-  let etherlink_infos_default =
-    {
-      minimum_base_fee_per_gas = Z.zero;
-      base_fee_per_gas = Z.zero;
-      da_fee_per_bytes = Z.zero;
-      maximum_gas_per_transaction = Z.zero;
-    }
-
-  type 'a inner_session = {
+  type ('a, 'f) inner_session = {
     state : 'a;
     state_backend : (module Services_backend_sig.S with type Reader.state = 'a);
     storage_version : int;
-    etherlink_infos : etherlink_infos;
+    chain_infos : 'f chain_infos;
   }
 
-  type session = Session : 'a inner_session -> session
+  type 'f session = Session : ('a, 'f) inner_session -> 'f session
 
   let etherlink_infos_of_state (type state) state_backend state =
     let open Lwt_result_syntax in
@@ -138,14 +133,16 @@ module Types = struct
         (Backend_rpc.Reader.read state)
     in
     return
-      {
-        base_fee_per_gas;
-        minimum_base_fee_per_gas;
-        da_fee_per_bytes;
-        maximum_gas_per_transaction;
-      }
+      (Etherlink_chain_infos
+         {
+           base_fee_per_gas;
+           minimum_base_fee_per_gas;
+           da_fee_per_bytes;
+           maximum_gas_per_transaction;
+         })
 
-  let session_of_state (type state) chain_family state_backend state =
+  let session_of_state (type state f) (chain_family : f L2_types.chain_family)
+      state_backend state =
     let open Lwt_result_syntax in
     let (module Backend_rpc : Services_backend_sig.S
           with type Reader.state = state) =
@@ -155,35 +152,40 @@ module Types = struct
       Durable_storage.storage_version (Backend_rpc.Reader.read state)
     in
     match chain_family with
-    | L2_types.Ex_chain_family EVM ->
-        let* etherlink_infos = etherlink_infos_of_state state_backend state in
+    | L2_types.EVM ->
+        let* chain_infos = etherlink_infos_of_state state_backend state in
         return
-          (Session {state; state_backend; storage_version; etherlink_infos})
-    | L2_types.Ex_chain_family Michelson ->
+          (Session {state; state_backend; storage_version; chain_infos}
+            : f session)
+    | L2_types.Michelson ->
         return
           (Session
              {
                state;
                state_backend;
                storage_version;
-               etherlink_infos = etherlink_infos_default;
+               chain_infos = Tezlink_chain_infos;
              })
 
-  type parameters = {
+  type 'f chain_parameters = {
     mode : mode;
     chain_id : L2_types.chain_id;
-    chain_family : L2_types.ex_chain_family;
+    chain_family : 'f L2_types.chain_family;
     max_number_of_chunks : int option;
-    session : session;
+    session : 'f session;
   }
 
-  type state = {
+  type parameters = Ex_parameters : _ chain_parameters -> parameters
+
+  type 'f chain_state = {
     mode : mode;
     chain_id : L2_types.chain_id;
-    chain_family : L2_types.ex_chain_family;
+    chain_family : 'f L2_types.chain_family;
     max_number_of_chunks : int option;
-    mutable session : session;
+    mutable session : 'f session;
   }
+
+  type state = Ex_state : _ chain_state -> state
 end
 
 open Types
@@ -281,21 +283,21 @@ let validate_gas_limit session (transaction : Transaction.transaction) :
   let open Lwt_result_syntax in
   (* Computing the execution gas limit validates that the gas limit is
      sufficient to cover the inclusion fees. *)
+  let (Etherlink_chain_infos etherlink_infos) = session.chain_infos in
   let**? execution_gas_limit =
     (* since Dionysus, the execution gas limit is always computed from the
        minimum base fee per gas *)
     Fees.execution_gas_limit
-      ~da_fee_per_byte:(Qty session.etherlink_infos.da_fee_per_bytes)
+      ~da_fee_per_byte:(Qty etherlink_infos.da_fee_per_bytes)
       ~access_list:transaction.access_list
-      ~minimum_base_fee_per_gas:session.etherlink_infos.minimum_base_fee_per_gas
+      ~minimum_base_fee_per_gas:etherlink_infos.minimum_base_fee_per_gas
       ~gas_limit:transaction.gas_limit
       transaction.data
   in
   if session.storage_version < 34 then
     if
       Compare.Z.(
-        execution_gas_limit
-        <= session.etherlink_infos.maximum_gas_per_transaction)
+        execution_gas_limit <= etherlink_infos.maximum_gas_per_transaction)
     then return (Ok ())
     else
       return
@@ -304,7 +306,7 @@ let validate_gas_limit session (transaction : Transaction.transaction) :
               "Gas limit for execution is too high. Maximum limit is %a, \
                transaction has %a"
               Z.pp_print
-              session.etherlink_infos.maximum_gas_per_transaction
+              etherlink_infos.maximum_gas_per_transaction
               Z.pp_print
               execution_gas_limit))
   else return (Ok ())
@@ -486,6 +488,7 @@ let initial_tx_gas_computation ~(transaction : Transaction.transaction)
 let validate_minimum_gas_requirement ~session
     ~(transaction : Transaction.transaction) =
   let open Lwt_result_syntax in
+  let (Etherlink_chain_infos etherlink_infos) = session.chain_infos in
   let is_prague_enabled =
     is_prague_enabled ~storage_version:session.storage_version
   in
@@ -494,8 +497,8 @@ let validate_minimum_gas_requirement ~session
   in
   let da_inclusion_fees =
     Fees.da_fees_gas_limit_overhead
-      ~da_fee_per_byte:(Qty session.etherlink_infos.da_fee_per_bytes)
-      ~minimum_base_fee_per_gas:session.etherlink_infos.minimum_base_fee_per_gas
+      ~da_fee_per_byte:(Qty etherlink_infos.da_fee_per_bytes)
+      ~minimum_base_fee_per_gas:etherlink_infos.minimum_base_fee_per_gas
       transaction.Transaction.data
   in
   let gas_limit = transaction.gas_limit in
@@ -536,17 +539,17 @@ let tezlink_minimal_validation ~next_nonce ~max_number_of_chunks ctxt
   ignore (next_nonce, max_number_of_chunks, ctxt, transaction, caller) ;
   Lwt_result_syntax.return (Ok ())
 
-let minimal_validation ~next_nonce ~max_number_of_chunks ctxt transaction
-    ~caller =
+let minimal_validation (type f) ~next_nonce ~max_number_of_chunks
+    (ctxt : f chain_state) transaction ~caller =
   match ctxt.chain_family with
-  | L2_types.(Ex_chain_family EVM) ->
+  | L2_types.EVM ->
       etherlink_minimal_validation
         ~next_nonce
         ~max_number_of_chunks
         ctxt
         transaction
         ~caller
-  | L2_types.(Ex_chain_family Michelson) ->
+  | L2_types.Michelson ->
       tezlink_minimal_validation
         ~next_nonce
         ~max_number_of_chunks
@@ -570,6 +573,7 @@ let validate_balance_and_gas_with_backend (type state) ~caller session
         with type Reader.state = state) =
     session.state_backend
   in
+  let (Etherlink_chain_infos etherlink_infos) = session.chain_infos in
   let* from_balance =
     Etherlink_durable_storage.balance
       (Backend_rpc.Reader.read session.state)
@@ -577,7 +581,7 @@ let validate_balance_and_gas_with_backend (type state) ~caller session
   in
   let** _total_cost =
     validate_balance_and_max_fee_per_gas
-      ~base_fee_per_gas:(Qty session.etherlink_infos.base_fee_per_gas)
+      ~base_fee_per_gas:(Qty etherlink_infos.base_fee_per_gas)
       ~transaction
       ~from_balance
   in
@@ -602,16 +606,17 @@ let etherlink_full_validation ~next_nonce ~max_number_of_chunks ~caller ctxt
 
 let tezlink_full_validation = tezlink_minimal_validation
 
-let full_validation ~next_nonce ~max_number_of_chunks ctxt transaction ~caller =
+let full_validation (type f) ~next_nonce ~max_number_of_chunks
+    (ctxt : f chain_state) transaction ~caller =
   match ctxt.chain_family with
-  | L2_types.(Ex_chain_family EVM) ->
+  | L2_types.EVM ->
       etherlink_full_validation
         ~next_nonce
         ~max_number_of_chunks
         ctxt
         transaction
         ~caller
-  | L2_types.(Ex_chain_family Michelson) ->
+  | L2_types.Michelson ->
       tezlink_full_validation
         ~next_nonce
         ~max_number_of_chunks
@@ -619,7 +624,8 @@ let full_validation ~next_nonce ~max_number_of_chunks ctxt transaction ~caller =
         transaction
         ~caller
 
-let valid_transaction_object (type state) ctxt session mode hash txn =
+let valid_transaction_object (type state f) (ctxt : f chain_state)
+    (session : (state, f) inner_session) mode hash txn =
   let open Lwt_result_syntax in
   let (module Backend_rpc : Services_backend_sig.S
         with type Reader.state = state) =
@@ -665,14 +671,16 @@ module Handlers = struct
   type launch_error = tztrace
 
   let on_launch _self ()
-      ({chain_id; mode; max_number_of_chunks; chain_family; session} :
+      (Ex_parameters
+         {chain_id; mode; max_number_of_chunks; chain_family; session} :
         Types.parameters) =
     let open Lwt_result_syntax in
     return
-      ({chain_id; mode; max_number_of_chunks; chain_family; session}
+      (Ex_state {chain_id; mode; max_number_of_chunks; chain_family; session}
         : Types.state)
 
-  let is_tx_valid (type state) ctxt session raw_transaction :
+  let is_tx_valid (type state f) (ctxt : f chain_state)
+      (session : (state, f) inner_session) raw_transaction :
       (prevalidation_result, string) result tzresult Lwt.t =
     let open Lwt_result_syntax in
     let (module Backend_rpc : Services_backend_sig.S
@@ -705,7 +713,7 @@ module Handlers = struct
   let on_request : type r err.
       self -> (r, err) Request.t -> (r, err) result Lwt.t =
    fun self request ->
-    let ctxt = Worker.state self in
+    let (Ex_state ctxt) = Worker.state self in
     let (Session session) = ctxt.session in
     match request with
     | Prevalidate_raw_transaction {raw_transaction} ->
@@ -764,20 +772,13 @@ let start (type state f) ?max_number_of_chunks
     in
     let* state = Backend_rpc.Reader.get_state () in
     let* chain_id = Durable_storage.chain_id (Backend_rpc.Reader.read state) in
-    let* session =
-      Types.session_of_state (Ex_chain_family chain_family) state_backend state
-    in
+    let* session = Types.session_of_state chain_family state_backend state in
     let* w =
       Worker.launch
         table
         ()
-        {
-          chain_id;
-          mode;
-          max_number_of_chunks;
-          chain_family = Ex_chain_family chain_family;
-          session;
-        }
+        (Ex_parameters
+           {chain_id; mode; max_number_of_chunks; chain_family; session})
         (module Handlers)
     in
     worker := Started w ;
