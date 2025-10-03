@@ -35,10 +35,8 @@ pub enum RevealError {
     InconsistentHash(PublicKeyHash),
     #[error("The public key hash {0} is inconsistent with the public key provided.")]
     InconsistentPublicKey(PublicKeyHash),
-    #[error("Could not retrieve manager.")]
-    UnretrievableManager,
-    #[error("Failed to write manager.")]
-    FailedToWriteManager,
+    #[error("Tezlink account storage error: {0}")]
+    TezlinkAccountStorageError(String),
 }
 
 #[derive(Error, Debug, PartialEq)]

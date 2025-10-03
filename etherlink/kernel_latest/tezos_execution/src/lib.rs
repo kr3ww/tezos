@@ -62,7 +62,7 @@ fn reveal<Host: Runtime>(
     log!(host, Debug, "Applying a reveal operation");
     let manager = source_account
         .manager(host)
-        .map_err(|_| RevealError::UnretrievableManager)?;
+        .map_err(|e| RevealError::TezlinkAccountStorageError(e.to_string()))?;
 
     let expected_hash = match manager {
         Manager::Revealed(pk) => return Err(RevealError::PreviouslyRevealedKey(pk)),
@@ -83,7 +83,7 @@ fn reveal<Host: Runtime>(
     // Set the public key as the manager
     source_account
         .set_manager_public_key(host, public_key)
-        .map_err(|_| RevealError::FailedToWriteManager)?;
+        .map_err(|e| RevealError::TezlinkAccountStorageError(e.to_string()))?;
 
     log!(host, Debug, "Reveal operation succeed");
 
