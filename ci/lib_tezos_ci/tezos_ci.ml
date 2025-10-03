@@ -122,6 +122,14 @@ type tezos_job = {
   image_builders : tezos_job list;
 }
 
+let remove_cache tzjob =
+  let new_generic_job =
+    match tzjob.job with
+    | Trigger_job _ -> tzjob.job
+    | Job job -> Job {job with cache = None}
+  in
+  {tzjob with job = new_generic_job}
+
 type tezos_image =
   | Internal of {
       image : Gitlab_ci.Types.image;

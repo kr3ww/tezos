@@ -20,6 +20,10 @@ module Runner = Runner
     [~name] and the stem is equivalent. *)
 val name_of_tezos_job : tezos_job -> string
 
+(** Returns a [{!tezos_job} with no cache.
+    NB: does not remove cache-related env vars. *)
+val remove_cache : tezos_job -> tezos_job
+
 (** A string that should be prepended to all generated files.
 
     Warns not to modify the generated files, and refers to the generator. *)
