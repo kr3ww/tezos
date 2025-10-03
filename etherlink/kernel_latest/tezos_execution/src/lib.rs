@@ -154,7 +154,6 @@ fn burn_tez(
     Ok(new_balance)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn execute_internal_operations<'a, 'b, 'c, Host: Runtime>(
     ctx: &mut TezlinkCtx<'b, 'c, Host>,
     internal_operations: impl Iterator<Item = OperationInfo<'a>>,
