@@ -517,8 +517,8 @@ let validate_minimum_gas_requirement ~session
   in
   return (Ok ())
 
-let minimal_validation ~next_nonce ~max_number_of_chunks ctxt transaction
-    ~caller =
+let etherlink_minimal_validation ~next_nonce ~max_number_of_chunks ctxt
+    transaction ~caller =
   let open Lwt_result_syntax in
   let (Session session) = ctxt.session in
   let (Chain_id chain_id) = ctxt.chain_id in
@@ -530,6 +530,29 @@ let minimal_validation ~next_nonce ~max_number_of_chunks ctxt transaction
   let** () = validate_tx_data_size ~max_number_of_chunks transaction in
   let** () = validate_gas_limit session transaction in
   return (Ok ())
+
+let tezlink_minimal_validation ~next_nonce ~max_number_of_chunks ctxt
+    transaction ~caller =
+  ignore (next_nonce, max_number_of_chunks, ctxt, transaction, caller) ;
+  Lwt_result_syntax.return (Ok ())
+
+let minimal_validation ~next_nonce ~max_number_of_chunks ctxt transaction
+    ~caller =
+  match ctxt.chain_family with
+  | L2_types.(Ex_chain_family EVM) ->
+      etherlink_minimal_validation
+        ~next_nonce
+        ~max_number_of_chunks
+        ctxt
+        transaction
+        ~caller
+  | L2_types.(Ex_chain_family Michelson) ->
+      tezlink_minimal_validation
+        ~next_nonce
+        ~max_number_of_chunks
+        ctxt
+        transaction
+        ~caller
 
 let validate_balance_and_max_fee_per_gas ~base_fee_per_gas ~transaction
     ~from_balance:(Qty from_balance) =
@@ -560,10 +583,11 @@ let validate_balance_and_gas_with_backend (type state) ~caller session
   in
   return (Ok ())
 
-let full_validation ~next_nonce ~max_number_of_chunks ~caller ctxt transaction =
+let etherlink_full_validation ~next_nonce ~max_number_of_chunks ~caller ctxt
+    transaction =
   let open Lwt_result_syntax in
   let** () =
-    minimal_validation
+    etherlink_minimal_validation
       ~next_nonce
       ~max_number_of_chunks
       ~caller
@@ -575,6 +599,25 @@ let full_validation ~next_nonce ~max_number_of_chunks ~caller ctxt transaction =
     validate_balance_and_gas_with_backend ~caller session transaction
   in
   return (Ok ())
+
+let tezlink_full_validation = tezlink_minimal_validation
+
+let full_validation ~next_nonce ~max_number_of_chunks ctxt transaction ~caller =
+  match ctxt.chain_family with
+  | L2_types.(Ex_chain_family EVM) ->
+      etherlink_full_validation
+        ~next_nonce
+        ~max_number_of_chunks
+        ctxt
+        transaction
+        ~caller
+  | L2_types.(Ex_chain_family Michelson) ->
+      tezlink_full_validation
+        ~next_nonce
+        ~max_number_of_chunks
+        ctxt
+        transaction
+        ~caller
 
 let valid_transaction_object (type state) ctxt session mode hash txn =
   let open Lwt_result_syntax in
