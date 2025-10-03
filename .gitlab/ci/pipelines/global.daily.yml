@@ -199,7 +199,7 @@ datadog_pipeline_trace:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
   - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
@@ -251,7 +251,7 @@ sanity_ci:
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - make --silent -C manifest check
   - make --silent -C ci check
@@ -302,7 +302,7 @@ docker:hadolint:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - hadolint build.Dockerfile
   - hadolint Dockerfile
@@ -356,7 +356,7 @@ oc.ocaml_fmt:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - scripts/lint.sh --check-ocamlformat
   - dune build --profile=dev @fmt
@@ -409,7 +409,7 @@ oc.semgrep:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - echo "OCaml code linting. For information on how to reproduce locally, check out
     scripts/semgrep/README.md"
@@ -465,7 +465,7 @@ oc.misc_checks:
   - eval $(opam env)
   - . $HOME/.venv/bin/activate
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/lint_misc_check.sh
   - scripts/check_wasm_pvm_regressions.sh check
@@ -522,7 +522,7 @@ check_jsonnet:
   - jb install github.com/grafana/grafonnet/gen/grafonnet-v11.1.0@1ce5aec
   - cd ../
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - scripts/lint.sh --check-jsonnet-format
   - scripts/lint.sh --check-jsonnet-lint
@@ -573,7 +573,7 @@ check_rust_fmt:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - scripts/check-format-rust.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -628,8 +628,7 @@ oc.build_arm64-released:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/build_full_unreleased.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -694,8 +693,7 @@ oc.build_arm64-extra-dev:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/build_full_unreleased.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -767,8 +765,7 @@ oc.build_arm64-extra-exp:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/build_full_unreleased.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -839,8 +836,7 @@ oc.build:static-x86_64-linux-binaries:
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/build_static_binaries.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -901,8 +897,7 @@ oc.build:static-arm64-linux-binaries:
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/build_static_binaries.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -964,8 +959,7 @@ oc.build_x86_64-released:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/build_full_unreleased.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -1031,8 +1025,7 @@ oc.build_amd64-extra-dev:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/build_full_unreleased.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -1107,8 +1100,7 @@ oc.build_amd64-extra-exp:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/build_full_unreleased.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -1180,8 +1172,7 @@ oc.build_kernels:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - make -f kernels.mk build
   - make -f etherlink.mk evm_kernel.wasm
@@ -1252,7 +1243,7 @@ oc.tezt:fetch-records:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - dune exec scripts/ci/update_records/update.exe -- --log-file tezt-fetch-records.log
     --from last-successful-schedule-extended-test --info
@@ -1316,8 +1307,7 @@ build_octez_source:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/restrict_export_to_octez_source.sh
   - ./scripts/ci/create_octez_tarball.sh octez
@@ -1381,8 +1371,7 @@ build-layer1-profiling:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - scripts/slim-mode.sh on
   - scripts/custom-flags.sh set -opaque
@@ -1449,7 +1438,7 @@ opam:prepare:
   - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - git init _opam-repo-for-release
   - ./scripts/opam-prepare-repo.sh dev ./ ./_opam-repo-for-release
@@ -1512,8 +1501,7 @@ opam:all_6:
   - eval $(opam env)
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - opam remote add dev-repo ./_opam-repo-for-release
   - opam install --yes ${package}.dev
@@ -1599,8 +1587,7 @@ opam:exec_6:
   - eval $(opam env)
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - opam remote add dev-repo ./_opam-repo-for-release
   - opam install --yes ${package}.dev
@@ -1674,8 +1661,7 @@ opam:all_2:
   - eval $(opam env)
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - opam remote add dev-repo ./_opam-repo-for-release
   - opam install --yes ${package}.dev
@@ -1763,8 +1749,7 @@ opam:all_1:
   - eval $(opam env)
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - opam remote add dev-repo ./_opam-repo-for-release
   - opam install --yes ${package}.dev
@@ -1841,8 +1826,7 @@ opam:all_3:
   - eval $(opam env)
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - opam remote add dev-repo ./_opam-repo-for-release
   - opam install --yes ${package}.dev
@@ -1930,8 +1914,7 @@ opam:exec_4:
   - eval $(opam env)
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - opam remote add dev-repo ./_opam-repo-for-release
   - opam install --yes ${package}.dev
@@ -2004,8 +1987,7 @@ opam:all_4:
   - eval $(opam env)
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - opam remote add dev-repo ./_opam-repo-for-release
   - opam install --yes ${package}.dev
@@ -2092,8 +2074,7 @@ opam:exec_1:
   - eval $(opam env)
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - opam remote add dev-repo ./_opam-repo-for-release
   - opam install --yes ${package}.dev
@@ -2176,8 +2157,7 @@ opam:all_5:
   - eval $(opam env)
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - opam remote add dev-repo ./_opam-repo-for-release
   - opam install --yes ${package}.dev
@@ -2265,8 +2245,7 @@ opam:all_7:
   - eval $(opam env)
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - opam remote add dev-repo ./_opam-repo-for-release
   - opam install --yes ${package}.dev
@@ -2395,8 +2374,7 @@ kaitai_checks:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - make -C ${CI_PROJECT_DIR} check-kaitai-struct-files || (echo 'Octez encodings
     and Kaitai files seem to be out of sync. You might need to run `make check-kaitai-struct-files`
@@ -2460,7 +2438,7 @@ kaitai_e2e_checks:
   - . ./scripts/version.sh
   - . ./scripts/install_build_deps.js.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - ./client-libs/kaitai-struct-files/scripts/kaitai_e2e.sh client-libs/kaitai-struct-files/files
     2>/dev/null
@@ -2515,8 +2493,7 @@ oc.check_lift_limits_patch:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - '[ $(git apply --numstat src/bin_tps_evaluation/lift_limits.patch | cut -f3) =
     "src/proto_alpha/lib_protocol/main.ml" ]'
@@ -2575,7 +2552,7 @@ oc.python_check:
   - . ./scripts/version.sh
   - . $HOME/.venv/bin/activate
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/lint_misc_python_check.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -2632,8 +2609,7 @@ oc.integration:compiler-rejections:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - dune build @runtest_rejections
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -2687,7 +2663,7 @@ oc.script:test-gen-genesis:
   - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - dune build scripts/gen-genesis/gen_genesis.exe
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -2740,8 +2716,7 @@ oc.script:snapshot_alpha_and_link:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/script:snapshot_alpha_and_link.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -2802,7 +2777,7 @@ oc.script:test_octez_release_versions:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/test_octez_release_version.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -2856,7 +2831,7 @@ oc.script:b58_prefix:
   - . ./scripts/version.sh
   - . $HOME/.venv/bin/activate
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - poetry run pylint scripts/b58_prefix/b58_prefix.py --disable=missing-docstring
     --disable=invalid-name
@@ -2918,7 +2893,7 @@ oc.test-liquidity-baking-scripts:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/test_liquidity_baking_scripts.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -2968,7 +2943,7 @@ oc:scripts:release_script_values:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - scripts/ci/test_release_values.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -3020,7 +2995,7 @@ mir_unit:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - cargo test --manifest-path contrib/mir/Cargo.toml
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -3072,7 +3047,7 @@ mir_tzt:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - cargo run --manifest-path contrib/mir/Cargo.toml --bin tzt_runner tzt_reference_test_suite/*.tzt
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -3124,8 +3099,7 @@ test_sdk_rust:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - make -C sdk/rust check
   - make -C sdk/rust test
@@ -3180,8 +3154,7 @@ test_sdk_bindings:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . $HOME/.venv/bin/activate
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - make -C contrib/sdk-bindings check
   - make -C contrib/sdk-bindings test
@@ -3236,8 +3209,7 @@ test_kernels:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - make -f kernels.mk check
   - make -f kernels.mk test
@@ -3291,8 +3263,7 @@ audit_riscv_deps:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - make -C src/riscv audit
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -3347,8 +3318,7 @@ check_riscv_kernels:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - make -C src/riscv CHECK_FLAGS= EXTRA_FLAGS='--no-default-features --features ci'
     check
@@ -3407,7 +3377,7 @@ ocaml-check:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - dune build @check --stop-on-first-error
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -3466,8 +3436,7 @@ oc.unit:non-proto-x86_64:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - make $MAKE_TARGETS
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -3543,8 +3512,7 @@ oc.unit:other-x86_64:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - make $MAKE_TARGETS
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -3620,8 +3588,7 @@ oc.unit:proto-x86_64:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - make $MAKE_TARGETS
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -3697,8 +3664,7 @@ oc.unit:non-proto-arm64:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - make $MAKE_TARGETS
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -3770,7 +3736,7 @@ oc.unit:webassembly-x86_64:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - make test-webassembly
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -3827,8 +3793,7 @@ oc.unit:protocol_compiles:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - dune build @runtest_compile_protocol
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -3885,7 +3850,7 @@ de.unit:x86_64:
   - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - dune runtest data-encoding
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -3941,7 +3906,7 @@ de.unit:arm64:
   - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - dune runtest data-encoding
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -3997,7 +3962,7 @@ resto.unit:x86_64:
   - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - dune runtest resto
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -4053,7 +4018,7 @@ resto.unit:arm64:
   - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - dune runtest resto
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -4104,7 +4069,7 @@ oc.install_opam_noble:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - ./docs/introduction/install-opam.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -4155,7 +4120,7 @@ oc.compile_sources_doc_deps:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - ./docs/introduction/compile-sources-setup.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -4211,7 +4176,7 @@ oc.compile_sources_doc:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - ./docs/introduction/compile-sources.sh tezos/tezos latest-release
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -4280,7 +4245,7 @@ tezt:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
@@ -4380,7 +4345,7 @@ tezt-time-sensitive:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
@@ -4479,7 +4444,7 @@ tezt-slow:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
@@ -4576,7 +4541,7 @@ tezt-extra:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
@@ -4673,7 +4638,7 @@ tezt-flaky:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
@@ -4770,7 +4735,7 @@ tezt:static-binaries:
   - . ./scripts/ci/datadog_send_job_info.sh
   - mv octez-binaries/x86_64/octez-* .
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
@@ -4865,7 +4830,7 @@ tezt-riscv-slow-sequential:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
@@ -4947,8 +4912,7 @@ etherlink.lint_wasm_runtime:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
@@ -5002,8 +4966,7 @@ etherlink.unit_tests:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -5073,8 +5036,7 @@ etherlink.test_evm_compatibility:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - make -f etherlink.mk EVM_EVALUATION_FEATURES=disable-file-logs evm-evaluation-assessor
   - git clone --depth 1 --branch v14.1@etherlink https://github.com/functori/tests
@@ -5131,8 +5093,7 @@ etherlink.build_evm_node_static_arm64:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
@@ -5192,8 +5153,7 @@ etherlink.build_evm_node_static_x86_64:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
@@ -5254,8 +5214,7 @@ etherlink.test_firehose:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - make -C etherlink/firehose check
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -5309,8 +5268,7 @@ etherlink.test_kernel:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - make -f etherlink.mk check
   - make -f etherlink.mk test
@@ -5362,7 +5320,7 @@ documentation.rst-check:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - . $HOME/.venv/bin/activate
   - make --silent -C docs sphinx-check
@@ -5413,8 +5371,7 @@ documentation.docgen:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - eval $(opam env)
   - make -C docs -j docexes-gen
@@ -5476,7 +5433,7 @@ documentation.manuals:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - eval $(opam env)
   - scripts/ci/documentation:manuals_static.sh
@@ -5535,8 +5492,7 @@ documentation.odoc:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - eval $(opam env)
   - export OPAMFETCH='wget'
@@ -5605,7 +5561,7 @@ documentation.build_all:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - eval $(opam env)
   - . $HOME/.venv/bin/activate
@@ -5670,7 +5626,7 @@ documentation.linkcheck:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -5722,7 +5678,7 @@ documentation.install_python_bookworm:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - ./docs/developer/install-python-debian-ubuntu.sh tezos/tezos master
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -5770,7 +5726,7 @@ documentation.install_python_jammy:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - ./docs/developer/install-python-debian-ubuntu.sh tezos/tezos master
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -5818,7 +5774,7 @@ documentation.install_python_noble:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - ./docs/developer/install-python-debian-ubuntu.sh tezos/tezos master
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -5868,8 +5824,7 @@ teztale.build-arm64:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
@@ -5932,8 +5887,7 @@ teztale.build-x86_64:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
@@ -5996,7 +5950,7 @@ grafazos.build:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - cd grafazos/
   - jb install github.com/grafana/grafonnet/gen/grafonnet-v11.1.0@1ce5aec

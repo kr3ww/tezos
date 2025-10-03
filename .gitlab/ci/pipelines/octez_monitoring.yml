@@ -114,7 +114,7 @@ build-layer1-profiling:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - scripts/slim-mode.sh on
   - scripts/custom-flags.sh set -opaque
@@ -164,7 +164,7 @@ teztale.build:static-arm64:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - make teztale
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -211,7 +211,7 @@ teztale.build:static-x86_64:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - make teztale
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true

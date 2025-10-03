@@ -85,7 +85,7 @@ oc.build:static-x86_64-linux-binaries:
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/build_static_binaries.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -130,7 +130,7 @@ documentation.docgen:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - eval $(opam env)
   - make -C docs -j docexes-gen
@@ -207,7 +207,7 @@ documentation.odoc:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - eval $(opam env)
   - export OPAMFETCH='wget'
@@ -292,7 +292,7 @@ documentation.publish:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh || true
+  - . ./scripts/ci/sccache-start.sh
   script:
   - eval $(opam env)
   - . $HOME/.venv/bin/activate

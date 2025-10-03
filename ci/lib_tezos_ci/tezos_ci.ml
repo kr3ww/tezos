@@ -1514,8 +1514,7 @@ module Cache = struct
              @ opt_var "SCCACHE_LOG" Fun.id log)
         |> append_cache (cache ~key [path])
         (* Starts sccache and sets [RUSTC_WRAPPER] *)
-        (* HACK do not fail if there is [sccache] not found. Useful for [global.daily] *)
-        |> append_before_script [". ./scripts/ci/sccache-start.sh || true"]
+        |> append_before_script [". ./scripts/ci/sccache-start.sh"]
         |> append_after_script [". ./scripts/ci/sccache-stop.sh"]
 
   let cargo_home =
