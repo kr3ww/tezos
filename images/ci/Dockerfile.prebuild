@@ -72,7 +72,6 @@ RUN apk update \
     zlib-static \
     libusb-dev \
     hidapi-dev \
-    sccache \
     shfmt \
     upx \
     protobuf \

@@ -12,7 +12,7 @@ USER root
 # These utilities are also used in other Docker images built from this one.
 
 # hadolint ignore=DL3018,DL3019
-RUN apk update && apk add --no-cache npm curl jq
+RUN apk update && apk add --no-cache npm curl jq sccache
 
 # Set NPM registry
 # NPM_REGISTRY_DOMAIN and NPM_REGISTRY are set in the GitLab CI/CD
