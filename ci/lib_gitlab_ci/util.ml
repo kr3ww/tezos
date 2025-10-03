@@ -7,8 +7,8 @@
 
 open Types
 
-let default ?image ?interruptible ?retry () : default =
-  {image; interruptible; retry}
+let default ?image ?interruptible ?retry ?cache () : default =
+  {image; interruptible; retry; cache}
 
 let job_rule ?changes ?if_ ?variables ?(when_ : when_ = On_success)
     ?allow_failure () : job_rule =

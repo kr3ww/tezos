@@ -73,16 +73,39 @@ let variables : variables =
        set to true in the opam jobs where we want to run the tests
        --with-test. *)
     ("RUNTEZTALIAS", "false");
-    ("CARGO_HOME", cargo_home);
-    (* To avoid Cargo accessing the network in jobs without caching (see
-       {!Common.enable_cargo_cache}), we turn of net access by default. *)
-    ("CARGO_NET_OFFLINE", "true");
     (* Reduce the verbosity of Cargo. *)
     ("CARGO_TERM_QUIET", "true");
     (* Enable timestamps for each line in job logs.
 
        https://docs.gitlab.com/ee/ci/yaml/ci_job_log_timestamps.html *)
     ("FF_TIMESTAMPS", "true");
+  ]
+  @
+  (* Cache variables *)
+  let cache_dir = "$CI_PROJECT_DIR" in
+  let cargo_targets_cache_dir = cache_dir // "_target" in
+  [
+    (* Dune cache *)
+    ("DUNE_CACHE", "enabled");
+    ("DUNE_CACHE_STORAGE_MODE", "hardlink");
+    ("DUNE_CACHE_ROOT", "$CI_PROJECT_DIR/_dune_cache");
+    (* Sccache *)
+    ("SCCACHE_DIR", "$CI_PROJECT_DIR/_sccache");
+    (* Do not use default cache size to see how big these caches can be *)
+    (*("SCCACHE_CACHE_SIZE", "5G"); *)
+    (* Cargo *)
+    ("CARGO_HOME", cargo_home);
+    (* FIXME *)
+    (* To avoid Cargo accessing the network in jobs without caching (see
+       {!Common.enable_cargo_cache}), we turn of net access by default. *)
+    (* ("CARGO_NET_OFFLINE", "true"); *)
+    ("CARGO_NET_OFFLINE", "false");
+    (* cargo_target *)
+    ("OCTEZ_RUST_DEPS_TARGET_DIR", cargo_targets_cache_dir // "rust_deps");
+    ( "OCTEZ_RUSTZCASH_DEPS_TARGET_DIR",
+      cargo_targets_cache_dir // "rustzcash_deps" );
+    ( "OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR",
+      cargo_targets_cache_dir // "etherlink_wasm_runtime" );
   ]
 
 (** {2 Pipeline types} *)

@@ -11,7 +11,12 @@ open Types
 
 (** Constructs a [default:] configuration element. *)
 val default :
-  ?image:image -> ?interruptible:bool -> ?retry:retry -> unit -> default
+  ?image:image ->
+  ?interruptible:bool ->
+  ?retry:retry ->
+  ?cache:cache list ->
+  unit ->
+  default
 
 (** Constructs a job rule.
 
