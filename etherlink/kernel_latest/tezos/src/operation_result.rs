@@ -10,6 +10,7 @@ use crate::operation::{
     ManagerOperation, ManagerOperationContent, OperationContent, RevealContent,
     TransferContent,
 };
+use mir::ast::Entrypoint;
 /// The whole module is inspired of `src/proto_alpha/lib_protocol/apply_result.ml` to represent the result of an operation
 /// In Tezlink, operation is equivalent to manager operation because there is no other type of operation that interests us.
 use nom::error::ParseError;
@@ -53,8 +54,8 @@ pub enum TransferError {
     BalanceTooLow(BalanceTooLow),
     #[error("{0:?} is unspendable")]
     UnspendableContract(Contract),
-    #[error("Called a non-smart contract with parameter")]
-    NonSmartContractExecutionCall,
+    #[error("Transfer to an implicit account with non unit parameter or non-default entrypoint is forbidden. Tried to call entrypoint {1} with parameter {0}")]
+    NonSmartContractExecutionCall(String, Entrypoint),
     #[error("Apply operation failed because of micheline decoding {0}")]
     MichelineDecodeError(#[from] mir::serializer::DecodeError),
     #[error("Failed interpreting the Michelson contract with {0}")]

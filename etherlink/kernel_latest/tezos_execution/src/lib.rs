@@ -368,7 +368,10 @@ fn transfer<'a, Host: Runtime>(
     match dest_contract {
         Contract::Implicit(pkh) => {
             if param != Micheline::from(()) || !entrypoint.is_default() {
-                return Err(TransferError::NonSmartContractExecutionCall);
+                return Err(TransferError::NonSmartContractExecutionCall(
+                    format!("{param:?}"),
+                    entrypoint.clone(),
+                ));
             }
             // Transfers of 0 tez to an implicit contract are rejected.
             if amount.eq(&0_u64.into()) {
@@ -2354,6 +2357,9 @@ mod tests {
         init_account(&mut host, &src.pkh, 50);
         reveal_account(&mut host, &src);
 
+        let entrypoint = mir::ast::entrypoint::Entrypoint::default();
+        let param_value = Micheline::from(0);
+
         let operation = make_transfer_operation(
             15,
             1,
@@ -2363,8 +2369,8 @@ mod tests {
             30_u64.into(),
             Contract::Implicit(dest.pkh),
             Some(Parameter {
-                entrypoint: mir::ast::entrypoint::Entrypoint::default(),
-                value: Micheline::from(0).encode(),
+                entrypoint: entrypoint.clone(),
+                value: param_value.encode(),
             }),
         );
 
@@ -2396,7 +2402,10 @@ mod tests {
             ],
             result: ContentResult::Failed(
                 vec![ApplyOperationError::Transfer(
-                    TransferError::NonSmartContractExecutionCall,
+                    TransferError::NonSmartContractExecutionCall(
+                        format!("{param_value:?}"),
+                        entrypoint,
+                    ),
                 )]
                 .into(),
             ),
@@ -2417,6 +2426,10 @@ mod tests {
         init_account(&mut host, &src.pkh, 50);
         reveal_account(&mut host, &src);
 
+        let entrypoint = mir::ast::entrypoint::Entrypoint::try_from("non_default")
+            .expect("Entrypoint should be valid");
+        let param_value = Micheline::from(0);
+
         let operation = make_transfer_operation(
             15,
             1,
@@ -2426,9 +2439,8 @@ mod tests {
             30_u64.into(),
             Contract::Implicit(dest.pkh),
             Some(Parameter {
-                entrypoint: mir::ast::entrypoint::Entrypoint::try_from("non_default")
-                    .expect("Entrypoint should be valid"),
-                value: Micheline::from(()).encode(),
+                entrypoint: entrypoint.clone(),
+                value: param_value.encode(),
             }),
         );
 
@@ -2460,7 +2472,10 @@ mod tests {
             ],
             result: ContentResult::Failed(
                 vec![ApplyOperationError::Transfer(
-                    TransferError::NonSmartContractExecutionCall,
+                    TransferError::NonSmartContractExecutionCall(
+                        format!("{param_value:?}"),
+                        entrypoint,
+                    ),
                 )]
                 .into(),
             ),
