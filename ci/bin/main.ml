@@ -337,7 +337,7 @@ let () =
       ((Code_verification.jobs Schedule_extended_test
        |> List.map (with_interruptible false))
        @ !Hooks.global_daily
-      |> List.map Tezos_ci.remove_cache)
+      |> List.map Tezos_ci.Cache.remove_cache)
     ~description:"All daily jobs." ;
   register
     "schedule_extended_test"

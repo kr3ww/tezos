@@ -20,10 +20,6 @@ module Runner = Runner
     [~name] and the stem is equivalent. *)
 val name_of_tezos_job : tezos_job -> string
 
-(** Returns a [{!tezos_job} with no cache.
-    NB: does not remove cache-related env vars. *)
-val remove_cache : tezos_job -> tezos_job
-
 (** A string that should be prepended to all generated files.
 
     Warns not to modify the generated files, and refers to the generator. *)
@@ -264,6 +260,10 @@ module Cache : sig
     All folders are stored in a single cacheable directory to work
     around GitLab's restriction on the number caches a job may have. *)
   val enable_cargo_target_caches : ?key:string -> tezos_job -> tezos_job
+
+  (** Returns a [{!tezos_job} with no cache.
+    NB: does not remove cache-related env vars. *)
+  val remove_cache : tezos_job -> tezos_job
 end
 
 (** A facility for registering images for [image:] keywords.
