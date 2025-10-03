@@ -115,7 +115,7 @@ fn transfer_tez<Host: Runtime>(
 ) -> Result<TransferSuccess, TransferError> {
     let balance_updates =
         compute_balance_updates(giver_account, receiver_account, amount)
-            .map_err(|_| TransferError::FailedToComputeBalanceUpdate)?;
+            .map_err(TransferError::FailedToComputeBalanceUpdate)?;
 
     apply_balance_changes(host, giver_account, receiver_account, &amount.0)?;
     Ok(TransferSuccess {
