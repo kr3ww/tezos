@@ -1573,6 +1573,8 @@ module Cache = struct
       match variables_opt with
       | None -> None
       | Some variables -> (
+          (* TODO try with remove_assoc or remove_assq
+           match List.map (fun x -> List.remove_assoc x variables) cache_vars *)
           let rule (var, _value) =
             not (List.exists (String.equal var) cache_vars)
           in
@@ -1595,8 +1597,17 @@ module Cache = struct
 
   let remove_cache_sccache_scripts tzjob =
     (* main function that cleans scripts *)
-    (* TODO dummy *)
-    let aux script = script in
+    (* TODO make it tail rec? *)
+    let rec remove a l =
+      match l with
+      | [] -> []
+      | hd :: tl -> if String.equal a hd then tl else hd :: remove a tl
+    in
+    let remove_opt a l_opt =
+      match l_opt with
+      | None -> None
+      | Some l -> ( match remove a l with [] -> None | l -> Some l)
+    in
     let new_generic_job =
       match tzjob.job with
       | Trigger_job _ -> tzjob.job (* no scripts in trigger jobs *)
@@ -1604,8 +1615,11 @@ module Cache = struct
           Job
             {
               job with
-              before_script = aux job.before_script;
-              after_script = aux job.after_script;
+              before_script =
+                job.before_script
+                |> remove_opt ". ./scripts/ci/sccache-start.sh";
+              after_script =
+                job.after_script |> remove_opt "./scripts/ci/sccache-stop.sh";
             }
     in
     {tzjob with job = new_generic_job}
