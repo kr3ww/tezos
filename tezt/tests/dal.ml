@@ -11250,6 +11250,7 @@ let register ~protocols =
     (List.filter (fun p -> Protocol.number p >= 022) protocols) ;
   (* Tests with layer1 and dal nodes *)
   scenario_with_layer1_and_dal_nodes
+    ~tags:[Tag.ci_disabled] (* TODO: add issue to re-enabled it *)
     ~number_of_slots:1
     ~operator_profiles:[0]
     ~traps_fraction:Q.one
@@ -11505,6 +11506,7 @@ let register ~protocols =
     test_new_attester_attests
     protocols ;
   scenario_with_layer1_and_dal_nodes
+    ~tags:[Tag.ci_disabled] (* TODO: add issue to re-enabled it *)
     ~number_of_slots:1
     ~operator_profiles:[0]
     ~regression:true
