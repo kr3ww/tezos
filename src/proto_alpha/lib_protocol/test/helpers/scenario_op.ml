@@ -180,16 +180,18 @@ let set_delegate src_name delegate_name_opt : (t, t) scenarios =
 let stake src_name stake_value : (t, t) scenarios =
   exec_op (fun (block, state) ->
       let open Lwt_result_syntax in
+      (* Stake applies finalize *before* the stake *)
+      let state = State.apply_finalize src_name state in
       let src = State.find_account src_name state in
-      Log.info
+      let amount = quantity_to_tez src.liquid stake_value in
+      Log.report
         ~color:action_color
-        "[Stake for \"%s\" (%a)]"
+        "[Stake %atz for \"%s\" (%a)]"
+        Tez_helpers.pp
+        amount
         src_name
         tez_quantity_pp
         stake_value ;
-      (* Stake applies finalize *before* the stake *)
-      let state = State.apply_finalize src_name state in
-      let amount = quantity_to_tez src.liquid stake_value in
       let current_cycle = current_cycle block in
       let* operation = stake (B block) src.contract amount in
       let state = State.apply_stake amount current_cycle src_name state in
