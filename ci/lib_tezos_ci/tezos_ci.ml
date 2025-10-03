@@ -1542,9 +1542,41 @@ module Cache = struct
     in
     {tzjob with job = new_generic_job}
 
-  let remove_cache_variables tzjob = tzjob
+  let remove_cache_variables tzjob =
+    let variables =
+      match tzjob.job with
+      | Trigger_job job -> job.variables
+      | Job job -> job.variables
+    in
+    (* main function that removes cache variables *)
+    (* TODO dummy *)
+    let aux variables = variables in
+    let new_variables = aux variables in
+    let new_generic_job : Gitlab_ci.Types.generic_job =
+      match tzjob.job with
+      | Trigger_job job ->
+          Trigger_job {job with variables = new_variables}
+          (* probably not necessary for trigger jobs *)
+      | Job job -> Job {job with variables = new_variables}
+    in
+    {tzjob with job = new_generic_job}
 
-  let remove_cache_sccache_scripts tzjob = tzjob
+  let remove_cache_sccache_scripts tzjob =
+    (* main function that cleans scripts *)
+    (* TODO dummy *)
+    let aux script = script in
+    let new_generic_job =
+      match tzjob.job with
+      | Trigger_job _ -> tzjob.job (* no scripts in trigger jobs *)
+      | Job job ->
+          Job
+            {
+              job with
+              before_script = aux job.before_script;
+              after_script = aux job.after_script;
+            }
+    in
+    {tzjob with job = new_generic_job}
 
   let remove_cache tzjob =
     remove_cache_field @@ remove_cache_variables
