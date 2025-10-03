@@ -1534,13 +1534,21 @@ module Cache = struct
          ]
     |> append_cache (cache ~key [cache_dir])
 
-  let remove_cache tzjob =
+  let remove_cache_field tzjob =
     let new_generic_job =
       match tzjob.job with
       | Trigger_job _ -> tzjob.job
       | Job job -> Job {job with cache = None}
     in
     {tzjob with job = new_generic_job}
+
+  let remove_cache_variables tzjob = tzjob
+
+  let remove_cache_sccache_scripts tzjob = tzjob
+
+  let remove_cache tzjob =
+    remove_cache_field @@ remove_cache_variables
+    @@ remove_cache_sccache_scripts tzjob
 end
 
 (** A set of internally and externally built images.
