@@ -1460,8 +1460,8 @@ let job_docker_authenticated ?(skip_docker_initialization = false)
 
 (** {2 Caches} *)
 module Cache = struct
-  let enable_dune_cache ?key ?(path = "$CI_PROJECT_DIR/_dune_cache")
-      ?(cache_size = "5GB") ?(copy_mode = false) ?policy job =
+  let enable_dune_cache_opt_trim ?key ?(path = "$CI_PROJECT_DIR/_dune_cache")
+      ?cache_size ?(copy_mode = false) ?policy job =
     (* necessary to apply to all [global_daily] jobs. *)
     match job.job with
     | Trigger_job _ -> job
@@ -1482,7 +1482,16 @@ module Cache = struct
              ]
         |> append_cache (cache ?policy ~key [path])
         |> append_after_script
-             ["eval $(opam env)"; "dune cache trim --size=" ^ cache_size]
+             (match cache_size with
+             | None -> []
+             | Some cache_size ->
+                 ["eval $(opam env)"; "dune cache trim --size=" ^ cache_size])
+
+  let enable_dune_cache ?key ?path ?(cache_size = "5GB") =
+    enable_dune_cache_opt_trim ?key ?path ~cache_size
+
+  let enable_dune_cache_no_trim ?key ?path ?copy_mode ?policy job =
+    enable_dune_cache_opt_trim ?key ?path ?copy_mode ?policy job
 
   (* TODO add policy?*)
   let enable_sccache ?key ?error_log ?idle_timeout ?log

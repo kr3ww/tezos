@@ -339,7 +339,7 @@ let () =
        @ !Hooks.global_daily
       |> List.map Tezos_ci.Cache.remove_cache
       (* TODO use default job in pipeline instead. *)
-      |> List.map Tezos_ci.Cache.(enable_dune_cache ~policy:Push)
+      |> List.map Tezos_ci.Cache.(enable_dune_cache_no_trim ~policy:Push)
       |> List.map Tezos_ci.Cache.enable_sccache
       |> List.map Tezos_ci.Cache.enable_cargo_cache
       |> List.map Tezos_ci.Cache.enable_cargo_target_caches

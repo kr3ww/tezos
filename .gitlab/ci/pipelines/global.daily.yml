@@ -207,8 +207,6 @@ datadog_pipeline_trace:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -260,8 +258,6 @@ sanity_ci:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -313,8 +309,6 @@ docker:hadolint:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -371,8 +365,6 @@ oc.ocaml_fmt:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - dune cache trim --size=5GB
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -425,8 +417,6 @@ oc.semgrep:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -485,8 +475,6 @@ oc.misc_checks:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -541,8 +529,6 @@ check_jsonnet:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -593,8 +579,6 @@ check_rust_fmt:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -650,8 +634,6 @@ oc.build_arm64-released:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: arm64
@@ -716,8 +698,6 @@ oc.build_arm64-extra-dev:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: arm64
@@ -789,8 +769,6 @@ oc.build_arm64-extra-exp:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: arm64
@@ -861,8 +839,6 @@ oc.build:static-x86_64-linux-binaries:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: x86_64
@@ -923,8 +899,6 @@ oc.build:static-arm64-linux-binaries:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: arm64
@@ -986,8 +960,6 @@ oc.build_x86_64-released:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: x86_64
@@ -1053,8 +1025,6 @@ oc.build_amd64-extra-dev:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - eval $(opam env)
   - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
@@ -1131,8 +1101,6 @@ oc.build_amd64-extra-exp:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - dune cache trim --size=5GB
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: x86_64
@@ -1203,8 +1171,6 @@ oc.build_kernels:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CC: clang
@@ -1276,8 +1242,6 @@ oc.tezt:fetch-records:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/filter_corrupted_records.sh
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -1347,8 +1311,6 @@ build_octez_source:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_BUILD_JOBS: -j 12
@@ -1411,8 +1373,6 @@ build-layer1-profiling:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     PROFILE: static
@@ -1476,8 +1436,6 @@ opam:prepare:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -1542,8 +1500,6 @@ opam:all_6:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     RUNTEZTALIAS: "true"
@@ -1629,8 +1585,6 @@ opam:exec_6:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     RUNTEZTALIAS: "true"
@@ -1704,8 +1658,6 @@ opam:all_2:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     RUNTEZTALIAS: "true"
@@ -1793,8 +1745,6 @@ opam:all_1:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     RUNTEZTALIAS: "true"
@@ -1871,8 +1821,6 @@ opam:all_3:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     RUNTEZTALIAS: "true"
@@ -1960,8 +1908,6 @@ opam:exec_4:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     RUNTEZTALIAS: "true"
@@ -2034,8 +1980,6 @@ opam:all_4:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     RUNTEZTALIAS: "true"
@@ -2122,8 +2066,6 @@ opam:exec_1:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     RUNTEZTALIAS: "true"
@@ -2206,8 +2148,6 @@ opam:all_5:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     RUNTEZTALIAS: "true"
@@ -2295,8 +2235,6 @@ opam:all_7:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - OPAM_LOGS=opam_logs ./scripts/ci/opam_handle_output.sh
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     RUNTEZTALIAS: "true"
@@ -2423,8 +2361,6 @@ kaitai_checks:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -2487,8 +2423,6 @@ kaitai_e2e_checks:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -2546,8 +2480,6 @@ oc.check_lift_limits_patch:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -2603,8 +2535,6 @@ oc.python_check:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -2662,8 +2592,6 @@ oc.integration:compiler-rejections:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -2717,8 +2645,6 @@ oc.script:test-gen-genesis:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -2772,8 +2698,6 @@ oc.script:snapshot_alpha_and_link:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - eval $(opam env)
   - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
@@ -2834,8 +2758,6 @@ oc.script:test_octez_release_versions:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -2892,8 +2814,6 @@ oc.script:b58_prefix:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -2954,8 +2874,6 @@ oc.test-liquidity-baking-scripts:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -3006,8 +2924,6 @@ oc:scripts:release_script_values:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -3060,8 +2976,6 @@ mir_unit:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -3114,8 +3028,6 @@ mir_tzt:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -3169,8 +3081,6 @@ test_sdk_rust:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -3225,8 +3135,6 @@ test_sdk_bindings:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -3281,8 +3189,6 @@ test_kernels:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CC: clang
@@ -3335,8 +3241,6 @@ audit_riscv_deps:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CC: clang
@@ -3392,8 +3296,6 @@ check_riscv_kernels:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CC: clang
@@ -3453,8 +3355,6 @@ ocaml-check:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - dune cache trim --size=3GB
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -3513,8 +3413,6 @@ oc.unit:non-proto-x86_64:
   - ./scripts/ci/merge_coverage.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - eval $(opam env)
   - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
@@ -3592,8 +3490,6 @@ oc.unit:other-x86_64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - dune cache trim --size=5GB
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: x86_64
@@ -3669,8 +3565,6 @@ oc.unit:proto-x86_64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - dune cache trim --size=5GB
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: x86_64
@@ -3743,8 +3637,6 @@ oc.unit:non-proto-arm64:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     ARCH: arm64
@@ -3816,8 +3708,6 @@ oc.unit:webassembly-x86_64:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -3875,8 +3765,6 @@ oc.unit:protocol_compiles:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -3933,8 +3821,6 @@ de.unit:x86_64:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -3991,8 +3877,6 @@ de.unit:arm64:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -4049,8 +3933,6 @@ resto.unit:x86_64:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -4107,8 +3989,6 @@ resto.unit:arm64:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -4160,8 +4040,6 @@ oc.install_opam_noble:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     OPAMJOBS: "4"
@@ -4213,8 +4091,6 @@ oc.compile_sources_doc_deps:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_HOME: /home/opam/.cargo
@@ -4271,8 +4147,6 @@ oc.compile_sources_doc:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CARGO_HOME: /home/opam/.cargo
@@ -4357,8 +4231,6 @@ tezt:
   - ./scripts/ci/merge_coverage.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     JUNIT: tezt-junit.xml
@@ -4459,8 +4331,6 @@ tezt-time-sensitive:
   - ./scripts/ci/merge_coverage.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     JUNIT: tezt-junit.xml
@@ -4559,8 +4429,6 @@ tezt-slow:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     JUNIT: tezt-junit.xml
@@ -4658,8 +4526,6 @@ tezt-extra:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     JUNIT: tezt-junit.xml
@@ -4758,8 +4624,6 @@ tezt-flaky:
   - ./scripts/ci/merge_coverage.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     JUNIT: tezt-junit.xml
@@ -4856,8 +4720,6 @@ tezt:static-binaries:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     JUNIT: tezt-junit.xml
@@ -4953,8 +4815,6 @@ tezt-riscv-slow-sequential:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     JUNIT: tezt-junit.xml
@@ -5026,8 +4886,6 @@ etherlink.lint_wasm_runtime:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -5081,8 +4939,6 @@ etherlink.unit_tests:
   - ./scripts/ci/merge_coverage.sh
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - eval $(opam env)
   - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
@@ -5153,8 +5009,6 @@ etherlink.test_evm_compatibility:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CC: clang
@@ -5210,8 +5064,6 @@ etherlink.build_evm_node_static_arm64:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -5271,8 +5123,6 @@ etherlink.build_evm_node_static_x86_64:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -5330,8 +5180,6 @@ etherlink.test_firehose:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CC: clang
@@ -5386,8 +5234,6 @@ etherlink.test_kernel:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     CC: clang
@@ -5439,8 +5285,6 @@ documentation.rst-check:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -5492,8 +5336,6 @@ documentation.docgen:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -5555,8 +5397,6 @@ documentation.manuals:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -5621,8 +5461,6 @@ documentation.odoc:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -5688,8 +5526,6 @@ documentation.build_all:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -5756,8 +5592,6 @@ documentation.linkcheck:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -5806,8 +5640,6 @@ documentation.install_python_bookworm:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -5856,8 +5688,6 @@ documentation.install_python_jammy:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -5906,8 +5736,6 @@ documentation.install_python_noble:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled
@@ -5963,8 +5791,6 @@ teztale.build-arm64:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     PROFILE: static
@@ -6027,8 +5853,6 @@ teztale.build-x86_64:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     PROFILE: static
@@ -6088,8 +5912,6 @@ grafazos.build:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  - eval $(opam env)
-  - dune cache trim --size=5GB
   - ./scripts/ci/sccache-stop.sh
   variables:
     DUNE_CACHE: enabled

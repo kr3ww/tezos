@@ -206,6 +206,16 @@ module Cache : sig
     tezos_job ->
     tezos_job
 
+  (** Variant of [enable_dune_cache] with no cache
+      trimming. *)
+  val enable_dune_cache_no_trim :
+    ?key:string ->
+    ?path:string ->
+    ?copy_mode:bool ->
+    ?policy:Gitlab_ci.Types.cache_policy ->
+    tezos_job ->
+    tezos_job
+
   (** Add variable enabling sccache.
 
     This function should be applied to jobs that build rust files and
