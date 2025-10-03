@@ -935,7 +935,7 @@ let dispatch_request (type f) ~websocket
                        None)
               | Ok (Error reason) ->
                   rpc_error
-                  @@ Rpc_errors.limit_exceeded
+                  @@ Rpc_errors.execution_reverted
                        "execution reverted"
                        (Some reason)
               | Error reason ->

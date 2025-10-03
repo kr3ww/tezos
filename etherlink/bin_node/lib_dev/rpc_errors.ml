@@ -93,6 +93,17 @@ let limit_exceeded reason hash =
              (Data_encoding.Json.construct Ethereum_types.hash_encoding);
     }
 
+let execution_reverted reason hash =
+  JSONRPC.
+    {
+      code = -32000;
+      message = reason;
+      data =
+        hash
+        |> Option.map
+             (Data_encoding.Json.construct Ethereum_types.hash_encoding);
+    }
+
 let json_rpc_version_not_supported reason =
   JSONRPC.{code = -32006; message = reason; data = None}
 
