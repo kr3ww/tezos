@@ -337,7 +337,14 @@ let () =
       ((Code_verification.jobs Schedule_extended_test
        |> List.map (with_interruptible false))
        @ !Hooks.global_daily
-      |> List.map Tezos_ci.Cache.remove_cache)
+      |> List.map Tezos_ci.Cache.remove_cache
+      (* TODO use default job in pipeline instead. *)
+      |> List.map Tezos_ci.Cache.(enable_dune_cache ~policy:Push)
+      |> List.map Tezos_ci.Cache.enable_sccache
+      |> List.map Tezos_ci.Cache.enable_cargo_cache
+      |> List.map Tezos_ci.Cache.enable_cargo_target_caches
+      (* TODO add cache policy arg in caches? *)
+      |> List.map Tezos_ci.Cache.set_push_only_cache_policy)
     ~description:"All daily jobs." ;
   register
     "schedule_extended_test"

@@ -1462,40 +1462,51 @@ let job_docker_authenticated ?(skip_docker_initialization = false)
 module Cache = struct
   let enable_dune_cache ?key ?(path = "$CI_PROJECT_DIR/_dune_cache")
       ?(cache_size = "5GB") ?(copy_mode = false) ?policy job =
-    let key =
-      Option.value
-        ~default:
-          ("dune_cache-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))
-        key
-    in
-    job
-    |> append_variables
-         [
-           ("DUNE_CACHE", "enabled");
-           ("DUNE_CACHE_STORAGE_MODE", if copy_mode then "copy" else "hardlink");
-           ("DUNE_CACHE_ROOT", path);
-         ]
-    |> append_cache (cache ?policy ~key [path])
-    |> append_after_script
-         ["eval $(opam env)"; "dune cache trim --size=" ^ cache_size]
+    (* necessary to apply to all [global_daily] jobs. *)
+    match job.job with
+    | Trigger_job _ -> job
+    | Job _ ->
+        let key =
+          Option.value
+            ~default:
+              ("dune_cache-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))
+            key
+        in
+        job
+        |> append_variables
+             [
+               ("DUNE_CACHE", "enabled");
+               ( "DUNE_CACHE_STORAGE_MODE",
+                 if copy_mode then "copy" else "hardlink" );
+               ("DUNE_CACHE_ROOT", path);
+             ]
+        |> append_cache (cache ?policy ~key [path])
+        |> append_after_script
+             ["eval $(opam env)"; "dune cache trim --size=" ^ cache_size]
 
+  (* TODO add policy?*)
   let enable_sccache ?key ?error_log ?idle_timeout ?log
       ?(path = "$CI_PROJECT_DIR/_sccache") ?(cache_size = "5G") job =
-    let key =
-      Option.value
-        ~default:("sccache-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))
-        key
-    in
-    job
-    |> append_variables
-         ([("SCCACHE_DIR", path); ("SCCACHE_CACHE_SIZE", cache_size)]
-         @ opt_var "SCCACHE_ERROR_LOG" Fun.id error_log
-         @ opt_var "SCCACHE_IDLE_TIMEOUT" Fun.id idle_timeout
-         @ opt_var "SCCACHE_LOG" Fun.id log)
-    |> append_cache (cache ~key [path])
-    (* Starts sccache and sets [RUSTC_WRAPPER] *)
-    |> append_before_script [". ./scripts/ci/sccache-start.sh"]
-    |> append_after_script ["./scripts/ci/sccache-stop.sh"]
+    (* necessary to apply to all [global_daily] jobs. *)
+    match job.job with
+    | Trigger_job _ -> job
+    | Job _ ->
+        let key =
+          Option.value
+            ~default:
+              ("sccache-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))
+            key
+        in
+        job
+        |> append_variables
+             ([("SCCACHE_DIR", path); ("SCCACHE_CACHE_SIZE", cache_size)]
+             @ opt_var "SCCACHE_ERROR_LOG" Fun.id error_log
+             @ opt_var "SCCACHE_IDLE_TIMEOUT" Fun.id idle_timeout
+             @ opt_var "SCCACHE_LOG" Fun.id log)
+        |> append_cache (cache ~key [path])
+        (* Starts sccache and sets [RUSTC_WRAPPER] *)
+        |> append_before_script [". ./scripts/ci/sccache-start.sh"]
+        |> append_after_script ["./scripts/ci/sccache-stop.sh"]
 
   let cargo_home =
     (* Note:
@@ -1507,32 +1518,44 @@ module Cache = struct
 
   let enable_networked_cargo = append_variables [("CARGO_NET_OFFLINE", "false")]
 
+  (* TODO add policy?*)
   let enable_cargo_cache job =
-    job
-    |> append_cache
-         (cache
-            ~key:("cargo-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))
-            [cargo_home // "registry/cache"])
-    (* Allow Cargo to access the network *)
-    |> enable_networked_cargo
+    (* necessary to apply to all [global_daily] jobs. *)
+    match job.job with
+    | Trigger_job _ -> job
+    | Job _ ->
+        job
+        |> append_cache
+             (cache
+                ~key:
+                  ("cargo-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))
+                [cargo_home // "registry/cache"])
+        (* Allow Cargo to access the network *)
+        |> enable_networked_cargo
 
+  (* TODO add policy?*)
   let enable_cargo_target_caches ?key job =
-    let key =
-      Option.value
-        ~default:
-          ("rust-targets-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))
-        key
-    in
-    let cache_dir = "$CI_PROJECT_DIR" // "_target" in
-    job
-    |> append_variables
-         [
-           ("OCTEZ_RUST_DEPS_TARGET_DIR", cache_dir // "rust_deps");
-           ("OCTEZ_RUSTZCASH_DEPS_TARGET_DIR", cache_dir // "rustzcash_deps");
-           ( "OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR",
-             cache_dir // "etherlink_wasm_runtime" );
-         ]
-    |> append_cache (cache ~key [cache_dir])
+    (* necessary to apply to all [global_daily] jobs. *)
+    match job.job with
+    | Trigger_job _ -> job
+    | Job _ ->
+        let key =
+          Option.value
+            ~default:
+              ("rust-targets-"
+              ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))
+            key
+        in
+        let cache_dir = "$CI_PROJECT_DIR" // "_target" in
+        job
+        |> append_variables
+             [
+               ("OCTEZ_RUST_DEPS_TARGET_DIR", cache_dir // "rust_deps");
+               ("OCTEZ_RUSTZCASH_DEPS_TARGET_DIR", cache_dir // "rustzcash_deps");
+               ( "OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR",
+                 cache_dir // "etherlink_wasm_runtime" );
+             ]
+        |> append_cache (cache ~key [cache_dir])
 
   let remove_cache_field tzjob =
     let new_generic_job =
@@ -1627,6 +1650,37 @@ module Cache = struct
   let remove_cache tzjob =
     remove_cache_field @@ remove_cache_variables
     @@ remove_cache_sccache_scripts tzjob
+
+  let set_tezos_job_cache_policy policy job =
+    let generic_job = job.job in
+    let new_generic_job =
+      match generic_job with
+      | Trigger_job _ -> generic_job
+      | Job job ->
+          let open Gitlab_ci.Types in
+          let new_job =
+            let set_policy old_policy =
+              match old_policy with
+              | Pull_push -> policy
+              | Pull -> Pull
+              | Push -> Push
+            in
+            let new_cache =
+              match job.cache with
+              | None -> job.cache
+              | Some cache_list ->
+                  Some
+                    (cache_list
+                    |> List.map (fun cache ->
+                           {cache with policy = set_policy cache.policy}))
+            in
+            {job with cache = new_cache}
+          in
+          Job new_job
+    in
+    {job with job = new_generic_job}
+
+  let set_push_only_cache_policy = set_tezos_job_cache_policy Push
 end
 
 (** A set of internally and externally built images.

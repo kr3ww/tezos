@@ -264,6 +264,8 @@ module Cache : sig
   (** Returns a [{!tezos_job} with no cache.
     NB: does not remove cache-related env vars. *)
   val remove_cache : tezos_job -> tezos_job
+
+  val set_push_only_cache_policy : tezos_job -> tezos_job
 end
 
 (** A facility for registering images for [image:] keywords.
