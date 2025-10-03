@@ -15,7 +15,7 @@ use tezos_smart_rollup::{
     types::{Contract, PublicKey, PublicKeyHash},
 };
 use tezos_smart_rollup_host::path::{concat, OwnedPath, RefPath};
-use tezos_storage::{read_nom_value, read_optional_nom_value, store_bin};
+use thiserror::Error;
 
 // This enum is inspired of `src/proto_alpha/lib_protocol/manager_repr.ml`
 // A manager can be:
@@ -33,35 +33,147 @@ pub enum Manager {
     Revealed(PublicKey),
 }
 
+#[derive(Debug, Error, PartialEq)]
+pub enum InvalidAccountConversion {
+    #[error("Tried casting an Implicit account into an Originated account")]
+    ImplicitToOriginated,
+    #[error("Tried casting an Originated account into an Implicit account")]
+    OriginatedToImplicit,
+    #[error("Failed to encode an account address into binary")]
+    BinaryEncodingFailure(#[from] tezos_data_encoding::enc::BinError),
+    #[error("Failed to generate the path for an account")]
+    Path(#[from] tezos_smart_rollup_host::path::PathError),
+}
+
+#[derive(Debug, PartialEq, Error)]
+pub enum TezlinkAccountError {
+    #[error("Failed to load account {0:?}: {1}")]
+    Account(Contract, #[source] InvalidAccountConversion),
+
+    #[error("Failed to read field {0:?} for account {1:?}: {2}")]
+    FieldReading(Contract, String, #[source] tezos_storage::error::Error),
+
+    #[error("Failed to write field {0:?} for account {1:?}: {2}")]
+    FieldWriting(Contract, String, #[source] tezos_storage::error::Error),
+}
 const BALANCE_PATH: RefPath = RefPath::assert_from(b"/balance");
 
 const COUNTER_PATH: RefPath = RefPath::assert_from(b"/counter");
 
 const MANAGER_PATH: RefPath = RefPath::assert_from(b"/manager");
 
-fn account_path(contract: &Contract) -> Result<OwnedPath, tezos_storage::error::Error> {
+fn account_path(contract: &Contract) -> Result<OwnedPath, TezlinkAccountError> {
     // uses the same encoding as in the octez node's representation of the context
     // see `octez-codec describe alpha.contract binary schema`
     let mut contract_encoded = Vec::new();
-    contract
-        .bin_write(&mut contract_encoded)
-        .map_err(|_| tezos_smart_rollup::host::RuntimeError::DecodingError)?;
+    contract.bin_write(&mut contract_encoded).map_err(|e| {
+        TezlinkAccountError::Account(
+            contract.clone(),
+            InvalidAccountConversion::BinaryEncodingFailure(e),
+        )
+    })?;
 
     let path_string = alloc::format!("/{}", hex::encode(&contract_encoded));
-    Ok(OwnedPath::try_from(path_string)?)
+    OwnedPath::try_from(path_string).map_err(|e| {
+        TezlinkAccountError::Account(contract.clone(), InvalidAccountConversion::Path(e))
+    })
 }
 
-pub trait TezlinkAccount {
+fn field_exists(
+    account: &impl TezlinkAccount,
+    host: &impl Runtime,
+    field: RefPath,
+) -> Result<Option<OwnedPath>, TezlinkAccountError> {
+    let path = concat(account.path(), &field).map_err(|e| {
+        TezlinkAccountError::FieldReading(account.contract(), field.to_string(), e.into())
+    })?;
+    match host.store_has(&path) {
+        Ok(Some(ValueType::Value)) => Ok(Some(path)),
+        Ok(_) => Ok(None),
+        Err(e) => Err(TezlinkAccountError::FieldReading(
+            account.contract(),
+            field.to_string(),
+            e.into(),
+        )),
+    }
+}
+
+fn write_field_bin(
+    account: &impl TezlinkAccount,
+    host: &mut impl Runtime,
+    field: RefPath,
+    value: &[u8],
+) -> Result<(), TezlinkAccountError> {
+    let path = concat(account.path(), &field).map_err(|e| {
+        TezlinkAccountError::FieldWriting(account.contract(), field.to_string(), e.into())
+    })?;
+    host.store_write_all(&path, value).map_err(|e| {
+        TezlinkAccountError::FieldWriting(account.contract(), field.to_string(), e.into())
+    })?;
+    Ok(())
+}
+
+fn write_field(
+    account: &impl TezlinkAccount,
+    host: &mut impl Runtime,
+    field: RefPath,
+    value: &impl BinWriter,
+) -> Result<(), TezlinkAccountError> {
+    let bin_value = value.to_bytes().map_err(|e| {
+        TezlinkAccountError::FieldWriting(account.contract(), field.to_string(), e.into())
+    })?;
+    write_field_bin(account, host, field, &bin_value)
+}
+
+fn read_field_bin(
+    account: &impl TezlinkAccount,
+    host: &impl Runtime,
+    field: RefPath,
+) -> Result<Vec<u8>, TezlinkAccountError> {
+    let path = concat(account.path(), &field).map_err(|e| {
+        TezlinkAccountError::FieldReading(account.contract(), field.to_string(), e.into())
+    })?;
+    host.store_read_all(&path).map_err(|e| {
+        TezlinkAccountError::FieldReading(account.contract(), field.to_string(), e.into())
+    })
+}
+
+fn read_field<T>(
+    account: &impl TezlinkAccount,
+    host: &impl Runtime,
+    field: RefPath,
+) -> Result<T, TezlinkAccountError>
+where
+    for<'a> T: NomReader<'a>,
+{
+    let read_bin = read_field_bin(account, host, field)?;
+    T::nom_read_exact(&read_bin).map_err(|e| {
+        TezlinkAccountError::FieldReading(account.contract(), field.to_string(), e.into())
+    })
+}
+
+fn read_field_opt<T>(
+    account: &impl TezlinkAccount,
+    host: &impl Runtime,
+    field: RefPath,
+) -> Result<Option<T>, TezlinkAccountError>
+where
+    for<'a> T: NomReader<'a>,
+{
+    let path = field_exists(account, host, field)?;
+    Ok(match path {
+        None => None,
+        Some(_) => Some(read_field(account, host, field)?),
+    })
+}
+
+pub trait TezlinkAccount: Sized {
     fn path(&self) -> &OwnedPath;
     fn contract(&self) -> Contract;
 
     /// Get the **balance** of an account in Mutez held by the account.
-    fn balance(
-        &self,
-        host: &impl Runtime,
-    ) -> Result<Narith, tezos_storage::error::Error> {
-        let path = concat(self.path(), &BALANCE_PATH)?;
-        Ok(read_optional_nom_value(host, &path)?.unwrap_or(0_u64.into()))
+    fn balance(&self, host: &impl Runtime) -> Result<Narith, TezlinkAccountError> {
+        Ok(read_field_opt(self, host, BALANCE_PATH)?.unwrap_or(0_u64.into()))
     }
 
     /// Set the **balance** of an account in Mutez held by the account.
@@ -69,9 +181,8 @@ pub trait TezlinkAccount {
         &self,
         host: &mut impl Runtime,
         balance: &Narith,
-    ) -> Result<(), tezos_storage::error::Error> {
-        let path = concat(self.path(), &BALANCE_PATH)?;
-        store_bin(balance, host, &path)
+    ) -> Result<(), TezlinkAccountError> {
+        write_field(self, host, BALANCE_PATH, balance)
     }
 }
 
@@ -99,20 +210,33 @@ impl TezlinkImplicitAccount {
     pub fn from_contract(
         context: &context::Context,
         contract: &Contract,
-    ) -> Result<Self, tezos_storage::error::Error> {
+    ) -> Result<Self, TezlinkAccountError> {
         match contract {
             Contract::Implicit(pkh) => Self::from_public_key_hash(context, pkh),
-            _ => Err(tezos_storage::error::Error::OriginatedToImplicit),
+            _ => Err(TezlinkAccountError::Account(
+                contract.clone(),
+                InvalidAccountConversion::ImplicitToOriginated,
+            )),
         }
     }
 
     pub fn from_public_key_hash(
         context: &context::Context,
         pkh: &PublicKeyHash,
-    ) -> Result<Self, tezos_storage::error::Error> {
-        let index = context::contracts::index(context)?;
+    ) -> Result<Self, TezlinkAccountError> {
         let contract = Contract::Implicit(pkh.clone());
-        let path = concat(&index, &account_path(&contract)?)?;
+        let index = context::contracts::index(context).map_err(|e| {
+            TezlinkAccountError::Account(
+                contract.clone(),
+                InvalidAccountConversion::Path(e),
+            )
+        })?;
+        let path = concat(&index, &account_path(&contract)?).map_err(|e| {
+            TezlinkAccountError::Account(
+                contract.clone(),
+                InvalidAccountConversion::Path(e),
+            )
+        })?;
         Ok(TezlinkImplicitAccount {
             path,
             pkh: pkh.clone(),
@@ -120,45 +244,34 @@ impl TezlinkImplicitAccount {
     }
 
     /// Get the **counter** for the Tezlink account.
-    pub fn counter(
-        &self,
-        host: &impl Runtime,
-    ) -> Result<Narith, tezos_storage::error::Error> {
-        let path = concat(self.path(), &COUNTER_PATH)?;
-        Ok(read_optional_nom_value(host, &path)?.unwrap_or(0_u64.into()))
+    pub fn counter(&self, host: &impl Runtime) -> Result<Narith, TezlinkAccountError> {
+        read_field(self, host, COUNTER_PATH)
     }
-
     /// Set the **counter** for the Tezlink account.
     pub fn set_counter(
         &self,
         host: &mut impl Runtime,
         counter: &Narith,
-    ) -> Result<(), tezos_storage::error::Error> {
-        let path = concat(self.path(), &COUNTER_PATH)?;
-        store_bin(counter, host, &path)
+    ) -> Result<(), TezlinkAccountError> {
+        write_field(self, host, COUNTER_PATH, counter)
     }
 
     /// Set the **counter** for the Tezlink account to the successor of the current value.
     pub fn increment_counter(
         &self,
         host: &mut impl Runtime,
-    ) -> Result<(), tezos_storage::error::Error> {
+    ) -> Result<(), TezlinkAccountError> {
         self.set_counter(host, &Narith(self.counter(host)?.0 + 1u64))
     }
 
-    pub fn manager(
-        &self,
-        host: &impl Runtime,
-    ) -> Result<Manager, tezos_storage::error::Error> {
-        let path = concat(self.path(), &MANAGER_PATH)?;
-        let manager: Manager = read_nom_value(host, &path)?;
-        Ok(manager)
+    pub fn manager(&self, host: &impl Runtime) -> Result<Manager, TezlinkAccountError> {
+        read_field(self, host, MANAGER_PATH)
     }
 
     pub fn set_manager_public_key_hash(
         &self,
         host: &mut impl Runtime,
-    ) -> Result<(), tezos_storage::error::Error> {
+    ) -> Result<(), TezlinkAccountError> {
         self.set_manager_pk_hash_internal(host, self.pkh())
     }
 
@@ -169,15 +282,16 @@ impl TezlinkImplicitAccount {
         &self,
         host: &mut impl Runtime,
         public_key_hash: &PublicKeyHash,
-    ) -> Result<(), tezos_storage::error::Error> {
-        let path = concat(self.path(), &MANAGER_PATH)?;
-        // The tag for public key hash is 0 (see the Manager enum above)
+    ) -> Result<(), TezlinkAccountError> {
         let mut buffer = vec![0_u8];
-        public_key_hash
-            .bin_write(&mut buffer)
-            .map_err(|_| tezos_smart_rollup::host::RuntimeError::DecodingError)?;
-        host.store_write_all(&path, &buffer)?;
-        Ok(())
+        public_key_hash.bin_write(&mut buffer).map_err(|e| {
+            TezlinkAccountError::FieldWriting(
+                self.contract(),
+                MANAGER_PATH.to_string(),
+                e.into(),
+            )
+        })?;
+        write_field_bin(self, host, MANAGER_PATH, &buffer)
     }
 
     /// This function is used to test a situation in which we have an
@@ -187,7 +301,7 @@ impl TezlinkImplicitAccount {
         &self,
         host: &mut impl Runtime,
         pkh: &PublicKeyHash,
-    ) -> Result<(), tezos_storage::error::Error> {
+    ) -> Result<(), TezlinkAccountError> {
         self.set_manager_pk_hash_internal(host, pkh)
     }
 
@@ -198,23 +312,22 @@ impl TezlinkImplicitAccount {
         &self,
         host: &mut impl Runtime,
         public_key: &PublicKey,
-    ) -> Result<(), tezos_storage::error::Error> {
-        let path = concat(self.path(), &MANAGER_PATH)?;
+    ) -> Result<(), TezlinkAccountError> {
         // The tag for public key is 2 (see the Manager enum above)
         let mut buffer = vec![2_u8];
-        public_key
-            .bin_write(&mut buffer)
-            .map_err(|_| tezos_smart_rollup::host::RuntimeError::DecodingError)?;
-        host.store_write_all(&path, &buffer)?;
-        Ok(())
+        public_key.bin_write(&mut buffer).map_err(|e| {
+            TezlinkAccountError::FieldWriting(
+                self.contract(),
+                MANAGER_PATH.to_string(),
+                e.into(),
+            )
+        })?;
+        write_field_bin(self, host, MANAGER_PATH, &buffer)
     }
 
     /// Allocate an account in the durable storage. Does nothing if account was
     /// already allocated.
-    pub fn allocate(
-        &self,
-        host: &mut impl Runtime,
-    ) -> Result<bool, tezos_storage::error::Error> {
+    pub fn allocate(&self, host: &mut impl Runtime) -> Result<bool, TezlinkAccountError> {
         if self.allocated(host)? {
             return Ok(true);
         }
@@ -228,19 +341,15 @@ impl TezlinkImplicitAccount {
     // Below this comment is multiple functions useful for validate an operation
 
     /// Verify if an account is allocated by attempting to read its balance
-    pub fn allocated(
-        &self,
-        host: &impl Runtime,
-    ) -> Result<bool, tezos_storage::error::Error> {
-        let path = concat(&self.path, &BALANCE_PATH)?;
-        Ok(Some(ValueType::Value) == host.store_has(&path)?)
+    pub fn allocated(&self, host: &impl Runtime) -> Result<bool, TezlinkAccountError> {
+        field_exists(self, host, BALANCE_PATH).map(|opt_path| opt_path.is_some())
     }
 
     pub fn simulate_spending(
         &self,
         host: &impl Runtime,
         amount: &Narith,
-    ) -> Result<Option<Narith>, tezos_storage::error::Error> {
+    ) -> Result<Option<Narith>, TezlinkAccountError> {
         let balance = self.balance(host)?;
         let new_balance = balance
             .0
@@ -285,10 +394,20 @@ impl TezlinkOriginatedAccount {
     pub fn from_kt1(
         context: &context::Context,
         kt1: &ContractKt1Hash,
-    ) -> Result<Self, tezos_storage::error::Error> {
-        let index = context::contracts::index(context)?;
+    ) -> Result<Self, TezlinkAccountError> {
         let contract = Contract::Originated(kt1.clone());
-        let path = concat(&index, &account_path(&contract)?)?;
+        let index = context::contracts::index(context).map_err(|e| {
+            TezlinkAccountError::Account(
+                contract.clone(),
+                InvalidAccountConversion::Path(e),
+            )
+        })?;
+        let path = concat(&index, &account_path(&contract)?).map_err(|e| {
+            TezlinkAccountError::Account(
+                contract.clone(),
+                InvalidAccountConversion::Path(e),
+            )
+        })?;
         Ok(TezlinkOriginatedAccount {
             path,
             kt1: kt1.clone(),
@@ -298,66 +417,57 @@ impl TezlinkOriginatedAccount {
     pub fn from_contract(
         context: &context::Context,
         contract: &Contract,
-    ) -> Result<Self, tezos_storage::error::Error> {
+    ) -> Result<Self, TezlinkAccountError> {
         match contract {
             Contract::Originated(kt1) => Self::from_kt1(context, kt1),
-            _ => Err(tezos_storage::error::Error::ImplicitToOriginated),
+            _ => Err(TezlinkAccountError::Account(
+                contract.clone(),
+                InvalidAccountConversion::OriginatedToImplicit,
+            )),
         }
     }
 
-    pub fn code(
-        &self,
-        host: &impl Runtime,
-    ) -> Result<Vec<u8>, tezos_storage::error::Error> {
-        let path = concat(self.path(), &CODE_PATH)?;
-        Ok(host.store_read_all(&path)?)
+    pub fn code(&self, host: &impl Runtime) -> Result<Vec<u8>, TezlinkAccountError> {
+        read_field_bin(self, host, CODE_PATH)
     }
 
     fn set_code_size(
         &self,
         host: &mut impl Runtime,
         len: &Narith,
-    ) -> Result<(), tezos_storage::error::Error> {
-        let path = concat(self.path(), &CODE_SIZE_PATH)?;
-        store_bin(len, host, &path)
+    ) -> Result<(), TezlinkAccountError> {
+        write_field(self, host, CODE_SIZE_PATH, len)
     }
 
     pub fn set_code(
         &self,
         host: &mut impl Runtime,
         data: &[u8],
-    ) -> Result<u64, tezos_storage::error::Error> {
-        let path = concat(self.path(), &CODE_PATH)?;
-        host.store_write_all(&path, data)?;
+    ) -> Result<u64, TezlinkAccountError> {
+        write_field_bin(self, host, CODE_PATH, data)?;
         let code_size = data.len() as u64;
         self.set_code_size(host, &code_size.into())?;
         Ok(code_size)
     }
 
-    pub fn storage(
-        &self,
-        host: &impl Runtime,
-    ) -> Result<Vec<u8>, tezos_storage::error::Error> {
-        let path = concat(self.path(), &STORAGE_PATH)?;
-        Ok(host.store_read_all(&path)?)
+    pub fn storage(&self, host: &impl Runtime) -> Result<Vec<u8>, TezlinkAccountError> {
+        read_field_bin(self, host, STORAGE_PATH)
     }
 
     fn set_storage_size(
         &self,
         host: &mut impl Runtime,
         len: &Narith,
-    ) -> Result<(), tezos_storage::error::Error> {
-        let path = concat(self.path(), &STORAGE_SIZE_PATH)?;
-        store_bin(len, host, &path)
+    ) -> Result<(), TezlinkAccountError> {
+        write_field(self, host, STORAGE_SIZE_PATH, len)
     }
 
     pub fn set_storage(
         &self,
         host: &mut impl Runtime,
         data: &[u8],
-    ) -> Result<u64, tezos_storage::error::Error> {
-        let path = concat(self.path(), &STORAGE_PATH)?;
-        host.store_write_all(&path, data)?;
+    ) -> Result<u64, TezlinkAccountError> {
+        write_field_bin(self, host, STORAGE_PATH, data)?;
         let storage_size = data.len() as u64;
         self.set_storage_size(host, &storage_size.into())?;
         Ok(storage_size)
@@ -367,18 +477,15 @@ impl TezlinkOriginatedAccount {
         &self,
         host: &mut impl Runtime,
         paid: &Narith,
-    ) -> Result<(), tezos_storage::error::Error> {
-        let path = concat(self.path(), &PAID_BYTES)?;
-        store_bin(paid, host, &path)
+    ) -> Result<(), TezlinkAccountError> {
+        write_field(self, host, PAID_BYTES, paid)
     }
-
     fn set_used_bytes(
         &self,
         host: &mut impl Runtime,
         used: &Narith,
-    ) -> Result<(), tezos_storage::error::Error> {
-        let path = concat(self.path(), &USED_BYTES)?;
-        store_bin(used, host, &path)
+    ) -> Result<(), TezlinkAccountError> {
+        write_field(self, host, USED_BYTES, used)
     }
 
     pub fn init(
@@ -386,7 +493,7 @@ impl TezlinkOriginatedAccount {
         host: &mut impl Runtime,
         code: &[u8],
         storage: &[u8],
-    ) -> Result<Narith, tezos_storage::error::Error> {
+    ) -> Result<Narith, TezlinkAccountError> {
         // Set the smart contract code and its size
         let code_size = self.set_code(host, code)?;
 
@@ -413,6 +520,7 @@ mod test {
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_smart_rollup::host::Runtime;
     use tezos_smart_rollup_host::path::Path;
+    use tezos_storage::store_bin;
 
     /// obtained by `octez-client show address bootstrap1` in mockup mode
     const BOOTSTRAP1_PKH: &str = "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx";

@@ -110,12 +110,6 @@ impl From<GenStorageError> for AccountStorageError {
             GenStorageError::InvalidLoadValue { expected, actual } => {
                 AccountStorageError::InvalidLoadValue { expected, actual }
             }
-            GenStorageError::ImplicitToOriginated => {
-                AccountStorageError::ImplicitToOriginated
-            }
-            GenStorageError::OriginatedToImplicit => {
-                AccountStorageError::OriginatedToImplicit
-            }
         }
     }
 }

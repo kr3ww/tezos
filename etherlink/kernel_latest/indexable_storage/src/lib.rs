@@ -67,12 +67,6 @@ impl From<GenStorageError> for IndexableStorageError {
             GenStorageError::BinWriteError(msg) => {
                 IndexableStorageError::BinWriteError(msg)
             }
-            GenStorageError::ImplicitToOriginated => {
-                IndexableStorageError::ImplicitToOriginated
-            }
-            GenStorageError::OriginatedToImplicit => {
-                IndexableStorageError::OriginatedToImplicit
-            }
         }
     }
 }

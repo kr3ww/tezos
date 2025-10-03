@@ -242,8 +242,6 @@ impl From<GenStorageError> for Error {
                 Error::Encoding(EncodingError::BinWriterError(msg))
             }
             GenStorageError::NomReadError(msg) => Error::NomReadError(msg),
-            GenStorageError::ImplicitToOriginated => Error::ImplicitToOriginated,
-            GenStorageError::OriginatedToImplicit => Error::OriginatedToImplicit,
         }
     }
 }
