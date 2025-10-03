@@ -18,72 +18,95 @@ type error += Inconsistent_number_of_bootstrap_accounts
 
 type starter_constants = Mainnet | Sandbox | Test
 
+let start_with ?(constants_name = "custom") (constants : constants) :
+    (unit, constants) scenarios =
+  Action
+    (fun () ->
+      Log.info ~color:begin_end_color "-- Begin test --" ;
+      Log.info "Loading constants: %s." constants_name ;
+      Lwt_result_syntax.return constants)
+
+let start_with_list (list : (string * constants) list) :
+    (unit, constants) scenarios =
+  match list with
+  | [] ->
+      Stdlib.failwith
+        (Format.asprintf "%s: Cannot build scenarios from empty list" __LOC__)
+  | _ ->
+      fold
+        (fun (constants_name, constants) ->
+          Tag ("constants: " ^ constants_name)
+          --> start_with ~constants_name constants)
+        list
+
 let start ~(constants : starter_constants) : (unit, constants) scenarios =
-  let constants, name =
+  let constants, constants_name =
     match constants with
     | Mainnet -> (Default_parameters.constants_mainnet, "mainnet")
     | Sandbox -> (Default_parameters.constants_sandbox, "sandbox")
     | Test -> (Default_parameters.constants_test, "test")
   in
-  Action
-    (fun () ->
-      Log.info ~color:begin_end_color "-- Begin test --" ;
-      Log.info "Loading constants_%s." name ;
-      Lwt_result_syntax.return constants)
+  start_with ~constants_name constants
 
-let start_with ~(constants : constants) : (unit, constants) scenarios =
-  Action
-    (fun () ->
-      Log.info ~color:begin_end_color "-- Begin test --" ;
-      Log.info "Loading custom constants." ;
-      Lwt_result_syntax.return constants)
-
-let start_with_list ~(constants : (string * constants) list) :
-    (unit, constants) scenarios =
-  match constants with
-  | [] ->
-      Stdlib.failwith
-        (Format.asprintf "%s: Cannot build scenarios from empty list" __LOC__)
-  | _ -> fold_tag (fun constants -> start_with ~constants) constants
+let default_constants ?(base = Test) ?(reward_per_block = 0L)
+    ?(deactivate_dynamic = false) ?blocks_per_cycle
+    ?delegate_parameters_activation_delay () =
+  let constants, constants_name =
+    match base with
+    | Mainnet -> (Default_parameters.constants_mainnet, "mainnet")
+    | Sandbox -> (Default_parameters.constants_sandbox, "sandbox")
+    | Test -> (Default_parameters.constants_test, "test")
+  in
+  let base_total_issued_per_minute = Tez.of_mutez reward_per_block in
+  let set_opt f opt c = match opt with None -> c | Some x -> f x c in
+  let constants =
+    constants
+    |>
+    (* Note: It's 12 in Default_parameters.constants_test *)
+    set_opt S.blocks_per_cycle blocks_per_cycle
+    |> set_opt
+         S.delegate_parameters_activation_delay
+         delegate_parameters_activation_delay
+    |> S.issuance_weights
+         {
+           base_total_issued_per_minute;
+           baking_reward_fixed_portion_weight = 1;
+           baking_reward_bonus_weight = 0;
+           attesting_reward_weight = 0;
+           seed_nonce_revelation_tip_weight = 0;
+           vdf_revelation_tip_weight = 0;
+           dal_rewards_weight = 0;
+         }
+    |> S.liquidity_baking_subsidy Tez.zero
+    |> S.minimal_block_delay Protocol.Alpha_context.Period.one_minute
+    |> S.cost_per_byte Tez.zero
+    |> S.consensus_threshold_size 0
+    (* Make abaab never activate by default *)
+    |> S.all_bakers_attest_activation_threshold {numerator = 2; denominator = 1}
+  in
+  let constants =
+    if deactivate_dynamic then
+      S.Adaptive_issuance.Adaptive_rewards_params.max_bonus
+        (Protocol.Issuance_bonus_repr.max_bonus_parameter_of_Q_exn Q.zero)
+        constants
+    else constants
+  in
+  (constants, constants_name)
 
 (** Initializes the constants for testing, with well chosen default values.
     Recommended over [start] or [start_with] *)
-let init_constants ?(default = Test) ?(reward_per_block = 0L)
-    ?(deactivate_dynamic = false) ?blocks_per_cycle
+let init_constants ?base ?reward_per_block ?deactivate_dynamic ?blocks_per_cycle
     ?delegate_parameters_activation_delay () =
-  let base_total_issued_per_minute = Tez.of_mutez reward_per_block in
-  start ~constants:default
-  -->
-  (* default for tests: 12 *)
-  set_opt S.blocks_per_cycle blocks_per_cycle
-  --> set_opt
-        S.delegate_parameters_activation_delay
-        delegate_parameters_activation_delay
-  --> set
-        S.issuance_weights
-        {
-          base_total_issued_per_minute;
-          baking_reward_fixed_portion_weight = 1;
-          baking_reward_bonus_weight = 0;
-          attesting_reward_weight = 0;
-          seed_nonce_revelation_tip_weight = 0;
-          vdf_revelation_tip_weight = 0;
-          dal_rewards_weight = 0;
-        }
-  --> set S.liquidity_baking_subsidy Tez.zero
-  --> set S.minimal_block_delay Protocol.Alpha_context.Period.one_minute
-  --> set S.cost_per_byte Tez.zero
-  --> set S.consensus_threshold_size 0
-  (* Make abaab never activate by default *)
-  --> set
-        S.all_bakers_attest_activation_threshold
-        {numerator = 2; denominator = 1}
-  -->
-  if deactivate_dynamic then
-    set
-      S.Adaptive_issuance.Adaptive_rewards_params.max_bonus
-      (Protocol.Issuance_bonus_repr.max_bonus_parameter_of_Q_exn Q.zero)
-  else Empty
+  let constants, constants_name =
+    default_constants
+      ?base
+      ?reward_per_block
+      ?deactivate_dynamic
+      ?blocks_per_cycle
+      ?delegate_parameters_activation_delay
+      ()
+  in
+  start_with ~constants_name constants
 
 type init_delegate_spec = {
   name : string;
