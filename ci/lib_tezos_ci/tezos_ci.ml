@@ -1543,15 +1543,31 @@ module Cache = struct
     {tzjob with job = new_generic_job}
 
   let remove_cache_variables tzjob =
-    let variables =
+    let variables_opt =
       match tzjob.job with
       | Trigger_job job -> job.variables
       | Job job -> job.variables
     in
     (* main function that removes cache variables *)
     (* TODO dummy *)
-    let aux variables = variables in
-    let new_variables = aux variables in
+    let aux variables_opt =
+      let cache_vars =
+        [(* dune *) "DUNE_CACHE"; "DUNE_CACHE_STORAGE_MODE"; "DUNE_CACHE_ROOT"]
+      in
+      match variables_opt with
+      | None -> None
+      | Some variables -> (
+          let rule (var, _value) =
+            not (List.exists (String.equal var) cache_vars)
+          in
+          match List.filter rule variables with
+          | [] ->
+              None
+              (* To prevent skipping default variables:
+                 cf. https://docs.gitlab.com/ci/variables/#skip-default-variables-in-a-single-job *)
+          | l -> Some l)
+    in
+    let new_variables = aux variables_opt in
     let new_generic_job : Gitlab_ci.Types.generic_job =
       match tzjob.job with
       | Trigger_job job ->
