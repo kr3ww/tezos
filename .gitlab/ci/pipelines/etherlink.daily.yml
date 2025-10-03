@@ -135,7 +135,7 @@ oc.build_kernels:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh
+  - . ./scripts/ci/sccache-start.sh || true
   script:
   - make -f kernels.mk build
   - make -f etherlink.mk evm_kernel.wasm
@@ -185,7 +185,7 @@ etherlink.lint_wasm_runtime:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh
+  - . ./scripts/ci/sccache-start.sh || true
   script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
@@ -228,7 +228,7 @@ etherlink.unit_tests:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh
+  - . ./scripts/ci/sccache-start.sh || true
   script:
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -286,7 +286,7 @@ etherlink.test_evm_compatibility:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh
+  - . ./scripts/ci/sccache-start.sh || true
   script:
   - make -f etherlink.mk EVM_EVALUATION_FEATURES=disable-file-logs evm-evaluation-assessor
   - git clone --depth 1 --branch v14.1@etherlink https://github.com/functori/tests
@@ -332,7 +332,7 @@ etherlink.build_evm_node_static_arm64:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh
+  - . ./scripts/ci/sccache-start.sh || true
   script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
@@ -384,7 +384,7 @@ etherlink.build_evm_node_static_x86_64:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh
+  - . ./scripts/ci/sccache-start.sh || true
   script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
@@ -433,7 +433,7 @@ etherlink.test_firehose:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh
+  - . ./scripts/ci/sccache-start.sh || true
   script:
   - make -C etherlink/firehose check
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -472,7 +472,7 @@ etherlink.test_kernel:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh
+  - . ./scripts/ci/sccache-start.sh || true
   script:
   - make -f etherlink.mk check
   - make -f etherlink.mk test

@@ -112,7 +112,7 @@ octez-smart-rollup-node.build:static-arm64-binaries:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh
+  - . ./scripts/ci/sccache-start.sh || true
   script:
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
@@ -164,7 +164,7 @@ octez-smart-rollup-node.build:static-x86_64-binaries:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh
+  - . ./scripts/ci/sccache-start.sh || true
   script:
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)

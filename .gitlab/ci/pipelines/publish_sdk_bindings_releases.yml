@@ -80,7 +80,7 @@ build_python_sdk_linux:
   - export CARGO_NET_OFFLINE=false
   - . $HOME/.venv/bin/activate
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh
+  - . ./scripts/ci/sccache-start.sh || true
   script:
   - make -C contrib/sdk-bindings/rust -f python.mk build
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
@@ -125,7 +125,7 @@ build_python_sdk_macos:
   - pip install maturin==1.5.1
   - brew install sccache
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  - . ./scripts/ci/sccache-start.sh
+  - . ./scripts/ci/sccache-start.sh || true
   script:
   - make -C contrib/sdk-bindings/rust -f python.mk build
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
