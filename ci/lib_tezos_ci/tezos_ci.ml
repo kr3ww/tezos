@@ -1549,10 +1549,26 @@ module Cache = struct
       | Job job -> job.variables
     in
     (* main function that removes cache variables *)
-    (* TODO dummy *)
     let aux variables_opt =
       let cache_vars =
-        [(* dune *) "DUNE_CACHE"; "DUNE_CACHE_STORAGE_MODE"; "DUNE_CACHE_ROOT"]
+        (* dune *)
+        ["DUNE_CACHE"; "DUNE_CACHE_STORAGE_MODE"; "DUNE_CACHE_ROOT"]
+        (* sccache *)
+        @ [
+            "SCCACHE_DIR";
+            "SCCACHE_CACHE_SIZE";
+            "SCCACHE_ERROR_LOG";
+            "SCCACHE_IDLE_TIMEOUT";
+            "SCCACHE_LOG";
+          ]
+        (* cargo *)
+        @ ["CARGO_NET_OFFLINE"]
+        (* cargo targets *)
+        @ [
+            "OCTEZ_RUST_DEPS_TARGET_DIR";
+            "OCTEZ_RUSTZCASH_DEPS_TARGET_DIR";
+            "OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR";
+          ]
       in
       match variables_opt with
       | None -> None
