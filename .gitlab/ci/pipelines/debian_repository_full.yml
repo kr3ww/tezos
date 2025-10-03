@@ -8,11 +8,6 @@ default:
     when:
     - script_failure
     - runner_system_failure
-  cache:
-    key: dune_cache-$CI_JOB_NAME_SLUG
-    paths:
-    - $CI_PROJECT_DIR/_dune_cache
-    policy: pull-push
 
 workflow:
   rules:

@@ -125,6 +125,22 @@ type failure_type =
   | Scheduler_failure
   | Data_integrity_failure
 
+(** Retry configuration.
+
+    Retry at most [max] times (can be 0, 1, or 2).
+
+    If [when_] is non-empty, only retry for those specific error causes.
+
+    See {{:https://docs.gitlab.com/ee/ci/yaml/#retry}retry} in the GitLab
+    YAML keyword reference for more information. *)
+type retry = {max : int; when_ : failure_type list}
+
+type default = {
+  image : image option;
+  interruptible : bool option;
+  retry : retry option;
+}
+
 (** Policy for caches.
 
     - A [Pull_push] cache is pulled at the start of a job's execution and pushed at its termination. This is the default.
@@ -141,23 +157,6 @@ type cache = {
   paths : string list;
   policy : cache_policy;
   fallback_keys : string list option;
-}
-
-(** Retry configuration.
-
-    Retry at most [max] times (can be 0, 1, or 2).
-
-    If [when_] is non-empty, only retry for those specific error causes.
-
-    See {{:https://docs.gitlab.com/ee/ci/yaml/#retry}retry} in the GitLab
-    YAML keyword reference for more information. *)
-type retry = {max : int; when_ : failure_type list}
-
-type default = {
-  image : image option;
-  interruptible : bool option;
-  retry : retry option;
-  cache : cache list option;
 }
 
 type service = {name : string}

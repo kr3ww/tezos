@@ -57,7 +57,6 @@ let%expect_test _ =
           image = Some (Image "alpine-or-something");
           interruptible = Some false;
           retry = None;
-          cache = None;
         };
       Types.Stages ["first"];
       Types.Include

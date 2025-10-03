@@ -28,22 +28,11 @@ open Tezos_ci.Cache
 type repository_pipeline = Full | Partial | Release
 
 let retry_default_config =
-  let job_cache_key_suffix =
-    Gitlab_ci.Predefined_vars.(show ci_job_name_slug)
-  in
-
-  let default_dune_cache =
-    let default_dune_cache_key = "dune_cache-" ^ job_cache_key_suffix in
-    let default_dune_cache_path = "$CI_PROJECT_DIR/_dune_cache" in
-    cache ~key:default_dune_cache_key [default_dune_cache_path]
-  in
-
   Gitlab_ci.Types.
     {
       image = None;
       interruptible = Some true;
       retry = Some {max = 2; when_ = [Script_failure; Runner_system_failure]};
-      cache = Some [default_dune_cache];
     }
 
 let cargo_home =

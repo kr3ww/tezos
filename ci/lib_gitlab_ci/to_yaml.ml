@@ -182,6 +182,14 @@ let enc_retry : retry -> value =
     if when_ = [] then int max
     else `O [("max", int max); ("when", array enc_failure_type when_)]
 
+let enc_default ({image; interruptible; retry} : default) : value =
+  obj_flatten
+    [
+      opt "image" enc_image image;
+      opt "interruptible" bool interruptible;
+      opt "retry" enc_retry retry;
+    ]
+
 let enc_coverage : coverage_report -> value =
  fun {coverage_format; path} ->
   obj_flatten
@@ -231,15 +239,6 @@ let enc_cache : cache -> value =
             | Push -> "push"
             | Pull_push -> "pull-push"))
         policy;
-    ]
-
-let enc_default ({image; interruptible; retry; cache} : default) : value =
-  obj_flatten
-    [
-      opt "image" enc_image image;
-      opt "interruptible" bool interruptible;
-      opt "retry" enc_retry retry;
-      opt "cache" (array1 enc_cache) cache;
     ]
 
 let enc_service ({name} : service) : value = `String name
