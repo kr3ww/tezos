@@ -103,7 +103,6 @@ impl<'a> ContractScript<'a> {
         self.code.interpret(ctx, arena, &mut stack)?;
 
         use TypedValue as V;
-
         // TODO: https://gitlab.com/tezos/tezos/-/issues/8061
         // Handle errors instead of panicking.
         let result = stack.pop().expect("empty execution stack");
@@ -3592,13 +3591,14 @@ mod interpreter_tests {
         ctx.big_map_storage = InMemoryLazyStorage::new();
         let big_map_id = ctx
             .big_map_storage
-            .big_map_new(&Type::Int, &Type::String)
+            .big_map_new(&Type::Int, &Type::String, false)
             .unwrap();
         ctx.big_map_storage
             .big_map_update(
                 &big_map_id,
                 TypedValue::int(1),
                 Some(TypedValue::String("foo".to_owned())),
+                false,
             )
             .unwrap();
         let content = big_map::BigMapContent::FromLazyStorage(big_map::BigMapFromId {
@@ -3777,7 +3777,7 @@ mod interpreter_tests {
         let mut ctx = Ctx::default();
         let big_map_id = ctx
             .big_map_storage
-            .big_map_new(&Type::Int, &Type::String)
+            .big_map_new(&Type::Int, &Type::String, false)
             .unwrap();
         ctx.big_map_storage
             .big_map_bulk_update(
@@ -3792,6 +3792,7 @@ mod interpreter_tests {
                         Some(TypedValue::String("bar".to_owned())),
                     ),
                 ],
+                false,
             )
             .unwrap();
         let content = big_map::BigMapContent::FromLazyStorage(big_map::BigMapFromId {
@@ -4232,10 +4233,10 @@ mod interpreter_tests {
             let mut ctx = Ctx::default();
             let id = ctx
                 .big_map_storage
-                .big_map_new(&Type::Int, &Type::String)
+                .big_map_new(&Type::Int, &Type::String, false)
                 .unwrap();
             ctx.big_map_storage
-                .big_map_bulk_update(&id, content)
+                .big_map_bulk_update(&id, content, false)
                 .unwrap();
             let content = big_map::BigMapContent::FromLazyStorage(big_map::BigMapFromId {
                 id: id.clone(),
@@ -4318,10 +4319,10 @@ mod interpreter_tests {
             let mut ctx = Ctx::default();
             let id = ctx
                 .big_map_storage
-                .big_map_new(&Type::Int, &Type::String)
+                .big_map_new(&Type::Int, &Type::String, false)
                 .unwrap();
             ctx.big_map_storage
-                .big_map_bulk_update(&id, content)
+                .big_map_bulk_update(&id, content, false)
                 .unwrap();
             let content = big_map::BigMapContent::FromLazyStorage(big_map::BigMapFromId {
                 id: id.clone(),
