@@ -11432,7 +11432,7 @@ let register ~protocols =
     protocols ;
   History_rpcs.test_commitments_history_rpcs protocols ;
   scenario_with_layer1_and_dal_nodes
-    ~tags:["amplification"]
+    ~tags:["amplification"; Tag.memory_hungry]
     ~bootstrap_profile:true
     ~l1_history_mode:Default_with_refutation
     ~redundancy_factor:2
@@ -11703,7 +11703,7 @@ let register ~protocols =
     test_ignore_topics_wrong_env
     protocols ;
   scenario_with_layer1_and_dal_nodes
-    ~tags:["amplification"; "ignore_topics"]
+    ~tags:["amplification"; "ignore_topics"; Tag.memory_hungry]
     ~bootstrap_profile:true
     ~wait_ready:true
     "Test amplification by ignoring topics"
