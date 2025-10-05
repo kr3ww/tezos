@@ -1102,6 +1102,8 @@ module type Tezlink = sig
   val verbose : bool
 
   val time_between_blocks : Tezos.Evm_node.time_between_blocks
+
+  val umami_port : int option
 end
 
 module Tezlink () : Tezlink = struct
@@ -1186,4 +1188,13 @@ module Tezlink () : Tezlink = struct
           (* `Tezos.Evm_node.Nothing` is a placeholder and will be ignored as we registered an error in Clap *)
           Tezos.Evm_node.Nothing
       | Some f -> Time_between_blocks f
+
+  let umami_port =
+    Clap.optional_int
+      ~section
+      ~long:"umami-port"
+      ~description:
+        "Set the port number of the Umami wallet. Requires the tzkt and \
+         dns-name options"
+      ()
 end

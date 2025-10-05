@@ -491,6 +491,77 @@ let add_service cloud ~name ~url =
   let () = toplog "New service: %s: %s" name url in
   Cloud.add_service cloud ~name ~url
 
+module Umami_process = struct
+  module Parameters = struct
+    type persistent_state = unit
+
+    type session_state = unit
+
+    let base_default_name = "umami"
+
+    let default_colors = Evm_node.daemon_default_colors
+  end
+
+  include Daemon.Make (Parameters)
+
+  let run ?runner ~port () =
+    let daemon =
+      create ?runner ~name:Parameters.base_default_name ~path:"sh" ()
+    in
+    run
+      ?runner
+      daemon
+      ()
+      ["-c"; sf "cd /tmp/umami-v2/apps/web && turbo preview -- --port %d" port]
+end
+
+let umami_patch ~rpc_url ~tzkt_api_url ~buy_tez_url =
+  sf
+    {|diff --git a/packages/tezos/src/Network.ts b/packages/tezos/src/Network.ts
+index 1d28850f..5c3058c4 100644
+--- a/packages/tezos/src/Network.ts
++++ b/packages/tezos/src/Network.ts
+@@ -16,6 +16,14 @@ export const GHOSTNET: Network = {
+   buyTezUrl: "https://faucet.ghostnet.teztnets.com/",
+ };
+ 
++export const CUSTOM: Network = {
++  name: "custom",
++  rpcUrl: "%s",
++  tzktApiUrl: "%s",
++  tzktExplorerUrl: "https://ghostnet.tzkt.io",
++  buyTezUrl: "%s",
++};
++
+ export const isDefault = (network: Network) => !!DefaultNetworks.find(n => n.name === network.name);
+ 
+-export const DefaultNetworks: Network[] = [MAINNET, GHOSTNET];
++export const DefaultNetworks: Network[] = [MAINNET, GHOSTNET, CUSTOM];
+|}
+    rpc_url
+    tzkt_api_url
+    buy_tez_url
+
+let init_umami agent ~rpc_url ~tzkt_api_url =
+  let runner = Agent.runner agent in
+  let patch_filename = Filename.temp_file "umami" "patch" in
+  let patch_dst = "/tmp/umami.patch" in
+  let out_chan = Stdlib.open_out patch_filename in
+  let patch_ppf = Format.formatter_of_out_channel out_chan in
+  let patch = umami_patch ~rpc_url ~tzkt_api_url ~buy_tez_url:"" in
+  Format.pp_print_string patch_ppf patch ;
+  close_out out_chan ;
+
+  (* Upload and delete the patch file. *)
+  let* (_ : string) =
+    Agent.copy ~destination:patch_dst ~source:patch_filename agent
+  in
+  let* () = Process.spawn "rm" [patch_filename] |> Process.check in
+  let* () = run_cmd agent (sf "cd /tmp/umami-v2 && git apply %s" patch_dst) in
+  let port = Agent.next_available_port agent in
+  let* () = Umami_process.run ?runner ~port () in
+  return port
+
 let register (module Cli : Scenarios_cli.Tezlink) =
   let () = toplog "Parsing CLI done" in
   let name = "tezlink-sequencer" in
@@ -703,23 +774,68 @@ let register (module Cli : Scenarios_cli.Tezlink) =
                   ~certificate:ssl.certificate
                   ~certificate_key:ssl.key
               in
-              let tzkt_nginx_config =
+              let* tzkt_nginx_config =
                 match tzkt_api_info_opt with
-                | None -> []
+                | None -> return []
                 | Some (endpoint, port) ->
-                    let port = port_of_option tezlink_sequencer_agent port in
-                    let proxy_pass =
+                    let tzkt_port =
+                      port_of_option tezlink_sequencer_agent port
+                    in
+                    let tzkt_proxy_pass =
                       (* The trailing / is mandatory, otherwise the reverse proxy
                          won't be able to serve services with a path. *)
                       Client.string_of_endpoint endpoint ^ "/"
                     in
-                    Nginx_reverse_proxy.simple_ssl_node
-                      ~server_name:full_name
-                      ~port
-                      ~location:"/"
-                      ~proxy_pass
-                      ~certificate:ssl.certificate
-                      ~certificate_key:ssl.key
+                    let port =
+                      port_of_option tezlink_sequencer_agent Cli.umami_port
+                    in
+                    let rpc_url =
+                      Client.string_of_endpoint
+                        (Foreign_endpoint
+                           (Endpoint.make
+                              ~host:full_name
+                              ~scheme:"https"
+                              ~port:public_rpc_port
+                              ()))
+                    in
+                    let tzkt_api_url =
+                      Client.string_of_endpoint
+                        (Foreign_endpoint
+                           (Endpoint.make
+                              ~host:full_name
+                              ~scheme:"https"
+                              ~port:tzkt_port
+                              ()))
+                    in
+                    let* internal_port =
+                      init_umami tezlink_sequencer_agent ~rpc_url ~tzkt_api_url
+                    in
+                    let proxy_pass =
+                      let endpoint =
+                        Client.Foreign_endpoint
+                          (Endpoint.make
+                             ~host:"localhost"
+                             ~scheme:"http"
+                             ~port:internal_port
+                             ())
+                      in
+                      Client.string_of_endpoint endpoint ^ "/"
+                    in
+                    return
+                    @@ Nginx_reverse_proxy.simple_ssl_node
+                         ~server_name:full_name
+                         ~port:tzkt_port
+                         ~location:"/"
+                         ~proxy_pass:tzkt_proxy_pass
+                         ~certificate:ssl.certificate
+                         ~certificate_key:ssl.key
+                    @ Nginx_reverse_proxy.simple_ssl_node
+                        ~server_name:full_name
+                        ~port
+                        ~location:"/"
+                        ~proxy_pass
+                        ~certificate:ssl.certificate
+                        ~certificate_key:ssl.key
               in
               Nginx_reverse_proxy.init
                 ~agent:tezlink_sequencer_agent
