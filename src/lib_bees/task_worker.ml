@@ -150,6 +150,26 @@ let get_worker () =
           worker_instance := Some w ;
           w)
 
+let shutdown () =
+  Mutex.lock worker_lock ;
+  Fun.protect
+    ~finally:(fun () -> Mutex.unlock worker_lock)
+    (fun () ->
+      (match Sys.getenv_opt "OCTEZ_BEES_TEST_LOG" with
+      | Some ("1" | "true" | "yes") ->
+          Format.eprintf "[task_worker] shutdown: enter@."
+      | _ -> ()) ;
+      match !worker_instance with
+      | None -> ()
+      | Some w -> (
+          Worker.shutdown_eio w ;
+          worker := make_worker () ;
+          worker_instance := None ;
+          match Sys.getenv_opt "OCTEZ_BEES_TEST_LOG" with
+          | Some ("1" | "true" | "yes") ->
+              Format.eprintf "[task_worker] shutdown: exit@."
+          | _ -> ()))
+
 let launch_task_and_wait name on_request ?on_completion param =
   let r = Request.Task {name; on_request; param; on_completion} in
   Worker.Queue.push_request_and_wait_eio (get_worker ()) r
