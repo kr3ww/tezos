@@ -81,19 +81,50 @@ let default_max_domains = max (min (Domain.recommended_domain_count () / 2) 8) 1
 
 let number_of_domains = default_max_domains
 
+let current_domains = ref default_max_domains
+
+let rec is_worker_launch_resource_error = function
+  | Unix.Unix_error (Unix.ENOMEM, _, _) -> true
+  | Invalid_argument msg
+    when String.equal msg "Can't resolve already-resolved promise" ->
+      (* Treat Eio promise double-resolution as a transient resource failure:
+         races in worker startup can trigger it and retrying recovers cleanly. *)
+      true
+  | Eio.Exn.Multiple trace ->
+      List.exists (fun (exn, _) -> is_worker_launch_resource_error exn) trace
+  | _ -> false
+
+let rec launch_worker_with_domains table domains =
+  match
+    try
+      Ok
+        (Worker.launch_eio
+           ~domains
+           table
+           ~name:"shared task worker"
+           ()
+           (module Handlers))
+    with exn -> Error exn
+  with
+  | Ok (Ok w) ->
+      current_domains := domains ;
+      w
+  | Ok (Error _) -> assert false
+  | Error exn ->
+      Hive.async_lwt (fun () ->
+          Task_worker_events.(
+            emit worker_launch_failed (Printexc.to_string exn, domains))) ;
+      if domains > 1 && is_worker_launch_resource_error exn then (
+        let next_domains = max 1 (domains / 2) in
+        Hive.async_lwt (fun () ->
+            Task_worker_events.(emit worker_retrying next_domains)) ;
+        launch_worker_with_domains table next_domains)
+      else raise exn
+
 let make_worker () =
   let table = Worker.create_table Queue in
   Eio.Lazy.from_fun ~cancel:`Protect @@ fun () ->
-  match
-    Worker.launch_eio
-      ~domains:number_of_domains
-      table
-      ~name:"shared task worker"
-      ()
-      (module Handlers)
-  with
-  | Ok w -> w
-  | Error _ -> assert false
+  launch_worker_with_domains table !current_domains
 
 let worker_lock = Mutex.create ()
 
@@ -120,6 +151,20 @@ let get_worker () =
           in
           worker_instance := Some w ;
           w)
+
+let shutdown () =
+  Mutex.lock worker_lock ;
+  Fun.protect
+    ~finally:(fun () -> Mutex.unlock worker_lock)
+    (fun () ->
+      Hive.async_lwt (fun () -> Task_worker_events.(emit shutdown_enter ())) ;
+      match !worker_instance with
+      | None -> ()
+      | Some w ->
+          Worker.shutdown_eio w ;
+          worker := make_worker () ;
+          worker_instance := None ;
+          Hive.async_lwt (fun () -> Task_worker_events.(emit shutdown_exit ())))
 
 let launch_task_and_wait name on_request ?on_completion param =
   let r = Request.Task {name; on_request; param; on_completion} in
