@@ -43,6 +43,7 @@ module Types = struct
 end
 
 module Worker = Worker.MakeSingle (Name) (Request) (Types)
+module Events = Task_worker_events
 
 type task_worker = Worker.infinite Worker.queue Worker.t
 
@@ -81,34 +82,71 @@ let default_max_domains = max (min (Domain.recommended_domain_count () / 2) 8) 1
 
 let number_of_domains = default_max_domains
 
+let desired_domains = ref default_max_domains
+
+let current_domains = ref default_max_domains
+
+let rec is_worker_launch_resource_error = function
+  | Unix.Unix_error (Unix.ENOMEM, _, _) -> true
+  | Invalid_argument msg
+    when String.equal msg "Can't resolve already-resolved promise" ->
+      true
+  | Eio.Exn.Multiple trace ->
+      List.exists (fun (exn, _) -> is_worker_launch_resource_error exn) trace
+  | _ -> false
+
+let rec launch_worker_with_domains table ~requested_domains domains =
+  match
+    try
+      Ok
+        (Worker.launch_eio
+           ~domains
+           table
+           ~name:"shared task worker"
+           ()
+           (module Handlers))
+    with exn -> Error exn
+  with
+  | Ok (Ok w) ->
+      current_domains := domains ;
+      (if domains <> requested_domains then
+         Events.(
+           emit__dont_wait__use_with_care
+             worker_launch_degraded
+             (requested_domains, domains))) ;
+      w
+  | Ok (Error _) -> assert false
+  | Error exn ->
+      Events.(
+        emit__dont_wait__use_with_care
+          worker_launch_failed
+          (Printexc.to_string exn, domains)) ;
+      if domains > 1 && is_worker_launch_resource_error exn then (
+        let next_domains = max 1 (domains / 2) in
+        Events.(emit__dont_wait__use_with_care worker_retrying) next_domains ;
+        launch_worker_with_domains table ~requested_domains next_domains)
+      else raise exn
+
 let make_worker () =
   let table = Worker.create_table Queue in
   Eio.Lazy.from_fun ~cancel:`Protect @@ fun () ->
-  match
-    Worker.launch_eio
-      ~domains:number_of_domains
-      table
-      ~name:"shared task worker"
-      ()
-      (module Handlers)
-  with
-  | Ok w -> w
-  | Error _ -> assert false
+  launch_worker_with_domains
+    table
+    ~requested_domains:!desired_domains
+    !desired_domains
 
-let worker_lock = Mutex.create ()
+let worker_lock = Eio.Mutex.create ()
 
 let worker = ref (make_worker ())
 
 let worker_instance : task_worker option ref = ref None
 
-(* [get_worker] returns a worker instance, creating it if it doesn't exist.
-   Access is protected by a mutex to prevent race conditions from multiple
-   domains. *)
+let with_worker_state f =
+  Eio.Mutex.lock worker_lock ;
+  Fun.protect ~finally:(fun () -> Eio.Mutex.unlock worker_lock) f
+
 let get_worker () =
-  Mutex.lock worker_lock ;
-  Fun.protect
-    ~finally:(fun () -> Mutex.unlock worker_lock)
-    (fun () ->
+  with_worker_state (fun () ->
       match !worker_instance with
       | Some w -> w
       | None ->
@@ -121,6 +159,27 @@ let get_worker () =
           worker_instance := Some w ;
           w)
 
+let shutdown () =
+  with_worker_state (fun () ->
+      let log_shutdown phase =
+        match Sys.getenv_opt "OCTEZ_BEES_TEST_LOG" with
+        | Some ("1" | "true" | "yes") ->
+            Format.eprintf "[task_worker] shutdown: %s@." phase
+        | _ -> ()
+      in
+      match !worker_instance with
+      | None -> ()
+      | Some w ->
+          log_shutdown "enter" ;
+          Events.(emit__dont_wait__use_with_care shutdown_enter) () ;
+          Fun.protect
+            ~finally:(fun () ->
+              Events.(emit__dont_wait__use_with_care shutdown_exit) () ;
+              log_shutdown "exit")
+            (fun () ->
+              Worker.shutdown_eio w ;
+              worker := make_worker () ;
+              worker_instance := None))
 let launch_task_and_wait name on_request ?on_completion param =
   let r = Request.Task {name; on_request; param; on_completion} in
   Worker.Queue.push_request_and_wait_eio (get_worker ()) r
