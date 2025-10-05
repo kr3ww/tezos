@@ -26,6 +26,12 @@ val launch_worker :
     [bee_name]. *)
 val get_error : string -> exn option
 
+(** [remove_worker bee_name] removes the worker identified by [bee_name] from
+    the hive registry. Note: This does not cancel the worker's switch or stop
+    its running domains. The worker loop will continue executing. Intended for
+    debugging lifecycle issues only. *)
+val remove_worker : string -> unit
+
 (** Delegate the execution of an Lwt promise to a specialized worker. Beware of
     the fact that the Lwt.t promise won't be resolved as soon as [async_lwt]
     returns, but (as suggested by the function name) asynchronously.

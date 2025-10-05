@@ -15,11 +15,30 @@ type worker =
       -> worker
 
 module WorkerTbl = struct
-  type t = worker String.Hashtbl.t
+  module Htbl = Saturn.Htbl
 
-  let create ~initial_size = String.Hashtbl.create initial_size
+  module String_key = struct
+    type t = string
 
-  let find_opt tbl ~name = String.Hashtbl.find_opt tbl name
+    let equal = String.equal
+
+    let hash = Stdlib.Hashtbl.hash
+  end
+
+  type t = (string, worker) Htbl.t
+
+  let create ~initial_size =
+    let min_buckets = max 1 initial_size in
+    Htbl.create ~hashed_type:(module String_key) ~min_buckets ()
+
+  let find_opt tbl ~name = Htbl.find_opt tbl name
+
+  let rec replace tbl ~name worker =
+    if Htbl.try_add tbl name worker then ()
+    else if Htbl.try_set tbl name worker then ()
+    else replace tbl ~name worker
+
+  let remove tbl ~name = ignore (Htbl.try_remove tbl name)
 end
 
 type t = {
@@ -81,11 +100,15 @@ let launch_worker (type worker) ?switch (worker : worker) ~bee_name ~domains
     Eio.Fiber.fork_daemon ~sw:switch (fun () ->
         Eio.Domain_manager.run env#domain_mgr (fun () -> worker_loop i worker))
   done ;
-  String.Hashtbl.add
+  WorkerTbl.replace
     workers
-    bee_name
+    ~name:bee_name
     (Worker
        {worker; launched = Time.System.now (); subdomains = domains; switch})
+
+let remove_worker bee_name =
+  let {workers; _} = hive in
+  WorkerTbl.remove workers ~name:bee_name
 
 let get_error bee_name =
   let {workers; _} = hive in
