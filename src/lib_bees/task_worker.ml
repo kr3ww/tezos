@@ -81,19 +81,48 @@ let default_max_domains = max (min (Domain.recommended_domain_count () / 2) 8) 1
 
 let number_of_domains = default_max_domains
 
+let current_domains = ref default_max_domains
+
+let rec is_worker_launch_resource_error = function
+  | Unix.Unix_error (Unix.ENOMEM, _, _) -> true
+  | Invalid_argument msg
+    when String.equal msg "Can't resolve already-resolved promise" ->
+      true
+  | Eio.Exn.Multiple trace ->
+      List.exists (fun (exn, _) -> is_worker_launch_resource_error exn) trace
+  | _ -> false
+
+let rec launch_worker_with_domains table domains =
+  match
+    try
+      Ok
+        (Worker.launch_eio
+           ~domains
+           table
+           ~name:"shared task worker"
+           ()
+           (module Handlers))
+    with exn -> Error exn
+  with
+  | Ok (Ok w) ->
+      current_domains := domains ;
+      w
+  | Ok (Error _) -> assert false
+  | Error exn ->
+      Format.eprintf
+        "[task_worker] worker launch failed with %s (domains=%d)@."
+        (Printexc.to_string exn)
+        domains ;
+      if domains > 1 && is_worker_launch_resource_error exn then (
+        let next_domains = max 1 (domains / 2) in
+        Format.eprintf "[task_worker] retrying with %d domains@." next_domains ;
+        launch_worker_with_domains table next_domains)
+      else raise exn
+
 let make_worker () =
   let table = Worker.create_table Queue in
   Eio.Lazy.from_fun ~cancel:`Protect @@ fun () ->
-  match
-    Worker.launch_eio
-      ~domains:number_of_domains
-      table
-      ~name:"shared task worker"
-      ()
-      (module Handlers)
-  with
-  | Ok w -> w
-  | Error _ -> assert false
+  launch_worker_with_domains table !current_domains
 
 let worker_lock = Mutex.create ()
 
