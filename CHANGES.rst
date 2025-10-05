@@ -25,6 +25,12 @@ be documented here either.
 General
 -------
 
+- Made ``lib_bees`` workers thread-safe for OCaml 5.x Eio domains. The worker
+  registry now uses Saturn lock-free hash tables for concurrent access, and
+  worker instance management uses proper synchronization primitives. This fixes
+  race conditions that could occur when multiple domains interact with the Bees
+  worker pool simultaneously. (MR :gl:`!XXXXX`)
+
 Node
 ----
 
