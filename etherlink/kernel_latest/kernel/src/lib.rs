@@ -29,7 +29,7 @@ use storage::{
     STORAGE_VERSION_PATH,
 };
 use tezos_crypto_rs::hash::ContractKt1Hash;
-use tezos_evm_logging::{log, Level::*, Verbosity};
+use tezos_evm_logging::{log, ot_trace, Level::*, Verbosity, __function__};
 use tezos_evm_runtime::internal_runtime::InternalRuntime;
 use tezos_evm_runtime::runtime::{KernelHost, Runtime};
 use tezos_smart_rollup::entrypoint;
@@ -97,6 +97,7 @@ fn switch_to_public_rollup<Host: Runtime>(host: &mut Host) -> Result<(), Error> 
 }
 
 pub fn stage_zero<Host: Runtime>(host: &mut Host) -> Result<MigrationStatus, Error> {
+    ot_trace!(host, __function__!());
     log!(host, Debug, "Entering stage zero.");
     init_storage_versioning(host)?;
     switch_to_public_rollup(host)?;
@@ -113,6 +114,7 @@ pub fn stage_one<Host: Runtime>(
     chain_config: &chains::ChainConfig,
     configuration: &mut Configuration,
 ) -> Result<StageOneStatus, anyhow::Error> {
+    ot_trace!(host, __function__!());
     log!(host, Debug, "Entering stage one.");
     log!(host, Debug, "Chain Configuration: {}", chain_config);
     log!(host, Debug, "Configuration: {}", configuration);
@@ -223,6 +225,7 @@ fn retrieve_block_fees<Host: Runtime>(
 }
 
 pub fn run<Host: Runtime>(host: &mut Host) -> Result<(), anyhow::Error> {
+    ot_trace!(host, __function__!());
     let chain_id = retrieve_chain_id(host).context("Failed to retrieve chain id")?;
 
     // We always start by doing the migration if needed.

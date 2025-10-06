@@ -34,7 +34,7 @@ use revm::primitives::hardfork::SpecId;
 use revm_etherlink::inspectors::TracerInput;
 use tezos_ethereum::block::BlockConstants;
 use tezos_ethereum::transaction::TransactionHash;
-use tezos_evm_logging::{log, Level::*, Verbosity};
+use tezos_evm_logging::{log, ot_trace, Level::*, Verbosity, __function__};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_evm_runtime::safe_storage::SafeStorage;
 use tezos_smart_rollup::outbox::OutboxQueue;
@@ -443,6 +443,7 @@ pub fn produce<Host: Runtime, ChainConfig: ChainConfigTrait>(
     sequencer_pool_address: Option<H160>,
     tracer_input: Option<TracerInput>,
 ) -> Result<ComputationResult, anyhow::Error> {
+    ot_trace!(host, __function__!());
     let da_fee_per_byte = crate::retrieve_da_fee(host)?;
 
     let kernel_upgrade = upgrade::read_kernel_upgrade(host)?;
