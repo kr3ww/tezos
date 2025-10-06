@@ -13,7 +13,7 @@ pub struct Scope {
 }
 
 impl Scope {
-    pub fn new(root: OpenTelemetryScope) -> Self {
+    pub const fn new(root: OpenTelemetryScope) -> Self {
         Self {
             root,
             scopes: vec![],

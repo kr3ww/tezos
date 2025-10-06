@@ -68,7 +68,7 @@ unsafe impl FromValue for OCamlBytes {
 pub struct ContextHash([u8; 32]);
 
 impl ContextHash {
-    pub fn as_bytes(&self) -> &[u8; 32] {
+    pub const fn as_bytes(&self) -> &[u8; 32] {
         &self.0
     }
 }
@@ -89,7 +89,7 @@ unsafe impl FromValue for ContextHash {
 pub struct SmartRollupAddress([u8; 20]);
 
 impl SmartRollupAddress {
-    pub fn as_bytes(&self) -> &[u8; 20] {
+    pub const fn as_bytes(&self) -> &[u8; 20] {
         &self.0
     }
 }
