@@ -1,14 +1,17 @@
 // SPDX-FileCopyrightText: 2024 Nomadic Labs <contact@nomadic-labs.com>
+// SPDX-FileCopyrightText: 2025 Functori <contact@functori.com>
 
 //! Implementation of the `write_debug` function based on Rust login crate. Isolated in its own
 //! module to more easily control if it should be displayed or not.
 
 use log::{debug, error, info, warn};
+use tracing::info_span;
 
 const INFO_TAG: &'static str = "[Info] ";
 const DEBUG_TAG: &'static str = "[Debug] ";
 const ERROR_TAG: &'static str = "[Error] ";
 const FATAL_TAG: &'static str = "[Fatal] ";
+const OTEL_TAG: &'static str = "[OTel] ";
 
 fn trim_log<'a, 'b>(tag: &'a str, msg: &'b str) -> &'b str {
     msg[tag.len()..].trim()
@@ -20,6 +23,9 @@ pub fn write_debug(msg: &[u8]) {
         Ok(log) if log.starts_with(DEBUG_TAG) => debug!("{}", trim_log(DEBUG_TAG, log)),
         Ok(log) if log.starts_with(ERROR_TAG) => warn!("{}", trim_log(ERROR_TAG, log)),
         Ok(log) if log.starts_with(FATAL_TAG) => error!("{}", trim_log(FATAL_TAG, log)),
+        Ok(log) if log.starts_with(OTEL_TAG) => {
+            info_span!("ot-kernel-trace", traced_function = %trim_log(OTEL_TAG, log));
+        }
         _ => (),
     }
 }
