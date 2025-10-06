@@ -179,6 +179,10 @@ module Make_daemon (Agent : AGENT) :
     else () ;
 
     let agent_thread = Agent.run_command plugin state.cctxt state.command in
+    ()
+    [@profiler.overwrite
+      let (module P) = plugin in
+      P.may_start_profiler state.cctxt#get_base_dir] ;
     Lwt.pick [agent_thread; cancel_promise]
 
   (** [spawn_baker protocol_hash] spawns a new baker process for the given [protocol_hash]. *)

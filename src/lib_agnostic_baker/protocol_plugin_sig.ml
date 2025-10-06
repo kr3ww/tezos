@@ -55,4 +55,6 @@ module type S = sig
   module Baker_commands_helpers : BAKER_COMMANDS_HELPERS
 
   module Accuser_commands_helpers : ACCUSER_COMMANDS_HELPERS
+
+  val may_start_profiler : string -> unit
 end

@@ -25,6 +25,8 @@
 
 (** Daemons directly supported by lib_delegate *)
 
+val may_start_profiler : string -> unit
+
 (** {1 Baker daemon} *)
 module Baker : sig
   val run :

@@ -10,6 +10,8 @@ module Plugin : Protocol_plugin_sig.S = struct
 
   module Baker_commands_helpers = Baker_commands_helpers
   module Accuser_commands_helpers = Accuser_commands_helpers
+
+  let may_start_profiler = Client_daemon.may_start_profiler
 end
 
 let () = Protocol_plugins.register (module Plugin)
