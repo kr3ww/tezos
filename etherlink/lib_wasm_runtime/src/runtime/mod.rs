@@ -142,16 +142,16 @@ const DIONYSUS_R1_ROOT_HASH_HEX: &'static str =
     "1f533dbc6404cf6b05c8df6b6b879f96299fb0d6b661d26152ce3297bc22d550";
 
 impl NativeKernel {
-    fn of_root_hash(root_hash: &ContextHash) -> Option<NativeKernel> {
+    fn of_root_hash(root_hash: &ContextHash) -> Option<Self> {
         let root_hash_hex = hex::encode(root_hash.as_bytes());
         trace!("kernel root hash {root_hash_hex}");
 
         match root_hash_hex.as_str() {
-            BIFROST_ROOT_HASH_HEX => Some(NativeKernel::Bifrost),
-            CALYPSO_ROOT_HASH_HEX => Some(NativeKernel::Calypso),
-            CALYPSO2_ROOT_HASH_HEX => Some(NativeKernel::Calypso2),
-            DIONYSUS_ROOT_HASH_HEX => Some(NativeKernel::Dionysus),
-            DIONYSUS_R1_ROOT_HASH_HEX => Some(NativeKernel::DionysusR1),
+            BIFROST_ROOT_HASH_HEX => Some(Self::Bifrost),
+            CALYPSO_ROOT_HASH_HEX => Some(Self::Calypso),
+            CALYPSO2_ROOT_HASH_HEX => Some(Self::Calypso2),
+            DIONYSUS_ROOT_HASH_HEX => Some(Self::Dionysus),
+            DIONYSUS_R1_ROOT_HASH_HEX => Some(Self::DionysusR1),
             _ => None,
         }
     }

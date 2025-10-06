@@ -15,7 +15,7 @@ unsafe impl ToValue for EvmTree {
 
 unsafe impl FromValue for EvmTree {
     fn from_value(value: Value) -> Self {
-        EvmTree(value)
+        Self(value)
     }
 }
 
@@ -40,7 +40,7 @@ unsafe impl ToValue for OCamlString {
 
 unsafe impl FromValue for OCamlString {
     fn from_value(value: Value) -> Self {
-        OCamlString(value)
+        Self(value)
     }
 }
 
@@ -60,7 +60,7 @@ unsafe impl ToValue for OCamlBytes {
 
 unsafe impl FromValue for OCamlBytes {
     fn from_value(value: Value) -> Self {
-        OCamlBytes(value)
+        Self(value)
     }
 }
 
@@ -81,7 +81,7 @@ unsafe impl ToValue for ContextHash {
 
 unsafe impl FromValue for ContextHash {
     fn from_value(value: Value) -> Self {
-        ContextHash(FromValue::from_value(value))
+        Self(FromValue::from_value(value))
     }
 }
 
@@ -102,7 +102,7 @@ unsafe impl ToValue for SmartRollupAddress {
 
 unsafe impl FromValue for SmartRollupAddress {
     fn from_value(value: Value) -> Self {
-        SmartRollupAddress(FromValue::from_value(value))
+        Self(FromValue::from_value(value))
     }
 }
 
@@ -117,6 +117,6 @@ unsafe impl ToValue for OpenTelemetryScope {
 
 unsafe impl FromValue for OpenTelemetryScope {
     fn from_value(value: Value) -> Self {
-        OpenTelemetryScope(value)
+        Self(value)
     }
 }
