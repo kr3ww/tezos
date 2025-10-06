@@ -13,6 +13,31 @@ module Cli = Scenarios_cli
 open Scenarios_helpers
 open Tezos
 
+module Agent = struct
+  include Agent
+
+  let next_available_port_base = next_available_port
+
+  module Reserved_ports = struct
+    include Set.Make (Int)
+
+    let reserved_ports : t ref = ref empty
+
+    let add p = reserved_ports := add p !reserved_ports
+
+    let mem p = mem p !reserved_ports
+  end
+
+  let reserve_port port = Reserved_ports.add port
+
+  let rec next_available_port agent =
+    let port = next_available_port_base agent in
+    if Reserved_ports.mem port then next_available_port agent
+    else (
+      reserve_port port ;
+      port)
+end
+
 module Tzkt_process = struct
   module Parameters = struct
     type persistent_state = unit
@@ -585,6 +610,9 @@ let register (module Cli : Scenarios_cli.Tezlink) =
             else Test.fail ~__LOC__ "Agent not found: %s" name
         | Some agent -> agent
       in
+      List.iter
+        (Option.iter Agent.reserve_port)
+        [Cli.public_rpc_port; Cli.tzkt_api_port; Cli.umami_port] ;
       let public_rpc_port =
         port_of_option tezlink_sequencer_agent Cli.public_rpc_port
       in
