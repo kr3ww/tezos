@@ -53,13 +53,20 @@ pub trait InternalRuntime {
 
 // Wrapper for InternalRuntime, this will be added
 // to the Runtime for the Kernel to use.
-// The path is optional to be able to get the hash
-// of the root directory.
 pub trait ExtendedRuntime {
     fn store_get_hash<T: Path>(&mut self, path: &T) -> Result<Vec<u8>, RuntimeError>;
     /// Read all bytes from the internal storage at the given path. (bypass all storage copies)
     fn internal_store_read_all<T: Path>(&self, path: &T)
         -> Result<Vec<u8>, RuntimeError>;
+    fn commit(&mut self) -> Result<(), RuntimeError>;
+    // Dump the current uncommitted store when rebooting.
+    // Should be removed with RISC-V support.
+    fn dump_uncommitted_store(&mut self) -> Result<(), RuntimeError>;
+    // Read the uncommitted store when rebooting.
+    // Should be removed with RISC-V support.
+    fn read_uncommitted_store(&mut self) -> Result<(), RuntimeError>;
+    // Revert the current uncommitted store.
+    fn revert(&mut self) -> Result<(), RuntimeError>;
 }
 
 pub struct WasmInternalHost();

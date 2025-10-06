@@ -53,6 +53,22 @@ impl<Host: Runtime> ExtendedRuntime for SafeStorage<&mut Host> {
     ) -> Result<Vec<u8>, RuntimeError> {
         self.host.store_read_all(path)
     }
+
+    fn commit(&mut self) -> Result<(), RuntimeError> {
+        unimplemented!("SafeStorage does not support commit")
+    }
+
+    fn dump_uncommitted_store(&mut self) -> Result<(), RuntimeError> {
+        unimplemented!("SafeStorage does not support dump_uncommitted_store")
+    }
+
+    fn read_uncommitted_store(&mut self) -> Result<(), RuntimeError> {
+        unimplemented!("SafeStorage does not support read_uncommitted_store")
+    }
+
+    fn revert(&mut self) -> Result<(), RuntimeError> {
+        unimplemented!("SafeStorage does not support revert")
+    }
 }
 
 impl<Host: Runtime> SdkRuntime for SafeStorage<&mut Host> {

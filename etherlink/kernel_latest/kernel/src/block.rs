@@ -34,12 +34,11 @@ use revm::primitives::hardfork::SpecId;
 use revm_etherlink::inspectors::TracerInput;
 use tezos_ethereum::block::BlockConstants;
 use tezos_ethereum::transaction::TransactionHash;
-use tezos_evm_logging::{log, Level::*, Verbosity};
+use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
-use tezos_evm_runtime::safe_storage::SafeStorage;
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup::types::Timestamp;
-use tezos_smart_rollup_host::path::{OwnedPath, Path};
+use tezos_smart_rollup_host::path::Path;
 
 pub const GENESIS_PARENT_HASH: H256 = H256([0xff; 32]);
 
@@ -343,6 +342,7 @@ pub fn compute_bip<Host: Runtime>(
                 &block_in_progress.estimated_ticks_in_run
             );
             storage::store_block_in_progress(host, &block_in_progress)?;
+            host.dump_uncommitted_store()?;
             Ok(BlockComputationResult::RebootNeeded)
         }
         BlockInProgressComputationResult::Finished {
@@ -363,13 +363,13 @@ pub fn compute_bip<Host: Runtime>(
 }
 
 fn revert_block<Host: Runtime>(
-    safe_host: &mut SafeStorage<&mut Host>,
+    host: &mut Host,
     block_in_progress_provenance: &BlockInProgressProvenance,
     number: U256,
     error: anyhow::Error,
 ) -> anyhow::Result<()> {
     log!(
-        safe_host,
+        host,
         Error,
         "Block{} {} failed with '{:?}'. Reverting.",
         match block_in_progress_provenance {
@@ -383,8 +383,8 @@ fn revert_block<Host: Runtime>(
         number,
         error
     );
-    safe_host.revert()?;
-    drop_blueprint(safe_host.host, number)?;
+    host.revert()?;
+    drop_blueprint(host, number)?;
     Ok(())
 }
 
@@ -400,7 +400,7 @@ fn clean_delayed_transactions(
 }
 
 fn promote_block<Host: Runtime>(
-    safe_host: &mut SafeStorage<&mut Host>,
+    host: &mut Host,
     outbox_queue: &OutboxQueue<'_, impl Path>,
     block_in_progress_provenance: &BlockInProgressProvenance,
     block_header: BlockHeader<ChainHeader>,
@@ -408,29 +408,27 @@ fn promote_block<Host: Runtime>(
     delayed_txs: Vec<TransactionHash>,
 ) -> anyhow::Result<()> {
     if let BlockInProgressProvenance::Storage = block_in_progress_provenance {
-        storage::delete_block_in_progress(safe_host)?;
+        storage::delete_block_in_progress(host)?;
     }
-    safe_host.promote()?;
-    safe_host.promote_trace()?;
-    drop_blueprint(safe_host.host, block_header.blueprint_header.number)?;
-    store_current_block_header(safe_host.host, &block_header)?;
+    drop_blueprint(host, block_header.blueprint_header.number)?;
+    store_current_block_header(host, &block_header)?;
 
     let event = Event::blueprint_applied(block_header);
 
-    event.store(safe_host.host)?;
+    event.store(host)?;
 
-    let written = outbox_queue.flush_queue(safe_host.host);
+    let written = outbox_queue.flush_queue(host);
     // Log to Info only if we flushed messages.
     let level = if written > 0 { Info } else { Debug };
     log!(
-        safe_host,
+        host,
         level,
         "Flushed outbox queue messages ({} flushed)",
         written
     );
 
     if let ConfigurationMode::Sequencer { delayed_inbox, .. } = &mut config.mode {
-        clean_delayed_transactions(safe_host.host, delayed_inbox, delayed_txs)?;
+        clean_delayed_transactions(host, delayed_inbox, delayed_txs)?;
     }
 
     Ok(())
@@ -453,58 +451,47 @@ pub fn produce<Host: Runtime, ChainConfig: ChainConfigTrait>(
 
     let mut tick_counter = TickCounter::new(0u64);
 
-    let mut safe_host = SafeStorage {
-        host,
-        world_state: OwnedPath::from(&chain_config.storage_root_path()),
-    };
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
 
     // Check if there's a BIP in storage to resume its execution
+    host.read_uncommitted_store()?;
     let (block_in_progress_provenance, block_in_progress) =
-        match ChainConfig::read_block_in_progress(&safe_host)? {
+        match ChainConfig::read_block_in_progress(host)? {
             Some(block_in_progress) => {
-                log!(safe_host, Debug, "Restauring BIP from storage.");
+                log!(host, Debug, "Restauring BIP from storage.");
                 (BlockInProgressProvenance::Storage, block_in_progress)
             }
             None => {
                 // Using `safe_host.host` allows to escape from the failsafe storage, which is necessary
                 // because the sequencer pool address is located outside of `/evm/world_state`.
-                upgrade::possible_sequencer_upgrade(safe_host.host)?;
+                upgrade::possible_sequencer_upgrade(host)?;
 
-                log!(safe_host, Debug, "Creating BIP from Blueprint.");
+                log!(host, Debug, "Creating BIP from Blueprint.");
                 // Execute at most one of the stored blueprints
                 let block_in_progress = match next_bip_from_blueprints(
-                    safe_host.host,
+                    host,
                     &tick_counter,
                     chain_config,
                     config,
                     &kernel_upgrade,
                 )? {
                     BlueprintParsing::Next(bip) => {
-                        log!(safe_host, Debug, "Creating BIP from Blueprint: Success.");
+                        log!(host, Debug, "Creating BIP from Blueprint: Success.");
                         bip
                     }
                     BlueprintParsing::None => {
-                        log!(
-                            safe_host,
-                            Benchmarking,
-                            "Estimated ticks: {}",
-                            tick_counter.c
-                        );
-                        log!(safe_host, Debug, "Creating BIP from Blueprint: Failure.");
+                        log!(host, Benchmarking, "Estimated ticks: {}", tick_counter.c);
+                        log!(host, Debug, "Creating BIP from Blueprint: Failure.");
                         return Ok(ComputationResult::Finished);
                     }
                 };
-                // We are going to execute a new block, we copy the storage to allow
-                // to revert if the block fails.
-                safe_host.start()?;
                 (BlockInProgressProvenance::Blueprint, *block_in_progress)
             }
         };
 
     let processed_blueprint = block_in_progress.number();
     let computation_result = chain_config.compute_bip(
-        &mut safe_host,
+        host,
         &outbox_queue,
         block_in_progress,
         &mut tick_counter,
@@ -522,16 +509,16 @@ pub fn produce<Host: Runtime, ChainConfig: ChainConfigTrait>(
         }) => {
             let timestamp = block.timestamp();
             promote_block(
-                &mut safe_host,
+                host,
                 &outbox_queue,
                 &block_in_progress_provenance,
                 block.header(),
                 config,
                 included_delayed_transactions,
             )?;
-            upgrade::possible_sequencer_key_change(safe_host.host, timestamp)?;
+            upgrade::possible_sequencer_key_change(host, timestamp)?;
 
-            if storage::evm_node_flag(safe_host.host)? {
+            if storage::evm_node_flag(host)? {
                 Ok(ComputationResult::Finished)
             } else {
                 Ok(ComputationResult::RebootNeeded)
@@ -541,18 +528,13 @@ pub fn produce<Host: Runtime, ChainConfig: ChainConfigTrait>(
             // The computation will resume at next reboot, we leave the
             // storage untouched.
             if let BlockInProgressProvenance::Blueprint = &block_in_progress_provenance {
-                log!(
-                    safe_host,
-                    Benchmarking,
-                    "Estimated ticks: {}",
-                    tick_counter.c
-                )
+                log!(host, Benchmarking, "Estimated ticks: {}", tick_counter.c)
             };
             Ok(ComputationResult::RebootNeeded)
         }
         Err(err) => {
             revert_block(
-                &mut safe_host,
+                host,
                 &block_in_progress_provenance,
                 processed_blueprint,
                 err,
@@ -562,12 +544,7 @@ pub fn produce<Host: Runtime, ChainConfig: ChainConfigTrait>(
             // on how many ticks it consumed before failing. Therefore
             // the safest solution is to simply reboot after a failure.
             if let BlockInProgressProvenance::Blueprint = &block_in_progress_provenance {
-                log!(
-                    safe_host,
-                    Benchmarking,
-                    "Estimated ticks: {}",
-                    tick_counter.c
-                )
+                log!(host, Benchmarking, "Estimated ticks: {}", tick_counter.c)
             };
             Ok(ComputationResult::RebootNeeded)
         }
@@ -2043,11 +2020,7 @@ mod tests {
         matches!(computation_result, ComputationResult::RebootNeeded);
 
         // The block is in progress, therefore it is in the safe storage.
-        let safe_host = SafeStorage {
-            host: &mut host,
-            world_state: OwnedPath::from(&chain_config.storage_root_path()),
-        };
-        let bip = read_block_in_progress(&safe_host)
+        let bip = read_block_in_progress(&host)
             .expect("Should be able to read the block in progress")
             .expect("The reboot context should have a block in progress");
 
@@ -2140,12 +2113,7 @@ mod tests {
         // test reboot is set again
         matches!(computation_result, ComputationResult::RebootNeeded);
 
-        // The block is in progress, therefore it is in the safe storage.
-        let safe_host = SafeStorage {
-            host: &mut host,
-            world_state: OwnedPath::from(&chain_config.storage_root_path()),
-        };
-        let bip = read_block_in_progress(&safe_host)
+        let bip = read_block_in_progress(&host)
             .expect("Should be able to read the block in progress")
             .expect("The reboot context should have a block in progress");
 

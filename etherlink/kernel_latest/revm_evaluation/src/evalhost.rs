@@ -225,6 +225,22 @@ impl ExtendedRuntime for EvalHost {
     ) -> Result<Vec<u8>, RuntimeError> {
         self.host.store_read_all(path)
     }
+
+    fn commit(&mut self) -> Result<(), RuntimeError> {
+        unimplemented!("EvalHost does not support commit")
+    }
+
+    fn dump_uncommitted_store(&mut self) -> Result<(), RuntimeError> {
+        unimplemented!("EvalHost does not support dump_uncommitted_store")
+    }
+
+    fn read_uncommitted_store(&mut self) -> Result<(), RuntimeError> {
+        unimplemented!("EvalHost does not support read_uncommitted_store")
+    }
+
+    fn revert(&mut self) -> Result<(), RuntimeError> {
+        unimplemented!("EvalHost does not support revert")
+    }
 }
 
 impl Verbosity for EvalHost {
