@@ -10,7 +10,7 @@ const DEBUG_TAG: &'static str = "[Debug] ";
 const ERROR_TAG: &'static str = "[Error] ";
 const FATAL_TAG: &'static str = "[Fatal] ";
 
-fn trim_log<'a, 'b>(tag: &'a str, msg: &'b str) -> &'b str {
+fn trim_log<'b>(tag: &str, msg: &'b str) -> &'b str {
     msg[tag.len()..].trim()
 }
 
