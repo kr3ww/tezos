@@ -36,28 +36,32 @@ let remove_slots_and_shards ~slot_size (store : Store.t)
     let* res = Store.Shards.remove shards_store slot_id in
     match res with
     | Ok () ->
-        Event.emit_removed_slot_shards
-          ~published_level:slot_id.slot_level
-          ~slot_index:slot_id.slot_index
-    | Error error ->
-        Event.emit_removing_shards_failed
-          ~published_level:slot_id.slot_level
-          ~slot_index:slot_id.slot_index
-          ~error
+        Lwt.return_unit
+        (* Event.emit_removed_slot_shards *)
+        (*   ~published_level:slot_id.slot_level *)
+        (*   ~slot_index:slot_id.slot_index *)
+    | Error _error ->
+        (* Event.emit_removing_shards_failed *)
+        (*   ~published_level:slot_id.slot_level *)
+        (*   ~slot_index:slot_id.slot_index *)
+        (*   ~error *)
+        Lwt.return_unit
   in
   let* () =
     let slots_store = Store.slots store in
     let* res = Store.Slots.remove_slot slots_store ~slot_size slot_id in
     match res with
     | Ok () ->
-        Event.emit_removed_slot
-          ~published_level:slot_id.slot_level
-          ~slot_index:slot_id.slot_index
-    | Error error ->
-        Event.emit_removing_slot_failed
-          ~published_level:slot_id.slot_level
-          ~slot_index:slot_id.slot_index
-          ~error
+        Lwt.return_unit
+        (* Event.emit_removed_slot *)
+        (*   ~published_level:slot_id.slot_level *)
+        (*   ~slot_index:slot_id.slot_index *)
+    | Error _error ->
+        (* Event.emit_removing_slot_failed *)
+        (*   ~published_level:slot_id.slot_level *)
+        (*   ~slot_index:slot_id.slot_index *)
+        (*   ~error *)
+        Lwt.return_unit
   in
   return_unit
 
@@ -78,12 +82,14 @@ let remove_old_level_stored_data proto_parameters ctxt current_level =
                Store.Skip_list_cells.remove store ~attested_level:oldest_level
              in
              match res with
-             | Ok () -> Event.emit_removed_skip_list_cells ~level:oldest_level
-             | Error error ->
-                 Event.emit_removing_skip_list_cells_failed
-                   ~level:oldest_level
-                   ~error
-           else return_unit
+             | Ok () ->
+                 Lwt.return_unit
+                 (* Event.emit_removed_skip_list_cells ~level:oldest_level *)
+             | Error _error -> Lwt.return_unit
+           (* Event.emit_removing_skip_list_cells_failed *)
+           (*   ~level:oldest_level *)
+           (*   ~error *)
+             else return_unit
          in
          let number_of_slots = proto_parameters.Types.number_of_slots in
          let* () =
@@ -93,9 +99,11 @@ let remove_old_level_stored_data proto_parameters ctxt current_level =
                (Store.slot_header_statuses store)
            in
            match res with
-           | Ok () -> Event.emit_removed_status ~level:oldest_level
-           | Error error ->
-               Event.emit_removing_status_failed ~level:oldest_level ~error
+           | Ok () ->
+               Lwt.return_unit
+               (* Event.emit_removed_status ~level:oldest_level *)
+           | Error _error -> Lwt.return_unit
+           (* Event.emit_removing_status_failed ~level:oldest_level ~error *)
          in
          List.iter_s
            (fun slot_index ->
@@ -283,18 +291,20 @@ let check_attesters_attested node_ctxt committee slot_to_committee parameters
           Dal_metrics.attested_slots_for_baker_per_level_ratio
             ~delegate:attester
             0. ;
-          Event.emit_warn_no_attestation ~attester ~attested_level:block_level
+          Lwt.return_unit
+      (* Event.emit_warn_no_attestation ~attester ~attested_level:block_level *)
       | Some (_tb_slot, _attestation_op, dal_attestation_opt) -> (
           match dal_attestation_opt with
           | None ->
               Dal_metrics.attested_slots_for_baker_per_level_ratio
                 ~delegate:attester
                 0. ;
-              Event.emit_warn_attester_not_dal_attesting
-                ~attester
-                ~attested_level:block_level
+              Lwt.return_unit
+          (* Event.emit_warn_attester_not_dal_attesting *)
+          (*   ~attester *)
+          (*   ~attested_level:block_level *)
           | Some bitset ->
-              let attested, not_attested, not_attested_with_traps =
+              let attested, _not_attested, not_attested_with_traps =
                 List.fold_left
                   (fun (attested, not_attested, not_attested_with_traps)
                        index
@@ -331,28 +341,29 @@ let check_attesters_attested node_ctxt committee slot_to_committee parameters
               Dal_metrics.attested_slots_for_baker_per_level_ratio
                 ~delegate:attester
                 ratio ;
-              let*! () =
-                if attested <> [] then
-                  Event.emit_attester_attested
-                    ~attester
-                    ~attested_level:block_level
-                    ~slot_indexes:attested
-                else Lwt.return_unit
-              in
-              let*! () =
-                if not_attested <> [] then
-                  Event.emit_warn_attester_did_not_attest
-                    ~attester
-                    ~attested_level:block_level
-                    ~slot_indexes:not_attested
-                else Lwt.return_unit
-              in
-              if not_attested_with_traps <> [] then
-                Event.emit_attester_did_not_attest_because_of_traps
-                  ~attester
-                  ~attested_level:block_level
-                  ~slot_indexes:not_attested_with_traps
-              else Lwt.return_unit)
+              Lwt.return_unit
+              (* let*! () = *)
+              (*   if attested <> [] then *)
+              (*     Event.emit_attester_attested *)
+              (*       ~attester *)
+              (*       ~attested_level:block_level *)
+              (*       ~slot_indexes:attested *)
+              (*   else Lwt.return_unit *)
+              (* in *)
+              (* let*! () = *)
+              (*   if not_attested <> [] then *)
+              (*     Event.emit_warn_attester_did_not_attest *)
+              (*       ~attester *)
+              (*       ~attested_level:block_level *)
+              (*       ~slot_indexes:not_attested *)
+              (*   else Lwt.return_unit *)
+              (* in *)
+              (* if not_attested_with_traps <> [] then *)
+              (*   Event.emit_attester_did_not_attest_because_of_traps *)
+              (*     ~attester *)
+              (*     ~attested_level:block_level *)
+              (*     ~slot_indexes:not_attested_with_traps *)
+              (* else Lwt.return_unit *))
     in
     let*! () =
       Signature.Public_key_hash.Set.iter_s
@@ -495,7 +506,7 @@ let process_block_data ctxt cctxt store proto_parameters block_level
    [@profiler.record_s {verbosity = Notice} "inject_entrapment_evidences"])
 
 let process_block ctxt cctxt l1_crawler proto_parameters finalized_shell_header
-    finalized_block_hash =
+    _finalized_block_hash =
   let open Lwt_result_syntax in
   let store = Node_context.get_store ctxt in
   let block_level = finalized_shell_header.Block_header.level in
@@ -521,12 +532,12 @@ let process_block ctxt cctxt l1_crawler proto_parameters finalized_shell_header
   let*? block_round = Plugin.get_round finalized_shell_header.fitness in
   Dal_metrics.layer1_block_finalized ~block_level ;
   Dal_metrics.layer1_block_finalized_round ~block_round ;
-  let*! () =
-    Event.emit_layer1_node_final_block
-      ~hash:finalized_block_hash
-      ~level:block_level
-      ~round:block_round
-  in
+  (* let*! () = *)
+  (*   Event.emit_layer1_node_final_block *)
+  (*     ~hash:finalized_block_hash *)
+  (*     ~level:block_level *)
+  (*     ~round:block_round *)
+  (* in *)
   let () =
     match Crawler.last_seen_head l1_crawler with
     | None -> assert false (* Not reachable *)

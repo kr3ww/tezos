@@ -82,8 +82,8 @@ let get_constants_for_plugin ?(emit_failure_event = true) cctxt plugin level
   | Ok proto_parameters -> return proto_parameters
   | Error _ ->
       let*! () =
-        if emit_failure_event then
-          Event.emit_no_protocol_constnts ~proto_hash ~level
+        if emit_failure_event then Lwt.return_unit
+          (* Event.emit_no_protocol_constnts ~proto_hash ~level *)
         else Lwt.return_unit
       in
       tzfail @@ No_constants_for_proto {proto_hash}
@@ -98,7 +98,8 @@ let resolve_plugin_by_hash ?(emit_failure_event = true) proto_hash =
         | Some hash when Protocol_hash.equal hash proto_hash -> Lwt.return_unit
         | _ ->
             last_failed_protocol := Some proto_hash ;
-            if emit_failure_event then Event.emit_no_protocol_plugin ~proto_hash
+            if emit_failure_event then Lwt.return_unit
+              (* Event.emit_no_protocol_plugin ~proto_hash *)
             else Lwt.return_unit
       in
       tzfail (No_plugin_for_proto {proto_hash})
@@ -115,9 +116,9 @@ let may_add cctxt plugins ~first_level ~proto_level =
     let* proto_parameters =
       get_constants_for_plugin cctxt plugin first_level proto_hash
     in
-    let*! () =
-      Event.emit_protocol_plugin_resolved ~proto_hash ~start_level:first_level
-    in
+    (* let*! () = *)
+    (*   Event.emit_protocol_plugin_resolved ~proto_hash ~start_level:first_level *)
+    (* in *)
     return
     @@ Plugins.add plugins ~proto_level ~first_level plugin proto_parameters
   in
@@ -180,11 +181,11 @@ let add_plugin_for_proto cctxt plugins
       highest_level
       protocol
   in
-  let*! () =
-    Event.emit_protocol_plugin_resolved
-      ~proto_hash:protocol
-      ~start_level:activation_level
-  in
+  (* let*! () = *)
+  (*   Event.emit_protocol_plugin_resolved *)
+  (*     ~proto_hash:protocol *)
+  (*     ~start_level:activation_level *)
+  (* in *)
   return
   @@ Plugins.add
        plugins

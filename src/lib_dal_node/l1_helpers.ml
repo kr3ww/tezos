@@ -23,31 +23,31 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-let fetch_info_from_l1 cctxt ~requested_info ~rpc =
+let fetch_info_from_l1 cctxt ~requested_info:_ ~rpc =
   let open Lwt_syntax in
   let delay = 0.1 in
   let delay_max = 20.0 in
-  let endpoint = Uri.to_string cctxt#base in
+  (* let endpoint = Uri.to_string cctxt#base in *)
   let rec retry delay =
     let* r = rpc cctxt in
     match r with
     | Error
         [RPC_client_errors.(Request_failed {error = Connection_failed _; _})] ->
         let delay = min delay_max (delay *. 2.) in
-        let* () =
-          Event.emit_retry_fetching_info_from_l1
-            ~endpoint
-            ~delay
-            ~requested_info
-            ~event_level:(if delay < delay_max then `Notice else `Warning)
-        in
+        (* let* () = *)
+        (*   Event.emit_retry_fetching_info_from_l1 *)
+        (*     ~endpoint *)
+        (*     ~delay *)
+        (*     ~requested_info *)
+        (*     ~event_level:(if delay < delay_max then `Notice else `Warning) *)
+        (* in *)
         let* () = Lwt_unix.sleep delay in
         retry delay
     | Error err -> return_error err
     | Ok res ->
-        let* () =
-          Event.emit_fetched_l1_info_success ~endpoint ~requested_info
-        in
+        (* let* () = *)
+        (*   Event.emit_fetched_l1_info_success ~endpoint ~requested_info *)
+        (* in *)
         return_ok res
   in
   retry delay
@@ -96,17 +96,17 @@ let infer_dal_network_name cctxt =
 
 let wait_for_l1_bootstrapped (cctxt : Rpc_context.t) =
   let open Lwt_result_syntax in
-  let*! () = Event.emit_waiting_l1_node_bootstrapped () in
+  (* let*! () = Event.emit_waiting_l1_node_bootstrapped () in *)
   let* stream, _stop = Monitor_services.bootstrapped cctxt in
   let*! () =
     Lwt_stream.iter_s (fun (_hash, _timestamp) -> Lwt.return_unit) stream
   in
-  let*! () = Event.emit_l1_node_bootstrapped () in
+  (* let*! () = Event.emit_l1_node_bootstrapped () in *)
   return_unit
 
 let wait_for_block_with_plugin (cctxt : Rpc_context.t) =
   let open Lwt_result_syntax in
-  let*! () = Event.emit_waiting_known_plugin () in
+  (* let*! () = Event.emit_waiting_known_plugin () in *)
   let* stream, stop = Monitor_services.heads cctxt `Main in
   let rec wait_for_level () =
     let*! head_opt = Lwt_stream.get stream in

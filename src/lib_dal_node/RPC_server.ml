@@ -313,7 +313,7 @@ module Profile_handlers = struct
   let get_assigned_shard_indices ctxt pkh level () () =
     Node_context.fetch_assigned_shard_indices ctxt ~level ~pkh
 
-  let warn_missing_shards store attester published_level
+  let warn_missing_shards store _attester published_level
       expected_number_of_shards number_of_stored_shards_per_slot =
     let open Lwt_syntax in
     let statuses_store = Store.slot_header_statuses store in
@@ -332,28 +332,28 @@ module Profile_handlers = struct
             | Error `Not_found ->
                 (* that is, it was not published *)
                 Lwt.return_none
-            | Error (`Other error) ->
-                let* () =
-                  Event.emit_slot_header_status_storage_error
-                    ~published_level
-                    ~slot_index
-                    ~error
-                in
+            | Error (`Other _error) ->
+                (* let* () = *)
+                (*   Event.emit_slot_header_status_storage_error *)
+                (*     ~published_level *)
+                (*     ~slot_index *)
+                (*     ~error *)
+                (* in *)
                 Lwt.return_none
             | Ok res -> (
                 match res with
                 | `Waiting_attestation ->
                     Lwt.return_some (`Not_ok (slot_index, num_stored))
-                | status ->
+                | _status ->
                     (* Most probably the RPC was called/handled too late. This
                        may mean that that DAL node is lagging. *)
-                    let* () =
-                      Event.emit_unexpected_slot_header_status
-                        ~published_level
-                        ~slot_index
-                        ~expected_status:`Waiting_attestation
-                        ~got_status:status
-                    in
+                    (* let* () = *)
+                    (*   Event.emit_unexpected_slot_header_status *)
+                    (*     ~published_level *)
+                    (*     ~slot_index *)
+                    (*     ~expected_status:`Waiting_attestation *)
+                    (*     ~got_status:status *)
+                    (* in *)
                     Lwt.return_none))
         number_of_stored_shards_per_slot
     in
@@ -363,37 +363,39 @@ module Profile_handlers = struct
     let* () =
       if List.is_empty ok then Lwt.return_unit
       else
-        let ok =
-          List.filter_map (function `Ok v -> Some v | `Not_ok _ -> None) ok
-        in
+        (* let ok = *)
+        (*   List.filter_map (function `Ok v -> Some v | `Not_ok _ -> None) ok *)
+        (* in *)
         (* TODO: improve (do not go twice through the list)  *)
-        let slots_indices, _ = List.split ok in
-        Event.emit_get_attestable_slots_ok_notice
-          ~attester
-          ~published_level
-          ~slots_indices
+        (* let slots_indices, _ = List.split ok in *)
+        Lwt.return_unit
+      (* Event.emit_get_attestable_slots_ok_notice *)
+      (*   ~attester *)
+      (*   ~published_level *)
+      (*   ~slots_indices *)
     in
     let* () =
       if List.is_empty not_ok then Lwt.return_unit
       else
-        let count_received_incomplete_shards_per_slot =
-          List.filter_map
-            (function
-              | `Ok _ -> None
-              | `Not_ok (idx, stored) ->
-                  Some (idx, stored, expected_number_of_shards))
-            not_ok
-        in
-        let indexes =
-          List.map
-            (fun (idx, _, _) -> idx)
-            count_received_incomplete_shards_per_slot
-        in
-        Event.emit_get_attestable_slots_not_ok_warning
-          ~attester
-          ~published_level
-          ~slots_indices:indexes
-          ~slot_indexes_with_details:count_received_incomplete_shards_per_slot
+        (* let count_received_incomplete_shards_per_slot = *)
+        (*   List.filter_map *)
+        (*     (function *)
+        (*       | `Ok _ -> None *)
+        (*       | `Not_ok (idx, stored) -> *)
+        (*           Some (idx, stored, expected_number_of_shards)) *)
+        (*     not_ok *)
+        (* in *)
+        (* let indexes = *)
+        (*   List.map *)
+        (*     (fun (idx, _, _) -> idx) *)
+        (*     count_received_incomplete_shards_per_slot *)
+        (* in *)
+        Lwt.return_unit
+      (* Event.emit_get_attestable_slots_not_ok_warning *)
+      (*   ~attester *)
+      (*   ~published_level *)
+      (*   ~slots_indices:indexes *)
+      (*   ~slot_indexes_with_details:count_received_incomplete_shards_per_slot *)
     in
     Lwt.return_unit
 
@@ -412,11 +414,11 @@ module Profile_handlers = struct
     let current_baker_level = Int32.sub attestation_level 1l in
     (* We check that the baker is not in advance wrt the DAL node, which would
        mean that the DAL node is lagging. We allow a slack of 1 level. *)
-    if Int32.succ current_level < current_baker_level then
-      Event.emit_get_attestable_slots_future_level_warning
-        ~current_level
-        ~current_baker_level
-    else Lwt.return_unit
+    if Int32.succ current_level < current_baker_level then Lwt.return_unit
+    (* Event.emit_get_attestable_slots_future_level_warning *)
+    (*   ~current_level *)
+    (*   ~current_baker_level *)
+      else Lwt.return_unit
 
   let is_slot_attestable_with_traps shards_store traps_fraction pkh
       assigned_shard_indexes slot_id =
@@ -431,24 +433,24 @@ module Profile_handlers = struct
         let trap_res = Trap.share_is_trap pkh share ~traps_fraction in
         match trap_res with
         | Ok true ->
-            let*! () =
-              Event.emit_cannot_attest_slot_because_of_trap
-                ~pkh
-                ~published_level:slot_id.slot_level
-                ~slot_index:slot_id.slot_index
-                ~shard_index
-            in
+            (* let*! () = *)
+            (*   Event.emit_cannot_attest_slot_because_of_trap *)
+            (*     ~pkh *)
+            (*     ~published_level:slot_id.slot_level *)
+            (*     ~slot_index:slot_id.slot_index *)
+            (*     ~shard_index *)
+            (* in *)
             return_false
         | Ok false -> return_true
         | Error _ ->
             (* assume the worst, that it is a trap *)
-            let*! () =
-              Event.emit_trap_check_failure
-                ~published_level:slot_id.Types.Slot_id.slot_level
-                ~slot_index:slot_id.slot_index
-                ~shard_index
-                ~delegate:pkh
-            in
+            (* let*! () = *)
+            (*   Event.emit_trap_check_failure *)
+            (*     ~published_level:slot_id.Types.Slot_id.slot_level *)
+            (*     ~slot_index:slot_id.slot_index *)
+            (*     ~shard_index *)
+            (*     ~delegate:pkh *)
+            (* in *)
             return false)
       assigned_shard_indexes
 
@@ -953,7 +955,7 @@ let shutdown = RPC_server.shutdown
 
 let install_finalizer rpc_server =
   let open Lwt_syntax in
-  Lwt_exit.register_clean_up_callback ~loc:__LOC__ @@ fun exit_status ->
+  Lwt_exit.register_clean_up_callback ~loc:__LOC__ @@ fun _exit_status ->
   let* () = shutdown rpc_server in
-  let* () = Event.emit_shutdown_node ~exit_status in
+  (* let* () = Event.emit_shutdown_node ~exit_status in *)
   Tezos_base_unix.Internal_event_unix.close ()

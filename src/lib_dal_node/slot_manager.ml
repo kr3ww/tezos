@@ -205,11 +205,11 @@ let get_slot_content_from_shards cryptobox store slot_id =
   let slot = Cryptobox.polynomial_to_slot cryptobox polynomial in
   (* Store the slot so that next calls don't require a reconstruction. *)
   let* () = Store.Slots.add_slot (Store.slots store) ~slot_size slot slot_id in
-  let*! () =
-    Event.emit_reconstructed_slot
-      ~size:(Bytes.length slot)
-      ~shards:(Seq.length shards)
-  in
+  (* let*! () = *)
+  (*   Event.emit_reconstructed_slot *)
+  (*     ~size:(Bytes.length slot) *)
+  (*     ~shards:(Seq.length shards) *)
+  (* in *)
   return slot
 
 let fetch_slot_from_backup_uri ~slot_size ~published_level ~slot_index
@@ -256,17 +256,17 @@ let fetch_slot_from_backup_uri ~slot_size ~published_level ~slot_index
       | `OK ->
           let*! body_str = Cohttp_lwt.Body.to_string body in
           return_some (Bytes.of_string body_str)
-      | #Cohttp.Code.status_code as status ->
+      | #Cohttp.Code.status_code as _status ->
           (* Consume the body of the request in case of failure to avoid leaking stream!
              See https://github.com/mirage/ocaml-cohttp/issues/730 *)
           let*! _ = Cohttp_lwt.Body.drain_body body in
-          let*! () =
-            Event.emit_fetching_slot_from_backup_failed
-              ~published_level
-              ~slot_index
-              ~backup_uri
-              ~status
-          in
+          (* let*! () = *)
+          (*   Event.emit_fetching_slot_from_backup_failed *)
+          (*     ~published_level *)
+          (*     ~slot_index *)
+          (*     ~backup_uri *)
+          (*     ~status *)
+          (* in *)
           return_none)
   | Some s ->
       tzfail (Exn (Failure (Format.sprintf "URI scheme %S not supported" s)))
@@ -299,14 +299,14 @@ let try_fetch_slot_from_backup ~slot_size ~published_level ~slot_index cryptobox
         in
         let obtained_size = Bytes.length slot_bytes in
         if expected_size != obtained_size then
-          let*! () =
-            Event.emit_slot_from_backup_has_unexpected_size
-              ~published_level
-              ~slot_index
-              ~backup_uri
-              ~expected_size
-              ~obtained_size
-          in
+          (* let*! () = *)
+          (*   Event.emit_slot_from_backup_has_unexpected_size *)
+          (*     ~published_level *)
+          (*     ~slot_index *)
+          (*     ~backup_uri *)
+          (*     ~expected_size *)
+          (*     ~obtained_size *)
+          (* in *)
           return_none
         else
           return_some
@@ -329,14 +329,14 @@ let try_fetch_slot_from_backup ~slot_size ~published_level ~slot_index cryptobox
       if Cryptobox.Commitment.equal expected_commitment obtained_commitment then
         return_some slot
       else
-        let*! () =
-          Event.emit_slot_from_backup_has_unexpected_commitment
-            ~published_level
-            ~slot_index
-            ~backup_uri
-            ~expected_commitment
-            ~obtained_commitment
-        in
+        (* let*! () = *)
+        (*   Event.emit_slot_from_backup_has_unexpected_commitment *)
+        (*     ~published_level *)
+        (*     ~slot_index *)
+        (*     ~backup_uri *)
+        (*     ~expected_commitment *)
+        (*     ~obtained_commitment *)
+        (* in *)
         return_none
 
 (* Attempt to retrieve the commitment associated with [slot_id] from the
@@ -495,16 +495,16 @@ let get_commitment_from_slot_id ctxt slot_id =
           (* Here, we managed to fetch the skip list cell, but nothing was
              published at the given slot id. *)
           tzfail @@ No_commitment_published_on_l1_for_slot_id slot_id
-      | Error error ->
+      | Error _error ->
           (* Here, we encountered an error which could be due to various
              reasons, like not having sufficient L1 history to fetch the skip
              list cell. *)
-          let*! () =
-            Event.emit_failed_to_retrieve_commitment_of_slot_id
-              ~published_level:slot_id.slot_level
-              ~slot_index:slot_id.slot_index
-              ~error
-          in
+          (* let*! () = *)
+          (*   Event.emit_failed_to_retrieve_commitment_of_slot_id *)
+          (*     ~published_level:slot_id.slot_level *)
+          (*     ~slot_index:slot_id.slot_index *)
+          (*     ~error *)
+          (* in *)
           Unable_to_fetch_the_commitment_of_slot_id slot_id |> tzfail)
 
 let fetch_slot_from_backup_uris ctxt cryptobox ~slot_size slot_id =
@@ -581,13 +581,13 @@ let maybe_register_trap traps_store ~traps_fraction message_id message =
   match trap_res with
   | Ok true ->
       let slot_id = Types.Slot_id.{slot_index; slot_level = level} in
-      let () =
-        Event.emit_dont_wait__register_trap
-          ~delegate
-          ~published_level:slot_id.slot_level
-          ~slot_index:slot_id.slot_index
-          ~shard_index
-      in
+      (* let () = *)
+      (*   Event.emit_dont_wait__register_trap *)
+      (*     ~delegate *)
+      (*     ~published_level:slot_id.slot_level *)
+      (*     ~slot_index:slot_id.slot_index *)
+      (*     ~shard_index *)
+      (* in *)
       Format.printf
         "[DEBUG] Adding trap for level %ld, slot %d@."
         level
@@ -603,11 +603,12 @@ let maybe_register_trap traps_store ~traps_fraction message_id message =
   | Error _ ->
       Lwt.dont_wait
         (fun () ->
-          Event.emit_trap_check_failure
-            ~delegate
-            ~published_level:level
-            ~slot_index
-            ~shard_index)
+          Lwt.return_unit
+          (* Event.emit_trap_check_failure *)
+          (*   ~delegate *)
+          (*   ~published_level:level *)
+          (*   ~slot_index *)
+          (*   ~shard_index *))
         (fun exc -> raise exc)
 
 let add_commitment_shards ~shards_proofs_precomputation node_store cryptobox

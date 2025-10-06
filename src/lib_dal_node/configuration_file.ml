@@ -462,10 +462,10 @@ let load =
           let res = version_decoder json in
           let*! () =
             if version = current_version then Lwt.return_unit
-            else
-              Event.emit_upgrading_configuration
-                ~from:version
-                ~into:current_version
+            else Lwt.return_unit
+            (* Event.emit_upgrading_configuration *)
+            (*   ~from:version *)
+            (*   ~into:current_version *)
           in
           return res
         with e ->

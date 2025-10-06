@@ -100,8 +100,8 @@ let clean_up_store_and_catch_up_for_refutation_support ctxt cctxt
           Store.Last_processed_level.save last_processed_level_store level
         in
         let*! () =
-          if Int32.to_int level mod 1000 = 0 then
-            Event.emit_catching_up ~current_level:level
+          if Int32.to_int level mod 1000 = 0 then Lwt.return_unit
+            (* Event.emit_catching_up ~current_level:level *)
           else Lwt.return_unit
         in
         clean_up_at_level (Int32.succ level)
@@ -122,16 +122,16 @@ let clean_up_store_and_catch_up_for_refutation_support ctxt cctxt
 
     if new_head_level > head_level then do_clean_up last_level new_head_level
     else
-      let*! () = Event.emit_end_catchup () in
+      (* let*! () = Event.emit_end_catchup () in *)
       return_unit
   in
-  let start_level = Int32.succ last_processed_level in
+  (* let start_level = Int32.succ last_processed_level in *)
   let end_level = target_level head_level in
   let levels_to_clean_up = Int32.(succ @@ sub end_level last_processed_level) in
   if levels_to_clean_up > 0l then
-    let*! () =
-      Event.emit_start_catchup ~start_level ~end_level ~levels_to_clean_up
-    in
+    (* let*! () = *)
+    (*   Event.emit_start_catchup ~start_level ~end_level ~levels_to_clean_up *)
+    (* in *)
     do_clean_up last_processed_level head_level
   else return_unit
 
@@ -181,7 +181,7 @@ let clean_up_store_and_catch_up_for_no_refutation_support ctxt
           last_processed_level_store
           new_last_processed_level
       in
-      let*! () = Event.emit_end_catchup () in
+      (* let*! () = Event.emit_end_catchup () in *)
       return_unit
     else
       let*! () =
@@ -197,9 +197,9 @@ let clean_up_store_and_catch_up_for_no_refutation_support ctxt
   let end_level = last_level_for_cleaning in
   let levels_to_clean_up = Int32.(succ @@ sub end_level start_level) in
   if levels_to_clean_up > 0l then
-    let*! () =
-      Event.emit_start_catchup ~start_level ~end_level ~levels_to_clean_up
-    in
+    (* let*! () = *)
+    (*   Event.emit_start_catchup ~start_level ~end_level ~levels_to_clean_up *)
+    (* in *)
     cleanup start_level
   else return_unit
 

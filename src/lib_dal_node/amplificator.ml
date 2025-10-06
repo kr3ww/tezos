@@ -194,7 +194,7 @@ module Reconstruction_process_worker = struct
     let open Lwt_result_syntax in
     let reply_success ~oc ~query_id ~proved_shards_encoded =
       (* Sends back the proved_shards_encoded to the main dal process *)
-      let*! () = Event.emit_crypto_process_sending_reply ~query_id in
+      (* let*! () = Event.emit_crypto_process_sending_reply ~query_id in *)
       let*! () = Lwt_io.write_int oc query_id in
       let*! _ = Process_worker.write_message oc (Bytes.of_string "OK") in
       let*! _ = Process_worker.write_message oc proved_shards_encoded in
@@ -202,7 +202,7 @@ module Reconstruction_process_worker = struct
     in
     let reply_error_query ~oc ~query_id ~error =
       (* Sends back the proved_shards_encoded to the main dal process *)
-      let*! () = Event.emit_crypto_process_sending_reply_error ~query_id in
+      (* let*! () = Event.emit_crypto_process_sending_reply_error ~query_id in *)
       let*! () = Lwt_io.write_int oc query_id in
       let*! _ = Process_worker.write_message oc (Bytes.of_string "ERR") in
       let bytes = Bytes.of_string error in
@@ -212,8 +212,8 @@ module Reconstruction_process_worker = struct
     (* Read init message from parent with parameters required to initialize
        cryptobox *)
     let* () = read_init_message_from_parent ic in
-    let*! () = Event.emit_crypto_process_started ~pid:(Unix.getpid ()) in
-    let process_query query_id =
+    (* let*! () = Event.emit_crypto_process_started ~pid:(Unix.getpid ()) in *)
+    let process_query _query_id =
       (* Read query from main dal process *)
       let* bytes_shards =
         let* r = Process_worker.read_message ic in
@@ -232,7 +232,7 @@ module Reconstruction_process_worker = struct
         |> List.to_seq
       in
 
-      let*! () = Event.emit_crypto_process_received_query ~query_id in
+      (* let*! () = Event.emit_crypto_process_received_query ~query_id in *)
 
       (* crypto computation *)
       let* proved_shards_encoded =
@@ -275,14 +275,14 @@ module Reconstruction_process_worker = struct
             (* if terminated by direct signal (normal termination) *)
           | End_of_file ->
               (* Buffer was closed by the parent (normal termination) *)
-              let*! () = Event.emit_crypto_process_stopped () in
+              (* let*! () = Event.emit_crypto_process_stopped () in *)
               return_unit
           | exn ->
               (* Lwt_io.read_int could fail, in this case, there is an severe
                  issue: pipe issue between the processes, memory full ?
                  In this case, we give up *)
-              let msg = Printexc.to_string exn in
-              let*! () = Event.emit_crypto_process_error ~msg in
+              (* let msg = Printexc.to_string exn in *)
+              (* let*! () = Event.emit_crypto_process_error ~msg in *)
               fail [error_of_exn exn])
     in
     let* () = loop () in
@@ -299,7 +299,7 @@ let query_sender_job {query_pipe; process; _} =
       Lwt_pipe.Unbounded.pop query_pipe
     in
     let oc = Process_worker.output_channel process in
-    let*! () = Event.emit_main_process_sending_query ~query_id in
+    (* let*! () = Event.emit_main_process_sending_query ~query_id in *)
     (* Serialization: query_id, then shards *)
     let*! () = Lwt_io.write_int oc query_id in
     let* () =
@@ -353,7 +353,7 @@ let reply_receiver_job {process; query_store; _} node_context =
     in
     match Bytes.to_string msg with
     | "ERR" ->
-        let* msg =
+        let* _msg =
           let* r = Process_worker.read_message ic in
           match r with
           | `End_of_file ->
@@ -365,10 +365,10 @@ let reply_receiver_job {process; query_store; _} node_context =
           | `Message msg -> return msg
         in
         (* The error message *)
-        let msg = Bytes.to_string msg in
-        let*! () =
-          Event.emit_main_process_received_reply_error ~query_id:id ~msg
-        in
+        (* let msg = Bytes.to_string msg in *)
+        (* let*! () = *)
+        (*   Event.emit_main_process_received_reply_error ~query_id:id ~msg *)
+        (* in *)
         loop ()
     | "OK" ->
         let* msg =
@@ -382,7 +382,7 @@ let reply_receiver_job {process; query_store; _} node_context =
                 ]
           | `Message msg -> return msg
         in
-        let*! () = Event.emit_main_process_received_reply ~query_id:id in
+        (* let*! () = Event.emit_main_process_received_reply ~query_id:id in *)
         let shards, shard_proofs =
           Data_encoding.Binary.of_bytes_exn proved_shards_encoding msg
         in
@@ -406,17 +406,17 @@ let reply_receiver_job {process; query_store; _} node_context =
             shard_proofs
             gs_worker
         in
-        let*! () =
-          Event.emit_reconstruct_finished
-            ~level:slot_id.slot_level
-            ~slot_index:slot_id.slot_index
-        in
+        (* let*! () = *)
+        (*   Event.emit_reconstruct_finished *)
+        (*     ~level:slot_id.slot_level *)
+        (*     ~slot_index:slot_id.slot_index *)
+        (* in *)
         let duration = Unix.gettimeofday () -. reconstruction_start_time in
         Dal_metrics.update_amplification_complete_duration duration ;
         Dal_metrics.reconstruction_done () ;
         loop ()
     | _ ->
-        let*! () = Event.emit_crypto_process_error ~msg:"Unexpected message" in
+        (* let*! () = Event.emit_crypto_process_error ~msg:"Unexpected message" in *)
         fail [Amplification_reply_receiver_job "Unexpected message"]
   in
   Lwt.catch loop (function
@@ -425,7 +425,7 @@ let reply_receiver_job {process; query_store; _} node_context =
     (* Unknown exception *)
     | exn ->
         let err = [error_of_exn exn] in
-        let*! () = Event.emit_crypto_process_fatal ~msg:"Unexpected error" in
+        (* let*! () = Event.emit_crypto_process_fatal ~msg:"Unexpected error" in *)
         Lwt.return (Error err))
 
 let determine_amplification_delays node_ctxt =
@@ -556,7 +556,7 @@ let enqueue_job_shards_proof amplificator commitment slot_id proto_parameters
   in
   let length = Query_store.length amplificator.query_store in
   let () = Dal_metrics.update_amplification_queue_length length in
-  let*! () = Event.emit_main_process_enqueue_query ~query_id in
+  (* let*! () = Event.emit_main_process_enqueue_query ~query_id in *)
   let () =
     Lwt_pipe.Unbounded.push
       amplificator.query_pipe
@@ -565,18 +565,18 @@ let enqueue_job_shards_proof amplificator commitment slot_id proto_parameters
   return_unit
 
 let amplify node_store commitment (slot_id : Types.slot_id)
-    ~number_of_already_stored_shards ~number_of_shards ~number_of_needed_shards
-    proto_parameters amplificator =
+    ~number_of_already_stored_shards:_ ~number_of_shards
+    ~number_of_needed_shards proto_parameters amplificator =
   let open Lwt_result_syntax in
   let reconstruction_start_time = Unix.gettimeofday () in
   Dal_metrics.reconstruction_started () ;
-  let*! () =
-    Event.emit_reconstruct_started
-      ~level:slot_id.slot_level
-      ~slot_index:slot_id.slot_index
-      ~number_of_received_shards:number_of_already_stored_shards
-      ~number_of_shards
-  in
+  (* let*! () = *)
+  (*   Event.emit_reconstruct_started *)
+  (*     ~level:slot_id.slot_level *)
+  (*     ~slot_index:slot_id.slot_index *)
+  (*     ~number_of_received_shards:number_of_already_stored_shards *)
+  (*     ~number_of_shards *)
+  (* in *)
   let shards =
     Store.Shards.read_all (Store.shards node_store) slot_id ~number_of_shards
     |> Seq_s.filter_map (function
@@ -629,11 +629,12 @@ let try_amplification commitment slot_metrics slot_id amplificator =
   then return_unit
   else
     (* We have enough shards to reconstruct the whole slot. *)
-    with_amplification_lock node_ctxt slot_id ~on_error:(fun error ->
-        Event.emit_reconstruct_error
-          ~level:slot_id.slot_level
-          ~slot_index:slot_id.slot_index
-          ~error)
+    with_amplification_lock node_ctxt slot_id ~on_error:(fun _error ->
+        Lwt.return_unit
+        (* Event.emit_reconstruct_error *)
+        (*   ~level:slot_id.slot_level *)
+        (*   ~slot_index:slot_id.slot_index *)
+        (*   ~error *))
     @@ fun () ->
     (* Wait a random delay between 1 and 2 seconds before starting
        the reconstruction; this is to give some slack to receive
@@ -645,12 +646,12 @@ let try_amplification commitment slot_metrics slot_id amplificator =
            (amplificator.amplification_random_delay_max
           -. amplificator.amplification_random_delay_min)
     in
-    let*! () =
-      Event.emit_reconstruct_starting_in
-        ~level:slot_id.slot_level
-        ~slot_index:slot_id.slot_index
-        ~delay:random_delay
-    in
+    (* let*! () = *)
+    (*   Event.emit_reconstruct_starting_in *)
+    (*     ~level:slot_id.slot_level *)
+    (*     ~slot_index:slot_id.slot_index *)
+    (*     ~delay:random_delay *)
+    (* in *)
     let*! () = Lwt_unix.sleep random_delay in
     (* Count again the stored shards because we may have received
        more shards during the random delay. *)
@@ -668,11 +669,11 @@ let try_amplification commitment slot_metrics slot_id amplificator =
       || number_of_already_stored_shards = number_of_shards
     then (
       Dal_metrics.update_amplification_abort_reconstruction_duration duration ;
-      let*! () =
-        Event.emit_reconstruct_no_missing_shard
-          ~level:slot_id.slot_level
-          ~slot_index:slot_id.slot_index
-      in
+      (* let*! () = *)
+      (*   Event.emit_reconstruct_no_missing_shard *)
+      (*     ~level:slot_id.slot_level *)
+      (*     ~slot_index:slot_id.slot_index *)
+      (* in *)
       Dal_metrics.reconstruction_aborted () ;
       return_unit)
     else (

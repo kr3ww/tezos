@@ -109,7 +109,7 @@ let inject_entrapment_evidences
                 else deleg_comp)
           in
           List.iter_es
-            (fun ( delegate,
+            (fun ( _delegate,
                    slot_index,
                    attestation,
                    dal_attestation,
@@ -118,14 +118,14 @@ let inject_entrapment_evidences
                    tb_slot )
                ->
               if Plugin.is_attested dal_attestation slot_index then
-                let*! () =
-                  Event.emit_trap_injection
-                    ~delegate
-                    ~published_level
-                    ~attested_level
-                    ~shard_index:shard.Cryptobox.index
-                    ~slot_index
-                in
+                (* let*! () = *)
+                (*   Event.emit_trap_injection *)
+                (*     ~delegate *)
+                (*     ~published_level *)
+                (*     ~attested_level *)
+                (*     ~shard_index:shard.Cryptobox.index *)
+                (*     ~slot_index *)
+                (* in *)
                 let*! res =
                   Plugin.inject_entrapment_evidence
                     rpc_ctxt
@@ -138,16 +138,16 @@ let inject_entrapment_evidences
                 in
                 match res with
                 | Ok () -> return_unit
-                | Error error ->
-                    let*! () =
-                      Event.emit_trap_injection_failure
-                        ~delegate
-                        ~published_level
-                        ~attested_level
-                        ~slot_index
-                        ~shard_index:shard.Cryptobox.index
-                        ~error
-                    in
+                | Error _error ->
+                    (* let*! () = *)
+                    (*   Event.emit_trap_injection_failure *)
+                    (*     ~delegate *)
+                    (*     ~published_level *)
+                    (*     ~attested_level *)
+                    (*     ~slot_index *)
+                    (*     ~shard_index:shard.Cryptobox.index *)
+                    (*     ~error *)
+                    (* in *)
                     return_unit
               else return_unit)
             traps_to_inject)

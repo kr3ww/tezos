@@ -23,17 +23,17 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-let string_of_validation_error = function
-  | `Invalid_degree_strictly_less_than_expected Cryptobox.{given; expected} ->
-      Format.sprintf
-        "Invalid_degree_strictly_less_than_expected. Given: %d, expected: %d"
-        given
-        expected
-  | `Invalid_shard -> "Invalid_shard"
-  | `Shard_index_out_of_range s ->
-      Format.sprintf "Shard_index_out_of_range(%s)" s
-  | `Shard_length_mismatch -> "Shard_length_mismatch"
-  | `Prover_SRS_not_loaded -> "Prover_SRS_not_loaded"
+(* let string_of_validation_error = function *)
+(*   | `Invalid_degree_strictly_less_than_expected Cryptobox.{given; expected} -> *)
+(*       Format.sprintf *)
+(*         "Invalid_degree_strictly_less_than_expected. Given: %d, expected: %d" *)
+(*         given *)
+(*         expected *)
+(*   | `Invalid_shard -> "Invalid_shard" *)
+(*   | `Shard_index_out_of_range s -> *)
+(*       Format.sprintf "Shard_index_out_of_range(%s)" s *)
+(*   | `Shard_length_mismatch -> "Shard_length_mismatch" *)
+(*   | `Prover_SRS_not_loaded -> "Prover_SRS_not_loaded" *)
 
 (** [gossipsub_app_message_payload_validation ~disable_shard_validation cryptobox message
     message_id] allows checking whether the given [message] identified by
@@ -67,18 +67,18 @@ let gossipsub_app_message_payload_validation ~disable_shard_validation cryptobox
     in
     match res with
     | Ok () -> `Valid
-    | Error err ->
-        let validation_error = string_of_validation_error err in
-        Event.emit_dont_wait__message_validation_error
-          ~message_id
-          ~validation_error ;
+    | Error _err ->
+        (* let validation_error = string_of_validation_error err in *)
+        (* Event.emit_dont_wait__message_validation_error *)
+        (*   ~message_id *)
+        (*   ~validation_error ; *)
         `Invalid
-    | exception exn ->
+    | exception _exn ->
         (* Don't crash if crypto raised an exception. *)
-        let validation_error = Printexc.to_string exn in
-        Event.emit_dont_wait__message_validation_error
-          ~message_id
-          ~validation_error ;
+        (* let validation_error = Printexc.to_string exn in *)
+        (* Event.emit_dont_wait__message_validation_error *)
+        (*   ~message_id *)
+        (*   ~validation_error ; *)
         `Invalid
 
 let gossipsub_message_id_commitment_validation ctxt proto_parameters message_id
@@ -465,12 +465,12 @@ let gossipsub_batch_validation ctxt cryptobox ~head_level proto_parameters batch
                   result.(index) <- `Valid)
                 batch_list ;
               treat_batch remaining_to_treat
-          | Error err ->
-              let validation_error = string_of_validation_error err in
-              Event.emit_dont_wait__batch_validation_error
-                ~level
-                ~slot_index
-                ~validation_error ;
+          | Error _err ->
+              (* let validation_error = string_of_validation_error err in *)
+              (* Event.emit_dont_wait__batch_validation_error *)
+              (*   ~level *)
+              (*   ~slot_index *)
+              (*   ~validation_error ; *)
               let batch_size = List.length batch_list in
               if batch_size = 1 then
                 List.iter
@@ -489,13 +489,13 @@ let gossipsub_batch_validation ctxt cryptobox ~head_level proto_parameters batch
                   (({level; slot_index}, first_half)
                   :: ({level; slot_index}, second_half)
                   :: remaining_to_treat)
-          | exception exn ->
+          | exception _exn ->
               (* Don't crash if crypto raised an exception. *)
-              let validation_error = Printexc.to_string exn in
-              Event.emit_dont_wait__batch_validation_error
-                ~level
-                ~slot_index
-                ~validation_error ;
+              (* let validation_error = Printexc.to_string exn in *)
+              (* Event.emit_dont_wait__batch_validation_error *)
+              (*   ~level *)
+              (*   ~slot_index *)
+              (*   ~validation_error ; *)
               let batch_size = List.length batch_list in
               if batch_size = 1 then
                 List.iter

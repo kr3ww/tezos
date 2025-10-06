@@ -113,7 +113,7 @@ let on_new_finalized_head ctxt cctxt crawler =
         in
         loop ()
   in
-  let*! () = Event.emit_layer1_node_tracking_started () in
+  (* let*! () = Event.emit_layer1_node_tracking_started () in *)
   loop ()
 
 let daemonize handlers =
@@ -176,7 +176,7 @@ let connect_gossipsub_with_p2p proto_parameters gs_worker transport_layer
         let update_metric_and_emit_event ?min_shards_to_reconstruct_slot
             ~number_of_expected_shards () =
           let open Lwt_syntax in
-          let updated, slot_metrics =
+          let _updated, slot_metrics =
             (Dal_metrics.update_timing_shard_validated
                shards_timing_table
                slot_id
@@ -187,14 +187,14 @@ let connect_gossipsub_with_p2p proto_parameters gs_worker transport_layer
                {verbosity = Notice; profiler_module = Profiler}
                  "update_timing_shard_validated"])
           in
-          let* () =
-            if updated then
-              Event.emit_validation_of_shard_update
-                ~level
-                ~slot_index
-                ~slot_metrics
-            else return_unit
-          in
+          (* let* () = *)
+          (*   if updated then *)
+          (*     Event.emit_validation_of_shard_update *)
+          (*       ~level *)
+          (*       ~slot_index *)
+          (*       ~slot_metrics *)
+          (*   else return_unit *)
+          (* in *)
           return slot_metrics
         in
         match
@@ -222,11 +222,11 @@ let connect_gossipsub_with_p2p proto_parameters gs_worker transport_layer
             in
             match amplificator with
             | None ->
-                let*! () =
-                  if not disable_amplification then
-                    Event.emit_amplificator_uninitialized ()
-                  else Lwt.return_unit
-                in
+                (* let*! () = *)
+                (*   if not disable_amplification then *)
+                (*     Event.emit_amplificator_uninitialized () *)
+                (*   else Lwt.return_unit *)
+                (* in *)
                 return_unit
             | Some amplificator ->
                 assert (not disable_amplification) ;
@@ -268,15 +268,15 @@ let connect_gossipsub_with_p2p proto_parameters gs_worker transport_layer
         {verbosity = Notice; profiler_module = Profiler} "shards_handler"])
   in
   let shards_in_handler still_to_receive_indices =
-   fun Types.Message_id.{level; slot_index; shard_index; _} from_peer ->
+   fun Types.Message_id.{level; slot_index; shard_index; _} _from_peer ->
     let open Lwt_result_syntax in
-    let*! () =
-      Event.emit_reception_of_shard_detailed
-        ~level
-        ~slot_index
-        ~shard_index
-        ~sender:from_peer
-    in
+    (* let*! () = *)
+    (*   Event.emit_reception_of_shard_detailed *)
+    (*     ~level *)
+    (*     ~slot_index *)
+    (*     ~shard_index *)
+    (*     ~sender:from_peer *)
+    (* in *)
     let slot_id : Types.slot_id = {slot_level = level; slot_index} in
     let update_metric_and_emit_event if_no_shards_yet =
       let still_to_receive_shards =
@@ -298,7 +298,7 @@ let connect_gossipsub_with_p2p proto_parameters gs_worker transport_layer
             new_set ;
           IntSet.is_empty new_set
       in
-      let updated, slot_metrics =
+      let _updated, _slot_metrics =
         (Dal_metrics.update_timing_shard_received
            shards_timing_table
            slot_id
@@ -307,11 +307,11 @@ let connect_gossipsub_with_p2p proto_parameters gs_worker transport_layer
            {verbosity = Notice; profiler_module = Profiler}
              "update_timing_shard_received"])
       in
-      let*! () =
-        if updated then
-          Event.emit_reception_of_shard_update ~level ~slot_index ~slot_metrics
-        else Lwt.return_unit
-      in
+      (* let*! () = *)
+      (*   if updated then *)
+      (*     Event.emit_reception_of_shard_update ~level ~slot_index ~slot_metrics *)
+      (*   else Lwt.return_unit *)
+      (* in *)
       return_unit
     in
     match[@profiler.aggregate_s
@@ -382,18 +382,18 @@ let resolve names =
             ~warn:false
             name
         in
-        let*! () =
-          Event.emit_resolved_bootstrap_points
-            ~domainname:name
-            ~number:(List.length points)
-        in
+        (* let*! () = *)
+        (*   Event.emit_resolved_bootstrap_points *)
+        (*     ~domainname:name *)
+        (*     ~number:(List.length points) *)
+        (* in *)
         return points)
       names
   in
-  let*! () =
-    if points = [] then Event.emit_resolved_bootstrap_no_points ()
-    else Event.emit_resolved_bootstrap_points_total ~number:(List.length points)
-  in
+  (* let*! () = *)
+  (*   if points = [] then Event.emit_resolved_bootstrap_no_points () *)
+  (*   else Event.emit_resolved_bootstrap_points_total ~number:(List.length points) *)
+  (* in *)
   return points
 
 let build_profile_context config =
@@ -408,8 +408,8 @@ let build_profile_context config =
         ~lower_prio:config.Configuration_file.profile
         ~higher_prio:(Profile_manager.Profile loaded_profile)
       |> return
-  | Error error ->
-      let*! () = Event.emit_loading_profiles_failed ~error in
+  | Error _error ->
+      (* let*! () = Event.emit_loading_profiles_failed ~error in *)
       return config.Configuration_file.profile
 
 (* Registers the attester profile context once we have the protocol plugin. This is supposed
@@ -446,14 +446,14 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
     Tezos_base_unix.Internal_event_unix.init ~config:internal_events ()
   in
   let* ({
-          rpc_addr;
+          (* rpc_addr; *)
           (* These are not the cryptographic identities of peers, but the points
              (IP addresses + ports) of the nodes we want to connect to at
              startup. *)
           peers = points;
           endpoint;
           profile;
-          listen_addr;
+          (* listen_addr; *)
           public_addr;
           ignore_l1_config_peers;
           _;
@@ -462,28 +462,28 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
     match result with
     | Ok configuration -> return (configuration_override configuration)
     | Error _ ->
-        let*! () = Event.emit_config_file_not_found ~path:config_file in
+        (* let*! () = Event.emit_config_file_not_found ~path:config_file in *)
         (* Store the default configuration if no configuration were found. *)
         let configuration = configuration_override Configuration_file.default in
         let* () = Configuration_file.save ~config_file configuration in
         return configuration
   in
-  let*! () = Event.emit_configuration_loaded () in
+  (* let*! () = Event.emit_configuration_loaded () in *)
   let cctxt = Rpc_context.make endpoint in
   let* network_name = L1_helpers.infer_dal_network_name cctxt in
-  let version = Tezos_version_value.Bin_version.octez_version_string in
-  let*! () = Event.emit_starting_node ~network_name ~version in
+  (* let version = Tezos_version_value.Bin_version.octez_version_string in *)
+  (* let*! () = Event.emit_starting_node ~network_name ~version in *)
   let* initial_peers_names =
     if ignore_l1_config_peers then return points
     else
       let* dal_config = L1_helpers.fetch_dal_config cctxt in
       return @@ points @ dal_config.bootstrap_peers
   in
-  let*! () =
-    if initial_peers_names = [] && not ignore_l1_config_peers then
-      Event.emit_config_error_no_bootstrap ()
-    else Lwt.return_unit
-  in
+  (* let*! () = *)
+  (*   if initial_peers_names = [] && not ignore_l1_config_peers then *)
+  (*     Event.emit_config_error_no_bootstrap () *)
+  (*   else Lwt.return_unit *)
+  (* in *)
   (* Resolve [initial_peers_names] from DAL node config file and CLI, and
      possibly from the L1 network config, if ignore_l1_config_peers is unset.
      Re-resolve every bootstrap_dns_refresh_delay = 5 minutes. *)
@@ -669,15 +669,15 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
   (* Set crypto box share size hook. *)
   Value_size_hooks.set_share_size
     (Cryptobox.Internal_for_tests.encoded_share_size cryptobox) ;
-  let*! () =
-    if disable_shard_validation then Event.emit_shard_validation_is_disabled ()
-    else Lwt.return_unit
-  in
-  let*! () =
-    if not @@ List.is_empty ignore_pkhs then
-      Event.emit_ignoring_pkhs ~pkhs:ignore_pkhs
-    else Lwt.return_unit
-  in
+  (* let*! () = *)
+  (*   if disable_shard_validation then Event.emit_shard_validation_is_disabled () *)
+  (*   else Lwt.return_unit *)
+  (* in *)
+  (* let*! () = *)
+  (*   if not @@ List.is_empty ignore_pkhs then *)
+  (*     Event.emit_ignoring_pkhs ~pkhs:ignore_pkhs *)
+  (*   else Lwt.return_unit *)
+  (* in *)
   let ignore_pkhs = Signature.Public_key_hash.Set.of_list ignore_pkhs in
   let ctxt =
     Node_context.init
@@ -736,10 +736,10 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
   let* () =
     match config.metrics_addr with
     | None ->
-        let*! () = Event.emit_metrics_server_not_starting () in
+        (* let*! () = Event.emit_metrics_server_not_starting () in *)
         return_unit
     | Some metrics_addr ->
-        let*! () = Event.emit_metrics_server_starting ~endpoint:metrics_addr in
+        (* let*! () = Event.emit_metrics_server_starting ~endpoint:metrics_addr in *)
         let*! _metrics_server = Metrics.launch metrics_addr in
         return_unit
   in
@@ -748,7 +748,7 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
      will thus already respond to the baker about shards status if queried. *)
   let* rpc_server = RPC_server.(start config ctxt) in
   let _ = RPC_server.install_finalizer rpc_server in
-  let*! () = Event.emit_rpc_server_is_ready ~point:rpc_addr in
+  (* let*! () = Event.emit_rpc_server_is_ready ~point:rpc_addr in *)
   (* Wait for the L1 node to be bootstrapped. *)
   Node_context.(set_l1_crawler_status ctxt L1_bootstrapping) ;
   let* () = L1_helpers.wait_for_l1_bootstrapped cctxt in
@@ -800,13 +800,13 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
   let*! () =
     Gossipsub.Transport_layer.activate ~additional_points:points transport_layer
   in
-  let*! () = Event.emit_p2p_server_is_ready ~point:listen_addr in
+  (* let*! () = Event.emit_p2p_server_is_ready ~point:listen_addr in *)
   (* Start collecting stats related to the Gossipsub worker. *)
   Dal_metrics.collect_gossipsub_metrics gs_worker ;
   (* Register topics with gossipsub worker. *)
   let* () = update_and_register_profiles ctxt in
   (* Start never-ending monitoring daemons *)
-  let*! () = Event.emit_node_is_ready () in
+  (* let*! () = Event.emit_node_is_ready () in *)
   () [@profiler.overwrite may_start_profiler data_dir] ;
   let* () = daemonize [on_new_finalized_head ctxt cctxt crawler] in
   return_unit

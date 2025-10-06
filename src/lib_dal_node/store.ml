@@ -253,12 +253,12 @@ module Shards_disk = struct
               in
               (* Metrics/events only for actually persisted shards. *)
               let () = Dal_metrics.shard_stored () in
-              let*! () =
-                Event.emit_stored_slot_shard
-                  ~published_level:slot_id.slot_level
-                  ~slot_index:slot_id.slot_index
-                  ~shard_index:index
-              in
+              (* let*! () = *)
+              (*   Event.emit_stored_slot_shard *)
+              (*     ~published_level:slot_id.slot_level *)
+              (*     ~slot_index:slot_id.slot_index *)
+              (*     ~shard_index:index *)
+              (* in *)
               loop (remaining - 1) tl
     in
     if remaining <= 0 then
@@ -375,12 +375,12 @@ module Shards_cache = struct
                   shards_map
                 [@profiler.aggregate_f {verbosity = Notice} "add shard"])
              in
-             let*! () =
-               Event.emit_cached_slot_shard
-                 ~published_level:slot_id.slot_level
-                 ~slot_index:slot_id.slot_index
-                 ~shard_index:index
-             in
+             (* let*! () = *)
+             (*   Event.emit_cached_slot_shard *)
+             (*     ~published_level:slot_id.slot_level *)
+             (*     ~slot_index:slot_id.slot_index *)
+             (*     ~shard_index:index *)
+             (* in *)
              return shards_map)
          cached_shards
          shards
@@ -544,11 +544,11 @@ module Slots = struct
       KVS.write_value ~override:true t file_layout (slot_id, slot_size) () slot
       |> Errors.other_lwt_result
     in
-    let*! () =
-      Event.emit_stored_slot_content
-        ~published_level:slot_id.slot_level
-        ~slot_index:slot_id.slot_index
-    in
+    (* let*! () = *)
+    (*   Event.emit_stored_slot_content *)
+    (*     ~published_level:slot_id.slot_level *)
+    (*     ~slot_index:slot_id.slot_index *)
+    (* in *)
     return_unit
 
   let find_slot t ~slot_size slot_id =
@@ -714,12 +714,12 @@ module Statuses = struct
         status
       |> Errors.other_lwt_result
     in
-    let*! () =
-      Event.emit_stored_slot_status
-        ~published_level:slot_id.slot_level
-        ~slot_index:slot_id.slot_index
-        ~status
-    in
+    (* let*! () = *)
+    (*   Event.emit_stored_slot_status *)
+    (*     ~published_level:slot_id.slot_level *)
+    (*     ~slot_index:slot_id.slot_index *)
+    (*     ~status *)
+    (* in *)
     return_unit
 
   let find_status t (slot_id : Types.slot_id) =
@@ -911,7 +911,7 @@ let init_sqlite_skip_list_cells_store ?(perm = Sqlite.Read_write) data_dir =
       Lwt_utils_unix.create_dir skip_list_cells_data_dir
     else Lwt.return_unit
   in
-  let*! () = Event.emit_dal_node_sqlite3_store_init () in
+  (* let*! () = Event.emit_dal_node_sqlite3_store_init () in *)
   Dal_store_sqlite3.Skip_list_cells.init
     ~data_dir:skip_list_cells_data_dir
     ~perm
@@ -1001,7 +1001,7 @@ let init config profile_ctxt proto_parameters =
   let* last_processed_level = Last_processed_level.init ~root_dir:base_dir in
   let* first_seen_level = First_seen_level.init ~root_dir:base_dir in
   let* skip_list_cells_store = init_sqlite_skip_list_cells_store base_dir in
-  let*! () = Event.emit_store_is_ready () in
+  (* let*! () = Event.emit_store_is_ready () in *)
   return
     {
       shards;

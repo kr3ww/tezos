@@ -82,26 +82,26 @@ let finalized_heads_monitor ~name ~last_notified_level ~last_seen_head_ref
     else
       let*! res = get_predecessor crawler_lib hash shell_header.level in
       match res with
-      | Error error ->
-          let*! () =
-            Event.emit_failed_to_fetch_block
-              ~type_:"hash"
-              ~level:(Int32.pred shell_header.level)
-              ~last_notified:!last_notified_level
-              ~error
-          in
+      | Error _error ->
+          (* let*! () = *)
+          (*   Event.emit_failed_to_fetch_block *)
+          (*     ~type_:"hash" *)
+          (*     ~level:(Int32.pred shell_header.level) *)
+          (*     ~last_notified:!last_notified_level *)
+          (*     ~error *)
+          (* in *)
           return acc
       | Ok (pred_hash, _level) -> (
           let*! res = fetch_tezos_shell_header cctxt headers_cache pred_hash in
           match res with
-          | Error error ->
-              let*! () =
-                Event.emit_failed_to_fetch_block
-                  ~type_:"hash"
-                  ~level:(Int32.pred shell_header.level)
-                  ~last_notified:!last_notified_level
-                  ~error
-              in
+          | Error _error ->
+              (* let*! () = *)
+              (*   Event.emit_failed_to_fetch_block *)
+              (*     ~type_:"hash" *)
+              (*     ~level:(Int32.pred shell_header.level) *)
+              (*     ~last_notified:!last_notified_level *)
+              (*     ~error *)
+              (* in *)
               return acc
           | Ok pred_shell_header ->
               catch_up_if_needed
@@ -111,12 +111,12 @@ let finalized_heads_monitor ~name ~last_notified_level ~last_seen_head_ref
   in
   let process (hash, Block_header.{shell = shell_header; _}) =
     let shell_header_level = shell_header.level in
-    let*! () =
-      Event.emit_layer1_node_new_head
-        ~hash
-        ~level:shell_header_level
-        ~fitness:shell_header.fitness
-    in
+    (* let*! () = *)
+    (*   Event.emit_layer1_node_new_head *)
+    (*     ~hash *)
+    (*     ~level:shell_header_level *)
+    (*     ~fitness:shell_header.fitness *)
+    (* in *)
     last_seen_head_ref := Some (hash, shell_header) ;
     Dal_metrics.new_layer1_head ~head_level:shell_header_level ;
     cache_shell_header headers_cache hash shell_header ;
