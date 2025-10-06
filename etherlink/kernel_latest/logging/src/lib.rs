@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2023-2025 Nomadic Labs <contact@nomadic-labs.com>
+// SPDX-FileCopyrightText: 2025 Functori <contact@functori.com>
 //
 // SPDX-License-Identifier: MIT
 
@@ -16,6 +17,7 @@ pub enum Level {
     Info,
     Debug,
     Benchmarking,
+    OTel,
 }
 
 impl TryFrom<u8> for Level {
@@ -45,6 +47,7 @@ impl std::fmt::Display for Level {
             Level::Fatal => write!(f, "Fatal"),
             Level::Debug => write!(f, "Debug"),
             Level::Benchmarking => write!(f, "Benchmarking"),
+            Level::OTel => write!(f, "OTel"),
         }
     }
 }
@@ -62,6 +65,39 @@ macro_rules! log {
             $crate::debug_str!($host, &msg);
         }
     };
+}
+
+#[cfg(feature = "alloc")]
+#[macro_export]
+macro_rules! ot_trace {
+    ($host:expr, $fmt:literal $(, $arg:expr)* $(,)?) => {{
+        let msg = format!(
+            "[{}] {}\n",
+            tezos_evm_logging::Level::OTel,
+            format_args!($fmt $(, $arg)*)
+        );
+        $crate::debug_str!($host, &msg);
+    }};
+    ($host:expr, $msg:expr $(,)?) => {{
+        let msg = format!(
+            "[{}] {}\n",
+            tezos_evm_logging::Level::OTel,
+            $msg
+        );
+        $crate::debug_str!($host, &msg);
+    }};
+}
+
+#[macro_export]
+macro_rules! __function__ {
+    () => {{
+        fn f() {}
+        fn type_name_of<T>(_: T) -> &'static str {
+            std::any::type_name::<T>()
+        }
+        let name = type_name_of(f);
+        name.strip_suffix("::f").unwrap()
+    }};
 }
 
 // When the `tracing` feature is enabled, export tracing macros
