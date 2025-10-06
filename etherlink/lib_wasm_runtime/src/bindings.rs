@@ -65,7 +65,8 @@ mod ocaml_imports {
         pub fn layer2_store__store_write_all(otel_scope: &OpenTelemetryScope, evm_tree: EvmTree, key: &str, bytes: &[u8]) -> Result<EvmTree, isize>;
 
         pub fn open_span(parent_scope: &OpenTelemetryScope, span_name: &str) -> OpenTelemetryScope;
-        pub fn close_span(scope: &OpenTelemetryScope) -> ();
+        pub fn close_span(scope: &OpenTelemetryScope);
+        pub fn emit_kernel_span(span: &str);
     }
 }
 
@@ -353,6 +354,14 @@ pub fn open_span(
 pub fn close_span(s: &OpenTelemetryScope) -> Result<(), BindingsError> {
     unsafe {
         ocaml_imports::close_span(&gc(), s).map_err(BindingsError::OCamlError)?;
+    }
+
+    Ok(())
+}
+
+pub fn emit_kernel_span(span: &str) -> Result<(), BindingsError> {
+    unsafe {
+        ocaml_imports::emit_kernel_span(&gc(), span).map_err(BindingsError::OCamlError)?;
     }
 
     Ok(())

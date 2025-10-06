@@ -2,6 +2,7 @@
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
 (* Copyright (c) 2024 Nomadic Labs <contact@nomadic-labs.com>                *)
+(* Copyright (c) 2025 Functori <contact@functori.com>                        *)
 (*                                                                           *)
 (*****************************************************************************)
 
@@ -261,6 +262,12 @@ module Impl = struct
             name
         in
         Opentelemetry.Trace.emit ~service_name:"Wasm_runtime" [span]
+
+  let emit_kernel_span _span =
+    (* TODO: parse span and emit it properly.
+       To test for now, use:
+       print_endline span *)
+    ()
 end
 
 include Impl
@@ -288,7 +295,8 @@ let register () =
 
   (* Opentelemetry *)
   Callback.register "open_span" open_span ;
-  Callback.register "close_span" close_span
+  Callback.register "close_span" close_span ;
+  Callback.register "emit_kernel_span" emit_kernel_span
 
 module Internal_for_tests = struct
   include Impl
