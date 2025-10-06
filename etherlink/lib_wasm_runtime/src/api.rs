@@ -7,7 +7,7 @@ use crate::{
     bindings,
     host::Host,
     runtime::{self, InputsBuffer, RunStatus},
-    telemetry::Scope,
+    telemetry::{init_global_tracer, Scope},
     types::{ContextHash, EvmTree, OCamlString, OpenTelemetryScope, SmartRollupAddress},
 };
 use log::trace;
@@ -136,6 +136,7 @@ pub fn wasm_runtime_run(
     level: u32,
     inputs: List<OCamlString>,
 ) -> Result<EvmTree, Error> {
+    init_global_tracer();
     let ctxt = ctxt.as_mut();
     let mut inputs_buffer = InputsBuffer::new(level, inputs.into_vec());
     let mut scope = Scope::new(otel_scope);
