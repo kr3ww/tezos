@@ -159,7 +159,7 @@ pub fn wasm_runtime_run(
 
         match runtime.run()? {
             RunStatus::Done(evm_tree) => {
-                scope.close_all();
+                scope.close_all()?;
                 return Ok(evm_tree);
             }
             RunStatus::PendingKernelUpgrade(new_tree, remaining_inputs) => {

@@ -44,7 +44,7 @@ pub trait Runtime {
 
             self.call()?;
 
-            self.mut_host().close_span();
+            self.mut_host().close_span()?;
 
             if self.host().needs_kernel_reload() {
                 return Ok(RunStatus::PendingKernelUpgrade(
