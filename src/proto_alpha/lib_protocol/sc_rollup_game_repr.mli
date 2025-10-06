@@ -392,7 +392,9 @@ val play :
   Sc_rollups.Kind.t ->
   Dal_slot_repr.parameters ->
   dal_activation_level:Raw_level_repr.t option ->
-  dal_attestation_lag:int ->
+  old_dal_attestation_lag:int ->
+  new_dal_attestation_lag:int ->
+  new_protocol_activation_level:Raw_level_repr.t ->
   dal_number_of_slots:int ->
   stakers:Index.t ->
   Sc_rollup_metadata_repr.t ->

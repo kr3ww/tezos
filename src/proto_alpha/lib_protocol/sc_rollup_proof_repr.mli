@@ -170,7 +170,9 @@ val valid :
   Dal_slot_repr.History.t ->
   Dal_slot_repr.parameters ->
   dal_activation_level:Raw_level_repr.t option ->
-  dal_attestation_lag:int ->
+  old_dal_attestation_lag:int ->
+  new_dal_attestation_lag:int ->
+  new_protocol_activation_level:Raw_level_repr.t ->
   dal_number_of_slots:int ->
   is_reveal_enabled:Sc_rollup_PVM_sig.is_reveal_enabled ->
   dal_attested_slots_validity_lag:int ->
@@ -230,9 +232,17 @@ module type PVM_with_context_and_state = sig
         a slot's {!val: Dal_slot_repr.commitment}. *)
     val dal_parameters : Dal_slot_repr.parameters
 
-    (** The lag between the time an attestation is published on L1
-        (its published_level) and the level it should be confirmed. *)
-    val dal_attestation_lag : int
+    (** The lag, in the previous protocol, between the time an attestation is
+        published on L1 (its published_level) and the level it should be
+        confirmed. *)
+    val old_dal_attestation_lag : int
+
+    (** The lag, in the current protocol, between the time an attestation is
+        published on L1 (its published_level) and the level it should be
+        confirmed. *)
+    val new_dal_attestation_lag : int
+
+    val new_protocol_activation_level : Raw_level_repr.t
 
     (** The number of DAL slots provided by the L1. *)
     val dal_number_of_slots : int
@@ -293,7 +303,9 @@ module Dal_helpers : sig
       allowed slots thanks to [dal_number_of_slots].  *)
   val import_level_is_valid :
     dal_activation_level:Raw_level_repr.t option ->
-    dal_attestation_lag:int ->
+    old_dal_attestation_lag:int ->
+    new_dal_attestation_lag:int ->
+    new_protocol_activation_level:Raw_level_repr.t ->
     origination_level:Raw_level_repr.t ->
     commit_inbox_level:Raw_level_repr.t ->
     published_level:Raw_level_repr.t ->

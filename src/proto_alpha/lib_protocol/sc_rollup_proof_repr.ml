@@ -238,9 +238,16 @@ module Dal_helpers = struct
      The current DAL refutation integration is not resilient to DAL parameters
      changes when upgrading the protocol. The code needs to be adapted. *)
 
-  let import_level_is_valid ~dal_activation_level ~dal_attestation_lag
-      ~origination_level ~commit_inbox_level ~published_level
-      ~dal_attested_slots_validity_lag =
+  let import_level_is_valid ~dal_activation_level ~old_dal_attestation_lag
+      ~new_dal_attestation_lag ~new_protocol_activation_level ~origination_level
+      ~commit_inbox_level ~published_level ~dal_attested_slots_validity_lag =
+    (* TODO: Below, we should choose the right attestation_lag to use (old or new one)
+       depending on the current published level and when the current protocol was activated *)
+    ignore new_dal_attestation_lag ;
+    ignore old_dal_attestation_lag ;
+    ignore new_protocol_activation_level ;
+    let dal_attestation_lag = assert false in
+
     (* [dal_attestation_lag] is supposed to be positive. *)
     let open Raw_level_repr in
     let dal_was_activated =
@@ -268,7 +275,8 @@ module Dal_helpers = struct
     && ttl_not_expired
 
   let page_id_is_valid ~dal_number_of_slots ~dal_activation_level
-      ~dal_attestation_lag ~origination_level ~commit_inbox_level
+      ~old_dal_attestation_lag ~new_dal_attestation_lag
+      ~new_protocol_activation_level ~origination_level ~commit_inbox_level
       cryptobox_parameters
       Dal_slot_repr.Page.{slot_id = {published_level; index}; page_index}
       ~dal_attested_slots_validity_lag =
@@ -283,13 +291,16 @@ module Dal_helpers = struct
             index)
     && import_level_is_valid
          ~dal_activation_level
-         ~dal_attestation_lag
+         ~old_dal_attestation_lag
+         ~new_dal_attestation_lag
+         ~new_protocol_activation_level
          ~origination_level
          ~commit_inbox_level
          ~published_level
          ~dal_attested_slots_validity_lag
 
-  let verify ~metadata ~dal_activation_level ~dal_attestation_lag
+  let verify ~metadata ~dal_activation_level ~old_dal_attestation_lag
+      ~new_dal_attestation_lag ~new_protocol_activation_level
       ~dal_number_of_slots ~commit_inbox_level dal_parameters page_id
       dal_snapshot proof ~dal_attested_slots_validity_lag =
     let open Result_syntax in
@@ -298,7 +309,9 @@ module Dal_helpers = struct
         dal_parameters
         ~dal_activation_level
         ~origination_level:metadata.Sc_rollup_metadata_repr.origination_level
-        ~dal_attestation_lag
+        ~old_dal_attestation_lag
+        ~new_dal_attestation_lag
+        ~new_protocol_activation_level
         ~commit_inbox_level
         ~dal_number_of_slots
         page_id
@@ -314,7 +327,8 @@ module Dal_helpers = struct
       return_some (Sc_rollup_PVM_sig.Reveal (Dal_page input))
     else return_none
 
-  let produce ~metadata ~dal_activation_level ~dal_attestation_lag
+  let produce ~metadata ~dal_activation_level ~old_dal_attestation_lag
+      ~new_dal_attestation_lag ~new_protocol_activation_level
       ~dal_number_of_slots ~commit_inbox_level dal_parameters
       ~attestation_threshold_percent ~restricted_commitments_publishers page_id
       ~page_info ~get_history confirmed_slots_history
@@ -326,7 +340,9 @@ module Dal_helpers = struct
         ~dal_number_of_slots
         ~dal_activation_level
         ~origination_level:metadata.Sc_rollup_metadata_repr.origination_level
-        ~dal_attestation_lag
+        ~old_dal_attestation_lag
+        ~new_dal_attestation_lag
+        ~new_protocol_activation_level
         ~commit_inbox_level
         page_id
         ~dal_attested_slots_validity_lag
@@ -380,8 +396,9 @@ end
 let valid (type state proof output)
     ~(pvm : (state, proof, output) Sc_rollups.PVM.implementation) ~metadata
     snapshot commit_inbox_level dal_snapshot dal_parameters
-    ~dal_activation_level ~dal_attestation_lag ~dal_number_of_slots
-    ~is_reveal_enabled ~dal_attested_slots_validity_lag (proof : proof t) =
+    ~dal_activation_level ~old_dal_attestation_lag ~new_dal_attestation_lag
+    ~new_protocol_activation_level ~dal_number_of_slots ~is_reveal_enabled
+    ~dal_attested_slots_validity_lag (proof : proof t) =
   let open Lwt_result_syntax in
   let (module P) = pvm in
   let origination_level = metadata.Sc_rollup_metadata_repr.origination_level in
@@ -414,7 +431,9 @@ let valid (type state proof output)
           ~dal_activation_level
           ~dal_attested_slots_validity_lag
           dal_parameters
-          ~dal_attestation_lag
+          ~old_dal_attestation_lag
+          ~new_dal_attestation_lag
+          ~new_protocol_activation_level
           ~commit_inbox_level
           page_id
           dal_snapshot
@@ -432,7 +451,7 @@ let valid (type state proof output)
                 Sc_rollup_dal_parameters_repr.
                   {
                     number_of_slots = Int64.of_int dal_number_of_slots;
-                    attestation_lag = Int64.of_int dal_attestation_lag;
+                    attestation_lag = Int64.of_int new_dal_attestation_lag;
                     slot_size = Int64.of_int dal_parameters.slot_size;
                     page_size = Int64.of_int dal_parameters.page_size;
                   }))
@@ -535,7 +554,11 @@ module type PVM_with_context_and_state = sig
 
     val dal_parameters : Dal_slot_repr.parameters
 
-    val dal_attestation_lag : int
+    val old_dal_attestation_lag : int
+
+    val new_dal_attestation_lag : int
+
+    val new_protocol_activation_level : Raw_level_repr.t
 
     val dal_number_of_slots : int
 
@@ -611,7 +634,9 @@ let produce ~metadata pvm_and_state commit_inbox_level ~is_reveal_enabled =
           ~metadata
           ~dal_activation_level
           dal_parameters
-          ~dal_attestation_lag
+          ~old_dal_attestation_lag
+          ~new_dal_attestation_lag
+          ~new_protocol_activation_level
           ~commit_inbox_level
           ~attestation_threshold_percent:None
           ~restricted_commitments_publishers:None
@@ -636,7 +661,9 @@ let produce ~metadata pvm_and_state commit_inbox_level ~is_reveal_enabled =
           ~metadata
           ~dal_activation_level
           dal_parameters
-          ~dal_attestation_lag
+          ~old_dal_attestation_lag
+          ~new_dal_attestation_lag
+          ~new_protocol_activation_level
           ~commit_inbox_level
           ~attestation_threshold_percent
           ~restricted_commitments_publishers
@@ -656,7 +683,7 @@ let produce ~metadata pvm_and_state commit_inbox_level ~is_reveal_enabled =
                      Sc_rollup_dal_parameters_repr.
                        {
                          number_of_slots = Int64.of_int dal_number_of_slots;
-                         attestation_lag = Int64.of_int dal_attestation_lag;
+                         attestation_lag = Int64.of_int new_dal_attestation_lag;
                          slot_size = Int64.of_int dal_parameters.slot_size;
                          page_size = Int64.of_int dal_parameters.page_size;
                        })) )

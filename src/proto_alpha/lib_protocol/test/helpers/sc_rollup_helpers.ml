@@ -1007,8 +1007,13 @@ let make_pvm_with_context_and_state (type context state)
       let dal_parameters =
         Default_parameters.constants_test.dal.cryptobox_parameters
 
-      let dal_attestation_lag =
+      let old_dal_attestation_lag =
         Default_parameters.constants_test.dal.attestation_lag
+
+      let new_dal_attestation_lag =
+        Default_parameters.constants_test.dal.attestation_lag
+
+      let new_protocol_activation_level = Raw_level.root
 
       let dal_number_of_slots =
         Default_parameters.constants_test.dal.number_of_slots

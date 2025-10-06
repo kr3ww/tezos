@@ -4122,7 +4122,11 @@ module Sc_rollup : sig
 
         val dal_parameters : Dal.parameters
 
-        val dal_attestation_lag : int
+        val old_dal_attestation_lag : int
+
+        val new_dal_attestation_lag : int
+
+        val new_protocol_activation_level : Raw_level.t
 
         val dal_number_of_slots : int
 
@@ -4142,7 +4146,9 @@ module Sc_rollup : sig
       Dal.Slots_history.t ->
       Dal.parameters ->
       dal_activation_level:Raw_level.t option ->
-      dal_attestation_lag:int ->
+      old_dal_attestation_lag:int ->
+      new_dal_attestation_lag:int ->
+      new_protocol_activation_level:Raw_level.t ->
       dal_number_of_slots:int ->
       is_reveal_enabled:is_reveal_enabled ->
       dal_attested_slots_validity_lag:int ->
@@ -4159,7 +4165,9 @@ module Sc_rollup : sig
     module Dal_helpers : sig
       val import_level_is_valid :
         dal_activation_level:Raw_level.t option ->
-        dal_attestation_lag:int ->
+        old_dal_attestation_lag:int ->
+        new_dal_attestation_lag:int ->
+        new_protocol_activation_level:Raw_level.t ->
         origination_level:Raw_level.t ->
         commit_inbox_level:Raw_level.t ->
         published_level:Raw_level.t ->
@@ -4264,7 +4272,9 @@ module Sc_rollup : sig
       Kind.t ->
       Dal.parameters ->
       dal_activation_level:Raw_level.t option ->
-      dal_attestation_lag:int ->
+      old_dal_attestation_lag:int ->
+      new_dal_attestation_lag:int ->
+      new_protocol_activation_level:Raw_level.t ->
       dal_number_of_slots:int ->
       stakers:Index.t ->
       Metadata.t ->

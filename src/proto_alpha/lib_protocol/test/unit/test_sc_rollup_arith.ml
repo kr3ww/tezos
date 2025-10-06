@@ -733,7 +733,9 @@ let test_serialized_reveal_proof ~hashed_preimage ~input_preimage () =
        dal_parameters.cryptobox_parameters
        ~dal_activation_level
        ~dal_attested_slots_validity_lag
-       ~dal_attestation_lag:dal_parameters.attestation_lag
+       ~old_dal_attestation_lag:dal_parameters.attestation_lag
+       ~new_dal_attestation_lag:dal_parameters.attestation_lag
+       ~new_protocol_activation_level:Raw_level.root
        ~dal_number_of_slots:dal_parameters.number_of_slots
        ~is_reveal_enabled
        {proof with pvm_step}

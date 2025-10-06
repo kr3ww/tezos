@@ -468,7 +468,9 @@ let game_move ctxt rollup ~player ~opponent ~step ~choice =
           kind
           dal.cryptobox_parameters
           ~dal_activation_level
-          ~dal_attestation_lag:dal.attestation_lag
+          ~old_dal_attestation_lag:(assert false)
+          ~new_dal_attestation_lag:dal.attestation_lag
+          ~new_protocol_activation_level:(assert false)
           ~dal_number_of_slots:dal.number_of_slots
           ~stakers
           metadata
