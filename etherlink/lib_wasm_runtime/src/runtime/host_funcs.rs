@@ -129,7 +129,7 @@ fn store_exists(env: FunctionEnvMut<Env>, key_ptr: u32, key_len: u32) -> Result<
     let key = read_from_memory(&memory_view, key_ptr, key_len)?;
     trace!("store_exists({})", key.as_str());
 
-    match bindings::mem_tree(&runtime_env.host().tree(), key) {
+    match bindings::mem_tree(runtime_env.host().tree(), key) {
         Ok(true) => Ok(1),
         Ok(false) => Ok(0),
         Err(err) => result_from_binding_error(err),
@@ -165,7 +165,7 @@ fn store_delete(
     trace!("store_delete({})", key.as_str());
 
     let host = runtime_env.host();
-    match bindings::store_delete(host.scope(), &host.tree(), key, false) {
+    match bindings::store_delete(host.scope(), host.tree(), key, false) {
         Ok(evm_tree) => {
             runtime_env.mut_host().set_tree(evm_tree);
             Ok(0)
@@ -187,7 +187,7 @@ fn store_delete_value(
     trace!("store_delete_value({})", key.as_str());
 
     let host = runtime_env.host();
-    match bindings::store_delete(host.scope(), &host.tree(), key, true) {
+    match bindings::store_delete(host.scope(), host.tree(), key, true) {
         Ok(evm_tree) => {
             runtime_env.mut_host().set_tree(evm_tree);
             Ok(0)
