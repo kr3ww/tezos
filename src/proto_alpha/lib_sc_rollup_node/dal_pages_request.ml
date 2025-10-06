@@ -153,6 +153,7 @@ let skip_list_cells_content_cache =
 let dal_skip_list_cell_content_of_slot_id node_ctxt
     (dal_constants : Octez_smart_rollup.Rollup_constants.dal_constants) slot_id
     =
+  (* TODO: use DAL skip list and remove Adaptive DAL. *)
   let open Lwt_result_syntax in
   let attested_level =
     Int32.add
@@ -208,6 +209,7 @@ let dal_skip_list_cell_content_of_slot_id node_ctxt
 
 let slot_attestation_status ?attestation_threshold_percent
     ?restricted_commitments_publishers node_ctxt dal_constants slot_id =
+  (* TODO: use DAL skip list and remove Adaptive DAL. *)
   let open Lwt_result_syntax in
   let* cell_content =
     dal_skip_list_cell_content_of_slot_id node_ctxt dal_constants slot_id
@@ -245,13 +247,14 @@ let get_page node_ctxt ~inbox_level page_id =
   Lwt.return @@ Environment.wrap_tzresult res
 
 let slot_id_is_valid
-    (dal_constants : Octez_smart_rollup.Rollup_constants.dal_constants)
+    (old_dal_constants : Octez_smart_rollup.Rollup_constants.dal_constants)
+    (new_dal_constants : Octez_smart_rollup.Rollup_constants.dal_constants)
     ~dal_activation_level ~origination_level ~inbox_level slot_id
-    ~dal_attested_slots_validity_lag =
+    ~dal_attested_slots_validity_lag ~new_protocol_activation_level =
   let open Alpha_context in
   Result.is_ok
     (Dal.Slot_index.check_is_in_range
-       ~number_of_slots:dal_constants.number_of_slots
+       ~number_of_slots:new_dal_constants.number_of_slots
        slot_id.Dal.index)
   &&
   let origination_level_res = Raw_level.of_int32 origination_level in
@@ -260,7 +263,9 @@ let slot_id_is_valid
   | Ok origination_level, Ok commit_inbox_level ->
       Alpha_context.Sc_rollup.Proof.Dal_helpers.import_level_is_valid
         ~dal_activation_level
-        ~dal_attestation_lag:dal_constants.attestation_lag
+        ~old_dal_attestation_lag:old_dal_constants.attestation_lag
+        ~new_dal_attestation_lag:new_dal_constants.attestation_lag
+        ~new_protocol_activation_level
         ~origination_level
         ~commit_inbox_level
         ~dal_attested_slots_validity_lag
@@ -268,16 +273,20 @@ let slot_id_is_valid
   | _ -> false
 
 let page_id_is_valid
-    (dal_constants : Octez_smart_rollup.Rollup_constants.dal_constants)
+    (old_dal_constants : Octez_smart_rollup.Rollup_constants.dal_constants)
+    (new_dal_constants : Octez_smart_rollup.Rollup_constants.dal_constants)
     ~dal_activation_level ~origination_level ~inbox_level
-    Dal.Page.{slot_id; page_index} ~dal_attested_slots_validity_lag =
+    Dal.Page.{slot_id; page_index} ~dal_attested_slots_validity_lag
+    ~new_protocol_activation_level =
   Result.is_ok
     (Dal.Page.Index.check_is_in_range
        ~number_of_pages:
-         (Dal.Page.pages_per_slot dal_constants.cryptobox_parameters)
+         (Dal.Page.pages_per_slot new_dal_constants.cryptobox_parameters)
        page_index)
   && slot_id_is_valid
-       dal_constants
+       old_dal_constants
+       new_dal_constants
+       ~new_protocol_activation_level
        ~dal_activation_level
        ~origination_level
        ~inbox_level
@@ -285,9 +294,10 @@ let page_id_is_valid
        ~dal_attested_slots_validity_lag
 
 let slot_pages
-    (dal_constants : Octez_smart_rollup.Rollup_constants.dal_constants)
+    (old_dal_constants : Octez_smart_rollup.Rollup_constants.dal_constants)
+    (new_dal_constants : Octez_smart_rollup.Rollup_constants.dal_constants)
     ~dal_activation_level ~inbox_level node_ctxt slot_id
-    ~dal_attested_slots_validity_lag =
+    ~dal_attested_slots_validity_lag ~new_protocol_activation_level =
   let open Lwt_result_syntax in
   let Node_context.{genesis_info = {level = origination_level; _}; _} =
     node_ctxt
@@ -296,7 +306,9 @@ let slot_pages
   if
     not
     @@ slot_id_is_valid
-         dal_constants
+         old_dal_constants
+         new_dal_constants
+         ~new_protocol_activation_level
          ~dal_activation_level
          ~origination_level
          ~inbox_level
@@ -304,7 +316,7 @@ let slot_pages
          slot_id
   then return_none
   else
-    let* status = slot_attestation_status node_ctxt dal_constants slot_id in
+    let* status = slot_attestation_status node_ctxt new_dal_constants slot_id in
     match status with
     | `Attested ->
         let index = Sc_rollup_proto_types.Dal.Slot_index.to_octez index in
@@ -315,10 +327,11 @@ let slot_pages
     | `Unattested -> return_none
 
 let page_content
-    (dal_constants : Octez_smart_rollup.Rollup_constants.dal_constants)
+    (old_dal_constants : Octez_smart_rollup.Rollup_constants.dal_constants)
+    (new_dal_constants : Octez_smart_rollup.Rollup_constants.dal_constants)
     ~dal_activation_level ~inbox_level node_ctxt ~attestation_threshold_percent
     ~restricted_commitments_publishers page_id ~dal_attested_slots_validity_lag
-    =
+    ~new_protocol_activation_level =
   let open Lwt_result_syntax in
   let Node_context.{genesis_info = {level = origination_level; _}; _} =
     node_ctxt
@@ -326,7 +339,9 @@ let page_content
   if
     not
     @@ page_id_is_valid
-         dal_constants
+         old_dal_constants
+         new_dal_constants
+         ~new_protocol_activation_level
          ~dal_activation_level
          ~origination_level
          ~inbox_level
@@ -339,7 +354,7 @@ let page_content
         ?attestation_threshold_percent
         ?restricted_commitments_publishers
         node_ctxt
-        dal_constants
+        new_dal_constants
         page_id.Dal.Page.slot_id
     in
     match status with

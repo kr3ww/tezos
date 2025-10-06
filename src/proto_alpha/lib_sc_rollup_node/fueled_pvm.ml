@@ -163,6 +163,8 @@ module Make_fueled (F : Fuel.S) : FUELED_PVM with type fuel = F.t = struct
           let*! content =
             Dal_pages_request.page_content
               constants.dal
+              (assert false (* new DAL constants*))
+              ~new_protocol_activation_level:(assert false)
               ~dal_activation_level
               ~dal_attested_slots_validity_lag
               ~inbox_level:(Int32.of_int level)
@@ -324,6 +326,8 @@ module Make_fueled (F : Fuel.S) : FUELED_PVM with type fuel = F.t = struct
               let* content_opt =
                 Dal_pages_request.page_content
                   constants.dal
+                  (assert false (* new DAL constants*))
+                  ~new_protocol_activation_level:(assert false)
                   ~inbox_level:(Int32.of_int level)
                   ~dal_activation_level
                   ~dal_attested_slots_validity_lag

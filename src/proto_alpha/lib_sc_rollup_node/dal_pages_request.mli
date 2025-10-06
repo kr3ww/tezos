@@ -55,11 +55,13 @@ open Alpha_context
 *)
 val slot_pages :
   Octez_smart_rollup.Rollup_constants.dal_constants ->
+  Octez_smart_rollup.Rollup_constants.dal_constants ->
   dal_activation_level:Raw_level.t option ->
   inbox_level:int32 ->
   _ Node_context.t ->
   Dal.slot_id ->
   dal_attested_slots_validity_lag:int ->
+  new_protocol_activation_level:Raw_level.t ->
   Dal.Page.content list option tzresult Lwt.t
 
 (** Retrieve the content of the page identified by the given ID from the store.
@@ -89,6 +91,7 @@ val slot_pages :
 *)
 val page_content :
   Octez_smart_rollup.Rollup_constants.dal_constants ->
+  Octez_smart_rollup.Rollup_constants.dal_constants ->
   dal_activation_level:Raw_level.t option ->
   inbox_level:int32 ->
   _ Node_context.t ->
@@ -96,4 +99,5 @@ val page_content :
   restricted_commitments_publishers:Contract.t list option ->
   Dal.Page.t ->
   dal_attested_slots_validity_lag:int ->
+  new_protocol_activation_level:Raw_level.t ->
   Dal.Page.content option tzresult Lwt.t

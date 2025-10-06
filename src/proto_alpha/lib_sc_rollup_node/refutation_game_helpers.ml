@@ -76,6 +76,8 @@ let page_info_from_pvm_state constants (node_ctxt : _ Node_context.t)
       let* pages =
         Dal_pages_request.slot_pages
           constants.Rollup_constants.dal
+          (assert false (*new constants*))
+          ~new_protocol_activation_level:(assert false)
           ~dal_activation_level
           ~dal_attested_slots_validity_lag
           ~inbox_level
@@ -159,7 +161,7 @@ let generate_proof (node_ctxt : _ Node_context.t)
   in
   let dal_l1_parameters = constants.dal in
   let dal_parameters = dal_l1_parameters.cryptobox_parameters in
-  let dal_attestation_lag = dal_l1_parameters.attestation_lag in
+  let _dal_attestation_lag = dal_l1_parameters.attestation_lag in
   let dal_number_of_slots = dal_l1_parameters.number_of_slots in
   let* dal_activation_level, dal_attested_slots_validity_lag =
     match constants.sc_rollup.reveal_activation_level with
@@ -238,7 +240,11 @@ let generate_proof (node_ctxt : _ Node_context.t)
 
       let get_history = get_cell_from_hash
 
-      let dal_attestation_lag = dal_attestation_lag
+      let old_dal_attestation_lag = assert false
+
+      let new_dal_attestation_lag = assert false (*dal_attestation_lag*)
+
+      let new_protocol_activation_level = assert false
 
       let dal_parameters = dal_parameters
 
@@ -298,7 +304,9 @@ let generate_proof (node_ctxt : _ Node_context.t)
       dal_slots_history
       dal_parameters
       ~dal_activation_level
-      ~dal_attestation_lag
+      ~old_dal_attestation_lag:(assert false)
+      ~new_dal_attestation_lag:(assert false)
+      ~new_protocol_activation_level:(assert false)
       ~dal_number_of_slots
       ~pvm:(module PVM)
       unserialized_proof
