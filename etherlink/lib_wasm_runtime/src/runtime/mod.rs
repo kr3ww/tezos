@@ -119,13 +119,12 @@ enum NativeKernel {
 }
 
 impl NativeKernel {
-    const fn runtime_version(&self) -> RuntimeVersion {
+    const fn runtime_version(self) -> RuntimeVersion {
         match self {
             Self::Bifrost => RuntimeVersion::V0,
-            Self::Calypso => RuntimeVersion::V1,
-            Self::Calypso2 => RuntimeVersion::V1,
-            Self::Dionysus => RuntimeVersion::V1,
-            Self::DionysusR1 => RuntimeVersion::V1,
+            Self::Calypso | Self::Calypso2 | Self::Dionysus | Self::DionysusR1 => {
+                RuntimeVersion::V1
+            }
         }
     }
 }

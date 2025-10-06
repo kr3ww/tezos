@@ -93,6 +93,7 @@ fn write_output(_env: FunctionEnvMut<Env>, _ptr: u32, length: u32) -> i32 {
     return 0;
 }
 
+#[allow(clippy::cast_possible_wrap)]
 fn read_input(mut env: FunctionEnvMut<Env>, info_addr: u32, dst: u32, max_bytes: u32) -> i32 {
     trace!("read_input");
     let (runtime_env, store) = env.data_and_store_mut();

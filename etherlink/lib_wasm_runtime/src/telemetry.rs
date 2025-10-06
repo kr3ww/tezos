@@ -21,10 +21,7 @@ impl Scope {
     }
 
     pub fn current(&self) -> &OpenTelemetryScope {
-        match self.scopes.last() {
-            None => &self.root,
-            Some(scope) => scope,
-        }
+        self.scopes.last().map_or(&self.root, |scope| scope)
     }
 
     pub fn start(&mut self, span_name: &str) -> Result<(), BindingsError> {
@@ -41,7 +38,7 @@ impl Scope {
     }
 
     pub fn close_all(&mut self) -> Result<(), BindingsError> {
-        while self.scopes.len() > 0 {
+        while !self.scopes.is_empty() {
             self.close()?;
         }
         Ok(())
