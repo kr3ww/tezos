@@ -28,6 +28,13 @@ General
 Node
 ----
 
+- Improved RPC server resilience to resource exhaustion. The RPC server now
+  automatically restarts with exponential backoff (up to 60s) when encountering
+  recoverable errors such as file descriptor exhaustion (``EMFILE``/``ENFILE``).
+  The ``rpc_server_restart`` event provides visibility into restart attempts.
+  Connected clients (including bakers) automatically reconnect when the server
+  recovers, preventing prolonged RPC downtime. (MR :gl:`!XXXXX`)
+
 - **Breaking change** Enforced stricter validation for the JSON configuration
   file. Previously, the parser would silently ignore any content that appeared
   after the first valid JSON object. Now, any extraneous data will cause the
