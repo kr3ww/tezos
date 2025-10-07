@@ -5504,7 +5504,9 @@ end
 
 (** This module re-exports definitions from {!Adaptive_issuance_storage}. *)
 module Adaptive_issuance : sig
-  val launch_cycle : context -> Cycle.t option tzresult Lwt.t
+  module For_RPC : sig
+    val launch_cycle : context -> Cycle.t option tzresult Lwt.t
+  end
 end
 
 (** This module re-exports definitions from {!Ticket_storage}. *)

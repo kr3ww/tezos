@@ -154,9 +154,9 @@ module S = struct
   let launch_cycle =
     RPC_service.get_service
       ~description:
-        "Returns the cycle at which the launch of the Adaptive Issuance \
-         feature is set to happen. A result of None means that the feature is \
-         not yet set to launch."
+        "Returns the cycle at which the Adaptive Issuance feature has been \
+         activated. (The result is optional for backward compatibility \
+         purposes, but it will not actually be null.)"
       ~query:RPC_query.empty
       ~output:(Data_encoding.option Cycle.encoding)
       RPC_path.(context_path / "adaptive_issuance_launch_cycle")
@@ -321,7 +321,7 @@ let register () =
       let* f = current_rewards_per_minute ctxt in
       return (Tez.of_mutez_exn (Q.to_int64 f))) ;
   register0 ~chunked:false S.launch_cycle (fun ctxt () () ->
-      Adaptive_issuance.launch_cycle ctxt) ;
+      Adaptive_issuance.For_RPC.launch_cycle ctxt) ;
   register0 ~chunked:false S.expected_issuance (fun ctxt () () ->
       collect_expected_rewards ~ctxt)
 

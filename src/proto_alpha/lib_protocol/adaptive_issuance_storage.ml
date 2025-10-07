@@ -59,8 +59,6 @@ let () =
       | Undetermined_issuance_coeff_for_cycle cycle -> Some cycle | _ -> None)
     (fun cycle -> Undetermined_issuance_coeff_for_cycle cycle)
 
-let launch_cycle ctxt = Storage.Adaptive_issuance.Activation.get ctxt
-
 (* Doesn't fail when [i < 0]. In practice, this will always be called
    with a non-negative [i] anyway, but if we ever have negative
    constants somehow, it's better to treat e.g. a negative delay or
@@ -340,6 +338,8 @@ module For_RPC = struct
   let get_reward_coeff = get_reward_coeff
 
   let get_reward_bonus = get_reward_bonus
+
+  let launch_cycle ctxt = Storage.Adaptive_issuance.Activation.get ctxt
 end
 
 module Internal_for_tests = struct
