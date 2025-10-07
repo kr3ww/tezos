@@ -23,7 +23,7 @@ RUN apt-get update && apt-get install -y \
     prometheus-process-exporter \
     # emacs can be useful for debugging
     emacs \
-    # wget is needed to get the microsoft keys and repo (in this dockerfile) and also to import snapshots (in some scenario)
+    # wget is needed to import snapshots (in some scenario)
     wget \
     # Necessary certificates for mirages dependencies
     ca-certificates \
@@ -51,7 +51,7 @@ RUN apt-get update && apt-get install -y \
 
 # ignore "Pin versions in apt get install" hadolint warning.
 # hadolint ignore=DL3008
-RUN wget -q https://packages.microsoft.com/config/debian/12/packages-microsoft-prod.deb -O packages-microsoft-prod.deb && \
+RUN curl https://packages.microsoft.com/config/debian/12/packages-microsoft-prod.deb > packages-microsoft-prod.deb && \
     dpkg -i packages-microsoft-prod.deb && \
     rm packages-microsoft-prod.deb && \
     # dotnet is used to compile and run TZKT
