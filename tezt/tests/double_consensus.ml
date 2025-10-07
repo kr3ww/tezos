@@ -551,7 +551,7 @@ let attestation_and_aggregation_wrong_payload_hash =
       if Protocol.(number protocol >= 024) then
         [
           ( ["all_bakers_attest_activation_threshold"],
-            `O [("numerator", `Float 2.); ("denominator", `Float 1.)] );
+            `O [("numerator", `Float 0.); ("denominator", `Float 2.)] );
         ]
       else [])
   in
@@ -671,7 +671,7 @@ let double_aggregation_wrong_payload_hash =
       if Protocol.(number protocol >= 024) then
         [
           ( ["all_bakers_attest_activation_threshold"],
-            `O [("numerator", `Float 2.); ("denominator", `Float 1.)] );
+            `O [("numerator", `Float 0.); ("denominator", `Float 1.)] );
         ]
       else [])
   in
@@ -851,7 +851,7 @@ let preattestation_and_aggregation_wrong_payload_hash =
       if Protocol.(number protocol >= 024) then
         [
           ( ["all_bakers_attest_activation_threshold"],
-            `O [("numerator", `Float 2.); ("denominator", `Float 1.)] );
+            `O [("numerator", `Float 0.); ("denominator", `Float 1.)] );
         ]
       else [])
   in
@@ -1004,7 +1004,7 @@ let double_preattestation_aggregation_wrong_payload_hash =
       if Protocol.(number protocol >= 024) then
         [
           ( ["all_bakers_attest_activation_threshold"],
-            `O [("numerator", `Float 2.); ("denominator", `Float 1.)] );
+            `O [("numerator", `Float 0.); ("denominator", `Float 1.)] );
         ]
       else [])
   in
