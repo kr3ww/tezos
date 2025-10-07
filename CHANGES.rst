@@ -52,6 +52,14 @@ Signer
 Baker
 -----
 
+- Improved baker resilience to RPC endpoint failures. The baker now retries
+  indefinitely with exponential backoff (up to 60s) when the mempool monitoring
+  stream fails, and automatically detects and restarts hung streams after 120s
+  of inactivity. Diagnostic events (``stream_retry_scheduled``,
+  ``stream_resumed``, ``stream_hung``) provide visibility into connection issues.
+  This prevents bakers from entering a zombie state during temporary node RPC
+  failures. (MR :gl:`!XXXXX`)
+
 - **Breaking change** Enforced stricter validation for the JSON files
   manipulated by the baker. Previously, the parser would silently ignore any
   content that appeared after the first valid JSON object. Now, any extraneous
