@@ -490,7 +490,7 @@ mod test {
             Some(destination),
             Bytes::new(),
             GAS_LIMIT,
-            0,
+            1,
             value_sent,
             AccessList(vec![]),
             None,
@@ -509,7 +509,10 @@ mod test {
         let caller_info = caller_account.info(&mut host).unwrap();
         assert_eq!(
             caller_info.balance,
-            U256::MAX.checked_sub(value_sent).unwrap()
+            // initial balance - (sent value + intrisic gas cost)
+            U256::MAX
+                .checked_sub(value_sent.checked_add(U256::from(21_000)).unwrap())
+                .unwrap()
         );
         let destination_info = destination_account.info(&mut host).unwrap();
         assert_eq!(destination_info.balance, value_sent);

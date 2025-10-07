@@ -442,7 +442,7 @@ impl EthereumTransactionCommon {
                 .map_err(|_| DecoderError::Custom("Invalid signature")),
             None => Ok(None),
         }?;
-        Ok(EthereumTransactionCommon {
+        Ok(Self {
             type_: TransactionType::Eip7702,
             chain_id: Some(chain_id),
             nonce,

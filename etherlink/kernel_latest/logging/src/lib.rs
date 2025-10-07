@@ -40,11 +40,11 @@ impl Default for Level {
 impl std::fmt::Display for Level {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match &self {
-            Level::Info => write!(f, "Info"),
-            Level::Error => write!(f, "Error"),
-            Level::Fatal => write!(f, "Fatal"),
-            Level::Debug => write!(f, "Debug"),
-            Level::Benchmarking => write!(f, "Benchmarking"),
+            Self::Info => write!(f, "Info"),
+            Self::Error => write!(f, "Error"),
+            Self::Fatal => write!(f, "Fatal"),
+            Self::Debug => write!(f, "Debug"),
+            Self::Benchmarking => write!(f, "Benchmarking"),
         }
     }
 }

@@ -209,6 +209,7 @@ pub enum OperationError {
     RuntimeError(#[from] RuntimeError),
 }
 
+#[allow(clippy::cast_possible_truncation)]
 fn elements_to_bson(elts: &[(&[u8], &[u8])]) -> Vec<u8> {
     // As per the BSON specification (https://bsonspec.org/spec.html), the BSON
     // document is made of the concatenation of the following values:
@@ -303,7 +304,7 @@ pub enum TransferTarget {
 
 impl From<TransferSuccess> for TransferTarget {
     fn from(value: TransferSuccess) -> Self {
-        TransferTarget::ToContrat(value)
+        Self::ToContrat(value)
     }
 }
 
@@ -315,13 +316,13 @@ impl From<TransferTarget> for TransferSuccess {
     }
 }
 
-#[derive(PartialEq, Debug, NomReader, BinWriter)]
+#[derive(PartialEq, Eq, Debug, NomReader, BinWriter)]
 pub struct RevealSuccess {
     pub consumed_gas: Narith,
 }
 
 // PlaceHolder Type for temporary unused fields
-#[derive(PartialEq, Debug)]
+#[derive(PartialEq, Eq, Debug)]
 pub struct Empty;
 
 impl BinWriter for Empty {
@@ -356,7 +357,7 @@ impl NomReader<'_> for Empty {
 // the one implemented in the kernel_sdk Contract. However, this type
 // cannot be an implicit account. Therefore, we created a new type that
 // only holds a KT1. The new type reuses the existing functions.
-#[derive(PartialEq, Debug)]
+#[derive(PartialEq, Eq, Debug)]
 pub struct Originated {
     pub contract: ContractKt1Hash,
 }
@@ -372,7 +373,7 @@ impl NomReader<'_> for Originated {
     fn nom_read(input: &'_ [u8]) -> tezos_nom::NomResult<'_, Self> {
         let (input, contract) = Contract::nom_read(input)?;
         match contract {
-            Contract::Originated(kt1h) => Ok((input, Originated { contract: kt1h })),
+            Contract::Originated(kt1h) => Ok((input, Self { contract: kt1h })),
             Contract::Implicit(_) => Err(nom::Err::Error(DecodeError::from_error_kind(
                 input,
                 nom::error::ErrorKind::Fail,
@@ -416,7 +417,7 @@ pub struct TransferSuccess {
 // An operation error in a Tezos receipt has no specific format
 // It should just be encoded as a JSON, so we can't derive
 // NomReader and BinWriter if we want to be Tezos compatible
-#[derive(PartialEq, Debug, BinWriter, NomReader)]
+#[derive(PartialEq, Eq, Debug, BinWriter, NomReader)]
 pub struct ApplyOperationErrors {
     #[encoding(dynamic, list)]
     pub errors: Vec<ApplyOperationError>,
@@ -424,13 +425,13 @@ pub struct ApplyOperationErrors {
 
 impl From<Vec<ApplyOperationError>> for ApplyOperationErrors {
     fn from(value: Vec<ApplyOperationError>) -> Self {
-        ApplyOperationErrors { errors: value }
+        Self { errors: value }
     }
 }
 
 impl From<ApplyOperationError> for ApplyOperationErrors {
     fn from(value: ApplyOperationError) -> Self {
-        ApplyOperationErrors {
+        Self {
             errors: vec![value],
         }
     }
@@ -454,12 +455,12 @@ pub struct BacktrackedResult<M: OperationKind> {
 
 impl<M: OperationKind> ContentResult<M> {
     pub fn backtrack_if_applied(&mut self) {
-        if let ContentResult::Applied(_) = self {
+        if let Self::Applied(_) = self {
             // Lowkey optimisation: takes the ownership of the content result by replacing
             // the result with Skipped as a place holder
-            let current_content_result = std::mem::replace(self, ContentResult::Skipped);
-            if let ContentResult::Applied(success) = current_content_result {
-                *self = ContentResult::BackTracked(BacktrackedResult {
+            let current_content_result = std::mem::replace(self, Self::Skipped);
+            if let Self::Applied(success) = current_content_result {
+                *self = Self::BackTracked(BacktrackedResult {
                     errors: None,
                     result: success,
                 });
@@ -469,13 +470,13 @@ impl<M: OperationKind> ContentResult<M> {
 }
 
 /// A [Balance] updates can be triggered on different target
-/// inspired from src/proto_alpha/lib_protocol/receipt_repr.ml
-#[derive(PartialEq, Debug, NomReader, BinWriter)]
+/// inspired from `src/proto_alpha/lib_protocol/receipt_repr.ml`
+#[derive(PartialEq, Eq, Debug, NomReader, BinWriter)]
 #[encoding(tags = "u8")]
 pub enum Balance {
     #[encoding(tag = 0)]
     Account(Contract),
-    // Don't know why but in balance_and_update in receipt_repr.ml,
+    // Don't know why but in balance_and_update in `receipt_repr.ml`,
     // the tag 1 doesn't exist
     #[encoding(tag = 2)]
     BlockFees,
@@ -483,15 +484,15 @@ pub enum Balance {
     StorageFees,
 }
 
-/// Inspired from update_origin_encoding src/proto_alpha/lib_protocol/receipt_repr.ml
-#[derive(PartialEq, Debug, NomReader, BinWriter)]
+/// Inspired from `update_origin_encoding` `src/proto_alpha/lib_protocol/receipt_repr.ml`
+#[derive(PartialEq, Eq, Debug, NomReader, BinWriter)]
 pub enum UpdateOrigin {
     BlockApplication,
 }
 
 /// Depending of the sign of [changes], the balance is credited or debited
-/// Inspired from balance_updates_encoding src/proto_alpha/lib_protocol/receipt_repr.ml
-#[derive(PartialEq, Debug, NomReader, BinWriter)]
+/// Inspired from `balance_updates_encoding` `src/proto_alpha/lib_protocol/receipt_repr.ml`
+#[derive(PartialEq, Eq, Debug, NomReader, BinWriter)]
 pub struct BalanceUpdate {
     pub balance: Balance,
     pub changes: i64,
@@ -530,20 +531,22 @@ pub enum InternalOperationSum {
 impl InternalOperationSum {
     pub fn transform_result_backtrack(&mut self) {
         match self {
-            InternalOperationSum::Transfer(op_res) => {
+            Self::Transfer(op_res) => {
                 op_res.result.backtrack_if_applied();
             }
-            InternalOperationSum::Origination(op_res) => {
+            Self::Origination(op_res) => {
                 op_res.result.backtrack_if_applied();
             }
         }
     }
-    pub fn is_applied(&self) -> bool {
+
+    #[must_use]
+    pub const fn is_applied(&self) -> bool {
         match self {
-            InternalOperationSum::Transfer(op_res) => {
+            Self::Transfer(op_res) => {
                 matches!(op_res.result, ContentResult::Applied(_))
             }
-            InternalOperationSum::Origination(op_res) => {
+            Self::Origination(op_res) => {
                 matches!(op_res.result, ContentResult::Applied(_))
             }
         }
@@ -558,15 +561,16 @@ pub enum OperationResultSum {
 }
 
 impl OperationResultSum {
-    pub fn is_applied(&self) -> bool {
+    #[must_use]
+    pub const fn is_applied(&self) -> bool {
         match self {
-            OperationResultSum::Reveal(op_res) => {
+            Self::Reveal(op_res) => {
                 matches!(op_res.result, ContentResult::Applied(_))
             }
-            OperationResultSum::Transfer(op_res) => {
+            Self::Transfer(op_res) => {
                 matches!(op_res.result, ContentResult::Applied(_))
             }
-            OperationResultSum::Origination(op_res) => {
+            Self::Origination(op_res) => {
                 matches!(op_res.result, ContentResult::Applied(_))
             }
         }
@@ -574,13 +578,13 @@ impl OperationResultSum {
 
     pub fn transform_result_backtrack(&mut self) {
         match self {
-            OperationResultSum::Transfer(op_result) => {
+            Self::Transfer(op_result) => {
                 op_result.result.backtrack_if_applied();
             }
-            OperationResultSum::Reveal(op_result) => {
+            Self::Reveal(op_result) => {
                 op_result.result.backtrack_if_applied();
             }
-            OperationResultSum::Origination(op_result) => {
+            Self::Origination(op_result) => {
                 op_result.result.backtrack_if_applied();
             }
         }
@@ -618,7 +622,8 @@ pub fn produce_operation_result<M: OperationKind>(
     }
 }
 
-pub fn produce_skipped_receipt(
+#[must_use]
+pub const fn produce_skipped_receipt(
     op: &ManagerOperation<OperationContent>,
 ) -> OperationResultSum {
     match op.operation {
@@ -634,7 +639,7 @@ pub fn produce_skipped_receipt(
     }
 }
 
-fn produce_skipped_result<M: OperationKind>() -> OperationResult<M> {
+const fn produce_skipped_result<M: OperationKind>() -> OperationResult<M> {
     OperationResult {
         balance_updates: vec![],
         result: ContentResult::Skipped,

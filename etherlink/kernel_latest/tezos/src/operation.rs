@@ -290,6 +290,7 @@ pub fn sign_operation(
     Ok(signature.into())
 }
 
+#[must_use]
 pub fn zip_operations(
     operation: Operation,
     receipt: Vec<OperationResultSum>,

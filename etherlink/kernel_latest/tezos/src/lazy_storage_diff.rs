@@ -62,19 +62,19 @@ pub struct LazyStorageDiffList {
 
 impl From<LazyStorageDiff> for LazyStorageDiffList {
     fn from(value: LazyStorageDiff) -> Self {
-        LazyStorageDiffList { diff: vec![value] }
+        Self { diff: vec![value] }
     }
 }
 
 impl StorageDiff {
-    /// Push a big_map update in an already existing diff
+    /// Push a `big_map` update in an already existing diff
     /// If the already existing diff is a remove does nothing
     pub fn push_update(&mut self, update: Update) {
         match self {
-            StorageDiff::Update(updates) => updates.push(update),
-            StorageDiff::Remove => (),
-            StorageDiff::Copy(copy) => copy.updates.push(update),
-            StorageDiff::Alloc(alloc) => alloc.updates.push(update),
+            Self::Update(updates) => updates.push(update),
+            Self::Remove => (),
+            Self::Copy(copy) => copy.updates.push(update),
+            Self::Alloc(alloc) => alloc.updates.push(update),
         }
     }
 }
