@@ -226,13 +226,7 @@ let test_static_decreasing =
         S.Adaptive_issuance.Adaptive_rewards_params.issuance_ratio_final_min
         Q.(1 // 100_000)
   --> set
-        S.Adaptive_issuance.Adaptive_rewards_params.issuance_ratio_initial_min
-        Q.(1 // 100_000)
-  --> set
         S.Adaptive_issuance.Adaptive_rewards_params.issuance_ratio_final_max
-        Q.one
-  --> set
-        S.Adaptive_issuance.Adaptive_rewards_params.issuance_ratio_initial_max
         Q.one
   --> begin_test ~burn_rewards:true ["delegate"]
   (* We stake about 50% of the total supply *)
@@ -266,13 +260,7 @@ let test_static_timing =
         S.Adaptive_issuance.Adaptive_rewards_params.issuance_ratio_final_min
         Q.(1 // 100_000)
   --> set
-        S.Adaptive_issuance.Adaptive_rewards_params.issuance_ratio_initial_min
-        Q.(1 // 100_000)
-  --> set
         S.Adaptive_issuance.Adaptive_rewards_params.issuance_ratio_final_max
-        Q.one
-  --> set
-        S.Adaptive_issuance.Adaptive_rewards_params.issuance_ratio_initial_max
         Q.one
   --> begin_test ~burn_rewards:true ["delegate"]
   (* We stake about 50% of the total supply *)

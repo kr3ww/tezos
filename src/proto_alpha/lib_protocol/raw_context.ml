@@ -1222,10 +1222,6 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
           let ({
                  issuance_ratio_final_min;
                  issuance_ratio_final_max;
-                 issuance_ratio_initial_min;
-                 issuance_ratio_initial_max;
-                 initial_period;
-                 transition_period;
                  max_bonus;
                  growth_rate;
                  center_dz;
@@ -1238,10 +1234,6 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
             {
               issuance_ratio_final_min;
               issuance_ratio_final_max;
-              issuance_ratio_initial_min;
-              issuance_ratio_initial_max;
-              initial_period;
-              transition_period;
               max_bonus;
               growth_rate;
               center_dz;
@@ -1517,10 +1509,10 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
           let ({
                  issuance_ratio_final_min;
                  issuance_ratio_final_max;
-                 issuance_ratio_initial_min;
-                 issuance_ratio_initial_max;
-                 initial_period;
-                 transition_period;
+                 issuance_ratio_initial_min = _;
+                 issuance_ratio_initial_max = _;
+                 initial_period = _;
+                 transition_period = _;
                  max_bonus;
                  growth_rate;
                  center_dz;
@@ -1533,10 +1525,6 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
             {
               issuance_ratio_final_min;
               issuance_ratio_final_max;
-              issuance_ratio_initial_min;
-              issuance_ratio_initial_max;
-              initial_period;
-              transition_period;
               max_bonus;
               growth_rate;
               center_dz;
