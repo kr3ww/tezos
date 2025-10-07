@@ -60,12 +60,13 @@ Baker
 -----
 
 - Improved baker resilience to RPC endpoint failures. The baker now retries
-  indefinitely with exponential backoff (up to 60s) when the mempool monitoring
-  stream fails, and automatically detects and restarts hung streams after 120s
-  of inactivity. Diagnostic events (``stream_retry_scheduled``,
-  ``stream_resumed``, ``stream_hung``) provide visibility into connection issues.
-  This prevents bakers from entering a zombie state during temporary node RPC
-  failures. (MR :gl:`!XXXXX`)
+  with exponential backoff (up to 60s) when the mempool monitoring stream fails,
+  and automatically detects and restarts hung streams after 120s of inactivity.
+  If RPC connection failures persist for more than 10 minutes, the baker exits
+  cleanly, allowing process managers (systemd, supervisord) to handle automatic
+  restarts. Diagnostic events (``stream_retry_scheduled``, ``stream_resumed``,
+  ``stream_hung``, ``stream_retry_timeout_exceeded``) provide visibility into
+  connection issues. (MR :gl:`!XXXXX`)
 
 - **Breaking change** Enforced stricter validation for the JSON files
   manipulated by the baker. Previously, the parser would silently ignore any
