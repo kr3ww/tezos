@@ -2,6 +2,8 @@
 # encounter any dependency issue
 FROM debian:sid AS base
 
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
 # ignore "Pin versions in apt get install" and "Delete the apt-get
 # lists after installing something" hadolint warnings. The apt-get
 # list will be deleted later.
@@ -44,8 +46,18 @@ RUN apt-get update && apt-get install -y \
     # to generate SSL certificates
     certbot \
     python3-certbot-nginx \
+    # to run gcloud, to set DNS
+    apt-transport-https gnupg \
     # DL3015: Use --no-install-recommends
     --no-install-recommends
+
+# Gcloud installation instructions in docker from the "docker tip" in https://cloud.google.com/sdk/docs/install?hl=en#deb
+
+# ignore "Pin versions in apt get install" and "Delete the apt-get
+# lists after installing something" hadolint warnings. The apt-get
+# list will be deleted later.
+# hadolint ignore=DL3008,DL3009
+RUN echo "deb [signed-by=/usr/share/keyrings/cloud.google.gpg] https://packages.cloud.google.com/apt cloud-sdk main" | tee -a /etc/apt/sources.list.d/google-cloud-sdk.list && curl https://packages.cloud.google.com/apt/doc/apt-key.gpg | gpg --dearmor -o /usr/share/keyrings/cloud.google.gpg && apt-get update -y && apt-get install google-cloud-cli -y --no-install-recommends
 
 # Add Microsoft keys and repo, to be able to install dotnet to run TZKT
 
