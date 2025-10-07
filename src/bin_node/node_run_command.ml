@@ -204,6 +204,15 @@ module Event = struct
       ~level:Debug
       ("pid", Data_encoding.int32)
       ("con", Data_encoding.string)
+
+  let rpc_server_restart =
+    declare_2
+      ~section
+      ~name:"rpc_server_restart"
+      ~msg:"RPC server crashed ({error}), restarting in {delay}s"
+      ~level:Warning
+      ("delay", Data_encoding.float)
+      ("error", Data_encoding.string)
 end
 
 open Filename.Infix
@@ -480,29 +489,40 @@ let launch_rpc_server ?middleware (config : Config_file.t) dir rpc_server_kind
     | None -> callback
   in
   let mode = extract_mode rpc_server_kind in
-  Lwt.catch
-    (fun () ->
-      let*! () =
-        RPC_server.launch
-          ~host
-          server
-          ~callback
-          ~conn_closed:(fun (_, con) ->
-            Event.(emit__dont_wait__use_with_care conn_closed_rpc_server)
-              (Int32.of_int (Unix.getpid ()), Cohttp.Connection.to_string con))
-          ~max_active_connections:config.rpc.max_active_rpc_connections
-          mode
-      in
-      return server)
-    (function
-      (* FIXME: https://gitlab.com/tezos/tezos/-/issues/1312
-         This exception seems to be unreachable.
-      *)
-      | Unix.Unix_error (Unix.EADDRINUSE, "bind", "") as exn -> (
-          match rpc_server_kind with
-          | Process _ -> fail_with_exn exn
-          | Local (_, port) -> tzfail (RPC_Port_already_in_use [(addr, port)]))
-      | exn -> fail_with_exn exn)
+  let rec start_with_backoff delay =
+    Lwt.catch
+      (fun () ->
+        let*! () =
+          RPC_server.launch
+            ~host
+            server
+            ~callback
+            ~conn_closed:(fun (_, con) ->
+              Event.(emit__dont_wait__use_with_care conn_closed_rpc_server)
+                (Int32.of_int (Unix.getpid ()), Cohttp.Connection.to_string con))
+            ~max_active_connections:config.rpc.max_active_rpc_connections
+            mode
+        in
+        return server)
+      (function
+        (* FIXME: https://gitlab.com/tezos/tezos/-/issues/1312
+           This exception seems to be unreachable.
+        *)
+        | Unix.Unix_error (Unix.EADDRINUSE, "bind", "") as exn -> (
+            match rpc_server_kind with
+            | Process _ -> fail_with_exn exn
+            | Local (_, port) -> tzfail (RPC_Port_already_in_use [(addr, port)])
+            )
+        (* Auto-restart on recoverable errors *)
+        | Unix.Unix_error ((Unix.EMFILE | Unix.ENFILE), _, _) as exn ->
+            let*! () =
+              Event.(emit rpc_server_restart) (delay, Printexc.to_string exn)
+            in
+            let*! () = Lwt_unix.sleep delay in
+            start_with_backoff (Float.min (delay *. 1.5) 60.)
+        | exn -> fail_with_exn exn)
+  in
+  start_with_backoff 1.
 
 (* Describes the kind of servers that can be handled by the node.
    - Local_rpc_server: RPC server is run by the node itself
