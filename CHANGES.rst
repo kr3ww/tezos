@@ -75,6 +75,11 @@ Baker
 Agnostic Baker
 --------------
 
+- Fixed agnostic baker supervision to correctly track the current baker thread
+  after protocol hot-swaps. The supervisor now continuously monitors the active
+  baker instead of keeping a stale reference to the previous protocol's baker.
+  This prevents silent baker failures after protocol migrations. (MR :gl:`!XXXXX`)
+
 - **Breaking change** Enforced stricter validation for the JSON files
   manipulated by the agnostic baker. Previously, the parser would silently
   ignore any content that appeared after the first valid JSON object. Now, any
