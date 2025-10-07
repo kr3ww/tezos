@@ -107,41 +107,9 @@ let truncate_reward_coeff ~issuance_ratio_min ~issuance_ratio_max f =
   let f = Q.max f issuance_ratio_min in
   f
 
-let compute_extremum ~launch_cycle ~new_cycle ~initial_period ~transition_period
-    ~initial ~final =
-  match launch_cycle with
-  | None ->
-      (* This case shouldn't happen, but if it does this value is the most sensible *)
-      initial
-  | Some launch_cycle ->
-      let transition_period = transition_period + 1 in
-      let t1 = safe_cycle_add launch_cycle initial_period in
-      let t2 = safe_cycle_add t1 transition_period in
-      if Cycle_repr.(new_cycle <= t1) then initial
-      else if
-        Compare.Int.(transition_period <= 0) || Cycle_repr.(new_cycle >= t2)
-      then final
-      else
-        let t = Cycle_repr.diff new_cycle t1 |> Q.of_int32 in
-        Q.(((final - initial) * t / of_int transition_period) + initial)
-
 let compute_min
     ~(reward_params : Constants_parametric_repr.adaptive_rewards_params) =
-  let Constants_parametric_repr.
-        {
-          initial_period;
-          transition_period;
-          issuance_ratio_initial_min;
-          issuance_ratio_final_min;
-          _;
-        } =
-    reward_params
-  in
-  compute_extremum
-    ~initial_period
-    ~transition_period
-    ~initial:issuance_ratio_initial_min
-    ~final:issuance_ratio_final_min
+  reward_params.issuance_ratio_final_min
 
 let dyn_max ~stake_ratio =
   let r =
@@ -163,26 +131,8 @@ let dyn_max ~stake_ratio =
 
 let compute_max ~issuance_ratio_min
     ~(reward_params : Constants_parametric_repr.adaptive_rewards_params)
-    ~launch_cycle ~new_cycle ~stake_ratio =
-  let Constants_parametric_repr.
-        {
-          initial_period;
-          transition_period;
-          issuance_ratio_initial_max;
-          issuance_ratio_final_max;
-          _;
-        } =
-    reward_params
-  in
-  let max_max =
-    compute_extremum
-      ~initial_period
-      ~transition_period
-      ~initial:issuance_ratio_initial_max
-      ~final:issuance_ratio_final_max
-      ~launch_cycle
-      ~new_cycle
-  in
+    ~stake_ratio =
+  let max_max = reward_params.issuance_ratio_final_max in
   let dyn_max = dyn_max ~stake_ratio in
   let true_max = Compare.Q.min max_max dyn_max in
   (* If max < min, we set the max to the min *)
@@ -272,7 +222,6 @@ let compute_coeff =
 
 let compute_and_store_reward_coeff_at_cycle_end ctxt ~new_cycle =
   let open Lwt_result_syntax in
-  let* launch_cycle = launch_cycle ctxt in
   let reward_params = Constants_storage.adaptive_issuance_rewards_params ctxt in
   let modification_delay = Constants_storage.issuance_modification_delay ctxt in
   let for_cycle = safe_cycle_add new_cycle modification_delay in
@@ -299,18 +248,11 @@ let compute_and_store_reward_coeff_at_cycle_end ctxt ~new_cycle =
     Q.div q_total_frozen_stake q_total_supply (* = portion of frozen stake *)
   in
   (* Once computed here, the minimum is final. *)
-  let issuance_ratio_min =
-    compute_min ~launch_cycle ~new_cycle ~reward_params
-  in
+  let issuance_ratio_min = compute_min ~reward_params in
   (* Once computed here, the maximum is final. If it would have been smaller than
      the min, then it is set to the min. *)
   let issuance_ratio_max =
-    compute_max
-      ~issuance_ratio_min
-      ~stake_ratio
-      ~launch_cycle
-      ~new_cycle
-      ~reward_params
+    compute_max ~issuance_ratio_min ~stake_ratio ~reward_params
   in
   (* Compute the static curve, within the given bounds *)
   let base_reward_coeff_ratio =

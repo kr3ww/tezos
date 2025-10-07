@@ -396,201 +396,67 @@ let test_compute_coeff () =
 let test_compute_min_max () =
   let open Delegate.Rewards.Internal_for_tests in
   let open Lwt_result_wrap_syntax in
-  (* let assert_eq ~loc a b = Assert.equal ~loc Q.equal "" Q.pp_print a b in *)
-  let assert_eq_list ~loc a b =
-    Assert.assert_equal_list ~loc Q.equal "" Q.pp_print a b
-  in
   let reward_params =
     Default_parameters.constants_test.adaptive_issuance.adaptive_rewards_params
   in
-  let update_reward_params ?issuance_ratio_final_min ?issuance_ratio_final_max
-      ?issuance_ratio_initial_min ?issuance_ratio_initial_max ?initial_period
-      ?transition_period
-      (reward_params : Constants.Parametric.adaptive_rewards_params) =
-    let issuance_ratio_final_min =
-      Option.value
-        ~default:reward_params.issuance_ratio_final_min
-        issuance_ratio_final_min
-    in
-    let issuance_ratio_final_max =
-      Option.value
-        ~default:reward_params.issuance_ratio_final_max
-        issuance_ratio_final_max
-    in
-    let issuance_ratio_initial_min =
-      Option.value
-        ~default:reward_params.issuance_ratio_initial_min
-        issuance_ratio_initial_min
-    in
-    let issuance_ratio_initial_max =
-      Option.value
-        ~default:reward_params.issuance_ratio_initial_max
-        issuance_ratio_initial_max
-    in
-    let initial_period =
-      Option.value ~default:reward_params.initial_period initial_period
-    in
-    let transition_period =
-      Option.value ~default:reward_params.transition_period transition_period
-    in
-    {
-      reward_params with
-      issuance_ratio_final_min;
-      issuance_ratio_final_max;
-      issuance_ratio_initial_min;
-      issuance_ratio_initial_max;
-      initial_period;
-      transition_period;
-    }
-  in
-  let compute_aux ~f ?issuance_ratio_final_min ?issuance_ratio_final_max
-      ?issuance_ratio_initial_min ?issuance_ratio_initial_max ?initial_period
-      ?transition_period ?(launch_cycle = Some 0l) cycle =
-    let launch_cycle = Option.map Cycle_repr.of_int32_exn launch_cycle in
-    let new_cycle = Cycle_repr.of_int32_exn (Int32.of_int cycle) in
+  (* Setting stake_ratio to zero to have the highest possible value
+     for dyn_max (which is 1/10). *)
+  let stake_ratio = Q.zero in
+  let dyn_max = dyn_max ~stake_ratio in
+  (* If dyn_max is no longer 1/10, then manual test parameters below
+     need to be updated. *)
+  let* () = Assert.equal_q ~loc:__LOC__ dyn_max Q.(1 // 10) in
+  let test_min_max name (issuance_ratio_final_min, issuance_ratio_final_max) =
     let reward_params =
-      update_reward_params
-        ?issuance_ratio_final_min
-        ?issuance_ratio_final_max
-        ?issuance_ratio_initial_min
-        ?issuance_ratio_initial_max
-        ?initial_period
-        ?transition_period
-        reward_params
+      {reward_params with issuance_ratio_final_min; issuance_ratio_final_max}
     in
-    f ~reward_params ~launch_cycle ~new_cycle
-  in
-  let compute_min = compute_aux ~f:compute_min in
-  let compute_max =
-    compute_aux ~f:(compute_max ~issuance_ratio_min:Q.zero ~stake_ratio:Q.zero)
-  in
-  let assert_eq_on_interval ~loc ~f ~from ~to_ expected =
-    assert (List.length expected = to_ - from + 1) ;
-    let actual = Stdlib.List.init (to_ - from + 1) (fun i -> f (i + from)) in
-    assert_eq_list ~loc expected actual
-  in
-  (* Python-style list generation *)
-  let ( *+ ) a b = Stdlib.List.init b (fun _ -> a) in
-  (* Test before launch cycle *)
-  let* () =
-    assert_eq_on_interval
-      ~loc:__LOC__
-      ~f:(compute_min ~launch_cycle:(Some 10l))
-      ~from:0
-      ~to_:10
-      (reward_params.issuance_ratio_initial_min *+ 11)
-  in
-  let* () =
-    assert_eq_on_interval
-      ~loc:__LOC__
-      ~f:(compute_max ~launch_cycle:(Some 10l))
-      ~from:0
-      ~to_:10
-      (reward_params.issuance_ratio_initial_max *+ 11)
-  in
-  (* Test no launch cycle *)
-  let* () =
-    assert_eq_on_interval
-      ~loc:__LOC__
-      ~f:(compute_min ~launch_cycle:None)
-      ~from:0
-      ~to_:10
-      (reward_params.issuance_ratio_initial_min *+ 11)
-  in
-  let* () =
-    assert_eq_on_interval
-      ~loc:__LOC__
-      ~f:(compute_max ~launch_cycle:None)
-      ~from:0
-      ~to_:10
-      (reward_params.issuance_ratio_initial_max *+ 11)
-  in
-  (* From now on, launch_cycle = 0 *)
-  (* Test initial period *)
-  let* () =
-    assert_eq_on_interval
-      ~loc:__LOC__
-      ~f:compute_min
-      ~from:0
-      ~to_:reward_params.initial_period
-      (reward_params.issuance_ratio_initial_min
-      *+ (reward_params.initial_period + 1))
-  in
-  let* () =
-    assert_eq_on_interval
-      ~loc:__LOC__
-      ~f:compute_max
-      ~from:0
-      ~to_:reward_params.initial_period
-      (reward_params.issuance_ratio_initial_max
-      *+ (reward_params.initial_period + 1))
-  in
-  (* Test final period *)
-  let* () =
-    assert_eq_on_interval
-      ~loc:__LOC__
-      ~f:compute_min
-      ~from:(reward_params.initial_period + reward_params.transition_period + 1)
-      ~to_:(reward_params.initial_period + reward_params.transition_period + 10)
-      (reward_params.issuance_ratio_final_min *+ 10)
-  in
-  let* () =
-    assert_eq_on_interval
-      ~loc:__LOC__
-      ~f:compute_max
-      ~from:(reward_params.initial_period + reward_params.transition_period + 1)
-      ~to_:(reward_params.initial_period + reward_params.transition_period + 10)
-      (reward_params.issuance_ratio_final_max *+ 10)
-  in
-  (* Test transition period *)
-  let* () =
-    let initial_period = 5 in
-    let transition_period = 5 in
-    let issuance_ratio_initial_min = Q.(7 // 1000) in
-    let issuance_ratio_final_min = Q.(1 // 1000) in
-    (* Min decreases by 1/1000th per cycle *)
-    let issuance_ratio_initial_max = Q.(1 // 100) in
-    let issuance_ratio_final_max = Q.(7 // 100) in
-    (* Max increases by 1/100th per cycle *)
-    let compute_min =
-      compute_min
-        ~initial_period
-        ~transition_period
-        ~issuance_ratio_initial_max
-        ~issuance_ratio_initial_min
-        ~issuance_ratio_final_max
-        ~issuance_ratio_final_min
+    let issuance_ratio_min = compute_min ~reward_params in
+    let issuance_ratio_max =
+      compute_max ~issuance_ratio_min ~reward_params ~stake_ratio
     in
-    let compute_max =
-      compute_max
-        ~initial_period
-        ~transition_period
-        ~issuance_ratio_initial_max
-        ~issuance_ratio_initial_min
-        ~issuance_ratio_final_max
-        ~issuance_ratio_final_min
+    let expected_min = issuance_ratio_final_min in
+    let expected_max =
+      Q.min issuance_ratio_final_max dyn_max |> Q.max expected_min
     in
-    let* () =
-      assert_eq_on_interval
-        ~loc:__LOC__
-        ~f:compute_min
-        ~from:0
-        ~to_:15
-        ((issuance_ratio_initial_min *+ 6)
-        @ Q.[6 // 1000; 5 // 1000; 4 // 1000; 3 // 1000; 2 // 1000]
-        @ (issuance_ratio_final_min *+ 5))
-    in
-    let* () =
-      assert_eq_on_interval
-        ~loc:__LOC__
-        ~f:compute_max
-        ~from:0
-        ~to_:15
-        ((issuance_ratio_initial_max *+ 6)
-        @ Q.[2 // 100; 3 // 100; 4 // 100; 5 // 100; 6 // 100]
-        @ (issuance_ratio_final_max *+ 5))
-    in
+    Log.debug
+      "@[<v 2>%s: issuance_ratio_final_min = %a, issuance_ratio_final_max = %a@,\
+       min: expected %a got %a@,\
+       max: expected %a got %a@]"
+      name
+      Q.pp_print
+      issuance_ratio_final_min
+      Q.pp_print
+      issuance_ratio_final_max
+      Q.pp_print
+      expected_min
+      Q.pp_print
+      issuance_ratio_min
+      Q.pp_print
+      expected_max
+      Q.pp_print
+      issuance_ratio_max ;
+    let* () = Assert.equal_q ~loc:__LOC__ issuance_ratio_min expected_min in
+    let* () = Assert.equal_q ~loc:__LOC__ issuance_ratio_max expected_max in
     return_unit
+  in
+  let* () = test_min_max "min < max < dyn_max" (Q.(1 // 1000), Q.(1 // 100)) in
+  let* () = test_min_max "min < dyn_max < max" (Q.(1 // 1000), Q.(3 // 1)) in
+  let* () = test_min_max "max < min < dyn_max" (Q.(1 // 100), Q.(1 // 200)) in
+  let* () = test_min_max "max < dyn_max < min" (Q.(1 // 1), Q.(1 // 100)) in
+  let* () = test_min_max "dyn_max < min < max" (Q.(1 // 1), Q.(10 // 1)) in
+  let* () = test_min_max "dyn_max < max < min" (Q.(5 // 1), Q.(2 // 1)) in
+  let* () = test_min_max "min = max < dyn_max" (Q.(1 // 100), Q.(1 // 100)) in
+  let* () = test_min_max "min = max > dyn_max" (Q.(1 // 1), Q.(1 // 1)) in
+  let* () = test_min_max "min = dyn_max < max" (Q.(1 // 10), Q.(1 // 1)) in
+  let* () = test_min_max "min = dyn_max > max" (Q.(1 // 10), Q.(1 // 100)) in
+  let* () = test_min_max "max = dyn_max < min" (Q.(1 // 1), Q.(1 // 10)) in
+  let* () = test_min_max "max = dyn_max > min" (Q.(1 // 100), Q.(1 // 10)) in
+  let* () = test_min_max "min = max = dyn_max" (Q.(1 // 10), Q.(1 // 10)) in
+  let* () =
+    test_min_max
+      "default constants"
+      ( reward_params.issuance_ratio_final_min,
+        reward_params.issuance_ratio_final_max )
   in
   return_unit
 
@@ -600,30 +466,14 @@ let test_dyn_max () =
   let assert_eq_list ~loc a b =
     Assert.assert_equal_list ~loc Q.equal "" Q.pp_print a b
   in
-  let assert_geq_list ~loc a b =
-    Assert.assert_equal_list ~loc Q.geq "" Q.pp_print a b
-  in
   (* initial_period = 10, transition_period = 50, initial_max = 55/1000, final_max = 10/100 *)
   let reward_params =
     Default_parameters.constants_test.adaptive_issuance.adaptive_rewards_params
   in
   let dyn_max stake_ratio = dyn_max ~stake_ratio in
-  let compute_min new_cycle =
-    let new_cycle = Cycle_repr.of_int32_exn new_cycle in
-    compute_min
-      ~reward_params
-      ~launch_cycle:(Some (Cycle_repr.of_int32_exn 0l))
-      ~new_cycle
-  in
-  let compute_max new_cycle stake_ratio =
-    let issuance_ratio_min = compute_min new_cycle in
-    let new_cycle = Cycle_repr.of_int32_exn new_cycle in
-    compute_max
-      ~issuance_ratio_min
-      ~reward_params
-      ~launch_cycle:(Some (Cycle_repr.of_int32_exn 0l))
-      ~new_cycle
-      ~stake_ratio
+  let compute_max stake_ratio =
+    let issuance_ratio_min = compute_min ~reward_params in
+    compute_max ~issuance_ratio_min ~reward_params ~stake_ratio
   in
   let mapping =
     Q.
@@ -648,43 +498,14 @@ let test_dyn_max () =
     List.map (fun (x, y) -> (dyn_max x, y)) mapping |> List.split
   in
   let* () = assert_eq_list ~loc:__LOC__ actual expected in
-  (* initial period *)
-  let compute_max_1 = compute_max 5l in
-  let min_1 = compute_min 5l in
-  let actual, expected =
-    List.map
-      (fun (x, _) ->
-        ( compute_max_1 x,
-          Compare.Q.max
-            (Compare.Q.min (dyn_max x) reward_params.issuance_ratio_initial_max)
-            min_1 ))
-      mapping
-    |> List.split
-  in
-  let* () = assert_eq_list ~loc:__LOC__ actual expected in
-  (* transition period *)
-  let compute_max_2 = compute_max 30l in
-  let min_2 = compute_min 30l in
-  let dyn_max_list, compute_max_list =
-    List.map
-      (fun (x, _) ->
-        ( compute_max_2 x,
-          Compare.Q.max (Compare.Q.min (dyn_max x) (compute_max_2 Q.zero)) min_2
-        ))
-      mapping
-    |> List.split
-  in
-  let* () = assert_geq_list ~loc:__LOC__ dyn_max_list compute_max_list in
   (* final period *)
-  let compute_max_3 = compute_max 80l in
-  let min_3 = compute_min 80l in
   let actual, expected =
     List.map
       (fun (x, _) ->
-        ( compute_max_3 x,
+        ( compute_max x,
           Compare.Q.max
             (Compare.Q.min (dyn_max x) reward_params.issuance_ratio_final_max)
-            min_3 ))
+            reward_params.issuance_ratio_final_min ))
       mapping
     |> List.split
   in
