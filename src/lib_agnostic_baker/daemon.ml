@@ -342,17 +342,30 @@ module Make_daemon (Agent : AGENT) :
     loop ()
 
   (** [baker_thread ~state] monitors the current baker thread for any potential error, and
-    it propagates any error that can appear. *)
+    it propagates any error that can appear. This function continuously tracks the
+    active baker, even after protocol hot-swaps. *)
   let baker_thread ~state =
     let open Lwt_result_syntax in
-    let*! res =
+    let rec wait_current () =
       match state.current_baker with
-      | Some baker -> baker.process.thread
-      | None -> return_unit
+      | None ->
+          (* No baker currently running, just return *)
+          return_unit
+      | Some baker ->
+          let*! res = baker.process.thread in
+          (match res with
+          | Ok () when state.current_baker <> Some baker ->
+              (* Baker completed but a new one was spawned (protocol hot-swap),
+                 continue monitoring the new baker *)
+              wait_current ()
+          | Ok () ->
+              (* Baker completed and no new baker spawned *)
+              return_unit
+          | Error err ->
+              (* Baker failed, propagate error *)
+              fail (Agent_process_error Agent.name :: err))
     in
-    match res with
-    | Ok () -> return_unit
-    | Error err -> fail (Agent_process_error Agent.name :: err)
+    wait_current ()
 
   (* ---- Agnostic Baker Bootstrap ---- *)
 
