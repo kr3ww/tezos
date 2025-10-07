@@ -869,6 +869,7 @@ fn apply_operation<Host: Runtime>(
         host,
         context,
         gas: &mut gas::TezlinkOperationGas::default(),
+        temporary_maps: &mut BTreeMap::new(),
         big_map_diff: &mut BTreeMap::new(),
     };
     let parser = Parser::new();

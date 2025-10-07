@@ -409,6 +409,12 @@ impl<'a> InMemoryLazyStorage<'a> {
     }
 }
 
+/// Trait to handle temporary big_map
+pub trait TemporaryBigMap<'a> {
+    /// Get a reference on the temporary big_maps
+    fn temporary_big_maps(&self) -> &BTreeMap<BigMapId, TemporaryMap<'a>>;
+}
+
 impl Default for InMemoryLazyStorage<'_> {
     fn default() -> Self {
         InMemoryLazyStorage::new()

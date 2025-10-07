@@ -10,6 +10,8 @@ use crate::account_storage::{
 use crate::address::OriginationNonce;
 use crate::context::{big_maps::*, Context};
 use crate::get_contract_entrypoint;
+use mir::ast::big_map::{TemporaryBigMap, TemporaryMap};
+// use mir::context::TypecheckTrait;
 use mir::parser::Parser;
 use mir::{
     ast::{
@@ -37,6 +39,8 @@ pub struct TcCtx<'operation, Host: Runtime> {
     pub host: &'operation mut Host,
     pub context: &'operation Context,
     pub gas: &'operation mut crate::gas::TezlinkOperationGas,
+    /// Temporary map
+    pub temporary_maps: &'operation BTreeMap<BigMapId, TemporaryMap<'operation>>,
     pub big_map_diff: &'operation mut BTreeMap<Zarith, StorageDiff>,
 }
 
@@ -319,6 +323,12 @@ pub fn convert_big_map_diff(
     }
 }
 
+impl<'a, Host: Runtime> TemporaryBigMap<'a> for TcCtx<'a, Host> {
+    fn temporary_big_maps(&self) -> &BTreeMap<BigMapId, TemporaryMap<'a>> {
+        self.temporary_maps
+    }
+}
+
 impl<'a, Host: Runtime> LazyStorage<'a> for TcCtx<'a, Host> {
     fn big_map_get(
         &mut self,
@@ -451,6 +461,7 @@ mod tests {
                 host: $host,
                 context: $context,
                 gas: &mut gas,
+                temporary_maps: &mut BTreeMap::new(),
                 big_map_diff: &mut BTreeMap::new(),
             };
         };
