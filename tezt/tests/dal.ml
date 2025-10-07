@@ -1215,6 +1215,13 @@ let simple_slot_producer ~slot_index ~slot_size ~from ~into dal_node l1_node
       let* _op_hash =
         publish_commitment
           ~force:true
+            (* This value is quite high (way higher than required). But the
+             default value of 1200µtez was not sufficient for a publication to
+             be validated by the mempool in the test
+             [test_migration_accuser_issue]. I do not understand why, since
+             publication fees on real networks are less than 1000µtez.
+          *)
+          ~fee:5000
           ~source
           ~index:slot_index
           ~commitment
@@ -4638,9 +4645,184 @@ let test_migration_accuser_issue ~migrate_from ~migrate_to =
     ~activation_timestamp:Now
     ~operator_profiles:[slot_index]
     ~minimal_block_delay:
-      (* to be sure there is enough time to published slots *)
+      (* to be sure there is enough time to publish slots *)
       "2"
     ~blocks_per_cycle:32
+    ~consensus_committee_size:512
+      (* Use more blocks per cycle and more shards so that we're sure that we
+         encounter traps: there are 32 (blocks per cycle) - 4 (migration level)
+         - 8 (attestation lag) = 20 attestable levels; so 20 * 512 = 10240
+         shards. Since [traps_fraction = 1 / 2000], the probability to not
+         encounter at least one trap in these many shards is (1 - 1/2000)^10240
+         = 0.6%. *)
+    ~number_of_shards:512
+    ~migrate_from
+    ~migrate_to
+    ()
+
+(* This test checks that the migration goes well when the attestation lag is
+   reduced. It uses the baker and features publication at the last level of
+   "previous" protocol. It verifies that this publication is not attested in
+   the "new" protocol.
+
+   Here is an explanation of the potential issue:
+   We denote by M the migration level. We assume a migration from attestation
+   lag from 8 to 5 in this explanation.
+
+   If we use publication time protocol, we expect
+
+   M - 9 -> attested at M - 1
+   M - 8 -> attested at M
+   M - 7 -> attested at M + 1
+   M - 6 -> attested at M + 2
+   M - 5 -> attested at M + 3
+   M - 4 -> attested at M + 4
+   M - 3 -> attested at M + 5 <<< Conflict
+   M - 2 -> attested at M + 6 <<<
+   M - 1 -> attested at M + 7 <<<
+   M     -> attested at M + 5 <<< Conflict
+   M + 1 -> attested at M + 6 <<<
+   M + 2 -> attested at M + 7 <<<
+   M + 3 -> attested at M + 8
+
+   If we use attestation time protocol, we expect
+
+   M - 10 -> attested at M -2
+   M - 9  -> attested at M - 1
+   M - 8  -> undefined
+   M - 7  -> undefined
+   M - 6  -> undefined
+   M - 5  -> attested at M
+   M - 4  -> attested at M + 1
+   M - 3  -> attested at M + 2
+
+   There is an issue in both cases, so one has to make a choice. We assume in
+   this test that the publications between
+   M - previous_attestations_lag + new_attestation_lag and M-1 are not attested.
+*)
+let test_migration_with_attestation_lag_change ~migrate_from ~migrate_to =
+  let slot_index = 0 in
+  let tags = ["migration"; "dal"; "attestation_lag"] in
+  let description = "test migration with reduction of the attestation_lag" in
+  let scenario ~migration_level (dal_parameters : Dal.Parameters.t) client node
+      dal_node =
+    let* proto_params =
+      Node.RPC.call node @@ RPC.get_chain_block_context_constants ()
+    in
+    let blocks_per_cycle =
+      JSON.(proto_params |-> "blocks_per_cycle" |> as_int)
+    in
+    let* level = Client.level client in
+    let first_level = level + 1 in
+    let last_publication_level = blocks_per_cycle - 1 in
+    (* [dal_parameters] should contain the parameters of the "previous"
+       protocol. *)
+    let base = Either.right (migrate_to, None) in
+    let* proto_parameters = generate_protocol_parameters base migrate_to [] in
+    let new_dal_parameters =
+      Dal.Parameters.from_protocol_parameters proto_parameters
+    in
+    (* We want to have enough levels to attest in "previous" and to
+       attest in "next" commitments published in "next".
+    *)
+    assert (first_level + dal_parameters.attestation_lag < migration_level) ;
+    assert (
+      migration_level + new_dal_parameters.attestation_lag < blocks_per_cycle) ;
+    Log.info
+      "Publish slots from first_level = %d to last_level = %d"
+      first_level
+      last_publication_level ;
+    let _promise =
+      simple_slot_producer
+        ~slot_size:dal_parameters.cryptobox.slot_size
+        ~slot_index
+        ~from:first_level
+        ~into:last_publication_level
+        dal_node
+        node
+        client
+    in
+    Log.info "Start baker" ;
+
+    let baker =
+      let dal_node_rpc_endpoint = Dal_node.as_rpc_endpoint dal_node in
+      Agnostic_baker.create
+        ~dal_node_rpc_endpoint
+        ~delegates:
+          (List.map
+             (fun x -> x.Account.public_key_hash)
+             Constant.all_secret_keys)
+        node
+        client
+    in
+    let* () = Agnostic_baker.run baker in
+
+    let* _level = Node.wait_for_level node migration_level in
+    Log.info "migrated to next protocol" ;
+    let* _level = Node.wait_for_level node blocks_per_cycle in
+    let* () = Agnostic_baker.terminate baker in
+
+    let* attestation_before_migration =
+      Node.RPC.call node
+      @@ RPC.get_chain_block_metadata
+           ~block:(string_of_int (migration_level - 1))
+           ()
+    in
+    Check.is_true
+      ((function None -> false | Some vec -> vec.(slot_index))
+         attestation_before_migration.dal_attestation)
+      ~__LOC__
+      ~error_msg:"Slot before migration is expected to be attested" ;
+    let* attestation_straddling_migration =
+      Node.RPC.call node
+      @@ RPC.get_chain_block_metadata
+           ~block:(string_of_int (migration_level + 2))
+           ()
+    in
+    if new_dal_parameters.attestation_lag = dal_parameters.attestation_lag then
+      Check.is_true
+        ((function None -> true | Some vec -> vec.(slot_index))
+           attestation_straddling_migration.dal_attestation)
+        ~__LOC__
+        ~error_msg:
+          "Slot published before migration is expected to be attested after \
+           migration"
+    else
+      Check.is_false
+        ((function
+           | None -> true | Some vec -> Array.fold_left ( || ) false vec)
+           attestation_straddling_migration.dal_attestation)
+        ~__LOC__
+        ~error_msg:
+          "Slot published before migration is expected to not be attested \
+           after migration" ;
+    let* attestation_after_migration =
+      Node.RPC.call node
+      @@ RPC.get_chain_block_metadata
+           ~block:
+             (string_of_int
+                (migration_level + new_dal_parameters.attestation_lag + 1))
+           ()
+    in
+    Check.is_true
+      ((function None -> false | Some vec -> vec.(slot_index))
+         attestation_after_migration.dal_attestation)
+      ~__LOC__
+      ~error_msg:"Slot published after migration is expected to be attested" ;
+    unit
+  in
+  test_l1_migration_scenario
+    ~scenario
+    ~tags
+    ~description
+    ~uses:[Constant.octez_agnostic_baker]
+    ~activation_timestamp:Now
+    ~operator_profiles:[slot_index]
+    ~minimal_block_delay:
+      (* to be sure there is enough time to publish slots *)
+      "2"
+    ~blocks_per_cycle:32
+    ~migration_level:16
     ~consensus_committee_size:512
       (* Use more blocks per cycle and more shards so that we're sure that we
          encounter traps: there are 32 (blocks per cycle) - 4 (migration level)
@@ -11736,7 +11918,8 @@ let register_migration ~migrate_from ~migrate_to =
     ~migrate_from
     ~migrate_to ;
   tests_start_dal_node_around_migration ~migrate_from ~migrate_to ;
-  test_migration_accuser_issue ~migration_level:4 ~migrate_from ~migrate_to
+  test_migration_accuser_issue ~migration_level:4 ~migrate_from ~migrate_to ;
+  test_migration_with_attestation_lag_change ~migrate_from ~migrate_to
 
 let () =
   Regression.register
