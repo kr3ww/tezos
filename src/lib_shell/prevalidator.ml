@@ -9,6 +9,8 @@
 (** Minimal delay between two mempool advertisements *)
 let advertisement_delay = 0.1
 
+let cpt = ref 0
+
 module Profiler = (val Profiler.wrap Shell_profiling.mempool_profiler)
 
 (** Argument that will be provided to {!Worker.MakeGroup} to create
@@ -1109,6 +1111,8 @@ module Make_s
     let on_flush ~handle_branch_refused pv new_predecessor new_live_blocks
         new_live_operations =
       let open Lwt_result_syntax in
+      incr cpt ;
+      Format.eprintf "Prevalidator CPT : %d@." !cpt ;
       let old_predecessor = pv.shell.predecessor in
       pv.shell.predecessor <- new_predecessor ;
       pv.shell.live_blocks <- new_live_blocks ;
@@ -1615,37 +1619,41 @@ module Make
                    | `Branch_delayed _ -> params#branch_delayed
                  in
                  let rec next () =
-                   match !current_mempool with
-                   | Some mempool ->
-                       current_mempool := None ;
-                       Lwt.return_some (params#version, mempool)
-                   | None -> (
-                       let* o = Lwt_stream.get op_stream in
-                       match o with
-                       | Some (kind, op) ->
-                           let* is_in_sources =
-                             filter_sources ctxt sources op.protocol
-                           in
-                           if
-                             filter_validation_passes
-                               params#validation_passes
-                               op.protocol
-                             && is_in_sources && filter_result kind
-                           then
-                             let errors =
-                               match kind with
-                               | `Validated -> None
-                               | `Branch_delayed errors
-                               | `Branch_refused errors
-                               | `Refused errors
-                               | `Outdated errors ->
-                                   Some errors
+                   if !cpt >= 2 && !cpt <= 20 then
+                     let*! () = Lwt.pause () in
+                     next ()
+                   else
+                     match !current_mempool with
+                     | Some mempool ->
+                         current_mempool := None ;
+                         Lwt.return_some (params#version, mempool)
+                     | None -> (
+                         let* o = Lwt_stream.get op_stream in
+                         match o with
+                         | Some (kind, op) ->
+                             let* is_in_sources =
+                               filter_sources ctxt sources op.protocol
                              in
-                             Lwt.return_some
-                               ( params#version,
-                                 [((op.hash, op.protocol), errors)] )
-                           else next ()
-                       | None -> Lwt.return_none)
+                             if
+                               filter_validation_passes
+                                 params#validation_passes
+                                 op.protocol
+                               && is_in_sources && filter_result kind
+                             then
+                               let errors =
+                                 match kind with
+                                 | `Validated -> None
+                                 | `Branch_delayed errors
+                                 | `Branch_refused errors
+                                 | `Refused errors
+                                 | `Outdated errors ->
+                                     Some errors
+                               in
+                               Lwt.return_some
+                                 ( params#version,
+                                   [((op.hash, op.protocol), errors)] )
+                             else next ()
+                         | None -> Lwt.return_none)
                  in
                  let shutdown () = Lwt_watcher.shutdown stopper in
                  Tezos_rpc.Answer.return_stream {next; shutdown}) ;

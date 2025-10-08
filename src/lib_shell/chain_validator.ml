@@ -354,36 +354,44 @@ let instantiate_prevalidator parameters set_prevalidator block chain_db =
       set_prevalidator (Some prevalidator) ;
       Lwt.return_unit
 
+let cpt = ref 0
+
 let may_flush_or_update_prevalidator parameters event prevalidator chain_db
     ~prev ~block =
   let open Lwt_syntax in
+  Format.eprintf "Chain validator CPT : %d@." !cpt ;
   match !prevalidator with
   | None -> return_ok_unit
   | Some old_prevalidator ->
-      let prev_proto_level = Store.Block.proto_level prev in
-      let new_proto_level = Store.Block.proto_level block in
-      if Compare.Int.(prev_proto_level < new_proto_level) then
-        (* TODO inject in the new prevalidator the operation
-           from the previous one. *)
-        let* () =
-          instantiate_prevalidator
-            parameters
-            (fun new_prevalidator -> prevalidator := new_prevalidator)
-            block
-            chain_db
-        in
+      incr cpt ;
+      if !cpt >= 5 then
         let* () = Prevalidator.shutdown old_prevalidator in
         return_ok_unit
       else
-        let* live_blocks, live_operations =
-          Store.Chain.live_blocks parameters.chain_store
-        in
-        Prevalidator.flush
-          old_prevalidator
-          event
-          (Store.Block.hash block)
-          live_blocks
-          live_operations
+        let prev_proto_level = Store.Block.proto_level prev in
+        let new_proto_level = Store.Block.proto_level block in
+        if Compare.Int.(prev_proto_level < new_proto_level) then
+          (* TODO inject in the new prevalidator the operation
+           from the previous one. *)
+          let* () =
+            instantiate_prevalidator
+              parameters
+              (fun new_prevalidator -> prevalidator := new_prevalidator)
+              block
+              chain_db
+          in
+          let* () = Prevalidator.shutdown old_prevalidator in
+          return_ok_unit
+        else
+          let* live_blocks, live_operations =
+            Store.Chain.live_blocks parameters.chain_store
+          in
+          Prevalidator.flush
+            old_prevalidator
+            event
+            (Store.Block.hash block)
+            live_blocks
+            live_operations
 
 let register_garbage_collect_callback w =
   let open Lwt_result_syntax in
