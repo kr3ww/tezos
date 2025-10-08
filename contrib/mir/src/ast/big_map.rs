@@ -10,7 +10,7 @@
 use num_bigint::BigInt;
 use num_traits::One;
 use std::{
-    collections::{btree_map::Entry, BTreeMap},
+    collections::{btree_map::Entry, BTreeMap, BTreeSet},
     fmt::Display,
     mem,
 };
@@ -357,6 +357,19 @@ pub trait LazyStorage<'a> {
 
     /// Get a reference on the temporary big_maps
     fn temporary_big_maps(&self) -> &BTreeMap<BigMapId, TemporaryMap<'a>>;
+
+    /// Get a mutable reference on the temporary big_maps
+    ///
+    /// This will be useful for insert new temporary big_map
+    fn temporary_big_maps_mut(&mut self) -> &mut BTreeMap<BigMapId, TemporaryMap<'a>>;
+
+    /// Get the next ident for temporary big_map (based on the number of temporary big_map)
+    fn next_temporary_ident(&self) -> BigMapId {
+        let new_temp_id: BigInt = (self.temporary_big_maps().len() + 1).into();
+        BigMapId {
+            value: Zarith(-new_temp_id),
+        }
+    }
 }
 
 /// Bulk-update the big_map. This trait exists mostly for convenience, and has a
@@ -538,6 +551,10 @@ impl<'a> LazyStorage<'a> for InMemoryLazyStorage<'a> {
 
     fn temporary_big_maps(&self) -> &BTreeMap<BigMapId, TemporaryMap<'a>> {
         &self.temporary_big_maps
+    }
+
+    fn temporary_big_maps_mut(&mut self) -> &mut BTreeMap<BigMapId, TemporaryMap<'a>> {
+        &mut self.temporary_big_maps
     }
 }
 
@@ -857,6 +874,107 @@ pub fn dump_big_map_updates<'a>(
         }
         // The only remaining big map we update in the lazy storage in-place.
         storage.big_map_bulk_update(&id, mem::take(&mut main_map.overlay))?
+    }
+
+    Ok(())
+}
+
+/// Given big map IDs before contract execution and big maps after the
+/// execution, dump all the updates to the lazy storage. All the big maps
+/// remaining unused will be removed from the storage.
+///
+/// After the call, [BigMap::overlay] field in all provided big maps is
+/// guaranteed to be empty and all [BigMap::id]s are guaranteed to be non-None.
+/// Also, some [BigMap::id] fields may change to avoid duplications.
+pub fn dump_temporary_big_maps<'a>(
+    storage: &mut (impl LazyStorage<'a> + ?Sized),
+    finished_with_maps: &mut [&mut BigMap<'a>],
+) -> Result<(), LazyStorageError> {
+    // Set to know if we already saw that temporary big_map, if yes
+    // it needs to be copied to a new temporary big_map
+    let mut already_seen: BTreeSet<BigMapId> = BTreeSet::new();
+    for map in finished_with_maps {
+        // the "map" variable has type (&mut &mut BigMap<'_>), the
+        // following assignment casts it to as single &mut
+        let map: &mut BigMap<'_> = map;
+        match map.content {
+            BigMapContent::FromLazyStorage(ref mut m) => {
+                // Copy a big_map from the lazy storage to a temporary big_map
+                let new_id = storage.next_temporary_ident();
+
+                // Just have to set the original at Some and take the overlay as the
+                // current content of the big_map
+                let temp_map = TemporaryMap {
+                    key_type: map.key_type.clone(),
+                    value_type: map.value_type.clone(),
+                    original: Some(m.id.clone()),
+                    content: std::mem::take(&mut m.overlay),
+                };
+
+                let temporary_maps = storage.temporary_big_maps_mut();
+                temporary_maps.insert(new_id.clone(), temp_map);
+
+                // Don't forget to change map.content from LazyStorage to Temporary
+                let content = BigMapContent::FromTemporary(BigMapFromId {
+                    id: new_id,
+                    overlay: BTreeMap::new(),
+                });
+                map.content = content;
+            }
+            BigMapContent::InMemory(ref mut m) => {
+                // The entire big map is still in memory. We have to
+                // create a new temporary big_map
+                let new_id = storage.next_temporary_ident();
+
+                let mut new_temp = TemporaryMap {
+                    key_type: map.key_type.clone(),
+                    value_type: map.value_type.clone(),
+                    original: None,
+                    content: BTreeMap::new(),
+                };
+
+                for (key, value) in mem::take(m) {
+                    new_temp.content.insert(key, Some(value));
+                }
+
+                let temporary_maps = storage.temporary_big_maps_mut();
+                temporary_maps.insert(new_id.clone(), new_temp);
+
+                map.content = BigMapContent::FromTemporary(BigMapFromId {
+                    id: new_id,
+                    overlay: BTreeMap::new(),
+                });
+            }
+            BigMapContent::FromTemporary(ref mut m) => {
+                if already_seen.contains(&m.id) {
+                    // This id was already seen in this parameter so we need to copy this temporary big_map
+                    let mut copy: TemporaryMap<'_> = storage
+                        .temporary_big_maps()
+                        .get(&m.id)
+                        .ok_or(LazyStorageError::TcError(TcError::BigMapNotFound(
+                            m.id.value.0.clone(),
+                        )))?
+                        .clone();
+
+                    let new_id = storage.next_temporary_ident();
+
+                    for (key, value) in std::mem::take(&mut m.overlay).into_iter() {
+                        copy.content.insert(key, value);
+                    }
+
+                    let temporary_maps = storage.temporary_big_maps_mut();
+                    temporary_maps.insert(new_id.clone(), copy);
+
+                    // No need to change the whole content as we mem::take the overlay and it's already
+                    // a temporary content.
+                    m.id = new_id;
+                } else {
+                    // This is the first time we encounter this temporary big_map, insert its id
+                    // in the set to keep track of future copy
+                    already_seen.insert(m.id.clone());
+                }
+            }
+        }
     }
 
     Ok(())

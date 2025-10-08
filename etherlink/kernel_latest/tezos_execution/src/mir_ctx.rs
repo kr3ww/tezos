@@ -40,7 +40,7 @@ pub struct TcCtx<'operation, Host: Runtime> {
     pub context: &'operation Context,
     pub gas: &'operation mut crate::gas::TezlinkOperationGas,
     /// Temporary map
-    pub temporary_maps: &'operation BTreeMap<BigMapId, TemporaryMap<'operation>>,
+    pub temporary_maps: &'operation mut BTreeMap<BigMapId, TemporaryMap<'operation>>,
     pub big_map_diff: &'operation mut BTreeMap<Zarith, StorageDiff>,
 }
 
@@ -440,6 +440,10 @@ impl<'a, Host: Runtime> LazyStorage<'a> for TcCtx<'a, Host> {
     }
 
     fn temporary_big_maps(&self) -> &BTreeMap<BigMapId, TemporaryMap<'a>> {
+        self.temporary_maps
+    }
+
+    fn temporary_big_maps_mut(&mut self) -> &mut BTreeMap<BigMapId, TemporaryMap<'a>> {
         self.temporary_maps
     }
 }
