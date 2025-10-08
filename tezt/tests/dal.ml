@@ -4858,15 +4858,15 @@ let test_accusation_migration_with_attestation_lag_change ~migrate_from
     let new_lag = new_dal_parameters.attestation_lag in
     let slot_size = dal_parameters.cryptobox.slot_size in
     let shard_index = 0 in
-    (* After a test, we know that shard 0 for message "C" is not a trap. *)
-    let slot_not_trap = Helpers.(bytes_of_slot (make_slot ~slot_size "C")) in
+    (* After a test, we know that shard 0 for message "A" is not a trap. *)
+    let slot_not_trap = Helpers.(bytes_of_slot (make_slot ~slot_size "A")) in
     let commitment_not_trap, proof_not_trap, _shards_with_proofs_not_trap =
       Helpers.get_commitment_and_shards_with_proofs
         cryptobox
         ~slot:slot_not_trap
     in
     (* Whereas shard 0 for message "A" is a trap. *)
-    let slot_with_trap = Helpers.(bytes_of_slot (make_slot ~slot_size "A")) in
+    let slot_with_trap = Helpers.(bytes_of_slot (make_slot ~slot_size "D")) in
     let commitment_with_trap, proof_with_trap, shards_with_proofs_with_trap =
       Helpers.get_commitment_and_shards_with_proofs
         cryptobox
@@ -5005,7 +5005,7 @@ let test_accusation_migration_with_attestation_lag_change ~migrate_from
         client
     in
     let* () = bake_for client in
-    (* let accusation =
+    let accusation =
       Operation.Anonymous.dal_entrapment_evidence_standalone_attestation
         ~protocol:migrate_to
         ~attestation:(fst (List.nth attestations (old_lag - 1)))
@@ -5014,7 +5014,7 @@ let test_accusation_migration_with_attestation_lag_change ~migrate_from
         proof
     in
     Log.info "Inject a legit accusation succeeds" ;
-    let* _op_hash = Operation.Anonymous.inject ~error:Operation.dal_entrapment_wrong_commitment accusation client in
+    let* _op_hash = Operation.Anonymous.inject accusation client in
     let* () = bake_for client in
     let* ops =
       Node.RPC.call node
@@ -5026,7 +5026,7 @@ let test_accusation_migration_with_attestation_lag_change ~migrate_from
     Check.(List.length (JSON.as_list ops) = 1)
       ~__LOC__
       Check.(int)
-      ~error_msg:"Expected exactly one anonymous op. Got: %L" ; *)
+      ~error_msg:"Expected exactly one anonymous op. Got: %L" ;
     unit
   in
   test_l1_migration_scenario
@@ -5035,7 +5035,7 @@ let test_accusation_migration_with_attestation_lag_change ~migrate_from
     ~description
     ~activation_timestamp:Now
     ~operator_profiles:[slot_index]
-    ~traps_fraction:(Q.make Z.one (Z.of_int 2))
+    ~traps_fraction:Q.one
     ~blocks_per_cycle:32
     ~migration_level:20
     ~migrate_from
