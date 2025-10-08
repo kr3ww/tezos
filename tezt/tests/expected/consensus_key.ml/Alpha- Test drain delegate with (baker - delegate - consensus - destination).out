@@ -249,30 +249,30 @@ This sequence of operations was run:
     { "expected_cycle_activity": 204, "minimal_cycle_activity": 136,
       "missed_slots": 59, "missed_levels": 1,
       "remaining_allowed_missed_slots": 9,
-      "expected_attesting_rewards": "12444" },
+      "expected_attesting_rewards": "22644" },
   "dal_participation":
     { "expected_assigned_shards_per_slot": 204,
       "delegate_attested_dal_slots": 0, "delegate_attestable_dal_slots": 0,
-      "expected_dal_rewards": "2652", "sufficient_dal_participation": true,
+      "expected_dal_rewards": "4896", "sufficient_dal_participation": true,
       "denounced": false }, "grace_period": 4,
   "active_staking_parameters":
     { "limit_of_staking_over_baking_millionth": 0,
       "edge_of_baking_over_staking_billionth": 1000000000 },
-  "pending_staking_parameters": [], "baking_power": "212667097831",
-  "total_staked": "200000420271", "total_delegated": "38000032682",
+  "pending_staking_parameters": [], "baking_power": "212667100555",
+  "total_staked": "200000421146", "total_delegated": "38000038228",
   "min_delegated_in_current_cycle":
-    { "amount": "38000032682",
+    { "amount": "38000038228",
       "level":
         { "level": 9, "level_position": 8, "cycle": 2, "cycle_position": 0,
           "expected_commitment": false } },
-  "own_full_balance": "238000452953", "own_staked": "200000420271",
-  "own_delegated": "38000032682", "external_staked": "0",
+  "own_full_balance": "238000459374", "own_staked": "200000421146",
+  "own_delegated": "38000038228", "external_staked": "0",
   "external_delegated": "0",
   "total_unstaked_per_cycle":
     [ { "cycle": 0, "deposit": "0" }, { "cycle": 1, "deposit": "0" },
       { "cycle": 2, "deposit": "0" } ], "denunciations": [],
   "estimated_shared_pending_slashed_amount": "0", "staking_denominator": "0",
-  "current_voting_power": "238000452953", "voting_power": "4000000000000",
+  "current_voting_power": "238000459374", "voting_power": "4000000000000",
   "voting_info":
     { "voting_power": "4000000000000", "remaining_proposals": 20 },
   "consensus_key":
@@ -282,11 +282,11 @@ This sequence of operations was run:
   "companion_key": { "active": null },
   "stakers":
     [ { "staker": "[PUBLIC_KEY_HASH]",
-        "frozen_deposits": "200000420271" } ],
+        "frozen_deposits": "200000421146" } ],
   "delegators": [ "[PUBLIC_KEY_HASH]" ] }
 
 ./octez-client rpc get '/chains/main/blocks/head/context/contracts/[PUBLIC_KEY_HASH]/balance'
-"38000032682"
+"38000038228"
 
 ./octez-client rpc get '/chains/main/blocks/head/context/contracts/[PUBLIC_KEY_HASH]/balance'
 "3762002564709"
