@@ -125,7 +125,7 @@ trigger:
   - if: $GITLAB_USER_LOGIN != "nomadic-margebot" && $CI_MERGE_REQUEST_ASSIGNEES !~
       /nomadic-margebot/ && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train"
     when: manual
-    allow_failure: false
+    allow_failure: true
   - when: always
   needs: []
   dependencies: []
