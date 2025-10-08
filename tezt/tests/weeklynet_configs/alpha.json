@@ -132,16 +132,6 @@
             "numerator": "1",
             "denominator": "10"
         },
-        "issuance_ratio_initial_min": {
-            "numerator": "9",
-            "denominator": "200"
-        },
-        "issuance_ratio_initial_max": {
-            "numerator": "11",
-            "denominator": "200"
-        },
-        "initial_period": 10,
-        "transition_period": 50,
         "max_bonus": "50000000000000",
         "growth_rate": {
             "numerator": "1",
