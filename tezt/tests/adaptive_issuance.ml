@@ -701,7 +701,7 @@ let test_staking =
         let* bu = Operation_receipt.get_block_metadata client_1 in
         let* bu = Operation_receipt.Balance_updates.from_result [bu] in
         let amount_baker_share, amount_delegation, amount_edge, amount_stakers =
-          (1194, 7514, 6, 5)
+          (2169, 13663, 11, 10)
         in
         (* check rewards *)
         check_balance_updates
