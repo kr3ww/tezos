@@ -28,6 +28,7 @@ if command -v datadog-ci > /dev/null 2>&1; then
   echo "SCRIPT_STEP_BEGIN=${SCRIPT_STEP_BEGIN}"
   JOB_INIT_STEP_TIME=$((SCRIPT_STEP_BEGIN - JOB_START_TIME))
   echo "JOB_INIT_STEP_TIME=$JOB_INIT_STEP_TIME"
+  DATADOG_SITE=datadoghq.eu datadog-ci measure --level job --measures "job_init_time:$JOB_INIT_STEP_TIME"
 else
   echo "'datadog-ci' not installed, no job info sent to Datadog"
 fi
