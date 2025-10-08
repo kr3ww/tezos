@@ -4700,9 +4700,10 @@ let test_migration_accuser_issue ~migrate_from ~migrate_to =
    this test that the publications between
    M - previous_attestations_lag + new_attestation_lag and M-1 are not attested.
 *)
-let test_migration_with_attestation_lag_change ~migrate_from ~migrate_to =
+let test_attestation_off_migration_with_attestation_lag_change ~migrate_from
+    ~migrate_to =
   let slot_index = 0 in
-  let tags = ["migration"; "dal"; "attestation_lag"] in
+  let tags = ["migration"; "dal"; "off"; "attestation_lag"] in
   let description = "test migration with reduction of the attestation_lag" in
   let scenario ~migration_level (dal_parameters : Dal.Parameters.t) client node
       dal_node =
@@ -4824,13 +4825,203 @@ let test_migration_with_attestation_lag_change ~migrate_from ~migrate_to =
     ~blocks_per_cycle:32
     ~migration_level:16
     ~consensus_committee_size:512
-      (* Use more blocks per cycle and more shards so that we're sure that we
-         encounter traps: there are 32 (blocks per cycle) - 4 (migration level)
-         - 8 (attestation lag) = 20 attestable levels; so 20 * 512 = 10240
-         shards. Since [traps_fraction = 1 / 2000], the probability to not
-         encounter at least one trap in these many shards is (1 - 1/2000)^10240
-         = 0.6%. *)
     ~number_of_shards:512
+    ~migrate_from
+    ~migrate_to
+    ()
+
+let test_accusation_migration_with_attestation_lag_change ~migrate_from
+    ~migrate_to =
+  let slot_index = 0 in
+  let tags = ["migration"; "dal"; "accusation"; "attestation_lag"] in
+  let description =
+    "test accusation during migration with reduction of the attestation_lag"
+  in
+  let scenario ~migration_level (dal_parameters : Dal.Parameters.t) client node
+      dal_node =
+    (* We do not use the DAL node in this test *)
+    let* () = Dal_node.terminate dal_node in
+    let* level = Client.level client in
+    let first_level = level + 1 in
+    let* () = Helpers.init_prover ~__LOC__ () in
+    let* cryptobox = Helpers.make_cryptobox dal_parameters.cryptobox in
+    let old_lag = dal_parameters.attestation_lag in
+    (* [dal_parameters] should contain the parameters of the "previous"
+       protocol. *)
+    let base = Either.right (migrate_to, None) in
+    let* new_proto_parameters =
+      generate_protocol_parameters base migrate_to []
+    in
+    let new_dal_parameters =
+      Dal.Parameters.from_protocol_parameters new_proto_parameters
+    in
+    let new_lag = new_dal_parameters.attestation_lag in
+    let slot_size = dal_parameters.cryptobox.slot_size in
+    let shard_index = 0 in
+    (* After a test, we know that shard 0 for message "C" is not a trap. *)
+    let slot_not_trap = Helpers.(bytes_of_slot (make_slot ~slot_size "C")) in
+    let commitment_not_trap, proof_not_trap, _shards_with_proofs_not_trap =
+      Helpers.get_commitment_and_shards_with_proofs
+        cryptobox
+        ~slot:slot_not_trap
+    in
+    (* Whereas shard 0 for message "A" is a trap. *)
+    let slot_with_trap = Helpers.(bytes_of_slot (make_slot ~slot_size "A")) in
+    let commitment_with_trap, proof_with_trap, shards_with_proofs_with_trap =
+      Helpers.get_commitment_and_shards_with_proofs
+        cryptobox
+        ~slot:slot_with_trap
+    in
+    let publi_with_trap_level = 10 in
+    let* delegate_old =
+      let* json =
+        Node.RPC.call node
+        @@ RPC.get_chain_block_helper_validators
+             ~level:(publi_with_trap_level + old_lag - 1)
+             ()
+      in
+      let pkh =
+        Option.get
+        @@ List.find_map
+             (fun elem ->
+               if
+                 List.mem
+                   shard_index
+                   JSON.(elem |-> "slots" |> as_list |> List.map as_int)
+               then Some JSON.(elem |-> "delegate" |> as_string)
+               else None)
+             (JSON.as_list json)
+      in
+      return
+      @@ List.find
+           (fun acc -> acc.Account.public_key_hash = pkh)
+           Constant.all_secret_keys
+    in
+    let* delegate_new =
+      let* json =
+        Node.RPC.call node
+        @@ RPC.get_chain_block_helper_validators
+             ~level:(publi_with_trap_level + new_lag - 1)
+             ()
+      in
+      let pkh =
+        Option.get
+        @@ List.find_map
+             (fun elem ->
+               if
+                 List.mem
+                   shard_index
+                   JSON.(elem |-> "slots" |> as_list |> List.map as_int)
+               then Some JSON.(elem |-> "delegate" |> as_string)
+               else None)
+             (JSON.as_list json)
+      in
+      return
+      @@ List.find
+           (fun acc -> acc.Account.public_key_hash = pkh)
+           Constant.all_secret_keys
+    in
+    (* We want to have enough levels to attest in "previous" what has been published at [publi_with_trap_level].
+    *)
+    assert (publi_with_trap_level + old_lag < migration_level) ;
+
+    let* () =
+      Lwt_list.iter_s
+        (fun () ->
+          let* _op_hash =
+            Helpers.publish_commitment
+              ~source:Constant.bootstrap1
+              ~index:slot_index
+              ~commitment:commitment_not_trap
+              ~proof:proof_not_trap
+              client
+          in
+          bake_for client)
+        (List.init (publi_with_trap_level - first_level) (fun _ -> ()))
+    in
+    let* _op_hash =
+      Helpers.publish_commitment
+        ~source:Constant.bootstrap1
+        ~index:slot_index
+        ~commitment:commitment_with_trap
+        ~proof:proof_with_trap
+        client
+    in
+    let* () = bake_for client in
+    let* attestations =
+      Lwt_list.map_s
+        (fun () ->
+          let availability = Slots [slot_index] in
+          let* attestation_old, _op_hash =
+            inject_dal_attestation_exn
+              ~protocol:migrate_from
+              ~signer:delegate_old
+              ~nb_slots:dal_parameters.number_of_slots
+              availability
+              client
+          in
+          let* attestation_new, _op_hash =
+            inject_dal_attestation_exn
+              ~protocol:migrate_from
+              ~signer:delegate_new
+              ~nb_slots:dal_parameters.number_of_slots
+              availability
+              client
+          in
+          let* signature_old = Operation.sign attestation_old client in
+          let* signature_new = Operation.sign attestation_new client in
+          let attestation_old = (attestation_old, signature_old) in
+          let attestation_new = (attestation_new, signature_new) in
+          let* () = bake_for client in
+          return (attestation_old, attestation_new))
+        (List.init old_lag (fun _ -> ()))
+    in
+    (* We bake until 3 levels after the migration. *)
+    let* () =
+      repeat
+        (migration_level - publi_with_trap_level - old_lag + 3)
+        (fun () -> bake_for client)
+    in
+    let shard, proof =
+      Seq.find
+        (fun (Cryptobox.{index; _}, _proof) -> index = shard_index)
+        shards_with_proofs_with_trap
+      |> Option.get
+    in
+    assert (new_lag != old_lag) ;
+    let accusation =
+      Operation.Anonymous.dal_entrapment_evidence_standalone_attestation
+        ~protocol:migrate_from
+        ~attestation:(snd (List.nth attestations (new_lag - 1)))
+        ~slot_index
+        shard
+        proof
+    in
+    Log.info "Inject an accusation" ;
+    let* _op_hash = Operation.Anonymous.inject accusation client in
+    let* () = bake_for client in
+    let* ops =
+      Node.RPC.call node
+      @@ RPC.get_chain_block_operations_validation_pass
+           ~block:"head"
+           ~validation_pass:2
+           ()
+    in
+    Check.(List.length (JSON.as_list ops) = 1)
+      ~__LOC__
+      Check.(int)
+      ~error_msg:"Expected exactly one anonymous op. Got: %L" ;
+    unit
+  in
+  test_l1_migration_scenario
+    ~scenario
+    ~tags
+    ~description
+    ~activation_timestamp:Now
+    ~operator_profiles:[slot_index]
+    ~traps_fraction:(Q.make Z.one (Z.of_int 2))
+    ~blocks_per_cycle:32
+    ~migration_level:20
     ~migrate_from
     ~migrate_to
     ()
@@ -9386,6 +9577,121 @@ let test_attesters_receive_dal_rewards _protocol dal_parameters _cryptobox node
   let* () = check delegate_with_dal ~sufficient_participation:true in
   unit
 
+let test_inject_accusation_known_index protocol dal_parameters cryptobox node
+    client _bootstrap_key =
+  let slot_index = 0 in
+  let slot_size = dal_parameters.Dal.Parameters.cryptobox.slot_size in
+  let number_of_slots = dal_parameters.number_of_slots in
+  let lag = dal_parameters.attestation_lag in
+  let shard_index = 0 in
+  (* After a test, we know that shard 0 for message "C" is not a trap. *)
+  let slot_not_trap = Helpers.(bytes_of_slot (make_slot ~slot_size "C")) in
+  let commitment_not_trap, proof_not_trap, _shards_with_proofs_not_trap =
+    Helpers.get_commitment_and_shards_with_proofs cryptobox ~slot:slot_not_trap
+  in
+  (* Whereas shard 0 for message "A" is a trap. *)
+  let slot_with_trap = Helpers.(bytes_of_slot (make_slot ~slot_size "A")) in
+  let commitment_with_trap, proof_with_trap, shards_with_proofs_with_trap =
+    Helpers.get_commitment_and_shards_with_proofs cryptobox ~slot:slot_with_trap
+  in
+  Log.info "Bake two blocks" ;
+  let* () = bake_for ~count:2 client in
+  let publi_with_trap_level = 10 in
+  let* delegate =
+    let* json =
+      Node.RPC.call node
+      @@ RPC.get_chain_block_helper_validators
+           ~level:(publi_with_trap_level + lag)
+           ()
+    in
+    let pkh =
+      Option.get
+      @@ List.find_map
+           (fun elem ->
+             if
+               List.mem
+                 shard_index
+                 JSON.(elem |-> "slots" |> as_list |> List.map as_int)
+             then Some JSON.(elem |-> "delegate" |> as_string)
+             else None)
+           (JSON.as_list json)
+    in
+    return
+    @@ List.find
+         (fun acc -> acc.Account.public_key_hash = pkh)
+         Constant.all_secret_keys
+  in
+  let* () =
+    Lwt_list.iter_s
+      (fun _lvl ->
+        let* _op_hash =
+          Helpers.publish_commitment
+            ~source:delegate
+            ~index:slot_index
+            ~commitment:commitment_not_trap
+            ~proof:proof_not_trap
+            client
+        in
+        bake_for client)
+      (List.init (publi_with_trap_level - 3) (fun x -> x + 3))
+  in
+  let* _op_hash =
+    Helpers.publish_commitment
+      ~source:delegate
+      ~index:slot_index
+      ~commitment:commitment_with_trap
+      ~proof:proof_with_trap
+      client
+  in
+  let* () = bake_for client in
+  let* attestations =
+    Lwt_list.map_s
+      (fun () ->
+        let availability = Slots [slot_index] in
+        let* attestation, _op_hash =
+          inject_dal_attestation_exn
+            ~protocol
+            ~signer:delegate
+            ~nb_slots:number_of_slots
+            availability
+            client
+        in
+        let* signature = Operation.sign attestation client in
+        let attestation = (attestation, signature) in
+        let* () = bake_for client in
+        return attestation)
+      (List.init lag (fun _ -> ()))
+  in
+  let shard, proof =
+    Seq.find
+      (fun (Cryptobox.{index; _}, _proof) -> index = shard_index)
+      shards_with_proofs_with_trap
+    |> Option.get
+  in
+  let accusation =
+    Operation.Anonymous.dal_entrapment_evidence_standalone_attestation
+      ~protocol
+      ~attestation:(List.nth attestations (lag - 1))
+      ~slot_index
+      shard
+      proof
+  in
+  Log.info "Inject an accusation" ;
+  let* _op_hash = Operation.Anonymous.inject accusation client in
+  let* () = bake_for client in
+  let* ops =
+    Node.RPC.call node
+    @@ RPC.get_chain_block_operations_validation_pass
+         ~block:"head"
+         ~validation_pass:2
+         ()
+  in
+  Check.(List.length (JSON.as_list ops) = 1)
+    ~__LOC__
+    Check.(int)
+    ~error_msg:"Expected exactly one anonymous op. Got: %L" ;
+  unit
+
 (* TODO: https://gitlab.com/tezos/tezos/-/issues/7686
    In the following accusation tests, we bake two blocks because we
    need the accusation to be introduced at level at least 10 (2 = 10 -
@@ -11413,6 +11719,11 @@ let register ~protocols =
     "inject accusation"
     test_inject_accusation
     (List.filter (fun p -> Protocol.number p >= 022) protocols) ;
+  scenario_with_layer1_node
+    ~traps_fraction:Q.(make Z.one (Z.of_int 2))
+    "inject accusation known index"
+    test_inject_accusation_known_index
+    (List.filter (fun p -> Protocol.number p >= 022) protocols) ;
   scenario_with_layer1_and_dal_nodes
     ~traps_fraction:Q.one
     ~operator_profiles:[0]
@@ -11919,7 +12230,12 @@ let register_migration ~migrate_from ~migrate_to =
     ~migrate_to ;
   tests_start_dal_node_around_migration ~migrate_from ~migrate_to ;
   test_migration_accuser_issue ~migration_level:4 ~migrate_from ~migrate_to ;
-  test_migration_with_attestation_lag_change ~migrate_from ~migrate_to
+  test_attestation_off_migration_with_attestation_lag_change
+    ~migrate_from
+    ~migrate_to ;
+  test_accusation_migration_with_attestation_lag_change
+    ~migrate_from
+    ~migrate_to
 
 let () =
   Regression.register

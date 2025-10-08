@@ -1232,3 +1232,6 @@ let outdated_dal_denunciation =
 
 let injection_error_unknown_branch =
   rex {|Operation ([\w\d]+) is branched on either:|}
+
+let dal_entrapment_wrong_commitment =
+  rex {|DAL shard proof error: Invalid shard \(for commitment = ([\w\d]+)\).|}

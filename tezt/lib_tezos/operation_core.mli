@@ -812,3 +812,8 @@ val outdated_dal_denunciation : rex
 
     Captures [hash]. *)
 val injection_error_unknown_branch : rex
+
+(** Mateches the message
+    [DAL shard proof error: Invalid shard (for commitment = %a)]
+    from [src/proto_alpha/lib_protocol/dal_slot_repr.ml]. *)
+val dal_entrapment_wrong_commitment : rex
