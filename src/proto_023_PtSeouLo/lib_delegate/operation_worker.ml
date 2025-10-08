@@ -780,8 +780,15 @@ let run ?(monitor_node_operations = true) ~constants
         ()
     in
     match result with
-    | Error err -> Events.(emit loop_failed err)
+    | Error err ->
+        let*! () = Events.(emit loop_failed err) in
+        let*! () =
+          Events.(emit stream_retry_scheduled monitor_max_retry_delay)
+        in
+        let*! () = Lwt_unix.sleep monitor_max_retry_delay in
+        worker_loop ()
     | Ok (head, operation_stream, op_stream_stopper) ->
+        let*! () = Events.(emit stream_resumed ()) in
         () [@profiler.stop] ;
         ()
         [@profiler.record
