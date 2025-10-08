@@ -10,7 +10,7 @@ use crate::account_storage::{
 use crate::address::OriginationNonce;
 use crate::context::{big_maps::*, Context};
 use crate::get_contract_entrypoint;
-use mir::ast::big_map::{TemporaryBigMap, TemporaryMap};
+use mir::ast::big_map::TemporaryMap;
 // use mir::context::TypecheckTrait;
 use mir::parser::Parser;
 use mir::{
@@ -323,12 +323,6 @@ pub fn convert_big_map_diff(
     }
 }
 
-impl<'a, Host: Runtime> TemporaryBigMap<'a> for TcCtx<'a, Host> {
-    fn temporary_big_maps(&self) -> &BTreeMap<BigMapId, TemporaryMap<'a>> {
-        self.temporary_maps
-    }
-}
-
 impl<'a, Host: Runtime> LazyStorage<'a> for TcCtx<'a, Host> {
     fn big_map_get(
         &mut self,
@@ -443,6 +437,10 @@ impl<'a, Host: Runtime> LazyStorage<'a> for TcCtx<'a, Host> {
         // Write in the diff that there was a remove
         self.big_map_diff_remove(id.value.clone());
         Ok(())
+    }
+
+    fn temporary_big_maps(&self) -> &BTreeMap<BigMapId, TemporaryMap<'a>> {
+        self.temporary_maps
     }
 }
 

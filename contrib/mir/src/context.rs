@@ -8,15 +8,13 @@
 //! The "outer context" required for typechecking and interpreting Michelson.
 
 #![allow(clippy::type_complexity)]
-use crate::ast::big_map::{
-    BigMapId, InMemoryLazyStorage, LazyStorage, LazyStorageError, TemporaryBigMap, TemporaryMap,
-};
+use crate::ast::big_map::{BigMapId, InMemoryLazyStorage, LazyStorage, LazyStorageError};
 use crate::ast::michelson_address::entrypoint::Entrypoints;
 use crate::ast::michelson_address::AddressHash;
 use crate::ast::Type;
 use crate::gas::Gas;
 use num_bigint::{BigInt, BigUint};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use tezos_crypto_rs::{hash::OperationHash, public_key_hash::PublicKeyHash};
 
 #[allow(missing_docs)]
@@ -97,6 +95,16 @@ pub trait CtxTrait<'a>: TypecheckingCtx<'a> {
     fn lazy_storage(&mut self) -> Box<&mut dyn LazyStorage<'a>>;
 }
 
+#[allow(missing_docs)]
+pub trait TypecheckTrait<'a>: LazyStorage<'a> {
+    fn gas(&mut self) -> &mut Gas;
+
+    fn lookup_contract(
+        &self,
+        address: &AddressHash,
+    ) -> Option<HashMap<crate::ast::Entrypoint, crate::ast::Type>>;
+}
+
 /// [Ctx] includes "outer context" required for typechecking and interpreting
 /// Michelson.
 pub struct Ctx<'a> {
@@ -159,8 +167,6 @@ pub struct Ctx<'a> {
     /// admit a custom implementation of [LazyStorage] trait. Defaults to a new,
     /// empty, [InMemoryLazyStorage].
     pub big_map_storage: InMemoryLazyStorage<'a>,
-    /// Temporary map
-    pub temporary_maps: BTreeMap<BigMapId, TemporaryMap<'a>>,
     origination_counter: u32,
     operation_counter: u128,
 }
@@ -236,7 +242,6 @@ impl Default for Ctx<'_> {
             voting_powers: Box::new(|_| 0u32.into()),
             total_voting_power: 0u32.into(),
             big_map_storage: InMemoryLazyStorage::new(),
-            temporary_maps: BTreeMap::new(),
             operation_counter: 0,
             operation_group_hash: OperationHash::from_base58_check(
                 "onvsLP3JFZia2mzZKWaFuFkWg2L5p3BDUhzh5Kr6CiDDN3rtQ1D",
