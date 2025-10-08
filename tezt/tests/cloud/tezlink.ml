@@ -113,9 +113,9 @@ let git_clone agent ?branch repo_url directory =
     @ (match branch with None -> [] | Some branch -> ["-b"; branch])
     @ [repo_url; directory])
 
-let build_endpoint ~runner port =
-  Client.Foreign_endpoint
-    (Endpoint.make ~host:(Runner.address runner) ~scheme:"http" ~port ())
+let build_endpoint ~runner ~dns_domain port =
+  let host = Option.value ~default:(Runner.address runner) dns_domain in
+  Client.Foreign_endpoint (Endpoint.make ~host ~scheme:"http" ~port ())
 
 let init_tzkt ~tzkt_api_port ~agent ~tezlink_sandbox_endpoint
     ~time_between_blocks =
@@ -267,7 +267,7 @@ let init_tzkt ~tzkt_api_port ~agent ~tezlink_sandbox_endpoint
       ~port:api_port_arg
       ()
   in
-  return (build_endpoint ~runner api_port)
+  return (build_endpoint ~runner ~dns_domain:None api_port)
 
 let create_config_file ~agent destination format =
   let temp_file = Temp.file "config" in
@@ -280,7 +280,8 @@ let create_config_file ~agent destination format =
     (Format.formatter_of_out_channel ch)
     format
 
-let init_faucet_backend ~agent ~tezlink_sandbox_endpoint ~faucet_private_key =
+let init_faucet_backend ~agent ~tezlink_sandbox_endpoint ~faucet_private_key
+    ~dns_domain =
   let faucet_api_port = Agent.next_available_port agent in
   let faucet_backend_dir = "faucet-backend" in
   (* Clone faucet backend from personal fork because upstream depends on a RPC which we don't yet support (forge_operation). *)
@@ -323,10 +324,10 @@ DIFFICULTY=4
   in
   let runner = Agent.runner agent in
   let* () = Faucet_backend_process.run ?runner ~path:faucet_backend_dir () in
-  return (build_endpoint ~runner faucet_api_port)
+  return (build_endpoint ~runner ~dns_domain faucet_api_port)
 
 let init_faucet_frontend ~faucet_api ~agent ~tezlink_sandbox_endpoint
-    ~faucet_pkh ~tzkt_api =
+    ~faucet_pkh ~tzkt_api ~dns_domain =
   let faucet_frontend_port = Agent.next_available_port agent in
   let faucet_frontend_dir = "faucet-frontend" in
   (* Clone faucet frontend from personal fork because upstream does
@@ -382,7 +383,7 @@ let init_faucet_frontend ~faucet_api ~agent ~tezlink_sandbox_endpoint
       ~port:faucet_frontend_port
       ()
   in
-  return (build_endpoint ~runner faucet_frontend_port)
+  return (build_endpoint ~runner ~dns_domain faucet_frontend_port)
 
 let init_tezlink_sequencer (cloud : Cloud.t) (name : string)
     ?(rpc_port : int option) (verbose : bool)
@@ -551,13 +552,22 @@ let register (module Cli : Scenarios_cli.Tezlink) =
           Cli.time_between_blocks
           tezlink_sequencer_agent
       in
+      let dns_domain =
+        match Tezt_cloud.Tezt_cloud_cli.dns_domains with
+        | [] -> None
+        | [dns_domain] -> Some dns_domain
+        | _ :: _ :: _ -> Test.fail "Did not expect multiple dns domains"
+      in
+      (* The proxy endpoint is the https endpoint we want to provide
+         to the external world, it has no /tezlink path. *)
       let tezlink_proxy_endpoint =
         match tezlink_sandbox_endpoint with
         | Node _ ->
             failwith "Tezlink end-point should not be a full-fledged node."
-        | Foreign_endpoint {host; scheme; port = _; path = _} ->
+        | Foreign_endpoint {host; scheme = _; port = _; path = _} ->
+            let host = Option.value ~default:host dns_domain in
             Client.Foreign_endpoint
-              (Endpoint.make ~host ~scheme ~port:public_rpc_port ())
+              (Endpoint.make ~host ~scheme:"https" ~port:public_rpc_port ())
       in
       let* () =
         add_service
@@ -593,17 +603,29 @@ let register (module Cli : Scenarios_cli.Tezlink) =
               ~tezlink_sandbox_endpoint
               ~time_between_blocks:Cli.time_between_blocks
           in
+          let tzkt_proxy_api =
+            match (tzkt_api, proxy_tzkt_api_port) with
+            | Node _, _ ->
+                failwith
+                  "Tzkt API end-point is expected to be a Foreign_endpoint."
+            | Foreign_endpoint {host; scheme = _; port = _; path = _}, Some port
+              ->
+                let host = Option.value ~default:host dns_domain in
+                Client.Foreign_endpoint
+                  (Endpoint.make ~host ~scheme:"https" ~port ())
+            | Foreign_endpoint _, None -> tzkt_api
+          in
           let* () =
             add_service
               cloud
               ~name:"TzKT API"
-              ~url:(Client.string_of_endpoint tzkt_api)
+              ~url:(Client.string_of_endpoint tzkt_proxy_api)
           in
           let* () =
             add_service
               cloud
               ~name:"Check TzKT API"
-              ~url:(sf "%s/v1/head" (Client.string_of_endpoint tzkt_api))
+              ~url:(sf "%s/v1/head" (Client.string_of_endpoint tzkt_proxy_api))
           in
           let* () =
             add_service
@@ -612,7 +634,7 @@ let register (module Cli : Scenarios_cli.Tezlink) =
               ~url:
                 (sf
                    "http://sandbox.tzkt.io/blocks?tzkt_api_url=%s"
-                   (Client.url_encoded_string_of_endpoint tzkt_api))
+                   (Client.url_encoded_string_of_endpoint tzkt_proxy_api))
           in
           let* () =
             if Cli.faucet then
@@ -627,8 +649,9 @@ let register (module Cli : Scenarios_cli.Tezlink) =
               let* faucet_api =
                 init_faucet_backend
                   ~agent:tezlink_sequencer_agent
-                  ~tezlink_sandbox_endpoint
+                  ~tezlink_sandbox_endpoint:tezlink_proxy_endpoint
                   ~faucet_private_key
+                  ~dns_domain
               in
               let* () =
                 add_service
@@ -648,7 +671,8 @@ let register (module Cli : Scenarios_cli.Tezlink) =
                   ~faucet_api
                   ~tezlink_sandbox_endpoint
                   ~faucet_pkh
-                  ~tzkt_api
+                  ~tzkt_api:tzkt_proxy_api
+                  ~dns_domain
               in
               add_service
                 cloud
@@ -661,7 +685,8 @@ let register (module Cli : Scenarios_cli.Tezlink) =
       in
       let* () =
         match dns_domain with
-        | Some full_name ->
+        | Some full_name when Tezt_cloud.Tezt_cloud_cli.(proxy || not localhost)
+          ->
             let* ssl = Ssl.generate tezlink_sequencer_agent full_name in
             let* () =
               let proxy_pass =
@@ -705,7 +730,7 @@ let register (module Cli : Scenarios_cli.Tezlink) =
               toplog "SSL certificate: %s, SSL key: %s" ssl.certificate ssl.key
             in
             unit
-        | None -> unit
+        | Some _ | None -> unit
       in
       let () = toplog "Starting main loop" in
       loop 0)
