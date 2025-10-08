@@ -61,6 +61,7 @@ type event =
    [true]).  Set [monitor_node_operations] to [false] to only consider
    externally provided (non-node) operations.  *)
 val run :
+  ?baker_canceler:Lwt_canceler.t ->
   ?monitor_node_operations:bool ->
   constants:Constants.t ->
   #Protocol_client_context.full ->

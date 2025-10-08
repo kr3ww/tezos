@@ -179,6 +179,24 @@ module Events = struct
       ~level:Info
       ~msg:"shutting down operation worker"
       ()
+
+  let shutting_down_baker =
+    declare_0
+      ~section
+      ~name:"shutting_down_baker"
+      ~level:Error
+      ~msg:
+        "operation worker unable to receive operations, shutting down the baker"
+      ()
+
+  let stream_timeout =
+    declare_1
+      ~section
+      ~name:"stream_timeout"
+      ~level:Warning
+      ~msg:"Stream timeout of {timeout} reached"
+      ~pp1:pp_int
+      ("timeout", Data_encoding.int31)
 end
 
 type candidate = {
@@ -719,7 +737,7 @@ let flush_operation_pool state (head_level, head_round) =
   let operation_pool = {Operation_pool.empty with consensus = attestations} in
   state.operation_pool <- operation_pool
 
-let run ?(monitor_node_operations = true) ~constants
+let run ?baker_canceler ?(monitor_node_operations = true) ~constants
     (cctxt : #Protocol_client_context.full) =
   let open Lwt_syntax in
   let state =
@@ -748,7 +766,7 @@ let run ?(monitor_node_operations = true) ~constants
     in
     match result with
     | Error err -> Events.(emit loop_failed err)
-    | Ok (head, operation_stream, op_stream_stopper) ->
+    | Ok (((_, round) as head), operation_stream, op_stream_stopper) ->
         () [@profiler.stop] ;
         ()
         [@profiler.record
@@ -772,7 +790,26 @@ let run ?(monitor_node_operations = true) ~constants
           head
         [@profiler.record_f {verbosity = Notice} "update operations pool"] ;
         let rec loop () =
-          let* ops = Lwt_stream.get operation_stream in
+          let* ops =
+            let timeout =
+              Int64.to_float
+                (Int64.add
+                   (Period.to_seconds constants.parametric.minimal_block_delay)
+                   (Int64.mul
+                      (Int64.of_int32 @@ Round.to_int32 (Round.succ round))
+                      (Period.to_seconds
+                         constants.parametric.delay_increment_per_round)))
+            in
+            Lwt.pick
+              [
+                Lwt_stream.get operation_stream;
+                (let* () = Lwt_unix.sleep timeout in
+                 let* () =
+                   Events.(emit stream_timeout (int_of_float timeout))
+                 in
+                 return_none);
+              ]
+          in
           match ops with
           | None ->
               (* When the stream closes, it means a new head has been set,
@@ -804,16 +841,22 @@ let run ?(monitor_node_operations = true) ~constants
         (loop
            () [@profiler.record_s {verbosity = Notice} "operations processing"])
   in
-  Lwt.dont_wait
-    (fun () ->
-      Lwt.finalize
-        (fun () ->
-          if state.monitor_node_operations then worker_loop () else return_unit)
-        (fun () ->
-          let* _ = shutdown_worker state in
-          return_unit))
-    (fun exn ->
-      Events.(emit__dont_wait__use_with_care ended (Printexc.to_string exn))) ;
+  if state.monitor_node_operations then
+    Lwt.dont_wait
+      (fun () ->
+        Lwt.finalize
+          (fun () -> worker_loop ())
+          (fun () ->
+            let* _ =
+              match baker_canceler with
+              | None -> shutdown_worker state
+              | Some baker_canceler ->
+                  let* () = Events.(emit shutting_down_baker ()) in
+                  Lwt_canceler.cancel baker_canceler
+            in
+            return_unit))
+      (fun exn ->
+        Events.(emit__dont_wait__use_with_care ended (Printexc.to_string exn))) ;
   return state
 
 let retrieve_pending_operations cctxt state =
