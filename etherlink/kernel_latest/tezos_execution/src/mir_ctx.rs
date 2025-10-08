@@ -151,9 +151,13 @@ impl<'a, Host: Runtime> TypecheckingCtx<'a> for TcCtx<'a, Host> {
 
         Ok(Some((key_type, value_type)))
     }
+
+    fn temporary_big_maps(&self) -> Option<&BTreeMap<BigMapId, TemporaryMap<'a>>> {
+        Some(self.temporary_maps)
+    }
 }
 
-impl<'a, Host: Runtime> TypecheckingCtx<'a> for Ctx<'_, '_, Host> {
+impl<'a, Host: Runtime> TypecheckingCtx<'a> for Ctx<'_, 'a, Host> {
     fn gas(&mut self) -> &mut mir::gas::Gas {
         self.tc_ctx.gas()
     }
@@ -170,6 +174,10 @@ impl<'a, Host: Runtime> TypecheckingCtx<'a> for Ctx<'_, '_, Host> {
         id: &BigMapId,
     ) -> Result<Option<(Type, Type)>, LazyStorageError> {
         self.tc_ctx.big_map_get_type(id)
+    }
+
+    fn temporary_big_maps(&self) -> Option<&BTreeMap<BigMapId, TemporaryMap<'a>>> {
+        Some(self.tc_ctx.temporary_maps)
     }
 }
 

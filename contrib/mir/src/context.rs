@@ -8,13 +8,15 @@
 //! The "outer context" required for typechecking and interpreting Michelson.
 
 #![allow(clippy::type_complexity)]
-use crate::ast::big_map::{BigMapId, InMemoryLazyStorage, LazyStorage, LazyStorageError};
+use crate::ast::big_map::{
+    BigMapId, InMemoryLazyStorage, LazyStorage, LazyStorageError, TemporaryMap,
+};
 use crate::ast::michelson_address::entrypoint::Entrypoints;
 use crate::ast::michelson_address::AddressHash;
 use crate::ast::Type;
 use crate::gas::Gas;
 use num_bigint::{BigInt, BigUint};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use tezos_crypto_rs::{hash::OperationHash, public_key_hash::PublicKeyHash};
 
 #[allow(missing_docs)]
@@ -31,6 +33,8 @@ pub trait TypecheckingCtx<'a> {
     /// This returns None if the map with such ID is not present in the storage.
     fn big_map_get_type(&mut self, id: &BigMapId)
         -> Result<Option<(Type, Type)>, LazyStorageError>;
+
+    fn temporary_big_maps(&self) -> Option<&BTreeMap<BigMapId, TemporaryMap<'a>>>;
 }
 
 /// Typechecking context used to typecheck pushable values during the
@@ -59,6 +63,10 @@ impl<'a, 'b> TypecheckingCtx<'a> for PushableTypecheckingContext<'b> {
         _id: &BigMapId,
     ) -> Result<Option<(Type, Type)>, LazyStorageError> {
         Ok(None)
+    }
+
+    fn temporary_big_maps(&self) -> Option<&BTreeMap<BigMapId, TemporaryMap<'a>>> {
+        None
     }
 }
 
@@ -273,6 +281,10 @@ impl<'a> TypecheckingCtx<'a> for Ctx<'a> {
         id: &BigMapId,
     ) -> Result<Option<(Type, Type)>, LazyStorageError> {
         self.big_map_storage.big_map_get_type(id)
+    }
+
+    fn temporary_big_maps(&self) -> Option<&BTreeMap<BigMapId, TemporaryMap<'a>>> {
+        Some(self.big_map_storage.temporary_big_maps())
     }
 }
 

@@ -2410,12 +2410,19 @@ pub(crate) fn typecheck_value<'a>(
 
             let (tk, tv) = m.as_ref();
 
-            let big_map_id = id.clone().into();
-            let (key_type, value_type) = ctx
-                .big_map_get_type(&big_map_id)
-                .map_err(|e| TcError::LazyStorageError(e.to_string()))?
-                .ok_or(TcError::BigMapNotFound(id.clone()))?;
-
+            let big_map_id: big_map::BigMapId = id.clone().into();
+            let (key_type, value_type) = if big_map_id.is_temporary() {
+                let temp_map = ctx
+                    .temporary_big_maps()
+                    .ok_or(TcError::BigMapNotFound(id.clone()))?
+                    .get(&big_map_id)
+                    .ok_or(TcError::BigMapNotFound(id.clone()))?;
+                (temp_map.key_type.clone(), temp_map.value_type.clone())
+            } else {
+                ctx.big_map_get_type(&big_map_id)
+                    .map_err(|e| TcError::LazyStorageError(e.to_string()))?
+                    .ok_or(TcError::BigMapNotFound(id.clone()))?
+            };
             ensure_ty_eq(ctx.gas(), &key_type, tk)?;
             ensure_ty_eq(ctx.gas(), &value_type, tv)?;
 
@@ -2424,10 +2431,17 @@ pub(crate) fn typecheck_value<'a>(
             } else {
                 BTreeMap::default()
             };
-            let content = big_map::BigMapContent::FromLazyStorage(big_map::BigMapFromId {
-                id: big_map_id,
-                overlay,
-            });
+            let content = if big_map_id.is_temporary() {
+                big_map::BigMapContent::FromTemporary(big_map::BigMapFromId {
+                    id: big_map_id,
+                    overlay,
+                })
+            } else {
+                big_map::BigMapContent::FromLazyStorage(big_map::BigMapFromId {
+                    id: big_map_id,
+                    overlay,
+                })
+            };
             TV::BigMap(BigMap {
                 content,
                 key_type: tk.clone(),

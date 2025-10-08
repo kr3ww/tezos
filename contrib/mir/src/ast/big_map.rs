@@ -61,6 +61,11 @@ impl BigMapId {
             value: Zarith(result),
         }
     }
+
+    /// Tell if a big_map is temporary or not
+    pub fn is_temporary(&self) -> bool {
+        self.value < 0i32.into()
+    }
 }
 
 /// Represents the content of a big_map value in the case it is
@@ -459,10 +464,17 @@ impl<'a> InMemoryLazyStorage<'a> {
         &mut self,
         id: &BigMapId,
     ) -> Result<Option<(Type, Type)>, LazyStorageError> {
-        Ok(self
-            .big_maps
-            .get(id)
-            .map(|info| (info.key_type.clone(), info.value_type.clone())))
+        if id.is_temporary() {
+            match self.temporary_big_maps.get(id) {
+                Some(m) => Ok(Some((m.key_type.clone(), m.value_type.clone()))),
+                None => Ok(None),
+            }
+        } else {
+            Ok(self
+                .big_maps
+                .get(id)
+                .map(|info| (info.key_type.clone(), info.value_type.clone())))
+        }
     }
 }
 
