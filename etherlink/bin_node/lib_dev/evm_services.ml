@@ -86,17 +86,6 @@ let get_blueprints_with_events_service =
     ~output:(Data_encoding.list Blueprint_types.with_events_encoding)
     Path.(evm_services_root / "v2" / "blueprints" / "range")
 
-let blueprint_watcher_service =
-  let level_query =
-    Query.(query Fun.id |+ field "from_level" Arg.uint63 0L Fun.id |> seal)
-  in
-
-  Service.get_service
-    ~description:"Watch for new blueprints"
-    ~query:level_query
-    ~output:Blueprint_types.Legacy.with_events_encoding
-    Path.(evm_services_root / "blueprints")
-
 let message_watcher_service =
   let level_query =
     Query.(query Fun.id |+ field "from_level" Arg.uint63 0L Fun.id |> seal)
@@ -137,15 +126,6 @@ let create_blueprint_stream get_next_blueprint_number find_blueprint from_level
       else Lwt_stream.get stream
   in
   return (Lwt_stream.from next, shutdown)
-
-let create_blueprint_watcher_service get_next_blueprint_number find_blueprint
-    from_level =
-  create_blueprint_stream
-    get_next_blueprint_number
-    find_blueprint
-    from_level
-    Broadcast.create_blueprint_stream
-    Lwt_syntax.return_some
 
 let create_broadcast_service get_next_blueprint_number find_blueprint from_level
     =
@@ -199,17 +179,6 @@ let register_blueprints_service blueprints_service find_blueprint dir =
       | [] -> return_none
       | blueprints -> return_some blueprints)
 
-let register_blueprint_watcher_service find_blueprint get_next_blueprint_number
-    dir =
-  Evm_directory.streamed_register0
-    dir
-    blueprint_watcher_service
-    (fun level () ->
-      create_blueprint_watcher_service
-        get_next_blueprint_number
-        find_blueprint
-        level)
-
 let register_broadcast_service find_blueprint get_next_blueprint_number dir =
   Evm_directory.streamed_register0 dir message_watcher_service (fun level () ->
       create_broadcast_service get_next_blueprint_number find_blueprint level)
@@ -223,9 +192,6 @@ let register get_next_blueprint_number find_blueprint_legacy find_blueprint
   |> register_blueprints_service
        get_blueprints_with_events_service
        find_blueprint
-  |> register_blueprint_watcher_service
-       find_blueprint_legacy
-       get_next_blueprint_number
   |> register_get_time_between_block_service time_between_blocks
   |> register_broadcast_service find_blueprint get_next_blueprint_number
 
@@ -299,23 +265,6 @@ let get_blueprints_with_events ~keep_alive ~evm_node_endpoint ~count
     ()
     {from_level = Z.to_int64 level; count}
     ()
-
-let monitor_blueprints ~evm_node_endpoint Ethereum_types.(Qty level) =
-  let open Lwt_result_syntax in
-  let stream, push = Lwt_stream.create () in
-  let on_chunk v = push (Some v) and on_close () = push None in
-  let* _spill_all =
-    Tezos_rpc_http_client_unix.RPC_client_unix.call_streamed_service
-      [Media_type.octet_stream]
-      ~base:evm_node_endpoint
-      blueprint_watcher_service
-      ~on_chunk
-      ~on_close
-      ()
-      (Z.to_int64 level)
-      ()
-  in
-  return stream
 
 type 'a monitor = {stream : 'a Lwt_stream.t; closefn : unit -> unit}
 
