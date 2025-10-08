@@ -316,7 +316,7 @@ let job_start =
       [
         job_rule
           ~if_:(If.not Rules.is_final_pipeline)
-          ~allow_failure:Yes
+          ~allow_failure:No
           ~when_:Manual
           ();
         job_rule ~when_:Always ();
