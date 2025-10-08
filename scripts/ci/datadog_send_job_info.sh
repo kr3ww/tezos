@@ -18,10 +18,7 @@ iso_to_timestamp() {
   date -D "%Y-%m-%dT%H:%M:%S" -d "$clean_date" +%s 2> /dev/null
 }
 
-echo "CI_JOB_STARTED_AT=${CI_JOB_STARTED_AT}"
 JOB_START_TIME=$(iso_to_timestamp "${CI_JOB_STARTED_AT}")
-echo "JOB_START_TIME=${JOB_START_TIME}"
-echo "SCRIPT_STEP_BEGIN=${SCRIPT_STEP_BEGIN}"
 JOB_INIT_STEP_TIME=$((SCRIPT_STEP_BEGIN - JOB_START_TIME))
 echo "JOB_INIT_STEP_TIME=$JOB_INIT_STEP_TIME"
 
