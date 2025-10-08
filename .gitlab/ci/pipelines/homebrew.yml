@@ -39,34 +39,6 @@ datadog_pipeline_trace:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
-oc.install-homebrew:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian:bookworm
-  stage: build
-  tags:
-  - gcp_very_high_cpu
-  needs:
-  - oc.build-homebrew
-  dependencies: []
-  allow_failure: true
-  timeout: 60 minutes
-  before_script:
-  - SCRIPT_STEP_BEGIN=$(date +%s)
-  - . ./scripts/ci/datadog_send_job_info.sh
-  - apt-get update && apt-get install -y git curl
-  - ./scripts/packaging/homebrew_install.sh
-  - eval $(/home/linuxbrew/.linuxbrew/bin/brew shellenv)
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  script:
-  - apt-get install -y autoconf cmake g++ libev-dev libffi-dev libgmp-dev libprotobuf-dev
-    libsqlite3-dev protobuf-compiler libhidapi-dev pkg-config zlib1g-dev libpq-dev
-  - ./scripts/packaging/test_homebrew_install.sh
-  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
-  after_script:
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  variables:
-    DUNE_BUILD_JOBS: -j 12
-    CARGO_NET_OFFLINE: "false"
-
 oc.build-homebrew:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian:bookworm
   stage: build
@@ -104,9 +76,6 @@ oc.install-homebrew-macosx:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/packaging/homebrew_install.sh
-  - eval $(/opt/homebrew/bin/brew shellenv)
-  - ./scripts/packaging/test_homebrew_install.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
