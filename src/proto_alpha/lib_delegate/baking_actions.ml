@@ -148,8 +148,9 @@ and level_update = {
     current_round:Round.t ->
     delegate_infos:delegate_infos ->
     next_level_delegate_infos:delegate_infos ->
-    dal_attestable_slots:dal_attestable_slots ->
-    next_level_dal_attestable_slots:dal_attestable_slots ->
+    dal_attestable_slots:Dal_attestable_slots_worker.dal_attestable_slots ->
+    next_level_dal_attestable_slots:
+      Dal_attestable_slots_worker.dal_attestable_slots ->
     (state * action) Lwt.t;
 }
 
@@ -1133,13 +1134,13 @@ let update_to_level state level_update =
           if Int32.(new_level = succ state.level_state.current_level) then
             state.level_state.next_level_dal_attestable_slots
           else
-            Node_rpc.dal_attestable_slots
+            Dal_attestable_slots_worker.dal_attestable_slots
               dal_node_rpc_ctxt
               ~attestation_level:new_level
               (Delegate_infos.own_delegate_ids delegate_infos)
         in
         let next_level_dal_attestable_slots =
-          Node_rpc.dal_attestable_slots
+          Dal_attestable_slots_worker.dal_attestable_slots
             dal_node_rpc_ctxt
             ~attestation_level:(Int32.succ new_level)
             (Delegate_infos.own_delegate_ids next_level_delegate_infos)

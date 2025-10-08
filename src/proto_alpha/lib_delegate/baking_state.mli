@@ -91,14 +91,6 @@ val compute_delegate_infos :
 
 (** {2 Consensus operations types functions} *)
 
-(* An association list between delegates and promises for their DAL attestations
-   at some level (as obtained through the [get_attestable_slots] RPC). See usage
-   in {!level_state}. *)
-type dal_attestable_slots =
-  (Delegate_id.t
-  * Tezos_dal_node_services.Types.attestable_slots tzresult Lwt.t)
-  list
-
 type consensus_vote_kind = Attestation | Preattestation
 
 val consensus_vote_kind_encoding : consensus_vote_kind Data_encoding.t
@@ -325,10 +317,11 @@ type level_state = {
   next_level_latest_forge_request : Round.t option;
       (** Some if a forge request has been sent for the next level on the given
           round *)
-  dal_attestable_slots : dal_attestable_slots;
+  dal_attestable_slots : Dal_attestable_slots_worker.dal_attestable_slots;
       (** For each (own) delegate having a DAL slot at the current level, store
           a promise to obtain the attestable slots for that level. *)
-  next_level_dal_attestable_slots : dal_attestable_slots;
+  next_level_dal_attestable_slots :
+    Dal_attestable_slots_worker.dal_attestable_slots;
       (** and similarly for the next level *)
 }
 
@@ -476,6 +469,7 @@ type global_state = {
   constants : Constants.t;
   round_durations : Round.round_durations;
   operation_worker : Operation_worker.t;
+  dal_attestable_slots_worker : Dal_attestable_slots_worker.t;
   mutable forge_worker_hooks : forge_worker_hooks;
   validation_mode : validation_mode;
   delegates : Key.t list;

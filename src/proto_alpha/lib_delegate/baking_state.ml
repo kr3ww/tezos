@@ -186,11 +186,6 @@ end
 
 type delegate_infos = Delegate_infos.t
 
-type dal_attestable_slots =
-  (Delegate_id.t
-  * Tezos_dal_node_services.Types.attestable_slots tzresult Lwt.t)
-  list
-
 type proposal = {block : block_info; predecessor : block_info}
 
 let proposal_encoding =
@@ -265,8 +260,9 @@ type level_state = {
   delegate_infos : delegate_infos;
   next_level_delegate_infos : delegate_infos;
   next_level_latest_forge_request : Round.t option;
-  dal_attestable_slots : dal_attestable_slots;
-  next_level_dal_attestable_slots : dal_attestable_slots;
+  dal_attestable_slots : Dal_attestable_slots_worker.dal_attestable_slots;
+  next_level_dal_attestable_slots :
+    Dal_attestable_slots_worker.dal_attestable_slots;
 }
 
 type phase =
@@ -531,8 +527,10 @@ type global_state = {
   constants : Constants.t;
   (* round durations *)
   round_durations : Round.round_durations;
-  (* worker that monitor and aggregates new operations *)
+  (* worker that monitors and aggregates new operations *)
   operation_worker : Operation_worker.t;
+  (* worker that retrieves DAL attestable slots from the DAL node *)
+  dal_attestable_slots_worker : Dal_attestable_slots_worker.t;
   (* hooks to the consensus and block forge worker *)
   mutable forge_worker_hooks : forge_worker_hooks;
   (* the validation mode used by the baker*)
