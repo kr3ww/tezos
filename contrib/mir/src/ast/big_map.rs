@@ -812,8 +812,28 @@ pub fn dump_big_map_updates<'a>(
                     overlay: BTreeMap::new(),
                 })
             }
-            BigMapContent::FromTemporary(_) => {
-                // TODO: Implement temporary big_map
+            BigMapContent::FromTemporary(ref mut m) => {
+                // Copy of a temporary to a new big_map (if there's an original make a copy)
+                let temporary_maps = storage.temporary_big_maps();
+                let temporary_map = temporary_maps.get(&m.id).ok_or(LazyStorageError::TcError(
+                    TcError::BigMapNotFound(m.id.value.0.clone()),
+                ))?;
+
+                let copied_content = temporary_map.content.clone().into_iter();
+
+                let new_id = match &temporary_map.original {
+                    None => storage.big_map_new(&map.key_type, &map.value_type)?,
+                    Some(original) => storage.big_map_copy(&original.clone())?,
+                };
+
+                storage.big_map_bulk_update(&new_id, copied_content)?;
+
+                storage.big_map_bulk_update(&new_id, mem::take(&mut m.overlay))?;
+
+                map.content = BigMapContent::FromLazyStorage(BigMapFromId {
+                    id: new_id,
+                    overlay: BTreeMap::new(),
+                })
             }
         }
     }
