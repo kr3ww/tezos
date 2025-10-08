@@ -3134,6 +3134,7 @@ dependencies = [
 name = "tezos-evm-runtime-latest"
 version = "0.1.0"
 dependencies = [
+ "rlp",
  "sha3",
  "tezos-evm-logging-latest",
  "tezos-smart-rollup-core",

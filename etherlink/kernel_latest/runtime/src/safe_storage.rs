@@ -5,29 +5,79 @@
 //
 // SPDX-License-Identifier: MIT
 
+use std::collections::HashMap;
+
 use crate::extensions::WithGas;
 use crate::internal_runtime::{ExtendedRuntime, InternalRuntime};
 use crate::runtime::{IsEvmNode, Runtime};
+use rlp::{Decodable, Encodable, Rlp};
 use tezos_evm_logging::Verbosity;
 use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
 use tezos_smart_rollup_host::dal_parameters::RollupDalParameters;
+use tezos_smart_rollup_host::path::OwnedPath;
 use tezos_smart_rollup_host::{
     input::Message,
     metadata::RollupMetadata,
-    path::{concat, OwnedPath, Path, RefPath},
+    path::{Path, RefPath},
     runtime::{Runtime as SdkRuntime, RuntimeError, ValueType},
 };
 
-pub const TMP_PATH: RefPath = RefPath::assert_from(b"/tmp");
 pub const TRACE_PATH: RefPath = RefPath::assert_from(b"/evm/trace");
 
-pub fn safe_path<T: Path>(path: &T) -> Result<OwnedPath, RuntimeError> {
-    concat(&TMP_PATH, path).map_err(|_| RuntimeError::PathNotFound)
+pub const CHANGES_PATH: RefPath =
+    RefPath::assert_from(b"/safe_storage/changes/in_progress");
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ValueUpdate {
+    Set(Vec<u8>),
+    Deleted,
+}
+
+impl Encodable for ValueUpdate {
+    fn rlp_append(&self, s: &mut rlp::RlpStream) {
+        match self {
+            ValueUpdate::Set(data) => {
+                s.begin_list(2);
+                s.append(&0u8); // Tag for Set
+                s.append(data);
+            }
+            ValueUpdate::Deleted => {
+                s.begin_list(1);
+                s.append(&1u8); // Tag for Deleted
+            }
+        }
+    }
+}
+
+impl Decodable for ValueUpdate {
+    fn decode(rlp: &Rlp) -> Result<Self, rlp::DecoderError> {
+        let list_size = rlp.item_count()?;
+        if list_size == 0 {
+            return Err(rlp::DecoderError::RlpExpectedToBeList);
+        }
+        let tag: u8 = rlp.val_at(0)?;
+        match tag {
+            0 => {
+                if list_size != 2 {
+                    return Err(rlp::DecoderError::RlpIncorrectListLen);
+                }
+                let data: Vec<u8> = rlp.val_at(1)?;
+                Ok(ValueUpdate::Set(data))
+            }
+            1 => {
+                if list_size != 1 {
+                    return Err(rlp::DecoderError::RlpIncorrectListLen);
+                }
+                Ok(ValueUpdate::Deleted)
+            }
+            _ => Err(rlp::DecoderError::Custom("Unknown tag for ValueUpdate")),
+        }
+    }
 }
 
 pub struct SafeStorage<Runtime> {
     pub host: Runtime,
-    pub world_state: OwnedPath,
+    uncommitted_changes: HashMap<Vec<u8>, ValueUpdate>,
 }
 
 impl<Host: Runtime> InternalRuntime for SafeStorage<&mut Host> {
@@ -42,8 +92,7 @@ impl<Host: Runtime> InternalRuntime for SafeStorage<&mut Host> {
 impl<Host: Runtime> ExtendedRuntime for SafeStorage<&mut Host> {
     #[inline(always)]
     fn store_get_hash<P: Path>(&mut self, path: &P) -> Result<Vec<u8>, RuntimeError> {
-        let path = safe_path(path)?;
-        self.__internal_store_get_hash(&path)
+        self.__internal_store_get_hash(path)
     }
 
     #[inline(always)]
@@ -73,8 +122,11 @@ impl<Host: Runtime> SdkRuntime for SafeStorage<&mut Host> {
 
     #[inline(always)]
     fn store_has<T: Path>(&self, path: &T) -> Result<Option<ValueType>, RuntimeError> {
-        let path = safe_path(path)?;
-        self.host.store_has(&path)
+        match self.uncommitted_changes.get(path.as_bytes()) {
+            Some(ValueUpdate::Set(_)) => Ok(Some(ValueType::Value)),
+            Some(ValueUpdate::Deleted) => Ok(None),
+            None => self.host.store_has(path),
+        }
     }
 
     #[inline(always)]
@@ -84,8 +136,18 @@ impl<Host: Runtime> SdkRuntime for SafeStorage<&mut Host> {
         from_offset: usize,
         max_bytes: usize,
     ) -> Result<Vec<u8>, RuntimeError> {
-        let path = safe_path(path)?;
-        self.host.store_read(&path, from_offset, max_bytes)
+        match self.uncommitted_changes.get(path.as_bytes()) {
+            Some(ValueUpdate::Set(data)) => {
+                let data_len = data.len();
+                if from_offset >= data_len {
+                    return Ok(vec![]);
+                }
+                let end = std::cmp::min(data_len, from_offset + max_bytes);
+                Ok(data[from_offset..end].to_vec())
+            }
+            Some(ValueUpdate::Deleted) => Err(RuntimeError::PathNotFound),
+            None => self.host.store_read(path, from_offset, max_bytes),
+        }
     }
 
     #[inline(always)]
@@ -95,14 +157,29 @@ impl<Host: Runtime> SdkRuntime for SafeStorage<&mut Host> {
         from_offset: usize,
         buffer: &mut [u8],
     ) -> Result<usize, RuntimeError> {
-        let path = safe_path(path)?;
-        self.host.store_read_slice(&path, from_offset, buffer)
+        match self.uncommitted_changes.get(path.as_bytes()) {
+            Some(ValueUpdate::Set(data)) => {
+                let data_len = data.len();
+                if from_offset >= data_len {
+                    return Ok(0);
+                }
+                let end = std::cmp::min(data_len, from_offset + buffer.len());
+                let slice = &data[from_offset..end];
+                buffer[..slice.len()].copy_from_slice(slice);
+                Ok(slice.len())
+            }
+            Some(ValueUpdate::Deleted) => Err(RuntimeError::PathNotFound),
+            None => self.host.store_read_slice(path, from_offset, buffer),
+        }
     }
 
     #[inline(always)]
     fn store_read_all(&self, path: &impl Path) -> Result<Vec<u8>, RuntimeError> {
-        let path = safe_path(path)?;
-        self.host.store_read_all(&path)
+        match self.uncommitted_changes.get(path.as_bytes()) {
+            Some(ValueUpdate::Set(data)) => Ok(data.clone()),
+            Some(ValueUpdate::Deleted) => Err(RuntimeError::PathNotFound),
+            None => self.host.store_read_all(path),
+        }
     }
 
     #[inline(always)]
@@ -112,8 +189,23 @@ impl<Host: Runtime> SdkRuntime for SafeStorage<&mut Host> {
         src: &[u8],
         at_offset: usize,
     ) -> Result<(), RuntimeError> {
-        let path = safe_path(path)?;
-        self.host.store_write(&path, src, at_offset)
+        let existing_value = match self.uncommitted_changes.get_mut(path.as_bytes()) {
+            Some(ValueUpdate::Set(data)) => Some(data),
+            Some(ValueUpdate::Deleted) | None => None,
+        };
+        if let Some(data) = existing_value {
+            let required_len = at_offset + src.len();
+            if data.len() < required_len {
+                data.resize(required_len, 0);
+            }
+            data[at_offset..at_offset + src.len()].copy_from_slice(src);
+        } else {
+            let mut value = vec![0; at_offset + src.len()];
+            value[at_offset..at_offset + src.len()].copy_from_slice(src);
+            self.uncommitted_changes
+                .insert(path.as_bytes().to_vec(), ValueUpdate::Set(value));
+        }
+        Ok(())
     }
 
     #[inline(always)]
@@ -122,26 +214,62 @@ impl<Host: Runtime> SdkRuntime for SafeStorage<&mut Host> {
         path: &T,
         src: &[u8],
     ) -> Result<(), RuntimeError> {
-        let path = safe_path(path)?;
-        self.host.store_write_all(&path, src)
+        match self.uncommitted_changes.get_mut(path.as_bytes()) {
+            Some(ValueUpdate::Set(data)) => {
+                data.clear();
+                data.extend_from_slice(src);
+            }
+            Some(ValueUpdate::Deleted) | None => {
+                self.uncommitted_changes
+                    .insert(path.as_bytes().to_vec(), ValueUpdate::Set(src.to_vec()));
+            }
+        }
+        Ok(())
     }
 
     #[inline(always)]
     fn store_delete<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError> {
-        let path = safe_path(path)?;
-        self.host.store_delete(&path)
+        match self.uncommitted_changes.get(path.as_bytes()) {
+            Some(ValueUpdate::Set(_)) => {
+                self.uncommitted_changes
+                    .insert(path.as_bytes().to_vec(), ValueUpdate::Deleted);
+                Ok(())
+            }
+            Some(ValueUpdate::Deleted) => Ok(()),
+            None => match self.host.store_has(path)? {
+                Some(_) => {
+                    self.uncommitted_changes
+                        .insert(path.as_bytes().to_vec(), ValueUpdate::Deleted);
+                    Ok(())
+                }
+                None => Err(RuntimeError::PathNotFound),
+            },
+        }
     }
 
     #[inline(always)]
     fn store_delete_value<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError> {
-        let path = safe_path(path)?;
-        self.host.store_delete_value(&path)
+        match self.uncommitted_changes.get(path.as_bytes()) {
+            Some(ValueUpdate::Set(_)) => {
+                self.uncommitted_changes
+                    .insert(path.as_bytes().to_vec(), ValueUpdate::Deleted);
+                Ok(())
+            }
+            Some(ValueUpdate::Deleted) => Ok(()),
+            None => match self.host.store_has(path)? {
+                Some(_) => {
+                    self.uncommitted_changes
+                        .insert(path.as_bytes().to_vec(), ValueUpdate::Deleted);
+                    Ok(())
+                }
+                None => Err(RuntimeError::PathNotFound),
+            },
+        }
     }
 
     #[inline(always)]
     fn store_count_subkeys<T: Path>(&self, prefix: &T) -> Result<u64, RuntimeError> {
-        let prefix = safe_path(prefix)?;
-        self.host.store_count_subkeys(&prefix)
+        self.host.store_count_subkeys(prefix)
     }
 
     #[inline(always)]
@@ -150,9 +278,7 @@ impl<Host: Runtime> SdkRuntime for SafeStorage<&mut Host> {
         from_path: &impl Path,
         to_path: &impl Path,
     ) -> Result<(), RuntimeError> {
-        let from_path = safe_path(from_path)?;
-        let to_path = safe_path(to_path)?;
-        self.host.store_move(&from_path, &to_path)
+        self.host.store_move(from_path, to_path)
     }
 
     #[inline(always)]
@@ -161,9 +287,7 @@ impl<Host: Runtime> SdkRuntime for SafeStorage<&mut Host> {
         from_path: &impl Path,
         to_path: &impl Path,
     ) -> Result<(), RuntimeError> {
-        let from_path = safe_path(from_path)?;
-        let to_path = safe_path(to_path)?;
-        self.host.store_copy(&from_path, &to_path)
+        self.host.store_copy(from_path, to_path)
     }
 
     #[inline(always)]
@@ -177,12 +301,24 @@ impl<Host: Runtime> SdkRuntime for SafeStorage<&mut Host> {
 
     #[inline(always)]
     fn store_value_size(&self, path: &impl Path) -> Result<usize, RuntimeError> {
-        let path = safe_path(path)?;
-        self.host.store_value_size(&path)
+        match self.uncommitted_changes.get(path.as_bytes()) {
+            Some(ValueUpdate::Set(data)) => Ok(data.len()),
+            Some(ValueUpdate::Deleted) => Err(RuntimeError::PathNotFound),
+            None => self.host.store_value_size(path),
+        }
     }
 
     #[inline(always)]
     fn mark_for_reboot(&mut self) -> Result<(), RuntimeError> {
+        let mut rlp = rlp::RlpStream::new();
+        rlp.begin_list(self.uncommitted_changes.len());
+        for (key, value) in &self.uncommitted_changes {
+            rlp.begin_list(2);
+            rlp.append(key);
+            rlp.append(value);
+        }
+        let encoded = rlp.out().to_vec();
+        self.host.store_write_all(&CHANGES_PATH, &encoded)?;
         self.host.mark_for_reboot()
     }
 
@@ -240,29 +376,81 @@ impl<Host: Runtime> Verbosity for SafeStorage<&mut Host> {
     }
 }
 
-impl<Host: Runtime> SafeStorage<&mut Host> {
-    pub fn start(&mut self) -> Result<(), RuntimeError> {
-        let tmp_path = safe_path(&self.world_state)?;
-        self.host.store_copy(&self.world_state, &tmp_path)
+impl<'host, Host: Runtime> SafeStorage<&'host mut Host> {
+    pub fn new(host: &'host mut Host) -> Result<Self, RuntimeError> {
+        let data = match host.store_read_all(&CHANGES_PATH) {
+            Ok(data) => data,
+            Err(RuntimeError::PathNotFound) => {
+                return Ok(Self {
+                    host,
+                    uncommitted_changes: HashMap::new(),
+                });
+            }
+            Err(e) => return Err(e),
+        };
+        let rlp = Rlp::new(&data);
+        let list_size = rlp.item_count().map_err(|_| RuntimeError::DecodingError)?;
+        let mut changes = HashMap::with_capacity(list_size);
+        for i in 0..list_size {
+            let entry = rlp.at(i).map_err(|_| RuntimeError::DecodingError)?;
+            let key: Vec<u8> =
+                entry.val_at(0).map_err(|_| RuntimeError::DecodingError)?;
+            let value: ValueUpdate =
+                entry.val_at(1).map_err(|_| RuntimeError::DecodingError)?;
+            changes.insert(key, value);
+        }
+        Ok(Self {
+            host,
+            uncommitted_changes: changes,
+        })
     }
 
     pub fn promote(&mut self) -> Result<(), RuntimeError> {
-        let tmp_path = safe_path(&self.world_state)?;
-        self.host.store_move(&tmp_path, &self.world_state)
+        for (path, data) in self.uncommitted_changes.drain() {
+            // Safety: we control the bytes stored as keys in uncommitted_changes
+            let path = unsafe { OwnedPath::from_bytes_unchecked(path) };
+            match data {
+                ValueUpdate::Deleted => match self.host.store_delete(&path) {
+                    Ok(()) | Err(RuntimeError::PathNotFound) => (),
+                    Err(e) => return Err(e),
+                },
+                ValueUpdate::Set(data) => self.host.store_write_all(&path, &data)?,
+            }
+        }
+        match self.host.store_delete(&CHANGES_PATH) {
+            Err(RuntimeError::PathNotFound) => Ok(()),
+            other => other,
+        }?;
+        Ok(())
     }
 
     // Only used in tracing mode, so that the trace doesn't polute the world
     // state but is still promoted at the end and accessible from the node.
+    // TODO: This function should be removed
     pub fn promote_trace(&mut self) -> Result<(), RuntimeError> {
-        let tmp_path = safe_path(&TRACE_PATH)?;
-        if let Ok(Some(_)) = self.host.store_has(&tmp_path) {
-            self.host.store_move(&tmp_path, &TRACE_PATH)?
+        for (path, data) in self.uncommitted_changes.drain() {
+            // Safety: we control the bytes stored as keys in uncommitted_changes
+            let path = unsafe { OwnedPath::from_bytes_unchecked(path) };
+            match data {
+                ValueUpdate::Deleted => self.host.store_delete(&path)?,
+                ValueUpdate::Set(data) => self.host.store_write_all(&path, &data)?,
+            }
         }
+        match self.host.store_delete(&CHANGES_PATH) {
+            Err(RuntimeError::PathNotFound) => Ok(()),
+            other => other,
+        }?;
         Ok(())
     }
 
     pub fn revert(&mut self) -> Result<(), RuntimeError> {
-        self.host.store_delete(&TMP_PATH)
+        self.uncommitted_changes.clear();
+        // TODO: Maybe can remove
+        match self.host.store_delete(&CHANGES_PATH) {
+            Err(RuntimeError::PathNotFound) => Ok(()),
+            other => other,
+        }?;
+        Ok(())
     }
 }
 

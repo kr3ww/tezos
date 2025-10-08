@@ -765,12 +765,7 @@ pub fn validate_and_apply_operation<Host: Runtime>(
     block_ctx: &BlockCtx,
     skip_signature_check: bool,
 ) -> Result<Vec<OperationWithMetadata>, OperationError> {
-    let mut safe_host = SafeStorage {
-        host,
-        world_state: context.path(),
-    };
-
-    safe_host.start()?;
+    let mut safe_host = SafeStorage::new(host)?;
 
     log!(safe_host, Debug, "Verifying that the batch is valid");
 
@@ -796,7 +791,7 @@ pub fn validate_and_apply_operation<Host: Runtime>(
 
     safe_host.promote()?;
     safe_host.promote_trace()?;
-    safe_host.start()?;
+    let mut safe_host = SafeStorage::new(host)?;
 
     let mut origination_nonce = OriginationNonce::initial(hash);
     let (receipts, applied) = apply_batch(

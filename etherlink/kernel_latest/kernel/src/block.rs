@@ -35,9 +35,10 @@ use tezos_ethereum::transaction::TransactionHash;
 use tezos_evm_logging::{__trace_kernel, log, Level::*, Verbosity};
 use tezos_evm_runtime::runtime::{IsEvmNode, Runtime};
 use tezos_evm_runtime::safe_storage::SafeStorage;
+use tezos_smart_rollup::host::Runtime as TezosRuntime;
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup::types::Timestamp;
-use tezos_smart_rollup_host::path::{OwnedPath, Path};
+use tezos_smart_rollup_host::path::Path;
 use tezos_tracing::trace_kernel;
 
 pub const GENESIS_PARENT_HASH: H256 = H256([0xff; 32]);
@@ -451,10 +452,10 @@ pub fn produce<Host: Runtime, ChainConfig: ChainConfigTrait>(
 
     let mut tick_counter = TickCounter::new(0u64);
 
-    let mut safe_host = SafeStorage {
-        host,
-        world_state: OwnedPath::from(&chain_config.storage_root_path()),
-    };
+    // We are going to execute a new block, we copy the storage to allow
+    // to revert if the block fails. We also load old data that might be
+    // saved in previous reboots.
+    let mut safe_host = SafeStorage::new(host)?;
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
 
     // Check if there's a BIP in storage to resume its execution
@@ -493,9 +494,6 @@ pub fn produce<Host: Runtime, ChainConfig: ChainConfigTrait>(
                         return Ok(ComputationResult::Finished);
                     }
                 };
-                // We are going to execute a new block, we copy the storage to allow
-                // to revert if the block fails.
-                safe_host.start()?;
                 (BlockInProgressProvenance::Blueprint, *block_in_progress)
             }
         };
@@ -546,6 +544,7 @@ pub fn produce<Host: Runtime, ChainConfig: ChainConfigTrait>(
                     tick_counter.c
                 )
             };
+            safe_host.mark_for_reboot()?;
             Ok(ComputationResult::RebootNeeded)
         }
         Err(err) => {
@@ -2009,10 +2008,7 @@ mod tests {
         matches!(computation_result, ComputationResult::RebootNeeded);
 
         // The block is in progress, therefore it is in the safe storage.
-        let safe_host = SafeStorage {
-            host: &mut host,
-            world_state: OwnedPath::from(&chain_config.storage_root_path()),
-        };
+        let safe_host = SafeStorage::new(&mut host).expect("Should start safe storage");
         let bip = read_block_in_progress(&safe_host)
             .expect("Should be able to read the block in progress")
             .expect("The reboot context should have a block in progress");
@@ -2107,10 +2103,7 @@ mod tests {
         matches!(computation_result, ComputationResult::RebootNeeded);
 
         // The block is in progress, therefore it is in the safe storage.
-        let safe_host = SafeStorage {
-            host: &mut host,
-            world_state: OwnedPath::from(&chain_config.storage_root_path()),
-        };
+        let safe_host = SafeStorage::new(&mut host).expect("Should start safe storage");
         let bip = read_block_in_progress(&safe_host)
             .expect("Should be able to read the block in progress")
             .expect("The reboot context should have a block in progress");
