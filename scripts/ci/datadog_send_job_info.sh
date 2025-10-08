@@ -10,10 +10,9 @@ iso_to_timestamp() {
   fi
 
   # Try BSD date (macOS)
-  # TODO uncomment after testing on homebrew job [oc.install-homebrew-macosx]
-  # if date -j -f "%Y-%m-%dT%H:%M:%S" "$clean_date" +%s 2>/dev/null; then
-  #     return 0
-  # fi
+  if date -j -f "%Y-%m-%dT%H:%M:%S" "$clean_date" +%s 2> /dev/null; then
+    return 0
+  fi
 
   # Try BusyBox date (Alpine images)
   date -D "%Y-%m-%dT%H:%M:%S" -d "$clean_date" +%s 2> /dev/null
