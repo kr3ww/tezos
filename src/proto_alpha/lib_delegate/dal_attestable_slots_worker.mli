@@ -22,13 +22,15 @@
     DAL information instantly.
 *)
 
+open Baking_state_types
+
 (** {1 Datatypes} *)
 
 (* An association list between delegates and promises for their DAL attestations
    at some level (as obtained through the [get_attestable_slots] RPC). See usage
    in {!level_state}. *)
 type dal_attestable_slots =
-  (Baking_state_types.Delegate_id.t
+  (Delegate_id.t
   * Tezos_dal_node_services.Types.attestable_slots tzresult Lwt.t)
   list
 
@@ -45,6 +47,18 @@ val dal_attestable_slots :
   attestation_level:int32 ->
   Baking_state_types.Delegate_id.t list ->
   dal_attestable_slots
+
+(** {1 Accessors} *)
+
+(** [get_dal_attestable_slots t ctxt ~attestation_level delegate_ids]
+    returns, for each delegate, the current bitset for attested level
+    [~attestation_level] + 1 and its [published_level]. *)
+val get_dal_attestable_slots :
+  t ->
+  Tezos_rpc.Context.generic ->
+  attestation_level:int32 ->
+  Delegate_id.t list ->
+  dal_attestable_slots Lwt.t
 
 (** {1 Constructors} *)
 

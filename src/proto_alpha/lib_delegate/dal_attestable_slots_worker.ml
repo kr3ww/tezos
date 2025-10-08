@@ -8,6 +8,33 @@
 open Baking_state_types
 open Tezos_dal_node_services
 
+module Events = struct
+  include Internal_event.Simple
+
+  let section = [Protocol.name; "baker"; "attestable_slots_worker"]
+
+  let no_attestable_slot_at_level =
+    declare_1
+      ~section
+      ~name:"no_attestable_slot_at_level"
+      ~level:Warning
+      ~msg:
+        "No attestable slots found at level {attested_level} in cache, falling \
+         back to static RPC"
+      ("attested_level", Data_encoding.int32)
+
+  let no_attestable_slot_at_level_for_delegate =
+    declare_2
+      ~section
+      ~name:"no_attestable_slot_at_level_for_delegate"
+      ~level:Warning
+      ~msg:
+        "No attestable slots found at level {attested_level} for \
+         {delegate_id}, falling back to static RPC"
+      ("attested_level", Data_encoding.int32)
+      ("delegate_id", Delegate_id.encoding)
+end
+
 type dal_attestable_slots =
   (Delegate_id.t * Types.attestable_slots tzresult Lwt.t) list
 
@@ -44,6 +71,36 @@ let dal_attestable_slots (dal_node_rpc_ctxt : Tezos_rpc.Context.generic)
   List.map (fun delegate_id ->
       ( delegate_id,
         get_attestable_slots dal_node_rpc_ctxt delegate_id ~attested_level ))
+
+let get_dal_attestable_slots state dal_node_rpc_ctxt ~attestation_level
+    delegate_ids =
+  let open Lwt_syntax in
+  let attested_level = Int32.succ attestation_level in
+  Lwt_mutex.with_lock state.lock @@ fun () ->
+  match Stdlib.Hashtbl.find_opt state.cache attested_level with
+  | None ->
+      let* () = Events.(emit no_attestable_slot_at_level attested_level) in
+      return
+      @@ dal_attestable_slots dal_node_rpc_ctxt ~attestation_level delegate_ids
+  | Some slots_by_delegate ->
+      List.map_s
+        (fun delegate_id ->
+          match Delegate_id.Table.find_opt slots_by_delegate delegate_id with
+          | None ->
+              let* () =
+                Events.(
+                  emit
+                    no_attestable_slot_at_level_for_delegate
+                    (attested_level, delegate_id))
+              in
+              return
+                ( delegate_id,
+                  get_attestable_slots
+                    dal_node_rpc_ctxt
+                    delegate_id
+                    ~attested_level )
+          | Some slots -> return (delegate_id, Lwt_result_syntax.return @@ slots))
+        delegate_ids
 
 let create ~attestation_lag ~number_of_slots =
   {
