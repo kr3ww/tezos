@@ -23,8 +23,6 @@ if command -v datadog-ci > /dev/null 2>&1; then
   echo "Sending job-level info to Datadog"
   DATADOG_SITE=datadoghq.eu datadog-ci tag --level job --tags pipeline_type:"$PIPELINE_TYPE"
   echo "CI_JOB_STARTED_AT=${CI_JOB_STARTED_AT}"
-  echo "date --version"
-  date --version
   JOB_START_TIME=$(iso_to_timestamp "${CI_JOB_STARTED_AT}")
   echo "JOB_START_TIME=${JOB_START_TIME}"
   echo "SCRIPT_STEP_BEGIN=${SCRIPT_STEP_BEGIN}"
