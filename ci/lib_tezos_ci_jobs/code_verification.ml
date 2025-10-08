@@ -1876,5 +1876,4 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  ignore (start_stage @ sanity @ build @ packaging @ test @ coverage @ manual) ;
-  start_stage @ build
+  start_stage @ sanity @ build @ packaging @ test @ coverage @ manual
