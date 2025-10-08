@@ -212,8 +212,8 @@ module Events = struct
       ~name:"stream_retry_timeout_exceeded"
       ~level:Error
       ~msg:
-        "mempool stream failed for {duration}s (exceeds timeout of {timeout}s), \
-         baker will exit"
+        "mempool stream failed for {duration}s (exceeds timeout of \
+         {timeout}s), baker will exit"
       ~pp1:Format.pp_print_float
       ("duration", Data_encoding.float)
       ~pp2:Format.pp_print_float
@@ -759,11 +759,14 @@ let flush_operation_pool state (head_level, head_round) =
   state.operation_pool <- operation_pool
 
 (* Retry/backoff configuration for monitoring stream *)
-let monitor_retry_delay = 10.
+let _monitor_retry_delay = 10.
 
 let monitor_max_retry_delay = 60.
 
 let inactivity_timeout = 120.
+
+(* Maximum time to retry RPC connection before giving up (10 minutes) *)
+let max_retry_duration = 600.
 
 let run ?(monitor_node_operations = true) ~constants
     (cctxt : #Protocol_client_context.full) =
@@ -795,26 +798,24 @@ let run ?(monitor_node_operations = true) ~constants
     match result with
     | Error err ->
         let now = Unix.gettimeofday () in
-        let retry_started_at =
-          Option.value retry_started_at ~default:now
-        in
+        let retry_started_at = Option.value retry_started_at ~default:now in
         let retry_duration = now -. retry_started_at in
-        if retry_duration >= max_retry_duration then (
-          let*! () =
+        if retry_duration >= max_retry_duration then
+          let* () =
             Events.(emit stream_retry_timeout_exceeded)
               (retry_duration, max_retry_duration)
           in
-          Lwt_exit.exit_and_raise Exit)
-        else (
-          let*! () = Events.(emit loop_failed err) in
-          let*! () =
+          Lwt_exit.exit_and_raise 12
+        else
+          let* () = Events.(emit loop_failed err) in
+          let* () =
             Events.(emit stream_retry_scheduled monitor_max_retry_delay)
           in
-          let*! () = Lwt_unix.sleep monitor_max_retry_delay in
-          worker_loop ~retry_started_at ())
+          let* () = Lwt_unix.sleep monitor_max_retry_delay in
+          worker_loop ~retry_started_at ()
     | Ok (head, operation_stream, op_stream_stopper) ->
         (* Connection successful, reset retry tracking *)
-        let*! () = Events.(emit stream_resumed ()) in
+        let* () = Events.(emit stream_resumed ()) in
         () [@profiler.stop] ;
         ()
         [@profiler.record
