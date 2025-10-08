@@ -1171,7 +1171,6 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
                  incentives_enable;
                  number_of_slots;
                  attestation_lag;
-                 previous_attestation_lag;
                  attestation_threshold;
                  cryptobox_parameters;
                  minimal_participation_ratio;
@@ -1186,7 +1185,6 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
             incentives_enable;
             number_of_slots;
             attestation_lag;
-            previous_attestation_lag;
             attestation_threshold;
             cryptobox_parameters;
             minimal_participation_ratio;
@@ -1471,7 +1469,7 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
                  feature_enable;
                  incentives_enable;
                  number_of_slots;
-                 attestation_lag = previous_attestation_lag;
+                 attestation_lag = _;
                  attestation_threshold;
                  cryptobox_parameters;
                  minimal_participation_ratio;
@@ -1486,7 +1484,6 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
             incentives_enable;
             number_of_slots;
             attestation_lag = 5;
-            previous_attestation_lag;
             attestation_threshold;
             cryptobox_parameters;
             minimal_participation_ratio;

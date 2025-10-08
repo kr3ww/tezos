@@ -854,7 +854,6 @@ module Constants : sig
       incentives_enable : bool;
       number_of_slots : int;
       attestation_lag : int;
-      previous_attestation_lag : int;
       attestation_threshold : int;
       cryptobox_parameters : Dal.parameters;
       minimal_participation_ratio : Q.t;
@@ -3189,6 +3188,10 @@ module Dal : sig
 
     (** See {!Dal_already_denounced_storage.is_denounced}. *)
     val is_denounced : context -> public_key_hash -> bool Lwt.t
+  end
+
+  module Prev_attestation_lag : sig
+    val get : context -> int tzresult Lwt.t
   end
 end
 

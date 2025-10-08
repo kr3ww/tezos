@@ -369,14 +369,22 @@ let prepare_first_block chain_id ctxt ~typecheck_smart_contract
         let* ctxt =
           match previous_proto_constants with
           | Some previous_proto_constants ->
-              Dal_migrate_skip_list.update
-                ctxt
-                ~migration_level:level
-                ~old_lag:previous_proto_constants.dal.attestation_lag
-                ~new_lag:parametric.dal.attestation_lag
-                ~number_of_slots:parametric.dal.number_of_slots
-                ~number_of_shards:
-                  parametric.dal.cryptobox_parameters.number_of_shards
+              let* ctxt =
+                Dal_migrate_skip_list.update
+                  ctxt
+                  ~migration_level:level
+                  ~old_lag:previous_proto_constants.dal.attestation_lag
+                  ~new_lag:parametric.dal.attestation_lag
+                  ~number_of_slots:parametric.dal.number_of_slots
+                  ~number_of_shards:
+                    parametric.dal.cryptobox_parameters.number_of_shards
+              in
+              let*! ctxt =
+                Storage.Dal.Prev_attestation_lag.add
+                  ctxt
+                  previous_proto_constants.dal.attestation_lag
+              in
+              return ctxt
           | None ->
               (* unreachable because the previous protocol is S023 *)
               assert false

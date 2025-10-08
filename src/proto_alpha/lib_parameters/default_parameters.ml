@@ -159,7 +159,6 @@ let default_dal =
       incentives_enable = true;
       number_of_slots = 32;
       attestation_lag = 5;
-      previous_attestation_lag = 8;
       attestation_threshold = 66;
       cryptobox_parameters = default_cryptobox_parameters;
       minimal_participation_ratio = Q.(64 // 100);

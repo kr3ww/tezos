@@ -1138,6 +1138,11 @@ module Dal : sig
       with type t := Raw_context.t
        and type key = Signature.Public_key_hash.t
        and type value = unit
+
+  (** This stores the value of [attestation_lag] at the previous protocol. Used
+      for the S to T migration. *)
+  module Prev_attestation_lag :
+    Single_data_storage with type t := Raw_context.t and type value = int
 end
 
 module Zk_rollup : sig

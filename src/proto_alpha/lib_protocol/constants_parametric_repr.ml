@@ -50,7 +50,6 @@ type dal = {
   incentives_enable : bool;
   number_of_slots : int;
   attestation_lag : int;
-  previous_attestation_lag : int;
   attestation_threshold : int;
   cryptobox_parameters : Dal.parameters;
   minimal_participation_ratio : Q.t;
@@ -79,7 +78,6 @@ let dal_encoding =
            incentives_enable;
            number_of_slots;
            attestation_lag;
-           previous_attestation_lag;
            attestation_threshold;
            cryptobox_parameters;
            minimal_participation_ratio;
@@ -91,7 +89,6 @@ let dal_encoding =
           incentives_enable,
           number_of_slots,
           attestation_lag,
-          previous_attestation_lag,
           attestation_threshold,
           minimal_participation_ratio,
           rewards_ratio,
@@ -101,7 +98,6 @@ let dal_encoding =
              incentives_enable,
              number_of_slots,
              attestation_lag,
-             previous_attestation_lag,
              attestation_threshold,
              minimal_participation_ratio,
              rewards_ratio,
@@ -113,7 +109,6 @@ let dal_encoding =
         incentives_enable;
         number_of_slots;
         attestation_lag;
-        previous_attestation_lag;
         attestation_threshold;
         cryptobox_parameters;
         minimal_participation_ratio;
@@ -121,12 +116,11 @@ let dal_encoding =
         traps_fraction;
       })
     (merge_objs
-       (obj9
+       (obj8
           (req "feature_enable" bool)
           (req "incentives_enable" bool)
           (req "number_of_slots" uint16)
           (req "attestation_lag" uint8)
-          (req "previous_attestation_lag" uint8)
           (req "attestation_threshold" uint8)
           (req
              "minimal_participation_ratio"
