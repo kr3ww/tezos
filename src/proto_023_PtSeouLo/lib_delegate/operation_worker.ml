@@ -812,9 +812,24 @@ let run ?(monitor_node_operations = true) ~constants
           head
         [@profiler.record_f {verbosity = Notice} "update operations pool"] ;
         let rec loop () =
-          let* ops = Lwt_stream.get operation_stream in
-          match ops with
-          | None ->
+          let* result =
+            Lwt.pick
+              [
+                (let* ops = Lwt_stream.get operation_stream in
+                 return (`Stream ops));
+                (let* () = Lwt_unix.sleep inactivity_timeout in
+                 return `Timeout);
+              ]
+          in
+          match result with
+          | `Timeout ->
+              (* Stream appears hung, tear down and restart *)
+              let* () = Events.(emit stream_hung inactivity_timeout) in
+              op_stream_stopper () ;
+              let* () = reset_monitoring state in
+              () [@profiler.stop] ;
+              worker_loop ()
+          | `Stream None ->
               (* When the stream closes, it means a new head has been set,
                  we reset the monitoring and flush current operations *)
               let* () = Events.(emit end_of_stream ()) in
@@ -828,7 +843,7 @@ let run ?(monitor_node_operations = true) ~constants
               in
               () [@profiler.stop] ;
               worker_loop ()
-          | Some ops ->
+          | `Stream (Some ops) ->
               (state.operation_pool <-
                 Operation_pool.add_operations state.operation_pool ops)
               [@profiler.aggregate_f {verbosity = Info} "add operations"] ;
