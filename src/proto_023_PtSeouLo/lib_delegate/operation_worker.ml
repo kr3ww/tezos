@@ -179,6 +179,32 @@ module Events = struct
       ~level:Info
       ~msg:"shutting down operation worker"
       ()
+
+  let stream_retry_scheduled =
+    declare_1
+      ~section
+      ~name:"stream_retry_scheduled"
+      ~level:Warning
+      ~msg:"mempool stream failed, will retry in {delay}s"
+      ~pp1:Format.pp_print_float
+      ("delay", Data_encoding.float)
+
+  let stream_resumed =
+    declare_0
+      ~section
+      ~name:"stream_resumed"
+      ~level:Info
+      ~msg:"mempool stream connection restored"
+      ()
+
+  let stream_hung =
+    declare_1
+      ~section
+      ~name:"stream_hung"
+      ~level:Error
+      ~msg:"mempool stream appears hung (no activity for {timeout}s)"
+      ~pp1:Format.pp_print_float
+      ("timeout", Data_encoding.float)
 end
 
 type candidate = {
@@ -718,6 +744,13 @@ let flush_operation_pool state (head_level, head_round) =
   in
   let operation_pool = {Operation_pool.empty with consensus = attestations} in
   state.operation_pool <- operation_pool
+
+(* Retry/backoff configuration for monitoring stream *)
+let monitor_retry_delay = 10.
+
+let monitor_max_retry_delay = 60.
+
+let inactivity_timeout = 120.
 
 let run ?(monitor_node_operations = true) ~constants
     (cctxt : #Protocol_client_context.full) =
