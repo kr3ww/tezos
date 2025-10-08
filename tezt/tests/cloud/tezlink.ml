@@ -472,6 +472,7 @@ let init_tezlink_sequencer (cloud : Cloud.t) (name : string)
              ())
       ~name:"tezlink-sandboxed-sequencer"
       ~mode
+      ~rpc_addr:"0.0.0.0"
       ?rpc_port
       "http://dummy_rollup_endpoint"
       cloud
@@ -525,37 +526,22 @@ let register (module Cli : Scenarios_cli.Tezlink) =
         | None -> Agent.next_available_port tezlink_sequencer_agent
         | Some port -> port
       in
-      let internal_port =
-        match Cli.dns_name with
-        | None ->
-            (* No DNS so no proxy, so we must use the public RPC port. *)
-            Some public_rpc_port
-        | Some _ ->
-            (* We let the system choose a fresh internal RPC node port.
-               Note that it will be publicy exposed, it's just that we don't need
-               to share this one. *)
-            None
-      in
       let () = toplog "Starting Tezlink sequencer" in
       let* tezlink_sandbox_endpoint =
         init_tezlink_sequencer
           cloud
           name
-          ?rpc_port:internal_port
           Cli.verbose
           Cli.time_between_blocks
           tezlink_sequencer_agent
       in
-      let tezlink_proxy_endpoint, ip =
+      let tezlink_proxy_endpoint =
         match tezlink_sandbox_endpoint with
         | Node _ ->
             failwith "Tezlink end-point should not be a full-fledged node."
         | Foreign_endpoint {host; scheme; port = _; path = _} ->
-            let endpoint =
               Client.Foreign_endpoint
                 (Endpoint.make ~host ~scheme ~port:public_rpc_port ())
-            in
-            (endpoint, host)
       in
       let* () =
         add_service
@@ -647,18 +633,9 @@ let register (module Cli : Scenarios_cli.Tezlink) =
         else unit
       in
       let* () =
-        match Cli.dns_name with
-        | Some dns_name when Tezt_cloud.Tezt_cloud_cli.(proxy || not localhost)
+        match Tezt_cloud.Tezt_cloud_cli.dns_domains with
+        | full_name :: _
           ->
-            let* () =
-              (* Binds a name to the machine. Overwrites the previous bond to
-                 name, if any. Creates the subdomain if it does not exist. *)
-              Tezt_cloud.Gcloud.DNS.add_subdomain
-                ~zone:"tezlink-nomadic-labs-com"
-                ~name:dns_name
-                ~value:ip
-            in
-            let full_name = sf "%s.tezlink.nomadic-labs.com" dns_name in
             let* ssl = Ssl.generate tezlink_sequencer_agent full_name in
             let* () =
               let proxy_pass =
@@ -684,7 +661,7 @@ let register (module Cli : Scenarios_cli.Tezlink) =
               toplog "SSL certificate: %s, SSL key: %s" ssl.certificate ssl.key
             in
             unit
-        | Some _ | None -> unit
+        | [] -> unit
       in
       let () = toplog "Starting main loop" in
       loop 0)

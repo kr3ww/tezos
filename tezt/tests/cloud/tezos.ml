@@ -859,7 +859,7 @@ module Evm_node = struct
 
   module Agent = struct
     (* Use for compatibility with `tezt-cloud`. *)
-    let create ?(group = "Etherlink")
+    let create ?(group = "Etherlink") ?rpc_addr
         ?(path = Uses.path Constant.octez_evm_node) ?name ?data_dir ?mode
         ?rpc_port ?websockets endpoint cloud agent =
       let* path = Agent.copy agent ~source:path in
@@ -877,13 +877,14 @@ module Evm_node = struct
         | None -> Agent.next_available_port agent
         | Some port -> port
       in
-      create ?name ~path ?runner ?data_dir ~rpc_port ?mode ?websockets endpoint
+      create ?rpc_addr ?name ~path ?runner ?data_dir ~rpc_port ?mode ?websockets endpoint
       |> Lwt.return
 
-    let init ?patch_config ?name ?mode ?websockets ?data_dir ?rpc_port
+    let init ?rpc_addr ?patch_config ?name ?mode ?websockets ?data_dir ?rpc_port
         rollup_node cloud agent =
       let* evm_node =
         create
+          ?rpc_addr
           ?name
           ?mode
           ?rpc_port
