@@ -1727,27 +1727,21 @@ let jobs pipeline_type =
     let jobs_debian =
       match pipeline_type with
       | Before_merging | Merge_train ->
-          ignore
-            [
-              job_debian_repository_trigger_auto;
-              job_rpm_repository_trigger_auto;
-              job_homebrew_trigger_auto;
-            ] ;
-          [job_homebrew_trigger_auto]
+          [
+            job_debian_repository_trigger_auto;
+            job_rpm_repository_trigger_auto;
+            job_homebrew_trigger_auto;
+          ]
       | Schedule_extended_test ->
-          ignore
-            [
-              job_debian_repository_trigger_full;
-              job_rpm_repository_trigger_full;
-              job_homebrew_trigger_full;
-              job_base_images_trigger;
-            ] ;
-          [job_homebrew_trigger_full]
+          [
+            job_debian_repository_trigger_full;
+            job_rpm_repository_trigger_full;
+            job_homebrew_trigger_full;
+            job_base_images_trigger;
+          ]
     in
-    ignore
-      (jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings
-     @ jobs_kernels @ jobs_unit @ jobs_install_octez @ jobs_tezt) ;
-    jobs_debian
+    jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_kernels
+    @ jobs_unit @ jobs_install_octez @ jobs_tezt
   in
 
   (* Coverage jobs *)
@@ -1882,5 +1876,4 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  ignore (start_stage @ sanity @ build @ packaging @ test @ coverage @ manual) ;
-  start_stage @ test
+  start_stage @ sanity @ build @ packaging @ test @ coverage @ manual

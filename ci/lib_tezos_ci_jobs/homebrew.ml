@@ -72,21 +72,21 @@ let jobs pipeline_type : tezos_job list =
       ~description:"Run the homebrew installation on gitlab MacOSX runners"
       ~allow_failure:Yes
       ~tag:Dynamic
-      [ (* "./scripts/packaging/homebrew_install.sh"; *)
-        (* "eval $(/opt/homebrew/bin/brew shellenv)"; *)
-        (* "./scripts/packaging/test_homebrew_install.sh"; *) ]
+      [
+        "./scripts/packaging/homebrew_install.sh";
+        "eval $(/opt/homebrew/bin/brew shellenv)";
+        "./scripts/packaging/test_homebrew_install.sh";
+      ]
   in
 
   match pipeline_type with
   | Release -> [job_create_homebrew_formula]
   | Full ->
-      ignore
-        [
-          job_build_homebrew_formula;
-          job_create_homebrew_formula;
-          job_build_homebrew_formula_macosx;
-        ] ;
-      [job_create_homebrew_formula; job_build_homebrew_formula_macosx]
+      [
+        job_build_homebrew_formula;
+        job_create_homebrew_formula;
+        job_build_homebrew_formula_macosx;
+      ]
 
 let jobs pipeline_type = job_datadog_pipeline_trace :: jobs pipeline_type
 
