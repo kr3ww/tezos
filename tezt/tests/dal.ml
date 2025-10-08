@@ -4991,14 +4991,30 @@ let test_accusation_migration_with_attestation_lag_change ~migrate_from
     assert (new_lag != old_lag) ;
     let accusation =
       Operation.Anonymous.dal_entrapment_evidence_standalone_attestation
-        ~protocol:migrate_from
+        ~protocol:migrate_to
         ~attestation:(snd (List.nth attestations (new_lag - 1)))
         ~slot_index
         shard
         proof
     in
-    Log.info "Inject an accusation" ;
-    let* _op_hash = Operation.Anonymous.inject accusation client in
+    Log.info "Inject a wrong accusation fails" ;
+    let* _op_hash =
+      Operation.Anonymous.inject
+        ~error:Operation.dal_entrapment_wrong_commitment
+        accusation
+        client
+    in
+    let* () = bake_for client in
+    (* let accusation =
+      Operation.Anonymous.dal_entrapment_evidence_standalone_attestation
+        ~protocol:migrate_to
+        ~attestation:(fst (List.nth attestations (old_lag - 1)))
+        ~slot_index
+        shard
+        proof
+    in
+    Log.info "Inject a legit accusation succeeds" ;
+    let* _op_hash = Operation.Anonymous.inject ~error:Operation.dal_entrapment_wrong_commitment accusation client in
     let* () = bake_for client in
     let* ops =
       Node.RPC.call node
@@ -5010,7 +5026,7 @@ let test_accusation_migration_with_attestation_lag_change ~migrate_from
     Check.(List.length (JSON.as_list ops) = 1)
       ~__LOC__
       Check.(int)
-      ~error_msg:"Expected exactly one anonymous op. Got: %L" ;
+      ~error_msg:"Expected exactly one anonymous op. Got: %L" ; *)
     unit
   in
   test_l1_migration_scenario

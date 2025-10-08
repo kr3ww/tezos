@@ -73,6 +73,7 @@ module Plugin = struct
       incentives_enable;
       number_of_slots;
       attestation_lag;
+      previous_attestation_lag = _;
       attestation_threshold;
       minimal_participation_ratio = _;
       rewards_ratio = _;

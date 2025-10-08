@@ -75,6 +75,7 @@ type dal = {
   incentives_enable : bool;
   number_of_slots : int;
   attestation_lag : int;
+  previous_attestation_lag : int;
   attestation_threshold : int;
   cryptobox_parameters : Dal.parameters;
   minimal_participation_ratio : Q.t;
