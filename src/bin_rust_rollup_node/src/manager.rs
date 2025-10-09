@@ -83,7 +83,7 @@ impl Manager {
 
             self.level += 1;
 
-            let steps = 0_u64;
+            let mut steps = 0_u64;
 
             for (message_counter, payload) in inbox.messages.iter().enumerate() {
                 let input = PvmInput::InboxMessage {
@@ -97,7 +97,8 @@ impl Manager {
                     panic!("PVM rejected input at level {}", self.level);
                 }
 
-                steps.wrapping_add(self.pvm.compute_step_many(StdoutDebugHooks, usize::MAX) as u64);
+                steps = steps
+                    .wrapping_add(self.pvm.compute_step_many(StdoutDebugHooks, usize::MAX) as u64);
             }
 
             let root_hash = self.pvm.hash();
