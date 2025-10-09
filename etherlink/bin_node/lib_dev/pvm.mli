@@ -95,15 +95,21 @@ module Context : sig
     (module S with type repo = 'repo and type tree = 'tree)
 
   (** The type of trees stored in the context, i.e. the actual data. *)
-  type tree = private
-    | Tree : {tree : 'tree; impl : ('repo, 'tree) impl} -> tree
+  type tree =
+    | Tree : {
+        tree : 'tree;
+        impl : ('repo, 'tree) impl;
+        kind : Pvm_types.kind;
+      }
+        -> tree
 
   (** The type of indexed repository for contexts. The parameter indicates if the
       index can be written or only read. *)
-  type 'a index = private
+  type 'a index =
     | Index : {
         index : ('a, 'repo) Context_sigs.index;
         impl : ('repo, 'tree) impl;
+        kind : Pvm_types.kind;
       }
         -> 'a index
 
@@ -114,11 +120,12 @@ module Context : sig
   type ro_index = [`Read] index
 
   (** The type of context with its content. *)
-  type 'a t = private
+  type 'a t =
     | Context : {
         index : ('a, 'repo) Context_sigs.index;
         tree : 'tree;
         impl : ('repo, 'tree) impl;
+        kind : Pvm_types.kind;
       }
         -> 'a t
 
@@ -134,6 +141,7 @@ module Context : sig
       (100_000 by default at irmin-pack/config.ml *)
   val load :
     ('repo, 'tree) impl ->
+    Pvm_types.kind ->
     cache_size:int ->
     ?async_domain:bool ->
     ([< `Read | `Write > `Read] as 'a) Access_mode.t ->
@@ -172,7 +180,7 @@ module State : sig
   type t = Context.tree
 
   (** [empty ()] is the empty PVM state. *)
-  val empty : ('repo, 'tree) Context.impl -> unit -> t
+  val empty : ('repo, 'tree) Context.impl -> Pvm_types.kind ->  unit -> t
 
   val get : _ Context.t -> t Lwt.t
 

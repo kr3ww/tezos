@@ -89,12 +89,19 @@ module Context = struct
   type ('repo, 'tree) impl =
     (module S with type repo = 'repo and type tree = 'tree)
 
-  type tree = Tree : {tree : 'tree; impl : ('repo, 'tree) impl} -> tree
+  type tree =
+    | Tree : {
+        tree : 'tree;
+        impl : ('repo, 'tree) impl;
+        kind : Pvm_types.kind;
+      }
+        -> tree
 
   type 'a index =
     | Index : {
         index : ('a, 'repo) Context_sigs.index;
         impl : ('repo, 'tree) impl;
+        kind : Pvm_types.kind;
       }
         -> 'a index
 
@@ -107,6 +114,7 @@ module Context = struct
         index : ('a, 'repo) Context_sigs.index;
         tree : 'tree;
         impl : ('repo, 'tree) impl;
+        kind : Pvm_types.kind;
       }
         -> 'a t
 
@@ -114,31 +122,32 @@ module Context = struct
 
   type hash = Smart_rollup_context_hash.t
 
-  let make_index ~index ~impl = Index {index; impl}
+  let make_index ~index ~impl ~kind = Index {index; impl; kind}
 
-  let make_ctxt ~index ~tree ~impl = Context {index; tree; impl}
+  let make_ctxt ~index ~tree ~impl ~kind = Context {index; tree; impl; kind}
 
-  let make_tree ~tree ~impl = Tree {tree; impl}
+  let make_tree ~tree ~impl ~kind = Tree {tree; impl; kind}
 
   let equiv = Context.equiv
 
   let load : type tree repo.
       (repo, tree) impl ->
+      Pvm_types.kind ->
       cache_size:int ->
       ?async_domain:bool ->
       'a Access_mode.t ->
       string ->
       'a index tzresult Lwt.t =
-   fun (module Impl) ~cache_size ?async_domain mode path ->
+   fun (module Impl) kind ~cache_size ?async_domain mode path ->
     let open Lwt_result_syntax in
     let* index = Impl.load ~cache_size ?async_domain mode path in
-    return @@ make_index ~index ~impl:(module Impl)
+    return @@ make_index ~index ~impl:(module Impl) ~kind
 
-  let reload (Index {index; impl = (module Impl)} : [< `Read] index) =
+  let reload (Index {index; impl = (module Impl); _} : [< `Read] index) =
     Impl.reload index
 
   let commit : type a. ?message:string -> a t -> hash Lwt.t =
-   fun ?message (Context {index; tree; impl = (module Impl)}) ->
+   fun ?message (Context {index; tree; impl = (module Impl); _}) ->
     let open Lwt_syntax in
     let index = (index : _ Impl.index :> [`Read | `Write] Impl.index) in
     let* hash = Impl.commit ?message {index; tree} in
@@ -146,29 +155,29 @@ module Context = struct
     return hash
 
   let checkout_exn : type a. a index -> hash -> a t Lwt.t =
-   fun (Index {index; impl = (module Impl)}) hash ->
+   fun (Index {index; impl = (module Impl); kind}) hash ->
     let open Lwt_syntax in
     let hash = Impl.hash_of_context_hash hash in
     let* {index; tree} = Impl.checkout_exn index hash in
-    return @@ make_ctxt ~index ~tree ~impl:(module Impl)
+    return @@ make_ctxt ~index ~tree ~impl:(module Impl) ~kind
 
   let empty : type a. a index -> a t =
-   fun (Index {index; impl = (module Impl)}) ->
+   fun (Index {index; impl = (module Impl); kind}) ->
     let empty = Impl.empty index in
-    make_ctxt ~index:empty.index ~tree:empty.tree ~impl:(module Impl)
+    make_ctxt ~index:empty.index ~tree:empty.tree ~impl:(module Impl) ~kind
 
   let split : type a. a index -> unit =
-   fun (Index {index; impl = (module Impl)}) -> Impl.split index
+   fun (Index {index; impl = (module Impl); _}) -> Impl.split index
 
   let gc : type a.
       a index -> ?callback:(unit -> unit Lwt.t) -> hash -> unit Lwt.t =
-   fun (Index {index; impl = (module Impl)}) ?callback hash ->
+   fun (Index {index; impl = (module Impl); _}) ?callback hash ->
     let hash = Impl.hash_of_context_hash hash in
     let index = (index : _ Impl.index :> [`Read | `Write] Impl.index) in
     Impl.gc index ?callback hash
 
   let wait_gc_completion : type a. a index -> unit Lwt.t =
-   fun (Index {index; impl = (module Impl)}) ->
+   fun (Index {index; impl = (module Impl); _}) ->
     let index = (index : _ Impl.index :> [`Read | `Write] Impl.index) in
     Impl.wait_gc_completion index
 end
@@ -176,19 +185,19 @@ end
 module State = struct
   type t = Context.tree
 
-  let empty : type tree repo. (repo, tree) Context.impl -> unit -> t =
-   fun (module Impl) () ->
+  let empty : type tree repo. (repo, tree) Context.impl -> Pvm_types.kind -> unit -> t =
+   fun (module Impl) kind () ->
     let tree = Impl.PVMState.empty () in
-    Context.make_tree ~tree ~impl:(module Impl)
+    Context.make_tree ~tree ~impl:(module Impl) ~kind
 
   let get : type a. a Context.t -> t Lwt.t =
-   fun (Context {index; tree; impl = (module Impl)}) ->
+   fun (Context {index; tree; impl = (module Impl); kind}) ->
     let open Lwt_syntax in
     let* tree = Impl.PVMState.get {index; tree} in
-    return @@ Context.make_tree ~tree ~impl:(module Impl)
+    return @@ Context.make_tree ~tree ~impl:(module Impl) ~kind
 
   let set : type a. a Context.t -> t -> a Context.t Lwt.t =
-   fun (Context {index; tree; impl = (module Impl)})
+   fun (Context {index; tree; impl = (module Impl); kind})
        (Tree ({impl = (module ImplT); _} as t)) ->
     let open Lwt_syntax in
     match Context.equiv Impl.equality_witness ImplT.equality_witness with
@@ -199,12 +208,13 @@ module State = struct
              ~index:ctxt.index
              ~tree:ctxt.tree
              ~impl:(module Impl)
+             ~kind
     | _ -> raise (Invalid_argument "Implementation mismatch")
 end
 
 module Wasm_internal = struct
   let to_irmin_exn : Context.tree -> Irmin_context.tree =
-   fun (Tree {tree; impl = (module Impl)}) ->
+   fun (Tree {tree; impl = (module Impl); _}) ->
     match
       Context.equiv Irmin_context.equality_witness Impl.equality_witness
     with
@@ -212,7 +222,7 @@ module Wasm_internal = struct
     | _ -> raise (Invalid_argument "Not an Irmin tree")
 
   let of_irmin : Irmin_context.tree -> Context.tree =
-   fun tree -> Context.make_tree ~tree ~impl:(module Irmin_context)
+   fun tree -> Context.make_tree ~tree ~impl:(module Irmin_context) ~kind:Pvm_types.Wasm
 end
 
 module Kernel = struct

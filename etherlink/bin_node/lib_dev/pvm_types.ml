@@ -9,4 +9,6 @@
     buffer, or on-disk using a given path. *)
 type kernel = In_memory of string | On_disk of string
 
+type kind = Wasm
+
 type config = Octez_smart_rollup_wasm_debugger_lib.Config.config
