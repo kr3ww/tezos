@@ -1,4 +1,4 @@
-#!/bin/bash -i
+#!/usr/bin/env bash
 
 # Go to the root of the repo
 cd "$(git rev-parse --show-toplevel)" || return
