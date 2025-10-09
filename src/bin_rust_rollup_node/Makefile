@@ -6,4 +6,4 @@ build:
 
 # Script for the demo scenario we want to run
 demo: build
-	./rust-rollup-node
+	./demo.sh

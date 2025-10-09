@@ -2273,6 +2273,7 @@ dependencies = [
 name = "rust-rollup-node"
 version = "0.1.0"
 dependencies = [
+ "clap",
  "octez-riscv",
  "reqwest",
  "serde",
