@@ -556,10 +556,21 @@ let get_script c contract_hash =
   let contract = Contract_repr.Originated contract_hash in
   let* c, code = Storage.Contract.Code.find c contract in
   let* c, storage = Storage.Contract.Storage.find c contract in
-  match (code, storage) with
-  | None, None -> return (c, None)
-  | Some code, Some storage -> return (c, Some {Script_repr.code; storage})
-  | None, Some _ | Some _, None -> failwith "get_script"
+  let* c, native_kind = Storage.Contract.Native.find c contract in
+  match (native_kind, code, storage) with
+  | None, None, None -> return (c, None)
+  | None, Some code, Some storage ->
+      return (c, Some (Contract_repr.Script {Script_repr.code; storage}))
+  | Some native_kind, None, Some storage ->
+      return (c, Some (Contract_repr.Native {kind = native_kind; storage}))
+  (* A contract must either be native or have code, whether the storage exists
+     or not *)
+  | Some _, Some _, _
+  | None, None, Some _
+  (* A contract without storage is an illformed contract. *)
+  | None, Some _, None
+  | Some _, None, None ->
+      failwith "get_script"
 
 let get_storage ctxt contract_hash =
   let open Lwt_result_syntax in
