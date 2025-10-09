@@ -1,21 +1,29 @@
 #!/usr/bin/env bash
 
-# Go to the root of the repo
-cd "$(git rev-parse --show-toplevel)" || return
+ROOTDIR=$(
+  if command -v jj >/dev/null 2>&1; then
+    jj root
+  elif command -v git >/dev/null 2>&1; then
+    git rev-parse --show-toplevel
+  fi
+)
 
 # Running sandbox node & client
-shopt -s expand_aliases
 sb_node() {
-    ./src/bin_node/octez-sandboxed-node.sh 1 --connections 0
+    "$ROOTDIR"/src/bin_node/octez-sandboxed-node.sh 1 --connections 0
 }
 
 sb_client() {
-   eval ./src/bin_client/octez-init-sandboxed-client.sh 1
+   eval `"$ROOTDIR"/src/bin_client/octez-init-sandboxed-client.sh 1`
 }
 
 sb_bake() {
     octez-client bake for --minimal-timestamp
 }
+
+eval `"$ROOTDIR"/src/bin_client/octez-init-sandboxed-client.sh 1`
+
+# cd "$CURR_DIR" || exit
 
 # Setup l1
 

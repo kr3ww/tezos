@@ -4,8 +4,11 @@ build:
 	cargo build
 	cp ./target/debug/rust-rollup-node ./rust-rollup-node
 
+run-originate:
+	eval ./scripts/originate.sh
+
 run-node:
-	source ./scripts/prep_sandbox_cmd.sh && sb_node
+	../bin_node/octez-sandboxed-node.sh 1 --connections 0
 
 # Script for the demo scenario we want to run
 # run-node needs to run in another instance
