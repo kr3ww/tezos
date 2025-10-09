@@ -18,24 +18,22 @@ pub struct Cli {
     pub kernel_debug_log_file: Box<Path>
 }
 
+use rust_rollup_node::octez::OctezClient;
 use rust_rollup_node::run::run;
 use tezos_crypto_rs::hash::SeedEd25519;
 use tezos_crypto_rs::hash::SmartRollupHash;
 use tezos_crypto_rs::PublicKeyWithHash;
 
 #[tokio::main]
-async fn main() {
+async fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
 
-    let rollup_address = SmartRollupHash::from_base58_check(&cli.rollup_address)
-        .expect("expected valid `rollup_address`");
+    let rollup_address = SmartRollupHash::from_base58_check(&cli.rollup_address)?;
 
     println!("[INFO]: running rollup node for {rollup_address}");
 
-    let (operator_pk, operator_sk) = SeedEd25519::from_base58_check(&cli.operator_sk)
-        .expect("expected valid tz1 seed for `operator_sk`")
-        .keypair()
-        .expect("failed to derive keypair from seed");
+    let (operator_pk, operator_sk) = SeedEd25519::from_base58_check(&cli.operator_sk)?
+        .keypair()?;
 
     let operator_address = operator_pk.pk_hash();
 
@@ -43,7 +41,7 @@ async fn main() {
 
     println!("[INFO]: octez-node RPC Node URL: {}", cli.rpc_node_url);
 
-    // FIXME: spawn global reqwest client
+    let client = OctezClient::new(&cli.rpc_node_url)?;
 
     // FIXME: retrieve origination message/level
 
@@ -51,7 +49,7 @@ async fn main() {
     // FIXME: spawn the manager -> committer channel
     
     tokio::select! {
-        result = run(&cli.rpc_node_url) => {
+        result = run(client.clone()) => {
             if let Err(e) = result {
                 println!("Run failed: {e:?}");
             }
@@ -59,4 +57,6 @@ async fn main() {
         // FIXME: spawn RISC-V PVM manager
         // FIXME: spawn RISC-V commitment manager
      };
+
+    Ok(())
 }

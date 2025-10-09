@@ -9,6 +9,7 @@ use futures_util::{Stream, StreamExt, TryStreamExt};
 use reqwest::{Client, Url};
 use serde::Deserialize;
 
+#[derive(Clone)]
 pub struct OctezClient {
     client: Client,
     endpoint: Url,
