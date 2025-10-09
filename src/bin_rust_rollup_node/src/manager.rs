@@ -1,8 +1,17 @@
 use crate::octez::Inbox;
-use octez_riscv::pvm::node_pvm::NodePvm;
+use core::panic;
+use octez_riscv::{
+    pvm::{PvmInput, hooks::NoHooks, node_pvm::NodePvm},
+    storage::Hash,
+};
 use sha2::{Digest, Sha256};
 use std::{collections::VecDeque, fs, sync::mpsc};
-struct Commit;
+
+struct Commit {
+    level: u64,
+    root_hash: Hash,
+    steps: u64,
+}
 
 fn verify_checksum(contents: &[u8], checksum: &str) -> bool {
     let mut hasher = Sha256::new();
@@ -43,24 +52,65 @@ impl Manager {
             }
         }
         pvm.install_boot_sector(boot_sector);
+        let level = pvm.get_current_level().unwrap_or(0);
 
         Self {
-            level: 0,
+            level,
             pvm,
             inbox_queue: VecDeque::new(),
             commit_queue: VecDeque::new(),
         }
     }
 
-    fn receive_inbox() {
-        // receive an inbox from a channel
+    fn receive_inbox(&mut self, inbox: Inbox) {
+        self.inbox_queue.push_back(inbox);
     }
 
-    fn form_commitment() {
+    fn process_inboxes(&mut self) {
+        // Process all pending inboxes
+        // For each inbox
+        // check the level that the PVM is at.
+        // ensure the inbox level is 1 greater than the PVM level.
+        // If so, create a PVM input type and pass it in to set input.
+        while let Some(inbox) = self.inbox_queue.pop_front() {
+            if inbox.level != self.level.wrapping_add(1) {
+                panic!(
+                    "Inbox level {} does not match expected level {}",
+                    inbox.level,
+                    self.level + 1
+                );
+            }
+
+            self.level += 1;
+
+            let steps = 0_u64;
+
+            for (message_counter, payload) in inbox.messages.iter().enumerate() {
+                let input = PvmInput::InboxMessage {
+                    inbox_level: self.level,
+                    message_counter: message_counter as u64,
+                    payload,
+                };
+
+                let accepted = self.pvm.set_input(input);
+                if !accepted {
+                    panic!("PVM rejected input at level {}", self.level);
+                }
+
+                steps.wrapping_add(self.pvm.compute_step_many(NoHooks, usize::MAX) as u64);
+            }
+
+            let root_hash = self.pvm.hash();
+
+            self.commit_queue.push_back(Commit {
+                level: self.level as u64,
+                root_hash,
+                steps,
+            });
+        }
+    }
+
+    fn send_commits() {
         // form a commitment to the current state
-    }
-
-    fn run_steps(steps: u64) {
-        // run the PVM for a certain number of steps
     }
 }
