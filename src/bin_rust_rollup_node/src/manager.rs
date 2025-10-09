@@ -1,7 +1,7 @@
 use crate::octez::Inbox;
 use core::panic;
 use octez_riscv::{
-    pvm::{PvmInput, hooks::NoHooks, node_pvm::NodePvm},
+    pvm::{hooks::{NoHooks, StdoutDebugHooks}, node_pvm::NodePvm, PvmInput},
     storage::Hash,
 };
 use sha2::{Digest, Sha256};
@@ -97,7 +97,7 @@ impl Manager {
                     panic!("PVM rejected input at level {}", self.level);
                 }
 
-                steps.wrapping_add(self.pvm.compute_step_many(NoHooks, usize::MAX) as u64);
+                steps.wrapping_add(self.pvm.compute_step_many(StdoutDebugHooks, usize::MAX) as u64);
             }
 
             let root_hash = self.pvm.hash();
