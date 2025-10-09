@@ -93,7 +93,7 @@ module Node = struct
       if version >= 9 then
         let config =
           Node_helpers.isolated_config
-            ~auto_synchronisation_threshold:false
+            ~synchronisation_threshold:(Some 1)
             ~auto_connections:true
             ~no_bootstrap_peers:true
             ~peers
@@ -128,7 +128,7 @@ module Node = struct
         toplog "Reset node config for private a yes-crypto network" ;
         let config =
           Node_helpers.isolated_config
-            ~auto_synchronisation_threshold:true
+            ~synchronisation_threshold:None
             ~auto_connections:true
             ~no_bootstrap_peers:true
             ~peers
@@ -184,21 +184,24 @@ module Node = struct
       - import the relevant snapshot
       - run it with yes-crypto enabled and allowed peer lists
   *)
-  let init_node_from_snapshot ~delay ~peers ~ppx_profiling_verbosity
+  let init_node_from_snapshot ~config ~peers ~ppx_profiling_verbosity
       ~ppx_profiling_backends ~snapshot ~network ~migration_offset
       (agent, node, name) =
     let* snapshot =
       ensure_snapshot ~agent ~name ~network:(Network.to_public network) snapshot
     in
+    (*
+    let todo = 0 in
     let config =
       Node_helpers.isolated_config
-        ~auto_synchronisation_threshold:true
+        ~synchronisation_threshold:(Some todo)
         ~auto_connections:true
         ~no_bootstrap_peers:true
         ~peers
         ~network
         ~delay
     in
+*)
     let* () = Node.config_init node config in
     let* () =
       Node_helpers.may_add_migration_offset_to_config
@@ -350,7 +353,7 @@ module Node = struct
     toplog "Initializing an L1 node (public network): %s" name ;
     let* () =
       init_node_from_snapshot
-        ~delay
+        ~config
         ~peers
         ~ppx_profiling_verbosity
         ~ppx_profiling_backends
@@ -392,7 +395,7 @@ module Node = struct
       (agent, node, name) =
     let* () =
       init_node_from_snapshot
-        ~delay
+        ~config
         ~peers
         ~ppx_profiling_verbosity
         ~ppx_profiling_backends
@@ -851,12 +854,22 @@ let init ~(configuration : Scenarios_configuration.LAYER1.t) cloud =
           in
           distribute_delegates stake accounts |> return
     in
+    let peers = [Node.point_str bootstrap_node] in
+    let _nodes_config =
+      Node_helpers.isolated_config
+        ~synchronisation_threshold:(Some (*todo*) 1)
+        ~auto_connections:true
+        ~no_bootstrap_peers:true
+        ~peers
+        ~network
+        ~delay
+    in
     Lwt_list.mapi_p
       (fun i accounts ->
-        let ((_, node, _) as agent) = List.nth baker_agents i in
-        let peers = List.filter (( <> ) (Node.point_str node)) peers in
+        let agent = List.nth baker_agents i in
         init_baker_i
           i
+          ~nodes_config
           ~peers
           configuration
           cloud
@@ -1126,6 +1139,9 @@ let snapshot_timestamp ~snapshot ~(network : Network.t) =
   let* snapshot = local_snapshot ~snapshot ~network in
   Snapshot_helpers.get_snapshot_info_timestamp node snapshot
 
+(* TODO: Many times, when some data must be retrieved from the
+   context, we launch an rpc through ssh to the bootstrap node. A better way is
+   to compute everything from this tmp-node. *)
 let number_of_bakers ~snapshot ~(network : Network.t) =
   let* snapshot = local_snapshot ~snapshot ~network in
   let node =
@@ -1137,7 +1153,7 @@ let number_of_bakers ~snapshot ~(network : Network.t) =
     Node.config_init
       node
       (Node_helpers.isolated_config
-         ~auto_synchronisation_threshold:true
+         ~synchronisation_threshold:None
          ~auto_connections:true
          ~no_bootstrap_peers:true
          ~peers:[]

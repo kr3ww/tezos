@@ -19,7 +19,7 @@
 val yes_wallet : Agent.t -> Yes_wallet.t Lwt.t
 
 val isolated_config :
-  auto_synchronisation_threshold:bool ->
+  synchronisation_threshold:int option ->
   auto_connections:bool ->
   no_bootstrap_peers:bool ->
   peers:string list ->

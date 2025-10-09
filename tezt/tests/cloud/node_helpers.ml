@@ -26,7 +26,7 @@ let yes_wallet agent =
 
 (** We are running a private network with yes-crypto enabled.
     We don't want to connect with the real network. *)
-let isolated_config ~auto_synchronisation_threshold ~auto_connections
+let isolated_config ~synchronisation_threshold ~auto_connections
     ~no_bootstrap_peers ~peers ~network ~delay =
   Node.
     [
@@ -35,9 +35,9 @@ let isolated_config ~auto_synchronisation_threshold ~auto_connections
       Cors_origin "*";
       Storage_maintenance_delay (string_of_int delay);
     ]
-  @ (if auto_synchronisation_threshold then []
-     else
-       [Node.Synchronisation_threshold (if List.length peers < 2 then 1 else 2)])
+  @ (match synchronisation_threshold with
+    | None -> []
+    | Some threshold -> [Node.Synchronisation_threshold threshold])
   @ (if auto_connections then []
      else [Node.Connections (min 100 (List.length peers))])
   @ if no_bootstrap_peers then [No_bootstrap_peers] else []
