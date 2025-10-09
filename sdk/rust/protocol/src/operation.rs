@@ -26,9 +26,9 @@ pub enum OperationContent {
     // SC_ROLLUP_OPERATION_TAG_OFFSET = 200;
     Delegation(ManagerOperationContent<DelegationContent>),
     #[encoding(tag = 202)] // SC_ROLLUP_OPERATION_TAG_OFFSET + 2
-    ScRollupCement(ScRollupCementContent),
+    ScRollupCement(ManagerOperationContent<ScRollupCementContent>),
     #[encoding(tag = 203)] // SC_ROLLUP_OPERATION_TAG_OFFSET + 3
-    ScRollupPublish(ScRollupPublishContent),
+    ScRollupPublish(ManagerOperationContent<ScRollupPublishContent>),
 }
 
 #[derive(PartialEq, Debug, Clone, NomReader, BinWriter)]
