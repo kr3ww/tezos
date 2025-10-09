@@ -6,10 +6,10 @@ pub struct Cli {
     #[arg(long, short = 'a')]
     pub rollup_address: String,
 
-    #[arg(long, short = 'c')]
-    pub commiter: String,
+    #[arg(long, short = 'o')]
+    pub operator_sk: String,
 
-    #[arg(long, short = 'r')]
+    #[arg(long, short = 'r', default_value = "127.0.0.1:18731")]
     pub rpc_node_url: String,
 }
 
@@ -18,6 +18,6 @@ async fn main() {
     let cli = Cli::parse();
 
     println!("Rollup address: {}", cli.rollup_address);
-    println!("Commiter: {}", cli.commiter);
+    println!("Operator secret key: {}", cli.operator_sk);
     println!("RPC Node URL: {}", cli.rpc_node_url);
 }

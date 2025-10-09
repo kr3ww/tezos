@@ -8,5 +8,6 @@ run-node:
 	source ./scripts/prep_sandbox_cmd.sh && sb_node
 
 # Script for the demo scenario we want to run
-demo: build
-	./scripts/demo.sh
+# run-node needs to run in another instance
+demo: build:
+	./scripts/demo.sh  
