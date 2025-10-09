@@ -27,6 +27,7 @@
 //! let transaction_bytes = mgr.generate_commitment_transaction(commitment, branch);
 //! # }
 //! ```
+use anyhow::{Context, Result};
 use tezos_crypto_rs::{
     PublicKeyWithHash,
     hash::{
@@ -81,15 +82,15 @@ impl CommiterManager {
         secret_key: SecretKeyEd25519,
         public_key: PublicKey,
         manager_counter: u64,
-    ) -> Self {
-        Self {
+    ) -> Result<Self> {
+        Ok(Self {
             rollup_address: hash,
             secret_key,
             public_key,
             predecessor: SmartRollupCommitmentHash::from_base58_check(GENESIS_COMMITMENT_HASH)
-                .unwrap(),
+                .context("Failed to parse genesis commitment hash")?,
             manager_counter,
-        }
+        })
     }
 
     /// Create a new `ScRollupCommitment` with the given parameters.
@@ -100,23 +101,25 @@ impl CommiterManager {
     /// initialized to a default value (32 zero bytes).
     /// After creating the commitment, the internal `predecessor` state is
     /// updated to the new commitment's hash.
-    pub fn commit(&mut self, inbox_level: i32, number_of_ticks: i64) -> ScRollupCommitment {
+    pub fn commit(&mut self, inbox_level: i32, number_of_ticks: i64) -> Result<ScRollupCommitment> {
         let state_hash = SmartRollupStateHash::try_from_bytes(&[0u8; 32])
-            .expect("Failed to create default compressed state");
+            .context("Failed to create default compressed state")?;
         let output = ScRollupCommitment {
             predecessor: self.predecessor.clone(),
             inbox_level,
             number_of_ticks,
             compressed_state: state_hash,
         };
-        let serialized_commitment = output.to_bytes().expect("Failed to serialize commitment");
+        let serialized_commitment = output
+            .to_bytes()
+            .context("Failed to serialize commitment")?;
         let commitment_hash = tezos_crypto_rs::blake2b::digest_256(&serialized_commitment);
         self.predecessor = SmartRollupCommitmentHash::try_from_bytes(&commitment_hash)
-            .expect("Failed to compute commitment hash");
+            .context("Failed to compute commitment hash")?;
 
         println!("Commitment: {output:?}");
         println!("Commitment Hash: {}", self.predecessor);
-        output
+        Ok(output)
     }
 
     /// Build a signed manager operation bytes that publish a rollup commitment.
@@ -138,15 +141,11 @@ impl CommiterManager {
     /// for injection via RPC. The exact binary format follows the project's
     /// `BinWriter` encoding conventions.
     ///
-    /// # Panics
-    /// This function uses `.expect(...)` in several places and will panic if
-    /// serialization or signing fails. Callers should ensure keys and inputs
-    /// are valid before invoking this method.
     pub fn generate_commitment_transaction(
         &mut self,
         commitment: ScRollupCommitment,
         current_client_branch: BlockHash,
-    ) -> Vec<u8> {
+    ) -> Result<Vec<u8>> {
         self.manager_counter += 1;
         let manager_operation = ManagerOperationContent {
             source: self.public_key.pk_hash(),
@@ -162,11 +161,11 @@ impl CommiterManager {
         let content = vec![OperationContent::ScRollupPublish(manager_operation)];
         let serialized_unsigned_operation =
             serialize_unsigned_operation(&current_client_branch, &content)
-                .expect("Failed to serialize unsigned operation");
+                .context("Failed to serialize unsigned operation")?;
         let signature = self
             .secret_key
             .sign(&serialized_unsigned_operation)
-            .expect("Failed to sign the operation")
+            .context("Failed to sign the operation")?
             .into();
         TezosOperation {
             branch: current_client_branch,
@@ -174,7 +173,7 @@ impl CommiterManager {
             signature,
         }
         .to_bytes()
-        .expect("Failed to serialize the operation")
+        .context("Failed to serialize signed operation")
     }
 }
 
@@ -198,7 +197,7 @@ struct TezosOperation {
 fn serialize_unsigned_operation(
     branch: &BlockHash,
     content: &Vec<OperationContent>,
-) -> Result<Vec<u8>, BinError> {
+) -> Result<Vec<u8>> {
     // Watermark comes from `src/lib_crypto/signature_v2.ml`
     // The watermark for a ManagerOperation is always `Generic_operation`
     // encoded with `0x03`
@@ -206,13 +205,15 @@ fn serialize_unsigned_operation(
 
     let mut serialized_unsigned_operation = vec![watermark];
 
-    let branch = branch.to_bytes().expect("Failed to serialize the branch");
+    let branch = branch
+        .to_bytes()
+        .context("Failed to serialize the branch")?;
     tezos_data_encoding::enc::put_bytes(&branch, &mut serialized_unsigned_operation);
     tezos_data_encoding::enc::list(OperationContent::bin_write)(
         content,
         &mut serialized_unsigned_operation,
     )
-    .expect("Failed to serialize the content");
+    .context("Failed to serialize the content")?;
 
     Ok(serialized_unsigned_operation)
 }
@@ -220,21 +221,24 @@ fn serialize_unsigned_operation(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use anyhow::{Context, Result};
     use pretty_assertions::assert_eq;
     use tezos_crypto_rs::hash::SmartRollupHash;
 
     #[test]
-    fn test_commit() {
-        let rollup_hash =
-            SmartRollupHash::from_base58_check("sr19fMYrr5C4qqvQqQrDSjtP31GcrWjodzvg").unwrap();
+    fn test_commit() -> Result<()> {
+        let rollup_hash = SmartRollupHash::from_base58_check(
+            "sr19fMYrr5C4qqvQqQrDSjtP31GcrWjodzvg",
+        )
+        .context("Failed to parse example rollup hash 'sr19fMYrr5C4qqvQqQrDSjtP31GcrWjodzvg'")?;
         let sk = SecretKeyEd25519::from_base58_check(
             "edsk374vBXxokNBqxst83TKnWrGwbh5t1EwihFbDjmt8vHdUQtmUGq",
         )
-        .unwrap();
+        .context("Failed to parse example secret key")?;
         let pk = PublicKey::from_b58check("edpku5kY8BK3Jvd76tyNBJLneyEDZMSaR1Yqr6djYzyUPiEcTbDyZ9")
-            .unwrap();
-        let mut mgr = CommiterManager::new(rollup_hash, sk, pk, 0);
-        let commitment = mgr.commit(0, 0);
+            .context("Failed to parse example public key")?;
+        let mut mgr = CommiterManager::new(rollup_hash, sk, pk, 0)?;
+        let commitment = mgr.commit(0, 0)?;
         assert_eq!(commitment.inbox_level, 0);
         assert_eq!(commitment.number_of_ticks, 0);
         assert_eq!(
@@ -242,29 +246,33 @@ mod tests {
             GENESIS_COMMITMENT_HASH
         );
         let predecessor = mgr.predecessor.clone();
-        let commitment2 = mgr.commit(1, 10);
+        let commitment2 = mgr.commit(1, 10)?;
         assert_eq!(commitment2.inbox_level, 1);
         assert_eq!(commitment2.number_of_ticks, 10);
         assert_eq!(commitment2.predecessor, predecessor);
+        Ok(())
     }
 
     #[test]
-    fn test_commit_and_generate_operation() {
+    fn test_commit_and_generate_operation() -> Result<()> {
         // Tezos genesis block hash
         let branch =
             BlockHash::from_base58_check("BLockGenesisGenesisGenesisGenesisGenesis1db77eJNeJ9")
-                .unwrap();
-        let rollup_hash =
-            SmartRollupHash::from_base58_check("sr19fMYrr5C4qqvQqQrDSjtP31GcrWjodzvg").unwrap();
+                .context("Failed to parse example block hash")?;
+        let rollup_hash = SmartRollupHash::from_base58_check(
+            "sr19fMYrr5C4qqvQqQrDSjtP31GcrWjodzvg",
+        )
+        .context("Failed to parse example rollup hash 'sr19fMYrr5C4qqvQqQrDSjtP31GcrWjodzvg'")?;
         let sk = SecretKeyEd25519::from_base58_check(
             "edsk374vBXxokNBqxst83TKnWrGwbh5t1EwihFbDjmt8vHdUQtmUGq",
         )
-        .unwrap();
+        .context("Failed to parse example secret key")?;
         let pk = PublicKey::from_b58check("edpku5kY8BK3Jvd76tyNBJLneyEDZMSaR1Yqr6djYzyUPiEcTbDyZ9")
-            .unwrap();
-        let mut mgr = CommiterManager::new(rollup_hash, sk, pk, 0);
-        let commitment = mgr.commit(0, 0);
-        let transaction_bytes = mgr.generate_commitment_transaction(commitment, branch);
+            .context("Failed to parse example public key")?;
+        let mut mgr = CommiterManager::new(rollup_hash, sk, pk, 0)?;
+        let commitment = mgr.commit(0, 0)?;
+        let transaction_bytes = mgr.generate_commitment_transaction(commitment, branch)?;
         assert!(!transaction_bytes.is_empty());
+        Ok(())
     }
 }
