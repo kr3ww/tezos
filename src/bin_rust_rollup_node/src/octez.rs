@@ -10,6 +10,7 @@ use reqwest::{Client, Url};
 use serde::Deserialize;
 
 pub struct OctezClient {
+    client: Client,
     endpoint: Url,
 }
 
@@ -17,8 +18,11 @@ impl OctezClient {
     /// Creates a new client for interacting with the Octez Node
     /// listening on [`endpoint`]
     pub fn new(endpoint: &str) -> Result<Self> {
-        let url = Url::from_str(endpoint)?;
-        Ok(Self { endpoint: url })
+        let endpoint = Url::from_str(endpoint)?;
+        let client = Client::builder()
+            .tcp_keepalive(Some(Duration::from_secs(10)))
+            .build()?;
+        Ok(Self { client, endpoint })
     }
 
     /// Establishes a streaming connection to monitor new blocks from the rollup node.
@@ -30,10 +34,7 @@ impl OctezClient {
     /// attempt to reconnect if the connection is lost.
     pub async fn monitor_blocks(&self) -> Result<BlockStream> {
         let url = self.endpoint.join("monitor/heads/main")?;
-        let client = Client::builder()
-            .tcp_keepalive(Some(Duration::from_secs(10)))
-            .build()?;
-        let response = client.get(url).send().await?;
+        let response = self.client.get(url).send().await?;
         let bytes_stream = response.bytes_stream().map_err(io::Error::other);
         let stream_reader = StreamReader::new(bytes_stream);
         let line_stream = FramedRead::new(stream_reader, LinesCodec::new());
