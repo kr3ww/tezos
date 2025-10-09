@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use clap::Parser;
 
 #[derive(Debug, Clone, Parser)]
@@ -12,22 +14,35 @@ pub struct Cli {
     #[arg(long, short = 'r', default_value = "http://127.0.0.1:18731")]
     pub rpc_node_url: String,
 
-    // FIXME: add kernel debug log file
+    #[arg(long, short = 'f', default_value = "./kernel.log")]
+    pub kernel_debug_log_file: Box<Path>
 }
 
 
 use rust_rollup_node::run::run;
+use tezos_crypto_rs::hash::SeedEd25519;
+use tezos_crypto_rs::hash::SmartRollupHash;
+use tezos_crypto_rs::PublicKeyWithHash;
 
 #[tokio::main]
 async fn main() {
     let cli = Cli::parse();
 
-    println!("Rollup address: {}", cli.rollup_address);
+    let rollup_address = SmartRollupHash::from_base58_check(&cli.rollup_address)
+        .expect("expected valid `rollup_address`");
 
-    // FIXME: parse into secret key
-    // print address :)
-    println!("Operator secret key: {}", cli.operator_sk);
-    println!("RPC Node URL: {}", cli.rpc_node_url);
+    println!("[INFO]: running rollup node for {rollup_address}");
+
+    let (operator_pk, operator_sk) = SeedEd25519::from_base58_check(&cli.operator_sk)
+        .expect("expected valid tz1 seed for `operator_sk`")
+        .keypair()
+        .expect("failed to derive keypair from seed");
+
+    let operator_address = operator_pk.pk_hash();
+
+    println!("[INFO]: operating for staker {operator_address}");
+
+    println!("[INFO]: octez-node RPC Node URL: {}", cli.rpc_node_url);
 
     // FIXME: spawn global reqwest client
 
