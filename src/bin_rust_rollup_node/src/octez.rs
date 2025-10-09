@@ -47,7 +47,13 @@ impl OctezClient {
         let stream_reader = StreamReader::new(bytes_stream);
         let line_stream = FramedRead::new(stream_reader, LinesCodec::new());
         let response_stream = line_stream.map(|result| match result {
-            Ok(line) => Ok(serde_json::from_str::<BlockMetadata>(&line).unwrap()),
+            Ok(line) => {
+                let block_meta = serde_json::from_str::<BlockMetadata>(&line).unwrap();
+                if block_meta.level == 3 {
+                    return Err(anyhow!("Waiting 1 more level"))
+                }
+                Ok(block_meta)
+            }
             Err(e) => Err(anyhow!(e)),
         });
         Ok(response_stream.boxed())

@@ -1,12 +1,12 @@
 use crate::octez::Inbox;
 use core::panic;
+use futures::channel::mpsc::UnboundedReceiver;
 use octez_riscv::{
-    pvm::{hooks::StdoutDebugHooks, node_pvm::NodePvm, PvmInput},
+    pvm::{PvmInput, hooks::StdoutDebugHooks, node_pvm::NodePvm},
     storage::Hash,
 };
 use sha2::{Digest, Sha256};
 use std::{collections::VecDeque, fs, time::Duration};
-use futures::channel::mpsc::UnboundedReceiver;
 
 struct Commit {
     level: u64,
@@ -119,7 +119,7 @@ impl Manager {
             match rx.try_next() {
                 Ok(Some(inbox)) => {
                     println!("Received inbox: {inbox:?}")
-                },
+                }
                 Ok(None) => {
                     println!("Channel closed abruptly");
                     break;
@@ -128,10 +128,8 @@ impl Manager {
                     // Err indicates there was no messages but the channel
                     // is still open
                     std::thread::sleep(Duration::from_millis(1000));
-                },
+                }
             }
-
         }
-
     }
 }

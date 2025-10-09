@@ -13,7 +13,7 @@ pub async fn sync_inbox(octez_client: OctezClient, tx: UnboundedSender<Inbox>) -
                 match octez_client.fetch_inbox(block_meta.level).await {
                     Err(err) => println!("Failed to fetch block : {err}"),
                     Ok(inbox) => {
-                        println!("Sending inbox {inbox:?}");
+                        // println!("Sending inbox {inbox:?}");
                         if let Err(e) = tx.unbounded_send(inbox) {
                             println!("Failed to send inbox: {e:?}");
                         }

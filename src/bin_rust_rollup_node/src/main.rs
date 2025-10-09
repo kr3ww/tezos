@@ -51,7 +51,7 @@ async fn main() -> anyhow::Result<()> {
 
     // FIXME: retrieve origination message/level
 
-    let manager = Manager::new(
+    let mut manager = Manager::new(
         "kernel:assets/jstz:0ee345890aa9a3e992bb8118800b282b125d28ce196558f33f344f302bcb80d7"
             .as_bytes(),
     );
