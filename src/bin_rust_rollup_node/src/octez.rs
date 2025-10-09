@@ -56,7 +56,7 @@ type BlockLevel = u32;
 type Messages = Vec<Vec<u8>>;
 type BlockStream = Pin<Box<dyn Stream<Item = Result<BlockMetadata>>>>;
 
-struct Inbox {
+pub struct Inbox {
     level: BlockLevel,
-    messages: Messages
+    messages: Messages,
 }

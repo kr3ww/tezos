@@ -18,7 +18,6 @@ pub struct Cli {
     pub kernel_debug_log_file: Box<Path>
 }
 
-
 use rust_rollup_node::run::run;
 use tezos_crypto_rs::hash::SeedEd25519;
 use tezos_crypto_rs::hash::SmartRollupHash;
