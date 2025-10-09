@@ -9,6 +9,26 @@ open Alpha_context
 open Script_native_types
 open Script_typed_ir
 
+type ('arg, 'storage, 'output) view = {
+  name : Script_string.t;
+  input_ty : 'arg ty_ex_c;
+  output_ty : 'output ty_ex_c;
+  implementation :
+    context * step_constants ->
+    'arg ->
+    'storage ->
+    ('output * context) tzresult Lwt.t;
+}
+
+type 'storage ex_view =
+  | Ex_view : ('arg, 'storage, 'output) view -> 'storage ex_view
+
+type 'storage view_map = (Script_string.t, 'storage ex_view) map
+
+type ex_kind = Ex_kind : ('arg, 'storage) kind -> ex_kind
+
+val get_typed_kind : Script_native_repr.t -> ex_kind
+
 type ex_kind_and_types =
   | Ex_kind_and_types :
       (('arg, 'storage) kind * ('arg, _, 'storage, _) types)
@@ -16,6 +36,10 @@ type ex_kind_and_types =
 
 val get_typed_kind_and_types :
   Script_native_repr.t -> ex_kind_and_types tzresult
+
+val get_views :
+  'arg 'storage.
+  ('arg, 'storage) kind -> (Script_string.t, 'storage ex_view) map tzresult
 
 (* [execute ctxt kind arg storage] executes the given native contract [kind]
    with [arg] and [storage], and returns the list of operations, the new storage

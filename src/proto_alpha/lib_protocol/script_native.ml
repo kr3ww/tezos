@@ -23,6 +23,9 @@ module Helpers = struct
   let int_ty ?loc () =
     {untyped = prim ?loc Script.T_int []; typed = Ty_ex_c int_t}
 
+  let unit_ty ?loc () =
+    {untyped = prim ?loc Script.T_unit []; typed = Ty_ex_c unit_t}
+
   let pair_ty (type a b) ?(loc = dummy_location)
       ({untyped = unty1; typed = Ty_ex_c ty1; _} : a ty_node)
       ({untyped = unty2; typed = Ty_ex_c ty2; _} : b ty_node) :
@@ -31,6 +34,22 @@ module Helpers = struct
     let+ pair_t = Script_typed_ir.pair_t loc ty1 ty2 in
     {untyped = prim ~loc Script.T_pair [unty1; unty2]; typed = pair_t}
 end
+
+type ('arg, 'storage, 'output) view = {
+  name : Script_string.t;
+  input_ty : 'arg ty_ex_c;
+  output_ty : 'output ty_ex_c;
+  implementation :
+    context * step_constants ->
+    'arg ->
+    'storage ->
+    ('output * context) tzresult Lwt.t;
+}
+
+type 'storage ex_view =
+  | Ex_view : ('arg, 'storage, 'output) view -> 'storage ex_view
+
+type 'storage view_map = (Script_string.t, 'storage ex_view) map
 
 module Accumulator_contract = struct
   open Helpers
@@ -43,7 +62,33 @@ module Accumulator_contract = struct
   let execute (ctxt, _) (value : arg) (acc, count) =
     Lwt.return_ok
       ((Script_list.empty, Script_int.(add value acc, add one count)), ctxt)
+
+  let get_accumulator_view =
+    let open Result_syntax in
+    let* name = Script_string.of_string "accumulator" in
+    let {typed = input_ty; _} = unit_ty () in
+    let {typed = output_ty; _} = int_ty () in
+    let implementation (ctxt, _sc) () (acc, _counter) =
+      Lwt.return_ok (acc, ctxt)
+    in
+    return {name; input_ty; output_ty; implementation}
+
+  let views : 'storage view_map tzresult =
+    let open Result_syntax in
+    let* ({name = get_accumulator_name; _} as get_accumulator) =
+      get_accumulator_view
+    in
+    return
+    @@ Script_map.update
+         get_accumulator_name
+         (Some (Ex_view get_accumulator))
+         (Script_map.empty string_t)
 end
+
+type ex_kind = Ex_kind : ('arg, 'storage) kind -> ex_kind
+
+let get_typed_kind = function
+  | Script_native_repr.Accumulator -> Ex_kind Accumulator_kind
 
 type ex_kind_and_types =
   | Ex_kind_and_types :
@@ -66,6 +111,10 @@ let get_typed_kind_and_types =
         }
       in
       Ex_kind_and_types (Accumulator_kind, {arg_type; storage_type; entrypoints})
+
+let get_views : type arg storage.
+    (arg, storage) kind -> storage view_map tzresult = function
+  | Accumulator_kind -> Accumulator_contract.views
 
 let execute (type arg storage) (ctxt, step_constants)
     (kind : (arg, storage) kind) (arg : arg) (storage : storage) :
