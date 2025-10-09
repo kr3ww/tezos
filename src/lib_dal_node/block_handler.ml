@@ -364,6 +364,75 @@ let check_attesters_attested node_ctxt committee slot_to_committee parameters
     in
     return_unit
 
+(* Check that, for tracked slots, the operator saved enough shards locally.
+   Enough means: number_of_shards / redundancy_factor to be able to reconstruct
+   the slot if needed. *)
+let _check_operator_saved_shards_for_tracked_slots node_ctxt parameters
+    ~block_level =
+  let open Lwt_result_syntax in
+  (* Read tracked slots from the operator/controller profile only *)
+  let tracked_slot_indices =
+    match
+      Profile_manager.get_profiles @@ Node_context.get_profile_ctxt node_ctxt
+    with
+    | Controller profile -> Controller_profiles.get_all_slot_indexes profile
+    | Bootstrap -> []
+  in
+  if tracked_slot_indices = [] then return_unit
+  else
+    let store = Node_context.get_store node_ctxt in
+    let shards_store = Store.shards store in
+    let published_level =
+      Int32.(sub block_level (of_int parameters.Types.attestation_lag))
+    in
+    if published_level <= 1l then return_unit
+    else
+      let shards_per_slot = parameters.cryptobox_parameters.number_of_shards in
+      let redundancy = parameters.cryptobox_parameters.redundancy_factor in
+      let min_to_save = shards_per_slot / redundancy in
+      (* Per-slot check: count saved shards and warn if below threshold *)
+      let check_num_saved_shards_for_slot_id ~slot_index =
+        let open Lwt_syntax in
+        let* saved_shards_count =
+          Store.Shards.count_values
+            shards_store
+            {slot_level = published_level; slot_index}
+        in
+        match saved_shards_count with
+        | Ok n when n < min_to_save ->
+            Format.eprintf
+              "[DAL][operator] Warning at attested_level=%ld \
+               (published_level=%ld): saved %d/%d shards for slot %d (min \
+               %d).@."
+              block_level
+              published_level
+              n
+              shards_per_slot
+              slot_index
+              min_to_save ;
+            Lwt.return_unit
+        | Ok _ -> Lwt.return_unit
+        | Error _err ->
+            (* Could not read store for this slot; warn and treat as undersatisfied *)
+            Format.eprintf
+              "[DAL][operator] Warning at attested_level=%ld \
+               (published_level=%ld): failed to count shards for slot %d; \
+               treating as below threshold (min %d/%d).@."
+              block_level
+              published_level
+              slot_index
+              min_to_save
+              shards_per_slot ;
+            Lwt.return_unit
+      in
+      (* Iterate only over tracked slots at the target published_level *)
+      let*! () =
+        Lwt_list.iter_s
+          (fun slot_index -> check_num_saved_shards_for_slot_id ~slot_index)
+          tracked_slot_indices
+      in
+      return_unit
+
 let process_commitments ctxt cctxt store proto_parameters block_level
     (module Plugin : Dal_plugin.T) =
   let open Lwt_result_syntax in
