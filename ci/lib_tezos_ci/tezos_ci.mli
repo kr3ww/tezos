@@ -280,7 +280,7 @@ module Image : sig
   type t
 
   (** Register an external image of the given [image_path]. *)
-  val mk_external : image_path:string -> t
+  (*val mk_external : image_path:string -> t*)
 end
 
 (** Changesets are used to specify [changes:] clauses in rules.
