@@ -1,5 +1,7 @@
-use anyhow::{Result, anyhow};
+use anyhow::{Context, Result, anyhow};
 use std::{io, pin::Pin, str::FromStr, time::Duration};
+use tezos_crypto_rs::hash::{BlockHash, ContractKt1Hash, ContractTz1Hash};
+use tezos_data_encoding::types::Narith;
 use tokio_util::{
     codec::{FramedRead, LinesCodec},
     io::StreamReader,
@@ -45,12 +47,22 @@ impl OctezClient {
         });
         Ok(response_stream.boxed())
     }
+
+    pub async fn get_tz1_manager_counter(&self, address: &String) -> Result<Narith> {
+        let url = self.endpoint.join(&format!(
+            "chains/main/blocks/head/context/contracts/{address}/counter"
+        ))?;
+        let response = self.client.get(url).send().await?;
+        let read = response.bytes().await?;
+        serde_json::from_slice::<Narith>(&read).context("Failed to parse manager counter")
+    }
 }
 
 /// Response structure for block monitoring, containing the block level information.
 #[derive(Debug, Deserialize)]
 pub struct BlockMetadata {
     pub level: BlockLevel,
+    pub hash: BlockHash,
 }
 
 type BlockLevel = u32;
@@ -60,4 +72,29 @@ type BlockStream = Pin<Box<dyn Stream<Item = Result<BlockMetadata>>>>;
 pub struct Inbox {
     pub level: BlockLevel,
     pub messages: Messages,
+}
+
+#[tokio::test]
+async fn test_monitor_blocks() -> Result<()> {
+    let client = OctezClient::new("http://localhost:8732")?;
+    let mut stream = client.monitor_blocks().await?;
+
+    while let Some(message) = stream.next().await {
+        match message {
+            Ok(block) => println!("New block: {block:?}"),
+            Err(e) => eprintln!("Error: {e:?}"),
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn test_get_tz1_manager_counter() -> Result<()> {
+    let client = OctezClient::new("http://localhost:8732")?;
+    let tz1address = ContractTz1Hash::from_str("tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb")?;
+    let counter = client
+        .get_tz1_manager_counter(&tz1address.to_base58_check())
+        .await?;
+    println!("Counter: {counter:?}");
+    Ok(())
 }
