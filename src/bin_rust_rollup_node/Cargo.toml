@@ -4,3 +4,4 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+octez-riscv = { git = "https://github.com/tezos/riscv-pvm", branch = "rvrn/hackathon", version = "0.0.0" }
