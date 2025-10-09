@@ -13,8 +13,10 @@ run-activate:
 run-originate:
 	eval ./scripts/originate.sh
 
+run-old-rn:
+	eval ./scripts/old-rn.sh
 
 # Script for the demo scenario we want to run
 # run-node needs to run in another instance
 demo: build
-	./scripts/demo.sh  
+	./scripts/demo.sh
