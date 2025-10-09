@@ -6,7 +6,11 @@
 /// The whole module is inspired of `src/proto_alpha/lib_protocol/operation_repr.ml` to represent the operation
 use crate::contract::Contract;
 use crate::entrypoint::Entrypoint;
-use tezos_crypto_rs::{hash::BlsSignature, public_key::PublicKey, public_key_hash::PublicKeyHash};
+use tezos_crypto_rs::{
+    hash::{BlsSignature, SmartRollupCommitmentHash, SmartRollupHash, SmartRollupStateHash},
+    public_key::PublicKey,
+    public_key_hash::PublicKeyHash,
+};
 use tezos_data_encoding::{enc::BinWriter, nom::NomReader, types::Narith, types::WithDefaultValue};
 
 #[derive(PartialEq, Debug, Clone, NomReader, BinWriter)]
@@ -19,7 +23,12 @@ pub enum OperationContent {
     #[encoding(tag = 109)]
     Origination(ManagerOperationContent<OriginationContent>),
     #[encoding(tag = 110)]
+    // SC_ROLLUP_OPERATION_TAG_OFFSET = 200;
     Delegation(ManagerOperationContent<DelegationContent>),
+    #[encoding(tag = 202)] // SC_ROLLUP_OPERATION_TAG_OFFSET + 2
+    ScRollupCement(ScRollupCementContent),
+    #[encoding(tag = 203)] // SC_ROLLUP_OPERATION_TAG_OFFSET + 3
+    ScRollupPublish(ScRollupPublishContent),
 }
 
 #[derive(PartialEq, Debug, Clone, NomReader, BinWriter)]
@@ -30,6 +39,24 @@ pub struct ManagerOperationContent<Op> {
     pub gas_limit: Narith,
     pub storage_limit: Narith,
     pub operation: Op,
+}
+#[derive(PartialEq, Debug, Clone, NomReader, BinWriter)]
+pub struct ScRollupCementContent {
+    pub address: SmartRollupHash,
+}
+
+#[derive(PartialEq, Debug, Clone, NomReader, BinWriter)]
+pub struct ScRollupCommitment {
+    pub inbox_level: i32,
+    pub predecessor: SmartRollupCommitmentHash,
+    pub number_of_ticks: i64,
+    pub compressed_state: SmartRollupStateHash,
+}
+
+#[derive(PartialEq, Debug, Clone, NomReader, BinWriter)]
+pub struct ScRollupPublishContent {
+    pub address: SmartRollupHash,
+    pub commitment: ScRollupCommitment,
 }
 
 #[derive(PartialEq, Debug, Clone, NomReader, BinWriter)]
