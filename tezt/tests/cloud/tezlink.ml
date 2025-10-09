@@ -838,6 +838,16 @@ let register (module Cli : Scenarios_cli.Tezlink) =
                     let* internal_port =
                       init_umami tezlink_sequencer_agent ~rpc_url ~tzkt_api_url
                     in
+                    let umami_endpoint =
+                      Client.Foreign_endpoint
+                        (Endpoint.make ~host:full_name ~scheme:"https" ~port ())
+                    in
+                    let* () =
+                      add_service
+                        cloud
+                        ~name:"Umami web"
+                        ~url:(Client.string_of_endpoint umami_endpoint)
+                    in
                     let proxy_pass =
                       let endpoint =
                         Client.Foreign_endpoint
