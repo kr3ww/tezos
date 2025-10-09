@@ -75,7 +75,7 @@ impl OctezClient {
 #[derive(Debug, Deserialize)]
 pub struct BlockMetadata {
     pub level: BlockLevel,
-    pub hash: BlockHash,
+    pub branch: BlockHash,
 }
 
 type BlockLevel = u32;
