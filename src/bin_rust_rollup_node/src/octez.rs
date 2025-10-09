@@ -56,6 +56,19 @@ impl OctezClient {
         let read = response.bytes().await?;
         serde_json::from_slice::<Narith>(&read).context("Failed to parse manager counter")
     }
+
+    // TODO To be tested
+    pub async fn inject_operation(&self, operation: &Vec<u8>) -> Result<String> {
+        let url = self.endpoint.join("injection/operation?chain=main")?;
+        let response = self
+            .client
+            .post(url)
+            .body(hex::encode(operation))
+            .send()
+            .await?;
+        let read = response.bytes().await?;
+        serde_json::from_slice::<String>(&read).context("Failed to parse operation injection response")
+    }
 }
 
 /// Response structure for block monitoring, containing the block level information.
