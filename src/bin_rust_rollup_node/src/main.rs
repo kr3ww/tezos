@@ -13,6 +13,9 @@ pub struct Cli {
     pub rpc_node_url: String,
 }
 
+
+use rust_rollup_node::run::run;
+
 #[tokio::main]
 async fn main() {
     let cli = Cli::parse();
@@ -20,4 +23,13 @@ async fn main() {
     println!("Rollup address: {}", cli.rollup_address);
     println!("Operator secret key: {}", cli.operator_sk);
     println!("RPC Node URL: {}", cli.rpc_node_url);
+
+    let endpoint = "http://localhost:18731";
+    tokio::select! {
+        result = run(endpoint) => {
+            if let Err(e) = result {
+                println!("Run failed: {e:?}");
+            }
+        }
+     };
 }

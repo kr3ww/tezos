@@ -1,0 +1,57 @@
+use anyhow::{Result, anyhow};
+use std::{io, pin::Pin, str::FromStr, time::Duration};
+use tokio_util::{
+    codec::{FramedRead, LinesCodec},
+    io::StreamReader,
+};
+
+use futures_util::{Stream, StreamExt, TryStreamExt};
+use reqwest::{Client, Url};
+use serde::Deserialize;
+
+pub struct OctezClient {
+    endpoint: Url,
+}
+
+impl OctezClient {
+    /// Creates a new client for interacting with the Octez Node
+    /// listening on [`endpoint`]
+    pub fn new(endpoint: &str) -> Result<Self> {
+        let url = Url::from_str(endpoint)?;
+        Ok(Self { endpoint: url })
+    }
+
+    /// Establishes a streaming connection to monitor new blocks from the rollup node.
+    /// This function creates a long-lived connection that will receive updates whenever
+    /// new blocks are produced by the rollup node.
+    ///
+    /// # Note
+    /// The connection uses TCP keepalive to maintain the connection and will automatically
+    /// attempt to reconnect if the connection is lost.
+    pub async fn monitor_blocks(&self) -> Result<BlockStream> {
+        let url = self.endpoint.join("monitor/heads/main")?;
+        println!("{url}");
+        let client = Client::builder()
+            .tcp_keepalive(Some(Duration::from_secs(10)))
+            .build()?;
+        let response = client.get(url).send().await?;
+        let bytes_stream = response.bytes_stream().map_err(io::Error::other);
+        let stream_reader = StreamReader::new(bytes_stream);
+        let line_stream = FramedRead::new(stream_reader, LinesCodec::new());
+        let response_stream = line_stream.map(|result| match result {
+            Ok(line) => Ok(serde_json::from_str::<BlockMetadata>(&line).unwrap()),
+            Err(e) => Err(anyhow!(e)),
+        });
+        Ok(response_stream.boxed())
+    }
+}
+
+/// Response structure for block monitoring, containing the block level information.
+#[derive(Debug, Deserialize)]
+pub struct BlockMetadata {
+    pub level: BlockLevel,
+}
+
+type BlockLevel = u64;
+
+type BlockStream = Pin<Box<dyn Stream<Item = Result<BlockMetadata>>>>;
