@@ -36,10 +36,7 @@ use tezos_crypto_rs::{
     },
     public_key::PublicKey,
 };
-use tezos_data_encoding::{
-    enc::{BinError, BinWriter},
-    types::Narith,
-};
+use tezos_data_encoding::{enc::BinWriter, types::Narith};
 use tezos_protocol::operation::{
     ManagerOperationContent, OperationContent, ScRollupCommitment, ScRollupPublishContent,
 };

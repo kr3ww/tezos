@@ -1,6 +1,6 @@
 use anyhow::{Context, Result, anyhow};
 use std::{io, pin::Pin, str::FromStr, time::Duration};
-use tezos_crypto_rs::hash::{BlockHash, ContractKt1Hash, ContractTz1Hash};
+use tezos_crypto_rs::hash::BlockHash;
 use tezos_data_encoding::types::Narith;
 use tokio_util::{
     codec::{FramedRead, LinesCodec},
@@ -91,7 +91,7 @@ async fn test_monitor_blocks() -> Result<()> {
 #[tokio::test]
 async fn test_get_tz1_manager_counter() -> Result<()> {
     let client = OctezClient::new("http://localhost:8732")?;
-    let tz1address = ContractTz1Hash::from_str("tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb")?;
+    let tz1address = tezos_crypto_rs::hash::ContractTz1Hash::from_str("tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb")?;
     let counter = client
         .get_tz1_manager_counter(&tz1address.to_base58_check())
         .await?;
