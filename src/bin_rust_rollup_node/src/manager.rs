@@ -1,11 +1,12 @@
 use crate::octez::Inbox;
 use core::panic;
 use octez_riscv::{
-    pvm::{hooks::{NoHooks, StdoutDebugHooks}, node_pvm::NodePvm, PvmInput},
+    pvm::{hooks::StdoutDebugHooks, node_pvm::NodePvm, PvmInput},
     storage::Hash,
 };
 use sha2::{Digest, Sha256};
-use std::{collections::VecDeque, fs, sync::mpsc};
+use std::{collections::VecDeque, fs, time::Duration};
+use futures::channel::mpsc::UnboundedReceiver;
 
 struct Commit {
     level: u64,
@@ -31,7 +32,7 @@ fn read_boot_sector_binary(path: &str, checksum: &str) -> Vec<u8> {
     binary
 }
 
-struct Manager {
+pub struct Manager {
     level: u32,
     pvm: NodePvm,
     inbox_queue: VecDeque<Inbox>,
@@ -39,7 +40,7 @@ struct Manager {
 }
 
 impl Manager {
-    fn new(boot_sector: &[u8]) -> Self {
+    pub fn new(boot_sector: &[u8]) -> Self {
         let mut pvm = NodePvm::empty();
 
         if let Ok(kernel_path) = str::from_utf8(boot_sector) {
@@ -51,7 +52,6 @@ impl Manager {
                 pvm.install_boot_sector(kernel_path.as_bytes());
             }
         }
-        pvm.install_boot_sector(boot_sector);
         let level = pvm.get_current_level().unwrap_or(0);
 
         Self {
@@ -112,5 +112,26 @@ impl Manager {
 
     fn send_commits() {
         // form a commitment to the current state
+    }
+
+    pub fn sync_manager(&self, mut rx: UnboundedReceiver<Inbox>) {
+        loop {
+            match rx.try_next() {
+                Ok(Some(inbox)) => {
+                    println!("Received inbox: {inbox:?}")
+                },
+                Ok(None) => {
+                    println!("Channel closed abruptly");
+                    break;
+                }
+                Err(_) => {
+                    // Err indicates there was no messages but the channel
+                    // is still open
+                    std::thread::sleep(Duration::from_millis(1000));
+                },
+            }
+
+        }
+
     }
 }

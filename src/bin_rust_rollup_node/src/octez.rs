@@ -100,13 +100,6 @@ type Messages = Vec<String>;
 type BlockStream = Pin<Box<dyn Stream<Item = Result<BlockMetadata>>>>;
 
 #[derive(Debug, Deserialize)]
-pub struct Inbox2 {
-    pub level: BlockLevel,
-    pub block_hash: String,
-    pub messages: Vec<String>,
-}
-
-#[derive(Debug, Deserialize)]
 pub struct Inbox {
     pub level: BlockLevel,
     pub block_hash: BlockHash,
