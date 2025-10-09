@@ -184,9 +184,9 @@ let init_reboot_counter evm_state =
     ~value:initial_reboot_counter
     evm_state
 
-let init ~kernel =
+let init ~kernel ~kind =
   let open Lwt_result_syntax in
-  let evm_state = Pvm.State.empty (module Irmin_context) Pvm_types.Wasm () in
+  let evm_state = Pvm.State.empty kind () in
   let* evm_state =
     Pvm.Kernel.start ~tree:evm_state Tezos_scoru_wasm.Wasm_pvm_state.V3 kernel
   in

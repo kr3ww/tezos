@@ -35,6 +35,7 @@ let test_wasm_runtime_id () =
       ~kernel:
         (On_disk
            "../../kernel_latest/kernel/tests/resources/mainnet_kernel.wasm")
+      ~kind:Pvm_types.Wasm
   in
   let tree = expect_ok "Should be able to create an initial state" tree in
   let tree = Pvm.Wasm_internal.to_irmin_exn tree in

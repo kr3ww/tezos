@@ -103,7 +103,6 @@ let load ~pool ?network ?smart_rollup_address ~data_dir
   let* index =
     Pvm.Context.(
       load
-        (module Irmin_context)
         Pvm_types.Wasm
         ~cache_size:100_000
         Read_only

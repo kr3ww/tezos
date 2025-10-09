@@ -140,7 +140,6 @@ module Context : sig
       [cache_size] allows to change the LRU cache size of Irmin
       (100_000 by default at irmin-pack/config.ml *)
   val load :
-    ('repo, 'tree) impl ->
     Pvm_types.kind ->
     cache_size:int ->
     ?async_domain:bool ->
@@ -180,7 +179,7 @@ module State : sig
   type t = Context.tree
 
   (** [empty ()] is the empty PVM state. *)
-  val empty : ('repo, 'tree) Context.impl -> Pvm_types.kind ->  unit -> t
+  val empty : Pvm_types.kind -> unit -> t
 
   val get : _ Context.t -> t Lwt.t
 

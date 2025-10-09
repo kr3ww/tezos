@@ -130,16 +130,19 @@ module Context = struct
 
   let equiv = Context.equiv
 
-  let load : type tree repo.
-      (repo, tree) impl ->
+  let impl_of_pvm_kind kind : (module S) =
+    match kind with Pvm_types.Wasm -> (module Irmin_context)
+
+  let load :
       Pvm_types.kind ->
       cache_size:int ->
       ?async_domain:bool ->
       'a Access_mode.t ->
       string ->
       'a index tzresult Lwt.t =
-   fun (module Impl) kind ~cache_size ?async_domain mode path ->
+   fun kind ~cache_size ?async_domain mode path ->
     let open Lwt_result_syntax in
+    let module Impl = (val impl_of_pvm_kind kind) in
     let* index = Impl.load ~cache_size ?async_domain mode path in
     return @@ make_index ~index ~impl:(module Impl) ~kind
 
@@ -185,8 +188,8 @@ end
 module State = struct
   type t = Context.tree
 
-  let empty : type tree repo. (repo, tree) Context.impl -> Pvm_types.kind -> unit -> t =
-   fun (module Impl) kind () ->
+  let empty kind () =
+    let module Impl = (val Context.impl_of_pvm_kind kind) in
     let tree = Impl.PVMState.empty () in
     Context.make_tree ~tree ~impl:(module Impl) ~kind
 
@@ -222,7 +225,8 @@ module Wasm_internal = struct
     | _ -> raise (Invalid_argument "Not an Irmin tree")
 
   let of_irmin : Irmin_context.tree -> Context.tree =
-   fun tree -> Context.make_tree ~tree ~impl:(module Irmin_context) ~kind:Pvm_types.Wasm
+   fun tree ->
+    Context.make_tree ~tree ~impl:(module Irmin_context) ~kind:Pvm_types.Wasm
 end
 
 module Kernel = struct

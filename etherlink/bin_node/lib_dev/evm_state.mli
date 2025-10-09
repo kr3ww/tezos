@@ -40,7 +40,7 @@ val execute :
   t tzresult Lwt.t
 
 (** [init ~kernel] initializes the local [evm_state] with [kernel]. *)
-val init : kernel:Pvm_types.kernel -> t tzresult Lwt.t
+val init : kernel:Pvm_types.kernel -> kind:Pvm_types.kind -> t tzresult Lwt.t
 
 (** [modify ~key ~value evm_state] sets [value] at [key] in the local EVM
     state. *)
