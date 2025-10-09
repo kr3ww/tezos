@@ -198,3 +198,5 @@ etherlink/scripts/docker-compose/mainnet-docker-compose/.etherlink-mainnet-data/
 
 # Etherlink benchmarks
 node_modules/
+
+.envrc

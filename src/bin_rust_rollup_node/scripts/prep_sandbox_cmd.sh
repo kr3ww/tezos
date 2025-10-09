@@ -19,6 +19,10 @@ sb_bake() {
 
 # Setup l1
 
+# FIXME: generate staker account
+# print secret key
+# fund with 20kXTZ
+
 # This command to setup the node
 # sb_node
 
