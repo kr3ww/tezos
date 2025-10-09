@@ -1,4 +1,4 @@
-use crate::listener::OctezClient;
+use crate::octez::OctezClient;
 use anyhow::Result;
 use futures_util::StreamExt;
 
