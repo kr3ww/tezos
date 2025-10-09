@@ -5,3 +5,8 @@ edition = "2024"
 
 [dependencies]
 octez-riscv = { git = "https://github.com/tezos/riscv-pvm", branch = "rvrn/hackathon", version = "0.0.0" }
+tokio = { version = "1", features = ["full"] }
+reqwest = { version = "0.12", features = ["json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
