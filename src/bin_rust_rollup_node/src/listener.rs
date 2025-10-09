@@ -30,7 +30,6 @@ impl OctezClient {
     /// attempt to reconnect if the connection is lost.
     pub async fn monitor_blocks(&self) -> Result<BlockStream> {
         let url = self.endpoint.join("monitor/heads/main")?;
-        println!("{url}");
         let client = Client::builder()
             .tcp_keepalive(Some(Duration::from_secs(10)))
             .build()?;

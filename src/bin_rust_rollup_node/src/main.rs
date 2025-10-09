@@ -9,7 +9,7 @@ pub struct Cli {
     #[arg(long, short = 'o')]
     pub operator_sk: String,
 
-    #[arg(long, short = 'r', default_value = "127.0.0.1:18731")]
+    #[arg(long, short = 'r', default_value = "http://127.0.0.1:18731")]
     pub rpc_node_url: String,
 }
 
@@ -23,10 +23,9 @@ async fn main() {
     println!("Rollup address: {}", cli.rollup_address);
     println!("Operator secret key: {}", cli.operator_sk);
     println!("RPC Node URL: {}", cli.rpc_node_url);
-
-    let endpoint = "http://localhost:18731";
+    
     tokio::select! {
-        result = run(endpoint) => {
+        result = run(&cli.rpc_node_url) => {
             if let Err(e) = result {
                 println!("Run failed: {e:?}");
             }
