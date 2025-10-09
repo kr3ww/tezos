@@ -15,5 +15,9 @@ pub struct Cli {
 
 #[tokio::main]
 async fn main() {
-    println!("Hello, world!");
+    let cli = Cli::parse();
+
+    println!("Rollup address: {}", cli.rollup_address);
+    println!("Commiter: {}", cli.commiter);
+    println!("RPC Node URL: {}", cli.rpc_node_url);
 }
