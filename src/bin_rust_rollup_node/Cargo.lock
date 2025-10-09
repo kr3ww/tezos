@@ -2316,6 +2316,7 @@ dependencies = [
  "anyhow",
  "clap",
  "futures-util",
+ "hex",
  "http",
  "octez-riscv",
  "pretty_assertions",
