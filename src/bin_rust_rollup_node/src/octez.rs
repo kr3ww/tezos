@@ -1,4 +1,4 @@
-use anyhow::{Context, Result, anyhow};
+use anyhow::{anyhow, Context, Result};
 use std::{io, pin::Pin, str::FromStr, time::Duration};
 use tezos_crypto_rs::hash::{BlockHash, ContractTz1Hash, OperationHash};
 use tezos_data_encoding::types::Narith;
@@ -112,6 +112,83 @@ impl OctezClient {
         let response = self.client.get(url).send().await?;
         Ok(response.json().await?)
     }
+
+    pub async fn genesis_info(&self, rollup_address: &str) -> Result<RollupMetadata> {
+        let url = self.octez_node_endpoint.join(&format!(
+            "chains/main/blocks/head/context/smart_rollups/smart_rollup/{rollup_address}/genesis_info"
+        ))?;
+        let response = self.client.get(url).send().await?;
+        if response.status() == 404 {
+            panic!("Could not find smart rollup {rollup_address}.");
+        }
+        let metadata = response.json::<RollupMetadata>().await?;
+
+        Ok(metadata)
+    }
+
+    pub async fn fetch_block_ops(&self, level: u32) -> Result<Vec<Operation>> {
+        let url = self
+            .octez_node_endpoint
+            .join(&format!("/chains/main/blocks/{level}/operations"))?;
+
+        let response = self.client.get(url).send().await?;
+
+        let ops = response.json::<Vec<Vec<Operation>>>().await?;
+
+        Ok(ops.into_iter().flatten().collect())
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RollupMetadata {
+    pub level: BlockLevel,
+    //    pub commitment_hash: tezos_crypto_rs::hash::SmartRollupCommitmentHash,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Operation {
+    pub protocol: String,
+    pub chain_id: String,
+    pub hash: String,
+    pub branch: String,
+    pub contents: Vec<OpContents>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct OpContents {
+    pub kind: String,
+    pub source: Option<String>,
+    pub pvm_kind: Option<PVMKind>,
+    pub kernel: Option<String>,
+    pub fee: Option<String>,
+    pub counter: Option<String>,
+    pub gas_limit: Option<String>,
+    pub storage_limit: Option<String>,
+    pub metadata: Option<OriginationMetadata>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct OriginationMetadata {
+    pub operation_result: Option<OpResult>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct OpResult {
+    pub status: Option<String>,
+    pub genesis_commitment_hash: Option<String>,
+    pub address: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Clone)]
+#[serde(rename_all = "lowercase")]
+pub enum PVMKind {
+    RiscV,
+    WASM,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct BlockData {
+    pub level: BlockLevel,
 }
 
 /// Response structure for block monitoring, containing the block level information.
