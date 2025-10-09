@@ -31,8 +31,8 @@ use anyhow::{Context, Result};
 use tezos_crypto_rs::{
     PublicKeyWithHash,
     hash::{
-        BlockHash, HashTrait, SecretKeyEd25519, SmartRollupCommitmentHash, SmartRollupHash,
-        SmartRollupStateHash, UnknownSignature,
+        BlockHash, HashTrait, PublicKeyEd25519, SecretKeyEd25519, SmartRollupCommitmentHash,
+        SmartRollupHash, SmartRollupStateHash, UnknownSignature,
     },
     public_key::PublicKey,
 };
@@ -73,20 +73,20 @@ pub struct CommiterManager {
     /// Last published commitment hash; initialized to the genesis hash.
     predecessor: SmartRollupCommitmentHash,
     /// Manager counter (must be incremented for each operation).
-    manager_counter: u64,
+    manager_counter: Narith,
 }
 
 impl CommiterManager {
     pub fn new(
         hash: SmartRollupHash,
         secret_key: SecretKeyEd25519,
-        public_key: PublicKey,
-        manager_counter: u64,
+        public_key: PublicKeyEd25519,
+        manager_counter: Narith,
     ) -> Result<Self> {
         Ok(Self {
             rollup_address: hash,
             secret_key,
-            public_key,
+            public_key: PublicKey::Ed25519(public_key),
             predecessor: SmartRollupCommitmentHash::from_base58_check(GENESIS_COMMITMENT_HASH)
                 .context("Failed to parse genesis commitment hash")?,
             manager_counter,
@@ -146,11 +146,11 @@ impl CommiterManager {
         commitment: ScRollupCommitment,
         current_client_branch: BlockHash,
     ) -> Result<Vec<u8>> {
-        self.manager_counter += 1;
+        self.manager_counter.0 += 1_u64;
         let manager_operation = ManagerOperationContent {
             source: self.public_key.pk_hash(),
             fee: Narith(FIXED_FEE.into()),
-            counter: self.manager_counter.into(),
+            counter: self.manager_counter.clone(),
             gas_limit: FIXED_GAS_LIMIT.into(),
             storage_limit: FIXED_STORAGE_LIMIT.into(),
             operation: ScRollupPublishContent {
@@ -235,9 +235,11 @@ mod tests {
             "edsk374vBXxokNBqxst83TKnWrGwbh5t1EwihFbDjmt8vHdUQtmUGq",
         )
         .context("Failed to parse example secret key")?;
-        let pk = PublicKey::from_b58check("edpku5kY8BK3Jvd76tyNBJLneyEDZMSaR1Yqr6djYzyUPiEcTbDyZ9")
-            .context("Failed to parse example public key")?;
-        let mut mgr = CommiterManager::new(rollup_hash, sk, pk, 0)?;
+        let pk = PublicKeyEd25519::from_b58check(
+            "edpku5kY8BK3Jvd76tyNBJLneyEDZMSaR1Yqr6djYzyUPiEcTbDyZ9",
+        )
+        .context("Failed to parse example public key")?;
+        let mut mgr = CommiterManager::new(rollup_hash, sk, pk, Narith(0_u64.into()))?;
         let commitment = mgr.commit(0, 0)?;
         assert_eq!(commitment.inbox_level, 0);
         assert_eq!(commitment.number_of_ticks, 0);
@@ -267,9 +269,11 @@ mod tests {
             "edsk374vBXxokNBqxst83TKnWrGwbh5t1EwihFbDjmt8vHdUQtmUGq",
         )
         .context("Failed to parse example secret key")?;
-        let pk = PublicKey::from_b58check("edpku5kY8BK3Jvd76tyNBJLneyEDZMSaR1Yqr6djYzyUPiEcTbDyZ9")
-            .context("Failed to parse example public key")?;
-        let mut mgr = CommiterManager::new(rollup_hash, sk, pk, 0)?;
+        let pk = PublicKeyEd25519::from_b58check(
+            "edpku5kY8BK3Jvd76tyNBJLneyEDZMSaR1Yqr6djYzyUPiEcTbDyZ9",
+        )
+        .context("Failed to parse example public key")?;
+        let mut mgr = CommiterManager::new(rollup_hash, sk, pk, Narith(0_u64.into()))?;
         let commitment = mgr.commit(0, 0)?;
         let transaction_bytes = mgr.generate_commitment_transaction(commitment, branch)?;
         assert!(!transaction_bytes.is_empty());
