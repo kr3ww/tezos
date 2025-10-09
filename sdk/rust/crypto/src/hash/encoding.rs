@@ -50,6 +50,8 @@ encode_hash!(P256Signature);
 encode_hash!(BlsSignature);
 encode_hash!(NonceHash);
 encode_hash!(SmartRollupHash);
+encode_hash!(SmartRollupCommitmentHash);
+encode_hash!(SmartRollupStateHash);
 
 macro_rules! hash_nom_reader {
     ($hash_name:ident) => {
