@@ -9,5 +9,5 @@ run-node:
 
 # Script for the demo scenario we want to run
 # run-node needs to run in another instance
-demo: build:
+demo: build
 	./scripts/demo.sh  
