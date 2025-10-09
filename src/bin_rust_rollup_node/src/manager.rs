@@ -89,7 +89,7 @@ impl Manager {
                 let input = PvmInput::InboxMessage {
                     inbox_level: self.level,
                     message_counter: message_counter as u64,
-                    payload,
+                    payload: payload.as_bytes(),
                 };
 
                 let accepted = self.pvm.set_input(input);

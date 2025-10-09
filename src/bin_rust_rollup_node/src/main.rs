@@ -8,11 +8,14 @@ pub struct Cli {
     #[arg(long, short = 'a')]
     pub rollup_address: String,
 
-    #[arg(long, short = 'o')]
+    #[arg(long, short = 'o', default_value = "edsk39qAm1fiMjgmPkw1EgQYkMzkJezLNewd7PLNHTkr6w9XA2zdfo")]
     pub operator_sk: String,
 
     #[arg(long, short = 'r', default_value = "http://127.0.0.1:18731")]
     pub rpc_node_url: String,
+
+    #[arg(long, short = 'e', default_value = "http://127.0.0.1:8932")]
+    pub rollup_node_url: String,
 
     #[arg(long, short = 'f', default_value = "./kernel.log")]
     pub kernel_debug_log_file: Box<Path>
@@ -41,7 +44,7 @@ async fn main() -> anyhow::Result<()> {
 
     println!("[INFO]: octez-node RPC Node URL: {}", cli.rpc_node_url);
 
-    let client = OctezClient::new(&cli.rpc_node_url)?;
+    let client = OctezClient::new(&cli.rpc_node_url, &cli.rollup_node_url)?;
 
     // FIXME: retrieve origination message/level
 

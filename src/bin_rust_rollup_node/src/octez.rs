@@ -1,6 +1,5 @@
 use anyhow::{Context, Result, anyhow};
 use std::{io, pin::Pin, str::FromStr, time::Duration};
-use tezos_crypto_rs::hash::BlockHash;
 use tezos_data_encoding::types::Narith;
 use tokio_util::{
     codec::{FramedRead, LinesCodec},
@@ -14,18 +13,24 @@ use serde::Deserialize;
 #[derive(Clone)]
 pub struct OctezClient {
     client: Client,
-    endpoint: Url,
+    octez_node_endpoint: Url,
+    octez_rollup_node_endpoint: Url,
 }
 
 impl OctezClient {
     /// Creates a new client for interacting with the Octez Node
     /// listening on [`endpoint`]
-    pub fn new(endpoint: &str) -> Result<Self> {
-        let endpoint = Url::from_str(endpoint)?;
+    pub fn new(octez_node_endpoint: &str, octez_rollup_node_endpoint: &str) -> Result<Self> {
+        let octez_node_endpoint = Url::from_str(octez_node_endpoint)?;
+        let octez_rollup_node_endpoint = Url::from_str(octez_rollup_node_endpoint)?;
         let client = Client::builder()
             .tcp_keepalive(Some(Duration::from_secs(10)))
             .build()?;
-        Ok(Self { client, endpoint })
+        Ok(Self {
+            client,
+            octez_node_endpoint,
+            octez_rollup_node_endpoint,
+        })
     }
 
     /// Establishes a streaming connection to monitor new blocks from the rollup node.
@@ -36,7 +41,7 @@ impl OctezClient {
     /// The connection uses TCP keepalive to maintain the connection and will automatically
     /// attempt to reconnect if the connection is lost.
     pub async fn monitor_blocks(&self) -> Result<BlockStream> {
-        let url = self.endpoint.join("monitor/heads/main")?;
+        let url = self.octez_node_endpoint.join("monitor/heads/main")?;
         let response = self.client.get(url).send().await?;
         let bytes_stream = response.bytes_stream().map_err(io::Error::other);
         let stream_reader = StreamReader::new(bytes_stream);
@@ -49,7 +54,7 @@ impl OctezClient {
     }
 
     pub async fn get_tz1_manager_counter(&self, address: &String) -> Result<Narith> {
-        let url = self.endpoint.join(&format!(
+        let url = self.octez_node_endpoint.join(&format!(
             "chains/main/blocks/head/context/contracts/{address}/counter"
         ))?;
         let response = self.client.get(url).send().await?;
@@ -59,7 +64,9 @@ impl OctezClient {
 
     // TODO To be tested
     pub async fn inject_operation(&self, operation: &Vec<u8>) -> Result<String> {
-        let url = self.endpoint.join("injection/operation?chain=main")?;
+        let url = self
+            .octez_node_endpoint
+            .join("injection/operation?chain=main")?;
         let response = self
             .client
             .post(url)
@@ -67,7 +74,17 @@ impl OctezClient {
             .send()
             .await?;
         let read = response.bytes().await?;
-        serde_json::from_slice::<String>(&read).context("Failed to parse operation injection response")
+        serde_json::from_slice::<String>(&read)
+            .context("Failed to parse operation injection response")
+    }
+
+    /// Fetch inbox from rollup node
+    pub async fn fetch_inbox(&self, block_level: u32) -> Result<Inbox> {
+        let url = self
+            .octez_rollup_node_endpoint
+            .join(format!("global/block/{}", block_level - 1).as_str())?;
+        let response = self.client.get(url).send().await?;
+        Ok(response.json().await?)
     }
 }
 
@@ -75,21 +92,30 @@ impl OctezClient {
 #[derive(Debug, Deserialize)]
 pub struct BlockMetadata {
     pub level: BlockLevel,
-    pub branch: BlockHash,
 }
 
 type BlockLevel = u32;
-type Messages = Vec<Vec<u8>>;
+type BlockHash = String;
+type Messages = Vec<String>;
 type BlockStream = Pin<Box<dyn Stream<Item = Result<BlockMetadata>>>>;
 
+#[derive(Debug, Deserialize)]
+pub struct Inbox2 {
+    pub level: BlockLevel,
+    pub block_hash: String,
+    pub messages: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct Inbox {
     pub level: BlockLevel,
+    pub block_hash: BlockHash,
     pub messages: Messages,
 }
 
 #[tokio::test]
 async fn test_monitor_blocks() -> Result<()> {
-    let client = OctezClient::new("http://localhost:8732")?;
+    let client = OctezClient::new("http://localhost:8732", "http://localhost:8932")?;
     let mut stream = client.monitor_blocks().await?;
 
     while let Some(message) = stream.next().await {
@@ -103,8 +129,9 @@ async fn test_monitor_blocks() -> Result<()> {
 
 #[tokio::test]
 async fn test_get_tz1_manager_counter() -> Result<()> {
-    let client = OctezClient::new("http://localhost:8732")?;
-    let tz1address = tezos_crypto_rs::hash::ContractTz1Hash::from_str("tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb")?;
+    let client = OctezClient::new("http://localhost:8732", "http://localhost:8932")?;
+    let tz1address =
+        tezos_crypto_rs::hash::ContractTz1Hash::from_str("tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb")?;
     let counter = client
         .get_tz1_manager_counter(&tz1address.to_base58_check())
         .await?;
