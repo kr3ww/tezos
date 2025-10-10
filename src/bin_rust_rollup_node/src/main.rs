@@ -1,12 +1,13 @@
 use clap::Parser;
+use rust_rollup_node::commitment::CommiterManager;
 use rust_rollup_node::manager::Manager;
 use rust_rollup_node::octez::Inbox;
 use rust_rollup_node::octez::OctezClient;
 use rust_rollup_node::origination;
 use rust_rollup_node::run::sync_inbox;
 use std::path::Path;
-use tezos_crypto_rs::hash::{SeedEd25519, SmartRollupHash};
 use tezos_crypto_rs::PublicKeyWithHash;
+use tezos_crypto_rs::hash::{SeedEd25519, SmartRollupHash};
 
 #[derive(Debug, Clone, Parser)]
 pub struct Cli {
@@ -52,13 +53,29 @@ async fn main() -> anyhow::Result<()> {
     // retrieve origination message/level
     let rollup_metadata = origination::retrieve(&rollup_address, &client).await?;
 
-    let mut manager = Manager::new(&rollup_metadata.msg, &cli.kernel_debug_log_file, rollup_metadata.level, rollup_address)?;
+    let mut manager = Manager::new(
+        &rollup_metadata.msg,
+        &cli.kernel_debug_log_file,
+        rollup_metadata.level,
+        rollup_address.clone(),
+    )?;
 
     // FIXME: spawn the monitor -> manager channel
     let (inbox_tx, inbox_rx) = futures::channel::mpsc::unbounded::<Inbox>();
     let manager_sync = tokio::task::spawn_blocking(move || manager.sync_manager(inbox_rx));
     // FIXME: spawn the manager -> committer channel
 
+    // Since im unaware of how tokio works here is a demo of how to use the l1 commitment publisher
+    /*  // Initialize the commitment publisher
+       let manager = client.get_tz1_manager_counter(&operator_pk.pk_hash()).await?;
+       let mut commitment_publisher = CommiterManager::new(rollup_address, operator_sk, operator_pk, manager)?;
+
+       // Exemple of publishing a commitment to L1
+       let branch = client.get_recent_head_blockhash().await?;
+       let commitment = commitment_publisher.commit(1 : inbox_level, 1 : number_of_ticks , rollup_state can be easily added you just have to edit the method)?;
+       let transaction_bytes = commitment_publisher.generate_commitment_transaction(commitment, branch)?;
+       let _l1_op_hash = client.inject_operation(&transaction_bytes).await?;
+    */
     tokio::select! {
 
        result = sync_inbox(client.clone(), inbox_tx) => {
