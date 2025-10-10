@@ -1,3 +1,5 @@
+#!/usr/bin/env bash
+
 # Assumes the environment is populated with the required aliases from prep_sandbox_cmd.sh
 
 ROOTDIR=$(

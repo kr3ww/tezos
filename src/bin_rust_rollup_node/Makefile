@@ -23,3 +23,6 @@ run-baker:
 # run-node needs to run in another instance
 demo: build
 	./scripts/demo.sh
+
+full-demo:
+	./scripts/full-demo.sh
