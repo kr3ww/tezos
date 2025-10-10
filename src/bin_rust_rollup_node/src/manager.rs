@@ -60,12 +60,13 @@ impl Manager {
         commitment_period_in_blocks: u64,
         commit_tx: UnboundedSender<Commit>,
     ) -> anyhow::Result<Self> {
-        let hooks = Hooks {
-            file: std::fs::File::create(debug_log)?,
+        let mut hooks = Hooks {
+             file: std::fs::File::create(debug_log)?
         };
-
+        
         let mut metadata: Vec<u8> = address.into();
-        metadata.extend_from_slice(origination_level.to_le_bytes().as_ref());
+        // big endian for reasons
+        metadata.extend_from_slice(origination_level.to_be_bytes().as_ref());
 
         let mut pvm = NodePvm::empty();
 
@@ -83,8 +84,8 @@ impl Manager {
         }
         let level = pvm.get_current_level().unwrap_or(origination_level);
 
-        // run until input :)
-        pvm.compute_step_many(NoHooks, usize::MAX);
+        // run until input :) 
+        pvm.compute_step_many(&mut hooks, usize::MAX);
 
         Ok(Self {
             level,
@@ -116,20 +117,6 @@ impl Manager {
             self.level = inbox.level;
 
             for (message_counter, payload) in inbox.messages.iter().enumerate() {
-                let input = PvmInput::InboxMessage {
-                    inbox_level: self.level,
-                    message_counter: message_counter as u64,
-                    payload: payload.as_bytes(),
-                };
-
-                let accepted = self.pvm.set_input(input);
-                if !accepted {
-                    panic!("PVM rejected input at level {}", self.level);
-                }
-
-                let steps = self.pvm.compute_step_many(&mut self.hooks, usize::MAX);
-                eprintln!("ran for {steps}");
-
                 loop {
                     let status = self.pvm.get_status();
                     eprintln!("pvm status {status:?}");
@@ -144,6 +131,22 @@ impl Manager {
                         }
                     }
                 }
+
+                let bytes = hex::decode(payload).unwrap();
+                let input = PvmInput::InboxMessage {
+                    inbox_level: self.level,
+                    message_counter: message_counter as u64,
+                    payload: bytes.as_ref(),
+                };
+
+                let accepted = self.pvm.set_input(input);
+                if !accepted {
+                    panic!("PVM rejected input at level {}", self.level);
+                }
+
+                let steps = self.pvm.compute_step_many(&mut self.hooks, usize::MAX);
+                eprintln!("ran for {steps}");
+
             }
 
             self.blocks_since_commit += 1;
@@ -197,7 +200,9 @@ struct Hooks {
 
 impl PvmHooks for &'_ mut Hooks {
     fn write_debug_bytes(&mut self, bytes: &[u8]) {
-        let _ = self.file.write_all(bytes);
-        let _ = self.file.flush();
+        std::io::stderr().write_all(bytes).unwrap();
+        std::io::stderr().flush().unwrap();
+        let _ = self.file.write_all(bytes).unwrap();
+        let _ = self.file.flush().unwrap();
     }
 }

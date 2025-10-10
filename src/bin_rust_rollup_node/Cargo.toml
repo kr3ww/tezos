@@ -5,7 +5,7 @@ edition = "2024"
 
 [dependencies]
 clap = "4.5.48"
-octez-riscv = { git = "https://github.com/tezos/riscv-pvm", branch = "rvrn/hackathon", version = "0.0.0" }
+octez-riscv = { git = "https://github.com/tezos/riscv-pvm", rev = "ffdd7b976f9a98f3140d8080b1119354afb04356", version = "0.0.0" }
 tokio = { version = "1", features = ["full"] }
 tokio-util = "0.7.16"
 reqwest = { version = "0.12", features = ["json", "stream"] }
