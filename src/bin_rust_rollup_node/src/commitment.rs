@@ -42,11 +42,11 @@ use tezos_protocol::operation::{
 };
 
 /// Default fixed gas limit used when producing manager operations.
-const FIXED_GAS_LIMIT: u64 = 1_040_000;
+const FIXED_GAS_LIMIT: u64 = 40_000;
 /// Default fixed storage limit used when producing manager operations.
-const FIXED_STORAGE_LIMIT: u64 = 10000;
+const FIXED_STORAGE_LIMIT: u64 = 0;
 /// Default fixed fee used when producing manager operations.
-const FIXED_FEE: u64 = 1;
+const FIXED_FEE: u64 = 10_000;
 /// Genesis commitment hash (32 zero bytes).
 const GENESIS_COMMITMENT_HASH: &str = "src12UJzB8mg7yU6nWPzicH7ofJbFjyJEbHvwtZdfRXi8DQHNp1LY8";
 
@@ -273,7 +273,7 @@ mod tests {
         )
         .context("Failed to parse example public key")?;
         let mut mgr = CommiterManager::new(rollup_hash, sk, pk, Narith(0_u64.into()))?;
-        let commitment = mgr.commit(0, 0)?;
+        let commitment = mgr.commit(1, 1)?;
         let transaction_bytes = mgr.generate_commitment_transaction(commitment, branch)?;
         assert!(!transaction_bytes.is_empty());
         Ok(())
@@ -304,7 +304,7 @@ mod tests {
             .context("Failed to get manager counter")?;
 
         let mut mgr = CommiterManager::new(rollup_hash, sk, pk, counter)?;
-        let commitment = mgr.commit(0, 0)?;
+        let commitment = mgr.commit(1, 1)?;
         let transaction_bytes = mgr.generate_commitment_transaction(commitment, branch)?;
         let op_hash = client
             .inject_operation(&transaction_bytes)

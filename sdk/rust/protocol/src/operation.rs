@@ -47,10 +47,10 @@ pub struct ScRollupCementContent {
 
 #[derive(PartialEq, Debug, Clone, NomReader, BinWriter)]
 pub struct ScRollupCommitment {
+    pub compressed_state: SmartRollupStateHash,
     pub inbox_level: i32,
     pub predecessor: SmartRollupCommitmentHash,
     pub number_of_ticks: i64,
-    pub compressed_state: SmartRollupStateHash,
 }
 
 #[derive(PartialEq, Debug, Clone, NomReader, BinWriter)]
