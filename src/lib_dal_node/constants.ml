@@ -58,6 +58,11 @@ let cache_size =
    slots multiplied by the attestation lag, which sounds reasonable. *)
 let slot_id_cache_size = 32 * 8
 
+(* This cache is used only for data waiting for attestation. Older data info
+   is retrieved from skip lists.
+   i.e. we need [number_of_slots * attestation_lag] *)
+let statuses_cache_size = 32 * 8
+
 let shards_verification_sampling_frequency = 100
 
 let amplification_timeout = 120.
