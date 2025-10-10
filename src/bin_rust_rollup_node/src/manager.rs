@@ -7,11 +7,12 @@ use octez_riscv::{
 };
 use sha2::{Digest, Sha256};
 use std::{collections::VecDeque, fs, time::Duration};
+use tezos_crypto_rs::hash::{HashTrait, SmartRollupStateHash};
 
 struct Commit {
     level: u64,
-    root_hash: Hash,
-    steps: u64,
+    root_hash: SmartRollupStateHash,
+    ticks: u64,
 }
 
 fn verify_checksum(contents: &[u8], checksum: &str) -> bool {
@@ -83,8 +84,6 @@ impl Manager {
 
             self.level += 1;
 
-            let mut steps = 0_u64;
-
             for (message_counter, payload) in inbox.messages.iter().enumerate() {
                 let input = PvmInput::InboxMessage {
                     inbox_level: self.level,
@@ -97,16 +96,18 @@ impl Manager {
                     panic!("PVM rejected input at level {}", self.level);
                 }
 
-                steps = steps
-                    .wrapping_add(self.pvm.compute_step_many(StdoutDebugHooks, usize::MAX) as u64);
+                let _ = self.pvm.compute_step_many(StdoutDebugHooks, usize::MAX);
             }
 
             let root_hash = self.pvm.hash();
 
+            let ticks = self.pvm.get_tick();
+
             self.commit_queue.push_back(Commit {
                 level: self.level as u64,
-                root_hash,
-                steps,
+                root_hash: SmartRollupStateHash::try_from_bytes(root_hash.as_ref())
+                    .expect("root hash is correct length"),
+                ticks,
             });
         }
     }

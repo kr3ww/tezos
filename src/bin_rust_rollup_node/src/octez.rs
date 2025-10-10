@@ -50,7 +50,7 @@ impl OctezClient {
             Ok(line) => {
                 let block_meta = serde_json::from_str::<BlockMetadata>(&line).unwrap();
                 if block_meta.level == 3 {
-                    return Err(anyhow!("Waiting 1 more level"))
+                    return Err(anyhow!("Waiting 1 more level"));
                 }
                 Ok(block_meta)
             }
