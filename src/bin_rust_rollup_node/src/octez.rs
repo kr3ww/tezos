@@ -72,9 +72,7 @@ impl OctezClient {
         ))?;
         let response = self.client.get(url).send().await?;
         if !response.status().is_success() {
-            anyhow::bail!(
-                "Failed to get counter for address {address}: HTTP {response:?}"
-            );
+            anyhow::bail!("Failed to get counter for address {address}: HTTP {response:?}");
         }
         let counter = response.json::<Narith>().await?;
         Ok(counter)

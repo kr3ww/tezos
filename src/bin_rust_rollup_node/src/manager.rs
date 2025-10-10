@@ -1,6 +1,6 @@
 use crate::octez::Inbox;
 use core::panic;
-use futures::channel::mpsc::UnboundedReceiver;
+use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender};
 use octez_riscv::{
     machine_state::block_cache::block,
     machine_state::memory::Address,
@@ -15,10 +15,10 @@ use sha2::{Digest, Sha256};
 use std::{collections::VecDeque, fs, io::Write, path::Path, time::Duration};
 use tezos_crypto_rs::hash::{HashTrait, SmartRollupHash, SmartRollupStateHash};
 
-struct Commit {
-    level: u64,
-    root_hash: SmartRollupStateHash,
-    ticks: u64,
+pub struct Commit {
+    pub level: i32,
+    pub root_hash: SmartRollupStateHash,
+    pub ticks: i64,
 }
 
 fn verify_checksum(contents: &[u8], checksum: &str) -> bool {
@@ -48,6 +48,7 @@ pub struct Manager {
     metadata: Vec<u8>,
     commitment_period_in_blocks: u64,
     blocks_since_commit: u64,
+    commit_tx: UnboundedSender<Commit>,
 }
 
 impl Manager {
@@ -57,6 +58,7 @@ impl Manager {
         origination_level: u32,
         address: SmartRollupHash,
         commitment_period_in_blocks: u64,
+        commit_tx: UnboundedSender<Commit>,
     ) -> anyhow::Result<Self> {
         let hooks = Hooks {
             file: std::fs::File::create(debug_log)?,
@@ -93,6 +95,7 @@ impl Manager {
             metadata,
             commitment_period_in_blocks,
             blocks_since_commit: 0,
+            commit_tx,
         })
     }
 
@@ -150,10 +153,10 @@ impl Manager {
                 let ticks = self.pvm.get_tick();
 
                 self.commit_queue.push_back(Commit {
-                    level: self.level as u64,
+                    level: self.level as i32,
                     root_hash: SmartRollupStateHash::try_from_bytes(root_hash.as_ref())
                         .expect("root hash is correct length"),
-                    ticks,
+                    ticks: ticks as i64,
                 });
 
                 self.blocks_since_commit = 0;
