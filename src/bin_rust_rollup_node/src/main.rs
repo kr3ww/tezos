@@ -1,4 +1,3 @@
-use anyhow::Result;
 use clap::Parser;
 use rust_rollup_node::manager::Manager;
 use rust_rollup_node::octez::Inbox;
@@ -6,8 +5,7 @@ use rust_rollup_node::octez::OctezClient;
 use rust_rollup_node::origination;
 use rust_rollup_node::run::sync_inbox;
 use std::path::Path;
-use tezos_crypto_rs::hash::SeedEd25519;
-use tezos_crypto_rs::hash::SmartRollupHash;
+use tezos_crypto_rs::hash::{SeedEd25519, SmartRollupHash};
 use tezos_crypto_rs::PublicKeyWithHash;
 
 #[derive(Debug, Clone, Parser)]
@@ -52,7 +50,7 @@ async fn main() -> anyhow::Result<()> {
     let client = OctezClient::new(&cli.rpc_node_url, &cli.rollup_node_url)?;
 
     // retrieve origination message/level
-    let rollup_metadata = origination::retrieve(&cli.rollup_address, &client).await?;
+    let rollup_metadata = origination::retrieve(&rollup_address, &client).await?;
 
     let mut manager = Manager::new(&rollup_metadata.msg, &cli.kernel_debug_log_file, rollup_metadata.level, rollup_address)?;
 

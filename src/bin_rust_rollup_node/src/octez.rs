@@ -1,6 +1,6 @@
-use anyhow::{Context, Result, anyhow};
+use anyhow::{anyhow, Context, Result};
 use std::{io, pin::Pin, str::FromStr, time::Duration};
-use tezos_crypto_rs::hash::{BlockHash, ContractTz1Hash, OperationHash};
+use tezos_crypto_rs::hash::{BlockHash, ContractTz1Hash, OperationHash, SmartRollupHash};
 use tezos_data_encoding::types::Narith;
 use tokio_util::{
     codec::{FramedRead, LinesCodec},
@@ -128,7 +128,7 @@ impl OctezClient {
         Ok(constants.smart_rollup_commitment_period_in_blocks)
     }
 
-    pub async fn genesis_info(&self, rollup_address: &str) -> Result<RollupMetadata> {
+    pub async fn genesis_info(&self, rollup_address: &SmartRollupHash) -> Result<RollupMetadata> {
         let url = self.octez_node_endpoint.join(&format!(
             "chains/main/blocks/head/context/smart_rollups/smart_rollup/{rollup_address}/genesis_info"
         ))?;
@@ -157,7 +157,7 @@ impl OctezClient {
 #[derive(Debug, Deserialize)]
 pub struct RollupMetadata {
     pub level: BlockLevel,
-    //    pub commitment_hash: tezos_crypto_rs::hash::SmartRollupCommitmentHash,
+    pub commitment_hash: tezos_crypto_rs::hash::SmartRollupCommitmentHash,
 }
 
 #[derive(Debug, Deserialize)]
@@ -190,8 +190,8 @@ pub struct OriginationMetadata {
 #[derive(Debug, Deserialize)]
 pub struct OpResult {
     pub status: Option<String>,
-    pub genesis_commitment_hash: Option<String>,
-    pub address: Option<String>,
+    pub genesis_commitment_hash: Option<tezos_crypto_rs::hash::SmartRollupCommitmentHash>,
+    pub address: Option<SmartRollupHash>,
 }
 
 #[derive(Debug, Deserialize, Clone)]
