@@ -78,11 +78,11 @@ impl Manager {
                 panic!(
                     "Inbox level {} does not match expected level {}",
                     inbox.level,
-                    self.level + 1
+                    self.level.wrapping_add(1)
                 );
             }
 
-            self.level += 1;
+            self.level = inbox.level;
 
             for (message_counter, payload) in inbox.messages.iter().enumerate() {
                 let input = PvmInput::InboxMessage {

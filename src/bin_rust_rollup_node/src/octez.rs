@@ -1,4 +1,4 @@
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use std::{io, pin::Pin, str::FromStr, time::Duration};
 use tezos_crypto_rs::hash::{BlockHash, ContractTz1Hash, OperationHash};
 use tezos_data_encoding::types::Narith;
@@ -10,6 +10,11 @@ use tokio_util::{
 use futures_util::{Stream, StreamExt, TryStreamExt};
 use reqwest::{Client, Url};
 use serde::Deserialize;
+
+#[derive(Deserialize, Debug)]
+struct Constants {
+    smart_rollup_commitment_period_in_blocks: u64,
+}
 
 #[derive(Clone)]
 pub struct OctezClient {
@@ -111,6 +116,16 @@ impl OctezClient {
             .join(format!("global/block/{}", block_level - 1).as_str())?;
         let response = self.client.get(url).send().await?;
         Ok(response.json().await?)
+    }
+
+    /// Fetch the commitment period in blocks.
+    pub async fn fetch_commitment_period(&self) -> Result<u64> {
+        let url = self
+            .octez_node_endpoint
+            .join("chains/main/blocks/head/context/constants")?;
+        let response = self.client.get(url).send().await?;
+        let constants: Constants = response.json().await?;
+        Ok(constants.smart_rollup_commitment_period_in_blocks)
     }
 
     pub async fn genesis_info(&self, rollup_address: &str) -> Result<RollupMetadata> {
@@ -228,6 +243,14 @@ async fn test_get_tz1_manager_counter() -> Result<()> {
         tezos_crypto_rs::hash::ContractTz1Hash::from_str("tz1doqsvVZg2QRJzkALppxdSPee8sZLvm3fB")?;
     let counter = client.get_tz1_manager_counter(&tz1address).await?;
     println!("Counter: {counter:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn test_fetch_commitment_period() -> Result<()> {
+    let client = OctezClient::new("http://localhost:18731", "http://localhost:8932")?;
+    let period = client.fetch_commitment_period().await?;
+    println!("Commitment period in blocks: {period}");
     Ok(())
 }
 
