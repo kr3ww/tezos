@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 
 ROOTDIR=$(
-  if command -v jj >/dev/null 2>&1; then
-    jj root
-  elif command -v git >/dev/null 2>&1; then
+  if command -v git >/dev/null 2>&1; then
     git rev-parse --show-toplevel
+  elif command -v jj >/dev/null 2>&1; then
+    jj root
   fi
 )
-
 # Running sandbox node & client
 sb_node() {
     "$ROOTDIR"/src/bin_node/octez-sandboxed-node.sh 1 --connections 0
