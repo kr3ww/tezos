@@ -60,10 +60,12 @@ pub trait Verbosity {
 #[macro_export]
 macro_rules! log {
     ($host: expr, $level: expr, $fmt: expr $(, $arg:expr)*)  => {
+        {
         if $host.verbosity() >= $level {
             let msg = format!("[{}] {}\n", $level, format_args!($fmt $(, $arg)*));
             $crate::debug_str!($host, &msg);
         }
+    }
     };
 }
 
