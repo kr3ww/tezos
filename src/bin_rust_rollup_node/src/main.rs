@@ -59,6 +59,22 @@ async fn main() -> anyhow::Result<()> {
 
     let (commit_tx, commit_rx) = futures::channel::mpsc::unbounded::<Commit>();
 
+    // Initialize the commitment publisher
+    let commitment_manager = client
+        .get_tz1_manager_counter(&operator_pk.pk_hash())
+        .await?;
+    let mut commitment_publisher = CommiterManager::new(
+        rollup_address.clone(),
+        operator_sk,
+        operator_pk,
+        commitment_manager,
+    )?;
+
+    let commiter_client = client.clone();
+    let commit_sync = tokio::task::spawn_blocking(move || {
+        commitment_publisher.sync_commiter(commit_rx, commiter_client);
+    });
+
     let mut manager = Manager::new(
         &rollup_metadata.msg,
         &cli.kernel_debug_log_file,
@@ -73,13 +89,6 @@ async fn main() -> anyhow::Result<()> {
 
     let manager_sync = tokio::task::spawn_blocking(move || manager.sync_manager(inbox_rx));
     // FIXME: spawn the manager -> committer channel
-
-    // Initialize the commitment publisher
-    let manager = client
-        .get_tz1_manager_counter(&operator_pk.pk_hash())
-        .await?;
-    let mut commitment_publisher =
-        CommiterManager::new(rollup_address, operator_sk, operator_pk, manager)?;
 
     // Since im unaware of how tokio works here is a demo of how to use the l1 commitment publisher
     /*  // Initialize the commitment publisher
