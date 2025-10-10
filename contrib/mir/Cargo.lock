@@ -1333,6 +1333,7 @@ dependencies = [
 [[package]]
 name = "tezos_crypto_rs"
 version = "0.6.0"
+source = "git+https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf6400411c8e74fbd75e2e9500df99993aa124b2"
 dependencies = [
  "anyhow",
  "blst",
@@ -1358,6 +1359,7 @@ dependencies = [
 [[package]]
 name = "tezos_data_encoding"
 version = "0.6.0"
+source = "git+https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf6400411c8e74fbd75e2e9500df99993aa124b2"
 dependencies = [
  "bit-vec 0.6.3",
  "bitvec",
@@ -1374,6 +1376,7 @@ dependencies = [
 [[package]]
 name = "tezos_data_encoding_derive"
 version = "0.6.0"
+source = "git+https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf6400411c8e74fbd75e2e9500df99993aa124b2"
 dependencies = [
  "lazy_static",
  "once_cell",

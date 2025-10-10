@@ -12,8 +12,8 @@ checked = "0.5"
 thiserror = "1.0"
 logos = "0.14.2"
 hex = "0.4"
-tezos_data_encoding = { path = "../../sdk/rust/encoding" }
-tezos_crypto_rs = { path = "../../sdk/rust/crypto", default-features = false}
+tezos_data_encoding = { version = "0.6", git = "https://gitlab.com/tezos/tezos.git", rev = "bf6400411c8e74fbd75e2e9500df99993aa124b2" }
+tezos_crypto_rs = { version = "0.6", git = "https://gitlab.com/tezos/tezos.git", rev = "bf6400411c8e74fbd75e2e9500df99993aa124b2", default-features = false }
 typed-arena = "2"
 base58 = "0.2"
 cryptoxide = "0.4"
