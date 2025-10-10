@@ -94,7 +94,7 @@ async fn main() -> anyhow::Result<()> {
     */
     tokio::select! {
 
-       result = sync_inbox(client.clone(), inbox_tx) => {
+       result = sync_inbox(client.clone(), inbox_tx, rollup_metadata.level) => {
            if let Err(e) = result {
                println!("Sync inbox failed: {e:?}");
            }

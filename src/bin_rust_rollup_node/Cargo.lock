@@ -2273,6 +2273,7 @@ dependencies = [
  "tezos_crypto_rs 0.6.0",
  "tezos_data_encoding 0.6.0",
  "tokio",
+ "tokio-stream",
  "tokio-util",
 ]
 
@@ -3044,6 +3045,18 @@ checksum = "bbae76ab933c85776efabc971569dd6119c580d8f5d448769dec1764bf796ef2"
 dependencies = [
  "native-tls",
  "tokio",
+]
+
+[[package]]
+name = "tokio-stream"
+version = "0.1.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eca58d7bba4a75707817a2c44174253f9236b2d5fbd055602e9d5c07c139a047"
+dependencies = [
+ "futures-core",
+ "pin-project-lite",
+ "tokio",
+ "tokio-util",
 ]
 
 [[package]]

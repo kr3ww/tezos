@@ -112,6 +112,22 @@ impl OctezClient {
         serde_json::from_slice::<BlockHash>(&read).context("Failed to parse head block hash")
     }
 
+    pub async fn get_head_level(&self) -> Result<BlockLevel> {
+        #[derive(Deserialize)]
+        struct BlockLevelResponse {
+            level: u32
+        }
+
+        let url = self
+            .octez_node_endpoint
+            .join("chains/main/blocks/head/header")?;
+        let response = self.client.get(url).send().await?;
+        let BlockLevelResponse {
+            level
+        } = response.json().await?;
+        Ok(level)
+    }
+
     /// Fetch inbox from rollup node
     pub async fn fetch_inbox(&self, block_level: u32) -> Result<Inbox> {
         let url = self
