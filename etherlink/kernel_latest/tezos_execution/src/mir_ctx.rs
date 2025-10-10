@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::account_storage::TezlinkImplicitAccount;
 use crate::address::OriginationNonce;
 use crate::context::{big_maps::*, Context};
 use crate::get_contract_entrypoint;
@@ -37,7 +38,7 @@ pub struct TcCtx<Host, Context, Gas> {
 }
 
 pub struct OperationCtx<'operation> {
-    pub source: &'operation PublicKeyHash,
+    pub source: &'operation TezlinkImplicitAccount,
     pub counter: &'operation mut u128,
     pub origination_nonce: &'operation mut OriginationNonce,
 }
@@ -77,7 +78,14 @@ macro_rules! make_default_ctx {
         };
         let mut operation_ctx = OperationCtx {
             counter: &mut operation_counter,
-            source: &"tz1TSbthBCECxmnABv73icw7yyyvUWFLAoSP".try_into().unwrap(),
+            source: &TezlinkImplicitAccount::from_public_key_hash(
+                $context,
+                &tezos_crypto_rs::public_key_hash::PublicKeyHash::from_b58check(
+                    "tz1TSbthBCECxmnABv73icw7yyyvUWFLAoSP",
+                )
+                .unwrap(),
+            )
+            .unwrap(),
             origination_nonce: &mut origination_nonce,
         };
         let mut $ctx = Ctx {
@@ -166,7 +174,7 @@ impl<'a, Host: Runtime> CtxTrait<'a>
     }
 
     fn source(&self) -> PublicKeyHash {
-        self.operation_ctx.source.clone()
+        self.operation_ctx.source.pkh().clone()
     }
 
     fn amount(&self) -> i64 {
