@@ -42,11 +42,11 @@ use tezos_protocol::operation::{
 };
 
 /// Default fixed gas limit used when producing manager operations.
-const FIXED_GAS_LIMIT: u64 = 40_000;
+const FIXED_GAS_LIMIT: u64 = 4_000;
 /// Default fixed storage limit used when producing manager operations.
 const FIXED_STORAGE_LIMIT: u64 = 0;
 /// Default fixed fee used when producing manager operations.
-const FIXED_FEE: u64 = 10_000;
+const FIXED_FEE: u64 = 3_000;
 /// Genesis commitment hash (32 zero bytes).
 const GENESIS_COMMITMENT_HASH: &str = "src12UJzB8mg7yU6nWPzicH7ofJbFjyJEbHvwtZdfRXi8DQHNp1LY8";
 
@@ -231,11 +231,11 @@ mod tests {
         )
         .context("Failed to parse example rollup hash 'sr19fMYrr5C4qqvQqQrDSjtP31GcrWjodzvg'")?;
         let sk = SecretKeyEd25519::from_base58_check(
-            "edsk374vBXxokNBqxst83TKnWrGwbh5t1EwihFbDjmt8vHdUQtmUGq",
+            "edsk39qAm1fiMjgmPkw1EgQYkMzkJezLNewd7PLNHTkr6w9XA2zdfo",
         )
         .context("Failed to parse example secret key")?;
         let pk = PublicKeyEd25519::from_b58check(
-            "edpku5kY8BK3Jvd76tyNBJLneyEDZMSaR1Yqr6djYzyUPiEcTbDyZ9",
+            "edpktzNbDAUjUk697W7gYg2CRuBQjyPxbEg8dLccYYwKSKvkPvjtV9",
         )
         .context("Failed to parse example public key")?;
         let mut mgr = CommiterManager::new(rollup_hash, sk, pk, Narith(0_u64.into()))?;
@@ -265,11 +265,11 @@ mod tests {
         )
         .context("Failed to parse example rollup hash 'sr1Gbpa1gunSUkyqP7yeD1qqyChaQNVjUMDr'")?;
         let sk = SecretKeyEd25519::from_base58_check(
-            "edsk374vBXxokNBqxst83TKnWrGwbh5t1EwihFbDjmt8vHdUQtmUGq",
+            "edsk39qAm1fiMjgmPkw1EgQYkMzkJezLNewd7PLNHTkr6w9XA2zdfo",
         )
         .context("Failed to parse example secret key")?;
         let pk = PublicKeyEd25519::from_b58check(
-            "edpku5kY8BK3Jvd76tyNBJLneyEDZMSaR1Yqr6djYzyUPiEcTbDyZ9",
+            "edpktzNbDAUjUk697W7gYg2CRuBQjyPxbEg8dLccYYwKSKvkPvjtV9",
         )
         .context("Failed to parse example public key")?;
         let mut mgr = CommiterManager::new(rollup_hash, sk, pk, Narith(0_u64.into()))?;
@@ -286,14 +286,14 @@ mod tests {
         )
         .context("Failed to parse example rollup hash 'sr1Gbpa1gunSUkyqP7yeD1qqyChaQNVjUMDr'")?;
         let sk = SecretKeyEd25519::from_base58_check(
-            "edsk374vBXxokNBqxst83TKnWrGwbh5t1EwihFbDjmt8vHdUQtmUGq",
+            "edsk39qAm1fiMjgmPkw1EgQYkMzkJezLNewd7PLNHTkr6w9XA2zdfo",
         )
         .context("Failed to parse example secret key")?;
         let pk = PublicKeyEd25519::from_b58check(
-            "edpku5kY8BK3Jvd76tyNBJLneyEDZMSaR1Yqr6djYzyUPiEcTbDyZ9",
+            "edpktzNbDAUjUk697W7gYg2CRuBQjyPxbEg8dLccYYwKSKvkPvjtV9",
         )
         .context("Failed to parse example public key")?;
-        let client = OctezClient::new("http://localhost:8732", "http://localhost:8932")?;
+        let client = OctezClient::new("http://localhost:18731", "http://localhost:8932")?;
         let branch = client
             .get_recent_head_blockhash()
             .await

@@ -71,8 +71,13 @@ impl OctezClient {
             "chains/main/blocks/head/context/contracts/{address}/counter"
         ))?;
         let response = self.client.get(url).send().await?;
-        let read = response.bytes().await?;
-        serde_json::from_slice::<Narith>(&read).context("Failed to parse manager counter")
+        if !response.status().is_success() {
+            anyhow::bail!(
+                "Failed to get counter for address {address}: HTTP {response:?}"
+            );
+        }
+        let counter = response.json::<Narith>().await?;
+        Ok(counter)
     }
 
     pub async fn inject_operation(&self, operation: &[u8]) -> Result<OperationHash> {
@@ -224,7 +229,7 @@ pub struct Inbox {
 
 #[tokio::test]
 async fn test_monitor_blocks() -> Result<()> {
-    let client = OctezClient::new("http://localhost:8732", "http://localhost:8932")?;
+    let client = OctezClient::new("http://localhost:18731", "http://localhost:8932")?;
     let mut stream = client.monitor_blocks().await?;
 
     while let Some(message) = stream.next().await {
@@ -238,9 +243,9 @@ async fn test_monitor_blocks() -> Result<()> {
 
 #[tokio::test]
 async fn test_get_tz1_manager_counter() -> Result<()> {
-    let client = OctezClient::new("http://localhost:8732", "http://localhost:8932")?;
+    let client = OctezClient::new("http://localhost:18731", "http://localhost:8932")?;
     let tz1address =
-        tezos_crypto_rs::hash::ContractTz1Hash::from_str("tz1doqsvVZg2QRJzkALppxdSPee8sZLvm3fB")?;
+        tezos_crypto_rs::hash::ContractTz1Hash::from_str("tz1gjaF81ZRRvdzjobyfVNsAeSC6PScjfQwN")?;
     let counter = client.get_tz1_manager_counter(&tz1address).await?;
     println!("Counter: {counter:?}");
     Ok(())
@@ -256,7 +261,7 @@ async fn test_fetch_commitment_period() -> Result<()> {
 
 #[tokio::test]
 async fn test_get_finalised_head_blockhash() -> Result<()> {
-    let client = OctezClient::new("http://localhost:8732", "http://localhost:8932")?;
+    let client = OctezClient::new("http://localhost:18731", "http://localhost:8932")?;
     let blockhash = client.get_recent_head_blockhash().await?;
     println!("Block hash: {blockhash:?}");
     Ok(())
