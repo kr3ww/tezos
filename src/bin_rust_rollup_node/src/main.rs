@@ -53,11 +53,14 @@ async fn main() -> anyhow::Result<()> {
     // retrieve origination message/level
     let rollup_metadata = origination::retrieve(&rollup_address, &client).await?;
 
+    let commitment_period_in_blocks = client.fetch_commitment_period().await?;
+
     let mut manager = Manager::new(
         &rollup_metadata.msg,
         &cli.kernel_debug_log_file,
         rollup_metadata.level,
         rollup_address.clone(),
+        commitment_period_in_blocks,
     )?;
 
     // FIXME: spawn the monitor -> manager channel

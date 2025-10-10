@@ -1,4 +1,4 @@
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use std::{io, pin::Pin, str::FromStr, time::Duration};
 use tezos_crypto_rs::hash::{BlockHash, ContractTz1Hash, OperationHash, SmartRollupHash};
 use tezos_data_encoding::types::Narith;

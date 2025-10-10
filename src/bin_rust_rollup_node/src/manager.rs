@@ -2,7 +2,14 @@ use crate::octez::Inbox;
 use core::panic;
 use futures::channel::mpsc::UnboundedReceiver;
 use octez_riscv::{
-    machine_state::memory::Address, pvm::{hooks::{NoHooks, PvmHooks, StdoutDebugHooks}, node_pvm::NodePvm, PvmInput, PvmStatus}, storage::Hash
+    machine_state::block_cache::block,
+    machine_state::memory::Address,
+    pvm::{
+        PvmInput, PvmStatus,
+        hooks::{NoHooks, PvmHooks, StdoutDebugHooks},
+        node_pvm::NodePvm,
+    },
+    storage::Hash,
 };
 use sha2::{Digest, Sha256};
 use std::{collections::VecDeque, fs, io::Write, path::Path, time::Duration};
@@ -39,12 +46,20 @@ pub struct Manager {
     commit_queue: VecDeque<Commit>,
     hooks: Hooks,
     metadata: Vec<u8>,
+    commitment_period_in_blocks: u64,
+    blocks_since_commit: u64,
 }
 
 impl Manager {
-    pub fn new(boot_sector: &[u8], debug_log: &Path, origination_level: u32, address: SmartRollupHash) -> anyhow::Result<Self> {
+    pub fn new(
+        boot_sector: &[u8],
+        debug_log: &Path,
+        origination_level: u32,
+        address: SmartRollupHash,
+        commitment_period_in_blocks: u64,
+    ) -> anyhow::Result<Self> {
         let hooks = Hooks {
-            file: std::fs::File::create(debug_log)?
+            file: std::fs::File::create(debug_log)?,
         };
 
         let mut metadata: Vec<u8> = address.into();
@@ -66,7 +81,7 @@ impl Manager {
         }
         let level = pvm.get_current_level().unwrap_or(origination_level);
 
-        // run until input :) 
+        // run until input :)
         pvm.compute_step_many(NoHooks, usize::MAX);
 
         Ok(Self {
@@ -75,7 +90,9 @@ impl Manager {
             inbox_queue: VecDeque::new(),
             commit_queue: VecDeque::new(),
             hooks,
-            metadata
+            metadata,
+            commitment_period_in_blocks,
+            blocks_since_commit: 0,
         })
     }
 
@@ -84,11 +101,6 @@ impl Manager {
     }
 
     fn process_inboxes(&mut self) {
-        // Process all pending inboxes
-        // For each inbox
-        // check the level that the PVM is at.
-        // ensure the inbox level is 1 greater than the PVM level.
-        // If so, create a PVM input type and pass it in to set input.
         while let Some(inbox) = self.inbox_queue.pop_front() {
             if inbox.level != self.level.wrapping_add(1) {
                 panic!(
@@ -118,30 +130,34 @@ impl Manager {
                 loop {
                     let status = self.pvm.get_status();
                     eprintln!("pvm status {status:?}");
-                   match status {
-                       PvmStatus::Evaluating => panic!("should be waiting for input"),
-                       PvmStatus::WaitingForInput => break,
-                       PvmStatus::WaitingForReveal => {
-                           eprintln!("reveal");
-                           self.pvm.set_input(PvmInput::Reveal(&self.metadata));
-                           let steps = self.pvm.compute_step_many(&mut self.hooks, usize::MAX);
-                           eprintln!("ran for {steps}");
-
-                       }
-                   }
+                    match status {
+                        PvmStatus::Evaluating => panic!("should be waiting for input"),
+                        PvmStatus::WaitingForInput => break,
+                        PvmStatus::WaitingForReveal => {
+                            eprintln!("reveal");
+                            self.pvm.set_input(PvmInput::Reveal(&self.metadata));
+                            let steps = self.pvm.compute_step_many(&mut self.hooks, usize::MAX);
+                            eprintln!("ran for {steps}");
+                        }
+                    }
                 }
             }
 
-            let root_hash = self.pvm.hash();
+            self.blocks_since_commit += 1;
 
-            let ticks = self.pvm.get_tick();
+            if self.blocks_since_commit == self.commitment_period_in_blocks {
+                let root_hash = self.pvm.hash();
+                let ticks = self.pvm.get_tick();
 
-            self.commit_queue.push_back(Commit {
-                level: self.level as u64,
-                root_hash: SmartRollupStateHash::try_from_bytes(root_hash.as_ref())
-                    .expect("root hash is correct length"),
-                ticks,
-            });
+                self.commit_queue.push_back(Commit {
+                    level: self.level as u64,
+                    root_hash: SmartRollupStateHash::try_from_bytes(root_hash.as_ref())
+                        .expect("root hash is correct length"),
+                    ticks,
+                });
+
+                self.blocks_since_commit = 0;
+            }
         }
     }
 
@@ -152,9 +168,11 @@ impl Manager {
     pub fn sync_manager(&mut self, mut rx: UnboundedReceiver<Inbox>) {
         loop {
             match rx.try_next() {
-                Ok(Some(inbox)) => if inbox.level > self.level {
-                    self.receive_inbox(inbox);
-                    self.process_inboxes();
+                Ok(Some(inbox)) => {
+                    if inbox.level > self.level {
+                        self.receive_inbox(inbox);
+                        self.process_inboxes();
+                    }
                 }
                 Ok(None) => {
                     println!("Channel closed abruptly");
@@ -171,7 +189,7 @@ impl Manager {
 }
 
 struct Hooks {
-    file: std::fs::File
+    file: std::fs::File,
 }
 
 impl PvmHooks for &'_ mut Hooks {
