@@ -42,11 +42,11 @@ use tezos_protocol::operation::{
 };
 
 /// Default fixed gas limit used when producing manager operations.
-const FIXED_GAS_LIMIT: u64 = 0;
+const FIXED_GAS_LIMIT: u64 = 1_040_000;
 /// Default fixed storage limit used when producing manager operations.
-const FIXED_STORAGE_LIMIT: u64 = 0;
+const FIXED_STORAGE_LIMIT: u64 = 10000;
 /// Default fixed fee used when producing manager operations.
-const FIXED_FEE: u64 = 0;
+const FIXED_FEE: u64 = 1;
 /// Genesis commitment hash (32 zero bytes).
 const GENESIS_COMMITMENT_HASH: &str = "src12UJzB8mg7yU6nWPzicH7ofJbFjyJEbHvwtZdfRXi8DQHNp1LY8";
 
@@ -114,8 +114,8 @@ impl CommiterManager {
         self.predecessor = SmartRollupCommitmentHash::try_from_bytes(&commitment_hash)
             .context("Failed to compute commitment hash")?;
 
-        println!("Commitment: {output:?}");
-        println!("Commitment Hash: {}", self.predecessor);
+        println!("{output:?}");
+        println!("{:?}", self.predecessor);
         Ok(output)
     }
 
@@ -217,6 +217,8 @@ fn serialize_unsigned_operation(
 
 #[cfg(test)]
 mod tests {
+    use crate::octez::OctezClient;
+
     use super::*;
     use anyhow::{Context, Result};
     use pretty_assertions::assert_eq;
@@ -259,9 +261,9 @@ mod tests {
             BlockHash::from_base58_check("BLockGenesisGenesisGenesisGenesisGenesis1db77eJNeJ9")
                 .context("Failed to parse example block hash")?;
         let rollup_hash = SmartRollupHash::from_base58_check(
-            "sr19fMYrr5C4qqvQqQrDSjtP31GcrWjodzvg",
+            "sr1Gbpa1gunSUkyqP7yeD1qqyChaQNVjUMDr",
         )
-        .context("Failed to parse example rollup hash 'sr19fMYrr5C4qqvQqQrDSjtP31GcrWjodzvg'")?;
+        .context("Failed to parse example rollup hash 'sr1Gbpa1gunSUkyqP7yeD1qqyChaQNVjUMDr'")?;
         let sk = SecretKeyEd25519::from_base58_check(
             "edsk374vBXxokNBqxst83TKnWrGwbh5t1EwihFbDjmt8vHdUQtmUGq",
         )
@@ -274,6 +276,41 @@ mod tests {
         let commitment = mgr.commit(0, 0)?;
         let transaction_bytes = mgr.generate_commitment_transaction(commitment, branch)?;
         assert!(!transaction_bytes.is_empty());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn inject_commitment_operation() -> Result<()> {
+        let rollup_hash = SmartRollupHash::from_base58_check(
+            "sr1Gbpa1gunSUkyqP7yeD1qqyChaQNVjUMDr",
+        )
+        .context("Failed to parse example rollup hash 'sr1Gbpa1gunSUkyqP7yeD1qqyChaQNVjUMDr'")?;
+        let sk = SecretKeyEd25519::from_base58_check(
+            "edsk374vBXxokNBqxst83TKnWrGwbh5t1EwihFbDjmt8vHdUQtmUGq",
+        )
+        .context("Failed to parse example secret key")?;
+        let pk = PublicKeyEd25519::from_b58check(
+            "edpku5kY8BK3Jvd76tyNBJLneyEDZMSaR1Yqr6djYzyUPiEcTbDyZ9",
+        )
+        .context("Failed to parse example public key")?;
+        let client = OctezClient::new("http://localhost:8732", "http://localhost:8932")?;
+        let branch = client
+            .get_recent_head_blockhash()
+            .await
+            .context("Failed to get finalised head block hash")?;
+        let counter = client
+            .get_tz1_manager_counter(&pk.pk_hash())
+            .await
+            .context("Failed to get manager counter")?;
+
+        let mut mgr = CommiterManager::new(rollup_hash, sk, pk, counter)?;
+        let commitment = mgr.commit(0, 0)?;
+        let transaction_bytes = mgr.generate_commitment_transaction(commitment, branch)?;
+        let op_hash = client
+            .inject_operation(&transaction_bytes)
+            .await
+            .context("Failed to inject operation")?;
+        println!("Injected operation hash: {op_hash}");
         Ok(())
     }
 }

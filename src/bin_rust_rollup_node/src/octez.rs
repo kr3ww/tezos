@@ -1,5 +1,6 @@
 use anyhow::{Context, Result, anyhow};
 use std::{io, pin::Pin, str::FromStr, time::Duration};
+use tezos_crypto_rs::hash::{BlockHash, ContractTz1Hash, OperationHash};
 use tezos_data_encoding::types::Narith;
 use tokio_util::{
     codec::{FramedRead, LinesCodec},
@@ -59,7 +60,8 @@ impl OctezClient {
         Ok(response_stream.boxed())
     }
 
-    pub async fn get_tz1_manager_counter(&self, address: &String) -> Result<Narith> {
+    pub async fn get_tz1_manager_counter(&self, address: &ContractTz1Hash) -> Result<Narith> {
+        let address = address.to_base58_check();
         let url = self.octez_node_endpoint.join(&format!(
             "chains/main/blocks/head/context/contracts/{address}/counter"
         ))?;
@@ -68,20 +70,38 @@ impl OctezClient {
         serde_json::from_slice::<Narith>(&read).context("Failed to parse manager counter")
     }
 
-    // TODO To be tested
-    pub async fn inject_operation(&self, operation: &Vec<u8>) -> Result<String> {
+    pub async fn inject_operation(&self, operation: &[u8]) -> Result<OperationHash> {
+        // Make sure your base is something like "http://host:8732/"
         let url = self
             .octez_node_endpoint
-            .join("injection/operation?chain=main")?;
-        let response = self
-            .client
-            .post(url)
-            .body(hex::encode(operation))
-            .send()
-            .await?;
+            .join("/injection/operation?chain=main")?; // leading slash!
+
+        let signed_hex = hex::encode(operation);
+
+        let msg = self.client.post(url).json(&signed_hex);
+
+        let response = msg.send().await?;
+        // If the node returns a JSON string (operation hash), parse it
+        // Otherwise, print the raw text for diagnostics
+        let status = response.status();
+        let bytes = response.bytes().await?;
+        if !status.is_success() {
+            let body = String::from_utf8_lossy(&bytes);
+            anyhow::bail!("Injection failed ({status}): {body}");
+        }
+
+        let op_hash = serde_json::from_slice::<OperationHash>(&bytes)
+            .context("Failed to parse operation injection response")?;
+        Ok(op_hash)
+    }
+
+    pub async fn get_recent_head_blockhash(&self) -> Result<BlockHash> {
+        let url = self
+            .octez_node_endpoint
+            .join("chains/main/blocks/head/hash")?;
+        let response = self.client.get(url).send().await?;
         let read = response.bytes().await?;
-        serde_json::from_slice::<String>(&read)
-            .context("Failed to parse operation injection response")
+        serde_json::from_slice::<BlockHash>(&read).context("Failed to parse head block hash")
     }
 
     /// Fetch inbox from rollup node
@@ -101,14 +121,12 @@ pub struct BlockMetadata {
 }
 
 type BlockLevel = u32;
-type BlockHash = String;
 type Messages = Vec<String>;
 type BlockStream = Pin<Box<dyn Stream<Item = Result<BlockMetadata>>>>;
 
 #[derive(Debug, Deserialize)]
 pub struct Inbox {
     pub level: BlockLevel,
-    pub block_hash: BlockHash,
     pub messages: Messages,
 }
 
@@ -130,10 +148,16 @@ async fn test_monitor_blocks() -> Result<()> {
 async fn test_get_tz1_manager_counter() -> Result<()> {
     let client = OctezClient::new("http://localhost:8732", "http://localhost:8932")?;
     let tz1address =
-        tezos_crypto_rs::hash::ContractTz1Hash::from_str("tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb")?;
-    let counter = client
-        .get_tz1_manager_counter(&tz1address.to_base58_check())
-        .await?;
+        tezos_crypto_rs::hash::ContractTz1Hash::from_str("tz1doqsvVZg2QRJzkALppxdSPee8sZLvm3fB")?;
+    let counter = client.get_tz1_manager_counter(&tz1address).await?;
     println!("Counter: {counter:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn test_get_finalised_head_blockhash() -> Result<()> {
+    let client = OctezClient::new("http://localhost:8732", "http://localhost:8932")?;
+    let blockhash = client.get_recent_head_blockhash().await?;
+    println!("Block hash: {blockhash:?}");
     Ok(())
 }
