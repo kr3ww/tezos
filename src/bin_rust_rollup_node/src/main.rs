@@ -108,10 +108,12 @@ async fn main() -> anyhow::Result<()> {
                println!("Sync inbox failed: {e:?}");
            }
        },
-
        _ = manager_sync => {
 
-       }
+       },
+       _ = commit_sync => {
+
+    },
 
        // FIXME: spawn RISC-V commitment manager
     };
