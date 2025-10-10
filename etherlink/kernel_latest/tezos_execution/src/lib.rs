@@ -145,7 +145,6 @@ fn burn_tez(
     Ok(new_balance)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn execute_internal_operations<'a, Host: Runtime>(
     tc_ctx: &mut TcCtx<'a, Host>,
     operation_ctx: &mut OperationCtx<'a>,
@@ -436,7 +435,6 @@ fn get_contract_entrypoint(
 }
 
 // Handles manager transfer operations.
-#[allow(clippy::too_many_arguments)]
 fn transfer_external<'a, Host: Runtime>(
     tc_ctx: &mut TcCtx<'a, Host>,
     operation_ctx: &mut OperationCtx<'a>,
@@ -523,7 +521,6 @@ const ORIGINATION_COST: u64 = ORIGINATION_SIZE * COST_PER_BYTES;
 
 /// Originate a contract deployed by the public key hash given in parameter. For now
 /// the origination is not correctly implemented.
-#[allow(clippy::too_many_arguments)]
 fn originate_contract<'a, Host: Runtime>(
     ctx: &mut TcCtx<'a, Host>,
     contract: ContractKt1Hash,
