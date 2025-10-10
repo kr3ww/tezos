@@ -54,7 +54,7 @@ async fn main() -> anyhow::Result<()> {
     // retrieve origination message/level
     let rollup_metadata = origination::retrieve(&cli.rollup_address, &client).await?;
 
-    let mut manager = Manager::new(&rollup_metadata.msg);
+    let mut manager = Manager::new(&rollup_metadata.msg, &cli.kernel_debug_log_file, rollup_metadata.level, rollup_address)?;
 
     // FIXME: spawn the monitor -> manager channel
     let (inbox_tx, inbox_rx) = futures::channel::mpsc::unbounded::<Inbox>();

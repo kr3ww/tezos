@@ -2,12 +2,11 @@ use crate::octez::Inbox;
 use core::panic;
 use futures::channel::mpsc::UnboundedReceiver;
 use octez_riscv::{
-    pvm::{PvmInput, hooks::StdoutDebugHooks, node_pvm::NodePvm},
-    storage::Hash,
+    machine_state::memory::Address, pvm::{hooks::{NoHooks, PvmHooks, StdoutDebugHooks}, node_pvm::NodePvm, PvmInput, PvmStatus}, storage::Hash
 };
 use sha2::{Digest, Sha256};
-use std::{collections::VecDeque, fs, time::Duration};
-use tezos_crypto_rs::hash::{HashTrait, SmartRollupStateHash};
+use std::{collections::VecDeque, fs, io::Write, path::Path, time::Duration};
+use tezos_crypto_rs::hash::{HashTrait, SmartRollupHash, SmartRollupStateHash};
 
 struct Commit {
     level: u64,
@@ -38,10 +37,19 @@ pub struct Manager {
     pvm: NodePvm,
     inbox_queue: VecDeque<Inbox>,
     commit_queue: VecDeque<Commit>,
+    hooks: Hooks,
+    metadata: Vec<u8>,
 }
 
 impl Manager {
-    pub fn new(boot_sector: &[u8]) -> Self {
+    pub fn new(boot_sector: &[u8], debug_log: &Path, origination_level: u32, address: SmartRollupHash) -> anyhow::Result<Self> {
+        let hooks = Hooks {
+            file: std::fs::File::create(debug_log)?
+        };
+
+        let mut metadata: Vec<u8> = address.into();
+        metadata.extend_from_slice(origination_level.to_le_bytes().as_ref());
+
         let mut pvm = NodePvm::empty();
 
         if let Ok(kernel_path) = str::from_utf8(boot_sector) {
@@ -51,16 +59,24 @@ impl Manager {
                 pvm.install_boot_sector(&kernel);
             } else {
                 pvm.install_boot_sector(kernel_path.as_bytes());
+                panic!("expected kernel path with checksum, got {parts:?}");
             }
+        } else {
+            panic!("failed to read kernel path");
         }
-        let level = pvm.get_current_level().unwrap_or(0);
+        let level = pvm.get_current_level().unwrap_or(origination_level);
 
-        Self {
+        // run until input :) 
+        pvm.compute_step_many(NoHooks, usize::MAX);
+
+        Ok(Self {
             level,
             pvm,
             inbox_queue: VecDeque::new(),
             commit_queue: VecDeque::new(),
-        }
+            hooks,
+            metadata
+        })
     }
 
     fn receive_inbox(&mut self, inbox: Inbox) {
@@ -96,7 +112,24 @@ impl Manager {
                     panic!("PVM rejected input at level {}", self.level);
                 }
 
-                let _ = self.pvm.compute_step_many(StdoutDebugHooks, usize::MAX);
+                let steps = self.pvm.compute_step_many(&mut self.hooks, usize::MAX);
+                eprintln!("ran for {steps}");
+
+                loop {
+                    let status = self.pvm.get_status();
+                    eprintln!("pvm status {status:?}");
+                   match status {
+                       PvmStatus::Evaluating => panic!("should be waiting for input"),
+                       PvmStatus::WaitingForInput => break,
+                       PvmStatus::WaitingForReveal => {
+                           eprintln!("reveal");
+                           self.pvm.set_input(PvmInput::Reveal(&self.metadata));
+                           let steps = self.pvm.compute_step_many(&mut self.hooks, usize::MAX);
+                           eprintln!("ran for {steps}");
+
+                       }
+                   }
+                }
             }
 
             let root_hash = self.pvm.hash();
@@ -116,11 +149,12 @@ impl Manager {
         // form a commitment to the current state
     }
 
-    pub fn sync_manager(&self, mut rx: UnboundedReceiver<Inbox>) {
+    pub fn sync_manager(&mut self, mut rx: UnboundedReceiver<Inbox>) {
         loop {
             match rx.try_next() {
-                Ok(Some(inbox)) => {
-                    println!("Received inbox: {inbox:?}")
+                Ok(Some(inbox)) => if inbox.level > self.level {
+                    self.receive_inbox(inbox);
+                    self.process_inboxes();
                 }
                 Ok(None) => {
                     println!("Channel closed abruptly");
@@ -133,5 +167,16 @@ impl Manager {
                 }
             }
         }
+    }
+}
+
+struct Hooks {
+    file: std::fs::File
+}
+
+impl PvmHooks for &'_ mut Hooks {
+    fn write_debug_bytes(&mut self, bytes: &[u8]) {
+        let _ = self.file.write_all(bytes);
+        let _ = self.file.flush();
     }
 }
