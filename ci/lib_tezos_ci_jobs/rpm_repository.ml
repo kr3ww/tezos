@@ -166,7 +166,9 @@ let jobs pipeline_type =
       ~dependencies:(Dependent [Job job_docker_build_rockylinux_dependencies])
       ~script:"./scripts/ci/build-rpm-packages.sh binaries"
       ~matrix:(rockylinux_package_release_matrix ~ramfs:true pipeline_type)
-      ~variables:(variables [("DISTRIBUTION", "rockylinux")])
+      ~variables:
+        (variables
+           [("DISTRIBUTION", "rockylinux"); ("DUNE_BUILD_JOBS", "-j 12")])
       ~image:generic_packages_image
   in
   let job_build_fedora_package : tezos_job =
