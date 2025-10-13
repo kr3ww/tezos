@@ -19,6 +19,7 @@ type sandbox_config = {
   disable_da_fees : bool;
   kernel_verbosity : Events.kernel_log_level option;
   tezlink : tezlink_sandbox option;
+  blueprints_follower_tolerance : int;
 }
 
 let install_finalizer_seq ~(tx_container : _ Services_backend_sig.tx_container)
@@ -91,7 +92,9 @@ let loop_sequencer (type f) multichain
     time_between_blocks =
   let open Lwt_result_syntax in
   match sandbox_config with
-  | Some {parent_chain = Some evm_node_endpoint; _} ->
+  | Some
+      {parent_chain = Some evm_node_endpoint; blueprints_follower_tolerance; _}
+    ->
       let*! head = Evm_context.head_info () in
       Blueprints_follower.start
         ~multichain
@@ -124,6 +127,7 @@ let loop_sequencer (type f) multichain
           else return (`Restart_from (Ethereum_types.Qty expected_number)))
         ~on_finalized_levels:(fun
             ~l1_level:_ ~start_l2_level:_ ~end_l2_level:_ -> return_unit)
+        ~tolerance:blueprints_follower_tolerance
         ()
   | _ -> (
       match time_between_blocks with

@@ -18,5 +18,6 @@ val main :
   config:Configuration.t ->
   no_sync:bool ->
   init_from_snapshot:string option ->
+  blueprints_follower_tolerance:int ->
   unit ->
   unit tzresult Lwt.t

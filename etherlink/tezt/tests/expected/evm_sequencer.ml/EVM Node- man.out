@@ -47,7 +47,8 @@ Run commands:
       [--genesis-timestamp <[TIMESTAMP]>]
       [--kernel <evm_kernel.wasm>] [-d --wallet-dir <path>]
       [-f --password-filename <filename>] [--disable-da-fees]
-      [--kernel-verbosity <info>] [--network <network>]
+      [--kernel-verbosity <info>] [--blueprints-follower-tolerance <NUMBER>]
+      [--network <network>]
       [--init-from-snapshot [snapshot url or file path]] [--fund <0x...>]
       [--replicate [url]]
     Start the EVM node in sandbox mode. The sandbox mode is a sequencer-like
@@ -128,6 +129,11 @@ Run commands:
     --disable-da-fees: Disable DA fees for this replay.
     --kernel-verbosity <info>: Sets kernel's logging verbosity, either
       `fatal`, `error`, `info`, `debug`.
+    --blueprints-follower-tolerance <NUMBER>: The number of blocks of delay
+      the node tolerates before exiting bootstrap mode
+      Defaults to the value of the environment variable
+      `$EVM_NODE_BLUEPRINTS_FOLLOWER_TOLERANCE` if it exists, or `10`
+      otherwise.
     --network <network>: The network the EVM node will be connecting to. Can
       be `mainnet`, `testnet` or `shadownet`.
       If set, defaults to the value of the environment variable
@@ -166,7 +172,8 @@ Run commands:
       [--genesis-timestamp <[TIMESTAMP]>]
       [--kernel <evm_kernel.wasm>] [-d --wallet-dir <path>]
       [-f --password-filename <filename>] [--disable-da-fees]
-      [--kernel-verbosity <info>] [--fund <edp...>]
+      [--kernel-verbosity <info>] [--blueprints-follower-tolerance <NUMBER>]
+      [--fund <edp...>]
     Start the EVM node in tezlink sandbox mode. The sandbox mode is a
     sequencer-like mode that produces blocks with a fake key and no rollup
     node connection.
@@ -246,6 +253,11 @@ Run commands:
     --disable-da-fees: Disable DA fees for this replay.
     --kernel-verbosity <info>: Sets kernel's logging verbosity, either
       `fatal`, `error`, `info`, `debug`.
+    --blueprints-follower-tolerance <NUMBER>: The number of blocks of delay
+      the node tolerates before exiting bootstrap mode
+      Defaults to the value of the environment variable
+      `$EVM_NODE_BLUEPRINTS_FOLLOWER_TOLERANCE` if it exists, or `10`
+      otherwise.
     --fund <edp...>: The address of an account to provide with funds in
       Tezlink sandbox (can be repeated to fund multiple accounts)
   
@@ -441,6 +453,7 @@ Run commands:
       [--initial-kernel <evm_installer.wasm>] [--dont-track-rollup-node]
       [--no-sync] [--init-from-snapshot [snapshot url or file path]]
       [--history <archive | rolling:n | full:n>] [--network <network>]
+      [--blueprints-follower-tolerance <NUMBER>]
     Start the EVM node in observer mode.
     --data-dir <data-dir>: The path to the EVM node data directory. Default
       is $HOME/.octez-evm-node.
@@ -526,6 +539,11 @@ Run commands:
       checks are performed on the node’s startup.
       If set, defaults to the value of the environment variable
       `$EVM_NODE_NETWORK`.
+    --blueprints-follower-tolerance <NUMBER>: The number of blocks of delay
+      the node tolerates before exiting bootstrap mode
+      Defaults to the value of the environment variable
+      `$EVM_NODE_BLUEPRINTS_FOLLOWER_TOLERANCE` if it exists, or `10`
+      otherwise.
   
   experimental run rpc [--data-dir <data-dir>] [--config-file <path>]
       [--rpc-addr <ADDR>] [--rpc-port <PORT>] [--rpc-batch-limit <PORT>]

@@ -490,6 +490,17 @@ let json_arg =
     ~doc:"Enables the display of json schemas."
     ()
 
+let blueprints_follower_tolerance_arg =
+  Tezos_clic.default_arg
+    ~env:(config_env "BLUEPRINTS_FOLLOWER_TOLERANCE")
+    ~long:"blueprints-follower-tolerance"
+    ~placeholder:"NUMBER"
+    ~default:"10"
+    ~doc:
+      "The number of blocks of delay the node tolerates before exiting \
+       bootstrap mode"
+    Params.int
+
 let rollup_address_arg =
   let open Lwt_result_syntax in
   let open Tezos_clic in
@@ -1386,7 +1397,7 @@ let start_observer ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?rpc_batch_limit
     ?tx_queue_max_lifespan ?tx_queue_max_size ?tx_queue_tx_per_addr_limit
     ?log_filter_chunk_size ?log_filter_max_nb_logs ?log_filter_max_nb_blocks
     ?restricted_rpcs ?kernel ~no_sync ~init_from_snapshot ?history_mode
-    ~finalized_view ?network config_file =
+    ~finalized_view ?network ~blueprints_follower_tolerance config_file =
   let open Lwt_result_syntax in
   let* config =
     Cli.create_or_read_config
@@ -1443,6 +1454,7 @@ let start_observer ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?rpc_batch_limit
     ~init_from_snapshot
     ?kernel_path:kernel
     ~config
+    ~blueprints_follower_tolerance
     ()
 
 let make_dev_messages ~kind ~smart_rollup_address data =
@@ -2560,7 +2572,7 @@ let fund_arg =
   Tezos_clic.multiple_arg ~long ~doc ~placeholder:"0x..." Params.eth_address
 
 let sandbox_config_args =
-  Tezos_clic.args13
+  Tezos_clic.args14
     preimages_arg
     preimages_endpoint_arg
     native_execution_policy_arg
@@ -2574,6 +2586,7 @@ let sandbox_config_args =
     (Client_config.password_filename_arg ())
     disable_da_fees_arg
     kernel_verbosity_arg
+    blueprints_follower_tolerance_arg
 
 let tezlink_fund_arg =
   let long = "fund" in
@@ -2739,7 +2752,8 @@ let sandbox_command =
                wallet_dir,
                password_filename,
                disable_da_fees,
-               kernel_verbosity ),
+               kernel_verbosity,
+               blueprints_follower_tolerance ),
              (network, init_from_snapshot, funded_addresses, main_endpoint) ) )
          ()
        ->
@@ -2777,6 +2791,7 @@ let sandbox_command =
             disable_da_fees;
             kernel_verbosity;
             tezlink = None;
+            blueprints_follower_tolerance;
           }
       in
       let config_file =
@@ -2868,7 +2883,8 @@ let tezlink_sandbox_command =
                wallet_dir,
                password_filename,
                disable_da_fees,
-               kernel_verbosity ),
+               kernel_verbosity,
+               blueprints_follower_tolerance ),
              tezlink_funded_addresses ) )
          ()
        ->
@@ -2899,6 +2915,7 @@ let tezlink_sandbox_command =
                   funded_addresses =
                     Option.value ~default:[] tezlink_funded_addresses;
                 };
+            blueprints_follower_tolerance;
           }
       in
       let config_file =
@@ -2942,7 +2959,7 @@ let tezlink_sandbox_command =
         config_file)
 
 let observer_run_args =
-  Tezos_clic.args11
+  Tezos_clic.args12
     private_rpc_port_arg
     evm_node_endpoint_arg
     preimages_arg
@@ -2957,6 +2974,7 @@ let observer_run_args =
        ~why:
          "If set, additional sanity checks are performed on the node’s startup."
        ())
+    blueprints_follower_tolerance_arg
 
 let observer_command =
   let open Tezos_clic in
@@ -2998,7 +3016,8 @@ let observer_command =
              no_sync,
              init_from_snapshot,
              history_mode,
-             network ) )
+             network,
+             blueprints_follower_tolerance ) )
          ()
        ->
       let open Lwt_result_syntax in
@@ -3040,6 +3059,7 @@ let observer_command =
         ?history_mode
         ~finalized_view
         ?network
+        ~blueprints_follower_tolerance
         config_file)
 
 let export_snapshot

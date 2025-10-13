@@ -371,6 +371,7 @@ let start_blueprint_follower ~relay_endpoint ~rpc_endpoint =
       return `Continue)
     ~on_finalized_levels:(fun ~l1_level:_ ~start_l2_level:_ ~end_l2_level:_ ->
       return_unit)
+    ~tolerance:10
     ()
 
 let run ~(scenario : [< `ERC20 | `XTZ]) ~relay_endpoint ~rpc_endpoint

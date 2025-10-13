@@ -76,6 +76,10 @@ This release will not apply any migration to the node's store (version
 - The `download kernel` command now allows to download the upcoming kernel
   Ebisu by its alias. (!19461)
 - Deprecates the `braeburn` network alias in favor of `shadownet`. (!19503)
+- Adds `--blueprints-follower-tolerance` to `run observer` and `run sandbox` to
+  control when the node considers it has finished to catch-up. This value can
+  also be set with the `EVM_NODE_BLUEPRINTS_FOLLOWER_TOLERANCE` environment
+  variable. (!19572)
 
 ### Execution changes
 

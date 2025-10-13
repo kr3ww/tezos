@@ -136,7 +136,7 @@ let install_finalizer_observer ~rollup_node_tracking
   when_ rollup_node_tracking @@ fun () -> Evm_events_follower.shutdown ()
 
 let main ?network ?kernel_path ~(config : Configuration.t) ~no_sync
-    ~init_from_snapshot () =
+    ~init_from_snapshot ~blueprints_follower_tolerance () =
   let open Lwt_result_syntax in
   let open Configuration in
   let* telemetry_cleanup =
@@ -322,6 +322,7 @@ let main ?network ?kernel_path ~(config : Configuration.t) ~no_sync
         ~next_blueprint_number
         ~on_new_blueprint:(on_new_blueprint tx_container evm_node_endpoint)
         ~on_finalized_levels:(on_finalized_levels ~rollup_node_tracking)
+        ~tolerance:blueprints_follower_tolerance
         ()
     and* () =
       when_ config.experimental_features.preconfirmation_stream_enabled

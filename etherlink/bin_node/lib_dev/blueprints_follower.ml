@@ -36,7 +36,7 @@ let timeout_from_tbb = function
       let*! _ = Lwt_unix.sleep (tbb +. 1.) in
       tzfail Timeout
 
-let local_head_too_old ?remote_head ~multichain ~evm_node_endpoint
+let local_head_too_old ?remote_head ~multichain ~evm_node_endpoint ~tolerance
     (Qty next_blueprint_number) =
   let open Lwt_result_syntax in
   let open Rpc_encodings in
@@ -50,7 +50,7 @@ let local_head_too_old ?remote_head ~multichain ~evm_node_endpoint
        Being too strict (e.g., forcing the node to be up-to-date with its
        remote counterpart) means network lags can prevent the bootstrapping
        mechanism to end if the sequencer produces blocks too often. *)
-    Z.(Compare.(next + ~$10 <= remote))
+    Z.(Compare.(next + tolerance <= remote))
   in
   let* (Qty remote_head_number) =
     match remote_head with
@@ -102,7 +102,8 @@ module Blueprints_sequence = struct
         | `Continue acc -> (fold [@tailcall]) f acc seq
         | `Cut c -> return (`Cut c))
 
-  let make_legacy_rpc ~multichain ~next_blueprint_number evm_node_endpoint : t =
+  let make_legacy_rpc ~multichain ~next_blueprint_number ~tolerance
+      evm_node_endpoint : t =
     let open Lwt_result_syntax in
     Seq_es.ES.unfold
       (fun (remote_head, next_blueprint_number) ->
@@ -111,6 +112,7 @@ module Blueprints_sequence = struct
             ?remote_head
             ~multichain
             ~evm_node_endpoint
+            ~tolerance
             next_blueprint_number
         in
         if is_too_old then
@@ -129,13 +131,14 @@ module Blueprints_sequence = struct
       (None, next_blueprint_number)
 
   let rec make_with_chunks ?remote_head ~multichain ~next_blueprint_number
-      evm_node_endpoint : t =
+      ~tolerance evm_node_endpoint : t =
    fun () ->
     let open Lwt_result_syntax in
     let* is_too_old, remote_head =
       local_head_too_old
         ?remote_head
         ~multichain
+        ~tolerance
         ~evm_node_endpoint
         next_blueprint_number
     in
@@ -160,6 +163,7 @@ module Blueprints_sequence = struct
               ~multichain
               ~next_blueprint_number:
                 (quantity_add next_blueprint_number (List.length blueprints))
+              ~tolerance
               evm_node_endpoint
           in
           Seq_es.append (Seq_es.of_seq (List.to_seq blueprints)) next_chunks
@@ -173,19 +177,29 @@ module Blueprints_sequence = struct
           make_legacy_rpc
             ~multichain
             ~next_blueprint_number
+            ~tolerance
             evm_node_endpoint
             ()
       | Error err -> fail err
     else return Seq_es.Nil
 
-  let make ~multichain ~next_blueprint_number evm_node_endpoint : t =
+  let make ~multichain ~next_blueprint_number ~tolerance evm_node_endpoint : t =
     if !legacy_rpc_fallback then
-      make_legacy_rpc ~multichain ~next_blueprint_number evm_node_endpoint
-    else make_with_chunks ~multichain ~next_blueprint_number evm_node_endpoint
+      make_legacy_rpc
+        ~multichain
+        ~next_blueprint_number
+        ~tolerance
+        evm_node_endpoint
+    else
+      make_with_chunks
+        ~multichain
+        ~next_blueprint_number
+        ~tolerance
+        evm_node_endpoint
 end
 
-let rec catchup ~multichain ~next_blueprint_number ~first_connection params :
-    Empty.t tzresult Lwt.t =
+let rec catchup ~multichain ~next_blueprint_number ~first_connection ~tolerance
+    params : Empty.t tzresult Lwt.t =
   let open Lwt_result_syntax in
   Metrics.start_bootstrapping () ;
 
@@ -203,6 +217,7 @@ let rec catchup ~multichain ~next_blueprint_number ~first_connection params :
     Blueprints_sequence.make
       ~multichain
       ~next_blueprint_number
+      ~tolerance
       params.evm_node_endpoint
   in
 
@@ -219,7 +234,12 @@ let rec catchup ~multichain ~next_blueprint_number ~first_connection params :
 
   match fold_result with
   | `Cut level ->
-      catchup ~multichain ~next_blueprint_number:level ~first_connection params
+      catchup
+        ~multichain
+        ~next_blueprint_number:level
+        ~first_connection
+        ~tolerance
+        params
   | `Completed next_blueprint_number -> (
       let*! call_result =
         Evm_services.monitor_messages
@@ -231,6 +251,7 @@ let rec catchup ~multichain ~next_blueprint_number ~first_connection params :
       | Ok monitor ->
           (stream_loop [@tailcall])
             ~multichain
+            ~tolerance
             next_blueprint_number
             params
             monitor
@@ -239,9 +260,11 @@ let rec catchup ~multichain ~next_blueprint_number ~first_connection params :
             ~multichain
             ~next_blueprint_number
             ~first_connection:false
+            ~tolerance
             params)
 
-and stream_loop ~multichain (Qty next_blueprint_number) params monitor =
+and stream_loop ~multichain ~tolerance (Qty next_blueprint_number) params
+    monitor =
   let open Lwt_result_syntax in
   Metrics.stop_bootstrapping () ;
   let*! candidate =
@@ -259,6 +282,7 @@ and stream_loop ~multichain (Qty next_blueprint_number) params monitor =
       in
       (stream_loop [@tailcall])
         ~multichain
+        ~tolerance
         (Qty next_blueprint_number)
         params
         monitor
@@ -268,6 +292,7 @@ and stream_loop ~multichain (Qty next_blueprint_number) params monitor =
       | `Continue ->
           (stream_loop [@tailcall])
             ~multichain
+            ~tolerance
             (Qty (Z.succ next_blueprint_number))
             params
             monitor
@@ -281,6 +306,7 @@ and stream_loop ~multichain (Qty next_blueprint_number) params monitor =
                  following blueprints from a different level. As a consequence,
                  no need to wait. *)
               true
+            ~tolerance
             params)
   | Ok None | Error [Timeout] ->
       Evm_services.close_monitor monitor ;
@@ -288,19 +314,22 @@ and stream_loop ~multichain (Qty next_blueprint_number) params monitor =
         ~multichain
         ~next_blueprint_number:(Qty next_blueprint_number)
         ~first_connection:false
+        ~tolerance
         params
   | Error err ->
       Evm_services.close_monitor monitor ;
       fail err
 
 let start ~multichain ~time_between_blocks ~evm_node_endpoint
-    ~next_blueprint_number ~on_new_blueprint ~on_finalized_levels () =
+    ~next_blueprint_number ~on_new_blueprint ~on_finalized_levels ~tolerance ()
+    =
   let open Lwt_result_syntax in
   let*! res =
     catchup
       ~multichain
       ~next_blueprint_number
       ~first_connection:true
+      ~tolerance:(Z.of_int tolerance)
       {
         time_between_blocks;
         evm_node_endpoint;

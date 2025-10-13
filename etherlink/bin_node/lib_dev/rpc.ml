@@ -399,6 +399,11 @@ let main ~evm_node_endpoint ?evm_node_private_endpoint
           ~start_l2_level
           ~end_l2_level ;
         return_unit)
+      ~tolerance:
+        (* The [tolerance] argument is here to deal with network latency, but a
+           RPC process runs on the same machine as its upstream EVM node, so we
+           do not need it. *)
+        0
       ()
   in
   return_unit

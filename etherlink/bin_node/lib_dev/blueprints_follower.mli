@@ -42,5 +42,6 @@ val start :
   next_blueprint_number:quantity ->
   on_new_blueprint:on_new_blueprint_handler ->
   on_finalized_levels:on_finalized_levels_handler ->
+  tolerance:int ->
   unit ->
   'a tzresult Lwt.t
