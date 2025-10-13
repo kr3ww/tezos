@@ -899,10 +899,6 @@ module Constants : sig
     type adaptive_rewards_params = {
       issuance_ratio_final_min : Q.t;
       issuance_ratio_final_max : Q.t;
-      issuance_ratio_initial_min : Q.t;
-      issuance_ratio_initial_max : Q.t;
-      initial_period : int;
-      transition_period : int;
       max_bonus : Issuance_bonus_repr.max_bonus;
       growth_rate : Q.t;
       center_dz : Q.t;
@@ -2546,18 +2542,13 @@ module Delegate : sig
         Q.t
 
       val compute_min :
-        reward_params:Constants.Parametric.adaptive_rewards_params ->
-        launch_cycle:Cycle_repr.t option ->
-        new_cycle:Cycle_repr.t ->
-        Q.t
+        reward_params:Constants.Parametric.adaptive_rewards_params -> Q.t
 
       val dyn_max : stake_ratio:Q.t -> Q.t
 
       val compute_max :
         issuance_ratio_min:Q.t ->
         reward_params:Constants.Parametric.adaptive_rewards_params ->
-        launch_cycle:Cycle_repr.t option ->
-        new_cycle:Cycle_repr.t ->
         stake_ratio:Q.t ->
         Q.t
     end
@@ -5509,7 +5500,9 @@ end
 
 (** This module re-exports definitions from {!Adaptive_issuance_storage}. *)
 module Adaptive_issuance : sig
-  val launch_cycle : context -> Cycle.t option tzresult Lwt.t
+  module For_RPC : sig
+    val launch_cycle : context -> Cycle.t option tzresult Lwt.t
+  end
 end
 
 (** This module re-exports definitions from {!Ticket_storage}. *)

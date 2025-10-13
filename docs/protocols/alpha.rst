@@ -105,6 +105,15 @@ Errors
 Protocol parameters
 -------------------
 
+- Removed the following obsolete constants, whose purpose was to
+  provide progressively relaxed bounds on issuance values during the
+  first few months after the activation of the Adaptive Issuance
+  feature: ``adaptive_rewards_params.issuance_ratio_initial_min``,
+  ``adaptive_rewards_params.issuance_ratio_initial_max``,
+  ``adaptive_rewards_params.initial_period``,
+  ``adaptive_rewards_params.transition_period``. (MR :gl:`!19506`)
+
+
 6s Block Time (MRs :gl:`!19045`, :gl:`!19473`)
 ----------------------------------------------
 
@@ -194,8 +203,9 @@ Internal
   Issuance enabled, meaning that delegated tez are already weighted
   less than staked tez. (MR :gl:`!16945`)
 
-- Remove obsolete internal field related to Adaptive Issuance
-  activation. (MR :gl:`!15789`)
+- Removed dead code related to Adaptive Issuance activation, EMA,
+  per-block vote, and initial/transition periods. (MRs :gl:`!15789`,
+  :gl:`!19215`, :gl:`!19506`)
 
 - Added internal field related to All Bakers Attest All Blocks
   activation. (MR :gl:`!19093`)

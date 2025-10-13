@@ -50,13 +50,6 @@ val update_stored_rewards_at_cycle_end :
     launch cycle are already set in the context. *)
 val init_from_genesis : Raw_context.t -> Raw_context.t tzresult Lwt.t
 
-(** [launch_cycle ctxt] reads from the context the cycle at which
-    the adaptive issuance feature is set to activate.
-
-    If this function returns [None], then it means the feature has not been
-    voted to be activated (yet). *)
-val launch_cycle : Raw_context.t -> Cycle_repr.t option tzresult Lwt.t
-
 module For_RPC : sig
   (** [get_reward_coeff ctxt cycle] reads the reward coeff for the given cycle
       from the storage.
@@ -83,6 +76,13 @@ module For_RPC : sig
     Raw_context.t ->
     cycle:Cycle_repr.t option ->
     Issuance_bonus_repr.t tzresult Lwt.t
+
+  (** [launch_cycle ctxt] reads from the context the cycle at which
+      the adaptive issuance feature has been activated.
+
+      Should never be [None] (but is still an option type for backward
+      compatibility). *)
+  val launch_cycle : Raw_context.t -> Cycle_repr.t option tzresult Lwt.t
 end
 
 module Internal_for_tests : sig
@@ -109,18 +109,13 @@ module Internal_for_tests : sig
     Q.t
 
   val compute_min :
-    reward_params:Constants_parametric_repr.adaptive_rewards_params ->
-    launch_cycle:Cycle_repr.t option ->
-    new_cycle:Cycle_repr.t ->
-    Q.t
+    reward_params:Constants_parametric_repr.adaptive_rewards_params -> Q.t
 
   val dyn_max : stake_ratio:Q.t -> Q.t
 
   val compute_max :
     issuance_ratio_min:Q.t ->
     reward_params:Constants_parametric_repr.adaptive_rewards_params ->
-    launch_cycle:Cycle_repr.t option ->
-    new_cycle:Cycle_repr.t ->
     stake_ratio:Q.t ->
     Q.t
 end
