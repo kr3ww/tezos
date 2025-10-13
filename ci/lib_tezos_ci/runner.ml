@@ -95,7 +95,7 @@ module Tag = struct
     | Gcp_high_cpu_dev -> "gcp_high_cpu_dev"
     | Gcp_very_high_cpu -> "gcp_very_high_cpu"
     | Gcp_very_high_cpu_dev -> "gcp_very_high_cpu_dev"
-    | Gcp_very_high_cpu_ramfs -> "gcp_very_high_cpu_ramfs"
+    | Gcp_very_high_cpu_ramfs -> "gcp_very_high_cpu"
     | Gcp_very_high_cpu_ramfs_dev -> "gcp_very_high_cpu_ramfs_dev"
     | Aws_specific -> "aws_specific"
     | Dynamic -> Gitlab_ci.Var.encode dynamic_var
