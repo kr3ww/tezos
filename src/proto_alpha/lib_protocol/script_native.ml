@@ -33,6 +33,38 @@ module Helpers = struct
     let open Result_syntax in
     let+ pair_t = Script_typed_ir.pair_t loc ty1 ty2 in
     {untyped = prim ~loc Script.T_pair [unty1; unty2]; typed = pair_t}
+
+  let or_ty (type l r) ?(loc = dummy_location)
+      ({untyped = untyl; typed = Ty_ex_c tyl; _} : l ty_node)
+      ({untyped = untyr; typed = Ty_ex_c tyr; _} : r ty_node) :
+      (l, r) or_ ty_node tzresult =
+    let open Result_syntax in
+    let+ typed = Script_typed_ir.or_t loc tyl tyr in
+    {untyped = prim ~loc Script.T_or [untyl; untyr]; typed}
+
+  let make_entrypoint_leaf (type t) ?(loc = dummy_location) name
+      ({untyped; typed} : t ty_node) =
+    let open Result_syntax in
+    let untyped =
+      match untyped with
+      | Prim (loc, prim, args, annot) -> Prim (loc, prim, args, name :: annot)
+      | untyped -> untyped
+    in
+    let* name = Entrypoint.of_string_strict ~loc name in
+    let at_node = Some {name; original_type_expr = untyped} in
+    return ({typed; untyped}, {at_node; nested = Entrypoints_None})
+
+  let make_entrypoint_node (type left right) ?loc
+      ((left_ty, left_etp) : left ty_node * left entrypoints_node)
+      ((right_ty, right_etp) : right ty_node * right entrypoints_node) =
+    let open Result_syntax in
+    let* node_ty = or_ty ?loc left_ty right_ty in
+    let entrypoints = Entrypoints_Or {left = left_etp; right = right_etp} in
+    return (node_ty, {at_node = None; nested = entrypoints})
+
+  let finalize_entrypoint (type t)
+      ((ty, entrypoint) : t ty_node * t entrypoints_node) =
+    (ty, {root = entrypoint; original_type_expr = ty.untyped})
 end
 
 type ('arg, 'storage, 'output) view = {
@@ -55,13 +87,31 @@ module Accumulator_contract = struct
   open Helpers
   open Script_native_types.Accumulator_types
 
-  let arg_type : arg ty_node = int_ty ()
+  let add_ty_entrypoint = make_entrypoint_leaf "add" (int_ty ())
+
+  let reset_ty_entrypoint = make_entrypoint_leaf "reset" (unit_ty ())
+
+  let arg_type =
+    let open Result_syntax in
+    let* add_ty_entrypoint in
+    let* reset_ty_entrypoint in
+    make_entrypoint_node add_ty_entrypoint reset_ty_entrypoint
 
   let storage_type : storage ty_node tzresult = pair_ty (int_ty ()) (int_ty ())
 
+  let arg_type_and_entrypoints : (arg ty_node * arg entrypoints) tzresult =
+    let open Result_syntax in
+    let+ arg_type in
+    finalize_entrypoint arg_type
+
   let execute (ctxt, _) (value : arg) (acc, count) =
-    Lwt.return_ok
-      ((Script_list.empty, Script_int.(add value acc, add one count)), ctxt)
+    match value with
+    | L value ->
+        Lwt.return_ok
+          ((Script_list.empty, Script_int.(add value acc, add one count)), ctxt)
+    | R () ->
+        Lwt.return_ok
+          ((Script_list.empty, Script_int.(zero, add one count)), ctxt)
 
   let get_accumulator_view =
     let open Result_syntax in
@@ -99,16 +149,11 @@ let get_typed_kind_and_types =
   let open Result_syntax in
   function
   | Script_native_repr.Accumulator ->
-      let {typed = Ty_ex_c arg_type; untyped} = Accumulator_contract.arg_type in
+      let* {typed = Ty_ex_c arg_type; _}, entrypoints =
+        Accumulator_contract.arg_type_and_entrypoints
+      in
       let+ {typed = Ty_ex_c storage_type; _} =
         Accumulator_contract.storage_type
-      in
-      (* The entrypoints will be introduced in a later MR (!19584). *)
-      let entrypoints =
-        {
-          root = {at_node = None; nested = Entrypoints_None};
-          original_type_expr = untyped;
-        }
       in
       Ex_kind_and_types (Accumulator_kind, {arg_type; storage_type; entrypoints})
 
@@ -138,7 +183,7 @@ module Internal_for_tests = struct
     let open Result_syntax in
     function
     | Script_native_repr.Accumulator ->
-        let arg_type = Accumulator_contract.arg_type in
+        let* arg_type, _entrypoints = Accumulator_contract.arg_type in
         let* storage_type = Accumulator_contract.storage_type in
         return (Ex (arg_type, storage_type))
 end

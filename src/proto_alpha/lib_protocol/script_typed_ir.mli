@@ -94,7 +94,7 @@ type signature = Script_signature.t
 
 type ('a, 'b) pair = 'a * 'b
 
-type ('a, 'b) or_ = L of 'a | R of 'b
+type ('a, 'b) or_ = ('a, 'b) Script_native_types.or_ = L of 'a | R of 'b
 
 module Script_chain_id : sig
   (** [t] is made algebraic in order to distinguish it from the other type

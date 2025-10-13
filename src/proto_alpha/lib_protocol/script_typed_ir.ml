@@ -95,7 +95,7 @@ type ('a, 'b) pair = 'a * 'b
 
 (* We cannot call this type "or" as in Michelson because "or" is an
    OCaml keyword. *)
-type ('a, 'b) or_ = L of 'a | R of 'b
+type ('a, 'b) or_ = ('a, 'b) Script_native_types.or_ = L of 'a | R of 'b
 
 module Script_chain_id = struct
   type t = Chain_id_tag of Chain_id.t [@@ocaml.unboxed]

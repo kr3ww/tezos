@@ -7,10 +7,16 @@
 
 (** Types declaration for native contracts. *)
 
+type ('a, 'b) or_ = L of 'a | R of 'b
+
 type z_n = Script_int.z Script_int.num
 
 module Accumulator_types = struct
-  type arg = z_n
+  type add = Script_int.z Script_int.num
+
+  type reset = unit
+
+  type arg = (add, reset) or_
 
   type storage = z_n * z_n
 end
