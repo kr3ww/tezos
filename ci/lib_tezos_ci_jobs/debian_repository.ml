@@ -187,8 +187,10 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
         (variables
            (("DISTRIBUTION", distribution)
            ::
-           (if limit_dune_build_jobs then [("DUNE_BUILD_JOBS", "-j 12")] else [])
-           ))
+           (ignore
+              (if limit_dune_build_jobs then [("DUNE_BUILD_JOBS", "-j 12")]
+               else []) ;
+            [("DUNE_BUILD_JOBS", "-j 12")])))
       ~parallel:(Matrix matrix)
       ~dependencies
       ?timeout
