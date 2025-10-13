@@ -350,27 +350,5 @@ impl<Host: Runtime> DatabaseCommitPrecompileStateChanges for EtherlinkVMDB<'_, H
 }
 
 impl<Host: Runtime> DatabaseCommit for EtherlinkVMDB<'_, Host> {
-    fn commit(&mut self, changes: HashMap<Address, Account>) {
-        for (address, account) in changes {
-            // The account isn't marked as touched, the changes are not commited
-            // to the database.
-            if !account.is_touched() {
-                continue;
-            }
-
-            // The account is touched and marked as selfdestructed, we clear the
-            // account.
-            if account.is_selfdestructed() {
-                self.update_account(address, AccountState::SelfDestructed);
-                continue;
-            }
-
-            // The account is touched, the changes are naturally commited to the database.
-            self.update_account(
-                address,
-                AccountState::Touched((account.info, account.storage)),
-            );
-        }
-        self.original_account_infos.clear();
-    }
+    fn commit(&mut self, _changes: HashMap<Address, Account>) {}
 }
