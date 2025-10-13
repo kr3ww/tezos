@@ -34,7 +34,7 @@ build:
 
 # Update checked-in binaries and regression files
 .PHONY: update-assets
-update-assets: assets/riscv-dummy.elf assets/jstz assets/jstz_proof_initial
+update-assets: assets/riscv-dummy.elf assets/jstz assets/jstz_proof_initial assets/etherlink assets/etherlink_proof_initial
 
 # Update to the latest version of `riscv-pvm`. Assets will be updated accordingly.
 .PHONY: update-riscv-pvm
@@ -43,17 +43,26 @@ update-riscv-pvm: update-assets
 
 # Update the compiled dummy kernel used in CI tests
 assets/riscv-dummy.elf assets/riscv-dummy.elf.checksum::
-	@curl -L -o $@ $(RISCV_PVM_REPO)/src/riscv/assets/riscv-dummy.elf
-	@curl -L -o $@.checksum $(RISCV_PVM_REPO)/src/riscv/assets/riscv-dummy.elf.checksum
+	@curl -L -o $@ $(RISCV_PVM_REPO)/assets/riscv-dummy.elf
+	@curl -L -o $@.checksum $(RISCV_PVM_REPO)/assets/riscv-dummy.elf.checksum
 
 # Update the compiled jstz kernel used in CI tests
 assets/jstz assets/jstz.checksum::
-	@curl -L -o $@ $(RISCV_PVM_REPO)/src/riscv/assets/jstz
-	@curl -L -o $@.checksum $(RISCV_PVM_REPO)/src/riscv/assets/jstz.checksum
+	@curl -L -o $@ $(RISCV_PVM_REPO)/assets/jstz
+	@curl -L -o $@.checksum $(RISCV_PVM_REPO)/assets/jstz.checksum
+
+# Update the compiled Etherlink kernel used in CI tests
+assets/etherlink assets/etherlink.checksum::
+	@curl -L -o $@ $(RISCV_PVM_REPO)/assets/etherlink
+	@curl -L -o $@.checksum $(RISCV_PVM_REPO)/assets/etherlink.checksum
 
 # Update the serialised proof for the initial tick of jstz used in the CI tests
 assets/jstz_proof_initial:
 	@curl -L -o $@ $(RISCV_PVM_REPO)/src/riscv/lib/tests/expected/jstz/proof_initial
+
+# Update the serialised proof for the initial tick of Etherlink used in the CI tests
+assets/etherlink_proof_initial:
+	@curl -L -o $@ $(RISCV_PVM_REPO)/src/riscv/lib/tests/expected/etherlink/proof_initial
 
 .PHONY: build-deps
 build-deps:
