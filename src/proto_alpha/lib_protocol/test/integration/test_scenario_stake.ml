@@ -767,9 +767,15 @@ let test_pseudotokens_roundings =
      of 3/22th of 1.258114ꜩ. Indeed, reminder that limit of delegation is 19 times the
      stake with the test constants, not 9 times.
      As luck would have it, 1.258114 is divisible by 22, but this shouldn't impact our tests. *)
-  --> check_balance_field "delegate" `Staked (Tez.of_mutez 10_000_057_188L)
-  --> check_balance_field "staker" `Staked (Tez.of_mutez 10_000_057_188L)
-  --> check_balance_field "other_staker" `Staked (Tez.of_mutez 10_000_057_186L)
+  -->
+  let expected_stake_delegate_and_staker = Tez.of_mutez 10_000_057_188L in
+  let expected_stake_other_staker = Tez.of_mutez 10_000_057_186L in
+  check_balance_field "delegate" `Staked expected_stake_delegate_and_staker
+  --> check_balance_field "staker" `Staked expected_stake_delegate_and_staker
+  --> check_balance_field
+        "other_staker"
+        `Staked
+        expected_stake_delegate_and_staker
   (* Because a staker cannot own a portion of a mutez, it might be the case that the sum
      of all external stake is lesser than the actual total. As it turns out, it is the case here *)
   --> exec_unit (fun (_block, state) ->
@@ -782,8 +788,9 @@ let test_pseudotokens_roundings =
             Assert.equal_tez
               ~loc:__LOC__
               external_staked
-              (* 10_000_057_188 + 10_000_057_186 + 1 = *)
-              (Tez.of_mutez 20_000_114_375L)
+              Tez.(
+                expected_stake_delegate_and_staker
+                +! expected_stake_other_staker +! one_mutez)
           in
           return_unit)
   (* The staker has still as many pseudotokens as it staked at first, so the ratio is not an integer *)
