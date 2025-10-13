@@ -89,16 +89,13 @@ module Slot_id_cache : sig
 end
 
 module Statuses_cache : sig
-  (** A cache keeping the attestation status of slot ids. *)
-
+  (** A cache keeping the set of slot ids waiting for attestation. *)
   type t
 
-  (** [update_selected_slot_headers_statuses ~block_level
-      ~attestation_lag ~number_of_slots attested is_attested store]
-      updates the status of all accepted slots at level [block_level -
-      attestation_lag] to either `Attested ([attested] returns [true])
-      or `Unattested (when [attested] returns [false]). *)
-  val update_selected_slot_headers_statuses :
+  (** [resolve_selected_slot_headers_statuses ~block_level
+      ~attestation_lag ~number_of_slots is_attested t] removes slots at level
+      [block_level - attestation_lag] from. *)
+  val resolve_selected_slot_headers_statuses :
     block_level:int32 ->
     attestation_lag:int ->
     number_of_slots:int ->
@@ -106,9 +103,9 @@ module Statuses_cache : sig
     t ->
     unit
 
-  (** [get_slot_status cache ~slot_id] returns the status associated
-      to the given [slot_id], if any. *)
-  val get_slot_status : t -> Types.slot_id -> Types.header_status option
+  (** [is_waiting_for_attestation t slot_id] checks if [slot_id] is marked as
+      waiting for attestation in the cache. *)
+  val is_waiting_for_attestation : t -> Types.slot_id -> bool
 end
 
 module Commitment_indexed_cache : sig

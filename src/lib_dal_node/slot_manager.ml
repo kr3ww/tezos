@@ -805,20 +805,20 @@ module Statuses = struct
     let open Lwt_result_syntax in
     let store = Node_context.get_store ctxt in
     let statuses_cache = Store.statuses_cache store in
-    match Store.Statuses_cache.get_slot_status statuses_cache slot_id with
-    | Some status -> return status
-    | None -> (
-        let*! status = get_status_from_skip_list ctxt slot_id in
-        match status with
-        | Ok (Some res) -> return res
-        | Ok None -> fail `Not_found
-        | Error e -> fail (`Other e))
+    if Store.Statuses_cache.is_waiting_for_attestation statuses_cache slot_id
+    then return `Waiting_attestation
+    else
+      let*! status = get_status_from_skip_list ctxt slot_id in
+      match status with
+      | Ok (Some res) -> return res
+      | Ok None -> fail `Not_found
+      | Error e -> fail (`Other e)
 end
 
-let update_selected_slot_headers_statuses ~block_level ~attestation_lag
+let resolve_selected_slot_headers_statuses ~block_level ~attestation_lag
     ~number_of_slots attested_slots node_store =
   let statuses_cache = Store.statuses_cache node_store in
-  Store.Statuses_cache.update_selected_slot_headers_statuses
+  Store.Statuses_cache.resolve_selected_slot_headers_statuses
     ~block_level
     ~attestation_lag
     ~number_of_slots

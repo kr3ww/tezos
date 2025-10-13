@@ -163,17 +163,12 @@ val store_slot_headers :
   Store.t ->
   unit Lwt.t
 
-(** [update_selected_slot_headers_statuses ~block_level ~attestation_lag
+(** [resolve_selected_slot_headers_statuses ~block_level ~attestation_lag
     ~number_of_slots attested_slots store] updates the statuses of the
     previously selected slots at level [block_level] - [attestation_lag] and
     that were waiting for attestation.
-
-    Slot headers whose indexes are in [attested_slots] are now set as
-    {!`Attested} in [store]. Those which are not are marked as
-    {!`Unattested} in the [store] if they previously had a "waiting for
-    attestation" status.
 *)
-val update_selected_slot_headers_statuses :
+val resolve_selected_slot_headers_statuses :
   block_level:int32 ->
   attestation_lag:int ->
   number_of_slots:int ->

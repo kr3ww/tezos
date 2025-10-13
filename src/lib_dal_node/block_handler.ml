@@ -423,7 +423,7 @@ let process_finalized_block_data ctxt cctxt store proto_parameters block_level
        block_info [@profiler.record_f {verbosity = Notice} "dal_attestation"])
   in
   let () =
-    Slot_manager.update_selected_slot_headers_statuses
+    Slot_manager.resolve_selected_slot_headers_statuses
       ~block_level
       ~attestation_lag:proto_parameters.attestation_lag
       ~number_of_slots:proto_parameters.number_of_slots

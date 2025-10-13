@@ -662,38 +662,41 @@ module Traps = struct
 end
 
 module Statuses_cache = struct
-  type t = Types.header_status Slot_map.t
+  module Slot_set =
+    Aches.Vache.Set (Aches.Vache.FIFO_Precise) (Aches.Vache.Strong)
+      (struct
+        type t = Types.Slot_id.t
 
-  let init = Slot_map.create
+        let equal = Types.Slot_id.equal
 
-  let add_status t status (slot_id : Types.slot_id) =
-    Slot_map.replace t slot_id status
+        let hash = Types.Slot_id.hash
+      end)
 
-  let get_slot_status = Slot_map.find_opt
+  type t = Slot_set.t
 
-  let update_slot_headers_attestation ~published_level ~number_of_slots t
-      attested =
+  let init = Slot_set.create
+
+  let mark_as_waiting_for_attestation t (slot_id : Types.slot_id) =
+    Slot_set.add t slot_id
+
+  let unmark_as_waiting_for_attestation t (slot_id : Types.slot_id) =
+    Slot_set.remove t slot_id
+
+  let is_waiting_for_attestation t (slot_id : Types.slot_id) =
+    Slot_set.mem t slot_id
+
+  let resolve_slot_headers_attestation ~published_level:slot_level
+      ~number_of_slots is_attested t =
     List.iter
       (fun slot_index ->
-        let index = Types.Slot_id.{slot_level = published_level; slot_index} in
-        if attested slot_index then (
-          Dal_metrics.slot_attested ~set:true slot_index ;
-          add_status t `Attested index)
-        else
-          let old_data_opt = get_slot_status t index in
-          Dal_metrics.slot_attested ~set:false slot_index ;
-          if Option.is_some old_data_opt then add_status t `Unattested index
-          else
-            (* There is no header that has been included in a block
-               and selected for this index. So, the slot cannot be
-               attested or unattested. *)
-            ())
+        Dal_metrics.slot_attested ~set:(is_attested slot_index) slot_index ;
+        unmark_as_waiting_for_attestation t {slot_level; slot_index})
       (0 -- (number_of_slots - 1))
 
-  let update_selected_slot_headers_statuses ~block_level ~attestation_lag
-      ~number_of_slots attested t =
+  let resolve_selected_slot_headers_statuses ~block_level ~attestation_lag
+      ~number_of_slots t =
     let published_level = Int32.(sub block_level (of_int attestation_lag)) in
-    update_slot_headers_attestation ~published_level ~number_of_slots t attested
+    resolve_slot_headers_attestation ~published_level ~number_of_slots t
 end
 
 module Commitment_indexed_cache =
@@ -960,7 +963,7 @@ let add_slot_headers ~number_of_slots ~block_level slot_headers t =
         assert (Int32.equal published_level block_level) ;
         let index = Types.Slot_id.{slot_level = published_level; slot_index} in
         let () =
-          Statuses_cache.add_status statuses_cache `Waiting_attestation index
+          Statuses_cache.mark_as_waiting_for_attestation statuses_cache index
         in
         Slot_id_cache.add ~number_of_slots t.finalized_commitments slot_header ;
         return (SI.add slot_index waiting))
