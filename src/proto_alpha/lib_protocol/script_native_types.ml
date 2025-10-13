@@ -39,6 +39,74 @@ module Helpers = struct
     let open Result_syntax in
     let+ pair_t = Script_typed_ir.pair_t loc ty1 ty2 in
     {untyped = prim ~loc Script.T_pair [unty1; unty2]; typed = pair_t}
+
+  let or_ty (type l r) ?(loc = dummy_location)
+      ({untyped = untyl; typed = Ty_ex_c tyl; _} : l ty_node)
+      ({untyped = untyr; typed = Ty_ex_c tyr; _} : r ty_node) :
+      (l, r) or_ ty_node tzresult =
+    let open Result_syntax in
+    let+ typed = Script_typed_ir.or_t loc tyl tyr in
+    {untyped = prim ~loc Script.T_or [untyl; untyr]; typed}
+
+  (** Entrypoints combinator *)
+
+  (* The combinators will build the `or-tree` with the correct entrypoints representation, for example:
+
+     let add_ty_entrypoint = make_entrypoint_leaf "add" (int_ty ())
+
+     let reset_ty_entrypoint = make_entrypoint_leaf "reset" (unit_ty ())
+
+     let arg_type =
+     let open Result_syntax in
+     let* add_ty_entrypoint in
+     let* reset_ty_entrypoint in
+     make_entrypoint_node add_ty_entrypoint reset_ty_entrypoint
+
+     let arg_type_and_entrypoints : (arg ty_node * arg entrypoints) tzresult =
+     let open Result_syntax in
+     let+ arg_type in
+     finalize_entrypoint arg_type
+
+     will generate an parameter of type `(add_type, reset_type) or_`.
+  *)
+
+  (** Generates the leaf of the entrypoint tree, i.e. an entrypoint. *)
+  let make_entrypoint_leaf (type t) ?(loc = dummy_location) name
+      ({untyped; typed} : t ty_node) =
+    let open Result_syntax in
+    let untyped =
+      match untyped with
+      | Prim (loc, prim, args, annot) ->
+          Prim (loc, prim, args, ("%" ^ name) :: annot)
+      | untyped -> untyped
+    in
+    let* name = Entrypoint.of_string_strict ~loc name in
+    let at_node = Some {name; original_type_expr = untyped} in
+    return ({typed; untyped}, {at_node; nested = Entrypoints_None})
+
+  (** Generates a `or` node out of two entrypoints. *)
+  let make_entrypoint_node (type left right) ?loc
+      ((left_ty, left_etp) : left ty_node * left entrypoints_node)
+      ((right_ty, right_etp) : right ty_node * right entrypoints_node) =
+    let open Result_syntax in
+    let* node_ty = or_ty ?loc left_ty right_ty in
+    let entrypoints = Entrypoints_Or {left = left_etp; right = right_etp} in
+    return (node_ty, {at_node = None; nested = entrypoints})
+
+  (** Generate the entrypoints representation for contract that don't have
+      entrypoint. *)
+  let finalize_no_entrypoint (type t) (ty : t ty_node) =
+    ( ty,
+      {
+        root = {at_node = None; nested = Entrypoints_None};
+        original_type_expr = ty.untyped;
+      } )
+
+  (** Once the entrypoints tree has been built, simply generate the
+      `entrypoints` type out of it. *)
+  let finalize_entrypoint (type t)
+      ((ty, entrypoint) : t ty_node * t entrypoints_node) =
+    (ty, {root = entrypoint; original_type_expr = ty.untyped})
 end
 
 module CLST_types = struct
@@ -48,7 +116,8 @@ module CLST_types = struct
 
   type storage = unit
 
-  let arg_type : arg ty_node = unit_ty ()
+  let arg_type : arg ty_node * arg entrypoints =
+    finalize_no_entrypoint (unit_ty ())
 
   let storage_type : storage ty_node = unit_ty ()
 end
@@ -65,15 +134,10 @@ let get_typed_kind_and_types =
   let open Result_syntax in
   function
   | Script_native_repr.CLST ->
-      let {typed = Ty_ex_c arg_type; untyped} = CLST_types.arg_type in
-      let {typed = Ty_ex_c storage_type; _} = CLST_types.storage_type in
-      (* The entrypoints will be introduced in a later MR (!19584). *)
-      let entrypoints =
-        {
-          root = {at_node = None; nested = Entrypoints_None};
-          original_type_expr = untyped;
-        }
+      let {typed = Ty_ex_c arg_type; untyped = _}, entrypoints =
+        CLST_types.arg_type
       in
+      let {typed = Ty_ex_c storage_type; _} = CLST_types.storage_type in
       return
         (Ex_kind_and_types (CLST_kind, {arg_type; storage_type; entrypoints}))
 
@@ -87,7 +151,8 @@ module Internal_for_tests = struct
     typed : 'a ty_ex_c;
   }
 
-  type ('arg, 'storage) tys = 'arg Helpers.ty_node * 'storage Helpers.ty_node
+  type ('arg, 'storage) tys =
+    'arg Helpers.ty_node * 'arg entrypoints * 'storage Helpers.ty_node
 
   type ex_ty_node = Ex : ('arg, 'storage) tys -> ex_ty_node
 
@@ -95,7 +160,7 @@ module Internal_for_tests = struct
     let open Result_syntax in
     function
     | Script_native_repr.CLST ->
-        let arg_type = CLST_types.arg_type in
+        let arg_type, arg_entrypoints = CLST_types.arg_type in
         let storage_type = CLST_types.storage_type in
-        return (Ex (arg_type, storage_type))
+        return (Ex (arg_type, arg_entrypoints, storage_type))
 end
