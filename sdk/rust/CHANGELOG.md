@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed
 
 - Fix `short_dynamic` function in `encoding` - was incorrectly using `dynamic` internally.
+- Fix `blst::min_pk::SecretKey` conversion.
 
 ### Security
 
