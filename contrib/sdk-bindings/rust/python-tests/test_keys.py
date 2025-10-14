@@ -7,6 +7,8 @@ from tezos import (
     PublicKeyP256,
     PublicKeyBls,
     PublicKey,
+    SecretKeyP256,
+    SecretKey,
     Signature,
     Ed25519Signature,
     Secp256k1Signature,
@@ -33,6 +35,15 @@ def test_pk_to_pkh():
     pkh = pk.pk_hash()
     b58_pkh = pkh.to_b58check()
     assert b58_pkh == expected_b58_pkh
+
+
+def test_sk_to_pk():
+    b58_sk = "p2sk35P3PjBAGA7TLjzK9jkSerSj1n9sP2ttLtaQ3HR6Uv71smpFzB"
+    expected_b58_pk = "p2pk66qj2rKg5s6NCHprzPHheLK1dV3ZmGJbfBJEAizxsz2o3qms8vF"
+    sk = SecretKeyP256.from_b58check(b58_sk)
+    pk = sk.derive_pk()
+    b58_pk = pk.to_b58check()
+    assert b58_pk == expected_b58_pk
 
 
 def test_edsig_into_generic_sig():
@@ -93,3 +104,11 @@ def test_verify_wrong_sig():
     sig = Secp256k1Signature.from_b58check(b58_sig)
     raw_msg = forge_message(msg)
     assert not pk.verify_signature(sig, raw_msg)
+
+
+def test_sk_sign():
+    msg = b'message'
+    sk = SecretKey.from_b58check("edsk4QUBg4kqJD5u5mvkwWe6qnmimoL3sAy8v2vDWEnWPbJeEcMMZp")
+    sig = sk.sign(msg)
+    pk = sk.derive_pk()
+    assert pk.verify_signature(sig, msg)

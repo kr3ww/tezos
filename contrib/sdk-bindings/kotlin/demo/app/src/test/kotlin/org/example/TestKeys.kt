@@ -32,6 +32,15 @@ class KeysTest {
         assertEquals(expectedB58Pkh, b58Pkh)
     }
 
+    @Test fun skToPk() {
+        val b58Sk = "BLsk357ZnSWDbAQq51ENdcyNyGFaBxt4Lj7onxXevgxwf5WabULTu2"
+        val expectedB58Pk = "BLpk1nco14hJwGiTzrRp2FBCxZz6ZJ19QRAoh8hyaNMeVARFyuvTGZQgmrPTT5ZkXfS5yKuEupPN"
+        val sk = SecretKeyBls.fromB58check(b58Sk)
+        val pk = sk.derivePk()
+        val b58Pk = pk.toB58check()
+        assertEquals(expectedB58Pk, b58Pk)
+    }
+
     @Test fun blsigIntoGenericSig() {
         // sk: BLsk2rrqeqLp7ujt4NSCG8W6xDMFDBm6QHoTabeSQ4HjPDewaX4F6k
         // msg: "a"
@@ -90,5 +99,13 @@ class KeysTest {
         val sig = Secp256k1Signature.fromB58check(b58Sig)
         val rawMsg = forgeMessage(msg)
         assertFalse(pk.verifySignature(sig, rawMsg))
+    }
+
+    @Test fun blskSign() {
+        val msg = forgeMessage("a")
+        val sk = SecretKeyBls.fromB58check("BLsk2CJPzPttewLrtdN5cTg6bXfMM2goVvMRKh2b9MPGZiZMcnKhwC")
+	val sig = sk.sign(msg)
+	val pk = sk.derivePk()
+        assertTrue(pk.verifySignature(sig, msg))
     }
 }
