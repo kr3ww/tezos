@@ -7,7 +7,7 @@
 use crate::blake2b;
 use crate::hash::FromBytesError;
 use crate::hash::{P256Signature, PublicKeyP256, SecretKeyP256};
-use crate::{CryptoError, PublicKeySignatureVerifier};
+use crate::{CryptoError, PublicKeyDerivable, PublicKeySignatureVerifier, Signer};
 use std::convert::{TryFrom, TryInto};
 
 use p256;
@@ -111,21 +111,18 @@ impl digest::BlockInput for NoHash {
 }
 
 /// Hash the bytes before converting it into a `libsecp256k1::Message`
-fn msg_of_bytes(bytes: &[u8]) -> NoHash {
+fn msg_of_bytes(bytes: impl AsRef<[u8]>) -> NoHash {
     use digest::Update;
 
-    let payload = blake2b::digest_256(bytes);
+    let payload = blake2b::digest_256(bytes.as_ref());
     NoHash::default().chain(payload)
 }
 
-impl SecretKeyP256 {
-    pub fn derive_pk(&self) -> Result<PublicKeyP256, CryptoError> {
-        let sk = self.try_into()?;
-        let pk = p256::ecdsa::SigningKey::verifying_key(&sk);
-        PublicKeyP256::try_from(&pk).map_err(|_| CryptoError::InvalidPublicKey)
-    }
+impl Signer for SecretKeyP256 {
+    type Signature = P256Signature;
+    type Error = CryptoError;
 
-    pub fn sign(&self, bytes: &[u8]) -> Result<P256Signature, CryptoError> {
+    fn sign(&self, bytes: impl AsRef<[u8]>) -> Result<P256Signature, CryptoError> {
         use p256::ecdsa::signature::DigestSigner;
 
         let sk: p256::ecdsa::SigningKey = self.try_into()?;
@@ -133,6 +130,17 @@ impl SecretKeyP256 {
 
         let sig = sk.try_sign_digest(msg)?;
         P256Signature::try_from(&sig).map_err(|_| CryptoError::InvalidSignature)
+    }
+}
+
+impl PublicKeyDerivable for SecretKeyP256 {
+    type PublicKey = PublicKeyP256;
+    type Error = CryptoError;
+
+    fn derive_pk(&self) -> Result<PublicKeyP256, CryptoError> {
+        let sk = self.try_into()?;
+        let pk = p256::ecdsa::SigningKey::verifying_key(&sk);
+        PublicKeyP256::try_from(&pk).map_err(|_| CryptoError::InvalidPublicKey)
     }
 }
 

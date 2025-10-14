@@ -9,8 +9,7 @@ use crate::hash::FromBytesError;
 use crate::hash::{
     CryptoboxPublicKeyHash, Ed25519Signature, PublicKeyEd25519, SecretKeyEd25519, SeedEd25519,
 };
-use crate::{CryptoError, PublicKeySignatureVerifier};
-use ed25519_dalek::Signer;
+use crate::{CryptoError, PublicKeyDerivable, PublicKeySignatureVerifier, Signer};
 use std::convert::{TryFrom, TryInto};
 use thiserror::Error;
 use zeroize::Zeroize;
@@ -118,19 +117,12 @@ impl PublicKeyEd25519 {
     }
 }
 
-impl SecretKeyEd25519 {
-    pub fn derive_pk(&self) -> Result<PublicKeyEd25519, CryptoError> {
-        let sk = self.try_into().map_err(|e| CryptoError::InvalidKey {
-            reason: format!("{}", e),
-        })?;
-        let pk = ed25519_dalek::SigningKey::verifying_key(&sk);
-        PublicKeyEd25519::try_from(&pk).map_err(|_| CryptoError::InvalidPublicKey)
-    }
+impl Signer for SecretKeyEd25519 {
+    type Signature = Ed25519Signature;
+    type Error = CryptoError;
 
-    pub fn sign<I>(&self, data: I) -> Result<Ed25519Signature, CryptoError>
-    where
-        I: AsRef<[u8]>,
-    {
+    fn sign(&self, data: impl AsRef<[u8]>) -> Result<Ed25519Signature, CryptoError> {
+        use ed25519_dalek::Signer;
         let sk: ed25519_dalek::SigningKey =
             self.try_into().map_err(|e| CryptoError::InvalidKey {
                 reason: format!("{}", e),
@@ -139,6 +131,19 @@ impl SecretKeyEd25519 {
         let signature = sk.sign(&payload);
 
         Ok(Ed25519Signature(signature.to_bytes().to_vec()))
+    }
+}
+
+impl PublicKeyDerivable for SecretKeyEd25519 {
+    type PublicKey = PublicKeyEd25519;
+    type Error = CryptoError;
+
+    fn derive_pk(&self) -> Result<PublicKeyEd25519, CryptoError> {
+        let sk = self.try_into().map_err(|e| CryptoError::InvalidKey {
+            reason: format!("{}", e),
+        })?;
+        let pk = ed25519_dalek::SigningKey::verifying_key(&sk);
+        PublicKeyEd25519::try_from(&pk).map_err(|_| CryptoError::InvalidPublicKey)
     }
 }
 

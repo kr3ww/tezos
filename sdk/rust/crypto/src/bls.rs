@@ -9,8 +9,8 @@ use crate::hash::BlsSignature;
 use crate::hash::ContractTz4Hash;
 use crate::hash::PublicKeyBls;
 use crate::hash::SecretKeyBls;
-use crate::CryptoError;
 use crate::PublicKeyWithHash;
+use crate::{CryptoError, PublicKeyDerivable, PublicKeySignatureVerifier, Signer};
 use blst::min_pk;
 use blst::BLST_ERROR;
 
@@ -144,19 +144,11 @@ impl TryFrom<&min_pk::Signature> for BlsSignature {
     }
 }
 
-/// Bls SecretKey
-impl SecretKeyBls {
-    /// Derive the public key for the current secret key.
-    pub fn derive_pk(&self) -> Result<PublicKeyBls, CryptoError> {
-        let sk: min_pk::SecretKey = self.try_into()?;
+impl Signer for SecretKeyBls {
+    type Signature = BlsSignature;
+    type Error = CryptoError;
 
-        let pk = sk.sk_to_pk();
-
-        PublicKeyBls::try_from(&pk)
-    }
-
-    /// Sign the given data.
-    pub fn sign(&self, message: impl AsRef<[u8]>) -> Result<BlsSignature, CryptoError> {
+    fn sign(&self, message: impl AsRef<[u8]>) -> Result<BlsSignature, CryptoError> {
         let sk: min_pk::SecretKey = self.try_into()?;
 
         let pk = PublicKeyBls::try_from(&sk.sk_to_pk())?;
@@ -200,6 +192,34 @@ impl TryFrom<min_pk::SecretKey> for SecretKeyBls {
         SecretKeyBls::try_from(&sk_out as &[u8]).map_err(|e| CryptoError::InvalidKey {
             reason: format!("{:?}", e),
         })
+    }
+}
+
+impl PublicKeyDerivable for SecretKeyBls {
+    type PublicKey = PublicKeyBls;
+    type Error = CryptoError;
+
+    fn derive_pk(&self) -> Result<PublicKeyBls, CryptoError> {
+        let sk: min_pk::SecretKey = self.try_into()?;
+
+        let pk = sk.sk_to_pk();
+
+        PublicKeyBls::try_from(&pk)
+    }
+}
+
+#[cfg(feature = "bls")]
+impl PublicKeySignatureVerifier for PublicKeyBls {
+    type Signature = BlsSignature;
+    type Error = CryptoError;
+
+    /// Verifies the correctness of `bytes` signed by Ed25519 as the `signature`.
+    fn verify_signature(
+        &self,
+        signature: &Self::Signature,
+        bytes: &[u8],
+    ) -> Result<bool, Self::Error> {
+        signature.aggregate_verify(&mut ([(bytes, self)].into_iter()))
     }
 }
 

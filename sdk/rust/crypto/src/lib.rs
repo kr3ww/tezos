@@ -22,6 +22,7 @@ pub mod nonce;
 pub mod proof_of_work;
 pub mod public_key;
 pub mod public_key_hash;
+pub mod secret_key;
 pub mod signature;
 
 #[derive(Debug, Error)]
@@ -67,4 +68,20 @@ pub trait PublicKeySignatureVerifier {
         signature: &Self::Signature,
         msg: &[u8],
     ) -> Result<bool, Self::Error>;
+}
+
+/// Secret key that supports public key derivation
+pub trait PublicKeyDerivable {
+    type PublicKey;
+    type Error;
+
+    fn derive_pk(&self) -> Result<Self::PublicKey, Self::Error>;
+}
+
+/// Secret key that supports signing
+pub trait Signer {
+    type Signature;
+    type Error;
+
+    fn sign(&self, bytes: impl AsRef<[u8]>) -> Result<Self::Signature, Self::Error>;
 }
