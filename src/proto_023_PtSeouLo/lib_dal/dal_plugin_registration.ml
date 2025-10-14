@@ -349,14 +349,28 @@ module Plugin = struct
        protocol. *)
 
     let cells_of_level ~attested_level ctxt ~dal_constants
-        ~pred_publication_level_dal_constants:_ =
+        ~pred_publication_level_dal_constants =
       let open Lwt_result_syntax in
       let cpctxt = new Protocol_client_context.wrap_rpc_context ctxt in
+      let* dal_constants =
+        let*! pred_publication_level_dal_constants =
+          Lazy.force pred_publication_level_dal_constants
+        in
+        match pred_publication_level_dal_constants with
+        | Error _ -> return dal_constants
+        | Ok prev_dal_constants -> return prev_dal_constants
+      in
+      let attestation_lag =
+        (* Always use the previous block's constants to get the correct
+           attestation lag used to validate the (next) block.
+
+           In fact, in the last block of the old protocol during a migration.
+           the context is patched during block finalization, so some values in
+           [dal_constants] may already have been updated. *)
+        dal_constants.Tezos_dal_node_services.Types.attestation_lag
+      in
       let published_level =
-        Int32.sub
-          attested_level
-          (Int32.of_int
-             dal_constants.Tezos_dal_node_services.Types.attestation_lag)
+        Int32.sub attested_level (Int32.of_int attestation_lag)
       in
       (* 1. There are no cells for [published_level = 0]. *)
       if published_level <= 0l then return []
