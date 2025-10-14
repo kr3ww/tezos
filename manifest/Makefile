@@ -22,6 +22,7 @@ SOURCE=JSON_AST.ml JSON_parser.mli JSON_parser.ml JSON_lexer.ml \
        product_tezt_cloud_tests.ml \
        product_ciao.ml \
        product_tobi.ml \
+       product_bshaml.ml \
        main.mli main.ml
 
 .PHONY: all

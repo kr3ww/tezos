@@ -5,6 +5,7 @@
 (using menhir 2.1)
 (package (name RPC-toy))
 (package (name bls12-381))
+(package (name bshaml))
 (package (name dal_node_migrations))
 (package (name efunc_core))
 (package (name etherlink-benchmark))
