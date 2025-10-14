@@ -24,8 +24,6 @@ pub(crate) struct Node {
     pub(crate) inner: Rc<HashMap<String, Rc<Self>>>,
 }
 
-pub(crate) const VALUE_NAME: &str = "@";
-
 impl Node {
     fn print(&self, prefix: &str, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         if let Some(v) = &self.value {
@@ -111,6 +109,7 @@ impl Store {
         let mut steps = steps.collect::<Vec<_>>();
 
         while !steps.is_empty() {
+            // Navigate to the parent of the node to delete
             for i in 0..(steps.len() - 1) {
                 let next = steps.get(i).unwrap();
 
@@ -147,15 +146,11 @@ impl Store {
     pub fn set_value(&mut self, path: &str, value: Vec<u8>) {
         if let Some(node) = self.node_from_path_mut(path) {
             node.value = Some(Rc::new(value));
-            Rc::make_mut(&mut node.inner)
-                .insert(VALUE_NAME.to_string(), Default::default());
         } else {
-            let mut node = Node {
+            let node = Node {
                 inner: Default::default(),
                 value: Some(Rc::new(value)),
             };
-            Rc::make_mut(&mut node.inner)
-                .insert(VALUE_NAME.to_string(), Default::default());
             self.node_insert(path, Rc::new(node));
         }
     }
@@ -163,7 +158,9 @@ impl Store {
     pub fn delete_value(&mut self, path: &str) {
         if let Some(node) = self.node_from_path_mut(path) {
             node.value = None;
-            Rc::make_mut(&mut node.inner).remove(VALUE_NAME);
+            if node.inner.is_empty() {
+                self.node_delete(path);
+            }
         };
     }
 

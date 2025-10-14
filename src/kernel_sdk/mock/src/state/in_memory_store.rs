@@ -167,7 +167,13 @@ impl InMemoryStore {
         let prefix = validate_path(prefix)?;
         self.0
             .node_from_path(&prefix)
-            .map(|n| n.inner.len() as i64)
+            .map(|n| {
+                n.value
+                    .as_ref()
+                    .map(|_| 1i64)
+                    .unwrap_or(0i64)
+                    .saturating_add(n.inner.len() as i64)
+            })
             .ok_or(Error::StoreNotANode)
     }
 

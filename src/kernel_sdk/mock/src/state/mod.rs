@@ -398,6 +398,25 @@ mod tests {
             Ok(10),
             state.store.handle_store_list_size(prefix.as_bytes())
         );
+
+        // Act
+        for i in 0..10 {
+            let subkey = format!("{}/{}", prefix, i);
+            state
+                .store
+                .handle_store_delete_value(subkey.as_bytes())
+                .unwrap();
+        }
+
+        // Assert
+        assert_eq!(
+            Ok(VALUE_TYPE_NONE),
+            state.store.handle_store_has(prefix.as_bytes())
+        );
+        assert_eq!(
+            Err(Error::StoreNotANode),
+            state.store.handle_store_list_size(prefix.as_bytes())
+        );
     }
 
     #[test]
