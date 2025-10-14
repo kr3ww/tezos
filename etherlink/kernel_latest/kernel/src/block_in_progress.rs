@@ -12,7 +12,6 @@ use crate::error::Error;
 use crate::error::TransferError::CumulativeGasUsedOverflow;
 use crate::gas_price::base_fee_per_gas;
 use crate::l2block::L2Block;
-use crate::storage;
 use crate::tick_model;
 use crate::transaction::{Transaction, Transactions, Transactions::EthTxs};
 use alloy_consensus::proofs::ordered_trie_root_with_encoder;
@@ -393,13 +392,17 @@ impl EthBlockInProgress {
         // extend BIP's logs bloom
         self.logs_bloom.accrue_bloom(&receipt.logs_bloom);
 
-        // store info
-        let receipt_size = storage::store_transaction_receipt(host, &receipt)
-            .context("Failed to store the receipt")?;
+        let receipt_size = receipt.rlp_bytes().len().try_into()?;
+        #[cfg(test)]
+        {
+            use crate::storage::store_transaction_receipt;
+
+            store_transaction_receipt(host, &receipt)?;
+        }
         self.cumulative_receipts.push(receipt);
+
         let tx_object = self.make_object(object_info);
-        let obj_size = storage::store_transaction_object(host, &tx_object)
-            .context("Failed to store the transaction object")?;
+        let obj_size = tx_object.rlp_bytes().len().try_into()?;
         self.cumulative_tx_objects.push(tx_object);
 
         // account for registering ticks

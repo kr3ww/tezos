@@ -14,9 +14,7 @@ use tezos_smart_rollup_host::path::RefPath;
 use tezos_smart_rollup_host::path::{concat, Path};
 use tezos_storage::{read_h256_be, read_u256_le, write_h256_be, write_u256_le};
 
-use crate::storage::EVM_TRANSACTIONS_OBJECTS;
-use crate::storage::EVM_TRANSACTIONS_RECEIPTS;
-use crate::{chains::ChainFamily, l2block::L2Block, migration::allow_path_not_found};
+use crate::{chains::ChainFamily, l2block::L2Block};
 
 mod path {
     use tezos_smart_rollup_host::path::Path;
@@ -167,9 +165,6 @@ pub fn garbage_collect_blocks(
         // we garbage collect everything but the current block.
         host.store_delete(&path::blocks(root)?)?;
         restore_current(host, root, &block)?;
-        // Clean all transactions, they are unused by the kernel.
-        allow_path_not_found(host.store_delete(&EVM_TRANSACTIONS_OBJECTS))?;
-        allow_path_not_found(host.store_delete(&EVM_TRANSACTIONS_RECEIPTS))?;
     }
     Ok(())
 }
