@@ -21,7 +21,7 @@ let generic_packages_image =
     ~image_path:"$DEP_IMAGE:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}"
 
 let tag_amd64 ~ramfs =
-  if ramfs then "gcp_very_high_cpu_ramfs" else "gcp_very_high_cpu"
+  if ramfs then "gcp_very_high_cpu" else "gcp_very_high_cpu"
 
 let tag_arm64 = "gcp_arm64"
 
