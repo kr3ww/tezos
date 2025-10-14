@@ -271,8 +271,10 @@ pub fn octez_riscv_to_imm(state: Pointer<MutState>) -> Pointer<State> {
 #[ocaml::func]
 #[ocaml::sig("bytes -> id")]
 pub fn octez_riscv_id_unsafe_of_raw_bytes(s: &[u8]) -> Pointer<Id> {
-    assert!(s.len() == storage::DIGEST_SIZE);
-    let hash: storage::Hash = s.try_into().unwrap();
+    let id: [u8; 32] = s
+        .try_into()
+        .expect("Expected a slice of size {storage::DIGEST_SIZE}");
+    let hash: storage::Hash = id.into();
     Id(hash).into()
 }
 
@@ -552,7 +554,7 @@ impl From<PvmProof> for Proof {
     fn from(proof: PvmProof) -> Self {
         Proof {
             final_state_hash: proof.final_state_hash(),
-            serialised_proof: serialise_proof(&proof).collect(),
+            serialised_proof: serialise_proof(&proof).into_boxed_slice(),
             verifier: None,
         }
     }
