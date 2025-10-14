@@ -26,7 +26,7 @@ let build_debian_packages_image =
 let systemd_test_debian_packages_image = build_debian_packages_image
 
 let tag_amd64 ~ramfs =
-  if ramfs then "gcp_very_high_cpu_ramfs" else "gcp_very_high_cpu"
+  if ramfs then "gcp_very_high_cpu" else "gcp_very_high_cpu"
 
 let tag_arm64 = "gcp_arm64"
 
