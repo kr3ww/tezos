@@ -56,7 +56,7 @@ fn skip_dir(dir_name: &OsStr) -> bool {
         // cloned and not linked via symbolic links.
         ".git" |
         // Blobs are not supported on Etherlink.
-        "eip7516_blobgasfee" | "eip4844_blobs"
+        "eip7516_blobgasfee" | "eip4844_blobs" | "eip7623_increase_calldata_cost"
     )
 }
 
@@ -108,37 +108,6 @@ fn skip_investigation_test(test_name: &str) -> bool {
         | "fork_Prague-state_test-out-of-gas-tx_value_1-zero_balance_authority"
         | "fork_Prague-state_test-revert-tx_value_0-zero_balance_authority"
         | "fork_Prague-state_test-invalid-tx_value_1-zero_balance_authority"
-        | "fork_Prague-state_test-type_4-single_authorization-single_access_list_multiple_storage_keys-extra_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-type_4-single_authorization-multiple_access_lists_multiple_storage_keys-extra_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-type_4-multiple_authorizations-single_access_list_multiple_storage_keys-exact_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-type_4-single_authorization-no_access_list-exact_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-type_4-single_authorization-no_access_list-extra_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-type_4-multiple_authorizations-single_access_list_multiple_storage_keys-extra_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-type_4-single_authorization-single_access_list_single_storage_key-exact_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-type_4-single_authorization-single_access_list_multiple_storage_keys-exact_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-type_4-single_authorization-multiple_access_lists_single_storage_key-extra_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-type_4-multiple_authorizations-single_access_list_single_storage_key-extra_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-type_4-multiple_authorizations-multiple_access_lists_single_storage_key-extra_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-type_4-multiple_authorizations-no_access_list-extra_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-type_4-multiple_authorizations-single_access_list_no_storage_keys-extra_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-type_4-multiple_authorizations-multiple_access_lists_multiple_storage_keys-exact_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-type_4-multiple_authorizations-multiple_access_lists_single_storage_key-exact_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-type_4-multiple_authorizations-multiple_access_lists_no_storage_keys-exact_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-type_4-multiple_authorizations-multiple_access_lists_multiple_storage_keys-extra_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-type_4-single_authorization-single_access_list_no_storage_keys-extra_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-type_4-single_authorization-multiple_access_lists_single_storage_key-exact_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-type_4-multiple_authorizations-no_access_list-exact_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-type_4-single_authorization-multiple_access_lists_no_storage_keys-extra_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-type_4-single_authorization-multiple_access_lists_no_storage_keys-exact_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-type_4-multiple_authorizations-single_access_list_single_storage_key-exact_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-type_4-single_authorization-single_access_list_no_storage_keys-exact_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-type_4-multiple_authorizations-single_access_list_no_storage_keys-exact_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-type_4-single_authorization-single_access_list_single_storage_key-extra_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-type_4-multiple_authorizations-multiple_access_lists_no_storage_keys-extra_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-type_4-single_authorization-multiple_access_lists_multiple_storage_keys-exact_gas-floor_gas_less_than_or_equal_to_intrinsic_gas"
-        | "fork_Prague-state_test-exact_gas-type_3"
-        | "fork_Prague-state_test-extra_gas-type_4"
-        | "fork_Prague-state_test-extra_gas-type_3"
     )
 }
 
