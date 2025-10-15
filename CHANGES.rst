@@ -25,6 +25,12 @@ be documented here either.
 General
 -------
 
+- Made ``lib_bees`` workers thread-safe for OCaml 5.x Eio domains. The worker
+  registry now uses Saturn lock-free hash tables for concurrent access, and
+  worker instance management uses proper synchronization primitives. This fixes
+  race conditions that could occur when multiple domains interact with the Bees
+  worker pool simultaneously. (MR :gl:`!19610`)
+
 Node
 ----
 
@@ -115,7 +121,7 @@ Data Availability Layer (DAL)
 DAL node
 ~~~~~~~~
 
-- The DAL node now starts propagating shards one level after the inclusion of the 
+- The DAL node now starts propagating shards one level after the inclusion of the
   corresponding published slot header operation (i.e., when the operation is finalized),
   instead of two levels after, when the block is finalized. (MR :gl:`!19366`)
 
