@@ -2,10 +2,13 @@
 
 ## Version NEXT
 
+Its storage version is 39.
+
 ### Features
 
 - Optimize computation of receipt and transaction root. Receipt root is now
   Ethereum standard compatible (EIP 2718) (!19300)
+- [EIP-7623](https://eips.ethereum.org/EIPS/eip-7623) is disabled. (!19617)
 
 ### Bug fixes
 
