@@ -44,6 +44,11 @@ pub mod storage;
 
 mod database;
 
+/// On Etherlink EIP-7623 is disabled.
+/// As we do not not make use of blobs, it is irrelevant in the context
+/// of our EVM-compatible L2 rollup.
+const DISABLE_EIP7623: bool = true;
+
 #[derive(Error, Debug, PartialEq, Eq, Clone)]
 pub enum Error {
     #[error("Runtime error: {0}")]
@@ -215,7 +220,10 @@ fn evm_inspect<'a, Host: Runtime>(
     inspector: EtherlinkInspector,
     is_simulation: bool,
 ) -> EvmInspection<'a, Host> {
-    let mut cfg = CfgEnv::new().with_chain_id(chain_id).with_spec(spec_id);
+    let mut cfg = CfgEnv::new()
+        .with_chain_id(chain_id)
+        .with_spec(spec_id)
+        .with_disable_eip7623(DISABLE_EIP7623);
     cfg.disable_eip3607 = is_simulation;
 
     Context::<
@@ -242,7 +250,10 @@ fn evm<'a, Host: Runtime>(
     spec_id: SpecId,
     is_simulation: bool,
 ) -> EvmContext<'a, Host> {
-    let mut cfg = CfgEnv::new().with_chain_id(chain_id).with_spec(spec_id);
+    let mut cfg = CfgEnv::new()
+        .with_chain_id(chain_id)
+        .with_spec(spec_id)
+        .with_disable_eip7623(DISABLE_EIP7623);
     cfg.disable_eip3607 = is_simulation;
 
     Context::<
