@@ -104,8 +104,8 @@ module Event = struct
       ~section
       ~name:"export_unspecified_hash"
       ~msg:
-        "There is no block hash specified with the `--block` option. Using the \
-         last checkpoint as the default value"
+        "There is no block hash specified with the `--block` option. Using \
+         head-2 as the default value"
       ~level:Notice
       ()
 end
@@ -136,7 +136,7 @@ module Term = struct
         match block with
         | None ->
             let*! () = Event.(emit export_unspecified_hash) () in
-            return (`Alias (`Checkpoint, 0))
+            return (`Head 2)
         | Some block -> (
             match Block_services.parse_block block with
             | Error err -> failwith "%s: %s" block err
