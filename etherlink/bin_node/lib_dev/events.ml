@@ -241,7 +241,7 @@ let replicate_transaction_dropped =
     ~section
     ~name:"replicate_transaction_dropped"
     ~msg:"transaction {hash} was dropped because it is now invalid ({reason})"
-    ~level:Warning
+    ~level:Debug
     ~pp1:Ethereum_types.pp_hash
     ("hash", Ethereum_types.hash_encoding)
     ("reason", Data_encoding.string)
@@ -251,7 +251,7 @@ let replicate_operation_dropped =
     ~section
     ~name:"replicate_operation_dropped"
     ~msg:"operation {hash} was dropped because it is now invalid ({reason})"
-    ~level:Warning
+    ~level:Debug
     ~pp1:Operation_hash.pp
     ("hash", Operation_hash.encoding)
     ("reason", Data_encoding.string)
