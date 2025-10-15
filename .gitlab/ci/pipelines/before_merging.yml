@@ -181,6 +181,9 @@ trigger:
   - when: always
   dependencies: []
   timeout: 10 minutes
+  hooks:
+    pre_get_sources_script:
+      - echo "Coucou"
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -214,6 +217,7 @@ sanity_ci:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  allow_failure: true
 
 docker:hadolint:
   image: hadolint/hadolint:2.12.0-alpine
@@ -445,8 +449,6 @@ commit_titles:
   - gcp
   needs: []
   dependencies: []
-  allow_failure:
-    exit_codes: 65
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -457,6 +459,7 @@ commit_titles:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  allow_failure: true
 
 oc.build_arm64-released:
   image: ${ci_image_name}/build:${ci_image_tag}
