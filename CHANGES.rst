@@ -28,6 +28,10 @@ General
 Node
 ----
 
+- **Breaking change** ``octez-node snapshot export`` default ``--block`` value
+  is changed to the node's current head. Use ``--block="checkpoint:0"`` to have
+  the previous default behavior. (MR :gl:`!19622`)
+
 Client
 ------
 
