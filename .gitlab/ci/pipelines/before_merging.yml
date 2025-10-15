@@ -183,7 +183,7 @@ trigger:
   timeout: 10 minutes
   hooks:
     pre_get_sources_script:
-      - echo "Coucou"
+      - . ./scripts/ci/create_external_cache.sh
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -698,6 +698,9 @@ oc.build:static-x86_64-linux-binaries:
     paths:
     - ${CACHE_PATH}/.cargo-targets/_target
     policy: pull-push
+  hooks:
+    pre_get_sources_script:
+      - . ./scripts/ci/create_external_cache.sh
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
