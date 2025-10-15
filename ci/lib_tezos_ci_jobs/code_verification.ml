@@ -400,7 +400,7 @@ let job_build_x86_64_extra_exp =
     ~__POS__
     ~arch:Amd64
     ~cpu:Very_high
-    ~dependencies:(dependencies_needs_start pipeline_type)
+    ~dependencies:(Dependent [])
     ~rules:(make_rules ~pipeline_type ~changes:changeset_octez_or_doc ())
     "script-inputs/experimental-executables"
   |> enable_dune_cache ~key:build_cache_key ~policy:Push
@@ -727,24 +727,26 @@ let jobs pipeline_type =
       |> enable_cargo_cache
       |> enable_sccache ~cache_size:"2G"
     in
-    [
-      job_build_arm64_release;
-      job_build_arm64_extra_dev;
-      job_build_arm64_extra_exp;
-      job_static_x86_64_experimental;
-      job_static_arm64_experimental;
-      job_build_x86_64_release;
-      job_build_x86_64_extra_dev;
-      job_build_x86_64_extra_exp;
-      job_build_kernels;
-      job_tezt_fetch_records;
-      build_octez_source;
-      job_build_layer1_profiling
-        ~rules:(make_rules ~changes:changeset_octez ())
-        ();
-    ]
-    @ Option.to_list job_select_tezts
-    @ bin_packages_jobs
+    ignore
+      ([
+         job_build_arm64_release;
+         job_build_arm64_extra_dev;
+         job_build_arm64_extra_exp;
+         job_static_x86_64_experimental;
+         job_static_arm64_experimental;
+         job_build_x86_64_release;
+         job_build_x86_64_extra_dev;
+         job_build_x86_64_extra_exp;
+         job_build_kernels;
+         job_tezt_fetch_records;
+         build_octez_source;
+         job_build_layer1_profiling
+           ~rules:(make_rules ~changes:changeset_octez ())
+           ();
+       ]
+      @ Option.to_list job_select_tezts
+      @ bin_packages_jobs) ;
+    [job_build_x86_64_extra_exp]
   in
 
   (* Packaging jobs *)
@@ -1876,4 +1878,5 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  start_stage @ sanity @ build @ packaging @ test @ coverage @ manual
+  ignore (start_stage @ sanity @ build @ packaging @ test @ coverage @ manual) ;
+  build
