@@ -23,10 +23,11 @@ type 'a message_error =
 val number_of_domains : int
 
 (** [launch_task_and_wait name func ?on_completion arg] create a request named
-    [name] and executing [func args], and push it to a [worker] queue. [worker]
-    is created at toplevel and shared amongst all the components. Returns a
-    promise for the request result. An optional callback [on_completion] can be
-    used to trigger specific computations once the request is completed. *)
+  [name] and executing [func args], and push it to a [worker] queue. [worker]
+  is created at toplevel and shared amongst all the components. Cooperative
+  back-off delays rely on the hive's clock and are handled internally. Returns
+  a promise for the request result. An optional callback [on_completion] can be
+  used to trigger specific computations once the request is completed. *)
 val launch_task_and_wait :
   string ->
   ('a -> 'b) ->
@@ -35,9 +36,8 @@ val launch_task_and_wait :
   ('b, 'c message_error) result Eio.Promise.t
 
 (** [launch_tasks_and_wait ?max_fibers name func ?on_completion args] runs
-    {!val-launch_task_and_wait} for each each [arg] in [args], in parallel.
-    [max_fibers] sets the maximum number of fibers to run concurrently (default
-    = max_int). *)
+  {!val-launch_task_and_wait} for each [arg] in [args], in parallel. [max_fibers]
+  sets the maximum number of fibers to run concurrently (default = max_int). *)
 val launch_tasks_and_wait :
   ?max_fibers:int ->
   string ->
@@ -47,9 +47,13 @@ val launch_tasks_and_wait :
   ('b, 'c message_error) result list
 
 (** [launch_task name func ?on_completion arg] create a request named [name] and
-    executing [func args], and push it to [worker] queue, true if the request
-    has been pushed successfully and false otherwise. An optional callback
-    [on_completion] can be used to trigger specific computations once the
-    request is completed *)
+  executing [func args], and push it to [worker] queue. Returns [true] if the
+  request is enqueued. When [false] is returned the enqueue failed, usually
+  because the worker could not be created, the queue is closed, or resource
+  limits prevented a worker restart; failures are reported through
+  {!Task_worker_events.task_launch_failed}. Cooperative retry delays rely on the
+  hive's clock and are handled internally. An optional callback
+  [on_completion] can be used to trigger specific computations once the request
+  is completed. *)
 val launch_task :
   string -> ('a -> 'b) -> ?on_completion:('b -> unit) -> 'a -> bool

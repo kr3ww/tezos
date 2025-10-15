@@ -33,11 +33,22 @@ module WorkerTbl = struct
 
   let find_opt tbl ~name = Htbl.find_opt tbl name
 
-  let rec replace tbl ~name worker =
-    (* Try to add new entry, or update existing one. Retry on concurrent modification. *)
-    if Htbl.try_add tbl name worker then ()
-    else if Htbl.try_set tbl name worker then ()
-    else replace tbl ~name worker
+  let replace tbl ~name worker =
+    (* Try to add new entry, or update existing one. Retry on concurrent
+       modification with bounded spinning to avoid starving other domains. *)
+    let rec spin attempts =
+      if Htbl.try_add tbl name worker then true
+      else if Htbl.try_set tbl name worker then true
+      else if attempts >= 1_000 then false
+      else (
+        Domain.cpu_relax () ;
+        spin (attempts + 1))
+    in
+    if not (spin 0) then
+      (* After several failed CAS attempts, fall back to a blocking update. *)
+      match Htbl.set_exn tbl name worker with
+      | _ -> ()
+      | exception Not_found -> ignore (Htbl.try_add tbl name worker)
 
   let remove tbl ~name = ignore (Htbl.try_remove tbl name)
 end
@@ -45,12 +56,14 @@ end
 type t = {
   workers : WorkerTbl.t;
   lwt_tasks_stream : (unit -> unit Lwt.t) Eio.Stream.t;
+  clock : float Eio.Time.clock_ty Eio.Resource.t option Atomic.t;
 }
 
 let hive =
   {
     workers = WorkerTbl.create ~initial_size:64;
     lwt_tasks_stream = Eio.Stream.create max_int;
+    clock = Atomic.make None;
   }
 
 (* Initialize the [lwt_scheduler_loop] by running it in its own domain in the
@@ -66,10 +79,19 @@ let () =
     in
     loop ()
   in
-  Tezos_base_unix.Event_loop.on_main_run (fun _env switch ->
+  Tezos_base_unix.Event_loop.on_main_run (fun env switch ->
+      Atomic.set hive.clock (Some env#clock) ;
       Eio.Fiber.fork_daemon ~sw:switch lwt_scheduler_loop)
 
 let async_lwt = Eio.Stream.add hive.lwt_tasks_stream
+
+let clock () =
+  match Atomic.get hive.clock with
+  | Some clock -> clock
+  | None ->
+      let clock = (Tezos_base_unix.Event_loop.env_exn ())#clock in
+      let (_ : bool) = Atomic.compare_and_set hive.clock None (Some clock) in
+      clock
 
 exception Unknown_worker of string
 

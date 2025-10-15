@@ -43,3 +43,6 @@ val remove_worker : string -> unit
     consequently advised to handle exceptions directly in the closure and return
     a [result]. *)
 val async_lwt : (unit -> unit Lwt.t) -> unit
+
+(** Retrieve the cooperative clock associated with the hive's event loop. *)
+val clock : unit -> float Eio.Time.clock_ty Eio.Resource.t
