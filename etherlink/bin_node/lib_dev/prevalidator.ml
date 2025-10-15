@@ -81,6 +81,8 @@ end
 
 let is_prague_enabled ~storage_version = storage_version >= 37
 
+let is_eip7623_disabled ~storage_version = storage_version >= 39
+
 type mode = Minimal | Full
 
 module Types = struct
@@ -545,11 +547,15 @@ let validate_minimum_gas_requirement ~session
     tzfail (Gas_limit_too_low {gas_limit; minimum_gas_limit_required})
   in
   let* () =
-    (* Check induced by EIP-7623, see https://eips.ethereum.org/EIPS/eip-7623. *)
-    let minimum_gas_limit_required = Z.(of_int floor_gas + da_inclusion_fees) in
-    when_ (is_prague_enabled && gas_limit < minimum_gas_limit_required)
-    @@ fun () ->
-    tzfail (Gas_limit_too_low {gas_limit; minimum_gas_limit_required})
+    if is_eip7623_disabled ~storage_version:session.storage_version then
+      (* Check induced by EIP-7623, see https://eips.ethereum.org/EIPS/eip-7623. *)
+      let minimum_gas_limit_required =
+        Z.(of_int floor_gas + da_inclusion_fees)
+      in
+      when_ (is_prague_enabled && gas_limit < minimum_gas_limit_required)
+      @@ fun () ->
+      tzfail (Gas_limit_too_low {gas_limit; minimum_gas_limit_required})
+    else return_unit
   in
   return (Ok ())
 
