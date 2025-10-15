@@ -1,5 +1,7 @@
 #!/bin/sh
 
+echo "coucou"
+
 if [ -d "/cache-external" ] && [ -d "/builds" ]; then
   echo "Setting up external cache symlink..."
   mkdir -p /builds/tezos/tezos
