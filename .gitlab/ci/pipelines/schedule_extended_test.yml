@@ -10,7 +10,7 @@ stages:
 - packaging
 
 oc.docker:ci:amd64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: images
   tags:
   - gcp
@@ -28,7 +28,7 @@ oc.docker:ci:amd64:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     CI_DOCKER_HUB: "false"
     ARCH: amd64
   artifacts:
@@ -36,7 +36,7 @@ oc.docker:ci:amd64:
       dotenv: ci_image_tag.env
 
 oc.docker:client-libs-dependencies:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: images
   tags:
   - gcp
@@ -54,14 +54,14 @@ oc.docker:client-libs-dependencies:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     CI_DOCKER_HUB: "false"
   artifacts:
     reports:
       dotenv: client_libs_dependencies_image_tag.env
 
 oc.docker:rust-toolchain:amd64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: images
   tags:
   - gcp
@@ -79,7 +79,7 @@ oc.docker:rust-toolchain:amd64:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     CI_DOCKER_HUB: "false"
     IMAGE: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-rust:unstable
   artifacts:
@@ -87,7 +87,7 @@ oc.docker:rust-toolchain:amd64:
       dotenv: rust_toolchain_image_tag.env
 
 oc.docker:rust-sdk-bindings:amd64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: images
   tags:
   - gcp
@@ -106,14 +106,14 @@ oc.docker:rust-sdk-bindings:amd64:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     CI_DOCKER_HUB: "false"
   artifacts:
     reports:
       dotenv: rust_sdk_bindings_image_tag.env
 
 oc.docker:ci:arm64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: images
   tags:
   - gcp_arm64
@@ -131,7 +131,7 @@ oc.docker:ci:arm64:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     CI_DOCKER_HUB: "false"
     ARCH: arm64
   artifacts:

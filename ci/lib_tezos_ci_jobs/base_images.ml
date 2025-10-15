@@ -47,8 +47,9 @@ let jobs =
 
      [name] is the name of the job.
 
-     [matrix] is a parallel/matrix gitlab construct. Here we use it with the RELEASE
-     variable to build multiple images for the same distribution, but different releases.
+     [matrix] is a parallel/matrix gitlab construct. Here we use it with the
+     RELEASE variable to build multiple images for the same distribution, but
+     different releases. This parameter is optional: Some images do no need this.
 
      [image_name] is the name of the final docker image.
 
@@ -65,7 +66,7 @@ let jobs =
      If [compilation] is set to [Native] we build for both architectures using
      a native runner. In this case we also must add a merge manifest job.
      *)
-  let make_job_base_images ~__POS__ ~name ~matrix ~image_name ?base_name
+  let make_job_base_images ~__POS__ ~name ?(matrix = []) ~image_name ?base_name
       ?(changes = Changeset.make []) ?(compilation = Emulated) dockerfile =
     let script =
       Printf.sprintf "scripts/ci/build-base-images.sh %s" dockerfile
@@ -94,6 +95,9 @@ let jobs =
         ("PLATFORM", platform);
       ]
     in
+    let parallel =
+      match matrix @ tags with [] -> None | l -> Some (Matrix [l])
+    in
     job_docker_authenticated
       ~__POS__
       ~name
@@ -104,7 +108,7 @@ let jobs =
           job_rule ~changes:(Changeset.encode changes) ~when_:On_success ();
           job_rule ~if_:Rules.force_rebuild ~when_:On_success ();
         ]
-      ~parallel:(Matrix [matrix @ tags])
+      ?parallel
       ~tag:(if emulated then Gcp_very_high_cpu else Dynamic)
       [script]
   in
@@ -189,6 +193,50 @@ let jobs =
       ~changes
       "images/base-images/Dockerfile.debian-homebrew"
   in
+  let job_docker_ci_based_images =
+    let changes =
+      Changeset.make
+        [
+          "images/base-images/Dockerfile.docker-ci";
+          "images/scripts/install_gcloud.sh";
+        ]
+    in
+    (* use docker/docker image to bootstrap docker-ci base images *)
+    let docker_version = "28.5.1" in
+    let variables =
+      [
+        ("RELEASE", "2.0.0");
+        ("DISTRIBUTION", "docker-ci");
+        ("IMAGE_PATH", "");
+        ("GCLOUD_VERSION", "543.0.0");
+        ("HADOLINT_VERSION", "2.10.0");
+        ("DOCKER_VERSION", docker_version);
+        ("REGCTL_VERSION", "v0.4.3");
+        ("PLATFORM", "linux/amd64,linux/arm64");
+        ("CI_DOCKER_HUB", "false");
+      ]
+    in
+    job
+      ~rules:
+        [
+          job_rule ~changes:(Changeset.encode changes) ~when_:On_success ();
+          job_rule ~if_:Rules.force_rebuild ~when_:On_success ();
+        ]
+      ~tag:Gcp_very_high_cpu
+      ~__POS__
+      ~image:Images_external.docker
+      ~variables
+      ~services:[{name = "docker:${DOCKER_VERSION}-dind"}]
+      ~stage:Stages.images
+      ~name:"oc.base-images.docker-ci"
+      [
+        "images/scripts/install_gcloud.sh";
+        "export PATH=$PATH:/google-cloud-sdk/bin";
+        "scripts/ci/docker_initialize.sh";
+        "scripts/ci/build-base-images.sh \
+         images/base-images/Dockerfile.docker-ci";
+      ]
+  in
   [
     job_debian_based_images;
     job_ubuntu_based_images;
@@ -197,6 +245,7 @@ let jobs =
     job_rust_based_images;
     job_rust_based_images_merge;
     job_debian_homebrew_base_images;
+    job_docker_ci_based_images;
   ]
 
 let child_pipeline =

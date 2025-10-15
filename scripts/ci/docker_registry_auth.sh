@@ -39,6 +39,7 @@ if [ -n "${GCP_REGISTRY:-}" ]; then
   # Tezos CI jobs on unprotected branches. The second is accessible for push
   # operation only from protected branches for security reasons. Finally, both
   # registries are publicly accessible for pulls.
+  unset DOCKER_AUTH_CONFIG
   if [ "${CI_COMMIT_REF_PROTECTED:-false}" = true ]; then
     echo "### Logging into protected GCP Artifact Registry for pushing images"
     echo "${GCP_PROTECTED_SERVICE_ACCOUNT}" | base64 -d > protected_sa.json

@@ -8,7 +8,7 @@ stages:
 - publish
 
 oc.docker:ci:amd64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: images
   tags:
   - gcp
@@ -26,7 +26,7 @@ oc.docker:ci:amd64:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     CI_DOCKER_HUB: "false"
     ARCH: amd64
   artifacts:
@@ -34,7 +34,7 @@ oc.docker:ci:amd64:
       dotenv: ci_image_tag.env
 
 oc.docker:jsonnet:amd64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: images
   tags:
   - gcp
@@ -53,14 +53,14 @@ oc.docker:jsonnet:amd64:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     CI_DOCKER_HUB: "false"
   artifacts:
     reports:
       dotenv: jsonnet_image_tag.env
 
 oc.docker:ci:arm64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: images
   tags:
   - gcp_arm64
@@ -78,7 +78,7 @@ oc.docker:ci:arm64:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     CI_DOCKER_HUB: "false"
     ARCH: arm64
   artifacts:
@@ -213,7 +213,7 @@ oc.build:static-arm64-linux-binaries:
     - octez-binaries/$ARCH/*
 
 oc.docker:amd64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: build
   tags:
   - gcp
@@ -235,14 +235,14 @@ oc.docker:amd64:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     CI_DOCKER_HUB: "false"
     DOCKER_BUILD_TARGET: without-evm-artifacts
     IMAGE_ARCH_PREFIX: amd64_
     EXECUTABLE_FILES: script-inputs/released-executables script-inputs/experimental-executables
 
 oc.docker:arm64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: build
   tags:
   - gcp_arm64
@@ -264,7 +264,7 @@ oc.docker:arm64:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     CI_DOCKER_HUB: "false"
     DOCKER_BUILD_TARGET: without-evm-artifacts
     IMAGE_ARCH_PREFIX: arm64_
@@ -295,7 +295,7 @@ oc.create-homebrew-formula:
     when: on_success
 
 docker:merge_manifests:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: publish
   tags:
   - gcp_not_interruptible
@@ -317,7 +317,7 @@ docker:merge_manifests:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     CI_DOCKER_HUB: "false"
   retry: 0
 
@@ -369,7 +369,7 @@ trigger:octez_monitoring:
     strategy: depend
 
 oc.docker-build-debian-dependencies:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: images
   tags:
   - $TAGS
@@ -388,7 +388,7 @@ oc.docker-build-debian-dependencies:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     FLAVOUR: build
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
@@ -512,7 +512,7 @@ apt_repo_debian:
   retry: 0
 
 oc.docker-build-ubuntu-dependencies:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: images
   tags:
   - $TAGS
@@ -531,7 +531,7 @@ oc.docker-build-ubuntu-dependencies:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     FLAVOUR: build
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
@@ -627,7 +627,7 @@ apt_repo_ubuntu:
   retry: 0
 
 oc.docker-build-rockylinux-dependencies:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: images
   tags:
   - $TAGS
@@ -646,7 +646,7 @@ oc.docker-build-rockylinux-dependencies:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     FLAVOUR: build
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
@@ -661,7 +661,7 @@ oc.docker-build-rockylinux-dependencies:
       - gcp_arm64
 
 oc.docker-systemd-tests-rpm-rockylinux:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: images
   tags:
   - $TAGS
@@ -680,7 +680,7 @@ oc.docker-systemd-tests-rpm-rockylinux:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     FLAVOUR: systemd-tests
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
@@ -825,7 +825,7 @@ rpm_repo_rockylinux:
   retry: 0
 
 oc.docker-build-fedora-dependencies:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: images
   tags:
   - $TAGS
@@ -844,7 +844,7 @@ oc.docker-build-fedora-dependencies:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     FLAVOUR: build
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
@@ -860,7 +860,7 @@ oc.docker-build-fedora-dependencies:
       - gcp_arm64
 
 oc.docker-systemd-tests-rpm-fedora:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: images
   tags:
   - $TAGS
@@ -879,7 +879,7 @@ oc.docker-systemd-tests-rpm-fedora:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     FLAVOUR: systemd-tests
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE

@@ -8,7 +8,7 @@ stages:
 - publish
 
 oc.docker:ci:amd64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: images
   tags:
   - gcp
@@ -26,7 +26,7 @@ oc.docker:ci:amd64:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     CI_DOCKER_HUB: "false"
     ARCH: amd64
   artifacts:
@@ -34,7 +34,7 @@ oc.docker:ci:amd64:
       dotenv: ci_image_tag.env
 
 oc.docker:ci:arm64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: images
   tags:
   - gcp_arm64
@@ -52,7 +52,7 @@ oc.docker:ci:arm64:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     CI_DOCKER_HUB: "false"
     ARCH: arm64
   artifacts:
@@ -255,7 +255,7 @@ octez-smart-rollup-node.release-page:
   retry: 0
 
 octez-smart-rollup-node.docker:arm64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: build
   tags:
   - gcp_arm64
@@ -285,7 +285,7 @@ octez-smart-rollup-node.docker:arm64:
     EXECUTABLE_FILES: script-inputs/smart-rollup-node-executable
 
 octez-smart-rollup-node.docker:amd64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: build
   tags:
   - gcp
@@ -315,7 +315,7 @@ octez-smart-rollup-node.docker:amd64:
     EXECUTABLE_FILES: script-inputs/smart-rollup-node-executable
 
 octez-smart-rollup-node.docker:merge_manifests:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: publish
   tags:
   - gcp_not_interruptible

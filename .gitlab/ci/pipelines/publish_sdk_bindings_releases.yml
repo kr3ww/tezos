@@ -8,7 +8,7 @@ stages:
 - publish
 
 oc.docker:rust-sdk-bindings:amd64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: images
   tags:
   - gcp
@@ -27,7 +27,7 @@ oc.docker:rust-sdk-bindings:amd64:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     CI_DOCKER_HUB: "false"
   artifacts:
     reports:

@@ -43,7 +43,7 @@ datadog_pipeline_trace:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc.docker-systemd_tests_debian:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: images
   tags:
   - $TAGS
@@ -62,7 +62,7 @@ oc.docker-systemd_tests_debian:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     FLAVOUR: systemd-tests
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
@@ -76,7 +76,7 @@ oc.docker-systemd_tests_debian:
       - gcp_very_high_cpu
 
 oc.docker-build-debian-dependencies:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: images
   tags:
   - $TAGS
@@ -95,7 +95,7 @@ oc.docker-build-debian-dependencies:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     FLAVOUR: build
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
@@ -262,7 +262,7 @@ oc.install_bin_debian_bookworm:
     PREFIX: ""
 
 oc.install_bin_debian_bookworm_systemd_test:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: publishing_tests
   tags:
   - gcp
@@ -286,7 +286,7 @@ oc.install_bin_debian_bookworm_systemd_test:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     FLAVOUR: systemd-tests
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
@@ -295,7 +295,7 @@ oc.install_bin_debian_bookworm_systemd_test:
     RELEASE: bookworm
 
 oc.upgrade_bin_debian_bookworm-systemd:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: publishing_tests
   tags:
   - gcp
@@ -319,7 +319,7 @@ oc.upgrade_bin_debian_bookworm-systemd:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     FLAVOUR: systemd-tests
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE

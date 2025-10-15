@@ -1323,20 +1323,9 @@ end
    Use this module to register images that are as built outside the
    [tezos/tezos] CI. *)
 module Images_external = struct
+  let docker = Image.mk_external ~image_path:"docker:28.5.1"
+
   let nix = Image.mk_external ~image_path:"nixos/nix:2.22.1"
-
-  (* Match GitLab executors version and directly use the Docker socket
-     The Docker daemon is already configured, experimental features are enabled
-     The following environment variables are already set:
-     - [BUILDKIT_PROGRESS]
-     - [DOCKER_DRIVER]
-     - [DOCKER_VERSION]
-     For more info, see {{:https://docs.gitlab.com/ee/ci/docker/using_docker_build.html#use-docker-socket-binding}} here.
-
-     This image is defined in {{:https://gitlab.com/tezos/docker-images/ci-docker}tezos/docker-images/ci-docker}. *)
-  let docker =
-    Image.mk_external
-      ~image_path:"${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0"
 
   (* Image used in initial pipeline job that sends to Datadog useful
      info for CI visibility.
@@ -1375,6 +1364,52 @@ end
 
 let opt_var name f = function Some value -> [(name, f value)] | None -> []
 
+module Base_images = struct
+  let path_prefix = "${GCP_PROTECTED_REGISTRY}/tezos/tezos"
+
+  let make_img distro =
+    Image.mk_external ~image_path:(sf "%s/%s" path_prefix distro)
+
+  let debian_bookworm = make_img "debian:bookworm"
+
+  let debian_trixie = make_img "debian:trixie"
+
+  let debian_unstable = make_img "debian:unstable"
+
+  let ubuntu_noble = make_img "ubuntu:noble"
+
+  let ubuntu_jammy = make_img "ubuntu:jammy"
+
+  let ubuntu_plucky = make_img "ubuntu:plucky"
+
+  let rockylinux_9_3 = make_img "rockylinux:9.3"
+
+  let rockylinux_9_6 = make_img "rockylinux:9.6"
+
+  let rockylinux_10_0 = make_img "rockylinux:10.0"
+
+  let fedora_39 = make_img "fedora:39"
+
+  let fedora_41 = make_img "fedora:41"
+
+  let fedora_42 = make_img "fedora:42"
+
+  let rust_toolchain_unstable = make_img "debian-rust:unstable"
+
+  let homebrew = make_img "debian-homebrew:trixie"
+
+  (* Match GitLab executors version and directly use the Docker socket
+     The Docker daemon is already configured, experimental features are enabled
+     The following environment variables are already set:
+     - [BUILDKIT_PROGRESS]
+     - [DOCKER_DRIVER]
+     - [DOCKER_VERSION]
+    For more info, see {{:https://docs.gitlab.com/ee/ci/docker/using_docker_build.html#use-docker-socket-binding}} here. *)
+  let docker =
+    Image.mk_external
+      ~image_path:"${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci"
+end
+
 (** {2 Job makers} *)
 
 (** Helper to create jobs that uses the Docker daemon.
@@ -1393,7 +1428,7 @@ let job_docker_authenticated ?(skip_docker_initialization = false)
     ?(dependencies = Staged []) ?image_dependencies ?arch ?storage ?tag
     ?allow_failure ?parallel ?timeout ?retry ?description ?dev_infra ~__POS__
     ~stage ~name script : tezos_job =
-  let docker_version = "24.0.7" in
+  let docker_version = "28.5.1" in
   job
     ?rules
     ~dependencies
@@ -1409,7 +1444,7 @@ let job_docker_authenticated ?(skip_docker_initialization = false)
     ?description
     ?dev_infra
     ~__POS__
-    ~image:Images_external.docker
+    ~image:Base_images.docker
     ~variables:
       ([("DOCKER_VERSION", docker_version)]
       @ opt_var "CI_DOCKER_HUB" Bool.to_string ci_docker_hub
@@ -1516,40 +1551,8 @@ module Images = struct
   (* Include external images here for convenience. *)
   include Images_external
 
-  module Base_images = struct
-    let path_prefix = "${GCP_PROTECTED_REGISTRY}/tezos/tezos"
-
-    let make_img distro =
-      Image.mk_external ~image_path:(sf "%s/%s" path_prefix distro)
-
-    let debian_bookworm = make_img "debian:bookworm"
-
-    let debian_trixie = make_img "debian:trixie"
-
-    let debian_unstable = make_img "debian:unstable"
-
-    let ubuntu_noble = make_img "ubuntu:noble"
-
-    let ubuntu_jammy = make_img "ubuntu:jammy"
-
-    let ubuntu_plucky = make_img "ubuntu:plucky"
-
-    let rockylinux_9_3 = make_img "rockylinux:9.3"
-
-    let rockylinux_9_6 = make_img "rockylinux:9.6"
-
-    let rockylinux_10_0 = make_img "rockylinux:10.0"
-
-    let fedora_39 = make_img "fedora:39"
-
-    let fedora_41 = make_img "fedora:41"
-
-    let fedora_42 = make_img "fedora:42"
-
-    let rust_toolchain_unstable = make_img "debian-rust:unstable"
-
-    let homebrew = make_img "debian-homebrew:trixie"
-  end
+  (* Include base images here for convenience. *)
+  module Base_images = Base_images
 
   (* Internal images are built in the stage {!Stages.images}. *)
   let stage = Stages.images

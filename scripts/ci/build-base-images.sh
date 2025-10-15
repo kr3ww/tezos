@@ -62,6 +62,11 @@ echo "gcp=${gcp}"
 echo "gcp_generic=${gcp_generic}"
 echo "PLATFORM=$PLATFORM"
 
+# Export Google Auth token to build DockerFile
+echo "Current active user:"
+gcloud config get-value account
+gcloud auth print-access-token > /tmp/npm_token.txt
+
 set -x
 
 # shellcheck disable=SC2046
@@ -80,8 +85,12 @@ docker buildx build --push \
   --build-arg=BUILDKIT_INLINE_CACHE=1 \
   --build-arg IMAGE="$IMAGE_PATH:$RELEASE" \
   --build-arg APT_PROXY="${APT_PROXY_DEB:-}" \
-  --build-arg NPM_REGISTRY_DOMAIN="${NPM_REGISTRY_DOMAIN:-}" \
-  --build-arg NPM_REGISTRY="${NPM_REGISTRY:-}" \
+  --build-arg NPM_REGISTRY_DOMAIN="${NPM_REGISTRY_DOMAIN:?"missing"}" \
+  --build-arg NPM_REGISTRY="${NPM_REGISTRY:?"missing"}" \
+  --build-arg DOCKER_VERSION="${DOCKER_VERSION:?"missing"}" \
+  --build-arg GCLOUD_VERSION="${GCLOUD_VERSION:?"missing"}" \
+  --build-arg HADOLINT_VERSION="${HADOLINT_VERSION:?"missing"}" \
+  --build-arg REGCTL_VERSION="${REGCTL_VERSION:?"missing"}" \
   --tag "${gcp}" \
   --tag "${gcp_generic}" \
   $(if [ "$CI_COMMIT_REF_PROTECTED" = "true" ]; then echo "--tag=${protected_gcp}"; fi) \

@@ -620,8 +620,6 @@ end
 module Images : sig
   val nix : Image.t
 
-  val docker : Image.t
-
   val datadog_ci : Image.t
 
   val ci_release : Image.t
@@ -700,6 +698,8 @@ module Images : sig
     val rust_toolchain_unstable : Image.t
 
     val homebrew : Image.t
+
+    val docker : Image.t
   end
 end
 

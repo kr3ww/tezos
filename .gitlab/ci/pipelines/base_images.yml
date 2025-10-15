@@ -32,7 +32,7 @@ datadog_pipeline_trace:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc.base-images.debian:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: images
   tags:
   - gcp_very_high_cpu
@@ -57,7 +57,7 @@ oc.base-images.debian:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     DISTRIBUTION: debian
     IMAGE_PATH: debian
     PLATFORM: linux/amd64,linux/arm64
@@ -69,7 +69,7 @@ oc.base-images.debian:
       - trixie
 
 oc.base-images.ubuntu:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: images
   tags:
   - gcp_very_high_cpu
@@ -94,7 +94,7 @@ oc.base-images.ubuntu:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     DISTRIBUTION: ubuntu
     IMAGE_PATH: ubuntu
     PLATFORM: linux/amd64,linux/arm64
@@ -106,7 +106,7 @@ oc.base-images.ubuntu:
       - plucky
 
 oc.base-images.fedora:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: images
   tags:
   - gcp_very_high_cpu
@@ -131,7 +131,7 @@ oc.base-images.fedora:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     DISTRIBUTION: fedora
     IMAGE_PATH: fedora
     PLATFORM: linux/amd64,linux/arm64
@@ -143,7 +143,7 @@ oc.base-images.fedora:
       - "42"
 
 oc.base-images.rockylinux:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: images
   tags:
   - gcp_very_high_cpu
@@ -168,7 +168,7 @@ oc.base-images.rockylinux:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     DISTRIBUTION: rockylinux
     IMAGE_PATH: rockylinux/rockylinux
     PLATFORM: linux/amd64,linux/arm64
@@ -180,7 +180,7 @@ oc.base-images.rockylinux:
       - "10.0"
 
 oc.base-images.rust:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: images
   tags:
   - $TAGS
@@ -204,7 +204,7 @@ oc.base-images.rust:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     DISTRIBUTION: debian-rust
     IMAGE_PATH: debian
     PLATFORM: ""
@@ -217,7 +217,7 @@ oc.base-images.rust:
       - gcp_arm64
 
 oc.base-images.rust.merge:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: images
   tags:
   - gcp
@@ -238,12 +238,12 @@ oc.base-images.rust.merge:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     RELEASE: unstable
     IMAGE_NAME: ${GCP_REGISTRY}/tezos/tezos/debian-rust
 
 oc.base-images.debian-homebrew:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_REGISTRY}/tezos/tezos/docker-ci:latest-abate-docker-ci
   stage: images
   tags:
   - gcp_very_high_cpu
@@ -268,7 +268,7 @@ oc.base-images.debian-homebrew:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     DISTRIBUTION: debian-homebrew
     IMAGE_PATH: debian
     PLATFORM: linux/amd64
@@ -276,3 +276,43 @@ oc.base-images.debian-homebrew:
     matrix:
     - RELEASE:
       - trixie
+
+oc.base-images.docker-ci:
+  image: docker:28.5.1
+  stage: images
+  tags:
+  - gcp_very_high_cpu
+  rules:
+  - changes:
+    - images/base-images/Dockerfile.docker-ci
+    - images/scripts/install_gcloud.sh
+    when: on_success
+  - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
+    when: on_success
+  needs: []
+  dependencies: []
+  timeout: 60 minutes
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - images/scripts/install_gcloud.sh
+  - export PATH=$PATH:/google-cloud-sdk/bin
+  - scripts/ci/docker_initialize.sh
+  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.docker-ci
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  services:
+  - docker:${DOCKER_VERSION}-dind
+  variables:
+    RELEASE: 2.0.0
+    DISTRIBUTION: docker-ci
+    IMAGE_PATH: ""
+    GCLOUD_VERSION: 543.0.0
+    HADOLINT_VERSION: 2.10.0
+    DOCKER_VERSION: 28.5.1
+    REGCTL_VERSION: v0.4.3
+    PLATFORM: linux/amd64,linux/arm64
+    CI_DOCKER_HUB: "false"
