@@ -757,14 +757,33 @@ let register (module Cli : Scenarios_cli.Tezlink) =
                 ~tezlink_sandbox_endpoint
                 ~time_between_blocks:Cli.time_between_blocks
             and* () =
+              let port = 30049 in
+              let external_port = port in
+              let proxy =
+                let path = None in
+                match dns_domain with
+                | None -> No_proxy {port; path}
+                | Some dns_domain ->
+                    Https_proxy
+                      {internal_info = {port; path}; dns_domain; external_port}
+              in
+              let endpoint =
+                proxy_external_endpoint ~runner ~dns_domain proxy
+              in
               let external_tzkt_api_endpoint =
                 proxy_external_endpoint ~runner ~dns_domain tzkt_proxy
+              in
+              let* () =
+                add_service
+                  cloud
+                  ~name:"Umami web"
+                  ~url:(Client.string_of_endpoint endpoint)
               in
               init_umami
                 tezlink_sequencer_agent
                 ~tezlink_proxy_endpoint
                 ~external_tzkt_api_endpoint
-                ~port:30049
+                ~port
             and* () =
               if Cli.faucet then
                 let () = toplog "Starting faucet" in
