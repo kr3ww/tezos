@@ -444,7 +444,8 @@ index 1d28850f..5c3058c4 100644
     rpc_url
     tzkt_api_url
 
-let init_umami agent ~tezlink_proxy_endpoint ~external_tzkt_api_endpoint =
+let init_umami agent ~tezlink_proxy_endpoint ~external_tzkt_api_endpoint ~port:_
+    =
   let rpc_url = Client.string_of_endpoint tezlink_proxy_endpoint in
   let tzkt_api_url = Client.string_of_endpoint external_tzkt_api_endpoint in
   let patch = umami_patch ~rpc_url ~tzkt_api_url in
@@ -759,6 +760,7 @@ let register (module Cli : Scenarios_cli.Tezlink) =
                 tezlink_sequencer_agent
                 ~tezlink_proxy_endpoint
                 ~external_tzkt_api_endpoint
+                ~port:30049
             and* () =
               if Cli.faucet then
                 let () = toplog "Starting faucet" in
