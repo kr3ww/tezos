@@ -444,8 +444,7 @@ index 1d28850f..5c3058c4 100644
     rpc_url
     tzkt_api_url
 
-let init_umami agent ~tezlink_proxy_endpoint ~external_tzkt_api_endpoint ~port:_
-    =
+let init_umami agent ~tezlink_proxy_endpoint ~external_tzkt_api_endpoint ~port =
   let rpc_url = Client.string_of_endpoint tezlink_proxy_endpoint in
   let tzkt_api_url = Client.string_of_endpoint external_tzkt_api_endpoint in
   let patch = umami_patch ~rpc_url ~tzkt_api_url in
@@ -460,7 +459,12 @@ let init_umami agent ~tezlink_proxy_endpoint ~external_tzkt_api_endpoint ~port:_
   let* _ = Agent.copy ~destination:patch_dst ~source:patch_filename agent in
   let* () = Process.spawn "rm" [patch_filename] |> Process.check in
   (* Apply the patch. *)
-  run_cmd agent (sf "cd %s && git apply %s" remote_umami_path patch_dst)
+  let* () =
+    run_cmd agent (sf "cd %s && git apply %s" remote_umami_path patch_dst)
+  in
+  (* Run Umami. *)
+  let runner = Agent.runner agent in
+  Umami_process.run ?runner ~port ()
 
 let init_tezlink_sequencer (cloud : Cloud.t) (name : string) ~(rpc_port : int)
     (verbose : bool) (time_between_blocks : Evm_node.time_between_blocks) agent
