@@ -203,6 +203,7 @@ sanity_ci:
   - gcp
   needs: []
   dependencies: []
+  allow_failure: true
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)

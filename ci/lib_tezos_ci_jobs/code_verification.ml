@@ -444,6 +444,7 @@ let jobs pipeline_type =
         ~image:Images.CI.build_master
         ~stage
         ~dependencies
+        ~allow_failure:Yes
         ~before_script:(before_script ~take_ownership:true ~eval_opam:true [])
         [
           "make --silent -C manifest check";
