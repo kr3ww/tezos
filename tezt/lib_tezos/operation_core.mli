@@ -457,6 +457,15 @@ module Anonymous : sig
     protocol:Protocol.t ->
     Client.t ->
     t Lwt.t
+
+  val dal_entrapment_evidence :
+    protocol:Protocol.t ->
+    attestation:operation * Tezos_crypto.Signature.t ->
+    slot_index:int ->
+    consensus_slot:int ->
+    Tezos_crypto_dal.Cryptobox.shard ->
+    Tezos_crypto_dal.Cryptobox.shard_proof ->
+    t
 end
 
 (** Voting operations (validation pass [1]): [proposals] and [ballot].
@@ -812,3 +821,15 @@ val outdated_dal_denunciation : rex
 
     Captures [hash]. *)
 val injection_error_unknown_branch : rex
+
+val dal_entrapment_cannot_target_preattestations : rex
+
+val dal_entrapment_of_non_shard : rex
+
+val dal_entrapment_no_dal_content_in_attestation : rex
+
+val dal_entrapment_dal_slot_unattested : rex
+
+val dal_entrapment_denounced_delegate_is_the_wrong_one : rex
+
+val dal_entrapment_wrong_commitment : rex
