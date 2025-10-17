@@ -313,11 +313,11 @@ let job_start =
     ~stage:Stages.start
     ~rules:
       [
-        job_rule
-          ~if_:(Gitlab_ci.If.not Rules.is_final_pipeline)
+        (*job_rule
+          ~if_:(If.not Rules.is_final_pipeline)
           ~allow_failure:No
           ~when_:Manual
-          ();
+          (); *)
         job_rule ~when_:Always ();
       ]
     ~timeout:(Minutes 10)
