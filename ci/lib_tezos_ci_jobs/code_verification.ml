@@ -31,7 +31,6 @@
    that it appears in both variants as applicable, with the
    appropriate rules. *)
 
-open Gitlab_ci
 open Gitlab_ci.Types
 open Gitlab_ci.Util
 open Tezos_ci
@@ -315,7 +314,7 @@ let job_start =
     ~rules:
       [
         job_rule
-          ~if_:(If.not Rules.is_final_pipeline)
+          ~if_:(Gitlab_ci.If.not Rules.is_final_pipeline)
           ~allow_failure:No
           ~when_:Manual
           ();
