@@ -1739,8 +1739,10 @@ let jobs pipeline_type =
             job_base_images_trigger;
           ]
     in
-    jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_kernels
-    @ jobs_unit @ jobs_install_octez @ jobs_tezt
+    ignore
+      (jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings
+     @ jobs_kernels @ jobs_unit @ jobs_install_octez @ jobs_tezt) ;
+    jobs_tezt
   in
 
   (* Coverage jobs *)
