@@ -123,3 +123,21 @@ pub mod tracing {
         }};
     }
 }
+
+use tezos_smart_rollup_host::runtime::Runtime;
+
+#[cfg(feature = "tracing")]
+pub fn with_tracing<H, F, R>(host: &mut H, name: &str, f: F) -> R
+where
+    H: Runtime,
+    F: FnOnce(&mut H) -> R,
+{
+    let msg = format!("[{}] [start] {}", crate::Level::OTel, name);
+    crate::debug_str!(host, &msg);
+    let res = f(host);
+
+    let msg = format!("[{}] [end] {}", crate::Level::OTel, name);
+    crate::debug_str!(host, &msg);
+
+    res
+}
