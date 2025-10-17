@@ -46,6 +46,7 @@ val init_bakers :
   snapshot:Snapshot_helpers.t ->
   ppx_profiling_verbosity:string option ->
   ppx_profiling_backends:string list ->
+  cpu_profiling:bool ->
   memtrace:bool ->
   with_dal:bool ->
   disable_shard_validation:bool ->

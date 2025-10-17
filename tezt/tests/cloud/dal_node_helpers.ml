@@ -113,7 +113,7 @@ let init_producer_accounts ~client ~producer_key ~dal_node_producers =
 
 let init_producer cloud ~data_dir ~simulate_network ~external_rpc ~network
     ~snapshot ~memtrace ~ppx_profiling_verbosity ~ppx_profiling_backends
-    ~ignore_pkhs ~disable_shard_validation ~node_p2p_endpoint
+    ~cpu_profiling ~ignore_pkhs ~disable_shard_validation ~node_p2p_endpoint
     ~dal_node_p2p_endpoint teztale account i slot_index agent =
   let name = name_of_daemon (Producer_l1_node i) in
   let () = toplog "Initializing the DAL producer %s" name in
@@ -132,6 +132,7 @@ let init_producer cloud ~data_dir ~simulate_network ~external_rpc ~network
       ~snapshot
       ~ppx_profiling_verbosity
       ~ppx_profiling_backends
+      ~cpu_profiling
       cloud
       agent
   in
@@ -204,6 +205,7 @@ let init_producer cloud ~data_dir ~simulate_network ~external_rpc ~network
       ?ignore_pkhs
       ~ppx_profiling_verbosity
       ~ppx_profiling_backends
+      ~cpu_profiling
       dal_node
   in
   let () = toplog "Init producer %s: DAL node is ready" name in
@@ -368,8 +370,8 @@ let producers_not_ready ~producers =
 
 let init_observer cloud ~data_dir ~simulate_network ~external_rpc ~network
     ~snapshot ~memtrace ~ppx_profiling_verbosity ~ppx_profiling_backends
-    ~disable_shard_validation ~node_p2p_endpoint ~dal_node_p2p_endpoint teztale
-    ~topic i agent =
+    ~cpu_profiling ~disable_shard_validation ~node_p2p_endpoint
+    ~dal_node_p2p_endpoint teztale ~topic i agent =
   let name = name_of_daemon (Observer_l1_node i) in
   let data_dir = data_dir |> Option.map (fun data_dir -> data_dir // name) in
   let env, with_yes_crypto = may_set_yes_crypto_env simulate_network in
@@ -385,6 +387,7 @@ let init_observer cloud ~data_dir ~simulate_network ~external_rpc ~network
       ~snapshot
       ~ppx_profiling_verbosity
       ~ppx_profiling_backends
+      ~cpu_profiling
       cloud
       agent
   in
@@ -429,6 +432,7 @@ let init_observer cloud ~data_dir ~simulate_network ~external_rpc ~network
       ~disable_shard_validation
       ~ppx_profiling_verbosity
       ~ppx_profiling_backends
+      ~cpu_profiling
       dal_node
   in
   let* () =

@@ -63,9 +63,9 @@ let init_etherlink_operators ~client = function
       return (etherlink_rollup_operator_key, etherlink_batching_operator_keys)
 
 let init_etherlink_dal_node ~external_rpc ~network ~snapshot
-    ~ppx_profiling_verbosity ~ppx_profiling_backends ~memtrace ~simulate_network
-    ~node_p2p_endpoint ~dal_node_p2p_endpoint ~dal_slots ~next_agent ~otel
-    ~cloud =
+    ~ppx_profiling_verbosity ~ppx_profiling_backends ~cpu_profiling ~memtrace
+    ~simulate_network ~node_p2p_endpoint ~dal_node_p2p_endpoint ~dal_slots
+    ~next_agent ~otel ~cloud =
   match dal_slots with
   | [] ->
       toplog "Etherlink will run without DAL support" ;
@@ -92,6 +92,7 @@ let init_etherlink_dal_node ~external_rpc ~network ~snapshot
           ~snapshot
           ~ppx_profiling_verbosity
           ~ppx_profiling_backends
+          ~cpu_profiling
           network
           cloud
           agent
@@ -109,6 +110,7 @@ let init_etherlink_dal_node ~external_rpc ~network ~snapshot
           ?otel
           ~ppx_profiling_verbosity
           ~ppx_profiling_backends
+          ~cpu_profiling
           dal_node
       in
       some dal_node
@@ -142,6 +144,7 @@ let init_etherlink_dal_node ~external_rpc ~network ~snapshot
           ~snapshot
           ~ppx_profiling_verbosity
           ~ppx_profiling_backends
+          ~cpu_profiling
           network
           cloud
           agent
@@ -159,6 +162,7 @@ let init_etherlink_dal_node ~external_rpc ~network ~snapshot
           ~memtrace
           ~ppx_profiling_verbosity
           ~ppx_profiling_backends
+          ~cpu_profiling
           default_dal_node
       in
       let default_endpoint = Dal_node.rpc_endpoint default_dal_node in
@@ -169,6 +173,7 @@ let init_etherlink_dal_node ~external_rpc ~network ~snapshot
           ~snapshot
           ~ppx_profiling_verbosity
           ~ppx_profiling_backends
+          ~cpu_profiling
           ~memtrace
           ~simulate_network
           ~name_of:(fun slot_index ->
@@ -185,8 +190,8 @@ let init_etherlink_dal_node ~external_rpc ~network ~snapshot
       some reverse_proxy_dal_node
 
 let init_etherlink_operator_setup cloud ~data_dir ~external_rpc ~network
-    ~snapshot ~ppx_profiling_verbosity ~ppx_profiling_backends ~memtrace
-    ~simulate_network etherlink_configuration name ~node_p2p_endpoint
+    ~snapshot ~ppx_profiling_verbosity ~ppx_profiling_backends ~cpu_profiling
+    ~memtrace ~simulate_network etherlink_configuration name ~node_p2p_endpoint
     ~dal_node_p2p_endpoint ~dal_slots ~tezlink account batching_operators agent
     next_agent =
   let chain_id = Option.value ~default:1 etherlink_configuration.chain_id in
@@ -205,6 +210,7 @@ let init_etherlink_operator_setup cloud ~data_dir ~external_rpc ~network
       ~snapshot
       ~ppx_profiling_verbosity
       ~ppx_profiling_backends
+      ~cpu_profiling
       network
       cloud
       agent
@@ -281,6 +287,7 @@ let init_etherlink_operator_setup cloud ~data_dir ~external_rpc ~network
       ~snapshot
       ~ppx_profiling_verbosity
       ~ppx_profiling_backends
+      ~cpu_profiling
       ~memtrace
       ~simulate_network
       ~node_p2p_endpoint
@@ -543,10 +550,10 @@ let init_etherlink_producer_setup operator name ~node_p2p_endpoint ~rpc_external
   Lwt.return_unit
 
 let init_etherlink cloud ~data_dir ~external_rpc ~network ~snapshot
-    ~ppx_profiling_verbosity ~ppx_profiling_backends ~memtrace ~simulate_network
-    etherlink_configuration ~node_p2p_endpoint ~dal_node_p2p_endpoint
-    etherlink_rollup_operator_key batching_operators ~dal_slots ~tezlink
-    next_agent =
+    ~ppx_profiling_verbosity ~ppx_profiling_backends ~cpu_profiling ~memtrace
+    ~simulate_network etherlink_configuration ~node_p2p_endpoint
+    ~dal_node_p2p_endpoint etherlink_rollup_operator_key batching_operators
+    ~dal_slots ~tezlink next_agent =
   let () = toplog "Initializing an Etherlink operator" in
   let name = name_of Etherlink_operator in
   let* operator_agent = next_agent ~name in
@@ -559,6 +566,7 @@ let init_etherlink cloud ~data_dir ~external_rpc ~network ~snapshot
       ~snapshot
       ~ppx_profiling_verbosity
       ~ppx_profiling_backends
+      ~cpu_profiling
       ~memtrace
       ~simulate_network
       etherlink_configuration
@@ -595,7 +603,7 @@ let init_etherlink cloud ~data_dir ~external_rpc ~network ~snapshot
   return {configuration = etherlink_configuration; operator; accounts}
 
 let init_etherlink ~data_dir ~simulate_network ~external_rpc ~network ~snapshot
-    ~ppx_profiling_verbosity ~ppx_profiling_backends ~memtrace
+    ~ppx_profiling_verbosity ~ppx_profiling_backends ~cpu_profiling ~memtrace
     ~node_p2p_endpoint ~dal_node_p2p_endpoint ~next_agent ~cloud
     etherlink_rollup_operator_key etherlink_batching_operator_keys = function
   | Some etherlink_configuration ->
@@ -623,6 +631,7 @@ let init_etherlink ~data_dir ~simulate_network ~external_rpc ~network ~snapshot
           ~snapshot
           ~ppx_profiling_verbosity
           ~ppx_profiling_backends
+          ~cpu_profiling
           ~memtrace
           ~simulate_network
           etherlink_configuration

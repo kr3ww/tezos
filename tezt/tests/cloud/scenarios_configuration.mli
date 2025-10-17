@@ -45,6 +45,7 @@ module DAL : sig
     ignore_pkhs : string list;
     ppx_profiling_verbosity : string option;
     ppx_profiling_backends : string list;
+    cpu_profiling : bool option;
     enable_network_health_monitoring : bool option;
     tezlink : bool option;
     slot_size : int option;
@@ -61,6 +62,8 @@ module LAYER1 : sig
     val maintenance_delay : int
 
     val ppx_profiling_backends : string list
+
+    val cpu_profiling : bool
 
     val without_dal : bool
 
@@ -113,6 +116,7 @@ module LAYER1 : sig
     migration_offset : int option;
     ppx_profiling_verbosity : string option;
     ppx_profiling_backends : string list;
+    cpu_profiling : bool;
     signing_delay : (float * float) option;
     fixed_random_seed : int option;
     octez_release : string option;

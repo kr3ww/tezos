@@ -115,6 +115,8 @@ module type Dal = sig
 
   val ppx_profiling_backends : string list
 
+  val cpu_profiling : bool
+
   val enable_network_health_monitoring : bool
 
   val tezlink : bool
@@ -627,6 +629,13 @@ module Dal () : Dal = struct
       ~some:Fun.id
       (match from_cli with [] -> None | _ -> Some from_cli)
 
+  let cpu_profiling =
+    Clap.flag
+      ~section
+      ~set_long:"cpu-profiling"
+      ~description:"Enable CPU profiling."
+      (Option.value ~default:false config.cpu_profiling)
+
   let enable_network_health_monitoring =
     Clap.flag
       ~section
@@ -748,6 +757,8 @@ module type Layer1 = sig
   val ppx_profiling_verbosity : string option
 
   val ppx_profiling_backends : string list
+
+  val cpu_profiling : bool
 
   val auto_faketime : bool
 end
@@ -1086,6 +1097,21 @@ module Layer1 () = struct
         ()
     in
     from_config @ from_cli
+
+  let cpu_profiling =
+    let from_config =
+      Option.map
+        (fun (c : Scenarios_configuration.LAYER1.t) -> c.cpu_profiling)
+        config
+    in
+
+    Clap.flag
+      ~section
+      ~set_long:"cpu-profiling"
+      ~description:"Enable CPU profiling."
+      (Option.value
+         ~default:Scenarios_configuration.LAYER1.Default.cpu_profiling
+         from_config)
 end
 
 module type Tezlink = sig

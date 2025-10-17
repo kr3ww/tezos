@@ -62,17 +62,19 @@ module Env = struct
     in
     "\"" ^ String.concat ";" profiling_backends ^ "\""
 
-  let ppx_profiler_env ?prometheus ?otel verbosity backends env =
+  let ppx_profiler_env ?prometheus ?otel verbosity backends cpu_profiling env =
     match verbosity with
     | None | Some "" -> env
     | Some verbosity ->
         let backends = ppx_profiling_backends ?prometheus ?otel backends in
-        env |> add "PROFILING" verbosity |> add "PROFILING_BACKENDS" backends
+        env |> add "PROFILING" verbosity
+        |> add "PROFILING_BACKENDS" backends
+        |> may_add (not cpu_profiling) "NO_CPU_PROFILING" "t"
 
   let initialize_env ~memtrace ~memtrace_output_filename
       ~disable_shard_validation ~prometheus ~otel_endpoint ~service_name
       ~ignore_pkhs ~(ppx_profiling_verbosity : string option)
-      ~(ppx_profiling_backends : string list) =
+      ~(ppx_profiling_backends : string list) ~(cpu_profiling : bool) =
     empty
     |> memtrace_env memtrace memtrace_output_filename
     |> otel_env otel_endpoint service_name
@@ -83,15 +85,18 @@ module Env = struct
          ?otel:otel_endpoint
          ppx_profiling_verbosity
          ppx_profiling_backends
+         cpu_profiling
 end
 
 let may_add_profiling_to_env ~ppx_profiling_verbosity:verbosity
-    ~ppx_profiling_backends:backends = function
-  | Some env -> Some (Env.ppx_profiler_env verbosity backends env)
+    ~ppx_profiling_backends:backends ~cpu_profiling = function
+  | Some env -> Some (Env.ppx_profiler_env verbosity backends cpu_profiling env)
   | None -> (
       match verbosity with
       | None | Some "" -> None
-      | Some _ -> Some (Env.ppx_profiler_env verbosity backends Env.empty))
+      | Some _ ->
+          Some (Env.ppx_profiler_env verbosity backends cpu_profiling Env.empty)
+      )
 
 let create_dir ?runner dir =
   let* () = Process.spawn ?runner "rm" ["-rf"; dir] |> Process.check in
@@ -465,7 +470,8 @@ module Node = struct
         arguments
 
     let run ?env ?patch_config ?on_terminate ?event_level ?event_sections_levels
-        ~ppx_profiling_verbosity ~ppx_profiling_backends node args =
+        ~ppx_profiling_verbosity ~ppx_profiling_backends ~cpu_profiling node
+        args =
       let name = name node in
       let* () =
         run
@@ -473,6 +479,7 @@ module Node = struct
             (may_add_profiling_to_env
                ~ppx_profiling_verbosity
                ~ppx_profiling_backends
+               ~cpu_profiling
                env)
           ?patch_config
           ?on_terminate
@@ -653,7 +660,8 @@ module Dal_node = struct
 
     let run ?prometheus ?otel ?(memtrace = false) ?wait_ready ?event_level
         ?(disable_shard_validation = false) ?ignore_pkhs
-        ~ppx_profiling_verbosity ~ppx_profiling_backends dal_node =
+        ~ppx_profiling_verbosity ~ppx_profiling_backends ~cpu_profiling dal_node
+        =
       let service_name = name dal_node in
       let memtrace_output_filename =
         Format.asprintf "%s/%s-trace.ctf" Path.tmp_dir service_name
@@ -669,6 +677,7 @@ module Dal_node = struct
           ~ignore_pkhs
           ~ppx_profiling_verbosity
           ~ppx_profiling_backends
+          ~cpu_profiling
       in
       let* () = run ?wait_ready ~env ?event_level dal_node in
       (* Update the state in the service manager *)
@@ -922,7 +931,7 @@ module Agnostic_baker = struct
     let init ?(group = "L1") ?env ?name ?event_sections_levels ~delegates
         ?(path = Uses.path Constant.octez_agnostic_baker) ~client
         ?dal_node_rpc_endpoint ?dal_node_timeout_percentage
-        ~ppx_profiling_verbosity ~ppx_profiling_backends
+        ~ppx_profiling_verbosity ~ppx_profiling_backends ~cpu_profiling
         ?allow_fixed_random_seed ?allow_signing_delay ?extra_arguments node
         cloud agent =
       let* path = Agent.copy agent ~source:path in
@@ -941,6 +950,7 @@ module Agnostic_baker = struct
             (may_add_profiling_to_env
                ~ppx_profiling_verbosity
                ~ppx_profiling_backends
+               ~cpu_profiling
                env)
           ?event_sections_levels
           ?name

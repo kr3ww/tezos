@@ -46,6 +46,7 @@ type configuration = {
   ignore_pkhs : string list;
   ppx_profiling_verbosity : string option;
   ppx_profiling_backends : string list;
+  cpu_profiling : bool;
   network_health_monitoring : bool;
   daily_logs_destination : string option;
   slot_size : int option;
@@ -293,6 +294,7 @@ let init_public_network cloud (configuration : configuration)
             ~snapshot:configuration.snapshot
             ~ppx_profiling_verbosity:configuration.ppx_profiling_verbosity
             ~ppx_profiling_backends:configuration.ppx_profiling_backends
+            ~cpu_profiling:configuration.cpu_profiling
             cloud
             agent
         in
@@ -333,6 +335,7 @@ let init_public_network cloud (configuration : configuration)
                 ~disable_shard_validation
                 ~ppx_profiling_verbosity:configuration.ppx_profiling_verbosity
                 ~ppx_profiling_backends:configuration.ppx_profiling_backends
+                ~cpu_profiling:configuration.cpu_profiling
                 dal_node
             in
             Lwt.return_some dal_node
@@ -478,6 +481,7 @@ let init_sandbox_and_activate_protocol cloud (configuration : configuration)
       ~snapshot:configuration.snapshot
       ~ppx_profiling_verbosity:configuration.ppx_profiling_verbosity
       ~ppx_profiling_backends:configuration.ppx_profiling_backends
+      ~cpu_profiling:configuration.cpu_profiling
       cloud
       agent
   in
@@ -767,6 +771,7 @@ let init_sandbox_and_activate_protocol cloud (configuration : configuration)
           ~disable_shard_validation:configuration.disable_shard_validation
           ~ppx_profiling_verbosity:configuration.ppx_profiling_verbosity
           ~ppx_profiling_backends:configuration.ppx_profiling_backends
+          ~cpu_profiling:configuration.cpu_profiling
           dal_bootstrap_node
   in
   let node_rpc_endpoint =
@@ -887,6 +892,7 @@ let init ~(configuration : configuration) etherlink_configuration cloud
       ~snapshot:configuration.snapshot
       ~ppx_profiling_verbosity:configuration.ppx_profiling_verbosity
       ~ppx_profiling_backends:configuration.ppx_profiling_backends
+      ~cpu_profiling:configuration.cpu_profiling
       ~memtrace:configuration.memtrace
       ~with_dal:configuration.with_dal
       ~disable_shard_validation:configuration.disable_shard_validation
@@ -911,6 +917,7 @@ let init ~(configuration : configuration) etherlink_configuration cloud
           ~memtrace:configuration.memtrace
           ~ppx_profiling_verbosity:configuration.ppx_profiling_verbosity
           ~ppx_profiling_backends:configuration.ppx_profiling_backends
+          ~cpu_profiling:configuration.cpu_profiling
           ~ignore_pkhs:configuration.ignore_pkhs
           ~disable_shard_validation:configuration.disable_shard_validation
           ~node_p2p_endpoint:bootstrap.node_p2p_endpoint
@@ -934,6 +941,7 @@ let init ~(configuration : configuration) etherlink_configuration cloud
           ~memtrace:configuration.memtrace
           ~ppx_profiling_verbosity:configuration.ppx_profiling_verbosity
           ~ppx_profiling_backends:configuration.ppx_profiling_backends
+          ~cpu_profiling:configuration.cpu_profiling
           ~disable_shard_validation:configuration.disable_shard_validation
           ~node_p2p_endpoint:bootstrap.node_p2p_endpoint
           ~dal_node_p2p_endpoint:bootstrap.dal_node_p2p_endpoint
@@ -956,6 +964,7 @@ let init ~(configuration : configuration) etherlink_configuration cloud
           ~snapshot:configuration.snapshot
           ~ppx_profiling_verbosity:configuration.ppx_profiling_verbosity
           ~ppx_profiling_backends:configuration.ppx_profiling_backends
+          ~cpu_profiling:configuration.cpu_profiling
           ~memtrace:configuration.memtrace
           ~node_p2p_endpoint:bootstrap.node_p2p_endpoint
           ~dal_node_p2p_endpoint:bootstrap.dal_node_p2p_endpoint
@@ -974,6 +983,7 @@ let init ~(configuration : configuration) etherlink_configuration cloud
       ~snapshot:configuration.snapshot
       ~ppx_profiling_verbosity:configuration.ppx_profiling_verbosity
       ~ppx_profiling_backends:configuration.ppx_profiling_backends
+      ~cpu_profiling:configuration.cpu_profiling
       ~memtrace:configuration.memtrace
       ~node_p2p_endpoint:bootstrap.node_p2p_endpoint
       ~dal_node_p2p_endpoint:bootstrap.dal_node_p2p_endpoint
@@ -1137,6 +1147,7 @@ let on_new_level t level ~metadata =
                 ~memtrace:t.configuration.memtrace
                 ~ppx_profiling_verbosity:t.configuration.ppx_profiling_verbosity
                 ~ppx_profiling_backends:t.configuration.ppx_profiling_backends
+                ~cpu_profiling:t.configuration.cpu_profiling
                 dal_node)
         in
         Lwt.return {t with disconnection_state = Some disconnection_state}
@@ -1273,6 +1284,7 @@ let register (module Cli : Scenarios_cli.Dal) =
     let disable_shard_validation = Cli.disable_shard_validation in
     let ppx_profiling_verbosity = Cli.ppx_profiling_verbosity in
     let ppx_profiling_backends = Cli.ppx_profiling_backends in
+    let cpu_profiling = Cli.cpu_profiling in
     let network_health_monitoring = Cli.enable_network_health_monitoring in
     let daily_logs_destination =
       Option.map (fun dir -> dir // "daily_logs") Tezt_cloud_cli.artifacts_dir
@@ -1312,6 +1324,7 @@ let register (module Cli : Scenarios_cli.Dal) =
         ignore_pkhs;
         ppx_profiling_verbosity;
         ppx_profiling_backends;
+        cpu_profiling;
         network_health_monitoring;
         daily_logs_destination;
         slot_size;

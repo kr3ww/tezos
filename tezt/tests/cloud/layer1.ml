@@ -85,8 +85,8 @@ module Node = struct
      disconnected from the real network.
   *)
   let init_bootstrap_node_from_snapshot ~peers ~ppx_profiling_verbosity
-      ~ppx_profiling_backends (agent, node, name) snapshot network
-      migration_offset =
+      ~ppx_profiling_backends ~cpu_profiling (agent, node, name) snapshot
+      network migration_offset =
     let* snapshot =
       ensure_snapshot ~agent ~name ~network:(Network.to_public network) snapshot
     in
@@ -178,6 +178,7 @@ module Node = struct
         arguments
         ~ppx_profiling_verbosity
         ~ppx_profiling_backends
+        ~cpu_profiling
     in
     wait_for_ready node
 
@@ -187,8 +188,8 @@ module Node = struct
       - run it with yes-crypto enabled and allowed peer lists
   *)
   let init_node_from_snapshot ~delay ~peers ~ppx_profiling_verbosity
-      ~ppx_profiling_backends ~snapshot ~network ~migration_offset
-      (agent, node, name) =
+      ~ppx_profiling_backends ~cpu_profiling ~snapshot ~network
+      ~migration_offset (agent, node, name) =
     let* snapshot =
       ensure_snapshot ~agent ~name ~network:(Network.to_public network) snapshot
     in
@@ -221,6 +222,7 @@ module Node = struct
         ~env:yes_crypto_env
         ~ppx_profiling_verbosity
         ~ppx_profiling_backends
+        ~cpu_profiling
         node
         arguments
     in
@@ -244,14 +246,15 @@ module Node = struct
       create the yes-wallet.
   *)
   let init_bootstrap_node ?stresstest ?dal_node_producers
-      ~ppx_profiling_verbosity ~ppx_profiling_backends ~peers ~snapshot ~network
-      ~migration_offset (agent, node, name) =
+      ~ppx_profiling_verbosity ~ppx_profiling_backends ~cpu_profiling ~peers
+      ~snapshot ~network ~migration_offset (agent, node, name) =
     toplog "Initializing an L1 node (public network): %s" name ;
     let* () =
       init_bootstrap_node_from_snapshot
         ~peers
         ~ppx_profiling_verbosity
         ~ppx_profiling_backends
+        ~cpu_profiling
         (agent, node, name)
         snapshot
         network
@@ -357,8 +360,8 @@ module Node = struct
       create the yes-wallet.
     *)
   let init_node_with_wallet ?(delay = 0) ~accounts ~peers
-      ~ppx_profiling_verbosity ~ppx_profiling_backends ~snapshot ~network
-      ~migration_offset (agent, node, name) =
+      ~ppx_profiling_verbosity ~ppx_profiling_backends ~cpu_profiling ~snapshot
+      ~network ~migration_offset (agent, node, name) =
     toplog "Initializing an L1 node (public network): %s" name ;
     let* () =
       init_node_from_snapshot
@@ -366,6 +369,7 @@ module Node = struct
         ~peers
         ~ppx_profiling_verbosity
         ~ppx_profiling_backends
+        ~cpu_profiling
         ~snapshot
         ~network
         ~migration_offset
@@ -396,14 +400,15 @@ module Node = struct
 
   (** Prerequisite: the chain is running (i.e. bakers are baking blocks) *)
   let init_stresstest_node ?(delay = 0) ~pkh ~pk ~peers ~ppx_profiling_verbosity
-      ~ppx_profiling_backends ~snapshot ~network ~migration_offset ~tps
-      (agent, node, name) =
+      ~ppx_profiling_backends ~cpu_profiling ~snapshot ~network
+      ~migration_offset ~tps (agent, node, name) =
     let* () =
       init_node_from_snapshot
         ~delay
         ~peers
         ~ppx_profiling_verbosity
         ~ppx_profiling_backends
+        ~cpu_profiling
         ~snapshot
         ~network
         ~migration_offset
@@ -469,6 +474,7 @@ let init_baker_i i (configuration : Scenarios_configuration.LAYER1.t) cloud
       ~peers
       ~ppx_profiling_verbosity:configuration.ppx_profiling_verbosity
       ~ppx_profiling_backends:configuration.ppx_profiling_backends
+      ~cpu_profiling:configuration.cpu_profiling
       ~snapshot:configuration.snapshot
       ~network:configuration.network
       ~migration_offset:configuration.migration_offset
@@ -495,6 +501,7 @@ let init_baker_i i (configuration : Scenarios_configuration.LAYER1.t) cloud
           ~event_level:`Notice
           ~ppx_profiling_verbosity:configuration.ppx_profiling_verbosity
           ~ppx_profiling_backends:configuration.ppx_profiling_backends
+          ~cpu_profiling:configuration.cpu_profiling
           dal_node
       in
       Lwt.return_some dal_node)
@@ -528,6 +535,7 @@ let init_baker_i i (configuration : Scenarios_configuration.LAYER1.t) cloud
         ?dal_node_rpc_endpoint
         ~ppx_profiling_verbosity:configuration.ppx_profiling_verbosity
         ~ppx_profiling_backends:configuration.ppx_profiling_backends
+        ~cpu_profiling:configuration.cpu_profiling
         ~client
         ~allow_fixed_random_seed:
           (Option.is_some configuration.fixed_random_seed)
@@ -555,6 +563,7 @@ let init_producer_i i (configuration : Scenarios_configuration.LAYER1.t)
       ~peers
       ~ppx_profiling_verbosity:configuration.ppx_profiling_verbosity
       ~ppx_profiling_backends:configuration.ppx_profiling_backends
+      ~cpu_profiling:configuration.cpu_profiling
       ~snapshot:configuration.snapshot
       ~network:configuration.network
       ~migration_offset:configuration.migration_offset
@@ -581,6 +590,7 @@ let init_producer_i i (configuration : Scenarios_configuration.LAYER1.t)
         ~event_level:`Notice
         ~ppx_profiling_verbosity:configuration.ppx_profiling_verbosity
         ~ppx_profiling_backends:configuration.ppx_profiling_backends
+        ~cpu_profiling:configuration.cpu_profiling
         dal_node
     in
     Lwt.return dal_node
@@ -610,6 +620,7 @@ let init_stresstest_i i (configuration : Scenarios_configuration.LAYER1.t) ~pkh
       ~peers
       ~ppx_profiling_verbosity:configuration.ppx_profiling_verbosity
       ~ppx_profiling_backends:configuration.ppx_profiling_backends
+      ~cpu_profiling:configuration.cpu_profiling
       ~snapshot:configuration.snapshot
       ~network:configuration.network
       ~migration_offset:configuration.migration_offset
@@ -628,6 +639,7 @@ let init_network ~peers (configuration : Scenarios_configuration.LAYER1.t) cloud
       ~peers
       ~ppx_profiling_verbosity:configuration.ppx_profiling_verbosity
       ~ppx_profiling_backends:configuration.ppx_profiling_backends
+      ~cpu_profiling:configuration.cpu_profiling
       ~snapshot:configuration.snapshot
       ~network:configuration.network
       ~migration_offset:configuration.migration_offset
@@ -657,6 +669,7 @@ let init_network ~peers (configuration : Scenarios_configuration.LAYER1.t) cloud
           ~disable_shard_validation
           ~ppx_profiling_verbosity:configuration.ppx_profiling_verbosity
           ~ppx_profiling_backends:configuration.ppx_profiling_backends
+          ~cpu_profiling:configuration.cpu_profiling
           dal_node
       in
       Lwt.return_some dal_node)
@@ -1172,6 +1185,7 @@ let register (module Cli : Scenarios_cli.Layer1) =
       migration_offset = Cli.migration_offset;
       ppx_profiling_verbosity = Cli.ppx_profiling_verbosity;
       ppx_profiling_backends = Cli.ppx_profiling_backends;
+      cpu_profiling = Cli.cpu_profiling;
       signing_delay = Cli.signing_delay;
       fixed_random_seed = Tezt.Cli.Options.seed;
       octez_release = Cli.octez_release;

@@ -62,6 +62,7 @@ val init_producer :
   memtrace:bool ->
   ppx_profiling_verbosity:string option ->
   ppx_profiling_backends:string list ->
+  cpu_profiling:bool ->
   ignore_pkhs:string list ->
   disable_shard_validation:bool ->
   node_p2p_endpoint:string ->
@@ -105,6 +106,7 @@ val init_observer :
   memtrace:bool ->
   ppx_profiling_verbosity:string option ->
   ppx_profiling_backends:string list ->
+  cpu_profiling:bool ->
   disable_shard_validation:bool ->
   node_p2p_endpoint:string ->
   dal_node_p2p_endpoint:string option ->
