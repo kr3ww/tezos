@@ -34,6 +34,7 @@ use tezos_evm_logging::{otel_trace, trace, tracing::instrument};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use thiserror::Error;
+use tracing_macro::tracing;
 
 pub mod helpers;
 pub mod inspectors;
@@ -256,6 +257,7 @@ fn evm<'a, Host: Runtime>(
 
 #[allow(clippy::too_many_arguments)]
 #[instrument(skip_all)]
+#[tracing]
 pub fn run_transaction<'a, Host: Runtime>(
     host: &'a mut Host,
     spec_id: SpecId,

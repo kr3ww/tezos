@@ -63,6 +63,7 @@ tezos_data_encoding.workspace = true
 
 proptest = { workspace = true, optional = true }
 tracing = { workspace = true, optional = true }
+tracing-macro = { path = "../tracing_macro" }
 
 mir.workspace = true
 
@@ -90,4 +91,4 @@ benchmark-bypass-stage2 = ["benchmark"]
 benchmark-opcodes = ["benchmark"]
 benchmark-full = ["benchmark", "debug", "benchmark-opcodes"]
 dummy-store-get-hash = ["tezos-evm-runtime/dummy-store-get-hash"]
-tracing = ["dep:tracing", "tezos-evm-logging/tracing", "tezos-evm-runtime/tracing", "revm-etherlink/tracing"]
+tracing = ["dep:tracing", "tezos-evm-logging/tracing", "tezos-evm-runtime/tracing", "revm-etherlink/tracing", "tracing-macro/tracing"]

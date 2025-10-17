@@ -34,12 +34,13 @@ use revm::primitives::hardfork::SpecId;
 use revm_etherlink::inspectors::TracerInput;
 use tezos_ethereum::block::BlockConstants;
 use tezos_ethereum::transaction::TransactionHash;
-use tezos_evm_logging::{log, otel_trace, Level::*, Verbosity};
+use tezos_evm_logging::{log, Level::*, Verbosity};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_evm_runtime::safe_storage::SafeStorage;
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_host::path::{OwnedPath, Path};
+use tracing_macro::tracing;
 
 pub const GENESIS_PARENT_HASH: H256 = H256([0xff; 32]);
 
@@ -168,21 +169,17 @@ fn compute<Host: Runtime>(
 
         // If `apply_transaction` returns `None`, the transaction should be
         // ignored, i.e. invalid signature or nonce.
-        match otel_trace!(
+        match apply_transaction(
             host,
-            "apply_transaction",
-            apply_transaction(
-                host,
-                outbox_queue,
-                block_constants,
-                &transaction,
-                block_in_progress.index,
-                sequencer_pool_address,
-                tracer_input,
-                spec_id,
-                limits,
-            )?
-        ) {
+            outbox_queue,
+            block_constants,
+            &transaction,
+            block_in_progress.index,
+            sequencer_pool_address,
+            tracer_input,
+            spec_id,
+            limits,
+        )? {
             ExecutionResult::Valid(ExecutionInfo {
                 receipt_info,
                 object_info,
@@ -440,6 +437,7 @@ fn promote_block<Host: Runtime>(
     Ok(())
 }
 
+#[tracing(name="stage_two")]
 pub fn produce<Host: Runtime, ChainConfig: ChainConfigTrait>(
     host: &mut Host,
     chain_config: &ChainConfig,

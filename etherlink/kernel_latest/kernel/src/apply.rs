@@ -39,6 +39,7 @@ use tezos_evm_logging::{log, tracing::instrument, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup::outbox::{OutboxMessage, OutboxQueue};
 use tezos_smart_rollup_host::path::{Path, RefPath};
+use tracing_macro::tracing;
 
 use crate::bridge::{execute_deposit, Deposit, DepositResult};
 use crate::chains::EvmLimits;
@@ -752,6 +753,7 @@ pub fn handle_transaction_result<Host: Runtime>(
 
 #[allow(clippy::too_many_arguments)]
 #[instrument(skip_all)]
+#[tracing]
 pub fn apply_transaction<Host: Runtime>(
     host: &mut Host,
     outbox_queue: &OutboxQueue<'_, impl Path>,
