@@ -746,15 +746,12 @@ let register (module Cli : Scenarios_cli.Tezlink) =
                 ~tezlink_sandbox_endpoint
                 ~time_between_blocks:Cli.time_between_blocks
             and* () =
-              let port = 30049 in
-              let external_port = port in
               let proxy =
-                let path = None in
-                match dns_domain with
-                | None -> No_proxy {port; path}
-                | Some dns_domain ->
-                    Https_proxy
-                      {internal_info = {port; path}; dns_domain; external_port}
+                make_proxy
+                  tezlink_sequencer_agent
+                  ~path:None
+                  ~dns_domain
+                  Cli.umami_port
               in
               let endpoint = proxy_external_endpoint ~runner proxy in
               let external_tzkt_api_endpoint =
@@ -770,7 +767,7 @@ let register (module Cli : Scenarios_cli.Tezlink) =
                 tezlink_sequencer_agent
                 ~tezlink_proxy_endpoint
                 ~external_tzkt_api_endpoint
-                ~port
+                ~port:(exposed_port proxy)
             and* () =
               if Cli.faucet then
                 let () = toplog "Starting faucet" in
