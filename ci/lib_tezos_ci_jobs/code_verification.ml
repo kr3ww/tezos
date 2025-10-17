@@ -31,7 +31,7 @@
    that it appears in both variants as applicable, with the
    appropriate rules. *)
 
-open Gitlab_ci
+(* open Gitlab_ci *)
 open Gitlab_ci.Types
 open Gitlab_ci.Util
 open Tezos_ci
@@ -314,11 +314,11 @@ let job_start =
     ~stage:Stages.start
     ~rules:
       [
-        job_rule
+        (*job_rule
           ~if_:(If.not Rules.is_final_pipeline)
           ~allow_failure:No
           ~when_:Manual
-          ();
+          (); *)
         job_rule ~when_:Always ();
       ]
     ~timeout:(Minutes 10)
