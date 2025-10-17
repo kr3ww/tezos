@@ -6,13 +6,13 @@
 //! Native token (TEZ) bridge primitives and helpers.
 
 use alloy_sol_types::SolEvent;
-use primitive_types::{H160, H256, U256};
+use primitive_types::{H256, U256};
 use revm::context::result::{ExecutionResult, Output, SuccessReason};
 use revm::primitives::{Address, Bytes, Log, LogData, B256};
-use revm_etherlink::helpers::legacy::{h160_to_alloy, u256_to_alloy};
+use revm_etherlink::helpers::legacy::u256_to_alloy;
 use revm_etherlink::storage::world_state_handler::StorageAccount;
 use revm_etherlink::ExecutionOutcome;
-use rlp::{Decodable, DecoderError, Encodable, Rlp, RlpEncodable};
+use rlp::{Decodable, DecoderError, Encodable, Rlp};
 use sha3::{Digest, Keccak256};
 use tezos_ethereum::rlp_helpers::{decode_field_u256_le, decode_option_explicit};
 use tezos_ethereum::{
@@ -90,16 +90,29 @@ impl DepositInfo {
     }
 }
 /// Native token deposit
-#[derive(Debug, PartialEq, Clone, RlpEncodable)]
+#[derive(Debug, PartialEq, Clone)]
 pub struct Deposit {
     /// Deposit amount in wei
     pub amount: U256,
     /// Deposit receiver on L2
-    pub receiver: H160,
+    pub receiver: Vec<u8>,
     /// Inbox level containing the original deposit message
     pub inbox_level: u32,
     /// Inbox message id
     pub inbox_msg_id: u32,
+}
+
+// We need to implement Encodable for Deposit
+// if we want to keep using 'Vec<u8>' in the
+// Deposit object instead of using the derive macro.
+impl Encodable for Deposit {
+    fn rlp_append(&self, s: &mut rlp::RlpStream) {
+        s.begin_list(4);
+        s.append(&self.amount);
+        s.append(&self.receiver);
+        s.append(&self.inbox_level);
+        s.append(&self.inbox_msg_id);
+    }
 }
 
 impl Deposit {
@@ -153,11 +166,10 @@ impl Deposit {
         // Michelson byte parameter.
         let info = Self::parse_deposit_info(receiver)?;
 
-        let receiver = H160::from_slice(&info.receiver);
         Ok((
             Self {
                 amount,
-                receiver,
+                receiver: info.receiver,
                 inbox_level,
                 inbox_msg_id,
             },
@@ -172,8 +184,10 @@ impl Deposit {
     ///
     /// Signature: Deposit(uint256,address,uint256,uint256)
     pub fn event_log(&self) -> Log {
+        let receiver = Address::from_slice(&self.receiver);
+
         let event_data = SolBridgeDepositEvent {
-            receiver: h160_to_alloy(&self.receiver),
+            receiver,
             amount: u256_to_alloy(&self.amount),
             inbox_level: u256_to_alloy(&U256::from(self.inbox_level)),
             inbox_msg_id: u256_to_alloy(&U256::from(self.inbox_msg_id)),
@@ -202,7 +216,7 @@ impl Deposit {
     }
 
     pub fn display(&self) -> String {
-        format!("Deposit {} to {}", self.amount, self.receiver)
+        format!("Deposit {} to {}", self.amount, hex::encode(&self.receiver))
     }
 }
 
@@ -221,7 +235,7 @@ impl Decodable for Deposit {
             2 => {
                 let mut it = decoder.iter();
                 let amount: U256 = decode_field(&next(&mut it)?, "amount")?;
-                let receiver: H160 = decode_field(&next(&mut it)?, "receiver")?;
+                let receiver: Vec<u8> = decode_field(&next(&mut it)?, "receiver")?;
                 Ok(Self {
                     amount,
                     receiver,
@@ -232,7 +246,7 @@ impl Decodable for Deposit {
             4 => {
                 let mut it = decoder.iter();
                 let amount: U256 = decode_field(&next(&mut it)?, "amount")?;
-                let receiver: H160 = decode_field(&next(&mut it)?, "receiver")?;
+                let receiver: Vec<u8> = decode_field(&next(&mut it)?, "receiver")?;
                 let inbox_level: u32 = decode_field(&next(&mut it)?, "inbox_level")?;
                 let inbox_msg_id: u32 = decode_field(&next(&mut it)?, "inbox_msg_id")?;
                 Ok(Self {
@@ -258,7 +272,8 @@ pub fn execute_deposit<Host: Runtime>(
 ) -> Result<DepositResult, revm_etherlink::Error> {
     // We should be able to obtain an account for arbitrary H160 address
     // otherwise it is a fatal error.
-    let mut to_account = StorageAccount::from_address(&h160_to_alloy(&deposit.receiver))?;
+    let receiver = Address::from_slice(&deposit.receiver);
+    let mut to_account = StorageAccount::from_address(&receiver)?;
 
     let result = match to_account.add_balance(host, u256_to_alloy(&deposit.amount)) {
         Ok(()) => ExecutionResult::Success {
@@ -292,7 +307,7 @@ pub fn execute_deposit<Host: Runtime>(
 mod tests {
     use alloy_sol_types::SolEvent;
     use num_bigint::BigInt;
-    use primitive_types::{H160, U256};
+    use primitive_types::U256;
     use rlp::{Decodable, RlpStream};
     use tezos_crypto_rs::hash::ContractKt1Hash;
     use tezos_ethereum::rlp_helpers::{append_option_explicit, append_u256_le};
@@ -321,7 +336,7 @@ mod tests {
     fn dummy_deposit() -> Deposit {
         Deposit {
             amount: U256::from(1u64),
-            receiver: H160::from([2u8; 20]),
+            receiver: [2u8; 20].to_vec(),
             inbox_level: 3,
             inbox_msg_id: 4,
         }
@@ -358,7 +373,7 @@ mod tests {
             deposit,
             Deposit {
                 amount: tezos_ethereum::wei::eth_from_mutez(2),
-                receiver: H160([1u8; 20]),
+                receiver: [1u8; 20].to_vec(),
                 inbox_level: 0,
                 inbox_msg_id: 0,
             }
@@ -381,7 +396,7 @@ mod tests {
             deposit,
             Deposit {
                 amount: tezos_ethereum::wei::eth_from_mutez(2),
-                receiver: H160::from([1u8; 20]),
+                receiver: [1u8; 20].to_vec(),
                 inbox_level: 0,
                 inbox_msg_id: 0,
             }
@@ -491,7 +506,7 @@ mod tests {
             res,
             Deposit {
                 amount: U256::one(),
-                receiver: H160::from([1u8; 20]),
+                receiver: [1u8; 20].to_vec(),
                 inbox_level: 0,
                 inbox_msg_id: 0,
             }

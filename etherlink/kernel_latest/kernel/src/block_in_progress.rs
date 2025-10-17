@@ -582,7 +582,7 @@ mod tests {
     use super::EthBlockInProgress;
     use crate::bridge::Deposit;
     use crate::transaction::{Transaction, TransactionContent};
-    use primitive_types::{H160, H256, U256};
+    use primitive_types::{H256, U256};
     use rlp::{Decodable, Encodable, Rlp};
     use tezos_ethereum::{
         transaction::{TransactionType, TRANSACTION_HASH_SIZE},
@@ -627,7 +627,7 @@ mod tests {
     fn dummy_tx_deposit(i: u8) -> Transaction {
         let deposit = Deposit {
             amount: i.into(),
-            receiver: H160([i; 20]),
+            receiver: [i; 20].to_vec(),
             inbox_level: 1,
             inbox_msg_id: 0,
         };
