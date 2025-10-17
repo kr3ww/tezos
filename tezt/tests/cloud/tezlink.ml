@@ -596,6 +596,10 @@ let proxy_external_endpoint ~runner ~dns_domain = function
       Client.Foreign_endpoint
         (Endpoint.make ~host:dns_domain ~scheme:"https" ~port:external_port ())
 
+let exposed_port = function
+  | No_proxy {port; _} -> port
+  | Https_proxy {external_port; _} -> external_port
+
 let make_proxy agent ~path ~dns_domain public_port =
   let public_port = port_of_option agent public_port in
   match dns_domain with
