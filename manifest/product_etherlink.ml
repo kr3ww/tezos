@@ -104,6 +104,7 @@ let lib_etherlink_wasm_runtime =
                  [S "source_tree"; S "../../src/kernel_sdk"];
                  [S "source_tree"; S "../../sdk/rust"];
                  [S "source_tree"; S "src"];
+                 [S "source_tree"; S "../../contrib/mir"];
                ];
                [S "action"; [S "no-infer"; [S "bash"; S "./build.sh"]]];
              ];
