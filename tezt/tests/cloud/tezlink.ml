@@ -597,21 +597,21 @@ let proxy_external_endpoint ~runner ~dns_domain = function
         (Endpoint.make ~host:dns_domain ~scheme:"https" ~port:external_port ())
 
 let make_proxy agent ~path ~dns_domain public_port =
+  let public_port = port_of_option agent public_port in
   match dns_domain with
   | None ->
       (* No DNS so no proxy, so we must use the public port. *)
-      No_proxy {port = port_of_option agent public_port; path}
+      No_proxy {port = public_port; path}
   | Some dns_domain ->
       (* We let the system choose a fresh internal node port.
          Note that it will be publicy exposed, it's just that we don't need to
          share this one. *)
       let internal_port = Agent.next_available_port agent in
-      let external_port = port_of_option agent public_port in
       Https_proxy
         {
           internal_info = {port = internal_port; path};
           dns_domain;
-          external_port;
+          external_port = public_port;
         }
 
 let register (module Cli : Scenarios_cli.Tezlink) =
