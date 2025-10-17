@@ -320,13 +320,17 @@ let play node_ctxt state_cache ~self ~commitment_period_tick_offset game
       let* () =
         register_turn_metric ~node_ctxt ~self ~game ~opponent ~plugin OurTurn
       in
-      play_next_move
-        plugin
-        node_ctxt
-        state_cache
-        ~commitment_period_tick_offset
-        game
-        opponent
+      let*! res =
+        play_next_move
+          plugin
+          node_ctxt
+          state_cache
+          ~commitment_period_tick_offset
+          game
+          opponent
+      in
+      let*! () = Refutation_game_event.(played_turn Move) in
+      Lwt.return res
   | Their_turn ->
       let module Plugin = (val plugin) in
       let* () =
@@ -335,15 +339,19 @@ let play node_ctxt state_cache ~self ~commitment_period_tick_offset game
       let* timeout_reached =
         Plugin.Refutation_game_helpers.timeout_reached node_ctxt ~self ~opponent
       in
-      when_ timeout_reached @@ fun () ->
-      Metrics.wrap (fun () ->
-          let opponent = Signature.Public_key_hash.to_b58check opponent in
-          Metrics.Refutation.(
-            set_state_refutation_game
-              ~labels:[opponent; Int32.to_string game.start_level]
-              Timeout)) ;
-      let*! () = Refutation_game_event.timeout_detected opponent in
-      play_timeout node_ctxt index
+      let*! res =
+        when_ timeout_reached @@ fun () ->
+        Metrics.wrap (fun () ->
+            let opponent = Signature.Public_key_hash.to_b58check opponent in
+            Metrics.Refutation.(
+              set_state_refutation_game
+                ~labels:[opponent; Int32.to_string game.start_level]
+                Timeout)) ;
+        let*! () = Refutation_game_event.timeout_detected opponent in
+        play_timeout node_ctxt index
+      in
+      let*! () = Refutation_game_event.(played_turn Timeout) in
+      Lwt.return res
 
 let play_opening_move node_ctxt (conflict : Octez_smart_rollup.Game.conflict) =
   let open Lwt_syntax in

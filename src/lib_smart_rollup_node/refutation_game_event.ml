@@ -92,6 +92,28 @@ module Simple = struct
                  Octez_smart_rollup.Game.dissection_chunk_encoding)
               d))
 
+  type turn_kind = Skipped | Move | Timeout
+
+  let turn_kind_encoding =
+    Data_encoding.string_enum
+      [("skipped", Skipped); ("move", Move); ("timeout", Timeout)]
+
+  let pp_turn_kind fmt =
+    let open Format in
+    function
+    | Skipped -> pp_print_string fmt "skipped"
+    | Move -> pp_print_string fmt "move"
+    | Timeout -> pp_print_string fmt "timeout"
+
+  let played_turn =
+    declare_1
+      ~section
+      ~name:"smart_rollup_node_played_turn"
+      ~msg:"Completed turn: {turn}"
+      ~level:Info
+      ("turn", turn_kind_encoding)
+      ~pp1:pp_turn_kind
+
   module Worker
       (ARG : sig
         val section : string list
@@ -204,6 +226,8 @@ let timeout_detected other = Simple.(emit timeout_detected other)
 
 let computed_dissection ~opponent ~start_tick ~end_tick dissection =
   Simple.(emit computed_dissection (opponent, start_tick, end_tick, dissection))
+
+let played_turn kind = Simple.(emit played_turn kind)
 
 module Player = struct
   let section = Simple.Player.section

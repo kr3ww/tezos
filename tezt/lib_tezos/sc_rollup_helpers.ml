@@ -542,12 +542,13 @@ type refutation_scenario_parameters = {
   bad_reveal_at : int list;
   priority : [`Priority_honest | `Priority_loser | `No_priority];
   allow_degraded : bool;
+  wait_on_game_events : bool;
 }
 
-let refutation_scenario_parameters ?(loser_modes = []) ~final_level
-    ?(empty_levels = []) ?(stop_loser_at = []) ?(reset_honest_on = [])
-    ?(bad_reveal_at = []) ?(priority = `No_priority) ?(allow_degraded = false)
-    ?(input_format = `Raw) inputs =
+let refutation_scenario_parameters ?(wait_on_game_events = true)
+    ?(loser_modes = []) ~final_level ?(empty_levels = []) ?(stop_loser_at = [])
+    ?(reset_honest_on = []) ?(bad_reveal_at = []) ?(priority = `No_priority)
+    ?(allow_degraded = false) ?(input_format = `Raw) inputs =
   {
     loser_modes;
     inputs;
@@ -559,6 +560,7 @@ let refutation_scenario_parameters ?(loser_modes = []) ~final_level
     bad_reveal_at;
     priority;
     allow_degraded;
+    wait_on_game_events;
   }
 
 type test = {variant : string option; tags : string list; description : string}
@@ -953,14 +955,15 @@ let reveal_hash ~protocol:_ ~kind data =
       (* Not used for wasm yet. *)
       assert false
 
-let bake_until ?hook cond n client =
+let bake_until ?(wait_on_bake = fun () -> unit) ?hook cond n client =
   assert (0 <= n) ;
   let rec go i =
     if 0 < i then
       let* cond = cond client in
       if cond then
         let* () = match hook with None -> unit | Some hook -> hook (n - i) in
-        let* () = Client.bake_for_and_wait client in
+        let wait_on_bake = wait_on_bake () in
+        let* () = Client.bake_for_and_wait client and* () = wait_on_bake in
         go (i - 1)
       else return ()
     else return ()
@@ -991,6 +994,7 @@ let test_refutation_scenario_aux ~(mode : Sc_rollup_node.mode) ~kind
       bad_reveal_at;
       priority;
       allow_degraded : _;
+      wait_on_game_events;
     } protocol sc_rollup_node sc_rollup_address node client =
   let bootstrap1_key = Constant.bootstrap1.public_key_hash in
   let loser_keys =
@@ -1203,8 +1207,36 @@ let test_refutation_scenario_aux ~(mode : Sc_rollup_node.mode) ~kind
       return true)
   in
 
+  let wait_on_bake () =
+    if !conflict_detected && wait_on_game_events then
+      Lwt_list.iter_p
+        (fun sc_rollup_node ->
+          Lwt.pick
+            [
+              Sc_rollup_node.wait_for
+                ~timeout:60.
+                sc_rollup_node
+                "smart_rollup_node_played_turn.v0"
+                (fun _json -> Some ());
+              (let* _status = Sc_rollup_node.wait sc_rollup_node in
+               unit);
+              Sc_rollup_node.wait_for
+                ~timeout:60.
+                sc_rollup_node
+                "player_stopped.v0"
+                (fun _json -> Some ());
+            ])
+        (sc_rollup_node :: loser_sc_rollup_nodes)
+    else unit
+  in
+
   let* () =
-    bake_until ~hook keep_going (final_level - List.length inputs) client
+    bake_until
+      ~wait_on_bake
+      ~hook
+      keep_going
+      (final_level - List.length inputs)
+      client
   in
 
   if not !conflict_detected then

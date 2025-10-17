@@ -174,7 +174,7 @@ let play w game ~(level : int32) =
     let* pushed = Worker.Queue.push_request w (Request.Play game) in
     if pushed then state.last_move_cache <- Some (game.Game.game_state, level) ;
     return_unit)
-  else return_unit
+  else Refutation_game_event.(played_turn Skipped)
 
 let play_opening w conflict =
   let open Lwt_syntax in

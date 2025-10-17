@@ -3248,7 +3248,8 @@ let test_refutation protocols ~kind =
               ~loser_modes:["5 0 0"]
               (inputs_for 30)
               ~final_level:80
-              ~priority:`Priority_honest );
+              ~priority:`Priority_honest
+              ~wait_on_game_events:false );
           (* In "inbox_proof_with_new_content" we add messages after the commitment
              period so the current inbox is not equal to the inbox snapshot-ted at the
              game creation. *)
@@ -3324,6 +3325,7 @@ let test_refutation protocols ~kind =
                      at level 14 *);
                 ]
               ~allow_degraded:true
+              ~wait_on_game_events:false
               ~priority:`Priority_honest );
           ( "degraded_ongoing",
             refutation_scenario_parameters
@@ -3338,13 +3340,15 @@ let test_refutation protocols ~kind =
               ~loser_modes:["3 0 0"; "3 0 1"]
               (inputs_for 10)
               ~final_level:80
-              ~priority:`Priority_honest );
+              ~priority:`Priority_honest
+              ~wait_on_game_events:false );
           ( "parallel_games_1",
             refutation_scenario_parameters
               ~loser_modes:["3 0 0"; "3 0 1"; "3 0 0"]
               (inputs_for 10)
               ~final_level:200
-              ~priority:`Priority_honest );
+              ~priority:`Priority_honest
+              ~wait_on_game_events:false );
         ]
     | "wasm_2_0_0" ->
         [
@@ -3402,13 +3406,15 @@ let test_refutation protocols ~kind =
               ~loser_modes:["4 0 0"; "5 7 11_000_000_001"]
               (inputs_for 10)
               ~final_level:80
-              ~priority:`Priority_loser );
+              ~priority:`Priority_loser
+              ~wait_on_game_events:false );
           ( "parallel_games_1",
             refutation_scenario_parameters
               ~loser_modes:["4 0 0"; "7 7 22_000_002_000"; "7 7 22_000_002_000"]
               (inputs_for 10)
               ~final_level:80
-              ~priority:`Priority_loser );
+              ~priority:`Priority_loser
+              ~wait_on_game_events:false );
         ]
     | _ -> assert false
   in

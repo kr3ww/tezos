@@ -262,9 +262,11 @@ type refutation_scenario_parameters = {
   bad_reveal_at : int list;
   priority : [`Priority_honest | `Priority_loser | `No_priority];
   allow_degraded : bool;
+  wait_on_game_events : bool;
 }
 
 val refutation_scenario_parameters :
+  ?wait_on_game_events:bool ->
   ?loser_modes:string list ->
   final_level:int ->
   ?empty_levels:int list ->
