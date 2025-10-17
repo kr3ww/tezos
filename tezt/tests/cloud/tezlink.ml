@@ -596,6 +596,24 @@ let proxy_external_endpoint ~runner ~dns_domain = function
       Client.Foreign_endpoint
         (Endpoint.make ~host:dns_domain ~scheme:"https" ~port:external_port ())
 
+let make_proxy agent ~path ~dns_domain public_port =
+  match dns_domain with
+  | None ->
+      (* No DNS so no proxy, so we must use the public port. *)
+      No_proxy {port = port_of_option agent public_port; path}
+  | Some dns_domain ->
+      (* We let the system choose a fresh internal node port.
+         Note that it will be publicy exposed, it's just that we don't need to
+         share this one. *)
+      let internal_port = Agent.next_available_port agent in
+      let external_port = port_of_option agent public_port in
+      Https_proxy
+        {
+          internal_info = {port = internal_port; path};
+          dns_domain;
+          external_port;
+        }
+
 let register (module Cli : Scenarios_cli.Tezlink) =
   let () = toplog "Parsing CLI done" in
   let name = "tezlink-sequencer" in
@@ -677,32 +695,11 @@ let register (module Cli : Scenarios_cli.Tezlink) =
       let* tzkt_proxy =
         if Cli.tzkt then
           let tzkt_proxy =
-            let path = None in
-            match dns_domain with
-            | None ->
-                (* No DNS so no proxy, so we must use the public API port. *)
-                No_proxy
-                  {
-                    port =
-                      port_of_option tezlink_sequencer_agent Cli.tzkt_api_port;
-                    path;
-                  }
-            | Some dns_domain ->
-                (* We let the system choose a fresh internal API node port.
-                   Note that it will be publicy exposed, it's just that we don't
-                   need to share this one. *)
-                let internal_port =
-                  Agent.next_available_port tezlink_sequencer_agent
-                in
-                let external_port =
-                  port_of_option tezlink_sequencer_agent Cli.tzkt_api_port
-                in
-                Https_proxy
-                  {
-                    internal_info = {port = internal_port; path};
-                    dns_domain;
-                    external_port;
-                  }
+            make_proxy
+              tezlink_sequencer_agent
+              ~path:None
+              ~dns_domain
+              Cli.tzkt_api_port
           in
           let external_tzkt_api_endpoint =
             proxy_external_endpoint ~runner ~dns_domain tzkt_proxy
