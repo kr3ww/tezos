@@ -4031,11 +4031,21 @@ let check_attesting_power vi bs =
     (* We can safely drop the context: it is only updated for the cache of
        the stake info for a given level, which should already be cached
        at this time anyways. *)
+    let predecessor_level =
+      match vi.consensus_info with
+      | None -> assert false
+      | Some {predecessor_level; _} -> predecessor_level
+    in
     let* _ctxt, required =
-      Attesting_power.consensus_threshold vi.ctxt vi.current_level
+      Attesting_power.consensus_threshold_from_raw_level
+        vi.ctxt
+        predecessor_level
     in
     let provided =
-      Attesting_power.get vi.ctxt vi.current_level bs.attesting_power
+      Attesting_power.get_from_raw_level
+        vi.ctxt
+        predecessor_level
+        bs.attesting_power
     in
     fail_unless
       Compare.Int64.(provided >= required)

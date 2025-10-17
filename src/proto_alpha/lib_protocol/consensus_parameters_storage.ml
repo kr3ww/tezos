@@ -38,3 +38,9 @@ let consensus_threshold ctxt level =
   else
     return
       (ctxt, Int64.of_int @@ Constants_storage.consensus_threshold_size ctxt)
+
+let consensus_threshold_from_raw_level ctxt level =
+  let level =
+    Level_repr.level_from_raw ~cycle_eras:(Raw_context.cycle_eras ctxt) level
+  in
+  consensus_threshold ctxt level

@@ -2266,12 +2266,17 @@ module Attesting_power : sig
 
   val get : context -> Level.t -> t -> int64
 
+  val get_from_raw_level : context -> Raw_level.t -> t -> int64
+
   val get_slots : t -> int
 
   val check_all_bakers_attest_at_level : context -> Level.t -> bool
 
   val consensus_threshold :
     context -> Level.t -> (context * int64) tzresult Lwt.t
+
+  val consensus_threshold_from_raw_level :
+    context -> Raw_level.t -> (context * int64) tzresult Lwt.t
 
   val consensus_committee :
     context -> Level.t -> (context * int64) tzresult Lwt.t

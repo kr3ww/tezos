@@ -715,6 +715,12 @@ module Attesting_power = struct
     in
     if all_bakers_attest_enabled then stake else Int64.of_int slots
 
+  let get_from_raw_level ctxt level t =
+    let level =
+      Level_repr.level_from_raw ~cycle_eras:(Raw_context.cycle_eras ctxt) level
+    in
+    get ctxt level t
+
   let get_slots {slots; _} = slots
 end
 

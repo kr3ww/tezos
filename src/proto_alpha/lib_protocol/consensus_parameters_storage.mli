@@ -12,5 +12,8 @@ val check_all_bakers_attest_at_level : Raw_context.t -> Level_repr.t -> bool
 val consensus_threshold :
   Raw_context.t -> Level_repr.t -> (Raw_context.t * int64) tzresult Lwt.t
 
+val consensus_threshold_from_raw_level :
+  Raw_context.t -> Raw_level_repr.t -> (Raw_context.t * int64) tzresult Lwt.t
+
 val consensus_committee :
   Raw_context.t -> Level_repr.t -> (Raw_context.t * int64) tzresult Lwt.t
