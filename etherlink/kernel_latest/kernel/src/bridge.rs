@@ -59,7 +59,7 @@ alloy_sol_types::sol! {
 
 #[derive(Debug, PartialEq)]
 pub struct DepositInfo {
-    pub receiver: H160,
+    pub receiver: Vec<u8>,
     pub chain_id: Option<U256>,
 }
 
@@ -75,7 +75,7 @@ impl DepositInfo {
                 return Err(DecoderError::RlpIncorrectListLen);
             }
             let mut it = decoder.iter();
-            let receiver: H160 = decode_field(&next(&mut it)?, "receiver")?;
+            let receiver: Vec<u8> = decode_field(&next(&mut it)?, "receiver")?;
             let chain_id: Option<U256> = decode_option_explicit(
                 &next(&mut it)?,
                 "chain_id",
@@ -113,18 +113,16 @@ impl Deposit {
         let input_length = input_bytes.len();
         if input_length == Self::RECEIVER_LENGTH {
             // Legacy format, input is exactly the receiver EVM address
-            let receiver = H160::from_slice(&input_bytes);
             Ok(DepositInfo {
-                receiver,
+                receiver: input_bytes,
                 chain_id: None,
             })
         } else if input_length == Self::RECEIVER_AND_CHAIN_ID_LENGTH {
             // input is receiver followed by chain id
-            let receiver = H160::from_slice(&input_bytes[..Self::RECEIVER_LENGTH]);
             let chain_id =
                 U256::from_little_endian(&input_bytes[Self::RECEIVER_LENGTH..]);
             Ok(DepositInfo {
-                receiver,
+                receiver: input_bytes[..Self::RECEIVER_LENGTH].to_vec(),
                 chain_id: Some(chain_id),
             })
         } else {
@@ -155,10 +153,11 @@ impl Deposit {
         // Michelson byte parameter.
         let info = Self::parse_deposit_info(receiver)?;
 
+        let receiver = H160::from_slice(&info.receiver);
         Ok((
             Self {
                 amount,
-                receiver: info.receiver,
+                receiver,
                 inbox_level,
                 inbox_msg_id,
             },
@@ -392,21 +391,19 @@ mod tests {
 
     #[test]
     fn ensure_deposit_legacy_and_deposit_have_no_collision() {
-        let receiver = H160::from_slice(&[1u8; 20]);
+        let receiver = vec![1u8; 20];
         let chain_id: U256 = 15544u64.into();
         let mut chain_id_encoded = [0u8; 32];
         chain_id.to_little_endian(&mut chain_id_encoded);
 
         // Receiver representation should be 20 bytes long
-        let legacy_receiver = MichelsonBytes(receiver.as_bytes().to_vec());
+        let legacy_receiver = MichelsonBytes(receiver.clone());
 
         assert_eq!(legacy_receiver.0.len(), Deposit::RECEIVER_LENGTH);
 
         // Receiver and chain_id old representation should be 52 bytes long
         let mut legacy_receiver_and_chain_id = MichelsonBytes(vec![]);
-        legacy_receiver_and_chain_id
-            .0
-            .extend_from_slice(receiver.as_bytes());
+        legacy_receiver_and_chain_id.0.extend_from_slice(&receiver);
         legacy_receiver_and_chain_id
             .0
             .extend_from_slice(&chain_id_encoded);
@@ -419,7 +416,7 @@ mod tests {
         // DepositInfo with no chain_id representation should be 24 bytes long
         const RLP_DEPOSIT_NO_CHAIN_ID: usize = 24;
         let deposit_info = DepositInfo {
-            receiver,
+            receiver: receiver.clone(),
             chain_id: None,
         };
         let mut stream = RlpStream::new();
