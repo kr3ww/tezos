@@ -1273,6 +1273,60 @@ let aggregated_operations_retrival_from_block_content =
   in
   unit
 
+let abaab_activation =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"All bakers attest all blocks activation"
+    ~tags:[team; "wip"]
+    ~supports:Protocol.(From_protocol 024)
+  @@ fun protocol ->
+  (* Test "all bakers attest all blocks" activation when a large global stake
+     change occurs. *)
+  log_step 1 "Initialize a node and a client" ;
+  let* parameter_file =
+    Protocol.write_parameter_file
+      ~base:(Right (protocol, None))
+      [
+        (["consensus_committee_size"], `Int 7000);
+        (["consensus_threshold_size"], `Int 4667);
+      ]
+  in
+  let* node, client =
+    Client.init_with_protocol `Client ~protocol ~parameter_file ()
+  in
+  log_step 2 "Wait for level 1" ;
+  let* _ = Node.wait_for_level node 1 in
+  log_step 3 "Update a few consensus keys to tz4" ;
+  (* Update a few consensus keys to tz4 to turn on ABAAB at next cycle *)
+  let* () =
+    Lwt_list.iter_s
+      (fun delegate ->
+        let* _ =
+          Client.update_fresh_consensus_key ~algo:"bls" delegate client
+        in
+        unit)
+      [bootstrap1; bootstrap2; bootstrap3]
+  in
+  let* () = Client.bake_for_and_wait ~keys:[] client in
+  log_step 4 "Stake every bootstrap account liquid balance" ;
+  (* Stake as much as possible to move the next cycle threshold significantly *)
+  let* () =
+    Lwt_list.iter_s
+      (fun delegate ->
+        let* amount =
+          Client.get_balance_for
+            ~account:delegate.Account.public_key_hash
+            client
+          |> Lwt.map Tez.(fun x -> x - one)
+        in
+        Client.stake amount ~staker:delegate.public_key_hash client)
+      [bootstrap1; bootstrap2; bootstrap3; bootstrap4; bootstrap5]
+  in
+  log_step 5 "Bake until next cycle" ;
+  (* bake for into the block that preceeds cycle 5 activation *)
+  let* () = Client.bake_for_and_wait ~count:25 ~keys:[] client in
+  unit
+
 let register ~protocols =
   check_node_version_check_bypass_test protocols ;
   check_node_version_allowed_test protocols ;
@@ -1290,4 +1344,5 @@ let register ~protocols =
   prequorum_check_levels protocols ;
   attestations_aggregation_on_reproposal_local_context protocols ;
   attestations_aggregation_on_reproposal_remote_node protocols ;
-  aggregated_operations_retrival_from_block_content protocols
+  aggregated_operations_retrival_from_block_content protocols ;
+  abaab_activation protocols
