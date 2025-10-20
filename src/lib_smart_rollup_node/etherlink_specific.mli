@@ -13,3 +13,10 @@
     otherwise). *)
 val current_level :
   (module Pvm_plugin_sig.S) -> 'a Context.t -> int option Lwt.t
+
+(** [blueprints_nb plugin ctxt] returns the number of blueprints to process for
+    the PVM state in the context [ctxt].
+
+    NOTE: This function only works for Etherlink rollups (returns [0]
+    otherwise). *)
+val blueprints_nb : (module Pvm_plugin_sig.S) -> 'a Context.t -> int Lwt.t
