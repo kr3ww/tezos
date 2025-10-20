@@ -128,6 +128,44 @@ class ForgingTest {
     }
 
     /*
+    octez-codec encode "023-PtSeouLo.operation.contents" from '{
+      "kind": "transfer_ticket",
+      "source": "tz29m7cMYGpDbNRNsksRDXKA6xwoQoQmTbn6",
+      "fee": "954",
+      "counter": "8638",
+      "gas_limit": "200",
+      "storage_limit": "22",
+      "ticket_contents": { "string": "KT1TZAsossp9fr6fmtcfZisn4bzrtMaDcqZp" },
+      "ticket_ty": { "prim": "contract" },
+      "ticket_ticketer": "KT1GV1oYbMacq9fre6ae1KryZcMjQUk74zon",
+      "ticket_amount": "41320",
+      "destination": "tz4CypE4AEHcFdmkqtZNKgpb8Mcqhecsczc5",
+      "entrypoint": "set_delegate"
+    }'
+    */
+    @OptIn(kotlin.ExperimentalStdlibApi::class) // `hexToByteArray` is experimental
+    @Test fun transferTicketForging() {
+        val michelineManager = MichelineManager()
+
+        val transferTicket = Operation.transferTicket(
+            source = PublicKeyHash.fromB58check("tz29m7cMYGpDbNRNsksRDXKA6xwoQoQmTbn6"),
+            fee = 954UL,
+            counter = 8638UL,
+            gasLimit = 200UL,
+            storageLimit = 22UL,
+            ticketContents = michelineManager.parse(""" "KT1TZAsossp9fr6fmtcfZisn4bzrtMaDcqZp" """),
+            ticketTy = michelineManager.parse("contract"),
+            ticketTicketer = Contract.fromB58check("KT1GV1oYbMacq9fre6ae1KryZcMjQUk74zon"),
+            ticketAmount = 41320UL,
+            destination = Contract.fromB58check("tz4CypE4AEHcFdmkqtZNKgpb8Mcqhecsczc5"),
+            entrypoint = Entrypoint("set_delegate")
+        )
+        val rawTransferTicket = transferTicket.forge()
+        val expectedBytes = "9e010fdd0df89c1f4c723dc8e054e8fcf8a8846b9e67ba07be43c801160000002901000000244b5431545a41736f73737039667236666d7463665a69736e34627a72744d614463715a7000000002035a0156aa653b8532b4bf91a635a12f2159e010d8829400e8c20200032b9aeb23ef84b523a5e3668442432ed48d61f07d0000000c7365745f64656c6567617465".hexToByteArray()
+        assertContentEquals(rawTransferTicket, expectedBytes)
+    }
+
+    /*
     octez-codec encode "023-PtSeouLo.operation.unsigned" from '{
       "branch": "BMUjWA9SovWoMPzvjXyxzu1xZo8P3zNZHTKXivGRFFwaJBb856Q",
       "contents": [
@@ -167,10 +205,24 @@ class ForgingTest {
           }
         },
         {
+          "kind": "transfer_ticket",
+          "source": "tz4TWB5Rmg9bqwn8wMpYRaaPax9NCtGSUN5h",
+          "fee": "18",
+          "counter": "444134",
+          "gas_limit": "18",
+          "storage_limit": "8316",
+          "ticket_contents": [ { "prim": "False" }, { "prim": "True" }, { "prim": "True" } ],
+          "ticket_ty": { "prim": "list", "args": [ { "prim": "bool" } ] },
+          "ticket_ticketer": "tz4TWB5Rmg9bqwn8wMpYRaaPax9NCtGSUN5h",
+          "ticket_amount": "1",
+          "destination": "tz2E2in7AzcP9FxLFijzFEhkqH56ZHnstC6D",
+          "entrypoint": "setKey"
+        },
+        {
           "kind": "transaction",
           "source": "tz4TWB5Rmg9bqwn8wMpYRaaPax9NCtGSUN5h",
           "fee": "547",
-          "counter": "444134",
+          "counter": "444135",
           "gas_limit": "968",
           "storage_limit": "47",
           "amount": "0",
@@ -185,6 +237,8 @@ class ForgingTest {
     */
     @OptIn(kotlin.ExperimentalStdlibApi::class) // `hexToByteArray` is experimental
     @Test fun operationForging() {
+        val michelineManager = MichelineManager()
+
         val pkh = PublicKeyHash.fromB58check("tz4TWB5Rmg9bqwn8wMpYRaaPax9NCtGSUN5h")
         val pk = PublicKey.fromB58check("BLpk1wNkwwNS8QFmRfeB79DMHV9gRcg5gnGL4QqpKjqY87RLNJMwUmKhvvYSbD4Lo4omysqdnV1z")
 
@@ -214,10 +268,23 @@ class ForgingTest {
             balance = 0UL,
             delegate = pkh
         )
+        val transferTicket = Operation.transferTicket(
+            source = pkh,
+            fee = 18UL,
+            counter = 444134UL,
+            gasLimit = 18UL,
+            storageLimit = 8316UL,
+            ticketContents = michelineManager.parse("{ False; True; True }"),
+            ticketTy = michelineManager.parse("list bool"),
+            ticketTicketer = Contract.fromB58check("tz4TWB5Rmg9bqwn8wMpYRaaPax9NCtGSUN5h"),
+            ticketAmount = 1UL,
+            destination = Contract.fromB58check("tz2E2in7AzcP9FxLFijzFEhkqH56ZHnstC6D"),
+            entrypoint = Entrypoint("setKey")
+        )
         val transaction = Operation.transaction(
             source = pkh,
             fee = 547UL,
-            counter = 444134UL,
+            counter = 444135UL,
             gasLimit = 968UL,
             storageLimit = 47UL,
             amount = 0UL,
@@ -227,11 +294,11 @@ class ForgingTest {
         )
 
         val branch = BlockHash.fromB58check("BMUjWA9SovWoMPzvjXyxzu1xZo8P3zNZHTKXivGRFFwaJBb856Q")
-        val operations = listOf(reveal, delegation, origination, transaction)
+        val operations = listOf(reveal, delegation, origination, transferTicket, transaction)
 
         val forgedOperation = forgeOperation(branch, operations)
 
-        val expectedBytes = "e8a0bf2fced89c606cbd506141c5db242c10d583f3e8db55b62e4b796a930a8b6b03caea906857692736dd9d8440bab0638cc57d15a8c103e38d1bd5070003acb5946d66a3a423951f864714200ba27dd58ba59e58f5b8e5579c53c4dc498cec391cb69b257889ebbb3dc52d25d1f3ff0000006083822b70fa68eceea7f18986efe9db0be816c44d4818faf7a04a9a2dfca72ea5d1d238761c941dca0a8c84979bdbe8230cf15973b0feecefc29d02117729571edb9f2ed6b618d46e23947b124914582c637aac0e3d069bf712a07bb2e7ae53546e03caea906857692736dd9d8440bab0638cc57d15a8cb06e48d1bff0356ff03caea906857692736dd9d8440bab0638cc57d15a86d03caea906857692736dd9d8440bab0638cc57d15a8ae05e58d1bc803ac0300ff03caea906857692736dd9d8440bab0638cc57d15a800000005020000000000000002036c6c03caea906857692736dd9d8440bab0638cc57d15a8a304e68d1bc8072f0001993539e91d1794f14316375d0a1d98b014ece3f700ff0000000002000d".hexToByteArray()
+        val expectedBytes = "e8a0bf2fced89c606cbd506141c5db242c10d583f3e8db55b62e4b796a930a8b6b03caea906857692736dd9d8440bab0638cc57d15a8c103e38d1bd5070003acb5946d66a3a423951f864714200ba27dd58ba59e58f5b8e5579c53c4dc498cec391cb69b257889ebbb3dc52d25d1f3ff0000006083822b70fa68eceea7f18986efe9db0be816c44d4818faf7a04a9a2dfca72ea5d1d238761c941dca0a8c84979bdbe8230cf15973b0feecefc29d02117729571edb9f2ed6b618d46e23947b124914582c637aac0e3d069bf712a07bb2e7ae53546e03caea906857692736dd9d8440bab0638cc57d15a8cb06e48d1bff0356ff03caea906857692736dd9d8440bab0638cc57d15a86d03caea906857692736dd9d8440bab0638cc57d15a8ae05e58d1bc803ac0300ff03caea906857692736dd9d8440bab0638cc57d15a800000005020000000000000002036c9e03caea906857692736dd9d8440bab0638cc57d15a812e68d1b12fc400000000b02000000060303030a030a00000004055f03590003caea906857692736dd9d8440bab0638cc57d15a80100013eb1276e1f294bb98bbc51d9f4313fb2ec54b9e4000000067365744b65796c03caea906857692736dd9d8440bab0638cc57d15a8a304e78d1bc8072f0001993539e91d1794f14316375d0a1d98b014ece3f700ff0000000002000d".hexToByteArray()
         assertContentEquals(forgedOperation, expectedBytes)
     }
 }
