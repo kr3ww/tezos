@@ -598,6 +598,33 @@ let commands network : Client_context.full Tezos_clic.command list =
         return_unit);
     command
       ~group
+      ~desc:"Decrypt an encrypted secret key."
+      no_options
+      (prefixes ["decrypt"; "secret"; "key"]
+      @@ Public_key_hash.alias_param @@ stop)
+      (fun () (name, _) (cctxt : Client_context.full) ->
+        let* key_info = alias_keys cctxt name in
+        match key_info with
+        | Some (pkh, Some pk, Some sk_uri) ->
+            let*! () =
+              cctxt#warning
+                "%a"
+                Format.pp_print_text
+                "Leaving your keys unencrypted on your disk poses a \
+                 significant security threat. You should never decrypt keys \
+                 owning assets on Tezos mainnet."
+            in
+            let* sk =
+              Tezos_signer_backends.Encrypted.decrypt ~name cctxt sk_uri
+            in
+            let*? sk_uri = Tezos_signer_backends.Unencrypted.make_sk sk in
+            let*? pk_uri = Tezos_signer_backends.Unencrypted.make_pk pk in
+            register_key cctxt ~force:true (pkh, pk_uri, sk_uri) name
+        | None | Some (_, None, _) ->
+            cctxt#error "No public key known for %s" name
+        | Some (_, _, None) -> cctxt#error "No secret key known for %s" name);
+    command
+      ~group
       ~desc:"Add a secret key to the wallet."
       (args1 (Secret_key.force_switch ()))
       (prefix "import"

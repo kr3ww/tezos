@@ -664,6 +664,17 @@ let spawn_import_signer_key ?endpoint ?(force = false) ?signer ~public_key_hash
     client
     (["import"; "secret"; "key"; alias; key] @ if force then ["--force"] else [])
 
+let spawn_decrypt_secret_key ?endpoint ~alias ~password client =
+  let process, pstdin =
+    spawn_command_with_stdin
+      ?endpoint
+      client
+      ["decrypt"; "secret"; "key"; alias]
+  in
+  let* () = Lwt_io.write pstdin password in
+  let* () = Lwt_io.close pstdin in
+  return process
+
 let import_signer_key ?endpoint ?force ?signer ~public_key_hash ~alias client =
   spawn_import_signer_key
     ?endpoint
@@ -681,6 +692,10 @@ let import_public_key ?force ?endpoint client ~public_key ~alias =
 let import_secret_key ?force ?endpoint client secret_key ~alias =
   spawn_import_secret_key ?force ?endpoint client secret_key ~alias
   |> Process.check
+
+let decrypt_secret_key ?endpoint ~alias ~password client =
+  let* process = spawn_decrypt_secret_key ?endpoint ~alias ~password client in
+  Process.check process
 
 let spawn_import_keys_from_mnemonic ?endpoint ?(force = false)
     ?(encrypt = false) client ~alias =

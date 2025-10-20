@@ -490,6 +490,10 @@ val import_signer_key :
   t ->
   unit Lwt.t
 
+(** Run [octez-client decrypt secret key]. *)
+val decrypt_secret_key :
+  ?endpoint:endpoint -> alias:string -> password:string -> t -> unit Lwt.t
+
 (** Same as [import_secret_key] for signer, but do not wait for the
     process to exit. *)
 val spawn_import_signer_key :
@@ -509,6 +513,10 @@ val spawn_import_secret_key :
   Account.secret_key ->
   alias:string ->
   Process.t
+
+(** Same as [spawn_decrypt_secret_key], but do not wait for the process to exit. *)
+val spawn_decrypt_secret_key :
+  ?endpoint:endpoint -> alias:string -> password:string -> t -> Process.t Lwt.t
 
 (** Run [octez-client forget all keys --force] *)
 val forget_all_keys : ?endpoint:endpoint -> t -> unit Lwt.t

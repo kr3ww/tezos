@@ -176,6 +176,33 @@ module Wallet = struct
        in
        unit
 
+  let test_decrypt_signer_key () =
+    Test.register
+      ~__FILE__
+      ~title:"Wallet: decrypt secret key"
+      ~tags:["client"; "keys"; "decrypt"]
+      ~uses_node:false
+    @@ fun () ->
+    let* client = Client.init () in
+    let alias = "my_key" in
+    (* Generate a new key with `pwd' for password, then check it is indeed
+       encrypted. *)
+    let* _ =
+      Client.gen_keys ~key_encryption:(Forced_encrypted "pwd") ~alias client
+    in
+    let* account = Client.show_address ~alias client in
+    let* () =
+      match account.secret_key with
+      | Encrypted _ -> unit
+      | _ -> Test.fail "Key should be encrypted"
+    in
+    (* Use `decrypt secret key', then check the secret key is clear now. *)
+    let* () = Client.decrypt_secret_key ~alias ~password:"pwd" client in
+    let* account = Client.show_address ~alias client in
+    match account.secret_key with
+    | Unencrypted _ -> unit
+    | _ -> Test.fail "Key should be unencrypted"
+
   (* Checks that the keys are correctly imported from a mnemonic. *)
   let test_import_key_mnemonic () =
     Test.register
@@ -310,7 +337,8 @@ module Wallet = struct
 
   let register_protocol_independent () =
     test_duplicate_alias () ;
-    test_import_key_mnemonic ()
+    test_import_key_mnemonic () ;
+    test_decrypt_signer_key ()
 
   let register protocols = test_remember_contract protocols
 end
