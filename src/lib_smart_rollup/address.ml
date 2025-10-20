@@ -31,7 +31,11 @@ let etherlink_mainnet_addr =
 let etherlink_testnet_addr =
   of_b58check_exn "sr18wx6ezkeRjt1SZSeZ2UQzQN3Uc3YLMLqg"
 
-let etherlink_addresses = [etherlink_mainnet_addr; etherlink_testnet_addr]
+let etherlink_shadownet_addr =
+  of_b58check_exn "sr19fMYrr5C4qqvQqQrDSjtP31GcrWjodzvg"
+
+let etherlink_addresses =
+  [etherlink_mainnet_addr; etherlink_testnet_addr; etherlink_shadownet_addr]
 
 (** Returns [true] if the address is a known Etherlink rollup. *)
 let is_etherlink addr = List.mem ~equal addr etherlink_addresses
