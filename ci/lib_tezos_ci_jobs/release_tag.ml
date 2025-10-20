@@ -134,7 +134,7 @@ let job_release_page ~test ?dependencies () =
          ])
     ["./scripts/releases/publish_release_page.sh"]
     ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
-    ~tag:Gcp_not_interruptible
+    ~tag:Gcp_not_interruptible_dev
 
 (** Create an Octez release tag pipeline of type {!release_tag_pipeline_type}.
 
@@ -234,7 +234,7 @@ let octez_jobs ?(test = false) ?(major = true) release_tag_pipeline_type =
         "./scripts/releases/gitlab-release.sh";
       ]
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
-      ~tag:Gcp_not_interruptible
+      ~tag:Gcp_not_interruptible_dev
   in
   let job_gitlab_publish ~dependencies () : Tezos_ci.tezos_job =
     let before_script =
@@ -260,7 +260,7 @@ let octez_jobs ?(test = false) ?(major = true) release_tag_pipeline_type =
         | _ -> "");
       ]
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
-      ~tag:Gcp_not_interruptible
+      ~tag:Gcp_not_interruptible_dev
   in
   let jobs_dnf_repository = Rpm_repository.jobs Release in
   let jobs_debian_repository =
@@ -306,7 +306,7 @@ let octez_jobs ?(test = false) ?(major = true) release_tag_pipeline_type =
       ~name:"opam:release"
       [("./scripts/ci/opam-release.sh" ^ if dry_run then " --dry-run" else "")]
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
-      ~tag:Gcp_not_interruptible
+      ~tag:Gcp_not_interruptible_dev
   in
   let job_promote_to_latest_test =
     Common.job_docker_promote_to_latest
@@ -427,7 +427,7 @@ let octez_evm_node_jobs ?(test = false) () =
       ~description:"Create a GitLab release for Etherlink"
       ["./scripts/ci/create_gitlab_octez_evm_node_release.sh"]
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
-      ~tag:Gcp_not_interruptible
+      ~tag:Gcp_not_interruptible_dev
   in
   let job_docker_promote_to_latest ~ci_docker_hub () : tezos_job =
     job_docker_authenticated
@@ -441,7 +441,7 @@ let octez_evm_node_jobs ?(test = false) () =
          ./scripts/ci/octez-evm-node-release.sh";
       ]
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
-      ~tag:Gcp_not_interruptible
+      ~tag:Gcp_not_interruptible_dev
   in
   [
     (* Stage: start *)

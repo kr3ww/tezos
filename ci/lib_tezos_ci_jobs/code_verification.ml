@@ -1574,7 +1574,7 @@ let jobs pipeline_type =
       let tezt_static_binaries : tezos_job =
         Tezt.job
           ~__POS__
-          ~tag:Gcp
+          ~tag:Gcp_dev
           ~variant:"static-binaries"
           ~tezt_tests:
             (Tezt.tests_tag_selector [Has_tag "cli"; Not (Has_tag "flaky")])

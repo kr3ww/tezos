@@ -21,7 +21,7 @@ let generic_packages_image =
     ~image_path:"$DEP_IMAGE:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}"
 
 let tag_amd64 ~ramfs =
-  if ramfs then "gcp_very_high_cpu_ramfs" else "gcp_very_high_cpu"
+  if ramfs then "gcp_very_high_cpu_ramfs_dev" else "gcp_very_high_cpu_dev"
 
 let tag_arm64 = "gcp_arm64"
 
@@ -221,7 +221,7 @@ let jobs pipeline_type =
            ["./scripts/ci/prepare-rpm-repo.sh"])
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
       ["./scripts/ci/create_rpm_repo.sh rockylinux 9.3"]
-      ~tag:Gcp_not_interruptible
+      ~tag:Gcp_not_interruptible_dev
   in
   let job_rpm_repo_fedora =
     make_job_repo
@@ -243,7 +243,7 @@ let jobs pipeline_type =
            ["./scripts/ci/prepare-rpm-repo.sh"])
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
       ["./scripts/ci/create_rpm_repo.sh fedora 39 42"]
-      ~tag:Gcp_not_interruptible
+      ~tag:Gcp_not_interruptible_dev
   in
   (* These test the installability *)
   let job_install_bin ~__POS__ ~name ~dependencies ~image ?(variables = [])

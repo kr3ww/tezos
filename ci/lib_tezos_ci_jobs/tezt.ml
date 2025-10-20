@@ -14,7 +14,7 @@ open Tezos_ci
       by {!job_select_tezts} as [~job_select_tezts]. Then the
       constructed tezt job will only run the tezts selected by the
       selection job. *)
-let job ~__POS__ ?rules ?parallel ?(tag = Runner.Tag.Gcp_tezt) ~variant
+let job ~__POS__ ?rules ?parallel ?(tag = Runner.Tag.Gcp_tezt_dev) ~variant
     ~(tezt_tests : Tezt_core.TSL_AST.t) ?(retry = 2) ?(tezt_retry = 1)
     ?(tezt_parallel = 1)
     ?(before_script =
