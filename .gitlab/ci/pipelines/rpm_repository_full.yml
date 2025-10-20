@@ -25,7 +25,7 @@ datadog_pipeline_trace:
   image: datadog/ci:v2.44.0
   stage: start
   tags:
-  - gcp
+  - gcp_dev
   needs: []
   dependencies: []
   allow_failure: true
@@ -73,7 +73,7 @@ oc.docker-build-rockylinux-dependencies:
     - RELEASE:
       - "9.3"
       TAGS:
-      - gcp_very_high_cpu
+      - gcp_very_high_cpu_dev
       - gcp_arm64
 
 oc.docker-systemd-tests-rpm-rockylinux:
@@ -107,7 +107,7 @@ oc.docker-systemd-tests-rpm-rockylinux:
     - RELEASE:
       - "9.3"
       TAGS:
-      - gcp_very_high_cpu
+      - gcp_very_high_cpu_dev
       - gcp_arm64
 
 oc.build-rockylinux:
@@ -156,7 +156,7 @@ oc.build-rockylinux:
     - RELEASE:
       - "9.3"
       TAGS:
-      - gcp_very_high_cpu_ramfs
+      - gcp_very_high_cpu_ramfs_dev
       - gcp_arm64
 
 oc.build-rockylinux-data:
@@ -205,14 +205,14 @@ oc.build-rockylinux-data:
     - RELEASE:
       - "9.3"
       TAGS:
-      - gcp_very_high_cpu
+      - gcp_very_high_cpu_dev
       - gcp_arm64
 
 rpm_repo_rockylinux:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/rockylinux:9.3
   stage: publish
   tags:
-  - gcp_not_interruptible
+  - gcp_not_interruptible_dev
   needs:
   - oc.build-rockylinux
   - oc.build-rockylinux-data
@@ -272,7 +272,7 @@ oc.docker-build-fedora-dependencies:
       - "39"
       - "42"
       TAGS:
-      - gcp_very_high_cpu
+      - gcp_very_high_cpu_dev
       - gcp_arm64
 
 oc.docker-systemd-tests-rpm-fedora:
@@ -307,7 +307,7 @@ oc.docker-systemd-tests-rpm-fedora:
       - "39"
       - "42"
       TAGS:
-      - gcp_very_high_cpu
+      - gcp_very_high_cpu_dev
       - gcp_arm64
 
 oc.build-fedora:
@@ -357,7 +357,7 @@ oc.build-fedora:
       - "39"
       - "42"
       TAGS:
-      - gcp_very_high_cpu_ramfs
+      - gcp_very_high_cpu_ramfs_dev
       - gcp_arm64
 
 oc.build-fedora-data:
@@ -407,14 +407,14 @@ oc.build-fedora-data:
       - "39"
       - "42"
       TAGS:
-      - gcp_very_high_cpu
+      - gcp_very_high_cpu_dev
       - gcp_arm64
 
 rpm_repo_fedora:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/fedora:39
   stage: publish
   tags:
-  - gcp_not_interruptible
+  - gcp_not_interruptible_dev
   needs:
   - oc.build-fedora
   - oc.build-fedora-data
@@ -446,7 +446,7 @@ oc.install_bin_fedora_39.doc:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/fedora:39
   stage: publishing_tests
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - rpm_repo_fedora
   dependencies: []
@@ -466,7 +466,7 @@ oc.install_bin_fedora_39_systemd:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: publishing_tests
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - oc.docker-systemd-tests-rpm-fedora
   - rpm_repo_fedora
@@ -498,7 +498,7 @@ oc.install_bin_rockylinux_9.3.doc:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/rockylinux:9.3
   stage: publishing_tests
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - rpm_repo_rockylinux
   dependencies: []
@@ -518,7 +518,7 @@ oc.install_bin_rockylinux_93_systemd:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: publishing_tests
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - oc.docker-systemd-tests-rpm-rockylinux
   - rpm_repo_rockylinux
