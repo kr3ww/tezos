@@ -6,6 +6,9 @@ from tezos import (
     forge_message,
     forge_operation,
     Operation,
+    Micheline,
+    MichelineManager,
+    Prim,
     PublicKey,
     PublicKeyHash,
     BlsSignature,
@@ -94,13 +97,26 @@ def test_origination_forging():
       "storage_limit": "109",
       "balance": "90",
       "script": {
-        "code": [],
-        "storage": {
-          "prim": "unit"
-        }
+        "code": [
+          { "prim": "parameter", "args": [ { "prim": "unit" } ] },
+          { "prim": "storage", "args": [ { "prim": "mutez" } ] },
+          { "prim": "code",
+            "args": [
+              [
+                { "prim": "DROP" },
+                { "prim": "AMOUNT" },
+                { "prim": "NIL", "args": [ { "prim": "operation" } ] },
+                { "prim": "PAIR" }
+              ]
+            ]
+          }
+        ],
+        "storage": { "int": "0" }
       }
     }'
     """
+    micheline_manager = MichelineManager()
+
     source = PublicKeyHash.from_b58check("tz3S6P2LccJNrejt27KvJRb3BcuS5vGghkP8")
     origination = Operation.origination(
         source=source,
@@ -109,10 +125,14 @@ def test_origination_forging():
         gas_limit=59,
         storage_limit=109,
         balance=90,
-        delegate=None
+        delegate=None,
+        code=micheline_manager.parse(
+            " { parameter unit; storage mutez; code { DROP; AMOUNT; NIL operation; PAIR } }"
+        ),
+        storage=micheline_manager.parse("0")
     )
     raw_origination = origination.forge()
-    expected_bytes = bytes.fromhex('6d023f3b21e54e98db3845a2a5033d96877f7f9cea8702db043b6d5a0000000005020000000000000002036c')
+    expected_bytes = bytes.fromhex('6d023f3b21e54e98db3845a2a5033d96877f7f9cea8702db043b6d5a000000001e02000000190500036c0501036a0502020000000a03200313053d036d0342000000020000')
     assert raw_origination == expected_bytes
 
 

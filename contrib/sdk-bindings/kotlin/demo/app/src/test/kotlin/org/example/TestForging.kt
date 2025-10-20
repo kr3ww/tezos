@@ -92,19 +92,55 @@ class ForgingTest {
       "balance": "400",
       "delegate": "tz4F2fxv7sKQx9wyoRMteoJwZEZnV9WFU2wL",
       "script": {
-        "code": [],
-        "storage": {
-          "prim": "unit"
-        }
+        "code": [
+          {
+            "prim": "parameter",
+            "args": [
+              { "prim": "pair", "args": [ { "prim": "bool" }, { "prim": "bool" } ] }
+            ]
+          },
+          { "prim": "storage", "args": [ { "prim": "bool" } ] },
+          {
+            "prim": "code",
+            "args": [
+              [
+                { "prim": "CAR" },
+                { "prim": "UNPAIR" },
+                { "prim": "AND", "annots": [ "@and" ] },
+                {
+                  "prim": "NIL",
+                  "args": [ { "prim": "operation" } ],
+                  "annots": [ "@noop" ]
+                },
+                { "prim": "PAIR" }
+              ]
+            ]
+          }
+        ],
+        "storage": { "prim": "True" }
       }
     }'
     */
     @OptIn(kotlin.ExperimentalStdlibApi::class) // `hexToByteArray` is experimental
     @Test fun OriginationForging() {
+        val michelineManager = MichelineManager();
+
         val source = PublicKeyHash.fromB58check("tz4F2fxv7sKQx9wyoRMteoJwZEZnV9WFU2wL")
-        val origination = Operation.origination(source = source, fee = 72UL, counter = 41UL, gasLimit = 8017UL, storageLimit = 77UL, balance = 400UL, delegate = source)
+        val origination = Operation.origination(
+            source = source,
+            fee = 72UL,
+            counter = 41UL,
+            gasLimit = 8017UL,
+            storageLimit = 77UL,
+            balance = 400UL,
+            delegate = source,
+            code = michelineManager.parse(
+                "{ parameter (pair bool bool); storage bool; code { CAR ; UNPAIR; AND @and; NIL @noop operation; PAIR } }"
+            ),
+            storage = michelineManager.parse("True")
+        )
         val rawOrigination = origination.forge()
-        val expectedBytes = "6d03421585a37470f6cbba7aeb70d11bc40b2b23dd684829d13e4d9003ff03421585a37470f6cbba7aeb70d11bc40b2b23dd6800000005020000000000000002036c".hexToByteArray()
+        val expectedBytes = "6d03421585a37470f6cbba7aeb70d11bc40b2b23dd684829d13e4d9003ff03421585a37470f6cbba7aeb70d11bc40b2b23dd680000003502000000300500076503590359050103590502020000001d0316037a04140000000440616e64063d036d00000005406e6f6f70034200000002030a".hexToByteArray()
         assertContentEquals(rawOrigination, expectedBytes)
     }
 
@@ -160,9 +196,22 @@ class ForgingTest {
           "balance": "0",
           "delegate": "tz4TWB5Rmg9bqwn8wMpYRaaPax9NCtGSUN5h",
           "script": {
-            "code": [],
+            "code": [
+              { "prim": "parameter", "args": [ { "prim": "unit" } ] },
+              { "prim": "storage", "args": [ { "prim": "unit" } ] },
+              {
+                "prim": "code",
+                "args": [
+                  [
+                    { "prim": "CDR" },
+                    { "prim": "NIL", "args": [ { "prim": "operation" } ] },
+                    { "prim": "PAIR" }
+                  ]
+                ]
+              }
+            ],
             "storage": {
-              "prim": "unit"
+              "prim": "Unit"
             }
           }
         },
@@ -185,6 +234,8 @@ class ForgingTest {
     */
     @OptIn(kotlin.ExperimentalStdlibApi::class) // `hexToByteArray` is experimental
     @Test fun operationForging() {
+        val michelineManager = MichelineManager();
+
         val pkh = PublicKeyHash.fromB58check("tz4TWB5Rmg9bqwn8wMpYRaaPax9NCtGSUN5h")
         val pk = PublicKey.fromB58check("BLpk1wNkwwNS8QFmRfeB79DMHV9gRcg5gnGL4QqpKjqY87RLNJMwUmKhvvYSbD4Lo4omysqdnV1z")
 
@@ -212,7 +263,11 @@ class ForgingTest {
             gasLimit = 456UL,
             storageLimit = 428UL,
             balance = 0UL,
-            delegate = pkh
+            delegate = pkh,
+            code = michelineManager.parse(
+                "{ parameter unit; storage unit; code { CDR; NIL operation; PAIR } }"
+            ),
+            storage = michelineManager.parse("Unit")
         )
         val transaction = Operation.transaction(
             source = pkh,
@@ -231,7 +286,7 @@ class ForgingTest {
 
         val forgedOperation = forgeOperation(branch, operations)
 
-        val expectedBytes = "e8a0bf2fced89c606cbd506141c5db242c10d583f3e8db55b62e4b796a930a8b6b03caea906857692736dd9d8440bab0638cc57d15a8c103e38d1bd5070003acb5946d66a3a423951f864714200ba27dd58ba59e58f5b8e5579c53c4dc498cec391cb69b257889ebbb3dc52d25d1f3ff0000006083822b70fa68eceea7f18986efe9db0be816c44d4818faf7a04a9a2dfca72ea5d1d238761c941dca0a8c84979bdbe8230cf15973b0feecefc29d02117729571edb9f2ed6b618d46e23947b124914582c637aac0e3d069bf712a07bb2e7ae53546e03caea906857692736dd9d8440bab0638cc57d15a8cb06e48d1bff0356ff03caea906857692736dd9d8440bab0638cc57d15a86d03caea906857692736dd9d8440bab0638cc57d15a8ae05e58d1bc803ac0300ff03caea906857692736dd9d8440bab0638cc57d15a800000005020000000000000002036c6c03caea906857692736dd9d8440bab0638cc57d15a8a304e68d1bc8072f0001993539e91d1794f14316375d0a1d98b014ece3f700ff0000000002000d".hexToByteArray()
+        val expectedBytes = "e8a0bf2fced89c606cbd506141c5db242c10d583f3e8db55b62e4b796a930a8b6b03caea906857692736dd9d8440bab0638cc57d15a8c103e38d1bd5070003acb5946d66a3a423951f864714200ba27dd58ba59e58f5b8e5579c53c4dc498cec391cb69b257889ebbb3dc52d25d1f3ff0000006083822b70fa68eceea7f18986efe9db0be816c44d4818faf7a04a9a2dfca72ea5d1d238761c941dca0a8c84979bdbe8230cf15973b0feecefc29d02117729571edb9f2ed6b618d46e23947b124914582c637aac0e3d069bf712a07bb2e7ae53546e03caea906857692736dd9d8440bab0638cc57d15a8cb06e48d1bff0356ff03caea906857692736dd9d8440bab0638cc57d15a86d03caea906857692736dd9d8440bab0638cc57d15a8ae05e58d1bc803ac0300ff03caea906857692736dd9d8440bab0638cc57d15a80000001c02000000170500036c0501036c050202000000080317053d036d034200000002030b6c03caea906857692736dd9d8440bab0638cc57d15a8a304e68d1bc8072f0001993539e91d1794f14316375d0a1d98b014ece3f700ff0000000002000d".hexToByteArray()
         assertContentEquals(forgedOperation, expectedBytes)
     }
 }

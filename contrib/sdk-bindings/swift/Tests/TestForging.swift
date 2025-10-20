@@ -116,16 +116,36 @@ class TestForging: XCTestCase {
       "balance": "90000",
       "delegate": "tz1XFq85mnnXhyhzpNEpxFvrkcuNtFBsSsVu",
       "script": {
-        "code": [],
-        "storage": {
-          "prim": "unit"
-        }
+        "code": [
+          { "prim": "parameter", "args": [ { "prim": "string" } ] },
+          { "prim": "storage", "args": [ { "prim": "bytes" } ] },
+          {
+            "prim": "code",
+            "args": [
+              [
+                { "prim": "CAR" },
+                { "prim": "PACK" },
+                { "prim": "BLAKE2B" },
+                { "prim": "NIL", "args": [ { "prim": "operation" } ] },
+                { "prim": "PAIR" }
+              ]
+            ]
+          }
+        ],
+        "storage": { "bytes": "00" }
       }
     }'
     */
     func originationForging() {
+        let michelineManager = MichelineManager()
+
         let delegate = try! PublicKeyHash.fromB58check(data: "tz1XFq85mnnXhyhzpNEpxFvrkcuNtFBsSsVu")
         let source = try! PublicKeyHash.fromB58check(data: "tz2RcdU4n2PvJHUNYkS8FPuvcnFmBqEccxb4")
+        let code = try! michelineManager.parse(
+          micheline:
+            "{ parameter string; storage bytes; code { CAR; PACK ; BLAKE2B; NIL operation; PAIR } }"
+        )
+        let storage = try! michelineManager.parse(micheline: "0x00")
         let origination = Operation.origination(
           source: source,
           fee: 1,
@@ -133,7 +153,9 @@ class TestForging: XCTestCase {
           gasLimit: 500,
           storageLimit: 7000,
           balance: 90000,
-          delegate: delegate
+          delegate: delegate,
+          code: code,
+          storage: storage
         )
         let rawOrigination = try! origination.forge()
         let expectedBytes: [UInt8] = [
@@ -142,8 +164,11 @@ class TestForging: XCTestCase {
           0x24, 0x5c, 0x01, 0x1e, 0xf4, 0x03, 0xd8, 0x36, 0x90, 0xbf,
           0x05, 0xff, 0x00, 0x7f, 0x6e, 0xb3, 0x50, 0x0f, 0x83, 0x77,
           0x2f, 0x53, 0xe7, 0x54, 0x03, 0xf9, 0x09, 0xb3, 0x10, 0x2f,
-          0x10, 0xe8, 0x11, 0x00, 0x00, 0x00, 0x05, 0x02, 0x00, 0x00,
-          0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x03, 0x6c
+          0x10, 0xe8, 0x11, 0x00, 0x00, 0x00, 0x20, 0x02, 0x00, 0x00,
+          0x00, 0x1b, 0x05, 0x00, 0x03, 0x68, 0x05, 0x01, 0x03, 0x69,
+          0x05, 0x02, 0x02, 0x00, 0x00, 0x00, 0x0c, 0x03, 0x16, 0x03,
+          0x0c, 0x03, 0x0e, 0x05, 0x3d, 0x03, 0x6d, 0x03, 0x42, 0x00,
+          0x00, 0x00, 0x06, 0x0a, 0x00, 0x00, 0x00, 0x01, 0x00
         ]
         XCTAssertEqual(Array(rawOrigination), expectedBytes)
     }

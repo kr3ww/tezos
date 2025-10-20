@@ -70,6 +70,7 @@ pub mod operation {
     use super::*;
     use crate::entrypoint::Entrypoint;
     use crate::hash::{BlsSignature, Contract, PublicKey, PublicKeyHash};
+    use crate::micheline::Micheline;
     use crate::Error;
     use tezos_data_encoding::enc::BinWriter;
     use tezos_protocol::operation::{
@@ -142,15 +143,8 @@ pub mod operation {
             }))
         }
 
+        #[allow(clippy::too_many_arguments)]
         /// Build a origination operation.
-        ///
-        /// Its script is always as follows:
-        ///   'script': {
-        ///     'code': [],
-        ///     'storage': {
-        ///       'prim': 'unit'
-        ///     }
-        ///   }
         #[uniffi::constructor]
         pub fn origination(
             source: &PublicKeyHash,
@@ -160,6 +154,8 @@ pub mod operation {
             storage_limit: u64,
             balance: u64,
             delegate: Option<Arc<PublicKeyHash>>,
+            code: Micheline,
+            storage: Micheline,
         ) -> Self {
             Self(OperationContent::Origination(ManagerOperationContent {
                 source: source.0.clone(),
@@ -171,10 +167,8 @@ pub mod operation {
                     balance: balance.into(),
                     delegate: delegate.map(|delegate| delegate.0.clone()),
                     script: Script {
-                        // Seq(&[]).encode(),
-                        code: vec![0x02, 0x00, 0x00, 0x00, 0x00],
-                        // Micheline::App(Prim::unit, &[], NO_ANNS).encode(),
-                        storage: vec![0x03, 0x6c],
+                        code: code.encode(),
+                        storage: storage.encode(),
                     },
                 },
             }))
@@ -216,6 +210,7 @@ mod tests {
     use super::*;
     use crate::entrypoint::Entrypoint;
     use crate::hash::{BlockHash, BlsSignature, Contract, PublicKey, PublicKeyHash};
+    use crate::micheline::Micheline;
     use operation::*;
 
     // All messages bytes were generated using `octez-codec encode "alpha.script.expr" from '{ "string": "$MSG" }'`
@@ -482,9 +477,22 @@ mod tests {
       "storage_limit": "98",
       "balance": "0",
       "script": {
-        "code": [],
+        "code": [
+          { "prim": "parameter", "args": [ { "prim": "unit" } ] },
+          { "prim": "storage", "args": [ { "prim": "unit" } ] },
+          {
+            "prim": "code",
+            "args": [
+              [
+                { "prim": "CDR" },
+                { "prim": "NIL", "args": [ { "prim": "operation" } ] },
+                { "prim": "PAIR" }
+              ]
+            ]
+          }
+        ],
         "storage": {
-          "prim": "unit"
+          "prim": "Unit"
         }
       }
     }'
@@ -493,6 +501,10 @@ mod tests {
     fn origination_forging() {
         let source = PublicKeyHash::from_b58check("tz4Quq6VcCeJVmCknjzTX5kcrhUzcMruoavF").unwrap();
         let (balance, fee, counter, gas_limit, storage_limit) = (0, 0, 812, 74, 98);
+        let code =
+            Micheline::parse("{ parameter unit; storage unit; code {CDR; NIL operation; PAIR} }")
+                .unwrap();
+        let storage = Micheline::parse("Unit").unwrap();
         let origination = Operation::origination(
             &source,
             fee,
@@ -501,13 +513,15 @@ mod tests {
             storage_limit,
             balance,
             None,
+            code,
+            storage,
         );
         let raw_origination = origination.forge().expect(&format!(
             "Forging operation {:?} should succeed",
             origination
         ));
 
-        let bytes = hex::decode("6d03ae7b7d713977a27ec643969f0c2e665ba9ad9aa100ac064a62000000000005020000000000000002036c").unwrap();
+        let bytes = hex::decode("6d03ae7b7d713977a27ec643969f0c2e665ba9ad9aa100ac064a6200000000001c02000000170500036c0501036c050202000000080317053d036d034200000002030b").unwrap();
         assert_eq!(
             bytes, raw_origination,
             "Origination must be forged into the expected bytes"
@@ -525,10 +539,23 @@ mod tests {
       "balance": "1000000",
       "delegate": "tz1SUWNMC3hUdBRzzrbTbiuGPH1KFVifTQw7",
       "script": {
-        "code": [],
-        "storage": {
-          "prim": "unit"
-        }
+        "code": [
+          { "prim": "parameter", "args": [ { "prim": "contract", "args": [ { "prim": "unit" } ] } ] },
+          { "prim": "storage",  "args": [ { "prim": "option", "args": [ { "prim": "address" } ] } ] },
+          {
+            "prim": "code",
+            "args": [
+              [
+                { "prim": "CAR" },
+                { "prim": "ADDRESS" },
+                { "prim": "SOME" },
+                { "prim": "NIL", "args": [ { "prim": "operation" } ] },
+                { "prim": "PAIR" }
+              ]
+            ]
+          }
+        ],
+        "storage": { "prim": "None" }
       }
     }'
     */
@@ -536,6 +563,10 @@ mod tests {
     fn origination_delegated_contract_forging() {
         let source = PublicKeyHash::from_b58check("tz1SUWNMC3hUdBRzzrbTbiuGPH1KFVifTQw7").unwrap();
         let (balance, fee, counter, gas_limit, storage_limit) = (1_000_000, 1722, 461, 67_000, 1);
+        let code =
+            Micheline::parse("{ parameter (contract unit); storage (option address); code { CAR; ADDRESS; SOME; NIL operation; PAIR } }")
+                .unwrap();
+        let storage = Micheline::parse("None").unwrap();
         let origination = Operation::origination(
             &source,
             fee,
@@ -544,6 +575,8 @@ mod tests {
             storage_limit,
             balance,
             Some(Arc::new(source.clone())),
+            code,
+            storage,
         );
         let raw_origination = origination.forge().expect(&format!(
             "Forging operation {:?} should succeed",
@@ -551,7 +584,7 @@ mod tests {
         ));
 
         let bytes =
-            hex::decode("6d004afbd2ede908e6700eb9b54352c1d2dceee8d0feba0dcd03b88b0401c0843dff004afbd2ede908e6700eb9b54352c1d2dceee8d0fe00000005020000000000000002036c").unwrap();
+            hex::decode("6d004afbd2ede908e6700eb9b54352c1d2dceee8d0feba0dcd03b88b0401c0843dff004afbd2ede908e6700eb9b54352c1d2dceee8d0fe00000024020000001f0500055a036c05010563036e0502020000000c031603540346053d036d0342000000020306").unwrap();
         assert_eq!(
             bytes, raw_origination,
             "Origination must be forged into the expected bytes"
