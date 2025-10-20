@@ -52,6 +52,7 @@ datadog_pipeline_trace:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  retry: 0
 
 publish:release-page:
   image: ${ci_image_name}/build:${ci_image_tag}

@@ -925,6 +925,14 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
           :: Option.value ~default:[] variables)
     | None -> variables
   in
+  let retry =
+    match allow_failure with
+    | Some (Gitlab_ci.Types.With_exit_codes _) | Some Gitlab_ci.Types.No | None
+      ->
+        retry
+    (* no need to retry a job that is allowed to fail for all types of errors.  *)
+    | Some Gitlab_ci.Types.Yes -> Some Gitlab_ci.Types.{max = 0; when_ = []}
+  in
   (match retry with
   | Some Gitlab_ci.Types.{max; when_ = _} when max < 0 || max > 2 ->
       failwith

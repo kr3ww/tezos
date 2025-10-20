@@ -400,6 +400,7 @@ datadog_pipeline_trace:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  retry: 0
 
 oc.unified_coverage:
   image: ${ci_image_name}/test:${ci_image_tag}
@@ -445,6 +446,7 @@ oc.unified_coverage:
     when: always
     expose_as: Coverage report
   coverage: '/Coverage: ([^%]+%)/'
+  retry: 0
 
 oc.docker:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0

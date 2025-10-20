@@ -163,6 +163,7 @@ datadog_pipeline_trace:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  retry: 0
 
 sanity_ci:
   image: ${ci_image_name_protected}/build:amd64--master
@@ -926,6 +927,7 @@ oc.tezt:fetch-records:
     - tezt/records/**/*.json
     - tezt/records/**/*.json.broken
     when: always
+  retry: 0
 
 build_octez_source:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -2934,6 +2936,7 @@ oc.install_opam_noble:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     OPAMJOBS: "4"
+  retry: 0
 
 oc.compile_sources_doc_deps:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$IMAGE
@@ -3343,7 +3346,7 @@ tezt-flaky:
     reports:
       junit: $JUNIT
     when: always
-  retry: 2
+  retry: 0
 
 tezt-static-binaries:
   image: ${ci_image_name}/e2etest:${ci_image_tag}

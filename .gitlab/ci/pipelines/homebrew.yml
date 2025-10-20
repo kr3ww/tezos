@@ -38,6 +38,7 @@ datadog_pipeline_trace:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  retry: 0
 
 oc.install-homebrew:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian:bookworm
@@ -66,6 +67,7 @@ oc.install-homebrew:
   variables:
     DUNE_BUILD_JOBS: -j 12
     CARGO_NET_OFFLINE: "false"
+  retry: 0
 
 oc.build-homebrew:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian:bookworm
@@ -112,3 +114,4 @@ oc.install-homebrew-macosx:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     TAGS: saas-macos-medium-m1
+  retry: 0

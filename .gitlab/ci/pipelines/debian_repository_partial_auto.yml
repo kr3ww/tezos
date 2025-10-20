@@ -41,6 +41,7 @@ datadog_pipeline_trace:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  retry: 0
 
 oc.docker-systemd_tests_debian:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
@@ -293,6 +294,7 @@ oc.install_bin_debian_bookworm_systemd_test:
     PREFIX: ""
     DISTRIBUTION: debian
     RELEASE: bookworm
+  retry: 0
 
 oc.upgrade_bin_debian_bookworm-systemd:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
@@ -326,3 +328,4 @@ oc.upgrade_bin_debian_bookworm-systemd:
     PREFIX: ""
     DISTRIBUTION: debian
     RELEASE: bookworm
+  retry: 0
