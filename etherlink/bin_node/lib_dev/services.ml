@@ -68,7 +68,11 @@ let health_check_service =
     ~output:Data_encoding.empty
     Path.(root / "health_check")
 
-type error += Node_is_bootstrapping | Node_is_lagging | Stalled_database
+type error +=
+  | Node_is_bootstrapping
+  | Node_is_lagging
+  | Stalled_database
+  | Relay_error of Uri.t
 
 let () =
   register_error_kind
@@ -99,7 +103,17 @@ let () =
        to be restarted."
     Data_encoding.empty
     (function Stalled_database -> Some () | _ -> None)
-    (fun () -> Stalled_database)
+    (fun () -> Stalled_database) ;
+  register_error_kind
+    `Temporary
+    ~id:"relay_error"
+    ~title:"EVM node relay error"
+    ~description:"A request to The EVM node relay failed."
+    ~pp:(fun ppf uri ->
+      Format.fprintf ppf "A request to the EVM node %s failed." uri)
+    Data_encoding.(obj1 (req "evm_node_endpoint" string))
+    (function Relay_error uri -> Some (Uri.to_string uri) | _ -> None)
+    (fun uri -> Relay_error (Uri.of_string uri))
 
 let client_version =
   Format.sprintf
@@ -150,38 +164,51 @@ let configuration_handler config =
     (Configuration.encoding ())
     config
 
-let health_check_handler mode db_liveness_check query =
-  match mode with
-  | Configuration.Sequencer | Observer | Proxy ->
-      let open Lwt_result_syntax in
-      let* () = fail_when (Metrics.is_bootstrapping ()) Node_is_bootstrapping
-      and* () =
-        fail_when
-          Z.Compare.(
-            Drift_monitor.last_observed_drift () > query.drift_threshold)
-          Node_is_lagging
-      and* () =
-        let* has_timeout =
-          Lwt.pick
-            [
-              (let*! () = Lwt_unix.sleep 2. in
-               return true);
-              (let* _ = db_liveness_check () in
-               return false);
-            ]
-        in
-        fail_when has_timeout Stalled_database
+let health_check_handler mode (config : Configuration.t) db_liveness_check query
+    =
+  let open Lwt_result_syntax in
+  let local_check () =
+    let* () = fail_when (Metrics.is_bootstrapping ()) Node_is_bootstrapping
+    and* () =
+      fail_when
+        Z.Compare.(Drift_monitor.last_observed_drift () > query.drift_threshold)
+        Node_is_lagging
+    and* () =
+      let* has_timeout =
+        Lwt.pick
+          [
+            (let*! () = Lwt_unix.sleep 2. in
+             return true);
+            (let* _ = db_liveness_check () in
+             return false);
+          ]
       in
-      return_unit
-  | Rpc {evm_node_endpoint} ->
-      Rollup_services.call_service
-        ~keep_alive:false
-        ~base:evm_node_endpoint
-        ~media_types:[Media_type.json]
-        health_check_service
-        ()
-        query
-        ()
+      fail_when has_timeout Stalled_database
+    in
+    return_unit
+  in
+  let remote_check evm_node_endpoint =
+    trace (Relay_error evm_node_endpoint)
+    @@ Rollup_services.call_service
+         ~keep_alive:false
+         ~base:evm_node_endpoint
+         ~media_types:[Media_type.json]
+         health_check_service
+         ()
+         query
+         ()
+  in
+  match mode with
+  | Configuration.Sequencer -> local_check ()
+  | Rpc {evm_node_endpoint} -> remote_check evm_node_endpoint
+  | Observer -> (
+      let* () = local_check () in
+      match config.observer with
+      | None -> return_unit
+      | Some {evm_node_endpoint; _} -> remote_check evm_node_endpoint)
+  | Proxy ->
+      let* () = local_check () in
+      Option.iter_es remote_check config.proxy.evm_node_endpoint
 
 let evm_mode_handler evm_mode =
   let open Lwt_result_syntax in
@@ -214,9 +241,9 @@ let evm_mode evm_mode dir =
   Evm_directory.register0 dir mode_service (fun () () ->
       evm_mode_handler evm_mode)
 
-let health_check mode db_liveness_check dir =
+let health_check mode config db_liveness_check dir =
   Evm_directory.register0 dir health_check_service (fun query () ->
-      health_check_handler mode db_liveness_check query)
+      health_check_handler mode config db_liveness_check query)
 
 let get_block_by_number ~full_transaction_object block_param
     (module Rollup_node_rpc : Services_backend_sig.S) =
@@ -1510,7 +1537,7 @@ let directory (type f) ~(rpc_server_family : f Rpc_types.rpc_server_family) mode
   in
 
   dir |> version |> configuration config |> evm_mode mode
-  |> health_check mode db_liveness_check
+  |> health_check mode config db_liveness_check
   |> dispatch_public rpc_server_family rpc config tx_container backend
   |> dispatch_websocket_public rpc_server_family rpc config tx_container backend
 
