@@ -98,15 +98,16 @@ let find ctxt addr =
   | Some (unparsed_script, ex_script) ->
       return (ctxt, identifier, Some (unparsed_script, ex_script))
   | None -> (
-      let* ctxt, result = load_and_elaborate ctxt addr in
-      match result with
-      | None -> return (ctxt, identifier, None)
-      | Some (unparsed_script, script_ir, size) ->
-          let cached_value = (unparsed_script, script_ir) in
-          let*? ctxt =
-            Cache.update ctxt identifier (Some (cached_value, size))
-          in
-          return (ctxt, identifier, Some (unparsed_script, script_ir)))
+      (let* ctxt, result = load_and_elaborate ctxt addr in
+       match result with
+       | None -> return (ctxt, identifier, None)
+       | Some (unparsed_script, script_ir, size) ->
+           let cached_value = (unparsed_script, script_ir) in
+           let*? ctxt =
+             Cache.update ctxt identifier (Some (cached_value, size))
+           in
+           return (ctxt, identifier, Some (unparsed_script, script_ir)))
+      [@profiler.record_s {verbosity = Notice} "cache_miss"])
 
 let update ctxt identifier updated_script approx_size =
   Cache.update ctxt identifier (Some (updated_script, approx_size))
