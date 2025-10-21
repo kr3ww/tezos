@@ -354,6 +354,13 @@ let () =
       (Tezos_ci.job_datadog_pipeline_trace :: Debian_repository.(jobs Full)
       |> List.map (with_interruptible false))
     ~description:"Daily pipeline containing all Debian jobs. (TODO polish)" ;
+  register
+    "rpm.daily"
+    rpm_daily
+    ~jobs:
+      (Tezos_ci.job_datadog_pipeline_trace :: Rpm_repository.(jobs Full)
+      |> List.map (with_interruptible false))
+    ~description:"Daily pipeline containing all RPM jobs. (TODO polish)" ;
   let custom_extended_test_jobs = Custom_extended_test_pipeline.jobs () in
   register
     "schedule_extended_rpc_test"
