@@ -105,18 +105,14 @@ let block_info_encoding =
        (req "payload" Operation_pool.payload_encoding)
        (req "grandparent" Block_hash.encoding))
 
-module SlotMap : Map.S with type key = Slot.t = Map.Make (Slot)
-
-module RoundMap : Map.S with type key = Round.t = Map.Make (Round)
-
 module Delegate_infos = struct
   type t = {
     own_delegates : delegate_info list;
-    own_delegate_rounds : delegate_info RoundMap.t;
+    own_delegate_rounds : delegate_info Round.Map.t;
         (* This map cannot have as keys just the first round of delegates,
            because it is used in [round_proposer] for which we need all slots,
            as the round can be arbitrary. *)
-    all_delegate_voting_power : int64 SlotMap.t;
+    all_delegate_voting_power : int64 Slot.Map.t;
         (* This is a map having as keys the attestation slot of all delegates, and as
            values their attesting power.
            Without all bakers attest, this map contains just the first slot for a delegate, because it is
@@ -145,14 +141,14 @@ module Delegate_infos = struct
     let* round_rem =
       Round.of_int (round_int mod committee_size) |> Environment.wrap_tzresult
     in
-    return @@ RoundMap.find round_rem t.own_delegate_rounds
+    return @@ Round.Map.find round_rem t.own_delegate_rounds
 
   let find_first_round_from t ~round =
-    RoundMap.find_first (fun s -> Round.(s >= round)) t.own_delegate_rounds
+    Round.Map.find_first (fun s -> Round.(s >= round)) t.own_delegate_rounds
 
-  let min_round t = RoundMap.min_binding t.own_delegate_rounds
+  let min_round t = Round.Map.min_binding t.own_delegate_rounds
 
-  let voting_power t ~slot = SlotMap.find slot t.all_delegate_voting_power
+  let voting_power t ~slot = Slot.Map.find slot t.all_delegate_voting_power
 
   let consensus_threshold {consensus_threshold; _} = consensus_threshold
 
@@ -942,7 +938,7 @@ let delegate_infos attesting_rights delegates =
               validator
             in
             let all_map =
-              SlotMap.add attestation_slot attesting_power all_map
+              Slot.Map.add attestation_slot attesting_power all_map
             in
             let* own_list, own_map =
               let* delegate_opt = Delegate.of_validator ~known_keys validator in
@@ -956,12 +952,12 @@ let delegate_infos attesting_rights delegates =
                     ( attesting_slot :: own_list,
                       List.fold_left
                         (fun own_map round ->
-                          RoundMap.add round attesting_slot own_map)
+                          Round.Map.add round attesting_slot own_map)
                         own_map
                         rounds )
             in
             return (own_list, own_map, all_map))
-          ([], RoundMap.empty, SlotMap.empty)
+          ([], Round.Map.empty, Slot.Map.empty)
           attesting_rights
       in
       return
@@ -1162,22 +1158,22 @@ let pp_delegate_info fmt {delegate; attestation_slot; attesting_power} =
 type delegate_infos_for_pp = {attester : Delegate.t; all_rounds : Round.t list}
 
 let delegate_infos_for_pp delegate_info_map =
-  RoundMap.fold
+  Round.Map.fold
     (fun round {delegate; attestation_slot; attesting_power = _} acc ->
-      match SlotMap.find attestation_slot acc with
+      match Slot.Map.find attestation_slot acc with
       | None ->
-          SlotMap.add
+          Slot.Map.add
             attestation_slot
             {attester = delegate; all_rounds = [round]}
             acc
       | Some {attester; all_rounds} ->
-          SlotMap.add
+          Slot.Map.add
             attestation_slot
             {attester; all_rounds = round :: all_rounds}
             acc)
     delegate_info_map
-    SlotMap.empty
-  |> SlotMap.map (fun {attester; all_rounds} ->
+    Slot.Map.empty
+  |> Slot.Map.map (fun {attester; all_rounds} ->
          {attester; all_rounds = List.rev all_rounds})
 
 let pp_delegate_infos fmt (Delegate_infos.{own_delegate_rounds; _} as t) =
@@ -1200,7 +1196,7 @@ let pp_delegate_infos fmt (Delegate_infos.{own_delegate_rounds; _} as t) =
                pp_print_int)
             (List.filteri (fun i _ -> i < 10) all_rounds
             |> List.map (fun x -> Round.to_int32 x |> Int32.to_int))))
-    (SlotMap.bindings (delegate_infos_for_pp own_delegate_rounds))
+    (Slot.Map.bindings (delegate_infos_for_pp own_delegate_rounds))
 
 let pp_prepared_block fmt {signed_block_header; delegate; _} =
   Format.fprintf
