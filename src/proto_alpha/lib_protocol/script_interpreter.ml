@@ -1820,7 +1820,7 @@ type execution_result = {
 let execute_any_arg logger ctxt mode step_constants ~entrypoint ~internal
     unparsed_script cached_script arg =
   let open Lwt_result_syntax in
-  let elab_conf =
+  (let elab_conf =
     Script_ir_translator_config.make
       ~legacy:true
       ~keep_extra_types_for_interpreter_logging:(Option.is_some logger)
@@ -1873,9 +1873,10 @@ let execute_any_arg logger ctxt mode step_constants ~entrypoint ~internal
     Script_ir_translator.collect_lazy_storage ctxt storage_type old_storage
   in
   let* (ops, new_storage), ctxt =
-    trace
-      (Runtime_contract_error step_constants.self)
-      (interp logger (ctxt, step_constants) code (arg, old_storage))
+    (trace
+       (Runtime_contract_error step_constants.self)
+       (interp logger (ctxt, step_constants) code (arg, old_storage))
+     [@profiler.record_s {verbosity = Notice} "interprete"])
   in
   let* storage, lazy_storage_diff, ctxt =
     Script_ir_translator.extract_lazy_storage_diff
@@ -1943,7 +1944,7 @@ let execute_any_arg logger ctxt mode step_constants ~entrypoint ~internal
         ticket_receipt;
         address_registry_diff;
       },
-      ctxt )
+      ctxt )) [@profiler.record_s {verbosity = Notice} "execute"]
 
 let execute_with_typed_parameter ?logger ctxt ~cached_script mode step_constants
     ~script ~entrypoint ~parameter_ty ~location ~parameter ~internal =
