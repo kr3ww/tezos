@@ -127,6 +127,51 @@ module Delegate_infos = struct
     consensus_committee : int64;
   }
 
+  let voting_power t ~slot = Slot.Map.find slot t.all_delegate_voting_power
+
+  (* this type is only used below for pretty-printing *)
+  type for_pp = {attester : Delegate.t; all_rounds : Round.t list}
+
+  let for_pp delegate_info_map =
+    Round.Map.fold
+      (fun round {delegate; attestation_slot; attesting_power = _} acc ->
+        match Slot.Map.find attestation_slot acc with
+        | None ->
+            Slot.Map.add
+              attestation_slot
+              {attester = delegate; all_rounds = [round]}
+              acc
+        | Some {attester; all_rounds} ->
+            Slot.Map.add
+              attestation_slot
+              {attester; all_rounds = round :: all_rounds}
+              acc)
+      delegate_info_map
+      Slot.Map.empty
+    |> Slot.Map.map (fun {attester; all_rounds} ->
+           {attester; all_rounds = List.rev all_rounds})
+
+  let pp fmt ({own_delegate_rounds; _} as t) =
+    Format.fprintf
+      fmt
+      "@[<v>%a@]"
+      Format.(
+        pp_print_list
+          ~pp_sep:pp_print_cut
+          (fun fmt (first_slot, {attester; all_rounds}) ->
+            Format.fprintf
+              fmt
+              "attester: %a, attesting_power: %Ld, first 10 rounds: %a"
+              Delegate.pp
+              attester
+              (Option.value ~default:0L @@ voting_power t ~slot:first_slot)
+              (Format.pp_print_list
+                 ~pp_sep:(fun fmt () -> Format.pp_print_string fmt ",")
+                 pp_print_int)
+              (List.filteri (fun i _ -> i < 10) all_rounds
+              |> List.map (fun x -> Round.to_int32 x |> Int32.to_int))))
+      (Slot.Map.bindings (for_pp own_delegate_rounds))
+
   let own_delegates t = t.own_delegates
 
   let own_delegate_ids t =
@@ -148,14 +193,14 @@ module Delegate_infos = struct
 
   let min_round t = Round.Map.min_binding t.own_delegate_rounds
 
-  let voting_power t ~slot = Slot.Map.find slot t.all_delegate_voting_power
-
   let consensus_threshold {consensus_threshold; _} = consensus_threshold
 
   let consensus_committee {consensus_committee; _} = consensus_committee
 end
 
 type delegate_infos = Delegate_infos.t
+
+let pp_delegate_infos = Delegate_infos.pp
 
 let proposal_encoding =
   let open Data_encoding in
@@ -910,7 +955,7 @@ let may_load_attestable_data state =
 
 (* Helpers *)
 
-let delegate_infos attesting_rights delegates =
+let delegate_infos_from_attesting_rights attesting_rights delegates =
   let open Lwt_syntax in
   let known_keys = Key.Set.of_list delegates in
   match attesting_rights with
@@ -976,9 +1021,11 @@ let compute_delegate_infos (cctxt : Protocol_client_context.full)
     Node_rpc.get_validators cctxt ~chain ~block ~levels:[level] ()
   in
   let*! delegate_infos =
-    (delegate_infos
+    (delegate_infos_from_attesting_rights
        attesting_rights
-       delegates [@profiler.record_f {verbosity = Debug} "delegate_infos"])
+       delegates
+     [@profiler.record_f
+       {verbosity = Debug} "delegate_infos_from_attesting_rights"])
   in
   return delegate_infos
 
@@ -1153,50 +1200,6 @@ let pp_delegate_info fmt {delegate; attestation_slot; attesting_power} =
     Delegate.pp
     delegate
     attesting_power
-
-(* this type is only used below for pretty-printing *)
-type delegate_infos_for_pp = {attester : Delegate.t; all_rounds : Round.t list}
-
-let delegate_infos_for_pp delegate_info_map =
-  Round.Map.fold
-    (fun round {delegate; attestation_slot; attesting_power = _} acc ->
-      match Slot.Map.find attestation_slot acc with
-      | None ->
-          Slot.Map.add
-            attestation_slot
-            {attester = delegate; all_rounds = [round]}
-            acc
-      | Some {attester; all_rounds} ->
-          Slot.Map.add
-            attestation_slot
-            {attester; all_rounds = round :: all_rounds}
-            acc)
-    delegate_info_map
-    Slot.Map.empty
-  |> Slot.Map.map (fun {attester; all_rounds} ->
-         {attester; all_rounds = List.rev all_rounds})
-
-let pp_delegate_infos fmt (Delegate_infos.{own_delegate_rounds; _} as t) =
-  Format.fprintf
-    fmt
-    "@[<v>%a@]"
-    Format.(
-      pp_print_list
-        ~pp_sep:pp_print_cut
-        (fun fmt (first_slot, {attester; all_rounds}) ->
-          Format.fprintf
-            fmt
-            "attester: %a, power: %Ld, first 10 slots: %a"
-            Delegate.pp
-            attester
-            (Option.value ~default:0L
-            @@ Delegate_infos.voting_power t ~slot:first_slot)
-            (Format.pp_print_list
-               ~pp_sep:(fun fmt () -> Format.pp_print_string fmt ",")
-               pp_print_int)
-            (List.filteri (fun i _ -> i < 10) all_rounds
-            |> List.map (fun x -> Round.to_int32 x |> Int32.to_int))))
-    (Slot.Map.bindings (delegate_infos_for_pp own_delegate_rounds))
 
 let pp_prepared_block fmt {signed_block_header; delegate; _} =
   Format.fprintf
