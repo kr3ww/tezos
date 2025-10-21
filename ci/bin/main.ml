@@ -347,6 +347,11 @@ let () =
        pipelines run only subset of all jobs depending on files modified by \
        the MR. This \"safety net\"-pipeline ensures that all jobs run at least \
        daily." ;
+  register
+    "debian.daily"
+    debian_daily
+    ~jobs:(Debian_repository.(jobs Full) |> List.map (with_interruptible false))
+    ~description:"Daily pipeline containing all Debian jobs. (TODO polish)" ;
   let custom_extended_test_jobs = Custom_extended_test_pipeline.jobs () in
   register
     "schedule_extended_rpc_test"
