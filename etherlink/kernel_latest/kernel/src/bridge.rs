@@ -14,6 +14,7 @@ use revm_etherlink::storage::world_state_handler::StorageAccount;
 use revm_etherlink::ExecutionOutcome;
 use rlp::{Decodable, DecoderError, Encodable, Rlp, RlpEncodable};
 use sha3::{Digest, Keccak256};
+use tezos_ethereum::rlp_helpers::decode_mutez_or_wei;
 use tezos_ethereum::{
     rlp_helpers::{decode_field, next},
     wei::eth_from_mutez,
@@ -171,6 +172,9 @@ impl Decodable for Deposit {
     /// Decode deposit from RLP bytes in a retro-compatible manner.
     /// If it is a legacy deposit it will have zero inbox level and message ID.
     ///
+    /// If it's an old deposit amount may be encoded as wei (with 12 zeros at the end).
+    /// That's why we should still be able to decode this case.
+    ///
     /// NOTE that [Deposit::hash] would give the same results for "legacy" deposits,
     /// but since decoding is used only for items that are already in delayed inbox this is OK:
     /// the hash is calculated for items that are to be submitted to delayed inbox.
@@ -181,7 +185,7 @@ impl Decodable for Deposit {
         match decoder.item_count()? {
             2 => {
                 let mut it = decoder.iter();
-                let amount: u64 = decode_field(&next(&mut it)?, "amount")?;
+                let amount: u64 = decode_mutez_or_wei(&next(&mut it)?, "amount")?;
                 let receiver: H160 = decode_field(&next(&mut it)?, "receiver")?;
                 Ok(Self {
                     amount,
@@ -192,7 +196,7 @@ impl Decodable for Deposit {
             }
             4 => {
                 let mut it = decoder.iter();
-                let amount: u64 = decode_field(&next(&mut it)?, "amount")?;
+                let amount: u64 = decode_mutez_or_wei(&next(&mut it)?, "amount")?;
                 let receiver: H160 = decode_field(&next(&mut it)?, "receiver")?;
                 let inbox_level: u32 = decode_field(&next(&mut it)?, "inbox_level")?;
                 let inbox_msg_id: u32 = decode_field(&next(&mut it)?, "inbox_msg_id")?;

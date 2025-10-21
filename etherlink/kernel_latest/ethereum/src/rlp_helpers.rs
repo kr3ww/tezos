@@ -6,8 +6,11 @@
 
 //! Module containing helper functions for RLP encoding/decoding.
 
-use crate::transaction::{
-    TransactionHash, TransactionStatus, TransactionType, TRANSACTION_HASH_SIZE,
+use crate::{
+    transaction::{
+        TransactionHash, TransactionStatus, TransactionType, TRANSACTION_HASH_SIZE,
+    },
+    wei::mutez_from_wei,
 };
 use primitive_types::{H256, U256};
 use rlp::{Decodable, DecoderError, Encodable, Rlp, RlpIterator, RlpStream};
@@ -40,6 +43,22 @@ pub fn decode_field<T: Decodable>(
 ) -> Result<T, DecoderError> {
     let custom_err = |_: DecoderError| (DecoderError::Custom(field_name));
     decoder.as_val().map_err(custom_err)
+}
+
+pub fn decode_mutez_or_wei(
+    decoder: &Rlp<'_>,
+    field_name: &'static str,
+) -> Result<u64, DecoderError> {
+    let result: Result<u64, DecoderError> = decoder.as_val();
+    match result {
+        Ok(mutez) => Ok(mutez),
+        Err(_) => {
+            let wei: U256 = decode_field(decoder, field_name)?;
+            let mutez = mutez_from_wei(wei)
+                .map_err(|_| rlp::DecoderError::Custom("mutez_from_wei failed"))?;
+            Ok(mutez)
+        }
+    }
 }
 
 pub fn decode_option<T: Decodable>(
