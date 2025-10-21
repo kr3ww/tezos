@@ -113,6 +113,7 @@ let download_confirmed_slot_pages ({Node_context.dal_cctxt; _} as node_ctxt)
   let* published_in_block_hash =
     Node_context.hash_of_level node_ctxt (Raw_level.to_int32 published_level)
   in
+  ignore @@ exit 1 ;
   let* header =
     Node_context.get_slot_header node_ctxt ~published_in_block_hash index
   in
