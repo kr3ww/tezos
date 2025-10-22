@@ -70,15 +70,12 @@ type delegate_infos = Delegate_infos.t
 
 val pp_delegate_infos : Format.formatter -> delegate_infos -> unit
 
-(** [compute_delegate_infos cctxt ?block ~level ~chain delegates] computes the
-    delegate slots of the given [delegates] for the [level]
-    @param block default to [`Head 0]*)
+(** Compute delegate infos for the provided keys at the given level. *)
 val compute_delegate_infos :
   Protocol_client_context.full ->
-  ?block:Block_services.block ->
   level:int32 ->
   chain:Shell_services.chain ->
-  Key.t list ->
+  known_keys:Key.Set.t ->
   delegate_infos tzresult Lwt.t
 
 (** {2 Consensus operations types functions} *)
@@ -432,7 +429,7 @@ type global_state = {
   dal_attestable_slots_worker : Dal_attestable_slots_worker.t;
   mutable forge_worker_hooks : forge_worker_hooks;
   validation_mode : validation_mode;
-  delegates : Key.t list;
+  known_keys : Key.Set.t;
   cache : cache;
   dal_node_rpc_ctxt : Tezos_rpc.Context.generic option;
 }

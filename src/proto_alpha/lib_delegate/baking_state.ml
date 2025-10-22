@@ -545,8 +545,8 @@ type global_state = {
   mutable forge_worker_hooks : forge_worker_hooks;
   (* the validation mode used by the baker*)
   validation_mode : validation_mode;
-  (* the delegates on behalf of which the baker is running *)
-  delegates : Baking_state_types.Key.t list;
+  (* the keys provided to the baker *)
+  known_keys : Key.Set.t;
   cache : cache;
   dal_node_rpc_ctxt : Tezos_rpc.Context.generic option;
 }
@@ -955,9 +955,8 @@ let may_load_attestable_data state =
 
 (* Helpers *)
 
-let delegate_infos_from_attesting_rights attesting_rights delegates =
+let delegate_infos_from_attesting_rights attesting_rights ~known_keys =
   let open Lwt_syntax in
-  let known_keys = Key.Set.of_list delegates in
   match attesting_rights with
   | [] | _ :: _ :: _ -> assert false
   | [
@@ -1014,16 +1013,16 @@ let delegate_infos_from_attesting_rights attesting_rights delegates =
           consensus_committee;
         }
 
-let compute_delegate_infos (cctxt : Protocol_client_context.full)
-    ?(block = `Head 0) ~level ~chain delegates =
+let compute_delegate_infos (cctxt : Protocol_client_context.full) ~level ~chain
+    ~known_keys =
   let open Lwt_result_syntax in
   let* attesting_rights =
-    Node_rpc.get_validators cctxt ~chain ~block ~levels:[level] ()
+    Node_rpc.get_validators cctxt ~chain ~levels:[level] ()
   in
   let*! delegate_infos =
     (delegate_infos_from_attesting_rights
        attesting_rights
-       delegates
+       ~known_keys
      [@profiler.record_f
        {verbosity = Debug} "delegate_infos_from_attesting_rights"])
   in
@@ -1103,7 +1102,7 @@ let pp_validation_mode fmt = function
   | Node -> Format.fprintf fmt "node"
   | Local _ -> Format.fprintf fmt "local"
 
-let pp_global_state fmt {chain_id; config; validation_mode; delegates; _} =
+let pp_global_state fmt {chain_id; config; validation_mode; known_keys; _} =
   Format.fprintf
     fmt
     "@[<v 2>Global state:@ chain_id: %a@ @[<v 2>config:@ %a@]@ \
@@ -1114,8 +1113,8 @@ let pp_global_state fmt {chain_id; config; validation_mode; delegates; _} =
     config
     pp_validation_mode
     validation_mode
-    Format.(pp_print_list Baking_state_types.Key.pp)
-    delegates
+    Format.(pp_print_list Key.pp)
+    (Key.Set.elements known_keys)
 
 let pp_option pp fmt = function
   | None -> Format.fprintf fmt "none"

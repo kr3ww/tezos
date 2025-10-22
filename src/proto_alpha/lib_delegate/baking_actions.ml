@@ -1105,7 +1105,7 @@ let update_to_level state level_update =
   let open Lwt_result_syntax in
   let {new_level_proposal; compute_new_state} = level_update in
   let cctxt = state.global_state.cctxt in
-  let delegates = state.global_state.delegates in
+  let known_keys = state.global_state.known_keys in
   let new_level = new_level_proposal.block.shell.level in
   let chain = `Hash state.global_state.chain_id in
   (* Sync the context to clean-up potential GC artifacts *)
@@ -1120,22 +1120,25 @@ let update_to_level state level_update =
     else
       Baking_state.compute_delegate_infos
         cctxt
-        delegates
         ~level:new_level
         ~chain
+        ~known_keys
       [@profiler.record_s
         {verbosity = Debug} "compute predecessor delegate slots"]
   in
   let* next_level_delegate_infos =
     (Baking_state.compute_delegate_infos
        cctxt
-       delegates
        ~level:(Int32.succ new_level)
        ~chain
+       ~known_keys
      [@profiler.record_s {verbosity = Debug} "compute current delegate slots"])
   in
   let*! () =
-    notice_delegates_without_slots delegates delegate_infos new_level
+    notice_delegates_without_slots
+      (Key.Set.elements known_keys)
+      delegate_infos
+      new_level
   in
   let round_durations = state.global_state.round_durations in
   let*? current_round =

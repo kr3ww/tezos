@@ -56,7 +56,7 @@ val try_resolve_consensus_keys :
   #Protocol_client_context.rpc_context -> Key.t -> public_key_hash Lwt.t
 
 (** [run context ?canceler ?stop_on_event ?on_error ?constants chain
-    baking_configuration consensus_keys] is the entry point of the baker
+    baking_configuration provided_pkhs] is the entry point of the baker
     automaton. This function performs the following tasks:
 
     - perform a sanity check that check the location of the baking files,
@@ -85,7 +85,7 @@ val run :
   ?constants:Constants.t ->
   chain:Chain_services.chain ->
   Baking_configuration.t ->
-  Baking_state_types.Key.t list ->
+  provided_pkhs:public_key_hash list ->
   unit tzresult Lwt.t
 
 (** {2 Functions only needed for the baking_lib} *)
@@ -153,6 +153,7 @@ val create_loop_state :
     [synchronize] is set to [true] (which is the default). *)
 val create_initial_state :
   Protocol_client_context.full ->
+  ?constants:Constants.t ->
   ?dal_node_rpc_ctxt:Tezos_rpc.Context.generic ->
   ?synchronize:bool ->
   chain:Chain_services.chain ->
@@ -161,8 +162,7 @@ val create_initial_state :
   Dal_attestable_slots_worker.t ->
   Round.round_durations ->
   current_proposal:proposal ->
-  ?constants:Constants.t ->
-  Baking_state_types.Key.t list ->
+  provided_pkhs:public_key_hash list ->
   state tzresult Lwt.t
 
 (** [automaton_loop ?stop_on_event baking_configuration on_error loop_state

@@ -205,34 +205,6 @@ let load_client_context (cctxt : ctxt_kind) =
   let* () = Client_keys.register_keys cctxt delegates in
   return_unit
 
-let get_delegates (cctxt : Protocol_client_context.full) =
-  let proj_delegate (alias, public_key_hash, public_key, secret_key_uri) =
-    Baking_state_types.Key.make
-      ~alias
-      ~public_key_hash
-      ~public_key
-      ~secret_key_uri
-  in
-  let* keys = Client_keys.get_keys cctxt in
-  let delegates = List.map proj_delegate keys in
-
-  let* () =
-    Tezos_signer_backends.Encrypted.decrypt_list
-      cctxt
-      (List.map
-         (function {Baking_state_types.Key.alias; _} -> alias)
-         delegates)
-  in
-  let delegates_no_duplicates = List.sort_uniq compare delegates in
-  let*! () =
-    if List.compare_lengths delegates delegates_no_duplicates <> 0 then
-      cctxt#warning
-        "Warning: the list of public key hash aliases contains duplicate \
-         hashes, which are ignored"
-    else Lwt.return_unit
-  in
-  return delegates_no_duplicates
-
 let get_current_proposal cctxt ?cache () =
   let* block_stream, block_stream_stopper =
     Node_rpc.monitor_heads cctxt ?cache ~chain:cctxt#chain ()
@@ -244,7 +216,7 @@ let get_current_proposal cctxt ?cache () =
   | None -> failwith "head stream unexpectedly ended"
 
 let create_state cctxt ?synchronize ?monitor_node_mempool ~config
-    ~current_proposal delegates =
+    ~current_proposal ~provided_pkhs () =
   let open Lwt_result_syntax in
   let chain = cctxt#chain in
   let monitor_node_operations = monitor_node_mempool in
@@ -276,7 +248,7 @@ let create_state cctxt ?synchronize ?monitor_node_mempool ~config
     dal_attestable_slots_worker
     ~current_proposal
     round_durations
-    delegates
+    ~provided_pkhs
 
 let compute_current_round_duration round_durations
     ~(predecessor : Baking_state_types.block_info) round =
@@ -356,12 +328,14 @@ let sync_node (cctxt : Client_context.full) ?round_duration_target () =
   let open Lwt_result_syntax in
   let*! () = Tezos_base_unix.Internal_event_unix.close () in
   let cctxt = new wrap_silent_memory_client cctxt in
+  (* When given an empty list of pkhs, the baker uses all keys known
+     to the client. *)
+  let provided_pkhs = [] in
   let* round_duration_target =
     check_round_duration cctxt ?round_duration_target ()
   in
   Format.printf "Loading faked delegate keys@." ;
   let* () = load_client_context (Wrapped cctxt) in
-  let* delegates = get_delegates cctxt in
   let* block_stream, current_proposal, stopper =
     get_current_proposal cctxt ()
   in
@@ -379,7 +353,12 @@ let sync_node (cctxt : Client_context.full) ?round_duration_target () =
       Format.printf
         "Predecessor's metadata are not present: baking a dummy block@." ;
       let* () =
-        Baking_lib.bake cctxt ~minimal_timestamp:true ~force:true delegates
+        Baking_lib.bake
+          cctxt
+          ~minimal_timestamp:true
+          ~force:true
+          ~provided_pkhs
+          ()
       in
       (* Waiting next block... *)
       let*! new_proposal = Lwt_stream.get block_stream in
@@ -388,7 +367,9 @@ let sync_node (cctxt : Client_context.full) ?round_duration_target () =
   in
   let config = Baking_configuration.make ~force:true () in
   let rec loop current_proposal =
-    let* state = create_state cctxt ~config ~current_proposal delegates in
+    let* state =
+      create_state cctxt ~config ~current_proposal ~provided_pkhs ()
+    in
     let*? current_round_duration =
       Environment.wrap_tzresult
       @@ compute_current_round_duration
@@ -420,12 +401,22 @@ let sync_node (cctxt : Client_context.full) ?round_duration_target () =
       in
       Format.printf "Proposing at previous round: %a@." Round.pp pred_round ;
       let* () =
-        Baking_lib.repropose cctxt delegates ~force:true ~force_round:pred_round
+        Baking_lib.repropose
+          cctxt
+          ~force:true
+          ~force_round:pred_round
+          ~provided_pkhs
+          ()
       in
       let*! new_block = wait_next_block block_stream current_proposal in
       Format.printf "Baking at next level with minimal round@." ;
       let* () =
-        Baking_lib.bake cctxt delegates ~force:true ~minimal_timestamp:true
+        Baking_lib.bake
+          cctxt
+          ~force:true
+          ~minimal_timestamp:true
+          ~provided_pkhs
+          ()
       in
       let*! new_block = wait_next_block block_stream new_block in
       loop new_block)

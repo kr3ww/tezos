@@ -26,8 +26,8 @@ let parse_state_recorder state_recorder =
 let run_baker (cctxt : Tezos_client_base.Client_context.full) ?dal_node_rpc_ctxt
     ?minimal_fees ?minimal_nanotez_per_gas_unit ?minimal_nanotez_per_byte ?votes
     ?extra_operations ?pre_emptive_forge_time ?force_apply_from_round
-    ?remote_calls_timeout ?data_dir ?state_recorder ~chain ~keep_alive sources =
-  let open Lwt_result_syntax in
+    ?remote_calls_timeout ?data_dir ?state_recorder ~chain ~keep_alive
+    provided_pkhs =
   let cctxt = new Protocol_client_context.wrap_full cctxt in
   let votes =
     let to_protocol = function
@@ -44,7 +44,6 @@ let run_baker (cctxt : Tezos_client_base.Client_context.full) ?dal_node_rpc_ctxt
           {vote_file; liquidity_baking_vote = to_protocol liquidity_baking_vote})
       votes
   in
-  let* delegates = Baking_commands.get_delegates cctxt sources in
   Client_daemon.Baker.run
     cctxt
     ?dal_node_rpc_ctxt
@@ -60,7 +59,8 @@ let run_baker (cctxt : Tezos_client_base.Client_context.full) ?dal_node_rpc_ctxt
     ?state_recorder:(Option.map parse_state_recorder state_recorder)
     ~chain
     ~keep_alive
-    delegates
+    ~provided_pkhs
+    ()
 
 let run_vdf_daemon ~cctxt ~keep_alive =
   let cctxt = new Protocol_client_context.wrap_full cctxt in

@@ -67,7 +67,7 @@ module Baker = struct
       ?minimal_fees ?minimal_nanotez_per_gas_unit ?minimal_nanotez_per_byte
       ?votes ?extra_operations ?pre_emptive_forge_time ?force_apply_from_round
       ?remote_calls_timeout ?data_dir ?state_recorder ~chain ~keep_alive
-      delegates =
+      ~provided_pkhs () =
     let open Lwt_result_syntax in
     let process () =
       let* user_activated_upgrades = Node_rpc.user_activated_upgrades cctxt in
@@ -146,7 +146,7 @@ module Baker = struct
         ~chain
         ~constants
         config
-        delegates
+        ~provided_pkhs
     in
     let* () =
       Client_confirmations.really_wait_for_bootstrapped

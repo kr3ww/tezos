@@ -998,7 +998,11 @@ let baker_process ~(delegates : Baking_state_types.Key.t list) ~base_dir
       ~stop_on_event
       ~chain_id
       ~context_index
-      ~delegates
+      ~provided_pkhs:
+        (List.map
+           (fun ({id; _} : Baking_state_types.Key.t) ->
+             Baking_state_types.Key_id.to_pkh id)
+           delegates)
   in
   let* () = Lwt.pick [listener_process (); baker_process ()] in
   User_hooks.check_chain_on_success ~chain:state.chain

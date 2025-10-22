@@ -42,7 +42,8 @@ module Baker : sig
     ?state_recorder:Baking_configuration.state_recorder_config ->
     chain:Shell_services.chain ->
     keep_alive:bool ->
-    Baking_state_types.Key.t list ->
+    provided_pkhs:Signature.public_key_hash list ->
+    unit ->
     unit tzresult Lwt.t
 end
 
