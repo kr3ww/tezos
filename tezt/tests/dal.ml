@@ -6854,9 +6854,7 @@ module Amplification = struct
     in
     let* () = Dal_node.init_config ~operator_profiles:[index] ~peers producer in
     let* () =
-      let env =
-        String_map.singleton Dal_node.ignore_topics_environment_variable "yes"
-      in
+      let env = Env.singleton Env.ignore_topics_environment_variable "yes" in
       Dal_node.run ~env ~wait_ready:true producer
     in
     let* producer_peer_id = peer_id producer in
@@ -11646,7 +11644,7 @@ let test_disable_shard_validation_wrong_env _protocol _parameters _cryptobox
       @@ Format.sprintf
            ".* DAL shard validation is enabled but the environment variable %s \
             was not set.*"
-           Dal_node.disable_shard_validation_environment_variable)
+           Env.disable_shard_validation_environment_variable)
 
 let test_ignore_topics_wrong_cli _protocol _parameters _cryptobox _node _client
     dal_node =
@@ -11657,7 +11655,7 @@ let test_ignore_topics_wrong_cli _protocol _parameters _cryptobox _node _client
       @@ Format.sprintf
            ".* The environment variable to ignore topics %s was set, but the \
             option '--ignore-topics' was not provided.*"
-           Dal_node.ignore_topics_environment_variable)
+           Env.ignore_topics_environment_variable)
 
 let test_ignore_topics_wrong_env _protocol _parameters _cryptobox _node _client
     dal_node =
@@ -11668,7 +11666,7 @@ let test_ignore_topics_wrong_env _protocol _parameters _cryptobox _node _client
       @@ Format.sprintf
            ".* The option '--ignore-topics' was provided, but the environment \
             variable to ignore topics %s was not set.*"
-           Dal_node.ignore_topics_environment_variable)
+           Env.ignore_topics_environment_variable)
 
 let wait_for_branch_switch node level =
   let filter json =
@@ -12462,7 +12460,7 @@ let register ~protocols =
     ~wait_ready:false
     ~env:
       (String_map.singleton
-         Dal_node.disable_shard_validation_environment_variable
+         Env.disable_shard_validation_environment_variable
          "yes")
     "DAL node disable shard validation wrong CLI"
     test_disable_shard_validation_wrong_cli
@@ -12479,7 +12477,7 @@ let register ~protocols =
     ~wait_ready:true
     ~env:
       (String_map.singleton
-         Dal_node.disable_shard_validation_environment_variable
+         Env.disable_shard_validation_environment_variable
          "yes")
     ~disable_shard_validation:true
     "DAL node disable shard validation correct CLI"
@@ -12491,8 +12489,7 @@ let register ~protocols =
   scenario_with_layer1_and_dal_nodes
     ~operator_profiles:[0]
     ~wait_ready:false
-    ~env:
-      (String_map.singleton Dal_node.ignore_topics_environment_variable "yes")
+    ~env:(String_map.singleton Env.ignore_topics_environment_variable "yes")
     "DAL node ignore topics wrong CLI"
     test_ignore_topics_wrong_cli
     protocols ;

@@ -307,7 +307,7 @@ module Make (X : PARAMETERS) = struct
             in
             loop [] events)
 
-  let run ?(env = String_map.empty) ?runner ?(on_terminate = fun _ -> unit)
+  let run ?(env = Env.empty) ?runner ?(on_terminate = fun _ -> unit)
       ?(event_level = `Info) ?(event_sections_levels = [])
       ?(capture_stderr = false) daemon session_state arguments =
     (match daemon.status with
@@ -357,7 +357,7 @@ module Make (X : PARAMETERS) = struct
           []
       in
       let args_str = "?" ^ String.concat "&" (List.rev args) in
-      String_map.add
+      Env.add
         "TEZOS_EVENTS_CONFIG"
         ("file-descriptor-path://" ^ daemon.event_pipe ^ args_str)
         env

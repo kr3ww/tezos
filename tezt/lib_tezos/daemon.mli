@@ -184,7 +184,7 @@ module Make : functor (X : PARAMETERS) -> sig
       as expected with the process of the daemon (as stored in its
       [session_status]). *)
   val run :
-    ?env:string String_map.t ->
+    ?env:Env.t ->
     ?runner:Runner.t ->
     ?on_terminate:(Unix.process_status -> unit Lwt.t) ->
     ?event_level:Level.default_level ->

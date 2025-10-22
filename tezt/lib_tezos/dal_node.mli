@@ -34,10 +34,6 @@ type t
     [Custom (i)] : keeps the shards during [i] blocks *)
 type history_mode = Full | Auto | Custom of int
 
-val disable_shard_validation_environment_variable : string
-
-val ignore_topics_environment_variable : string
-
 (** Creates a DAL node *)
 val create :
   ?runner:Runner.t ->
@@ -116,7 +112,7 @@ val identity_file : t -> string
     it is set to [`Info]. *)
 val run :
   ?wait_ready:bool ->
-  ?env:string String_map.t ->
+  ?env:Env.t ->
   ?event_level:Daemon.Level.default_level ->
   t ->
   unit Lwt.t

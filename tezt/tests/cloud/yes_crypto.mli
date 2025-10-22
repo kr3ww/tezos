@@ -10,7 +10,7 @@
     which bypasses certain cryptographic confirmations in Octez nodes.
 *)
 
-val yes_crypto_env : string String_map.t
+val yes_crypto_env : Env.t
 
 (** [should_enable_yes_crypto config] returns a flag
     indicating whether "yes-crypto" mode should be enabled (for [Scatter] and [Map])
@@ -20,5 +20,4 @@ val should_enable_yes_crypto : Network_simulation.t -> bool
 (** [may_set_yes_crypto_env config] is similar to [should_enable_yes_crypto],
     but also returns the environment variable that needs to be set to enable
     the yes-crypto mechanism. *)
-val may_set_yes_crypto_env :
-  Network_simulation.t -> string String_map.t option * bool
+val may_set_yes_crypto_env : Network_simulation.t -> Env.t option * bool

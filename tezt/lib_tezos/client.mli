@@ -232,7 +232,7 @@ val rpc :
   ?better_errors:bool ->
   ?endpoint:endpoint ->
   ?hooks:Process.hooks ->
-  ?env:string String_map.t ->
+  ?env:Env.t ->
   ?data:data ->
   ?query_string:query_string ->
   ?protocol_hash:string ->
@@ -249,7 +249,7 @@ val spawn_rpc :
   ?better_errors:bool ->
   ?endpoint:endpoint ->
   ?hooks:Process.hooks ->
-  ?env:string String_map.t ->
+  ?env:Env.t ->
   ?data:data ->
   ?query_string:query_string ->
   ?protocol_hash:string ->
@@ -268,7 +268,7 @@ module Spawn : sig
     ?better_errors:bool ->
     ?endpoint:endpoint ->
     ?hooks:Process.hooks ->
-    ?env:string String_map.t ->
+    ?env:Env.t ->
     ?data:data ->
     ?query_string:query_string ->
     ?protocol_hash:string ->
@@ -294,7 +294,7 @@ val rpc_schema :
   ?better_errors:bool ->
   ?endpoint:endpoint ->
   ?hooks:Process.hooks ->
-  ?env:string String_map.t ->
+  ?env:Env.t ->
   ?protocol_hash:string ->
   meth ->
   path ->
@@ -309,7 +309,7 @@ val spawn_rpc_schema :
   ?better_errors:bool ->
   ?endpoint:endpoint ->
   ?hooks:Process.hooks ->
-  ?env:string String_map.t ->
+  ?env:Env.t ->
   ?protocol_hash:string ->
   meth ->
   path ->
@@ -587,7 +587,7 @@ val empty_mempool_file : ?filename:string -> unit -> string
     If you want to wait until the node switches its head to the baked block,
     consider using {!bake_for_and_wait} below. *)
 val bake_for :
-  ?env:string String_map.t ->
+  ?env:Env.t ->
   ?endpoint:endpoint ->
   ?protocol:Protocol.t ->
   ?keys:string list ->
@@ -619,7 +619,7 @@ val bake_for :
     @param level_before If provided, check that the node is at this
     level before baking. *)
 val bake_for_and_wait :
-  ?env:string String_map.t ->
+  ?env:Env.t ->
   ?endpoint:endpoint ->
   ?protocol:Protocol.t ->
   ?keys:string list ->
@@ -641,7 +641,7 @@ val bake_for_and_wait :
 
 (** Same as {!bake_for_and_wait}, but return the new level. *)
 val bake_for_and_wait_level :
-  ?env:string String_map.t ->
+  ?env:Env.t ->
   ?endpoint:endpoint ->
   ?protocol:Protocol.t ->
   ?keys:string list ->
@@ -664,7 +664,7 @@ val bake_for_and_wait_level :
 
 (** Same as [bake_for], but do not wait for the process to exit. *)
 val spawn_bake_for :
-  ?env:string String_map.t ->
+  ?env:Env.t ->
   ?endpoint:endpoint ->
   ?protocol:Protocol.t ->
   ?keys:string list ->
@@ -883,7 +883,7 @@ val spawn_activate_account :
 
 (** Run [octez-client transfer amount from giver to receiver]. *)
 val transfer :
-  ?env:string String_map.t ->
+  ?env:Env.t ->
   ?hooks:Process.hooks ->
   ?log_requests:bool ->
   ?log_output:bool ->
@@ -909,7 +909,7 @@ val transfer :
 
 (** Same as [transfer], but do not wait for the process to exit. *)
 val spawn_transfer :
-  ?env:string String_map.t ->
+  ?env:Env.t ->
   ?hooks:Process.hooks ->
   ?log_requests:bool ->
   ?log_output:bool ->
@@ -1297,7 +1297,7 @@ val drain_delegate :
 
     Avoid this function when using [originate_contract_at] is possible. *)
 val originate_contract :
-  ?env:string String_map.t ->
+  ?env:Env.t ->
   ?hooks:Process.hooks ->
   ?log_output:bool ->
   ?endpoint:endpoint ->
@@ -1316,7 +1316,7 @@ val originate_contract :
 
 (** Same as [originate_contract], but do not wait for the process to exit. *)
 val spawn_originate_contract :
-  ?env:string String_map.t ->
+  ?env:Env.t ->
   ?hooks:Process.hooks ->
   ?log_output:bool ->
   ?endpoint:endpoint ->
@@ -1435,7 +1435,7 @@ type stresstest_contract_parameters = {
 
     [endpoint]: cf {!create} *)
 val stresstest :
-  ?env:string String_map.t ->
+  ?env:Env.t ->
   ?endpoint:endpoint ->
   ?source_aliases:string list ->
   ?source_pkhs:string list ->
@@ -1453,7 +1453,7 @@ val stresstest :
 (** Same as {!stresstest}, but use a file path instead of lists of sources
     and do not wait for the process to exit. *)
 val spawn_stresstest_with_filename :
-  ?env:string String_map.t ->
+  ?env:Env.t ->
   ?endpoint:endpoint ->
   ?seed:int ->
   ?fee:Tez.t ->
@@ -1468,7 +1468,7 @@ val spawn_stresstest_with_filename :
 
 (** Same as {!stresstest}, but do not wait for the process to exit. *)
 val spawn_stresstest :
-  ?env:string String_map.t ->
+  ?env:Env.t ->
   ?endpoint:endpoint ->
   ?source_aliases:string list ->
   ?source_pkhs:string list ->
@@ -1529,7 +1529,7 @@ val stresstest_originate_smart_contracts :
 
      [endpoint]: cf {!create} *)
 val stresstest_fund_accounts_from_source :
-  ?env:string String_map.t ->
+  ?env:Env.t ->
   ?endpoint:endpoint ->
   source_key_pkh:string ->
   ?batch_size:int ->
@@ -2616,6 +2616,7 @@ val init :
     (if [`Light] is passed, a second node has been created, but it is
     not exposed). *)
 val init_with_node :
+  ?env:Env.t ->
   ?path:string ->
   ?admin_path:string ->
   ?name:string ->
@@ -2648,6 +2649,7 @@ val init_with_node :
     (if [`Light] is passed, a second node has been created, but it is
     not exposed). *)
 val init_with_protocol :
+  ?env:Env.t ->
   ?path:string ->
   ?admin_path:string ->
   ?name:string ->
@@ -2722,7 +2724,7 @@ val spawn_command :
   ?log_command:bool ->
   ?log_status_on_exit:bool ->
   ?log_output:bool ->
-  ?env:string String_map.t ->
+  ?env:Env.t ->
   ?endpoint:endpoint ->
   ?hooks:Process.hooks ->
   ?admin:bool ->
@@ -2739,7 +2741,7 @@ val spawn_command_with_stdin :
   ?log_command:bool ->
   ?log_status_on_exit:bool ->
   ?log_output:bool ->
-  ?env:string String_map.t ->
+  ?env:Env.t ->
   ?endpoint:endpoint ->
   ?hooks:Process.hooks ->
   ?admin:bool ->
@@ -3351,7 +3353,7 @@ module RPC : sig
     ?better_errors:bool ->
     ?endpoint:endpoint ->
     ?hooks:Process.hooks ->
-    ?env:string String_map.t ->
+    ?env:Env.t ->
     ?protocol_hash:string ->
     t ->
     'result RPC_core.t ->
@@ -3371,7 +3373,7 @@ module RPC : sig
     ?better_errors:bool ->
     ?endpoint:endpoint ->
     ?hooks:Process.hooks ->
-    ?env:string String_map.t ->
+    ?env:Env.t ->
     ?protocol_hash:string ->
     t ->
     'result RPC_core.t ->
@@ -3385,7 +3387,7 @@ module RPC : sig
     ?better_errors:bool ->
     ?endpoint:endpoint ->
     ?hooks:Process.hooks ->
-    ?env:string String_map.t ->
+    ?env:Env.t ->
     ?protocol_hash:string ->
     t ->
     'result RPC_core.t ->
@@ -3399,7 +3401,7 @@ module RPC : sig
     ?better_errors:bool ->
     ?endpoint:endpoint ->
     ?hooks:Process.hooks ->
-    ?env:string String_map.t ->
+    ?env:Env.t ->
     ?protocol_hash:string ->
     t ->
     'result RPC_core.t ->
@@ -3416,7 +3418,7 @@ module RPC : sig
     ?better_errors:bool ->
     ?endpoint:endpoint ->
     ?hooks:Process.hooks ->
-    ?env:string String_map.t ->
+    ?env:Env.t ->
     ?protocol_hash:string ->
     t ->
     'result RPC_core.t ->

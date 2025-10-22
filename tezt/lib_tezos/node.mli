@@ -509,7 +509,7 @@ val spawn_snapshot_info : ?json:bool -> t -> string -> Process.t
 
 (** Run [octez-node snapshot import]. *)
 val snapshot_import :
-  ?env:string String_map.t ->
+  ?env:Env.t ->
   ?force:bool ->
   ?no_check:bool ->
   ?reconstruct:bool ->
@@ -519,7 +519,7 @@ val snapshot_import :
 
 (** Same as [snapshot_import], but do not wait for the process to exit. *)
 val spawn_snapshot_import :
-  ?env:string String_map.t ->
+  ?env:Env.t ->
   ?force:bool ->
   ?no_check:bool ->
   ?reconstruct:bool ->
@@ -554,7 +554,7 @@ val spawn_reconstruct : t -> Process.t
     for a more precise semantic.
  *)
 val run :
-  ?env:string String_map.t ->
+  ?env:Env.t ->
   ?patch_config:(JSON.t -> JSON.t) ->
   ?on_terminate:(Unix.process_status -> unit) ->
   ?event_level:Daemon.Level.default_level ->
@@ -717,7 +717,7 @@ val init :
   ?runner:Runner.t ->
   ?path:string ->
   ?name:string ->
-  ?env:string String_map.t ->
+  ?env:Env.t ->
   ?color:Log.Color.t ->
   ?data_dir:string ->
   ?event_pipe:string ->
