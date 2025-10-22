@@ -238,31 +238,39 @@ let connect_gossipsub_with_p2p proto_parameters gs_worker transport_layer
                 [@profiler.aggregate_s
                   {verbosity = Notice; profiler_module = Profiler}
                     "try_amplification"])
-        | Controller profile when Controller_profiles.has_attester profile ->
+        | Controller profile when Controller_profiles.has_attester profile -> (
             (* If one is not observing the slot but is an attester, then they
                expect a number of shards depending of the committee draw. *)
             let attesters = Controller_profiles.attesters profile in
-            let* committee =
-              let level =
-                Int32.add
-                  level
-                  (Int32.of_int (proto_parameters.Types.attestation_lag - 1))
-              in
-              Node_context.fetch_committees node_ctxt ~level
+            let level =
+              Int32.add
+                level
+                (Int32.of_int (proto_parameters.Types.attestation_lag - 1))
             in
-            let number_of_expected_shards =
-              Signature.Public_key_hash.Set.fold
-                (fun pkh acc ->
-                  match Signature.Public_key_hash.Map.find pkh committee with
-                  | None -> acc
-                  | Some (shard_indices, _) -> acc + List.length shard_indices)
-                attesters
-                0
-            in
-            let*! _slot_metrics =
-              update_metric_and_emit_event ~number_of_expected_shards ()
-            in
-            return_unit
+            let*! committee = Node_context.fetch_committees node_ctxt ~level in
+            match committee with
+            | Ok committee ->
+                let number_of_expected_shards =
+                  Signature.Public_key_hash.Set.fold
+                    (fun pkh acc ->
+                      match
+                        Signature.Public_key_hash.Map.find pkh committee
+                      with
+                      | None -> acc
+                      | Some (shard_indices, _) ->
+                          acc + List.length shard_indices)
+                    attesters
+                    0
+                in
+                let*! _slot_metrics =
+                  update_metric_and_emit_event ~number_of_expected_shards ()
+                in
+                return_unit
+            | Error _ ->
+                let*! () =
+                  Event.emit_metrics_on_expected_shards_not_updated ~level
+                in
+                return_unit)
         | _ -> return_unit)
       [@profiler.aggregate_s
         {verbosity = Notice; profiler_module = Profiler} "shards_handler"])
@@ -327,27 +335,32 @@ let connect_gossipsub_with_p2p proto_parameters gs_worker transport_layer
         in
         update_metric_and_emit_event (fun () ->
             IntSet.of_list (0 -- (total_number_of_shards - 1)))
-    | Controller profile when Controller_profiles.has_attester profile ->
+    | Controller profile when Controller_profiles.has_attester profile -> (
         (* If one is not observing the slot but is an attester, then they expect
            a number of shards depending of the committee draw. *)
         let attesters = Controller_profiles.attesters profile in
-        let* committee =
-          let level =
-            Int32.add
-              level
-              (Int32.of_int (proto_parameters.Types.attestation_lag - 1))
-          in
-          Node_context.fetch_committees node_ctxt ~level
+        let level =
+          Int32.add
+            level
+            (Int32.of_int (proto_parameters.Types.attestation_lag - 1))
         in
-        update_metric_and_emit_event (fun () ->
-            Signature.Public_key_hash.Set.fold
-              (fun pkh acc ->
-                match Signature.Public_key_hash.Map.find pkh committee with
-                | None -> acc
-                | Some (shard_indices, _) ->
-                    IntSet.union acc (IntSet.of_list shard_indices))
-              attesters
-              IntSet.empty)
+        let*! committee = Node_context.fetch_committees node_ctxt ~level in
+        match committee with
+        | Ok committee ->
+            update_metric_and_emit_event (fun () ->
+                Signature.Public_key_hash.Set.fold
+                  (fun pkh acc ->
+                    match Signature.Public_key_hash.Map.find pkh committee with
+                    | None -> acc
+                    | Some (shard_indices, _) ->
+                        IntSet.union acc (IntSet.of_list shard_indices))
+                  attesters
+                  IntSet.empty)
+        | Error _ ->
+            let*! () =
+              Event.emit_metrics_on_expected_shards_not_updated ~level
+            in
+            return_unit)
     | _ -> return_unit
   in
   let still_to_receive_indices =

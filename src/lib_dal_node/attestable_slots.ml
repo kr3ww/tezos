@@ -117,38 +117,50 @@ let may_notify ctxt ~(slot_id : Types.slot_id) =
         (* For retrieving the assigned shard indexes, we consider the committee
            at [attestation_level], because the (DAL) attestations in the blocks
            at level [attested_level] refer to the predecessor level. *)
-        let* shard_indices =
+        let*! shard_indices =
           fetch_assigned_shard_indices ctxt ~pkh ~level:attestation_level
         in
-        let number_of_assigned_shards = List.length shard_indices in
-        if number_of_assigned_shards = 0 then return_unit
-        else if published_level < 1l then return_unit
-        else
-          let* number_stored_shards =
-            Store.Shards.number_of_shards_available
-              shards_store
-              slot_id
-              shard_indices
-          in
-          let all_stored = number_stored_shards = number_of_assigned_shards in
-          if not last_known_parameters.incentives_enable then (
-            if all_stored then
-              T.notify attestable_slots_watcher_table pkh ~slot_id ;
-            return_unit)
-          else if not all_stored then return_unit
-          else
-            let* is_slot_attestable_with_traps =
-              is_slot_attestable_with_traps
-                shards_store
-                last_known_parameters.traps_fraction
-                pkh
-                shard_indices
-                slot_id
-              |> Errors.to_option_tzresult
+        match shard_indices with
+        | Ok shard_indices ->
+            let number_of_assigned_shards = List.length shard_indices in
+            if number_of_assigned_shards = 0 then return_unit
+            else if published_level < 1l then return_unit
+            else
+              let* number_stored_shards =
+                Store.Shards.number_of_shards_available
+                  shards_store
+                  slot_id
+                  shard_indices
+              in
+              let all_stored =
+                number_stored_shards = number_of_assigned_shards
+              in
+              if not last_known_parameters.incentives_enable then (
+                if all_stored then
+                  T.notify attestable_slots_watcher_table pkh ~slot_id ;
+                return_unit)
+              else if not all_stored then return_unit
+              else
+                let* is_slot_attestable_with_traps =
+                  is_slot_attestable_with_traps
+                    shards_store
+                    last_known_parameters.traps_fraction
+                    pkh
+                    shard_indices
+                    slot_id
+                  |> Errors.to_option_tzresult
+                in
+                (match is_slot_attestable_with_traps with
+                | Some true ->
+                    T.notify attestable_slots_watcher_table pkh ~slot_id
+                | _ -> ()) ;
+                return_unit
+        | Error _ ->
+            let*! () =
+              Event
+              .emit_cannot_compute_dal_attestation_to_send_without_committee
+                ~level:attestation_level
             in
-            (match is_slot_attestable_with_traps with
-            | Some true -> T.notify attestable_slots_watcher_table pkh ~slot_id
-            | _ -> ()) ;
             return_unit
       in
       Seq.iter_ep notify_if_attestable subscribers

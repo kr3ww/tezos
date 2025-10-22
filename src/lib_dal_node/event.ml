@@ -1262,6 +1262,60 @@ open struct
          migration level."
       ~level:Warning
       ("level", Data_encoding.int32)
+
+  let shards_not_sent_due_to_committee_querying_error =
+    declare_1
+      ~section
+      ~name:"shards_not_sent_due_to_committee_querying_error"
+      ~msg:
+        "Shards supposed to be attested at level {level} have not been not \
+         disseminated since the committee has not been recovered from the L1 \
+         node"
+      ~level:Warning
+      ("level", Data_encoding.int32)
+
+  let cannnot_update_topics =
+    declare_1
+      ~section
+      ~name:"cannnot_update_topics"
+      ~msg:
+        "Gossipsub topics have not been updated before level {level} because \
+         the committee has not been queried from the L1 node"
+      ~level:Warning
+      ("level", Data_encoding.int32)
+
+  let committee_issue =
+    declare_1
+      ~section
+      ~name:"committee_issue"
+      ~msg:
+        "The committee for level {level} has not been retrieved from the L1 \
+         node, hence it is impossible for the DAL node to read published \
+         attestations with DAL. Hence it cannot know if the DAL attestation \
+         process went well or if there a DAL attestation should be denounced."
+      ~level:Warning
+      ("level", Data_encoding.int32)
+
+  let metrics_on_expected_shards_not_updated =
+    declare_1
+      ~section
+      ~name:"metrics_on_expected_shards_not_updated"
+      ~msg:
+        "The committee for level {level} has not been retrieved from the L1 \
+         node, preventing the DAL node to update the metrics on expected \
+         shards."
+      ~level:Debug
+      ("level", Data_encoding.int32)
+
+  let cannot_compute_dal_attestation_to_send_without_committee =
+    declare_1
+      ~section
+      ~name:"cannot_compute_dal_attestation_to_send_without_committee"
+      ~msg:
+        "The DAL node cannot attest any slot at level {level} since it did not \
+         retrieve the committee from the L1 node."
+      ~level:Warning
+      ("level", Data_encoding.int32)
 end
 
 (* DAL node event emission functions *)
@@ -1622,3 +1676,16 @@ let emit_reception_of_shard_detailed ~level ~slot_index ~shard_index ~sender =
   emit reception_of_shard_detailed (level, slot_index, shard_index, sender)
 
 let emit_skip_attesting_shards ~level = emit skip_attesting_shards level
+
+let emit_shards_not_sent_due_to_committee_querying_error ~level =
+  emit shards_not_sent_due_to_committee_querying_error level
+
+let emit_cannnot_update_topics ~level = emit cannnot_update_topics level
+
+let emit_committee_issue ~level = emit committee_issue level
+
+let emit_metrics_on_expected_shards_not_updated ~level =
+  emit metrics_on_expected_shards_not_updated level
+
+let emit_cannot_compute_dal_attestation_to_send_without_committee ~level =
+  emit cannot_compute_dal_attestation_to_send_without_committee level
