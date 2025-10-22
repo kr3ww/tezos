@@ -1947,10 +1947,12 @@ let execute_any_arg logger ctxt mode step_constants ~entrypoint ~internal
         trace
           (Runtime_contract_error step_constants.self)
           (interp logger (ctxt, step_constants) code (arg, old_storage))
+          [@profiler.record_s {verbosity = Notice} "interprete"]
     | Native {kind} ->
         trace
           (Runtime_contract_error step_constants.self)
           (Script_native.execute (ctxt, step_constants) kind arg old_storage)
+          [@profiler.record_s {verbosity = Notice} "interprete_native"]
   in
   let* storage, lazy_storage_diff, ctxt =
     Script_ir_translator.extract_lazy_storage_diff
@@ -2011,21 +2013,22 @@ let execute_any_arg logger ctxt mode step_constants ~entrypoint ~internal
      [script_size] (for efficiency).
      This is safe, as we already pay gas proportional to storage size
      in [unparse_data]. *)
-  let size, cost = Script_ir_translator.script_size script in
-  let*? ctxt = Gas.consume ctxt cost in
-  let address_registry_diff = Alpha_context.Address_registry.get_diffs ctxt in
-  return
-    ( {
-        script;
-        code_size = size;
-        storage = unparsed_storage;
-        lazy_storage_diff = lazy_storage_diff_all;
-        operations;
-        ticket_diffs;
-        ticket_receipt;
-        address_registry_diff;
-      },
-      ctxt )
+    let size, cost = Script_ir_translator.script_size script in
+    let*? ctxt = Gas.consume ctxt cost in
+    let address_registry_diff = Alpha_context.Address_registry.get_diffs ctxt in
+    return
+      ( {
+          script;
+          code_size = size;
+          storage = unparsed_storage;
+          lazy_storage_diff = lazy_storage_diff_all;
+          operations;
+          ticket_diffs;
+          ticket_receipt;
+          address_registry_diff;
+        },
+        ctxt ))
+  [@profiler.record_s {verbosity = Notice} "execute"])
 
 let execute_with_typed_parameter ?logger ctxt ~cached_script mode step_constants
     ~script ~entrypoint ~parameter_ty ~location ~parameter ~internal =

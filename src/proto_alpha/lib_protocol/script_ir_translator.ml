@@ -5266,21 +5266,27 @@ let parse_script :
            storage ) =
       match script with
       | Script {code; storage} ->
-          let* ex_code = parse_code ~unparse_code_rec ~elab_conf ctxt ~code in
+          let* ex_code =
+            (parse_code
+               ~unparse_code_rec
+               ~elab_conf
+               ctxt
+               ~code [@profiler.record_s {verbosity = Notice} "parse_code"])
+          in
           return (ex_code, storage)
       | Native {kind; storage} ->
           let* ex_code = get_typed_native_code ctxt ~kind in
           return (ex_code, storage)
     in
     let+ storage, ctxt =
-      parse_storage
-        ~unparse_code_rec
-        ~elab_conf
-        ctxt
-        ~allow_forged_tickets:allow_forged_tickets_in_storage
-        ~allow_forged_lazy_storage_id:allow_forged_lazy_storage_id_in_storage
-        storage_type
-        ~storage
+      (parse_storage
+         ~unparse_code_rec
+         ~elab_conf
+         ctxt
+         ~allow_forged_tickets:allow_forged_tickets_in_storage
+         ~allow_forged_lazy_storage_id:allow_forged_lazy_storage_id_in_storage
+         storage_type
+         ~storage [@profiler.record_s {verbosity = Notice} "parse_storage"])
     in
     ( Ex_script
         (Script
@@ -5986,7 +5992,7 @@ let parse_data ~elab_conf ctxt ~allow_forged_tickets
     ~stack_depth:0
     ctxt
     ty
-    t
+    t [@profiler.record_s {verbosity = Notice} "parse_data"]
 
 let parse_view ~elab_conf ctxt ty view =
   parse_view ~unparse_code_rec ~elab_conf ctxt ty view

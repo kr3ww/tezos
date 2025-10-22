@@ -236,22 +236,38 @@ let prepare_first_block chain_id ctxt ~typecheck_smart_contract
         (* Start of Alpha stitching. Comment used for automatic snapshot *)
     | Alpha ->
         let* ctxt =
-          Storage.Tenderbake.First_level_of_protocol.update ctxt level
+          (Storage.Tenderbake.First_level_of_protocol.update
+             ctxt
+             level
+           [@profiler.record_s
+             {verbosity = Notice} "Tenderbake.First_level_of_protocol.update"])
         in
         (* Migration of refutation games needs to be kept for each protocol. *)
         let* ctxt =
-          Sc_rollup_refutation_storage.migrate_clean_refutation_games ctxt
+          (Sc_rollup_refutation_storage.migrate_clean_refutation_games
+             ctxt
+           [@profiler.record_s
+             {verbosity = Notice}
+               "Sc_rollup_refutation_storage.migrate_clean_refutation_games"])
         in
         return (ctxt, [])
         (* End of Alpha stitching. Comment used for automatic snapshot *)
         (* Start of alpha predecessor stitching. Comment used for automatic snapshot *)
     | T024 ->
         let* ctxt =
-          Storage.Tenderbake.First_level_of_protocol.update ctxt level
+          (Storage.Tenderbake.First_level_of_protocol.update
+             ctxt
+             level
+           [@profiler.record_s
+             {verbosity = Notice} "Tenderbake.First_level_of_protocol.update"])
         in
         (* Migration of refutation games needs to be kept for each protocol. *)
         let* ctxt =
-          Sc_rollup_refutation_storage.migrate_clean_refutation_games ctxt
+          (Sc_rollup_refutation_storage.migrate_clean_refutation_games
+             ctxt
+           [@profiler.record_s
+             {verbosity = Notice}
+               "Sc_rollup_refutation_storage.migrate_clean_refutation_games"])
         in
         let* ctxt =
           match previous_proto_constants with
