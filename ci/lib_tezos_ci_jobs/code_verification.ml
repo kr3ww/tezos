@@ -668,7 +668,7 @@ let jobs pipeline_type =
            of those that do are limiting factors in the total duration
            of pipelines. So we start this job as early as possible,
            without waiting for sanity_ci. *)
-      ~dependencies:dependencies_needs_start
+      ~dependencies:(Dependent [])
       ~rules:(make_rules ~changes:changeset_octez ())
       ()
   in
@@ -1879,4 +1879,4 @@ let jobs pipeline_type =
     | Schedule_extended_test -> []
   in
   ignore (start_stage @ sanity @ build @ packaging @ test @ coverage @ manual) ;
-  start_stage @ build
+  build
