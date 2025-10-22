@@ -1735,12 +1735,12 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
     (* End of alpha predecessor stitching. Comment used for automatic snapshot *)
   in
   let+ ctxt =
-    prepare
+    (prepare
       ctxt
       ~level
       ~predecessor_timestamp:timestamp
       ~timestamp
-      ~all_bakers_attest_first_level:None
+      ~all_bakers_attest_first_level:None [@profiler.record_s {verbosity = Notice} "Prepare"])
   in
   (previous_proto, previous_proto_constants, ctxt)
 

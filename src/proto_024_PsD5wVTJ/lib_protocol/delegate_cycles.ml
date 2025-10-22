@@ -225,42 +225,92 @@ let distribute_attesting_rewards ctxt last_cycle unrevealed_nonces =
 let cycle_end ctxt last_cycle =
   let open Lwt_result_syntax in
   (* attributing attesting rewards   *)
-  let* ctxt, unrevealed_nonces = Seed_storage.cycle_end ctxt last_cycle in
+  let* ctxt, unrevealed_nonces =
+    (Seed_storage.cycle_end
+       ctxt
+       last_cycle
+     [@profiler.record_s {verbosity = Notice} "seed storage cycle end"])
+  in
   let* ctxt, attesting_balance_updates =
-    distribute_attesting_rewards ctxt last_cycle unrevealed_nonces
+    (distribute_attesting_rewards
+       ctxt
+       last_cycle
+       unrevealed_nonces
+     [@profiler.record_s {verbosity = Notice} "distribute attesting rewards"])
   in
   (* Applying slashing related to expiring denunciations *)
   let* ctxt, slashing_balance_updates =
-    Delegate_slashed_deposits_storage.apply_and_clear_denunciations ctxt
+    (Delegate_slashed_deposits_storage.apply_and_clear_denunciations
+       ctxt
+     [@profiler.record_s {verbosity = Notice} "apply and clear denunciations"])
   in
   let new_cycle = Cycle_repr.add last_cycle 1 in
-  let*! ctxt = Already_denounced_storage.clear_outdated_cycle ctxt ~new_cycle in
+  let*! ctxt =
+    (Already_denounced_storage.clear_outdated_cycle
+       ctxt
+       ~new_cycle
+     [@profiler.record_s {verbosity = Notice} "clear outdated cycle"])
+  in
   let*! ctxt =
     Dal_already_denounced_storage.clear_outdated_cycle ctxt ~new_cycle
   in
   (* Deactivating delegates which didn't participate to consensus for too long *)
-  let* ctxt, deactivated_delegates = update_activity ctxt last_cycle in
+  let* ctxt, deactivated_delegates =
+    (update_activity
+       ctxt
+       last_cycle [@profiler.record_s {verbosity = Notice} "update activity"])
+  in
   (* Computing future staking rights *)
   let* ctxt =
-    Delegate_sampler.select_new_distribution_at_cycle_end ctxt ~new_cycle
+    (Delegate_sampler.select_new_distribution_at_cycle_end
+       ctxt
+       ~new_cycle
+     [@profiler.record_s
+       {verbosity = Notice} "select new distribution at cycle end"])
   in
   (* Activating consensus key for the cycle to come *)
-  let*! ctxt = Delegate_consensus_key.activate ctxt ~new_cycle in
+  let*! ctxt =
+    (Delegate_consensus_key.activate
+       ctxt
+       ~new_cycle
+     [@profiler.record_s {verbosity = Notice} "activate consensus key"])
+  in
   (* trying to unforbid delegates for the cycle to come. *)
   let* ctxt =
-    Forbidden_delegates_storage.update_at_cycle_end_after_slashing
-      ctxt
-      ~new_cycle
+    (Forbidden_delegates_storage.update_at_cycle_end_after_slashing
+       ctxt
+       ~new_cycle
+     [@profiler.record_s
+       {verbosity = Notice} "update at cycle end after slashing"])
   in
   (* clear deprecated cycles data.  *)
-  let* ctxt = Stake_storage.clear_at_cycle_end ctxt ~new_cycle in
-  let* ctxt = Delegate_sampler.clear_outdated_sampling_data ctxt ~new_cycle in
+  let* ctxt =
+    (Stake_storage.clear_at_cycle_end
+       ctxt
+       ~new_cycle
+     [@profiler.record_s {verbosity = Notice} "clear stake storage"])
+  in
+  let* ctxt =
+    (Delegate_sampler.clear_outdated_sampling_data
+       ctxt
+       ~new_cycle
+     [@profiler.record_s {verbosity = Notice} "clear outdated sampling data"])
+  in
   (* activate delegate parameters for the cycle to come.  *)
-  let*! ctxt = Delegate_staking_parameters.activate ctxt ~new_cycle in
+  let*! ctxt =
+    (Delegate_staking_parameters.activate
+       ctxt
+       ~new_cycle
+     [@profiler.record_s {verbosity = Notice} "activate staking parameters"])
+  in
   (* updating AI coefficient. It should remain after all balance changes of the
      cycle-end operations *)
   let* ctxt =
-    Adaptive_issuance_storage.update_stored_rewards_at_cycle_end ctxt ~new_cycle
+    (Adaptive_issuance_storage.update_stored_rewards_at_cycle_end
+       ctxt
+       ~new_cycle
+     [@profiler.record_s
+       {verbosity = Notice} "update stored rewards at cycle end"])
   in
   let balance_updates = slashing_balance_updates @ attesting_balance_updates in
   return (ctxt, balance_updates, deactivated_delegates)
