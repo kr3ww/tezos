@@ -516,27 +516,46 @@ module Profile_handlers = struct
         let last_finalized_level = Node_context.get_last_finalized_level ctxt in
         let attestation_level = Int32.pred attested_level in
         let*! () = warn_if_lagging ~last_finalized_level ~attestation_level in
-        (* For retrieving the assigned shard indexes, we consider the committee
-           at [attestation_level], because the (DAL) attestations in the blocks
-           at level [attested_level] refer to the predecessor level. *)
-        let* shard_indices =
-          Node_context.fetch_assigned_shard_indices
-            ctxt
-            ~pkh
-            ~level:attestation_level
-          |> Errors.other_lwt_result
-        in
         let* last_known_parameters =
           Node_context.get_proto_parameters ctxt ~level:(`Level attested_level)
           |> Lwt.return
           |> lwt_map_error (fun e -> `Other e)
         in
-        let store = Node_context.get_store ctxt in
-        get_attestable_slots
-          ~shard_indices
-          store
-          last_known_parameters
-          ~attested_level)
+        (* For retrieving the assigned shard indexes, we consider the committee
+           at [attestation_level], because the (DAL) attestations in the blocks
+           at level [attested_level] refer to the predecessor level. *)
+        let*! shard_indices =
+          Node_context.fetch_assigned_shard_indices
+            ctxt
+            ~pkh
+            ~level:attestation_level
+        in
+        match shard_indices with
+        | Ok shard_indices ->
+            let store = Node_context.get_store ctxt in
+            get_attestable_slots
+              ~shard_indices
+              store
+              last_known_parameters
+              ~attested_level
+        | Error _ ->
+            let*! () =
+              Event
+              .emit_cannot_compute_dal_attestation_to_send_without_committee
+                ~level:attestation_level
+            in
+            let published_level =
+              Int32.(
+                sub
+                  attested_level
+                  (of_int last_known_parameters.Types.attestation_lag))
+            in
+            let slots =
+              Stdlib.List.init
+                last_known_parameters.Types.number_of_slots
+                (fun _ -> false)
+            in
+            return (Types.Attestable_slots {slots; published_level}))
 
   let monitor_attestable_slots ctxt pkh () () =
     let Resto_directory.Answer.{next; shutdown} =

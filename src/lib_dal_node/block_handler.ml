@@ -141,18 +141,26 @@ let may_update_topics ctxt proto_parameters ~block_level =
      Note that this does not affect processing messages for levels before [n +
      attestation_lag - 1], because the node does not unsubscribe, and message
      validation does not depend on the subscribed topics. *)
-  let+ committee =
+  let*! committee =
     let level =
       Int32.(
         succ @@ add block_level (of_int proto_parameters.Types.attestation_lag))
     in
     Node_context.fetch_committees ctxt ~level
   in
-  Profile_manager.on_new_head
-    (Node_context.get_profile_ctxt ctxt)
-    ~number_of_slots:proto_parameters.number_of_slots
-    (Node_context.get_gs_worker ctxt)
-    committee
+  match committee with
+  | Ok committee ->
+      let () =
+        Profile_manager.on_new_head
+          (Node_context.get_profile_ctxt ctxt)
+          ~number_of_slots:proto_parameters.number_of_slots
+          (Node_context.get_gs_worker ctxt)
+          committee
+      in
+      return_unit
+  | Error _ ->
+      let*! () = Event.emit_cannnot_update_topics ~level:block_level in
+      return_unit
 
 (* Here [Plugin] and [dal_constants] should be the ones for the predecessor of
    the [attested_level]. This is because if [attested_level] is the migration
@@ -457,39 +465,44 @@ let process_finalized_block_data ctxt cctxt store ~prev_proto_parameters
        ~block_level
        cctxt [@profiler.record_s {verbosity = Notice} "get_attestations"])
   in
-  let* committees =
+  let*! committees =
     let attestation_level = Int32.pred block_level in
     Node_context.fetch_committees ctxt ~level:attestation_level
   in
-  (* [slot_to_committee] associates a Tenderbake attestation slot index to an
-     attester public key hash and its list of DAL shards indices. *)
-  let slot_to_committee =
-    Signature.Public_key_hash.Map.fold
-      (fun pkh (dal_slots, tb_slot) l -> (tb_slot, (pkh, dal_slots)) :: l)
-      committees
-      []
-  in
-  let* () =
-    (check_attesters_attested
-       ctxt
-       committees
-       slot_to_committee
-       proto_parameters
-       ~block_level
-       attestations
-       Plugin.is_attested
-       Plugin.tb_slot_to_int
-     [@profiler.record_s {verbosity = Notice} "check_attesters_attested"])
-  in
-  (Accuser.inject_entrapment_evidences
-     (module Plugin)
-     attestations
-     slot_to_committee
-     ctxt
-     cctxt
-     ~attested_level:block_level
-     Plugin.tb_slot_to_int
-   [@profiler.record_s {verbosity = Notice} "inject_entrapment_evidences"])
+  match committees with
+  | Ok committees ->
+      (* [slot_to_committee] associates a Tenderbake attestation slot index to an
+         attester public key hash and its list of DAL shards indices. *)
+      let slot_to_committee =
+        Signature.Public_key_hash.Map.fold
+          (fun pkh (dal_shards, tb_slot) l -> (tb_slot, (pkh, dal_shards)) :: l)
+          committees
+          []
+      in
+      let* () =
+        (check_attesters_attested
+           ctxt
+           committees
+           slot_to_committee
+           proto_parameters
+           ~block_level
+           attestations
+           Plugin.is_attested
+           Plugin.tb_slot_to_int
+         [@profiler.record_s {verbosity = Notice} "check_attesters_attested"])
+      in
+      (Accuser.inject_entrapment_evidences
+         (module Plugin)
+         attestations
+         slot_to_committee
+         ctxt
+         cctxt
+         ~attested_level:block_level
+         Plugin.tb_slot_to_int
+       [@profiler.record_s {verbosity = Notice} "inject_entrapment_evidences"])
+  | Error _ ->
+      let*! () = Event.emit_committee_issue ~level:block_level in
+      return_unit
 
 let process_block ctxt cctxt l1_crawler proto_parameters finalized_shell_header
     finalized_block_hash =
@@ -620,7 +633,10 @@ let new_finalized_head ctxt cctxt l1_crawler cryptobox finalized_block_hash
   (* At each potential published_level [level], we prefetch the
      committee for its corresponding attestation_level (that is:
      level + attestation_lag - 1). This is in particular used by GS
-     messages ids validation that cannot depend on Lwt. *)
+     messages ids validation that cannot depend on Lwt.
+     This query of the committee is allowed to fail (but all use of the
+     committee will then re-attempt to fetch it and emit a warning if it fails
+     again). *)
   let* () =
     if not proto_parameters.feature_enable then return_unit
     else
@@ -628,7 +644,8 @@ let new_finalized_head ctxt cctxt l1_crawler cryptobox finalized_block_hash
         Int32.(
           pred @@ add level (of_int proto_parameters.Types.attestation_lag))
       in
-      let* (_committee : (int trace * int) Signature.Public_key_hash.Map.t) =
+      let*! (_committee :
+              (int trace * int) Signature.Public_key_hash.Map.t tzresult) =
         Node_context.fetch_committees ctxt ~level:attestation_level
       in
       return_unit

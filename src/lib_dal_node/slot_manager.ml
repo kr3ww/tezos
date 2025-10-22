@@ -648,56 +648,65 @@ let publish_proved_shards ctxt (slot_id : Types.slot_id) ~level_committee
       pred
       @@ add slot_id.slot_level (of_int proto_parameters.Types.attestation_lag))
   in
-  let* committee = level_committee ~level:attestation_level in
-  let attester_of_shard = shards_to_attesters committee in
-  let ignore_pkhs = Node_context.get_ignore_pkhs ctxt in
-  shards
-  |> Seq.iter_ep (fun Cryptobox.{index = shard_index; share} ->
-         match
-           (attester_of_shard shard_index, get_opt shard_proofs shard_index)
-         with
-         | None, _ ->
-             failwith
-               "Invariant broken: no attester found for shard %d"
-               shard_index
-         | _, None ->
-             failwith
-               "Invariant broken: no shard proof found for shard %d"
-               shard_index
-         | Some pkh, Some shard_proof ->
-             let message = Types.Message.{share; shard_proof} in
-             let topic : Types.Topic.t =
-               {slot_index = slot_id.slot_index; pkh}
-             in
-             let message_id =
-               Types.Message_id.
-                 {
-                   commitment;
-                   level = slot_id.slot_level;
-                   slot_index = slot_id.slot_index;
-                   shard_index;
-                   pkh;
-                 }
-             in
-             let store = Node_context.get_store ctxt in
-             let traps_store = Store.traps store in
-             (* TODO: https://gitlab.com/tezos/tezos/-/issues/7742
+  let*! committee = level_committee ~level:attestation_level in
+  match committee with
+  | Ok committee ->
+      let attester_of_shard = shards_to_attesters committee in
+      let ignore_pkhs = Node_context.get_ignore_pkhs ctxt in
+      shards
+      |> Seq.iter_ep (fun Cryptobox.{index = shard_index; share} ->
+             match
+               (attester_of_shard shard_index, get_opt shard_proofs shard_index)
+             with
+             | None, _ ->
+                 failwith
+                   "Invariant broken: no attester found for shard %d"
+                   shard_index
+             | _, None ->
+                 failwith
+                   "Invariant broken: no shard proof found for shard %d"
+                   shard_index
+             | Some pkh, Some shard_proof ->
+                 let message = Types.Message.{share; shard_proof} in
+                 let topic : Types.Topic.t =
+                   {slot_index = slot_id.slot_index; pkh}
+                 in
+                 let message_id =
+                   Types.Message_id.
+                     {
+                       commitment;
+                       level = slot_id.slot_level;
+                       slot_index = slot_id.slot_index;
+                       shard_index;
+                       pkh;
+                     }
+                 in
+                 let store = Node_context.get_store ctxt in
+                 let traps_store = Store.traps store in
+                 (* TODO: https://gitlab.com/tezos/tezos/-/issues/7742
                 The [proto_parameters] are those for the last known finalized
                 level, which may differ from those of the slot level. This will
                 be an issue when the value of the [traps_fraction] changes.*)
-             let traps_fraction = proto_parameters.traps_fraction in
-             let () =
-               maybe_register_trap
-                 traps_store
-                 ~traps_fraction
-                 message_id
-                 message
-             in
-             (if not @@ Signature.Public_key_hash.Set.mem pkh ignore_pkhs then
-                Gossipsub.Worker.(
-                  Publish_message {message; topic; message_id}
-                  |> app_input gs_worker)) ;
-             return_unit)
+                 let traps_fraction = proto_parameters.traps_fraction in
+                 let () =
+                   maybe_register_trap
+                     traps_store
+                     ~traps_fraction
+                     message_id
+                     message
+                 in
+                 (if not @@ Signature.Public_key_hash.Set.mem pkh ignore_pkhs
+                  then
+                    Gossipsub.Worker.(
+                      Publish_message {message; topic; message_id}
+                      |> app_input gs_worker)) ;
+                 return_unit)
+  | Error _ ->
+      let*! () =
+        Event.emit_shards_not_sent_due_to_committee_querying_error
+          ~level:attestation_level
+      in
+      return_unit
 
 let publish_proved_shards ctxt (slot_id : Types.slot_id) ~level_committee
     proto_parameters commitment shards shard_proofs gs_worker =
