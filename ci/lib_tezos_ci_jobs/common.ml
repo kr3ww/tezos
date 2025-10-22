@@ -147,7 +147,9 @@ let job_build_static_binaries ~__POS__ ~arch ?(cpu = Runner.CPU.Normal) ?storage
     ?version_executable ?(release = false) ?rules ?dependencies ?retry () :
     tezos_job =
   let arch_string = Runner.Arch.show_easy_to_distinguish arch in
-  let name = "oc.build:static-" ^ arch_string ^ "-linux-binaries" in
+  let name =
+    "bruno-test." ^ "oc.build:static-" ^ arch_string ^ "-linux-binaries"
+  in
   let artifacts =
     (* Extend the lifespan to prevent failure for external tools using artifacts. *)
     let expire_in = if release then Some (Duration (Days 90)) else None in

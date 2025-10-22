@@ -84,7 +84,7 @@ datadog_pipeline_trace:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
-oc.build:static-x86_64-linux-binaries:
+bruno-test.oc.build:static-x86_64-linux-binaries:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
@@ -135,7 +135,7 @@ oc.build:static-x86_64-linux-binaries:
     paths:
     - octez-binaries/$ARCH/*
 
-oc.build:static-arm64-linux-binaries:
+bruno-test.oc.build:static-arm64-linux-binaries:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
@@ -306,12 +306,12 @@ gitlab:release:
   - gcp_not_interruptible
   needs:
   - docker:merge_manifests
-  - oc.build:static-x86_64-linux-binaries
-  - oc.build:static-arm64-linux-binaries
+  - bruno-test.oc.build:static-x86_64-linux-binaries
+  - bruno-test.oc.build:static-arm64-linux-binaries
   - oc.install-release-homebrew
   dependencies:
-  - oc.build:static-x86_64-linux-binaries
-  - oc.build:static-arm64-linux-binaries
+  - bruno-test.oc.build:static-x86_64-linux-binaries
+  - bruno-test.oc.build:static-arm64-linux-binaries
   - oc.install-release-homebrew
   timeout: 60 minutes
   interruptible: false
@@ -1035,12 +1035,12 @@ publish:release-page:
     allow_failure: true
   needs:
   - oc.docker:ci:amd64
-  - oc.build:static-x86_64-linux-binaries
-  - oc.build:static-arm64-linux-binaries
+  - bruno-test.oc.build:static-x86_64-linux-binaries
+  - bruno-test.oc.build:static-arm64-linux-binaries
   dependencies:
   - oc.docker:ci:amd64
-  - oc.build:static-x86_64-linux-binaries
-  - oc.build:static-arm64-linux-binaries
+  - bruno-test.oc.build:static-x86_64-linux-binaries
+  - bruno-test.oc.build:static-arm64-linux-binaries
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)

@@ -110,7 +110,7 @@ datadog_pipeline_trace:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
-oc.build:static-x86_64-linux-binaries:
+bruno-test.oc.build:static-x86_64-linux-binaries:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
@@ -161,7 +161,7 @@ oc.build:static-x86_64-linux-binaries:
     paths:
     - octez-binaries/$ARCH/*
 
-oc.build:static-arm64-linux-binaries:
+bruno-test.oc.build:static-arm64-linux-binaries:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
@@ -331,12 +331,12 @@ gitlab:publish:
   tags:
   - gcp_not_interruptible
   needs:
-  - oc.build:static-x86_64-linux-binaries
-  - oc.build:static-arm64-linux-binaries
+  - bruno-test.oc.build:static-x86_64-linux-binaries
+  - bruno-test.oc.build:static-arm64-linux-binaries
   - oc.install-release-homebrew
   dependencies:
-  - oc.build:static-x86_64-linux-binaries
-  - oc.build:static-arm64-linux-binaries
+  - bruno-test.oc.build:static-x86_64-linux-binaries
+  - bruno-test.oc.build:static-arm64-linux-binaries
   - oc.install-release-homebrew
   timeout: 60 minutes
   interruptible: false
