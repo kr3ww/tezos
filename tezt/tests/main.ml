@@ -193,6 +193,7 @@ let register_protocol_tests_that_use_supports_correctly () =
   Prevalidator.register ~protocols ;
   Protocol_limits.register ~protocols ;
   Proxy.register ~protocols ;
+  Rbthwga.register ~protocols ;
   Rpc_process.register ~protocols ;
   RPC_test.register protocols ;
   Reject_malformed_micheline.register ~protocols ;
