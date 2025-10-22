@@ -53,7 +53,18 @@ val start :
     performed. *)
 val prevalidate_raw_transaction :
   string ->
-  (Transaction_object.t prevalidation_result, string) result tzresult Lwt.t
+  ( [ `Inclusion_confirmed of Transaction_object.t prevalidation_result
+    | `Next_block_full ],
+    string )
+  result
+  tzresult
+  Lwt.t
+
+(* TODO *)
+val produce_next_block :
+  timestamp:Time.Protocol.t ->
+  force:bool ->
+  ([`Block_produced of int | `No_block], tztrace) result Lwt.t
 
 (** [refresh_state ()] sends a refresh request to the worker, to be processed
     in the background.

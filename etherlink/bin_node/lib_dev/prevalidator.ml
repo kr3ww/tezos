@@ -177,11 +177,19 @@ module Types = struct
     session : session;
   }
 
+  type preconfirmation_state = {
+    mutable previous_timestamp : Time.System.t;
+    mutable current_size : int;
+    mutable addr_balances : Z.t String.Map.t;
+    mutable addr_nonces : Z.t String.Map.t;
+  }
+
   type state = {
     mode : mode;
     chain_id : L2_types.chain_id;
     chain_family : L2_types.ex_chain_family;
     max_number_of_chunks : int option;
+    mutable preconfirmation_state : preconfirmation_state;
     mutable session : session;
   }
 end
@@ -207,9 +215,18 @@ module Request = struct
     | Prevalidate_raw_transaction : {
         raw_transaction : string;
       }
-        -> ( (Transaction_object.t prevalidation_result, string) result,
+        -> ( ( [ `Inclusion_confirmed of
+                 Transaction_object.t prevalidation_result
+               | `Next_block_full ],
+               string )
+             result,
              tztrace )
            t
+    | Produce_next_block : {
+        timestamp : Time.Protocol.t;
+        force : bool;
+      }
+        -> ([`Block_produced of int | `No_block], tztrace) t
     | Refresh_state : (unit, tztrace) t
     | Prevalidate_raw_transaction_tezlink : {
         raw_transaction : string;
@@ -220,6 +237,7 @@ module Request = struct
 
   let name : type a err. (a, err) t -> string = function
     | Prevalidate_raw_transaction _ -> "Prevalidate_raw_transaction"
+    | Produce_next_block _ -> "Produce_next_block"
     | Refresh_state -> "Refresh_state"
     | Prevalidate_raw_transaction_tezlink _ ->
         "Prevalidate_raw_transaction_tezlink"
@@ -647,6 +665,93 @@ let valid_transaction_object (type state) ctxt session mode txn =
 
   return (Ok next_nonce)
 
+type validation_config = {
+  minimum_base_fee_per_gas : Ethereum_types.quantity;
+  base_fee_per_gas : Ethereum_types.quantity;
+  maximum_gas_limit : Ethereum_types.quantity;
+  da_fee_per_byte : Ethereum_types.quantity;
+  next_nonce :
+    Ethereum_types.address -> Ethereum_types.quantity option tzresult Lwt.t;
+  balance : Ethereum_types.address -> Ethereum_types.quantity tzresult Lwt.t;
+}
+
+type validation_state = {
+  config : validation_config;
+  addr_balance : Z.t String.Map.t;
+  addr_nonce : Z.t String.Map.t;
+}
+
+let validate_balance_gas_nonce_with_validation_state validation_state
+    (transaction : Transaction_object.t) :
+    (validation_state, string) result tzresult Lwt.t =
+  let open Lwt_result_syntax in
+  let caller = Transaction_object.sender transaction in
+  let (Address (Hex caller_str)) = caller in
+  let* next_nonce =
+    let nonce = String.Map.find caller_str validation_state.addr_nonce in
+    match nonce with
+    | Some nonce -> return nonce
+    | None -> (
+        let* nonce = validation_state.config.next_nonce caller in
+        match nonce with
+        | Some (Qty nonce) -> return nonce
+        | None -> return Z.zero)
+  in
+  let** () =
+    let (Qty tx_nonce) = Transaction_object.nonce transaction in
+    if Z.equal tx_nonce next_nonce then return (Ok ())
+    else return (Error "Transaction nonce is not the expected nonce.")
+  in
+  let* from_balance =
+    let from_balance =
+      String.Map.find caller_str validation_state.addr_balance
+    in
+    match from_balance with
+    | Some balance -> return balance
+    | None ->
+        let* (Qty balance) = validation_state.config.balance caller in
+        return balance
+  in
+  let** total_cost =
+    validate_balance_and_max_fee_per_gas
+      ~base_fee_per_gas:validation_state.config.base_fee_per_gas
+      ~transaction
+      ~from_balance:(Qty from_balance)
+  in
+  let* addr_balance =
+    match Transaction_object.to_ transaction with
+    | None -> return validation_state.addr_balance
+    | Some to_ ->
+        let (Address (Hex to_)) = to_ in
+        let to_balance = String.Map.find to_ validation_state.addr_balance in
+        let* to_balance =
+          match to_balance with
+          | Some balance -> return balance
+          | None ->
+              let* (Qty balance) =
+                validation_state.config.balance (Address (Hex to_))
+              in
+              return balance
+        in
+        let (Qty value) = Transaction_object.value transaction in
+        let new_balance = Z.add value to_balance in
+        let addr_balance =
+          String.Map.add to_ new_balance validation_state.addr_balance
+        in
+        return addr_balance
+  in
+  let validation_state =
+    let new_from_balance = Z.sub from_balance total_cost in
+    let addr_balance =
+      String.Map.add caller_str new_from_balance addr_balance
+    in
+    let addr_nonce =
+      String.Map.add caller_str (Z.succ next_nonce) validation_state.addr_nonce
+    in
+    {validation_state with addr_balance; addr_nonce}
+  in
+  return (Ok validation_state)
+
 module Worker = Octez_telemetry.Worker.MakeSingle (Name) (Request) (Types)
 
 type worker = Worker.infinite Worker.queue Worker.t
@@ -660,13 +765,89 @@ module Handlers = struct
       ({chain_id; mode; max_number_of_chunks; chain_family; session} :
         Types.parameters) =
     let open Lwt_result_syntax in
+    let preconfirmation_state =
+      {
+        previous_timestamp = Time.System.now ();
+        current_size = 0;
+        addr_balances = String.Map.empty;
+        addr_nonces = String.Map.empty;
+      }
+    in
     return
-      ({chain_id; mode; max_number_of_chunks; chain_family; session}
+      ({
+         chain_id;
+         mode;
+         max_number_of_chunks;
+         chain_family;
+         session;
+         preconfirmation_state;
+       }
         : Types.state)
 
+  let can_be_included (type state) ctxt session transaction_object
+      raw_transaction :
+      ([`Inclusion_confirmed of bool | `Next_block_full], string) result
+      tzresult
+      Lwt.t =
+    let open Lwt_result_syntax in
+    let (module Backend_rpc : Services_backend_sig.S
+          with type Reader.state = state) =
+      session.state_backend
+    in
+    let first = Int.equal ctxt.preconfirmation_state.current_size 0 in
+    let max_number_of_chunks =
+      Option.value
+        ctxt.max_number_of_chunks
+        ~default:Sequencer_blueprint.maximum_chunks_per_l1_level
+    in
+    let new_size =
+      ctxt.preconfirmation_state.current_size + String.length raw_transaction
+    in
+    let refused =
+      new_size
+      > Sequencer_blueprint.maximum_usable_space_in_blueprint
+          max_number_of_chunks
+    in
+    if refused then return (Ok `Next_block_full)
+    else
+      let* state = Backend_rpc.Reader.get_state () in
+      let* s = etherlink_infos_of_state session.state_backend state in
+      let config =
+        {
+          minimum_base_fee_per_gas = Qty s.minimum_base_fee_per_gas;
+          base_fee_per_gas = Qty s.base_fee_per_gas;
+          maximum_gas_limit = Qty s.maximum_gas_per_transaction;
+          da_fee_per_byte = Qty s.da_fee_per_bytes;
+          next_nonce =
+            Etherlink_durable_storage.nonce (Backend_rpc.Reader.read state);
+          balance =
+            Etherlink_durable_storage.balance (Backend_rpc.Reader.read state);
+        }
+      in
+      let validation_state =
+        {
+          config;
+          addr_balance = ctxt.preconfirmation_state.addr_balances;
+          addr_nonce = ctxt.preconfirmation_state.addr_nonces;
+        }
+      in
+      let** {addr_balance; addr_nonce; _} =
+        validate_balance_gas_nonce_with_validation_state
+          validation_state
+          transaction_object
+      in
+      ctxt.preconfirmation_state.current_size <- new_size ;
+      ctxt.preconfirmation_state.addr_balances <- addr_balance ;
+      ctxt.preconfirmation_state.addr_nonces <- addr_nonce ;
+      return (Ok (`Inclusion_confirmed first))
+
   let is_tx_valid (type state) ctxt session raw_transaction :
-      (Transaction_object.t prevalidation_result, string) result tzresult Lwt.t
-      =
+      ( [ `Inclusion_confirmed of Transaction_object.t prevalidation_result
+        | `Next_block_full ],
+        string )
+      result
+      tzresult
+      Lwt.t =
     let open Lwt_result_syntax in
     let (module Backend_rpc : Services_backend_sig.S
           with type Reader.state = state) =
@@ -682,7 +863,33 @@ module Handlers = struct
     let** next_nonce =
       valid_transaction_object ctxt session ctxt.mode transaction_object
     in
-    return (Ok {next_nonce; transaction_object})
+    let** result =
+      can_be_included ctxt session transaction_object raw_transaction
+    in
+    match result with
+    (* TODO: Improve *)
+    | `Inclusion_confirmed first ->
+        if first then (
+          let half_second =
+            match Ptime.Span.of_float_s 0.5 with
+            | Some s -> s
+            | None -> assert false
+          in
+          let t_plus_500ms =
+            match
+              Ptime.add_span
+                ctxt.preconfirmation_state.previous_timestamp
+                half_second
+            with
+            | Some t -> t
+            | None -> assert false
+          in
+          Broadcast.notify_new_block_timestamp
+            (Time.System.to_protocol t_plus_500ms) ;
+          ctxt.preconfirmation_state.previous_timestamp <- t_plus_500ms) ;
+        Broadcast.notify_preconfirmation transaction_object ;
+        return (Ok (`Inclusion_confirmed {next_nonce; transaction_object}))
+    | `Next_block_full -> return (Ok `Next_block_full)
 
   let refresh_state (type state) ctxt session =
     let open Lwt_result_syntax in
@@ -722,6 +929,9 @@ module Handlers = struct
     match request with
     | Prevalidate_raw_transaction {raw_transaction} ->
         is_tx_valid ctxt session raw_transaction
+    | Produce_next_block {timestamp; force} ->
+        (* TODO: Save timestamp *)
+        Block_producer.produce_block ~timestamp ~force
     | Refresh_state -> refresh_state ctxt session
     | Prevalidate_raw_transaction_tezlink {raw_transaction} ->
         is_tezlink_tx_valid ctxt session raw_transaction
@@ -868,27 +1078,14 @@ let prevalidate_raw_transaction raw_transaction =
   worker_wait_for_request
     (Request.Prevalidate_raw_transaction {raw_transaction})
 
+let produce_next_block ~timestamp ~force =
+  worker_wait_for_request (Request.Produce_next_block {timestamp; force})
+
 let refresh_state () = worker_add_request ~request:Request.Refresh_state
 
 let prevalidate_raw_transaction_tezlink raw_transaction =
   worker_wait_for_request
     (Request.Prevalidate_raw_transaction_tezlink {raw_transaction})
-
-type validation_config = {
-  minimum_base_fee_per_gas : Ethereum_types.quantity;
-  base_fee_per_gas : Ethereum_types.quantity;
-  maximum_gas_limit : Ethereum_types.quantity;
-  da_fee_per_byte : Ethereum_types.quantity;
-  next_nonce :
-    Ethereum_types.address -> Ethereum_types.quantity option tzresult Lwt.t;
-  balance : Ethereum_types.address -> Ethereum_types.quantity tzresult Lwt.t;
-}
-
-type validation_state = {
-  config : validation_config;
-  addr_balance : Z.t String.Map.t;
-  addr_nonce : Z.t String.Map.t;
-}
 
 let validate_balance_gas_nonce_with_validation_state validation_state
     (transaction : Transaction_object.t) :

@@ -904,7 +904,8 @@ let dispatch_request (type f) ~websocket
                       Tx_pool_events.invalid_transaction ~transaction:raw_tx
                     in
                     rpc_error (Rpc_errors.transaction_rejected err None)
-                | Ok {next_nonce; transaction_object} -> (
+                | Ok (`Inclusion_confirmed {next_nonce; transaction_object})
+                  -> (
                     Octez_telemetry.Trace.(
                       add_attrs (fun () ->
                           Telemetry.Attributes.
@@ -928,6 +929,12 @@ let dispatch_request (type f) ~websocket
                     | Ok tx_hash -> rpc_ok tx_hash
                     | Error reason ->
                         rpc_error (Rpc_errors.transaction_rejected reason None))
+                | Ok `Next_block_full ->
+                    (* TODO: Event *)
+                    rpc_error
+                      (Rpc_errors.transaction_rejected
+                         "Next block is full"
+                         None)
               in
               build_with_input ~f module_ parameters
         | Eth_call.Method ->

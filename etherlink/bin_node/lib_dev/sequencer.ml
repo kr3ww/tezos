@@ -49,9 +49,12 @@ let validate_and_add_etherlink_tx
   let (Evm_tx_container (module Tx_container)) = tx_container in
   let* res = Prevalidator.prevalidate_raw_transaction raw_tx in
   match res with
-  | Ok {next_nonce; transaction_object} ->
+  | Ok (`Inclusion_confirmed {next_nonce; transaction_object}) ->
       let raw_tx = Ethereum_types.hex_of_utf8 raw_tx in
       let* _ = Tx_container.add ~next_nonce transaction_object ~raw_tx in
+      return_unit
+  | Ok `Next_block_full ->
+      (* TODO: Event *)
       return_unit
   | Error reason ->
       let hash = Ethereum_types.hash_raw_tx raw_tx in
@@ -148,6 +151,7 @@ let loop_sequencer (type f) multichain
             | `Block_produced _nb_transactions -> loop now
             | `No_block -> loop last_produced_block
           in
+          (* TODO: Change timestamp logic *)
           loop Misc.(now ()))
 
 let activate_tezlink chain_id =
