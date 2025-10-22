@@ -5,7 +5,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-type t = Accumulator
+type t = Accumulator | CLST
 
 type with_storage = {kind : t; storage : Script_repr.lazy_expr}
 
@@ -22,6 +22,14 @@ module Accumulator_contract = struct
   let with_initial_storage = {kind = Accumulator; storage = initial_storage}
 end
 
+module CLST_contract = struct
+  let initial_storage =
+    Micheline.(Prim (dummy_location, Michelson_v1_primitives.D_Unit, [], []))
+    |> Micheline.strip_locations |> Script_repr.lazy_expr
+
+  let with_initial_storage = {kind = CLST; storage = initial_storage}
+end
+
 let encoding : t Data_encoding.t =
   let open Data_encoding in
   union
@@ -30,7 +38,13 @@ let encoding : t Data_encoding.t =
         (Tag 0)
         ~title:"Accumulator"
         unit
-        (function Accumulator -> Some ())
+        (function Accumulator -> Some () | _ -> None)
+        (fun () -> Accumulator);
+      case
+        (Tag 1)
+        ~title:"CLST"
+        unit
+        (function CLST -> Some () | _ -> None)
         (fun () -> Accumulator);
     ]
 
@@ -47,8 +61,14 @@ let rpc_arg =
   RPC_arg.make
     ~descr:"A native contract kind"
     ~name:"kind"
-    ~construct:(function Accumulator -> "Accumulator")
-    ~destruct:(fun _ -> Ok Accumulator)
+    ~construct:(function Accumulator -> "Accumulator" | CLST -> "CLST")
+    ~destruct:(function
+      | "Accumulator" -> Ok Accumulator
+      | "CLST" -> Ok CLST
+      | arg -> Error (Format.sprintf "Unknown arg %s" arg))
     ()
 
-let equal k1 k2 = match (k1, k2) with Accumulator, Accumulator -> true
+let equal k1 k2 =
+  match (k1, k2) with
+  | Accumulator, Accumulator | CLST, CLST -> true
+  | CLST, Accumulator | Accumulator, CLST -> false

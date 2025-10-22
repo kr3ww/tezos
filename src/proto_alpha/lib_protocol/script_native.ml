@@ -135,10 +135,27 @@ module Accumulator_contract = struct
          (Script_map.empty string_t)
 end
 
+module CLST_contract = struct
+  open Helpers
+  open Script_native_types.CLST_types
+
+  let arg_type : arg ty_node = unit_ty ()
+
+  let arg_type_and_entrypoints : arg ty_node * arg entrypoints = assert false
+
+  let storage_type = unit_ty ()
+
+  let views : storage view_map = Script_map.empty string_t
+
+  let execute (ctxt, _) (_ : arg) () =
+    Lwt.return_ok ((Script_list.empty, ()), ctxt)
+end
+
 type ex_kind = Ex_kind : ('arg, 'storage) kind -> ex_kind
 
 let get_typed_kind = function
   | Script_native_repr.Accumulator -> Ex_kind Accumulator_kind
+  | CLST -> Ex_kind CLST_kind
 
 type ex_kind_and_types =
   | Ex_kind_and_types :
@@ -156,10 +173,18 @@ let get_typed_kind_and_types =
         Accumulator_contract.storage_type
       in
       Ex_kind_and_types (Accumulator_kind, {arg_type; storage_type; entrypoints})
+  | Script_native_repr.CLST ->
+      let {typed = Ty_ex_c arg_type; _}, entrypoints =
+        CLST_contract.arg_type_and_entrypoints
+      in
+      let {typed = Ty_ex_c storage_type; _} = CLST_contract.storage_type in
+      return
+        (Ex_kind_and_types (CLST_kind, {arg_type; storage_type; entrypoints}))
 
 let get_views : type arg storage.
     (arg, storage) kind -> storage view_map tzresult = function
   | Accumulator_kind -> Accumulator_contract.views
+  | CLST_kind -> Ok CLST_contract.views
 
 let execute (type arg storage) (ctxt, step_constants)
     (kind : (arg, storage) kind) (arg : arg) (storage : storage) :
@@ -168,6 +193,7 @@ let execute (type arg storage) (ctxt, step_constants)
   match kind with
   | Accumulator_kind ->
       Accumulator_contract.execute (ctxt, step_constants) arg storage
+  | CLST_kind -> CLST_contract.execute (ctxt, step_constants) arg storage
 
 module Internal_for_tests = struct
   type 'a ty_node = 'a Helpers.ty_node = {
@@ -185,5 +211,9 @@ module Internal_for_tests = struct
     | Script_native_repr.Accumulator ->
         let* arg_type, _entrypoints = Accumulator_contract.arg_type in
         let* storage_type = Accumulator_contract.storage_type in
+        return (Ex (arg_type, storage_type))
+    | Script_native_repr.CLST ->
+        let arg_type = CLST_contract.arg_type in
+        let storage_type = CLST_contract.storage_type in
         return (Ex (arg_type, storage_type))
 end

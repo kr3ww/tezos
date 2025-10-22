@@ -370,7 +370,7 @@ module Script = struct
 
   type michelson_with_storage = t = {code : lazy_expr; storage : lazy_expr}
 
-  type native_kind = Script_native_repr.t = Accumulator
+  type native_kind = Script_native_repr.t = Accumulator | CLST
 
   type native_with_storage = Script_native_repr.with_storage = {
     kind : native_kind;
