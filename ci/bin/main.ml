@@ -153,7 +153,9 @@ let () =
        added to the merge train (typically by marge-bot)." ;
   register
     "master_branch"
-    If.(on_tezos_namespace && push && on_branch "master")
+    If.(
+      on_tezos_namespace && push
+      && on_branch "bruno-non-interruptible-master-branch-pipelines")
     ~jobs:(Master_branch.jobs @ Cacio.get_master_jobs ())
     ~description:
       "Publishes artifacts (docs, static binaries) from master on each merge.\n\n\

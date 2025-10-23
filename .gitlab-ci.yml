@@ -67,7 +67,7 @@ workflow:
     auto_cancel:
       on_job_failure: all
   - if: $CI_PROJECT_NAMESPACE == "tezos" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH
-      == "master"
+      == "bruno-non-interruptible-master-branch-pipelines"
     variables:
       PIPELINE_TYPE: master_branch
     when: always
@@ -288,7 +288,7 @@ include:
 - local: .gitlab/ci/pipelines/master_branch.yml
   rules:
   - if: $CI_PROJECT_NAMESPACE == "tezos" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH
-      == "master"
+      == "bruno-non-interruptible-master-branch-pipelines"
     when: always
 - local: .gitlab/ci/pipelines/octez_latest_release.yml
   rules:
