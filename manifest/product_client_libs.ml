@@ -91,7 +91,7 @@ let _octez_codec_kaitai =
              let link =
                match Protocol.number protocol with
                | Dev -> true
-               | V {number; _} -> number >= 005
+               | V number -> number >= 005
                | Other -> false
              in
              if link then Protocol.client protocol else None);

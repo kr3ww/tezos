@@ -116,7 +116,7 @@ val tezt_wrapper : Manifest.target
 module Protocol : sig
   type t
 
-  type number = Dev | V of {in_stabilization : bool; number : int} | Other
+  type number = Dev | V of int | Other
 
   (** Status of the protocol on Mainnet.
 
