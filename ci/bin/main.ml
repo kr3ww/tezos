@@ -378,11 +378,7 @@ let () =
     opam_daily
     ~jobs:
       (Tezos_ci.job_datadog_pipeline_trace
-       :: Code_verification.Opam.jobs_opam_packages
-            ~dependencies:
-              (Code_verification.dependencies_needs_start
-                 Code_verification.Schedule_extended_test)
-            Code_verification.Schedule_extended_test
+       :: Code_verification.Opam.jobs_opam_packages_daily
       |> List.map (with_interruptible false))
     ~description:"Daily pipeline containing all OPAM jobs. (TODO polish)" ;
   let custom_extended_test_jobs = Custom_extended_test_pipeline.jobs () in
