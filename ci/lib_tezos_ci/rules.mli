@@ -72,7 +72,7 @@ val debian_daily : If.t
     [TZ_SCHEDULE_KIND] set to [rpm.daily]. *)
 val rpm_daily : If.t
 
-(** A rule that is true for daily RPM test pipelines.
+(** A rule that is true for daily Homebrew test pipelines.
 
     Such pipelines have [CI_PIPELINE_SOURCE] set to [scheduled] and
     [TZ_SCHEDULE_KIND] set to [homebrew.daily]. *)
