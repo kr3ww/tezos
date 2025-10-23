@@ -159,6 +159,7 @@ let () =
     ~jobs:
       (Master_branch.jobs @ Cacio.get_master_jobs ()
       |> List.map (with_interruptible false))
+      (* dummy comment *)
     ~description:
       "Publishes artifacts (docs, static binaries) from master on each merge.\n\n\
        This pipeline publishes the documentation at tezos.gitlab.io, builds \
