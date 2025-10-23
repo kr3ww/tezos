@@ -36,6 +36,8 @@ type error += WASM_invalid_claim_about_outbox
 
 type error += WASM_invalid_dissection_distribution
 
+let () = ()
+
 let () =
   let open Data_encoding in
   let msg = "Invalid claim about outbox" in
