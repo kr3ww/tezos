@@ -248,7 +248,8 @@ let () =
     | Frozen | Overridden ->
         (* Protocol 000 is always needed,
            if only to be able to bootstrap Mainnet. *)
-        Octez.Protocol.number protocol <> V 000
+        Octez.Protocol.number protocol
+        <> V {in_stabilization = false; number = 000}
     | Not_mainnet ->
         (* Demo protocols are useful for tests,
            and slim mode is intended for developers

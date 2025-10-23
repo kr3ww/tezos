@@ -5908,7 +5908,7 @@ let octez_agnostic_baker_lib =
 (* PROTOCOL PACKAGES *)
 
 module Protocol : sig
-  type number = Dev | V of int | Other
+  type number = Dev | V of {in_stabilization : bool; number : int} | Other
 
   type status = Active | Frozen | Overridden | Not_mainnet
 
@@ -5984,7 +5984,7 @@ module Protocol : sig
 
   val all_optionally : (t -> target option) list -> target list
 end = struct
-  type number = Dev | V of int | Other
+  type number = Dev | V of {in_stabilization : bool; number : int} | Other
 
   module Name : sig
     type t
@@ -5993,7 +5993,7 @@ end = struct
     val dev : string -> t
 
     (** [v name num] constuct a protocol name with protocol number [V num] *)
-    val v : string -> int -> t
+    val v : string -> ?in_stabilization:bool -> int -> t
 
     (** [other name] constuct a protocol name with protocol number [Other] *)
     val other : string -> t
@@ -6032,7 +6032,7 @@ end = struct
       let make_full_name sep name =
         match number with
         | Dev | Other -> name
-        | V number -> sf "%03d%c%s" number sep name
+        | V {number; in_stabilization = _} -> sf "%03d%c%s" number sep name
       in
       let short_hash = Str.replace_first (Str.regexp "^[0-9]+_") "" name in
       let name_dash =
@@ -6043,7 +6043,8 @@ end = struct
       in
       {short_hash; number; name_dash; name_underscore}
 
-    let v name number = make name (V number)
+    let v name ?(in_stabilization = false) number =
+      make name (V {in_stabilization; number})
 
     let dev name = make name Dev
 
@@ -6198,7 +6199,7 @@ end = struct
     let compare_asymmetric a b =
       match a with
       | Dev -> 1
-      | V a -> Int.compare a b
+      | V a -> Int.compare a.number b
       | Other ->
           invalid_arg "cannot use N.compare_asymmetric on Other protocols"
 
@@ -6552,8 +6553,7 @@ end = struct
             ("test_sc_rollup_wasm", N.(number >= 016));
             ("test_local_contexts", N.(number >= 016));
             ("test_dal_slot_proof", N.(number >= 016));
-            ( "test_dal_past_parameters_storage",
-              N.(number >= 025 && name_dash <> "024-PsD5wVTJ") );
+            ("test_dal_past_parameters_storage", N.(number >= 025));
             ("test_adaptive_issuance", N.(number >= 018));
             ("test_adaptive_issuance_ema", N.(number <= 023));
             ("test_percentage", N.(number >= 019));
@@ -8138,7 +8138,7 @@ let hash = Protocol.hash
 
   let _023_PtSeouLo = active (Name.v "PtSeouLo" 023)
 
-  let _024_PsD5wVTJ = active (Name.dev "024_PsD5wVTJ")
+  let _024_PsD5wVTJ = active (Name.v "PsD5wVTJ" ~in_stabilization:true 024)
 
   let alpha = active (Name.dev "alpha")
 
@@ -8725,7 +8725,7 @@ let _octez_node =
     let deps_for_protocol protocol =
       let is_optional =
         match (Protocol.status protocol, Protocol.number protocol) with
-        | _, V 000 ->
+        | _, V {number = 000; _} ->
             (* The node always needs to be linked with this protocol for Mainnet. *)
             false
         | Active, V _ ->
@@ -8980,7 +8980,7 @@ let _octez_codec =
              let link =
                match Protocol.number protocol with
                | Dev -> true
-               | V number -> number >= 005
+               | V {number; _} -> number >= 005
                | Other -> false
              in
              if link then Protocol.client protocol else None);
@@ -9176,7 +9176,7 @@ let _octez_dal_node =
     let deps_for_protocol protocol =
       let is_optional =
         match (Protocol.status protocol, Protocol.number protocol) with
-        | _, V 000 ->
+        | _, V {number = 000; _} ->
             (* The node always needs to be linked with this protocol for Mainnet. *)
             false
         | Active, V _ ->

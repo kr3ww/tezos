@@ -112,6 +112,20 @@
   -open Lib_teztale_base))
 
 (rule
+ (target PsD5wVTJ_machine.real.ml)
+ (mode fallback)
+ (deps next_machine.real.ml)
+ (action
+  (progn
+   (copy next_machine.real.ml PsD5wVTJ_machine.real.ml)
+   (run
+    sed
+    -i.bak -e s/Tezos_client_next/Tezos_client_PsD5wVTJ/g -e
+    s/Tezos_protocol_next/Tezos_protocol_PsD5wVTJ/g -e
+    s/Tezos_protocol_plugin_next/Tezos_protocol_plugin_PsD5wVTJ/g
+    PsD5wVTJ_machine.real.ml))))
+
+(rule
  (target PtSeouLo_machine.real.ml)
  (mode fallback)
  (deps next_machine.real.ml)

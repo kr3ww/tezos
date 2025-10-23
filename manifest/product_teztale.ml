@@ -74,7 +74,7 @@ let protocols =
   List.filter_map
     (fun protocol ->
       match Protocol.number protocol with
-      | Other | V 000 -> None
+      | Other | V {number = 000; _} -> None
       | Dev | V _ -> (
           match Protocol.client protocol with
           | Some package -> Some (Protocol.short_hash protocol, package)
