@@ -1,0 +1,19 @@
+table, tr, th, td {
+  border-style: solid;
+  border-color: black;
+  border-width: 1px;
+  border-collapse: collapse;
+}
+
+th {
+  background-color: #eeeeee;
+}
+
+th, td {
+  padding: 0.2em;
+}
+
+a { text-decoration: none; }
+a:link { color: #0000FF; }
+a:visited { color: #000080; }
+a:hover { color: #FF0000; text-decoration: underline; }

@@ -1,0 +1,9 @@
+(executable
+ (name main)
+ (libraries
+  lwt
+  uri
+  tls
+  cohttp-lwt-unix
+  tezt.json
+  clap))
