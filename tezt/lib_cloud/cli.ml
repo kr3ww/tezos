@@ -161,7 +161,8 @@ let encoding =
             tc_delay,
             tc_jitter,
             artifacts_dir,
-            teztale_artifacts ) ) ))
+            teztale_artifacts,
+            None ) ) ))
     (fun ( ( ( localhost,
                ssh_host,
                monitoring,
@@ -209,7 +210,8 @@ let encoding =
                tc_delay,
                tc_jitter,
                artifacts_dir,
-               teztale_artifacts ) ) )
+               teztale_artifacts,
+               _comment ) ) )
        ->
       {
         localhost;
@@ -309,7 +311,7 @@ let encoding =
                 (opt "binaries_path" string)
                 (opt "log_rotation" int31)
                 (opt "slack_channel_id" string)))
-          (obj8
+          (obj9
              (opt "slack_bot_token" string)
              (opt "daily_logs_artifacts" bool)
              (opt "retrieve_ppx_profiling_traces" bool)
@@ -317,7 +319,8 @@ let encoding =
              (opt "tc_delay" (tup2 float float))
              (opt "tc_jitter" (tup2 float float))
              (opt "artifacts_dir" string)
-             (opt "teztale_artifacts" bool))))
+             (opt "teztale_artifacts" bool)
+             (opt "//comment" (list string)))))
 
 let section =
   Clap.section
