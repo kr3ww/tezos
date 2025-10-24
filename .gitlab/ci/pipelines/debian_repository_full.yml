@@ -25,7 +25,7 @@ datadog_pipeline_trace:
   image: datadog/ci:v2.44.0
   stage: start
   tags:
-  - gcp
+  - gcp_dev
   needs: []
   dependencies: []
   allow_failure: true
@@ -227,7 +227,7 @@ apt_repo_debian:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian:bookworm
   stage: publish
   tags:
-  - gcp_not_interruptible
+  - gcp_not_interruptible_dev
   needs:
   - oc.build-debian
   - oc.build-data_packages
@@ -341,7 +341,7 @@ apt_repo_ubuntu:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ubuntu:noble
   stage: publish
   tags:
-  - gcp_not_interruptible
+  - gcp_not_interruptible_dev
   needs:
   - oc.build-ubuntu
   - oc.build-data_packages
@@ -374,7 +374,7 @@ oc.lintian_debian:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian:bookworm
   stage: publishing_tests
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - oc.build-debian
   dependencies:
@@ -399,7 +399,7 @@ oc.install_bin_debian_bookworm:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian:bookworm
   stage: publishing_tests
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - apt_repo_debian
   dependencies: []
@@ -420,7 +420,7 @@ oc.install_bin_debian_bookworm_systemd_test:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: publishing_tests
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - oc.docker-systemd_tests_debian
   - apt_repo_debian
@@ -453,7 +453,7 @@ oc.upgrade_bin_debian_bookworm-systemd:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: publishing_tests
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - oc.docker-systemd_tests_debian
   - apt_repo_debian
@@ -486,7 +486,7 @@ oc.lintian_ubuntu:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ubuntu:noble
   stage: publishing_tests
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - oc.build-ubuntu
   dependencies:
@@ -511,7 +511,7 @@ oc.install_bin_ubunty_jammy:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ubuntu:jammy
   stage: publishing_tests
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - apt_repo_ubuntu
   dependencies: []
@@ -532,7 +532,7 @@ oc.install_bin_ubunty_noble:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ubuntu:noble
   stage: publishing_tests
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - apt_repo_ubuntu
   dependencies: []
@@ -553,7 +553,7 @@ oc.install_bin_ubuntu_noble_systemd:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: publishing_tests
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - oc.docker-systemd_tests_ubuntu
   - apt_repo_ubuntu
@@ -586,7 +586,7 @@ oc.upgrade_bin_ubuntu_jammy_systemd_test:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: publishing_tests
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - oc.docker-systemd_tests_ubuntu
   - apt_repo_ubuntu
@@ -619,7 +619,7 @@ oc.upgrade_bin_ubuntu_noble_systemd_test:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: publishing_tests
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - oc.docker-systemd_tests_ubuntu
   - apt_repo_ubuntu

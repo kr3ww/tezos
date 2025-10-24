@@ -25,7 +25,7 @@ datadog_pipeline_trace:
   image: datadog/ci:v2.44.0
   stage: start
   tags:
-  - gcp
+  - gcp_dev
   needs: []
   dependencies: []
   allow_failure: true
@@ -208,7 +208,7 @@ rpm_repo_rockylinux:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/rockylinux:9.3
   stage: publish
   tags:
-  - gcp_not_interruptible
+  - gcp_not_interruptible_dev
   needs:
   - oc.build-rockylinux
   - oc.build-rockylinux-data
@@ -240,7 +240,7 @@ oc.install_bin_rockylinux_9.3.doc:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/rockylinux:9.3
   stage: publishing_tests
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - rpm_repo_rockylinux
   dependencies: []
@@ -260,7 +260,7 @@ oc.install_bin_rockylinux_93_systemd:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: publishing_tests
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - oc.docker-systemd-tests-rpm-rockylinux
   - rpm_repo_rockylinux
