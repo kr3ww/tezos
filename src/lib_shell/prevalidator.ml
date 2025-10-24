@@ -1169,6 +1169,23 @@ module Make_s
       pv.shell.pending <- new_pending_operations ;
       set_mempool pv.shell Mempool.empty
 
+    let[@warning "-32"] trace_all_mempool_operations (mempool : Mempool.t) =
+      Opentelemetry_profiler.add_event "tracing all operations" ;
+      Tezos_crypto.Hashed.Operation_hash.Set.iter
+        (fun oph ->
+          Opentelemetry_profiler.trace_operation
+            (`Hash oph)
+            "pending operation"
+            (fun () -> ()))
+        mempool.pending ;
+      Tezos_crypto.Hashed.Operation_hash.Set.iter
+        (fun oph ->
+          Opentelemetry_profiler.trace_operation
+            (`Hash oph)
+            "known valid operation"
+            (fun () -> ()))
+        mempool.known_valid
+
     let on_advertise (shell : ('protocol_data, _) types_state_shell) =
       match shell.advertisement with
       | `None ->
@@ -1177,10 +1194,18 @@ module Make_s
           shell.advertisement <- `None ;
           (* In this case, mempool is not empty, but let's avoid advertising
              empty mempools in case this invariant is broken. *)
-          if not (Mempool.is_empty mempool) then
+          if not (Mempool.is_empty mempool) then (
+            ()
+            [@profiler.overwrite
+              {driver_ids = [Opentelemetry]}
+                (trace_all_mempool_operations mempool)] ;
+            ()
+            [@profiler.overwrite
+              {driver_ids = [Opentelemetry]}
+                (Opentelemetry_profiler.add_event "advertise current head")] ;
             shell.parameters.tools.advertise_current_head
               ~mempool
-              shell.predecessor
+              shell.predecessor)
 
     (* If [flush_if_validated] is [true], removing a validated
        operation triggers a flush of the mempool. Because flushing may
@@ -1689,7 +1714,11 @@ module Make
               metadata = [("prometheus", "__ENABLE_CHILDREN_ONLY__")];
             }
               (Format.sprintf "%s" (Block_hash.to_b58check hash))] ;
-          Requests.on_advertise pv.shell ;
+          Requests.on_advertise
+            pv.shell
+          [@profiler.wrap_f
+            {driver_ids = [OpenTelemetry]}
+              (Opentelemetry_profiler.trace "Prevalidator on_request: flush")] ;
           (* TODO: https://gitlab.com/tezos/tezos/-/issues/1727
              Rebase the advertisement instead. *)
           let* block = pv.shell.parameters.tools.read_block hash in
@@ -1748,7 +1777,11 @@ module Make
           Requests.on_advertise
             pv.shell
           [@profiler.aggregate_f
-            {verbosity = Notice; metadata = [("prometheus", "")]} "on_advertise"] ;
+            {verbosity = Notice; metadata = [("prometheus", "")]} "on_advertise"]
+          [@profiler.wrap_f
+            {driver_ids = [OpenTelemetry]}
+              (Opentelemetry_profiler.trace
+                 "Prevalidator on_request: advertise")] ;
           return_unit
       | Request.Ban oph ->
           Requests.on_ban
