@@ -56,7 +56,6 @@ and level_update = {
     current_round:Round.t ->
     delegate_infos:delegate_infos ->
     next_level_delegate_infos:delegate_infos ->
-    dal_attestable_slots:Dal_attestable_slots_worker.dal_attestable_slots ->
     (state * action) Lwt.t;
 }
 

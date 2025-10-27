@@ -148,7 +148,6 @@ and level_update = {
     current_round:Round.t ->
     delegate_infos:delegate_infos ->
     next_level_delegate_infos:delegate_infos ->
-    dal_attestable_slots:Dal_attestable_slots_worker.dal_attestable_slots ->
     (state * action) Lwt.t;
 }
 
@@ -537,11 +536,19 @@ let may_get_dal_content state consensus_vote =
       vote_consensus_content.round )
   in
   let delegate_id = Delegate.delegate_id delegate in
+  let*! attestable_slots =
+    only_if_dal_feature_enabled
+      state
+      ~default_value:[]
+      (fun dal_node_rpc_ctxt ->
+        Dal_attestable_slots_worker.get_dal_attestable_slots
+          state.global_state.dal_attestable_slots_worker
+          dal_node_rpc_ctxt
+          ~attestation_level:level
+          [delegate_id])
+  in
   let attestable_slots_opt =
-    List.assoc_opt
-      ~equal:Delegate_id.equal
-      delegate_id
-      state.level_state.dal_attestable_slots
+    List.assoc_opt ~equal:Delegate_id.equal delegate_id attestable_slots
   in
   match attestable_slots_opt with
   | None -> return_none
@@ -1097,23 +1104,11 @@ let update_to_level state level_update =
        new_level_proposal
        round_durations [@profiler.record_f {verbosity = Debug} "compute round"])
   in
-  let*! dal_attestable_slots =
-    only_if_dal_feature_enabled
-      state
-      ~default_value:[]
-      (fun dal_node_rpc_ctxt ->
-        Dal_attestable_slots_worker.get_dal_attestable_slots
-          state.global_state.dal_attestable_slots_worker
-          dal_node_rpc_ctxt
-          ~attestation_level:new_level
-          (Delegate_infos.own_delegate_ids delegate_infos))
-  in
   let*! new_state =
     (compute_new_state
        ~current_round
        ~delegate_infos
        ~next_level_delegate_infos
-       ~dal_attestable_slots
      [@profiler.record_s {verbosity = Debug} "compute new state"])
   in
   return new_state
