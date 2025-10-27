@@ -11,6 +11,7 @@ pub mod forge;
 pub mod hash;
 pub mod keys;
 pub mod micheline;
+pub mod rpc;
 mod types;
 
 #[derive(Debug, uniffi::Error, thiserror::Error)]
@@ -26,4 +27,6 @@ pub enum Error {
     Entrypoint(#[from] entrypoint::EntrypointError),
     #[error("Parsing failure: {0:?}")]
     Parsing(String),
+    #[error("Url parsing failure: {0:?}")]
+    Url(#[from] url::ParseError),
 }
