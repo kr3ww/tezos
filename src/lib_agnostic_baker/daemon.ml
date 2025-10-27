@@ -404,7 +404,16 @@ module Make_daemon (Agent : AGENT) :
       | None ->
           let*! () = Lwt_utils.never_ending () in
           assert false
-      | Some old_baker -> old_baker.baker.process.thread
+      | Some old_baker ->
+          let* () =
+            Lwt.pick
+              [
+                old_baker.baker.process.thread;
+                (let*! () = Lwt_unix.sleep 5. in
+                 failwith "sleep");
+              ]
+          in
+          return_unit
     in
     let head_stream : event tzresult Lwt.t =
       Lwt.map
