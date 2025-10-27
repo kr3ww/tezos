@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::hash::{BlockHash, ChainId};
+use crate::hash::{BlockHash, ChainId, Contract};
 use crate::Error;
 use std::sync::Arc;
 
@@ -106,6 +106,13 @@ impl RpcArg for BlockArg {
     }
 }
 
+// Follows [Proto_alpha.Lib_protocol.Contract_repr.rpc_arg](https://gitlab.com/tezos/tezos/-/blob/master/src/proto_alpha/lib_protocol/contract_repr.ml#L197) implementation
+impl RpcArg for Contract {
+    fn to_path(&self) -> String {
+        self.to_b58check()
+    }
+}
+
 #[cfg(test)]
 mod arg_tests {
     use super::*;
@@ -193,6 +200,14 @@ mod arg_tests {
             offset: -1,
         };
         test_arg(block_arg, "100-1");
+    }
+
+    #[test]
+    fn test_contract_arg() {
+        let contract = Contract::from_b58check("tz1SUWNMC3hUdBRzzrbTbiuGPH1KFVifTQw7").unwrap();
+        test_arg(contract, "tz1SUWNMC3hUdBRzzrbTbiuGPH1KFVifTQw7");
+        let contract = Contract::from_b58check("KT1S5cQmS4wXjG7JubRUCWzH3DaU7S2XfeFT").unwrap();
+        test_arg(contract, "KT1S5cQmS4wXjG7JubRUCWzH3DaU7S2XfeFT");
     }
 }
 
@@ -312,5 +327,43 @@ impl RpcHandler {
         Ok(Self {
             url_builder: UrlBuilder::from_base_url(base_url)?,
         })
+    }
+
+    /// Build the URL: `/chains/<chain_id>/blocks/<block_id>/context/contracts/<contract_id>/balance`
+    pub fn build_contract_balance_url(
+        &self,
+        chain: &ChainArg,
+        block: &BlockArg,
+        contract: &Contract,
+    ) -> String {
+        let mut url_builder = self.url_builder.clone();
+
+        url_builder
+            .path_builder()
+            .add_suffix("chains")
+            .add_arg(chain)
+            .add_suffix("blocks")
+            .add_arg(block)
+            .add_suffix("context")
+            .add_suffix("contracts")
+            .add_arg(contract)
+            .add_suffix("balance");
+
+        url_builder.build()
+    }
+}
+
+#[cfg(test)]
+mod url_tests {
+    use super::*;
+
+    #[test]
+    fn test_contract_balance_url() {
+        let rpc_handler = RpcHandler::new("http://dummy").unwrap();
+        let chain = ChainArg::Main;
+        let block = BlockArg::Head { offset: 0 };
+        let contract = Contract::from_b58check("tz3PgFHdYvEGEbUo1pUJmuNH8fgc8cwARKfC").unwrap();
+        let url = rpc_handler.build_contract_balance_url(&chain, &block, &contract);
+        assert_eq!(&url, "http://dummy/chains/main/blocks/head/context/contracts/tz3PgFHdYvEGEbUo1pUJmuNH8fgc8cwARKfC/balance");
     }
 }
