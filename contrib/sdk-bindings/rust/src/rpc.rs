@@ -2,11 +2,53 @@
 //
 // SPDX-License-Identifier: MIT
 
+use crate::hash::ChainId;
 use crate::Error;
+use std::sync::Arc;
 
 /// Trait to implement how value are represented in RPC as argument
 pub trait RpcArg {
     fn to_path(&self) -> String;
+}
+
+#[derive(Debug, uniffi::Enum)]
+/// Chain RPC argument
+// Follows [Lib_shell_services.Block_services.chain_arg](https://gitlab.com/tezos/tezos/-/blob/master/src/lib_shell_services/block_services.ml?ref_type=heads#L175) implementation
+pub enum ChainArg {
+    Main,
+    Test,
+    Hash { chain_id: Arc<ChainId> },
+}
+
+impl RpcArg for ChainArg {
+    fn to_path(&self) -> String {
+        match self {
+            Self::Main => "main".to_owned(),
+            Self::Test => "test".to_owned(),
+            Self::Hash { chain_id } => chain_id.to_b58check(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod arg_tests {
+    use super::*;
+
+    fn test_arg<T: RpcArg>(arg: T, path: &str) {
+        assert_eq!(&arg.to_path(), path);
+    }
+
+    #[test]
+    fn test_chain_arg() {
+        test_arg(ChainArg::Main, "main");
+        test_arg(ChainArg::Test, "test");
+        test_arg(
+            ChainArg::Hash {
+                chain_id: Arc::new(ChainId::from_b58check("NetXdQprcVkpaWU").unwrap()),
+            },
+            "NetXdQprcVkpaWU",
+        );
+    }
 }
 
 /// URL path builder that helps to build path of a URL
