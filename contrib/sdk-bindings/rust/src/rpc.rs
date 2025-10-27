@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::hash::ChainId;
+use crate::hash::{BlockHash, ChainId};
 use crate::Error;
 use std::sync::Arc;
 
@@ -30,6 +30,82 @@ impl RpcArg for ChainArg {
     }
 }
 
+#[derive(Debug, uniffi::Enum)]
+/// Block RPC argument
+// Follows [Lib_shell_services.Block_services.blocks_arg](https://gitlab.com/tezos/tezos/-/blob/master/src/lib_shell_services/block_services.ml?ref_type=heads#L308) implementation
+pub enum BlockArg {
+    Genesis {
+        offset: u32,
+    },
+    Head {
+        offset: u32,
+    },
+    Caboose {
+        offset: i32,
+    },
+    Checkpoint {
+        offset: i32,
+    },
+    Savepoint {
+        offset: i32,
+    },
+    Hash {
+        block_hash: Arc<BlockHash>,
+        offset: i32,
+    },
+    Level {
+        level: u32,
+        offset: i32,
+    },
+}
+
+impl RpcArg for BlockArg {
+    fn to_path(&self) -> String {
+        use std::cmp::Ordering;
+        match self {
+            Self::Genesis { offset } => {
+                if offset == &0 {
+                    "genesis".to_owned()
+                } else {
+                    format!("genesis+{}", offset)
+                }
+            }
+            Self::Head { offset } => {
+                if offset == &0 {
+                    "head".to_owned()
+                } else {
+                    format!("head-{}", offset)
+                }
+            }
+            Self::Caboose { offset } => match offset.cmp(&0) {
+                Ordering::Less => format!("caboose-{}", -offset),
+                Ordering::Equal => "caboose".to_owned(),
+                Ordering::Greater => format!("caboose+{offset}"),
+            },
+            Self::Checkpoint { offset } => match offset.cmp(&0) {
+                Ordering::Less => format!("checkpoint-{}", -offset),
+                Ordering::Equal => "checkpoint".to_owned(),
+                Ordering::Greater => format!("checkpoint+{offset}"),
+            },
+            Self::Savepoint { offset } => match offset.cmp(&0) {
+                Ordering::Less => format!("savepoint-{}", -offset),
+                Ordering::Equal => "savepoint".to_owned(),
+                Ordering::Greater => format!("savepoint+{offset}"),
+            },
+            Self::Hash { block_hash, offset } => match offset.cmp(&0) {
+                Ordering::Less => format!("{block_hash}-{}", -offset),
+                Ordering::Equal => block_hash.to_b58check(),
+                Ordering::Greater => format!("{block_hash}+{offset}"),
+            },
+            Self::Level { level, offset } => match offset.cmp(&0) {
+                Ordering::Less => format!("{level}-{}", -offset),
+                Ordering::Equal => level.to_string(),
+                Ordering::Greater => format!("{level}+{offset}"),
+            },
+        }
+    }
+}
+
 #[cfg(test)]
 mod arg_tests {
     use super::*;
@@ -48,6 +124,75 @@ mod arg_tests {
             },
             "NetXdQprcVkpaWU",
         );
+    }
+
+    #[test]
+    fn test_block_arg() {
+        test_arg(BlockArg::Genesis { offset: 0 }, "genesis");
+        test_arg(BlockArg::Genesis { offset: 1 }, "genesis+1");
+        test_arg(BlockArg::Head { offset: 0 }, "head");
+        test_arg(BlockArg::Head { offset: 1 }, "head-1");
+        let block_arg = BlockArg::Caboose { offset: 0 };
+        test_arg(block_arg, "caboose");
+        let block_arg = BlockArg::Caboose { offset: 1 };
+        test_arg(block_arg, "caboose+1");
+        let block_arg = BlockArg::Caboose { offset: -1 };
+        test_arg(block_arg, "caboose-1");
+        let block_arg = BlockArg::Checkpoint { offset: 0 };
+        test_arg(block_arg, "checkpoint");
+        let block_arg = BlockArg::Checkpoint { offset: 1 };
+        test_arg(block_arg, "checkpoint+1");
+        let block_arg = BlockArg::Checkpoint { offset: -1 };
+        test_arg(block_arg, "checkpoint-1");
+        let block_arg = BlockArg::Savepoint { offset: 0 };
+        test_arg(block_arg, "savepoint");
+        let block_arg = BlockArg::Savepoint { offset: 1 };
+        test_arg(block_arg, "savepoint+1");
+        let block_arg = BlockArg::Savepoint { offset: -1 };
+        test_arg(block_arg, "savepoint-1");
+        let block_hash = Arc::new(
+            BlockHash::from_b58check("BLockGenesisGenesisGenesisGenesisGenesisf79b5d1CoW2")
+                .unwrap(),
+        );
+        let block_arg = BlockArg::Hash {
+            block_hash: block_hash.clone(),
+            offset: 0,
+        };
+        test_arg(
+            block_arg,
+            "BLockGenesisGenesisGenesisGenesisGenesisf79b5d1CoW2",
+        );
+        let block_arg = BlockArg::Hash {
+            block_hash: block_hash.clone(),
+            offset: 1,
+        };
+        test_arg(
+            block_arg,
+            "BLockGenesisGenesisGenesisGenesisGenesisf79b5d1CoW2+1",
+        );
+        let block_arg = BlockArg::Hash {
+            block_hash: block_hash.clone(),
+            offset: -1,
+        };
+        test_arg(
+            block_arg,
+            "BLockGenesisGenesisGenesisGenesisGenesisf79b5d1CoW2-1",
+        );
+        let block_arg = BlockArg::Level {
+            level: 100,
+            offset: 0,
+        };
+        test_arg(block_arg, "100");
+        let block_arg = BlockArg::Level {
+            level: 100,
+            offset: 1,
+        };
+        test_arg(block_arg, "100+1");
+        let block_arg = BlockArg::Level {
+            level: 100,
+            offset: -1,
+        };
+        test_arg(block_arg, "100-1");
     }
 }
 
