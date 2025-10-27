@@ -391,51 +391,57 @@ module Make_daemon (Agent : AGENT) :
 
   let rec main_loop state =
     let open Lwt_result_syntax in
-    let current_baker =
-      Lwt.map
-        (Result.map (fun () -> Current_baker_stopped))
-        state.current_baker.process.thread
-    in
-    let old_baker : event tzresult Lwt.t =
-      Lwt.map (Result.map (fun () -> Old_baker_stopped))
-      @@
-      match state.old_baker with
-      | None ->
-          let*! () = Lwt_utils.never_ending () in
-          assert false
-      | Some old_baker -> old_baker.baker.process.thread
-    in
-    let head_stream : event tzresult Lwt.t =
-      let head_stream =
-        (* [head_stream] is always set to some value. *)
-        WithExceptions.Option.get ~loc:__LOC__ state.head_stream
-      in
-      Lwt.map
-        (function None -> Ok Head_stream_ended | Some _head -> Ok New_head)
-        (Lwt_stream.get head_stream)
-    in
-    let* pick = Lwt.choose [current_baker; old_baker; head_stream] in
-    match pick with
-    | New_head ->
-        let* state = monitor_voting_periods ~state in
-        main_loop state
-    | Head_stream_ended -> tzfail Lost_node_connection
-    | Old_baker_stopped -> (
-        match state.old_baker with
-        | None -> assert false
-        | Some old_baker ->
-            let* head_level =
-              (Rpc_services.get_level
-                 ~node_addr:state.node_endpoint
-               [@profiler.record_s {verbosity = Notice} "get_level"])
-            in
-            if head_level >= old_baker.level_to_kill then
-              (* The old baker is expired, it is expected. *)
-              main_loop state
-            else return_unit)
-    | Current_baker_stopped ->
-        (* It's not supposed to stop. *)
-        return_unit
+    retry_on_disconnection
+      ~emit:(fun _ -> Lwt.return_unit)
+      state.node_endpoint
+      (fun state ->
+        let current_baker =
+          Lwt.map
+            (Result.map (fun () -> Current_baker_stopped))
+            state.current_baker.process.thread
+        in
+        let old_baker : event tzresult Lwt.t =
+          Lwt.map (Result.map (fun () -> Old_baker_stopped))
+          @@
+          match state.old_baker with
+          | None ->
+              let*! () = Lwt_utils.never_ending () in
+              assert false
+          | Some old_baker -> old_baker.baker.process.thread
+        in
+        let head_stream : event tzresult Lwt.t =
+          let head_stream =
+            (* [head_stream] is always set to some value. *)
+            WithExceptions.Option.get ~loc:__LOC__ state.head_stream
+          in
+          Lwt.map
+            (function
+              | None -> Ok Head_stream_ended | Some _head -> Ok New_head)
+            (Lwt_stream.get head_stream)
+        in
+        let* pick = Lwt.choose [current_baker; old_baker; head_stream] in
+        match pick with
+        | New_head ->
+            let* state = monitor_voting_periods ~state in
+            main_loop state
+        | Head_stream_ended -> tzfail Lost_node_connection
+        | Old_baker_stopped -> (
+            match state.old_baker with
+            | None -> assert false
+            | Some old_baker ->
+                let* head_level =
+                  (Rpc_services.get_level
+                     ~node_addr:state.node_endpoint
+                   [@profiler.record_s {verbosity = Notice} "get_level"])
+                in
+                if head_level >= old_baker.level_to_kill then
+                  (* The old baker is expired, it is expected. *)
+                  main_loop state
+                else return_unit)
+        | Current_baker_stopped ->
+            (* It's not supposed to stop. *)
+            return_unit)
+      state
 
   let run ~keep_alive ~command cctxt =
     let open Lwt_result_syntax in
@@ -467,13 +473,8 @@ module Make_daemon (Agent : AGENT) :
         head_stream = None;
       }
     in
-    retry_on_disconnection
-      ~emit:(fun _ -> Lwt.return_unit)
-      node_addr
-      (fun state ->
-        let* head_stream = monitor_heads ~node_addr in
-        main_loop {state with head_stream = Some head_stream})
-      state
+    let* head_stream = monitor_heads ~node_addr in
+    main_loop {state with head_stream = Some head_stream}
 end
 
 module Baker : AGNOSTIC_DAEMON with type command = Baker_agent.command =
