@@ -486,6 +486,25 @@ impl RpcHandler {
 
         url_builder.build()
     }
+
+    #[uniffi::method(default(r#async = false, chain = None))]
+    /// Build the URL: `/injection/operation?async&chain=<chain>`
+    pub fn build_inject_operation_url(&self, r#async: bool, chain: Option<ChainArg>) -> String {
+        let mut url_builder = self.url_builder.clone();
+
+        url_builder
+            .path_builder()
+            .add_suffix("injection")
+            .add_suffix("operation");
+
+        url_builder
+            .query_builder()
+            .flag("async", r#async)
+            .field_opt("chain", chain)
+            .seal();
+
+        url_builder.build()
+    }
 }
 
 #[cfg(test)]
@@ -565,5 +584,16 @@ mod url_tests {
                 &url,
                 "http://dummy/chains/main/blocks/head/helpers/scripts/simulate_operation?version=1&successor_level"
             );
+    }
+
+    #[test]
+    fn test_inject_operation_url() {
+        let rpc_handler = RpcHandler::new("http://dummy").unwrap();
+        let url = rpc_handler.build_inject_operation_url(false, None);
+        assert_eq!(&url, "http://dummy/injection/operation");
+        let r#async = true;
+        let chain = ChainArg::Test;
+        let url = rpc_handler.build_inject_operation_url(r#async, Some(chain));
+        assert_eq!(&url, "http://dummy/injection/operation?async&chain=test");
     }
 }
