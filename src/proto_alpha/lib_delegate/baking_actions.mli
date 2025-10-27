@@ -57,8 +57,6 @@ and level_update = {
     delegate_infos:delegate_infos ->
     next_level_delegate_infos:delegate_infos ->
     dal_attestable_slots:Dal_attestable_slots_worker.dal_attestable_slots ->
-    next_level_dal_attestable_slots:
-      Dal_attestable_slots_worker.dal_attestable_slots ->
     (state * action) Lwt.t;
 }
 

@@ -42,6 +42,18 @@ module Events = struct
       ("attested_level", Data_encoding.int32)
       ("delegate_id", Delegate_id.encoding)
 
+  let monitor_attestable_slots_failed =
+    declare_2
+      ~section
+      ~name:"monitor_attestable_slots_failed"
+      ~level:Error
+      ~msg:
+        "Unable to subscribe to monitor attestable slots stream for {delegate} \
+         -- {trace}"
+      ("delegate", Delegate_id.encoding)
+      ~pp2:Error_monad.pp_print_trace
+      ("trace", Error_monad.trace_encoding)
+
   let stream_ended =
     declare_1
       ~section
@@ -114,9 +126,12 @@ let monitor_attestable_slots (dal_node_rpc_ctxt : Tezos_rpc.Context.generic)
       ()
   in
   match result with
-  | Ok result -> return result
+  | Ok result -> return_ok result
   | Error trace ->
-      Lwt.fail_with (Format.asprintf "%a" Error_monad.pp_print_trace trace)
+      let* () =
+        Events.(emit monitor_attestable_slots_failed (delegate_id, trace))
+      in
+      Lwt.return_error trace
 
 let get_slots_by_delegate state ~attested_level =
   match Stdlib.Hashtbl.find_opt state.cache attested_level with
@@ -237,12 +252,14 @@ let consume_backfill_stream state ~delegate_id stream_handle =
 let subscribe_to_new_streams state dal_node_rpc_ctxt ~delegate_ids_to_add =
   let open Lwt_syntax in
   let* new_streams =
-    List.map_s
-      (fun delegate_id ->
-        let* stream, stopper =
-          monitor_attestable_slots dal_node_rpc_ctxt ~delegate_id
-        in
-        return (delegate_id, {stream; stopper}))
+    List.fold_left_s
+      (fun acc delegate_id ->
+        let* res = monitor_attestable_slots dal_node_rpc_ctxt ~delegate_id in
+        match res with
+        | Ok (stream, stopper) ->
+            return ((delegate_id, {stream; stopper}) :: acc)
+        | Error _trace -> return acc)
+      []
       delegate_ids_to_add
   in
   let* () =

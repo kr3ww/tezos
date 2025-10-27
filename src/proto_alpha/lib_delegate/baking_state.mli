@@ -320,9 +320,6 @@ type level_state = {
   dal_attestable_slots : Dal_attestable_slots_worker.dal_attestable_slots;
       (** For each (own) delegate having a DAL slot at the current level, store
           a promise to obtain the attestable slots for that level. *)
-  next_level_dal_attestable_slots :
-    Dal_attestable_slots_worker.dal_attestable_slots;
-      (** and similarly for the next level *)
 }
 
 val pp_level_state : Format.formatter -> level_state -> unit

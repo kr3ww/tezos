@@ -149,8 +149,6 @@ and level_update = {
     delegate_infos:delegate_infos ->
     next_level_delegate_infos:delegate_infos ->
     dal_attestable_slots:Dal_attestable_slots_worker.dal_attestable_slots ->
-    next_level_dal_attestable_slots:
-      Dal_attestable_slots_worker.dal_attestable_slots ->
     (state * action) Lwt.t;
 }
 
@@ -1125,27 +1123,16 @@ let update_to_level state level_update =
        new_level_proposal
        round_durations [@profiler.record_f {verbosity = Debug} "compute round"])
   in
-  let*! dal_attestable_slots, next_level_dal_attestable_slots =
+  let*! dal_attestable_slots =
     only_if_dal_feature_enabled
       state
-      ~default_value:([], [])
+      ~default_value:[]
       (fun dal_node_rpc_ctxt ->
-        let dal_attestable_slots =
-          if Int32.(new_level = succ state.level_state.current_level) then
-            state.level_state.next_level_dal_attestable_slots
-          else
-            Dal_attestable_slots_worker.dal_attestable_slots
-              dal_node_rpc_ctxt
-              ~attestation_level:new_level
-              (Delegate_infos.own_delegate_ids delegate_infos)
-        in
-        let next_level_dal_attestable_slots =
-          Dal_attestable_slots_worker.dal_attestable_slots
-            dal_node_rpc_ctxt
-            ~attestation_level:(Int32.succ new_level)
-            (Delegate_infos.own_delegate_ids next_level_delegate_infos)
-        in
-        Lwt.return (dal_attestable_slots, next_level_dal_attestable_slots))
+        Dal_attestable_slots_worker.get_dal_attestable_slots
+          state.global_state.dal_attestable_slots_worker
+          dal_node_rpc_ctxt
+          ~attestation_level:new_level
+          (Delegate_infos.own_delegate_ids delegate_infos))
   in
   let*! new_state =
     (compute_new_state
@@ -1153,7 +1140,6 @@ let update_to_level state level_update =
        ~delegate_infos
        ~next_level_delegate_infos
        ~dal_attestable_slots
-       ~next_level_dal_attestable_slots
      [@profiler.record_s {verbosity = Debug} "compute new state"])
   in
   return new_state

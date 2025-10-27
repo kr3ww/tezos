@@ -4251,8 +4251,10 @@ let test_baker_registers_profiles _protocol _parameters _cryptobox l1_node
     Agnostic_baker.create ~dal_node_rpc_endpoint l1_node client ~delegates
   in
   let wait_for_attestation_event =
-    Agnostic_baker.wait_for baker "failed_to_get_attestations.v0" (fun _json ->
-        Some ())
+    Agnostic_baker.wait_for
+      baker
+      "monitor_attestable_slots_failed.v0"
+      (fun _json -> Some ())
   in
   let* () = Agnostic_baker.run baker in
   let* () = wait_for_attestation_event in

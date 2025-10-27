@@ -34,26 +34,14 @@ open Baking_state_types
 (** {1 Datatypes} *)
 
 (* An association list between delegates and promises for their DAL attestations
-   at some level (as obtained through the [get_attestable_slots] RPC). See usage
-   in {!level_state}. *)
+   at some level (as obtained through the [monitor_attestable_slots] RPC). See usage
+   in {!Baking_actions}. *)
 type dal_attestable_slots =
   (Delegate_id.t
   * Tezos_dal_node_services.Types.attestable_slots tzresult Lwt.t)
   list
 
 type t
-
-(** {1 RPC utilities} *)
-
-(** [dal_attestable_slots ctxt ~attestation_level delegate_ids] calls the DAL
-    node RPC GET /profiles/<pkh>/attested_levels/<level>/attestable_slots/<pkh>
-    for each of the delegates in [delegate_ids] and returns the corresponding
-    promises. *)
-val dal_attestable_slots :
-  Tezos_rpc.Context.generic ->
-  attestation_level:int32 ->
-  Baking_state_types.Delegate_id.t list ->
-  dal_attestable_slots
 
 (** {1 Accessors} *)
 
