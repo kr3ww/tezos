@@ -29,6 +29,45 @@ impl UrlPathBuilder<'_> {
     }
 }
 
+/// URL query builder that helps to build query of a URL
+// Follows [OCaml Resto.Query](https://gitlab.com/tezos/tezos/-/blob/master/resto/src/resto.mli#L368) patterns
+struct UrlQueryBuilder<'a> {
+    serializer: url::form_urlencoded::Serializer<'a, url::UrlQuery<'a>>,
+}
+
+impl UrlQueryBuilder<'_> {
+    /// Add a field to the query parameters with key [name] and value [value].
+    pub fn field<Arg: RpcArg>(&mut self, name: &str, value: Arg) -> &mut Self {
+        self.serializer.append_pair(name, &value.to_path());
+        self
+    }
+
+    /// Add a field to the query parameters with key [name] and value [value] if [value] is Some.
+    pub fn field_opt<Arg: RpcArg>(&mut self, name: &str, value: Option<Arg>) -> &mut Self {
+        if let Some(value) = value {
+            self.field(name, value);
+        }
+        self
+    }
+
+    /// Add a flag to the query parameters with key [name] if [value] is true.
+    pub fn flag(&mut self, name: &str, value: bool) -> &mut Self {
+        if value {
+            self.serializer.append_key_only(name);
+        }
+        self
+    }
+
+    /// Finalize the query parameters. It remove the trailing `?` if no parameters have been added.
+    pub fn seal(&mut self) {
+        let url = self.serializer.finish();
+
+        if url.query().is_some_and(|query| query.is_empty()) {
+            url.set_query(None)
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 /// URL builder that helps to build a URL.
 struct UrlBuilder {
@@ -46,6 +85,13 @@ impl UrlBuilder {
             // https://docs.rs/url/latest/url/struct.Url.html#errors-2)
             url: url::Url::parse(base_url)?.join("")?,
         })
+    }
+
+    /// Create a query builder for the URL.
+    pub fn query_builder(&mut self) -> UrlQueryBuilder<'_> {
+        UrlQueryBuilder {
+            serializer: self.url.query_pairs_mut(),
+        }
     }
 
     /// Create a path builder for the URL.
