@@ -182,8 +182,6 @@ module Make_daemon (Agent : AGENT) :
     let agent_thread = Agent.run_command plugin cctxt command in
     Lwt.pick [agent_thread; cancel_promise]
 
-  let counter = ref 0
-
   (** [spawn_baker cctxt command protocol_hash] spawns a new baker process for
       the given [protocol_hash]. *)
   let spawn_baker cctxt command protocol_hash =
@@ -191,27 +189,13 @@ module Make_daemon (Agent : AGENT) :
     let*! () = Events.(emit starting_agent) (Agent.name, protocol_hash) in
     let cancel_promise, canceller = Lwt.wait () in
     let thread =
-      if !counter = 1 then
-        Lwt.pick
-          [
-            run_thread
-              ~protocol_hash
-              ~cancel_promise
-              ~init_sapling_params:Agent.init_sapling_params
-              cctxt
-              command;
-            (let*! () = Lwt_unix.sleep 5. in
-             return_unit);
-          ]
-      else
-        run_thread
-          ~protocol_hash
-          ~cancel_promise
-          ~init_sapling_params:Agent.init_sapling_params
-          cctxt
-          command
+      run_thread
+        ~protocol_hash
+        ~cancel_promise
+        ~init_sapling_params:Agent.init_sapling_params
+        cctxt
+        command
     in
-    incr counter ;
     let*! () = Events.(emit agent_running) (Agent.name, protocol_hash) in
     return {protocol_hash; process = {thread; canceller}}
 
