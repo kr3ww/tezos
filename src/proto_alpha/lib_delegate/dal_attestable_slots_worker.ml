@@ -246,9 +246,6 @@ let consume_backfill_stream state ~delegate_id stream_handle =
       Lwt.fail_with
         "The stream must always start properly with a Backfill event."
 
-(** [subscribe_to_new_streams state dal_node_rpc_ctxt ~delegate_ids_to_add]
-    opens new monitoring DAL streams for each entry in [~delegate_ids_to_add],
-    and starts consuming from them, to populate the internal cache. *)
 let subscribe_to_new_streams state dal_node_rpc_ctxt ~delegate_ids_to_add =
   let open Lwt_syntax in
   let* new_streams =

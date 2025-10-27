@@ -45,6 +45,12 @@ type t
 
 (** {1 Accessors} *)
 
+(** [update_streams_subscriptions state dal_node_rpc_ctxt delegate_ids] reconciles
+    the active set of streams using [delegate_ids] by computing the list of streams
+    to subscribe to. *)
+val update_streams_subscriptions :
+  t -> Tezos_rpc.Context.generic -> Delegate_id.t list -> unit Lwt.t
+
 (** [get_dal_attestable_slots t ctxt ~attestation_level delegate_ids]
     returns, for each delegate, the current bitset for attested level
     [~attestation_level] + 1 and its [published_level]. *)
@@ -58,8 +64,7 @@ val get_dal_attestable_slots :
 (** {1 Constructors} *)
 
 (** [create ~attestation_lag ~number_of_slots] creates a new worker state. This
-    does not start any background thread, as streams are opened lazily when
-    someone asks for attestable slots via [get_dal_attestable_slots]. *)
+    does not start any background thread, as streams are opened lazily. *)
 val create : attestation_lag:int -> number_of_slots:int -> t
 
 (** [shutdown_worker state] stops all active delegate subscriptions and clears
