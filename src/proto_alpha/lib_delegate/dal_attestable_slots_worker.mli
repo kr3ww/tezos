@@ -17,6 +17,12 @@
     This cache is filled continuously and independently of the baker’s main
     loop so that consensus code never waits on the network.
 
+    When the baker asks for attestable slots at level L for a set of delegates,
+    the worker:
+    - reconciles subscriptions with that set (subscribing for new delegates);
+    - returns an immediate "snapshot" from the cache (falling back to the static
+    RPC to get the attestable slots).
+
     The worker's purpose is to decouple the critical consensus path from DAL
     RPC latency: streams advance in the background, therefore the cache can serve
     DAL information instantly.
