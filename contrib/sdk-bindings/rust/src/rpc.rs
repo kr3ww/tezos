@@ -546,6 +546,22 @@ impl RpcHandler {
 
         url_builder.build()
     }
+
+    /// Build the URL: `/chains/<chain_id>/blocks/<block_id>/context/constants`
+    pub fn build_protocol_constants_url(&self, chain: &ChainArg, block: &BlockArg) -> String {
+        let mut url_builder = self.url_builder.clone();
+
+        url_builder
+            .path_builder()
+            .add_suffix("chains")
+            .add_arg(chain)
+            .add_suffix("blocks")
+            .add_arg(block)
+            .add_suffix("context")
+            .add_suffix("constants");
+
+        url_builder.build()
+    }
 }
 
 #[cfg(test)]
@@ -661,5 +677,17 @@ mod url_tests {
         let chain = ChainArg::Main;
         let url = rpc_handler.build_chain_is_bootstrapped_url(&chain);
         assert_eq!(&url, "http://dummy/chains/main/is_bootstrapped");
+    }
+
+    #[test]
+    fn test_protocol_constants_url() {
+        let rpc_handler = RpcHandler::new("http://dummy").unwrap();
+        let chain = ChainArg::Main;
+        let block = BlockArg::Head { offset: 0 };
+        let url = rpc_handler.build_protocol_constants_url(&chain, &block);
+        assert_eq!(
+            &url,
+            "http://dummy/chains/main/blocks/head/context/constants"
+        );
     }
 }
