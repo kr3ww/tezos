@@ -374,6 +374,29 @@ impl RpcHandler {
 
         url_builder.build()
     }
+
+    /// Build the URL: `/chains/<chain_id>/blocks/<block_id>/context/contracts/<contract_id>/unstaked_frozen_balance`
+    pub fn build_contract_unstaked_frozen_balance_url(
+        &self,
+        chain: &ChainArg,
+        block: &BlockArg,
+        contract: &Contract,
+    ) -> String {
+        let mut url_builder = self.url_builder.clone();
+
+        url_builder
+            .path_builder()
+            .add_suffix("chains")
+            .add_arg(chain)
+            .add_suffix("blocks")
+            .add_arg(block)
+            .add_suffix("context")
+            .add_suffix("contracts")
+            .add_arg(contract)
+            .add_suffix("unstaked_frozen_balance");
+
+        url_builder.build()
+    }
 }
 
 #[cfg(test)]
@@ -398,5 +421,15 @@ mod url_tests {
         let contract = Contract::from_b58check("tz3PgFHdYvEGEbUo1pUJmuNH8fgc8cwARKfC").unwrap();
         let url = rpc_handler.build_contract_staked_balance_url(&chain, &block, &contract);
         assert_eq!(&url, "http://dummy/chains/main/blocks/head/context/contracts/tz3PgFHdYvEGEbUo1pUJmuNH8fgc8cwARKfC/staked_balance");
+    }
+
+    #[test]
+    fn test_contract_unstaked_frozen_balance_url() {
+        let rpc_handler = RpcHandler::new("http://dummy").unwrap();
+        let chain = ChainArg::Main;
+        let block = BlockArg::Head { offset: 0 };
+        let contract = Contract::from_b58check("tz3PgFHdYvEGEbUo1pUJmuNH8fgc8cwARKfC").unwrap();
+        let url = rpc_handler.build_contract_unstaked_frozen_balance_url(&chain, &block, &contract);
+        assert_eq!(&url, "http://dummy/chains/main/blocks/head/context/contracts/tz3PgFHdYvEGEbUo1pUJmuNH8fgc8cwARKfC/unstaked_frozen_balance");
     }
 }
