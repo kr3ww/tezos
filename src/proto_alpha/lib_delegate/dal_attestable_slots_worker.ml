@@ -286,36 +286,56 @@ let update_streams_subscriptions state dal_node_rpc_ctxt delegate_ids =
   in
   subscribe_to_new_streams state dal_node_rpc_ctxt ~delegate_ids_to_add
 
+(** [prune_cache_before state ~prune_level] prunes all cache entries before
+    [~prune_level]. This is called by the public getter once per level, keeping memory
+    bounded without background maintenance. *)
+let prune_cache_before state ~prune_level =
+  Lwt_mutex.with_lock state.lock @@ fun () ->
+  Stdlib.Hashtbl.filter_map_inplace
+    (fun attested_level slots_by_delegate ->
+      if Int32.compare attested_level prune_level < 0 then None
+      else Some slots_by_delegate)
+    state.cache ;
+  Lwt.return_unit
+
 let get_dal_attestable_slots state dal_node_rpc_ctxt ~attestation_level
     delegate_ids =
   let open Lwt_syntax in
   let attested_level = Int32.succ attestation_level in
   let* () = update_streams_subscriptions state dal_node_rpc_ctxt delegate_ids in
-  Lwt_mutex.with_lock state.lock @@ fun () ->
-  match Stdlib.Hashtbl.find_opt state.cache attested_level with
-  | None ->
-      let* () = Events.(emit no_attestable_slot_at_level attested_level) in
-      return
-      @@ dal_attestable_slots dal_node_rpc_ctxt ~attestation_level delegate_ids
-  | Some slots_by_delegate ->
-      List.map_s
-        (fun delegate_id ->
-          match Delegate_id.Table.find_opt slots_by_delegate delegate_id with
-          | None ->
-              let* () =
-                Events.(
-                  emit
-                    no_attestable_slot_at_level_for_delegate
-                    (attested_level, delegate_id))
-              in
-              return
-                ( delegate_id,
-                  get_attestable_slots
-                    dal_node_rpc_ctxt
-                    delegate_id
-                    ~attested_level )
-          | Some slots -> return (delegate_id, Lwt_result_syntax.return @@ slots))
-        delegate_ids
+  let* dal_attestable_slots =
+    Lwt_mutex.with_lock state.lock @@ fun () ->
+    match Stdlib.Hashtbl.find_opt state.cache attested_level with
+    | None ->
+        let* () = Events.(emit no_attestable_slot_at_level attested_level) in
+        return
+        @@ dal_attestable_slots
+             dal_node_rpc_ctxt
+             ~attestation_level
+             delegate_ids
+    | Some slots_by_delegate ->
+        List.map_s
+          (fun delegate_id ->
+            match Delegate_id.Table.find_opt slots_by_delegate delegate_id with
+            | None ->
+                let* () =
+                  Events.(
+                    emit
+                      no_attestable_slot_at_level_for_delegate
+                      (attested_level, delegate_id))
+                in
+                return
+                  ( delegate_id,
+                    get_attestable_slots
+                      dal_node_rpc_ctxt
+                      delegate_id
+                      ~attested_level )
+            | Some slots ->
+                return (delegate_id, Lwt_result_syntax.return @@ slots))
+          delegate_ids
+  in
+  let* () = prune_cache_before state ~prune_level:attestation_level in
+  return dal_attestable_slots
 
 let create ~attestation_lag ~number_of_slots =
   {

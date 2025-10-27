@@ -20,6 +20,7 @@
     When the baker asks for attestable slots at level L for a set of delegates,
     the worker:
     - reconciles subscriptions with that set (subscribing for new delegates);
+    - prunes cached entries strictly older than L to keep memory bounded;
     - returns an immediate "snapshot" from the cache (falling back to the static
     RPC to get the attestable slots).
 
