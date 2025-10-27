@@ -4,6 +4,31 @@
 
 use crate::Error;
 
+/// Trait to implement how value are represented in RPC as argument
+pub trait RpcArg {
+    fn to_path(&self) -> String;
+}
+
+/// URL path builder that helps to build path of a URL
+// Follows [OCaml Resto.Path](https://gitlab.com/tezos/tezos/-/blob/master/resto/src/resto.mli#L177) patterns
+struct UrlPathBuilder<'a> {
+    path_segment: url::PathSegmentsMut<'a>,
+}
+
+impl UrlPathBuilder<'_> {
+    /// Add a path segment defined by [path].
+    pub fn add_suffix(&mut self, path: &str) -> &mut Self {
+        self.path_segment.push(&path);
+        self
+    }
+
+    /// Add a path segment representing the [arg] argument.
+    pub fn add_arg<Arg: RpcArg>(&mut self, arg: &Arg) -> &mut Self {
+        self.path_segment.push(&arg.to_path());
+        self
+    }
+}
+
 #[derive(Debug, Clone)]
 /// URL builder that helps to build a URL.
 struct UrlBuilder {
@@ -23,10 +48,14 @@ impl UrlBuilder {
         })
     }
 
-    pub fn path_segments_mut(&mut self) -> url::PathSegmentsMut<'_> {
-        self.url
-            .path_segments_mut()
-            .expect("Getting path segments from a base url")
+    /// Create a path builder for the URL.
+    pub fn path_builder(&mut self) -> UrlPathBuilder<'_> {
+        UrlPathBuilder {
+            path_segment: self
+                .url
+                .path_segments_mut()
+                .expect("Getting path segments from a base url"),
+        }
     }
 
     /// Build the URL.
