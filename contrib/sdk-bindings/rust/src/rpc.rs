@@ -533,6 +533,19 @@ impl RpcHandler {
 
         url_builder.build()
     }
+
+    /// Build the URL: `/chains/<chain_id>/is_bootstrapped`
+    pub fn build_chain_is_bootstrapped_url(&self, chain: &ChainArg) -> String {
+        let mut url_builder = self.url_builder.clone();
+
+        url_builder
+            .path_builder()
+            .add_suffix("chains")
+            .add_arg(chain)
+            .add_suffix("is_bootstrapped");
+
+        url_builder.build()
+    }
 }
 
 #[cfg(test)]
@@ -640,5 +653,13 @@ mod url_tests {
         let chain = ChainArg::Main;
         let url = rpc_handler.build_chain_id_url(&chain);
         assert_eq!(&url, "http://dummy/chains/main/chain_id");
+    }
+
+    #[test]
+    fn test_chain_is_bootstrapped_url() {
+        let rpc_handler = RpcHandler::new("http://dummy").unwrap();
+        let chain = ChainArg::Main;
+        let url = rpc_handler.build_chain_is_bootstrapped_url(&chain);
+        assert_eq!(&url, "http://dummy/chains/main/is_bootstrapped");
     }
 }
