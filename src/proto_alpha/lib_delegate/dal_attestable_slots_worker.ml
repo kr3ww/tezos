@@ -26,9 +26,7 @@ module Events = struct
       ~section
       ~name:"no_attestable_slot_at_level"
       ~level:Warning
-      ~msg:
-        "No attestable slots found at level {attested_level} in cache, falling \
-         back to static RPC"
+      ~msg:"No attestable slots found at level {attested_level} in cache"
       ("attested_level", Data_encoding.int32)
 
   let no_attestable_slot_at_level_for_delegate =
@@ -37,8 +35,7 @@ module Events = struct
       ~name:"no_attestable_slot_at_level_for_delegate"
       ~level:Warning
       ~msg:
-        "No attestable slots found at level {attested_level} for \
-         {delegate_id}, falling back to static RPC"
+        "No attestable slots found at level {attested_level} for {delegate_id}"
       ("attested_level", Data_encoding.int32)
       ("delegate_id", Delegate_id.encoding)
 
@@ -93,22 +90,6 @@ type t = {
   cache : (int32, slots_by_delegate) Stdlib.Hashtbl.t;
       (** Cache of attestable slots, keyed by attested levels. *)
 }
-
-let get_attestable_slots dal_node_rpc_ctxt delegate_id ~attested_level =
-  let pkh = Delegate_id.to_pkh delegate_id in
-  Tezos_rpc.Context.make_call
-    Tezos_dal_node_services.Services.get_attestable_slots
-    dal_node_rpc_ctxt
-    (((), Tezos_crypto.Signature.Of_V2.public_key_hash pkh), attested_level)
-    ()
-    ()
-
-let dal_attestable_slots (dal_node_rpc_ctxt : Tezos_rpc.Context.generic)
-    ~attestation_level =
-  let attested_level = Int32.succ attestation_level in
-  List.map (fun delegate_id ->
-      ( delegate_id,
-        get_attestable_slots dal_node_rpc_ctxt delegate_id ~attested_level ))
 
 (** [monitor_attestable_slots dal_node_rpc_ctxt ~delegate_id] opens a streamed RPC
     to the DAL node for the given [~delegate_id]. Each item emitted on the stream contains
@@ -318,20 +299,30 @@ let get_dal_attestable_slots state dal_node_rpc_ctxt ~attestation_level
   let attested_level = Int32.succ attestation_level in
   let* () = update_streams_subscriptions state dal_node_rpc_ctxt delegate_ids in
   let* dal_attestable_slots =
+    let empty_slots = Stdlib.List.init state.number_of_slots (fun _ -> false) in
     Lwt_mutex.with_lock state.lock @@ fun () ->
     match Stdlib.Hashtbl.find_opt state.cache attested_level with
     | None ->
         let* () = Events.(emit no_attestable_slot_at_level attested_level) in
-        return
-        @@ dal_attestable_slots
-             dal_node_rpc_ctxt
-             ~attestation_level
-             delegate_ids
+        let published_level =
+          Int32.(sub attested_level (of_int state.attestation_lag))
+        in
+        List.map_s
+          (fun delegate_id ->
+            return
+              ( delegate_id,
+                Lwt_result_syntax.return
+                @@ Types.Attestable_slots {slots = empty_slots; published_level}
+              ))
+          delegate_ids
     | Some slots_by_delegate ->
         List.map_s
           (fun delegate_id ->
             match Delegate_id.Table.find_opt slots_by_delegate delegate_id with
             | None ->
+                let published_level =
+                  Int32.(sub attested_level (of_int state.attestation_lag))
+                in
                 let* () =
                   Events.(
                     emit
@@ -340,10 +331,9 @@ let get_dal_attestable_slots state dal_node_rpc_ctxt ~attestation_level
                 in
                 return
                   ( delegate_id,
-                    get_attestable_slots
-                      dal_node_rpc_ctxt
-                      delegate_id
-                      ~attested_level )
+                    Lwt_result_syntax.return
+                    @@ Types.Attestable_slots
+                         {slots = empty_slots; published_level} )
             | Some slots ->
                 return (delegate_id, Lwt_result_syntax.return @@ slots))
           delegate_ids

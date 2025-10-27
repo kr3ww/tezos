@@ -21,8 +21,8 @@
     the worker:
     - reconciles subscriptions with that set (subscribing for new delegates);
     - prunes cached entries strictly older than L to keep memory bounded;
-    - returns an immediate "snapshot" from the cache (falling back to the static
-    RPC to get the attestable slots).
+    - returns an immediate "snapshot" from the cache (defaulting to an all-false
+      bitset if nothing has been observed yet).
 
     The worker's purpose is to decouple the critical consensus path from DAL
     RPC latency: streams advance in the background, therefore the cache can serve
