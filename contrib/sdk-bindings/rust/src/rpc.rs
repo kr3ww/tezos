@@ -520,6 +520,19 @@ impl RpcHandler {
 
         url_builder.build()
     }
+
+    /// Build the URL: `/chains/<chain_id>/chain_id`
+    pub fn build_chain_id_url(&self, chain: &ChainArg) -> String {
+        let mut url_builder = self.url_builder.clone();
+
+        url_builder
+            .path_builder()
+            .add_suffix("chains")
+            .add_arg(chain)
+            .add_suffix("chain_id");
+
+        url_builder.build()
+    }
 }
 
 #[cfg(test)]
@@ -619,5 +632,13 @@ mod url_tests {
         let block = BlockArg::Head { offset: 0 };
         let url = rpc_handler.build_block_protocols_url(&chain, &block);
         assert_eq!(&url, "http://dummy/chains/main/blocks/head/protocols");
+    }
+
+    #[test]
+    fn test_chain_id_url() {
+        let rpc_handler = RpcHandler::new("http://dummy").unwrap();
+        let chain = ChainArg::Main;
+        let url = rpc_handler.build_chain_id_url(&chain);
+        assert_eq!(&url, "http://dummy/chains/main/chain_id");
     }
 }
