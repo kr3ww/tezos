@@ -11,6 +11,12 @@ pub trait RpcArg {
     fn to_path(&self) -> String;
 }
 
+impl RpcArg for u8 {
+    fn to_path(&self) -> String {
+        self.to_string()
+    }
+}
+
 #[derive(Debug, uniffi::Enum)]
 /// Chain RPC argument
 // Follows [Lib_shell_services.Block_services.chain_arg](https://gitlab.com/tezos/tezos/-/blob/master/src/lib_shell_services/block_services.ml?ref_type=heads#L175) implementation
@@ -119,6 +125,13 @@ mod arg_tests {
 
     fn test_arg<T: RpcArg>(arg: T, path: &str) {
         assert_eq!(&arg.to_path(), path);
+    }
+
+    #[test]
+    fn test_u8_arg() {
+        test_arg(u8::MIN, "0");
+        test_arg(u8::MAX, "255");
+        test_arg(37, "37");
     }
 
     #[test]
@@ -443,6 +456,36 @@ impl RpcHandler {
 
         url_builder.build()
     }
+
+    #[uniffi::method(default(version = None, successor_level = false))]
+    /// Build the URL: `/chains/<chain_id>/blocks/<block_id>/helpers/scripts/simulate_operation?version=<version>&successor_level`
+    pub fn build_simulate_operation_url(
+        &self,
+        chain: &ChainArg,
+        block: &BlockArg,
+        version: Option<u8>,
+        successor_level: bool,
+    ) -> String {
+        let mut url_builder = self.url_builder.clone();
+
+        url_builder
+            .path_builder()
+            .add_suffix("chains")
+            .add_arg(chain)
+            .add_suffix("blocks")
+            .add_arg(block)
+            .add_suffix("helpers")
+            .add_suffix("scripts")
+            .add_suffix("simulate_operation");
+
+        url_builder
+            .query_builder()
+            .field_opt("version", version)
+            .flag("successor_level", successor_level)
+            .seal();
+
+        url_builder.build()
+    }
 }
 
 #[cfg(test)]
@@ -498,5 +541,29 @@ mod url_tests {
         let contract = Contract::from_b58check("tz3PgFHdYvEGEbUo1pUJmuNH8fgc8cwARKfC").unwrap();
         let url = rpc_handler.build_contract_delegate_url(&chain, &block, &contract);
         assert_eq!(&url, "http://dummy/chains/main/blocks/head/context/contracts/tz3PgFHdYvEGEbUo1pUJmuNH8fgc8cwARKfC/delegate");
+    }
+
+    #[test]
+    fn test_simulate_operation_url() {
+        let rpc_handler = RpcHandler::new("http://dummy").unwrap();
+        let chain = ChainArg::Main;
+        let block = BlockArg::Head { offset: 0 };
+        let url = rpc_handler.build_simulate_operation_url(&chain, &block, None, false);
+        assert_eq!(
+            &url,
+            "http://dummy/chains/main/blocks/head/helpers/scripts/simulate_operation"
+        );
+        let version = 1;
+        let successor_level = true;
+        let url = rpc_handler.build_simulate_operation_url(
+            &chain,
+            &block,
+            Some(version),
+            successor_level,
+        );
+        assert_eq!(
+                &url,
+                "http://dummy/chains/main/blocks/head/helpers/scripts/simulate_operation?version=1&successor_level"
+            );
     }
 }
