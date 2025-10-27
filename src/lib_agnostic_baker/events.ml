@@ -18,7 +18,7 @@ let starting_agent =
     ~alternative_color
     ~level:Notice
     ~name:"starting_agent"
-    ~msg:"starting {agent} for protocol {proto}"
+    ~msg:"--->starting {agent} for protocol {proto}"
     ("agent", string)
     ("proto", Protocol_hash.encoding)
     ~pp2:Protocol_hash.pp_short
@@ -29,7 +29,7 @@ let agent_running =
     ~alternative_color
     ~level:Notice
     ~name:"agent_running"
-    ~msg:"{agent} for protocol {proto} is now running"
+    ~msg:"--->{agent} for protocol {proto} is now running"
     ("agent", string)
     ("proto", Protocol_hash.encoding)
     ~pp2:Protocol_hash.pp_short
@@ -39,7 +39,7 @@ let stopping_agent =
     ~section
     ~level:Notice
     ~name:"stopping_agent"
-    ~msg:"stopping {agent} for protocol {proto}"
+    ~msg:"--->stopping {agent} for protocol {proto}"
     ("agent", string)
     ("proto", Protocol_hash.encoding)
     ~pp2:Protocol_hash.pp_short
@@ -50,7 +50,7 @@ let starting_daemon =
     ~alternative_color
     ~level:Notice
     ~name:"starting_daemon"
-    ~msg:"starting {agent} daemon"
+    ~msg:"--->starting {agent} daemon"
     ("agent", string)
 
 let stopping_daemon =
@@ -58,7 +58,7 @@ let stopping_daemon =
     ~section
     ~level:Notice
     ~name:"stopping_daemon"
-    ~msg:"stopping {agent} daemon"
+    ~msg:"--->stopping {agent} daemon"
     ("agent", string)
 
 let protocol_encountered =
@@ -66,7 +66,7 @@ let protocol_encountered =
     ~section
     ~level:Notice
     ~name:"protocol_encountered"
-    ~msg:"the {status} protocol {proto_hash} was encountered"
+    ~msg:"--->the {status} protocol {proto_hash} was encountered"
     ("status", Parameters.status_encoding)
     ~pp1:Parameters.pp_status
     ("proto_hash", Protocol_hash.encoding)
@@ -78,8 +78,8 @@ let become_old_agent =
     ~level:Notice
     ~name:"become_old_agent"
     ~msg:
-      "The old {agent} for protocol {proto_hash} will be shut down at level \
-       {level_to_kill}."
+      "--->The old {agent} for protocol {proto_hash} will be shut down at \
+       level {level_to_kill}."
     ("agent", string)
     ("proto_hash", Protocol_hash.encoding)
     ~pp2:Protocol_hash.pp_short
@@ -101,7 +101,7 @@ let period_status =
     ~level:Notice
     ~name:"period_status"
     ~msg:
-      "new block ({block}) on {period} period (remaining period duration \
+      "--->new block ({block}) on {period} period (remaining period duration \
        {remaining})"
     ("block", Block_hash.encoding)
     ("period", string)
@@ -114,7 +114,7 @@ let cannot_connect =
     ~alternative_color
     ~level:Error
     ~name:"cannot_connect"
-    ~msg:"Cannot connect to node. {message}"
+    ~msg:"--->Cannot connect to node. {message}"
     ~pp1:Format.pp_print_string
     ("message", Data_encoding.string)
 
@@ -124,7 +124,7 @@ let node_version_check_bypass =
     ~section
     ~name:"node_version_check_bypass"
     ~level:Warning
-    ~msg:"Compatibility between node version and baker version by passed"
+    ~msg:"--->Compatibility between node version and baker version by passed"
     ()
 
 let deprecated_adaptive_issuance_vote =
