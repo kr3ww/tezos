@@ -149,6 +149,11 @@ struct
     let max_job_age_us t = Flush_worker.max_job_age_us t.flush_worker
   end
 
+  let update_fsync_metrics t =
+    Stats.set_fsync_metrics
+      ~queue_depth:(Fsync_metrics.queue_depth t)
+      ~max_job_age_us:(Fsync_metrics.max_job_age_us t)
+
   let enqueue_async_fsync t ~dict_flushed ~suffix_flushed =
     if (not t.use_fsync) || (not dict_flushed && not suffix_flushed) then Ok ()
     else
@@ -160,16 +165,22 @@ struct
             Control.fsync t.control)
       in
       Queue.push job t.pending_async_fsyncs;
+      update_fsync_metrics t;
       Ok ()
 
   let rec wait_for_pending_fsyncs t =
-    if Queue.is_empty t.pending_async_fsyncs then Ok ()
+    if Queue.is_empty t.pending_async_fsyncs then (
+      update_fsync_metrics t;
+      Ok ())
     else
       let job = Queue.pop t.pending_async_fsyncs in
       match Flush_worker.await job with
-      | Ok () -> wait_for_pending_fsyncs t
+      | Ok () ->
+          update_fsync_metrics t;
+          wait_for_pending_fsyncs t
       | Error _ as err ->
           Queue.clear t.pending_async_fsyncs;
+          update_fsync_metrics t;
           err
 
   let wait_for_pending_fsyncs_with_map t map_error =

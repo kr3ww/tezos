@@ -80,6 +80,8 @@ module File_manager = struct
     mutable auto_suffix : int;
     mutable auto_index : int;
     mutable flush : int;
+    mutable fsync_queue_depth : int;
+    mutable fsync_max_job_age_us : int;
   }
   [@@deriving irmin]
 end
@@ -297,6 +299,9 @@ module type Sigs = sig
   val incr_fm_field : File_manager.field -> unit
   (** [incr_fm_field field] increments the chosen stats field for the
       {!File_manager} *)
+
+  val set_fsync_metrics : queue_depth:int -> max_job_age_us:int -> unit
+  (** Record the current async fsync queue depth and age in microseconds. *)
 
   val report_latest_gc : Latest_gc.stats -> unit
   (** [report_latest_gc gc_stats] sets [(get ()).latest_gc] to the stats of the

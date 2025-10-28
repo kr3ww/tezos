@@ -151,6 +151,8 @@ module File_manager = struct
       auto_suffix = 0;
       auto_index = 0;
       flush = 0;
+      fsync_queue_depth = 0;
+      fsync_max_job_age_us = 0;
     }
 
   (* NOTE type [stat] is an abstract type in stats.mli *)
@@ -168,6 +170,12 @@ module File_manager = struct
     t.dict_flushes <- 0;
     t.suffix_flushes <- 0;
     t.index_flushes <- 0;
+    t.auto_dict <- 0;
+    t.auto_suffix <- 0;
+    t.auto_index <- 0;
+    t.flush <- 0;
+    t.fsync_queue_depth <- 0;
+    t.fsync_max_job_age_us <- 0;
     ()
 
   let clear (t : stat) = clear' (export t)
@@ -194,6 +202,13 @@ module File_manager = struct
       | Auto_suffix -> t.auto_suffix <- t.auto_suffix + 1
       | Auto_index -> t.auto_index <- t.auto_index + 1
       | Flush -> t.flush <- t.flush + 1
+    in
+    Metrics.update t (Metrics.Mutate f)
+
+  let set_fsync_metrics t ~queue_depth ~max_job_age_us =
+    let f state =
+      state.fsync_queue_depth <- queue_depth;
+      state.fsync_max_job_age_us <- max_job_age_us
     in
     Metrics.update t (Metrics.Mutate f)
 end
@@ -301,4 +316,7 @@ let get_offset_stats () =
   }
 
 let incr_fm_field field = File_manager.update ~field s.file_manager
+
+let set_fsync_metrics ~queue_depth ~max_job_age_us =
+  File_manager.set_fsync_metrics s.file_manager ~queue_depth ~max_job_age_us
 let report_latest_gc x = Latest_gc.update x s.latest_gc
