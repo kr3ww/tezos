@@ -40,6 +40,7 @@ struct
       mutex : Mutex.t;
       cond : Condition.t;
       mutable result : (unit, Errs.t) result option;
+      enqueued_at : Mtime_clock.counter;
     }
 
     type t = {
@@ -48,6 +49,17 @@ struct
       cond : Condition.t;
       mutable worker : Thread.t option;
     }
+
+    let queue_depth t = Queue.length t.queue
+
+    let max_job_age_us t =
+      Queue.fold
+        (fun acc job ->
+          let elapsed =
+            Mtime_clock.count job.enqueued_at |> Mtime.span_to_us |> int_of_float
+          in
+          max acc elapsed)
+        0 t.queue
 
     let rec worker_loop t =
       Mutex.lock t.mutex;
@@ -73,6 +85,7 @@ struct
           mutex = Mutex.create ();
           cond = Condition.create ();
           result = None;
+          enqueued_at = Mtime_clock.counter ();
         }
       in
       Mutex.lock t.mutex;
@@ -129,6 +142,12 @@ struct
     flush_worker : Flush_worker.t;
     pending_async_fsyncs : Flush_worker.job Queue.t;
   }
+
+  module Fsync_metrics = struct
+    let queue_depth t = Flush_worker.queue_depth t.flush_worker
+
+    let max_job_age_us t = Flush_worker.max_job_age_us t.flush_worker
+  end
 
   let enqueue_async_fsync t ~dict_flushed ~suffix_flushed =
     if (not t.use_fsync) || (not dict_flushed && not suffix_flushed) then Ok ()

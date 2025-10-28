@@ -69,6 +69,11 @@ module type S = sig
 
   type t
 
+  module Fsync_metrics : sig
+    val queue_depth : t -> int
+    val max_job_age_us : t -> int
+  end
+
   (** A series of getters to the underlying files managed. *)
 
   val control : t -> Control.t
