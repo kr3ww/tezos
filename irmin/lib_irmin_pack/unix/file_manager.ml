@@ -34,6 +34,50 @@ struct
   module Sparse = Sparse_file.Make (Io)
   module Lower = Lower.Make (Io) (Errs)
 
+  let warm_prefix_chunk_bytes = 1 lsl 20
+
+  let warm_prefix_into_cache prefix =
+    let buffer = Bytes.create warm_prefix_chunk_bytes in
+    let chunk_size = Bytes.length buffer in
+    let total = ref 0 in
+    let aborted = ref false in
+    let timer = Mtime_clock.counter () in
+    let warm_range ~off ~len =
+      let rec loop off remaining =
+        if remaining > 0 && not !aborted then
+          let to_read = min remaining chunk_size in
+          match
+            Errs.catch (fun () ->
+                Sparse.read_range_exn prefix ~off ~min_len:to_read
+                  ~max_len:to_read buffer)
+          with
+          | Ok read when read > 0 ->
+              total := !total + read;
+              loop Int63.Syntax.(off + Int63.of_int read) (remaining - read)
+          | Ok _ -> ()
+          | Error err ->
+              aborted := true;
+              [%log.warn
+                "Aborting context prefix cache warm-up at offset %a: %a"
+                  Int63.pp off (Irmin.Type.pp Errs.t) err]
+      in
+      loop off len
+    in
+    let iteration =
+      Sparse.iter prefix (fun ~off ~len ->
+          if not !aborted then warm_range ~off ~len)
+    in
+    match (iteration, !aborted) with
+    | Ok (), false ->
+        let duration = Mtime_clock.count timer |> Mtime.span_to_us in
+        [%log.debug
+          "Context prefix cache warmed (%d bytes) in %.0fus" !total duration]
+    | Ok (), true -> ()
+    | Error err, _ ->
+        [%log.warn
+          "Failed to iterate over context prefix while warming cache: %a"
+            (Irmin.Type.pp Errs.t) err]
+
   type after_reload_consumer = { after_reload : unit -> (unit, Errs.t) result }
   type after_flush_consumer = { after_flush : unit -> unit }
 
@@ -233,9 +277,10 @@ struct
     let* some_prefix = open_prefix ~root:t.root ~generation ~mapping_size in
     match some_prefix with
     | None -> Ok ()
-    | Some _ ->
+    | Some prefix ->
         let prev_prefix = t.prefix in
         t.prefix <- some_prefix;
+        warm_prefix_into_cache prefix;
         let* () = notify_reload_consumers t.prefix_consumers in
         Option.might Sparse.close prev_prefix
 
