@@ -329,6 +329,13 @@ module Make (Serde : Serde.S) (Io : Io.S) = struct
     tmp_path : string option;
   }
 
+  let fsync_parent_directory path =
+    let dir = Filename.dirname path in
+    let flags = [Unix.O_RDONLY; Unix.O_CLOEXEC] in
+    Io.catch_misc_error (fun () ->
+        let fd = Unix.openfile dir flags 0 in
+        Fun.protect ~finally:(fun () -> Unix.close fd) (fun () -> Unix.fsync fd))
+
   let write io payload =
     let s = Serde.to_bin_string payload in
     Io.write_string io ~off:Int63.zero s
@@ -344,8 +351,26 @@ module Make (Serde : Serde.S) (Io : Io.S) = struct
           let* io_tmp = Io.create ~path:tmp_path ~overwrite:true in
           t.io <- io_tmp;
           let* () = write io_tmp payload in
-          let+ () = Io.move_file ~src:tmp_path ~dst:t.path in
-          t.payload <- payload
+          let* () = Io.fsync io_tmp in
+          let* () = Io.move_file ~src:tmp_path ~dst:t.path in
+          let* () = fsync_parent_directory t.path in
+          let* () = Io.close t.io in
+          let* io =
+            match Io.open_ ~path:t.path ~readonly:false with
+            | Ok io -> Ok io
+            | Error (`No_such_file_or_directory p) ->
+                Error
+                  (`Sys_error
+                    (Fmt.str "%s: no such file or directory after rename" p))
+            | Error `Not_a_file ->
+                Error
+                  (`Sys_error
+                    (Fmt.str "%s: not a regular file after rename" t.path))
+            | Error (`Io_misc _ as e) -> Error e
+          in
+          t.io <- io;
+          t.payload <- payload;
+          Ok ()
 
   let read io =
     let open Result_syntax in
