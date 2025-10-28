@@ -86,16 +86,6 @@ val await_protocol_activation :
 val fetch_dal_config :
   #Protocol_client_context.rpc_context -> Cryptobox.Config.t tzresult Lwt.t
 
-(** [dal_attestable_slots ctxt ~attestation_level delegates_slots] calls the DAL
-    node RPC GET /profiles/<pkh>/attested_levels/<level>/attestable_slots/<pkh>
-    for each of the delegates in [delegate_infos] and returns the corresponding
-    promises. *)
-val dal_attestable_slots :
-  Tezos_rpc.Context.generic ->
-  attestation_level:int32 ->
-  Baking_state.delegate_info list ->
-  Baking_state.dal_attestable_slots
-
 (** [get_dal_profiles ctxt delegates] calls the DAL node RPC GET
     /profiles/ to retrieve the DAL node's profiles. *)
 val get_dal_profiles :

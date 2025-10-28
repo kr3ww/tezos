@@ -45,6 +45,9 @@ module Delegate_infos : sig
       no duplicates, the associated slot is the first one. *)
   val own_delegates : t -> delegate_info list
 
+  (** Returns the list of the delegate ids from [own_delegates]. *)
+  val own_delegate_ids : t -> Delegate_id.t list
+
   (** Returns, among our *own* delegates, the delegate (together with its
       first attesting slot) that owns the given round, if any. *)
   val own_round_owner :
@@ -87,14 +90,6 @@ val compute_delegate_infos :
   delegate_infos tzresult Lwt.t
 
 (** {2 Consensus operations types functions} *)
-
-(* An association list between delegates and promises for their DAL attestations
-   at some level (as obtained through the [get_attestable_slots] RPC). See usage
-   in {!level_state}. *)
-type dal_attestable_slots =
-  (Delegate_id.t
-  * Tezos_dal_node_services.Types.attestable_slots tzresult Lwt.t)
-  list
 
 type consensus_vote_kind = Attestation | Preattestation
 
@@ -322,11 +317,6 @@ type level_state = {
   next_level_latest_forge_request : Round.t option;
       (** Some if a forge request has been sent for the next level on the given
           round *)
-  dal_attestable_slots : dal_attestable_slots;
-      (** For each (own) delegate having a DAL slot at the current level, store
-          a promise to obtain the attestable slots for that level. *)
-  next_level_dal_attestable_slots : dal_attestable_slots;
-      (** and similarly for the next level *)
 }
 
 val pp_level_state : Format.formatter -> level_state -> unit
@@ -473,6 +463,7 @@ type global_state = {
   constants : Constants.t;
   round_durations : Round.round_durations;
   operation_worker : Operation_worker.t;
+  dal_attestable_slots_worker : Dal_attestable_slots_worker.t;
   mutable forge_worker_hooks : forge_worker_hooks;
   validation_mode : validation_mode;
   delegates : Key.t list;

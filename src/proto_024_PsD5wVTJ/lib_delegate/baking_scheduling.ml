@@ -617,7 +617,7 @@ let create_round_durations constants =
     (Round.Durations.create ~first_round_duration ~delay_increment_per_round)
 
 let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
-    config operation_worker round_durations
+    config operation_worker round_durations dal_attestable_slots_worker
     ~(current_proposal : Baking_state.proposal) ?constants delegates =
   let open Lwt_result_syntax in
   (* FIXME: https://gitlab.com/tezos/tezos/-/issues/7391
@@ -647,6 +647,7 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
       constants;
       round_durations;
       operation_worker;
+      dal_attestable_slots_worker;
       forge_worker_hooks =
         {
           push_request = (fun _ -> assert false);
@@ -694,26 +695,6 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
     else None
   in
   let current_level = current_proposal.block.shell.level in
-  let dal_attestable_slots =
-    Option.fold
-      ~none:[]
-      ~some:(fun dal_node_rpc_ctxt ->
-        Node_rpc.dal_attestable_slots
-          dal_node_rpc_ctxt
-          ~attestation_level:current_level
-          (Delegate_infos.own_delegates delegate_infos))
-      dal_node_rpc_ctxt
-  in
-  let next_level_dal_attestable_slots =
-    Option.fold
-      ~none:[]
-      ~some:(fun dal_node_rpc_ctxt ->
-        Node_rpc.dal_attestable_slots
-          dal_node_rpc_ctxt
-          ~attestation_level:(Int32.succ current_level)
-          (Delegate_infos.own_delegates next_level_delegate_infos))
-      dal_node_rpc_ctxt
-  in
   let level_state =
     {
       current_level;
@@ -726,8 +707,6 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
       delegate_infos;
       next_level_delegate_infos;
       next_level_latest_forge_request = None;
-      dal_attestable_slots;
-      next_level_dal_attestable_slots;
     }
   in
   let* round_state =
@@ -956,7 +935,8 @@ let try_resolve_consensus_keys cctxt key =
       in
       try_find_delegate_key levels_to_inspect
 
-let register_dal_profiles cctxt dal_node_rpc_ctxt delegates =
+let register_dal_profiles cctxt dal_node_rpc_ctxt dal_attestable_slots_worker
+    delegates =
   let open Lwt_result_syntax in
   let*! delegates = List.map_s (try_resolve_consensus_keys cctxt) delegates in
   let register dal_ctxt =
@@ -976,7 +956,15 @@ let register_dal_profiles cctxt dal_node_rpc_ctxt delegates =
             warn ()
           else Lwt.return_unit
     in
-    Node_rpc.register_dal_profiles dal_ctxt delegates
+    let* () = Node_rpc.register_dal_profiles dal_ctxt delegates in
+    let delegate_ids = List.map Delegate_id.of_pkh delegates in
+    let*! () =
+      Dal_attestable_slots_worker.update_streams_subscriptions
+        dal_attestable_slots_worker
+        dal_ctxt
+        delegate_ids
+    in
+    return_unit
   in
   Option.iter_es
     (fun dal_ctxt ->
@@ -1016,10 +1004,19 @@ let run cctxt ?dal_node_rpc_ctxt ?canceler ?(stop_on_event = fun _ -> false)
   in
   let*? round_durations = create_round_durations constants in
   let*! operation_worker = Operation_worker.run ~round_durations cctxt in
+  let dal_attestable_slots_worker =
+    Dal_attestable_slots_worker.create
+      ~attestation_lag:constants.parametric.dal.attestation_lag
+      ~number_of_slots:constants.parametric.dal.number_of_slots
+  in
   Option.iter
     (fun canceler ->
       Lwt_canceler.on_cancel canceler (fun () ->
           let*! _ = Operation_worker.shutdown_worker operation_worker in
+          let*! () =
+            Dal_attestable_slots_worker.shutdown_worker
+              dal_attestable_slots_worker
+          in
           Lwt.return_unit))
     canceler ;
   let* initial_state =
@@ -1030,6 +1027,7 @@ let run cctxt ?dal_node_rpc_ctxt ?canceler ?(stop_on_event = fun _ -> false)
       config
       operation_worker
       round_durations
+      dal_attestable_slots_worker
       ~current_proposal
       ~constants
       delegates
@@ -1038,6 +1036,7 @@ let run cctxt ?dal_node_rpc_ctxt ?canceler ?(stop_on_event = fun _ -> false)
     register_dal_profiles
       cctxt
       initial_state.global_state.dal_node_rpc_ctxt
+      dal_attestable_slots_worker
       delegates
   in
   let cloned_block_stream = Lwt_stream.clone heads_stream in
