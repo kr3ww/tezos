@@ -148,8 +148,6 @@ and level_update = {
     current_round:Round.t ->
     delegate_slots:delegate_slots ->
     next_level_delegate_slots:delegate_slots ->
-    dal_attestable_slots:dal_attestable_slots ->
-    next_level_dal_attestable_slots:dal_attestable_slots ->
     (state * action) Lwt.t;
 }
 
@@ -513,42 +511,30 @@ let only_if_dal_feature_enabled state ~default_value f =
 let process_dal_rpc_result state delegate level round =
   let open Lwt_result_syntax in
   function
-  | `RPC_timeout ->
-      let*! () =
-        Events.(emit failed_to_get_dal_attestations_in_time (delegate, level))
-      in
+  | Tezos_dal_node_services.Types.Not_in_committee ->
+      let*! () = Events.(emit not_in_dal_committee (delegate, level)) in
       return_none
-  | `RPC_result (Error errs) ->
-      let*! () =
-        Events.(emit failed_to_get_dal_attestations (delegate, errs))
+  | Attestable_slots {slots; published_level} ->
+      let number_of_slots =
+        state.global_state.constants.parametric.dal.number_of_slots
       in
-      return_none
-  | `RPC_result (Ok res) -> (
-      match res with
-      | Tezos_dal_node_services.Types.Not_in_committee ->
-          let*! () = Events.(emit not_in_dal_committee (delegate, level)) in
-          return_none
-      | Attestable_slots {slots; published_level} ->
-          let number_of_slots =
-            state.global_state.constants.parametric.dal.number_of_slots
-          in
-          let dal_attestation =
-            List.fold_left_i
-              (fun i acc flag ->
-                match Dal.Slot_index.of_int_opt ~number_of_slots i with
-                | Some index when flag -> Dal.Attestation.commit acc index
-                | None | Some _ -> acc)
-              Dal.Attestation.empty
-              slots
-          in
-          let dal_content = {attestation = dal_attestation} in
-          let*! () =
-            Events.(
-              emit
-                attach_dal_attestation
-                (delegate, dal_content, published_level, level, round))
-          in
-          return_some dal_content)
+      let dal_attestation =
+        List.fold_left_i
+          (fun i acc flag ->
+            match Dal.Slot_index.of_int_opt ~number_of_slots i with
+            | Some index when flag -> Dal.Attestation.commit acc index
+            | None | Some _ -> acc)
+          Dal.Attestation.empty
+          slots
+      in
+      let dal_content = {attestation = dal_attestation} in
+      let*! () =
+        Events.(
+          emit
+            attach_dal_attestation
+            (delegate, dal_content, published_level, level, round))
+      in
+      return_some dal_content
 
 let may_get_dal_content state consensus_vote =
   let open Lwt_result_syntax in
@@ -558,30 +544,24 @@ let may_get_dal_content state consensus_vote =
       vote_consensus_content.round )
   in
   let delegate_id = Delegate.delegate_id delegate in
-  let promise_opt =
-    List.assoc_opt
-      ~equal:Delegate_id.equal
-      delegate_id
-      state.level_state.dal_attestable_slots
+  let*! attestable_slots =
+    only_if_dal_feature_enabled
+      state
+      ~default_value:[]
+      (fun dal_node_rpc_ctxt ->
+        Dal_attestable_slots_worker.get_dal_attestable_slots
+          state.global_state.dal_attestable_slots_worker
+          dal_node_rpc_ctxt
+          ~attestation_level:level
+          [delegate_id])
   in
-  match promise_opt with
+  let attestable_slots_opt =
+    List.assoc_opt ~equal:Delegate_id.equal delegate_id attestable_slots
+  in
+  match attestable_slots_opt with
   | None -> return_none
-  | Some promise ->
-      let*! res =
-        (* Normally we'd just check the state of the promise and return the
-           resolved value or an error if the promise is still pending. However,
-           tests that bake in the past would fail, because there would not be
-           sufficient time to get the answer from the DAL node. Therefore, we
-           wait for a bit for the DAL node to provide an answer. *)
-        Lwt.pick
-          [
-            (let*! () = Lwt_unix.sleep 0.75 in
-             Lwt.return `RPC_timeout);
-            (let*! tz_res = promise in
-             Lwt.return (`RPC_result tz_res));
-          ]
-      in
-      process_dal_rpc_result state delegate_id level round res
+  | Some attestable_slots ->
+      process_dal_rpc_result state delegate_id level round attestable_slots
 
 let is_authorized (global_state : global_state) highwatermarks consensus_vote =
   let {delegate; vote_consensus_content; _} = consensus_vote in
@@ -1125,35 +1105,11 @@ let update_to_level state level_update =
        new_level_proposal
        round_durations [@profiler.record_f {verbosity = Debug} "compute round"])
   in
-  let*! dal_attestable_slots, next_level_dal_attestable_slots =
-    only_if_dal_feature_enabled
-      state
-      ~default_value:([], [])
-      (fun dal_node_rpc_ctxt ->
-        let dal_attestable_slots =
-          if Int32.(new_level = succ state.level_state.current_level) then
-            state.level_state.next_level_dal_attestable_slots
-          else
-            Node_rpc.dal_attestable_slots
-              dal_node_rpc_ctxt
-              ~attestation_level:new_level
-              (Delegate_slots.own_delegates delegate_slots)
-        in
-        let next_level_dal_attestable_slots =
-          Node_rpc.dal_attestable_slots
-            dal_node_rpc_ctxt
-            ~attestation_level:(Int32.succ new_level)
-            (Delegate_slots.own_delegates next_level_delegate_slots)
-        in
-        Lwt.return (dal_attestable_slots, next_level_dal_attestable_slots))
-  in
   let*! new_state =
     (compute_new_state
        ~current_round
        ~delegate_slots
        ~next_level_delegate_slots
-       ~dal_attestable_slots
-       ~next_level_dal_attestable_slots
      [@profiler.record_s {verbosity = Debug} "compute new state"])
   in
   return new_state

@@ -155,6 +155,12 @@ module Delegate_slots = struct
 
   let own_delegates slots = slots.own_delegates
 
+  let own_delegate_ids t =
+    List.map
+      (fun delegate_info ->
+        Baking_state_types.Delegate.delegate_id delegate_info.delegate)
+      t.own_delegates
+
   let own_slot_owner slots ~slot = SlotMap.find slot slots.own_delegate_slots
 
   let find_first_slot_from slots ~slot =
@@ -174,11 +180,6 @@ module Delegate_slots = struct
 end
 
 type delegate_slots = Delegate_slots.t
-
-type dal_attestable_slots =
-  (Delegate_id.t
-  * Tezos_dal_node_services.Types.attestable_slots tzresult Lwt.t)
-  list
 
 type proposal = {block : block_info; predecessor : block_info}
 
@@ -236,10 +237,9 @@ type prepared_block = {
 }
 
 (* The fields {current_level}, {delegate_slots}, {next_level_delegate_slots},
-   {next_level_latest_forge_request}, {dal_attestable_slots},
-   {next_level_dal_attestable_slots} are updated only when we receive a block at
-   a different level than {current_level}.  Note that this means that there is
-   always a {latest_proposal}, which may be our own baked block. *)
+   {next_level_latest_forge_request}, are updated only when we receive a block at
+   a different level than {current_level}. Note that this means that there is always
+   a {latest_proposal}, which may be our own baked block. *)
 type level_state = {
   current_level : int32;
   latest_proposal : proposal;
@@ -254,8 +254,6 @@ type level_state = {
   delegate_slots : delegate_slots;
   next_level_delegate_slots : delegate_slots;
   next_level_latest_forge_request : Round.t option;
-  dal_attestable_slots : dal_attestable_slots;
-  next_level_dal_attestable_slots : dal_attestable_slots;
 }
 
 type phase =
@@ -520,8 +518,10 @@ type global_state = {
   constants : Constants.t;
   (* round durations *)
   round_durations : Round.round_durations;
-  (* worker that monitor and aggregates new operations *)
+  (* worker that monitors and aggregates new operations *)
   operation_worker : Operation_worker.t;
+  (* worker that retrieves DAL attestable slots from the DAL node *)
+  dal_attestable_slots_worker : Dal_attestable_slots_worker.t;
   (* hooks to the consensus and block forge worker *)
   mutable forge_worker_hooks : forge_worker_hooks;
   (* the validation mode used by the baker*)
@@ -1221,8 +1221,6 @@ let pp_level_state fmt
       delegate_slots;
       next_level_delegate_slots;
       next_level_latest_forge_request;
-      dal_attestable_slots = _;
-      next_level_dal_attestable_slots = _;
     } =
   Format.fprintf
     fmt

@@ -70,6 +70,11 @@ let create_state cctxt ?dal_node_rpc_ctxt ?synchronize ?monitor_node_mempool
       ~round_durations
       cctxt
   in
+  let dal_attestable_slots_worker =
+    Dal_attestable_slots_worker.create
+      ~attestation_lag:constants.parametric.dal.attestation_lag
+      ~number_of_slots:constants.parametric.dal.number_of_slots
+  in
   Baking_scheduling.create_initial_state
     cctxt
     ?dal_node_rpc_ctxt
@@ -78,6 +83,7 @@ let create_state cctxt ?dal_node_rpc_ctxt ?synchronize ?monitor_node_mempool
     config
     operation_worker
     round_durations
+    dal_attestable_slots_worker
     ~current_proposal
     ~constants
     delegates
