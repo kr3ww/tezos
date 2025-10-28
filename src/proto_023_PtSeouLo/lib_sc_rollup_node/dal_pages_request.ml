@@ -259,7 +259,7 @@ let slot_id_is_valid
         ~published_level:slot_id.published_level
   | _ -> false
 
-let page_id_is_valid
+let _page_id_is_valid
     (dal_constants : Octez_smart_rollup.Rollup_constants.dal_constants)
     ~dal_activation_level ~origination_level ~inbox_level
     Dal.Page.{slot_id; page_index} ~dal_attested_slots_validity_lag =
@@ -308,32 +308,19 @@ let slot_pages
 
 let page_content
     (dal_constants : Octez_smart_rollup.Rollup_constants.dal_constants)
-    ~dal_activation_level ~inbox_level node_ctxt ~attestation_threshold_percent
-    ~restricted_commitments_publishers page_id ~dal_attested_slots_validity_lag
-    =
+    ~dal_activation_level:_ ~inbox_level node_ctxt
+    ~attestation_threshold_percent ~restricted_commitments_publishers page_id
+    ~dal_attested_slots_validity_lag:_ =
   let open Lwt_result_syntax in
-  let Node_context.{genesis_info = {level = origination_level; _}; _} =
-    node_ctxt
+  let Node_context.{genesis_info = {level = _; _}; _} = node_ctxt in
+  let* status =
+    slot_attestation_status
+      ?attestation_threshold_percent
+      ?restricted_commitments_publishers
+      node_ctxt
+      dal_constants
+      page_id.Dal.Page.slot_id
   in
-  if
-    not
-    @@ page_id_is_valid
-         dal_constants
-         ~dal_activation_level
-         ~origination_level
-         ~inbox_level
-         ~dal_attested_slots_validity_lag
-         page_id
-  then return_none
-  else
-    let* status =
-      slot_attestation_status
-        ?attestation_threshold_percent
-        ?restricted_commitments_publishers
-        node_ctxt
-        dal_constants
-        page_id.Dal.Page.slot_id
-    in
-    match status with
-    | `Attested -> get_page node_ctxt ~inbox_level page_id
-    | `Unattested -> return_none
+  match status with
+  | `Attested -> get_page node_ctxt ~inbox_level page_id
+  | `Unattested -> return_none
