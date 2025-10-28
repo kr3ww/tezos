@@ -82,6 +82,9 @@ module File_manager = struct
     mutable flush : int;
     mutable fsync_queue_depth : int;
     mutable fsync_max_job_age_us : int;
+    mutable fsync_jobs_enqueued : int;
+    mutable fsync_jobs_completed : int;
+    mutable fsync_queue_high_watermark : int;
   }
   [@@deriving irmin]
 end
@@ -209,6 +212,10 @@ module type Sigs = sig
     type stat
 
     val export : stat -> t
+    val set_fsync_metrics :
+      stat -> queue_depth:int -> max_job_age_us:int -> unit
+    val incr_fsync_jobs_enqueued : stat -> unit
+    val incr_fsync_jobs_completed : stat -> unit
   end
 
   module Latest_gc : sig
@@ -302,6 +309,12 @@ module type Sigs = sig
 
   val set_fsync_metrics : queue_depth:int -> max_job_age_us:int -> unit
   (** Record the current async fsync queue depth and age in microseconds. *)
+
+  val incr_fsync_jobs_enqueued : unit -> unit
+  (** Increment the total number of async fsync jobs enqueued. *)
+
+  val incr_fsync_jobs_completed : unit -> unit
+  (** Increment the total number of async fsync jobs completed. *)
 
   val report_latest_gc : Latest_gc.stats -> unit
   (** [report_latest_gc gc_stats] sets [(get ()).latest_gc] to the stats of the

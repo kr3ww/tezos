@@ -166,6 +166,7 @@ struct
       in
       Queue.push job t.pending_async_fsyncs;
       update_fsync_metrics t;
+      Stats.incr_fsync_jobs_enqueued ();
       Ok ()
 
   let rec wait_for_pending_fsyncs t =
@@ -176,11 +177,13 @@ struct
       let job = Queue.pop t.pending_async_fsyncs in
       match Flush_worker.await job with
       | Ok () ->
+          Stats.incr_fsync_jobs_completed ();
           update_fsync_metrics t;
           wait_for_pending_fsyncs t
       | Error _ as err ->
           Queue.clear t.pending_async_fsyncs;
           update_fsync_metrics t;
+          Stats.incr_fsync_jobs_completed ();
           err
 
   let wait_for_pending_fsyncs_with_map t map_error =

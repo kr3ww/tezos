@@ -153,6 +153,9 @@ module File_manager = struct
       flush = 0;
       fsync_queue_depth = 0;
       fsync_max_job_age_us = 0;
+      fsync_jobs_enqueued = 0;
+      fsync_jobs_completed = 0;
+      fsync_queue_high_watermark = 0;
     }
 
   (* NOTE type [stat] is an abstract type in stats.mli *)
@@ -176,6 +179,9 @@ module File_manager = struct
     t.flush <- 0;
     t.fsync_queue_depth <- 0;
     t.fsync_max_job_age_us <- 0;
+    t.fsync_jobs_enqueued <- 0;
+    t.fsync_jobs_completed <- 0;
+    t.fsync_queue_high_watermark <- 0;
     ()
 
   let clear (t : stat) = clear' (export t)
@@ -208,9 +214,19 @@ module File_manager = struct
   let set_fsync_metrics t ~queue_depth ~max_job_age_us =
     let f state =
       state.fsync_queue_depth <- queue_depth;
-      state.fsync_max_job_age_us <- max_job_age_us
+      state.fsync_max_job_age_us <- max_job_age_us;
+      if queue_depth > state.fsync_queue_high_watermark then
+        state.fsync_queue_high_watermark <- queue_depth
     in
     Metrics.update t (Metrics.Mutate f)
+
+  let incr_fsync_jobs_enqueued t =
+    Metrics.update t (Metrics.Mutate (fun state ->
+        state.fsync_jobs_enqueued <- state.fsync_jobs_enqueued + 1))
+
+  let incr_fsync_jobs_completed t =
+    Metrics.update t (Metrics.Mutate (fun state ->
+        state.fsync_jobs_completed <- state.fsync_jobs_completed + 1))
 end
 
 module Latest_gc = struct
@@ -319,4 +335,10 @@ let incr_fm_field field = File_manager.update ~field s.file_manager
 
 let set_fsync_metrics ~queue_depth ~max_job_age_us =
   File_manager.set_fsync_metrics s.file_manager ~queue_depth ~max_job_age_us
+
+let incr_fsync_jobs_enqueued () =
+  File_manager.incr_fsync_jobs_enqueued s.file_manager
+
+let incr_fsync_jobs_completed () =
+  File_manager.incr_fsync_jobs_completed s.file_manager
 let report_latest_gc x = Latest_gc.update x s.latest_gc

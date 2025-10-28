@@ -147,6 +147,83 @@ module Events = struct
       ("error", Data_encoding.string)
 end
 
+module Metrics = struct
+  let namespace = "irmin_pack"
+  let subsystem = "file_manager_metric"
+
+  let fsync_queue_depth =
+    let help = "Current Irmin async fsync queue depth" in
+    Prometheus.Gauge.v ~help ~namespace ~subsystem "fsync_queue_depth"
+
+  let fsync_max_job_age_us =
+    let help =
+      "Age in microseconds of the oldest pending async fsync job in Irmin"
+    in
+    Prometheus.Gauge.v ~help ~namespace ~subsystem "fsync_max_job_age_us"
+
+  let fsync_queue_high_watermark =
+    let help = "Highest observed async fsync queue depth since start" in
+    Prometheus.Gauge.v
+      ~help
+      ~namespace
+      ~subsystem
+      "fsync_queue_high_watermark"
+
+  let fsync_jobs_enqueued =
+    let help = "Total number of async fsync jobs enqueued" in
+    Prometheus.Counter.v
+      ~help
+      ~namespace
+      ~subsystem
+      "fsync_jobs_enqueued_total"
+
+  let fsync_jobs_completed =
+    let help = "Total number of async fsync jobs completed" in
+    Prometheus.Counter.v
+      ~help
+      ~namespace
+      ~subsystem
+      "fsync_jobs_completed_total"
+
+  let last_enqueued = ref 0
+  let last_completed = ref 0
+  let fsync_enabled =
+    let help = "1 when Irmin fsync is enabled" in
+    Prometheus.Gauge.v ~help ~namespace ~subsystem "fsync_enabled"
+  let fsync_enabled_flag = ref false
+
+  let set_enabled enabled =
+    fsync_enabled_flag := enabled;
+    Prometheus.Gauge.set fsync_enabled (if enabled then 1. else 0.)
+
+  let update () =
+    let open Irmin_pack_unix.Stats in
+    let stats = get () in
+    let fm = File_manager.export stats.file_manager in
+    Prometheus.Gauge.set fsync_queue_depth (float fm.fsync_queue_depth) ;
+    Prometheus.Gauge.set fsync_max_job_age_us
+      (float fm.fsync_max_job_age_us) ;
+    Prometheus.Gauge.set fsync_queue_high_watermark
+      (float fm.fsync_queue_high_watermark) ;
+    Prometheus.Gauge.set fsync_enabled (if !fsync_enabled_flag then 1. else 0.) ;
+    let delta_enqueued = fm.fsync_jobs_enqueued - !last_enqueued in
+    if delta_enqueued > 0 then
+      Prometheus.Counter.inc fsync_jobs_enqueued
+        (float_of_int delta_enqueued) ;
+    last_enqueued := fm.fsync_jobs_enqueued;
+    let delta_completed = fm.fsync_jobs_completed - !last_completed in
+    if delta_completed > 0 then
+      Prometheus.Counter.inc fsync_jobs_completed
+        (float_of_int delta_completed) ;
+    last_completed := fm.fsync_jobs_completed
+
+  let () =
+    let open Prometheus.CollectorRegistry in
+    register_pre_collect_lwt default (fun () ->
+        update () ;
+        Lwt.return_unit)
+end
+
 module Make (Encoding : module type of Tezos_context_encoding.Context) = struct
   open Encoding
 
@@ -720,12 +797,16 @@ module Make (Encoding : module type of Tezos_context_encoding.Context) = struct
       let* () =
         Events.(emit init_context (readonly, index_log_size, lru_size))
       in
+      Metrics.set_enabled env.use_fsync;
       Store.Repo.v
         (Irmin_pack.config
            ~readonly
            ~indexing_strategy
            ~index_log_size
            ~lru_size
+           ~use_fsync:env.use_fsync
+           ~dict_auto_flush_threshold:env.dict_auto_flush_threshold
+           ~suffix_auto_flush_threshold:env.suffix_auto_flush_threshold
            root)
     in
     {path = root; repo; patch_context; readonly}

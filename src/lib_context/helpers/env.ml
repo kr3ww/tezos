@@ -36,6 +36,9 @@ type t = {
   lru_size : int;
   auto_flush : int;
   indexing_strategy : indexing_strategy;
+  use_fsync : bool;
+  dict_auto_flush_threshold : int;
+  suffix_auto_flush_threshold : int;
 }
 
 (* Caps the number of entries stored in the Irmin's index. As a
@@ -63,6 +66,9 @@ let default =
     lru_size;
     auto_flush;
     indexing_strategy = `Minimal;
+    use_fsync = false;
+    dict_auto_flush_threshold = 1_000_000;
+    suffix_auto_flush_threshold = 1_000_000;
   }
 
 let max_verbosity a b =
@@ -123,6 +129,36 @@ let v =
                          Expected one of { 'always', 'minimal' }."
                         x ;
                       acc)
+              | ["use-fsync"; b] -> (
+                  match String.lowercase_ascii b with
+                  | "true" | "1" | "yes" -> {acc with use_fsync = true}
+                  | "false" | "0" | "no" -> {acc with use_fsync = false}
+                  | x ->
+                      Fmt.epr
+                        "[WARNING] Unable to parse use-fsync value '%s'. \
+                         Expected one of { 'true', 'false' }."
+                        x ;
+                      acc)
+              | ["dict-auto-flush-threshold"; n] -> (
+                  match int_of_string_opt n with
+                  | Some v when v > 0 ->
+                      {acc with dict_auto_flush_threshold = v}
+                  | _ ->
+                      Fmt.epr
+                        "[WARNING] Unable to parse dict-auto-flush-threshold \
+                         value '%s'. Using default."
+                        n ;
+                      acc)
+              | ["suffix-auto-flush-threshold"; n] -> (
+                  match int_of_string_opt n with
+                  | Some v when v > 0 ->
+                      {acc with suffix_auto_flush_threshold = v}
+                  | _ ->
+                      Fmt.epr
+                        "[WARNING] Unable to parse suffix-auto-flush-\
+                         threshold value '%s'. Using default."
+                        n ;
+                      acc)
               | unknown :: _ ->
                   Fmt.epr
                     "[WARNING] Unknow option %s detected in the environment \
@@ -133,6 +169,19 @@ let v =
                   Fmt.epr
                     "[WARNING] Empty string detected in the environment \
                      variable TEZOS_CONTEXT." ;
-                  acc))
+                 acc))
         default
         (String.split ',' v)
+let v =
+  match Sys.getenv_opt "TEZOS_CONTEXT_FSYNC" with
+  | None -> v
+  | Some raw -> (
+      match String.lowercase_ascii (String.trim raw) with
+      | "true" | "1" | "yes" -> {v with use_fsync = true}
+      | "false" | "0" | "no" -> {v with use_fsync = false}
+      | x ->
+          Fmt.epr
+            "[WARNING] Unable to parse TEZOS_CONTEXT_FSYNC value '%s'. \
+             Expected one of { 'true', 'false' }. Using default."
+            x ;
+          v)

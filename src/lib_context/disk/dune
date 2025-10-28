@@ -12,6 +12,7 @@
   octez-internal-libs.irmin
   octez-internal-libs.irmin_pack
   octez-internal-libs.irmin_pack.unix
+  octez-libs.prometheus
   logs.fmt
   octez-libs.stdlib-unix
   octez-libs.stdlib
