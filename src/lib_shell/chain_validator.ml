@@ -490,7 +490,7 @@ let[@warning "-32"] reset_profilers =
     let to_string b = Block_hash.to_b58check (Store.Block.hash b) in
     List.map
       (Tezos_profiler.Profiler.section_maker
-         ~cpu:None
+         ~options:(Profiler.options ~cpu:true ())
          Store.Block.equal
          to_string)
       profilers

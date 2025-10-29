@@ -93,23 +93,23 @@ module Driver : Profiler.DRIVER with type config = config = struct
 
   let create _ = State
 
-  let time ~cpu:_ _ = Simple_profiler.time ~cpu:None ()
+  let time ~options:_ _ = Simple_profiler.time ~options:(Profiler.options ()) ()
 
-  let record ~cpu:_ _ _ _ = ()
+  let record ~options:_ _ _ = ()
 
-  let aggregate ~cpu:_ _ _ _ = ()
+  let aggregate ~options:_ _ _ = ()
 
-  let stop _ = ()
+  let stop ~options:_ _ = ()
 
-  let stamp ~cpu:_ _ _ _ = ()
+  let stamp ~options:_ _ _ = ()
 
-  let mark _ _ _ = ()
+  let mark ~options:_ _ _ = ()
 
-  let span ~cpu:_ _ _ _ _ = ()
+  let span ~options:_ _ _ _ = ()
 
-  let inc _ _ = ()
+  let inc ~options:_ _ _ = ()
 
-  let report ~cpu:_ _ = None
+  let report ~options:_ _ = None
 
   let close _ = ()
 end

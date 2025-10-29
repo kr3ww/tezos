@@ -15,4 +15,4 @@ val init : (name:string -> instance option) -> unit
 
 (** Creates a function to reset the block section *)
 val create_reset_block_section :
-  cpu:bool option -> profiler -> Block_hash.t * metadata -> unit
+  options:options -> profiler -> Block_hash.t * metadata -> unit

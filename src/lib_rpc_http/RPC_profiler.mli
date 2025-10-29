@@ -13,7 +13,7 @@ val init : (name:string -> Profiler.instance option) -> unit
 
 (** Creates a function to reset the block section *)
 val create_reset_block_section :
-  cpu:bool option ->
+  options:Profiler.options ->
   Profiler.profiler ->
   Block_hash.t * Profiler.metadata ->
   unit

@@ -24,7 +24,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-val time : cpu:bool option -> unit -> Profiler.time
+val time : options:Profiler.options -> unit -> Profiler.time
 
 type state
 
@@ -49,32 +49,24 @@ module Base (P : sig
 
   val output_report : (t -> Profiler.report -> unit) option
 end) : sig
-  val time : cpu:bool option -> P.t -> Profiler.time
+  val time : options:Profiler.options -> P.t -> Profiler.time
 
-  val record :
-    cpu:bool option -> P.t -> Profiler.verbosity -> Profiler.id -> unit
+  val record : options:Profiler.options -> P.t -> Profiler.id -> unit
 
-  val aggregate :
-    cpu:bool option -> P.t -> Profiler.verbosity -> Profiler.id -> unit
+  val aggregate : options:Profiler.options -> P.t -> Profiler.id -> unit
 
-  val report : cpu:bool option -> P.t -> Profiler.report option
+  val report : options:Profiler.options -> P.t -> Profiler.report option
 
-  val stamp :
-    cpu:bool option -> P.t -> Profiler.verbosity -> Profiler.id -> unit
+  val stamp : options:Profiler.options -> P.t -> Profiler.id -> unit
 
-  val inc : P.t -> Profiler.report -> unit
+  val inc : options:Profiler.options -> P.t -> Profiler.report -> unit
 
-  val mark : P.t -> Profiler.verbosity -> Profiler.ids -> unit
+  val mark : options:Profiler.options -> P.t -> Profiler.ids -> unit
 
   val span :
-    cpu:bool option ->
-    P.t ->
-    Profiler.verbosity ->
-    Profiler.span ->
-    Profiler.ids ->
-    unit
+    options:Profiler.options -> P.t -> Profiler.span -> Profiler.ids -> unit
 
-  val stop : P.t -> unit
+  val stop : options:Profiler.options -> P.t -> unit
 end
 
 (** Memory driver allowing building intermediate reports with purpose
