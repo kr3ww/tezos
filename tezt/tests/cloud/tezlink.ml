@@ -173,15 +173,8 @@ let init_tzkt ~tzkt_api_port ~agent ~tezlink_sandbox_endpoint
     psql ~db:tzkt_db (sf "GRANT ALL ON SCHEMA public TO %s;" tzkt_db_user)
   in
 
-  (* Clone TZKT sources on head-streaming branch as it supports Seoul and fast
-     indexing. *)
-  let* () =
-    git_clone
-      agent
-      ~branch:"head-streaming"
-      "https://github.com/baking-bad/tzkt"
-      "tzkt"
-  in
+  (* Clone TZKT sources, it supports Seoul and fast indexing. *)
+  let* () = git_clone agent "https://github.com/baking-bad/tzkt" "tzkt" in
   (* Compile Tzkt indexer and API. The output of the compilation is sent
      to different directory to prevent collision. *)
   let* () = compile_tzkt "Tzkt.Sync" tzkt_indexer_output in
