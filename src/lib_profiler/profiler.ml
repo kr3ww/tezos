@@ -41,7 +41,25 @@ type span = Span of time
 
 type verbosity = Notice | Info | Debug
 
+let pp_verbosity ppf v =
+  Format.fprintf
+    ppf
+    "%s"
+    (match v with Notice -> "Notice" | Info -> "Info" | Debug -> "Debug")
+
 type options = {cpu : bool option; debugging : bool; verbosity : verbosity}
+
+let pp_options ppf {cpu; verbosity; _} =
+  Format.fprintf
+    ppf
+    "{cpu: %a; verbosity: %a}"
+    Format.(
+      pp_print_option
+        ~none:(fun ppf () -> Format.fprintf ppf "None")
+        pp_print_bool)
+    cpu
+    pp_verbosity
+    verbosity
 
 let options ?(verbosity = Notice) ?cpu ?(debugging = false) () =
   {verbosity; cpu; debugging}
@@ -57,8 +75,17 @@ let cpu_profiling_env_var =
 
 let compute_cpu ~options =
   match cpu_profiling_env_var with
-  | `Force b -> b
-  | `Default b -> Option.value options.cpu ~default:b
+  | `Force b ->
+      if options.debugging then Format.eprintf "compute_cpu: Force %b@." b ;
+      b
+  | `Default b ->
+      let res = Option.value options.cpu ~default:b in
+      if options.debugging then
+        Format.eprintf
+          "compute_cpu: Default %b(is some: %b)@."
+          res
+          (Option.is_some options.cpu) ;
+      res
 
 let zero_time ~options =
   Span
@@ -267,7 +294,9 @@ let plugged p = List.of_seq (Stdlib.Hashtbl.to_seq_values p)
 let close_and_unplug_all p =
   Stdlib.Hashtbl.iter (fun _ i -> close_and_unplug p i) p
 
-let iter ~options (p : profiler) f =
+let iter ~options ?(name = "no name") (p : profiler) f =
+  if options.debugging then
+    Format.eprintf "Calling %s with %a@." name pp_options options ;
   Stdlib.Hashtbl.iter
     (fun _ i ->
       let r = f i in
@@ -276,27 +305,34 @@ let iter ~options (p : profiler) f =
     p
 
 let record ~options p id =
-  iter ~options p (fun (module I) -> I.Driver.record ~options I.state id)
+  iter ~options ~name:"record" p (fun (module I) ->
+      I.Driver.record ~options I.state id)
 
 let aggregate ~options p id =
-  iter ~options p (fun (module I) -> I.Driver.aggregate ~options I.state id)
+  iter ~options ~name:"aggregate" p (fun (module I) ->
+      I.Driver.aggregate ~options I.state id)
 
 let stamp ~options p ids =
-  iter ~options p (fun (module I) -> I.Driver.stamp ~options I.state ids)
+  iter ~options ~name:"stamp" p (fun (module I) ->
+      I.Driver.stamp ~options I.state ids)
 
 let mark ~options p ids =
-  iter ~options p (fun (module I) -> I.Driver.mark ~options I.state ids)
+  iter ~options ~name:"mark" p (fun (module I) ->
+      I.Driver.mark ~options I.state ids)
 
 let span ~options p d ids =
-  iter ~options p (fun (module I) -> I.Driver.span ~options I.state d ids)
+  iter ~options ~name:"span" p (fun (module I) ->
+      I.Driver.span ~options I.state d ids)
 
 let inc ~options p report =
-  iter ~options p (fun (module I) -> I.Driver.inc ~options I.state report)
+  iter ~options ~name:"inc" p (fun (module I) ->
+      I.Driver.inc ~options I.state report)
 
 let report ~options (module I : INSTANCE) = I.Driver.report ~options I.state
 
 let stop ~options p =
-  iter ~options p (fun (module I) -> I.Driver.stop ~options I.state)
+  iter ~options ~name:"stop" p (fun (module I) ->
+      I.Driver.stop ~options I.state)
 
 let section ~options p start id f =
   start p id ;
