@@ -71,7 +71,8 @@ struct
       let result = job.fn () in
       (match result with
       | Ok () -> ()
-      | Error err -> Errs.log_error "async fsync" err);
+      | Error err ->
+          Errs.log_error "async fsync" err);
       Mutex.lock job.mutex;
       job.result <- Some result;
       Condition.broadcast job.cond;
@@ -106,7 +107,6 @@ struct
             wait ()
       in
       wait ()
-
     let create () =
       let t =
         {
@@ -160,8 +160,12 @@ struct
       let job =
         Flush_worker.enqueue t.flush_worker (fun () ->
             let open Result_syntax in
-            let* () = if dict_flushed then Dict.fsync t.dict else Ok () in
-            let* () = if suffix_flushed then Suffix.fsync t.suffix else Ok () in
+            let* () =
+              if dict_flushed then Dict.fsync t.dict else Ok ()
+            in
+            let* () =
+              if suffix_flushed then Suffix.fsync t.suffix else Ok ()
+            in
             Control.fsync t.control)
       in
       Queue.push job t.pending_async_fsyncs;
@@ -996,6 +1000,8 @@ struct
         prefix_consumers = [];
         suffix_consumers = [];
         root;
+        flush_worker = Flush_worker.create ();
+        pending_async_fsyncs = Queue.create ();
       }
 
   (* MISC. ****************************************************************** *)
