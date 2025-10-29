@@ -488,9 +488,11 @@ module Internal_validator_process = struct
     let () = (() [@profiler.overwrite headless_reports validator]) in
     return res
 
-  let context_garbage_collection _validator context_index context_hash
+  let context_garbage_collection validator context_index context_hash
       ~gc_lockfile_path:_ =
     let open Lwt_result_syntax in
+    validator.cache <- None ;
+    validator.preapply_result <- None ;
     let*! () = Context_ops.gc context_index context_hash in
     return_unit
 

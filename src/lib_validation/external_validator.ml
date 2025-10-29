@@ -425,7 +425,9 @@ module Processing = struct
             (fun () -> Lwt_unix.close lockfile)
         in
         let () = Lwt.dont_wait gc_waiter (fun _exn -> ()) in
-        continue (Ok ()) cache cached_result None
+        (* GC may move inode addresses; drop caches so callers reopen fresh
+           contexts once compaction is done. *)
+        continue (Ok ()) None None None
     | External_validation.Context_split ->
         let*! () = Context_ops.split context_index in
         continue (Ok ()) cache cached_result None
