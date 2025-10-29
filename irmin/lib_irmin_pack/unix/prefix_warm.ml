@@ -16,12 +16,10 @@ module Make (Io : Io_intf.S) = struct
             [%log.warn "Ignoring invalid %s=%s, using %d" name s default] ;
             default)
 
-  let sync_limit = lazy (parse_env_bytes "IRMIN_WARM_PREFIX_SYNC_BYTES" (32 lsl 20))
-  let copy_limit =
-    lazy (parse_env_bytes "IRMIN_WARM_PREFIX_COPY_BYTES" (128 lsl 20))
+  let sync_limit =
+    lazy (parse_env_bytes "IRMIN_WARM_PREFIX_SYNC_BYTES" (512 lsl 20))
 
   let sync_limit () = Lazy.force sync_limit
-  let copy_limit () = Lazy.force copy_limit
 
   let warm_prefix_into_cache ?limit_bytes prefix =
     let buffer = Bytes.create chunk_bytes in
@@ -82,14 +80,6 @@ module Make (Io : Io_intf.S) = struct
     let limit = sync_limit () in
     if limit > 0 then warm_prefix_into_cache ~limit_bytes:limit prefix
 
-  let warm_async_existing prefix =
-    let warm () =
-      try warm_prefix_into_cache prefix
-      with exn ->
-        [%log.warn "Context prefix warm-up crashed with %a" Fmt.exn exn]
-    in
-    ignore (Thread.create warm ())
-
   let with_prefix_ro ~mapping ~data ~mapping_size f =
     match Sparse.open_ro ~mapping_size ~mapping ~data with
     | Ok prefix ->
@@ -112,21 +102,4 @@ module Make (Io : Io_intf.S) = struct
       with_prefix_ro ~mapping ~data ~mapping_size (fun prefix ->
           warm_prefix_into_cache ~limit_bytes:limit prefix)
 
-  let warm_paths_async ?limit_bytes ~mapping ~data ~mapping_size () =
-    let limit_default = copy_limit () in
-    let limit =
-      match limit_bytes with
-      | Some l -> l
-      | None -> limit_default
-    in
-    if limit > 0 then
-      ignore
-        (Thread.create
-           (fun () ->
-             with_prefix_ro ~mapping ~data ~mapping_size (fun prefix ->
-                 warm_prefix_into_cache ~limit_bytes:limit prefix))
-           ())
-
-  let warm_copy_async ~mapping ~data ~mapping_size () =
-    warm_paths_async ~mapping ~data ~mapping_size ()
 end

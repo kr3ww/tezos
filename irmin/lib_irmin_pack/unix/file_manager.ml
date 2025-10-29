@@ -239,7 +239,6 @@ struct
         let () = Prefix_warm.warm_sync_existing prefix in
         let prev_prefix = t.prefix in
         t.prefix <- some_prefix;
-        Prefix_warm.warm_async_existing prefix;
         let* () = notify_reload_consumers t.prefix_consumers in
         Option.might Sparse.close prev_prefix
 

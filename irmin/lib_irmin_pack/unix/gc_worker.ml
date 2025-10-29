@@ -306,15 +306,9 @@ module Make (Args : Gc_args.S) = struct
       in
       let mapping_path = Irmin_pack.Layout.V4.mapping ~root:new_files_path ~generation in
       let data_path = Irmin_pack.Layout.V4.prefix ~root:new_files_path ~generation in
-      let mapping_size_int = Int63.to_int mapping_size in
-      let () =
-        Prefix_warm.warm_paths_sync
-          ~mapping:mapping_path ~data:data_path ~mapping_size:mapping_size_int ()
-      in
-      let () =
-        Prefix_warm.warm_copy_async
-          ~mapping:mapping_path ~data:data_path ~mapping_size:mapping_size_int ()
-      in
+      let mapping_size_int = mapping_size in
+      Prefix_warm.warm_paths_sync
+        ~mapping:mapping_path ~data:data_path ~mapping_size:mapping_size_int () ;
       Int63.of_int mapping_size
     in
     let () = report_new_file_sizes ~root ~generation stats |> ignore in
