@@ -33,9 +33,9 @@ type per_baker_dal_summary = {
 
 let init_baker ?stake ~configuration_stake ~data_dir ~simulate_network
     ~external_rpc ~network ~snapshot ~ppx_profiling_verbosity
-    ~ppx_profiling_backends ~memtrace ~with_dal ~disable_shard_validation
-    ~node_p2p_endpoint ~dal_node_p2p_endpoint cloud teztale ~baker_accounts i
-    agent =
+    ~ppx_profiling_backends ~cpu_profiling ~memtrace ~with_dal
+    ~disable_shard_validation ~node_p2p_endpoint ~dal_node_p2p_endpoint cloud
+    teztale ~baker_accounts i agent =
   (* Use the consensus keys when available. *)
   let baking_keys =
     List.map
@@ -75,6 +75,7 @@ let init_baker ?stake ~configuration_stake ~data_dir ~simulate_network
       ~snapshot
       ~ppx_profiling_verbosity
       ~ppx_profiling_backends
+      ~cpu_profiling
       cloud
       agent
   in
@@ -112,6 +113,7 @@ let init_baker ?stake ~configuration_stake ~data_dir ~simulate_network
           ~disable_shard_validation
           ~ppx_profiling_verbosity
           ~ppx_profiling_backends
+          ~cpu_profiling
           dal_node
       in
       Lwt.return_some dal_node
@@ -172,6 +174,7 @@ let init_baker ?stake ~configuration_stake ~data_dir ~simulate_network
       ?dal_node_rpc_endpoint
       ~ppx_profiling_verbosity
       ~ppx_profiling_backends
+      ~cpu_profiling
       node
       cloud
       agent
@@ -188,8 +191,9 @@ let init_baker ?stake ~configuration_stake ~data_dir ~simulate_network
 
 let init_bakers ~bakers ~stake ~data_dir ~simulate_network ~external_rpc
     ~network ~snapshot ~ppx_profiling_verbosity ~ppx_profiling_backends
-    ~memtrace ~with_dal ~disable_shard_validation ~node_p2p_endpoint
-    ~dal_node_p2p_endpoint cloud teztale ~baker_accounts next_agent =
+    ~cpu_profiling ~memtrace ~with_dal ~disable_shard_validation
+    ~node_p2p_endpoint ~dal_node_p2p_endpoint cloud teztale ~baker_accounts
+    next_agent =
   let* stake in
   let* attesters_agents =
     (* As simulate_network and stake are mutually exclusive, the stake is used
@@ -244,6 +248,7 @@ let init_bakers ~bakers ~stake ~data_dir ~simulate_network ~external_rpc
             ~snapshot
             ~ppx_profiling_verbosity
             ~ppx_profiling_backends
+            ~cpu_profiling
             ~memtrace
             ~with_dal
             ~disable_shard_validation
@@ -268,6 +273,7 @@ let init_bakers ~bakers ~stake ~data_dir ~simulate_network ~external_rpc
               ~snapshot
               ~ppx_profiling_verbosity
               ~ppx_profiling_backends
+              ~cpu_profiling
               ~memtrace
               ~with_dal
               ~disable_shard_validation
@@ -306,6 +312,7 @@ let init_bakers ~bakers ~stake ~data_dir ~simulate_network ~external_rpc
               ~snapshot
               ~ppx_profiling_verbosity
               ~ppx_profiling_backends
+              ~cpu_profiling
               ~memtrace
               ~with_dal
               ~disable_shard_validation

@@ -49,9 +49,9 @@ let generate_nginx_config ~port ~default_endpoint
   ]
 
 let init_dal_reverse_proxy_observers ~external_rpc ~network ~snapshot
-    ~ppx_profiling_verbosity ~ppx_profiling_backends ~memtrace ~simulate_network
-    ~name_of ~default_endpoint ~node_p2p_endpoint ~dal_node_p2p_endpoint
-    ~dal_slots ~index ~next_agent ~otel ~cloud =
+    ~ppx_profiling_verbosity ~ppx_profiling_backends ~cpu_profiling ~memtrace
+    ~simulate_network ~name_of ~default_endpoint ~node_p2p_endpoint
+    ~dal_node_p2p_endpoint ~dal_slots ~index ~next_agent ~otel ~cloud =
   if dal_slots = [] then failwith "Expected at least a DAL slot." ;
   let* dal_slots_and_nodes =
     dal_slots
@@ -73,6 +73,7 @@ let init_dal_reverse_proxy_observers ~external_rpc ~network ~snapshot
                ~snapshot
                ~ppx_profiling_verbosity
                ~ppx_profiling_backends
+               ~cpu_profiling
                network
                cloud
                agent
@@ -93,6 +94,7 @@ let init_dal_reverse_proxy_observers ~external_rpc ~network ~snapshot
                ~memtrace
                ~ppx_profiling_verbosity
                ~ppx_profiling_backends
+               ~cpu_profiling
                dal_node
            in
            return (slot_index, Dal_node.rpc_endpoint dal_node))

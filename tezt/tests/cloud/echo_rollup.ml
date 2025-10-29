@@ -58,9 +58,9 @@ let fetch_echo_rollup_data ~echo_rollup ~dal_node_producers ~level =
   return slots
 
 let init_echo_rollup cloud ~data_dir ~simulate_network ~external_rpc ~network
-    ~snapshot ~ppx_profiling_verbosity ~ppx_profiling_backends ~memtrace
-    ~node_p2p_endpoint ~dal_node_p2p_endpoint operator dal_slots next_agent
-    index =
+    ~snapshot ~ppx_profiling_verbosity ~ppx_profiling_backends ~cpu_profiling
+    ~memtrace ~node_p2p_endpoint ~dal_node_p2p_endpoint operator dal_slots
+    next_agent index =
   let name = name_of (Echo_rollup_operator index) in
   let* agent = next_agent ~name in
   let data_dir = data_dir |> Option.map (fun data_dir -> data_dir // name) in
@@ -77,6 +77,7 @@ let init_echo_rollup cloud ~data_dir ~simulate_network ~external_rpc ~network
       ~with_yes_crypto
       ~ppx_profiling_verbosity
       ~ppx_profiling_backends
+      ~cpu_profiling
       cloud
       agent
   in
@@ -122,6 +123,7 @@ let init_echo_rollup cloud ~data_dir ~simulate_network ~external_rpc ~network
             ?otel
             ~ppx_profiling_verbosity
             ~ppx_profiling_backends
+            ~cpu_profiling
             dal_node
         in
         some dal_node
@@ -133,6 +135,7 @@ let init_echo_rollup cloud ~data_dir ~simulate_network ~external_rpc ~network
             ~snapshot
             ~ppx_profiling_verbosity
             ~ppx_profiling_backends
+            ~cpu_profiling
             ~memtrace
             ~simulate_network
             ~name_of:(fun slot_index ->
@@ -239,9 +242,9 @@ let init_echo_rollup cloud ~data_dir ~simulate_network ~external_rpc ~network
   return operator
 
 let init_echo_rollup cloud ~data_dir ~simulate_network ~external_rpc ~network
-    ~snapshot ~ppx_profiling_verbosity ~ppx_profiling_backends ~memtrace
-    ~node_p2p_endpoint ~dal_node_p2p_endpoint ~next_agent producers index
-    echo_rollup_key =
+    ~snapshot ~ppx_profiling_verbosity ~ppx_profiling_backends ~cpu_profiling
+    ~memtrace ~node_p2p_endpoint ~dal_node_p2p_endpoint ~next_agent producers
+    index echo_rollup_key =
   let dal_slots = List.map (fun p -> p.Dal_node_helpers.slot_index) producers in
   let* echo_rollup =
     init_echo_rollup
@@ -253,6 +256,7 @@ let init_echo_rollup cloud ~data_dir ~simulate_network ~external_rpc ~network
       ~snapshot
       ~ppx_profiling_verbosity
       ~ppx_profiling_backends
+      ~cpu_profiling
       ~memtrace
       ~node_p2p_endpoint
       ~dal_node_p2p_endpoint

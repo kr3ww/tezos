@@ -64,6 +64,7 @@ val init :
   snapshot:Snapshot_helpers.t ->
   ppx_profiling_verbosity:string option ->
   ppx_profiling_backends:string list ->
+  cpu_profiling:bool ->
   Cloud.t ->
   Agent.t ->
   Node.t Lwt.t

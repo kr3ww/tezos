@@ -53,6 +53,7 @@ val init_etherlink :
   snapshot:Snapshot_helpers.t ->
   ppx_profiling_verbosity:string option ->
   ppx_profiling_backends:string list ->
+  cpu_profiling:bool ->
   memtrace:bool ->
   node_p2p_endpoint:string ->
   dal_node_p2p_endpoint:string option ->

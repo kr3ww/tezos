@@ -147,7 +147,8 @@ let may_init_from_snapshot node ?data_dir ?dal_config ~network ~snapshot
 
 let init ?(arguments = []) ?data_dir ?identity_file ?dal_config ?env
     ?migration_offset ~rpc_external ~name network ~with_yes_crypto ~snapshot
-    ~ppx_profiling_verbosity ~ppx_profiling_backends cloud agent =
+    ~ppx_profiling_verbosity ~ppx_profiling_backends ~cpu_profiling cloud agent
+    =
   toplog "Initializing an L1 node for %s" name ;
   let net_addr =
     if is_public network then
@@ -211,6 +212,7 @@ let init ?(arguments = []) ?data_dir ?identity_file ?dal_config ?env
     Node.Agent.run
       ~ppx_profiling_verbosity
       ~ppx_profiling_backends
+      ~cpu_profiling
       ?env
       node
       arguments

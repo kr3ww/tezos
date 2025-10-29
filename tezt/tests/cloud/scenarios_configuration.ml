@@ -45,6 +45,7 @@ module DAL = struct
     ignore_pkhs : string list;
     ppx_profiling_verbosity : string option;
     ppx_profiling_backends : string list;
+    cpu_profiling : bool option;
     enable_network_health_monitoring : bool option;
     tezlink : bool option;
     slot_size : int option;
@@ -101,6 +102,7 @@ module DAL = struct
              ignore_pkhs;
              ppx_profiling_verbosity;
              ppx_profiling_backends;
+             cpu_profiling;
              enable_network_health_monitoring;
              tezlink;
              slot_size;
@@ -147,9 +149,10 @@ module DAL = struct
                 ignore_pkhs,
                 ppx_profiling_verbosity,
                 ppx_profiling_backends,
-                enable_network_health_monitoring,
-                tezlink ) ) ),
-          (slot_size, number_of_slots, attestation_lag, traps_fraction) ))
+                cpu_profiling,
+                enable_network_health_monitoring ) ) ),
+          (tezlink, slot_size, number_of_slots, attestation_lag, traps_fraction)
+        ))
       (fun ( ( ( ( blocks_history,
                    producer_key,
                    fundraiser,
@@ -188,9 +191,13 @@ module DAL = struct
                    ignore_pkhs,
                    ppx_profiling_verbosity,
                    ppx_profiling_backends,
-                   enable_network_health_monitoring,
-                   tezlink ) ) ),
-             (slot_size, number_of_slots, attestation_lag, traps_fraction) )
+                   cpu_profiling,
+                   enable_network_health_monitoring ) ) ),
+             ( tezlink,
+               slot_size,
+               number_of_slots,
+               attestation_lag,
+               traps_fraction ) )
          ->
         {
           blocks_history;
@@ -231,6 +238,7 @@ module DAL = struct
           ignore_pkhs;
           ppx_profiling_verbosity;
           ppx_profiling_backends;
+          cpu_profiling;
           enable_network_health_monitoring;
           tezlink;
           slot_size;
@@ -284,9 +292,10 @@ module DAL = struct
                   (dft "ignore_pkhs" (list string) [])
                   (opt "ppx_profiling_verbosity" string)
                   (dft "ppx_profiling_backends" (list string) [])
-                  (opt "enable_network_health_monitoring" bool)
-                  (opt "tezlink" bool))))
-         (obj4
+                  (opt "cpu_profiling" bool)
+                  (opt "enable_network_health_monitoring" bool))))
+         (obj5
+            (opt "tezlink" bool)
             (opt "slot_size" int31)
             (opt "number_of_slots" int31)
             (opt "attestation_lag" int31)
@@ -298,6 +307,8 @@ module LAYER1 = struct
     let maintenance_delay = 1
 
     let ppx_profiling_backends = ["txt"]
+
+    let cpu_profiling = true
 
     let without_dal = false
 
@@ -315,6 +326,7 @@ module LAYER1 = struct
     migration_offset : int option;
     ppx_profiling_verbosity : string option;
     ppx_profiling_backends : string list;
+    cpu_profiling : bool;
     signing_delay : (float * float) option;
     fixed_random_seed : int option;
     octez_release : string option;
@@ -335,6 +347,7 @@ module LAYER1 = struct
              migration_offset;
              ppx_profiling_verbosity;
              ppx_profiling_backends;
+             cpu_profiling;
              signing_delay;
              fixed_random_seed;
              octez_release;
@@ -351,7 +364,11 @@ module LAYER1 = struct
             migration_offset,
             ppx_profiling_verbosity,
             ppx_profiling_backends ),
-          (signing_delay, fixed_random_seed, octez_release, auto_faketime) ))
+          ( cpu_profiling,
+            signing_delay,
+            fixed_random_seed,
+            octez_release,
+            auto_faketime ) ))
       (fun ( ( stake,
                network,
                snapshot,
@@ -362,7 +379,11 @@ module LAYER1 = struct
                migration_offset,
                ppx_profiling_verbosity,
                ppx_profiling_backends ),
-             (signing_delay, fixed_random_seed, octez_release, auto_faketime) )
+             ( cpu_profiling,
+               signing_delay,
+               fixed_random_seed,
+               octez_release,
+               auto_faketime ) )
          ->
         {
           stake;
@@ -375,6 +396,7 @@ module LAYER1 = struct
           migration_offset;
           ppx_profiling_verbosity;
           ppx_profiling_backends;
+          cpu_profiling;
           signing_delay;
           fixed_random_seed;
           octez_release;
@@ -395,7 +417,8 @@ module LAYER1 = struct
                "ppx_profiling_backends"
                (list string)
                Default.ppx_profiling_backends))
-         (obj4
+         (obj5
+            (dft "cpu_profiling" bool Default.cpu_profiling)
             (opt "signing_delay" (tup2 float float))
             (opt "fixed_random_seed" int31)
             (opt "octez_release" string)

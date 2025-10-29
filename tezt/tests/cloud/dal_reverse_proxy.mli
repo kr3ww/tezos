@@ -30,6 +30,7 @@ val init_dal_reverse_proxy_observers :
   snapshot:Snapshot_helpers.t ->
   ppx_profiling_verbosity:string option ->
   ppx_profiling_backends:string list ->
+  cpu_profiling:bool ->
   memtrace:bool ->
   simulate_network:Network_simulation.t ->
   name_of:(int -> string) ->
