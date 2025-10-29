@@ -76,6 +76,18 @@ type time = {
 
 type span = Span of time
 
+(** The level of detail of report sections. The driver can choose to
+    use this information to skip or aggregate sections below a given
+    level. The driver could also record everything, including the
+    level of detail, and let a post processor skip or aggregate at
+    display time. *)
+type verbosity = Notice | Info | Debug
+
+type options = {cpu : bool option; debugging : bool; verbosity : verbosity}
+
+val options :
+  ?verbosity:verbosity -> ?cpu:bool -> ?debugging:bool -> unit -> options
+
 (** [compute_cpu ~cpu] returns true if CPU profiling should be enabled.
 
     Computing CPU times is slow, if the overhead when profiling is too important,
@@ -92,20 +104,13 @@ type span = Span of time
       the profiling parts where [cpu:false] is explicit
     - [default_false] means cpu profiling will be disabled except for
       the profiling parts where [cpu:true] is explicit. *)
-val compute_cpu : cpu:bool option -> bool
+val compute_cpu : options:options -> bool
 
-val zero_time : cpu:bool option -> span
+val zero_time : options:options -> span
 
 val ( -* ) : time -> time -> time
 
 val ( +* ) : time -> time -> time
-
-(** The level of detail of report sections. The driver can choose to
-    use this information to skip or aggregate sections below a given
-    level. The driver could also record everything, including the
-    level of detail, and let a post processor skip or aggregate at
-    display time. *)
-type verbosity = Notice | Info | Debug
 
 (** An aggregate node registers multiple calls to a section and sum
     their occurences and time. It also recursively aggregate its
@@ -159,33 +164,33 @@ module type DRIVER = sig
   val create : config -> state
 
   (** Gives the current time in seconds. *)
-  val time : cpu:bool option -> state -> time
+  val time : options:options -> state -> time
 
   (** Open a sequence in the current sequence.
       If currently aggregating (not all aggregation scopes are closed),
       this has the same semantics as {!aggregate} instead. *)
-  val record : cpu:bool option -> state -> verbosity -> id -> unit
+  val record : options:options -> state -> id -> unit
 
   (** Open an aggregation node in the current sequence. *)
-  val aggregate : cpu:bool option -> state -> verbosity -> id -> unit
+  val aggregate : options:options -> state -> id -> unit
 
   (** Close the most recently opened sequence or aggregation scope. *)
-  val stop : state -> unit
+  val stop : options:options -> state -> unit
 
   (** Record a timestamp in the most recently opened sequence. *)
-  val stamp : cpu:bool option -> state -> verbosity -> id -> unit
+  val stamp : options:options -> state -> id -> unit
 
   (** Count this event's occurences in the most recent sequence. *)
-  val mark : state -> verbosity -> ids -> unit
+  val mark : options:options -> state -> ids -> unit
 
   (** Sum the time spent in this event in the most recent sequence. *)
-  val span : cpu:bool option -> state -> verbosity -> span -> ids -> unit
+  val span : options:options -> state -> span -> ids -> unit
 
   (** Include a report in the current sequence. *)
-  val inc : state -> report -> unit
+  val inc : options:options -> state -> report -> unit
 
   (** Consume the last toplevel report, if any. *)
-  val report : cpu:bool option -> state -> report option
+  val report : options:options -> state -> report option
 
   (** Flush and/or close output. *)
   val close : state -> unit
@@ -205,9 +210,9 @@ type instance
     the given [params] *)
 val instance : 'a driver -> 'a -> instance
 
-val time : cpu:bool option -> instance -> time
+val time : options:options -> instance -> time
 
-val report : cpu:bool option -> instance -> report option
+val report : options:options -> instance -> report option
 
 val report_s : instance -> report Lwt.t
 
@@ -241,75 +246,57 @@ val plugged : profiler -> instance list
 (** Open a sequence in the current sequence.
     If currently aggregating (not all aggregation scopes are closed),
     this has the same semantics as {!aggregate} instead. *)
-val record : cpu:bool option -> profiler -> verbosity -> id -> unit
+val record : options:options -> profiler -> id -> unit
 
 (** Open an aggregation node in the current sequence. *)
-val aggregate : cpu:bool option -> profiler -> verbosity -> id -> unit
+val aggregate : options:options -> profiler -> id -> unit
 
 (** Close the most recently opened sequence or aggregation scope. *)
-val stop : profiler -> unit
+val stop : options:options -> profiler -> unit
 
 (** Record a timestamp in the most recently opened sequence. *)
-val stamp : cpu:bool option -> profiler -> verbosity -> id -> unit
+val stamp : options:options -> profiler -> id -> unit
 
 (** Count this event's occurences in the most recent sequence. *)
-val mark : profiler -> verbosity -> ids -> unit
+val mark : options:options -> profiler -> ids -> unit
 
 (** Sum the time spent in this event in the most recent sequence. *)
-val span : cpu:bool option -> profiler -> verbosity -> span -> ids -> unit
+val span : options:options -> profiler -> span -> ids -> unit
 
 (** Include a report in the current sequence. *)
-val inc : profiler -> report -> unit
+val inc : options:options -> profiler -> report -> unit
 
-(** [record_f profiler verbosity label f] will call:
+(** [record_f ~options profiler label f] will call:
     {[
-      record profiler verbosity name;
+      record ~options profiler name;
       f ();
       stop ();
     ]} *)
-val record_f :
-  cpu:bool option -> profiler -> verbosity -> id -> (unit -> 'a) -> 'a
+val record_f : options:options -> profiler -> id -> (unit -> 'a) -> 'a
 
 (** Same as {!record_f} but for Lwt function *)
 val record_s :
-  cpu:bool option ->
-  profiler ->
-  verbosity ->
-  id ->
-  (unit -> 'a Lwt.t) ->
-  'a Lwt.t
+  options:options -> profiler -> id -> (unit -> 'a Lwt.t) -> 'a Lwt.t
 
-(** [aggregate_f profiler verbosity label f] will call:
+(** [aggregate_f ~options profiler label f] will call:
     {[
-      aggregate profiler verbosity name;
+      aggregate ~options profiler name;
       f ();
       stop ();
     ]} *)
-val aggregate_f :
-  cpu:bool option -> profiler -> verbosity -> id -> (unit -> 'a) -> 'a
+val aggregate_f : options:options -> profiler -> id -> (unit -> 'a) -> 'a
 
 (** Same as {!aggregate_f} but for Lwt functions *)
 val aggregate_s :
-  cpu:bool option ->
-  profiler ->
-  verbosity ->
-  id ->
-  (unit -> 'a Lwt.t) ->
-  'a Lwt.t
+  options:options -> profiler -> id -> (unit -> 'a Lwt.t) -> 'a Lwt.t
 
 (** [span_f profiler verbosity label_list f] will compute [span] but
     specifically around [f] *)
-val span_f :
-  cpu:bool option -> profiler -> verbosity -> ids -> (unit -> 'a) -> 'a
+val span_f : options:options -> profiler -> ids -> (unit -> 'a) -> 'a
 
 (** Same as {!span_f} but for Lwt functions *)
 val span_s :
-  cpu:bool option ->
-  profiler ->
-  verbosity ->
-  ids ->
-  (unit -> 'a Lwt.t) ->
-  'a Lwt.t
+  options:options -> profiler -> ids -> (unit -> 'a Lwt.t) -> 'a Lwt.t
 
 (** [unplugged ()] returns a new profiler *)
 val unplugged : unit -> profiler
@@ -325,6 +312,11 @@ module type GLOBAL_PROFILER = sig
   type nonrec ids = ids
 
   type nonrec verbosity = verbosity = Notice | Info | Debug
+
+  type nonrec options = options
+
+  val options :
+    ?verbosity:verbosity -> ?cpu:bool -> ?debugging:bool -> unit -> options
 
   (** {3 Plugging} *)
 
@@ -352,27 +344,27 @@ module type GLOBAL_PROFILER = sig
   (** Open a sequence in the current sequence.
       If currently aggregating (not all aggregation scopes are closed),
       this has the same semantics as {!aggregate} instead. *)
-  val record : cpu:bool option -> verbosity -> id -> unit
+  val record : options:options -> id -> unit
 
   (** Open an aggregation node in the current sequence. *)
-  val aggregate : cpu:bool option -> verbosity -> id -> unit
+  val aggregate : options:options -> id -> unit
 
   (** Close the most recently opened sequence or aggregation scope. *)
-  val stop : unit -> unit
+  val stop : options:options -> unit -> unit
 
   (** {3 Profiling} *)
 
   (** Record a timestamp in the most recently opened sequence. *)
-  val stamp : cpu:bool option -> verbosity -> id -> unit
+  val stamp : options:options -> id -> unit
 
   (** Count this event's occurences in the most recent sequence. *)
-  val mark : verbosity -> ids -> unit
+  val mark : options:options -> ids -> unit
 
   (** Sum the time spent in this event in the most recent sequence. *)
-  val span : cpu:bool option -> verbosity -> span -> ids -> unit
+  val span : options:options -> span -> ids -> unit
 
   (** Include a report in the current sequence. *)
-  val inc : report -> unit
+  val inc : options:options -> report -> unit
 
   (** [record_f verbosity label f] will call:
       {[
@@ -380,11 +372,10 @@ module type GLOBAL_PROFILER = sig
         f ();
         stop ();
       ]} *)
-  val record_f : cpu:bool option -> verbosity -> id -> (unit -> 'a) -> 'a
+  val record_f : options:options -> id -> (unit -> 'a) -> 'a
 
   (** Same as {!record_f} but for Lwt function *)
-  val record_s :
-    cpu:bool option -> verbosity -> id -> (unit -> 'a Lwt.t) -> 'a Lwt.t
+  val record_s : options:options -> id -> (unit -> 'a Lwt.t) -> 'a Lwt.t
 
   (** [aggregate_f verbosity label f] will call:
       {[
@@ -392,19 +383,17 @@ module type GLOBAL_PROFILER = sig
         f ();
         stop ();
       ]} *)
-  val aggregate_f : cpu:bool option -> verbosity -> id -> (unit -> 'a) -> 'a
+  val aggregate_f : options:options -> id -> (unit -> 'a) -> 'a
 
   (** Same as {!aggregate_f} but for Lwt functions *)
-  val aggregate_s :
-    cpu:bool option -> verbosity -> id -> (unit -> 'a Lwt.t) -> 'a Lwt.t
+  val aggregate_s : options:options -> id -> (unit -> 'a Lwt.t) -> 'a Lwt.t
 
   (** [span_f verbosity label_list f] will compute [span] but specifically
       around [f] *)
-  val span_f : cpu:bool option -> verbosity -> ids -> (unit -> 'a) -> 'a
+  val span_f : options:options -> ids -> (unit -> 'a) -> 'a
 
   (** Same as {!span_f} but for Lwt functions *)
-  val span_s :
-    cpu:bool option -> verbosity -> ids -> (unit -> 'a Lwt.t) -> 'a Lwt.t
+  val span_s : options:options -> ids -> (unit -> 'a Lwt.t) -> 'a Lwt.t
 end
 
 (** [wrap profiler] stores [profiler] in a {!GLOBAL_PROFILER} module
@@ -424,7 +413,7 @@ type 'a section_maker = 'a * metadata -> unit
     @param profiler - profiler instance used to track sections and record profiling data. *)
 val section_maker :
   ?verbosity:verbosity ->
-  cpu:bool option ->
+  options:options ->
   ('a -> 'a -> bool) ->
   ('a -> string) ->
   profiler ->

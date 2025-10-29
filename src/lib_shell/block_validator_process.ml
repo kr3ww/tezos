@@ -119,10 +119,12 @@ let[@warning "-32"] handle_reports = function
   | Some (report, profiler_report) -> (
       (match report with
       | None -> ()
-      | Some report -> ( try Profiler.inc report with _ -> ())) ;
+      | Some report -> (
+          try Profiler.inc ~options:(Profiler.options ()) report with _ -> ())) ;
       match profiler_report with
       | None -> ()
-      | Some report -> ( try Profiler.inc report with _ -> ()))
+      | Some report -> (
+          try Profiler.inc ~options:(Profiler.options ()) report with _ -> ()))
   | _ -> ()
 
 (** The standard block validation method *)
@@ -217,18 +219,19 @@ module Internal_validator_process = struct
   }
 
   let[@warning "-32"] headless_reports validator =
+    let options = Profiler.options ~cpu:true () in
     let report =
-      Tezos_profiler.Profiler.report ~cpu:None validator.environment_headless
+      Tezos_profiler.Profiler.report ~options validator.environment_headless
     in
     (match report with
     | None -> ()
-    | Some report -> ( try Profiler.inc report with _ -> ())) ;
+    | Some report -> ( try Profiler.inc ~options report with _ -> ())) ;
     let report =
-      Tezos_profiler.Profiler.report ~cpu:None validator.context_headless
+      Tezos_profiler.Profiler.report ~options validator.context_headless
     in
     match report with
     | None -> ()
-    | Some report -> ( try Profiler.inc report with _ -> ())
+    | Some report -> ( try Profiler.inc ~options report with _ -> ())
 
   let init
       ({

@@ -202,7 +202,10 @@ end = struct
       ()
       [@profiler.overwrite
         List.iter
-          (fun _ -> Profiler.mark Profiler.Info (["p2p requests sent"], []))
+          (fun _ ->
+            Profiler.mark
+              ~options:(Profiler.options ~verbosity:Profiler.Info ())
+              (["p2p requests sent"], []))
           keys] ;
       send p peer keys
   end

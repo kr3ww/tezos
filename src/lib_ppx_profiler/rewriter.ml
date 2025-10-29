@@ -264,6 +264,10 @@ let extract_bool_from_record loc record string =
 let extract_from_record loc record =
   let verbosity = extract_enum_from_record loc record "verbosity" in
   let cpu_profiling = extract_bool_from_record loc record "cpu_profiling" in
+  let debugging =
+    extract_bool_from_record loc record "debugging"
+    |> Option.value ~default:false
+  in
   let profiler_module = extract_enum_from_record loc record "profiler_module" in
   let metadata =
     (* Metadata can be any valid expression so we return the
@@ -290,7 +294,7 @@ let extract_from_record loc record =
           expr_list)
     |> Handled_drivers.of_list
   in
-  (verbosity, cpu_profiling, profiler_module, metadata, driver_ids)
+  (cpu_profiling, debugging, driver_ids, metadata, profiler_module, verbosity)
 
 let extract_key_from_payload loc payload =
   match payload with
@@ -307,7 +311,12 @@ let extract_key_from_payload loc payload =
       match item_list with
       | [(Nolabel, structure)] ->
           (* [@ppx {<other infos>} ...] *)
-          let verbosity, cpu_profiling, profiler_module, metadata, driver_ids =
+          let ( cpu_profiling,
+                debugging,
+                driver_ids,
+                metadata,
+                profiler_module,
+                verbosity ) =
             extract_from_record loc record
           in
           (match (verbosity, profiler_module, metadata) with
@@ -316,35 +325,38 @@ let extract_key_from_payload loc payload =
           | _ -> ()) ;
           Key.
             {
-              verbosity;
-              cpu_profiling;
-              profiler_module;
-              metadata;
-              driver_ids;
               content = extract_content_from_structure structure;
+              cpu_profiling;
+              debugging;
+              driver_ids;
+              metadata;
+              profiler_module;
+              verbosity;
             }
       | _ -> Error.error loc (Invalid_payload (false, payload)))
   | Ppxlib.PStr [[%stri [%e? structure]]] ->
       (* [@ppx ...] *)
       Key.
         {
-          verbosity = None;
-          cpu_profiling = None;
-          profiler_module = None;
-          metadata = None;
-          driver_ids = Handled_drivers.empty;
           content = extract_content_from_structure structure;
+          cpu_profiling = None;
+          debugging = false;
+          driver_ids = Handled_drivers.empty;
+          metadata = None;
+          profiler_module = None;
+          verbosity = None;
         }
   | Ppxlib.PStr [] ->
       (* [@ppx] *)
       Key.
         {
-          verbosity = None;
-          cpu_profiling = None;
-          profiler_module = None;
-          metadata = None;
-          driver_ids = Handled_drivers.empty;
           content = Key.Empty;
+          cpu_profiling = None;
+          debugging = false;
+          driver_ids = Handled_drivers.empty;
+          metadata = None;
+          profiler_module = None;
+          verbosity = None;
         }
   | _ -> Error.error loc (Invalid_payload (true, payload))
 

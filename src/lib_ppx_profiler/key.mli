@@ -19,6 +19,7 @@ type t = {
   cpu_profiling : bool option;
   metadata : Ppxlib.expression option;
   content : content;
+  debugging : bool;
   driver_ids : Handled_drivers.t;
       (* Field used to decide if this attribute should be preprocessed or not
          based on the driver ids provided in the `TEZOS_PPX_PROFILER` env var.

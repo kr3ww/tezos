@@ -26,23 +26,22 @@
 
 open Profiler
 
-let time ~cpu () =
+let time ~options () =
   {
     wall = Unix.gettimeofday ();
-    cpu = (if compute_cpu ~cpu then Some (Sys.time ()) else None);
+    cpu = (if compute_cpu ~options then Some (Sys.time ()) else None);
   }
 
 type stack_item = {
   id : id;
   time : time;
   report : report;
-  verbosity : verbosity;
-  cpu : bool option;
+  options : Profiler.options;
 }
 
 type stack = Toplevel of report | Cons of stack_item * stack
 
-type scope = {id : id; verbosity : verbosity; time : time; cpu : bool option}
+type scope = {id : id; time : time; options : Profiler.options}
 
 type state = {stack : stack; scopes : scope list; max_verbosity : verbosity}
 
@@ -53,23 +52,19 @@ let empty max_verbosity =
     max_verbosity;
   }
 
-let aggregate ~cpu state verbosity id =
-  {
-    state with
-    scopes = {id; verbosity; time = time ~cpu (); cpu} :: state.scopes;
-  }
+let aggregate ~options state id =
+  {state with scopes = {id; time = time ~options (); options} :: state.scopes}
 
-let record ~cpu state verbosity id =
-  if state.scopes <> [] then aggregate ~cpu state verbosity id
+let record ~options state id =
+  if state.scopes <> [] then aggregate ~options state id
   else
     let stack =
       Cons
         ( {
             id;
-            time = time ~cpu ();
+            time = time ~options ();
             report = {recorded = []; aggregated = IdMap.empty};
-            verbosity;
-            cpu;
+            options;
           },
           state.stack )
     in
@@ -157,8 +152,8 @@ let inc state report =
   in
   {state with stack}
 
-let span ~cpu state verbosity d ((ids, metadata) : string list * metadata) =
-  let zero_time = zero_time ~cpu in
+let span ~options state d ((ids, metadata) : string list * metadata) =
+  let zero_time = zero_time ~options in
   let tids =
     List.rev_append
       (List.map (fun {id; _} -> (id, zero_time)) state.scopes)
@@ -174,14 +169,13 @@ let span ~cpu state verbosity d ((ids, metadata) : string list * metadata) =
             let count, total = if tids = [] then (1, d) else (0, zero_time) in
             IdMap.singleton
               id
-              {count; total; children; node_verbosity = verbosity}
+              {count; total; children; node_verbosity = options.verbosity}
       in
       inc state {recorded = []; aggregated = build_node tids}
 
-let mark state verbosity ids =
-  span ~cpu:None state verbosity (zero_time ~cpu:None) ids
+let mark ~options state ids = span ~options state (zero_time ~options) ids
 
-let stop_aggregate state verbosity d id scopes cpu =
+let stop_aggregate ~options state d id scopes =
   let tids =
     let s_scopes = List.map (fun {id; _} -> (id, d)) scopes in
     List.rev ((id, d) :: s_scopes)
@@ -190,58 +184,53 @@ let stop_aggregate state verbosity d id scopes cpu =
     | [] -> IdMap.empty
     | (id, d) :: tids ->
         let children = build_node tids in
-        let count, total = if tids = [] then (1, d) else (0, zero_time ~cpu) in
-        IdMap.singleton id {count; total; children; node_verbosity = verbosity}
+        let count, total =
+          if tids = [] then (1, d) else (0, zero_time ~options)
+        in
+        IdMap.singleton
+          id
+          {count; total; children; node_verbosity = options.verbosity}
   in
   inc state {recorded = []; aggregated = build_node tids}
 
-let stop : state -> state =
- fun state ->
+let stop ~options:_ state =
   match state.scopes with
-  | {id; verbosity; time = t0; cpu} :: scopes ->
-      let d = Span (time ~cpu () -* t0) in
+  | {id; time = t0; options} :: scopes ->
+      let d = Span (time ~options () -* t0) in
       let state = {state with scopes} in
-      stop_aggregate state verbosity d id scopes cpu
+      stop_aggregate ~options state d id scopes
   | [] ->
-      let stop_report id start contents report item_verbosity cpu =
+      let stop_report ~options id start contents report =
         let contents = {contents with recorded = List.rev contents.recorded} in
-        let duration = Span (time ~cpu () -* start) in
+        let duration = Span (time ~options () -* start) in
         let recorded =
-          (id, {start; duration; contents; item_verbosity}) :: report.recorded
+          (id, {start; duration; contents; item_verbosity = options.verbosity})
+          :: report.recorded
         in
         {report with recorded}
       in
       let stack =
         match state.stack with
         | Cons
-            ( {id; time = start; report = contents; verbosity; cpu},
-              Cons
-                ( {
-                    id = pid;
-                    time = pt0;
-                    report;
-                    verbosity = p_verbosity;
-                    cpu = _;
-                  },
-                  rest ) ) ->
+            ( {id; time = start; report = contents; options},
+              Cons ({id = pid; time = pt0; report; options = p_options}, rest)
+            ) ->
             Cons
               ( {
                   id = pid;
                   time = pt0;
-                  report = stop_report id start contents report verbosity cpu;
-                  verbosity = p_verbosity;
-                  cpu;
+                  report = stop_report ~options id start contents report;
+                  options = {options with verbosity = p_options.verbosity};
                 },
                 rest )
-        | Cons
-            ( {id; time = start; report = contents; verbosity; cpu},
-              Toplevel report ) ->
-            Toplevel (stop_report id start contents report verbosity cpu)
+        | Cons ({id; time = start; report = contents; options}, Toplevel report)
+          ->
+            Toplevel (stop_report ~options id start contents report)
         | Toplevel _ -> (* Shhh, everything will be alright. *) state.stack
       in
       {state with stack}
 
-let stamp ~cpu state verbosity id = stop (record ~cpu state verbosity id)
+let stamp ~options state id = stop ~options (record ~options state id)
 
 let pp_line ?toplevel_timestamp nindent ppf (id, metadata) n t =
   let id =
@@ -328,15 +317,14 @@ module Base (P : sig
   val output_report : (t -> report -> unit) option
 end) =
 struct
-  let time ~cpu _ = time ~cpu ()
+  let time ~options _ = time ~options ()
 
-  let record ~cpu t verbosity id =
-    P.set_state t @@ record ~cpu (P.get_state t) verbosity id
+  let record ~options t id = P.set_state t @@ record ~options (P.get_state t) id
 
-  let aggregate ~cpu t verbosity id =
-    P.set_state t @@ aggregate ~cpu (P.get_state t) verbosity id
+  let aggregate ~options t id =
+    P.set_state t @@ aggregate ~options (P.get_state t) id
 
-  let report ~cpu:_ t =
+  let report ~options:_ t =
     match (P.get_state t).stack with
     | Toplevel {aggregated; recorded}
       when IdMap.cardinal aggregated > 0 || recorded <> [] ->
@@ -345,30 +333,30 @@ struct
         Some (filter_verbosity (P.get_state t).max_verbosity report)
     | _ -> None
 
-  let may_output =
+  let may_output ~options =
     match P.output_report with
-    | Some fn -> fun t -> Option.iter (fun r -> fn t r) (report ~cpu:None t)
+    | Some fn -> fun t -> Option.iter (fun r -> fn t r) (report ~options t)
     | None -> fun _ -> ()
 
-  let stamp ~cpu t verbosity id =
-    P.set_state t @@ stamp ~cpu (P.get_state t) verbosity id ;
-    may_output t
+  let stamp ~options t id =
+    P.set_state t @@ stamp ~options (P.get_state t) id ;
+    may_output ~options t
 
-  let inc t report =
+  let inc ~options:_ t report =
     P.set_state t @@ inc (P.get_state t) report ;
-    may_output t
+    may_output ~options t
 
-  let mark t verbosity id =
-    P.set_state t @@ mark (P.get_state t) verbosity id ;
-    may_output t
+  let mark ~options t id =
+    P.set_state t @@ mark ~options (P.get_state t) id ;
+    may_output ~options t
 
-  let span ~cpu t verbosity d id =
-    P.set_state t @@ span ~cpu (P.get_state t) verbosity d id ;
-    may_output t
+  let span ~options t d id =
+    P.set_state t @@ span ~options (P.get_state t) d id ;
+    may_output ~options t
 
-  let stop t =
-    P.set_state t @@ stop (P.get_state t) ;
-    may_output t
+  let stop ~options t =
+    P.set_state t @@ stop ~options (P.get_state t) ;
+    may_output ~options t
 end
 
 type (_, _) Profiler.kind += Headless : (verbosity, state ref) Profiler.kind
@@ -449,7 +437,7 @@ let make_driver ~file_format =
     let create (file_name, verbosity) =
       {
         profiler_state = empty verbosity;
-        time = time ~cpu:None ();
+        time = time ~options:(Profiler.options ~verbosity ()) ();
         output = Closed file_name;
       }
 

@@ -19,6 +19,7 @@ type t = {
   cpu_profiling : bool option;
   metadata : Ppxlib.expression option;
   content : content;
+  debugging : bool;
   driver_ids : Handled_drivers.t;
 }
 
@@ -97,8 +98,14 @@ let pp_content ppf {content; _} =
 let pp ppf t =
   Format.fprintf
     ppf
-    "@[<v 0>verbosity: %s;@,profiler_module: %s;@,content: %a@]"
+    "@[<v 0>verbosity: %s;@,\
+     cpu_profiling: %s@,\
+     profiler_module: %s;@,\
+     content: %a@]"
     (Option.value ~default:"No verbosity" t.verbosity)
+    (match t.cpu_profiling with
+    | None -> "none"
+    | Some b -> Format.sprintf "Some %b" b)
     (Option.value ~default:"No profiler module" t.profiler_module)
     pp_content
     t
