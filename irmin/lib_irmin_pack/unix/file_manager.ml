@@ -34,87 +34,7 @@ struct
   module Sparse = Sparse_file.Make (Io)
   module Lower = Lower.Make (Io) (Errs)
 
-  let warm_prefix_chunk_bytes = 1 lsl 20
-
-  let warm_prefix_sync_bytes =
-    let default = 32 lsl 20 in
-    match Sys.getenv_opt "IRMIN_WARM_PREFIX_SYNC_BYTES" with
-    | None -> default
-    | Some s -> (
-        match int_of_string_opt s with
-        | Some n when n > 0 -> n
-        | _ ->
-            [%log.warn
-              "Ignoring invalid IRMIN_WARM_PREFIX_SYNC_BYTES=%s, using %d" s
-                default];
-            default)
-
-  let warm_prefix_into_cache_sync ?limit_bytes prefix =
-    let buffer = Bytes.create warm_prefix_chunk_bytes in
-    let chunk_size = Bytes.length buffer in
-    let total = ref 0 in
-    let aborted = ref false in
-    let timer = Mtime_clock.counter () in
-    let warm_range ~off ~len =
-      let rec loop off remaining =
-        if remaining > 0 && not !aborted then
-          let remaining_limit =
-            match limit_bytes with
-            | None -> remaining
-            | Some limit ->
-                let remaining_limit = limit - !total in
-                if remaining_limit <= 0 then (
-                  aborted := true;
-                  0)
-                else min remaining remaining_limit
-          in
-          let to_read = min remaining_limit chunk_size in
-          match
-            Errs.catch (fun () ->
-                Sparse.read_range_exn prefix ~off ~min_len:to_read
-                  ~max_len:to_read buffer)
-          with
-          | Ok read when read > 0 ->
-              total := !total + read;
-              (match limit_bytes with
-              | Some limit when !total >= limit -> aborted := true
-              | _ -> ());
-              loop Int63.Syntax.(off + Int63.of_int read) (remaining - read)
-          | Ok _ -> ()
-          | Error err ->
-              aborted := true;
-              [%log.warn
-                "Aborting context prefix cache warm-up at offset %a: %a"
-                  Int63.pp off (Irmin.Type.pp Errs.t) err]
-      in
-      loop off len
-    in
-    let iteration =
-      Sparse.iter prefix (fun ~off ~len ->
-          if not !aborted then warm_range ~off ~len)
-    in
-    let duration = Mtime_clock.count timer |> Mtime.span_to_us in
-    match (iteration, !aborted) with
-    | Ok (), false ->
-        [%log.debug
-          "Context prefix cache warmed (%d bytes) in %.0fus" !total duration]
-    | Ok (), true ->
-        [%log.debug
-          "Context prefix cache partially warmed (%d bytes) in %.0fus" !total
-            duration]
-    | Error err, _ ->
-        [%log.warn
-          "Failed to iterate over context prefix while warming cache: %a"
-            (Irmin.Type.pp Errs.t) err]
-
-  let warm_prefix_into_cache prefix =
-    let warm () =
-      try warm_prefix_into_cache_sync prefix
-      with exn ->
-        [%log.warn
-          "Context prefix warm-up crashed with %a" Fmt.exn exn]
-    in
-    ignore (Thread.create warm ())
+  module Prefix_warm = Prefix_warm.Make (Io)
 
   type after_reload_consumer = { after_reload : unit -> (unit, Errs.t) result }
   type after_flush_consumer = { after_flush : unit -> unit }
@@ -316,18 +236,10 @@ struct
     match some_prefix with
     | None -> Ok ()
     | Some prefix ->
-        let () =
-          if warm_prefix_sync_bytes > 0 then
-            try
-              warm_prefix_into_cache_sync
-                ~limit_bytes:warm_prefix_sync_bytes prefix
-            with exn ->
-              [%log.warn
-                "Prefix warm-up (synchronous) failed with %a" Fmt.exn exn]
-        in
+        let () = Prefix_warm.warm_sync_existing prefix in
         let prev_prefix = t.prefix in
         t.prefix <- some_prefix;
-        warm_prefix_into_cache prefix;
+        Prefix_warm.warm_async_existing prefix;
         let* () = notify_reload_consumers t.prefix_consumers in
         Option.might Sparse.close prev_prefix
 

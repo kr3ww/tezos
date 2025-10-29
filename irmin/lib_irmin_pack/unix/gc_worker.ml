@@ -25,6 +25,7 @@ module Make (Args : Gc_args.S) = struct
   module Lower = Fm.Lower
   module Sparse = Dispatcher.Fm.Sparse
   module Ao = Append_only_file.Make (Fm.Io) (Errs)
+  module Prefix_warm = Prefix_warm.Make (Io)
 
   let string_of_key = Irmin.Type.to_string key_t
 
@@ -302,6 +303,17 @@ module Make (Args : Gc_args.S) = struct
         List.iter
           (fun key -> transfer_parent_commit_exn ~write_exn key)
           (Commit_value.parents commit)
+      in
+      let mapping_path = Irmin_pack.Layout.V4.mapping ~root:new_files_path ~generation in
+      let data_path = Irmin_pack.Layout.V4.prefix ~root:new_files_path ~generation in
+      let mapping_size_int = Int63.to_int mapping_size in
+      let () =
+        Prefix_warm.warm_paths_sync
+          ~mapping:mapping_path ~data:data_path ~mapping_size:mapping_size_int ()
+      in
+      let () =
+        Prefix_warm.warm_copy_async
+          ~mapping:mapping_path ~data:data_path ~mapping_size:mapping_size_int ()
       in
       Int63.of_int mapping_size
     in
