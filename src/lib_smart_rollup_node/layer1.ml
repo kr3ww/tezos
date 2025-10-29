@@ -102,8 +102,11 @@ type blocks_cache = (block, tztrace) Blocks_cache.t
 
 open Octez_crawler.Layer_1
 
+type chain_id_cache = {mutable chain_id : Chain_id.t option}
+
 type nonrec t = {
   l1 : t;
+  chain_id_cache : chain_id_cache;
   cctxt : Client_context.full;
   blocks_cache : blocks_cache;
       (** Global blocks cache for the smart rollup node. *)
@@ -134,9 +137,18 @@ let start ~name ~reconnection_delay ~l1_blocks_cache_size ?protocols
       (cctxt :> Tezos_rpc.Context.generic)
   in
   let cctxt = (cctxt :> Client_context.full) in
+  let* chain_id = Tezos_shell_services.Chain_services.chain_id cctxt () in
   let blocks_cache = Blocks_cache.create l1_blocks_cache_size in
   let headers_cache = Blocks_cache.create l1_blocks_cache_size in
-  return {l1; cctxt; blocks_cache; headers_cache; prefetch_blocks}
+  return
+    {
+      l1;
+      cctxt;
+      blocks_cache;
+      headers_cache;
+      prefetch_blocks;
+      chain_id_cache = {chain_id = Some chain_id};
+    }
 
 let create ~name ~reconnection_delay ~l1_blocks_cache_size ?protocols
     ?(prefetch_blocks = l1_blocks_cache_size) cctxt =
@@ -160,9 +172,29 @@ let create ~name ~reconnection_delay ~l1_blocks_cache_size ?protocols
   let cctxt = (cctxt :> Client_context.full) in
   let blocks_cache = Blocks_cache.create l1_blocks_cache_size in
   let headers_cache = Blocks_cache.create l1_blocks_cache_size in
-  return {l1; cctxt; blocks_cache; headers_cache; prefetch_blocks}
+  return
+    {
+      l1;
+      cctxt;
+      blocks_cache;
+      headers_cache;
+      prefetch_blocks;
+      chain_id_cache = {chain_id = None};
+    }
 
 let shutdown {l1; _} = shutdown l1
+
+let get_chain_id_and_cache cctxt =
+  let open Lwt_result_syntax in
+  function
+  | {chain_id = Some chain_id} -> return chain_id
+  | cache ->
+      let+ chain_id = Tezos_shell_services.Chain_services.chain_id cctxt () in
+      cache.chain_id <- Some chain_id ;
+      chain_id
+
+let get_chain_id {chain_id_cache; cctxt; _} =
+  get_chain_id_and_cache cctxt chain_id_cache
 
 let cache_shell_header {headers_cache; _} hash header =
   Blocks_cache.put headers_cache hash (Lwt.return_ok header)
@@ -200,6 +232,7 @@ module Internal_for_tests = struct
   let dummy cctxt =
     {
       l1 = Internal_for_tests.dummy (cctxt :> Tezos_rpc.Context.generic);
+      chain_id_cache = {chain_id = Some Chain_id.zero};
       cctxt :> Client_context.full;
       blocks_cache = Blocks_cache.create 1;
       headers_cache = Blocks_cache.create 1;
