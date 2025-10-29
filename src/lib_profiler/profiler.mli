@@ -83,9 +83,10 @@ type span = Span of time
     display time. *)
 type verbosity = Notice | Info | Debug
 
-type options = {cpu : bool option; verbosity : verbosity}
+type options = {cpu : bool option; debugging : bool; verbosity : verbosity}
 
-val options : ?verbosity:verbosity -> ?cpu:bool -> unit -> options
+val options :
+  ?verbosity:verbosity -> ?cpu:bool -> ?debugging:bool -> unit -> options
 
 (** [compute_cpu ~cpu] returns true if CPU profiling should be enabled.
 
@@ -314,7 +315,8 @@ module type GLOBAL_PROFILER = sig
 
   type nonrec options = options
 
-  val options : ?verbosity:verbosity -> ?cpu:bool -> unit -> options
+  val options :
+    ?verbosity:verbosity -> ?cpu:bool -> ?debugging:bool -> unit -> options
 
   (** {3 Plugging} *)
 

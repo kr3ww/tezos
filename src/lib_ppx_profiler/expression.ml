@@ -30,10 +30,15 @@ let get_cpu loc key =
   | Some false -> [%expr Some false]
   | None -> [%expr None]
 
+(** [get_cpu _ key] will return the cpu_profiling associated to key *)
+let get_debugging loc key =
+  match key.Key.debugging with true -> [%expr true] | false -> [%expr false]
+
 let get_options ?(verbosity = false) loc key =
   [%expr
     {
       cpu = [%e get_cpu loc key];
+      debugging = [%e get_debugging loc key];
       verbosity = [%e get_verbosity ~verbosity loc key];
     }]
 

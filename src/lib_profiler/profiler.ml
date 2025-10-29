@@ -41,9 +41,10 @@ type span = Span of time
 
 type verbosity = Notice | Info | Debug
 
-type options = {cpu : bool option; verbosity : verbosity}
+type options = {cpu : bool option; debugging : bool; verbosity : verbosity}
 
-let options ?(verbosity = Notice) ?cpu () = {verbosity; cpu}
+let options ?(verbosity = Notice) ?cpu ?(debugging = false) () =
+  {verbosity; cpu; debugging}
 
 let cpu_profiling_env_var =
   match Sys.getenv "CPU_PROFILING" with
@@ -372,7 +373,8 @@ module type GLOBAL_PROFILER = sig
 
   type nonrec options = options
 
-  val options : ?verbosity:verbosity -> ?cpu:bool -> unit -> options
+  val options :
+    ?verbosity:verbosity -> ?cpu:bool -> ?debugging:bool -> unit -> options
 
   val plug : instance -> unit
 
