@@ -571,6 +571,22 @@ let main (module C : M) ~select_commands ?(disable_logging = false) () =
             ~verbose_rpc_error_diagnostics:false
         in
         let*! r =
+          let*! chain_id =
+            Tezos_shell_services.Chain_services.chain_id full ()
+          in
+          let full =
+            match chain_id with
+            | Ok chain_id ->
+                new unix_full
+                  ~chain:(`Hash chain_id)
+                  ~block:C.default_block
+                  ~confirmations:None
+                  ~password_filename:None
+                  ~base_dir:C.default_base_dir
+                  ~rpc_config:RPC_client_unix.default_config
+                  ~verbose_rpc_error_diagnostics:false
+            | Error _ -> full
+          in
           let* parsed, remaining = C.parse_config_args full original_args in
           let parsed_config_file = parsed.Client_config.parsed_config_file in
           let parsed_args = parsed.Client_config.parsed_args in
