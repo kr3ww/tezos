@@ -234,7 +234,7 @@ let errors_contains_context_error errors =
 let apply_block worker ?canceler bv peer chain_store ~predecessor block_header
     block_hash bv_operations =
   let open Lwt_result_syntax in
-  let rec apply_block ~retry =
+  let apply_block ~retry =
     let*! () = Events.(emit applying_block) block_hash in
     let*! r =
       protect ~canceler:(Worker.canceler worker) (fun () ->
@@ -258,25 +258,12 @@ let apply_block worker ?canceler bv peer chain_store ~predecessor block_header
            If the re-application fails, the errors will be raised and the node
            will shutdown gracefully. *)
         if retry && errors_contains_context_error errs then
-          match Block_validator_process.kind bv.validation_process with
-          | Block_validator_process.External_process -> (
-              let*! () =
-                Events.(emit context_error_at_block_application)
-                  (block_hash, errs)
-              in
-              let*! r = Block_validator_process.restart bv.validation_process in
-              match r with
-              | Ok () ->
-                  let*! () = Events.(emit retry_block_application) block_hash in
-                  apply_block ~retry:false
-              | Error errs ->
-                  (* If the validator cannot be restarted we are doomed. *)
-                  Lwt.return (Application_error errs))
-          | Single_process ->
-              (* If the node is configured in single process mode we cannot
-                 mitigate. The application error is directly raised and the node
-                 will be shut down gracefully. *)
-              Lwt.return (Application_error errs)
+          (* Previous mitigation restarted the validator; for testing we now abort
+             immediately to surface the failure. *)
+          let*! () =
+            Events.(emit context_error_at_block_application) (block_hash, errs)
+          in
+          Lwt.fail_with "context error mitigation disabled"
         else Lwt.return (Application_error errs)
     | Ok application_result -> Lwt.return (Applied application_result)
   in
