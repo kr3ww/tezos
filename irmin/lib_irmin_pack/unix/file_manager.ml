@@ -34,6 +34,80 @@ struct
   module Sparse = Sparse_file.Make (Io)
   module Lower = Lower.Make (Io) (Errs)
 
+  module Flush_worker = struct
+    type job = {
+      fn : unit -> (unit, Errs.t) result;
+      mutex : Mutex.t;
+      cond : Condition.t;
+      mutable result : (unit, Errs.t) result option;
+    }
+
+    type t = {
+      queue : job Queue.t;
+      mutex : Mutex.t;
+      cond : Condition.t;
+      mutable worker : Thread.t option;
+    }
+
+    let rec worker_loop t =
+      Mutex.lock t.mutex;
+      while Queue.is_empty t.queue do
+        Condition.wait t.cond t.mutex
+      done;
+      let job = Queue.pop t.queue in
+      Mutex.unlock t.mutex;
+      let result = job.fn () in
+      (match result with
+      | Ok () -> ()
+      | Error err -> Errs.log_error "async fsync" err);
+      Mutex.lock job.mutex;
+      job.result <- Some result;
+      Condition.broadcast job.cond;
+      Mutex.unlock job.mutex;
+      worker_loop t
+
+    let enqueue t fn =
+      let job =
+        {
+          fn;
+          mutex = Mutex.create ();
+          cond = Condition.create ();
+          result = None;
+        }
+      in
+      Mutex.lock t.mutex;
+      Queue.push job t.queue;
+      Condition.signal t.cond;
+      Mutex.unlock t.mutex;
+      job
+
+    let await (job : job) =
+      Mutex.lock job.mutex;
+      let rec wait () =
+        match job.result with
+        | Some res ->
+            Mutex.unlock job.mutex;
+            res
+        | None ->
+            Condition.wait job.cond job.mutex;
+            wait ()
+      in
+      wait ()
+
+    let create () =
+      let t =
+        {
+          queue = Queue.create ();
+          mutex = Mutex.create ();
+          cond = Condition.create ();
+          worker = None;
+        }
+      in
+      let thread = Thread.create worker_loop t in
+      t.worker <- Some thread;
+      t
+  end
+
   module Prefix_warm = Prefix_warm.Make (Io)
 
   type after_reload_consumer = { after_reload : unit -> (unit, Errs.t) result }
@@ -52,7 +126,49 @@ struct
     indexing_strategy : Irmin_pack.Indexing_strategy.t;
     use_fsync : bool;
     root : string;
+    flush_worker : Flush_worker.t;
+    pending_async_fsyncs : Flush_worker.job Queue.t;
   }
+
+  let enqueue_async_fsync t ~dict_flushed ~suffix_flushed =
+    if (not t.use_fsync) || (not dict_flushed && not suffix_flushed) then Ok ()
+    else
+      let job =
+        Flush_worker.enqueue t.flush_worker (fun () ->
+            let open Result_syntax in
+            let* () = if dict_flushed then Dict.fsync t.dict else Ok () in
+            let* () = if suffix_flushed then Suffix.fsync t.suffix else Ok () in
+            Control.fsync t.control)
+      in
+      Queue.push job t.pending_async_fsyncs;
+      Ok ()
+
+  let rec wait_for_pending_fsyncs t =
+    if Queue.is_empty t.pending_async_fsyncs then Ok ()
+    else
+      let job = Queue.pop t.pending_async_fsyncs in
+      match Flush_worker.await job with
+      | Ok () -> wait_for_pending_fsyncs t
+      | Error _ as err ->
+          Queue.clear t.pending_async_fsyncs;
+          err
+
+  let wait_for_pending_fsyncs_with_map t map_error =
+    match wait_for_pending_fsyncs t with
+    | Ok () -> Ok ()
+    | Error err -> (
+        match map_error err with
+        | Some mapped -> Error mapped
+        | None -> Errs.raise_error err)
+
+  let map_close_async_error = function
+    | (`Io_misc _ | `Ro_not_allowed | `Pending_flush) as e -> Some e
+    | `Closed -> Some `Pending_flush
+    | _ -> None
+
+  let map_flush_async_error = function
+    | (`Io_misc _ | `Ro_not_allowed | `Closed) as e -> Some e
+    | _ -> None
 
   let control t = t.control
   let dict t = t.dict
@@ -63,6 +179,7 @@ struct
 
   let close t =
     let open Result_syntax in
+    let* () = wait_for_pending_fsyncs_with_map t map_close_async_error in
     let* () = Dict.close t.dict in
     let* () = Control.close t.control in
     let* () = Suffix.close t.suffix in
@@ -105,64 +222,67 @@ struct
   (** Flush stage 1 *)
   let flush_dict t =
     let open Result_syntax in
-    if Dict.empty_buffer t.dict then Ok ()
+    if Dict.empty_buffer t.dict then Ok false
     else
       let* () =
         Stats.incr_fm_field Dict_flushes;
         Dict.flush t.dict
       in
-      let* () = if t.use_fsync then Dict.fsync t.dict else Ok () in
       let* () =
         let pl : Payload.t = Control.payload t.control in
         let pl = { pl with dict_end_poff = Dict.end_poff t.dict } in
         Control.set_payload t.control pl
       in
-      let+ () = if t.use_fsync then Control.fsync t.control else Ok () in
-      ()
+      Ok true
 
   (** Flush stage 2 *)
   let flush_suffix_and_its_deps ?hook t =
     let open Result_syntax in
-    let* () = flush_dict t in
+    let* dict_flushed = flush_dict t in
     (match hook with Some h -> h `After_dict | None -> ());
-    if Suffix.empty_buffer t.suffix then Ok ()
-    else
-      let* () =
-        Stats.incr_fm_field Suffix_flushes;
-        Suffix.flush t.suffix
-      in
-      let* () = if t.use_fsync then Suffix.fsync t.suffix else Ok () in
-      let* () =
-        let pl : Payload.t = Control.payload t.control in
-        let status =
-          match pl.status with
-          | From_v1_v2_post_upgrade _ -> pl.status
-          | Gced _ -> pl.status
-          | No_gc_yet ->
-              if Irmin_pack.Indexing_strategy.is_minimal t.indexing_strategy
-              then pl.status
-              else (
-                [%log.warn
-                  "Updating the control file to \
-                   [Used_non_minimal_indexing_strategy]. It won't be possible \
-                   to GC this irmin-pack store anymore."];
-                Payload.Used_non_minimal_indexing_strategy)
-          | Used_non_minimal_indexing_strategy -> pl.status
-          | T1 | T2 | T3 | T4 | T5 | T6 | T7 | T8 | T9 | T10 | T11 | T12 | T13
-          | T14 | T15 ->
-              assert false
+    let suffix_flushed =
+      if Suffix.empty_buffer t.suffix then Ok false
+      else
+        let open Result_syntax in
+        let* () =
+          Stats.incr_fm_field Suffix_flushes;
+          Suffix.flush t.suffix
         in
-        let pl =
-          {
-            pl with
-            appendable_chunk_poff = Suffix.appendable_chunk_poff t.suffix;
-            status;
-          }
+        let* () =
+          let pl : Payload.t = Control.payload t.control in
+          let status =
+            match pl.status with
+            | From_v1_v2_post_upgrade _ -> pl.status
+            | Gced _ -> pl.status
+            | No_gc_yet ->
+                if Irmin_pack.Indexing_strategy.is_minimal t.indexing_strategy
+                then pl.status
+                else (
+                  [%log.warn
+                    "Updating the control file to \
+                     [Used_non_minimal_indexing_strategy]. It won't be possible \
+                     to GC this irmin-pack store anymore."];
+                  Payload.Used_non_minimal_indexing_strategy)
+            | Used_non_minimal_indexing_strategy -> pl.status
+            | T1 | T2 | T3 | T4 | T5 | T6 | T7 | T8 | T9 | T10 | T11 | T12 | T13
+            | T14 | T15 ->
+                assert false
+          in
+          let pl =
+            {
+              pl with
+              appendable_chunk_poff = Suffix.appendable_chunk_poff t.suffix;
+              status;
+            }
+          in
+          Control.set_payload t.control pl
         in
-        Control.set_payload t.control pl
-      in
-      let+ () = if t.use_fsync then Control.fsync t.control else Ok () in
-      List.iter (fun { after_flush } -> after_flush ()) t.suffix_consumers
+        List.iter (fun { after_flush } -> after_flush ()) t.suffix_consumers;
+        Ok true
+    in
+    let* suffix_flushed = suffix_flushed in
+    let* () = enqueue_async_fsync t ~dict_flushed ~suffix_flushed in
+    Ok ()
 
   (** Flush stage 3 *)
   let flush_index_and_its_deps ?hook t =
@@ -181,7 +301,7 @@ struct
       that the file manager flushes. *)
   let dict_requires_a_flush_exn t =
     Stats.incr_fm_field Auto_dict;
-    flush_dict t |> Errs.raise_if_error
+    ignore (flush_dict t |> Errs.raise_if_error)
 
   (** Is expected to be called by the suffix when its append buffer is full so
       that the file manager flushes. *)
@@ -199,13 +319,16 @@ struct
   (* Explicit flush ********************************************************* *)
 
   let flush ?hook t =
+    let open Result_syntax in
     Stats.incr_fm_field Flush;
-    flush_index_and_its_deps ?hook t
+    let* () = flush_index_and_its_deps ?hook t in
+    wait_for_pending_fsyncs_with_map t map_flush_async_error
 
   (* Explicit fsync ********************************************************* *)
 
   let fsync t =
     let open Result_syntax in
+    let* () = wait_for_pending_fsyncs_with_map t map_flush_async_error in
     let* () = Dict.fsync t.dict in
     let* () = Suffix.fsync t.suffix in
     let* () = Control.fsync t.control in
@@ -398,6 +521,8 @@ struct
         suffix_consumers = [];
         indexing_strategy;
         root;
+        flush_worker = Flush_worker.create ();
+        pending_async_fsyncs = Queue.create ();
       }
     in
     instance := Some t;
