@@ -48,7 +48,9 @@ RUN --mount=type=secret,id=npm_token \
       npm set registry "$NPM_REGISTRY" && \
       npm set //"${NPM_REGISTRY_DOMAIN}":_authToken="$(cat /run/secrets/npm_token)"; \
     fi \
-    && cd /usr/local/lib/datadog && npm install --prefer-offline --no-audit
+    && cd /usr/local/lib/datadog \
+    && rm -f package-lock.json \
+    && npm install --prefer-offline --no-audit
 ENV PATH=/usr/local/lib/datadog/node_modules/.bin:$PATH
 
 ARG GCLOUD_VERSION
