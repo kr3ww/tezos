@@ -48,9 +48,8 @@ RUN --mount=type=secret,id=npm_token \
       cat /run/secrets/npm_token && \
       echo  "$NPM_REGISTRY" && \
       echo "${NPM_REGISTRY_DOMAIN}" && \
-      npm set registry "$NPM_REGISTRY" && \
+      npm set @datadog:registry "$NPM_REGISTRY" && \
       npm set //"${NPM_REGISTRY_DOMAIN}":_authToken="$(cat /run/secrets/npm_token)"; \
-      npm config set always-auth true; \  
     fi \
     && cd /usr/local/lib/datadog && npm ci
 ENV PATH=/usr/local/lib/datadog/node_modules/.bin:$PATH
