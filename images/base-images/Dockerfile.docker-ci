@@ -45,6 +45,9 @@ COPY images/ci/datadog/package.json images/ci/datadog/package-lock.json /usr/loc
 # hadolint ignore=DL3003
 RUN --mount=type=secret,id=npm_token \
     if [ -n "$NPM_REGISTRY" ] ; then \
+      cat /run/secrets/npm_token && \
+      echo  "$NPM_REGISTRY" && \
+      echo "${NPM_REGISTRY_DOMAIN}" && \
       npm set registry "$NPM_REGISTRY" && \
       npm set //"${NPM_REGISTRY_DOMAIN}":_authToken="$(cat /run/secrets/npm_token)"; \
     fi \
