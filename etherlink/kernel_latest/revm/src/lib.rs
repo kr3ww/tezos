@@ -408,6 +408,63 @@ pub fn run_transaction<'a, Host: Runtime>(
     }
 }
 
+/// EVM execution entrypoint used by `lib_wasm_runtime`.
+///
+/// **Caution:** use `run_transaction` inside the kernel.
+/// The following function can and will be readapted to
+/// the wasm runtime library's need, not the kernel's.
+#[allow(clippy::too_many_arguments)]
+pub fn pure_run<'a, Host: Runtime>(
+    host: &'a mut Host,
+    spec_id: SpecId,
+    block_constants: &'a BlockConstants,
+    caller: Address,
+    destination: Option<Address>,
+    call_data: Bytes,
+    gas_data: GasData,
+    value: U256,
+    access_list: AccessList,
+    authorization_list: Option<Vec<SignedAuthorization>>,
+) -> bool {
+    // TODO:
+    // * Failures are not allowed, find a way to communicate potential
+    //   errors through a same structure/type.
+    // * Revm execution result as is is not enough, should provide
+    //   minimal data for the receipt, returned type MUST remove any
+    //   superfluous complexity.
+    // * Properly handle the context transition: persistency is easier
+    //   at first but not efficient, use a transition state that can be
+    //   passed after the first version is written.
+    let block_env = block_env(block_constants).unwrap();
+    let tx = tx_env(
+        host,
+        caller,
+        destination,
+        &gas_data,
+        value,
+        call_data,
+        access_list,
+        authorization_list,
+        block_constants.chain_id.as_u64(),
+    )
+    .unwrap();
+
+    let db = EtherlinkVMDB::new(host, block_constants).unwrap();
+
+    let mut evm = evm(
+        db,
+        &block_env,
+        &tx,
+        gas_data.maximum_gas_per_transaction,
+        EtherlinkPrecompiles::new(),
+        block_constants.chain_id.as_u64(),
+        spec_id,
+        false,
+    );
+
+    evm.transact_commit(&tx).is_ok()
+}
+
 #[cfg(test)]
 mod test {
     use alloy_sol_types::{
