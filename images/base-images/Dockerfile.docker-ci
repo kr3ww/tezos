@@ -48,7 +48,7 @@ RUN --mount=type=secret,id=npm_token \
       echo "registry=${NPM_REGISTRY}" > /root/.npmrc && \
       echo "//${NPM_REGISTRY_DOMAIN}/nl-gitlab-runner/npm-registry/:_authToken=$(cat /run/secrets/npm_token)" >> /root/.npmrc; \
     fi \
-    && cd /usr/local/lib/datadog && npm ci
+    && cd /usr/local/lib/datadog && npm install --prefer-offline --no-audit
 ENV PATH=/usr/local/lib/datadog/node_modules/.bin:$PATH
 
 ARG GCLOUD_VERSION
