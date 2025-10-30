@@ -1139,6 +1139,7 @@ let jobs pipeline_type =
           ~name
           ~image
           ~stage
+          ~tag:Runner.Tag.Gcp_very_high_cpu
           ~rules:(make_rules ~dependent:true ~changes ())
           script
         |> enable_kernels |> enable_cargo_cache |> enable_sccache
