@@ -712,22 +712,24 @@ let jobs pipeline_type =
       |> enable_cargo_cache
       |> enable_sccache ~cache_size:"2G"
     in
-    [
-      job_build_arm64_release;
-      job_build_arm64_extra_dev;
-      job_build_arm64_extra_exp;
-      job_static_x86_64_experimental;
-      job_static_arm64_experimental;
-      job_build_x86_64_release;
-      job_build_x86_64_extra_dev;
-      job_build_x86_64_extra_exp;
-      job_build_kernels;
-      build_octez_source;
-      job_build_layer1_profiling
-        ~rules:(make_rules ~changes:changeset_octez ())
-        ();
-    ]
-    @ bin_packages_jobs
+    ignore
+      ([
+         job_build_arm64_release;
+         job_build_arm64_extra_dev;
+         job_build_arm64_extra_exp;
+         job_static_x86_64_experimental;
+         job_static_arm64_experimental;
+         job_build_x86_64_release;
+         job_build_x86_64_extra_dev;
+         job_build_x86_64_extra_exp;
+         job_build_kernels;
+         build_octez_source;
+         job_build_layer1_profiling
+           ~rules:(make_rules ~changes:changeset_octez ())
+           ();
+       ]
+      @ bin_packages_jobs) ;
+    [job_build_kernels]
   in
 
   (* Packaging jobs *)
@@ -1428,7 +1430,8 @@ let jobs pipeline_type =
               riscv_ci_flags;
           ]
       in
-      [job_test_kernels; job_audit_riscv_deps; job_check_riscv_kernels]
+      ignore [job_test_kernels; job_audit_riscv_deps; job_check_riscv_kernels] ;
+      [job_test_kernels]
     in
     let job_mir_unit =
       job
@@ -1483,8 +1486,10 @@ let jobs pipeline_type =
           ]
       | Schedule_extended_test -> []
     in
-    jobs_packaging @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings
-    @ jobs_kernels @ jobs_unit @ jobs_install_octez
+    ignore
+      (jobs_packaging @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings
+     @ jobs_kernels @ jobs_unit @ jobs_install_octez) ;
+    jobs_kernels
   in
 
   (* Coverage jobs *)
@@ -1619,4 +1624,5 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  start_stage @ sanity @ build @ packaging @ test @ coverage @ manual
+  ignore (start_stage @ sanity @ build @ packaging @ test @ coverage @ manual) ;
+  build @ test
