@@ -37,6 +37,8 @@ module Request : sig
 
   val eth_sendRawTransaction : raw_tx:string -> Evm_node.request
 
+  val tez_sendRawTransaction : raw_tx:string -> Evm_node.request
+
   val eth_getTransactionReceipt : tx_hash:string -> Evm_node.request
 
   val eth_estimateGas :
@@ -213,6 +215,14 @@ val state_subkeys :
 (** [send_raw_transaction ~raw_tx evm_node] calls [eth_sendRawTransaction]
     with [raw_tx] as argument. *)
 val send_raw_transaction :
+  ?websocket:Websocket.t ->
+  raw_tx:string ->
+  Evm_node.t ->
+  (string, error) result Lwt.t
+
+(** [tez_send_raw_transaction ~raw_tx evm_node] calls
+    [tez_sendRawTransaction] with [raw_tx] as argument. *)
+val tez_send_raw_transaction :
   ?websocket:Websocket.t ->
   raw_tx:string ->
   Evm_node.t ->

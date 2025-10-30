@@ -70,7 +70,13 @@ let validate_and_add_tezlink_operation
   match res with
   | Ok Prevalidator.{next_nonce; transaction_object} ->
       let raw_tx = Ethereum_types.hex_of_utf8 raw_tx in
-      let* _ = Tx_container.add ~next_nonce transaction_object ~raw_tx in
+      let* _ =
+        Tx_container.add
+          ~next_nonce
+          ~wait_confirmation:false
+          transaction_object
+          ~raw_tx
+      in
       return_unit
   | Error reason ->
       let hash = Operation_hash.hash_string [raw_tx] in

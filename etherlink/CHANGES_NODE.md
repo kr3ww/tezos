@@ -18,6 +18,10 @@
 - Add support for state overrides in `eth_estimateGas` for EIP-7702, and
   generalize block parameter of `eth_estimateGas` to support block
   hashes. (!19737)
+- Add new RPC endpoint tez_sendRawTransaction that
+  wait for transaction's last status update possible
+  before responding. (!19334). If you run an EVM node and
+  an RPC node you need to update both in the same time.
 
 ### Monitoring changes
 

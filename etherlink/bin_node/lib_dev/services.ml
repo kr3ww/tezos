@@ -537,6 +537,43 @@ let process_trace_result trace =
       let msg = Format.asprintf "%a" pp_print_trace e in
       rpc_error (Rpc_errors.internal_error msg)
 
+let send_raw_transaction (type f)
+    (tx_container : f Services_backend_sig.tx_container) ~wait_confirmation =
+  let open Lwt_result_syntax in
+  let open Ethereum_types in
+  let f raw_tx =
+    let txn = Ethereum_types.hex_to_bytes raw_tx in
+    let* is_valid = Prevalidator.prevalidate_raw_transaction txn in
+    match is_valid with
+    | Error err ->
+        let*! () = Tx_pool_events.invalid_transaction ~transaction:raw_tx in
+        rpc_error (Rpc_errors.transaction_rejected err None)
+    | Ok {next_nonce; transaction_object} -> (
+        Octez_telemetry.Trace.(
+          add_attrs (fun () ->
+              Telemetry.Attributes.[Transaction.hash transaction_object.hash])) ;
+
+        let* (module Tx_container) =
+          match tx_container with
+          | Evm_tx_container m -> return m
+          | Michelson_tx_container _ ->
+              failwith
+                "Unsupported JSONRPC method in Tezlink: sendRawTransaction"
+        in
+        let* tx_hash =
+          Tx_container.add
+            ~wait_confirmation
+            ~next_nonce
+            transaction_object
+            ~raw_tx
+        in
+        match tx_hash with
+        | Ok tx_hash -> rpc_ok tx_hash
+        | Error reason ->
+            rpc_error (Rpc_errors.transaction_rejected reason None))
+  in
+  f
+
 let dispatch_request (type f) ~websocket
     (rpc_server_family : f Rpc_types.rpc_server_family)
     (rpc : Configuration.rpc) (config : Configuration.t)
@@ -931,6 +968,18 @@ let dispatch_request (type f) ~websocket
                         rpc_error (Rpc_errors.transaction_rejected reason None))
               in
               build_with_input ~f module_ parameters
+        | Tez_send_raw_transaction.Method ->
+            if not config.experimental_features.enable_send_raw_transaction then
+              Telemetry.Jsonrpc.return_error
+              @@ Rpc_errors.transaction_rejected
+                   "the node is in read-only mode, it doesn't accept \
+                    transactions"
+                   None
+            else
+              let f =
+                send_raw_transaction tx_container ~wait_confirmation:true
+              in
+              build_with_input ~f module_ parameters
         | Eth_call.Method ->
             let f (call, block_param, state_override) =
               let* call_result =
@@ -1180,7 +1229,10 @@ let dispatch_private_request (type f) ~websocket
         build ~f module_ parameters
     | Method (Inject_transaction.Method, module_) ->
         let open Lwt_result_syntax in
-        let f ((transaction_object : Transaction_object.t), raw_txn) =
+        let f
+            ( (transaction_object : Transaction_object.t),
+              raw_txn,
+              wait_confirmation ) =
           Octez_telemetry.Trace.(
             add_attrs (fun () ->
                 Telemetry.Attributes.
@@ -1223,6 +1275,7 @@ let dispatch_private_request (type f) ~websocket
                   ~next_nonce
                   transaction_object
                   ~raw_tx:transaction
+                  ~wait_confirmation
               in
               match tx_hash with
               | Ok tx_hash -> rpc_ok tx_hash

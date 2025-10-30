@@ -115,6 +115,9 @@ module Request = struct
   let eth_sendRawTransaction ~raw_tx =
     {method_ = "eth_sendRawTransaction"; parameters = `A [`String raw_tx]}
 
+  let tez_sendRawTransaction ~raw_tx =
+    {method_ = "tez_sendRawTransaction"; parameters = `A [`String raw_tx]}
+
   let eth_getTransactionReceipt ~tx_hash =
     {method_ = "eth_getTransactionReceipt"; parameters = `A [`String tx_hash]}
 
@@ -541,6 +544,18 @@ let send_raw_transaction ?websocket ~raw_tx evm_node =
       ?websocket
       evm_node
       (Request.eth_sendRawTransaction ~raw_tx)
+  in
+  return
+  @@ decode_or_error
+       (fun response -> Evm_node.extract_result response |> JSON.as_string)
+       response
+
+let tez_send_raw_transaction ?websocket ~raw_tx evm_node =
+  let* response =
+    Evm_node.jsonrpc
+      ?websocket
+      evm_node
+      (Request.tez_sendRawTransaction ~raw_tx)
   in
   return
   @@ decode_or_error
