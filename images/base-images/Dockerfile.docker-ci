@@ -46,7 +46,7 @@ COPY images/ci/datadog/package.json images/ci/datadog/package-lock.json /usr/loc
 RUN --mount=type=secret,id=npm_token \
     if [ -n "$NPM_REGISTRY" ] ; then \
       npm set registry "$NPM_REGISTRY" && \
-      npm set //"${NPM_REGISTRY_DOMAIN}":_authToken="$(cat /run/secrets/npm_token)"; \
+      npm set //"${NPM_REGISTRY_DOMAIN}/nl-gitlab-runner/npm-registry/":_authToken="$(cat /run/secrets/npm_token)"; \
     fi \
     && cd /usr/local/lib/datadog && npm ci
 ENV PATH=/usr/local/lib/datadog/node_modules/.bin:$PATH
