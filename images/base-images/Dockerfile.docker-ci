@@ -41,7 +41,6 @@ COPY --from=regctl /regctl /usr/local/bin/regctl
 # NPM_REGISTRY_DOMAIN and NPM_REGISTRY are set in the GitLab CI/CD
 ARG NPM_REGISTRY_DOMAIN
 ARG NPM_REGISTRY
-#COPY images/ci/datadog/package.json images/ci/datadog/package-lock.json /usr/local/lib/datadog/
 COPY e2etest/package.json e2etest/package-lock.json /usr/local/lib/
 # hadolint ignore=DL3003
 RUN --mount=type=secret,id=npm_token \
@@ -52,8 +51,7 @@ RUN --mount=type=secret,id=npm_token \
       npm set registry "$NPM_REGISTRY" && \
       npm set //"${NPM_REGISTRY_DOMAIN}":_authToken="$(cat /run/secrets/npm_token)"; \
     fi \
-    #&& cd /usr/local/lib/datadog && npm ci
-    && cd /usr/local/lib/ && npm ci
+    && cd /usr/local/lib/datadog && npm ci
 ENV PATH=/usr/local/lib/datadog/node_modules/.bin:$PATH
 
 ARG GCLOUD_VERSION
