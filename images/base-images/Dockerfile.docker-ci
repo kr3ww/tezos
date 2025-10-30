@@ -44,11 +44,23 @@ ARG NPM_REGISTRY
 COPY images/ci/datadog/package.json images/ci/datadog/package-lock.json /usr/local/lib/datadog/
 # hadolint ignore=DL3003
 RUN --mount=type=secret,id=npm_token \
+    echo "=== DEBUG INFO ===" && \
+    echo "Current user: $(whoami)" && \
+    echo "User ID: $(id)" && \
+    echo "NPM version: $(npm --version)" && \
+    echo "Node version: $(node --version)" && \
+    echo "NPM_REGISTRY: $NPM_REGISTRY" && \
+    echo "NPM_REGISTRY_DOMAIN: $NPM_REGISTRY_DOMAIN" && \
+    echo "Token exists: $(test -f /run/secrets/npm_token && echo 'YES' || echo 'NO')" && \
+    echo "Token length: $(cat /run/secrets/npm_token | wc -c)" && \
     if [ -n "$NPM_REGISTRY" ] ; then \
-      echo "registry=${NPM_REGISTRY}" > /root/.npmrc && \
-      echo "//${NPM_REGISTRY_DOMAIN}/nl-gitlab-runner/npm-registry/:_authToken=$(cat /run/secrets/npm_token)" >> /root/.npmrc; \
+      npm set registry "$NPM_REGISTRY" && \
+      npm set //"${NPM_REGISTRY_DOMAIN}":_authToken="$(cat /run/secrets/npm_token)"; \
     fi \
-    && cd /usr/local/lib/datadog && npm install --no-audit
+    && echo "=== NPM CONFIG ===" \
+    && npm config list \
+    && echo "=== STARTING NPM CI ===" \
+    && cd /usr/local/lib/datadog && npm ci
 ENV PATH=/usr/local/lib/datadog/node_modules/.bin:$PATH
 
 ARG GCLOUD_VERSION
