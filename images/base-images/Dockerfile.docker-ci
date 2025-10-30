@@ -46,7 +46,9 @@ COPY images/ci/datadog/package.json images/ci/datadog/package-lock.json /usr/loc
 RUN --mount=type=secret,id=npm_token \
     if [ -n "$NPM_REGISTRY" ] ; then \
       echo "registry=${NPM_REGISTRY}" > /root/.npmrc && \
-      echo "//${NPM_REGISTRY_DOMAIN}/nl-gitlab-runner/npm-registry/:_authToken=$(cat /run/secrets/npm_token)" >> /root/.npmrc; \
+      echo "//${NPM_REGISTRY_DOMAIN}/nl-gitlab-runner/npm-registry/:_authToken=$(cat /run/secrets/npm_token)" >> /root/.npmrc && \
+      cat /root/.npmrc && \
+      npm config list; \
     fi \
     && cd /usr/local/lib/datadog && npm install --prefer-offline --no-audit
 ENV PATH=/usr/local/lib/datadog/node_modules/.bin:$PATH
