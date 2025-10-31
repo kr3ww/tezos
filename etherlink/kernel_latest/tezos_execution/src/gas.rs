@@ -126,7 +126,7 @@ impl TezlinkOperationGas {
         Narith::from(consumed as u64)
     }
 
-    pub fn consume(&mut self, cost: Cost) -> Result<(), gas::OutOfGas> {
+    pub fn consume(&mut self, cost: &Cost) -> Result<(), gas::OutOfGas> {
         self.current_gas.consume(cost.0)
     }
 }
