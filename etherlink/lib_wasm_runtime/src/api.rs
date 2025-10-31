@@ -190,3 +190,29 @@ pub fn wasm_runtime_preload_kernel(
     let (_kernel, loaded) = ctxt.kernels_cache.load(&ctxt.engine, &tree)?;
     Ok(loaded)
 }
+
+pub fn pure_run<'a, Host: Runtime>(
+    host: &'a mut Host,
+    spec_id: SpecId,
+    block_constants: &'a BlockConstants,
+    caller: Address,
+    destination: Option<Address>,
+    call_data: Bytes,
+    gas_data: GasData,
+    value: U256,
+    access_list: AccessList,
+    authorization_list: Option<Vec<SignedAuthorization>>,
+) -> bool {
+    revm_etherlink::pure_run(
+        host,
+        spec_id,
+        block_constants,
+        caller,
+        destination,
+        call_data,
+        gas_data,
+        value,
+        access_list,
+        authorization_list,
+    )
+}
