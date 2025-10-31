@@ -11,8 +11,8 @@
     published level become fully available or when we know the delegate is not in
     a particular DAL committee.
 
-    Incoming events are folded into an in-memory cache keyed by attested level
-    (published_level + attestation_lag) and delegate id. For each (attested_level,
+    Incoming events are folded into an in-memory cache keyed by attestation level
+    (published_level + attestation_lag - 1) and delegate id. For each (attestation_level,
     delegate), the worker maintains a boolean bitset of attestable slots.
     This cache is filled continuously and independently of the baker’s main
     loop so that consensus code never waits on the network.
@@ -50,8 +50,8 @@ val update_streams_subscriptions :
   t -> Tezos_rpc.Context.generic -> Delegate_id.t list -> unit Lwt.t
 
 (** [get_dal_attestable_slots t ctxt ~attestation_level delegate_ids]
-    returns, for each delegate, the current bitset for attested level
-    [~attestation_level] + 1 and its [published_level]. *)
+    returns, for each delegate in [delegate_ids], the current bitset for
+    [published_level] derived from [~attestation_level]. *)
 val get_dal_attestable_slots :
   t ->
   Tezos_rpc.Context.generic ->

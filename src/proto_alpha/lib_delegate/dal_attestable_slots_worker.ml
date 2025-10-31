@@ -26,8 +26,10 @@ module Events = struct
       ~section
       ~name:"no_attestable_slot_at_level"
       ~level:Warning
-      ~msg:"No attestable slots found at level {attested_level} in cache"
-      ("attested_level", Data_encoding.int32)
+      ~msg:
+        "No attestable slots found for attestation level {attestation_level} \
+         in cache"
+      ("attestation_level", Data_encoding.int32)
 
   let no_attestable_slot_at_level_for_delegate =
     declare_2
@@ -35,8 +37,9 @@ module Events = struct
       ~name:"no_attestable_slot_at_level_for_delegate"
       ~level:Warning
       ~msg:
-        "No attestable slots found at level {attested_level} for {delegate_id}"
-      ("attested_level", Data_encoding.int32)
+        "No attestable slots found for level {attestation_level} and \
+         {delegate_id}"
+      ("attestation_level", Data_encoding.int32)
       ("delegate_id", Delegate_id.encoding)
 
   let monitor_attestable_slots_failed =
@@ -113,21 +116,23 @@ let monitor_attestable_slots (dal_node_rpc_ctxt : Tezos_rpc.Context.generic)
       in
       Lwt.return_error trace
 
-let get_slots_by_delegate state ~attested_level =
-  match Stdlib.Hashtbl.find_opt state.cache attested_level with
+let get_slots_by_delegate state ~attestation_level =
+  match Stdlib.Hashtbl.find_opt state.cache attestation_level with
   | Some slots_by_delegate -> slots_by_delegate
   | None ->
       let slots_by_delegate = Delegate_id.Table.create 10 in
-      Stdlib.Hashtbl.add state.cache attested_level slots_by_delegate ;
+      Stdlib.Hashtbl.add state.cache attestation_level slots_by_delegate ;
       slots_by_delegate
 
 (** [update_cache_with_attestable_slot ~delegate_id ~slot_id] adds [~slot_id] into the cache,
-    using the keys [attested_level] = [slot_level] + [attestation_lag] and [~delegate_id].
+    using the keys [attestation_level] = [slot_level] + [attestation_lag] - 1 and [~delegate_id].
     The function must be called under a lock, to avoid race conditions. *)
 let update_cache_with_attestable_slot state ~delegate_id ~slot_id =
   let Types.Slot_id.{slot_level; slot_index} = slot_id in
-  let attested_level = Int32.(add slot_level (of_int state.attestation_lag)) in
-  let slots_by_delegate = get_slots_by_delegate state ~attested_level in
+  let attestation_level =
+    Int32.(pred @@ add slot_level (of_int state.attestation_lag))
+  in
+  let slots_by_delegate = get_slots_by_delegate state ~attestation_level in
   let attestable_slots =
     match Delegate_id.Table.find_opt slots_by_delegate delegate_id with
     | Some (Types.Attestable_slots {slots; published_level}) ->
@@ -147,8 +152,12 @@ let update_cache_with_attestable_slot state ~delegate_id ~slot_id =
   in
   Delegate_id.Table.replace slots_by_delegate delegate_id attestable_slots
 
-let update_cache_no_shards_assigned state ~delegate_id ~attested_level =
-  let slots_by_delegate = get_slots_by_delegate state ~attested_level in
+(** [update_cache_no_shards_assigned state ~delegate_id ~attestation_level] adds a
+    [Not_in_committee] element into the cache, using [~delegate_id] and
+    [~attestation_level] as keys.  The function must be called under a lock, to avoid race
+    conditions. *)
+let update_cache_no_shards_assigned state ~delegate_id ~attestation_level =
+  let slots_by_delegate = get_slots_by_delegate state ~attestation_level in
   Delegate_id.Table.replace slots_by_delegate delegate_id Types.Not_in_committee
 
 (** [consume_stream state ~delegate_id stream_handler] consumes
@@ -172,9 +181,8 @@ let rec consume_stream state ~delegate_id stream_handle =
       consume_stream state ~delegate_id stream_handle
   | Some (No_shards_assigned {attestation_level}) ->
       let* () =
-        let attested_level = Int32.succ attestation_level in
         Lwt_mutex.with_lock state.lock @@ fun () ->
-        update_cache_no_shards_assigned state ~delegate_id ~attested_level ;
+        update_cache_no_shards_assigned state ~delegate_id ~attestation_level ;
         return_unit
       in
       consume_stream state ~delegate_id stream_handle
@@ -197,8 +205,7 @@ let update_cache_backfill_payload state ~delegate_id ~backfill_payload =
     slot_ids ;
   List.iter
     (fun attestation_level ->
-      let attested_level = Int32.succ attestation_level in
-      update_cache_no_shards_assigned state ~delegate_id ~attested_level)
+      update_cache_no_shards_assigned state ~delegate_id ~attestation_level)
     no_shards_attestation_levels ;
   Lwt.return_unit
 
@@ -286,8 +293,8 @@ let update_streams_subscriptions state dal_node_rpc_ctxt delegate_ids =
 let prune_cache_before state ~prune_level =
   Lwt_mutex.with_lock state.lock @@ fun () ->
   Stdlib.Hashtbl.filter_map_inplace
-    (fun attested_level slots_by_delegate ->
-      if Int32.compare attested_level prune_level < 0 then None
+    (fun attestation_level slots_by_delegate ->
+      if Int32.compare attestation_level prune_level < 0 then None
       else Some slots_by_delegate)
     state.cache ;
   Lwt.return_unit
@@ -295,16 +302,15 @@ let prune_cache_before state ~prune_level =
 let get_dal_attestable_slots state dal_node_rpc_ctxt ~attestation_level
     delegate_ids =
   let open Lwt_syntax in
-  let attested_level = Int32.succ attestation_level in
   let* () = update_streams_subscriptions state dal_node_rpc_ctxt delegate_ids in
   let* dal_attestable_slots =
     let empty_slots = Stdlib.List.init state.number_of_slots (fun _ -> false) in
     Lwt_mutex.with_lock state.lock @@ fun () ->
-    match Stdlib.Hashtbl.find_opt state.cache attested_level with
+    match Stdlib.Hashtbl.find_opt state.cache attestation_level with
     | None ->
-        let* () = Events.(emit no_attestable_slot_at_level attested_level) in
+        let* () = Events.(emit no_attestable_slot_at_level attestation_level) in
         let published_level =
-          Int32.(sub attested_level (of_int state.attestation_lag))
+          Int32.(succ @@ sub attestation_level (of_int state.attestation_lag))
         in
         List.map_s
           (fun delegate_id ->
@@ -318,13 +324,14 @@ let get_dal_attestable_slots state dal_node_rpc_ctxt ~attestation_level
             match Delegate_id.Table.find_opt slots_by_delegate delegate_id with
             | None ->
                 let published_level =
-                  Int32.(sub attested_level (of_int state.attestation_lag))
+                  Int32.(
+                    succ @@ sub attestation_level (of_int state.attestation_lag))
                 in
                 let* () =
                   Events.(
                     emit
                       no_attestable_slot_at_level_for_delegate
-                      (attested_level, delegate_id))
+                      (attestation_level, delegate_id))
                 in
                 return
                   ( delegate_id,
