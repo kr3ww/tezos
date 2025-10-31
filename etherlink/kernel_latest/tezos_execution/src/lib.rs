@@ -85,7 +85,7 @@ fn reveal<Host: Runtime>(
     log!(tc_ctx.host, Debug, "Reveal operation succeed");
 
     Ok(RevealSuccess {
-        consumed_milligas: tc_ctx.gas.milligas_consumed_by_operation(),
+        consumed_milligas: tc_ctx.operation_gas.milligas_consumed_by_operation(),
     })
 }
 
@@ -159,7 +159,7 @@ fn execute_internal_operations<'a, Host: Runtime>(
         internal_operations.into_iter().enumerate()
     {
         tc_ctx
-            .gas
+            .operation_gas
             .consume(&Cost::manager_operation())
             .map_err(TransferError::OutOfGas)?;
         log!(
@@ -339,7 +339,7 @@ fn transfer<'a, Host: Runtime>(
     match dest_contract {
         Contract::Implicit(pkh) => {
             tc_ctx
-                .gas
+                .operation_gas
                 .consume(&Cost::transaction())
                 .map_err(TransferError::OutOfGas)?;
 
@@ -366,7 +366,7 @@ fn transfer<'a, Host: Runtime>(
                 // This incurs a cost, and TZKT expects balance updates in the operation receipt representing this cost.
                 // So, as long as we don't have balance updates to represent this cost, we keep this boolean false.
                 allocated_destination_contract: false,
-                consumed_milligas: tc_ctx.gas.milligas_consumed_by_operation(),
+                consumed_milligas: tc_ctx.operation_gas.milligas_consumed_by_operation(),
                 ..receipt
             })
         }
@@ -398,7 +398,7 @@ fn transfer<'a, Host: Runtime>(
             // In L1, the receipt of an operation only shows its own gas
             // consumption, i.e. it does not include that of its internal
             // operations.
-            let consumed_milligas = ctx.tc_ctx.gas.milligas_consumed_by_operation();
+            let consumed_milligas = ctx.tc_ctx.operation_gas.milligas_consumed_by_operation();
             execute_internal_operations(
                 ctx.tc_ctx,
                 ctx.operation_ctx,
@@ -602,7 +602,7 @@ fn originate_contract<'a, Host: Runtime>(
     let dummy_origination_sucess = OriginationSuccess {
         balance_updates,
         originated_contracts: vec![Originated { contract }],
-        consumed_milligas: ctx.gas.milligas_consumed_by_operation(),
+        consumed_milligas: ctx.operation_gas.milligas_consumed_by_operation(),
         // TODO https://linear.app/tezos/issue/L2-325/fix-storage-size-and-paid-diff-at-origination
         // These are probably not the right values for storage_size and
         // paid_storage_size_diff, but having something different than 0
@@ -882,7 +882,7 @@ fn apply_operation<Host: Runtime>(
     let mut tc_ctx = TcCtx {
         host,
         context,
-        gas: &mut gas,
+        operation_gas: &mut gas,
         big_map_diff: &mut BTreeMap::new(),
     };
     let parser = Parser::new();
