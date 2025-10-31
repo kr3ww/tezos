@@ -233,7 +233,7 @@ pub fn verify_signature(
     validation_gas.consume(&crate::gas::Cost::check_signature(
         pk,
         &serialized_unsigned_operation,
-    ))?;
+    )?)?;
     let signature = &operation.signature.into();
     // The verify_signature function never returns false. If the verification
     // is incorrect the function will return an Error and it's up to us to

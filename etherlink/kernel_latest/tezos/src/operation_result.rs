@@ -29,6 +29,37 @@ use tezos_smart_rollup::types::{PublicKey, PublicKeyHash};
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use thiserror::Error;
 
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum OutOfGas {
+    #[error("Operation : {0}")]
+    Operation(#[source] mir::gas::OutOfGas),
+    #[error("Block : {0}")]
+    Block(#[source] mir::gas::OutOfGas),
+}
+
+impl BinWriter for OutOfGas {
+    fn bin_write(&self, output: &mut Vec<u8>) -> tezos_enc::BinResult {
+        match self {
+            OutOfGas::Operation(_) => tezos_enc::u8(&0_u8, output),
+            OutOfGas::Block(_) => tezos_enc::u8(&1_u8, output),
+        }
+    }
+}
+
+impl NomReader<'_> for OutOfGas {
+    fn nom_read(input: &'_ [u8]) -> tezos_nom::NomResult<'_, Self> {
+        let (input, tag) = tezos_nom::short_size(input)?;
+        match tag {
+            0 => Ok((input, OutOfGas::Operation(gas::OutOfGas))),
+            1 => Ok((input, OutOfGas::Block(gas::OutOfGas))),
+            _ => Err(nom::Err::Error(DecodeError::from_error_kind(
+                input,
+                nom::error::ErrorKind::Fail,
+            ))),
+        }
+    }
+}
+
 #[derive(Debug, PartialEq, Eq, NomReader, BinWriter)]
 pub struct CounterError {
     pub expected: Narith,
@@ -71,13 +102,8 @@ pub enum ValidityError {
     MultipleSources,
     #[error("Cannot set gas limit due to : {0}")]
     GasLimitSetError(String),
-    #[error("Gas exhaustion")]
-    OutOfGas,
-}
-impl From<gas::OutOfGas> for ValidityError {
-    fn from(_: gas::OutOfGas) -> Self {
-        ValidityError::OutOfGas
-    }
+    #[error(transparent)]
+    OutOfGas(#[from] OutOfGas),
 }
 
 #[derive(Error, Debug, PartialEq, Eq, NomReader, BinWriter)]
@@ -149,8 +175,8 @@ pub enum TransferError {
     MirNarithToAmountError(String),
     #[error("Transactions of 0 tez towards a contract without code are forbidden")]
     EmptyImplicitTransfer,
-    #[error("Gas exhaustion")]
-    OutOfGas,
+    #[error(transparent)]
+    OutOfGas(#[from] OutOfGas),
 }
 
 #[derive(Error, Debug, PartialEq, Eq, NomReader)]

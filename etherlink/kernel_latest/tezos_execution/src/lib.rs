@@ -161,7 +161,7 @@ fn execute_internal_operations<'a, Host: Runtime>(
         tc_ctx
             .gas
             .consume(&Cost::manager_operation())
-            .map_err(|_| TransferError::OutOfGas)?;
+            .map_err(TransferError::OutOfGas)?;
         log!(
             tc_ctx.host,
             Debug,
@@ -341,7 +341,7 @@ fn transfer<'a, Host: Runtime>(
             tc_ctx
                 .gas
                 .consume(&Cost::transaction())
-                .map_err(|_| TransferError::OutOfGas)?;
+                .map_err(TransferError::OutOfGas)?;
 
             if param != Micheline::from(()) || !entrypoint.is_default() {
                 return Err(TransferError::NonSmartContractExecutionCall);

@@ -11,6 +11,7 @@
 use mir::gas;
 use tezos_data_encoding::types::Narith;
 use tezos_smart_rollup::types::PublicKey;
+use tezos_tezlink::operation_result::OutOfGas;
 use thiserror::Error;
 
 pub struct TezlinkOperationGas {
@@ -47,16 +48,19 @@ impl Cost {
     /// Currently can be found in Tezos source code at: src/proto_023_PtSeouLo/lib_protocol/michelson_v1_gas.ml
     /// And also in MIR : contrib/mir/src/gas.rs
     /// TODO: !19851, call MIR instead of duplicating this function
-    pub fn check_signature(k: &PublicKey, msg: &[u8]) -> Self {
-        // Saturate msg.len() to u32::MAX then cast to u32
-        let len = msg.len().min(u32::MAX as usize) as u32;
+    pub fn check_signature(k: &PublicKey, msg: &[u8]) -> Result<Self, OutOfGas> {
+        let len = msg.len();
+        if len > TezlinkOperationGas::MAX_GAS_UNIT_AMOUNT as usize {
+            return Err(OutOfGas::Operation(mir::gas::OutOfGas));
+        }
+        let len = len as u32;
         let value = match k {
             PublicKey::Ed25519(..) => 65_800 + ((len >> 3) + len),
             PublicKey::Secp256k1(..) => 51_600 + ((len >> 3) + len),
             PublicKey::P256(..) => 341_000 + ((len >> 3) + len),
             PublicKey::Bls(..) => 1_570_000 + (3 * len),
         };
-        Cost(value)
+        Ok(Cost(value))
     }
 }
 
@@ -126,8 +130,10 @@ impl TezlinkOperationGas {
         Narith::from(consumed as u64)
     }
 
-    pub fn consume(&mut self, cost: &Cost) -> Result<(), gas::OutOfGas> {
-        self.current_gas.consume(cost.0)
+    pub fn consume(&mut self, cost: &Cost) -> Result<(), OutOfGas> {
+        self.current_gas
+            .consume(cost.0)
+            .map_err(OutOfGas::Operation)
     }
 }
 
