@@ -20,7 +20,7 @@ use tezos_tezlink::{
 use crate::{
     account_storage::{Manager, TezlinkAccount, TezlinkImplicitAccount},
     context::Context,
-    gas::TezlinkOperationGas,
+    gas::{TezlinkBlockGas, TezlinkOperationGas},
     BalanceUpdate,
 };
 
@@ -168,8 +168,9 @@ fn validate_individual_operation<Host: Runtime>(
     account_balance: &mut Narith,
     account_counter: &mut Narith,
     mut gas: TezlinkOperationGas,
+    block_gas: &mut TezlinkBlockGas,
 ) -> Result<ValidatedOperation, ValidityError> {
-    gas.consume(&crate::gas::Cost::manager_operation())?;
+    gas.consume(block_gas, &crate::gas::Cost::manager_operation())?;
     check_and_increment_counter(host, account_counter, &content.counter)?;
     // TODO: hard storage limit per operation is a Tezos constant, for now we took the one from ghostnet
     let hard_storage_limit = 60000_u64;
@@ -226,14 +227,15 @@ pub fn verify_signature(
     operation: Operation,
     pk: &PublicKey,
     validation_gas: &mut TezlinkOperationGas,
-) -> Result<bool, ValidityError> {
+    block_gas: &mut TezlinkBlockGas,
+) -> Result<(), ValidityError> {
     let serialized_unsigned_operation =
         serialize_unsigned_operation(&operation.branch, &operation.content)
             .map_err(|_| ValidityError::InvalidSignature)?;
-    validation_gas.consume(&crate::gas::Cost::check_signature(
-        pk,
-        &serialized_unsigned_operation,
-    )?)?;
+    validation_gas.consume(
+        block_gas,
+        &crate::gas::Cost::check_signature(pk, &serialized_unsigned_operation)?,
+    )?;
     let signature = &operation.signature.into();
     // The verify_signature function never returns false. If the verification
     // is incorrect the function will return an Error and it's up to us to
@@ -241,13 +243,17 @@ pub fn verify_signature(
     let check = pk
         .verify_signature(signature, &serialized_unsigned_operation)
         .unwrap_or(false);
-    Ok(check)
+    if !check {
+        return Err(ValidityError::InvalidSignature);
+    }
+    Ok(())
 }
 
 pub fn execute_validation<Host: Runtime>(
     host: &mut Host,
     context: &Context,
     operation: tezos_tezlink::operation::Operation,
+    block_gas: &mut TezlinkBlockGas,
 ) -> Result<ValidatedBatch, ValidityError> {
     if operation.content.is_empty() {
         return Err(ValidityError::EmptyBatch);
@@ -265,10 +271,7 @@ pub fn execute_validation<Host: Runtime>(
         TezlinkOperationGas::start(&unvalidated_operation[0].gas_limit)
             .map_err(|err| ValidityError::GasLimitSetError(err.to_string()))?;
     let (pk, source_account) = validate_source(host, context, &unvalidated_operation)?;
-    match verify_signature(operation, &pk, &mut validation_gas) {
-        Ok(true) => log!(host, Debug, "Validation: OK - Signature is valid."),
-        _ => return Err(ValidityError::InvalidSignature),
-    }
+    verify_signature(operation, &pk, &mut validation_gas, block_gas)?;
 
     let mut source_balance = source_account
         .balance(host)
@@ -288,6 +291,7 @@ pub fn execute_validation<Host: Runtime>(
         &mut source_balance,
         &mut source_counter,
         validation_gas,
+        block_gas,
     )?);
     for content in unvalidated_operation {
         let operation_gas = TezlinkOperationGas::start(&content.gas_limit)
@@ -299,6 +303,7 @@ pub fn execute_validation<Host: Runtime>(
             &mut source_balance,
             &mut source_counter,
             operation_gas,
+            block_gas,
         )?;
         validated_operations.push(validated_operation);
     }

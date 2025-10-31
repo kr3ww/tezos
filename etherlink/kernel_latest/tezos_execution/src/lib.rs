@@ -160,7 +160,7 @@ fn execute_internal_operations<'a, Host: Runtime>(
     {
         tc_ctx
             .operation_gas
-            .consume(&Cost::manager_operation())
+            .consume(tc_ctx.block_gas, &Cost::manager_operation())
             .map_err(TransferError::OutOfGas)?;
         log!(
             tc_ctx.host,
@@ -340,7 +340,7 @@ fn transfer<'a, Host: Runtime>(
         Contract::Implicit(pkh) => {
             tc_ctx
                 .operation_gas
-                .consume(&Cost::transaction())
+                .consume(tc_ctx.block_gas, &Cost::transaction())
                 .map_err(TransferError::OutOfGas)?;
 
             if param != Micheline::from(()) || !entrypoint.is_default() {
@@ -760,7 +760,8 @@ pub fn validate_and_apply_operation<Host: Runtime>(
     log!(safe_host, Debug, "Verifying that the batch is valid");
 
     let validation_info =
-        match validate::execute_validation(&mut safe_host, context, operation) {
+        match validate::execute_validation(&mut safe_host, context, operation, block_gas)
+        {
             Ok(validation_info) => validation_info,
             Err(validity_err) => {
                 log!(

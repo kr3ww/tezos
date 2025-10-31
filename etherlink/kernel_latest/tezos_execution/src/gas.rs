@@ -130,7 +130,12 @@ impl TezlinkOperationGas {
         Narith::from(consumed as u64)
     }
 
-    pub fn consume(&mut self, cost: &Cost) -> Result<(), OutOfGas> {
+    pub fn consume(
+        &mut self,
+        block_gas: &mut TezlinkBlockGas,
+        cost: &Cost,
+    ) -> Result<(), OutOfGas> {
+        block_gas.consume(cost)?;
         self.current_gas
             .consume(cost.0)
             .map_err(OutOfGas::Operation)
@@ -164,7 +169,7 @@ impl TezlinkBlockGas {
         }
     }
 
-    pub fn consume(&mut self, cost: &Cost) -> Result<(), OutOfGas> {
+    fn consume(&mut self, cost: &Cost) -> Result<(), OutOfGas> {
         self.current_gas
             .consume(cost.value)
             .map_err(OutOfGas::Block)
