@@ -147,3 +147,26 @@ impl Default for TezlinkOperationGas {
         }
     }
 }
+
+pub struct TezlinkBlockGas {
+    pub current_gas: gas::Gas,
+}
+
+impl TezlinkBlockGas {
+    /// This corresponds to the default value of the `hard_gas_limit_per_block` parametric constant.
+    /// Currently can be found in Tezos source code at: src/proto_023_PtSeouLo/lib_parameters/default_parameter.ml
+    pub const MAX_GAS_UNIT_AMOUNT: u32 = 1_386_666;
+
+    pub fn start() -> Self {
+        let milligas_limit = Self::MAX_GAS_UNIT_AMOUNT * 1000;
+        Self {
+            current_gas: gas::Gas::new(milligas_limit),
+        }
+    }
+
+    pub fn consume(&mut self, cost: &Cost) -> Result<(), OutOfGas> {
+        self.current_gas
+            .consume(cost.value)
+            .map_err(OutOfGas::Block)
+    }
+}

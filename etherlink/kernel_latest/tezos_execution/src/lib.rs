@@ -47,7 +47,7 @@ extern crate alloc;
 pub mod account_storage;
 mod address;
 pub mod context;
-mod gas;
+pub mod gas;
 pub mod mir_ctx;
 mod validate;
 
@@ -398,7 +398,8 @@ fn transfer<'a, Host: Runtime>(
             // In L1, the receipt of an operation only shows its own gas
             // consumption, i.e. it does not include that of its internal
             // operations.
-            let consumed_milligas = ctx.tc_ctx.operation_gas.milligas_consumed_by_operation();
+            let consumed_milligas =
+                ctx.tc_ctx.operation_gas.milligas_consumed_by_operation();
             execute_internal_operations(
                 ctx.tc_ctx,
                 ctx.operation_ctx,
@@ -747,6 +748,7 @@ pub fn validate_and_apply_operation<Host: Runtime>(
     hash: OperationHash,
     operation: Operation,
     block_ctx: &BlockCtx,
+    block_gas: &mut crate::gas::TezlinkBlockGas,
 ) -> Result<Vec<OperationResultSum>, OperationError> {
     let mut safe_host = SafeStorage {
         host,
@@ -784,6 +786,7 @@ pub fn validate_and_apply_operation<Host: Runtime>(
         &mut origination_nonce,
         validation_info,
         block_ctx,
+        block_gas,
     );
 
     log!(safe_host, Debug, "Receipts: {:#?}", receipts);
@@ -814,6 +817,7 @@ fn apply_batch<Host: Runtime>(
     origination_nonce: &mut OriginationNonce,
     validation_info: validate::ValidatedBatch,
     block_ctx: &BlockCtx,
+    block_gas: &mut crate::gas::TezlinkBlockGas,
 ) -> (Vec<OperationResultSum>, bool) {
     let validate::ValidatedBatch {
         source_account,
@@ -849,6 +853,7 @@ fn apply_batch<Host: Runtime>(
                 &source_account,
                 validated_operation,
                 block_ctx,
+                block_gas,
             )
         };
 
@@ -876,6 +881,7 @@ fn apply_operation<Host: Runtime>(
     source_account: &TezlinkImplicitAccount,
     validated_operation: validate::ValidatedOperation,
     block_ctx: &BlockCtx,
+    block_gas: &mut crate::gas::TezlinkBlockGas,
 ) -> OperationResultSum {
     let mut internal_operations_receipts = Vec::new();
     let mut gas = validated_operation.gas;
@@ -883,6 +889,7 @@ fn apply_operation<Host: Runtime>(
         host,
         context,
         operation_gas: &mut gas,
+        block_gas,
         big_map_diff: &mut BTreeMap::new(),
     };
     let parser = Parser::new();
@@ -988,6 +995,7 @@ mod tests {
         },
     };
 
+    use crate::gas::TezlinkBlockGas;
     use crate::COST_PER_BYTES;
     use crate::ORIGINATION_COST;
     use crate::{
@@ -1352,6 +1360,7 @@ mod tests {
             OperationHash(H256::zero()),
             operation,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         );
 
         let expected_error =
@@ -1384,6 +1393,7 @@ mod tests {
             OperationHash(H256::zero()),
             operation,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         );
 
         let expected_error =
@@ -1416,6 +1426,7 @@ mod tests {
             OperationHash(H256::zero()),
             operation,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         );
 
         let expected_error =
@@ -1462,6 +1473,7 @@ mod tests {
             OperationHash(H256::zero()),
             operation,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -1523,6 +1535,7 @@ mod tests {
             OperationHash(H256::zero()),
             operation,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -1579,6 +1592,7 @@ mod tests {
             OperationHash(H256::zero()),
             operation,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         );
 
         let expected_error = OperationError::Validation(ValidityError::InvalidSignature);
@@ -1620,6 +1634,7 @@ mod tests {
             OperationHash(H256::zero()),
             operation,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -1691,6 +1706,7 @@ mod tests {
             OperationHash(H256::zero()),
             operation,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -1766,6 +1782,7 @@ mod tests {
             OperationHash(H256::zero()),
             operation,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -1852,6 +1869,7 @@ mod tests {
             OperationHash(H256::zero()),
             operation,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -1963,6 +1981,7 @@ mod tests {
             OperationHash(H256::zero()),
             operation,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         )
         .expect("validate_and_apply_operation should not have failed with a kernel error")
         .remove(0);
@@ -2092,6 +2111,7 @@ mod tests {
             OperationHash(H256::zero()),
             operation,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -2201,6 +2221,7 @@ mod tests {
             OperationHash(H256::zero()),
             operation,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -2279,6 +2300,7 @@ mod tests {
             OperationHash(H256::zero()),
             operation,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -2341,6 +2363,7 @@ mod tests {
             OperationHash(H256::zero()),
             operation,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -2420,6 +2443,7 @@ mod tests {
             OperationHash(H256::zero()),
             batch,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         )
         .unwrap();
 
@@ -2588,6 +2612,7 @@ mod tests {
             OperationHash(H256::zero()),
             batch,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         );
 
         let expected_error =
@@ -2681,6 +2706,7 @@ mod tests {
             OperationHash(H256::zero()),
             batch,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         )
         .unwrap();
 
@@ -2794,6 +2820,7 @@ mod tests {
             OperationHash(H256::zero()),
             operation,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -3007,6 +3034,7 @@ mod tests {
             OperationHash(H256::zero()),
             operation,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -3169,6 +3197,7 @@ mod tests {
             operation.hash().unwrap(),
             operation,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -3231,6 +3260,7 @@ mod tests {
             operation.hash().unwrap(),
             operation,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -3297,6 +3327,7 @@ mod tests {
             operation.hash().unwrap(),
             operation,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -3374,6 +3405,7 @@ mod tests {
             OperationHash(H256::zero()),
             operation,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -3573,6 +3605,7 @@ mod tests {
             OperationHash(H256::zero()),
             operation,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -3798,6 +3831,7 @@ mod tests {
             OperationHash(H256::zero()),
             batch,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         )
         .unwrap();
 
@@ -4062,6 +4096,7 @@ mod tests {
             OperationHash(H256::zero()),
             operation,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4136,6 +4171,7 @@ mod tests {
             OperationHash(H256::zero()),
             operation,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4176,6 +4212,7 @@ mod tests {
             OperationHash(H256::zero()),
             operation,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4217,6 +4254,7 @@ mod tests {
             OperationHash(H256::zero()),
             operation,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4266,6 +4304,7 @@ mod tests {
             OperationHash(H256::zero()),
             operation,
             &block_ctx!(),
+            &mut TezlinkBlockGas::start(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",

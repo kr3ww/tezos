@@ -479,6 +479,8 @@ impl ChainConfigTrait for MichelsonChainConfig {
             now: &timestamp,
             chain_id: &self.chain_id,
         };
+        let block_gas = &mut tezos_execution::gas::TezlinkBlockGas::start();
+
         // Compute operations that are in the block in progress
         while !operations.is_empty() {
             // Retrieve the next operation in the VecDequeue
@@ -495,6 +497,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
                 hash.clone(),
                 operation.clone(),
                 &block_ctx,
+                block_gas,
             ) {
                 Ok(receipt) => receipt,
                 Err(OperationError::Validation(err)) => {

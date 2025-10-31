@@ -40,6 +40,7 @@ pub struct TcCtx<'operation, Host: Runtime> {
     pub host: &'operation mut Host,
     pub context: &'operation Context,
     pub operation_gas: &'operation mut crate::gas::TezlinkOperationGas,
+    pub block_gas: &'operation mut crate::gas::TezlinkBlockGas,
     pub big_map_diff: &'operation mut BTreeMap<Zarith, StorageDiff>,
 }
 
@@ -592,10 +593,12 @@ mod tests {
     macro_rules! make_default_ctx {
         ($ctx:ident, $host: expr, $context: expr) => {
             let mut operation_gas = TezlinkOperationGas::default();
+            let mut block_gas = crate::gas::TezlinkBlockGas::start();
             let mut $ctx = TcCtx {
                 host: $host,
                 context: $context,
                 operation_gas: &mut operation_gas,
+                block_gas: &mut block_gas,
                 big_map_diff: &mut BTreeMap::new(),
             };
         };
