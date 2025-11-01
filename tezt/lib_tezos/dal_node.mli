@@ -41,6 +41,8 @@ val ignore_topics_environment_variable : string
 (** Creates a DAL node *)
 val create :
   ?runner:Runner.t ->
+  ?binary_source:Binary_source.t ->
+  ?binary_dir:string ->
   ?path:string ->
   ?name:string ->
   ?color:Log.Color.t ->
@@ -60,6 +62,8 @@ val create :
 
 val create_from_endpoint :
   ?runner:Runner.t ->
+  ?binary_source:Binary_source.t ->
+  ?binary_dir:string ->
   ?path:string ->
   ?name:string ->
   ?color:Log.Color.t ->
