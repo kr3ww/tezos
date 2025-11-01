@@ -196,6 +196,8 @@ val enable_singleprocess : bool
     runner using SSH. *)
 val create :
   ?runner:Runner.t ->
+  ?binary_source:Binary_source.t ->
+  ?binary_dir:string ->
   ?path:string ->
   ?name:string ->
   ?color:Log.Color.t ->
@@ -705,6 +707,8 @@ val memory_consumption : t -> observe_memory_consumption Lwt.t
     will overwrite the ones provided via [env]. *)
 val init :
   ?runner:Runner.t ->
+  ?binary_source:Binary_source.t ->
+  ?binary_dir:string ->
   ?path:string ->
   ?name:string ->
   ?env:string String_map.t ->

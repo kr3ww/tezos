@@ -139,6 +139,8 @@ val extra_levels_for_old_baker : int
     node.  *)
 val create :
   ?runner:Runner.t ->
+  ?binary_source:Binary_source.t ->
+  ?binary_dir:string ->
   ?path:string ->
   ?name:string ->
   ?color:Log.Color.t ->
@@ -178,6 +180,8 @@ val create :
     node. *)
 val create_from_uris :
   ?runner:Runner.t ->
+  ?binary_source:Binary_source.t ->
+  ?binary_dir:string ->
   ?path:string ->
   ?name:string ->
   ?color:Log.Color.t ->
@@ -241,6 +245,8 @@ val create_from_uris :
 val init :
   ?env:string String_map.t ->
   ?runner:Runner.t ->
+  ?binary_source:Binary_source.t ->
+  ?binary_dir:string ->
   ?path:string ->
   ?name:string ->
   ?color:Log.Color.t ->

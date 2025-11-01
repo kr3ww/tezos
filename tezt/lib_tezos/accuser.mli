@@ -57,6 +57,8 @@ type event = {name : string; value : JSON.t; timestamp : float}
     [preserved_levels] is the number of effective levels kept in the accuser's
     memory*)
 val create :
+  ?binary_source:Binary_source.t ->
+  ?binary_dir:string ->
   ?path:string ->
   ?name:string ->
   ?color:Log.Color.t ->
@@ -157,6 +159,8 @@ val log_events : ?max_length:int -> t -> unit
     [preserved_levels] is the number of effective levels kept in the accuser's
     memory *)
 val init :
+  ?binary_source:Binary_source.t ->
+  ?binary_dir:string ->
   ?path:string ->
   ?name:string ->
   ?color:Log.Color.t ->

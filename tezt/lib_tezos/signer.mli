@@ -53,6 +53,9 @@ type t
 
     The allowed magic byte value for the signer can be specified with [magic_byte]. *)
 val init :
+  ?binary_source:Binary_source.t ->
+  ?binary_dir:string ->
+  ?path:string ->
   ?name:string ->
   ?color:Log.Color.t ->
   ?event_pipe:string ->

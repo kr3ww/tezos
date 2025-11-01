@@ -132,6 +132,8 @@ val endpoint_wait_for :
     or with the command itself). *)
 val create :
   ?runner:Runner.t ->
+  ?binary_source:Binary_source.t ->
+  ?binary_dir:string ->
   ?path:string ->
   ?admin_path:string ->
   ?name:string ->
@@ -147,6 +149,8 @@ val create :
 (** Create a client like [create] but do not assume [Client] as the mode. *)
 val create_with_mode :
   ?runner:Runner.t ->
+  ?binary_source:Binary_source.t ->
+  ?binary_dir:string ->
   ?path:string ->
   ?admin_path:string ->
   ?name:string ->

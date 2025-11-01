@@ -114,9 +114,19 @@ let spawn_import_secret_key signer (key : Account.key) =
 let import_secret_key signer (key : Account.key) =
   spawn_import_secret_key signer key |> Process.check
 
-let create ?name ?color ?event_pipe ?base_dir ?launch_mode ?uri ?runner
-    ?(check_highwatermark = true) ?magic_byte ?(allow_list_known_keys = false)
+let create ?binary_source ?binary_dir ?path ?name ?color ?event_pipe ?base_dir
+    ?launch_mode ?uri ?runner ?(check_highwatermark = true) ?magic_byte
+    ?(allow_list_known_keys = false)
     ?(allow_to_prove_possession = false) ?(keys = [Constant.bootstrap1]) () =
+  let path =
+    match path with
+    | Some path -> path
+    | None ->
+        Binary_source.resolve_of_use
+          ?binary_source
+          ?binary_dir
+          Constant.octez_signer
+  in
   let name = match name with None -> fresh_name () | Some name -> name in
   let base_dir =
     match base_dir with None -> Temp.dir name | Some dir -> dir
@@ -132,7 +142,7 @@ let create ?name ?color ?event_pipe ?base_dir ?launch_mode ?uri ?runner
   in
   let signer =
     create
-      ~path:(Uses.path Constant.octez_signer)
+      ~path
       ?name:(Some name)
       ?color
       ?event_pipe
@@ -235,11 +245,14 @@ let wait_for_ready signer =
         resolver :: signer.persistent_state.pending_ready ;
       check_event signer "Signer started." promise
 
-let init ?name ?color ?event_pipe ?base_dir ?launch_mode ?uri ?runner ?keys
-    ?check_highwatermark ?magic_byte ?allow_list_known_keys
-    ?allow_to_prove_possession () =
+let init ?binary_source ?binary_dir ?path ?name ?color ?event_pipe ?base_dir
+    ?launch_mode ?uri ?runner ?keys ?check_highwatermark ?magic_byte
+    ?allow_list_known_keys ?allow_to_prove_possession () =
   let* signer =
     create
+      ?binary_source
+      ?binary_dir
+      ?path
       ?name
       ?color
       ?event_pipe

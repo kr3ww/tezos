@@ -142,9 +142,26 @@ let address ?(hostname = false) ?from peer =
   | Some endpoint ->
       Runner.address ~hostname ?from:(runner endpoint) (runner peer)
 
-let create_with_mode ?runner ?(path = Uses.path Constant.octez_client)
-    ?(admin_path = Uses.path Constant.octez_admin_client) ?name
+let create_with_mode ?runner ?binary_source ?binary_dir ?path ?admin_path ?name
     ?(color = Log.Color.FG.blue) ?base_dir ?dal_node ?remote_signer mode =
+  let path =
+    match path with
+    | Some path -> path
+    | None ->
+        Binary_source.resolve_of_use
+          ?binary_source
+          ?binary_dir
+          Constant.octez_client
+  in
+  let admin_path =
+    match admin_path with
+    | Some path -> path
+    | None ->
+        Binary_source.resolve_of_use
+          ?binary_source
+          ?binary_dir
+          Constant.octez_admin_client
+  in
   let name = match name with None -> fresh_name () | Some name -> name in
   let base_dir =
     match base_dir with None -> Temp.dir ?runner name | Some dir -> dir
@@ -163,10 +180,12 @@ let create_with_mode ?runner ?(path = Uses.path Constant.octez_client)
     remote_signer;
   }
 
-let create ?runner ?path ?admin_path ?name ?color ?base_dir ?endpoint
-    ?media_type ?dal_node ?remote_signer () =
+let create ?runner ?binary_source ?binary_dir ?path ?admin_path ?name ?color
+    ?base_dir ?endpoint ?media_type ?dal_node ?remote_signer () =
   create_with_mode
     ?runner
+    ?binary_source
+    ?binary_dir
     ?path
     ?admin_path
     ?name
