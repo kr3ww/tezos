@@ -362,7 +362,6 @@ let wait_for_termination (baker : t) : unit Lwt.t =
       invalid_arg
         "Agnostic_baker.wait_for_termination called before Agnostic_baker.run \
          returned"
-
 let init ?env ?runner ?binary_source ?binary_dir ?path ?name ?color
     ?event_level ?event_pipe ?event_sections_levels ?(delegates = [])
     ?votefile ?liquidity_baking_toggle_vote ?force_apply_from_round ?remote_mode
