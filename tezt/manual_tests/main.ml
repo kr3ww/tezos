@@ -39,5 +39,6 @@ let () =
   Storage_upgrade.register () ;
   Fault_resiliency_test.register () ;
   Binary_version_compatibility_test.register () ;
+  Ghostnet_snapshot_diagnostics_test.register () ;
   (* Test.run () should be the last statement, don't register afterwards! *)
   Test.run ()
