@@ -70,6 +70,8 @@ val run :
     If [runner] is specified, the node will be spawned on this
     runner using SSH. *)
 val create :
+  ?binary_source:Binary_source.t ->
+  ?binary_dir:string ->
   ?path:string ->
   ?name:string ->
   ?color:Log.Color.t ->
@@ -90,6 +92,8 @@ val create :
     This {!create}s a node, runs {!run}, then waits for the P2P node to be ready,
     and finally returns the P2P node. *)
 val init :
+  ?binary_source:Binary_source.t ->
+  ?binary_dir:string ->
   ?path:string ->
   ?name:string ->
   ?color:Log.Color.t ->
