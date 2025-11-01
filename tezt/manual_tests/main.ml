@@ -38,5 +38,6 @@ let () =
   P2p_node_test.register () ;
   Storage_upgrade.register () ;
   Fault_resiliency_test.register () ;
+  Binary_version_compatibility_test.register () ;
   (* Test.run () should be the last statement, don't register afterwards! *)
   Test.run ()
