@@ -27,7 +27,6 @@ open Gitlab_ci.Types
 open Gitlab_ci.Util
 open Tezos_ci
 open Tezos_ci.Cache
-open Common.Helpers
 
 (** Opam package group.
 
@@ -100,7 +99,9 @@ let job_opam_packages ?dependencies group batch_index packages : tezos_job =
       [("RUNTEZTALIAS", "true")]
     ~parallel:(Matrix [[("package", packages)]])
     ~before_script:
-      (before_script ~eval_opam:true ["mkdir -p $CI_PROJECT_DIR/opam_logs"])
+      (Common.Helpers.before_script
+         ~eval_opam:true
+         ["mkdir -p $CI_PROJECT_DIR/opam_logs"])
     [
       "opam remote add dev-repo ./_opam-repo-for-release";
       "opam install --yes ${package}.dev";
@@ -150,7 +151,7 @@ let jobs_opam_packages ?dependencies () : tezos_job list =
       ~image:Images.CI.prebuild
       ~stage:Stages.packaging
       ?dependencies
-      ~before_script:(before_script ~eval_opam:true [])
+      ~before_script:(Common.Helpers.before_script ~eval_opam:true [])
       ~artifacts:(artifacts ["_opam-repo-for-release/"])
       ~rules:[job_rule ~when_:(Delayed (Minutes 1)) ()]
       [
