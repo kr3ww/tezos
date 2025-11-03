@@ -154,9 +154,13 @@ let depending_on_pipeline_type :
      We just specialize its type to make it more clear what we are doing. *)
   Cacio.parameterize
 
-module Manual = struct
+module Manual : sig
+  val jobs : pipeline_type:code_verification_pipeline -> tezos_job list
+end = struct
+  let make_rules = make_rules ~pipeline_type
+
   (** Create manual jobs for the given pipeline type. *)
-  let jobs ~make_rules:_ ~trigger_job:_ ~pipeline_type:_ = []
+  let jobs ~pipeline_type = []
 end
 
 let build_cache_key =
@@ -1420,5 +1424,5 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  let manual_module = Manual.jobs ~make_rules ~trigger_job ~pipeline_type in
+  let manual_module = Manual.jobs ~pipeline_type in
   start_stage @ sanity @ build @ test @ coverage @ manual @ manual_module
