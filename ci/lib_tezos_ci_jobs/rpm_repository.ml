@@ -12,7 +12,6 @@
 
 open Gitlab_ci.Types
 open Tezos_ci
-open Common.Packaging
 
 (* This is a dynamic image declaration that is going to be instantiated using
    the values set in the parallel/matrix contruct *)
@@ -34,8 +33,9 @@ let tag_arm64 = Runner.Tag.show Gcp_arm64
     If [release_pipeline] is false, we only tests a subset of the matrix,
     one release, and one architecture. *)
 let rockylinux_package_release_matrix ?(ramfs = false) = function
-  | Partial -> [[("RELEASE", ["9.3"]); ("TAGS", [tag_amd64 ~ramfs])]]
-  | Full | Release ->
+  | Common.Packaging.Partial ->
+      [[("RELEASE", ["9.3"]); ("TAGS", [tag_amd64 ~ramfs])]]
+  | Common.Packaging.Full | Common.Packaging.Release ->
       [[("RELEASE", ["9.3"]); ("TAGS", [tag_amd64 ~ramfs; tag_arm64])]]
 
 (** These are the set of Fedora release-architecture combinations for
@@ -46,8 +46,9 @@ let rockylinux_package_release_matrix ?(ramfs = false) = function
     If [release_pipeline] is false, we only tests a subset of the matrix,
     one release, and one architecture. *)
 let fedora_package_release_matrix ?(ramfs = false) = function
-  | Partial -> [[("RELEASE", ["39"]); ("TAGS", [tag_amd64 ~ramfs])]]
-  | Full | Release ->
+  | Common.Packaging.Partial ->
+      [[("RELEASE", ["39"]); ("TAGS", [tag_amd64 ~ramfs])]]
+  | Common.Packaging.Full | Common.Packaging.Release ->
       [[("RELEASE", ["39"; "42"]); ("TAGS", [tag_amd64 ~ramfs; tag_arm64])]]
 
 (* Push .rpm artifacts to storagecloud rpm repository. *)
@@ -161,7 +162,7 @@ let jobs pipeline_type =
   (* These jobs build the packages in a matrix using the
      build dependencies images *)
   let job_build_rockylinux_package : tezos_job =
-    make_job_build_packages
+    Common.Packaging.make_job_build_packages
       ~__POS__
       ~name:"oc.build-rockylinux"
       ~dependencies:(Dependent [Job job_docker_build_rockylinux_dependencies])
@@ -171,7 +172,7 @@ let jobs pipeline_type =
       ~image:generic_packages_image
   in
   let job_build_fedora_package : tezos_job =
-    make_job_build_packages
+    Common.Packaging.make_job_build_packages
       ~__POS__
       ~name:"oc.build-fedora"
       ~dependencies:(Dependent [Job job_docker_build_fedora_dependencies])
@@ -181,7 +182,7 @@ let jobs pipeline_type =
       ~image:generic_packages_image
   in
   let job_build_rockylinux_package_data : tezos_job =
-    make_job_build_packages
+    Common.Packaging.make_job_build_packages
       ~__POS__
       ~name:"oc.build-rockylinux-data"
       ~dependencies:(Dependent [Job job_docker_build_rockylinux_dependencies])
@@ -191,7 +192,7 @@ let jobs pipeline_type =
       ~image:generic_packages_image
   in
   let job_build_fedora_package_data : tezos_job =
-    make_job_build_packages
+    Common.Packaging.make_job_build_packages
       ~__POS__
       ~name:"oc.build-fedora-data"
       ~dependencies:(Dependent [Job job_docker_build_fedora_dependencies])
@@ -213,7 +214,7 @@ let jobs pipeline_type =
              Artifacts job_build_rockylinux_package;
              Artifacts job_build_rockylinux_package_data;
            ])
-      ~variables:(archs_variables pipeline_type)
+      ~variables:(Common.Packaging.archs_variables pipeline_type)
       ~id_tokens:Tezos_ci.id_tokens
       ~image:Images.Base_images.rockylinux_9_3
       ~before_script:
@@ -235,7 +236,7 @@ let jobs pipeline_type =
              Artifacts job_build_fedora_package;
              Artifacts job_build_fedora_package_data;
            ])
-      ~variables:(archs_variables pipeline_type)
+      ~variables:(Common.Packaging.archs_variables pipeline_type)
       ~id_tokens:Tezos_ci.id_tokens
       ~image:Images.Base_images.fedora_39
       ~before_script:
@@ -359,19 +360,19 @@ let jobs pipeline_type =
     ]
   in
   match pipeline_type with
-  | Partial -> rockylinux_jobs @ test_rockylinux_packages_jobs
-  | Full ->
+  | Common.Packaging.Partial -> rockylinux_jobs @ test_rockylinux_packages_jobs
+  | Common.Packaging.Full ->
       rockylinux_jobs @ fedora_jobs @ test_fedora_packages_jobs
       @ test_rockylinux_packages_jobs
-  | Release -> rockylinux_jobs @ fedora_jobs
+  | Common.Packaging.Release -> rockylinux_jobs @ fedora_jobs
 
 let register ~auto ~description pipeline_type =
   let pipeline_name =
     match (pipeline_type, auto) with
-    | Partial, false -> "rpm_repository_partial"
-    | Partial, true -> "rpm_repository_partial_auto"
-    | Full, _ -> "rpm_repository_full"
-    | Release, _ -> "rpm_repository_release"
+    | Common.Packaging.Partial, false -> "rpm_repository_partial"
+    | Common.Packaging.Partial, true -> "rpm_repository_partial_auto"
+    | Common.Packaging.Full, _ -> "rpm_repository_full"
+    | Common.Packaging.Release, _ -> "rpm_repository_release"
   in
   let jobs = jobs pipeline_type in
   Pipeline.register_child
@@ -386,7 +387,7 @@ let child_pipeline_partial =
       "A child pipeline of 'before_merging' (and thus 'merge_train') building \
        Rocky Linux 9.3 .rpm packages."
     ~auto:false
-    Partial
+    Common.Packaging.Partial
 
 let child_pipeline_partial_auto =
   register
@@ -395,4 +396,4 @@ let child_pipeline_partial_auto =
        Rockylinux 9.3 .rpm packages. Starts automatically on certain \
        conditions."
     ~auto:true
-    Partial
+    Common.Packaging.Partial
