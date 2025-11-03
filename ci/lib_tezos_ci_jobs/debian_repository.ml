@@ -15,7 +15,6 @@ open Gitlab_ci.Types
 open Gitlab_ci.Util
 open Tezos_ci
 open Tezos_ci.Cache
-open Common.Packaging
 
 let build_debian_packages_image =
   Image.mk_external
@@ -39,15 +38,16 @@ let tag_arm64 = Runner.Tag.show Gcp_arm64
     If [release_pipeline] is false, we only tests a subset of the matrix,
     one release, and one architecture. *)
 let debian_package_release_matrix ?(ramfs = false) = function
-  | Partial -> [[("RELEASE", ["bookworm"]); ("TAGS", [tag_amd64 ~ramfs])]]
-  | Full ->
+  | Common.Packaging.Partial ->
+      [[("RELEASE", ["bookworm"]); ("TAGS", [tag_amd64 ~ramfs])]]
+  | Common.Packaging.Full ->
       [
         [
           ("RELEASE", ["unstable"; "bookworm"]);
           ("TAGS", [tag_amd64 ~ramfs; tag_arm64]);
         ];
       ]
-  | Release ->
+  | Common.Packaging.Release ->
       [[("RELEASE", ["bookworm"]); ("TAGS", [tag_amd64 ~ramfs; tag_arm64])]]
 
 (** These are the set of Ubuntu release-architecture combinations for
@@ -58,8 +58,9 @@ let debian_package_release_matrix ?(ramfs = false) = function
     If [release_pipeline] is false, we only tests a subset of the matrix,
     one release, and one architecture. *)
 let ubuntu_package_release_matrix ?(ramfs = false) = function
-  | Partial -> [[("RELEASE", ["jammy"]); ("TAGS", [tag_amd64 ~ramfs])]]
-  | Full | Release ->
+  | Common.Packaging.Partial ->
+      [[("RELEASE", ["jammy"]); ("TAGS", [tag_amd64 ~ramfs])]]
+  | Common.Packaging.Full | Common.Packaging.Release ->
       [
         [
           ("RELEASE", ["noble"; "jammy"]);
@@ -274,7 +275,7 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
              Artifacts job_build_debian_package;
              Artifacts job_build_data_packages;
            ])
-      ~variables:(archs_variables pipeline_type)
+      ~variables:(Common.Packaging.archs_variables pipeline_type)
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
       ~image:Images.Base_images.debian_bookworm
       ["./scripts/ci/create_debian_repo.sh debian bookworm"]
@@ -290,7 +291,7 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
              Artifacts job_build_ubuntu_package;
              Artifacts job_build_data_packages;
            ])
-      ~variables:(archs_variables pipeline_type)
+      ~variables:(Common.Packaging.archs_variables pipeline_type)
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
       ~image:Images.Base_images.ubuntu_noble
       ["./scripts/ci/create_debian_repo.sh ubuntu noble jammy"]
@@ -503,22 +504,22 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
     ]
   in
   match pipeline_type with
-  | Partial ->
+  | Common.Packaging.Partial ->
       (job_docker_systemd_test_debian_dependencies :: debian_jobs)
       @ test_debian_packages_jobs
-  | Full ->
+  | Common.Packaging.Full ->
       job_docker_systemd_test_debian_dependencies
       :: job_docker_systemd_test_ubuntu_dependencies :: debian_jobs
       @ ubuntu_jobs @ test_debian_packages_jobs @ test_ubuntu_packages_jobs
-  | Release -> debian_jobs @ ubuntu_jobs
+  | Common.Packaging.Release -> debian_jobs @ ubuntu_jobs
 
 let register ~auto ~description pipeline_type =
   let pipeline_name =
     match (pipeline_type, auto) with
-    | Partial, false -> "debian_repository_partial"
-    | Partial, true -> "debian_repository_partial_auto"
-    | Full, _ -> "debian_repository_full"
-    | Release, _ -> "debian_repository_release"
+    | Common.Packaging.Partial, false -> "debian_repository_partial"
+    | Common.Packaging.Partial, true -> "debian_repository_partial_auto"
+    | Common.Packaging.Full, _ -> "debian_repository_full"
+    | Common.Packaging.Release, _ -> "debian_repository_release"
   in
   let jobs = jobs pipeline_type in
   Pipeline.register_child
@@ -533,7 +534,7 @@ let child_pipeline_partial =
       "A child pipeline of 'before_merging' (and thus 'merge_train') building \
        Debian stable .deb packages."
     ~auto:false
-    Partial
+    Common.Packaging.Partial
 
 let child_pipeline_partial_auto =
   register
@@ -542,4 +543,4 @@ let child_pipeline_partial_auto =
        Debian stable .deb packages. Starts automatically on certain \
        conditions."
     ~auto:true
-    Partial
+    Common.Packaging.Partial
