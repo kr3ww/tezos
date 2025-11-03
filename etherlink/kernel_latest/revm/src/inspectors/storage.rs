@@ -7,9 +7,11 @@ use crate::{helpers::storage::concat, Error};
 
 use revm::primitives::B256;
 use tezos_evm_logging::{log, Level::Debug};
-use tezos_evm_runtime::runtime::Runtime;
 use tezos_indexable_storage::IndexableStorage;
-use tezos_smart_rollup_host::path::{OwnedPath, RefPath};
+use tezos_smart_rollup_host::{
+    path::{OwnedPath, RefPath},
+    runtime::Runtime,
+};
 
 const EVM_TRACE: RefPath = RefPath::assert_from(b"/evm/trace");
 const CALL_TRACE: RefPath = RefPath::assert_from(b"/call_trace");

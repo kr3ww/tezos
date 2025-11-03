@@ -6,10 +6,9 @@
 use crate::Error;
 use num_bigint::{BigInt, Sign};
 use revm::primitives::{alloy_primitives::Keccak256, B256, U256};
-use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_host::{
     path::{concat as host_concat, OwnedPath, Path},
-    runtime::RuntimeError,
+    runtime::{Runtime, RuntimeError},
 };
 
 pub fn concat(prefix: &impl Path, suffix: &impl Path) -> Result<OwnedPath, Error> {

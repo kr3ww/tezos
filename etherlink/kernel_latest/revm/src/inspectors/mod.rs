@@ -30,7 +30,7 @@ use revm::{
     ExecuteCommitEvm, ExecuteEvm, InspectEvm, Inspector,
 };
 use struct_logger::{StructLogger, StructLoggerInput};
-use tezos_evm_runtime::runtime::Runtime;
+use tezos_smart_rollup_host::runtime::Runtime;
 
 pub mod call_tracer;
 pub mod noop;

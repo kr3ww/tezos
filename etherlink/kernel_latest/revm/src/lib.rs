@@ -33,8 +33,7 @@ use tezos_ethereum::{block::BlockConstants, transaction::TRANSACTION_HASH_SIZE};
 use tezos_evm_logging::{
     __trace_kernel, __trace_kernel_add_attrs, tracing::instrument, OTelAttrValue,
 };
-use tezos_evm_runtime::runtime::Runtime;
-use tezos_smart_rollup_host::runtime::RuntimeError;
+use tezos_smart_rollup_host::runtime::{Runtime, RuntimeError};
 use thiserror::Error;
 
 pub mod helpers;
@@ -309,6 +308,12 @@ fn execute_transaction<'a, Host: Runtime>(
         opt_attrs_fun(evm.db_mut().host);
         evm.transact_commit(tx)
     })
+}
+
+pub fn new_access_list(
+    access_list_items: Vec<revm::context::transaction::AccessListItem>,
+) -> AccessList {
+    AccessList(access_list_items)
 }
 
 #[allow(clippy::too_many_arguments)]

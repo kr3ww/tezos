@@ -30,8 +30,7 @@ use tezos_crypto_rs::{
 };
 use tezos_ethereum::block::BlockConstants;
 use tezos_evm_logging::{log, tracing::instrument, Level};
-use tezos_evm_runtime::runtime::Runtime;
-use tezos_smart_rollup_host::runtime::RuntimeError;
+use tezos_smart_rollup_host::runtime::{Runtime, RuntimeError};
 
 pub struct EtherlinkVMDB<'a, Host: Runtime> {
     /// Runtime host

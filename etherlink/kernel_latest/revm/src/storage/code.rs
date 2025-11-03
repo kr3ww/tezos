@@ -9,10 +9,9 @@ use revm::{
     primitives::{hex::FromHex, Bytes, B256},
     state::Bytecode,
 };
-use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_host::{
     path::{OwnedPath, RefPath},
-    runtime::RuntimeError,
+    runtime::{Runtime, RuntimeError},
 };
 
 use crate::{

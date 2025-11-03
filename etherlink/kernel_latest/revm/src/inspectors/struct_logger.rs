@@ -24,7 +24,7 @@ use revm::{
 use rlp::{Decodable, DecoderError, Encodable, Rlp, RlpStream};
 use tezos_ethereum::rlp_helpers::{check_list, decode_field, decode_option, next};
 use tezos_evm_logging::{log, tracing::instrument, Level::Debug};
-use tezos_evm_runtime::runtime::Runtime;
+use tezos_smart_rollup_host::runtime::Runtime;
 
 use super::{
     storage::{
