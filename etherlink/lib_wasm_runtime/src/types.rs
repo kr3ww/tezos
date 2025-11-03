@@ -92,6 +92,10 @@ impl SmartRollupAddress {
     pub fn as_bytes(&self) -> &[u8; 20] {
         &self.0
     }
+
+    pub fn zero_address() -> Self {
+        Self([0; 20])
+    }
 }
 
 unsafe impl ToValue for SmartRollupAddress {

@@ -14,13 +14,14 @@ use std::{
 };
 
 use log::{debug, error, info, trace, warn};
-use ocaml::Error;
+use ocaml::{Error, FromValue, Value};
 use runtime_bifrost::internal_runtime::InternalRuntime as BifrostInternalRuntime;
 use runtime_calypso::internal_runtime::InternalRuntime as CalypsoInternalRuntime;
 use runtime_calypso2::internal_runtime::InternalRuntime as Calypso2InternalRuntime;
 use runtime_dionysus::internal_runtime::InternalRuntime as DionysusInternalRuntime;
 use runtime_dionysus_r1::internal_runtime::InternalRuntime as DionysusR1InternalRuntime;
 use runtime_ebisu::internal_runtime::InternalRuntime as EbisuInternalRuntime;
+use runtime_latest::internal_runtime::InternalRuntime as LatestInternalRuntime;
 use tezos_smart_rollup_core::MAX_FILE_CHUNK_SIZE;
 use tezos_smart_rollup_host::{
     input::Message,
@@ -109,6 +110,24 @@ impl Host {
             preimages_dir,
             preimages_endpoint,
             version: RuntimeVersion::V0,
+        }
+    }
+
+    pub fn new_execution_host(tree: &EvmTree) -> Self {
+        unsafe {
+            Self {
+                tree: Rc::new(RefCell::new(tree.clone())),
+                rollup_address: SmartRollupAddress::zero_address(),
+                inputs_buffer: InputsBuffer {
+                    inputs: VecDeque::new(),
+                    level: 0,
+                    next_message: 0,
+                },
+                preimages_dir: OCamlString::from_value(Value::string("default")),
+                preimages_endpoint: None,
+                needs_kernel_reload: false,
+                version: RuntimeVersion::V0,
+            }
         }
     }
 
@@ -562,6 +581,36 @@ impl EbisuInternalRuntime for Hasher {
         trace!("store_get_hash({path})");
         let hash = bindings::store_get_hash(&self.0.borrow(), path.as_bytes())
             .map_err(from_binding_error)?;
+
+        Ok(hash.as_bytes().to_vec())
+    }
+}
+
+fn from_binding_error_latest(
+    e: BindingsError,
+) -> tezos_smart_rollup_host_latest::runtime::RuntimeError {
+    match e {
+        BindingsError::HostFuncError(e) => {
+            tezos_smart_rollup_host_latest::runtime::RuntimeError::HostErr(
+                tezos_smart_rollup_host_latest::Error::from(e),
+            )
+        }
+        BindingsError::OCamlError(e) => {
+            // Something went very wrong, we are probably in an unreachable state, which
+            // deserves a panic. This will raise an exception on the OCaml side.
+            panic!("OCaml bindings failed with error: {:?}", e)
+        }
+    }
+}
+
+impl LatestInternalRuntime for Host {
+    fn __internal_store_get_hash<T: tezos_smart_rollup_host_latest::path::Path>(
+        &mut self,
+        path: &T,
+    ) -> Result<Vec<u8>, tezos_smart_rollup_host_latest::runtime::RuntimeError> {
+        trace!("store_get_hash({path})");
+        let hash = bindings::store_get_hash(&self.0.borrow(), path.as_bytes())
+            .map_err(from_binding_error_latest)?;
 
         Ok(hash.as_bytes().to_vec())
     }

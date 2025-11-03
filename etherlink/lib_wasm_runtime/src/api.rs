@@ -191,20 +191,33 @@ pub fn wasm_runtime_preload_kernel(
     Ok(loaded)
 }
 
-pub fn pure_run<'a, Host: Runtime>(
-    host: &'a mut Host,
-    spec_id: SpecId,
-    block_constants: &'a BlockConstants,
-    caller: Address,
-    destination: Option<Address>,
-    call_data: Bytes,
-    gas_data: GasData,
-    value: U256,
-    access_list: AccessList,
-    authorization_list: Option<Vec<SignedAuthorization>>,
-) -> bool {
+/*
+pub struct BlockConstants {
+    /// The number of the current block
+    pub number: U256,
+    /// Who is the beneficiary of the current block
+    pub coinbase: H160,
+    /// Unix date/time of the current block - when was the previous block finished
+    pub timestamp: U256,
+    /// Mining difficulty of the current block. This relates to PoW, and we can set
+    /// Gas limit for the current block.
+    pub gas_limit: u64,
+    /// Basis of fee calculation when performing transactions in the current block.
+    pub block_fees: BlockFees,
+    /// Identifier for the chain. Normally this would identify the chain (Ethereum
+    /// main net, or some other net). We can use it to identify rollup EVM kernel.
+    pub chain_id: U256,
+    /// A random number depending on previous block
+    /// NB: this field is not relevant for Etherlink but is required to enable other
+    /// relevant test from the Ethereum test suit
+    pub prevrandao: Option<H256>,
+}
+*/
+
+pub fn pure_run(tree: EvmTree) -> bool {
+    let mut host = Host::new_execution_host(&tree);
     revm_etherlink::pure_run(
-        host,
+        &mut host,
         spec_id,
         block_constants,
         caller,
@@ -212,7 +225,8 @@ pub fn pure_run<'a, Host: Runtime>(
         call_data,
         gas_data,
         value,
-        access_list,
-        authorization_list,
+        // Placeholders for now
+        revm_etherlink::new_access_list(vec![]),
+        None,
     )
 }
