@@ -13,5 +13,6 @@ XCTMain(
     testCase(TestEntrypoints.allTests),
     testCase(TestTypes.allTests),
     testCase(TestMicheline.allTests),
+    testCase(TestRpc.allTests),
   ]
 )

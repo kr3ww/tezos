@@ -20,7 +20,7 @@ OUT_DIR = uniffi_generated_files
 
 .PHONY: generate-%
 generate-%: build
-	@cargo run --features uniffi/cli --bin uniffi-bindgen -- generate --language $* --out-dir ../$*/$(OUT_DIR)/ --library $(TEZOS_LIB)
+	@cargo run --features uniffi/cli --bin uniffi-bindgen -- generate --language $* --out-dir ../$*/$(OUT_DIR)/ --library $(TEZOS_LIB) --no-format
 	@cp $(TEZOS_LIB) ../$*/$(OUT_DIR)/libtezos.so
 
 .PHONY: generate-python
