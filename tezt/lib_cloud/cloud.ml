@@ -598,7 +598,7 @@ let adjust_traffic_control i agent =
         "tc"
         [
           "qdisc";
-          "add";
+          "replace";
           "dev";
           iface_name;
           "root";
