@@ -12,7 +12,6 @@
 
 open Gitlab_ci.Types
 open Tezos_ci
-open Common.Helpers
 open Common.Packaging
 
 (* This is a dynamic image declaration that is going to be instantiated using
@@ -218,7 +217,7 @@ let jobs pipeline_type =
       ~id_tokens:Tezos_ci.id_tokens
       ~image:Images.Base_images.rockylinux_9_3
       ~before_script:
-        (before_script
+        (Common.Helpers.before_script
            ~source_version:true
            ["./scripts/ci/prepare-rpm-repo.sh"])
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
@@ -240,7 +239,7 @@ let jobs pipeline_type =
       ~id_tokens:Tezos_ci.id_tokens
       ~image:Images.Base_images.fedora_39
       ~before_script:
-        (before_script
+        (Common.Helpers.before_script
            ~source_version:true
            ["./scripts/ci/prepare-rpm-repo.sh"])
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
@@ -378,7 +377,7 @@ let register ~auto ~description pipeline_type =
   Pipeline.register_child
     pipeline_name
     ~description
-    ~default:retry_default_config
+    ~default:Common.Helpers.retry_default_config
     ~jobs:(job_datadog_pipeline_trace :: jobs)
 
 let child_pipeline_partial =
