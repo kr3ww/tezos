@@ -68,8 +68,7 @@ module Events = struct
       ("stacktrace", Data_encoding.string)
 end
 
-type dal_attestable_slots =
-  (Delegate_id.t * Types.attestable_slots tzresult Lwt.t) list
+type dal_attestable_slots = (Delegate_id.t * Types.attestable_slots) list
 
 module DelegateSet = Set.Make (Delegate_id)
 
@@ -311,9 +310,7 @@ let get_dal_attestable_slots state dal_node_rpc_ctxt ~attestation_level
           (fun delegate_id ->
             return
               ( delegate_id,
-                Lwt_result_syntax.return
-                @@ Types.Attestable_slots {slots = empty_slots; published_level}
-              ))
+                Types.Attestable_slots {slots = empty_slots; published_level} ))
           delegate_ids
     | Some slots_by_delegate ->
         List.map_s
@@ -331,11 +328,9 @@ let get_dal_attestable_slots state dal_node_rpc_ctxt ~attestation_level
                 in
                 return
                   ( delegate_id,
-                    Lwt_result_syntax.return
-                    @@ Types.Attestable_slots
-                         {slots = empty_slots; published_level} )
-            | Some slots ->
-                return (delegate_id, Lwt_result_syntax.return @@ slots))
+                    Types.Attestable_slots
+                      {slots = empty_slots; published_level} )
+            | Some slots -> return (delegate_id, slots))
           delegate_ids
   in
   let* () = prune_cache_before state ~prune_level:attestation_level in

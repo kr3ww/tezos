@@ -37,9 +37,7 @@ open Baking_state_types
    at some level (as obtained through the [monitor_attestable_slots] RPC). See usage
    in {!Baking_actions}. *)
 type dal_attestable_slots =
-  (Delegate_id.t
-  * Tezos_dal_node_services.Types.attestable_slots tzresult Lwt.t)
-  list
+  (Delegate_id.t * Tezos_dal_node_services.Types.attestable_slots) list
 
 type t
 
