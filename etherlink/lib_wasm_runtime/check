@@ -1,0 +1,2921 @@
+octez-evm-node-wasm-runtime v0.0.0-dev (/home/rodi/tezos/tezos/etherlink/lib_wasm_runtime)
+├── env_logger v0.11.5
+│   ├── anstream v0.6.18
+│   │   ├── anstyle v1.0.10
+│   │   ├── anstyle-parse v0.2.6
+│   │   │   └── utf8parse v0.2.2
+│   │   ├── anstyle-query v1.1.2
+│   │   ├── colorchoice v1.0.3
+│   │   ├── is_terminal_polyfill v1.70.1
+│   │   └── utf8parse v0.2.2
+│   ├── anstyle v1.0.10
+│   ├── env_filter v0.1.2
+│   │   ├── log v0.4.22
+│   │   └── regex v1.12.2
+│   │       ├── aho-corasick v1.1.3
+│   │       │   └── memchr v2.7.4
+│   │       ├── memchr v2.7.4
+│   │       ├── regex-automata v0.4.13
+│   │       │   ├── aho-corasick v1.1.3 (*)
+│   │       │   ├── memchr v2.7.4
+│   │       │   └── regex-syntax v0.8.5
+│   │       └── regex-syntax v0.8.5
+│   ├── humantime v2.1.0
+│   └── log v0.4.22
+├── evm_kernel v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_latest/kernel)
+│   ├── alloy-consensus v1.0.41
+│   │   ├── alloy-eips v1.0.41
+│   │   │   ├── alloy-eip2124 v0.2.0
+│   │   │   │   ├── alloy-primitives v1.3.1
+│   │   │   │   │   ├── alloy-rlp v0.3.12
+│   │   │   │   │   │   ├── alloy-rlp-derive v0.3.12 (proc-macro)
+│   │   │   │   │   │   │   ├── proc-macro2 v1.0.93
+│   │   │   │   │   │   │   │   └── unicode-ident v1.0.14
+│   │   │   │   │   │   │   ├── quote v1.0.38
+│   │   │   │   │   │   │   │   └── proc-macro2 v1.0.93 (*)
+│   │   │   │   │   │   │   └── syn v2.0.106
+│   │   │   │   │   │   │       ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   │   │   │       ├── quote v1.0.38 (*)
+│   │   │   │   │   │   │       └── unicode-ident v1.0.14
+│   │   │   │   │   │   ├── arrayvec v0.7.6
+│   │   │   │   │   │   └── bytes v1.9.0
+│   │   │   │   │   │       └── serde v1.0.228
+│   │   │   │   │   │           ├── serde_core v1.0.228
+│   │   │   │   │   │           └── serde_derive v1.0.228 (proc-macro)
+│   │   │   │   │   │               ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   │   │               ├── quote v1.0.38 (*)
+│   │   │   │   │   │               └── syn v2.0.106 (*)
+│   │   │   │   │   ├── bytes v1.9.0 (*)
+│   │   │   │   │   ├── cfg-if v1.0.0
+│   │   │   │   │   ├── const-hex v1.14.0
+│   │   │   │   │   │   ├── cfg-if v1.0.0
+│   │   │   │   │   │   ├── cpufeatures v0.2.16
+│   │   │   │   │   │   └── serde v1.0.228 (*)
+│   │   │   │   │   ├── derive_more v2.0.1
+│   │   │   │   │   │   └── derive_more-impl v2.0.1 (proc-macro)
+│   │   │   │   │   │       ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   │   │       ├── quote v1.0.38 (*)
+│   │   │   │   │   │       ├── syn v2.0.106 (*)
+│   │   │   │   │   │       └── unicode-xid v0.2.6
+│   │   │   │   │   ├── hashbrown v0.15.2
+│   │   │   │   │   │   ├── allocator-api2 v0.2.21
+│   │   │   │   │   │   ├── foldhash v0.1.5
+│   │   │   │   │   │   └── serde v1.0.228 (*)
+│   │   │   │   │   ├── itoa v1.0.14
+│   │   │   │   │   ├── k256 v0.13.4
+│   │   │   │   │   │   ├── cfg-if v1.0.0
+│   │   │   │   │   │   ├── ecdsa v0.16.9
+│   │   │   │   │   │   │   ├── der v0.7.9
+│   │   │   │   │   │   │   │   ├── const-oid v0.9.6
+│   │   │   │   │   │   │   │   └── zeroize v1.8.1
+│   │   │   │   │   │   │   │       └── zeroize_derive v1.4.2 (proc-macro)
+│   │   │   │   │   │   │   │           ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   │   │   │   │           ├── quote v1.0.38 (*)
+│   │   │   │   │   │   │   │           └── syn v2.0.106 (*)
+│   │   │   │   │   │   │   ├── digest v0.10.7
+│   │   │   │   │   │   │   │   ├── block-buffer v0.10.4
+│   │   │   │   │   │   │   │   │   └── generic-array v0.14.7
+│   │   │   │   │   │   │   │   │       ├── typenum v1.17.0
+│   │   │   │   │   │   │   │   │       └── zeroize v1.8.1 (*)
+│   │   │   │   │   │   │   │   │       [build-dependencies]
+│   │   │   │   │   │   │   │   │       └── version_check v0.9.5
+│   │   │   │   │   │   │   │   ├── const-oid v0.9.6
+│   │   │   │   │   │   │   │   ├── crypto-common v0.1.6
+│   │   │   │   │   │   │   │   │   ├── generic-array v0.14.7 (*)
+│   │   │   │   │   │   │   │   │   └── typenum v1.17.0
+│   │   │   │   │   │   │   │   └── subtle v2.4.1
+│   │   │   │   │   │   │   ├── elliptic-curve v0.13.8
+│   │   │   │   │   │   │   │   ├── base16ct v0.2.0
+│   │   │   │   │   │   │   │   ├── crypto-bigint v0.5.5
+│   │   │   │   │   │   │   │   │   ├── generic-array v0.14.7 (*)
+│   │   │   │   │   │   │   │   │   ├── rand_core v0.6.4
+│   │   │   │   │   │   │   │   │   │   └── getrandom v0.2.15
+│   │   │   │   │   │   │   │   │   │       ├── cfg-if v1.0.0
+│   │   │   │   │   │   │   │   │   │       └── libc v0.2.169
+│   │   │   │   │   │   │   │   │   ├── subtle v2.4.1
+│   │   │   │   │   │   │   │   │   └── zeroize v1.8.1 (*)
+│   │   │   │   │   │   │   │   ├── digest v0.10.7 (*)
+│   │   │   │   │   │   │   │   ├── ff v0.13.1
+│   │   │   │   │   │   │   │   │   ├── rand_core v0.6.4 (*)
+│   │   │   │   │   │   │   │   │   └── subtle v2.4.1
+│   │   │   │   │   │   │   │   ├── generic-array v0.14.7 (*)
+│   │   │   │   │   │   │   │   ├── group v0.13.0
+│   │   │   │   │   │   │   │   │   ├── ff v0.13.1 (*)
+│   │   │   │   │   │   │   │   │   ├── rand_core v0.6.4 (*)
+│   │   │   │   │   │   │   │   │   └── subtle v2.4.1
+│   │   │   │   │   │   │   │   ├── rand_core v0.6.4 (*)
+│   │   │   │   │   │   │   │   ├── sec1 v0.7.3
+│   │   │   │   │   │   │   │   │   ├── base16ct v0.2.0
+│   │   │   │   │   │   │   │   │   ├── der v0.7.9 (*)
+│   │   │   │   │   │   │   │   │   ├── generic-array v0.14.7 (*)
+│   │   │   │   │   │   │   │   │   ├── subtle v2.4.1
+│   │   │   │   │   │   │   │   │   └── zeroize v1.8.1 (*)
+│   │   │   │   │   │   │   │   ├── subtle v2.4.1
+│   │   │   │   │   │   │   │   └── zeroize v1.8.1 (*)
+│   │   │   │   │   │   │   ├── rfc6979 v0.4.0
+│   │   │   │   │   │   │   │   ├── hmac v0.12.1
+│   │   │   │   │   │   │   │   │   └── digest v0.10.7 (*)
+│   │   │   │   │   │   │   │   └── subtle v2.4.1
+│   │   │   │   │   │   │   └── signature v2.2.0
+│   │   │   │   │   │   │       ├── digest v0.10.7 (*)
+│   │   │   │   │   │   │       └── rand_core v0.6.4 (*)
+│   │   │   │   │   │   ├── elliptic-curve v0.13.8 (*)
+│   │   │   │   │   │   └── sha2 v0.10.9
+│   │   │   │   │   │       ├── cfg-if v1.0.0
+│   │   │   │   │   │       ├── cpufeatures v0.2.16
+│   │   │   │   │   │       └── digest v0.10.7 (*)
+│   │   │   │   │   ├── paste v1.0.15 (proc-macro)
+│   │   │   │   │   ├── ruint v1.17.0
+│   │   │   │   │   │   ├── alloy-rlp v0.3.12 (*)
+│   │   │   │   │   │   ├── ruint-macro v1.2.1 (proc-macro)
+│   │   │   │   │   │   └── serde_core v1.0.228
+│   │   │   │   │   ├── serde v1.0.228 (*)
+│   │   │   │   │   └── tiny-keccak v2.0.2
+│   │   │   │   │       └── crunchy v0.2.2
+│   │   │   │   ├── alloy-rlp v0.3.12 (*)
+│   │   │   │   ├── crc v3.3.0
+│   │   │   │   │   └── crc-catalog v2.4.0
+│   │   │   │   └── thiserror v2.0.17
+│   │   │   │       └── thiserror-impl v2.0.17 (proc-macro)
+│   │   │   │           ├── proc-macro2 v1.0.93 (*)
+│   │   │   │           ├── quote v1.0.38 (*)
+│   │   │   │           └── syn v2.0.106 (*)
+│   │   │   ├── alloy-eip2930 v0.2.1
+│   │   │   │   ├── alloy-primitives v1.3.1 (*)
+│   │   │   │   └── alloy-rlp v0.3.12 (*)
+│   │   │   ├── alloy-eip7702 v0.6.1
+│   │   │   │   ├── alloy-primitives v1.3.1 (*)
+│   │   │   │   ├── alloy-rlp v0.3.12 (*)
+│   │   │   │   ├── k256 v0.13.4 (*)
+│   │   │   │   └── thiserror v2.0.17 (*)
+│   │   │   ├── alloy-primitives v1.3.1 (*)
+│   │   │   ├── alloy-rlp v0.3.12 (*)
+│   │   │   ├── auto_impl v1.3.0 (proc-macro)
+│   │   │   │   ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   ├── quote v1.0.38 (*)
+│   │   │   │   └── syn v2.0.106 (*)
+│   │   │   ├── derive_more v2.0.1 (*)
+│   │   │   ├── either v1.15.0
+│   │   │   ├── sha2 v0.10.9 (*)
+│   │   │   └── thiserror v2.0.17 (*)
+│   │   ├── alloy-primitives v1.3.1 (*)
+│   │   ├── alloy-rlp v0.3.12 (*)
+│   │   ├── alloy-trie v0.9.1
+│   │   │   ├── alloy-primitives v1.3.1 (*)
+│   │   │   ├── alloy-rlp v0.3.12 (*)
+│   │   │   ├── arrayvec v0.7.6
+│   │   │   ├── derive_more v2.0.1 (*)
+│   │   │   ├── nybbles v0.4.6
+│   │   │   │   ├── cfg-if v1.0.0
+│   │   │   │   ├── ruint v1.17.0 (*)
+│   │   │   │   └── smallvec v1.13.2
+│   │   │   ├── smallvec v1.13.2
+│   │   │   └── tracing v0.1.41
+│   │   │       ├── pin-project-lite v0.2.16
+│   │   │       ├── tracing-attributes v0.1.28 (proc-macro)
+│   │   │       │   ├── proc-macro2 v1.0.93 (*)
+│   │   │       │   ├── quote v1.0.38 (*)
+│   │   │       │   └── syn v2.0.106 (*)
+│   │   │       └── tracing-core v0.1.33
+│   │   │           └── once_cell v1.21.3
+│   │   ├── alloy-tx-macros v1.0.42 (proc-macro)
+│   │   │   ├── darling v0.21.3
+│   │   │   │   ├── darling_core v0.21.3
+│   │   │   │   │   ├── fnv v1.0.7
+│   │   │   │   │   ├── ident_case v1.0.1
+│   │   │   │   │   ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   │   ├── quote v1.0.38 (*)
+│   │   │   │   │   ├── strsim v0.11.1
+│   │   │   │   │   └── syn v2.0.106 (*)
+│   │   │   │   └── darling_macro v0.21.3 (proc-macro)
+│   │   │   │       ├── darling_core v0.21.3 (*)
+│   │   │   │       ├── quote v1.0.38 (*)
+│   │   │   │       └── syn v2.0.106 (*)
+│   │   │   ├── proc-macro2 v1.0.93 (*)
+│   │   │   ├── quote v1.0.38 (*)
+│   │   │   └── syn v2.0.106 (*)
+│   │   ├── auto_impl v1.3.0 (proc-macro) (*)
+│   │   ├── derive_more v2.0.1 (*)
+│   │   ├── either v1.15.0
+│   │   ├── once_cell v1.21.3
+│   │   └── thiserror v2.0.17 (*)
+│   ├── alloy-sol-types v1.3.0
+│   │   ├── alloy-json-abi v1.3.0
+│   │   │   ├── alloy-primitives v1.3.1 (*)
+│   │   │   ├── alloy-sol-type-parser v1.4.0
+│   │   │   │   ├── serde v1.0.228 (*)
+│   │   │   │   └── winnow v0.7.13
+│   │   │   └── serde v1.0.228 (*)
+│   │   ├── alloy-primitives v1.3.1 (*)
+│   │   └── alloy-sol-macro v1.3.0 (proc-macro)
+│   │       ├── alloy-sol-macro-expander v1.3.0
+│   │       │   ├── alloy-json-abi v1.3.0
+│   │       │   │   ├── alloy-primitives v1.3.1
+│   │       │   │   │   ├── bytes v1.9.0
+│   │       │   │   │   │   └── serde v1.0.228 (*)
+│   │       │   │   │   ├── cfg-if v1.0.0
+│   │       │   │   │   ├── const-hex v1.14.0 (*)
+│   │       │   │   │   ├── derive_more v2.0.1 (*)
+│   │       │   │   │   ├── itoa v1.0.14
+│   │       │   │   │   ├── paste v1.0.15 (proc-macro)
+│   │       │   │   │   ├── ruint v1.17.0
+│   │       │   │   │   │   ├── ruint-macro v1.2.1 (proc-macro)
+│   │       │   │   │   │   └── serde_core v1.0.228
+│   │       │   │   │   ├── serde v1.0.228 (*)
+│   │       │   │   │   └── tiny-keccak v2.0.2 (*)
+│   │       │   │   ├── alloy-sol-type-parser v1.4.0 (*)
+│   │       │   │   ├── serde v1.0.228 (*)
+│   │       │   │   └── serde_json v1.0.135
+│   │       │   │       ├── itoa v1.0.14
+│   │       │   │       ├── memchr v2.7.4
+│   │       │   │       ├── ryu v1.0.18
+│   │       │   │       └── serde v1.0.228 (*)
+│   │       │   ├── alloy-sol-macro-input v1.3.0
+│   │       │   │   ├── alloy-json-abi v1.3.0 (*)
+│   │       │   │   ├── const-hex v1.14.0 (*)
+│   │       │   │   ├── dunce v1.0.5
+│   │       │   │   ├── heck v0.5.0
+│   │       │   │   ├── macro-string v0.1.4
+│   │       │   │   │   ├── proc-macro2 v1.0.93 (*)
+│   │       │   │   │   ├── quote v1.0.38 (*)
+│   │       │   │   │   └── syn v2.0.106 (*)
+│   │       │   │   ├── proc-macro2 v1.0.93 (*)
+│   │       │   │   ├── quote v1.0.38 (*)
+│   │       │   │   ├── serde_json v1.0.135 (*)
+│   │       │   │   ├── syn v2.0.106 (*)
+│   │       │   │   └── syn-solidity v1.4.0
+│   │       │   │       ├── paste v1.0.15 (proc-macro)
+│   │       │   │       ├── proc-macro2 v1.0.93 (*)
+│   │       │   │       ├── quote v1.0.38 (*)
+│   │       │   │       └── syn v2.0.106 (*)
+│   │       │   ├── const-hex v1.14.0 (*)
+│   │       │   ├── heck v0.5.0
+│   │       │   ├── indexmap v2.7.1
+│   │       │   │   ├── equivalent v1.0.1
+│   │       │   │   └── hashbrown v0.15.2
+│   │       │   ├── proc-macro-error2 v2.0.1
+│   │       │   │   ├── proc-macro-error-attr2 v2.0.0 (proc-macro)
+│   │       │   │   │   ├── proc-macro2 v1.0.93 (*)
+│   │       │   │   │   └── quote v1.0.38 (*)
+│   │       │   │   ├── proc-macro2 v1.0.93 (*)
+│   │       │   │   ├── quote v1.0.38 (*)
+│   │       │   │   └── syn v2.0.106 (*)
+│   │       │   ├── proc-macro2 v1.0.93 (*)
+│   │       │   ├── quote v1.0.38 (*)
+│   │       │   ├── syn v2.0.106 (*)
+│   │       │   ├── syn-solidity v1.4.0 (*)
+│   │       │   └── tiny-keccak v2.0.2 (*)
+│   │       ├── alloy-sol-macro-input v1.3.0 (*)
+│   │       ├── proc-macro-error2 v2.0.1 (*)
+│   │       ├── proc-macro2 v1.0.93 (*)
+│   │       ├── quote v1.0.38 (*)
+│   │       └── syn v2.0.106 (*)
+│   ├── anyhow v1.0.95
+│   ├── bytes v1.9.0 (*)
+│   ├── ethbloom v0.13.0
+│   │   ├── crunchy v0.2.2
+│   │   ├── fixed-hash v0.8.0
+│   │   │   ├── byteorder v1.5.0
+│   │   │   ├── rustc-hex v2.1.0
+│   │   │   └── static_assertions v1.1.0
+│   │   ├── impl-codec v0.6.0
+│   │   │   └── parity-scale-codec v3.6.12
+│   │   │       ├── arrayvec v0.7.6
+│   │   │       ├── byte-slice-cast v1.2.2
+│   │   │       ├── impl-trait-for-tuples v0.2.3 (proc-macro)
+│   │   │       │   ├── proc-macro2 v1.0.93 (*)
+│   │   │       │   ├── quote v1.0.38 (*)
+│   │   │       │   └── syn v2.0.106 (*)
+│   │   │       ├── parity-scale-codec-derive v3.6.12 (proc-macro)
+│   │   │       │   ├── proc-macro-crate v3.2.0
+│   │   │       │   │   └── toml_edit v0.22.22
+│   │   │       │   │       ├── indexmap v2.7.1 (*)
+│   │   │       │   │       ├── toml_datetime v0.6.8
+│   │   │       │   │       └── winnow v0.6.24
+│   │   │       │   ├── proc-macro2 v1.0.93 (*)
+│   │   │       │   ├── quote v1.0.38 (*)
+│   │   │       │   └── syn v1.0.109
+│   │   │       │       ├── proc-macro2 v1.0.93 (*)
+│   │   │       │       ├── quote v1.0.38 (*)
+│   │   │       │       └── unicode-ident v1.0.14
+│   │   │       └── serde v1.0.228 (*)
+│   │   ├── impl-rlp v0.3.0
+│   │   │   └── rlp v0.5.2
+│   │   │       ├── bytes v1.9.0 (*)
+│   │   │       ├── rlp-derive v0.1.0 (proc-macro)
+│   │   │       │   ├── proc-macro2 v1.0.93 (*)
+│   │   │       │   ├── quote v1.0.38 (*)
+│   │   │       │   └── syn v1.0.109 (*)
+│   │   │       └── rustc-hex v2.1.0
+│   │   ├── scale-info v2.11.6
+│   │   │   ├── cfg-if v1.0.0
+│   │   │   ├── derive_more v1.0.0
+│   │   │   │   └── derive_more-impl v1.0.0 (proc-macro)
+│   │   │   │       ├── proc-macro2 v1.0.93 (*)
+│   │   │   │       ├── quote v1.0.38 (*)
+│   │   │   │       └── syn v2.0.106 (*)
+│   │   │   ├── parity-scale-codec v3.6.12 (*)
+│   │   │   └── scale-info-derive v2.11.6 (proc-macro)
+│   │   │       ├── proc-macro-crate v3.2.0 (*)
+│   │   │       ├── proc-macro2 v1.0.93 (*)
+│   │   │       ├── quote v1.0.38 (*)
+│   │   │       └── syn v2.0.106 (*)
+│   │   └── tiny-keccak v2.0.2 (*)
+│   ├── ethereum v0.14.0
+│   │   ├── bytes v1.9.0 (*)
+│   │   ├── ethereum-types v0.14.1
+│   │   │   ├── ethbloom v0.13.0 (*)
+│   │   │   ├── fixed-hash v0.8.0 (*)
+│   │   │   ├── impl-codec v0.6.0 (*)
+│   │   │   ├── impl-rlp v0.3.0 (*)
+│   │   │   ├── primitive-types v0.12.2
+│   │   │   │   ├── fixed-hash v0.8.0 (*)
+│   │   │   │   ├── impl-codec v0.6.0 (*)
+│   │   │   │   ├── impl-rlp v0.3.0 (*)
+│   │   │   │   ├── scale-info v2.11.6 (*)
+│   │   │   │   └── uint v0.9.5
+│   │   │   │       ├── byteorder v1.5.0
+│   │   │   │       ├── crunchy v0.2.2
+│   │   │   │       ├── hex v0.4.3
+│   │   │   │       │   └── serde v1.0.228 (*)
+│   │   │   │       └── static_assertions v1.1.0
+│   │   │   ├── scale-info v2.11.6 (*)
+│   │   │   └── uint v0.9.5 (*)
+│   │   ├── hash-db v0.15.2
+│   │   ├── hash256-std-hasher v0.15.2
+│   │   │   └── crunchy v0.2.2
+│   │   ├── rlp v0.5.2 (*)
+│   │   ├── sha3 v0.10.8
+│   │   │   ├── digest v0.10.7 (*)
+│   │   │   └── keccak v0.1.5
+│   │   └── triehash v0.8.4
+│   │       ├── hash-db v0.15.2
+│   │       └── rlp v0.5.2 (*)
+│   ├── evm v0.39.1 (/home/rodi/tezos/tezos/etherlink/sputnikvm)
+│   │   ├── auto_impl v1.3.0 (proc-macro) (*)
+│   │   ├── ethereum v0.14.0 (*)
+│   │   ├── evm-core v0.39.0 (/home/rodi/tezos/tezos/etherlink/sputnikvm/core)
+│   │   │   └── primitive-types v0.12.2 (*)
+│   │   ├── evm-gasometer v0.39.0 (/home/rodi/tezos/tezos/etherlink/sputnikvm/gasometer)
+│   │   │   ├── evm-core v0.39.0 (/home/rodi/tezos/tezos/etherlink/sputnikvm/core) (*)
+│   │   │   ├── evm-runtime v0.39.0 (/home/rodi/tezos/tezos/etherlink/sputnikvm/runtime)
+│   │   │   │   ├── auto_impl v1.3.0 (proc-macro) (*)
+│   │   │   │   ├── evm-core v0.39.0 (/home/rodi/tezos/tezos/etherlink/sputnikvm/core) (*)
+│   │   │   │   ├── primitive-types v0.12.2 (*)
+│   │   │   │   └── sha3 v0.10.8 (*)
+│   │   │   └── primitive-types v0.12.2 (*)
+│   │   ├── evm-runtime v0.39.0 (/home/rodi/tezos/tezos/etherlink/sputnikvm/runtime) (*)
+│   │   ├── log v0.4.22
+│   │   ├── primitive-types v0.12.2 (*)
+│   │   ├── rlp v0.5.2 (*)
+│   │   └── sha3 v0.10.8 (*)
+│   ├── hex v0.4.3 (*)
+│   ├── libsecp256k1 v0.7.2
+│   │   ├── arrayref v0.3.9
+│   │   ├── base64 v0.22.1
+│   │   ├── digest v0.9.0
+│   │   │   └── generic-array v0.14.7 (*)
+│   │   ├── hmac-drbg v0.3.0
+│   │   │   ├── digest v0.9.0 (*)
+│   │   │   ├── generic-array v0.14.7 (*)
+│   │   │   └── hmac v0.8.1
+│   │   │       ├── crypto-mac v0.8.0
+│   │   │       │   ├── generic-array v0.14.7 (*)
+│   │   │       │   └── subtle v2.4.1
+│   │   │       └── digest v0.9.0 (*)
+│   │   ├── libsecp256k1-core v0.3.0
+│   │   │   ├── crunchy v0.2.2
+│   │   │   ├── digest v0.9.0 (*)
+│   │   │   └── subtle v2.4.1
+│   │   ├── rand v0.8.5
+│   │   │   ├── libc v0.2.169
+│   │   │   ├── rand_chacha v0.3.1
+│   │   │   │   ├── ppv-lite86 v0.2.20
+│   │   │   │   │   └── zerocopy v0.7.35
+│   │   │   │   │       ├── byteorder v1.5.0
+│   │   │   │   │       └── zerocopy-derive v0.7.35 (proc-macro)
+│   │   │   │   │           ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   │           ├── quote v1.0.38 (*)
+│   │   │   │   │           └── syn v2.0.106 (*)
+│   │   │   │   └── rand_core v0.6.4 (*)
+│   │   │   └── rand_core v0.6.4 (*)
+│   │   ├── serde v1.0.228 (*)
+│   │   ├── sha2 v0.9.9
+│   │   │   ├── block-buffer v0.9.0
+│   │   │   │   └── generic-array v0.14.7 (*)
+│   │   │   ├── cfg-if v1.0.0
+│   │   │   ├── cpufeatures v0.2.16
+│   │   │   ├── digest v0.9.0 (*)
+│   │   │   └── opaque-debug v0.3.1
+│   │   └── typenum v1.17.0
+│   │   [build-dependencies]
+│   │   ├── libsecp256k1-gen-ecmult v0.3.0
+│   │   │   └── libsecp256k1-core v0.3.0
+│   │   │       ├── crunchy v0.2.2
+│   │   │       ├── digest v0.9.0
+│   │   │       │   └── generic-array v0.14.7
+│   │   │       │       └── typenum v1.17.0
+│   │   │       │       [build-dependencies]
+│   │   │       │       └── version_check v0.9.5
+│   │   │       └── subtle v2.4.1
+│   │   └── libsecp256k1-gen-genmult v0.3.0
+│   │       └── libsecp256k1-core v0.3.0 (*)
+│   ├── mir v0.1.0 (/home/rodi/tezos/tezos/contrib/mir)
+│   │   ├── base58 v0.2.0
+│   │   ├── bitvec v1.0.1
+│   │   │   ├── funty v2.0.0
+│   │   │   ├── radium v0.7.0
+│   │   │   ├── tap v1.0.1
+│   │   │   └── wyz v0.5.1
+│   │   │       └── tap v1.0.1
+│   │   ├── checked v0.5.0
+│   │   │   └── num-traits v0.2.19
+│   │   │       [build-dependencies]
+│   │   │       └── autocfg v1.4.0
+│   │   ├── chrono v0.4.42
+│   │   │   └── num-traits v0.2.19 (*)
+│   │   ├── cryptoxide v0.4.4
+│   │   ├── hex v0.4.3 (*)
+│   │   ├── integer-sqrt v0.1.5
+│   │   │   └── num-traits v0.2.19 (*)
+│   │   ├── lalrpop-util v0.22.2
+│   │   │   ├── regex-automata v0.4.13 (*)
+│   │   │   └── rustversion v1.0.19 (proc-macro)
+│   │   ├── logos v0.14.4
+│   │   │   └── logos-derive v0.14.4 (proc-macro)
+│   │   │       └── logos-codegen v0.14.4
+│   │   │           ├── beef v0.5.2
+│   │   │           ├── fnv v1.0.7
+│   │   │           ├── lazy_static v1.5.0
+│   │   │           ├── proc-macro2 v1.0.93 (*)
+│   │   │           ├── quote v1.0.38 (*)
+│   │   │           ├── regex-syntax v0.8.5
+│   │   │           └── syn v2.0.106 (*)
+│   │   ├── nom v7.1.3
+│   │   │   ├── memchr v2.7.4
+│   │   │   └── minimal-lexical v0.2.1
+│   │   ├── num-bigint v0.4.6
+│   │   │   ├── num-integer v0.1.46
+│   │   │   │   └── num-traits v0.2.19 (*)
+│   │   │   ├── num-traits v0.2.19 (*)
+│   │   │   └── serde v1.0.228 (*)
+│   │   ├── num-integer v0.1.46 (*)
+│   │   ├── num-traits v0.2.19 (*)
+│   │   ├── regex v1.12.2 (*)
+│   │   ├── serde v1.0.228 (*)
+│   │   ├── serde_json v1.0.135
+│   │   │   ├── itoa v1.0.14
+│   │   │   ├── memchr v2.7.4
+│   │   │   ├── ryu v1.0.18
+│   │   │   └── serde v1.0.228 (*)
+│   │   ├── smallvec v1.13.2
+│   │   ├── strum v0.26.3
+│   │   │   └── strum_macros v0.26.4 (proc-macro)
+│   │   │       ├── heck v0.5.0
+│   │   │       ├── proc-macro2 v1.0.93 (*)
+│   │   │       ├── quote v1.0.38 (*)
+│   │   │       ├── rustversion v1.0.19 (proc-macro)
+│   │   │       └── syn v2.0.106 (*)
+│   │   ├── strum_macros v0.26.4 (proc-macro) (*)
+│   │   ├── tezos-smart-rollup-host v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/host)
+│   │   │   ├── tezos-smart-rollup-core v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/core)
+│   │   │   │   └── tezos-smart-rollup-constants v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/constants)
+│   │   │   │   [build-dependencies]
+│   │   │   │   └── tezos-smart-rollup-build-utils v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/build-utils)
+│   │   │   │       ├── proc-macro2 v1.0.93 (*)
+│   │   │   │       ├── quote v1.0.38 (*)
+│   │   │   │       └── rustc_version v0.4.1
+│   │   │   │           └── semver v1.0.24
+│   │   │   ├── tezos_crypto_rs v0.6.0 (/home/rodi/tezos/tezos/sdk/rust/crypto)
+│   │   │   │   ├── anyhow v1.0.95
+│   │   │   │   ├── bs58 v0.5.1
+│   │   │   │   ├── byteorder v1.5.0
+│   │   │   │   ├── cryptoxide v0.4.4
+│   │   │   │   ├── ed25519-dalek v2.1.1
+│   │   │   │   │   ├── curve25519-dalek v4.1.3
+│   │   │   │   │   │   ├── cfg-if v1.0.0
+│   │   │   │   │   │   ├── cpufeatures v0.2.16
+│   │   │   │   │   │   ├── curve25519-dalek-derive v0.1.1 (proc-macro)
+│   │   │   │   │   │   │   ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   │   │   │   ├── quote v1.0.38 (*)
+│   │   │   │   │   │   │   └── syn v2.0.106 (*)
+│   │   │   │   │   │   ├── digest v0.10.7 (*)
+│   │   │   │   │   │   ├── subtle v2.4.1
+│   │   │   │   │   │   └── zeroize v1.8.1 (*)
+│   │   │   │   │   │   [build-dependencies]
+│   │   │   │   │   │   └── rustc_version v0.4.1 (*)
+│   │   │   │   │   ├── ed25519 v2.2.3
+│   │   │   │   │   │   └── signature v2.2.0 (*)
+│   │   │   │   │   ├── sha2 v0.10.9 (*)
+│   │   │   │   │   ├── subtle v2.4.1
+│   │   │   │   │   └── zeroize v1.8.1 (*)
+│   │   │   │   ├── hex v0.4.3 (*)
+│   │   │   │   ├── libsecp256k1 v0.7.2 (*)
+│   │   │   │   ├── nom v7.1.3 (*)
+│   │   │   │   ├── num-bigint v0.4.6 (*)
+│   │   │   │   ├── num-traits v0.2.19 (*)
+│   │   │   │   ├── p256 v0.9.0
+│   │   │   │   │   ├── ecdsa v0.12.4
+│   │   │   │   │   │   ├── der v0.4.5
+│   │   │   │   │   │   ├── elliptic-curve v0.10.4
+│   │   │   │   │   │   │   ├── crypto-bigint v0.2.5
+│   │   │   │   │   │   │   │   ├── generic-array v0.14.7 (*)
+│   │   │   │   │   │   │   │   ├── rand_core v0.6.4 (*)
+│   │   │   │   │   │   │   │   ├── subtle v2.4.1
+│   │   │   │   │   │   │   │   └── zeroize v1.8.1 (*)
+│   │   │   │   │   │   │   ├── ff v0.10.1
+│   │   │   │   │   │   │   │   ├── rand_core v0.6.4 (*)
+│   │   │   │   │   │   │   │   └── subtle v2.4.1
+│   │   │   │   │   │   │   ├── generic-array v0.14.7 (*)
+│   │   │   │   │   │   │   ├── group v0.10.0
+│   │   │   │   │   │   │   │   ├── ff v0.10.1 (*)
+│   │   │   │   │   │   │   │   ├── rand_core v0.6.4 (*)
+│   │   │   │   │   │   │   │   └── subtle v2.4.1
+│   │   │   │   │   │   │   ├── rand_core v0.6.4 (*)
+│   │   │   │   │   │   │   ├── subtle v2.4.1
+│   │   │   │   │   │   │   └── zeroize v1.8.1 (*)
+│   │   │   │   │   │   ├── hmac v0.11.0
+│   │   │   │   │   │   │   ├── crypto-mac v0.11.1
+│   │   │   │   │   │   │   │   ├── generic-array v0.14.7 (*)
+│   │   │   │   │   │   │   │   └── subtle v2.4.1
+│   │   │   │   │   │   │   └── digest v0.9.0 (*)
+│   │   │   │   │   │   └── signature v1.3.2
+│   │   │   │   │   │       ├── digest v0.9.0 (*)
+│   │   │   │   │   │       └── rand_core v0.6.4 (*)
+│   │   │   │   │   ├── elliptic-curve v0.10.4 (*)
+│   │   │   │   │   └── sha2 v0.9.9 (*)
+│   │   │   │   ├── rand v0.7.3
+│   │   │   │   │   ├── rand_chacha v0.2.2
+│   │   │   │   │   │   ├── ppv-lite86 v0.2.20 (*)
+│   │   │   │   │   │   └── rand_core v0.5.1
+│   │   │   │   │   └── rand_core v0.5.1
+│   │   │   │   ├── serde v1.0.228 (*)
+│   │   │   │   ├── strum v0.20.0
+│   │   │   │   ├── strum_macros v0.20.1 (proc-macro)
+│   │   │   │   │   ├── heck v0.3.3
+│   │   │   │   │   │   └── unicode-segmentation v1.12.0
+│   │   │   │   │   ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   │   ├── quote v1.0.38 (*)
+│   │   │   │   │   └── syn v1.0.109 (*)
+│   │   │   │   ├── tezos_data_encoding v0.6.0 (/home/rodi/tezos/tezos/sdk/rust/encoding)
+│   │   │   │   │   ├── bit-vec v0.6.3
+│   │   │   │   │   ├── bitvec v1.0.1 (*)
+│   │   │   │   │   ├── hex v0.4.3 (*)
+│   │   │   │   │   ├── lazy_static v1.5.0
+│   │   │   │   │   │   └── spin v0.9.8
+│   │   │   │   │   ├── nom v7.1.3 (*)
+│   │   │   │   │   ├── num-bigint v0.4.6 (*)
+│   │   │   │   │   ├── num-traits v0.2.19 (*)
+│   │   │   │   │   ├── serde v1.0.228 (*)
+│   │   │   │   │   ├── tezos_data_encoding_derive v0.6.0 (proc-macro) (/home/rodi/tezos/tezos/sdk/rust/encoding-derive)
+│   │   │   │   │   │   ├── lazy_static v1.5.0
+│   │   │   │   │   │   ├── once_cell v1.21.3
+│   │   │   │   │   │   ├── parse-display v0.4.1
+│   │   │   │   │   │   │   ├── once_cell v1.21.3
+│   │   │   │   │   │   │   ├── parse-display-derive v0.4.1 (proc-macro)
+│   │   │   │   │   │   │   │   ├── once_cell v1.21.3
+│   │   │   │   │   │   │   │   ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   │   │   │   │   ├── quote v1.0.38 (*)
+│   │   │   │   │   │   │   │   ├── regex v1.12.2 (*)
+│   │   │   │   │   │   │   │   ├── regex-syntax v0.6.29
+│   │   │   │   │   │   │   │   └── syn v1.0.109 (*)
+│   │   │   │   │   │   │   └── regex v1.12.2 (*)
+│   │   │   │   │   │   ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   │   │   ├── quote v1.0.38 (*)
+│   │   │   │   │   │   └── syn v1.0.109 (*)
+│   │   │   │   │   └── thiserror v1.0.69
+│   │   │   │   │       └── thiserror-impl v1.0.69 (proc-macro)
+│   │   │   │   │           ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   │           ├── quote v1.0.38 (*)
+│   │   │   │   │           └── syn v2.0.106 (*)
+│   │   │   │   ├── thiserror v1.0.69 (*)
+│   │   │   │   └── zeroize v1.8.1 (*)
+│   │   │   ├── tezos_data_encoding v0.6.0 (/home/rodi/tezos/tezos/sdk/rust/encoding) (*)
+│   │   │   └── thiserror v1.0.69 (*)
+│   │   │   [build-dependencies]
+│   │   │   └── tezos-smart-rollup-build-utils v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/build-utils) (*)
+│   │   ├── tezos_crypto_rs v0.6.0 (/home/rodi/tezos/tezos/sdk/rust/crypto) (*)
+│   │   ├── tezos_data_encoding v0.6.0 (/home/rodi/tezos/tezos/sdk/rust/encoding) (*)
+│   │   ├── thiserror v1.0.69 (*)
+│   │   └── typed-arena v2.0.2
+│   │   [build-dependencies]
+│   │   └── lalrpop v0.22.2
+│   │       ├── ascii-canvas v4.0.0
+│   │       │   └── term v1.2.0
+│   │       ├── bit-set v0.8.0
+│   │       │   └── bit-vec v0.8.0
+│   │       ├── ena v0.14.3
+│   │       │   └── log v0.4.22
+│   │       ├── itertools v0.14.0
+│   │       │   └── either v1.15.0
+│   │       ├── lalrpop-util v0.22.2
+│   │       │   ├── regex-automata v0.4.13 (*)
+│   │       │   └── rustversion v1.0.19 (proc-macro)
+│   │       ├── petgraph v0.7.1
+│   │       │   ├── fixedbitset v0.5.7
+│   │       │   └── indexmap v2.7.1 (*)
+│   │       ├── pico-args v0.5.0
+│   │       ├── regex v1.12.2 (*)
+│   │       ├── regex-syntax v0.8.5
+│   │       ├── sha3 v0.10.8
+│   │       │   ├── digest v0.10.7
+│   │       │   │   ├── block-buffer v0.10.4 (*)
+│   │       │   │   └── crypto-common v0.1.6
+│   │       │   │       ├── generic-array v0.14.7 (*)
+│   │       │   │       └── typenum v1.17.0
+│   │       │   └── keccak v0.1.5
+│   │       ├── string_cache v0.8.9
+│   │       │   ├── new_debug_unreachable v1.0.6
+│   │       │   ├── parking_lot v0.12.3
+│   │       │   │   ├── lock_api v0.4.12
+│   │       │   │   │   └── scopeguard v1.2.0
+│   │       │   │   │   [build-dependencies]
+│   │       │   │   │   └── autocfg v1.4.0
+│   │       │   │   └── parking_lot_core v0.9.10
+│   │       │   │       ├── cfg-if v1.0.0
+│   │       │   │       ├── libc v0.2.169
+│   │       │   │       └── smallvec v1.13.2
+│   │       │   ├── phf_shared v0.11.2
+│   │       │   │   └── siphasher v0.3.11
+│   │       │   └── precomputed-hash v0.1.1
+│   │       ├── term v1.2.0
+│   │       ├── unicode-xid v0.2.6
+│   │       └── walkdir v2.5.0
+│   │           └── same-file v1.0.6
+│   ├── num-bigint v0.4.6 (*)
+│   ├── num-derive v0.4.2 (proc-macro)
+│   │   ├── proc-macro2 v1.0.93 (*)
+│   │   ├── quote v1.0.38 (*)
+│   │   └── syn v2.0.106 (*)
+│   ├── num-traits v0.2.19 (*)
+│   ├── primitive-types v0.12.2 (*)
+│   ├── revm v30.2.0
+│   │   ├── revm-bytecode v7.0.2
+│   │   │   ├── bitvec v1.0.1 (*)
+│   │   │   └── revm-primitives v21.0.1
+│   │   │       ├── alloy-primitives v1.3.1 (*)
+│   │   │       ├── num_enum v0.7.4
+│   │   │       │   ├── num_enum_derive v0.7.4 (proc-macro)
+│   │   │       │   │   ├── proc-macro-crate v3.2.0 (*)
+│   │   │       │   │   ├── proc-macro2 v1.0.93 (*)
+│   │   │       │   │   ├── quote v1.0.38 (*)
+│   │   │       │   │   └── syn v2.0.106 (*)
+│   │   │       │   └── rustversion v1.0.19 (proc-macro)
+│   │   │       └── once_cell v1.21.3
+│   │   ├── revm-context v10.1.2
+│   │   │   ├── bitvec v1.0.1 (*)
+│   │   │   ├── cfg-if v1.0.0
+│   │   │   ├── derive-where v1.6.0 (proc-macro)
+│   │   │   │   ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   ├── quote v1.0.38 (*)
+│   │   │   │   └── syn v2.0.106 (*)
+│   │   │   ├── revm-bytecode v7.0.2 (*)
+│   │   │   ├── revm-context-interface v11.1.2
+│   │   │   │   ├── alloy-eip2930 v0.2.1 (*)
+│   │   │   │   ├── alloy-eip7702 v0.6.1 (*)
+│   │   │   │   ├── auto_impl v1.3.0 (proc-macro) (*)
+│   │   │   │   ├── either v1.15.0
+│   │   │   │   ├── revm-database-interface v8.0.3
+│   │   │   │   │   ├── auto_impl v1.3.0 (proc-macro) (*)
+│   │   │   │   │   ├── either v1.15.0
+│   │   │   │   │   ├── revm-primitives v21.0.1 (*)
+│   │   │   │   │   └── revm-state v8.0.2
+│   │   │   │   │       ├── bitflags v2.9.4
+│   │   │   │   │       ├── revm-bytecode v7.0.2 (*)
+│   │   │   │   │       └── revm-primitives v21.0.1 (*)
+│   │   │   │   ├── revm-primitives v21.0.1 (*)
+│   │   │   │   └── revm-state v8.0.2 (*)
+│   │   │   ├── revm-database-interface v8.0.3 (*)
+│   │   │   ├── revm-primitives v21.0.1 (*)
+│   │   │   └── revm-state v8.0.2 (*)
+│   │   ├── revm-context-interface v11.1.2 (*)
+│   │   ├── revm-database v9.0.2
+│   │   │   ├── revm-bytecode v7.0.2 (*)
+│   │   │   ├── revm-database-interface v8.0.3 (*)
+│   │   │   ├── revm-primitives v21.0.1 (*)
+│   │   │   └── revm-state v8.0.2 (*)
+│   │   ├── revm-database-interface v8.0.3 (*)
+│   │   ├── revm-handler v11.2.0
+│   │   │   ├── auto_impl v1.3.0 (proc-macro) (*)
+│   │   │   ├── derive-where v1.6.0 (proc-macro) (*)
+│   │   │   ├── revm-bytecode v7.0.2 (*)
+│   │   │   ├── revm-context v10.1.2 (*)
+│   │   │   ├── revm-context-interface v11.1.2 (*)
+│   │   │   ├── revm-database-interface v8.0.3 (*)
+│   │   │   ├── revm-interpreter v28.0.0
+│   │   │   │   ├── revm-bytecode v7.0.2 (*)
+│   │   │   │   ├── revm-context-interface v11.1.2 (*)
+│   │   │   │   ├── revm-primitives v21.0.1 (*)
+│   │   │   │   └── revm-state v8.0.2 (*)
+│   │   │   ├── revm-precompile v28.1.1
+│   │   │   │   ├── ark-bls12-381 v0.5.0
+│   │   │   │   │   ├── ark-ec v0.5.0
+│   │   │   │   │   │   ├── ahash v0.8.12
+│   │   │   │   │   │   │   ├── cfg-if v1.0.0
+│   │   │   │   │   │   │   ├── once_cell v1.21.3
+│   │   │   │   │   │   │   └── zerocopy v0.8.27
+│   │   │   │   │   │   │   [build-dependencies]
+│   │   │   │   │   │   │   └── version_check v0.9.5
+│   │   │   │   │   │   ├── ark-ff v0.5.0
+│   │   │   │   │   │   │   ├── ark-ff-asm v0.5.0 (proc-macro)
+│   │   │   │   │   │   │   │   ├── quote v1.0.38 (*)
+│   │   │   │   │   │   │   │   └── syn v2.0.106 (*)
+│   │   │   │   │   │   │   ├── ark-ff-macros v0.5.0 (proc-macro)
+│   │   │   │   │   │   │   │   ├── num-bigint v0.4.6 (*)
+│   │   │   │   │   │   │   │   ├── num-traits v0.2.19 (*)
+│   │   │   │   │   │   │   │   ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   │   │   │   │   ├── quote v1.0.38 (*)
+│   │   │   │   │   │   │   │   └── syn v2.0.106 (*)
+│   │   │   │   │   │   │   ├── ark-serialize v0.5.0
+│   │   │   │   │   │   │   │   ├── ark-serialize-derive v0.5.0 (proc-macro)
+│   │   │   │   │   │   │   │   │   ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   │   │   │   │   │   ├── quote v1.0.38 (*)
+│   │   │   │   │   │   │   │   │   └── syn v2.0.106 (*)
+│   │   │   │   │   │   │   │   ├── ark-std v0.5.0
+│   │   │   │   │   │   │   │   │   ├── num-traits v0.2.19 (*)
+│   │   │   │   │   │   │   │   │   └── rand v0.8.5 (*)
+│   │   │   │   │   │   │   │   ├── arrayvec v0.7.6
+│   │   │   │   │   │   │   │   ├── digest v0.10.7 (*)
+│   │   │   │   │   │   │   │   └── num-bigint v0.4.6 (*)
+│   │   │   │   │   │   │   ├── ark-std v0.5.0 (*)
+│   │   │   │   │   │   │   ├── arrayvec v0.7.6
+│   │   │   │   │   │   │   ├── digest v0.10.7 (*)
+│   │   │   │   │   │   │   ├── educe v0.6.0 (proc-macro)
+│   │   │   │   │   │   │   │   ├── enum-ordinalize v4.3.0
+│   │   │   │   │   │   │   │   │   └── enum-ordinalize-derive v4.3.1 (proc-macro)
+│   │   │   │   │   │   │   │   │       ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   │   │   │   │   │       ├── quote v1.0.38 (*)
+│   │   │   │   │   │   │   │   │       └── syn v2.0.106 (*)
+│   │   │   │   │   │   │   │   ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   │   │   │   │   ├── quote v1.0.38 (*)
+│   │   │   │   │   │   │   │   └── syn v2.0.106 (*)
+│   │   │   │   │   │   │   ├── itertools v0.13.0
+│   │   │   │   │   │   │   │   └── either v1.15.0
+│   │   │   │   │   │   │   ├── num-bigint v0.4.6 (*)
+│   │   │   │   │   │   │   ├── num-traits v0.2.19 (*)
+│   │   │   │   │   │   │   ├── paste v1.0.15 (proc-macro)
+│   │   │   │   │   │   │   └── zeroize v1.8.1 (*)
+│   │   │   │   │   │   ├── ark-poly v0.5.0
+│   │   │   │   │   │   │   ├── ahash v0.8.12 (*)
+│   │   │   │   │   │   │   ├── ark-ff v0.5.0 (*)
+│   │   │   │   │   │   │   ├── ark-serialize v0.5.0 (*)
+│   │   │   │   │   │   │   ├── ark-std v0.5.0 (*)
+│   │   │   │   │   │   │   ├── educe v0.6.0 (proc-macro) (*)
+│   │   │   │   │   │   │   └── hashbrown v0.15.2 (*)
+│   │   │   │   │   │   ├── ark-serialize v0.5.0 (*)
+│   │   │   │   │   │   ├── ark-std v0.5.0 (*)
+│   │   │   │   │   │   ├── educe v0.6.0 (proc-macro) (*)
+│   │   │   │   │   │   ├── hashbrown v0.15.2 (*)
+│   │   │   │   │   │   ├── itertools v0.13.0 (*)
+│   │   │   │   │   │   ├── num-bigint v0.4.6 (*)
+│   │   │   │   │   │   ├── num-integer v0.1.46 (*)
+│   │   │   │   │   │   ├── num-traits v0.2.19 (*)
+│   │   │   │   │   │   └── zeroize v1.8.1 (*)
+│   │   │   │   │   ├── ark-ff v0.5.0 (*)
+│   │   │   │   │   ├── ark-serialize v0.5.0 (*)
+│   │   │   │   │   └── ark-std v0.5.0 (*)
+│   │   │   │   ├── ark-bn254 v0.5.0
+│   │   │   │   │   ├── ark-ec v0.5.0 (*)
+│   │   │   │   │   ├── ark-ff v0.5.0 (*)
+│   │   │   │   │   └── ark-std v0.5.0 (*)
+│   │   │   │   ├── ark-ec v0.5.0 (*)
+│   │   │   │   ├── ark-ff v0.5.0 (*)
+│   │   │   │   ├── ark-serialize v0.5.0 (*)
+│   │   │   │   ├── arrayref v0.3.9
+│   │   │   │   ├── aurora-engine-modexp v1.2.0
+│   │   │   │   │   ├── hex v0.4.3 (*)
+│   │   │   │   │   └── num v0.4.3
+│   │   │   │   │       ├── num-bigint v0.4.6 (*)
+│   │   │   │   │       ├── num-complex v0.4.6
+│   │   │   │   │       │   └── num-traits v0.2.19 (*)
+│   │   │   │   │       ├── num-integer v0.1.46 (*)
+│   │   │   │   │       ├── num-iter v0.1.45
+│   │   │   │   │       │   ├── num-integer v0.1.46 (*)
+│   │   │   │   │       │   └── num-traits v0.2.19 (*)
+│   │   │   │   │       │   [build-dependencies]
+│   │   │   │   │       │   └── autocfg v1.4.0
+│   │   │   │   │       ├── num-rational v0.4.2
+│   │   │   │   │       │   ├── num-bigint v0.4.6 (*)
+│   │   │   │   │       │   ├── num-integer v0.1.46 (*)
+│   │   │   │   │       │   └── num-traits v0.2.19 (*)
+│   │   │   │   │       └── num-traits v0.2.19 (*)
+│   │   │   │   ├── cfg-if v1.0.0
+│   │   │   │   ├── k256 v0.13.4 (*)
+│   │   │   │   ├── p256 v0.13.2
+│   │   │   │   │   ├── ecdsa v0.16.9 (*)
+│   │   │   │   │   ├── elliptic-curve v0.13.8 (*)
+│   │   │   │   │   ├── primeorder v0.13.6
+│   │   │   │   │   │   └── elliptic-curve v0.13.8 (*)
+│   │   │   │   │   └── sha2 v0.10.9 (*)
+│   │   │   │   ├── revm-primitives v21.0.1 (*)
+│   │   │   │   ├── ripemd v0.1.3
+│   │   │   │   │   └── digest v0.10.7 (*)
+│   │   │   │   └── sha2 v0.10.9 (*)
+│   │   │   ├── revm-primitives v21.0.1 (*)
+│   │   │   └── revm-state v8.0.2 (*)
+│   │   ├── revm-inspector v11.2.0
+│   │   │   ├── auto_impl v1.3.0 (proc-macro) (*)
+│   │   │   ├── either v1.15.0
+│   │   │   ├── revm-context v10.1.2 (*)
+│   │   │   ├── revm-database-interface v8.0.3 (*)
+│   │   │   ├── revm-handler v11.2.0 (*)
+│   │   │   ├── revm-interpreter v28.0.0 (*)
+│   │   │   ├── revm-primitives v21.0.1 (*)
+│   │   │   └── revm-state v8.0.2 (*)
+│   │   ├── revm-interpreter v28.0.0 (*)
+│   │   ├── revm-precompile v28.1.1 (*)
+│   │   ├── revm-primitives v21.0.1 (*)
+│   │   └── revm-state v8.0.2 (*)
+│   ├── revm-etherlink v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_latest/revm)
+│   │   ├── alloy-sol-types v1.3.0 (*)
+│   │   ├── ethereum v0.14.0 (*)
+│   │   ├── format_no_std v1.2.0
+│   │   ├── hex v0.4.3 (*)
+│   │   ├── nom v7.1.3 (*)
+│   │   ├── num-bigint v0.4.6 (*)
+│   │   ├── primitive-types v0.12.2 (*)
+│   │   ├── revm v30.2.0 (*)
+│   │   ├── rlp v0.5.2 (*)
+│   │   ├── tezos-evm-logging-latest v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_latest/logging)
+│   │   │   ├── nop-macros v0.2.0 (proc-macro)
+│   │   │   ├── num-derive v0.4.2 (proc-macro) (*)
+│   │   │   ├── num-traits v0.2.19 (*)
+│   │   │   ├── tezos-smart-rollup-debug v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/debug)
+│   │   │   │   ├── tezos-smart-rollup-core v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/core) (*)
+│   │   │   │   └── tezos-smart-rollup-host v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/host) (*)
+│   │   │   └── tezos-smart-rollup-host v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/host) (*)
+│   │   ├── tezos-evm-runtime-latest v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_latest/runtime)
+│   │   │   ├── sha3 v0.10.8 (*)
+│   │   │   ├── tezos-evm-logging-latest v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_latest/logging) (*)
+│   │   │   ├── tezos-smart-rollup-core v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/core) (*)
+│   │   │   ├── tezos-smart-rollup-debug v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/debug) (*)
+│   │   │   ├── tezos-smart-rollup-encoding v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/encoding)
+│   │   │   │   ├── hex v0.4.3 (*)
+│   │   │   │   ├── nom v7.1.3 (*)
+│   │   │   │   ├── num-bigint v0.4.6 (*)
+│   │   │   │   ├── num-traits v0.2.19 (*)
+│   │   │   │   ├── paste v1.0.15 (proc-macro)
+│   │   │   │   ├── regex v1.12.2 (*)
+│   │   │   │   ├── tezos-smart-rollup-core v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/core) (*)
+│   │   │   │   ├── tezos-smart-rollup-host v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/host) (*)
+│   │   │   │   ├── tezos_crypto_rs v0.6.0 (/home/rodi/tezos/tezos/sdk/rust/crypto) (*)
+│   │   │   │   ├── tezos_data_encoding v0.6.0 (/home/rodi/tezos/tezos/sdk/rust/encoding) (*)
+│   │   │   │   ├── thiserror v1.0.69 (*)
+│   │   │   │   └── time v0.3.37
+│   │   │   │       ├── deranged v0.3.11
+│   │   │   │       │   └── powerfmt v0.2.0
+│   │   │   │       ├── itoa v1.0.14
+│   │   │   │       ├── num-conv v0.1.0
+│   │   │   │       ├── powerfmt v0.2.0
+│   │   │   │       ├── time-core v0.1.2
+│   │   │   │       └── time-macros v0.2.19 (proc-macro)
+│   │   │   │           ├── num-conv v0.1.0
+│   │   │   │           └── time-core v0.1.2
+│   │   │   ├── tezos-smart-rollup-host v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/host) (*)
+│   │   │   └── tezos-smart-rollup-mock v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/mock)
+│   │   │       ├── hex v0.4.3 (*)
+│   │   │       ├── tezos-smart-rollup-core v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/core) (*)
+│   │   │       ├── tezos-smart-rollup-encoding v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/encoding) (*)
+│   │   │       ├── tezos-smart-rollup-host v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/host) (*)
+│   │   │       ├── tezos_crypto_rs v0.6.0 (/home/rodi/tezos/tezos/sdk/rust/crypto) (*)
+│   │   │       └── tezos_data_encoding v0.6.0 (/home/rodi/tezos/tezos/sdk/rust/encoding) (*)
+│   │   ├── tezos-indexable-storage-latest v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_latest/indexable_storage)
+│   │   │   ├── rlp v0.5.2 (*)
+│   │   │   ├── tezos-evm-logging-latest v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_latest/logging) (*)
+│   │   │   ├── tezos-evm-runtime-latest v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_latest/runtime) (*)
+│   │   │   ├── tezos-smart-rollup-host v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/host) (*)
+│   │   │   ├── tezos-smart-rollup-mock v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/mock) (*)
+│   │   │   ├── tezos-smart-rollup-storage v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/storage)
+│   │   │   │   ├── tezos-smart-rollup-core v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/core) (*)
+│   │   │   │   ├── tezos-smart-rollup-debug v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/debug) (*)
+│   │   │   │   ├── tezos-smart-rollup-encoding v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/encoding) (*)
+│   │   │   │   ├── tezos-smart-rollup-host v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/host) (*)
+│   │   │   │   └── thiserror v1.0.69 (*)
+│   │   │   ├── tezos-storage-latest v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_latest/storage)
+│   │   │   │   ├── anyhow v1.0.95
+│   │   │   │   ├── hex v0.4.3 (*)
+│   │   │   │   ├── nom v7.1.3 (*)
+│   │   │   │   ├── primitive-types v0.12.2 (*)
+│   │   │   │   ├── rlp v0.5.2 (*)
+│   │   │   │   ├── sha3 v0.10.8 (*)
+│   │   │   │   ├── tezos-evm-runtime-latest v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_latest/runtime) (*)
+│   │   │   │   ├── tezos-smart-rollup-host v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/host) (*)
+│   │   │   │   ├── tezos-smart-rollup-storage v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/storage) (*)
+│   │   │   │   ├── tezos_crypto_rs v0.6.0 (/home/rodi/tezos/tezos/sdk/rust/crypto) (*)
+│   │   │   │   ├── tezos_data_encoding v0.6.0 (/home/rodi/tezos/tezos/sdk/rust/encoding) (*)
+│   │   │   │   ├── tezos_ethereum_latest v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_latest/ethereum)
+│   │   │   │   │   ├── anyhow v1.0.95
+│   │   │   │   │   ├── bytes v1.9.0 (*)
+│   │   │   │   │   ├── ethbloom v0.13.0 (*)
+│   │   │   │   │   ├── ethereum v0.14.0 (*)
+│   │   │   │   │   ├── hex v0.4.3 (*)
+│   │   │   │   │   ├── libsecp256k1 v0.7.2 (*)
+│   │   │   │   │   ├── primitive-types v0.12.2 (*)
+│   │   │   │   │   ├── revm v30.2.0 (*)
+│   │   │   │   │   ├── rlp v0.5.2 (*)
+│   │   │   │   │   ├── sha3 v0.10.8 (*)
+│   │   │   │   │   ├── tezos-smart-rollup-encoding v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/encoding) (*)
+│   │   │   │   │   ├── tezos_crypto_rs v0.6.0 (/home/rodi/tezos/tezos/sdk/rust/crypto) (*)
+│   │   │   │   │   └── thiserror v1.0.69 (*)
+│   │   │   │   └── thiserror v1.0.69 (*)
+│   │   │   └── thiserror v1.0.69 (*)
+│   │   ├── tezos-smart-rollup-encoding v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/encoding) (*)
+│   │   ├── tezos-smart-rollup-host v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/host) (*)
+│   │   ├── tezos-smart-rollup-storage v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/storage) (*)
+│   │   ├── tezos_crypto_rs v0.6.0 (/home/rodi/tezos/tezos/sdk/rust/crypto) (*)
+│   │   ├── tezos_data_encoding v0.6.0 (/home/rodi/tezos/tezos/sdk/rust/encoding) (*)
+│   │   ├── tezos_ethereum_latest v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_latest/ethereum) (*)
+│   │   └── thiserror v1.0.69 (*)
+│   ├── rlp v0.5.2 (*)
+│   ├── sha3 v0.10.8 (*)
+│   ├── softfloat v1.0.0
+│   ├── tezos-evm-logging-latest v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_latest/logging) (*)
+│   ├── tezos-evm-runtime-latest v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_latest/runtime) (*)
+│   ├── tezos-execution-latest v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_latest/tezos_execution)
+│   │   ├── anyhow v1.0.95
+│   │   ├── hex v0.4.3 (*)
+│   │   ├── mir v0.1.0 (/home/rodi/tezos/tezos/contrib/mir) (*)
+│   │   ├── nom v7.1.3 (*)
+│   │   ├── num-bigint v0.4.6 (*)
+│   │   ├── num-traits v0.2.19 (*)
+│   │   ├── primitive-types v0.12.2 (*)
+│   │   ├── tezos-evm-logging-latest v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_latest/logging) (*)
+│   │   ├── tezos-evm-runtime-latest v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_latest/runtime) (*)
+│   │   ├── tezos-smart-rollup v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/sdk)
+│   │   │   ├── hex v0.4.3 (*)
+│   │   │   ├── tezos-smart-rollup-core v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/core) (*)
+│   │   │   ├── tezos-smart-rollup-debug v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/debug) (*)
+│   │   │   ├── tezos-smart-rollup-encoding v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/encoding) (*)
+│   │   │   ├── tezos-smart-rollup-entrypoint v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/entrypoint)
+│   │   │   │   ├── cfg-if v1.0.0
+│   │   │   │   ├── tezos-smart-rollup-core v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/core) (*)
+│   │   │   │   ├── tezos-smart-rollup-debug v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/debug) (*)
+│   │   │   │   ├── tezos-smart-rollup-host v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/host) (*)
+│   │   │   │   └── tezos-smart-rollup-panic-hook v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/panic-hook)
+│   │   │   │       ├── rustversion v1.0.19 (proc-macro)
+│   │   │   │       └── tezos-smart-rollup-core v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/core) (*)
+│   │   │   │       [build-dependencies]
+│   │   │   │       └── tezos-smart-rollup-build-utils v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/build-utils) (*)
+│   │   │   │   [build-dependencies]
+│   │   │   │   └── tezos-smart-rollup-build-utils v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/build-utils) (*)
+│   │   │   ├── tezos-smart-rollup-host v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/host) (*)
+│   │   │   ├── tezos-smart-rollup-macros v0.2.2 (proc-macro) (/home/rodi/tezos/tezos/src/kernel_sdk/macros)
+│   │   │   │   ├── proc-macro-error2 v2.0.1 (*)
+│   │   │   │   ├── quote v1.0.38 (*)
+│   │   │   │   ├── shellexpand v3.1.0
+│   │   │   │   │   └── dirs v5.0.1
+│   │   │   │   │       └── dirs-sys v0.4.1
+│   │   │   │   │           ├── libc v0.2.169
+│   │   │   │   │           └── option-ext v0.2.0
+│   │   │   │   ├── syn v2.0.106 (*)
+│   │   │   │   └── tezos-smart-rollup-build-utils v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/build-utils) (*)
+│   │   │   ├── tezos-smart-rollup-mock v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/mock) (*)
+│   │   │   ├── tezos-smart-rollup-storage v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/storage) (*)
+│   │   │   ├── tezos_crypto_rs v0.6.0 (/home/rodi/tezos/tezos/sdk/rust/crypto) (*)
+│   │   │   └── tezos_data_encoding v0.6.0 (/home/rodi/tezos/tezos/sdk/rust/encoding) (*)
+│   │   │   [build-dependencies]
+│   │   │   └── tezos-smart-rollup-build-utils v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/build-utils) (*)
+│   │   ├── tezos-smart-rollup-host v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/host) (*)
+│   │   ├── tezos-storage-latest v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_latest/storage) (*)
+│   │   ├── tezos_crypto_rs v0.6.0 (/home/rodi/tezos/tezos/sdk/rust/crypto) (*)
+│   │   ├── tezos_data_encoding v0.6.0 (/home/rodi/tezos/tezos/sdk/rust/encoding) (*)
+│   │   ├── tezos_tezlink_latest v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_latest/tezos)
+│   │   │   ├── hex v0.4.3 (*)
+│   │   │   ├── mir v0.1.0 (/home/rodi/tezos/tezos/contrib/mir) (*)
+│   │   │   ├── nom v7.1.3 (*)
+│   │   │   ├── num-bigint v0.4.6 (*)
+│   │   │   ├── primitive-types v0.12.2 (*)
+│   │   │   ├── rlp v0.5.2 (*)
+│   │   │   ├── tezos-smart-rollup v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/sdk) (*)
+│   │   │   ├── tezos-smart-rollup-host v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/host) (*)
+│   │   │   ├── tezos_crypto_rs v0.6.0 (/home/rodi/tezos/tezos/sdk/rust/crypto) (*)
+│   │   │   ├── tezos_data_encoding v0.6.0 (/home/rodi/tezos/tezos/sdk/rust/encoding) (*)
+│   │   │   └── thiserror v1.0.69 (*)
+│   │   ├── thiserror v1.0.69 (*)
+│   │   └── typed-arena v2.0.2
+│   ├── tezos-indexable-storage-latest v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_latest/indexable_storage) (*)
+│   ├── tezos-smart-rollup v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/sdk) (*)
+│   ├── tezos-smart-rollup-core v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/core) (*)
+│   ├── tezos-smart-rollup-debug v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/debug) (*)
+│   ├── tezos-smart-rollup-encoding v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/encoding) (*)
+│   ├── tezos-smart-rollup-entrypoint v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/entrypoint) (*)
+│   ├── tezos-smart-rollup-host v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/host) (*)
+│   ├── tezos-smart-rollup-installer-config v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/installer-config)
+│   │   ├── hex v0.4.3 (*)
+│   │   ├── nom v7.1.3 (*)
+│   │   ├── serde v1.0.228 (*)
+│   │   ├── serde_yaml v0.9.34+deprecated
+│   │   │   ├── indexmap v2.7.1 (*)
+│   │   │   ├── itoa v1.0.14
+│   │   │   ├── ryu v1.0.18
+│   │   │   ├── serde v1.0.228 (*)
+│   │   │   └── unsafe-libyaml v0.2.11
+│   │   ├── tezos-smart-rollup-core v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/core) (*)
+│   │   ├── tezos-smart-rollup-encoding v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/encoding) (*)
+│   │   ├── tezos-smart-rollup-host v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/host) (*)
+│   │   ├── tezos_crypto_rs v0.6.0 (/home/rodi/tezos/tezos/sdk/rust/crypto) (*)
+│   │   ├── tezos_data_encoding v0.6.0 (/home/rodi/tezos/tezos/sdk/rust/encoding) (*)
+│   │   └── thiserror v1.0.69 (*)
+│   ├── tezos-smart-rollup-storage v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/storage) (*)
+│   ├── tezos-storage-latest v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_latest/storage) (*)
+│   ├── tezos-tracing-latest v0.1.0 (proc-macro) (/home/rodi/tezos/tezos/etherlink/kernel_latest/tracing)
+│   │   ├── quote v1.0.38 (*)
+│   │   ├── syn v2.0.106 (*)
+│   │   └── tezos-evm-logging-latest v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_latest/logging) (*)
+│   ├── tezos_crypto_rs v0.6.0 (/home/rodi/tezos/tezos/sdk/rust/crypto) (*)
+│   ├── tezos_data_encoding v0.6.0 (/home/rodi/tezos/tezos/sdk/rust/encoding) (*)
+│   ├── tezos_ethereum_latest v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_latest/ethereum) (*)
+│   ├── tezos_tezlink_latest v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_latest/tezos) (*)
+│   └── thiserror v1.0.69 (*)
+├── evm_kernel_bifrost v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_bifrost/kernel)
+│   ├── anyhow v1.0.95
+│   ├── bytes v1.9.0 (*)
+│   ├── ethbloom v0.13.0 (*)
+│   ├── ethereum v0.14.0 (*)
+│   ├── evm v0.39.1 (/home/rodi/tezos/tezos/etherlink/sputnikvm) (*)
+│   ├── evm-execution-bifrost v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_bifrost/evm_execution)
+│   │   ├── aurora-engine-modexp v1.2.0 (*)
+│   │   ├── const-decoder v0.3.0
+│   │   ├── evm v0.39.1 (/home/rodi/tezos/tezos/etherlink/sputnikvm) (*)
+│   │   ├── hex v0.4.3 (*)
+│   │   ├── libsecp256k1 v0.7.2 (*)
+│   │   ├── num-bigint v0.4.6 (*)
+│   │   ├── num-traits v0.2.19 (*)
+│   │   ├── primitive-types v0.12.2 (*)
+│   │   ├── ripemd v0.1.3 (*)
+│   │   ├── rlp v0.5.2 (*)
+│   │   ├── sha2 v0.10.9 (*)
+│   │   ├── sha3 v0.10.8 (*)
+│   │   ├── substrate-bn v0.6.0
+│   │   │   ├── byteorder v1.5.0
+│   │   │   ├── crunchy v0.2.2
+│   │   │   ├── lazy_static v1.5.0 (*)
+│   │   │   ├── rand v0.8.5 (*)
+│   │   │   └── rustc-hex v2.1.0
+│   │   ├── tezos-evm-logging-bifrost v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_bifrost/logging)
+│   │   │   ├── num-derive v0.4.2 (proc-macro) (*)
+│   │   │   ├── num-traits v0.2.19 (*)
+│   │   │   └── tezos-smart-rollup-debug v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041)
+│   │   │       ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041)
+│   │   │       │   └── tezos-smart-rollup-constants v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041)
+│   │   │       │   [build-dependencies]
+│   │   │       │   └── tezos-smart-rollup-build-utils v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041)
+│   │   │       │       ├── proc-macro2 v1.0.93 (*)
+│   │   │       │       ├── quote v1.0.38 (*)
+│   │   │       │       └── rustc_version v0.4.1 (*)
+│   │   │       └── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041)
+│   │   │           ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │           ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041)
+│   │   │           │   ├── anyhow v1.0.95
+│   │   │           │   ├── bs58 v0.5.1
+│   │   │           │   ├── byteorder v1.5.0
+│   │   │           │   ├── cryptoxide v0.4.4
+│   │   │           │   ├── ed25519-dalek v2.1.1 (*)
+│   │   │           │   ├── hex v0.4.3 (*)
+│   │   │           │   ├── libsecp256k1 v0.7.2 (*)
+│   │   │           │   ├── nom v7.1.3 (*)
+│   │   │           │   ├── num-bigint v0.4.6 (*)
+│   │   │           │   ├── num-traits v0.2.19 (*)
+│   │   │           │   ├── p256 v0.9.0 (*)
+│   │   │           │   ├── rand v0.7.3 (*)
+│   │   │           │   ├── serde v1.0.228 (*)
+│   │   │           │   ├── strum v0.20.0
+│   │   │           │   ├── strum_macros v0.20.1 (proc-macro) (*)
+│   │   │           │   ├── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041)
+│   │   │           │   │   ├── bit-vec v0.6.3
+│   │   │           │   │   ├── bitvec v1.0.1 (*)
+│   │   │           │   │   ├── hex v0.4.3 (*)
+│   │   │           │   │   ├── lazy_static v1.5.0 (*)
+│   │   │           │   │   ├── nom v7.1.3 (*)
+│   │   │           │   │   ├── num-bigint v0.4.6 (*)
+│   │   │           │   │   ├── num-traits v0.2.19 (*)
+│   │   │           │   │   ├── serde v1.0.228 (*)
+│   │   │           │   │   ├── tezos_data_encoding_derive v0.6.0 (proc-macro) (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041)
+│   │   │           │   │   │   ├── lazy_static v1.5.0
+│   │   │           │   │   │   ├── once_cell v1.21.3
+│   │   │           │   │   │   ├── parse-display v0.4.1 (*)
+│   │   │           │   │   │   ├── proc-macro2 v1.0.93 (*)
+│   │   │           │   │   │   ├── quote v1.0.38 (*)
+│   │   │           │   │   │   └── syn v1.0.109 (*)
+│   │   │           │   │   └── thiserror v1.0.69 (*)
+│   │   │           │   ├── thiserror v1.0.69 (*)
+│   │   │           │   └── zeroize v1.8.1 (*)
+│   │   │           ├── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │           └── thiserror v1.0.69 (*)
+│   │   │           [build-dependencies]
+│   │   │           └── tezos-smart-rollup-build-utils v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-evm-runtime-bifrost v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_bifrost/runtime)
+│   │   │   ├── sha3 v0.10.8 (*)
+│   │   │   ├── tezos-evm-logging-bifrost v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_bifrost/logging) (*)
+│   │   │   ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-debug v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041)
+│   │   │   │   ├── hex v0.4.3 (*)
+│   │   │   │   ├── nom v7.1.3 (*)
+│   │   │   │   ├── num-bigint v0.4.6 (*)
+│   │   │   │   ├── num-traits v0.2.19 (*)
+│   │   │   │   ├── paste v1.0.15 (proc-macro)
+│   │   │   │   ├── regex v1.12.2 (*)
+│   │   │   │   ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── thiserror v1.0.69 (*)
+│   │   │   │   └── time v0.3.37 (*)
+│   │   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   └── tezos-smart-rollup-mock v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041)
+│   │   │       ├── hex v0.4.3 (*)
+│   │   │       ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │       ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │       ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │       ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │       └── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-indexable-storage-bifrost v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_bifrost/indexable_storage)
+│   │   │   ├── rlp v0.5.2 (*)
+│   │   │   ├── tezos-evm-logging-bifrost v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_bifrost/logging) (*)
+│   │   │   ├── tezos-evm-runtime-bifrost v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_bifrost/runtime) (*)
+│   │   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-mock v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-storage v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041)
+│   │   │   │   ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── tezos-smart-rollup-debug v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   └── thiserror v1.0.69 (*)
+│   │   │   ├── tezos-storage-bifrost v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_bifrost/storage)
+│   │   │   │   ├── anyhow v1.0.95
+│   │   │   │   ├── hex v0.4.3 (*)
+│   │   │   │   ├── primitive-types v0.12.2 (*)
+│   │   │   │   ├── rlp v0.5.2 (*)
+│   │   │   │   ├── sha3 v0.10.8 (*)
+│   │   │   │   ├── tezos-evm-runtime-bifrost v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_bifrost/runtime) (*)
+│   │   │   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── tezos-smart-rollup-storage v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── tezos_ethereum_bifrost v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_bifrost/ethereum)
+│   │   │   │   │   ├── anyhow v1.0.95
+│   │   │   │   │   ├── bytes v1.9.0 (*)
+│   │   │   │   │   ├── ethbloom v0.13.0 (*)
+│   │   │   │   │   ├── ethereum v0.14.0 (*)
+│   │   │   │   │   ├── hex v0.4.3 (*)
+│   │   │   │   │   ├── libsecp256k1 v0.7.2 (*)
+│   │   │   │   │   ├── primitive-types v0.12.2 (*)
+│   │   │   │   │   ├── rlp v0.5.2 (*)
+│   │   │   │   │   ├── sha3 v0.10.8 (*)
+│   │   │   │   │   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   │   └── thiserror v1.0.69 (*)
+│   │   │   │   └── thiserror v1.0.69 (*)
+│   │   │   └── thiserror v1.0.69 (*)
+│   │   ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-debug v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-storage v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-storage-bifrost v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_bifrost/storage) (*)
+│   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos_ethereum_bifrost v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_bifrost/ethereum) (*)
+│   │   └── thiserror v1.0.69 (*)
+│   ├── hex v0.4.3 (*)
+│   ├── libsecp256k1 v0.7.2 (*)
+│   ├── num-derive v0.4.2 (proc-macro) (*)
+│   ├── num-traits v0.2.19 (*)
+│   ├── primitive-types v0.12.2 (*)
+│   ├── rlp v0.5.2 (*)
+│   ├── sha3 v0.10.8 (*)
+│   ├── softfloat v1.0.0
+│   ├── tezos-evm-logging-bifrost v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_bifrost/logging) (*)
+│   ├── tezos-evm-runtime-bifrost v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_bifrost/runtime) (*)
+│   ├── tezos-indexable-storage-bifrost v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_bifrost/indexable_storage) (*)
+│   ├── tezos-smart-rollup v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041)
+│   │   ├── hex v0.4.3 (*)
+│   │   ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-debug v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-entrypoint v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041)
+│   │   │   ├── cfg-if v1.0.0
+│   │   │   ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-debug v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   └── tezos-smart-rollup-panic-hook v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041)
+│   │   │       ├── rustversion v1.0.19 (proc-macro)
+│   │   │       └── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │       [build-dependencies]
+│   │   │       └── tezos-smart-rollup-build-utils v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   [build-dependencies]
+│   │   │   └── tezos-smart-rollup-build-utils v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-macros v0.2.2 (proc-macro) (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041)
+│   │   │   ├── proc-macro-error2 v2.0.1 (*)
+│   │   │   ├── quote v1.0.38 (*)
+│   │   │   ├── shellexpand v3.1.0 (*)
+│   │   │   ├── syn v2.0.106 (*)
+│   │   │   └── tezos-smart-rollup-build-utils v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-mock v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-storage v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   └── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   [build-dependencies]
+│   │   └── tezos-smart-rollup-build-utils v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-debug v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-entrypoint v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-installer-config v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041)
+│   │   ├── hex v0.4.3 (*)
+│   │   ├── nom v7.1.3 (*)
+│   │   ├── serde v1.0.228 (*)
+│   │   ├── serde_yaml v0.9.34+deprecated (*)
+│   │   ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   └── thiserror v1.0.69 (*)
+│   ├── tezos-smart-rollup-storage v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-storage-bifrost v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_bifrost/storage) (*)
+│   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos_ethereum_bifrost v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_bifrost/ethereum) (*)
+│   └── thiserror v1.0.69 (*)
+├── evm_kernel_calypso v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso/kernel)
+│   ├── anyhow v1.0.95
+│   ├── bytes v1.9.0 (*)
+│   ├── ethbloom v0.13.0 (*)
+│   ├── ethereum v0.14.0 (*)
+│   ├── evm v0.39.1 (/home/rodi/tezos/tezos/etherlink/sputnikvm) (*)
+│   ├── evm-execution-calypso v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso/evm_execution)
+│   │   ├── alloy-primitives v0.7.7
+│   │   │   ├── bytes v1.9.0 (*)
+│   │   │   ├── cfg-if v1.0.0
+│   │   │   ├── const-hex v1.14.0 (*)
+│   │   │   ├── derive_more v0.99.20 (proc-macro)
+│   │   │   │   ├── convert_case v0.4.0
+│   │   │   │   ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   ├── quote v1.0.38 (*)
+│   │   │   │   └── syn v2.0.106 (*)
+│   │   │   │   [build-dependencies]
+│   │   │   │   └── rustc_version v0.4.1 (*)
+│   │   │   ├── hex-literal v0.4.1
+│   │   │   ├── itoa v1.0.14
+│   │   │   ├── ruint v1.17.0 (*)
+│   │   │   ├── serde v1.0.228 (*)
+│   │   │   └── tiny-keccak v2.0.2 (*)
+│   │   ├── alloy-sol-types v0.7.7
+│   │   │   ├── alloy-json-abi v0.7.7
+│   │   │   │   ├── alloy-primitives v0.7.7 (*)
+│   │   │   │   ├── alloy-sol-type-parser v0.7.7
+│   │   │   │   │   ├── serde v1.0.228 (*)
+│   │   │   │   │   └── winnow v0.6.24
+│   │   │   │   └── serde v1.0.228 (*)
+│   │   │   ├── alloy-primitives v0.7.7 (*)
+│   │   │   ├── alloy-sol-macro v0.7.7 (proc-macro)
+│   │   │   │   ├── alloy-sol-macro-expander v0.7.7
+│   │   │   │   │   ├── alloy-json-abi v0.7.7 (*)
+│   │   │   │   │   ├── alloy-sol-macro-input v0.7.7
+│   │   │   │   │   │   ├── alloy-json-abi v0.7.7 (*)
+│   │   │   │   │   │   ├── const-hex v1.14.0 (*)
+│   │   │   │   │   │   ├── dunce v1.0.5
+│   │   │   │   │   │   ├── heck v0.5.0
+│   │   │   │   │   │   ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   │   │   ├── quote v1.0.38 (*)
+│   │   │   │   │   │   ├── serde_json v1.0.135 (*)
+│   │   │   │   │   │   ├── syn v2.0.106 (*)
+│   │   │   │   │   │   └── syn-solidity v0.7.7
+│   │   │   │   │   │       ├── paste v1.0.15 (proc-macro)
+│   │   │   │   │   │       ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   │   │       ├── quote v1.0.38 (*)
+│   │   │   │   │   │       └── syn v2.0.106 (*)
+│   │   │   │   │   ├── const-hex v1.14.0 (*)
+│   │   │   │   │   ├── heck v0.5.0
+│   │   │   │   │   ├── indexmap v2.7.1 (*)
+│   │   │   │   │   ├── proc-macro-error v1.0.4
+│   │   │   │   │   │   ├── proc-macro-error-attr v1.0.4 (proc-macro)
+│   │   │   │   │   │   │   ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   │   │   │   └── quote v1.0.38 (*)
+│   │   │   │   │   │   │   [build-dependencies]
+│   │   │   │   │   │   │   └── version_check v0.9.5
+│   │   │   │   │   │   ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   │   │   ├── quote v1.0.38 (*)
+│   │   │   │   │   │   └── syn v1.0.109 (*)
+│   │   │   │   │   │   [build-dependencies]
+│   │   │   │   │   │   └── version_check v0.9.5
+│   │   │   │   │   ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   │   ├── quote v1.0.38 (*)
+│   │   │   │   │   ├── syn v2.0.106 (*)
+│   │   │   │   │   ├── syn-solidity v0.7.7 (*)
+│   │   │   │   │   └── tiny-keccak v2.0.2 (*)
+│   │   │   │   ├── alloy-sol-macro-input v0.7.7 (*)
+│   │   │   │   ├── proc-macro-error v1.0.4 (*)
+│   │   │   │   ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   ├── quote v1.0.38 (*)
+│   │   │   │   └── syn v2.0.106 (*)
+│   │   │   └── const-hex v1.14.0 (*)
+│   │   ├── aurora-engine-modexp v1.2.0 (*)
+│   │   ├── const-decoder v0.3.0
+│   │   ├── evm v0.39.1 (/home/rodi/tezos/tezos/etherlink/sputnikvm) (*)
+│   │   ├── hex v0.4.3 (*)
+│   │   ├── libsecp256k1 v0.7.2 (*)
+│   │   ├── num-bigint v0.4.6 (*)
+│   │   ├── num-traits v0.2.19 (*)
+│   │   ├── primitive-types v0.12.2 (*)
+│   │   ├── ripemd v0.1.3 (*)
+│   │   ├── rlp v0.5.2 (*)
+│   │   ├── sha2 v0.10.9 (*)
+│   │   ├── sha3 v0.10.8 (*)
+│   │   ├── substrate-bn v0.6.0 (*)
+│   │   ├── tezos-evm-logging-calypso v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso/logging)
+│   │   │   ├── num-derive v0.4.2 (proc-macro) (*)
+│   │   │   ├── num-traits v0.2.19 (*)
+│   │   │   └── tezos-smart-rollup-debug v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-evm-runtime-calypso v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso/runtime)
+│   │   │   ├── sha3 v0.10.8 (*)
+│   │   │   ├── tezos-evm-logging-calypso v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso/logging) (*)
+│   │   │   ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-debug v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   └── tezos-smart-rollup-mock v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-indexable-storage-calypso v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso/indexable_storage)
+│   │   │   ├── rlp v0.5.2 (*)
+│   │   │   ├── tezos-evm-logging-calypso v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso/logging) (*)
+│   │   │   ├── tezos-evm-runtime-calypso v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso/runtime) (*)
+│   │   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-mock v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-storage v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-storage-calypso v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso/storage)
+│   │   │   │   ├── anyhow v1.0.95
+│   │   │   │   ├── hex v0.4.3 (*)
+│   │   │   │   ├── primitive-types v0.12.2 (*)
+│   │   │   │   ├── rlp v0.5.2 (*)
+│   │   │   │   ├── sha3 v0.10.8 (*)
+│   │   │   │   ├── tezos-evm-runtime-calypso v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso/runtime) (*)
+│   │   │   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── tezos-smart-rollup-storage v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── tezos_ethereum_calypso v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso/ethereum)
+│   │   │   │   │   ├── anyhow v1.0.95
+│   │   │   │   │   ├── bytes v1.9.0 (*)
+│   │   │   │   │   ├── ethbloom v0.13.0 (*)
+│   │   │   │   │   ├── ethereum v0.14.0 (*)
+│   │   │   │   │   ├── hex v0.4.3 (*)
+│   │   │   │   │   ├── libsecp256k1 v0.7.2 (*)
+│   │   │   │   │   ├── primitive-types v0.12.2 (*)
+│   │   │   │   │   ├── rlp v0.5.2 (*)
+│   │   │   │   │   ├── sha3 v0.10.8 (*)
+│   │   │   │   │   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   │   └── thiserror v1.0.69 (*)
+│   │   │   │   └── thiserror v1.0.69 (*)
+│   │   │   └── thiserror v1.0.69 (*)
+│   │   ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-debug v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-storage v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-storage-calypso v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso/storage) (*)
+│   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos_ethereum_calypso v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso/ethereum) (*)
+│   │   └── thiserror v1.0.69 (*)
+│   ├── hex v0.4.3 (*)
+│   ├── libsecp256k1 v0.7.2 (*)
+│   ├── num-derive v0.4.2 (proc-macro) (*)
+│   ├── num-traits v0.2.19 (*)
+│   ├── primitive-types v0.12.2 (*)
+│   ├── rlp v0.5.2 (*)
+│   ├── sha3 v0.10.8 (*)
+│   ├── softfloat v1.0.0
+│   ├── tezos-evm-logging-calypso v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso/logging) (*)
+│   ├── tezos-evm-runtime-calypso v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso/runtime) (*)
+│   ├── tezos-indexable-storage-calypso v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso/indexable_storage) (*)
+│   ├── tezos-smart-rollup v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-debug v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-entrypoint v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-installer-config v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-storage v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-storage-calypso v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso/storage) (*)
+│   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos_ethereum_calypso v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso/ethereum) (*)
+│   └── thiserror v1.0.69 (*)
+├── evm_kernel_calypso2 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso2/kernel)
+│   ├── anyhow v1.0.95
+│   ├── bytes v1.9.0 (*)
+│   ├── ethbloom v0.13.0 (*)
+│   ├── ethereum v0.14.0 (*)
+│   ├── evm v0.39.1 (/home/rodi/tezos/tezos/etherlink/sputnikvm) (*)
+│   ├── evm-execution-calypso2 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso2/evm_execution)
+│   │   ├── alloy-primitives v0.7.7 (*)
+│   │   ├── alloy-sol-types v0.7.7 (*)
+│   │   ├── aurora-engine-modexp v1.2.0 (*)
+│   │   ├── const-decoder v0.3.0
+│   │   ├── evm v0.39.1 (/home/rodi/tezos/tezos/etherlink/sputnikvm) (*)
+│   │   ├── hex v0.4.3 (*)
+│   │   ├── libsecp256k1 v0.7.2 (*)
+│   │   ├── num-bigint v0.4.6 (*)
+│   │   ├── num-traits v0.2.19 (*)
+│   │   ├── primitive-types v0.12.2 (*)
+│   │   ├── ripemd v0.1.3 (*)
+│   │   ├── rlp v0.5.2 (*)
+│   │   ├── sha2 v0.10.9 (*)
+│   │   ├── sha3 v0.10.8 (*)
+│   │   ├── substrate-bn v0.6.0 (*)
+│   │   ├── tezos-evm-logging-calypso2 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso2/logging)
+│   │   │   ├── num-derive v0.4.2 (proc-macro) (*)
+│   │   │   ├── num-traits v0.2.19 (*)
+│   │   │   └── tezos-smart-rollup-debug v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-evm-runtime-calypso2 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso2/runtime)
+│   │   │   ├── sha3 v0.10.8 (*)
+│   │   │   ├── tezos-evm-logging-calypso2 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso2/logging) (*)
+│   │   │   ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-debug v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   └── tezos-smart-rollup-mock v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-indexable-storage-calypso2 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso2/indexable_storage)
+│   │   │   ├── rlp v0.5.2 (*)
+│   │   │   ├── tezos-evm-logging-calypso2 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso2/logging) (*)
+│   │   │   ├── tezos-evm-runtime-calypso2 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso2/runtime) (*)
+│   │   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-mock v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-storage v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-storage-calypso2 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso2/storage)
+│   │   │   │   ├── anyhow v1.0.95
+│   │   │   │   ├── hex v0.4.3 (*)
+│   │   │   │   ├── primitive-types v0.12.2 (*)
+│   │   │   │   ├── rlp v0.5.2 (*)
+│   │   │   │   ├── sha3 v0.10.8 (*)
+│   │   │   │   ├── tezos-evm-runtime-calypso2 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso2/runtime) (*)
+│   │   │   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── tezos-smart-rollup-storage v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── tezos_ethereum_calypso2 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso2/ethereum)
+│   │   │   │   │   ├── anyhow v1.0.95
+│   │   │   │   │   ├── bytes v1.9.0 (*)
+│   │   │   │   │   ├── ethbloom v0.13.0 (*)
+│   │   │   │   │   ├── ethereum v0.14.0 (*)
+│   │   │   │   │   ├── hex v0.4.3 (*)
+│   │   │   │   │   ├── libsecp256k1 v0.7.2 (*)
+│   │   │   │   │   ├── primitive-types v0.12.2 (*)
+│   │   │   │   │   ├── rlp v0.5.2 (*)
+│   │   │   │   │   ├── sha3 v0.10.8 (*)
+│   │   │   │   │   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   │   └── thiserror v1.0.69 (*)
+│   │   │   │   └── thiserror v1.0.69 (*)
+│   │   │   └── thiserror v1.0.69 (*)
+│   │   ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-debug v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-storage v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-storage-calypso2 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso2/storage) (*)
+│   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos_ethereum_calypso2 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso2/ethereum) (*)
+│   │   └── thiserror v1.0.69 (*)
+│   ├── hex v0.4.3 (*)
+│   ├── libsecp256k1 v0.7.2 (*)
+│   ├── num-derive v0.4.2 (proc-macro) (*)
+│   ├── num-traits v0.2.19 (*)
+│   ├── primitive-types v0.12.2 (*)
+│   ├── rlp v0.5.2 (*)
+│   ├── sha3 v0.10.8 (*)
+│   ├── softfloat v1.0.0
+│   ├── tezos-evm-logging-calypso2 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso2/logging) (*)
+│   ├── tezos-evm-runtime-calypso2 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso2/runtime) (*)
+│   ├── tezos-indexable-storage-calypso2 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso2/indexable_storage) (*)
+│   ├── tezos-smart-rollup v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-debug v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-entrypoint v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-installer-config v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-storage v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-storage-calypso2 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso2/storage) (*)
+│   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos_ethereum_calypso2 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso2/ethereum) (*)
+│   └── thiserror v1.0.69 (*)
+├── evm_kernel_dionysus v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus/kernel)
+│   ├── alloy-sol-types v0.7.7 (*)
+│   ├── anyhow v1.0.95
+│   ├── bytes v1.9.0 (*)
+│   ├── ethbloom v0.13.0 (*)
+│   ├── ethereum v0.14.0 (*)
+│   ├── evm v0.39.1 (/home/rodi/tezos/tezos/etherlink/sputnikvm) (*)
+│   ├── evm-execution-dionysus v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus/evm_execution)
+│   │   ├── alloy-primitives v0.7.7 (*)
+│   │   ├── alloy-sol-types v0.7.7 (*)
+│   │   ├── aurora-engine-modexp v1.2.0 (*)
+│   │   ├── const-decoder v0.3.0
+│   │   ├── enum_dispatch v0.3.13 (proc-macro)
+│   │   │   ├── once_cell v1.21.3
+│   │   │   ├── proc-macro2 v1.0.93 (*)
+│   │   │   ├── quote v1.0.38 (*)
+│   │   │   └── syn v2.0.106 (*)
+│   │   ├── evm v0.39.1 (/home/rodi/tezos/tezos/etherlink/sputnikvm) (*)
+│   │   ├── hex v0.4.3 (*)
+│   │   ├── libsecp256k1 v0.7.2 (*)
+│   │   ├── num-bigint v0.4.6 (*)
+│   │   ├── num-traits v0.2.19 (*)
+│   │   ├── primitive-types v0.12.2 (*)
+│   │   ├── ripemd v0.1.3 (*)
+│   │   ├── rlp v0.5.2 (*)
+│   │   ├── sha2 v0.10.9 (*)
+│   │   ├── sha3 v0.10.8 (*)
+│   │   ├── substrate-bn v0.6.0 (*)
+│   │   ├── tezos-evm-logging-dionysus v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus/logging)
+│   │   │   ├── num-derive v0.4.2 (proc-macro) (*)
+│   │   │   ├── num-traits v0.2.19 (*)
+│   │   │   └── tezos-smart-rollup-debug v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-evm-runtime-dionysus v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus/runtime)
+│   │   │   ├── sha3 v0.10.8 (*)
+│   │   │   ├── tezos-evm-logging-dionysus v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus/logging) (*)
+│   │   │   ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-debug v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   └── tezos-smart-rollup-mock v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-indexable-storage-dionysus v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus/indexable_storage)
+│   │   │   ├── rlp v0.5.2 (*)
+│   │   │   ├── tezos-evm-logging-dionysus v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus/logging) (*)
+│   │   │   ├── tezos-evm-runtime-dionysus v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus/runtime) (*)
+│   │   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-mock v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-storage v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-storage-dionysus v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus/storage)
+│   │   │   │   ├── anyhow v1.0.95
+│   │   │   │   ├── hex v0.4.3 (*)
+│   │   │   │   ├── primitive-types v0.12.2 (*)
+│   │   │   │   ├── rlp v0.5.2 (*)
+│   │   │   │   ├── sha3 v0.10.8 (*)
+│   │   │   │   ├── tezos-evm-runtime-dionysus v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus/runtime) (*)
+│   │   │   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── tezos-smart-rollup-storage v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── tezos_ethereum_dionysus v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus/ethereum)
+│   │   │   │   │   ├── anyhow v1.0.95
+│   │   │   │   │   ├── bytes v1.9.0 (*)
+│   │   │   │   │   ├── ethbloom v0.13.0 (*)
+│   │   │   │   │   ├── ethereum v0.14.0 (*)
+│   │   │   │   │   ├── hex v0.4.3 (*)
+│   │   │   │   │   ├── libsecp256k1 v0.7.2 (*)
+│   │   │   │   │   ├── primitive-types v0.12.2 (*)
+│   │   │   │   │   ├── rlp v0.5.2 (*)
+│   │   │   │   │   ├── sha3 v0.10.8 (*)
+│   │   │   │   │   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   │   └── thiserror v1.0.69 (*)
+│   │   │   │   └── thiserror v1.0.69 (*)
+│   │   │   └── thiserror v1.0.69 (*)
+│   │   ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-debug v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-storage v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-storage-dionysus v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus/storage) (*)
+│   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos_ethereum_dionysus v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus/ethereum) (*)
+│   │   └── thiserror v1.0.69 (*)
+│   ├── hex v0.4.3 (*)
+│   ├── libsecp256k1 v0.7.2 (*)
+│   ├── num-derive v0.4.2 (proc-macro) (*)
+│   ├── num-traits v0.2.19 (*)
+│   ├── primitive-types v0.12.2 (*)
+│   ├── rlp v0.5.2 (*)
+│   ├── sha3 v0.10.8 (*)
+│   ├── softfloat v1.0.0
+│   ├── tezos-evm-logging-dionysus v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus/logging) (*)
+│   ├── tezos-evm-runtime-dionysus v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus/runtime) (*)
+│   ├── tezos-execution-dionysus v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus/tezos_execution)
+│   │   ├── hex v0.4.3 (*)
+│   │   ├── primitive-types v0.12.2 (*)
+│   │   ├── tezos-evm-runtime-dionysus v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus/runtime) (*)
+│   │   ├── tezos-smart-rollup v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-storage-dionysus v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus/storage) (*)
+│   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   └── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-indexable-storage-dionysus v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus/indexable_storage) (*)
+│   ├── tezos-smart-rollup v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-debug v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-entrypoint v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-installer-config v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-storage v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-storage-dionysus v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus/storage) (*)
+│   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos_ethereum_dionysus v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus/ethereum) (*)
+│   ├── tezos_tezlink_dionysus v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus/tezos)
+│   │   ├── hex v0.4.3 (*)
+│   │   ├── nom v7.1.3 (*)
+│   │   ├── num-bigint v0.4.6 (*)
+│   │   ├── primitive-types v0.12.2 (*)
+│   │   ├── tezos-smart-rollup v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   └── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   └── thiserror v1.0.69 (*)
+├── evm_kernel_dionysus_r1 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus_r1/kernel)
+│   ├── alloy-sol-types v0.7.7 (*)
+│   ├── anyhow v1.0.95
+│   ├── bytes v1.9.0 (*)
+│   ├── ethbloom v0.13.0 (*)
+│   ├── ethereum v0.14.0 (*)
+│   ├── evm v0.39.1 (/home/rodi/tezos/tezos/etherlink/sputnikvm) (*)
+│   ├── evm-execution-dionysus-r1 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus_r1/evm_execution)
+│   │   ├── alloy-primitives v0.7.7 (*)
+│   │   ├── alloy-sol-types v0.7.7 (*)
+│   │   ├── aurora-engine-modexp v1.2.0 (*)
+│   │   ├── const-decoder v0.3.0
+│   │   ├── enum_dispatch v0.3.13 (proc-macro) (*)
+│   │   ├── evm v0.39.1 (/home/rodi/tezos/tezos/etherlink/sputnikvm) (*)
+│   │   ├── hex v0.4.3 (*)
+│   │   ├── libsecp256k1 v0.7.2 (*)
+│   │   ├── num-bigint v0.4.6 (*)
+│   │   ├── num-traits v0.2.19 (*)
+│   │   ├── primitive-types v0.12.2 (*)
+│   │   ├── ripemd v0.1.3 (*)
+│   │   ├── rlp v0.5.2 (*)
+│   │   ├── sha2 v0.10.9 (*)
+│   │   ├── sha3 v0.10.8 (*)
+│   │   ├── substrate-bn v0.6.0 (*)
+│   │   ├── tezos-evm-logging-dionysus-r1 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus_r1/logging)
+│   │   │   ├── num-derive v0.4.2 (proc-macro) (*)
+│   │   │   ├── num-traits v0.2.19 (*)
+│   │   │   └── tezos-smart-rollup-debug v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-evm-runtime-dionysus-r1 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus_r1/runtime)
+│   │   │   ├── sha3 v0.10.8 (*)
+│   │   │   ├── tezos-evm-logging-dionysus-r1 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus_r1/logging) (*)
+│   │   │   ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-debug v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   └── tezos-smart-rollup-mock v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-indexable-storage-dionysus-r1 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus_r1/indexable_storage)
+│   │   │   ├── rlp v0.5.2 (*)
+│   │   │   ├── tezos-evm-logging-dionysus-r1 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus_r1/logging) (*)
+│   │   │   ├── tezos-evm-runtime-dionysus-r1 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus_r1/runtime) (*)
+│   │   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-mock v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-storage v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-storage-dionysus-r1 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus_r1/storage)
+│   │   │   │   ├── anyhow v1.0.95
+│   │   │   │   ├── hex v0.4.3 (*)
+│   │   │   │   ├── primitive-types v0.12.2 (*)
+│   │   │   │   ├── rlp v0.5.2 (*)
+│   │   │   │   ├── sha3 v0.10.8 (*)
+│   │   │   │   ├── tezos-evm-runtime-dionysus-r1 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus_r1/runtime) (*)
+│   │   │   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── tezos-smart-rollup-storage v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── tezos_ethereum_dionysus_r1 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus_r1/ethereum)
+│   │   │   │   │   ├── anyhow v1.0.95
+│   │   │   │   │   ├── bytes v1.9.0 (*)
+│   │   │   │   │   ├── ethbloom v0.13.0 (*)
+│   │   │   │   │   ├── ethereum v0.14.0 (*)
+│   │   │   │   │   ├── hex v0.4.3 (*)
+│   │   │   │   │   ├── libsecp256k1 v0.7.2 (*)
+│   │   │   │   │   ├── primitive-types v0.12.2 (*)
+│   │   │   │   │   ├── rlp v0.5.2 (*)
+│   │   │   │   │   ├── sha3 v0.10.8 (*)
+│   │   │   │   │   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   │   └── thiserror v1.0.69 (*)
+│   │   │   │   └── thiserror v1.0.69 (*)
+│   │   │   └── thiserror v1.0.69 (*)
+│   │   ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-debug v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-storage v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-storage-dionysus-r1 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus_r1/storage) (*)
+│   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos_ethereum_dionysus_r1 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus_r1/ethereum) (*)
+│   │   └── thiserror v1.0.69 (*)
+│   ├── hex v0.4.3 (*)
+│   ├── libsecp256k1 v0.7.2 (*)
+│   ├── num-derive v0.4.2 (proc-macro) (*)
+│   ├── num-traits v0.2.19 (*)
+│   ├── primitive-types v0.12.2 (*)
+│   ├── rlp v0.5.2 (*)
+│   ├── sha3 v0.10.8 (*)
+│   ├── softfloat v1.0.0
+│   ├── tezos-evm-logging-dionysus-r1 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus_r1/logging) (*)
+│   ├── tezos-evm-runtime-dionysus-r1 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus_r1/runtime) (*)
+│   ├── tezos-execution-dionysus-r1 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus_r1/tezos_execution)
+│   │   ├── hex v0.4.3 (*)
+│   │   ├── primitive-types v0.12.2 (*)
+│   │   ├── tezos-evm-runtime-dionysus-r1 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus_r1/runtime) (*)
+│   │   ├── tezos-smart-rollup v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-storage-dionysus-r1 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus_r1/storage) (*)
+│   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   └── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-indexable-storage-dionysus-r1 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus_r1/indexable_storage) (*)
+│   ├── tezos-smart-rollup v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-debug v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-entrypoint v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-installer-config v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-storage v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-storage-dionysus-r1 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus_r1/storage) (*)
+│   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos_ethereum_dionysus_r1 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus_r1/ethereum) (*)
+│   ├── tezos_tezlink_dionysus_r1 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus_r1/tezos)
+│   │   ├── hex v0.4.3 (*)
+│   │   ├── nom v7.1.3 (*)
+│   │   ├── num-bigint v0.4.6 (*)
+│   │   ├── primitive-types v0.12.2 (*)
+│   │   ├── tezos-smart-rollup v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   └── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   └── thiserror v1.0.69 (*)
+├── evm_kernel_ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/kernel)
+│   ├── alloy-sol-types v1.3.0 (*)
+│   ├── anyhow v1.0.95
+│   ├── bytes v1.9.0 (*)
+│   ├── ethbloom v0.13.0 (*)
+│   ├── ethereum v0.14.0 (*)
+│   ├── evm v0.39.1 (/home/rodi/tezos/tezos/etherlink/sputnikvm) (*)
+│   ├── evm-execution-ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/evm_execution)
+│   │   ├── alloy-primitives v1.3.1 (*)
+│   │   ├── alloy-sol-types v1.3.0 (*)
+│   │   ├── aurora-engine-modexp v1.2.0 (*)
+│   │   ├── const-decoder v0.3.0
+│   │   ├── enum_dispatch v0.3.13 (proc-macro) (*)
+│   │   ├── evm v0.39.1 (/home/rodi/tezos/tezos/etherlink/sputnikvm) (*)
+│   │   ├── hex v0.4.3 (*)
+│   │   ├── libsecp256k1 v0.7.2 (*)
+│   │   ├── num-bigint v0.4.6 (*)
+│   │   ├── num-traits v0.2.19 (*)
+│   │   ├── primitive-types v0.12.2 (*)
+│   │   ├── revm v29.0.1
+│   │   │   ├── revm-bytecode v6.2.2
+│   │   │   │   ├── bitvec v1.0.1 (*)
+│   │   │   │   └── revm-primitives v20.2.1
+│   │   │   │       ├── alloy-primitives v1.3.1 (*)
+│   │   │   │       ├── num_enum v0.7.4 (*)
+│   │   │   │       └── once_cell v1.21.3
+│   │   │   ├── revm-context v9.1.0
+│   │   │   │   ├── bitvec v1.0.1 (*)
+│   │   │   │   ├── cfg-if v1.0.0
+│   │   │   │   ├── derive-where v1.6.0 (proc-macro) (*)
+│   │   │   │   ├── revm-bytecode v6.2.2 (*)
+│   │   │   │   ├── revm-context-interface v10.2.0
+│   │   │   │   │   ├── alloy-eip2930 v0.2.1 (*)
+│   │   │   │   │   ├── alloy-eip7702 v0.6.1 (*)
+│   │   │   │   │   ├── auto_impl v1.3.0 (proc-macro) (*)
+│   │   │   │   │   ├── either v1.15.0
+│   │   │   │   │   ├── revm-database-interface v7.0.5
+│   │   │   │   │   │   ├── auto_impl v1.3.0 (proc-macro) (*)
+│   │   │   │   │   │   ├── either v1.15.0
+│   │   │   │   │   │   ├── revm-primitives v20.2.1 (*)
+│   │   │   │   │   │   └── revm-state v7.0.5
+│   │   │   │   │   │       ├── bitflags v2.9.4
+│   │   │   │   │   │       ├── revm-bytecode v6.2.2 (*)
+│   │   │   │   │   │       └── revm-primitives v20.2.1 (*)
+│   │   │   │   │   ├── revm-primitives v20.2.1 (*)
+│   │   │   │   │   └── revm-state v7.0.5 (*)
+│   │   │   │   ├── revm-database-interface v7.0.5 (*)
+│   │   │   │   ├── revm-primitives v20.2.1 (*)
+│   │   │   │   └── revm-state v7.0.5 (*)
+│   │   │   ├── revm-context-interface v10.2.0 (*)
+│   │   │   ├── revm-database v7.0.5
+│   │   │   │   ├── revm-bytecode v6.2.2 (*)
+│   │   │   │   ├── revm-database-interface v7.0.5 (*)
+│   │   │   │   ├── revm-primitives v20.2.1 (*)
+│   │   │   │   └── revm-state v7.0.5 (*)
+│   │   │   ├── revm-database-interface v7.0.5 (*)
+│   │   │   ├── revm-handler v10.0.1
+│   │   │   │   ├── auto_impl v1.3.0 (proc-macro) (*)
+│   │   │   │   ├── derive-where v1.6.0 (proc-macro) (*)
+│   │   │   │   ├── revm-bytecode v6.2.2 (*)
+│   │   │   │   ├── revm-context v9.1.0 (*)
+│   │   │   │   ├── revm-context-interface v10.2.0 (*)
+│   │   │   │   ├── revm-database-interface v7.0.5 (*)
+│   │   │   │   ├── revm-interpreter v25.0.3
+│   │   │   │   │   ├── revm-bytecode v6.2.2 (*)
+│   │   │   │   │   ├── revm-context-interface v10.2.0 (*)
+│   │   │   │   │   └── revm-primitives v20.2.1 (*)
+│   │   │   │   ├── revm-precompile v27.0.0
+│   │   │   │   │   ├── ark-bls12-381 v0.5.0 (*)
+│   │   │   │   │   ├── ark-bn254 v0.5.0 (*)
+│   │   │   │   │   ├── ark-ec v0.5.0 (*)
+│   │   │   │   │   ├── ark-ff v0.5.0 (*)
+│   │   │   │   │   ├── ark-serialize v0.5.0 (*)
+│   │   │   │   │   ├── arrayref v0.3.9
+│   │   │   │   │   ├── aurora-engine-modexp v1.2.0 (*)
+│   │   │   │   │   ├── cfg-if v1.0.0
+│   │   │   │   │   ├── k256 v0.13.4 (*)
+│   │   │   │   │   ├── p256 v0.13.2 (*)
+│   │   │   │   │   ├── revm-primitives v20.2.1 (*)
+│   │   │   │   │   ├── ripemd v0.1.3 (*)
+│   │   │   │   │   └── sha2 v0.10.9 (*)
+│   │   │   │   ├── revm-primitives v20.2.1 (*)
+│   │   │   │   └── revm-state v7.0.5 (*)
+│   │   │   ├── revm-inspector v10.0.1
+│   │   │   │   ├── auto_impl v1.3.0 (proc-macro) (*)
+│   │   │   │   ├── either v1.15.0
+│   │   │   │   ├── revm-context v9.1.0 (*)
+│   │   │   │   ├── revm-database-interface v7.0.5 (*)
+│   │   │   │   ├── revm-handler v10.0.1 (*)
+│   │   │   │   ├── revm-interpreter v25.0.3 (*)
+│   │   │   │   ├── revm-primitives v20.2.1 (*)
+│   │   │   │   └── revm-state v7.0.5 (*)
+│   │   │   ├── revm-interpreter v25.0.3 (*)
+│   │   │   ├── revm-precompile v27.0.0 (*)
+│   │   │   ├── revm-primitives v20.2.1 (*)
+│   │   │   └── revm-state v7.0.5 (*)
+│   │   ├── revm-etherlink-ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/revm)
+│   │   │   ├── alloy-sol-types v1.3.0 (*)
+│   │   │   ├── format_no_std v1.2.0
+│   │   │   ├── hex v0.4.3 (*)
+│   │   │   ├── nom v7.1.3 (*)
+│   │   │   ├── num-bigint v0.4.6 (*)
+│   │   │   ├── primitive-types v0.12.2 (*)
+│   │   │   ├── revm v29.0.1 (*)
+│   │   │   ├── rlp v0.5.2 (*)
+│   │   │   ├── tezos-evm-logging-ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/logging)
+│   │   │   │   ├── nop-macros v0.2.0 (proc-macro)
+│   │   │   │   ├── num-derive v0.4.2 (proc-macro) (*)
+│   │   │   │   ├── num-traits v0.2.19 (*)
+│   │   │   │   └── tezos-smart-rollup-debug v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-evm-runtime-ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/runtime)
+│   │   │   │   ├── sha3 v0.10.8 (*)
+│   │   │   │   ├── tezos-evm-logging-ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/logging) (*)
+│   │   │   │   ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── tezos-smart-rollup-debug v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   └── tezos-smart-rollup-mock v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-indexable-storage-ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/indexable_storage)
+│   │   │   │   ├── rlp v0.5.2 (*)
+│   │   │   │   ├── tezos-evm-logging-ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/logging) (*)
+│   │   │   │   ├── tezos-evm-runtime-ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/runtime) (*)
+│   │   │   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── tezos-smart-rollup-mock v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── tezos-smart-rollup-storage v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   ├── tezos-storage-ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/storage)
+│   │   │   │   │   ├── anyhow v1.0.95
+│   │   │   │   │   ├── hex v0.4.3 (*)
+│   │   │   │   │   ├── nom v7.1.3 (*)
+│   │   │   │   │   ├── primitive-types v0.12.2 (*)
+│   │   │   │   │   ├── rlp v0.5.2 (*)
+│   │   │   │   │   ├── sha3 v0.10.8 (*)
+│   │   │   │   │   ├── tezos-evm-runtime-ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/runtime) (*)
+│   │   │   │   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   │   ├── tezos-smart-rollup-storage v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   │   ├── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   │   ├── tezos_ethereum_ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/ethereum)
+│   │   │   │   │   │   ├── anyhow v1.0.95
+│   │   │   │   │   │   ├── bytes v1.9.0 (*)
+│   │   │   │   │   │   ├── ethbloom v0.13.0 (*)
+│   │   │   │   │   │   ├── ethereum v0.14.0 (*)
+│   │   │   │   │   │   ├── hex v0.4.3 (*)
+│   │   │   │   │   │   ├── libsecp256k1 v0.7.2 (*)
+│   │   │   │   │   │   ├── primitive-types v0.12.2 (*)
+│   │   │   │   │   │   ├── revm v29.0.1 (*)
+│   │   │   │   │   │   ├── rlp v0.5.2 (*)
+│   │   │   │   │   │   ├── sha3 v0.10.8 (*)
+│   │   │   │   │   │   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   │   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   │   │   │   └── thiserror v1.0.69 (*)
+│   │   │   │   │   └── thiserror v1.0.69 (*)
+│   │   │   │   └── thiserror v1.0.69 (*)
+│   │   │   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-storage v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos_ethereum_ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/ethereum) (*)
+│   │   │   └── thiserror v1.0.69 (*)
+│   │   ├── ripemd v0.1.3 (*)
+│   │   ├── rlp v0.5.2 (*)
+│   │   ├── sha2 v0.10.9 (*)
+│   │   ├── sha3 v0.10.8 (*)
+│   │   ├── substrate-bn v0.6.0 (*)
+│   │   ├── tezos-evm-logging-ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/logging) (*)
+│   │   ├── tezos-evm-runtime-ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/runtime) (*)
+│   │   ├── tezos-indexable-storage-ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/indexable_storage) (*)
+│   │   ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-debug v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-storage v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-storage-ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/storage) (*)
+│   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos_ethereum_ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/ethereum) (*)
+│   │   └── thiserror v1.0.69 (*)
+│   ├── hex v0.4.3 (*)
+│   ├── libsecp256k1 v0.7.2 (*)
+│   ├── mir v0.1.0 (https://gitlab.com/tezos/tezos.git?rev=c6a2505d04f85d16471098d127c1bff4354aef10#c6a2505d)
+│   │   ├── base58 v0.2.0
+│   │   ├── bitvec v1.0.1 (*)
+│   │   ├── checked v0.5.0 (*)
+│   │   ├── chrono v0.4.42 (*)
+│   │   ├── cryptoxide v0.4.4
+│   │   ├── hex v0.4.3 (*)
+│   │   ├── integer-sqrt v0.1.5 (*)
+│   │   ├── lalrpop-util v0.22.2 (*)
+│   │   ├── logos v0.14.4 (*)
+│   │   ├── nom v7.1.3 (*)
+│   │   ├── num-bigint v0.4.6 (*)
+│   │   ├── num-integer v0.1.46 (*)
+│   │   ├── num-traits v0.2.19 (*)
+│   │   ├── serde v1.0.228 (*)
+│   │   ├── serde_json v1.0.135 (*)
+│   │   ├── smallvec v1.13.2
+│   │   ├── strum v0.26.3 (*)
+│   │   ├── strum_macros v0.26.4 (proc-macro) (*)
+│   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── thiserror v1.0.69 (*)
+│   │   └── typed-arena v2.0.2
+│   │   [build-dependencies]
+│   │   └── lalrpop v0.22.2 (*)
+│   ├── num-bigint v0.4.6 (*)
+│   ├── num-derive v0.4.2 (proc-macro) (*)
+│   ├── num-traits v0.2.19 (*)
+│   ├── primitive-types v0.12.2 (*)
+│   ├── revm v29.0.1 (*)
+│   ├── revm-etherlink-ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/revm) (*)
+│   ├── rlp v0.5.2 (*)
+│   ├── sha3 v0.10.8 (*)
+│   ├── softfloat v1.0.0
+│   ├── tezos-evm-logging-ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/logging) (*)
+│   ├── tezos-evm-runtime-ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/runtime) (*)
+│   ├── tezos-execution-ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/tezos_execution)
+│   │   ├── anyhow v1.0.95
+│   │   ├── hex v0.4.3 (*)
+│   │   ├── mir v0.1.0 (https://gitlab.com/tezos/tezos.git?rev=c6a2505d04f85d16471098d127c1bff4354aef10#c6a2505d) (*)
+│   │   ├── nom v7.1.3 (*)
+│   │   ├── num-bigint v0.4.6 (*)
+│   │   ├── num-traits v0.2.19 (*)
+│   │   ├── primitive-types v0.12.2 (*)
+│   │   ├── tezos-evm-logging-ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/logging) (*)
+│   │   ├── tezos-evm-runtime-ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/runtime) (*)
+│   │   ├── tezos-smart-rollup v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos-storage-ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/storage) (*)
+│   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   ├── tezos_tezlink_ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/tezos)
+│   │   │   ├── hex v0.4.3 (*)
+│   │   │   ├── mir v0.1.0 (https://gitlab.com/tezos/tezos.git?rev=c6a2505d04f85d16471098d127c1bff4354aef10#c6a2505d) (*)
+│   │   │   ├── nom v7.1.3 (*)
+│   │   │   ├── num-bigint v0.4.6 (*)
+│   │   │   ├── primitive-types v0.12.2 (*)
+│   │   │   ├── rlp v0.5.2 (*)
+│   │   │   ├── tezos-smart-rollup v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   ├── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   │   │   └── thiserror v1.0.69 (*)
+│   │   └── thiserror v1.0.69 (*)
+│   ├── tezos-indexable-storage-ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/indexable_storage) (*)
+│   ├── tezos-smart-rollup v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-debug v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-entrypoint v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-installer-config v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-smart-rollup-storage v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos-storage-ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/storage) (*)
+│   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+│   ├── tezos_ethereum_ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/ethereum) (*)
+│   ├── tezos_tezlink_ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/tezos) (*)
+│   └── thiserror v1.0.69 (*)
+├── hex v0.4.3 (*)
+├── librustzcash v0.2.0 (/home/rodi/tezos/tezos/src/rustzcash_deps)
+│   ├── anyhow v1.0.95
+│   ├── backtrace v0.3.74
+│   │   ├── addr2line v0.24.2
+│   │   │   └── gimli v0.31.1
+│   │   │       └── indexmap v2.7.1 (*)
+│   │   ├── cfg-if v1.0.0
+│   │   ├── libc v0.2.169
+│   │   ├── miniz_oxide v0.8.2
+│   │   │   └── adler2 v2.0.0
+│   │   ├── object v0.36.7
+│   │   │   └── memchr v2.7.4
+│   │   └── rustc-demangle v0.1.24
+│   ├── bellman v0.13.1
+│   │   ├── bitvec v1.0.1 (*)
+│   │   ├── blake2s_simd v1.0.2
+│   │   │   ├── arrayref v0.3.9
+│   │   │   ├── arrayvec v0.7.6
+│   │   │   └── constant_time_eq v0.3.1
+│   │   ├── byteorder v1.5.0
+│   │   ├── crossbeam-channel v0.5.13
+│   │   │   └── crossbeam-utils v0.8.20
+│   │   ├── ff v0.12.1
+│   │   │   ├── bitvec v1.0.1 (*)
+│   │   │   ├── rand_core v0.6.4 (*)
+│   │   │   └── subtle v2.4.1
+│   │   ├── group v0.12.1
+│   │   │   ├── ff v0.12.1 (*)
+│   │   │   ├── rand_core v0.6.4 (*)
+│   │   │   └── subtle v2.4.1
+│   │   ├── lazy_static v1.5.0 (*)
+│   │   ├── log v0.4.22
+│   │   ├── num_cpus v1.17.0
+│   │   │   └── libc v0.2.169
+│   │   ├── pairing v0.22.0
+│   │   │   └── group v0.12.1 (*)
+│   │   ├── rand_core v0.6.4 (*)
+│   │   ├── rayon v1.10.0
+│   │   │   ├── either v1.15.0
+│   │   │   └── rayon-core v1.12.1
+│   │   │       ├── crossbeam-deque v0.8.5
+│   │   │       │   ├── crossbeam-epoch v0.9.18
+│   │   │       │   │   └── crossbeam-utils v0.8.20
+│   │   │       │   └── crossbeam-utils v0.8.20
+│   │   │       └── crossbeam-utils v0.8.20
+│   │   └── subtle v2.4.1
+│   ├── blake2b_simd v1.0.2
+│   │   ├── arrayref v0.3.9
+│   │   ├── arrayvec v0.7.6
+│   │   └── constant_time_eq v0.3.1
+│   ├── blake2s_simd v1.0.2 (*)
+│   ├── bls12_381 v0.7.1
+│   │   ├── ff v0.12.1 (*)
+│   │   ├── group v0.12.1 (*)
+│   │   ├── pairing v0.22.0 (*)
+│   │   ├── rand_core v0.6.4 (*)
+│   │   └── subtle v2.4.1
+│   ├── byteorder v1.5.0
+│   ├── clearscreen v1.0.11
+│   │   ├── nix v0.24.3
+│   │   │   ├── bitflags v1.3.2
+│   │   │   ├── cfg-if v1.0.0
+│   │   │   └── libc v0.2.169
+│   │   ├── terminfo v0.7.5
+│   │   │   ├── dirs v4.0.0
+│   │   │   │   └── dirs-sys v0.3.7
+│   │   │   │       └── libc v0.2.169
+│   │   │   ├── fnv v1.0.7
+│   │   │   ├── nom v5.1.3
+│   │   │   │   └── memchr v2.7.4
+│   │   │   │   [build-dependencies]
+│   │   │   │   └── version_check v0.9.5
+│   │   │   └── phf v0.11.2
+│   │   │       └── phf_shared v0.11.2
+│   │   │           └── siphasher v0.3.11
+│   │   │   [build-dependencies]
+│   │   │   └── phf_codegen v0.11.2
+│   │   │       ├── phf_generator v0.11.2
+│   │   │       │   ├── phf_shared v0.11.2 (*)
+│   │   │       │   └── rand v0.8.5
+│   │   │       │       └── rand_core v0.6.4
+│   │   │       └── phf_shared v0.11.2 (*)
+│   │   ├── thiserror v1.0.69 (*)
+│   │   └── which v4.4.2
+│   │       ├── either v1.15.0
+│   │       ├── home v0.5.9
+│   │       └── rustix v0.38.43
+│   │           ├── bitflags v2.9.4
+│   │           └── linux-raw-sys v0.4.15
+│   ├── ed25519-zebra v3.1.0
+│   │   ├── curve25519-dalek v3.2.0
+│   │   │   ├── byteorder v1.5.0
+│   │   │   ├── digest v0.9.0 (*)
+│   │   │   ├── rand_core v0.5.1
+│   │   │   ├── subtle v2.4.1
+│   │   │   └── zeroize v1.8.1 (*)
+│   │   ├── hashbrown v0.12.3
+│   │   │   └── ahash v0.7.8
+│   │   │       ├── getrandom v0.2.15 (*)
+│   │   │       └── once_cell v1.21.3
+│   │   │       [build-dependencies]
+│   │   │       └── version_check v0.9.5
+│   │   ├── hex v0.4.3 (*)
+│   │   ├── rand_core v0.6.4 (*)
+│   │   ├── serde v1.0.228 (*)
+│   │   ├── sha2 v0.9.9 (*)
+│   │   └── zeroize v1.8.1 (*)
+│   ├── group v0.12.1 (*)
+│   ├── gumdrop v0.8.1
+│   │   └── gumdrop_derive v0.8.1 (proc-macro)
+│   │       ├── proc-macro2 v1.0.93 (*)
+│   │       ├── quote v1.0.38 (*)
+│   │       └── syn v1.0.109 (*)
+│   ├── incrementalmerkletree v0.3.1
+│   │   └── serde v1.0.228 (*)
+│   ├── ipnet v2.10.1
+│   ├── jubjub v0.9.0
+│   │   ├── bitvec v1.0.1 (*)
+│   │   ├── bls12_381 v0.7.1 (*)
+│   │   ├── ff v0.12.1 (*)
+│   │   ├── group v0.12.1 (*)
+│   │   ├── rand_core v0.6.4 (*)
+│   │   └── subtle v2.4.1
+│   ├── libc v0.2.169
+│   ├── memuse v0.2.1
+│   │   └── nonempty v0.7.0
+│   ├── metrics v0.17.1
+│   │   ├── ahash v0.7.8 (*)
+│   │   └── metrics-macros v0.4.1 (proc-macro)
+│   │       ├── lazy_static v1.5.0
+│   │       ├── proc-macro2 v1.0.93 (*)
+│   │       ├── quote v1.0.38 (*)
+│   │       ├── regex v1.12.2 (*)
+│   │       └── syn v1.0.109 (*)
+│   ├── metrics-exporter-prometheus v0.6.1
+│   │   ├── hyper v0.14.32
+│   │   │   ├── bytes v1.9.0 (*)
+│   │   │   ├── futures-channel v0.3.31
+│   │   │   │   └── futures-core v0.3.31
+│   │   │   ├── futures-core v0.3.31
+│   │   │   ├── futures-util v0.3.31
+│   │   │   │   ├── futures-core v0.3.31
+│   │   │   │   ├── futures-task v0.3.31
+│   │   │   │   ├── pin-project-lite v0.2.16
+│   │   │   │   └── pin-utils v0.1.0
+│   │   │   ├── http v0.2.12
+│   │   │   │   ├── bytes v1.9.0 (*)
+│   │   │   │   ├── fnv v1.0.7
+│   │   │   │   └── itoa v1.0.14
+│   │   │   ├── http-body v0.4.6
+│   │   │   │   ├── bytes v1.9.0 (*)
+│   │   │   │   ├── http v0.2.12 (*)
+│   │   │   │   └── pin-project-lite v0.2.16
+│   │   │   ├── httparse v1.9.5
+│   │   │   ├── httpdate v1.0.3
+│   │   │   ├── itoa v1.0.14
+│   │   │   ├── pin-project-lite v0.2.16
+│   │   │   ├── socket2 v0.5.8
+│   │   │   │   └── libc v0.2.169
+│   │   │   ├── tokio v1.42.0
+│   │   │   │   ├── libc v0.2.169
+│   │   │   │   ├── mio v1.0.3
+│   │   │   │   │   └── libc v0.2.169
+│   │   │   │   ├── pin-project-lite v0.2.16
+│   │   │   │   ├── socket2 v0.5.8 (*)
+│   │   │   │   └── tokio-macros v2.4.0 (proc-macro)
+│   │   │   │       ├── proc-macro2 v1.0.93 (*)
+│   │   │   │       ├── quote v1.0.38 (*)
+│   │   │   │       └── syn v2.0.106 (*)
+│   │   │   ├── tower-service v0.3.3
+│   │   │   ├── tracing v0.1.41 (*)
+│   │   │   └── want v0.3.1
+│   │   │       └── try-lock v0.2.5
+│   │   ├── ipnet v2.10.1
+│   │   ├── metrics v0.17.1 (*)
+│   │   ├── metrics-util v0.10.2
+│   │   │   ├── ahash v0.7.8 (*)
+│   │   │   ├── aho-corasick v0.7.20
+│   │   │   │   └── memchr v2.7.4
+│   │   │   ├── atomic-shim v0.2.0
+│   │   │   ├── crossbeam-epoch v0.9.18 (*)
+│   │   │   ├── crossbeam-utils v0.8.20
+│   │   │   ├── dashmap v4.0.2
+│   │   │   │   ├── cfg-if v1.0.0
+│   │   │   │   └── num_cpus v1.17.0 (*)
+│   │   │   ├── hashbrown v0.11.2
+│   │   │   │   └── ahash v0.7.8 (*)
+│   │   │   ├── indexmap v1.9.3
+│   │   │   │   └── hashbrown v0.12.3 (*)
+│   │   │   │   [build-dependencies]
+│   │   │   │   └── autocfg v1.4.0
+│   │   │   ├── metrics v0.17.1 (*)
+│   │   │   ├── num_cpus v1.17.0 (*)
+│   │   │   ├── ordered-float v2.10.1
+│   │   │   │   └── num-traits v0.2.19 (*)
+│   │   │   ├── parking_lot v0.11.2
+│   │   │   │   ├── instant v0.1.13
+│   │   │   │   │   └── cfg-if v1.0.0
+│   │   │   │   ├── lock_api v0.4.12 (*)
+│   │   │   │   └── parking_lot_core v0.8.6
+│   │   │   │       ├── cfg-if v1.0.0
+│   │   │   │       ├── instant v0.1.13 (*)
+│   │   │   │       ├── libc v0.2.169
+│   │   │   │       └── smallvec v1.13.2
+│   │   │   ├── quanta v0.9.3
+│   │   │   │   ├── crossbeam-utils v0.8.20
+│   │   │   │   ├── libc v0.2.169
+│   │   │   │   ├── once_cell v1.21.3
+│   │   │   │   └── raw-cpuid v10.7.0
+│   │   │   │       └── bitflags v1.3.2
+│   │   │   ├── radix_trie v0.2.1
+│   │   │   │   ├── endian-type v0.1.2
+│   │   │   │   └── nibble_vec v0.1.0
+│   │   │   │       └── smallvec v1.13.2
+│   │   │   └── sketches-ddsketch v0.1.3
+│   │   ├── parking_lot v0.11.2 (*)
+│   │   ├── quanta v0.9.3 (*)
+│   │   ├── thiserror v1.0.69 (*)
+│   │   └── tokio v1.42.0 (*)
+│   ├── nonempty v0.7.0
+│   ├── orchard v0.1.0
+│   │   ├── aes v0.7.5
+│   │   │   ├── cfg-if v1.0.0
+│   │   │   ├── cipher v0.3.0
+│   │   │   │   └── generic-array v0.14.7 (*)
+│   │   │   ├── cpufeatures v0.2.16
+│   │   │   └── opaque-debug v0.3.1
+│   │   ├── bitvec v1.0.1 (*)
+│   │   ├── blake2b_simd v1.0.2 (*)
+│   │   ├── ff v0.12.1 (*)
+│   │   ├── fpe v0.5.1
+│   │   │   ├── block-modes v0.8.1
+│   │   │   │   ├── block-padding v0.2.1
+│   │   │   │   └── cipher v0.3.0 (*)
+│   │   │   ├── cipher v0.3.0 (*)
+│   │   │   ├── libm v0.2.11
+│   │   │   ├── num-bigint v0.4.6 (*)
+│   │   │   ├── num-integer v0.1.46 (*)
+│   │   │   └── num-traits v0.2.19 (*)
+│   │   ├── group v0.12.1 (*)
+│   │   ├── halo2_gadgets v0.1.0
+│   │   │   ├── arrayvec v0.7.6
+│   │   │   ├── bitvec v1.0.1 (*)
+│   │   │   ├── ff v0.12.1 (*)
+│   │   │   ├── group v0.12.1 (*)
+│   │   │   ├── halo2_proofs v0.1.0
+│   │   │   │   ├── blake2b_simd v1.0.2 (*)
+│   │   │   │   ├── ff v0.12.1 (*)
+│   │   │   │   ├── group v0.12.1 (*)
+│   │   │   │   ├── pasta_curves v0.4.1
+│   │   │   │   │   ├── blake2b_simd v1.0.2 (*)
+│   │   │   │   │   ├── ff v0.12.1 (*)
+│   │   │   │   │   ├── group v0.12.1 (*)
+│   │   │   │   │   ├── lazy_static v1.5.0 (*)
+│   │   │   │   │   ├── rand v0.8.5 (*)
+│   │   │   │   │   ├── static_assertions v1.1.0
+│   │   │   │   │   └── subtle v2.4.1
+│   │   │   │   ├── rand_core v0.6.4 (*)
+│   │   │   │   └── rayon v1.10.0 (*)
+│   │   │   ├── lazy_static v1.5.0 (*)
+│   │   │   ├── pasta_curves v0.4.1 (*)
+│   │   │   ├── rand v0.8.5 (*)
+│   │   │   ├── subtle v2.4.1
+│   │   │   └── uint v0.9.5 (*)
+│   │   ├── halo2_proofs v0.1.0 (*)
+│   │   ├── hex v0.4.3 (*)
+│   │   ├── incrementalmerkletree v0.3.1 (*)
+│   │   ├── lazy_static v1.5.0 (*)
+│   │   ├── memuse v0.2.1 (*)
+│   │   ├── nonempty v0.7.0
+│   │   ├── pasta_curves v0.4.1 (*)
+│   │   ├── rand v0.8.5 (*)
+│   │   ├── reddsa v0.3.0
+│   │   │   ├── blake2b_simd v1.0.2 (*)
+│   │   │   ├── byteorder v1.5.0
+│   │   │   ├── group v0.12.1 (*)
+│   │   │   ├── jubjub v0.9.0 (*)
+│   │   │   ├── pasta_curves v0.4.1 (*)
+│   │   │   ├── rand_core v0.6.4 (*)
+│   │   │   ├── serde v1.0.228 (*)
+│   │   │   ├── thiserror v1.0.69 (*)
+│   │   │   └── zeroize v1.8.1 (*)
+│   │   ├── serde v1.0.228 (*)
+│   │   ├── subtle v2.4.1
+│   │   └── zcash_note_encryption v0.1.0
+│   │       ├── chacha20 v0.8.2
+│   │       │   ├── cfg-if v1.0.0
+│   │       │   ├── cipher v0.3.0 (*)
+│   │       │   ├── cpufeatures v0.2.16
+│   │       │   └── zeroize v1.8.1 (*)
+│   │       ├── chacha20poly1305 v0.9.1
+│   │       │   ├── aead v0.4.3
+│   │       │   │   └── generic-array v0.14.7 (*)
+│   │       │   ├── chacha20 v0.8.2 (*)
+│   │       │   ├── cipher v0.3.0 (*)
+│   │       │   ├── poly1305 v0.7.2
+│   │       │   │   ├── cpufeatures v0.2.16
+│   │       │   │   ├── opaque-debug v0.3.1
+│   │       │   │   └── universal-hash v0.4.1
+│   │       │   │       ├── generic-array v0.14.7 (*)
+│   │       │   │       └── subtle v2.4.1
+│   │       │   └── zeroize v1.8.1 (*)
+│   │       ├── rand_core v0.6.4 (*)
+│   │       └── subtle v2.4.1
+│   ├── rand v0.8.5 (*)
+│   ├── rand_core v0.6.4 (*)
+│   ├── secp256k1 v0.21.3
+│   │   └── secp256k1-sys v0.4.2
+│   │       [build-dependencies]
+│   │       └── cc v1.2.7
+│   │           └── shlex v1.3.0
+│   ├── secrecy v0.8.0
+│   │   └── zeroize v1.8.1 (*)
+│   ├── subtle v2.4.1
+│   ├── thiserror v1.0.69 (*)
+│   ├── time v0.3.37 (*)
+│   ├── tracing v0.1.41 (*)
+│   ├── tracing-appender v0.2.3
+│   │   ├── crossbeam-channel v0.5.13 (*)
+│   │   ├── thiserror v1.0.69 (*)
+│   │   ├── time v0.3.37 (*)
+│   │   └── tracing-subscriber v0.3.18
+│   │       ├── matchers v0.1.0
+│   │       │   └── regex-automata v0.1.10
+│   │       │       └── regex-syntax v0.6.29
+│   │       ├── nu-ansi-term v0.46.0
+│   │       │   └── overload v0.1.1
+│   │       ├── once_cell v1.21.3
+│   │       ├── regex v1.12.2 (*)
+│   │       ├── sharded-slab v0.1.7
+│   │       │   └── lazy_static v1.5.0 (*)
+│   │       ├── thread_local v1.1.8
+│   │       │   ├── cfg-if v1.0.0
+│   │       │   └── once_cell v1.21.3
+│   │       ├── time v0.3.37 (*)
+│   │       ├── tracing v0.1.41 (*)
+│   │       └── tracing-core v0.1.33 (*)
+│   ├── tracing-core v0.1.33 (*)
+│   ├── tracing-subscriber v0.3.18 (*)
+│   ├── zcash_address v0.1.0
+│   │   ├── bech32 v0.8.1
+│   │   ├── bs58 v0.4.0
+│   │   │   └── sha2 v0.9.9 (*)
+│   │   ├── f4jumble v0.1.0
+│   │   │   └── blake2b_simd v1.0.2 (*)
+│   │   └── zcash_encoding v0.1.0
+│   │       ├── byteorder v1.5.0
+│   │       └── nonempty v0.7.0
+│   ├── zcash_encoding v0.1.0 (*)
+│   ├── zcash_history v0.3.0
+│   │   ├── blake2b_simd v1.0.2 (*)
+│   │   ├── byteorder v1.5.0
+│   │   └── primitive-types v0.11.1
+│   │       ├── fixed-hash v0.7.0
+│   │       │   ├── byteorder v1.5.0
+│   │       │   ├── rand v0.8.5 (*)
+│   │       │   ├── rustc-hex v2.1.0
+│   │       │   └── static_assertions v1.1.0
+│   │       ├── impl-codec v0.6.0 (*)
+│   │       └── uint v0.9.5 (*)
+│   ├── zcash_note_encryption v0.1.0 (*)
+│   ├── zcash_primitives v0.6.0
+│   │   ├── aes v0.7.5 (*)
+│   │   ├── bip0039 v0.9.0
+│   │   │   ├── hmac v0.11.0 (*)
+│   │   │   ├── pbkdf2 v0.9.0
+│   │   │   │   ├── crypto-mac v0.11.1 (*)
+│   │   │   │   └── password-hash v0.3.2
+│   │   │   │       ├── base64ct v1.0.1
+│   │   │   │       ├── rand_core v0.6.4 (*)
+│   │   │   │       └── subtle v2.4.1
+│   │   │   ├── rand v0.8.5 (*)
+│   │   │   ├── sha2 v0.9.9 (*)
+│   │   │   ├── unicode-normalization v0.1.24
+│   │   │   │   └── tinyvec v1.8.1
+│   │   │   │       └── tinyvec_macros v0.1.1
+│   │   │   └── zeroize v1.8.1 (*)
+│   │   ├── bitvec v1.0.1 (*)
+│   │   ├── blake2b_simd v1.0.2 (*)
+│   │   ├── blake2s_simd v1.0.2 (*)
+│   │   ├── bls12_381 v0.7.1 (*)
+│   │   ├── bs58 v0.4.0 (*)
+│   │   ├── byteorder v1.5.0
+│   │   ├── chacha20poly1305 v0.9.1 (*)
+│   │   ├── equihash v0.1.0
+│   │   │   ├── blake2b_simd v0.5.11
+│   │   │   │   ├── arrayref v0.3.9
+│   │   │   │   ├── arrayvec v0.5.2
+│   │   │   │   └── constant_time_eq v0.1.5
+│   │   │   └── byteorder v1.5.0
+│   │   ├── ff v0.12.1 (*)
+│   │   ├── fpe v0.5.1 (*)
+│   │   ├── group v0.12.1 (*)
+│   │   ├── hdwallet v0.3.1
+│   │   │   ├── lazy_static v1.5.0 (*)
+│   │   │   ├── rand_core v0.6.4 (*)
+│   │   │   ├── ring v0.16.20
+│   │   │   │   ├── libc v0.2.169
+│   │   │   │   ├── once_cell v1.21.3
+│   │   │   │   ├── spin v0.5.2
+│   │   │   │   └── untrusted v0.7.1
+│   │   │   │   [build-dependencies]
+│   │   │   │   └── cc v1.2.7 (*)
+│   │   │   └── secp256k1 v0.21.3 (*)
+│   │   ├── hex v0.4.3 (*)
+│   │   ├── incrementalmerkletree v0.3.1 (*)
+│   │   ├── jubjub v0.9.0 (*)
+│   │   ├── lazy_static v1.5.0 (*)
+│   │   ├── memuse v0.2.1 (*)
+│   │   ├── nonempty v0.7.0
+│   │   ├── orchard v0.1.0 (*)
+│   │   ├── rand v0.8.5 (*)
+│   │   ├── rand_core v0.6.4 (*)
+│   │   ├── ripemd v0.1.3 (*)
+│   │   ├── secp256k1 v0.21.3 (*)
+│   │   ├── sha2 v0.9.9 (*)
+│   │   ├── subtle v2.4.1
+│   │   ├── zcash_encoding v0.1.0 (*)
+│   │   └── zcash_note_encryption v0.1.0 (*)
+│   ├── zcash_proofs v0.6.0
+│   │   ├── bellman v0.13.1 (*)
+│   │   ├── blake2b_simd v1.0.2 (*)
+│   │   ├── bls12_381 v0.7.1 (*)
+│   │   ├── byteorder v1.5.0
+│   │   ├── directories v4.0.1
+│   │   │   └── dirs-sys v0.3.7 (*)
+│   │   ├── ff v0.12.1 (*)
+│   │   ├── group v0.12.1 (*)
+│   │   ├── jubjub v0.9.0 (*)
+│   │   ├── lazy_static v1.5.0 (*)
+│   │   ├── rand_core v0.6.4 (*)
+│   │   └── zcash_primitives v0.6.0 (*)
+│   └── zeroize v1.8.1 (*)
+├── log v0.4.22
+├── ocaml v1.2.1
+│   ├── ocaml-boxroot-sys v0.4.0
+│   │   [build-dependencies]
+│   │   └── cc v1.2.7 (*)
+│   ├── ocaml-derive v1.0.0 (proc-macro)
+│   │   ├── proc-macro2 v1.0.93 (*)
+│   │   ├── quote v1.0.38 (*)
+│   │   └── syn v2.0.106 (*)
+│   └── ocaml-sys v0.26.0
+│       └── cty v0.2.2
+│       [build-dependencies]
+│       └── cc v1.2.7 (*)
+├── octez-riscv-api v0.0.0 (/home/rodi/tezos/tezos/src/riscv/api)
+│   ├── arbitrary-int v1.3.0
+│   ├── num_enum v0.7.4 (*)
+│   ├── ocaml v1.2.1 (*)
+│   ├── ocaml-boxroot-sys v0.4.0 (*)
+│   ├── ocaml-sys v0.26.0 (*)
+│   ├── octez-riscv v0.0.0 (https://github.com/tezos/riscv-pvm.git#ffdd7b97)
+│   │   ├── arbitrary-int v1.3.0
+│   │   ├── bincode v1.3.3
+│   │   │   └── serde v1.0.228 (*)
+│   │   ├── cranelift v0.120.0
+│   │   │   ├── cranelift-codegen v0.120.1
+│   │   │   │   ├── bumpalo v3.16.0
+│   │   │   │   │   └── allocator-api2 v0.2.21
+│   │   │   │   ├── cranelift-assembler-x64 v0.120.1
+│   │   │   │   │   [build-dependencies]
+│   │   │   │   │   └── cranelift-assembler-x64-meta v0.120.1
+│   │   │   │   │       └── cranelift-srcgen v0.120.1
+│   │   │   │   ├── cranelift-bforest v0.120.1
+│   │   │   │   │   └── cranelift-entity v0.120.1
+│   │   │   │   │       └── cranelift-bitset v0.120.1
+│   │   │   │   ├── cranelift-bitset v0.120.1
+│   │   │   │   ├── cranelift-codegen-shared v0.120.1
+│   │   │   │   ├── cranelift-control v0.120.1
+│   │   │   │   │   └── arbitrary v1.4.1
+│   │   │   │   ├── cranelift-entity v0.120.1 (*)
+│   │   │   │   ├── gimli v0.31.1 (*)
+│   │   │   │   ├── hashbrown v0.15.2 (*)
+│   │   │   │   ├── log v0.4.22
+│   │   │   │   ├── regalloc2 v0.12.2
+│   │   │   │   │   ├── allocator-api2 v0.2.21
+│   │   │   │   │   ├── bumpalo v3.16.0 (*)
+│   │   │   │   │   ├── hashbrown v0.15.2 (*)
+│   │   │   │   │   ├── log v0.4.22
+│   │   │   │   │   ├── rustc-hash v2.1.1
+│   │   │   │   │   └── smallvec v1.13.2
+│   │   │   │   ├── rustc-hash v2.1.1
+│   │   │   │   ├── smallvec v1.13.2
+│   │   │   │   └── target-lexicon v0.13.2
+│   │   │   │   [build-dependencies]
+│   │   │   │   ├── cranelift-codegen-meta v0.120.1
+│   │   │   │   │   ├── cranelift-assembler-x64-meta v0.120.1 (*)
+│   │   │   │   │   ├── cranelift-codegen-shared v0.120.1
+│   │   │   │   │   └── cranelift-srcgen v0.120.1
+│   │   │   │   └── cranelift-isle v0.120.1
+│   │   │   └── cranelift-frontend v0.120.0
+│   │   │       ├── cranelift-codegen v0.120.1 (*)
+│   │   │       ├── log v0.4.22
+│   │   │       ├── smallvec v1.13.2
+│   │   │       └── target-lexicon v0.13.2
+│   │   ├── cranelift-jit v0.120.0
+│   │   │   ├── anyhow v1.0.95
+│   │   │   ├── cranelift-codegen v0.120.1 (*)
+│   │   │   ├── cranelift-control v0.120.1 (*)
+│   │   │   ├── cranelift-entity v0.120.1 (*)
+│   │   │   ├── cranelift-module v0.120.0
+│   │   │   │   ├── anyhow v1.0.95
+│   │   │   │   ├── cranelift-codegen v0.120.1 (*)
+│   │   │   │   └── cranelift-control v0.120.1 (*)
+│   │   │   ├── cranelift-native v0.120.1
+│   │   │   │   ├── cranelift-codegen v0.120.1 (*)
+│   │   │   │   └── target-lexicon v0.13.2
+│   │   │   ├── libc v0.2.169
+│   │   │   ├── log v0.4.22
+│   │   │   ├── region v3.0.2
+│   │   │   │   ├── bitflags v1.3.2
+│   │   │   │   └── libc v0.2.169
+│   │   │   ├── target-lexicon v0.13.2
+│   │   │   └── wasmtime-jit-icache-coherence v33.0.0
+│   │   │       ├── anyhow v1.0.95
+│   │   │       ├── cfg-if v1.0.0
+│   │   │       └── libc v0.2.169
+│   │   ├── cranelift-module v0.120.0 (*)
+│   │   ├── cranelift-native v0.120.1 (*)
+│   │   ├── derive_more v0.99.20 (proc-macro) (*)
+│   │   ├── ed25519-dalek v2.1.1 (*)
+│   │   ├── elf v0.7.4
+│   │   ├── enum-tag v0.3.0
+│   │   │   └── enum-tag-macro v0.3.0 (proc-macro)
+│   │   │       ├── proc-macro2 v1.0.93 (*)
+│   │   │       ├── quote v1.0.38 (*)
+│   │   │       └── syn v2.0.106 (*)
+│   │   ├── hex v0.4.3 (*)
+│   │   ├── ieee-apsqrt v0.1.1
+│   │   │   └── rustc_apfloat v0.2.2+llvm-462a31f5a5ab
+│   │   │       ├── bitflags v2.9.4
+│   │   │       └── smallvec v1.13.2
+│   │   ├── itertools v0.12.1
+│   │   │   └── either v1.15.0
+│   │   ├── libsecp256k1 v0.7.2 (*)
+│   │   ├── num_enum v0.7.4 (*)
+│   │   ├── paste v1.0.15 (proc-macro)
+│   │   ├── range-collections v0.4.5
+│   │   │   ├── binary-merge v0.1.2
+│   │   │   ├── inplace-vec-builder v0.1.1
+│   │   │   │   └── smallvec v1.13.2
+│   │   │   ├── ref-cast v1.0.23
+│   │   │   │   └── ref-cast-impl v1.0.23 (proc-macro)
+│   │   │   │       ├── proc-macro2 v1.0.93 (*)
+│   │   │   │       ├── quote v1.0.38 (*)
+│   │   │   │       └── syn v2.0.106 (*)
+│   │   │   └── smallvec v1.13.2
+│   │   ├── rustc_apfloat v0.2.2+llvm-462a31f5a5ab (*)
+│   │   ├── serde v1.0.228 (*)
+│   │   ├── serde_json v1.0.135 (*)
+│   │   ├── sha2 v0.10.9 (*)
+│   │   ├── sha3 v0.10.8 (*)
+│   │   ├── strum v0.26.3 (*)
+│   │   ├── tezos-smart-rollup-constants v0.2.2 (https://gitlab.com/tezos/tezos.git#646ce59c)
+│   │   ├── tezos-smart-rollup-utils v0.2.2 (https://gitlab.com/tezos/tezos.git#646ce59c)
+│   │   │   ├── clap v4.5.29
+│   │   │   │   ├── clap_builder v4.5.29
+│   │   │   │   │   ├── anstream v0.6.18 (*)
+│   │   │   │   │   ├── anstyle v1.0.10
+│   │   │   │   │   ├── clap_lex v0.7.4
+│   │   │   │   │   └── strsim v0.11.1
+│   │   │   │   └── clap_derive v4.5.28 (proc-macro)
+│   │   │   │       ├── heck v0.5.0
+│   │   │   │       ├── proc-macro2 v1.0.93 (*)
+│   │   │   │       ├── quote v1.0.38 (*)
+│   │   │   │       └── syn v2.0.106 (*)
+│   │   │   ├── hex v0.4.3 (*)
+│   │   │   ├── quanta v0.12.5
+│   │   │   │   ├── crossbeam-utils v0.8.20
+│   │   │   │   ├── libc v0.2.169
+│   │   │   │   ├── once_cell v1.21.3
+│   │   │   │   └── raw-cpuid v11.3.0
+│   │   │   │       └── bitflags v2.9.4
+│   │   │   ├── serde v1.0.228 (*)
+│   │   │   ├── serde_json v1.0.135 (*)
+│   │   │   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git#646ce59c)
+│   │   │   │   ├── hex v0.4.3 (*)
+│   │   │   │   ├── nom v7.1.3 (*)
+│   │   │   │   ├── num-bigint v0.4.6 (*)
+│   │   │   │   ├── num-traits v0.2.19 (*)
+│   │   │   │   ├── paste v1.0.15 (proc-macro)
+│   │   │   │   ├── regex v1.12.2 (*)
+│   │   │   │   ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git#646ce59c)
+│   │   │   │   │   └── tezos-smart-rollup-constants v0.2.2 (https://gitlab.com/tezos/tezos.git#646ce59c)
+│   │   │   │   │   [build-dependencies]
+│   │   │   │   │   └── tezos-smart-rollup-build-utils v0.2.2 (https://gitlab.com/tezos/tezos.git#646ce59c)
+│   │   │   │   │       └── rustc_version v0.4.1 (*)
+│   │   │   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git#646ce59c)
+│   │   │   │   │   ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git#646ce59c) (*)
+│   │   │   │   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git#646ce59c)
+│   │   │   │   │   │   ├── anyhow v1.0.95
+│   │   │   │   │   │   ├── bs58 v0.5.1
+│   │   │   │   │   │   ├── byteorder v1.5.0
+│   │   │   │   │   │   ├── cryptoxide v0.4.4
+│   │   │   │   │   │   ├── ed25519-dalek v2.1.1 (*)
+│   │   │   │   │   │   ├── hex v0.4.3 (*)
+│   │   │   │   │   │   ├── libsecp256k1 v0.7.2 (*)
+│   │   │   │   │   │   ├── nom v7.1.3 (*)
+│   │   │   │   │   │   ├── num-bigint v0.4.6 (*)
+│   │   │   │   │   │   ├── num-traits v0.2.19 (*)
+│   │   │   │   │   │   ├── p256 v0.9.0 (*)
+│   │   │   │   │   │   ├── rand v0.7.3 (*)
+│   │   │   │   │   │   ├── serde v1.0.228 (*)
+│   │   │   │   │   │   ├── strum v0.20.0
+│   │   │   │   │   │   ├── strum_macros v0.20.1 (proc-macro) (*)
+│   │   │   │   │   │   ├── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git#646ce59c)
+│   │   │   │   │   │   │   ├── bit-vec v0.6.3
+│   │   │   │   │   │   │   ├── bitvec v1.0.1 (*)
+│   │   │   │   │   │   │   ├── hex v0.4.3 (*)
+│   │   │   │   │   │   │   ├── lazy_static v1.5.0 (*)
+│   │   │   │   │   │   │   ├── nom v7.1.3 (*)
+│   │   │   │   │   │   │   ├── num-bigint v0.4.6 (*)
+│   │   │   │   │   │   │   ├── num-traits v0.2.19 (*)
+│   │   │   │   │   │   │   ├── serde v1.0.228 (*)
+│   │   │   │   │   │   │   ├── tezos_data_encoding_derive v0.6.0 (proc-macro) (https://gitlab.com/tezos/tezos.git#646ce59c)
+│   │   │   │   │   │   │   │   ├── lazy_static v1.5.0
+│   │   │   │   │   │   │   │   ├── once_cell v1.21.3
+│   │   │   │   │   │   │   │   ├── parse-display v0.4.1 (*)
+│   │   │   │   │   │   │   │   ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   │   │   │   │   ├── quote v1.0.38 (*)
+│   │   │   │   │   │   │   │   └── syn v1.0.109 (*)
+│   │   │   │   │   │   │   └── thiserror v1.0.69 (*)
+│   │   │   │   │   │   ├── thiserror v1.0.69 (*)
+│   │   │   │   │   │   └── zeroize v1.8.1 (*)
+│   │   │   │   │   ├── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git#646ce59c) (*)
+│   │   │   │   │   └── thiserror v1.0.69 (*)
+│   │   │   │   │   [build-dependencies]
+│   │   │   │   │   └── tezos-smart-rollup-build-utils v0.2.2 (https://gitlab.com/tezos/tezos.git#646ce59c) (*)
+│   │   │   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git#646ce59c) (*)
+│   │   │   │   ├── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git#646ce59c) (*)
+│   │   │   │   ├── thiserror v1.0.69 (*)
+│   │   │   │   └── time v0.3.37 (*)
+│   │   │   ├── tezos-smart-rollup-mock v0.2.2 (https://gitlab.com/tezos/tezos.git#646ce59c)
+│   │   │   │   ├── hex v0.4.3 (*)
+│   │   │   │   ├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git#646ce59c) (*)
+│   │   │   │   ├── tezos-smart-rollup-encoding v0.2.2 (https://gitlab.com/tezos/tezos.git#646ce59c) (*)
+│   │   │   │   ├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git#646ce59c) (*)
+│   │   │   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git#646ce59c) (*)
+│   │   │   │   └── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git#646ce59c) (*)
+│   │   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git#646ce59c) (*)
+│   │   │   └── tezos_data_encoding v0.6.0 (https://gitlab.com/tezos/tezos.git#646ce59c) (*)
+│   │   │   [build-dependencies]
+│   │   │   └── tezos-smart-rollup-build-utils v0.2.2 (https://gitlab.com/tezos/tezos.git#646ce59c) (*)
+│   │   ├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git#646ce59c) (*)
+│   │   ├── thiserror v1.0.69 (*)
+│   │   ├── try-blocks v0.1.4
+│   │   ├── tuples v1.17.0
+│   │   └── vm-fdt v0.3.0
+│   ├── sha2 v0.10.9 (*)
+│   └── strum v0.26.3 (*)
+│   [build-dependencies]
+│   └── ocaml-build v1.0.0
+│       ├── cc v1.2.7 (*)
+│       ├── proc-macro2 v1.0.93 (*)
+│       └── syn v2.0.106 (*)
+├── revm-etherlink v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_latest/revm) (*)
+├── tezos-evm-logging-latest v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_latest/logging) (*)
+├── tezos-evm-runtime-bifrost v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_bifrost/runtime) (*)
+├── tezos-evm-runtime-calypso v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso/runtime) (*)
+├── tezos-evm-runtime-calypso2 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_calypso2/runtime) (*)
+├── tezos-evm-runtime-dionysus v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus/runtime) (*)
+├── tezos-evm-runtime-dionysus-r1 v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_dionysus_r1/runtime) (*)
+├── tezos-evm-runtime-ebisu v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_ebisu/runtime) (*)
+├── tezos-evm-runtime-latest v0.1.0 (/home/rodi/tezos/tezos/etherlink/kernel_latest/runtime) (*)
+├── tezos-smart-rollup-core v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/core) (*)
+├── tezos-smart-rollup-core v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+├── tezos-smart-rollup-host v0.2.2 (/home/rodi/tezos/tezos/src/kernel_sdk/host) (*)
+├── tezos-smart-rollup-host v0.2.2 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+├── tezos_crypto_rs v0.6.0 (https://gitlab.com/tezos/tezos.git?rev=bf6400411c8e74fbd75e2e9500df99993aa124b2#bf640041) (*)
+├── wasmer v3.3.0 (/home/rodi/tezos/tezos/src/rust_deps/wasmer-3.3.0/lib/api)
+│   ├── bytes v1.9.0 (*)
+│   ├── cfg-if v1.0.0
+│   ├── derivative v2.2.0 (proc-macro)
+│   │   ├── proc-macro2 v1.0.93 (*)
+│   │   ├── quote v1.0.38 (*)
+│   │   └── syn v1.0.109 (*)
+│   ├── indexmap v1.9.3 (*)
+│   ├── more-asserts v0.2.2
+│   ├── rustc-demangle v0.1.24
+│   ├── target-lexicon v0.12.16
+│   ├── thiserror v1.0.69 (*)
+│   ├── wasmer-compiler v3.3.0 (/home/rodi/tezos/tezos/src/rust_deps/wasmer-3.3.0/lib/compiler)
+│   │   ├── backtrace v0.3.74 (*)
+│   │   ├── cfg-if v1.0.0
+│   │   ├── enum-iterator v0.7.0
+│   │   │   └── enum-iterator-derive v0.7.0 (proc-macro)
+│   │   │       ├── proc-macro2 v1.0.93 (*)
+│   │   │       ├── quote v1.0.38 (*)
+│   │   │       └── syn v1.0.109 (*)
+│   │   ├── enumset v1.1.5
+│   │   │   └── enumset_derive v0.10.0 (proc-macro)
+│   │   │       ├── darling v0.20.10
+│   │   │       │   ├── darling_core v0.20.10
+│   │   │       │   │   ├── fnv v1.0.7
+│   │   │       │   │   ├── ident_case v1.0.1
+│   │   │       │   │   ├── proc-macro2 v1.0.93 (*)
+│   │   │       │   │   ├── quote v1.0.38 (*)
+│   │   │       │   │   └── syn v2.0.106 (*)
+│   │   │       │   └── darling_macro v0.20.10 (proc-macro)
+│   │   │       │       ├── darling_core v0.20.10 (*)
+│   │   │       │       ├── quote v1.0.38 (*)
+│   │   │       │       └── syn v2.0.106 (*)
+│   │   │       ├── proc-macro2 v1.0.93 (*)
+│   │   │       ├── quote v1.0.38 (*)
+│   │   │       └── syn v2.0.106 (*)
+│   │   ├── lazy_static v1.5.0 (*)
+│   │   ├── leb128 v0.2.5
+│   │   ├── memmap2 v0.5.10
+│   │   │   └── libc v0.2.169
+│   │   ├── more-asserts v0.2.2
+│   │   ├── region v3.0.2 (*)
+│   │   ├── smallvec v1.13.2
+│   │   ├── thiserror v1.0.69 (*)
+│   │   ├── wasmer-types v3.3.0 (/home/rodi/tezos/tezos/src/rust_deps/wasmer-3.3.0/lib/types)
+│   │   │   ├── bytecheck v0.6.12
+│   │   │   │   ├── bytecheck_derive v0.6.12 (proc-macro)
+│   │   │   │   │   ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   │   ├── quote v1.0.38 (*)
+│   │   │   │   │   └── syn v1.0.109 (*)
+│   │   │   │   ├── ptr_meta v0.1.4
+│   │   │   │   │   └── ptr_meta_derive v0.1.4 (proc-macro)
+│   │   │   │   │       ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   │       ├── quote v1.0.38 (*)
+│   │   │   │   │       └── syn v1.0.109 (*)
+│   │   │   │   └── simdutf8 v0.1.5
+│   │   │   ├── enum-iterator v0.7.0 (*)
+│   │   │   ├── enumset v1.1.5 (*)
+│   │   │   ├── indexmap v1.9.3 (*)
+│   │   │   ├── more-asserts v0.2.2
+│   │   │   ├── rkyv v0.7.45
+│   │   │   │   ├── bytecheck v0.6.12 (*)
+│   │   │   │   ├── hashbrown v0.12.3 (*)
+│   │   │   │   ├── indexmap v1.9.3 (*)
+│   │   │   │   ├── ptr_meta v0.1.4 (*)
+│   │   │   │   ├── rend v0.4.2
+│   │   │   │   │   └── bytecheck v0.6.12 (*)
+│   │   │   │   ├── rkyv_derive v0.7.45 (proc-macro)
+│   │   │   │   │   ├── proc-macro2 v1.0.93 (*)
+│   │   │   │   │   ├── quote v1.0.38 (*)
+│   │   │   │   │   └── syn v1.0.109 (*)
+│   │   │   │   └── seahash v4.1.0
+│   │   │   ├── target-lexicon v0.12.16
+│   │   │   └── thiserror v1.0.69 (*)
+│   │   ├── wasmer-vm v3.3.0 (/home/rodi/tezos/tezos/src/rust_deps/wasmer-3.3.0/lib/vm)
+│   │   │   ├── backtrace v0.3.74 (*)
+│   │   │   ├── cfg-if v1.0.0
+│   │   │   ├── corosensei v0.1.4
+│   │   │   │   ├── cfg-if v1.0.0
+│   │   │   │   ├── libc v0.2.169
+│   │   │   │   └── scopeguard v1.2.0
+│   │   │   │   [build-dependencies]
+│   │   │   │   └── autocfg v1.4.0
+│   │   │   ├── dashmap v5.5.3
+│   │   │   │   ├── cfg-if v1.0.0
+│   │   │   │   ├── hashbrown v0.14.5
+│   │   │   │   ├── lock_api v0.4.12 (*)
+│   │   │   │   ├── once_cell v1.21.3
+│   │   │   │   └── parking_lot_core v0.9.10 (*)
+│   │   │   ├── derivative v2.2.0 (proc-macro) (*)
+│   │   │   ├── enum-iterator v0.7.0 (*)
+│   │   │   ├── fnv v1.0.7
+│   │   │   ├── indexmap v1.9.3 (*)
+│   │   │   ├── lazy_static v1.5.0 (*)
+│   │   │   ├── libc v0.2.169
+│   │   │   ├── memoffset v0.8.0
+│   │   │   │   [build-dependencies]
+│   │   │   │   └── autocfg v1.4.0
+│   │   │   ├── more-asserts v0.2.2
+│   │   │   ├── region v3.0.2 (*)
+│   │   │   ├── scopeguard v1.2.0
+│   │   │   ├── thiserror v1.0.69 (*)
+│   │   │   └── wasmer-types v3.3.0 (/home/rodi/tezos/tezos/src/rust_deps/wasmer-3.3.0/lib/types) (*)
+│   │   │   [build-dependencies]
+│   │   │   └── cc v1.2.7 (*)
+│   │   └── wasmparser v0.95.0
+│   │       ├── indexmap v1.9.3 (*)
+│   │       └── url v2.5.4
+│   │           ├── form_urlencoded v1.2.1
+│   │           │   └── percent-encoding v2.3.1
+│   │           ├── idna v1.0.3
+│   │           │   ├── idna_adapter v1.2.0
+│   │           │   │   ├── icu_normalizer v1.5.0
+│   │           │   │   │   ├── displaydoc v0.2.5 (proc-macro)
+│   │           │   │   │   │   ├── proc-macro2 v1.0.93 (*)
+│   │           │   │   │   │   ├── quote v1.0.38 (*)
+│   │           │   │   │   │   └── syn v2.0.106 (*)
+│   │           │   │   │   ├── icu_collections v1.5.0
+│   │           │   │   │   │   ├── displaydoc v0.2.5 (proc-macro) (*)
+│   │           │   │   │   │   ├── yoke v0.7.5
+│   │           │   │   │   │   │   ├── stable_deref_trait v1.2.0
+│   │           │   │   │   │   │   ├── yoke-derive v0.7.5 (proc-macro)
+│   │           │   │   │   │   │   │   ├── proc-macro2 v1.0.93 (*)
+│   │           │   │   │   │   │   │   ├── quote v1.0.38 (*)
+│   │           │   │   │   │   │   │   ├── syn v2.0.106 (*)
+│   │           │   │   │   │   │   │   └── synstructure v0.13.1
+│   │           │   │   │   │   │   │       ├── proc-macro2 v1.0.93 (*)
+│   │           │   │   │   │   │   │       ├── quote v1.0.38 (*)
+│   │           │   │   │   │   │   │       └── syn v2.0.106 (*)
+│   │           │   │   │   │   │   └── zerofrom v0.1.5
+│   │           │   │   │   │   │       └── zerofrom-derive v0.1.5 (proc-macro)
+│   │           │   │   │   │   │           ├── proc-macro2 v1.0.93 (*)
+│   │           │   │   │   │   │           ├── quote v1.0.38 (*)
+│   │           │   │   │   │   │           ├── syn v2.0.106 (*)
+│   │           │   │   │   │   │           └── synstructure v0.13.1 (*)
+│   │           │   │   │   │   ├── zerofrom v0.1.5 (*)
+│   │           │   │   │   │   └── zerovec v0.10.4
+│   │           │   │   │   │       ├── yoke v0.7.5 (*)
+│   │           │   │   │   │       ├── zerofrom v0.1.5 (*)
+│   │           │   │   │   │       └── zerovec-derive v0.10.3 (proc-macro)
+│   │           │   │   │   │           ├── proc-macro2 v1.0.93 (*)
+│   │           │   │   │   │           ├── quote v1.0.38 (*)
+│   │           │   │   │   │           └── syn v2.0.106 (*)
+│   │           │   │   │   ├── icu_normalizer_data v1.5.0
+│   │           │   │   │   ├── icu_properties v1.5.1
+│   │           │   │   │   │   ├── displaydoc v0.2.5 (proc-macro) (*)
+│   │           │   │   │   │   ├── icu_collections v1.5.0 (*)
+│   │           │   │   │   │   ├── icu_locid_transform v1.5.0
+│   │           │   │   │   │   │   ├── displaydoc v0.2.5 (proc-macro) (*)
+│   │           │   │   │   │   │   ├── icu_locid v1.5.0
+│   │           │   │   │   │   │   │   ├── displaydoc v0.2.5 (proc-macro) (*)
+│   │           │   │   │   │   │   │   ├── litemap v0.7.4
+│   │           │   │   │   │   │   │   ├── tinystr v0.7.6
+│   │           │   │   │   │   │   │   │   ├── displaydoc v0.2.5 (proc-macro) (*)
+│   │           │   │   │   │   │   │   │   └── zerovec v0.10.4 (*)
+│   │           │   │   │   │   │   │   ├── writeable v0.5.5
+│   │           │   │   │   │   │   │   └── zerovec v0.10.4 (*)
+│   │           │   │   │   │   │   ├── icu_locid_transform_data v1.5.0
+│   │           │   │   │   │   │   ├── icu_provider v1.5.0
+│   │           │   │   │   │   │   │   ├── displaydoc v0.2.5 (proc-macro) (*)
+│   │           │   │   │   │   │   │   ├── icu_locid v1.5.0 (*)
+│   │           │   │   │   │   │   │   ├── icu_provider_macros v1.5.0 (proc-macro)
+│   │           │   │   │   │   │   │   │   ├── proc-macro2 v1.0.93 (*)
+│   │           │   │   │   │   │   │   │   ├── quote v1.0.38 (*)
+│   │           │   │   │   │   │   │   │   └── syn v2.0.106 (*)
+│   │           │   │   │   │   │   │   ├── stable_deref_trait v1.2.0
+│   │           │   │   │   │   │   │   ├── tinystr v0.7.6 (*)
+│   │           │   │   │   │   │   │   ├── writeable v0.5.5
+│   │           │   │   │   │   │   │   ├── yoke v0.7.5 (*)
+│   │           │   │   │   │   │   │   ├── zerofrom v0.1.5 (*)
+│   │           │   │   │   │   │   │   └── zerovec v0.10.4 (*)
+│   │           │   │   │   │   │   ├── tinystr v0.7.6 (*)
+│   │           │   │   │   │   │   └── zerovec v0.10.4 (*)
+│   │           │   │   │   │   ├── icu_properties_data v1.5.0
+│   │           │   │   │   │   ├── icu_provider v1.5.0 (*)
+│   │           │   │   │   │   ├── tinystr v0.7.6 (*)
+│   │           │   │   │   │   └── zerovec v0.10.4 (*)
+│   │           │   │   │   ├── icu_provider v1.5.0 (*)
+│   │           │   │   │   ├── smallvec v1.13.2
+│   │           │   │   │   ├── utf16_iter v1.0.5
+│   │           │   │   │   ├── utf8_iter v1.0.4
+│   │           │   │   │   ├── write16 v1.0.0
+│   │           │   │   │   └── zerovec v0.10.4 (*)
+│   │           │   │   └── icu_properties v1.5.1 (*)
+│   │           │   ├── smallvec v1.13.2
+│   │           │   └── utf8_iter v1.0.4
+│   │           └── percent-encoding v2.3.1
+│   ├── wasmer-compiler-cranelift v3.3.0 (/home/rodi/tezos/tezos/src/rust_deps/wasmer-3.3.0/lib/compiler-cranelift)
+│   │   ├── cranelift-codegen v0.91.1
+│   │   │   ├── arrayvec v0.7.6
+│   │   │   ├── bumpalo v3.16.0 (*)
+│   │   │   ├── cranelift-bforest v0.91.1
+│   │   │   │   └── cranelift-entity v0.91.1
+│   │   │   ├── cranelift-codegen-shared v0.91.1
+│   │   │   ├── cranelift-egraph v0.91.1
+│   │   │   │   ├── cranelift-entity v0.91.1
+│   │   │   │   ├── fxhash v0.2.1
+│   │   │   │   │   └── byteorder v1.5.0
+│   │   │   │   ├── hashbrown v0.12.3 (*)
+│   │   │   │   ├── indexmap v1.9.3 (*)
+│   │   │   │   ├── log v0.4.22
+│   │   │   │   └── smallvec v1.13.2
+│   │   │   ├── cranelift-entity v0.91.1
+│   │   │   ├── gimli v0.26.2
+│   │   │   │   ├── fallible-iterator v0.2.0
+│   │   │   │   ├── indexmap v1.9.3 (*)
+│   │   │   │   └── stable_deref_trait v1.2.0
+│   │   │   ├── log v0.4.22
+│   │   │   ├── regalloc2 v0.5.1
+│   │   │   │   ├── fxhash v0.2.1 (*)
+│   │   │   │   ├── log v0.4.22
+│   │   │   │   ├── slice-group-by v0.3.1
+│   │   │   │   └── smallvec v1.13.2
+│   │   │   ├── smallvec v1.13.2
+│   │   │   └── target-lexicon v0.12.16
+│   │   │   [build-dependencies]
+│   │   │   ├── cranelift-codegen-meta v0.91.1
+│   │   │   │   └── cranelift-codegen-shared v0.91.1
+│   │   │   └── cranelift-isle v0.91.1
+│   │   ├── cranelift-entity v0.91.1
+│   │   ├── cranelift-frontend v0.91.1
+│   │   │   ├── cranelift-codegen v0.91.1 (*)
+│   │   │   ├── log v0.4.22
+│   │   │   ├── smallvec v1.13.2
+│   │   │   └── target-lexicon v0.12.16
+│   │   ├── gimli v0.26.2 (*)
+│   │   ├── more-asserts v0.2.2
+│   │   ├── rayon v1.10.0 (*)
+│   │   ├── smallvec v1.13.2
+│   │   ├── target-lexicon v0.12.16
+│   │   ├── tracing v0.1.41 (*)
+│   │   ├── wasmer-compiler v3.3.0 (/home/rodi/tezos/tezos/src/rust_deps/wasmer-3.3.0/lib/compiler) (*)
+│   │   └── wasmer-types v3.3.0 (/home/rodi/tezos/tezos/src/rust_deps/wasmer-3.3.0/lib/types) (*)
+│   ├── wasmer-derive v3.3.0 (proc-macro) (/home/rodi/tezos/tezos/src/rust_deps/wasmer-3.3.0/lib/derive)
+│   │   ├── proc-macro-error v1.0.4 (*)
+│   │   ├── proc-macro2 v1.0.93 (*)
+│   │   ├── quote v1.0.38 (*)
+│   │   └── syn v1.0.109 (*)
+│   ├── wasmer-types v3.3.0 (/home/rodi/tezos/tezos/src/rust_deps/wasmer-3.3.0/lib/types) (*)
+│   └── wasmer-vm v3.3.0 (/home/rodi/tezos/tezos/src/rust_deps/wasmer-3.3.0/lib/vm) (*)
+└── wasmer-compiler-cranelift v3.3.0 (/home/rodi/tezos/tezos/src/rust_deps/wasmer-3.3.0/lib/compiler-cranelift) (*)
+[build-dependencies]
+└── ocaml-build v1.0.0 (*)

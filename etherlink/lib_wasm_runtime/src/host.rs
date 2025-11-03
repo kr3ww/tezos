@@ -21,7 +21,13 @@ use runtime_calypso2::internal_runtime::InternalRuntime as Calypso2InternalRunti
 use runtime_dionysus::internal_runtime::InternalRuntime as DionysusInternalRuntime;
 use runtime_dionysus_r1::internal_runtime::InternalRuntime as DionysusR1InternalRuntime;
 use runtime_ebisu::internal_runtime::InternalRuntime as EbisuInternalRuntime;
-use runtime_latest::internal_runtime::InternalRuntime as LatestInternalRuntime;
+use runtime_latest::{
+    extensions::WithGas as LatestWithGas,
+    internal_runtime::{
+        ExtendedRuntime as LatestExtendedRuntime, InternalRuntime as LatestInternalRuntime,
+    },
+};
+use tezos_evm_logging_latest::Verbosity as LatestVerbosity;
 use tezos_smart_rollup_core::MAX_FILE_CHUNK_SIZE;
 use tezos_smart_rollup_host::{
     input::Message,
@@ -609,9 +615,40 @@ impl LatestInternalRuntime for Host {
         path: &T,
     ) -> Result<Vec<u8>, tezos_smart_rollup_host_latest::runtime::RuntimeError> {
         trace!("store_get_hash({path})");
-        let hash = bindings::store_get_hash(&self.0.borrow(), path.as_bytes())
+        let hash = bindings::store_get_hash(&self.tree(), path.as_bytes())
             .map_err(from_binding_error_latest)?;
 
         Ok(hash.as_bytes().to_vec())
+    }
+}
+
+impl LatestExtendedRuntime for Host {
+    fn store_get_hash<T: tezos_smart_rollup_host_latest::path::Path>(
+        &mut self,
+        path: &T,
+    ) -> Result<Vec<u8>, tezos_smart_rollup_host_latest::runtime::RuntimeError> {
+        todo!()
+    }
+
+    fn internal_store_read_all<T: tezos_smart_rollup_host_latest::path::Path>(
+        &self,
+        path: &T,
+    ) -> Result<Vec<u8>, tezos_smart_rollup_host_latest::runtime::RuntimeError> {
+        todo!()
+    }
+}
+impl LatestWithGas for Host {
+    fn add_execution_gas(&mut self, gas: u64) {
+        todo!()
+    }
+
+    fn executed_gas(&self) -> u64 {
+        todo!()
+    }
+}
+
+impl LatestVerbosity for Host {
+    fn verbosity(&self) -> tezos_evm_logging_latest::Level {
+        todo!()
     }
 }

@@ -48,4 +48,6 @@ runtime-ebisu = { package = "tezos-evm-runtime-ebisu", path = "../kernel_ebisu/r
 kernel-latest = { package = "evm_kernel", path = "../kernel_latest/kernel", default-features = false }
 runtime-latest = { package = "tezos-evm-runtime-latest", path = "../kernel_latest/runtime", default-features = false }
 revm-etherlink = { package = "revm-etherlink", path = "../kernel_latest/revm" }
+tezos-smart-rollup-core-latest = { package  = "tezos-smart-rollup-core", path = "../../src/kernel_sdk/core" }
 tezos-smart-rollup-host-latest = { package  = "tezos-smart-rollup-host", path = "../../src/kernel_sdk/host" }
+tezos-evm-logging-latest = { package = "tezos-evm-logging-latest", path = "../kernel_latest/logging" }
