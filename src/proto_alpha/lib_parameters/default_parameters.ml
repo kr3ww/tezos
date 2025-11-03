@@ -462,6 +462,7 @@ let constants_sandbox =
     limit_of_delegation_over_baking = 19;
     max_operations_time_to_live = 8;
     allow_tz4_delegate_enable = true;
+    all_bakers_attest_activation_threshold = {numerator = 0; denominator = 1};
   }
 
 let constants_test =

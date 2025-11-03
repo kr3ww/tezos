@@ -590,7 +590,7 @@ let with_layer1 ?custom_constants ?additional_bootstrap_accounts
                 passed explicitly as a parameter override. *)
              [
                ( ["all_bakers_attest_activation_threshold"],
-                 `O [("numerator", `Float 2.); ("denominator", `Float 1.)] );
+                 `O [("numerator", `Float 0.); ("denominator", `Float 1.)] );
              ]
          | Some Q.{num; den} ->
              [
