@@ -16,7 +16,6 @@ open Gitlab_ci.Util
 open Tezos_ci
 open Tezos_ci.Cache
 open Common.Packaging
-open Common.Helpers
 
 let build_debian_packages_image =
   Image.mk_external
@@ -85,7 +84,7 @@ let make_job_apt_repo ?rules ~__POS__ ~name ?(stage = Stages.publish)
     ~tag:Gcp_not_interruptible
     ?retry
     ~before_script:
-      (before_script
+      (Common.Helpers.before_script
          ~source_version:true
          [
            "./scripts/ci/install-gsutil.sh";
@@ -333,7 +332,7 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
       ~stage:Stages.publishing_tests
       ~variables
       ~before_script:
-        (before_script
+        (Common.Helpers.before_script
            ~source_version:true
            [
              "export DEBIAN_FRONTEND=noninteractive";
@@ -525,7 +524,7 @@ let register ~auto ~description pipeline_type =
   Pipeline.register_child
     pipeline_name
     ~description
-    ~default:retry_default_config
+    ~default:Common.Helpers.retry_default_config
     ~jobs:(job_datadog_pipeline_trace :: jobs)
 
 let child_pipeline_partial =
