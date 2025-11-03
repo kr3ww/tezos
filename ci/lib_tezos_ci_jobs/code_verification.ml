@@ -38,7 +38,6 @@ open Tezos_ci
 open Tezos_ci.Cache
 open Common.Docker
 open Common.Build
-open Common.Helpers
 open Changesets
 
 (** Variants of the code verification pipeline.
@@ -251,7 +250,8 @@ let jobs pipeline_type =
         ~image:Images.CI.build_master
         ~stage
         ~dependencies
-        ~before_script:(before_script ~take_ownership:true ~eval_opam:true [])
+        ~before_script:
+          (Common.Helpers.before_script ~take_ownership:true ~eval_opam:true [])
         [
           "make --silent -C manifest check";
           (* Check that .gitlab-ci.yml is up to date. *)
@@ -300,7 +300,7 @@ let jobs pipeline_type =
         ~dependencies
         ~rules:(make_rules ~changes:changeset_ocaml_fmt_files ())
         ~before_script:
-          (before_script
+          (Common.Helpers.before_script
              ~take_ownership:true
              ~source_version:true
              ~eval_opam:true
@@ -336,7 +336,7 @@ let jobs pipeline_type =
         ~dependencies
         ~rules:(make_rules ~changes:changeset_lint_files ())
         ~before_script:
-          (before_script
+          (Common.Helpers.before_script
              ~take_ownership:true
              ~source_version:true
              ~eval_opam:true
@@ -500,7 +500,7 @@ let jobs pipeline_type =
         ~rules:(make_rules ~manual:Yes ())
         ~variables:[("DUNE_BUILD_JOBS", "-j 12")]
         ~before_script:
-          (before_script
+          (Common.Helpers.before_script
              ~take_ownership:true
              ~source_version:true
              ~eval_opam:true
@@ -567,7 +567,7 @@ let jobs pipeline_type =
         ~dependencies:dependencies_needs_start
         ~rules:(make_rules ~changes:changeset_ocaml_check_files ())
         ~before_script:
-          (before_script
+          (Common.Helpers.before_script
              ~take_ownership:true
              ~source_version:true
              ~eval_opam:true
@@ -626,7 +626,8 @@ let jobs pipeline_type =
         ~stage:Stages.test
         ~dependencies:dependencies_needs_start
         ~rules:(make_rules ~manual:Yes ())
-        ~before_script:(before_script ~source_version:true ~eval_opam:true [])
+        ~before_script:
+          (Common.Helpers.before_script ~source_version:true ~eval_opam:true [])
         [
           "make -C ${CI_PROJECT_DIR} check-kaitai-struct-files || (echo 'Octez \
            encodings and Kaitai files seem to be out of sync. You might need \
@@ -649,7 +650,7 @@ let jobs pipeline_type =
         ~dependencies:(Dependent [Artifacts job_kaitai_checks])
         ~rules:(make_rules ~manual:Yes ())
         ~before_script:
-          (before_script
+          (Common.Helpers.before_script
              ~source_version:true
                (* TODO: https://gitlab.com/tezos/tezos/-/issues/5026
                   As observed for the `unit:js_components` running `npm i`
@@ -673,7 +674,8 @@ let jobs pipeline_type =
         ~stage:Stages.test
         ~dependencies:dependencies_needs_start
         ~rules:(make_rules ~changes:changeset_lift_limits_patch ())
-        ~before_script:(before_script ~source_version:true ~eval_opam:true [])
+        ~before_script:
+          (Common.Helpers.before_script ~source_version:true ~eval_opam:true [])
         [
           (* Check that the patch only modifies the
              src/proto_alpha/lib_protocol. If not, the rules above have to be
@@ -694,7 +696,7 @@ let jobs pipeline_type =
         ~dependencies:dependencies_needs_start
         ~rules:(make_rules ~changes:changeset_python_files ())
         ~before_script:
-          (before_script
+          (Common.Helpers.before_script
              ~take_ownership:true
              ~source_version:true
              ~init_python_venv:true
@@ -778,7 +780,10 @@ let jobs pipeline_type =
                  ~expire_in:(Duration (Days 1))
                  ~when_:Always)
             ~before_script:
-              (before_script ~source_version:true ~eval_opam:true [])
+              (Common.Helpers.before_script
+                 ~source_version:true
+                 ~eval_opam:true
+                 [])
             script
           |> enable_cargo_cache |> enable_sccache
         in
@@ -840,7 +845,11 @@ let jobs pipeline_type =
           ~stage:Stages.test
           ~dependencies:(build_dependencies Amd64)
           ~rules
-          ~before_script:(before_script ~source_version:true ~eval_opam:true [])
+          ~before_script:
+            (Common.Helpers.before_script
+               ~source_version:true
+               ~eval_opam:true
+               [])
             (* TODO: https://gitlab.com/tezos/tezos/-/issues/4663
                This test takes around 2 to 4min to complete, but it sometimes
                hangs. We use a timeout to retry the test in this case. The
@@ -859,7 +868,11 @@ let jobs pipeline_type =
           ~stage:Stages.test
           ~dependencies:(build_dependencies Amd64)
           ~rules
-          ~before_script:(before_script ~source_version:true ~eval_opam:true [])
+          ~before_script:
+            (Common.Helpers.before_script
+               ~source_version:true
+               ~eval_opam:true
+               [])
           ["dune build @runtest_compile_protocol"]
         |> enable_cargo_cache |> enable_sccache
       in
@@ -881,7 +894,7 @@ let jobs pipeline_type =
                     (Changeset.make ["data-encoding/**"]))
                ())
           ~dependencies:(build_dependencies arch)
-          ~before_script:(before_script ~eval_opam:true [])
+          ~before_script:(Common.Helpers.before_script ~eval_opam:true [])
           ["dune runtest data-encoding"]
       in
       let resto_unit arch ?storage () =
@@ -899,7 +912,7 @@ let jobs pipeline_type =
                  (Changeset.union changeset_base (Changeset.make ["resto/**"]))
                ())
           ~dependencies:(build_dependencies arch)
-          ~before_script:(before_script ~eval_opam:true [])
+          ~before_script:(Common.Helpers.before_script ~eval_opam:true [])
           ["dune runtest resto"]
       in
       [
@@ -930,7 +943,8 @@ let jobs pipeline_type =
                Job job_build_x86_64_extra_dev;
                Job job_build_x86_64_extra_exp;
              ])
-        ~before_script:(before_script ~source_version:true ~eval_opam:true [])
+        ~before_script:
+          (Common.Helpers.before_script ~source_version:true ~eval_opam:true [])
         ["dune build @runtest_rejections"]
       |> enable_cargo_cache |> enable_sccache
     in
@@ -942,7 +956,7 @@ let jobs pipeline_type =
         ~image:Images.CI.build
         ~dependencies:dependencies_needs_start
         ~rules:(make_rules ~changes:changeset_octez ())
-        ~before_script:(before_script ~eval_opam:true [])
+        ~before_script:(Common.Helpers.before_script ~eval_opam:true [])
         ["dune build scripts/gen-genesis/gen_genesis.exe"]
     in
     let job_oc_script_snapshot_alpha_and_link : tezos_job =
@@ -956,7 +970,7 @@ let jobs pipeline_type =
           (* Since the above dependencies are only for ordering, we do not set [dependent] *)
         ~rules:(make_rules ~changes:changeset_script_snapshot_alpha_and_link ())
         ~before_script:
-          (before_script
+          (Common.Helpers.before_script
              ~take_ownership:true
              ~source_version:true
              ~eval_opam:true
@@ -981,7 +995,7 @@ let jobs pipeline_type =
           (* Since the above dependencies are only for ordering, we do not set [dependent] *)
         ~rules:(make_rules ~changes:changeset_octez ())
         ~before_script:
-          (before_script
+          (Common.Helpers.before_script
              ~take_ownership:true
              ~source_version:true
              ~eval_opam:true
@@ -1000,7 +1014,10 @@ let jobs pipeline_type =
         ~rules:(make_rules ~changes:changeset_script_b58_prefix ())
         ~dependencies:dependencies_needs_start
         ~before_script:
-          (before_script ~source_version:true ~init_python_venv:true [])
+          (Common.Helpers.before_script
+             ~source_version:true
+             ~init_python_venv:true
+             [])
         [
           "poetry run pylint scripts/b58_prefix/b58_prefix.py \
            --disable=missing-docstring --disable=invalid-name";
@@ -1025,7 +1042,8 @@ let jobs pipeline_type =
              ~dependent:true
              ~changes:changeset_test_liquidity_baking_scripts
              ())
-        ~before_script:(before_script ~source_version:true ~eval_opam:true [])
+        ~before_script:
+          (Common.Helpers.before_script ~source_version:true ~eval_opam:true [])
         ["./scripts/ci/test_liquidity_baking_scripts.sh"]
     in
     let job_test_release_versions =
