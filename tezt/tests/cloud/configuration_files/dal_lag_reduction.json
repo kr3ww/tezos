@@ -6,8 +6,7 @@
     "tracking the activity on the whole network. It registers all the required",
     "parameters, but the new attestation lag to use and the tezt-cloud alias.",
     "Hence one is expected to launch the experiments with a command like:",
-    "cp tezt/tests/cloud/configuration_files/dal_lag_reduction.json .",
-    "dune exec tezt/tests/cloud/main.exe DAL -- --config-file dal_lag_reduction.json --tezt-cloud YOUR_NAME --attestation-lag N -v"
+    "dune exec tezt/tests/cloud/main.exe DAL -- -v --config-file tezt/tests/cloud/configuration_files/dal_lag_reduction.json --tezt-cloud YOUR_NAME --attestation-lag N"
   ],
   "localhost": false,
   "monitoring": false,
@@ -15,7 +14,7 @@
   "keep_alive": false,
   "vm_base_port": 30000,
   "ports_per_vm": 50,
-  "proxy": true,
+  "proxy": false,
   "os": "cos",
   "grafana": false,
   "grafana_legacy_source": false,
@@ -49,7 +48,8 @@
           "max_nb_bakers": 5 },
         "producers": 2,
         "producer_machine_type": "c2-standard-4",
-        "echo_rollups": 2}
+        "echo_rollups": 2
+      }
     ],
   "tc_delay": [ 0.01, 0.15 ],
   "artifacts_dir": "/tmp/dal_attestation_lag_artifacts",
