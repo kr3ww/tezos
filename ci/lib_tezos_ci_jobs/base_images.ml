@@ -25,6 +25,13 @@ let fedora_releases = ["39"; "41"; "42"]
 
 let fedora_matrix = [("RELEASE", fedora_releases)]
 
+(* Helper function to standardaze the path of a base image built in the same
+   pipeline. Used to build more complex base images and avoid code duplications *)
+let base_dep_img image =
+  Format.sprintf
+    "${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/%s:${RELEASE}-${CI_COMMIT_REF_SLUG}"
+    image
+
 type compilation =
   | Amd64_only (* Built on amd64 runner *)
   | Arm64_only
@@ -66,7 +73,8 @@ let jobs =
      a native runner. In this case we also must add a merge manifest job.
      *)
   let make_job_base_images ~__POS__ ~name ~matrix ~image_name ?base_name
-      ?(changes = Changeset.make []) ?(compilation = Emulated) dockerfile =
+      ?(changes = Changeset.make []) ?(compilation = Emulated)
+      ?(dependencies = Dependent []) dockerfile =
     let script =
       Printf.sprintf "scripts/ci/build-base-images.sh %s" dockerfile
     in
@@ -106,6 +114,7 @@ let jobs =
         ]
       ~parallel:(Matrix [matrix @ tags])
       ~tag:(if emulated then Gcp_very_high_cpu else Dynamic)
+      ~dependencies
       [script]
   in
   let job_debian_based_images =
@@ -144,20 +153,23 @@ let jobs =
       ~__POS__
       ~name:"oc.base-images.rockylinux"
       ~image_name:"rockylinux"
-      ~base_name:"rockylinux/rockylinux"
+      ~base_name:"rockylinux/rockylinux:$RELEASE"
       ~matrix:rockylinux_matrix
       ~changes
       "images/base-images/Dockerfile.rpm"
   in
   let job_rust_based_images, job_rust_based_images_merge =
     let images =
+      let changes = Changeset.make ["images/base-images/Dockerfile.rust"] in
       make_job_base_images
         ~__POS__
         ~name:"oc.base-images.rust"
         ~image_name:"debian-rust"
         ~base_name:"debian"
         ~matrix:[("RELEASE", ["trixie"])]
+        ~dependencies:(Dependent [Job job_debian_based_images])
         ~compilation:Native
+        ~changes
         "images/base-images/Dockerfile.rust"
     in
     let merge =
@@ -183,7 +195,8 @@ let jobs =
       ~__POS__
       ~name:"oc.base-images.debian-homebrew"
       ~image_name:"debian-homebrew"
-      ~base_name:"debian"
+      ~base_name:(base_dep_img "debian")
+      ~dependencies:(Dependent [Job job_debian_based_images])
       ~matrix:[("RELEASE", ["trixie"])]
       ~compilation:Amd64_only
       ~changes
