@@ -14,6 +14,30 @@ type block_cache = Tezos_protocol_environment.Context.block_cache
 (** Values of type [index] are used to [checkout] contexts specified by their hash. *)
 type index
 
+(** Disk backends that can participate in a duo configuration. *)
+type disk_backend = Disk_irmin | Disk_brassaia | Disk_tezedge
+
+(** Record describing the two backends selected for duo mode along with the
+    optional custom directories specified by the user. *)
+type duo_disk_layout = {
+  first_backend : disk_backend;
+  first_context_path : string option;
+  second_backend : disk_backend;
+  second_context_path : string option;
+}
+
+(** Selection of the backend based on [TEZOS_CONTEXT_BACKEND]. *)
+type backend_kind =
+  | Backend_brassaia
+  | Backend_irmin
+  | Backend_tezedge
+  | Backend_duo
+
+type backend_spec = {
+  backend : backend_kind;
+  duo_disk_layout : duo_disk_layout option;
+}
+
 (** [do_not_use__is_duo index] returns [true] if the index is in duo mode
 
     This function should not be used in "normal" code as it is used when the duo mode
@@ -26,23 +50,30 @@ val do_not_use__is_duo : unit -> bool
     context provider (Irmin/Brassaia/Duo) *)
 val backend_variable : string
 
-(** [context_dir ?envvar root] returns the context's directory concatenated to [root]
-    depending on the backend that was chosen with TEZOS_CONTEXT_BACKEND
+(** Returns the parsed backend specification derived from [TEZOS_CONTEXT_BACKEND]. *)
+val backend_spec : unit -> backend_spec
 
-    Example:
-    - [context_dir "/tmp/"] returns ["/tmp/context"] if Irmin or Duo was chosen
-    - [context_dir "/tmp/"] returns ["/tmp/brassaia_context"] if Brassaia was chosen
-
-    This function should always be used when doing operations
-    on the context directory. *)
+(** Returns the default context directory under [root] for the selected backend. *)
 val context_dir : string -> string
 
-(** [do_not_use__brassaia_dir root] will return "<root>/brassaia_context"
-
-    This function should not be used in "normal" code as it is used when importing
-    to copy the imported "context" to "brassaia_context" in duo mode *)
+(** Returns "<root>/brassaia_context". Only exposed for legacy import helpers. *)
 val do_not_use__brassaia_dir : string -> string
 
+(** Lists all known context directories under [data_dir], combining the currently
+    configured backend layout and any legacy markers. Intended for maintenance
+    tasks such as cleanup or snapshotting. *)
+val known_context_directories : data_dir:string -> string list
+
+module Internal_for_tests : sig
+  val backend_spec_from_string : string option -> backend_spec
+
+  val check_marker_matches_backend :
+    data_dir:string ->
+    dir_name:string ->
+    disk_backend ->
+    (unit, string) result Lwt.t
+  val classify_duo_layout_from_string : string option -> (unit, string) result
+end
 (** [init] uses an environment variable ('TEZOS_CONTEXT_BACKEND') to select the
     `Disk backend between `Shell and `Brassaia. [data_dir] stands for the root
     directory in which the context directory is expected to be find. *)
