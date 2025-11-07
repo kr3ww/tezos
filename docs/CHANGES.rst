@@ -899,6 +899,19 @@ Version 21.0
 General
 -------
 
+- **Breaking change** The node’s context layout is now unified and entirely
+  driven by ``TEZOS_CONTEXT_BACKEND``. Brassaia now stores its data under
+  ``<data-dir>/context`` (like Irmin) and the experimental duo mode expects its
+  two backends to be specified explicitly with the new syntax
+  ``duo(<backend>:<path>,<backend>:<path>)`` (e.g.
+  ``duo(irmin:context,brassaia:brassaia_context)`` or
+  ``duo(irmin:context,tezedge:tezedge_context)``). During startup a storage
+  migration renames legacy directories and writes ``.kind`` marker files so the
+  node and tooling can discover the configured paths. Custom scripts that
+  manipulate the context directly must now either use the new environment
+  variable format or consult the ``Context_ops.known_context_directories``
+  helper instead of hard-coding directory names.
+
 - Integrated binaries for Quebec (MR :gl:`!15611`).
 
 Smart Rollup node
