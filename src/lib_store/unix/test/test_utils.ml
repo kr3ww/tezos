@@ -27,6 +27,41 @@ module Assert = Assert
 open Alcotest_lwt
 open Filename.Infix
 
+let string_contains ~pattern s =
+  let needle_len = String.length pattern in
+  let haystack_len = String.length s in
+  let rec aux idx =
+    if idx + needle_len > haystack_len then false
+    else if String.sub s idx needle_len = pattern then true
+    else aux (idx + 1)
+  in
+  if needle_len = 0 then true else aux 0
+
+let is_double_close_exception = function
+  | Brassaia_pack_unix.Errors.Pack_error `Double_close -> true
+  | exn ->
+      let message = Printexc.to_string exn in
+      string_contains ~pattern:"Double_close" message
+
+let close_store_lwt store =
+  Lwt.catch
+    (fun () -> Store.close_store store)
+    (fun exn ->
+      if is_double_close_exception exn then Lwt.return_unit else Lwt.fail exn)
+
+let close_store store =
+  let open Lwt_result_syntax in
+  let*! () = close_store_lwt store in
+  return_unit
+
+let trace_contains_brassaia_double_close trace =
+  List.exists
+    (function
+      | Error_monad.Exn (Brassaia_pack_unix.Errors.Pack_error `Double_close) ->
+          true
+      | _ -> false)
+    trace
+
 let equal_metadata ?msg m1 m2 =
   let eq m1 m2 =
     match (m1, m2) with
@@ -247,9 +282,7 @@ let wrap_store_init ?(patch_context = dummy_patch_context)
           ~on_error:(fun err ->
             let*! pp_store = Store.make_pp_store store in
             Format.eprintf "@[<v>DEBUG:@ %a@]@." pp_store () ;
-            let*! () =
-              if manual_close then Lwt.return_unit else Store.close_store store
-            in
+            let* () = if manual_close then return_unit else close_store store in
             Lwt.return (Error err))
           (fun () ->
             let* () = k (store_dir, data_dir) store in
@@ -258,7 +291,7 @@ let wrap_store_init ?(patch_context = dummy_patch_context)
               if manual_close then return_unit
               else
                 let* () = check_invariants (Store.main_chain_store store) in
-                let*! () = Store.close_store store in
+                let* () = close_store store in
                 return_unit
             in
             let* store' =
@@ -274,8 +307,9 @@ let wrap_store_init ?(patch_context = dummy_patch_context)
               Lwt.finalize
                 (fun () -> check_invariants (Store.main_chain_store store'))
                 (fun () ->
-                  let*! _ = Store.close_store store' in
-                  Lwt.return_unit)
+                  let open Lwt_syntax in
+                  let* () = close_store_lwt store' in
+                  return_unit)
             in
             return_unit))
   in
@@ -331,23 +365,15 @@ let wrap_simple_store_init ?(patch_context = dummy_patch_context)
           register_split store) ;
         protect
           ~on_error:(fun err ->
-            let*! () = Store.close_store store in
+            let* () = close_store store in
             Lwt.return (Error err))
           (fun () ->
             Lwt.finalize
               (fun () -> k (store_dir, data_dir) store)
               (fun () ->
-                let*! () =
-                  Lwt.catch
-                    (fun () -> Store.close_store store)
-                    (fun _ ->
-                      (* FIXME https://gitlab.com/tezos/tezos/-/issues/3305
-
-                         Avoid to re-raise Pack_error: "Double_close"
-                         when closing the Context multiple times.*)
-                      Lwt.return_unit)
-                in
-                Lwt.return_unit)))
+                let open Lwt_syntax in
+                let* () = close_store_lwt store in
+                return_unit)))
   in
   match r with
   | Error err ->

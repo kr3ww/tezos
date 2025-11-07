@@ -351,14 +351,15 @@ let upgradable_data_version =
           let* normalized_layout =
             match detected_duo_layout with
             | Some layout -> return layout
-            | None ->
+            | None -> (
                 let layout =
                   Option.value
                     ~default:default_duo_layout
                     backend_choice.Context_ops.duo_disk_layout
                 in
-                (match classify_duo_layout layout with
-                | Ok kind -> return kind | Error msg -> fail msg)
+                match classify_duo_layout layout with
+                | Ok kind -> return kind
+                | Error msg -> fail msg)
           in
           let ensure_directory_exists ~dir_name legacy_candidates =
             let desired_path = Filename.concat data_dir dir_name in
@@ -650,8 +651,8 @@ module Events = struct
       ~level:Warning
       ~name:"context_kind_marker_detected"
       ~msg:
-        "context directory {directory} already contains a kind marker; assuming \
-         backend {backend}"
+        "context directory {directory} already contains a kind marker; \
+         assuming backend {backend}"
       ("directory", Data_encoding.string)
       ("backend", Data_encoding.string)
 
@@ -665,7 +666,7 @@ let classify_dir ~data_dir context_dir_name default_backend =
   let*! dir_exists =
     Lwt_unix.file_exists (Filename.concat data_dir context_dir_name)
   in
-  if not dir_exists && not marker_exists then return_none
+  if (not dir_exists) && not marker_exists then return_none
   else if marker_exists then
     let* kind_opt = read_context_kind ~data_dir ~context_dir_name in
     let* kind =
@@ -719,9 +720,12 @@ let detect_backend_from_disk ~data_dir =
   let detection =
     match (irmin_name, brassaia_name, tezedge_name) with
     | Some ir, Some br, _ ->
-        Some (Detected_duo (Duo_irmin_brassaia {irmin_path = ir; brassaia_path = br}))
+        Some
+          (Detected_duo
+             (Duo_irmin_brassaia {irmin_path = ir; brassaia_path = br}))
     | Some ir, None, Some tz ->
-        Some (Detected_duo (Duo_irmin_tezedge {irmin_path = ir; tezedge_path = tz}))
+        Some
+          (Detected_duo (Duo_irmin_tezedge {irmin_path = ir; tezedge_path = tz}))
     | Some _, None, None -> Some Detected_irmin
     | None, Some _, _ -> Some Detected_brassaia
     | None, None, Some _ -> Some Detected_tezedge
