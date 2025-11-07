@@ -42,6 +42,25 @@ let config_reset node args =
   let* () = Node.config_reset node args in
   Node.config_show node
 
+let cleanup_context_and_store node =
+  let data_dir = Node.data_dir node in
+  let context_dirs =
+    Tezos_context_ops.Context_ops.known_context_directories ~data_dir
+  in
+  let paths_to_remove =
+    List.sort_uniq
+      String.compare
+      (Filename.concat data_dir "store" :: context_dirs)
+  in
+  match paths_to_remove with
+  | [] -> Lwt.return_unit
+  | paths ->
+      let command =
+        "rm -rf " ^ String.concat " " (List.map Filename.quote paths)
+      in
+      let* _ = Lwt_unix.system command in
+      Lwt.return_unit
+
 (* Checks that the config have the expected keys *)
 let check_config_keys config expected_keys =
   let keys =
@@ -107,8 +126,7 @@ let test_config_update_network () =
     Node.spawn_config_update node [Network "mainnet"]
     |> Process.check_error ~exit_code:124
   in
-  let* _ = Lwt_unix.system ("rm -r " ^ Node.data_dir node ^ "/context") in
-  let* _ = Lwt_unix.system ("rm -r " ^ Node.data_dir node ^ "/store") in
+  let* () = cleanup_context_and_store node in
   Node.config_update node [Network "mainnet"]
 
 let test_config_reset () =
@@ -159,8 +177,7 @@ let test_config_reset_network () =
   let* () =
     Node.spawn_config_reset node [Network "mainnet"] |> Process.check_error
   in
-  let* _ = Lwt_unix.system ("rm -r " ^ Node.data_dir node ^ "/context") in
-  let* _ = Lwt_unix.system ("rm -r " ^ Node.data_dir node ^ "/store") in
+  let* () = cleanup_context_and_store node in
   Node.config_reset node [Network "mainnet"]
 
 type history_mode = {
