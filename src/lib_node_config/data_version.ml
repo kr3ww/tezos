@@ -7,6 +7,7 @@
 (*****************************************************************************)
 
 open Filename.Infix
+module Context_ops = Tezos_context_ops.Context_ops
 
 let store_dir data_dir = data_dir // "store"
 
@@ -83,7 +84,8 @@ end
  *  - 3.0     : change blocks' context hash semantics and introduce
                 context split (upgrade to irmin.3.5) -- v16.0
  *  - 3.1     : change encoding for block store status -- v21.0
- *  - 3.2     : update offset format for cemented files to 64-bit -- v22.0 *)
+ *  - 3.2     : update offset format for cemented files to 64-bit -- v22.0
+ *  - 3.3     : rename Irmin context directory to brassaia_context -- v24.0 *)
 
 (* FIXME https://gitlab.com/tezos/tezos/-/issues/2861
    We should enable the semantic versioning instead of applying
@@ -92,7 +94,131 @@ let v_3_1 = Version.make ~major:3 ~minor:1
 
 let v_3_2 = Version.make ~major:3 ~minor:2
 
-let current_version = v_3_2
+let v_3_3 = Version.make ~major:3 ~minor:3
+
+let current_version = v_3_3
+
+let auto_upgradable_versions = [v_3_2]
+
+let context_kind_to_string = function
+  | `Irmin -> "irmin"
+  | `Brassaia -> "brassaia"
+
+let context_kind_of_string s =
+  match String.lowercase_ascii (String.trim s) with
+  | "irmin" -> Some `Irmin
+  | "brassaia" -> Some `Brassaia
+  | _ -> None
+
+let context_kind_marker ~data_dir ~context_dir_name =
+  Filename.concat data_dir (context_dir_name ^ ".kind")
+
+let read_context_kind ~data_dir ~context_dir_name =
+  let open Lwt_result_syntax in
+  let marker = context_kind_marker ~data_dir ~context_dir_name in
+  let*! exists = Lwt_unix.file_exists marker in
+  if not exists then return_none
+  else
+    let*! contents =
+      Lwt.catch
+        (fun () ->
+          Lwt_io.with_file ~mode:Lwt_io.Input marker (fun ic ->
+              Lwt_io.read_line_opt ic))
+        (fun _exn -> Lwt.return_none)
+    in
+    match contents with
+    | None -> return_none
+    | Some line -> return (context_kind_of_string line)
+
+let write_context_kind ~data_dir ~context_dir_name kind =
+  let open Lwt_result_syntax in
+  let marker = context_kind_marker ~data_dir ~context_dir_name in
+  let*! () =
+    Lwt_io.with_file ~mode:Lwt_io.Output ~perm:0o600 marker (fun oc ->
+        Lwt_io.write_line oc (context_kind_to_string kind))
+  in
+  return_unit
+
+let remove_context_kind_marker ~data_dir ~context_dir_name =
+  let open Lwt_result_syntax in
+  let marker = context_kind_marker ~data_dir ~context_dir_name in
+  let*! exists = Lwt_unix.file_exists marker in
+  if not exists then return_unit
+  else
+    let*! () =
+      Lwt.catch (fun () -> Lwt_unix.unlink marker) (fun _exn -> Lwt.return_unit)
+    in
+    return_unit
+
+let default_duo_layout =
+  {
+    Context_ops.first_backend = Context_ops.Disk_irmin;
+    first_context_path = Some "irmin_context";
+    second_backend = Context_ops.Disk_brassaia;
+    second_context_path = Some "brassaia_context";
+  }
+
+type normalized_duo_layout =
+  | Duo_irmin_brassaia of {irmin_path : string; brassaia_path : string}
+  | Duo_irmin_tezedge of {irmin_path : string; tezedge_path : string}
+
+type detected_backend =
+  | Detected_irmin
+  | Detected_brassaia
+  | Detected_tezedge
+  | Detected_duo of normalized_duo_layout
+
+type dir_backend =
+  | Dir_irmin of string
+  | Dir_brassaia of string
+  | Dir_tezedge of string
+
+let default_duo_path = function
+  | Context_ops.Disk_irmin -> "irmin_context"
+  | Context_ops.Disk_brassaia -> "brassaia_context"
+  | Context_ops.Disk_tezedge -> "tezedge_context"
+
+let duo_backend_path layout backend =
+  let path_opt =
+    if layout.Context_ops.first_backend = backend then layout.first_context_path
+    else if layout.second_backend = backend then layout.second_context_path
+    else None
+  in
+  match path_opt with
+  | Some path when String.trim path <> "" -> path
+  | _ -> default_duo_path backend
+
+let classify_duo_layout layout =
+  let has backend =
+    layout.Context_ops.first_backend = backend
+    || layout.second_backend = backend
+  in
+  let path backend =
+    if has backend then Some (duo_backend_path layout backend) else None
+  in
+  match
+    ( path Context_ops.Disk_irmin,
+      path Context_ops.Disk_brassaia,
+      path Context_ops.Disk_tezedge )
+  with
+  | Some irmin_path, Some brassaia_path, _ ->
+      Ok (Duo_irmin_brassaia {irmin_path; brassaia_path})
+  | Some irmin_path, _, Some tezedge_path ->
+      Ok (Duo_irmin_tezedge {irmin_path; tezedge_path})
+  | _ ->
+      Error
+        "Duo backend must specify Irmin paired with either Brassaia or Tezedge."
+
+type error += Invalid_data_dir_version of Version.t * Version.t
+
+type error += Invalid_data_dir of {data_dir : string; msg : string option}
+
+type error += Could_not_read_data_dir_version of string
+
+type error += Could_not_write_version_file of string
+
+type error +=
+  | Data_dir_needs_upgrade of {expected : Version.t; actual : Version.t}
 
 (* List of upgrade functions from each still supported previous
    version to the current [data_version] above. If this list grows too
@@ -110,22 +236,251 @@ let upgradable_data_version =
     let store_dir = store_dir data_dir in
     Store.Upgrade.v_3_2_upgrade ~store_dir genesis
   in
+  let v_3_3_upgrade ~data_dir _genesis ~chain_name:_ ~sandbox_parameters:_ =
+    let open Lwt_result_syntax in
+    let backend_choice = Context_ops.backend_spec () in
+    let requested_backend =
+      match backend_choice.Context_ops.backend with
+      | Context_ops.Backend_brassaia -> `Brassaia
+      | Context_ops.Backend_irmin -> `Irmin
+      | Context_ops.Backend_duo -> `Duo
+      | Context_ops.Backend_tezedge -> `Skip
+    in
+    let* detected_backend = detect_backend_from_disk ~data_dir in
+    let target_backend, detected_duo_layout =
+      match detected_backend with
+      | Some Detected_irmin -> (`Irmin, None)
+      | Some Detected_brassaia -> (`Brassaia, None)
+      | Some Detected_tezedge -> (`Skip, None)
+      | Some (Detected_duo layout) -> (`Duo, Some layout)
+      | None -> (requested_backend, None)
+    in
+    let context_dir = Filename.concat data_dir "context" in
+    let brassaia_dir = Filename.concat data_dir "brassaia_context" in
+    let fail msg = tzfail (Invalid_data_dir {data_dir; msg = Some msg}) in
+    let rename_dir ~src ~dst =
+      let*! res = Lwt_result.catch (fun () -> Lwt_unix.rename src dst) in
+      match res with
+      | Ok () -> return_unit
+      | Error exn ->
+          tzfail
+            (Invalid_data_dir
+               {
+                 data_dir;
+                 msg =
+                   Some
+                     (Format.asprintf
+                        "failed to rename %s to %s: %s"
+                        src
+                        dst
+                        (Printexc.to_string exn));
+               })
+    in
+    let ensure_kind ~context_dir_name kind =
+      let dir_path = Filename.concat data_dir context_dir_name in
+      let*! exists = Lwt_unix.file_exists dir_path in
+      if exists then write_context_kind ~data_dir ~context_dir_name kind
+      else return_unit
+    in
+    let* () =
+      match target_backend with
+      | `Brassaia ->
+          let*! context_exists = Lwt_unix.file_exists context_dir in
+          let*! brassaia_exists = Lwt_unix.file_exists brassaia_dir in
+          if brassaia_exists && context_exists then
+            fail
+              "Both 'context' and 'brassaia_context' directories exist. Set \
+               TEZOS_CONTEXT_BACKEND=duo if you are migrating a duo setup."
+          else if brassaia_exists then
+            let* () = rename_dir ~src:brassaia_dir ~dst:context_dir in
+            let* () =
+              remove_context_kind_marker
+                ~data_dir
+                ~context_dir_name:"brassaia_context"
+            in
+            write_context_kind ~data_dir ~context_dir_name:"context" `Brassaia
+          else if context_exists then
+            let* existing =
+              read_context_kind ~data_dir ~context_dir_name:"context"
+            in
+            match existing with
+            | Some `Brassaia ->
+                write_context_kind
+                  ~data_dir
+                  ~context_dir_name:"context"
+                  `Brassaia
+            | Some `Irmin ->
+                fail
+                  "The 'context' directory contains an Irmin store but \
+                   TEZOS_CONTEXT_BACKEND requests Brassaia. Please set \
+                   TEZOS_CONTEXT_BACKEND=irmin before running `octez-node \
+                   upgrade storage` or clean the directory."
+            | None ->
+                fail
+                  "Unable to determine the backend stored in the 'context' \
+                   directory. Set TEZOS_CONTEXT_BACKEND=irmin if you were \
+                   previously running with Irmin, or clean the directory \
+                   before upgrading."
+          else return_unit
+      | `Irmin ->
+          let*! context_exists = Lwt_unix.file_exists context_dir in
+          let*! brassaia_exists = Lwt_unix.file_exists brassaia_dir in
+          if brassaia_exists && not context_exists then
+            fail
+              "Only 'brassaia_context' is present but \
+               TEZOS_CONTEXT_BACKEND=irmin. Remove or migrate the Brassaia \
+               context before retrying."
+          else if brassaia_exists && context_exists then
+            fail
+              "Both 'context' and 'brassaia_context' directories exist. Set \
+               TEZOS_CONTEXT_BACKEND=duo if you intend to keep both."
+          else if context_exists then
+            let* existing =
+              read_context_kind ~data_dir ~context_dir_name:"context"
+            in
+            match existing with
+            | Some `Brassaia ->
+                fail
+                  "The 'context' directory is tagged as Brassaia but \
+                   TEZOS_CONTEXT_BACKEND=irmin. Remove or rename it before \
+                   upgrading."
+            | _ ->
+                write_context_kind ~data_dir ~context_dir_name:"context" `Irmin
+          else return_unit
+      | `Duo -> (
+          let* normalized_layout =
+            match detected_duo_layout with
+            | Some layout -> return layout
+            | None ->
+                let layout =
+                  Option.value
+                    ~default:default_duo_layout
+                    backend_choice.Context_ops.duo_disk_layout
+                in
+                (match classify_duo_layout layout with
+                | Ok kind -> return kind | Error msg -> fail msg)
+          in
+          let ensure_directory_exists ~dir_name legacy_candidates =
+            let desired_path = Filename.concat data_dir dir_name in
+            let*! desired_exists = Lwt_unix.file_exists desired_path in
+            if desired_exists then return_unit
+            else
+              let rec promote = function
+                | [] ->
+                    fail
+                      (Format.asprintf
+                         "Missing directory '%s' under %s. Duo mode requires \
+                          this context to already exist."
+                         dir_name
+                         data_dir)
+                | legacy :: rest ->
+                    if String.equal legacy dir_name then promote rest
+                    else
+                      let legacy_path = Filename.concat data_dir legacy in
+                      let*! exists = Lwt_unix.file_exists legacy_path in
+                      if exists then
+                        let* () =
+                          rename_dir ~src:legacy_path ~dst:desired_path
+                        in
+                        let* () =
+                          remove_context_kind_marker
+                            ~data_dir
+                            ~context_dir_name:legacy
+                        in
+                        return_unit
+                      else promote rest
+              in
+              promote legacy_candidates
+          in
+          match normalized_layout with
+          | Duo_irmin_brassaia {irmin_path; brassaia_path} ->
+              let* () =
+                ensure_directory_exists
+                  ~dir_name:irmin_path
+                  ["context"; "irmin_context"]
+              in
+              let* () =
+                ensure_directory_exists
+                  ~dir_name:brassaia_path
+                  ["brassaia_context"]
+              in
+              let* () =
+                write_context_kind ~data_dir ~context_dir_name:irmin_path `Irmin
+              in
+              let* () =
+                write_context_kind
+                  ~data_dir
+                  ~context_dir_name:brassaia_path
+                  `Brassaia
+              in
+              let* () =
+                if irmin_path <> "context" then
+                  remove_context_kind_marker
+                    ~data_dir
+                    ~context_dir_name:"context"
+                else return_unit
+              in
+              let* () =
+                if brassaia_path <> "brassaia_context" then
+                  remove_context_kind_marker
+                    ~data_dir
+                    ~context_dir_name:"brassaia_context"
+                else return_unit
+              in
+              return_unit
+          | Duo_irmin_tezedge {irmin_path; tezedge_path} ->
+              let* () =
+                ensure_directory_exists
+                  ~dir_name:irmin_path
+                  ["context"; "irmin_context"]
+              in
+              let* () =
+                ensure_directory_exists
+                  ~dir_name:tezedge_path
+                  ["tezedge_context"]
+              in
+              let* () =
+                write_context_kind ~data_dir ~context_dir_name:irmin_path `Irmin
+              in
+              if irmin_path <> "context" then
+                remove_context_kind_marker ~data_dir ~context_dir_name:"context"
+              else return_unit)
+      | `Skip -> return_unit
+    in
+    (* Ensure markers are absent for directories that might no longer exist *)
+    let* () =
+      match target_backend with
+      | `Brassaia ->
+          remove_context_kind_marker
+            ~data_dir
+            ~context_dir_name:"brassaia_context"
+      | `Irmin ->
+          remove_context_kind_marker
+            ~data_dir
+            ~context_dir_name:"brassaia_context"
+      | `Duo -> return_unit
+      | `Skip -> return_unit
+    in
+    (* Record the final context kind for the main directory if it exists. *)
+    let* () =
+      match target_backend with
+      | `Brassaia -> ensure_kind ~context_dir_name:"context" `Brassaia
+      | `Irmin -> ensure_kind ~context_dir_name:"context" `Irmin
+      | `Duo -> return_unit
+      | `Skip -> return_unit
+    in
+    return_unit
+  in
   [
     ( v_3_1,
       fun ~data_dir genesis ~chain_name:_ ~sandbox_parameters:_ ->
-        v_3_2_upgrade ~data_dir genesis );
+        let open Lwt_result_syntax in
+        let* () = v_3_2_upgrade ~data_dir genesis in
+        v_3_3_upgrade ~data_dir genesis ~chain_name:() ~sandbox_parameters:() );
+    ( v_3_2,
+      fun ~data_dir genesis ~chain_name ~sandbox_parameters ->
+        v_3_3_upgrade ~data_dir genesis ~chain_name ~sandbox_parameters );
   ]
-
-type error += Invalid_data_dir_version of Version.t * Version.t
-
-type error += Invalid_data_dir of {data_dir : string; msg : string option}
-
-type error += Could_not_read_data_dir_version of string
-
-type error += Could_not_write_version_file of string
-
-type error +=
-  | Data_dir_needs_upgrade of {expected : Version.t; actual : Version.t}
 
 let () =
   register_error_kind
@@ -289,8 +644,90 @@ module Events = struct
       ~pp3:Version.pp
       ("available_version", Version.encoding)
 
+  let context_kind_marker_detected =
+    declare_2
+      ~section
+      ~level:Warning
+      ~name:"context_kind_marker_detected"
+      ~msg:
+        "context directory {directory} already contains a kind marker; assuming \
+         backend {backend}"
+      ("directory", Data_encoding.string)
+      ("backend", Data_encoding.string)
+
   let emit = emit
 end
+
+let classify_dir ~data_dir context_dir_name default_backend =
+  let open Lwt_result_syntax in
+  let marker = context_kind_marker ~data_dir ~context_dir_name in
+  let*! marker_exists = Lwt_unix.file_exists marker in
+  let*! dir_exists =
+    Lwt_unix.file_exists (Filename.concat data_dir context_dir_name)
+  in
+  if not dir_exists && not marker_exists then return_none
+  else if marker_exists then
+    let* kind_opt = read_context_kind ~data_dir ~context_dir_name in
+    let* kind =
+      match kind_opt with
+      | Some kind -> return kind
+      | None ->
+          tzfail
+            (Invalid_data_dir
+               {
+                 data_dir;
+                 msg =
+                   Some
+                     (Format.asprintf
+                        "invalid content in %s.kind marker"
+                        context_dir_name);
+               })
+    in
+    let*! () =
+      Events.(
+        emit
+          context_kind_marker_detected
+          (context_dir_name, context_kind_to_string kind))
+    in
+    match kind with
+    | `Irmin -> return_some (Dir_irmin context_dir_name)
+    | `Brassaia -> return_some (Dir_brassaia context_dir_name)
+  else if dir_exists then
+    match default_backend with
+    | `Irmin -> return_some (Dir_irmin context_dir_name)
+    | `Brassaia -> return_some (Dir_brassaia context_dir_name)
+    | `Tezedge -> return_some (Dir_tezedge context_dir_name)
+  else return_none
+
+let detect_backend_from_disk ~data_dir =
+  let open Lwt_result_syntax in
+  let* context_dir = classify_dir ~data_dir "context" `Irmin in
+  let* brassaia_dir = classify_dir ~data_dir "brassaia_context" `Brassaia in
+  let* tezedge_dir = classify_dir ~data_dir "tezedge_context" `Tezedge in
+  let irmin_name =
+    match context_dir with Some (Dir_irmin name) -> Some name | _ -> None
+  in
+  let brassaia_name =
+    match (context_dir, brassaia_dir) with
+    | Some (Dir_brassaia name), _ -> Some name
+    | _, Some (Dir_brassaia name) -> Some name
+    | _ -> None
+  in
+  let tezedge_name =
+    match tezedge_dir with Some (Dir_tezedge name) -> Some name | _ -> None
+  in
+  let detection =
+    match (irmin_name, brassaia_name, tezedge_name) with
+    | Some ir, Some br, _ ->
+        Some (Detected_duo (Duo_irmin_brassaia {irmin_path = ir; brassaia_path = br}))
+    | Some ir, None, Some tz ->
+        Some (Detected_duo (Duo_irmin_tezedge {irmin_path = ir; tezedge_path = tz}))
+    | Some _, None, None -> Some Detected_irmin
+    | None, Some _, _ -> Some Detected_brassaia
+    | None, None, Some _ -> Some Detected_tezedge
+    | _ -> None
+  in
+  return detection
 
 let version_file data_dir = Filename.concat data_dir version_file_name
 
@@ -424,16 +861,24 @@ let ensure_data_dir ?(mode = Is_compatible) genesis data_dir =
   let* o = ensure_data_dir ~mode data_dir in
   match o with
   | None -> return_unit
-  | Some (version, _) when false ->
-      (* Enable automatic upgrade to avoid users to manually upgrade.
-         This is disabled for the current version. *)
-      let* () =
-        upgrade_data_dir ~data_dir genesis ~chain_name:() ~sandbox_parameters:()
+  | Some (version, upgrade)
+    when Version.(version < current_version)
+         && List.exists (Version.equal version) auto_upgradable_versions -> (
+      let*! () = Events.(emit upgrading_node (version, current_version)) in
+      let*! r =
+        upgrade ~data_dir genesis ~chain_name:() ~sandbox_parameters:()
       in
-      let*! () =
-        Events.(emit finished_upgrading_node (version, current_version))
-      in
-      return_unit
+      match r with
+      | Ok _ ->
+          let* () = write_version_file data_dir in
+          let*! () = Events.(emit update_success ()) in
+          let*! () =
+            Events.(emit finished_upgrading_node (version, current_version))
+          in
+          return_unit
+      | Error e ->
+          let*! () = Events.(emit aborting_upgrade) () in
+          Lwt.return (Error e))
   | Some (version, _) when Version.(version < current_version) ->
       tzfail
         (Data_dir_needs_upgrade {expected = current_version; actual = version})
