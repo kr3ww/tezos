@@ -335,8 +335,13 @@ let eth_subscribe_direct ~(kind : Ethereum_types.Subscription.kind)
         let stream =
           Lwt_stream.filter_map
             (function
-              | Broadcast.Preconfirmed_transaction (Broadcast.Common tx) ->
-                  Some (Ethereum_types.Subscription.NewIncludedTransactions tx)
+              | Broadcast.Preconfirmed_transaction (Broadcast.Common raw) -> (
+                  let res = Transaction_object.decode raw in
+                  match res with
+                  | Ok txn ->
+                      Some
+                        (Ethereum_types.Subscription.NewIncludedTransactions txn)
+                  | Error _ -> None)
               | _ -> None)
             stream
         in

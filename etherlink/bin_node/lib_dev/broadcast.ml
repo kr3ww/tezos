@@ -74,7 +74,7 @@ let notify_finalized_levels ~l1_level ~start_l2_level ~end_l2_level =
   Lwt_watcher.notify message_watcher message
 
 type transaction =
-  | Common of Transaction_object.t
+  | Common of string
   | Delayed of Evm_events.Delayed_transaction.t
 
 let transaction_encoding =
@@ -86,7 +86,7 @@ let transaction_encoding =
         (Tag 0)
         (obj2
            (req "kind" (constant "preconfirmed_transaction"))
-           (req "transaction" Transaction_object.encoding))
+           (req "transaction" string))
         (function Common txn -> Some ((), txn) | _ -> None)
         (fun ((), txn) -> Common txn);
       case

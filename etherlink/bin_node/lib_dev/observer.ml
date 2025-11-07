@@ -111,11 +111,14 @@ let on_timestamp ts =
   return ()
 
 let on_preconfirmation (txn : Broadcast.transaction) =
-  let open Lwt_syntax in
+  let open Lwt_result_syntax in
   Broadcast.notify_preconfirmation txn ;
   let* () =
     match txn with
-    | Common txn -> Events.preconfirmation (Transaction_object.hash txn)
+    | Common txn ->
+        let*? obj = Transaction_object.decode txn in
+        let*! () = Events.preconfirmation (Transaction_object.hash obj) in
+        return_unit
     | Delayed _txn -> return_unit
   in
   Lwt_result_syntax.return_unit

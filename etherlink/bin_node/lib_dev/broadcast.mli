@@ -41,7 +41,7 @@ val notify_finalized_levels :
 
 (** Preconfirmed transaction can either be internal to Etherlink or coming from the delayed inbox  *)
 type transaction =
-  | Common of Transaction_object.t
+  | Common of string
   | Delayed of Evm_events.Delayed_transaction.t
 
 (** Represents a message related to preconfirmed transactions *)

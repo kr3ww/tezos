@@ -643,7 +643,7 @@ let preconfirm_transactions ~(state : Types.state) ~transactions ~timestamp =
         match res with
         | `Drop -> (validation_state, rev_txns)
         | `Keep latest_validation_state ->
-            Broadcast.notify_preconfirmation (Common tx_object) ;
+            Broadcast.notify_preconfirmation (Common raw) ;
             (latest_validation_state, entry :: rev_txns)
         | `Stop -> (validation_state, rev_txns))
     | Tx_queue_types.Michelson _ ->
