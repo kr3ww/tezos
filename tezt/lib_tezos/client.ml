@@ -3248,7 +3248,7 @@ let get_parameter_file ?additional_bootstrap_accounts ?default_accounts_balance
     in
     return (Some parameter_file)
 
-let init_with_node ?path ?admin_path ?name ?node_name ?color ?base_dir
+let init_with_node ?env ?path ?admin_path ?name ?node_name ?color ?base_dir
     ?event_level ?event_sections_levels
     ?(nodes_args = Node.[Connections 0; Synchronisation_threshold 0])
     ?(keys = Constant.all_secret_keys) ?rpc_external ?dal_node ?remote_signer
@@ -3257,6 +3257,7 @@ let init_with_node ?path ?admin_path ?name ?node_name ?color ?base_dir
   | (`Client | `Proxy) as mode ->
       let* node =
         Node.init
+          ?env
           ?name:node_name
           ?event_level
           ?event_sections_levels
@@ -3296,7 +3297,7 @@ let init_with_node ?path ?admin_path ?name ?node_name ?color ?base_dir
       in
       return (node1, client)
 
-let init_with_protocol ?path ?admin_path ?name ?node_name ?color ?base_dir
+let init_with_protocol ?env ?path ?admin_path ?name ?node_name ?color ?base_dir
     ?event_level ?event_sections_levels ?nodes_args
     ?additional_bootstrap_account_count
     ?additional_revealed_bootstrap_account_count ?default_accounts_balance
@@ -3304,6 +3305,7 @@ let init_with_protocol ?path ?admin_path ?name ?node_name ?color ?base_dir
     ~protocol () =
   let* node, client =
     init_with_node
+      ?env
       ?path
       ?admin_path
       ?name

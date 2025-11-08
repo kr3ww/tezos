@@ -239,7 +239,7 @@ val check_error : ?exit_code:int -> ?msg:Base.rex -> t -> unit Lwt.t
     ready. If [restart] is [true], it will stop and restart the node if it is
     already running.  *)
 val run :
-  ?env:string String_map.t ->
+  ?env:Env.t ->
   ?endpoint:string ->
   ?legacy:bool ->
   ?restart:bool ->

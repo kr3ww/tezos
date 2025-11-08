@@ -73,7 +73,7 @@ val ensure_snapshot_opt :
     [~no_check] can be set to skip validity checks during import. If [?delete_snapshot_file]
     is [true], it deletes the snapshot file afterwards. *)
 val import_snapshot :
-  ?env:string String_map.t ->
+  ?env:Env.t ->
   ?delete_snapshot_file:bool ->
   no_check:bool ->
   name:string ->

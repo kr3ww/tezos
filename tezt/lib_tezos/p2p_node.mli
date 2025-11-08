@@ -42,10 +42,7 @@ val wait_for_ready : t -> unit Lwt.t
     of the node.
  *)
 val run :
-  ?env:string String_map.t ->
-  ?event_level:Daemon.Level.default_level ->
-  t ->
-  unit Lwt.t
+  ?env:Env.t -> ?event_level:Daemon.Level.default_level -> t -> unit Lwt.t
 
 (** Create a P2P node.
 

@@ -55,7 +55,7 @@ val init :
   ?data_dir:string ->
   ?identity_file:string ->
   ?dal_config:Tezos_crypto_dal_octez_dal_config.Dal_config.t ->
-  ?env:string String_map.t ->
+  ?env:Env.t ->
   ?migration_offset:int ->
   rpc_external:bool ->
   name:string ->
