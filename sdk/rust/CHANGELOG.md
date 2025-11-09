@@ -17,6 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Add `OperationContent`, `ManagerOperationContent`, `RevealContent`, `TransactionContent` defining operations contents for reveal and transaction.
 - Add `DelegationContent` defining operation content for delegation.
 - Add `OriginationContent` defining operation content for origination.
+- Add `unstable-signing` feature flag to wrap hmac usage.
+- Add `SecretKeySecp256k1` derive public key and sign.
 
 ### Changed
 
