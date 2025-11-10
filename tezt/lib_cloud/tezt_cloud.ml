@@ -324,6 +324,8 @@ module Tezt_cloud_cli = struct
   let proxy = Cli.proxy
 
   let dns_domains = Cli.dns_domains
+
+  let config_file = Cli.config_file
 end
 
 module Artifact_helpers = struct
