@@ -271,8 +271,7 @@ let parse_duo_layout_from_value raw =
     in
     if spec = "" then None else Some (parse_duo_disk_layout ~value:trimmed spec)
 
-let backend_spec () =
-  let backend_value = Sys.getenv_opt backend_variable in
+let backend_spec_from_env backend_value =
   let trimmed_backend = Option.map String.trim backend_value in
   let lower_backend = Option.map String.lowercase_ascii trimmed_backend in
   let parse_duo_layout () =
@@ -299,6 +298,12 @@ let backend_spec () =
         "You tried to initialise the context with %s, this is not a known \
          context. Try `irmin` or `brassaia`"
         other
+
+let backend_spec () = backend_spec_from_env (Sys.getenv_opt backend_variable)
+
+module Internal_for_tests = struct
+  let backend_spec_from_string value = backend_spec_from_env value
+end
 
 let context_dir root =
   let spec = backend_spec () in

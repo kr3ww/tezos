@@ -64,6 +64,10 @@ val do_not_use__brassaia_dir : string -> string
     tasks such as cleanup or snapshotting. *)
 val known_context_directories : data_dir:string -> string list
 
+module Internal_for_tests : sig
+  val backend_spec_from_string : string option -> backend_spec
+end
+
 (** [init] uses an environment variable ('TEZOS_CONTEXT_BACKEND') to select the
     `Disk backend between `Shell and `Brassaia. [data_dir] stands for the root
     directory in which the context directory is expected to be find. *)
