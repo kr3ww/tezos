@@ -35,6 +35,8 @@
    it would be better to read this list from this file. *)
 let evm_executables = ["octez-evm-node"; "etherlink-governance-observer"]
 
+open Tezt_tezos
+
 (* TODO: tezos/tezos#4769
 
    We should be able to get the Version flag string from the Node
@@ -109,3 +111,143 @@ let register_protocol_independent () =
   let error_msg = executable_name ^ ": expected version %R, got %L" in
   Check.((version = expected_version) ~__LOC__ string ~error_msg) ;
   unit
+
+let legacy_version = "23.2"
+
+let legacy_tag = "v23_2"
+
+let legacy_cache_key = "octez-v23.2-linux-x86_64"
+
+let legacy_url =
+  "https://gitlab.com/tezos/tezos/-/package_files/226917854/download"
+
+let import_key client Account.{alias; secret_key; _} =
+  Client.import_secret_key client secret_key ~alias
+
+let storage_upgrade_from_legacy =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Storage upgrade from v23.2 static bundle"
+    ~tags:[Tag.layer1; "binary"; "upgrade"; legacy_tag; "manual"]
+    ~uses:(fun _ -> [Constant.octez_node; Constant.octez_client])
+  @@ fun protocol ->
+  let head_source =
+    Binary_source.of_local_dir Tezt_wrapper.Base.project_root
+  in
+  Log.info "Fetching legacy bundle %s" legacy_version ;
+  let* legacy_source =
+    Binary_source.from_url
+      ~cache_key:legacy_cache_key
+      ~url:legacy_url
+      ~label:legacy_version
+      ()
+  in
+  Log.info
+    "Legacy binaries available under %s"
+    (Binary_source.root legacy_source) ;
+  let node_arguments =
+    [
+      Node.Synchronisation_threshold 0;
+      Node.Private_mode;
+      Node.Connections 0;
+    ]
+  in
+  Log.info "Bootstrapping sandbox with legacy binaries" ;
+  let* legacy_node =
+    Node.init
+      ~binary_source:legacy_source
+      ~name:"legacy-node"
+      ~net_addr:Constant.default_host
+      node_arguments
+  in
+  let legacy_client =
+    Client.create
+      ~binary_source:legacy_source
+      ~endpoint:(Client.Node legacy_node)
+      ()
+  in
+  let* () = import_key legacy_client Constant.activator in
+  let* () = import_key legacy_client Constant.bootstrap1 in
+  Log.info
+    "Activating protocol %s with legacy binaries"
+    (Protocol.name protocol) ;
+  let* () =
+    Client.activate_protocol_and_wait
+      ~protocol
+      legacy_client
+  in
+  let* _ = Node.wait_for_level legacy_node 1 in
+  let target_level = 5 in
+  Log.info "Baking until level %d with legacy binaries" target_level ;
+  let rec bake_until level =
+    if level >= target_level then Lwt.return_unit
+    else (
+  Log.info "Legacy bake request from level %d" level ;
+      let* new_level =
+        Client.bake_for_and_wait_level
+          ~keys:[Constant.bootstrap1.alias]
+          ~minimal_timestamp:true
+          ~node:legacy_node
+          legacy_client
+      in
+  Log.info "Legacy bake advanced from level %d to %d" level new_level ;
+      if new_level <= level then
+        Test.fail "Bake did not progress: expected > %d, got %d" level new_level ;
+      bake_until new_level)
+  in
+  let* () = bake_until 1 in
+  Log.info "Legacy node reached level %d" target_level ;
+  let data_dir = Node.data_dir legacy_node in
+  Log.info "Legacy node data dir: %s" data_dir ;
+  let net_port = Node.net_port legacy_node in
+  let rpc_port = Node.rpc_port legacy_node in
+  let* () = Node.terminate legacy_node in
+  Log.info "Running storage upgrade with head binaries" ;
+  let upgraded_node =
+    Node.create
+      ~binary_source:head_source
+      ~name:"upgraded-node"
+      ~data_dir
+      ~net_addr:Constant.default_host
+      ~net_port
+      ~rpc_port
+      node_arguments
+  in
+  let* () = Node.upgrade_storage upgraded_node in
+  let* () = Node.run upgraded_node node_arguments in
+  let* () = Node.wait_for_ready upgraded_node in
+  let head_client =
+    Client.create
+      ~binary_source:head_source
+      ~endpoint:(Client.Node upgraded_node)
+      ()
+  in
+  let* () = import_key head_client Constant.bootstrap1 in
+  let* current_level = Client.level head_client in
+  Check.
+    ( (current_level = target_level)
+    ~__LOC__
+    ~error_msg:"expected level %R, got %L"
+    int ) ;
+  Log.info "Baking once with head binaries" ;
+  let* final_level =
+    Client.bake_for_and_wait_level
+      ~keys:[Constant.bootstrap1.alias]
+      ~minimal_timestamp:true
+      ~node:upgraded_node
+      head_client
+  in
+  Check.
+    ( (final_level = target_level + 1)
+    ~__LOC__
+    ~error_msg:"expected level %R, got %L"
+    int ) ;
+  Log.info "Migration succeeded, new level is %d" final_level ;
+  let* () = Node.terminate upgraded_node in
+  unit
+
+let register ~protocols =
+  let selected =
+    List.filter (fun protocol -> Protocol.(protocol = S023)) protocols
+  in
+  storage_upgrade_from_legacy selected
