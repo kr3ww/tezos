@@ -9,10 +9,15 @@ OPAM_VERSION="${OPAM_VERSION:?"Please call this script with OPAM_VERSION"}"
 # Architecture detection
 ARCH=$(uname -m)
 case "$ARCH" in
-i386 | i686 | x86_64)
+i686)
   PLATFORM="i686"
   BINARY_URL="https://github.com/ocaml/opam/releases/download/${OPAM_VERSION}/opam-${OPAM_VERSION}-i686-linux"
   EXPECTED_SHA256="fa64561eb1b3128a825dd4b8a4a6143d77485d2ab373ca393e948d9a62668afa"
+  ;;
+x86_64)
+  PLATFORM="x86_64"
+  BINARY_URL="https://github.com/ocaml/opam/releases/download/${OPAM_VERSION}/opam-${OPAM_VERSION}-x86_64-linux"
+  EXPECTED_SHA256="324e78e3f33efeba279aacf9f9610cfec7b2df7d7e0e1640f75f09de85f96cc9"
   ;;
 aarch64)
   PLATFORM="arm64"
