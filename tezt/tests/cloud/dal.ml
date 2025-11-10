@@ -1515,7 +1515,8 @@ let register (module Cli : Scenarios_cli.Dal) =
       @ Option.fold
           ~none:[]
           ~some:(fun x -> [x])
-          configuration.bootstrap_dal_node_identity_file)
+          configuration.bootstrap_dal_node_identity_file
+      @ Option.fold ~none:[] ~some:(fun x -> [x]) Tezt_cloud_cli.config_file)
     ~proxy_args:
       (match configuration.fundraiser with
       | None -> []

@@ -293,6 +293,9 @@ module Tezt_cloud_cli : sig
 
   (** Equivalent to [Cli.dns_domains] *)
   val dns_domains : string list
+
+  (** Equivalent to [Cli.config_file] *)
+  val config_file : string option
 end
 
 module Artifact_helpers : sig
