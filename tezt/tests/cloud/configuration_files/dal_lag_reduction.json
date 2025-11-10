@@ -14,7 +14,7 @@
   "keep_alive": false,
   "vm_base_port": 30000,
   "ports_per_vm": 50,
-  "proxy": false,
+  "proxy": true,
   "os": "cos",
   "grafana": false,
   "grafana_legacy_source": false,
@@ -46,9 +46,10 @@
       { "stake": {
           "network": "mainnet",
           "max_nb_bakers": 5 },
-        "producers": 2,
+        "producers": 3,
         "producer_machine_type": "c2-standard-4",
-        "echo_rollups": 2
+        "echo_rollups": 1,
+        "attestation_lag": 5
       }
     ],
   "tc_delay": [ 0.01, 0.15 ],
