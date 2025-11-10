@@ -51,6 +51,7 @@ let register_protocol_independent_tests () =
   Client_config.register_protocol_independent () ;
   Client_keys.register_protocol_independent () ;
   Client_chain_id.register_protocol_independent () ;
+  Context_backend.register () ;
   Config.register () ;
   Demo_protocols.register () ;
   Injection.register_protocol_independent () ;

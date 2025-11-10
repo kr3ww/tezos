@@ -362,10 +362,7 @@ let detect_backend_from_disk ~data_dir =
   in
   let rec collect_from_markers irmin_acc brassaia_acc tezedge_acc = function
     | [] ->
-        return
-          ( List.rev irmin_acc,
-            List.rev brassaia_acc,
-            List.rev tezedge_acc )
+        return (List.rev irmin_acc, List.rev brassaia_acc, List.rev tezedge_acc)
     | dir_name :: rest ->
         let* kind_opt =
           read_context_kind ~data_dir ~context_dir_name:dir_name
@@ -382,17 +379,11 @@ let detect_backend_from_disk ~data_dir =
             else
               match kind_opt with
               | Some `Irmin ->
-                  ( add_unique dir_name irmin_acc,
-                    brassaia_acc,
-                    tezedge_acc )
+                  (add_unique dir_name irmin_acc, brassaia_acc, tezedge_acc)
               | Some `Brassaia ->
-                  ( irmin_acc,
-                    add_unique dir_name brassaia_acc,
-                    tezedge_acc )
+                  (irmin_acc, add_unique dir_name brassaia_acc, tezedge_acc)
               | Some `Tezedge ->
-                  ( irmin_acc,
-                    brassaia_acc,
-                    add_unique dir_name tezedge_acc )
+                  (irmin_acc, brassaia_acc, add_unique dir_name tezedge_acc)
               | None -> (irmin_acc, brassaia_acc, tezedge_acc)
           in
           return acc
@@ -405,7 +396,7 @@ let detect_backend_from_disk ~data_dir =
   let pick preferred markers =
     match preferred with
     | Some _ -> preferred
-    | None -> (match markers with name :: _ -> Some name | [] -> None)
+    | None -> ( match markers with name :: _ -> Some name | [] -> None)
   in
   let irmin_name =
     pick
@@ -416,15 +407,18 @@ let detect_backend_from_disk ~data_dir =
     let preferred =
       match context_dir with
       | Some (Dir_brassaia name) -> Some name
-      | _ -> (match brassaia_dir with
-              | Some (Dir_brassaia name) -> Some name
-              | _ -> None)
+      | _ -> (
+          match brassaia_dir with
+          | Some (Dir_brassaia name) -> Some name
+          | _ -> None)
     in
     pick preferred brassaia_markers
   in
   let tezedge_name =
     pick
-      (match tezedge_dir with Some (Dir_tezedge name) -> Some name | _ -> None)
+      (match tezedge_dir with
+      | Some (Dir_tezedge name) -> Some name
+      | _ -> None)
       tezedge_markers
   in
   let detection =

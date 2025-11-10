@@ -72,11 +72,13 @@ module Internal_for_tests : sig
     dir_name:string ->
     disk_backend ->
     (unit, string) result Lwt.t
+
   val classify_duo_layout_from_string : string option -> (unit, string) result
 end
-(** [init] uses an environment variable ('TEZOS_CONTEXT_BACKEND') to select the
-    `Disk backend between `Shell and `Brassaia. [data_dir] stands for the root
-    directory in which the context directory is expected to be find. *)
+
+(** Uses the ['TEZOS_CONTEXT_BACKEND'] env variable to select the disk backend
+    between Shell and Brassaia. [data_dir] stands for the root directory in
+    which the context directory is expected to be found. *)
 val init :
   kind:[< `Brassaia | `Brassaia_memory | `Disk | `Memory > `Disk `Memory] ->
   ?patch_context:(t -> (t, tztrace) result Lwt.t) ->

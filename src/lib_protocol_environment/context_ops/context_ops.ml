@@ -271,8 +271,7 @@ let parse_duo_layout_from_value raw =
     in
     if spec = "" then None else Some (parse_duo_disk_layout ~value:trimmed spec)
 
-let backend_spec () =
-  let backend_value = Sys.getenv_opt backend_variable in
+let backend_spec_from_env backend_value =
   let trimmed_backend = Option.map String.trim backend_value in
   let lower_backend = Option.map String.lowercase_ascii trimmed_backend in
   let parse_duo_layout () =
