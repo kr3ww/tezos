@@ -68,6 +68,17 @@ variable "prometheus_port" {
   default     = 9090
 }
 
+variable "nofile_soft" {
+  type        = number
+  description = "Soft RLIMIT_NOFILE for containers"
+  default     = 4096
+}
+
+variable "nofile_hard" {
+  type        = number
+  description = "Hard RLIMIT_NOFILE for containers"
+  default     = 4096
+}
 
 # Those values should not be modified
 locals {
@@ -370,6 +381,30 @@ resource "google_compute_instance_template" "default" {
       scheduling
     ]
   }
+
+  metadata_startup_script = <<-EOF
+#!/bin/bash
+set -euo pipefail
+
+cat >/etc/docker/daemon.json <<JSON
+{
+  "default-ulimits": {
+    "nofile": { "Name": "nofile", "Soft": ${var.nofile_soft}, "Hard": ${var.nofile_hard} }
+  }
+}
+JSON
+
+mkdir -p /etc/systemd/system/docker.service.d
+cat >/etc/systemd/system/docker.service.d/override.conf <<EOT
+[Service]
+LimitNOFILE=${var.nofile_hard}
+EOT
+
+systemctl stop konlet-startup.service 2>/dev/null || true
+systemctl daemon-reload || true
+systemctl restart docker || true
+systemctl start konlet-startup.service 2>/dev/null || true
+EOF
 }
 
 # This module deploys a set of VM using the same blueprint

@@ -60,7 +60,7 @@ module Remote = struct
            Hence, we relaunch the function from the start to perform [docker ps] again. *)
         wait_docker_running ~vm_name ())
 
-  let workspace_deploy ~workspace_name ~number_of_vms ~vm_configuration
+  let workspace_deploy ~workspace_name ~number_of_vms ~ulimit ~vm_configuration
       ~configurations =
     let* () = Terraform.VM.Workspace.select workspace_name in
     let* docker_image =
@@ -86,6 +86,7 @@ module Remote = struct
         ~docker_image
         ~prometheus_port
         ~os
+        ~ulimit
     in
     let names =
       List.init number_of_vms (fun i ->
@@ -165,6 +166,7 @@ module Remote = struct
         ~vm_configuration:configuration.Agent.Configuration.vm
         ~configurations:[configuration]
         ~number_of_vms:1
+        ~ulimit:(Some {soft = 65536; hard = 65536})
     in
     match agents with [agent] -> Lwt.return agent | _ -> assert false
 
@@ -215,6 +217,7 @@ module Remote = struct
                  ~number_of_vms
                  ~vm_configuration
                  ~configurations
+                 ~ulimit:None
              in
              agents
              |> List.iter (fun agent ->

@@ -31,6 +31,7 @@ module VM : sig
   val init : unit -> unit Lwt.t
 
   val deploy :
+    ulimit:Types.ulimit option ->
     auto_approve:bool ->
     max_run_duration:int option ->
     machine_type:string ->

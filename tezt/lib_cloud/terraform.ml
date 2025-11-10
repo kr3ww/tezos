@@ -198,7 +198,7 @@ module VM = struct
     let () = Log.report "Terraform.VM.init" in
     Process.run ~name ~color "terraform" (chdir Path.terraform_vm @ ["init"])
 
-  let deploy ~auto_approve ~max_run_duration ~machine_type ~base_port
+  let deploy ~ulimit ~auto_approve ~max_run_duration ~machine_type ~base_port
       ~ports_per_vm ~number_of_vms ~docker_image ~os ~prometheus_port =
     let* project_id = Gcloud.project_id () in
     let max_run_duration =
@@ -206,8 +206,19 @@ module VM = struct
       | None -> []
       | Some value -> ["--var"; Format.asprintf "max_run_duration=%d" value]
     in
+    let ulimit =
+      match ulimit with
+      | None -> []
+      | Some {hard; soft} ->
+          [
+            "--var";
+            Format.asprintf "nofile_soft=%d" soft;
+            "--var";
+            Format.asprintf "nofile_hard=%d" hard;
+          ]
+    in
     let args =
-      max_run_duration
+      max_run_duration @ ulimit
       @ [
           "--var";
           Format.asprintf "base_port=%d" base_port;

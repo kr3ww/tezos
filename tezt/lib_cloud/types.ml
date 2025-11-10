@@ -122,3 +122,5 @@ type notifier =
       slack_bot_token : string;
       slack_channel_id : string;
     }
+
+type ulimit = {hard : int; soft : int}
