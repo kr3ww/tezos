@@ -9006,6 +9006,12 @@ let rollup_node_injects_dal_slots _protocol parameters dal_node sc_node
     @@ Sc_rollup_rpc.post_local_dal_batcher_injection
          ~messages:["Hello DAL from a Smart Rollup"]
   in
+  let* manager_ops =
+    Node.RPC.call node
+    @@ RPC.get_chain_block_operations_validation_pass ~validation_pass:3 ()
+  in
+  Log.info "GABRIEL: JSON PRINTING LEVEL : 2" ;
+  Log.info "%s" (JSON.encode manager_ops) ;
   (* We need to bake once to get the commitment injected and once more to have it
      included in a block. *)
   let* () =
@@ -9015,6 +9021,14 @@ let rollup_node_injects_dal_slots _protocol parameters dal_node sc_node
         let* _level =
           Sc_rollup_node.wait_for_level ~timeout:10. sc_node level
         in
+        let* manager_ops =
+          Node.RPC.call node
+          @@ RPC.get_chain_block_operations_validation_pass
+               ~validation_pass:3
+               ()
+        in
+        Log.info "GABRIEL: JSON PRINTING LEVEL : %d" level ;
+        Log.info "%s" (JSON.encode manager_ops) ;
         unit)
   in
   let* () =
@@ -9024,6 +9038,14 @@ let rollup_node_injects_dal_slots _protocol parameters dal_node sc_node
         let* _level =
           Sc_rollup_node.wait_for_level ~timeout:10. sc_node level
         in
+        let* manager_ops =
+          Node.RPC.call node
+          @@ RPC.get_chain_block_operations_validation_pass
+               ~validation_pass:3
+               ()
+        in
+        Log.info "GABRIEL: JSON PRINTING LEVEL : %d" level ;
+        Log.info "%s" (JSON.encode manager_ops) ;
         unit)
   in
   let* metadata = Node.RPC.(call node @@ get_chain_block_metadata ()) in

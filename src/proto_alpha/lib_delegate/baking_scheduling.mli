@@ -51,6 +51,13 @@ val retry :
   'a ->
   'b tzresult Lwt.t
 
+val register_dal_profiles :
+  #Protocol_client_context.full ->
+  Tezos_rpc.Context.generic option ->
+  Dal_attestable_slots_worker.t ->
+  Baking_state_types.Key.t trace ->
+  (unit, error trace) result Lwt.t
+
 (** [run context ?canceler ?stop_on_event ?on_error ?constants chain
     baking_configuration consensus_keys] is the entry point of the baker
     automaton. This function performs the following tasks:

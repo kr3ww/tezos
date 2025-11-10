@@ -299,10 +299,57 @@ let prune_cache_before state ~prune_level =
     state.cache ;
   Lwt.return_unit
 
-let get_dal_attestable_slots state dal_node_rpc_ctxt ~attestation_level
+(* PRINTING *)
+
+(* Pretty-printers for debugging the DAL attestable-slots cache *)
+
+let dump_cache (state : t) =
+  let string_of_delegate (d : Delegate_id.t) =
+    Signature.Public_key_hash.to_b58check (Delegate_id.to_pkh d)
+  in
+  let string_of_slots (slots : bool list) =
+    let len = List.length slots in
+    let b = Bytes.create len in
+    let rec fill i = function
+      | [] -> ()
+      | true :: tl ->
+          Bytes.set b i '1' ;
+          fill (i + 1) tl
+      | false :: tl ->
+          Bytes.set b i '0' ;
+          fill (i + 1) tl
+    in
+    fill 0 slots ;
+    Bytes.unsafe_to_string b
+  in
+  Stdlib.Hashtbl.iter
+    (fun attested_level (by_delegate : slots_by_delegate) ->
+      Format.eprintf "attestation_level=%ld\n%!" attested_level ;
+      Delegate_id.Table.iter
+        (fun del v ->
+          match v with
+          | Types.Not_in_committee ->
+              Format.eprintf
+                "  %s: Not_in_committee\n%!"
+                (string_of_delegate del)
+          | Types.Attestable_slots {slots; published_level} ->
+              Format.eprintf
+                "  %s: published=%ld slots=%s\n%!"
+                (string_of_delegate del)
+                published_level
+                (string_of_slots slots))
+        by_delegate)
+    state.cache
+
+(* END PRINTING *)
+
+let get_dal_attestable_slots state _dal_node_rpc_ctxt ~attestation_level
     delegate_ids =
   let open Lwt_syntax in
-  let* () = update_streams_subscriptions state dal_node_rpc_ctxt delegate_ids in
+  Format.eprintf
+    "Search in cache for attestation level : %ld@."
+    attestation_level ;
+  dump_cache state ;
   let* dal_attestable_slots =
     let empty_slots = Stdlib.List.init state.number_of_slots (fun _ -> false) in
     Lwt_mutex.with_lock state.lock @@ fun () ->
