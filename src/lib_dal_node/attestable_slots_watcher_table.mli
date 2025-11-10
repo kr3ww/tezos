@@ -46,14 +46,6 @@ val notify_no_shards_assigned :
 val notify_slot_has_trap :
   t -> Signature.public_key_hash -> slot_id:slot_id -> unit
 
-(** [notify_backfill_payload t pkh ~backfill_payload] pushes a [Backfill] event for
-      [~backfill_payload] to the stream for [pkh], if present. *)
-val notify_backfill_payload :
-  t ->
-  Signature.public_key_hash ->
-  backfill_payload:Attestable_event.backfill_payload ->
-  unit
-
 (** [remove t pkh] removes the watcher entry for [pkh] from [t] if present. *)
 val remove : t -> Signature.public_key_hash -> unit
 

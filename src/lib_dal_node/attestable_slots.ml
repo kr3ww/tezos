@@ -263,18 +263,20 @@ let subscribe ctxt ~pkh =
   in
   let watcher = T.get_or_init attestable_slots_watcher_table pkh proto_params in
   let stream, stopper = Lwt_watcher.create_stream (T.get_stream watcher) in
-  let* () =
-    let* backfill_payload = get_backfill_payload ctxt ~pkh in
-    match backfill_payload with
-    | Ok backfill_payload ->
-        T.notify_backfill_payload
-          attestable_slots_watcher_table
-          pkh
-          ~backfill_payload ;
-        return_unit
-    | Error error -> Event.emit_backfill_error ~error
+  let sent_backfill = ref false in
+  let next () =
+    let module E = Types.Attestable_event in
+    if not !sent_backfill then (
+      sent_backfill := true ;
+      let* backfill_payload = get_backfill_payload ctxt ~pkh in
+      match backfill_payload with
+      | Ok backfill_payload -> return (Some (E.Backfill {backfill_payload}))
+      | Error error ->
+          let* () = Event.emit_backfill_error ~error in
+          let empty = E.{slot_ids = []; no_shards_attestation_levels = []} in
+          return (Some (E.Backfill {backfill_payload = empty})))
+    else Lwt_stream.get stream
   in
-  let next () = Lwt_stream.get stream in
   let shutdown () =
     (* stop this stream, then possibly remove the whole watcher if last subscriber *)
     Lwt_watcher.shutdown stopper ;

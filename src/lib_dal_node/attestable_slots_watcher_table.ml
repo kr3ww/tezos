@@ -79,12 +79,6 @@ let notify_slot_has_trap t pkh ~slot_id =
         SlotIdSet.add watcher.notified_slots slot_id ;
         Lwt_watcher.notify watcher.stream (Slot_has_trap {slot_id}))
 
-let notify_backfill_payload t pkh ~backfill_payload =
-  match Signature.Public_key_hash.Table.find t pkh with
-  | None -> ()
-  | Some watcher ->
-      Lwt_watcher.notify watcher.stream (Backfill {backfill_payload})
-
 let remove = Signature.Public_key_hash.Table.remove
 
 let elements = Signature.Public_key_hash.Table.to_seq_keys
