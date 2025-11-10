@@ -32,7 +32,10 @@ let container_forward_tx (type f) ~(chain_family : f L2_types.chain_family)
 
       let nonce ~next_nonce _address = Lwt_result.return next_nonce
 
-      let add ?wait_confirmation:_ ~next_nonce:_ _tx_object ~raw_tx =
+      let add_wait_confirmation_wakener _hash ~wait_confirmation_wakener:_ =
+        Lwt_result_syntax.return_unit
+
+      let add ?wait_confirmation_wakener:_ ~next_nonce:_ _tx_object ~raw_tx =
         match evm_node_endpoint with
         | Some evm_node_endpoint ->
             Injector.send_raw_transaction

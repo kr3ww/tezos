@@ -16,6 +16,13 @@ val send_raw_transaction :
   raw_tx:string ->
   (Ethereum_types.hash, string) result tzresult Lwt.t
 
+val inject_wait_tx_confirmation :
+  keep_alive:bool ->
+  timeout:float ->
+  base:Uri.t ->
+  hash:Ethereum_types.hash ->
+  (unit, string) result tzresult Lwt.t
+
 val inject_transaction :
   keep_alive:bool ->
   timeout:float ->

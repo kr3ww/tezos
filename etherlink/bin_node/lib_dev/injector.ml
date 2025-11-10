@@ -47,6 +47,12 @@ let send_raw_transaction_request raw_tx =
     ~input_encoding:Send_raw_transaction.input_encoding
     (Ethereum_types.hex_encode_string raw_tx)
 
+let inject_wait_tx_confirmation_request hash =
+  construct_rpc_call
+    ~method_:Wait_tx_confirmation.method_
+    ~input_encoding:Wait_tx_confirmation.input_encoding
+    hash
+
 let inject_transaction_request tx_object raw_tx wait_confirmation =
   construct_rpc_call
     ~method_:Inject_transaction.method_
@@ -67,6 +73,15 @@ let send_raw_transaction ~keep_alive ~timeout ~base ~raw_tx =
     ~path:Resto.Path.root
     (send_raw_transaction_request raw_tx)
     Send_raw_transaction.output_encoding
+
+let inject_wait_tx_confirmation ~keep_alive ~timeout ~base ~hash =
+  call_rpc_service
+    ~keep_alive
+    ~timeout
+    ~base
+    ~path:Resto.Path.(root / "private")
+    (inject_wait_tx_confirmation_request hash)
+    Wait_tx_confirmation.output_encoding
 
 let inject_transaction ~keep_alive ~timeout ~base ~tx_object ~raw_tx
     ~wait_confirmation =

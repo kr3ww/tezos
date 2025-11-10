@@ -770,16 +770,17 @@ let process_trace_result trace =
       rpc_error (Rpc_errors.internal_error msg)
 
 let send_raw_transaction (type f)
-    (tx_container : f Services_backend_sig.tx_container) ~wait_confirmation =
+    (tx_container : f Services_backend_sig.tx_container)
+    ?wait_confirmation_wakener =
   let open Lwt_result_syntax in
-  let f raw_tx =
+  fun raw_tx ->
     let txn = Ethereum_types.hex_to_bytes raw_tx in
     let* is_valid = Prevalidator.prevalidate_raw_transaction txn in
     match is_valid with
     | Error err ->
         let*! () = Tx_pool_events.invalid_transaction ~transaction:raw_tx in
-        rpc_error (Rpc_errors.transaction_rejected err None)
-    | Ok {next_nonce; transaction_object} -> (
+        return (Error err)
+    | Ok {next_nonce; transaction_object} ->
         Octez_telemetry.Trace.(
           add_attrs (fun () ->
               Telemetry.Attributes.
@@ -792,19 +793,11 @@ let send_raw_transaction (type f)
               failwith
                 "Unsupported JSONRPC method in Tezlink: sendRawTransaction"
         in
-        let* tx_hash =
-          Tx_container.add
-            ~next_nonce
-            transaction_object
-            ~raw_tx
-            ~wait_confirmation
-        in
-        match tx_hash with
-        | Ok tx_hash -> rpc_ok tx_hash
-        | Error reason ->
-            rpc_error (Rpc_errors.transaction_rejected reason None))
-  in
-  f
+        Tx_container.add
+          ?wait_confirmation_wakener
+          ~next_nonce
+          transaction_object
+          ~raw_tx
 
 let dispatch_request (type f) ~websocket
     (rpc_server_family : f Rpc_types.rpc_server_family)
@@ -1166,51 +1159,82 @@ let dispatch_request (type f) ~websocket
                     transactions"
                    None
             else
-              let f =
-                send_raw_transaction tx_container ~wait_confirmation:false
+              let f raw_tx =
+                let* tx_hash = send_raw_transaction tx_container raw_tx in
+                match tx_hash with
+                | Ok tx_hash -> rpc_ok tx_hash
+                | Error reason ->
+                    rpc_error (Rpc_errors.transaction_rejected reason None)
               in
               build_with_input ~f module_ parameters
         | Send_raw_transaction_sync.Method ->
-            let f (raw_tx, timeout) =
-              let promise =
-                send_raw_transaction tx_container raw_tx ~wait_confirmation:true
+            if not config.experimental_features.enable_send_raw_transaction then
+              Telemetry.Jsonrpc.return_error
+              @@ Rpc_errors.transaction_rejected
+                   "the node is in read-only mode, it doesn't accept \
+                    transactions"
+                   None
+            else
+              let f (raw_tx, timeout) =
+                let with_timeout f =
+                  match timeout with
+                  | 0L -> f ()
+                  (* no timeout means it uses the default timeout of
+                     the tx_queue. *)
+                  | timeout ->
+                      let timeout = Int64.to_float timeout in
+                      (*milliseconds to seconds*)
+                      let timeout = timeout /. 1000. in
+                      Lwt.catch
+                        (fun () -> Lwt_unix.with_timeout timeout f)
+                        (function
+                          | Lwt_unix.Timeout ->
+                              return
+                              @@ rpc_error
+                                   (Rpc_errors.transaction_rejected
+                                      (Format.sprintf
+                                         "The transaction wasn't included \
+                                          after %d ms"
+                                         (int_of_float timeout))
+                                      None)
+                          | exn -> Lwt.fail exn)
+                in
+                with_timeout @@ fun () ->
+                let wait_confirmation, wait_confirmation_wakener =
+                  Lwt.wait ()
+                in
+                let* tx_hash =
+                  send_raw_transaction
+                    ~wait_confirmation_wakener
+                    tx_container
+                    raw_tx
+                in
+                match tx_hash with
+                | Error reason ->
+                    return
+                      (rpc_error (Rpc_errors.transaction_rejected reason None))
+                | Ok tx_hash ->
+                    let get_receipt = function
+                      | Error reason ->
+                          rpc_error
+                            (Rpc_errors.transaction_rejected reason None)
+                      | Ok () -> (
+                          let* receipt =
+                            Backend_rpc.Etherlink_block_storage
+                            .transaction_receipt
+                              tx_hash
+                          in
+                          match receipt with
+                          | Some receipt -> rpc_ok receipt
+                          | None ->
+                              rpc_error
+                                (Rpc_errors.transaction_rejected
+                                   "Transaction not found"
+                                   None))
+                    in
+                    return @@ Lwt_result.bind wait_confirmation get_receipt
               in
-              let* hash =
-                match timeout with
-                | 0L -> promise
-                | timeout ->
-                    let timeout = Int64.to_float timeout in
-                    (*milliseconds to seconds*)
-                    let timeout = timeout /. 1000. in
-                    Lwt.catch
-                      (fun () ->
-                        Lwt_unix.with_timeout timeout (fun () -> promise))
-                      (function
-                        | Lwt_unix.Timeout ->
-                            rpc_error
-                              (Rpc_errors.transaction_rejected
-                                 (Format.sprintf
-                                    "The transaction was added to the mempool \
-                                     but wasn't processed in %d ms"
-                                    (int_of_float timeout))
-                                 None)
-                        | exn -> Lwt.fail exn)
-              in
-              match hash with
-              | Ok hash -> (
-                  let* receipt =
-                    Backend_rpc.Etherlink_block_storage.transaction_receipt hash
-                  in
-                  match receipt with
-                  | Some receipt -> rpc_ok receipt
-                  | None ->
-                      rpc_error
-                        (Rpc_errors.transaction_rejected
-                           "Transaction not found"
-                           None))
-              | Error reason -> rpc_error reason
-            in
-            build_with_input ~f module_ parameters
+              build_with_input_and_lazy_output ~f module_ parameters
         | Eth_call.Method ->
             let f (call, block_param, state_override) =
               let* call_result =
@@ -1300,7 +1324,7 @@ let dispatch_request (type f) ~websocket
               rpc_ok logs
             in
             build_with_input ~f module_ parameters
-            (* Internal RPC methods *)
+        (* Internal RPC methods *)
         | Kernel_version.Method ->
             let f (_ : unit option) =
               let* kernel_version = Backend_rpc.kernel_version () in
@@ -1461,12 +1485,46 @@ let dispatch_private_request (type f) ~websocket
                    (Format.sprintf "Block production failed"))
         in
         build ~f module_ parameters
+    | Method (Wait_tx_confirmation.Method, module_) ->
+        let open Lwt_result_syntax in
+        let f hash =
+          Octez_telemetry.Trace.(
+            add_attrs (fun () -> Telemetry.Attributes.[Transaction.hash hash])) ;
+          let* (module Tx_container) =
+            match tx_container with
+            | Evm_tx_container m -> return m
+            | Michelson_tx_container _ ->
+                failwith
+                  "Unsupported JSONRPC method in Tezlink: waitTxConfirmation"
+          in
+          let wait_confirmation, wait_confirmation_wakener = Lwt.wait () in
+          let* () =
+            Tx_container.add_wait_confirmation_wakener
+              hash
+              ~wait_confirmation_wakener
+          in
+          return
+          @@ Lwt_result.bind wait_confirmation (function
+               | Ok () -> rpc_ok ()
+               | Error reason -> (
+                   let* receipt =
+                     Backend_rpc.Etherlink_block_storage.transaction_receipt
+                       hash
+                   in
+                   match receipt with
+                   | Some _ -> rpc_ok ()
+                   | None ->
+                       rpc_error (Rpc_errors.transaction_rejected reason None)))
+        in
+        build_with_input_and_lazy_output ~f module_ parameters
     | Method (Inject_transaction.Method, module_) ->
         let open Lwt_result_syntax in
         let f
             ( (transaction_object : Transaction_object.t),
               raw_txn,
-              wait_confirmation ) =
+              wait_confirmation ) :
+            (Ethereum_types.hash, JSONRPC.error) result tzresult Lwt.t tzresult
+            Lwt.t =
           Octez_telemetry.Trace.(
             add_attrs (fun () ->
                 Telemetry.Attributes.
@@ -1474,49 +1532,56 @@ let dispatch_private_request (type f) ~websocket
                     Transaction.hash (Transaction_object.hash transaction_object);
                   ])) ;
 
-          let* is_valid =
-            let get_nonce () =
-              let* next_nonce =
-                Backend_rpc.Etherlink.nonce
-                  (Transaction_object.sender transaction_object)
-                  (Block_parameter Latest)
-              in
-              let next_nonce =
-                match next_nonce with
-                | None -> Ethereum_types.Qty Z.zero
-                | Some next_nonce -> next_nonce
-              in
-              return @@ Ok Prevalidator.{next_nonce; transaction_object}
-            in
-            get_nonce ()
+          let* next_nonce =
+            Backend_rpc.Etherlink.nonce
+              (Transaction_object.sender transaction_object)
+              (Block_parameter Latest)
+          in
+          let next_nonce =
+            match next_nonce with
+            | None -> Ethereum_types.Qty Z.zero
+            | Some next_nonce -> next_nonce
           in
           let transaction = Ethereum_types.hex_encode_string raw_txn in
-          match is_valid with
-          | Error err ->
-              let*! () = Tx_pool_events.invalid_transaction ~transaction in
-              rpc_error (Rpc_errors.transaction_rejected err None)
-          | Ok {next_nonce; transaction_object} -> (
+          let* wait_confirmation, tx_hash =
+            let* (module Tx_container) =
+              match tx_container with
+              | Evm_tx_container m -> return m
+              | Michelson_tx_container _ ->
+                  failwith
+                    "Unsupported JSONRPC method in Tezlink: injectTransaction"
+            in
+            if wait_confirmation then
+              let wait_confirmation, wait_confirmation_wakener = Lwt.wait () in
               let* tx_hash =
-                let* (module Tx_container) =
-                  match tx_container with
-                  | Evm_tx_container m -> return m
-                  | Michelson_tx_container _ ->
-                      failwith
-                        "Unsupported JSONRPC method in Tezlink: \
-                         injectTransaction"
-                in
                 Tx_container.add
-                  ~wait_confirmation
+                  ~next_nonce
+                  transaction_object
+                  ~raw_tx:transaction
+                  ~wait_confirmation_wakener
+              in
+              return (wait_confirmation, tx_hash)
+            else
+              let* tx_hash =
+                Tx_container.add
                   ~next_nonce
                   transaction_object
                   ~raw_tx:transaction
               in
-              match tx_hash with
-              | Ok tx_hash -> rpc_ok tx_hash
+              return (return Result_syntax.return_unit, tx_hash)
+          in
+          match tx_hash with
+          | Error reason ->
+              return @@ rpc_error (Rpc_errors.transaction_rejected reason None)
+          | Ok tx_hash -> (
+              return
+              @@ Lwt_result.bind wait_confirmation
+              @@ function
+              | Ok () -> rpc_ok tx_hash
               | Error reason ->
                   rpc_error (Rpc_errors.transaction_rejected reason None))
         in
-        build_with_input ~f module_ parameters
+        build_with_input_and_lazy_output ~f module_ parameters
     | Method (Inject_tezlink_operation.Method, module_) ->
         let open Lwt_result_syntax in
         let f ((op : Tezos_types.Operation.t), raw_op) =

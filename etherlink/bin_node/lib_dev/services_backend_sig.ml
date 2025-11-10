@@ -205,7 +205,7 @@ module type Tx_container = sig
       available based on the pending transaction of the tx_container.
       [next_nonce] is the next expected nonce found in the backend. *)
   val add :
-    ?wait_confirmation:bool ->
+    ?wait_confirmation_wakener:(unit, string) result tzresult Lwt.u ->
     next_nonce:Ethereum_types.quantity ->
     transaction_object ->
     raw_tx:Ethereum_types.hex ->
@@ -259,6 +259,11 @@ module type Tx_container = sig
   val confirm_transactions :
     clear_pending_queue_after:bool ->
     confirmed_txs:Ethereum_types.hash Seq.t ->
+    unit tzresult Lwt.t
+
+  val add_wait_confirmation_wakener :
+    Ethereum_types.hash ->
+    wait_confirmation_wakener:(unit, string) result tzresult Lwt.u ->
     unit tzresult Lwt.t
 
   (** The Tx_pool pops transactions until the sum of the sizes of the

@@ -115,11 +115,11 @@ module Request = struct
   let eth_sendRawTransaction ~raw_tx =
     {method_ = "eth_sendRawTransaction"; parameters = `A [`String raw_tx]}
 
-  let eth_sendRawTransactionSync ~raw_tx ~timeout =
-    {
-      method_ = "eth_sendRawTransactionSync";
-      parameters = `A [`String raw_tx; `String timeout];
-    }
+  let eth_sendRawTransactionSync ?timeout ~raw_tx () =
+    let parameters =
+      `A ([`String raw_tx] @ Option.(to_list (map Ezjsonm.string timeout)))
+    in
+    {method_ = "eth_sendRawTransactionSync"; parameters}
 
   let eth_getTransactionReceipt ~tx_hash =
     {method_ = "eth_getTransactionReceipt"; parameters = `A [`String tx_hash]}
@@ -562,7 +562,8 @@ let eth_send_raw_transaction_sync ?websocket ~raw_tx ?(timeout = 0) evm_node =
       evm_node
       (Request.eth_sendRawTransactionSync
          ~raw_tx
-         ~timeout:(string_of_int timeout))
+         ~timeout:(string_of_int timeout)
+         ())
   in
   return
   @@ decode_or_error

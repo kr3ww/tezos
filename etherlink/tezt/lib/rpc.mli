@@ -38,7 +38,7 @@ module Request : sig
   val eth_sendRawTransaction : raw_tx:string -> Evm_node.request
 
   val eth_sendRawTransactionSync :
-    raw_tx:string -> timeout:string -> Evm_node.request
+    ?timeout:string -> raw_tx:string -> unit -> Evm_node.request
 
   val eth_getTransactionReceipt : tx_hash:string -> Evm_node.request
 

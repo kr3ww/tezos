@@ -93,6 +93,13 @@ module Forward_container
         wait_confirmation:bool ->
         (Ethereum_types.hash, string) result tzresult Lwt.t
 
+      val inject_wait_tx_confirmation :
+        keep_alive:bool ->
+        timeout:float ->
+        base:Uri.t ->
+        hash:Ethereum_types.hash ->
+        (unit, string) result tzresult Lwt.t
+
       val get_transaction_by_hash :
         keep_alive:bool ->
         timeout:float ->
@@ -154,21 +161,62 @@ module Forward_container
         (*we return the known next_nonce instead of failing *)
         return next_nonce
 
-  let add ?(wait_confirmation = false) ~next_nonce:_ (tx_object : Tx.t) ~raw_tx
-      =
-    let open Lwt_syntax in
-    let* () =
+  let add_wait_confirmation_wakener hash
+      ~(wait_confirmation_wakener : (unit, string) result tzresult Lwt.u) =
+    let open Lwt_result_syntax in
+    let promise =
+      Injector.inject_wait_tx_confirmation
+        ~keep_alive:C.keep_alive
+        ~timeout:C.timeout
+        ~base:C.private_endpoint
+        ~hash
+    in
+    let () =
+      Lwt.dont_wait
+        (fun () ->
+          let*! res = promise in
+          Lwt.wakeup wait_confirmation_wakener res ;
+          Lwt.return_unit)
+        (fun exn ->
+          Lwt.wakeup wait_confirmation_wakener Result_syntax.(fail [Exn exn]))
+    in
+    return_unit
+
+  let add
+      ?(wait_confirmation_wakener : (unit, string) result tzresult Lwt.u option)
+      ~next_nonce:_ (tx_object : Tx.t) ~raw_tx =
+    let open Lwt_result_syntax in
+    let*! () =
       Internal_event.Simple.emit
         forwarding_transaction
         (Tx.hash_of_tx_object tx_object)
     in
-    Injector.inject_transaction
-      ~wait_confirmation
-      ~keep_alive:C.keep_alive
-      ~timeout:C.timeout
-      ~base:C.private_endpoint
-      ~tx_object
-      ~raw_tx:(Ethereum_types.hex_to_bytes raw_tx)
+    match wait_confirmation_wakener with
+    | None ->
+        Injector.inject_transaction
+          ~wait_confirmation:false
+          ~keep_alive:C.keep_alive
+          ~timeout:C.timeout
+          ~base:C.private_endpoint
+          ~tx_object
+          ~raw_tx:(Ethereum_types.hex_to_bytes raw_tx)
+    | Some wait_confirmation_wakener -> (
+        let* hash =
+          Injector.inject_transaction
+            ~wait_confirmation:false
+            ~keep_alive:C.keep_alive
+            ~timeout:C.timeout
+            ~base:C.private_endpoint
+            ~tx_object
+            ~raw_tx:(Ethereum_types.hex_to_bytes raw_tx)
+        in
+        match hash with
+        | Ok hash ->
+            let* () =
+              add_wait_confirmation_wakener hash ~wait_confirmation_wakener
+            in
+            return (Ok hash)
+        | err -> return err)
 
   let find hash : transaction_object option tzresult Lwt.t =
     let open Lwt_result_syntax in
@@ -257,6 +305,9 @@ let container_forward_request (type f) ~(chain_family : f L2_types.chain_family)
                       failwith
                         "TODO: implement get_transaction_count in the Tezlink \
                          case (using counter RPC)"
+
+                    let inject_wait_tx_confirmation =
+                      Injector.inject_wait_tx_confirmation
 
                     let inject_transaction ~keep_alive ~timeout ~base ~tx_object
                         ~raw_tx ~wait_confirmation:_ =

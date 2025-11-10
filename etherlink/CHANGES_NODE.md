@@ -16,6 +16,8 @@
   that allow you to get a stream of transactions that have been chosen
   to be included in the next block (!19810).
   (only available with experimental feature preconfirmation_stream_enabled)
+- Enable concurrent waiting for transaction confirmation in batched
+  `eth_sendRawTransactionSync` calls for improved throughput.(!19861)
 
 ### Monitoring changes
 
