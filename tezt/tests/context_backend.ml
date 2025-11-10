@@ -23,12 +23,12 @@ let check_backend ?layout value expected_backend =
         (get_path layout'.Ops.first_context_path = expected_first)
           string
           ~__LOC__
-          ~error_msg:"unexpected first context path") ;
+          ~error_msg:"expected first context path %R, got %L") ;
       Check.(
         (get_path layout'.Ops.second_context_path = expected_second)
           string
           ~__LOC__
-          ~error_msg:"unexpected second context path")
+          ~error_msg:"expected second context path %R, got %L")
   | _ -> Test.fail "unexpected duo layout presence"
 
 let register_backend_parsing () =
@@ -39,19 +39,26 @@ let register_backend_parsing () =
   @@ fun () ->
   check_backend None "brassaia" ;
   check_backend (Some "irmin") "irmin" ;
+  check_backend (Some "duo") "duo" ~layout:("irmin_context", "brassaia_context") ;
   check_backend (Some "duo(irmin:ctx,brassaia:bra)") "duo" ~layout:("ctx", "bra") ;
-  check_backend (Some "duo(brassaia:bra,irmin:ctx)") "duo" ~layout:("ctx", "bra") ;
+  check_backend (Some "duo(brassaia:bra,irmin:ctx)") "duo" ~layout:("bra", "ctx") ;
   check_backend (Some "duo(irmin:ctx,tezedge:tz)") "duo" ~layout:("ctx", "tz") ;
+  check_backend
+    (Some "duo_tezedge")
+    "duo"
+    ~layout:("irmin_context", "tezedge_context") ;
   let invalid_duo_layout_raises () =
     try
       ignore
         (Ops.Internal_for_tests.backend_spec_from_string (Some "duo(irmin)")) ;
       false
-    with Invalid_argument msg ->
-      String.equal
-        msg
-        "Invalid value for TEZOS_CONTEXT_BACKEND (duo(irmin)): expected \
-         exactly two entries in duo specification"
+    with
+    | Invalid_argument msg | Failure msg ->
+        String.equal
+          msg
+          "Invalid value for TEZOS_CONTEXT_BACKEND (duo(irmin)): expected \
+           exactly two entries in duo specification"
+    | _ -> false
   in
   let invalid_duo_layout_raised = invalid_duo_layout_raises () in
   Check.(
@@ -90,6 +97,83 @@ let with_temp_dir f =
       let+ () = f dir in
       ())
 
+type detection_expectation =
+  | Expect_none
+  | Expect_irmin
+  | Expect_brassaia
+  | Expect_tezedge
+  | Expect_duo_irmin_brassaia of {
+      irmin_path : string;
+      brassaia_path : string;
+    }
+  | Expect_duo_irmin_tezedge of {
+      irmin_path : string;
+      tezedge_path : string;
+    }
+
+let detection_to_string = function
+  | None -> "none"
+  | Some DV.Detected_irmin -> "irmin"
+  | Some DV.Detected_brassaia -> "brassaia"
+  | Some DV.Detected_tezedge -> "tezedge"
+  | Some (DV.Detected_duo_irmin_brassaia {irmin_path; brassaia_path}) ->
+      Format.asprintf "duo(irmin:%s,brassaia:%s)" irmin_path brassaia_path
+  | Some (DV.Detected_duo_irmin_tezedge {irmin_path; tezedge_path}) ->
+      Format.asprintf "duo(irmin:%s,tezedge:%s)" irmin_path tezedge_path
+
+let expectation_to_string = function
+  | Expect_none -> "none"
+  | Expect_irmin -> "irmin"
+  | Expect_brassaia -> "brassaia"
+  | Expect_tezedge -> "tezedge"
+  | Expect_duo_irmin_brassaia {irmin_path; brassaia_path} ->
+      Format.asprintf "duo(irmin:%s,brassaia:%s)" irmin_path brassaia_path
+  | Expect_duo_irmin_tezedge {irmin_path; tezedge_path} ->
+      Format.asprintf "duo(irmin:%s,tezedge:%s)" irmin_path tezedge_path
+
+let check_detection expectation detection =
+  match (expectation, detection) with
+  | Expect_none, None -> ()
+  | Expect_irmin, Some DV.Detected_irmin -> ()
+  | Expect_brassaia, Some DV.Detected_brassaia -> ()
+  | Expect_tezedge, Some DV.Detected_tezedge -> ()
+  | ( Expect_duo_irmin_brassaia expected,
+      Some (DV.Detected_duo_irmin_brassaia actual) ) ->
+      Check.
+        ( (actual.irmin_path = expected.irmin_path)
+        string
+        ~__LOC__
+        ~error_msg:"unexpected irmin path" ) ;
+      Check.
+        ( (actual.brassaia_path = expected.brassaia_path)
+        string
+        ~__LOC__
+        ~error_msg:"unexpected brassaia path" )
+  | ( Expect_duo_irmin_tezedge expected,
+      Some (DV.Detected_duo_irmin_tezedge actual) ) ->
+      Check.
+        ( (actual.irmin_path = expected.irmin_path)
+        string
+        ~__LOC__
+        ~error_msg:"unexpected irmin path" ) ;
+      Check.
+        ( (actual.tezedge_path = expected.tezedge_path)
+        string
+        ~__LOC__
+        ~error_msg:"unexpected tezedge path" )
+  | _ ->
+      Test.fail
+        "unexpected detection: expected %s, got %s"
+        (expectation_to_string expectation)
+        (detection_to_string detection)
+
+type detection_case = {
+  title : string;
+  directories : string list;
+  markers : (string * string) list;
+  expected : detection_expectation;
+}
+
 let register_detect_layout ~title setup expect =
   Test.register ~__FILE__ ~title ~tags:["context"; "backend"; "migration"]
   @@ fun () ->
@@ -105,54 +189,68 @@ let register () =
     write_file (Filename.concat dir "version.json") "{\"version\":\"3.2\"}"
   in
   register_backend_parsing () ;
-  register_detect_layout
-    ~title:"detect irmin layout"
-    (fun dir ->
-      write_version dir ;
-      make_dir (Filename.concat dir "context"))
-    (function
-      | Some DV.Detected_irmin -> () | _ -> Test.fail "expected irmin detection") ;
-  register_detect_layout
-    ~title:"detect brassaia layout"
-    (fun dir ->
-      write_version dir ;
-      make_dir (Filename.concat dir "brassaia_context"))
-    (function
-      | Some DV.Detected_brassaia -> ()
-      | _ -> Test.fail "expected brassaia detection") ;
-  register_detect_layout
-    ~title:"detect duo irmin/brassaia layout"
-    (fun dir ->
-      write_version dir ;
-      make_dir (Filename.concat dir "context") ;
-      make_dir (Filename.concat dir "brassaia_context"))
-    (function
-      | Some (DV.Detected_duo_irmin_brassaia {irmin_path; brassaia_path}) ->
-          Check.((irmin_path = "context") string ~__LOC__)
-            ~error_msg:"unexpected ir path" ;
-          Check.((brassaia_path = "brassaia_context") string ~__LOC__)
-            ~error_msg:"unexpected brassaia path"
-      | _ -> Test.fail "expected duo irmin/brassaia detection") ;
-  register_detect_layout
-    ~title:"detect duo irmin/tezedge layout"
-    (fun dir ->
-      write_version dir ;
-      make_dir (Filename.concat dir "context") ;
-      make_dir (Filename.concat dir "tezedge_context"))
-    (function
-      | Some (DV.Detected_duo_irmin_tezedge {irmin_path; tezedge_path}) ->
-          Check.((irmin_path = "context") string ~__LOC__)
-            ~error_msg:"unexpected ir path" ;
-          Check.((tezedge_path = "tezedge_context") string ~__LOC__)
-            ~error_msg:"unexpected tezedge path"
-      | _ -> Test.fail "expected duo irmin/tezedge detection") ;
-  register_detect_layout
-    ~title:"respect context.kind marker"
-    (fun dir ->
-      write_version dir ;
-      let context = Filename.concat dir "context" in
-      make_dir context ;
-      write_file (Filename.concat dir "context.kind") "brassaia")
-    (function
-      | Some DV.Detected_brassaia -> ()
-      | _ -> Test.fail "expected marker to enforce brassaia")
+  let detection_cases =
+    [
+      {
+        title = "detect default layout";
+        directories = [];
+        markers = [];
+        expected = Expect_none;
+      };
+      {
+        title = "detect irmin layout";
+        directories = ["context"];
+        markers = [];
+        expected = Expect_irmin;
+      };
+      {
+        title = "detect brassaia layout";
+        directories = ["brassaia_context"];
+        markers = [];
+        expected = Expect_brassaia;
+      };
+      {
+        title = "detect tezedge layout";
+        directories = ["tezedge_context"];
+        markers = [];
+        expected = Expect_tezedge;
+      };
+      {
+        title = "detect duo irmin/brassaia layout";
+        directories = ["context"; "brassaia_context"];
+        markers = [];
+        expected =
+          Expect_duo_irmin_brassaia
+            {irmin_path = "context"; brassaia_path = "brassaia_context"};
+      };
+      {
+        title = "detect duo irmin/tezedge layout";
+        directories = ["context"; "tezedge_context"];
+        markers = [];
+        expected =
+          Expect_duo_irmin_tezedge
+            {irmin_path = "context"; tezedge_path = "tezedge_context"};
+      };
+      {
+        title = "respect context.kind marker";
+        directories = ["context"];
+        markers = [("context.kind", "brassaia")];
+        expected = Expect_brassaia;
+      };
+    ]
+  in
+  List.iter
+    (fun case ->
+      register_detect_layout
+        ~title:case.title
+        (fun dir ->
+          write_version dir ;
+          List.iter
+            (fun subdir -> make_dir (Filename.concat dir subdir))
+            case.directories ;
+          List.iter
+            (fun (relative_path, contents) ->
+              write_file (Filename.concat dir relative_path) contents)
+            case.markers)
+        (fun detection -> check_detection case.expected detection))
+    detection_cases
