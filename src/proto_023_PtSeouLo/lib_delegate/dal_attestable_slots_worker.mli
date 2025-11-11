@@ -43,18 +43,21 @@ type t
 
 (** {1 Accessors} *)
 
-(** [update_streams_subscriptions state dal_node_rpc_ctxt delegate_ids] reconciles
-    the active set of streams using [delegate_ids] by computing the list of streams
+(** [update_streams_subscriptions state dal_node_rpc_ctxt delegate_ids ~await_backfill]
+    reconciles the active set of streams using [delegate_ids] by computing the list of streams
     to subscribe to. *)
 val update_streams_subscriptions :
-  t -> Tezos_rpc.Context.generic -> Delegate_id.t list -> unit Lwt.t
+  t ->
+  Tezos_rpc.Context.generic ->
+  Delegate_id.t list ->
+  await_backfill:bool ->
+  unit Lwt.t
 
 (** [get_dal_attestable_slots t ctxt ~attestation_level delegate_ids]
     returns, for each delegate in [delegate_ids], the current bitset for
     [published_level] derived from [~attestation_level]. *)
 val get_dal_attestable_slots :
   t ->
-  Tezos_rpc.Context.generic ->
   attestation_level:int32 ->
   Delegate_id.t list ->
   dal_attestable_slots Lwt.t

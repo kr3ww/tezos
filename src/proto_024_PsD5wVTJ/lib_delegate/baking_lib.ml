@@ -71,18 +71,28 @@ let create_state cctxt ?dal_node_rpc_ctxt ?synchronize ?monitor_node_mempool
       ~attestation_lag:constants.parametric.dal.attestation_lag
       ~number_of_slots:constants.parametric.dal.number_of_slots
   in
-  Baking_scheduling.create_initial_state
-    cctxt
-    ?dal_node_rpc_ctxt
-    ?synchronize
-    ~chain
-    config
-    operation_worker
-    round_durations
-    dal_attestable_slots_worker
-    ~current_proposal
-    ~constants
-    delegates
+  let* state =
+    Baking_scheduling.create_initial_state
+      cctxt
+      ?dal_node_rpc_ctxt
+      ?synchronize
+      ~chain
+      config
+      operation_worker
+      round_durations
+      dal_attestable_slots_worker
+      ~current_proposal
+      ~constants
+      delegates
+  in
+  let* () =
+    Baking_scheduling.register_dal_profiles
+      cctxt
+      state.global_state.dal_node_rpc_ctxt
+      dal_attestable_slots_worker
+      delegates
+  in
+  return state
 
 let get_current_proposal cctxt ?cache () =
   let open Lwt_result_syntax in

@@ -75,7 +75,7 @@ type dal_attestable_slots = (Delegate_id.t * Types.attestable_slots) list
 
 module DelegateSet = Set.Make (Delegate_id)
 
-(** A handle to a single delegate’s DAL moniTypes.Attestable_slots_watcher_table.toring subscription. *)
+(** A handle to a single delegate’s DAL monitoring subscription. *)
 type stream_handle = {
   stream : Types.Attestable_event.t Lwt_stream.t;
   stopper : Tezos_rpc.Context.stopper;
@@ -160,6 +160,20 @@ let update_cache_no_shards_assigned state ~delegate_id ~attestation_level =
   let slots_by_delegate = get_slots_by_delegate state ~attestation_level in
   Delegate_id.Table.replace slots_by_delegate delegate_id Types.Not_in_committee
 
+let update_cache_backfill_payload state ~delegate_id ~backfill_payload =
+  let module E = Types.Attestable_event in
+  let E.{slot_ids; no_shards_attestation_levels} = backfill_payload in
+  Lwt_mutex.with_lock state.lock @@ fun () ->
+  List.iter
+    (fun slot_id ->
+      update_cache_with_attestable_slot state ~delegate_id ~slot_id)
+    slot_ids ;
+  List.iter
+    (fun attestation_level ->
+      update_cache_no_shards_assigned state ~delegate_id ~attestation_level)
+    no_shards_attestation_levels ;
+  Lwt.return_unit
+
 (** [consume_stream state ~delegate_id stream_handler] consumes
     [~delegate_id]'s stream forever, updating the cache accordingly . *)
 let rec consume_stream state ~delegate_id stream_handle =
@@ -189,25 +203,12 @@ let rec consume_stream state ~delegate_id stream_handle =
   | Some (Slot_has_trap _slot_id) ->
       (* In case of a trap, we do not need to update the cache with any information. *)
       consume_stream state ~delegate_id stream_handle
-  | Some (Backfill _backfill_payload) ->
-      (* This case should never be reachable, since we only backfill once, in a synchronous call. *)
-      Lwt.fail_with
-        "Backfill should never be done in consume_streams, as that is an \
-         asynchronous function."
-
-let update_cache_backfill_payload state ~delegate_id ~backfill_payload =
-  let module E = Types.Attestable_event in
-  let E.{slot_ids; no_shards_attestation_levels} = backfill_payload in
-  Lwt_mutex.with_lock state.lock @@ fun () ->
-  List.iter
-    (fun slot_id ->
-      update_cache_with_attestable_slot state ~delegate_id ~slot_id)
-    slot_ids ;
-  List.iter
-    (fun attestation_level ->
-      update_cache_no_shards_assigned state ~delegate_id ~attestation_level)
-    no_shards_attestation_levels ;
-  Lwt.return_unit
+  | Some (Backfill {backfill_payload}) ->
+      (* This case is rarely reached, one instance being at migration time. *)
+      let* () =
+        update_cache_backfill_payload state ~delegate_id ~backfill_payload
+      in
+      consume_stream state ~delegate_id stream_handle
 
 (** [consume_backfill_stream state ~delegate_id stream_handle] consumes the initial [Backfill]
     event from a freshly opened DAL monitoring stream. This function is meant to be called
@@ -233,7 +234,8 @@ let consume_backfill_stream state ~delegate_id stream_handle =
       Lwt.fail_with
         "The stream must always start properly with a Backfill event."
 
-let subscribe_to_new_streams state dal_node_rpc_ctxt ~delegate_ids_to_add =
+let subscribe_to_new_streams state dal_node_rpc_ctxt ~delegate_ids_to_add
+    ~await_backfill =
   let open Lwt_syntax in
   let* new_streams =
     List.fold_left_s
@@ -255,10 +257,12 @@ let subscribe_to_new_streams state dal_node_rpc_ctxt ~delegate_ids_to_add =
     return_unit
   in
   let* () =
-    List.iter_p
-      (fun (delegate_id, stream_handle) ->
-        consume_backfill_stream state ~delegate_id stream_handle)
-      new_streams
+    if await_backfill then
+      List.iter_p
+        (fun (delegate_id, stream_handle) ->
+          consume_backfill_stream state ~delegate_id stream_handle)
+        new_streams
+    else return_unit
   in
   List.iter
     (fun (delegate_id, stream_handle) ->
@@ -272,10 +276,8 @@ let subscribe_to_new_streams state dal_node_rpc_ctxt ~delegate_ids_to_add =
     new_streams ;
   return_unit
 
-(** [update_streams_subscriptions state dal_node_rpc_ctxt delegate_ids] reconciles
-    the active set of streams using [delegate_ids] by computing the list of streams
-    to subscribe to. *)
-let update_streams_subscriptions state dal_node_rpc_ctxt delegate_ids =
+let update_streams_subscriptions state dal_node_rpc_ctxt delegate_ids
+    ~await_backfill =
   let open Lwt_syntax in
   let* delegate_ids_to_add =
     Lwt_mutex.with_lock state.lock @@ fun () ->
@@ -285,7 +287,11 @@ let update_streams_subscriptions state dal_node_rpc_ctxt delegate_ids =
     in
     return DelegateSet.(elements (diff new_delegate_ids current_delegate_ids))
   in
-  subscribe_to_new_streams state dal_node_rpc_ctxt ~delegate_ids_to_add
+  subscribe_to_new_streams
+    state
+    dal_node_rpc_ctxt
+    ~delegate_ids_to_add
+    ~await_backfill
 
 (** [prune_cache_before state ~prune_level] prunes all cache entries before
     [~prune_level]. This is called by the public getter once per level, keeping memory
@@ -299,10 +305,8 @@ let prune_cache_before state ~prune_level =
     state.cache ;
   Lwt.return_unit
 
-let get_dal_attestable_slots state dal_node_rpc_ctxt ~attestation_level
-    delegate_ids =
+let get_dal_attestable_slots state ~attestation_level delegate_ids =
   let open Lwt_syntax in
-  let* () = update_streams_subscriptions state dal_node_rpc_ctxt delegate_ids in
   let* dal_attestable_slots =
     let empty_slots = Stdlib.List.init state.number_of_slots (fun _ -> false) in
     Lwt_mutex.with_lock state.lock @@ fun () ->

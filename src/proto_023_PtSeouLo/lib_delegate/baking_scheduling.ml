@@ -955,6 +955,7 @@ let register_dal_profiles cctxt dal_node_rpc_ctxt dal_attestable_slots_worker
         dal_attestable_slots_worker
         dal_ctxt
         delegate_ids
+        ~await_backfill:true
     in
     return_unit
   in

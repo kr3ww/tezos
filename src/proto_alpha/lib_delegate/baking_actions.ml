@@ -540,10 +540,9 @@ let may_get_dal_content state consensus_vote =
     only_if_dal_feature_enabled
       state
       ~default_value:[]
-      (fun dal_node_rpc_ctxt ->
+      (fun _dal_node_rpc_ctxt ->
         Dal_attestable_slots_worker.get_dal_attestable_slots
           state.global_state.dal_attestable_slots_worker
-          dal_node_rpc_ctxt
           ~attestation_level:level
           [delegate_id])
   in
@@ -1104,14 +1103,29 @@ let update_to_level state level_update =
        new_level_proposal
        round_durations [@profiler.record_f {verbosity = Debug} "compute round"])
   in
-  let*! new_state =
+  let*! new_state, new_action =
     (compute_new_state
        ~current_round
        ~delegate_infos
        ~next_level_delegate_infos
      [@profiler.record_s {verbosity = Debug} "compute new state"])
   in
-  return new_state
+  (* Proactively ensure subscriptions of DAL streams for all our delegates *)
+  let*! () =
+    only_if_dal_feature_enabled
+      new_state
+      ~default_value:()
+      (fun dal_node_rpc_ctxt ->
+        let next_level_delegate_ids =
+          Baking_state.Delegate_infos.own_delegate_ids next_level_delegate_infos
+        in
+        Dal_attestable_slots_worker.update_streams_subscriptions
+          state.global_state.dal_attestable_slots_worker
+          dal_node_rpc_ctxt
+          next_level_delegate_ids
+          ~await_backfill:false)
+  in
+  return (new_state, new_action)
 
 let synchronize_round state {new_round_proposal; handle_proposal} =
   let open Lwt_result_syntax in

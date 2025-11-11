@@ -51,6 +51,17 @@ val retry :
   'a ->
   'b tzresult Lwt.t
 
+(** [register_dal_profiles cctxt dal_node_rpc_ctxt dal_attestable_slots_worker
+    delegates] registers the baker’s [delegates] as DAL attesters and warms up the
+    attestable-slots cache from [dal_attestable_slots_worker]. The DAL RPCs are retried
+    until they succeed. *)
+val register_dal_profiles :
+  #Protocol_client_context.full ->
+  Tezos_rpc.Context.generic option ->
+  Dal_attestable_slots_worker.t ->
+  Baking_state_types.Key.t list ->
+  unit tzresult Lwt.t
+
 (** [run context ?canceler ?stop_on_event ?on_error ?constants chain
     baking_configuration consensus_keys] is the entry point of the baker
     automaton. This function performs the following tasks:
