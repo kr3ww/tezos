@@ -236,7 +236,7 @@ let message_already_batched state msg =
          `retention_period`) and the user wants to re-inject it. *)
       Option.is_some @@ Injector.operation_status l1_id
 
-let make_l2_messages ?order ~unique state (messages : string list) =
+let make_l2_messages ?order ~unique ~time state (messages : string list) =
   let module Plugin = (val state.plugin) in
   let max_size_msg =
     min
@@ -249,7 +249,7 @@ let make_l2_messages ?order ~unique state (messages : string list) =
     (fun i message ->
       if message_size message > max_size_msg then
         error_with "Message %d is too large (max size is %d)" i max_size_msg
-      else Ok (L2_message.make ?order ?scope ~unique message))
+      else Ok (L2_message.make ?order ?scope ~unique ~time message))
     messages
 
 type error += Heap_insertion_failed of string
@@ -285,10 +285,11 @@ let add_messages_into_heap ~drop_duplicate state =
 
 let on_register ?order ~drop_duplicate state (messages : string list) =
   let open Lwt_result_syntax in
+  let time = Ptime_clock.now () in
   let module Plugin = (val state.plugin) in
   add_etherlink_attrs state order ;
   let*? messages =
-    make_l2_messages ?order ~unique:(not drop_duplicate) state messages
+    make_l2_messages ?order ~unique:(not drop_duplicate) ~time state messages
   in
   let*! () = Batcher_events.(emit queue) (List.length messages) in
   let* ids = add_messages_into_heap ~drop_duplicate state messages in
