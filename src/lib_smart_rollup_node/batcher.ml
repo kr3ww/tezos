@@ -30,8 +30,29 @@ module Batcher_events = Batcher_events.Declare (struct
   let worker_name = "batcher"
 end)
 
+type injected_info = {
+  op : L1_operation.t;
+  oph : Operation_hash.t;
+  op_index : int;
+  injected_time : Ptime.t;
+}
+
+type included_info = {
+  l1_block : Block_hash.t;
+  l1_level : int32;
+  included_time : Ptime.t;
+}
+
+type finalized_info = {finalized_time : Ptime.t}
+
 module L2_batched_message = struct
-  type t = {content : string; l1_id : Injector.Inj_operation.id}
+  type t = {
+    content : string;
+    l1_id : Injector.Inj_operation.id;
+    mutable injected_info : injected_info option;
+    mutable included_info : included_info option;
+    mutable finalized_info : finalized_info option;
+  }
 end
 
 module Batched_messages = Hash_queue.Make (L2_message.Id) (L2_batched_message)
@@ -85,6 +106,26 @@ let add_etherlink_events name state scope msgs =
         | _ -> ())
       msgs
 
+let mk_injector_callback state messages f =
+  List.iter
+    (fun msg ->
+      match Batched_messages.find_opt state.batched (L2_message.id msg) with
+      | None -> ()
+      | Some msg -> f msg)
+    messages
+
+let injected_messages_callback state messages op oph ~op_index injected_time =
+  mk_injector_callback state messages @@ fun msg ->
+  msg.injected_info <- Some {op; oph; op_index; injected_time}
+
+let included_messages_callback state messages l1_block ~level included_time =
+  mk_injector_callback state messages @@ fun msg ->
+  msg.included_info <- Some {l1_block; l1_level = level; included_time}
+
+let finalized_messages_callback state messages finalized_time =
+  mk_injector_callback state messages @@ fun msg ->
+  msg.finalized_info <- Some {finalized_time}
+
 let inject_batch ?order state (l2_messages : L2_message.t list) =
   let open Lwt_result_syntax in
   Octez_telemetry.Trace.with_tzresult ~service_name:"Batcher" "inject_batch"
@@ -108,6 +149,9 @@ let inject_batch ?order state (l2_messages : L2_message.t list) =
       ?order
       state.node_ctxt.config.mode
       operation
+      ~injected_callback:(injected_messages_callback state l2_messages)
+      ~included_callback:(included_messages_callback state l2_messages)
+      ~finalized_callback:(finalized_messages_callback state l2_messages)
   in
   let+ l1_id =
     match l1_id with
@@ -120,7 +164,16 @@ let inject_batch ?order state (l2_messages : L2_message.t list) =
     (fun msg ->
       let content = L2_message.content msg in
       let id = L2_message.id msg in
-      Batched_messages.replace state.batched id {content; l1_id})
+      Batched_messages.replace
+        state.batched
+        id
+        {
+          content;
+          l1_id;
+          injected_info = None;
+          included_info = None;
+          finalized_info = None;
+        })
     l2_messages
 
 let inject_batches state =
@@ -530,7 +583,7 @@ let message_status state msg_id =
   | Some msg -> Some (Pending_batch, L2_message.content msg)
   | None -> (
       match Batched_messages.find_opt state.batched msg_id with
-      | Some {content; l1_id} -> Some (Batched l1_id, content)
+      | Some {content; l1_id; _ (* TODO *)} -> Some (Batched l1_id, content)
       | None -> None)
 
 let message_status msg_id =
