@@ -40,6 +40,10 @@ module Make (O : PARAM_OPERATION) :
     operation : O.t;
     scope : Opentelemetry.Scope.t option;
     mutable errors : errors;
+    injected_callback :
+      O.t -> Operation_hash.t -> op_index:int -> Ptime.t -> unit;
+    included_callback : Block_hash.t -> level:int32 -> Ptime.t -> unit;
+    finalized_callback : Ptime.t -> unit;
   }
 
   let hash_inner_operation nonce op =
@@ -53,13 +57,31 @@ module Make (O : PARAM_OPERATION) :
 
   let no_errors = {count = 0; last_error = None}
 
-  let make ?order ?scope operation =
+  let no_injected_callback _ _ ~op_index:_ _ = ()
+
+  let no_included_callback _ ~level:_ _ = ()
+
+  let no_finalized_callback _ = ()
+
+  let make ?order ?scope ?(injected_callback = no_injected_callback)
+      ?(included_callback = no_included_callback)
+      ?(finalized_callback = no_finalized_callback) operation =
     let nonce_for_hash_id =
       if not @@ O.unique operation then Some !counter else None
     in
     let id = hash_inner_operation nonce_for_hash_id operation in
     let op =
-      {id; order; counter = !counter; operation; scope; errors = no_errors}
+      {
+        id;
+        order;
+        counter = !counter;
+        operation;
+        scope;
+        errors = no_errors;
+        injected_callback;
+        included_callback;
+        finalized_callback;
+      }
     in
     counter := Z.succ !counter ;
     op
@@ -90,10 +112,21 @@ module Make (O : PARAM_OPERATION) :
   let encoding =
     let open Data_encoding in
     conv
-      (fun {id; order; counter; operation; scope; errors} ->
+      (fun {id; order; counter; operation; scope; errors; _} ->
         (id, order, counter, operation, scope, errors))
       (fun (id, order, counter, operation, scope, errors) ->
-        {id; order; counter; operation; scope; errors})
+        {
+          id;
+          order;
+          counter;
+          operation;
+          scope;
+          errors;
+          (* No callbacks when reading from disk *)
+          injected_callback = no_injected_callback;
+          included_callback = no_included_callback;
+          finalized_callback = no_finalized_callback;
+        })
     @@ obj6
          (req "id" Id.encoding)
          (opt "order" n)
