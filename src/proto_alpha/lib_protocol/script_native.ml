@@ -32,9 +32,9 @@ module Helpers = struct
     {untyped = prim ~loc Script.T_pair [unty1; unty2]; typed = pair_t}
 end
 
-module Accumulator_contract = struct
+module CLST_contract = struct
   open Helpers
-  open Script_native_types.Accumulator_types
+  open Script_native_types.CLST_types
 
   let arg_type : arg ty_node = int_ty ()
 
@@ -53,11 +53,9 @@ type ex_kind_and_types =
 let get_typed_kind_and_types =
   let open Result_syntax in
   function
-  | Script_native_repr.Accumulator ->
-      let {typed = Ty_ex_c arg_type; untyped} = Accumulator_contract.arg_type in
-      let+ {typed = Ty_ex_c storage_type; _} =
-        Accumulator_contract.storage_type
-      in
+  | Script_native_repr.CLST ->
+      let {typed = Ty_ex_c arg_type; untyped} = CLST_contract.arg_type in
+      let+ {typed = Ty_ex_c storage_type; _} = CLST_contract.storage_type in
       (* The entrypoints will be introduced in a later MR (!19584). *)
       let entrypoints =
         {
@@ -65,15 +63,14 @@ let get_typed_kind_and_types =
           original_type_expr = untyped;
         }
       in
-      Ex_kind_and_types (Accumulator_kind, {arg_type; storage_type; entrypoints})
+      Ex_kind_and_types (CLST_kind, {arg_type; storage_type; entrypoints})
 
 let execute (type arg storage) (ctxt, step_constants)
     (kind : (arg, storage) kind) (arg : arg) (storage : storage) :
     ((operation Script_list.t, storage) pair * context, error trace) result
     Lwt.t =
   match kind with
-  | Accumulator_kind ->
-      Accumulator_contract.execute (ctxt, step_constants) arg storage
+  | CLST_kind -> CLST_contract.execute (ctxt, step_constants) arg storage
 
 module Internal_for_tests = struct
   type 'a ty_node = 'a Helpers.ty_node = {
@@ -88,8 +85,8 @@ module Internal_for_tests = struct
   let types_of_kind =
     let open Result_syntax in
     function
-    | Script_native_repr.Accumulator ->
-        let arg_type = Accumulator_contract.arg_type in
-        let* storage_type = Accumulator_contract.storage_type in
+    | Script_native_repr.CLST ->
+        let arg_type = CLST_contract.arg_type in
+        let* storage_type = CLST_contract.storage_type in
         return (Ex (arg_type, storage_type))
 end
