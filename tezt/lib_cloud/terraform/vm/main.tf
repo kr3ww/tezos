@@ -386,24 +386,27 @@ resource "google_compute_instance_template" "default" {
 #!/bin/bash
 set -euo pipefail
 
-cat >/etc/docker/daemon.json <<JSON
-{
-  "default-ulimits": {
-    "nofile": { "Name": "nofile", "Soft": ${var.nofile_soft}, "Hard": ${var.nofile_hard} }
-  }
-}
-JSON
+# Si Docker n'est pas présent, on sort proprement
+if ! command -v docker >/dev/null 2>&1; then
+  exit 0
+fi
+
+# On ne touche PAS à /etc/docker/daemon.json : il est géré par GCE/container-vm
+# On rajoute juste un override systemd pour:
+#   - augmenter LimitNOFILE du service
+#   - passer --default-ulimit nofile=soft:hard à dockerd
 
 mkdir -p /etc/systemd/system/docker.service.d
-cat >/etc/systemd/system/docker.service.d/override.conf <<EOT
+
+cat >/etc/systemd/system/docker.service.d/ulimit.conf <<EOT
 [Service]
 LimitNOFILE=${var.nofile_hard}
+ExecStart=
+ExecStart=/usr/bin/dockerd --host=fd:// --containerd=/var/run/containerd/containerd.sock --default-ulimit nofile=${var.nofile_soft}:${var.nofile_hard}
 EOT
 
-systemctl stop konlet-startup.service 2>/dev/null || true
 systemctl daemon-reload || true
 systemctl restart docker || true
-systemctl start konlet-startup.service 2>/dev/null || true
 EOF
 }
 
