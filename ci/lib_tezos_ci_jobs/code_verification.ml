@@ -159,9 +159,20 @@ let depending_on_pipeline_type :
 let build_cache_key =
   "dune-build-cache-" ^ Gitlab_ci.Predefined_vars.(show ci_pipeline_id)
 
-let job_build_kernels =
+let job_build_kernels_etherlink =
   depending_on_pipeline_type @@ fun pipeline_type ->
-  job_build_kernels
+  job_build_kernels_etherlink
+    ~rules:
+      (make_rules
+         ~pipeline_type
+         ~changes:changeset_octez_or_kernels_or_doc
+         ~dependent:true
+         ())
+    ()
+
+let job_build_kernels_base =
+  depending_on_pipeline_type @@ fun pipeline_type ->
+  job_build_kernels_base
     ~rules:
       (make_rules
          ~pipeline_type
@@ -448,7 +459,10 @@ let jobs pipeline_type =
     job_build_arm64_extra_exp ~rules:build_arm_rules ()
   in
 
-  let job_build_kernels = job_build_kernels pipeline_type in
+  let job_build_kernels_etherlink = job_build_kernels_etherlink pipeline_type in
+
+  let job_build_kernels_base = job_build_kernels_base pipeline_type in
+
   (* Octez static binaries *)
   let job_static_x86_64_experimental =
     job_build_static_binaries
@@ -529,14 +543,15 @@ let jobs pipeline_type =
          job_build_x86_64_release;
          job_build_x86_64_extra_dev;
          job_build_x86_64_extra_exp;
-         job_build_kernels;
+         job_build_kernels_etherlink;
+         job_build_kernels_base;
          build_octez_source;
          job_build_layer1_profiling
            ~rules:(make_rules ~changes:changeset_octez ())
            ();
        ]
       @ bin_packages_jobs) ;
-    [job_build_kernels]
+    [job_build_kernels_etherlink; job_build_kernels_base]
   in
 
   (* Dependencies for jobs that should run immediately after jobs
@@ -1149,7 +1164,9 @@ let jobs pipeline_type =
           ~__POS__
           ~name:"test_kernels"
           ~changes:changeset_test_kernels
-          ~dependencies:(Dependent [Job job_build_kernels])
+          ~dependencies:
+            (Dependent
+               [Job job_build_kernels_etherlink; Job job_build_kernels_base])
           ["make -f kernels.mk check"; "make -f kernels.mk test"]
       in
       let job_audit_riscv_deps : tezos_job =

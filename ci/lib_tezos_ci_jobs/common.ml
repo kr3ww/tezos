@@ -264,7 +264,7 @@ module Build = struct
       ~sccache_size:"2G"
       "script-inputs/experimental-executables"
 
-  let job_build_kernels ?rules () : tezos_job =
+  let _job_build_kernels ?rules () : tezos_job =
     job
       ~__POS__
       ~name:"oc.build_kernels"
@@ -288,6 +288,50 @@ module Build = struct
            ])
     |> enable_kernels
     |> enable_sccache ~key:"kernels-sccache" ~path:"$CI_PROJECT_DIR/_sccache"
+    |> enable_cargo_cache
+
+  let job_build_kernels_etherlink ?rules () : tezos_job =
+    job
+      ~__POS__
+      ~name:"oc.build_kernels_etherlink"
+      ~image:Images.rust_toolchain
+      ~stage:Stages.build
+      ~tag:Runner.Tag.Gcp_very_high_cpu
+      ?rules
+      ["make -f kernels.mk build"]
+      ~artifacts:
+        (artifacts
+           ~name:"build-kernels-etherlink-$CI_COMMIT_REF_SLUG"
+           ~expire_in:(Duration (Days 1))
+           ~when_:On_success
+           [
+             "evm_kernel.wasm"; "smart-rollup-installer"; "sequenced_kernel.wasm";
+           ])
+    |> enable_kernels
+    |> enable_sccache
+         ~key:"kernels-etherlink-sccache"
+         ~path:"$CI_PROJECT_DIR/_sccache"
+    |> enable_cargo_cache
+
+  let job_build_kernels_base ?rules () : tezos_job =
+    job
+      ~__POS__
+      ~name:"oc.build_kernels_base"
+      ~image:Images.rust_toolchain
+      ~stage:Stages.build
+      ~tag:Runner.Tag.Gcp_very_high_cpu
+      ?rules
+      ["make -f etherlink.mk evm_kernel.wasm"]
+      ~artifacts:
+        (artifacts
+           ~name:"build-kernels-$CI_COMMIT_REF_SLUG"
+           ~expire_in:(Duration (Days 1))
+           ~when_:On_success
+           ["tx_kernel.wasm"; "tx_kernel_dal.wasm"; "dal_echo_kernel.wasm"])
+    |> enable_kernels
+    |> enable_sccache
+         ~key:"kernels-base-sccache"
+         ~path:"$CI_PROJECT_DIR/_sccache"
     |> enable_cargo_cache
 
   let job_build_layer1_profiling ?rules ?(expire_in = Duration (Days 1)) () =

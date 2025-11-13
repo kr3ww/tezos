@@ -136,7 +136,14 @@ let job_test_kernel =
     ~image:Tezos_ci.Images.rust_toolchain
     ~only_if_changed:Files.(rust_toolchain_image @ kernel @ sdks)
     ~needs_legacy:
-      [(Job, Tezos_ci_jobs.Code_verification.job_build_kernels pipeline_type)]
+      [
+        ( Job,
+          Tezos_ci_jobs.Code_verification.job_build_kernels_base pipeline_type
+        );
+        ( Job,
+          Tezos_ci_jobs.Code_verification.job_build_kernels_etherlink
+            pipeline_type );
+      ]
     ~variables:[("CC", "clang"); ("NATIVE_TARGET", "x86_64-unknown-linux-musl")]
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
@@ -152,7 +159,14 @@ let job_test_firehose =
     ~image:Tezos_ci.Images.rust_toolchain
     ~only_if_changed:Files.(rust_toolchain_image @ firehose)
     ~needs_legacy:
-      [(Job, Tezos_ci_jobs.Code_verification.job_build_kernels pipeline_type)]
+      [
+        ( Job,
+          Tezos_ci_jobs.Code_verification.job_build_kernels_base pipeline_type
+        );
+        ( Job,
+          Tezos_ci_jobs.Code_verification.job_build_kernels_etherlink
+            pipeline_type );
+      ]
     ~variables:[("CC", "clang"); ("NATIVE_TARGET", "x86_64-unknown-linux-musl")]
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
@@ -168,7 +182,14 @@ let job_test_evm_compatibility =
     ~image:Tezos_ci.Images.rust_toolchain
     ~only_if_changed:Files.(rust_toolchain_image @ evm_compatibility)
     ~needs_legacy:
-      [(Job, Tezos_ci_jobs.Code_verification.job_build_kernels pipeline_type)]
+      [
+        ( Job,
+          Tezos_ci_jobs.Code_verification.job_build_kernels_base pipeline_type
+        );
+        ( Job,
+          Tezos_ci_jobs.Code_verification.job_build_kernels_etherlink
+            pipeline_type );
+      ]
     ~variables:[("CC", "clang"); ("NATIVE_TARGET", "x86_64-unknown-linux-musl")]
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
@@ -191,7 +212,14 @@ let job_test_revm_compatibility =
     ~image:Tezos_ci.Images.rust_toolchain
     ~only_if_changed:Files.(rust_toolchain_image @ revm_compatibility)
     ~needs_legacy:
-      [(Job, Tezos_ci_jobs.Code_verification.job_build_kernels pipeline_type)]
+      [
+        ( Job,
+          Tezos_ci_jobs.Code_verification.job_build_kernels_base pipeline_type
+        );
+        ( Job,
+          Tezos_ci_jobs.Code_verification.job_build_kernels_etherlink
+            pipeline_type );
+      ]
     ~variables:[("CC", "clang"); ("NATIVE_TARGET", "x86_64-unknown-linux-musl")]
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
@@ -252,7 +280,11 @@ let tezt_job ?(retry_tests = 1) =
           Tezos_ci_jobs.Code_verification.job_build_x86_64_extra_exp
             Before_merging );
         ( Artifacts,
-          Tezos_ci_jobs.Code_verification.job_build_kernels Before_merging );
+          Tezos_ci_jobs.Code_verification.job_build_kernels_base Before_merging
+        );
+        ( Artifacts,
+          Tezos_ci_jobs.Code_verification.job_build_kernels_etherlink
+            Before_merging );
       ]
     ~retry_tests
 
@@ -338,7 +370,10 @@ let register () =
           Schedule_extended_test;
         Tezos_ci_jobs.Code_verification.job_build_x86_64_extra_exp
           Schedule_extended_test;
-        Tezos_ci_jobs.Code_verification.job_build_kernels Schedule_extended_test;
+        Tezos_ci_jobs.Code_verification.job_build_kernels_base
+          Schedule_extended_test;
+        Tezos_ci_jobs.Code_verification.job_build_kernels_etherlink
+          Schedule_extended_test;
       ]
     [
       (Auto, job_build_evm_node_static Amd64);

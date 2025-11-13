@@ -53,7 +53,8 @@ let common_needs =
     (Cacio.Artifacts, Code_verification.job_build_x86_64_release Before_merging);
     (Artifacts, Code_verification.job_build_x86_64_extra_exp Before_merging);
     (Artifacts, Code_verification.job_build_x86_64_extra_dev Before_merging);
-    (Artifacts, Code_verification.job_build_kernels Before_merging);
+    (Artifacts, Code_verification.job_build_kernels_base Before_merging);
+    (Artifacts, Code_verification.job_build_kernels_etherlink Before_merging);
   ]
 
 (* Note: before the migration to Cacio, some jobs had a job timeout of 60 minutes.

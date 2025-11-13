@@ -48,6 +48,7 @@ let jobs () =
       job_build_x86_64_release;
       job_build_x86_64_extra_dev;
       job_build_x86_64_extra_exp;
-      job_build_kernels ();
+      job_build_kernels_base ();
+      job_build_kernels_etherlink ();
       job_datadog_pipeline_trace;
     ]
