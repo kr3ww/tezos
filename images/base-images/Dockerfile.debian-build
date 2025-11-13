@@ -1,0 +1,32 @@
+ARG IMAGE=invalid
+# the image with proper version is set as ARG
+#hadolint ignore=DL3006
+FROM ${IMAGE}
+
+#hadolint ignore=DL3008,DL3015,DL3009
+RUN apt-get update && \
+    apt-get install --no-install-recommends -y \
+# runtime
+    libev-dev libffi-dev libgmp-dev \
+    libprotobuf-dev libsqlite3-dev libhidapi-dev \
+    zlib1g-dev libpq-dev \
+# build deps
+    bubblewrap autoconf cmake g++ unzip \
+    bc rsync git m4 wget ca-certificates \
+    build-essential protobuf-compiler pkg-config \
+    rustup
+
+COPY images/scripts/install_opam_static.sh /tmp/
+
+ARG OPAM_VERSION=invalid
+ENV OPAM_VERSION=${OPAM_VERSION}
+RUN /tmp/install_opam_static.sh && rm /tmp/install_opam_static.sh
+
+ENV KISSCACHE="http://kisscache.kisscache.svc.cluster.local"
+ENV OPAMFETCH="/usr/local/bin/kiss-fetch.sh"
+
+ARG RUST_VERSION=invalid
+ENV RUST_VERSION=${RUST_VERSION}
+RUN opam init --bare --disable-sandboxing && \
+    rustup update "${RUST_VERSION}" && \
+    opam option depext-bypass='["cargo"]' --global

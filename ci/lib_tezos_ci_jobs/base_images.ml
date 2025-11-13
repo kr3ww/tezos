@@ -74,7 +74,7 @@ let jobs =
      *)
   let make_job_base_images ~__POS__ ~name ~matrix ~image_name ?base_name
       ?(changes = Changeset.make []) ?(compilation = Emulated)
-      ?(dependencies = Dependent []) dockerfile =
+      ?(dependencies = Dependent []) ?(before_scripts = []) dockerfile =
     let script =
       Printf.sprintf "scripts/ci/build-base-images.sh %s" dockerfile
     in
@@ -115,7 +115,7 @@ let jobs =
       ~parallel:(Matrix [matrix @ tags])
       ~tag:(if emulated then Gcp_very_high_cpu else Dynamic)
       ~dependencies
-      [script]
+      (before_scripts @ [script])
   in
   let job_debian_based_images =
     let changes = Changeset.make ["images/base-images/Dockerfile.debian"] in
@@ -202,6 +202,27 @@ let jobs =
       ~changes
       "images/base-images/Dockerfile.debian-homebrew"
   in
+  let job_debian_build_base_images =
+    let changes =
+      Changeset.make ["images/base-images/Dockerfile.debian-build"]
+    in
+    make_job_base_images
+      ~__POS__
+      ~name:"oc.base-images.debian-build"
+      ~image_name:"debian-build"
+      ~base_name:(base_dep_img "debian")
+      ~dependencies:(Dependent [Job job_debian_based_images])
+      ~matrix:debian_matrix
+      ~compilation:Amd64_only
+      ~before_scripts:
+        [
+          ". scripts/version.sh";
+          "export OPAM_VERSION=${opam_version}";
+          "export RUST_VERSION=${recommended_rust_version}";
+        ]
+      ~changes
+      "images/base-images/Dockerfile.debian-build"
+  in
   [
     job_debian_based_images;
     job_ubuntu_based_images;
@@ -210,6 +231,7 @@ let jobs =
     job_rust_based_images;
     job_rust_based_images_merge;
     job_debian_homebrew_base_images;
+    job_debian_build_base_images;
   ]
 
 let child_pipeline =
