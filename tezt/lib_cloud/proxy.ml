@@ -7,7 +7,9 @@
 
 let agent_name = Format.asprintf "%s-proxy" Env.tezt_cloud
 
-let make_config () = Agent.Configuration.make ~name:agent_name ()
+let make_config () =
+  let machine_type = Cli.proxy_machine_type in
+  Agent.Configuration.make ~name:agent_name ?machine_type ()
 
 let get_agent agents =
   match List.find_opt (fun agent -> Agent.name agent = agent_name) agents with

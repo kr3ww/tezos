@@ -33,6 +33,7 @@ type config = {
   process_monitoring : bool option;
   website : bool option;
   machine_type : string option;
+  proxy_machine_type : string option;
   dockerfile_alias : string option;
   website_port : int option;
   max_run_duration : int option;
@@ -87,6 +88,7 @@ let encoding =
            process_monitoring;
            website;
            machine_type;
+           proxy_machine_type;
            dockerfile_alias;
            website_port;
            max_run_duration;
@@ -137,14 +139,15 @@ let encoding =
         ( ( ( process_monitoring,
               website,
               machine_type,
+              proxy_machine_type,
               dockerfile_alias,
               website_port,
               max_run_duration,
               no_max_run_duration,
               tezt_cloud,
-              dns_domains,
-              no_dns ),
-            ( open_telemetry,
+              dns_domains ),
+            ( no_dns,
+              open_telemetry,
               macosx,
               check_file_consistency,
               docker_host_network,
@@ -152,9 +155,9 @@ let encoding =
               auto_approve,
               faketime,
               binaries_path,
-              log_rotation,
-              slack_channel_id ) ),
-          ( slack_bot_token,
+              log_rotation ) ),
+          ( slack_channel_id,
+            slack_bot_token,
             retrieve_daily_logs,
             retrieve_ppx_profiling_traces,
             scenario_specific,
@@ -185,14 +188,15 @@ let encoding =
            ( ( ( process_monitoring,
                  website,
                  machine_type,
+                 proxy_machine_type,
                  dockerfile_alias,
                  website_port,
                  max_run_duration,
                  no_max_run_duration,
                  tezt_cloud,
-                 dns_domains,
-                 no_dns ),
-               ( open_telemetry,
+                 dns_domains ),
+               ( no_dns,
+                 open_telemetry,
                  macosx,
                  check_file_consistency,
                  docker_host_network,
@@ -200,9 +204,9 @@ let encoding =
                  auto_approve,
                  faketime,
                  binaries_path,
-                 log_rotation,
-                 slack_channel_id ) ),
-             ( slack_bot_token,
+                 log_rotation ) ),
+             ( slack_channel_id,
+               slack_bot_token,
                retrieve_daily_logs,
                retrieve_ppx_profiling_traces,
                scenario_specific,
@@ -235,6 +239,7 @@ let encoding =
         process_monitoring;
         website;
         machine_type;
+        proxy_machine_type;
         dockerfile_alias;
         website_port;
         max_run_duration;
@@ -291,14 +296,15 @@ let encoding =
                 (opt "process_monitoring" bool)
                 (opt "website" bool)
                 (opt "machine_type" string)
+                (opt "proxy_machine_type" string)
                 (opt "dockerfile_alias" string)
                 (opt "website_port" int31)
                 (opt "max_run_duration" int31)
                 (opt "no_max_run_duration" bool)
                 (opt "tezt_cloud" string)
-                (dft "dns_domains" (list string) [])
-                (opt "no_dns" bool))
+                (dft "dns_domains" (list string) []))
              (obj10
+                (opt "no_dns" bool)
                 (opt "open_telemetry" bool)
                 (opt "macosx" bool)
                 (opt "check_file_consistency" bool)
@@ -307,9 +313,9 @@ let encoding =
                 (opt "auto_approve" bool)
                 (opt "faketime" string)
                 (opt "binaries_path" string)
-                (opt "log_rotation" int31)
-                (opt "slack_channel_id" string)))
-          (obj8
+                (opt "log_rotation" int31)))
+          (obj9
+             (opt "slack_channel_id" string)
              (opt "slack_bot_token" string)
              (opt "daily_logs_artifacts" bool)
              (opt "retrieve_ppx_profiling_traces" bool)
@@ -592,6 +598,15 @@ let machine_type =
     (Option.value
        ~default:Types.Agent_configuration.default_gcp_machine_type
        config.machine_type)
+
+let proxy_machine_type =
+  Clap.optional_string
+    ~section
+    ~long:"proxy-machine-type"
+    ~description:
+      "Can specify a GCP machine type used by the remote orchestrator (also \
+       called proxy)."
+    ()
 
 let dockerfile_alias =
   let from_cli =
@@ -938,6 +953,7 @@ let to_json_config ?scenario_config () =
     process_monitoring = Some process_monitoring;
     website = Some website;
     machine_type = Some machine_type;
+    proxy_machine_type;
     dockerfile_alias;
     website_port = Some website_port;
     max_run_duration = Some max_run_duration;
