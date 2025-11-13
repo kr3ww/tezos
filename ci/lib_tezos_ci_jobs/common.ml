@@ -304,14 +304,7 @@ module Build = struct
            ~name:"build-kernels-etherlink-$CI_COMMIT_REF_SLUG"
            ~expire_in:(Duration (Days 1))
            ~when_:On_success
-           [
-             "evm_kernel.wasm";
-             "smart-rollup-installer";
-             "sequenced_kernel.wasm";
-             "tx_kernel.wasm";
-             "tx_kernel_dal.wasm";
-             "dal_echo_kernel.wasm";
-           ])
+           ["evm_kernel.wasm"])
     |> enable_kernels
     |> enable_sccache
          ~key:"kernels-etherlink-sccache"
@@ -333,9 +326,7 @@ module Build = struct
            ~expire_in:(Duration (Days 1))
            ~when_:On_success
            [
-             "evm_kernel.wasm";
              "smart-rollup-installer";
-             "sequenced_kernel.wasm";
              "tx_kernel.wasm";
              "tx_kernel_dal.wasm";
              "dal_echo_kernel.wasm";
