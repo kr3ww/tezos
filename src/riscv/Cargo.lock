@@ -1182,7 +1182,7 @@ dependencies = [
 [[package]]
 name = "octez-riscv"
 version = "0.0.0"
-source = "git+https://github.com/jstz-dev/riscv-pvm.git?branch=ryan%40support-4gb-mem-limit#6435e4bfe0a20894970cfd96f5fefd847d2b010d"
+source = "git+https://github.com/jstz-dev/riscv-pvm.git?branch=ryan%40support-16gb-mem-limit#9a003c6da4347512f58e67d7d70860dc15b8702c"
 dependencies = [
  "arbitrary-int 2.0.0",
  "bincode",
@@ -1240,7 +1240,7 @@ dependencies = [
 [[package]]
 name = "octez-riscv-data"
 version = "0.0.0"
-source = "git+https://github.com/jstz-dev/riscv-pvm.git?branch=ryan%40support-4gb-mem-limit#6435e4bfe0a20894970cfd96f5fefd847d2b010d"
+source = "git+https://github.com/jstz-dev/riscv-pvm.git?branch=ryan%40support-16gb-mem-limit#9a003c6da4347512f58e67d7d70860dc15b8702c"
 dependencies = [
  "bincode",
  "blake3",
@@ -1817,7 +1817,7 @@ checksum = "df7f62577c25e07834649fc3b39fafdc597c0a3527dc1c60129201ccfcbaa50c"
 [[package]]
 name = "tezos-smart-rollup-build-utils"
 version = "0.2.2"
-source = "git+https://gitlab.com/tezos/tezos.git#56e274cb097810cd2ac424ad0b9856a6e5e9b9f2"
+source = "git+https://gitlab.com/tezos/tezos.git#8c688982e381492ee63bf8d9cfbd9a345931dc05"
 dependencies = [
  "rustc_version",
 ]
@@ -1825,12 +1825,12 @@ dependencies = [
 [[package]]
 name = "tezos-smart-rollup-constants"
 version = "0.2.2"
-source = "git+https://gitlab.com/tezos/tezos.git#56e274cb097810cd2ac424ad0b9856a6e5e9b9f2"
+source = "git+https://gitlab.com/tezos/tezos.git#8c688982e381492ee63bf8d9cfbd9a345931dc05"
 
 [[package]]
 name = "tezos-smart-rollup-core"
 version = "0.2.2"
-source = "git+https://gitlab.com/tezos/tezos.git#56e274cb097810cd2ac424ad0b9856a6e5e9b9f2"
+source = "git+https://gitlab.com/tezos/tezos.git#8c688982e381492ee63bf8d9cfbd9a345931dc05"
 dependencies = [
  "tezos-smart-rollup-build-utils",
  "tezos-smart-rollup-constants",
@@ -1839,7 +1839,7 @@ dependencies = [
 [[package]]
 name = "tezos-smart-rollup-encoding"
 version = "0.2.2"
-source = "git+https://gitlab.com/tezos/tezos.git#56e274cb097810cd2ac424ad0b9856a6e5e9b9f2"
+source = "git+https://gitlab.com/tezos/tezos.git#8c688982e381492ee63bf8d9cfbd9a345931dc05"
 dependencies = [
  "hex",
  "nom",
@@ -1858,7 +1858,7 @@ dependencies = [
 [[package]]
 name = "tezos-smart-rollup-host"
 version = "0.2.2"
-source = "git+https://gitlab.com/tezos/tezos.git#56e274cb097810cd2ac424ad0b9856a6e5e9b9f2"
+source = "git+https://gitlab.com/tezos/tezos.git#8c688982e381492ee63bf8d9cfbd9a345931dc05"
 dependencies = [
  "tezos-smart-rollup-build-utils",
  "tezos-smart-rollup-core",
@@ -1870,7 +1870,7 @@ dependencies = [
 [[package]]
 name = "tezos-smart-rollup-mock"
 version = "0.2.2"
-source = "git+https://gitlab.com/tezos/tezos.git#56e274cb097810cd2ac424ad0b9856a6e5e9b9f2"
+source = "git+https://gitlab.com/tezos/tezos.git#8c688982e381492ee63bf8d9cfbd9a345931dc05"
 dependencies = [
  "hex",
  "tezos-smart-rollup-core",
@@ -1883,7 +1883,7 @@ dependencies = [
 [[package]]
 name = "tezos-smart-rollup-utils"
 version = "0.2.2"
-source = "git+https://gitlab.com/tezos/tezos.git#56e274cb097810cd2ac424ad0b9856a6e5e9b9f2"
+source = "git+https://gitlab.com/tezos/tezos.git#8c688982e381492ee63bf8d9cfbd9a345931dc05"
 dependencies = [
  "clap",
  "hex",
@@ -1900,7 +1900,7 @@ dependencies = [
 [[package]]
 name = "tezos_crypto_rs"
 version = "0.6.0"
-source = "git+https://gitlab.com/tezos/tezos.git#56e274cb097810cd2ac424ad0b9856a6e5e9b9f2"
+source = "git+https://gitlab.com/tezos/tezos.git#8c688982e381492ee63bf8d9cfbd9a345931dc05"
 dependencies = [
  "anyhow",
  "bs58",
@@ -1925,7 +1925,7 @@ dependencies = [
 [[package]]
 name = "tezos_data_encoding"
 version = "0.6.0"
-source = "git+https://gitlab.com/tezos/tezos.git#56e274cb097810cd2ac424ad0b9856a6e5e9b9f2"
+source = "git+https://gitlab.com/tezos/tezos.git#8c688982e381492ee63bf8d9cfbd9a345931dc05"
 dependencies = [
  "bit-vec",
  "bitvec",
@@ -1942,7 +1942,7 @@ dependencies = [
 [[package]]
 name = "tezos_data_encoding_derive"
 version = "0.6.0"
-source = "git+https://gitlab.com/tezos/tezos.git#56e274cb097810cd2ac424ad0b9856a6e5e9b9f2"
+source = "git+https://gitlab.com/tezos/tezos.git#8c688982e381492ee63bf8d9cfbd9a345931dc05"
 dependencies = [
  "lazy_static",
  "once_cell",
