@@ -91,8 +91,10 @@ let spam_with_account ~txs_per_salvo ~token ~infos ~gas_limit account
   let rec salvo ~start ~nonce_limit ~nonce =
     let is_last_nonce = Compare.Z.(Z.succ nonce = nonce_limit) in
     let open Lwt_syntax in
+    let salvo_has_retry = ref false in
     let rec retry_transfer attempt =
       let maybe_retry () =
+        salvo_has_retry := true ;
         match retry_attempt with
         | Always -> retry_transfer (attempt + 1)
         | Never -> return_unit
@@ -105,7 +107,9 @@ let spam_with_account ~txs_per_salvo ~token ~infos ~gas_limit account
       in
       let callback reason =
         match reason with
-        | `Accepted _ -> return_unit
+        | `Accepted _ ->
+            if is_last_nonce && not !salvo_has_retry then loop (Z.succ nonce)
+            else return_unit
         | `Refused ->
             let* () = Floodgate_events.transaction_refused account in
             maybe_retry ()
@@ -124,7 +128,11 @@ let spam_with_account ~txs_per_salvo ~token ~infos ~gas_limit account
                   Ptime.(diff end_ start)
               else return_unit
             in
-            if is_last_nonce then loop () else return_unit
+            let* () =
+              if is_last_nonce && !salvo_has_retry then loop account.nonce
+              else return_unit
+            in
+            return_unit
         | `Dropped ->
             let* () = Floodgate_events.transaction_dropped account in
             maybe_retry ()
@@ -142,12 +150,12 @@ let spam_with_account ~txs_per_salvo ~token ~infos ~gas_limit account
     let* () = retry_transfer 0 in
     if not is_last_nonce then salvo ~start ~nonce_limit ~nonce:(Z.succ nonce)
     else return_unit
-  and loop () =
+  and loop start_nonce =
     let start = Time.System.now () in
-    let nonce_limit = Z.(of_int txs_per_salvo + account.nonce) in
-    salvo ~start ~nonce_limit ~nonce:account.nonce
+    let nonce_limit = Z.(of_int txs_per_salvo + start_nonce) in
+    salvo ~start ~nonce_limit ~nonce:start_nonce
   in
-  loop ()
+  loop account.nonce
 
 let rec get_transaction_receipt rpc_endpoint txn_hash =
   let open Lwt_result_syntax in
