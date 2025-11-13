@@ -441,6 +441,9 @@ let await_protocol_activation cctxt ~chain () =
   stop () ;
   return_unit
 
+let get_seed_computation cctxt ~chain ~block =
+  Alpha_services.Seed_computation.get cctxt (chain, block)
+
 let forge_vdf_revelation cctxt ~chain ~block ~branch ~solution () =
   Plugin.RPC.Forge.vdf_revelation cctxt (chain, block) ~branch ~solution ()
 

@@ -114,6 +114,12 @@ val current_level :
   unit ->
   Level.t tzresult Lwt.t
 
+val get_seed_computation :
+  #Protocol_client_context.rpc_context ->
+  chain:Shell_services.chain ->
+  block:Shell_services.block ->
+  Seed.seed_computation_status tzresult Lwt.t
+
 val forge_vdf_revelation :
   #Protocol_client_context.rpc_context ->
   chain:Shell_services.chain ->
