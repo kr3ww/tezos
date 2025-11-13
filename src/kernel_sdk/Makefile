@@ -29,9 +29,9 @@ SDK_VERSION := "0.2.2"
 
 .PHONY: check
 check: installer-template publish-check doc riscv-check
-	@cargo clippy --all-targets --all-features -- --deny warnings
-	@cargo check --no-default-features
-	@cargo check --target wasm32-unknown-unknown
+	cargo clippy --all-targets --all-features -- --deny warnings
+	cargo check --no-default-features
+	cargo check --target wasm32-unknown-unknown
 
 # Ensure that individual crates have setup features on
 # their own dependencies correctly - when building as
@@ -86,7 +86,7 @@ installer-template:
 
 .PHONY: test
 test:
-	@cargo test --all-features
+	cargo test --all-features
 
 .PHONY: doc
 doc:

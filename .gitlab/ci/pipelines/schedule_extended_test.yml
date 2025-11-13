@@ -78,6 +78,9 @@ oc.build_kernels_etherlink:
     - evm_kernel.wasm
     - smart-rollup-installer
     - sequenced_kernel.wasm
+    - tx_kernel.wasm
+    - tx_kernel_dal.wasm
+    - dal_echo_kernel.wasm
     when: on_success
 
 oc.build_kernels_base:
@@ -123,6 +126,9 @@ oc.build_kernels_base:
     name: build-kernels-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
     paths:
+    - evm_kernel.wasm
+    - smart-rollup-installer
+    - sequenced_kernel.wasm
     - tx_kernel.wasm
     - tx_kernel_dal.wasm
     - dal_echo_kernel.wasm

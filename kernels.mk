@@ -67,13 +67,13 @@ build-deps:
 
 .PHONY: test
 test:
-	@make -C ${SDK_DIR} test
-	@make -C ${DEMO_DIR} test
+	make -C ${SDK_DIR} test
+	make -C ${DEMO_DIR} test
 
 .PHONY: check
 check: build-dev-deps
-	@make -C ${SDK_DIR} check
-	@make -C ${DEMO_DIR} check
+	make -C ${SDK_DIR} check
+	make -C ${DEMO_DIR} check
 
 	# Check formatting of all crates.
 	@exec scripts/check-format-rust.sh

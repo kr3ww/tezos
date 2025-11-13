@@ -305,7 +305,12 @@ module Build = struct
            ~expire_in:(Duration (Days 1))
            ~when_:On_success
            [
-             "evm_kernel.wasm"; "smart-rollup-installer"; "sequenced_kernel.wasm";
+             "evm_kernel.wasm";
+             "smart-rollup-installer";
+             "sequenced_kernel.wasm";
+             "tx_kernel.wasm";
+             "tx_kernel_dal.wasm";
+             "dal_echo_kernel.wasm";
            ])
     |> enable_kernels
     |> enable_sccache
@@ -327,7 +332,14 @@ module Build = struct
            ~name:"build-kernels-$CI_COMMIT_REF_SLUG"
            ~expire_in:(Duration (Days 1))
            ~when_:On_success
-           ["tx_kernel.wasm"; "tx_kernel_dal.wasm"; "dal_echo_kernel.wasm"])
+           [
+             "evm_kernel.wasm";
+             "smart-rollup-installer";
+             "sequenced_kernel.wasm";
+             "tx_kernel.wasm";
+             "tx_kernel_dal.wasm";
+             "dal_echo_kernel.wasm";
+           ])
     |> enable_kernels
     |> enable_sccache
          ~key:"kernels-base-sccache"

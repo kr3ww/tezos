@@ -34,11 +34,11 @@ build-dev-deps: build-deps
 
 .PHONY: test
 test:
-	@cargo test --features testing
+	cargo test --features testing
 
 .PHONY: check
 check:
-	@cargo clippy --features testing --all-targets --locked -- --deny warnings
+	cargo clippy --features testing --all-targets --locked -- --deny warnings
 
 .PHONY: clean
 clean:
