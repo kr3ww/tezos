@@ -298,7 +298,7 @@ module Build = struct
       ~stage:Stages.build
       ~tag:Runner.Tag.Gcp_very_high_cpu
       ?rules
-      ["make -f kernels.mk build"]
+      ["make -f etherlink.mk evm_kernel.wasm"]
       ~artifacts:
         (artifacts
            ~name:"build-kernels-etherlink-$CI_COMMIT_REF_SLUG"
@@ -321,7 +321,7 @@ module Build = struct
       ~stage:Stages.build
       ~tag:Runner.Tag.Gcp_very_high_cpu
       ?rules
-      ["make -f etherlink.mk evm_kernel.wasm"]
+      ["make -f kernels.mk build"]
       ~artifacts:
         (artifacts
            ~name:"build-kernels-$CI_COMMIT_REF_SLUG"
