@@ -497,9 +497,9 @@ let inject_seed_nonce_revelation (cctxt : #Protocol_client_context.full) ~chain
           in
           let bytes = Signature.concat bytes Signature.zero in
           let* oph =
-            (Shell_services.Injection.operation
-               ~async:true
+            (Node_rpc.inject_bytes_operation
                cctxt
+               ~async:true
                ~chain
                bytes
              [@profiler.aggregate_s
