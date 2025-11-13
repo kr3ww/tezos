@@ -438,6 +438,9 @@ let await_protocol_activation cctxt ~chain () =
   stop () ;
   return_unit
 
+let forge_vdf_revelation cctxt ~chain ~block ~branch ~solution () =
+  Plugin.RPC.Forge.vdf_revelation cctxt (chain, block) ~branch ~solution ()
+
 let fetch_dal_config cctxt =
   let open Lwt_syntax in
   let* r = Config_services.dal_config cctxt in
