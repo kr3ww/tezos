@@ -444,6 +444,9 @@ let await_protocol_activation cctxt ~chain () =
 let forge_vdf_revelation cctxt ~chain ~block ~branch ~solution () =
   Plugin.RPC.Forge.vdf_revelation cctxt (chain, block) ~branch ~solution ()
 
+let get_nonce cctxt ~chain ?(block = `Head 0) ~level () =
+  Alpha_services.Nonce.get cctxt (chain, block) level
+
 let forge_seed_nonce_revelation cctxt ~chain ?(block = `Head 0) ~branch ~level
     ~nonce () =
   Plugin.RPC.Forge.seed_nonce_revelation

@@ -123,6 +123,14 @@ val forge_vdf_revelation :
   unit ->
   bytes tzresult Lwt.t
 
+val get_nonce :
+  #Protocol_client_context.rpc_context ->
+  chain:Shell_services.chain ->
+  ?block:Shell_services.block ->
+  level:Raw_level.t ->
+  unit ->
+  Alpha_services.Nonce.info tzresult Lwt.t
+
 val forge_seed_nonce_revelation :
   #Protocol_client_context.rpc_context ->
   chain:Shell_services.chain ->

@@ -337,10 +337,11 @@ let partition_unrevealed_nonces {cctxt; chain; _} nonces
                  nonce_revelation_threshold has not passed. See [Nonce_storage.check_unrevealed]
               *)
               let+ nonce_info =
-                (Alpha_services.Nonce.get
+                (Node_rpc.get_nonce
                    cctxt
-                   (chain, `Head 0)
-                   level
+                   ~chain
+                   ~level
+                   ()
                  [@profiler.aggregate_s
                    {verbosity = Debug} "get nonce information"])
               in
