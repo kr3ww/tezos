@@ -29,7 +29,7 @@ touch /tmp/kiss.log
 chmod a+rw /tmp/kiss.log
 
 KISSFAIL=0
-CURL_RETRY="--retry 2 --retry-delay 5 --retry-max-time 60"
+CURL_RETRY="-fS --retry 2 --retry-delay 5 --retry-max-time 60 --connect-timeout 10 --max-time 30"
 # shellcheck disable=SC2086
 if curl $CURL_RETRY --output /dev/null --silent --head --fail "$KISSCACHE"; then
   # Use curl to fetch the mangled URL
