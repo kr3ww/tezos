@@ -118,6 +118,7 @@ oc.build:static-x86_64-linux-binaries:
     paths:
     - $CI_PROJECT_DIR/.cargo_targets/_target
     policy: pull-push
+  interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -170,6 +171,7 @@ oc.build:static-arm64-linux-binaries:
     paths:
     - $CI_PROJECT_DIR/.cargo_targets/_target
     policy: pull-push
+  interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -223,6 +225,7 @@ oc.build_arm64-released:
     paths:
     - $CI_PROJECT_DIR/.cargo_targets/_target
     policy: pull-push
+  interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -280,6 +283,7 @@ oc.build_arm64-extra-dev:
     paths:
     - $CI_PROJECT_DIR/.cargo_targets/_target
     policy: pull-push
+  interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -344,6 +348,7 @@ oc.build_arm64-extra-exp:
     paths:
     - $CI_PROJECT_DIR/.cargo_targets/_target
     policy: pull-push
+  interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -391,6 +396,7 @@ datadog_pipeline_trace:
   dependencies: []
   allow_failure: true
   timeout: 60 minutes
+  interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -416,6 +422,7 @@ oc.unified_coverage:
   - oc.docker:ci:amd64
   allow_failure: true
   timeout: 60 minutes
+  interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -459,6 +466,7 @@ oc.docker:amd64:
   - oc.docker:rust-toolchain:amd64
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -488,6 +496,7 @@ oc.docker:arm64:
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
+  interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -517,6 +526,7 @@ docker:merge_manifests:
   - oc.docker:arm64
   dependencies: []
   timeout: 60 minutes
+  interruptible: false
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
