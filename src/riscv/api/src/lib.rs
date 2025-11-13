@@ -32,7 +32,6 @@ use octez_riscv::state_backend::proof_backend::proof::Proof as PvmProof;
 use octez_riscv::state_backend::proof_backend::proof::deserialise_proof;
 use octez_riscv::state_backend::proof_backend::proof::serialise_proof;
 use octez_riscv::state_backend::verify_backend::Verifier;
-use octez_riscv::storage;
 use octez_riscv::storage::StorageError;
 use pointer_apply::ApplyReadOnly;
 use pointer_apply::apply_imm;
@@ -40,7 +39,7 @@ use pointer_apply::apply_mut;
 use sha2::Digest;
 use sha2::Sha256;
 
-use crate::storage::Hash;
+use octez_riscv_data::hash;
 
 type OcamlFallible<T> = Result<T, ocaml::Error>;
 
@@ -54,7 +53,7 @@ pub type State = ImmutableState<NodePvm<Owned>>;
 pub type MutState = MutableState<NodePvm<Owned>>;
 
 #[ocaml::sig]
-pub struct Id(storage::Hash);
+pub struct Id(hash::Hash);
 
 ocaml::custom!(Repo);
 ocaml::custom!(State);
@@ -271,8 +270,10 @@ pub fn octez_riscv_to_imm(state: Pointer<MutState>) -> Pointer<State> {
 #[ocaml::func]
 #[ocaml::sig("bytes -> id")]
 pub fn octez_riscv_id_unsafe_of_raw_bytes(s: &[u8]) -> Pointer<Id> {
-    assert!(s.len() == storage::DIGEST_SIZE);
-    let hash: storage::Hash = s.try_into().unwrap();
+    assert!(s.len() == octez_riscv_data::hash::DIGEST_SIZE);
+    // SAFETY: len(s) == DIGEST_SIZE
+    let s: [u8; octez_riscv_data::hash::DIGEST_SIZE] = s.try_into().unwrap();
+    let hash: hash::Hash = s.into();
     Id(hash).into()
 }
 
@@ -542,7 +543,7 @@ pub unsafe fn octez_riscv_storage_export_snapshot(
 /// Proof type used by both the protocol and the rollup node.
 #[ocaml::sig]
 struct Proof {
-    final_state_hash: Hash,
+    final_state_hash: hash::Hash,
     serialised_proof: Box<[u8]>,
     /// When deserialising a proof in the protocol, a verifier backend and its [`MerkleProof`] are needed for the rest of the API.
     verifier: Option<(NodePvm<Verifier>, MerkleProof)>,
@@ -552,7 +553,7 @@ impl From<PvmProof> for Proof {
     fn from(proof: PvmProof) -> Self {
         Proof {
             final_state_hash: proof.final_state_hash(),
-            serialised_proof: serialise_proof(&proof).collect(),
+            serialised_proof: serialise_proof(&proof).into_iter().collect(),
             verifier: None,
         }
     }
@@ -593,14 +594,7 @@ pub fn octez_riscv_proof_start_state(mut proof: Pointer<Proof>) -> OcamlFallible
         }
     };
 
-    match merkle_proof.root_hash() {
-        Ok(hash) => Ok(hash.into()),
-        Err(e) => {
-            return Err(ocaml::Error::Error(
-                format!("Error getting start state hash from proof: {e}").into(),
-            ));
-        }
-    }
+    Ok(merkle_proof.root_hash().into())
 }
 
 #[ocaml::func]

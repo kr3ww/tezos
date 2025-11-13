@@ -138,7 +138,7 @@ let make_sc_rollup_parameter ~dal_activation_level
           dal_attested_slots_validity_lag;
         };
       private_enable = true;
-      riscv_pvm_enable = false;
+      riscv_pvm_enable = true;
     }
 
 let default_cryptobox_parameters =
