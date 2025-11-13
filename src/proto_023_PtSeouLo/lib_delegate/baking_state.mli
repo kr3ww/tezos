@@ -77,12 +77,7 @@ val pp_delegate_slots : Format.formatter -> delegate_slots -> unit
     delegate slots of the given [delegates] for the [level]
     @param block default to [`Head 0]*)
 val compute_delegate_slots :
-  Protocol_client_context.full ->
-  ?block:Block_services.block ->
-  level:int32 ->
-  chain:Shell_services.chain ->
-  Key.t list ->
-  delegate_slots tzresult Lwt.t
+  RPC.Validators.t trace -> Key.t trace -> delegate_slots Lwt.t
 
 (** {2 Consensus operations types functions} *)
 

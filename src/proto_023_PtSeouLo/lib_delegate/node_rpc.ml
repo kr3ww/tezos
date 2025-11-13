@@ -45,6 +45,10 @@ module RPC_profiler = struct
     RPC_profiler.create_reset_block_section RPC_profiler.rpc_client_profiler
 end
 
+(* Wrap RPC call with a function that timeout with a default value
+   Add all RPC calls in this file
+*)
+
 let inject_block cctxt ?(force = false) ~chain signed_block_header operations =
   let signed_shell_header_bytes =
     Data_encoding.Binary.to_bytes_exn Block_header.encoding signed_block_header
@@ -405,6 +409,22 @@ let monitor_heads cctxt ~chain ?cache () =
     Lwt_stream.filter_map_s map block_stream
   in
   return (stream, stopper)
+
+let get_validators cctxt ~chain ?(block = `Head 0) ?(levels = []) ?delegates
+    ?consensus_keys () =
+  let open Lwt_result_syntax in
+  let*? levels =
+    List.map_e
+      (fun level -> Environment.wrap_tzresult (Raw_level.of_int32 level))
+      levels
+  in
+  (Plugin.RPC.Validators.get
+     cctxt
+     (chain, block)
+     ~levels
+     ?delegates
+     ?consensus_keys
+   [@profiler.record_s {verbosity = Debug} "RPC: get attesting rights"])
 
 let await_protocol_activation cctxt ~chain () =
   let open Lwt_result_syntax in

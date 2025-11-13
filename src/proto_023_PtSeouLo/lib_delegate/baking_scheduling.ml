@@ -673,19 +673,17 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
     } ;
   let chain = `Hash chain_id in
   let current_level = current_proposal.block.shell.level in
-  let* delegate_slots =
-    Baking_state.compute_delegate_slots
-      cctxt
-      delegates
-      ~level:current_level
-      ~chain
+  let* validators =
+    Node_rpc.get_validators cctxt ~levels:[current_level] ~chain ()
   in
-  let* next_level_delegate_slots =
-    Baking_state.compute_delegate_slots
-      cctxt
-      delegates
-      ~level:(Int32.succ current_level)
-      ~chain
+  let*! delegate_slots =
+    Baking_state.compute_delegate_slots validators delegates
+  in
+  let* next_lvl_validators =
+    Node_rpc.get_validators cctxt ~levels:[Int32.succ current_level] ~chain ()
+  in
+  let*! next_level_delegate_slots =
+    Baking_state.compute_delegate_slots next_lvl_validators delegates
   in
   let elected_block =
     if Baking_state.is_first_block_in_protocol current_proposal then
@@ -925,10 +923,12 @@ let try_resolve_consensus_keys cctxt key =
           return pkh
         else
           let* attesting_rights =
-            Plugin.RPC.Validators.get
+            Node_rpc.get_validators
               cctxt
-              (`Main, `Head head_offset)
-              ~consensus_keys:[pkh]
+              ~chain:`Main
+              ~block:(`Head head_offset)
+              ~delegates:[pkh]
+              ()
           in
           match attesting_rights with
           | Error _ | Ok [] -> try_find_delegate_key (head_offset - 1)

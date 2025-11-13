@@ -1100,21 +1100,29 @@ let update_to_level state level_update =
     if Int32.(new_level = succ state.level_state.current_level) then
       return state.level_state.next_level_delegate_slots
     else
-      Baking_state.compute_delegate_slots
-        cctxt
-        delegates
-        ~level:new_level
-        ~chain
-      [@profiler.record_s
-        {verbosity = Debug} "compute predecessor delegate slots"]
+      let* validators =
+        Node_rpc.get_validators cctxt ~levels:[new_level] ~chain ()
+      in
+      let*! delegate_slots =
+        (Baking_state.compute_delegate_slots
+           validators
+           delegates
+         [@profiler.record_s
+           {verbosity = Debug} "compute predecessor delegate slots"])
+      in
+      return delegate_slots
   in
   let* next_level_delegate_slots =
-    (Baking_state.compute_delegate_slots
-       cctxt
-       delegates
-       ~level:(Int32.succ new_level)
-       ~chain
-     [@profiler.record_s {verbosity = Debug} "compute current delegate slots"])
+    let* validators =
+      Node_rpc.get_validators cctxt ~levels:[Int32.succ new_level] ~chain ()
+    in
+    let*! next_level_delegate_slots =
+      (Baking_state.compute_delegate_slots
+         validators
+         delegates
+       [@profiler.record_s {verbosity = Debug} "compute current delegate slots"])
+    in
+    return next_level_delegate_slots
   in
   let*! () =
     notice_delegates_without_slots delegates delegate_slots new_level

@@ -936,33 +936,34 @@ let may_load_attestable_data state =
 
 (* Helpers *)
 
-let delegate_slots attesting_rights delegates =
+let compute_delegate_slots attesting_rights delegates =
   let open Lwt_syntax in
   let known_keys = Key.Set.of_list delegates in
   let* own_delegate_first_slots, own_delegate_slots, all_delegate_voting_power =
-    Lwt_list.fold_left_s
-      (fun (own_list, own_map, all_map) validator ->
-        let {Plugin.RPC.Validators.slots; _} = validator in
-        let first_slot = Stdlib.List.hd slots in
-        let attesting_power = List.length slots in
-        let all_map = SlotMap.add first_slot attesting_power all_map in
-        let* own_list, own_map =
-          let* delegate_opt = Delegate.of_validator ~known_keys validator in
-          match delegate_opt with
-          | None -> return (own_list, own_map)
-          | Some delegate ->
-              let attesting_slot = {delegate; first_slot; attesting_power} in
-              return
-                ( attesting_slot :: own_list,
-                  List.fold_left
-                    (fun own_map slot ->
-                      SlotMap.add slot attesting_slot own_map)
-                    own_map
-                    slots )
-        in
-        return (own_list, own_map, all_map))
-      ([], SlotMap.empty, SlotMap.empty)
-      attesting_rights
+    (Lwt_list.fold_left_s
+       (fun (own_list, own_map, all_map) validator ->
+         let {Plugin.RPC.Validators.slots; _} = validator in
+         let first_slot = Stdlib.List.hd slots in
+         let attesting_power = List.length slots in
+         let all_map = SlotMap.add first_slot attesting_power all_map in
+         let* own_list, own_map =
+           let* delegate_opt = Delegate.of_validator ~known_keys validator in
+           match delegate_opt with
+           | None -> return (own_list, own_map)
+           | Some delegate ->
+               let attesting_slot = {delegate; first_slot; attesting_power} in
+               return
+                 ( attesting_slot :: own_list,
+                   List.fold_left
+                     (fun own_map slot ->
+                       SlotMap.add slot attesting_slot own_map)
+                     own_map
+                     slots )
+         in
+         return (own_list, own_map, all_map))
+       ([], SlotMap.empty, SlotMap.empty)
+       attesting_rights
+     [@profiler.record_f {verbosity = Debug} "delegate_slots"])
   in
   return
     Delegate_slots.
@@ -971,24 +972,6 @@ let delegate_slots attesting_rights delegates =
         own_delegate_slots;
         all_delegate_voting_power;
       }
-
-let compute_delegate_slots (cctxt : Protocol_client_context.full)
-    ?(block = `Head 0) ~level ~chain delegates =
-  let open Lwt_result_syntax in
-  let*? level = Environment.wrap_tzresult (Raw_level.of_int32 level) in
-  let* attesting_rights =
-    (Plugin.RPC.Validators.get
-       cctxt
-       (chain, block)
-       ~levels:[level]
-     [@profiler.record_s {verbosity = Debug} "RPC: get attesting rights"])
-  in
-  let*! delegate_slots =
-    (delegate_slots
-       attesting_rights
-       delegates [@profiler.record_f {verbosity = Debug} "delegate_slots"])
-  in
-  return delegate_slots
 
 let round_proposer state ~level round =
   let slots =
