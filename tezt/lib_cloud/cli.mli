@@ -96,6 +96,10 @@ val website : bool
     *)
 val machine_type : string
 
+(** Specify the GCP machine type used by the remote orchestrator (also called proxy).
+    When omitted, the global [machine_type] is used. *)
+val proxy_machine_type : string option
+
 (** Specify the dockerfile alias to use. If not specified, the image
     name will be given by the value of the variable `TEZT_CLOUD`. *)
 val dockerfile_alias : string option
