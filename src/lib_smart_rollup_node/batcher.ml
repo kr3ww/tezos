@@ -111,20 +111,29 @@ let mk_injector_callback state messages f =
     (fun msg ->
       match Batched_messages.find_opt state.batched (L2_message.id msg) with
       | None -> ()
-      | Some msg -> f msg)
+      | Some batched_msg -> f (msg, batched_msg))
     messages
 
 let injected_messages_callback state messages op oph ~op_index injected_time =
-  mk_injector_callback state messages @@ fun msg ->
-  msg.injected_info <- Some {op; oph; op_index; injected_time}
+  mk_injector_callback state messages @@ fun (msg, batched) ->
+  batched.injected_info <- Some {op; oph; op_index; injected_time} ;
+  Metrics.wrap @@ fun () ->
+  let time = Ptime.diff injected_time (L2_message.time msg) in
+  Metrics.Batcher.set_injected ~time ~etherlink_block:(L2_message.order msg)
 
 let included_messages_callback state messages l1_block ~level included_time =
-  mk_injector_callback state messages @@ fun msg ->
-  msg.included_info <- Some {l1_block; l1_level = level; included_time}
+  mk_injector_callback state messages @@ fun (msg, batched) ->
+  batched.included_info <- Some {l1_block; l1_level = level; included_time} ;
+  Metrics.wrap @@ fun () ->
+  let time = Ptime.diff included_time (L2_message.time msg) in
+  Metrics.Batcher.set_included ~time ~etherlink_block:(L2_message.order msg)
 
 let finalized_messages_callback state messages finalized_time =
-  mk_injector_callback state messages @@ fun msg ->
-  msg.finalized_info <- Some {finalized_time}
+  mk_injector_callback state messages @@ fun (msg, batched) ->
+  batched.finalized_info <- Some {finalized_time} ;
+  Metrics.wrap @@ fun () ->
+  let time = Ptime.diff finalized_time (L2_message.time msg) in
+  Metrics.Batcher.set_finalized ~time ~etherlink_block:(L2_message.order msg)
 
 let inject_batch ?order state (l2_messages : L2_message.t list) =
   let open Lwt_result_syntax in
@@ -272,10 +281,6 @@ let produce_batches state ~only_full =
     let*! () =
       Batcher_events.(emit batched) (List.length batches, nb_messages_batched)
     in
-    Metrics.wrap (fun () ->
-        let inject_timestamp = Time.System.now () in
-        Metrics.Batcher.set_inject_time
-        @@ Ptime.diff inject_timestamp get_timestamp) ;
     return_unit
 
 let message_already_batched state msg =

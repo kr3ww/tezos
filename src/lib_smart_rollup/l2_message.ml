@@ -138,3 +138,5 @@ let compare msg1 msg2 =
 let order {order; _} = order
 
 let scope {scope; _} = scope
+
+let time {time; _} = time

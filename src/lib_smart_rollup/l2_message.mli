@@ -63,4 +63,6 @@ val order : t -> Z.t option
 
 val scope : t -> Opentelemetry.Scope.t option
 
+val time : t -> Ptime.t
+
 val compare : t -> t -> int

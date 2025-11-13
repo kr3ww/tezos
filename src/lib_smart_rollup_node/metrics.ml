@@ -58,6 +58,26 @@ let v_label_gauge ~label_names ~help name =
 let set_labeled_gauge ~family f ?(labels = []) x =
   Gauge.set (Gauge.labels family labels) (f x)
 
+module Histogram (Buckets : sig
+  val spec : Histogram_spec.t
+end) =
+struct
+  include Histogram (Buckets)
+
+  let v ~help name =
+    v ~registry:sc_rollup_node_registry ~namespace ~subsystem ~help name
+
+  let set_gauge help name f =
+    let g = v_gauge ~help name in
+    let help = "Histogram for " ^ String.uncapitalize_ascii help in
+    let name = name ^ "_histogram" in
+    let h = v ~help name in
+    fun x ->
+      let value = f x in
+      Gauge.set g value ;
+      observe h value
+end
+
 let process_metrics = ref false
 
 let active_metrics (configuration : Configuration.t) =
@@ -371,7 +391,7 @@ module Batcher = struct
 
   let set_inject_time =
     set_gauge
-      "Time to inject batches"
+      "Time to inject batches (DEPRECATED)"
       "batcher_inject_time"
       Ptime.Span.to_float_s
 
@@ -395,6 +415,59 @@ module Batcher = struct
 
   let set_last_batch_time =
     set_gauge "Last batch time" "batcher_last_batch_time" Ptime.to_float_s
+
+  let set_injected_etherlink_block =
+    set_gauge
+      "Etherlink block injected on L1"
+      "batcher_injected_etherlink_block"
+      Z.to_float
+
+  let set_included_etherlink_block =
+    set_gauge
+      "Etherlink block included on L1"
+      "batcher_included_etherlink_block"
+      Z.to_float
+
+  let set_finalized_etherlink_block =
+    set_gauge
+      "Etherlink block finalized on L1"
+      "batcher_finalized_etherlink_block"
+      Z.to_float
+
+  module Histogram = Histogram (struct
+    let spec = Histogram_spec.of_list [0.5; 1.; 2.; 5.; 10.; 30.; 60.]
+  end)
+
+  let set_injected_time =
+    Histogram.set_gauge
+      "Time between message received and injection on L1"
+      "batcher_injected_time"
+      Ptime.Span.to_float_s
+
+  let set_included_time =
+    Histogram.set_gauge
+      "Time between message received and inclusion on L1"
+      "batcher_included_time"
+      Ptime.Span.to_float_s
+
+  let set_finalized_time =
+    Histogram.set_gauge
+      "Time between message received and finalization on L1"
+      "batcher_finalized_time"
+      Ptime.Span.to_float_s
+
+  let set_injected ~time ~etherlink_block =
+    set_inject_time time ;
+    set_injected_time time ;
+    Option.iter set_injected_etherlink_block etherlink_block
+
+  let set_included ~time ~etherlink_block =
+    set_included_time time ;
+    Option.iter set_included_etherlink_block etherlink_block
+
+  let set_finalized ~time ~etherlink_block =
+    set_finalized_time time ;
+    Option.iter set_finalized_etherlink_block etherlink_block
 end
 
 module DAL_batcher = struct

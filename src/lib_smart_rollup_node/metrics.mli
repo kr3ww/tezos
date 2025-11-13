@@ -131,6 +131,15 @@ module Batcher : sig
 
   (** Set the time of the last batch *)
   val set_last_batch_time : Ptime.t -> unit
+
+  (** Register time between message received and injected on L1. *)
+  val set_injected : time:Ptime.span -> etherlink_block:Z.t option -> unit
+
+  (** Register time between message received and included in an L1 block. *)
+  val set_included : time:Ptime.span -> etherlink_block:Z.t option -> unit
+
+  (** Register time between message received and finalized on L1. *)
+  val set_finalized : time:Ptime.span -> etherlink_block:Z.t option -> unit
 end
 
 module DAL_batcher : sig
