@@ -22,11 +22,12 @@ features = ["derive"]
 
 [workspace.dependencies.octez-riscv]
 # The locked version can be updated via `make update-riscv-pvm`
-git = "https://github.com/tezos/riscv-pvm.git"
+git = "https://github.com/jstz-dev/riscv-pvm.git"
+branch = "ryan@support-4gb-mem-limit"
 
 [workspace.dependencies.octez-riscv-data]
-# The locked version can be updated via `make update-riscv-pvm`
-git = "https://github.com/tezos/riscv-pvm.git"
+git = "https://github.com/jstz-dev/riscv-pvm.git"
+branch = "ryan@support-4gb-mem-limit"
 
 [workspace.dependencies.ocaml]
 version = "1.2.1"
