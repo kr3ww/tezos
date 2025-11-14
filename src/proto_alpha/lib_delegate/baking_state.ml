@@ -32,14 +32,16 @@ module Profiler = (val Profiler.wrap Baking_profiler.baker_profiler)
 
 type validation_mode = Node | Local of Abstract_context_index.t
 
-type prequorum = {
+module X = Node_rpc
+
+type prequorum = Baking_state_types.prequorum = {
   level : int32;
   round : Round.t;
   block_payload_hash : Block_payload_hash.t;
   preattestations : packed_operation list;
 }
 
-type block_info = {
+type block_info = Baking_state_types.block_info = {
   hash : Block_hash.t;
   shell : Block_header.shell_header;
   payload_hash : Block_payload_hash.t;
@@ -128,7 +130,7 @@ module SlotMap : Map.S with type key = Slot.t = Map.Make (Slot)
 
 module RoundMap : Map.S with type key = Round.t = Map.Make (Round)
 
-type delegate_info = {
+type delegate_info = Baking_state_types.delegate_info = {
   delegate : Delegate.t;
   attestation_slot : Slot.t;
   attesting_power : int64;
@@ -180,12 +182,12 @@ end
 
 type delegate_infos = Delegate_infos.t
 
-type dal_attestable_slots =
-  (Delegate_id.t
-  * Tezos_dal_node_services.Types.attestable_slots tzresult Lwt.t)
-  list
+type dal_attestable_slots = Baking_state_types.dal_attestable_slots
 
-type proposal = {block : block_info; predecessor : block_info}
+type proposal = Baking_state_types.proposal = {
+  block : block_info;
+  predecessor : block_info;
+}
 
 let proposal_encoding =
   let open Data_encoding in

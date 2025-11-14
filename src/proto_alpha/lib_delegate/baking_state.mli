@@ -29,7 +29,7 @@ open Baking_state_types
 
 (** A delegate slot consists of the delegate's consensus key, its public key
     hash, its first slot, and its attesting power at some level. *)
-type delegate_info = {
+type delegate_info = Baking_state_types.delegate_info = {
   delegate : Delegate.t;
   attestation_slot : Slot.t;
   attesting_power : int64;
@@ -91,10 +91,7 @@ val compute_delegate_infos :
 (* An association list between delegates and promises for their DAL attestations
    at some level (as obtained through the [get_attestable_slots] RPC). See usage
    in {!level_state}. *)
-type dal_attestable_slots =
-  (Delegate_id.t
-  * Tezos_dal_node_services.Types.attestable_slots tzresult Lwt.t)
-  list
+type dal_attestable_slots = Baking_state_types.dal_attestable_slots
 
 type consensus_vote_kind = Attestation | Preattestation
 
@@ -224,14 +221,14 @@ val make_singleton_consensus_vote_batch :
 (** A prequorum consists of a level, a round, a block_payload_hash and the list
     of preattestations that has a total voting power higher than the protocol
     threshold. *)
-type prequorum = {
+type prequorum = Baking_state_types.prequorum = {
   level : int32;
   round : Round.t;
   block_payload_hash : Block_payload_hash.t;
   preattestations : packed_operation list;
 }
 
-type block_info = {
+type block_info = Baking_state_types.block_info = {
   hash : Block_hash.t;
   shell : Block_header.shell_header;
   payload_hash : Block_payload_hash.t;
@@ -251,7 +248,10 @@ val pp_block_info : Format.formatter -> block_info -> unit
 
 (** A proposal consists of information about the current block proposal and its
     predecessor. *)
-type proposal = {block : block_info; predecessor : block_info}
+type proposal = Baking_state_types.proposal = {
+  block : block_info;
+  predecessor : block_info;
+}
 
 val proposal_encoding : proposal Data_encoding.t
 
