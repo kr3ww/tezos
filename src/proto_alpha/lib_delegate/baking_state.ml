@@ -1005,13 +1005,13 @@ let delegate_infos attesting_rights delegates =
 let compute_delegate_infos (cctxt : Protocol_client_context.full)
     ?(block = `Head 0) ~level ~chain delegates =
   let open Lwt_result_syntax in
-  let*? level = Environment.wrap_tzresult (Raw_level.of_int32 level) in
   let* attesting_rights =
-    (Plugin.RPC.Validators.get
+    (Node_rpc.get_validators
        cctxt
-       (chain, block)
+       ~chain
+       ~block
        ~levels:[level]
-     [@profiler.record_s {verbosity = Debug} "RPC: get attesting rights"])
+       () [@profiler.record_s {verbosity = Debug} "RPC: get attesting rights"])
   in
   let*! delegate_infos =
     (delegate_infos
