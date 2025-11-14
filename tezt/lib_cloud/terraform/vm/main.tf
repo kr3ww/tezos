@@ -42,7 +42,7 @@ variable "project_id" {
 variable "docker_image" {
   type        = string
   description = "Docker image used by the VM"
-  default     = null
+  default     = ""
 }
 
 variable "max_run_duration" {
@@ -125,101 +125,6 @@ resource "google_project_iam_member" "artifact_registry_reader" {
   project = var.project_id
   role    = "roles/artifactregistry.reader"
   member  = "serviceAccount:${google_service_account.default.email}"
-}
-
-# This is an helper that enables to run the docker image once the
-# machine is up
-module "gce-container" {
-  source  = "terraform-google-modules/container-vm/google"
-  version = "~> 3.0"
-
-  container = { image = "${var.docker_image}"
-
-    # This can be useful to execute some processes from the docker containers
-    # that requires some capabalities on the VM
-    securityContext = {
-      privileged = true
-    }
-
-    # Volume settings is only necessary for the proxy VM
-    volumeMounts = [
-      {
-        # Using the proxy mode, this is necessary if the docker image runs another docker image
-        mountPath = "/var/run/docker.sock"
-        name      = "docker-socket"
-        readOnly  = false
-      },
-      {
-        # Necessary to provide access from the image docker to the website
-        mountPath = "/tmp/website"
-        name      = "website"
-        readOnly  = false
-      },
-      {
-        # Same for Prometheus
-        mountPath = "/tmp/prometheus"
-        name      = "prometheus"
-        readOnly  = false
-      },
-      {
-        # Same for Grafana
-        mountPath = "/tmp/grafana"
-        name      = "grafana"
-        readOnly  = false
-      },
-      {
-        # Same for Alert manager
-        mountPath = "/tmp/alert_manager"
-        name      = "alert-manager"
-        readOnly  = false
-      },
-      {
-        # Same for OpenTelemetry
-        mountPath = "/tmp/otel"
-        name      = "otel"
-        readOnly  = false
-      }
-    ]
-  }
-
-  volumes = [
-    {
-      name = "docker-socket"
-      hostPath = {
-        path = "/var/run/docker.sock"
-      }
-    },
-    {
-      name = "website"
-      hostPath = {
-        path = "/tmp/website"
-      }
-    },
-    {
-      name = "prometheus"
-      hostPath = {
-        path = "/tmp/prometheus"
-      }
-    },
-    {
-      name = "alert-manager"
-      hostPath = {
-        path = "/tmp/alert_manager"
-      }
-    },
-    {
-      name = "otel"
-      hostPath = {
-        path = "/tmp/otel"
-      }
-    },
-    {
-      name = "grafana"
-      hostPath = {
-        path = "/tmp/grafana"
-      }
-    }
-  ]
 }
 
 # When running a VM, it must be associated with a Virtual Private
@@ -325,26 +230,53 @@ data "google_compute_image" "debian" {
 
 # This module creates a blueprint for the VM that will be spawned.
 resource "google_compute_instance_template" "default" {
-
-  # To support the `max-run-duration` argument
   provider = google-beta
-
-  project = var.project_id
+  project  = var.project_id
 
   name_prefix = "${terraform.workspace}-template"
 
   service_account {
-    # Google recommends custom service accounts that have cloud-platform scope and permissions granted via IAM Roles.
     email  = google_service_account.default.email
     scopes = ["cloud-platform"]
   }
 
-  # This declares the docker image that must be run when the machine is up
-  metadata = {
-    gce-container-declaration = module.gce-container.metadata_value
-  }
+  # ✅ On remplace l'ancienne metadata par un startup-script
+metadata_startup_script = <<-EOF
+    #!/bin/bash
+    set -euxo pipefail
 
-  # We register the subnetwork configuration
+    # On attend que le daemon Docker soit prêt (sur COS)
+    until docker info >/dev/null 2>&1; do
+      echo "Waiting for Docker daemon..."
+      sleep 2
+    done
+
+    # On s'assure de pouvoir relancer proprement
+    if docker ps -a --format '{{.Names}}' | grep -q '^app$'; then
+      docker rm -f app || true
+    fi
+
+    # Limite de fichiers ouverts pour ce shell (et donc pour docker run)
+    ulimit -n ${var.nofile_hard}
+
+    # Lancement du container
+    docker run -d \
+      --name app \
+      --ulimit nofile=${var.nofile_soft}:${var.nofile_hard} \
+      --privileged \
+      -v /var/run/docker.sock:/var/run/docker.sock \
+      -v /tmp/website:/tmp/website \
+      -v /tmp/prometheus:/tmp/prometheus \
+      -v /tmp/grafana:/tmp/grafana \
+      -v /tmp/alert_manager:/tmp/alert_manager \
+      -v /tmp/otel:/tmp/otel \
+      -p 80:80 \
+      -p 443:443 \
+      -p 8080:8080 \
+      -p ${var.prometheus_port}:${var.prometheus_port} \
+      "${var.docker_image}"
+  EOF
+
   network_interface {
     subnetwork = google_compute_subnetwork.default.self_link
   }
@@ -362,52 +294,21 @@ resource "google_compute_instance_template" "default" {
 
   region = var.region
 
-
-  # Write a scheduling block only if variable "max_rune_duration" is set
   dynamic "scheduling" {
     for_each = var.max_run_duration == null ? [] : [var.max_run_duration]
     content {
       max_run_duration {
         seconds = var.max_run_duration
       }
-
       instance_termination_action = "DELETE"
     }
   }
 
-  # We don't want to replace the instances if there is just a change in the 'max_run_duration'
   lifecycle {
     ignore_changes = [
       scheduling
     ]
   }
-
-  metadata_startup_script = <<-EOF
-#!/bin/bash
-set -euo pipefail
-
-# Si Docker n'est pas présent, on sort proprement
-if ! command -v docker >/dev/null 2>&1; then
-  exit 0
-fi
-
-# On ne touche PAS à /etc/docker/daemon.json : il est géré par GCE/container-vm
-# On rajoute juste un override systemd pour:
-#   - augmenter LimitNOFILE du service
-#   - passer --default-ulimit nofile=soft:hard à dockerd
-
-mkdir -p /etc/systemd/system/docker.service.d
-
-cat >/etc/systemd/system/docker.service.d/ulimit.conf <<EOT
-[Service]
-LimitNOFILE=${var.nofile_hard}
-ExecStart=
-ExecStart=/usr/bin/dockerd --host=fd:// --containerd=/var/run/containerd/containerd.sock --default-ulimit nofile=${var.nofile_soft}:${var.nofile_hard}
-EOT
-
-systemctl daemon-reload || true
-systemctl restart docker || true
-EOF
 }
 
 # This module deploys a set of VM using the same blueprint
