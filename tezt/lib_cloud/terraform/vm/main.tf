@@ -42,7 +42,7 @@ variable "project_id" {
 variable "docker_image" {
   type        = string
   description = "Docker image used by the VM"
-  default     = null
+  default     = ""
 }
 
 variable "max_run_duration" {
@@ -68,6 +68,17 @@ variable "prometheus_port" {
   default     = 9090
 }
 
+variable "nofile_soft" {
+  type        = number
+  description = "Soft RLIMIT_NOFILE for containers"
+  default     = 65536
+}
+
+variable "nofile_hard" {
+  type        = number
+  description = "Hard RLIMIT_NOFILE for containers"
+  default     = 65536
+}
 
 # Those values should not be modified
 locals {
@@ -114,101 +125,6 @@ resource "google_project_iam_member" "artifact_registry_reader" {
   project = var.project_id
   role    = "roles/artifactregistry.reader"
   member  = "serviceAccount:${google_service_account.default.email}"
-}
-
-# This is an helper that enables to run the docker image once the
-# machine is up
-module "gce-container" {
-  source  = "terraform-google-modules/container-vm/google"
-  version = "~> 3.0"
-
-  container = { image = "${var.docker_image}"
-
-    # This can be useful to execute some processes from the docker containers
-    # that requires some capabalities on the VM
-    securityContext = {
-      privileged = true
-    }
-
-    # Volume settings is only necessary for the proxy VM
-    volumeMounts = [
-      {
-        # Using the proxy mode, this is necessary if the docker image runs another docker image
-        mountPath = "/var/run/docker.sock"
-        name      = "docker-socket"
-        readOnly  = false
-      },
-      {
-        # Necessary to provide access from the image docker to the website
-        mountPath = "/tmp/website"
-        name      = "website"
-        readOnly  = false
-      },
-      {
-        # Same for Prometheus
-        mountPath = "/tmp/prometheus"
-        name      = "prometheus"
-        readOnly  = false
-      },
-      {
-        # Same for Grafana
-        mountPath = "/tmp/grafana"
-        name      = "grafana"
-        readOnly  = false
-      },
-      {
-        # Same for Alert manager
-        mountPath = "/tmp/alert_manager"
-        name      = "alert-manager"
-        readOnly  = false
-      },
-      {
-        # Same for OpenTelemetry
-        mountPath = "/tmp/otel"
-        name      = "otel"
-        readOnly  = false
-      }
-    ]
-  }
-
-  volumes = [
-    {
-      name = "docker-socket"
-      hostPath = {
-        path = "/var/run/docker.sock"
-      }
-    },
-    {
-      name = "website"
-      hostPath = {
-        path = "/tmp/website"
-      }
-    },
-    {
-      name = "prometheus"
-      hostPath = {
-        path = "/tmp/prometheus"
-      }
-    },
-    {
-      name = "alert-manager"
-      hostPath = {
-        path = "/tmp/alert_manager"
-      }
-    },
-    {
-      name = "otel"
-      hostPath = {
-        path = "/tmp/otel"
-      }
-    },
-    {
-      name = "grafana"
-      hostPath = {
-        path = "/tmp/grafana"
-      }
-    }
-  ]
 }
 
 # When running a VM, it must be associated with a Virtual Private
@@ -314,26 +230,73 @@ data "google_compute_image" "debian" {
 
 # This module creates a blueprint for the VM that will be spawned.
 resource "google_compute_instance_template" "default" {
-
-  # To support the `max-run-duration` argument
   provider = google-beta
-
-  project = var.project_id
+  project  = var.project_id
 
   name_prefix = "${terraform.workspace}-template"
 
   service_account {
-    # Google recommends custom service accounts that have cloud-platform scope and permissions granted via IAM Roles.
     email  = google_service_account.default.email
     scopes = ["cloud-platform"]
   }
 
-  # This declares the docker image that must be run when the machine is up
-  metadata = {
-    gce-container-declaration = module.gce-container.metadata_value
-  }
+  # ✅ On remplace l'ancienne metadata par un startup-script
+metadata_startup_script = <<-EOF
+#!/bin/bash
+set -euxo pipefail
 
-  # We register the subnetwork configuration
+DOCKER_IMAGE="${var.docker_image}"
+
+# Si aucune image n'est fournie, on ne lance rien
+if [ -z "$DOCKER_IMAGE" ]; then
+  echo "No Docker image configured, skipping."
+  exit 0
+fi
+
+# Utiliser un répertoire de config Docker en lecture/écriture
+export DOCKER_CONFIG=/tmp/docker-config
+mkdir -p "$DOCKER_CONFIG"
+
+# Récupérer un access token du service account de la VM
+ACCESS_TOKEN="$(curl -s -H "Metadata-Flavor: Google" \
+  "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token" \
+  | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')"
+
+# Login Docker sur Artifact Registry
+echo "$ACCESS_TOKEN" | docker login \
+  -u oauth2accesstoken \
+  --password-stdin \
+  https://europe-west1-docker.pkg.dev
+
+# Attendre que Docker soit prêt
+until docker info >/dev/null 2>&1; do
+  echo "Waiting for Docker daemon..."
+  sleep 2
+done
+
+# Nettoyer un éventuel container précédent
+if docker ps -a --format '{{.Names}}' | grep -q '^app$'; then
+  docker rm -f app || true
+fi
+
+# Limite de fichiers ouverts pour ce shell (et donc pour docker run)
+ulimit -n 65536
+
+# Lancer le container (réseau host comme avec gce-container)
+docker run -d \
+  --name app \
+  --ulimit nofile=65536:65536 \
+  --privileged \
+  --network host \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v /tmp/website:/tmp/website \
+  -v /tmp/prometheus:/tmp/prometheus \
+  -v /tmp/grafana:/tmp/grafana \
+  -v /tmp/alert_manager:/tmp/alert_manager \
+  -v /tmp/otel:/tmp/otel \
+  "$DOCKER_IMAGE"
+EOF
+
   network_interface {
     subnetwork = google_compute_subnetwork.default.self_link
   }
@@ -351,20 +314,16 @@ resource "google_compute_instance_template" "default" {
 
   region = var.region
 
-
-  # Write a scheduling block only if variable "max_rune_duration" is set
   dynamic "scheduling" {
     for_each = var.max_run_duration == null ? [] : [var.max_run_duration]
     content {
       max_run_duration {
         seconds = var.max_run_duration
       }
-
       instance_termination_action = "DELETE"
     }
   }
 
-  # We don't want to replace the instances if there is just a change in the 'max_run_duration'
   lifecycle {
     ignore_changes = [
       scheduling
