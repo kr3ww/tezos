@@ -20,6 +20,7 @@ oc.base-images.docker-ci:
   - images/scripts/install_gcloud.sh
   - export PATH=$PATH:/google-cloud-sdk/bin
   - scripts/ci/docker_initialize.sh
+  - unset DOCKER_AUTH_CONFIG
   - scripts/ci/build-base-images.sh images/base-images/Dockerfile.docker-ci
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
