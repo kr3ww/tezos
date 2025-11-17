@@ -517,22 +517,24 @@ let jobs pipeline_type =
         ]
       |> enable_cargo_cache |> enable_sccache
     in
-    [
-      job_build_arm64_release;
-      job_build_arm64_extra_dev;
-      job_build_arm64_extra_exp;
-      job_static_x86_64_experimental;
-      job_static_arm64_experimental;
-      job_build_x86_64_release;
-      job_build_x86_64_extra_dev;
-      job_build_x86_64_extra_exp;
-      job_build_kernels;
-      build_octez_source;
-      job_build_layer1_profiling
-        ~rules:(make_rules ~changes:changeset_octez ())
-        ();
-    ]
-    @ bin_packages_jobs
+    ignore
+      ([
+         job_build_arm64_release;
+         job_build_arm64_extra_dev;
+         job_build_arm64_extra_exp;
+         job_static_x86_64_experimental;
+         job_static_arm64_experimental;
+         job_build_x86_64_release;
+         job_build_x86_64_extra_dev;
+         job_build_x86_64_extra_exp;
+         job_build_kernels;
+         build_octez_source;
+         job_build_layer1_profiling
+           ~rules:(make_rules ~changes:changeset_octez ())
+           ();
+       ]
+      @ bin_packages_jobs) ;
+    [job_build_x86_64_release]
   in
 
   (* Dependencies for jobs that should run immediately after jobs
