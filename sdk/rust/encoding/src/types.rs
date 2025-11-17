@@ -460,11 +460,11 @@ impl<'de> serde::Deserialize<'de> for Bytes {
 /// assert_eq!(decoded.inner, Bytes::default()); // Decodes back to default
 /// ```
 #[derive(PartialEq, Debug, Clone)]
-pub struct WithDefaultValue<A: PartialEq + Default + Clone> {
+pub struct WithDefaultValue<A: Default> {
     pub inner: A,
 }
 
-impl<A: PartialEq + Default + Clone> Default for WithDefaultValue<A> {
+impl<A: Default> Default for WithDefaultValue<A> {
     fn default() -> Self {
         Self {
             inner: A::default(),
@@ -472,7 +472,7 @@ impl<A: PartialEq + Default + Clone> Default for WithDefaultValue<A> {
     }
 }
 
-impl<A: PartialEq + Default + Clone> Deref for WithDefaultValue<A> {
+impl<A: Default> Deref for WithDefaultValue<A> {
     type Target = A;
 
     fn deref(&self) -> &Self::Target {
@@ -480,13 +480,13 @@ impl<A: PartialEq + Default + Clone> Deref for WithDefaultValue<A> {
     }
 }
 
-impl<A: PartialEq + Default + Clone> From<A> for WithDefaultValue<A> {
+impl<A: Default> From<A> for WithDefaultValue<A> {
     fn from(inner: A) -> Self {
         Self { inner }
     }
 }
 
-impl<A: PartialEq + Default + Clone> WithDefaultValue<A> {
+impl<A: Default> WithDefaultValue<A> {
     pub fn into_inner(self) -> A {
         self.inner
     }
@@ -494,7 +494,7 @@ impl<A: PartialEq + Default + Clone> WithDefaultValue<A> {
 
 impl<A> BinWriter for WithDefaultValue<A>
 where
-    A: BinWriter + PartialEq + Default + Clone,
+    A: BinWriter + Default + PartialEq,
 {
     fn bin_write(&self, out: &mut Vec<u8>) -> crate::enc::BinResult {
         use crate::enc;
@@ -511,7 +511,7 @@ where
 
 impl<'a, A> NomReader<'a> for WithDefaultValue<A>
 where
-    A: NomReader<'a> + PartialEq + Default + Clone,
+    A: NomReader<'a> + Default,
 {
     fn nom_read(input: &'a [u8]) -> crate::nom::NomResult<'a, Self> {
         let (input, tag) = nom::number::complete::u8(input)?;
