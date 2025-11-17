@@ -180,7 +180,7 @@ let job_build_x86_64_release =
     ~arch:Amd64
     ~cpu:Very_high
     ~storage:Ramfs
-    ~dependencies:(dependencies_needs_start pipeline_type)
+    ~dependencies:(Dependent [])
     ~rules:(make_rules ~pipeline_type ~changes:changeset_octez_or_doc ())
     ~sccache_size:"2G"
     ()
@@ -1343,4 +1343,4 @@ let jobs pipeline_type =
     | Schedule_extended_test -> []
   in
   ignore (start_stage @ sanity @ build @ test @ coverage @ manual) ;
-  start_stage @ build
+  build
