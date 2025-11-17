@@ -101,14 +101,14 @@ tezt-flaky:
   - gcp_tezt
   needs:
   - oc.docker:ci:amd64
-  - oc.build_x86_64-released
+  - test-oc.build_x86_64-released
   - oc.build_amd64-extra-exp
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - teztrec_schedule_extended_test
   dependencies:
   - oc.docker:ci:amd64
-  - oc.build_x86_64-released
+  - test-oc.build_x86_64-released
   - oc.build_amd64-extra-exp
   - oc.build_amd64-extra-dev
   - oc.build_kernels
@@ -172,14 +172,14 @@ tezt-extra:
   - gcp_tezt
   needs:
   - oc.docker:ci:amd64
-  - oc.build_x86_64-released
+  - test-oc.build_x86_64-released
   - oc.build_amd64-extra-exp
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - teztrec_schedule_extended_test
   dependencies:
   - oc.docker:ci:amd64
-  - oc.build_x86_64-released
+  - test-oc.build_x86_64-released
   - oc.build_amd64-extra-exp
   - oc.build_amd64-extra-dev
   - oc.build_kernels
@@ -237,14 +237,14 @@ tezt-slow:
   - gcp_tezt
   needs:
   - oc.docker:ci:amd64
-  - oc.build_x86_64-released
+  - test-oc.build_x86_64-released
   - oc.build_amd64-extra-exp
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - teztrec_schedule_extended_test
   dependencies:
   - oc.docker:ci:amd64
-  - oc.build_x86_64-released
+  - test-oc.build_x86_64-released
   - oc.build_amd64-extra-exp
   - oc.build_amd64-extra-dev
   - oc.build_kernels
@@ -303,14 +303,14 @@ tezt-time-sensitive:
   - gcp_tezt
   needs:
   - oc.docker:ci:amd64
-  - oc.build_x86_64-released
+  - test-oc.build_x86_64-released
   - oc.build_amd64-extra-exp
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - teztrec_schedule_extended_test
   dependencies:
   - oc.docker:ci:amd64
-  - oc.build_x86_64-released
+  - test-oc.build_x86_64-released
   - oc.build_amd64-extra-exp
   - oc.build_amd64-extra-dev
   - oc.build_kernels
@@ -373,14 +373,14 @@ tezt:
   - gcp_tezt
   needs:
   - oc.docker:ci:amd64
-  - oc.build_x86_64-released
+  - test-oc.build_x86_64-released
   - oc.build_amd64-extra-exp
   - oc.build_amd64-extra-dev
   - oc.build_kernels
   - teztrec_schedule_extended_test
   dependencies:
   - oc.docker:ci:amd64
-  - oc.build_x86_64-released
+  - test-oc.build_x86_64-released
   - oc.build_amd64-extra-exp
   - oc.build_amd64-extra-dev
   - oc.build_kernels
@@ -437,7 +437,7 @@ tezt:
   retry: 2
   parallel: 33
 
-oc.build_x86_64-released:
+test-oc.build_x86_64-released:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:

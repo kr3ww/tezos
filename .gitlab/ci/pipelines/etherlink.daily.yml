@@ -112,7 +112,7 @@ datadog_pipeline_trace:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
-oc.build_x86_64-released:
+test-oc.build_x86_64-released:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
@@ -739,14 +739,14 @@ etherlink.tezt-flaky:
   - gcp_tezt
   needs:
   - oc.docker:ci:amd64
-  - oc.build_x86_64-released
+  - test-oc.build_x86_64-released
   - oc.build_amd64-extra-exp
   - oc.build_kernels
   - etherlink.teztrec_etherlink.daily
   - etherlink.build_tezt
   dependencies:
   - oc.docker:ci:amd64
-  - oc.build_x86_64-released
+  - test-oc.build_x86_64-released
   - oc.build_amd64-extra-exp
   - oc.build_kernels
   - etherlink.teztrec_etherlink.daily
@@ -812,14 +812,14 @@ etherlink.tezt-extra:
   - gcp_tezt
   needs:
   - oc.docker:ci:amd64
-  - oc.build_x86_64-released
+  - test-oc.build_x86_64-released
   - oc.build_amd64-extra-exp
   - oc.build_kernels
   - etherlink.teztrec_etherlink.daily
   - etherlink.build_tezt
   dependencies:
   - oc.docker:ci:amd64
-  - oc.build_x86_64-released
+  - test-oc.build_x86_64-released
   - oc.build_amd64-extra-exp
   - oc.build_kernels
   - etherlink.teztrec_etherlink.daily
@@ -880,14 +880,14 @@ etherlink.tezt-slow:
   - gcp_tezt
   needs:
   - oc.docker:ci:amd64
-  - oc.build_x86_64-released
+  - test-oc.build_x86_64-released
   - oc.build_amd64-extra-exp
   - oc.build_kernels
   - etherlink.teztrec_etherlink.daily
   - etherlink.build_tezt
   dependencies:
   - oc.docker:ci:amd64
-  - oc.build_x86_64-released
+  - test-oc.build_x86_64-released
   - oc.build_amd64-extra-exp
   - oc.build_kernels
   - etherlink.teztrec_etherlink.daily
@@ -948,14 +948,14 @@ etherlink.tezt:
   - gcp_tezt
   needs:
   - oc.docker:ci:amd64
-  - oc.build_x86_64-released
+  - test-oc.build_x86_64-released
   - oc.build_amd64-extra-exp
   - oc.build_kernels
   - etherlink.teztrec_etherlink.daily
   - etherlink.build_tezt
   dependencies:
   - oc.docker:ci:amd64
-  - oc.build_x86_64-released
+  - test-oc.build_x86_64-released
   - oc.build_amd64-extra-exp
   - oc.build_kernels
   - etherlink.teztrec_etherlink.daily

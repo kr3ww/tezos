@@ -133,7 +133,7 @@ module Build = struct
   let job_build_released_binaries ?rules ~__POS__ ~arch ?retry ?cpu ?storage
       ?dependencies () =
     let arch_string = Runner.Arch.show_easy_to_distinguish arch in
-    let name = sf "oc.build_%s-released" arch_string in
+    let name = sf "test-oc.build_%s-released" arch_string in
     let executable_files = "script-inputs/released-executables" in
     let variables =
       [("ARCH", arch_string); ("EXECUTABLE_FILES", executable_files)]
