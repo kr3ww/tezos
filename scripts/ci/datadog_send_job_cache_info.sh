@@ -78,17 +78,15 @@ if command -v datadog-ci > /dev/null 2>&1; then
   # FIXME LATER use "datadog-ci measure --level job --measures-file my_measures.json"
   eval "DATADOG_SITE=datadoghq.eu datadog-ci measure --level job ${CACHE_MEASURES}"
 
-  if [ "$SECTION" = "after" ]; then
-    if command -v sccache > /dev/null 2>&1 &&
-      sccache --show-stats 2>&1; then
+  if command -v sccache > /dev/null 2>&1 &&
+    sccache --show-stats 2>&1; then
 
-      # send sccache metrics to datadog
-      ./scripts/ci/datadog_sccache_metrics.sh
+    # send sccache metrics to datadog
+    ./scripts/ci/datadog_sccache_metrics.sh
 
-    else
-      echo "sccache not running: no sscache metric sent to Datadog"
-    fi
+  else
+    echo "sccache not running: no sscache metric sent to Datadog"
   fi
-else
+
   echo "'datadog-ci' not installed. no job info sent to Datadog"
 fi
