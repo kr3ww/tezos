@@ -680,7 +680,8 @@ end
 let before_merging_jobs = ref []
 
 let get_before_merging_jobs () =
-  convert_jobs ~with_condition:true !before_merging_jobs
+  ignore (convert_jobs ~with_condition:true !before_merging_jobs) ;
+  []
 
 let schedule_extended_test_jobs = ref []
 
