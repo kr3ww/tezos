@@ -79,7 +79,7 @@ if command -v datadog-ci > /dev/null 2>&1; then
   eval "DATADOG_SITE=datadoghq.eu datadog-ci measure --level job ${CACHE_MEASURES}"
 
   if command -v sccache > /dev/null 2>&1 &&
-    sccache --show-stats 2>&1; then
+    sccache --show-adv-stats 2>&1; then
 
     # send sccache metrics to datadog
     ./scripts/ci/datadog_sccache_metrics.sh
