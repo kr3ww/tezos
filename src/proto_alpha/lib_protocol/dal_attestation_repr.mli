@@ -39,7 +39,7 @@
     be provided with attestation operations. To avoid overloading the network,
     this representation should be compact.  *)
 
-type t = private Bitset.t
+type t
 
 (** The size of the encoding is not bounded. However, the size of a DAL
     attestation bitset is checked during validation of an attestation; and there
