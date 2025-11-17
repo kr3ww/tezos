@@ -82,6 +82,7 @@ if command -v datadog-ci > /dev/null 2>&1; then
     sccache --show-adv-stats 2>&1; then
 
     # send sccache metrics to datadog
+    sccache --show-stats --stats-format json | jq
     ./scripts/ci/datadog_sccache_metrics.sh
 
   else
