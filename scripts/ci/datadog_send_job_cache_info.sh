@@ -80,7 +80,7 @@ if command -v datadog-ci > /dev/null 2>&1; then
 
   if [ "$SECTION" = "after" ]; then
     if command -v sccache > /dev/null 2>&1 &&
-      sccache --show-stats > /dev/null 2>&1; then
+      sccache --show-stats 2>&1; then
 
       # send sccache metrics to datadog
       ./scripts/ci/datadog_sccache_metrics.sh
