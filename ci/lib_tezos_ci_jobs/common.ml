@@ -138,11 +138,11 @@ module Build = struct
       "cat /etc/os-release";
       "cat toto.env || true";
       "cat titi.env || true";
-      "ls -alh";
+      "command -v datadog-ci || true";
+      (* "ls -alh"; *)
       "echo FOO=$FOO || true";
-      "printenv";
+      (* "printenv"; *)
       "git status || true";
-      "which datadog-ci || true";
     ]
 
   let job_build_released_binaries ?rules ~__POS__ ~arch ?retry ?cpu ?storage
