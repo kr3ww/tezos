@@ -122,14 +122,29 @@ end
 module CLST_types = struct
   open Helpers
 
-  type arg = unit
+  type deposit = unit
+
+  type placeholder = unit
+
+  type arg = (deposit, placeholder) or_
 
   type ledger = (address, Script_int.n Script_int.num) big_map
 
   type storage = ledger
 
-  let arg_type : arg ty_node * arg entrypoints =
-    finalize_no_entrypoint (unit_ty ())
+  let deposit_type : (deposit ty_node * deposit entrypoints_node) tzresult =
+    make_entrypoint_leaf "deposit" (unit_ty ())
+
+  let placeholder_type :
+      (placeholder ty_node * placeholder entrypoints_node) tzresult =
+    make_entrypoint_leaf "placeholder" (unit_ty ())
+
+  let arg_type : (arg ty_node * arg entrypoints) tzresult =
+    let open Result_syntax in
+    let* deposit_type = deposit_type in
+    let* default_type = placeholder_type in
+    let* arg_type = make_entrypoint_node deposit_type default_type in
+    return (finalize_entrypoint arg_type)
 
   let storage_type : storage ty_node tzresult = address_big_map_ty (nat_ty ())
 end
@@ -146,7 +161,7 @@ let get_typed_kind_and_types =
   let open Result_syntax in
   function
   | Script_native_repr.CLST ->
-      let {typed = Ty_ex_c arg_type; untyped = _}, entrypoints =
+      let* {typed = Ty_ex_c arg_type; untyped = _}, entrypoints =
         CLST_types.arg_type
       in
       let* {typed = Ty_ex_c storage_type; _} = CLST_types.storage_type in
@@ -171,7 +186,7 @@ module Internal_for_tests = struct
     let open Result_syntax in
     function
     | Script_native_repr.CLST ->
-        let arg_type, _ = CLST_types.arg_type in
+        let* arg_type, _ = CLST_types.arg_type in
         let* storage_type = CLST_types.storage_type in
         return (Ex (arg_type, storage_type))
 end
