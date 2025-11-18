@@ -14,12 +14,13 @@ depends: [
   "octez-libs" { = version }
   "tezos-protocol-022-PsRiotum" { = version }
   "bls12-381" { with-test & = version }
-  "octez-rust-deps" { with-test & = version }
+  "octez-rustzcash-deps" { with-test & = version }
   "octez-shell-libs" { = version }
   "uri" { >= "3.1.0" }
   "octez-proto-libs" { = version }
   "octez-protocol-compiler" { = version }
   "tezos-dal-node-lib" { = version }
+  "octez-rust-deps" { with-test & = version }
   "octez-injector" { = version }
   "octez-l2-libs" { = version }
 ]

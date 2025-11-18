@@ -41,7 +41,7 @@
  (name main)
  (instrumentation (backend bisect_ppx --bisect-sigterm))
  (libraries
-  octez-rust-deps
+  octez-rustzcash-deps
   etherlink_tezt_tests_tezt_lib
   tezt)
  (link_flags

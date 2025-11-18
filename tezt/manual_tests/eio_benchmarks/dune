@@ -4,7 +4,7 @@
 (executable
  (name test)
  (libraries
-  octez-rust-deps
+  octez-rustzcash-deps
   bls12-381.archive
   bls12-381
   octez-libs.octez-profiler.backends
