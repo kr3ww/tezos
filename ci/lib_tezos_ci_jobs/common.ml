@@ -159,7 +159,7 @@ module Build = struct
         ?storage
         ~name
         ~dev_infra:true
-        ~image:Images.CI.build
+        ~image:Images.CI.build_master
         ~before_script:
           (Helpers.before_script
              ~take_ownership:true
