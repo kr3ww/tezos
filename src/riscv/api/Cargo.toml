@@ -6,6 +6,9 @@ edition = "2024"
 [lints]
 workspace = true
 
+[lib]
+crate-type = ["staticlib", "cdylib"]
+
 [dependencies]
 arbitrary-int.workspace = true
 num_enum.workspace = true

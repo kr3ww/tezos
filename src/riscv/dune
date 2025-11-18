@@ -1,1 +1,1 @@
-(dirs :standard \ target)
+(dirs :standard .cargo \ target)
