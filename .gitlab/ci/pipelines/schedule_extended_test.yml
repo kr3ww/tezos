@@ -81,7 +81,14 @@ rpm_repo_rockylinux:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - echo toto
+  - cat /etc/os-release
+  - cat toto.env || true
+  - cat titi.env || true
+  - ls -alh
+  - echo FOO=$FOO || true
+  - printenv
+  - git status || true
+  - which datadog-ci || true
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'

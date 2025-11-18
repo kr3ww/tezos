@@ -1343,4 +1343,5 @@ let jobs pipeline_type =
     | Schedule_extended_test -> []
   in
   ignore (start_stage @ sanity @ build @ test @ coverage @ manual) ;
-  build @ [Rpm_repository.job_rpm_repo_rockylinux_dummy]
+  build
+  @ [Rpm_repository.job_rpm_repo_rockylinux_dummy Common.Build.dummy_script]

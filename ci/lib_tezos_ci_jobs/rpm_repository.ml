@@ -75,7 +75,7 @@ let make_job_repo ?rules ~__POS__ ~name ?(stage = Stages.publish)
     ?retry
     script
 
-let job_rpm_repo_rockylinux_dummy =
+let job_rpm_repo_rockylinux_dummy script =
   make_job_repo
     ~__POS__
     ~name:"rpm_repo_rockylinux"
@@ -88,7 +88,7 @@ let job_rpm_repo_rockylinux_dummy =
     ~id_tokens:Tezos_ci.id_tokens
     ~image:Images.Base_images.rockylinux_9_3
     ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
-    ["echo toto"]
+    script
     ~tag:Gcp_dev
 
 (* The entire RPM packages pipeline. When [pipeline_type] is [Before_merging]
