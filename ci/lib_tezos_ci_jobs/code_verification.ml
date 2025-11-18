@@ -179,7 +179,7 @@ let job_build_x86_64_release =
     ~__POS__
     ~arch:Amd64
     ~cpu:Very_high
-    ~storage:Ramfs
+    ~storage:Network
     ~dependencies:(Dependent [])
     ~rules:(make_rules ~pipeline_type ~changes:changeset_octez_or_doc ())
     ~sccache_size:"2G"

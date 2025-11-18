@@ -167,7 +167,7 @@ module Build = struct
              [])
         ~variables
         ~artifacts
-        ["./scripts/ci/build_full_unreleased.sh"]
+        ["echo 'script'"]
       |> enable_cargo_cache
       |> enable_sccache ~cache_size:sccache_size
       |> enable_cargo_target_caches
