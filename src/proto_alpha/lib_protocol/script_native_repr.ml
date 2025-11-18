@@ -10,14 +10,7 @@ type t = CLST
 type with_storage = {kind : t; storage : Script_repr.lazy_expr}
 
 module CLST_contract = struct
-  let initial_storage =
-    Micheline.(
-      Prim
-        ( dummy_location,
-          Michelson_v1_primitives.D_Pair,
-          [Int (dummy_location, Z.zero); Int (dummy_location, Z.zero)],
-          [] ))
-    |> Micheline.strip_locations |> Script_repr.lazy_expr
+  let initial_storage = assert false
 
   let with_initial_storage = {kind = CLST; storage = initial_storage}
 end

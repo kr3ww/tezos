@@ -23,6 +23,9 @@ module Helpers = struct
     let annot = match named with Some name -> name :: annot | None -> annot in
     Prim (loc, prim, args, annot)
 
+  let unit_ty ?loc () =
+    {untyped = prim ?loc Script.T_unit []; typed = Ty_ex_c unit_t}
+
   let int_ty ?loc () =
     {untyped = prim ?loc Script.T_int []; typed = Ty_ex_c int_t}
 
@@ -38,13 +41,13 @@ end
 module CLST_types = struct
   open Helpers
 
-  type arg = z_n
+  type arg = unit
 
-  type storage = z_n * z_n
+  type storage = unit
 
-  let arg_type : arg ty_node = int_ty ()
+  let arg_type : arg ty_node = unit_ty ()
 
-  let storage_type : storage ty_node tzresult = pair_ty (int_ty ()) (int_ty ())
+  let storage_type : storage ty_node = unit_ty ()
 end
 
 type ('arg, 'storage) kind =
@@ -60,7 +63,7 @@ let get_typed_kind_and_types =
   function
   | Script_native_repr.CLST ->
       let {typed = Ty_ex_c arg_type; untyped} = CLST_types.arg_type in
-      let+ {typed = Ty_ex_c storage_type; _} = CLST_types.storage_type in
+      let {typed = Ty_ex_c storage_type; _} = CLST_types.storage_type in
       (* The entrypoints will be introduced in a later MR (!19584). *)
       let entrypoints =
         {
@@ -68,7 +71,8 @@ let get_typed_kind_and_types =
           original_type_expr = untyped;
         }
       in
-      Ex_kind_and_types (CLST_kind, {arg_type; storage_type; entrypoints})
+      return
+        (Ex_kind_and_types (CLST_kind, {arg_type; storage_type; entrypoints}))
 
 module Internal_for_tests = struct
   let eq_native_kind (type arg arg' storage storage')
@@ -89,6 +93,6 @@ module Internal_for_tests = struct
     function
     | Script_native_repr.CLST ->
         let arg_type = CLST_types.arg_type in
-        let* storage_type = CLST_types.storage_type in
+        let storage_type = CLST_types.storage_type in
         return (Ex (arg_type, storage_type))
 end

@@ -12,9 +12,7 @@ open Script_typed_ir
 module CLST_contract = struct
   open Script_native_types.CLST_types
 
-  let execute (ctxt, _) (value : arg) (acc, count) =
-    Lwt.return_ok
-      ((Script_list.empty, Script_int.(add value acc, add one count)), ctxt)
+  let execute (_ctxt, _) (_value : arg) (_storage : storage) = assert false
 end
 
 let execute (type arg storage) (ctxt, step_constants)
