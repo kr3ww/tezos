@@ -53,8 +53,8 @@ let fedora_package_release_matrix ?(ramfs = false) = function
 
 (* Push .rpm artifacts to storagecloud rpm repository. *)
 let make_job_repo ?rules ~__POS__ ~name ?(stage = Stages.publish)
-    ?(prefix = false) ?dependencies ~variables ?id_tokens ~image ~before_script
-    ?tag ?retry script : tezos_job =
+    ?(dev_infra = false) ?(prefix = false) ?dependencies ~variables ?id_tokens
+    ~image ~before_script ?tag ?retry script : tezos_job =
   let variables =
     variables
     @ [("GNUPGHOME", "$CI_PROJECT_DIR/.gnupg")]
@@ -63,6 +63,7 @@ let make_job_repo ?rules ~__POS__ ~name ?(stage = Stages.publish)
   job
     ?rules
     ?dependencies
+    ~dev_infra
     ~__POS__
     ~stage
     ~name
@@ -73,6 +74,22 @@ let make_job_repo ?rules ~__POS__ ~name ?(stage = Stages.publish)
     ?tag
     ?retry
     script
+
+let job_rpm_repo_rockylinux_dummy =
+  make_job_repo
+    ~__POS__
+    ~name:"rpm_repo_rockylinux"
+    ~stage:Stages.build
+    ~dev_infra:true
+    ~prefix:true
+    ~dependencies:(Dependent [])
+    ~before_script:[]
+    ~variables:[]
+    ~id_tokens:Tezos_ci.id_tokens
+    ~image:Images.Base_images.rockylinux_9_3
+    ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
+    ["echo toto"]
+    ~tag:Gcp_dev
 
 (* The entire RPM packages pipeline. When [pipeline_type] is [Before_merging]
    we test only on Rockylinux. Returns a triplet, the first element is
