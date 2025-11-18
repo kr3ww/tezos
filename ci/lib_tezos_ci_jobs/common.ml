@@ -158,6 +158,7 @@ module Build = struct
         ?cpu
         ?storage
         ~name
+        ~dev_infra:true
         ~image:Images.CI.build
         ~before_script:
           (Helpers.before_script
