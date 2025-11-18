@@ -68,6 +68,7 @@ oc.build_x86_64-released:
   - . ./scripts/ci/sccache-start.sh
   script:
   - echo FOO=$FOO
+  - printenv
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
