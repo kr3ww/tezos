@@ -176,6 +176,7 @@ module Build = struct
           "echo FOO=$FOO || true";
           "printenv";
           "git status";
+          "which datadog-ci || true";
         ]
       |> enable_cargo_cache
       |> enable_sccache ~cache_size:sccache_size
