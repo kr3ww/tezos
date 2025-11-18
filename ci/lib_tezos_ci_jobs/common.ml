@@ -140,7 +140,7 @@ module Build = struct
       "cat titi.env || true";
       "command -v datadog-ci || true";
       (* "ls -alh"; *)
-      "echo FOO=$FOO || true";
+      "echo FOO=${FOO:-unknown}";
       (* "printenv"; *)
       "git status || true";
     ]
