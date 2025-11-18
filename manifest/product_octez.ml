@@ -565,7 +565,6 @@ let octez_rust_deps, lib_wasmer_riscv =
                 [S "source_tree"; S "rust_igd_next"];
                 [S "source_tree"; S "rust_tezos_context"];
                 [S "source_tree"; S "src"];
-                [S "source_tree"; S "../riscv"];
                 [S "source_tree"; S "../kernel_sdk"];
                 [S "source_tree"; S "../../sdk/rust"];
               ];
@@ -3697,6 +3696,8 @@ let octez_riscv_api =
               [S "file"; S "../Cargo.toml"];
               [S "file"; S "../Cargo.lock"];
               [S "file"; S "../rust-toolchain.toml"];
+              [S "source_tree"; S "../../../.cargo"];
+              [S "source_tree"; S "../../.cargo"];
               [S "source_tree"; S "../.cargo"];
               [S "file"; S "build.sh"];
               [S "file"; S "build.rs"];

@@ -19,6 +19,8 @@
   (file ../Cargo.toml)
   (file ../Cargo.lock)
   (file ../rust-toolchain.toml)
+  (source_tree ../../../.cargo)
+  (source_tree ../../.cargo)
   (source_tree ../.cargo)
   (file build.sh)
   (file build.rs)

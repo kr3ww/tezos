@@ -11,3 +11,9 @@ rustflags = [
   "-C",
   "default-linker-libraries",
 ]
+
+[profile.dune-release]
+inherits = "release"
+
+# LTO causes issues with building static archives that are linked together
+lto = "off"
