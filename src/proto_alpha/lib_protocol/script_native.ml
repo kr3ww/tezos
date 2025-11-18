@@ -12,7 +12,8 @@ open Script_typed_ir
 module CLST_contract = struct
   open Script_native_types.CLST_types
 
-  let execute (_ctxt, _) (_value : arg) (_storage : storage) = assert false
+  let execute (_ctxt, _step_constants) (_value : arg) (_storage : storage) =
+    assert false
 end
 
 let execute (type arg storage) (ctxt, step_constants)

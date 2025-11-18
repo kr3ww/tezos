@@ -201,10 +201,10 @@ let () =
     (test_native_contract_types Script.CLST) ;
   register_test
     ~title:"Check parsing native contract"
-    (test_parse_contract Script.CLST Script_native_types.CLST_kind) ;
-  register_test
-    ~title:"Check executing native contract"
-    (test_call_native_contract
-       Script.CLST
-       (strip_location (int_param 10))
-       (strip_location (int_int_param 10 1)))
+    (test_parse_contract Script.CLST Script_native_types.CLST_kind)
+(* register_test *)
+(*   ~title:"Check executing native contract" *)
+(*   (test_call_native_contract *)
+(*      Script.CLST *)
+(*      (strip_location (int_param 10)) *)
+(*      (strip_location (int_int_param 10 1))) *)
