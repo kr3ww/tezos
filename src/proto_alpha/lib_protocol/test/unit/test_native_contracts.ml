@@ -31,7 +31,19 @@ let test_unparse_ty loc ctxt expected ty =
       ty
   in
   if actual = expected then Ok ctxt
-  else Alcotest.failf "Unexpected error: %s" loc
+  else Alcotest.failf "Unexpected error: unparsing %s" loc
+
+let test_unparse_parameter_ty ctxt expected ty entrypoints =
+  let open Result_syntax in
+  let* actual, ctxt =
+    Script_ir_unparser.unparse_parameter_ty
+      ctxt
+      ~loc:Environment.Micheline.dummy_location
+      ty
+      ~entrypoints
+  in
+  if actual = expected then Ok ctxt
+  else Alcotest.failf "Unexpected error: unparsing parameter"
 
 let location = function
   | Environment.Micheline.Prim (loc, _, _, _)
@@ -84,6 +96,7 @@ let test_native_contract_types kind () =
                 untyped = untyped_parameter_type;
                 typed = Script_typed_ir.Ty_ex_c parameter_type;
               },
+              parameter_entrypoints,
               {
                 untyped = untyped_storage_type;
                 typed = Script_typed_ir.Ty_ex_c storage_type;
@@ -91,7 +104,11 @@ let test_native_contract_types kind () =
     Script_native_types.Internal_for_tests.types_of_kind kind
   in
   let*?@ ctxt =
-    test_unparse_ty "parameter" ctxt untyped_parameter_type parameter_type
+    test_unparse_parameter_ty
+      ctxt
+      untyped_parameter_type
+      parameter_type
+      parameter_entrypoints
   in
   let*? ctxt = test_parse_ty ctxt untyped_parameter_type parameter_type in
   let*?@ ctxt =

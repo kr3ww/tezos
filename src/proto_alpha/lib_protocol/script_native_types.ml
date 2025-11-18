@@ -71,7 +71,8 @@ module Helpers = struct
     let open Result_syntax in
     let untyped =
       match untyped with
-      | Prim (loc, prim, args, annot) -> Prim (loc, prim, args, name :: annot)
+      | Prim (loc, prim, args, annot) ->
+          Prim (loc, prim, args, ("%" ^ name) :: annot)
       | untyped -> untyped
     in
     let* name = Entrypoint.of_string_strict ~loc name in
@@ -178,7 +179,8 @@ module Internal_for_tests = struct
     typed : 'a ty_ex_c;
   }
 
-  type ('arg, 'storage) tys = 'arg Helpers.ty_node * 'storage Helpers.ty_node
+  type ('arg, 'storage) tys =
+    'arg Helpers.ty_node * 'arg entrypoints * 'storage Helpers.ty_node
 
   type ex_ty_node = Ex : ('arg, 'storage) tys -> ex_ty_node
 
@@ -186,7 +188,7 @@ module Internal_for_tests = struct
     let open Result_syntax in
     function
     | Script_native_repr.CLST ->
-        let* arg_type, _ = CLST_types.arg_type in
+        let* arg_type, arg_entrypoints = CLST_types.arg_type in
         let* storage_type = CLST_types.storage_type in
-        return (Ex (arg_type, storage_type))
+        return (Ex (arg_type, arg_entrypoints, storage_type))
 end
