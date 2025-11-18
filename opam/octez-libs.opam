@@ -82,12 +82,12 @@ depends: [
   "ringo" { >= "1.1.0" }
   "octez-internal-libs" { = version }
   "conf-rust"
+  "octez-rustzcash-deps" { = version }
   "integers"
   "ctypes" { >= "0.18.0" }
   "tezos-sapling-parameters" { >= "1.1.0" }
   "octez-rust-tezos-context" { = version }
   "opentelemetry-lwt"
-  "octez-rustzcash-deps" { with-test & = version }
   "bigstring" {with-test}
   "tezt-bam" { with-test & >= "0.3" }
 ]

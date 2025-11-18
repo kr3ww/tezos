@@ -29,7 +29,6 @@
  (name main)
  (instrumentation (backend bisect_ppx --bisect-sigterm))
  (libraries
-  octez-rustzcash-deps
   src_lib_signer_backends_unix_test_tezt_lib
   tezt)
  (link_flags

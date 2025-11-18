@@ -487,47 +487,44 @@ let octez_rpc =
       ]
 
 let lib_rustzcash =
-  rust_archive
-    Manifest_link_deps.LinkTypes.[RustDep Rustzcash]
-    ~inline_tests_link_flags:["-cclib"; "-loctez_rustzcash_deps"]
-    (public_lib
-       "octez-rustzcash-deps"
-       ~path:"src/rustzcash_deps"
-       ~synopsis:"Octez Rustzcash Dependencies"
-       ~foreign_archives:["octez_rustzcash_deps"]
-       ~dune:
-         Dune.
-           [
-             [
-               S "dirs";
-               S ":standard";
-               (* We need this stanza to ensure .cargo can be used as a
+  public_lib
+    "octez-rustzcash-deps"
+    ~path:"src/rustzcash_deps"
+    ~synopsis:"Octez Rustzcash Dependencies"
+    ~foreign_archives:["octez_rustzcash_deps"]
+    ~dune:
+      Dune.
+        [
+          [
+            S "dirs";
+            S ":standard";
+            (* We need this stanza to ensure .cargo can be used as a
                   dependency via source_tree. *)
-               S ".cargo";
-               (* Do not track Cargo output directory. *)
-               [S "not"; S "target"];
-             ];
-             [
-               S "rule";
-               [
-                 S "targets";
-                 S "liboctez_rustzcash_deps.a";
-                 S "dlloctez_rustzcash_deps.so";
-               ];
-               [
-                 S "deps";
-                 [S "file"; S "build.sh"];
-                 [S "file"; S "Cargo.toml"];
-                 [S "file"; S "Cargo.lock"];
-                 [S "file"; S "../../rust-toolchain"];
-                 [S "source_tree"; S ".cargo"];
-                 [S "source_tree"; S "bin"];
-                 [S "source_tree"; S "include"];
-                 [S "source_tree"; S "src"];
-               ];
-               [S "action"; [S "no-infer"; [S "system"; S "./build.sh"]]];
-             ];
-           ])
+            S ".cargo";
+            (* Do not track Cargo output directory. *)
+            [S "not"; S "target"];
+          ];
+          [
+            S "rule";
+            [
+              S "targets";
+              S "liboctez_rustzcash_deps.a";
+              S "dlloctez_rustzcash_deps.so";
+            ];
+            [
+              S "deps";
+              [S "file"; S "build.sh"];
+              [S "file"; S "Cargo.toml"];
+              [S "file"; S "Cargo.lock"];
+              [S "file"; S "../../rust-toolchain"];
+              [S "source_tree"; S ".cargo"];
+              [S "source_tree"; S "bin"];
+              [S "source_tree"; S "include"];
+              [S "source_tree"; S "src"];
+            ];
+            [S "action"; [S "no-infer"; [S "system"; S "./build.sh"]]];
+          ];
+        ]
 
 (* TODO: We temporarily also return the target octez_rust_deps so that inline tests will continue work.
    They will be removed in the MR !17226 *)
@@ -575,8 +572,7 @@ let octez_rust_deps, lib_wasmer_riscv =
   in
   ( octez_rust_deps,
     rust_archive
-      Manifest_link_deps.LinkTypes.
-        [RustDep Rustzcash; RustDep Wasmer; RustDep Riscv_pvm]
+      Manifest_link_deps.LinkTypes.[RustDep Wasmer; RustDep Riscv_pvm]
       ~inline_tests_link_flags:["-cclib"; "-loctez_rust_deps"]
       octez_rust_deps )
 
@@ -3596,6 +3592,7 @@ let octez_sapling =
     ~deps:
       [
         conf_rust;
+        lib_rustzcash;
         integers;
         ctypes;
         data_encoding;
@@ -3605,7 +3602,6 @@ let octez_sapling =
         tezos_sapling_parameters;
         octez_lwt_result_stdlib;
       ]
-    ~link_deps:lib_rustzcash
     ~dep_globs_rec:["../rustzcash_deps/*"]
     ~foreign_stubs:
       {
