@@ -230,8 +230,12 @@ oc.build_arm64-released:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
-  - echo FOO=$FOO
+  - cat toto.env || true
+  - cat titi.env || true
+  - ls -alh
+  - echo FOO=$FOO || true
   - printenv
+  - git status
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'

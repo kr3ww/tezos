@@ -169,7 +169,14 @@ module Build = struct
         ~variables
         ~artifacts
         (* check if FOO exitsts - FOO has been initialised in gitlab-runner config [post_get_sources_script] *)
-        ["echo FOO=$FOO"; "printenv"]
+        [
+          "cat toto.env || true";
+          "cat titi.env || true";
+          "ls -alh";
+          "echo FOO=$FOO || true";
+          "printenv";
+          "git status";
+        ]
       |> enable_cargo_cache
       |> enable_sccache ~cache_size:sccache_size
       |> enable_cargo_target_caches
