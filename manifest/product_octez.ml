@@ -584,6 +584,7 @@ let octez_rust_igd_next =
     "octez-igd-next"
     ~path:"src/rust_deps/rust_igd_next/ocaml-api"
     ~synopsis:"OCaml API to igd-next"
+    ~link_deps:lib_wasmer_riscv
     ~flags:
       (Flags.standard
          ~disable_warnings:[66]
@@ -3827,6 +3828,7 @@ let octez_rust_tezos_context =
     "octez-rust-tezos-context"
     ~path:"src/rust_deps/rust_tezos_context/ocaml-api"
     ~synopsis:"OCaml API to Tezedge context"
+    ~link_deps:lib_wasmer_riscv
     ~flags:
       (Flags.standard
          ~disable_warnings:[66]
