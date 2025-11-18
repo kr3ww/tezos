@@ -132,6 +132,19 @@ module Build = struct
     |> enable_sccache ~cache_size:"2G"
     |> enable_cargo_target_caches
 
+  let dummy_script =
+    (* check if FOO exitsts - FOO has been initialised in gitlab-runner config [post_get_sources_script] *)
+    [
+      "cat /etc/os-release";
+      "cat toto.env || true";
+      "cat titi.env || true";
+      "ls -alh";
+      "echo FOO=$FOO || true";
+      "printenv";
+      "git status || true";
+      "which datadog-ci || true";
+    ]
+
   let job_build_released_binaries ?rules ~__POS__ ~arch ?retry ?cpu ?storage
       ?dependencies ?(sccache_size = "5G") () =
     let arch_string = Runner.Arch.show_easy_to_distinguish arch in
@@ -168,16 +181,7 @@ module Build = struct
              [])
         ~variables
         ~artifacts
-        (* check if FOO exitsts - FOO has been initialised in gitlab-runner config [post_get_sources_script] *)
-        [
-          "cat toto.env || true";
-          "cat titi.env || true";
-          "ls -alh";
-          "echo FOO=$FOO || true";
-          "printenv";
-          "git status";
-          "which datadog-ci || true";
-        ]
+        dummy_script
       |> enable_cargo_cache
       |> enable_sccache ~cache_size:sccache_size
       |> enable_cargo_target_caches
