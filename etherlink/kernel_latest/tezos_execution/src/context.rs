@@ -131,6 +131,14 @@ pub mod code {
 
     const STORAGE_SIZE_PATH: RefPath = RefPath::assert_from(b"/len/storage");
 
+    const PARAMETER_TY_PATH: RefPath = RefPath::assert_from(b"/type/parameter");
+
+    const STORAGE_TY_PATH: RefPath = RefPath::assert_from(b"/type/storage");
+
+    const PARAMETER_TY_SIZE_PATH: RefPath = RefPath::assert_from(b"/len/parameter_ty");
+
+    const STORAGE_TY_SIZE_PATH: RefPath = RefPath::assert_from(b"/len/storage_ty");
+
     const PAID_BYTES_PATH: RefPath = RefPath::assert_from(b"/paid_bytes");
 
     const USED_BYTES_PATH: RefPath = RefPath::assert_from(b"/used_bytes");
@@ -155,6 +163,30 @@ pub mod code {
         account: &TezlinkOriginatedAccount,
     ) -> Result<OwnedPath, PathError> {
         concat(account.path(), &STORAGE_SIZE_PATH)
+    }
+
+    pub fn parameter_ty_path(
+        account: &TezlinkOriginatedAccount,
+    ) -> Result<OwnedPath, PathError> {
+        concat(account.path(), &PARAMETER_TY_PATH)
+    }
+
+    pub fn storage_ty_path(
+        account: &TezlinkOriginatedAccount,
+    ) -> Result<OwnedPath, PathError> {
+        concat(account.path(), &STORAGE_TY_PATH)
+    }
+
+    pub fn parameter_ty_size_path(
+        account: &TezlinkOriginatedAccount,
+    ) -> Result<OwnedPath, PathError> {
+        concat(account.path(), &PARAMETER_TY_SIZE_PATH)
+    }
+
+    pub fn storage_ty_size_path(
+        account: &TezlinkOriginatedAccount,
+    ) -> Result<OwnedPath, PathError> {
+        concat(account.path(), &STORAGE_TY_SIZE_PATH)
     }
 
     pub fn paid_bytes_path(

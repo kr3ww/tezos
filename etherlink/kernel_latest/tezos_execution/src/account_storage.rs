@@ -306,6 +306,72 @@ impl TezlinkOriginatedAccount {
         Ok(code_size)
     }
 
+    fn set_parameter_ty_size(
+        &self,
+        host: &mut impl Runtime,
+        len: &Narith,
+    ) -> Result<(), tezos_storage::error::Error> {
+        let path = context::code::parameter_ty_size_path(self)?;
+        store_bin(len, host, &path)
+    }
+
+    fn set_storage_ty_size(
+        &self,
+        host: &mut impl Runtime,
+        len: &Narith,
+    ) -> Result<(), tezos_storage::error::Error> {
+        let path = context::code::storage_ty_size_path(self)?;
+        store_bin(len, host, &path)
+    }
+
+    pub fn set_parameter_ty(
+        &self,
+        host: &mut impl Runtime,
+        data: &[u8],
+    ) -> Result<u64, tezos_storage::error::Error> {
+        let path = context::code::parameter_ty_path(self)?;
+        host.store_write_all(&path, data)?;
+        let type_size = data.len() as u64;
+        self.set_parameter_ty_size(host, &type_size.into())?;
+        Ok(type_size)
+    }
+
+    pub fn set_storage_ty(
+        &self,
+        host: &mut impl Runtime,
+        data: &[u8],
+    ) -> Result<u64, tezos_storage::error::Error> {
+        let path = context::code::storage_ty_path(self)?;
+        host.store_write_all(&path, data)?;
+        let type_size = data.len() as u64;
+        self.set_storage_ty_size(host, &type_size.into())?;
+        Ok(type_size)
+    }
+
+    pub fn parameter_ty(
+        &self,
+        host: &impl Runtime,
+    ) -> Result<Vec<u8>, tezos_storage::error::Error> {
+        let parameter_ty_path = context::code::parameter_ty_path(self)?;
+        let parameter_ty_size_path = context::code::parameter_ty_size_path(self)?;
+        let Narith(parameter_ty_size) = read_nom_value(host, &parameter_ty_size_path)?;
+        let parameter_ty =
+            host.store_read(&parameter_ty_path, 0, parameter_ty_size.try_into()?)?;
+        Ok(parameter_ty)
+    }
+
+    pub fn storage_ty(
+        &self,
+        host: &impl Runtime,
+    ) -> Result<Vec<u8>, tezos_storage::error::Error> {
+        let storage_ty_path = context::code::storage_ty_path(self)?;
+        let storage_ty_size_path = context::code::storage_ty_size_path(self)?;
+        let Narith(storage_ty_size) = read_nom_value(host, &storage_ty_size_path)?;
+        let storage_ty =
+            host.store_read(&storage_ty_path, 0, storage_ty_size.try_into()?)?;
+        Ok(storage_ty)
+    }
+
     pub fn storage(
         &self,
         host: &impl Runtime,
