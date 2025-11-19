@@ -105,7 +105,8 @@ let jobs =
           job_rule ~if_:Rules.force_rebuild ~when_:On_success ();
         ]
       ~parallel:(Matrix [matrix @ tags])
-      ~tag:(if emulated then Gcp_very_high_cpu else Dynamic)
+      ?tag:(if emulated then None else Some Dynamic)
+      ?cpu:(if emulated then Some Very_high else None)
       [script]
   in
   let job_debian_based_images =
