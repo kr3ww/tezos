@@ -14,24 +14,6 @@ let ( // ) = Filename.concat
 
 let sf = Printf.sprintf
 
-let echo x = Printf.ksprintf print_endline x
-
-let echo_e x = Printf.ksprintf prerr_endline x
-
-let error x =
-  Printf.ksprintf
-    (fun s ->
-      prerr_string "Error: " ;
-      prerr_endline s)
-    x
-
-let warning x =
-  Printf.ksprintf
-    (fun s ->
-      prerr_string "Warning: " ;
-      prerr_endline s)
-    x
-
 let default x = function None -> x | Some x -> x
 
 let range a b =
@@ -39,6 +21,8 @@ let range a b =
     if b < a then acc else range ~acc:(b :: acc) a (b - 1)
   in
   range a b
+
+let echo x = Printf.ksprintf print_endline x
 
 (* TODO — this version wouldn't work from outside the repository,
    even if the script itself is in the repository and we could use argv0
