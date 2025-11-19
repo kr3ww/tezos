@@ -66,6 +66,8 @@ Baker
    Octez. Please use ``octez-baker`` instead, which automatically
    handles protocol switches. (MR :gl:`!19641`)
 
+- Baker exits with code 111 if the node becomes unreachable via the
+  ``monitor_operations`` RPC for more than 1m15sec. (MR :gl:`!19559`)
 
 Accuser
 -------
