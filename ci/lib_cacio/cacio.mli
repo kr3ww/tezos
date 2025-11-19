@@ -226,7 +226,7 @@ module type COMPONENT_API = sig
     __POS__:string * int * int * int ->
     stage:stage ->
     description:string ->
-    ?provider:Tezos_ci.Runner.Provider.t ->
+    ?dev_infra:bool ->
     ?arch:Tezos_ci.Runner.Arch.t ->
     ?cpu:Tezos_ci.Runner.CPU.t ->
     ?storage:Tezos_ci.Runner.Storage.t ->
@@ -318,7 +318,7 @@ module type COMPONENT_API = sig
     __POS__:string * int * int * int ->
     pipeline:[`merge_request | `scheduled] ->
     description:string ->
-    ?provider:Tezos_ci.Runner.Provider.t ->
+    ?dev_infra:bool ->
     ?arch:Tezos_ci.Runner.Arch.t ->
     ?cpu:Tezos_ci.Runner.CPU.t ->
     ?storage:Tezos_ci.Runner.Storage.t ->

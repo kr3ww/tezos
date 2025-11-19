@@ -76,7 +76,7 @@ type job = {
   name : string;
   stage : stage;
   description : string;
-  provider : Tezos_ci.Runner.Provider.t option;
+  dev_infra : bool option;
   arch : Tezos_ci.Runner.Arch.t option;
   cpu : Tezos_ci.Runner.CPU.t option;
   storage : Tezos_ci.Runner.Storage.t option;
@@ -393,7 +393,7 @@ let convert_graph ?(interruptible_pipeline = true) ~with_condition
                     name;
                     stage;
                     description;
-                    provider;
+                    dev_infra;
                     arch;
                     cpu;
                     storage;
@@ -485,11 +485,6 @@ let convert_graph ?(interruptible_pipeline = true) ~with_condition
                     | Build | Test -> None
                     | Publish -> Some {max = 0; when_ = []})
               in
-              let dev_infra =
-                match provider with
-                | None | Some GCP | Some AWS -> false
-                | Some GCP_dev -> true
-              in
               let maybe_enable_cargo_cache job =
                 if cargo_cache then Tezos_ci.Cache.enable_cargo_cache job
                 else job
@@ -535,7 +530,7 @@ let convert_graph ?(interruptible_pipeline = true) ~with_condition
                 ~name
                 ~stage:(convert_stage trigger stage)
                 ~description
-                ~dev_infra
+                ?dev_infra
                 ?arch
                 ?cpu
                 ?storage
@@ -602,7 +597,7 @@ module type COMPONENT_API = sig
     __POS__:string * int * int * int ->
     stage:stage ->
     description:string ->
-    ?provider:Tezos_ci.Runner.Provider.t ->
+    ?dev_infra:bool ->
     ?arch:Tezos_ci.Runner.Arch.t ->
     ?cpu:Tezos_ci.Runner.CPU.t ->
     ?storage:Tezos_ci.Runner.Storage.t ->
@@ -634,7 +629,7 @@ module type COMPONENT_API = sig
     __POS__:string * int * int * int ->
     pipeline:[`merge_request | `scheduled] ->
     description:string ->
-    ?provider:Tezos_ci.Runner.Provider.t ->
+    ?dev_infra:bool ->
     ?arch:Tezos_ci.Runner.Arch.t ->
     ?cpu:Tezos_ci.Runner.CPU.t ->
     ?storage:Tezos_ci.Runner.Storage.t ->
@@ -776,7 +771,7 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
     | None -> name
     | Some component -> component ^ "." ^ name
 
-  let job ~__POS__:source_location ~stage ~description ?provider ?arch ?cpu
+  let job ~__POS__:source_location ~stage ~description ?dev_infra ?arch ?cpu
       ?storage ~image ?only_if_changed ?(force_if_label = []) ?(needs = [])
       ?(needs_legacy = []) ?parallel ?variables ?artifacts
       ?(cargo_cache = false) ?(cargo_target_caches = false) ?sccache ?dune_cache
@@ -800,7 +795,7 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
       name;
       stage;
       description;
-      provider;
+      dev_infra;
       arch;
       cpu;
       storage;
@@ -888,7 +883,7 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
 
   type tezt_timeout = No_timeout | Minutes of int
 
-  let tezt_job ~__POS__:source_location ~pipeline ~description ?provider ?arch
+  let tezt_job ~__POS__:source_location ~pipeline ~description ?dev_infra ?arch
       ?(cpu = Tezos_ci.Runner.CPU.Tezt) ?storage ?fetch_records_from
       ?only_if_changed ?(needs = []) ?needs_legacy ?test_coverage ?allow_failure
       ?tezt_exe ?(global_timeout = Minutes 30) ?(test_timeout = Minutes 9)
@@ -1068,7 +1063,7 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
       ~__POS__:source_location
       ~stage:Test
       ~description
-      ?provider
+      ?dev_infra
       ?arch
       ~cpu
       ?storage
