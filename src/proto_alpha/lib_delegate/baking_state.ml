@@ -255,6 +255,11 @@ type prepared_block = {
   baking_votes : Per_block_votes_repr.per_block_votes;
 }
 
+type delegate_state = {
+  delegate_infos_current_level : delegate_infos;
+  delegate_infos_next_level : delegate_infos;
+}
+
 (* The fields {current_level}, {delegate_infos}, {next_level_delegate_infos},
    {next_level_latest_forge_request} are updated only when we receive a block at a different
    level than {current_level}.  Note that this means that there is always a {latest_proposal},
@@ -270,8 +275,7 @@ type level_state = {
   attestable_payload : attestable_payload option;
   (* Block for which we've seen 2f+1 attestations and that we may bake onto *)
   elected_block : elected_block option;
-  delegate_infos : delegate_infos;
-  next_level_delegate_infos : delegate_infos;
+  delegate_state : delegate_state;
   next_level_latest_forge_request : Round.t option;
 }
 
@@ -1028,11 +1032,54 @@ let compute_delegate_infos (cctxt : Protocol_client_context.full) ~level ~chain
   in
   return delegate_infos
 
+let compute_delegate_state cctxt ~chain ~new_level ~known_keys ?old_level
+    ?old_delegate_state () =
+  let open Lwt_result_syntax in
+  match (old_level, old_delegate_state) with
+  | Some old_level, Some old_delegate_state when Int32.equal new_level old_level
+    ->
+      return old_delegate_state
+  | Some old_level, Some old_delegate_state
+    when Int32.(new_level = succ old_level) ->
+      let delegate_infos_current_level =
+        old_delegate_state.delegate_infos_next_level
+      in
+      let* delegate_infos_next_level =
+        (compute_delegate_infos
+           cctxt
+           ~chain
+           ~level:(Int32.succ new_level)
+           ~known_keys
+         [@profiler.record_s
+           {verbosity = Debug} "compute delegate_infos_next_level"])
+      in
+      return {delegate_infos_current_level; delegate_infos_next_level}
+  | _ ->
+      let* delegate_infos_current_level =
+        (compute_delegate_infos
+           cctxt
+           ~chain
+           ~level:new_level
+           ~known_keys
+         [@profiler.record_s
+           {verbosity = Debug} "compute delegate_infos_current_level"])
+      in
+      let* delegate_infos_next_level =
+        (compute_delegate_infos
+           cctxt
+           ~chain
+           ~level:(Int32.succ new_level)
+           ~known_keys
+         [@profiler.record_s
+           {verbosity = Debug} "compute delegate_infos_next_level"])
+      in
+      return {delegate_infos_current_level; delegate_infos_next_level}
+
 let round_proposer state ~level round =
   let slots =
     match level with
-    | `Current -> state.level_state.delegate_infos
-    | `Next -> state.level_state.next_level_delegate_infos
+    | `Current -> state.level_state.delegate_state.delegate_infos_current_level
+    | `Next -> state.level_state.delegate_state.delegate_infos_next_level
   in
   let committee_size =
     state.global_state.constants.parametric.consensus_committee_size
@@ -1220,9 +1267,8 @@ let pp_level_state fmt
       locked_round;
       attestable_payload;
       elected_block;
-      delegate_infos;
-      next_level_delegate_infos;
       next_level_latest_forge_request;
+      delegate_state = {delegate_infos_current_level; delegate_infos_next_level};
     } =
   Format.fprintf
     fmt
@@ -1241,9 +1287,9 @@ let pp_level_state fmt
     (pp_option pp_elected_block)
     elected_block
     pp_delegate_infos
-    delegate_infos
+    delegate_infos_current_level
     pp_delegate_infos
-    next_level_delegate_infos
+    delegate_infos_next_level
     (pp_option Round.pp)
     next_level_latest_forge_request
 

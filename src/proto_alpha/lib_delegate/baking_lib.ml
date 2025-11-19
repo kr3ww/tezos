@@ -274,7 +274,9 @@ let first_automaton_event state =
 let attestations_attesting_power state attestations =
   let get_attestation_voting_power {slot; _} =
     match
-      Delegate_infos.voting_power state.level_state.delegate_infos ~slot
+      Delegate_infos.voting_power
+        state.level_state.delegate_state.delegate_infos_current_level
+        ~slot
     with
     | None -> 0L (* cannot happen *)
     | Some attesting_power -> attesting_power
@@ -388,7 +390,8 @@ let propose_at_next_level ~minimal_timestamp state =
 let attestation_quorum state =
   let power, attestations = state_attesting_power state in
   let consensus_threshold =
-    Delegate_infos.consensus_threshold state.level_state.delegate_infos
+    Delegate_infos.consensus_threshold
+      state.level_state.delegate_state.delegate_infos_current_level
   in
   if Compare.Int64.(power >= consensus_threshold) then Some (power, attestations)
   else None
@@ -746,7 +749,8 @@ let rec baking_minimal_timestamp ~count state
     |> attestations_attesting_power state
   in
   let consensus_threshold =
-    Delegate_infos.consensus_threshold state.level_state.delegate_infos
+    Delegate_infos.consensus_threshold
+      state.level_state.delegate_state.delegate_infos_current_level
   in
   let* () =
     if Compare.Int64.(total_voting_power < consensus_threshold) then

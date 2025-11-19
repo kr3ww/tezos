@@ -316,14 +316,18 @@ let first_potential_round_at_next_level state ~earliest_round =
   let committee_size =
     state.global_state.constants.Constants.parametric.consensus_committee_size
   in
-  let owned_slots = state.level_state.next_level_delegate_infos in
+  let owned_slots =
+    state.level_state.delegate_state.delegate_infos_next_level
+  in
   first_potential_round ~committee_size ~owned_slots ~earliest_round
 
 let first_potential_round_at_current_level state ~earliest_round =
   let committee_size =
     state.global_state.constants.Constants.parametric.consensus_committee_size
   in
-  let owned_slots = state.level_state.delegate_infos in
+  let owned_slots =
+    state.level_state.delegate_state.delegate_infos_current_level
+  in
   first_potential_round ~committee_size ~owned_slots ~earliest_round
 
 (** [current_round_at_next_level] converts the current system timestamp
@@ -711,19 +715,13 @@ let create_initial_state cctxt ?constants ?dal_node_rpc_ctxt
     } ;
   let chain = `Hash chain_id in
   let current_level = current_proposal.block.shell.level in
-  let* delegate_infos =
-    Baking_state.compute_delegate_infos
+  let* delegate_state =
+    Baking_state.compute_delegate_state
       cctxt
-      ~level:current_level
       ~chain
       ~known_keys
-  in
-  let* next_level_delegate_infos =
-    Baking_state.compute_delegate_infos
-      cctxt
-      ~level:(Int32.succ current_level)
-      ~chain
-      ~known_keys
+      ~new_level:current_level
+      ()
   in
   let elected_block =
     if Baking_state.is_first_block_in_protocol current_proposal then
@@ -742,8 +740,7 @@ let create_initial_state cctxt ?constants ?dal_node_rpc_ctxt
       locked_round = None;
       attestable_payload = None;
       elected_block;
-      delegate_infos;
-      next_level_delegate_infos;
+      delegate_state;
       next_level_latest_forge_request = None;
     }
   in

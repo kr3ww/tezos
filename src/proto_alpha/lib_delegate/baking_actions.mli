@@ -55,8 +55,7 @@ and level_update = {
   new_level_proposal : proposal;
   compute_new_state :
     current_round:Round.t ->
-    delegate_infos:delegate_infos ->
-    next_level_delegate_infos:delegate_infos ->
+    delegate_state:delegate_state ->
     (state * action) Lwt.t;
 }
 

@@ -70,14 +70,6 @@ type delegate_infos = Delegate_infos.t
 
 val pp_delegate_infos : Format.formatter -> delegate_infos -> unit
 
-(** Compute delegate infos for the provided keys at the given level. *)
-val compute_delegate_infos :
-  Protocol_client_context.full ->
-  level:int32 ->
-  chain:Shell_services.chain ->
-  known_keys:Key.Set.t ->
-  delegate_infos tzresult Lwt.t
-
 (** {2 Consensus operations types functions} *)
 
 type consensus_vote_kind = Attestation | Preattestation
@@ -257,6 +249,11 @@ val pp_attestable_payload : Format.formatter -> attestable_payload -> unit
 
 (** {2 Level_state type and functions} *)
 
+type delegate_state = {
+  delegate_infos_current_level : delegate_infos;
+  delegate_infos_next_level : delegate_infos;
+}
+
 (** A level state consists of all usefull information regarding the current
     level such as the latest proposal, its status, the delegate slots, etc. *)
 type level_state = {
@@ -273,10 +270,8 @@ type level_state = {
           round. *)
   elected_block : elected_block option;
       (** A quorum has been reached on an applied proposal. *)
-  delegate_infos : delegate_infos;
-      (** Delegate infos for the baker delegates at the current level *)
-  next_level_delegate_infos : delegate_infos;
-      (** Delegate infos for the baker delegates at the next level *)
+  delegate_state : delegate_state;
+      (** Delegate infos for the baker delegates at the current and next level *)
   next_level_latest_forge_request : Round.t option;
       (** Some if a forge request has been sent for the next level on the given
           round *)
@@ -539,3 +534,13 @@ val pp_short_event : Format.formatter -> event -> unit
     Warning: As a consequence, decoding from this encoding will always
     fail. *)
 val event_encoding_for_logging__cannot_decode : event Data_encoding.t
+
+val compute_delegate_state :
+  Protocol_client_context.full ->
+  chain:Chain_services.chain ->
+  new_level:int32 ->
+  known_keys:Key.Set.t ->
+  ?old_level:int32 ->
+  ?old_delegate_state:delegate_state ->
+  unit ->
+  delegate_state tzresult Lwt.t
