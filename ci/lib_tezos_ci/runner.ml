@@ -110,12 +110,11 @@ module Tag = struct
     | Dynamic -> None
 
   let dev : t -> bool option = function
-    | Gcp | Gcp_arm64 | Gcp_dev_arm64 | Gcp_not_interruptible | Gcp_tezt
-    | Gcp_high_cpu | Gcp_very_high_cpu | Gcp_very_high_cpu_ramfs | Aws_specific
-      ->
+    | Gcp | Gcp_arm64 | Gcp_not_interruptible | Gcp_tezt | Gcp_high_cpu
+    | Gcp_very_high_cpu | Gcp_very_high_cpu_ramfs | Aws_specific ->
         Some false
-    | Gcp_dev | Gcp_not_interruptible_dev | Gcp_tezt_dev | Gcp_high_cpu_dev
-    | Gcp_very_high_cpu_dev | Gcp_very_high_cpu_ramfs_dev ->
+    | Gcp_dev | Gcp_dev_arm64 | Gcp_not_interruptible_dev | Gcp_tezt_dev
+    | Gcp_high_cpu_dev | Gcp_very_high_cpu_dev | Gcp_very_high_cpu_ramfs_dev ->
         Some true
     | Dynamic -> None
 
