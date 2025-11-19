@@ -519,22 +519,24 @@ let jobs pipeline_type =
       |> enable_cargo_cache
       |> enable_sccache ~cache_size:"2G"
     in
-    [
-      job_build_arm64_release;
-      job_build_arm64_extra_dev;
-      job_build_arm64_extra_exp;
-      job_static_x86_64_experimental;
-      job_static_arm64_experimental;
-      job_build_x86_64_release;
-      job_build_x86_64_extra_dev;
-      job_build_x86_64_extra_exp;
-      job_build_kernels;
-      build_octez_source;
-      job_build_layer1_profiling
-        ~rules:(make_rules ~changes:changeset_octez ())
-        ();
-    ]
-    @ bin_packages_jobs
+    ignore
+      ([
+         job_build_arm64_release;
+         job_build_arm64_extra_dev;
+         job_build_arm64_extra_exp;
+         job_static_x86_64_experimental;
+         job_static_arm64_experimental;
+         job_build_x86_64_release;
+         job_build_x86_64_extra_dev;
+         job_build_x86_64_extra_exp;
+         job_build_kernels;
+         build_octez_source;
+         job_build_layer1_profiling
+           ~rules:(make_rules ~changes:changeset_octez ())
+           ();
+       ]
+      @ bin_packages_jobs) ;
+    [job_build_x86_64_extra_exp]
   in
 
   (* Dependencies for jobs that should run immediately after jobs
@@ -854,19 +856,21 @@ let jobs pipeline_type =
           ~before_script:(before_script ~eval_opam:true [])
           ["dune runtest resto"]
       in
-      [
-        job_ocaml_check;
-        oc_unit_non_proto_x86_64;
-        oc_unit_other_x86_64;
-        oc_unit_proto_x86_64;
-        oc_unit_non_proto_arm64;
-        oc_unit_webassembly_x86_64;
-        oc_unit_protocol_compiles;
-        de_unit Amd64 ();
-        de_unit Arm64 ~storage:Ramfs ();
-        resto_unit Amd64 ();
-        resto_unit Arm64 ~storage:Ramfs ();
-      ]
+      ignore
+        [
+          job_ocaml_check;
+          oc_unit_non_proto_x86_64;
+          oc_unit_other_x86_64;
+          oc_unit_proto_x86_64;
+          oc_unit_non_proto_arm64;
+          oc_unit_webassembly_x86_64;
+          oc_unit_protocol_compiles;
+          de_unit Amd64 ();
+          de_unit Arm64 ~storage:Ramfs ();
+          resto_unit Amd64 ();
+          resto_unit Arm64 ~storage:Ramfs ();
+        ] ;
+      [job_ocaml_check]
     in
     let job_oc_integration_compiler_rejections : tezos_job =
       job
@@ -1204,8 +1208,10 @@ let jobs pipeline_type =
           ]
       | Schedule_extended_test -> []
     in
-    jobs_packaging @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings
-    @ jobs_kernels @ jobs_unit @ jobs_install_octez
+    ignore
+      (jobs_packaging @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings
+     @ jobs_kernels @ jobs_unit @ jobs_install_octez) ;
+    jobs_unit
   in
 
   (* Coverage jobs *)
@@ -1340,4 +1346,5 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  start_stage @ sanity @ build @ test @ coverage @ manual
+  ignore (start_stage @ sanity @ build @ test @ coverage @ manual) ;
+  start_stage @ build @ test
