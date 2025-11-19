@@ -6,6 +6,7 @@
 //! Tezos account state and storage
 
 use crate::context;
+use mir::{ast::Micheline, typechecker::MichelineContractScript};
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_data_encoding::{enc::BinWriter, nom::NomReader, types::Narith};
 use tezos_evm_runtime::runtime::Runtime;
@@ -425,17 +426,38 @@ impl TezlinkOriginatedAccount {
         store_bin(used, host, &path)
     }
 
-    pub fn init(
+    pub fn init<'a>(
         &self,
         host: &mut impl Runtime,
-        code: &[u8],
+        script: &Micheline<'a>,
         storage: &[u8],
     ) -> Result<Narith, tezos_storage::error::Error> {
+        let MichelineContractScript {
+            parameter_ty,
+            storage_ty,
+            code,
+            views: _,
+        } = script
+            .split_script()
+            .map_err(|e| tezos_storage::error::Error::TcError(format!("{:?}", e)))?;
+
+        let parameter_ty = parameter_ty.encode();
+
+        let storage_ty = storage_ty.encode();
+
+        let code = code.encode();
+
         // Set the smart contract code and its size
-        let code_size = self.set_code(host, code)?;
+        let code_size = self.set_code(host, &code)?;
+
+        // Set the smart contract parameter_ty and its size
+        let parameter_ty_size = self.set_parameter_ty(host, &parameter_ty)?;
 
         // Set the smart contract storage and its size
         let storage_size = self.set_storage(host, storage)?;
+
+        // Set the smart contract parameter_ty and its size
+        let storage_ty_size = self.set_storage_ty(host, &storage_ty)?;
 
         // TODO: Set the lazy_storage
         let lazy_storage_size = 0u64;
@@ -444,7 +466,11 @@ impl TezlinkOriginatedAccount {
         self.set_paid_bytes(host, &0u64.into())?;
         self.set_used_bytes(host, &0u64.into())?;
 
-        let total_size = code_size + storage_size + lazy_storage_size;
+        let total_size = code_size
+            + parameter_ty_size
+            + storage_ty_size
+            + storage_size
+            + lazy_storage_size;
 
         Ok(total_size.into())
     }

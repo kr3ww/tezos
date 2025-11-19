@@ -2,11 +2,14 @@
 //
 // SPDX-License-Identifier: MIT
 
+use crate::address::OriginationNonce;
+use crate::mir_ctx::{convert_big_map_diff, BlockCtx, Ctx, ExecCtx, OperationCtx, TcCtx};
 use account_storage::TezlinkAccount;
 use account_storage::{Manager, TezlinkImplicitAccount, TezlinkOriginatedAccount};
 use context::Context;
 use mir::ast::{AddressHash, Entrypoint, OperationInfo, TransferTokens, TypedValue};
 use mir::context::TypecheckingCtx;
+use mir::typechecker::{parse_parameter_ty_with_entrypoints, MichelineContractScript};
 use mir::{
     ast::{IntoMicheline, Micheline},
     context::CtxTrait,
@@ -39,9 +42,7 @@ use tezos_tezlink::{
     },
 };
 
-use crate::address::OriginationNonce;
 use crate::gas::Cost;
-use crate::mir_ctx::{convert_big_map_diff, BlockCtx, Ctx, ExecCtx, OperationCtx, TcCtx};
 
 extern crate alloc;
 pub mod account_storage;
@@ -270,7 +271,7 @@ fn execute_internal_operations<'a, Host: Runtime>(
                         operation_ctx.source,
                         sender_account,
                         &amount,
-                        &script.code,
+                        micheline_code,
                         storage,
                     );
                     InternalOperationSum::Origination(InternalContentWithMetadata {
@@ -380,12 +381,31 @@ fn transfer<'a, Host: Runtime>(
                 .map_err(|_| TransferError::FailedToFetchDestinationAccount)?;
             let receipt =
                 transfer_tez(tc_ctx.host, sender_account, amount, &dest_account)?;
-            let code = dest_account
-                .code(tc_ctx.host)
-                .map_err(|_| TransferError::FailedToFetchContractCode)?;
-            let storage = dest_account
-                .storage(tc_ctx.host)
-                .map_err(|_| TransferError::FailedToFetchContractStorage)?;
+            let arena = &parser.arena;
+            let code = Micheline::decode_raw(
+                arena,
+                &dest_account
+                    .code(tc_ctx.host)
+                    .map_err(|_| TransferError::FailedToFetchContractCode)?,
+            )?;
+            let parameter_ty = Micheline::decode_raw(
+                arena,
+                &dest_account
+                    .parameter_ty(tc_ctx.host)
+                    .map_err(|_| TransferError::FailedToFetchContractCode)?,
+            )?;
+            let storage_ty = Micheline::decode_raw(
+                arena,
+                &dest_account
+                    .storage_ty(tc_ctx.host)
+                    .map_err(|_| TransferError::FailedToFetchContractCode)?,
+            )?;
+            let storage = Micheline::decode_raw(
+                arena,
+                &dest_account
+                    .storage(tc_ctx.host)
+                    .map_err(|_| TransferError::FailedToFetchContractStorage)?,
+            )?;
             let exec_ctx =
                 ExecCtx::create(tc_ctx.host, sender_account, &dest_account, amount)?;
             let mut ctx = Ctx {
@@ -394,7 +414,14 @@ fn transfer<'a, Host: Runtime>(
                 operation_ctx,
             };
             let (internal_operations, new_storage) = execute_smart_contract(
-                code, storage, entrypoint, param, parser, &mut ctx,
+                &code,
+                &parameter_ty,
+                &storage_ty,
+                &storage,
+                entrypoint,
+                param,
+                parser,
+                &mut ctx,
             )?;
             dest_account
                 .set_storage(ctx.host(), &new_storage)
@@ -431,30 +458,17 @@ fn transfer<'a, Host: Runtime>(
 fn get_contract_entrypoint(
     host: &impl Runtime,
     context: &context::Context,
+    gas: &mut Gas,
     address: &AddressHash,
 ) -> Option<HashMap<mir::ast::Entrypoint, mir::ast::Type>> {
     let contract = contract_from_address(address.clone()).ok()?;
     let contract_account =
         TezlinkOriginatedAccount::from_contract(context, &contract).ok()?;
-    let code = contract_account.code(host).ok()?;
+    let parameter_ty = contract_account.parameter_ty(host).ok()?;
     let parser = Parser::new();
-    let micheline = Micheline::decode_raw(&parser.arena, &code).ok()?;
-    // TODO (Linear issue L2-383): handle gas consumption here.
-    let typechecked = micheline
-        .split_script()
-        .ok()?
-        .typecheck_script(&mut Gas::default(), true)
-        .ok()?;
-    let entrypoints_annotations = typechecked.annotations;
-    // Cast  the entry_points_annotations to the expected type
-    let entrypoints = entrypoints_annotations
-        .into_iter()
-        .filter_map(|(field_annotation, (_, ty))| {
-            mir::ast::Entrypoint::try_from(field_annotation)
-                .ok()
-                .map(|entrypoint| (entrypoint, ty.clone()))
-        })
-        .collect();
+    let micheline = Micheline::decode_raw(&parser.arena, &parameter_ty).ok()?;
+    let (entrypoints, _, _) =
+        parse_parameter_ty_with_entrypoints(gas, &micheline).ok()?;
     Some(entrypoints)
 }
 
@@ -497,12 +511,12 @@ fn transfer_external<'a, Host: Runtime>(
 }
 
 /// This function typechecks both fields of a &Script: the code and the storage.
-/// It returns the typechecked storage.
+/// It returns the unserialized micheline code and typechecked storage.
 fn typecheck_code_and_storage<'a, Host: Runtime>(
     ctx: &mut TcCtx<'a, Host>,
     parser: &'a Parser<'a>,
     script: &Script,
-) -> Result<TypedValue<'a>, OriginationError> {
+) -> Result<(Micheline<'a>, TypedValue<'a>), OriginationError> {
     let contract_micheline = Micheline::decode_raw(&parser.arena, &script.code)
         .map_err(|e| OriginationError::MichelineDecodeError(e.to_string()))?;
     let allow_lazy_storage_in_storage = true;
@@ -515,9 +529,10 @@ fn typecheck_code_and_storage<'a, Host: Runtime>(
         .map_err(|e| OriginationError::MirTypecheckingError(format!("Script : {e}")))?;
     let storage_micheline = Micheline::decode_raw(&parser.arena, &script.storage)
         .map_err(|e| OriginationError::MichelineDecodeError(e.to_string()))?;
-    contract_typechecked
+    let storage = contract_typechecked
         .typecheck_storage(ctx, &storage_micheline)
-        .map_err(|e| OriginationError::MirTypecheckingError(format!("Storage : {e}")))
+        .map_err(|e| OriginationError::MirTypecheckingError(format!("Storage : {e}")))?;
+    Ok((contract_micheline, storage))
 }
 
 fn handle_storage_with_big_maps<'a, Host: Runtime>(
@@ -552,7 +567,7 @@ fn originate_contract<'a, Host: Runtime>(
     source_account: &TezlinkImplicitAccount,
     sender_account: &impl TezlinkAccount,
     initial_balance: &Narith,
-    script_code: &[u8],
+    script_code: &Micheline<'a>,
     script_storage: TypedValue<'a>,
 ) -> Result<OriginationSuccess, OriginationError> {
     // If the origination is internal the big map are handled by the first transfer
@@ -720,29 +735,28 @@ fn apply_balance_changes(
 }
 
 /// Executes the entrypoint logic of an originated smart contract and returns the new storage.
-fn execute_smart_contract<'a>(
-    code: Vec<u8>,
-    storage: Vec<u8>,
+fn execute_smart_contract<'arena, 'script>(
+    code: &'script Micheline<'arena>,
+    parameter_ty: &'script Micheline<'arena>,
+    storage_ty: &'script Micheline<'arena>,
+    storage: &'script Micheline<'arena>,
     entrypoint: &Entrypoint,
-    value: Micheline<'a>,
-    parser: &'a Parser<'a>,
-    ctx: &mut impl CtxTrait<'a>,
-) -> Result<(impl Iterator<Item = OperationInfo<'a>>, Vec<u8>), TransferError> {
+    value: Micheline<'arena>,
+    parser: &'arena Parser<'arena>,
+    ctx: &mut impl CtxTrait<'arena>,
+) -> Result<(impl Iterator<Item = OperationInfo<'arena>>, Vec<u8>), TransferError> {
     // Parse and typecheck the contract
-    let contract_micheline = Micheline::decode_raw(&parser.arena, &code)?;
-    let contract_typechecked = contract_micheline
-        .split_script()?
-        .typecheck_script(ctx.gas(), true)?;
-    let storage_micheline = Micheline::decode_raw(&parser.arena, &storage)?;
+    let contract_typechecked = MichelineContractScript {
+        parameter_ty: &parameter_ty,
+        storage_ty: &storage_ty,
+        code: &code,
+        views: HashMap::new(),
+    }
+    .typecheck_script(ctx.gas(), true)?;
 
     // Execute the contract
-    let (internal_operations, new_storage) = contract_typechecked.interpret(
-        ctx,
-        &parser.arena,
-        value,
-        entrypoint,
-        &storage_micheline,
-    )?;
+    let (internal_operations, new_storage) =
+        contract_typechecked.interpret(ctx, &parser.arena, value, entrypoint, storage)?;
 
     // Encode the new storage
     let new_storage = new_storage
@@ -958,16 +972,16 @@ fn apply_operation<Host: Runtime>(
             ref script,
         }) => {
             let address = origination_nonce.generate_kt1();
-            let typechecked_storage =
+            let code_and_storage =
                 typecheck_code_and_storage(&mut tc_ctx, &parser, script);
-            let origination_result = match typechecked_storage {
-                Ok(storage) => originate_contract(
+            let origination_result = match code_and_storage {
+                Ok((full_code, storage)) => originate_contract(
                     &mut tc_ctx,
                     address,
                     source_account,
                     source_account,
                     balance,
-                    &script.code,
+                    &full_code,
                     storage,
                 ),
                 Err(err) => Err(err),
@@ -998,6 +1012,7 @@ mod tests {
         mir_ctx::BlockCtx, TezlinkImplicitAccount,
     };
     use mir::ast::{Entrypoint, Micheline};
+    use mir::typechecker::MichelineContractScript;
     use num_traits::ops::checked::CheckedSub;
     use pretty_assertions::assert_eq;
     use primitive_types::H256;
@@ -1352,16 +1367,10 @@ mod tests {
         let script_micheline = parser.parse_top_level(script).unwrap();
 
         account
-            .set_code(host, &script_micheline.encode())
-            .expect("Set code should have succeeded");
+            .init(host, &script_micheline, &storage_micheline.encode())
+            .unwrap();
 
-        account
-            .set_storage(host, &storage_micheline.encode())
-            .expect("Set storage should have succeeded");
-
-        account
-            .set_balance(host, balance)
-            .expect("Set balance should have succeeded");
+        account.set_balance(host, balance).unwrap();
 
         account
     }
@@ -2813,16 +2822,19 @@ mod tests {
 
         let fee = 15u64;
         let smart_contract_balance = 30u64;
-        /*
-        octez-client convert script "
-                  parameter string;
-                  storage string;
-                  code { CAR; NIL operation; PAIR }
-                " from Michelson to binary
-         */
-        let code =
-            hex::decode("02000000170500036805010368050202000000080316053d036d0342")
-                .unwrap();
+        let script = r#"
+                        parameter string;
+                        storage string;
+                        code
+                        { CAR; NIL operation; PAIR }"#;
+        let parser = mir::parser::Parser::new();
+        let script_micheline = parser.parse_top_level(script).unwrap();
+        let MichelineContractScript {
+            parameter_ty,
+            storage_ty,
+            code,
+            views: _,
+        } = script_micheline.split_script().unwrap();
 
         // octez-client -E https://rpc.tzkt.io/mainnet convert data  '"hello"' from Michelson to binary
         let storage = hex::decode("010000000568656c6c6f").unwrap();
@@ -2834,13 +2846,16 @@ mod tests {
             src.clone(),
             smart_contract_balance,
             Script {
-                code: code.clone(),
+                code: script_micheline.encode(),
                 storage: storage.clone(),
             },
         );
 
-        let origination_storage_fee: u64 =
-            ((code.len() as u64) + (storage.len() as u64)) * COST_PER_BYTES;
+        let origination_storage_fee: u64 = ((parameter_ty.encode().len() as u64)
+            + (storage_ty.encode().len() as u64)
+            + (code.encode().len() as u64)
+            + (storage.len() as u64))
+            * COST_PER_BYTES;
 
         let receipt = validate_and_apply_operation(
             &mut host,
@@ -2887,12 +2902,12 @@ mod tests {
                     },
                     BalanceUpdate {
                         balance: Balance::Account(Contract::Implicit(src.pkh.clone())),
-                        changes: -9500,
+                        changes: -6750,
                         update_origin: UpdateOrigin::BlockApplication,
                     },
                     BalanceUpdate {
                         balance: Balance::StorageFees,
-                        changes: 9500,
+                        changes: 6750,
                         update_origin: UpdateOrigin::BlockApplication,
                     },
                     BalanceUpdate {
@@ -2910,8 +2925,8 @@ mod tests {
                     contract: expected_kt1.clone(),
                 }],
                 consumed_milligas: 171777u64.into(),
-                storage_size: 38u64.into(),
-                paid_storage_size_diff: 38u64.into(),
+                storage_size: 27u64.into(),
+                paid_storage_size_diff: 27u64.into(),
                 lazy_storage_diff: None,
             }),
             internal_operation_results: vec![],
@@ -2964,7 +2979,8 @@ mod tests {
             .code(&host)
             .expect("Should have found a code for the KT1");
         assert_eq!(
-            smart_contract_code, code,
+            smart_contract_code,
+            code.encode(),
             "Current code for smart contract is not the same as the one originated"
         );
         let smart_contract_storage = smart_contract_account
@@ -3495,12 +3511,12 @@ mod tests {
                             balance: Balance::Account(Contract::Implicit(
                                 src.pkh.clone()
                             )),
-                            changes: -7500,
+                            changes: -4750,
                             update_origin: UpdateOrigin::BlockApplication,
                         },
                         BalanceUpdate {
                             balance: Balance::StorageFees,
-                            changes: 7500,
+                            changes: 4750,
                             update_origin: UpdateOrigin::BlockApplication,
                         },
                         BalanceUpdate {
@@ -3520,8 +3536,8 @@ mod tests {
                         contract: expected_address.clone(),
                     }],
                     consumed_milligas: 100000_u64.into(),
-                    storage_size: 30_u64.into(),
-                    paid_storage_size_diff: 30_u64.into(),
+                    storage_size: 19_u64.into(),
+                    paid_storage_size_diff: 19_u64.into(),
                     lazy_storage_diff: None,
                 }),
                 sender: Contract::Originated(contract_chapo_hash.clone()),
@@ -3546,7 +3562,7 @@ mod tests {
         .expect("Should have succeeded to create an account");
         let expected_src_balance = init_src_balance
             - 10 // fee for the operation
-            - 7500 // origination cost paid by the contract
+            - 4750 // origination cost paid by the contract
             - 64250 // storage cost paid by the source
             - 1000; // amount sent to the originated contract
         assert_eq!(
@@ -3686,12 +3702,12 @@ mod tests {
                             balance: Balance::Account(Contract::Implicit(
                                 src.pkh.clone()
                             )),
-                            changes: -8250,
+                            changes: -5500,
                             update_origin: UpdateOrigin::BlockApplication,
                         },
                         BalanceUpdate {
                             balance: Balance::StorageFees,
-                            changes: 8250,
+                            changes: 5500,
                             update_origin: UpdateOrigin::BlockApplication,
                         },
                         BalanceUpdate {
@@ -3711,8 +3727,8 @@ mod tests {
                         contract: expected_address_3,
                     },],
                     consumed_milligas: 100000_u64.into(),
-                    storage_size: 33_u64.into(),
-                    paid_storage_size_diff: 33_u64.into(),
+                    storage_size: 22_u64.into(),
+                    paid_storage_size_diff: 22_u64.into(),
                     lazy_storage_diff: None,
                 }),
                 sender: Contract::Originated(contract_chapo_hash.clone()),
@@ -3739,12 +3755,12 @@ mod tests {
                             balance: Balance::Account(Contract::Implicit(
                                 src.pkh.clone()
                             )),
-                            changes: -7500,
+                            changes: -4750,
                             update_origin: UpdateOrigin::BlockApplication,
                         },
                         BalanceUpdate {
                             balance: Balance::StorageFees,
-                            changes: 7500,
+                            changes: 4750,
                             update_origin: UpdateOrigin::BlockApplication,
                         },
                         BalanceUpdate {
@@ -3764,8 +3780,8 @@ mod tests {
                         contract: expected_address_2,
                     }],
                     consumed_milligas: 100000_u64.into(),
-                    storage_size: 30_u64.into(),
-                    paid_storage_size_diff: 30_u64.into(),
+                    storage_size: 19_u64.into(),
+                    paid_storage_size_diff: 19_u64.into(),
                     lazy_storage_diff: None,
                 }),
                 sender: Contract::Originated(contract_chapo_hash),
@@ -3919,12 +3935,12 @@ mod tests {
                                 balance: Balance::Account(Contract::Implicit(
                                     src.pkh.clone(),
                                 )),
-                                changes: -7500,
+                                changes: -4750,
                                 update_origin: UpdateOrigin::BlockApplication,
                             },
                             BalanceUpdate {
                                 balance: Balance::StorageFees,
-                                changes: 7500,
+                                changes: 4750,
                                 update_origin: UpdateOrigin::BlockApplication,
                             },
                             BalanceUpdate {
@@ -3944,8 +3960,8 @@ mod tests {
                             contract: expected_kt1_1.clone(),
                         }],
                         consumed_milligas: 102400_u64.into(),
-                        storage_size: 30.into(),
-                        paid_storage_size_diff: 30.into(),
+                        storage_size: 19.into(),
+                        paid_storage_size_diff: 19.into(),
                         lazy_storage_diff: None,
                     },
                 )),
@@ -3985,12 +4001,12 @@ mod tests {
                                 balance: Balance::Account(Contract::Implicit(
                                     src.pkh.clone(),
                                 )),
-                                changes: -7500,
+                                changes: -4750,
                                 update_origin: UpdateOrigin::BlockApplication,
                             },
                             BalanceUpdate {
                                 balance: Balance::StorageFees,
-                                changes: 7500,
+                                changes: 4750,
                                 update_origin: UpdateOrigin::BlockApplication,
                             },
                             BalanceUpdate {
@@ -4010,8 +4026,8 @@ mod tests {
                             contract: expected_kt1_2.clone(),
                         }],
                         consumed_milligas: 102400u64.into(),
-                        storage_size: 30.into(),
-                        paid_storage_size_diff: 30.into(),
+                        storage_size: 19.into(),
+                        paid_storage_size_diff: 19.into(),
                         lazy_storage_diff: None,
                     },
                 )),

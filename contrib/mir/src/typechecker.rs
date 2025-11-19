@@ -678,7 +678,8 @@ fn parse_ty_with_entrypoints<'a>(
 }
 
 #[allow(clippy::type_complexity)]
-fn parse_parameter_ty_with_entrypoints<'a>(
+#[allow(missing_docs)]
+pub fn parse_parameter_ty_with_entrypoints<'a>(
     gas: &mut Gas,
     parameter_ty: &Micheline<'a>,
 ) -> Result<
