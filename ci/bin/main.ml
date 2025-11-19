@@ -134,6 +134,7 @@ let () =
   register
     "merge_train"
     ~auto_cancel:{on_job_failure = true; on_new_commit = false}
+    ~variables:[("DOCKER_FORCE_BUILD", "true")]
     If.(on_tezos_namespace && merge_request && merge_train)
     ~jobs:(Code_verification.jobs Merge_train @ Cacio.get_before_merging_jobs ())
     ~description:

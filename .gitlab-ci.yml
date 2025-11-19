@@ -73,6 +73,7 @@ workflow:
       && $CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"
     variables:
       PIPELINE_TYPE: merge_train
+      DOCKER_FORCE_BUILD: "true"
     when: always
     auto_cancel:
       on_job_failure: all
