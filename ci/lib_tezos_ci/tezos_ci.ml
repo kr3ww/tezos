@@ -768,7 +768,7 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
     ~name script : tezos_job =
   (* The tezos/tezos CI uses singleton tags for its runners. *)
   let tag : Runner.Tag.t =
-    let provider : Runner.Provider.t = if dev_infra then GCP_dev else GCP in
+    let provider : Runner.Provider.t = GCP in
     let show show_fun = function
       | None -> "(unspecified)"
       | Some x -> show_fun x
@@ -785,6 +785,7 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
         match
           Runner.Tag.choose
             ~provider
+            ~dev:dev_infra
             ?arch
             ?cpu
             ?storage
@@ -793,10 +794,12 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
         with
         | None ->
             failwith
-              "job %S: no suitable runner tag found for provider = %s, arch = \
-               %s, cpu = %s, storage = %s, interruptible_runner = %s"
+              "job %S: no suitable runner tag found for provider = %s, \
+               dev_infra = %b, arch = %s, cpu = %s, storage = %s, \
+               interruptible_runner = %s"
               name
               provider_string
+              dev_infra
               arch_string
               cpu_string
               storage_string
@@ -810,6 +813,7 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
           not
             (Runner.Tag.has
                ~provider
+               ~dev:dev_infra
                ?arch
                ?cpu
                ?storage
@@ -818,10 +822,12 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
         then
           failwith
             "job %S: requested tag %s is not compatible with provider = %s, \
-             arch = %s, cpu = %s, storage = %s, interruptible_runner = %s"
+             dev_infra = %b, arch = %s, cpu = %s, storage = %s, \
+             interruptible_runner = %s"
             name
             (Runner.Tag.show tag)
             provider_string
+            dev_infra
             arch_string
             cpu_string
             storage_string

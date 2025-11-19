@@ -12,14 +12,8 @@ module Provider : sig
 
       In most cases, you want to use [GCP].
 
-      [AWS] is only used in very specific cases.
-
-      [GCP_dev] can be used for testing changes to the infrastructure itself
-      (do the changes in the staging environment, run some test pipelines
-      where jobs are modified to use this [GCP_dev] account,
-      without committing the changes to the infrastructure to prod).
-      On [master], no job should be using [GCP_dev]. *)
-  type t = GCP | GCP_dev | AWS
+      [AWS] is only used in very specific cases. *)
+  type t = GCP | AWS
 
   (** Convert a cloud provider specification to a string. *)
   val show : t -> string
@@ -102,6 +96,9 @@ module Tag : sig
   (** Get the cloud provider specification of a runner from its tag. *)
   val provider : t -> Provider.t option
 
+  (** Get whether a tag is on the development infrastructure or not. *)
+  val dev : t -> bool option
+
   (** Get the architecture of a runner from its tag. *)
   val arch : t -> Arch.t option
 
@@ -121,6 +118,7 @@ module Tag : sig
       Cannot be called on tag [Dynamic]. *)
   val has :
     ?provider:Provider.t ->
+    ?dev:bool ->
     ?arch:Arch.t ->
     ?cpu:CPU.t ->
     ?storage:Storage.t ->
@@ -135,6 +133,7 @@ module Tag : sig
       according to an internal priority list. *)
   val choose :
     ?provider:Provider.t ->
+    ?dev:bool ->
     ?arch:Arch.t ->
     ?cpu:CPU.t ->
     ?storage:Storage.t ->

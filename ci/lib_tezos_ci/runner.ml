@@ -6,9 +6,9 @@
 (*****************************************************************************)
 
 module Provider = struct
-  type t = GCP | GCP_dev | AWS
+  type t = GCP | AWS
 
-  let show = function GCP -> "GCP" | GCP_dev -> "GCP_dev" | AWS -> "AWS"
+  let show = function GCP -> "GCP" | AWS -> "AWS"
 end
 
 module Arch = struct
@@ -102,12 +102,21 @@ module Tag = struct
 
   let provider : t -> Provider.t option = function
     | Gcp_arm64 | Gcp | Gcp_not_interruptible | Gcp_tezt | Gcp_high_cpu
-    | Gcp_very_high_cpu | Gcp_very_high_cpu_ramfs ->
+    | Gcp_very_high_cpu | Gcp_very_high_cpu_ramfs | Gcp_dev_arm64 | Gcp_dev
+    | Gcp_not_interruptible_dev | Gcp_tezt_dev | Gcp_high_cpu_dev
+    | Gcp_very_high_cpu_dev | Gcp_very_high_cpu_ramfs_dev ->
         Some GCP
-    | Gcp_dev_arm64 | Gcp_dev | Gcp_not_interruptible_dev | Gcp_tezt_dev
-    | Gcp_high_cpu_dev | Gcp_very_high_cpu_dev | Gcp_very_high_cpu_ramfs_dev ->
-        Some GCP_dev
     | Aws_specific -> Some AWS
+    | Dynamic -> None
+
+  let dev : t -> bool option = function
+    | Gcp | Gcp_arm64 | Gcp_dev_arm64 | Gcp_not_interruptible | Gcp_tezt
+    | Gcp_high_cpu | Gcp_very_high_cpu | Gcp_very_high_cpu_ramfs | Aws_specific
+      ->
+        Some false
+    | Gcp_dev | Gcp_not_interruptible_dev | Gcp_tezt_dev | Gcp_high_cpu_dev
+    | Gcp_very_high_cpu_dev | Gcp_very_high_cpu_ramfs_dev ->
+        Some true
     | Dynamic -> None
 
   let arch : t -> Arch.t option = function
@@ -148,8 +157,9 @@ module Tag = struct
         Some true
     | Dynamic -> None
 
-  let has ?provider:requested_provider ?arch:requested_arch ?cpu:requested_cpu
-      ?storage:requested_storage ?interruptible:requested_interruptible tag =
+  let has ?provider:requested_provider ?dev:requested_dev ?arch:requested_arch
+      ?cpu:requested_cpu ?storage:requested_storage
+      ?interruptible:requested_interruptible tag =
     let is get_from_tag = function
       | None -> true
       | Some requested -> (
@@ -158,10 +168,10 @@ module Tag = struct
           | Some actual -> actual = requested)
     in
     is provider requested_provider
-    && is arch requested_arch && is cpu requested_cpu
+    && is dev requested_dev && is arch requested_arch && is cpu requested_cpu
     && is storage requested_storage
     && is interruptible requested_interruptible
 
-  let choose ?provider ?arch ?cpu ?storage ?interruptible () =
-    List.find_opt (has ?provider ?arch ?cpu ?storage ?interruptible) list
+  let choose ?provider ?dev ?arch ?cpu ?storage ?interruptible () =
+    List.find_opt (has ?provider ?dev ?arch ?cpu ?storage ?interruptible) list
 end
