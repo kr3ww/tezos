@@ -526,6 +526,7 @@ oc.build_amd64-extra-dev:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
+  - rm -rf .cargo/git/db
   - ./scripts/ci/build_full_unreleased.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
@@ -589,6 +590,7 @@ oc.build_amd64-extra-exp:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
+  - rm -rf .cargo/git/db
   - ./scripts/ci/build_full_unreleased.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
