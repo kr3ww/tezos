@@ -1155,8 +1155,9 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
      - prefixing the name of the pipeline with the name of the component;
      - including the DataDog job.
      Returns the pipeline name. *)
-  let register_pipeline ~description ~jobs name rules =
+  let register_pipeline ?variables ~description ~jobs name rules =
     Tezos_ci.Pipeline.register
+      ?variables
       ~description
       ~jobs:(Tezos_ci.job_datadog_pipeline_trace :: jobs)
       (make_name name)
