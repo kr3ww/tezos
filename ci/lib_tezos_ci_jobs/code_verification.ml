@@ -551,11 +551,7 @@ let jobs pipeline_type =
            ();
        ]
       @ bin_packages_jobs) ;
-    [
-      job_build_x86_64_extra_exp;
-      job_build_x86_64_extra_exp_bis;
-      job_build_x86_64_release;
-    ]
+    [job_build_x86_64_extra_exp; job_build_x86_64_extra_exp_bis]
   in
 
   (* Dependencies for jobs that should run immediately after jobs
