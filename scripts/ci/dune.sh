@@ -5,6 +5,11 @@ set -e
 # This script wraps dune to compute and report cache hit ratio in CI when DUNE_CACHE_INFO=true.
 # It analyzes dune's cache debug output to show how many files were restored vs rebuilt.
 
+# Set DUNE_CACHE_INFO to "true" if we are in a CI scheduled pipeline
+if [ -n "$TZ_SCHEDULE_KIND" ]; then
+  DUNE_CACHE_INFO="true"
+fi
+
 # Check if DUNE_CACHE_INFO is set to "true"
 # If not, just run dune build normally without cache reporting
 if [ "${DUNE_CACHE_INFO}" != "true" ]; then
