@@ -1,56 +1,66 @@
 #!/bin/sh
 
 # ==============================================================================
-# SCRIPT: fetch_all_dependencies.sh
+# SCRIPT: fetch_all_dependencies.sh (POSIX Compliant)
 # DESCRIPTION: Recursively finds all Cargo.toml files in the current directory
-#              and runs 'cargo fetch --locked' in each corresponding directory.
+#              and runs 'cargo fetch' in each corresponding directory.
 #
 # USAGE:
 # 1. Save this script (e.g., fetch_all_dependencies.sh)
 # 2. Make it executable: chmod +x fetch_all_dependencies.sh
 # 3. Run it from the root of your monorepo: ./fetch_all_dependencies.sh
+#
+# NOTE: Uses standard POSIX 'find' which may break if file paths contain newlines.
 # ==============================================================================
 
 # Define the file we are looking for
 MANIFEST_FILE="Cargo.toml"
 
+# Store the starting directory path, which is critical for navigation
+START_DIR=$(pwd)
+
 # Find all Cargo.toml files recursively, starting from the current directory ('.').
-# The -print0 option is used to handle file paths with spaces correctly.
-find . -type f -name "$MANIFEST_FILE" -print0 |
-  while IFS= read -r -d $'\0' manifest_path; do
+# WARNING: Standard POSIX find output uses newlines, which can break for unusual filenames.
+find . -type f -name "$MANIFEST_FILE" |
+  while IFS= read -r manifest_path; do
 
     # Get the directory containing the Cargo.toml file
-    # dirname "/path/to/project/Cargo.toml" -> "/path/to/project"
+    # dirname is POSIX standard
     project_dir=$(dirname "$manifest_path")
 
     echo "=================================================="
     echo "Processing project in: $project_dir"
 
-    # Change into the project directory
-    # -P resolves symbolic links (safer for complex setups)
-    pushd "$project_dir" > /dev/null
-
-    # Run the cargo fetch command
-    # --locked ensures that Cargo respects the existing Cargo.lock file,
-    # preventing unintended dependency resolution changes during fetch.
-    echo "cargo fetch --locked"
-    echo "PWD=$PWD"
-
-    # Check the exit status of the previous command
-    if [ $? -eq 0 ]; then
-      echo "✅ SUCCESS: Dependencies fetched for $project_dir"
-    else
-      echo "❌ FAILURE: Failed to fetch dependencies for $project_dir"
-      # Continue to the next project even if one fails
+    # Change into the project directory (replaces pushd)
+    if ! cd "$project_dir"; then
+      echo "❌ FAILURE: Could not change directory to $project_dir. Skipping." >&2
+      continue
     fi
 
-    # Change back to the previous directory (the one we were in before pushd)
-    popd > /dev/null
+    # Run the cargo fetch command
+    # --locked ensures that Cargo respects the existing Cargo.lock file.
+    cargo fetch --locked
+
+    # Check the exit status of the previous command. [ ... ] is POSIX compliant.
+    EXIT_STATUS=$?
+
+    if [ "$EXIT_STATUS" -eq 0 ]; then
+      echo "✅ SUCCESS: Dependencies fetched for $project_dir"
+    else
+      # Use the exit status in the failure message for better debugging
+      echo "❌ FAILURE: Failed to fetch dependencies for $project_dir. Exit code: $EXIT_STATUS" >&2
+    fi
+
+    # Change back to the starting directory (replaces popd)
+    if ! cd "$START_DIR"; then
+      echo "FATAL ERROR: Could not return to starting directory ($START_DIR). Aborting." >&2
+      exit 1
+    fi
 
   done
 
 echo "=================================================="
 echo "Dependency fetch process complete."
 
-# Note: The 'pushd/popd' commands suppress output by redirecting to /dev/null.
-# If you need to see the directory changes, remove '> /dev/null' from the pushd/popd lines.
+# We removed 'pushd' and 'popd' which were redirecting output, so the status
+# messages about directory changes are now explicit in the echo statements.
