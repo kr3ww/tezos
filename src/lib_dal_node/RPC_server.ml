@@ -155,6 +155,60 @@ module Slots_handlers = struct
         let hash = Hashtbl.hash
       end)
 
+  let build_commitment_and_proof ctxt query ~slot ~slots_cache store =
+    let open Lwt_result_syntax in
+    let cryptobox = Node_context.get_cryptobox ctxt in
+    let profile = Node_context.get_profile_ctxt ctxt in
+    let* () =
+      if not (Profile_manager.is_prover_profile profile) then
+        fail (Errors.other [No_prover_profile])
+      else return_unit
+    in
+    let* () =
+      match query#slot_index with
+      | Some slot_index
+        when not (Profile_manager.can_publish_on_slot_index slot_index profile)
+        ->
+          fail (Errors.other [Cannot_publish_on_slot_index slot_index])
+      | None | Some _ -> return_unit
+    in
+    let* proto_parameters =
+      Node_context.get_proto_parameters ctxt ~level:`Last_proto
+      |> Lwt.return
+      |> lwt_map_error (fun e -> `Other e)
+    in
+    let slot_size = proto_parameters.cryptobox_parameters.slot_size in
+    let slot_length = String.length slot in
+    let*? slot_bytes =
+      if slot_length > slot_size then
+        Error
+          (Errors.other
+             [Post_slot_too_large {expected = slot_size; got = slot_length}])
+      else if slot_length = slot_size then Ok (Bytes.of_string slot)
+      else
+        let padding = String.make (slot_size - slot_length) query#padding in
+        Ok (Bytes.of_string (slot ^ padding))
+    in
+    let*? polynomial = Slot_manager.polynomial_from_slot cryptobox slot_bytes in
+    let*? commitment = Slot_manager.commit cryptobox polynomial in
+    let*? commitment_proof =
+      commitment_proof_from_polynomial cryptobox polynomial
+    in
+    let shards_proofs_precomputation =
+      Node_context.get_shards_proofs_precomputation ctxt
+    in
+    let* () =
+      Slot_manager.add_commitment_shards
+        ~shards_proofs_precomputation
+        store
+        cryptobox
+        commitment
+        slot_bytes
+        polynomial
+    in
+    Injected_slots_cache.replace slots_cache slot (commitment, commitment_proof) ;
+    return (commitment, commitment_proof)
+
   let post_slot =
     let slots_cache =
       Injected_slots_cache.create Constants.not_yet_published_cache_size
@@ -169,72 +223,44 @@ module Slots_handlers = struct
                    (Store.Commitment_indexed_cache.find_opt
                       (Store.not_yet_published_cache store)
                       commitment) ->
+              let () = Format.printf "%s@." __LOC__ in
+              let t, u = Lwt.wait () in
+              let p =
+                Tezos_bees.Task_worker.launch_task
+                  ~on_completion:(fun res ->
+                    Lwt_eio.run_lwt (fun () ->
+                        Lwt.wakeup u res ;
+                        Lwt.return_unit))
+                  "post_slot"
+                  (fun () -> Unix.sleep 1)
+                  ()
+              in
+              assert (p = true) ;
+              let*! _t = t in
               return (commitment, commitment_proof)
           | _ ->
-              let cryptobox = Node_context.get_cryptobox ctxt in
-              let profile = Node_context.get_profile_ctxt ctxt in
-              let* () =
-                if not (Profile_manager.is_prover_profile profile) then
-                  fail (Errors.other [No_prover_profile])
-                else return_unit
-              in
-              let* () =
-                match query#slot_index with
-                | Some slot_index
-                  when not
-                         (Profile_manager.can_publish_on_slot_index
-                            slot_index
-                            profile) ->
-                    fail
-                      (Errors.other [Cannot_publish_on_slot_index slot_index])
-                | None | Some _ -> return_unit
-              in
-              let* proto_parameters =
-                Node_context.get_proto_parameters ctxt ~level:`Last_proto
-                |> Lwt.return
-                |> lwt_map_error (fun e -> `Other e)
-              in
-              let slot_size = proto_parameters.cryptobox_parameters.slot_size in
-              let slot_length = String.length slot in
-              let*? slot_bytes =
-                if slot_length > slot_size then
-                  Error
-                    (Errors.other
-                       [
-                         Post_slot_too_large
-                           {expected = slot_size; got = slot_length};
-                       ])
-                else if slot_length = slot_size then Ok (Bytes.of_string slot)
-                else
-                  let padding =
-                    String.make (slot_size - slot_length) query#padding
-                  in
-                  Ok (Bytes.of_string (slot ^ padding))
-              in
-              let*? polynomial =
-                Slot_manager.polynomial_from_slot cryptobox slot_bytes
-              in
-              let*? commitment = Slot_manager.commit cryptobox polynomial in
-              let*? commitment_proof =
-                commitment_proof_from_polynomial cryptobox polynomial
-              in
-              let shards_proofs_precomputation =
-                Node_context.get_shards_proofs_precomputation ctxt
-              in
-              let* () =
-                Slot_manager.add_commitment_shards
-                  ~shards_proofs_precomputation
-                  store
-                  cryptobox
-                  commitment
-                  slot_bytes
-                  polynomial
-              in
-              Injected_slots_cache.replace
-                slots_cache
-                slot
-                (commitment, commitment_proof) ;
-              return (commitment, commitment_proof))
+              let () = Format.printf "%s@." __LOC__ in
+              (* let t, u = Lwt.wait () in *)
+              (* let p = *)
+              (*   Tezos_bees.Task_worker.launch_task *)
+              (*     ~on_completion:(fun res -> *)
+              (*       Lwt_eio.run_lwt (fun () -> *)
+              (*           Lwt.wakeup u res ; *)
+              (*           Lwt.return_unit)) *)
+              (*     "post_slot" *)
+              (*     (fun () -> *)
+              (*       build_commitment_and_proof *)
+              (*         ctxt *)
+              (*         query *)
+              (*         ~slot *)
+              (*         ~slots_cache *)
+              (*         store) *)
+              (*     () *)
+              (* in *)
+              (* assert (p = true) ; *)
+              (* let*! t = t in *)
+              (* t *)
+              build_commitment_and_proof ctxt query ~slot ~slots_cache store)
 
   let get_slot_commitment ctxt slot_level slot_index () () =
     call_handler1 (fun () ->
