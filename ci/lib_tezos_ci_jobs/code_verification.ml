@@ -600,27 +600,6 @@ let jobs pipeline_type =
       |> enable_dune_cache ~cache_size:"3GB"
       |> enable_cargo_cache
     in
-    let job_ocaml_check_bis : tezos_job =
-      job
-        ~__POS__
-        ~name:"ocaml-check-bis"
-        ~cpu:Very_high
-        ~image:Images.CI.build
-        ~stage:Stages.test
-        ~dependencies:dependencies_needs_start
-        ~rules:(make_rules ~changes:changeset_ocaml_check_files ())
-        ~before_script:
-          (before_script
-             ~take_ownership:true
-             ~source_version:true
-             ~eval_opam:true
-             [])
-        (* Stops on first error for easier detection of problems in
-           the log and to reduce time to merge of other MRs further
-           down the merge train. *)
-        ["dune build @check --stop-on-first-error"]
-      |> enable_dune_cache ~cache_size:"3GB"
-    in
     (* This job triggers the debian child pipeline automatically if any
        files in the changeset is modified. It's the same as
        job_debian_repository_trigger that can be run manually.
@@ -911,7 +890,7 @@ let jobs pipeline_type =
           resto_unit Amd64 ();
           resto_unit Arm64 ~storage:Ramfs ();
         ] ;
-      [job_ocaml_check; job_ocaml_check_bis]
+      [job_ocaml_check]
     in
     let job_oc_integration_compiler_rejections : tezos_job =
       job
