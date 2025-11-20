@@ -1168,7 +1168,6 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
        we don't want them to be canceled just because
        a new commit was merged into master. *)
     register_pipeline
-      ~variables:[("DUNE_CACHE_INFO", "true")]
       name
       ~description
       ~jobs:
