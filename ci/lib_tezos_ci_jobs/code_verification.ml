@@ -598,6 +598,7 @@ let jobs pipeline_type =
            down the merge train. *)
         ["dune build @check --stop-on-first-error"]
       |> enable_dune_cache ~cache_size:"3GB"
+      |> enable_cargo_cache
     in
     let job_ocaml_check_bis : tezos_job =
       job
