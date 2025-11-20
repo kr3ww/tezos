@@ -340,7 +340,6 @@ let () =
       ((Code_verification.jobs Schedule_extended_test
        |> List.map (with_interruptible false))
       @ Cacio.get_schedule_extended_test_jobs ())
-    ~variables:[("DUNE_CACHE_INFO", "true")]
     ~description:
       "Scheduled, full version of 'before_merging', daily on 'master'.\n\n\
        This pipeline unconditionally executes all jobs in 'before_merging' \

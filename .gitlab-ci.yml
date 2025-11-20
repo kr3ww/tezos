@@ -129,7 +129,6 @@ workflow:
   - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "EXTENDED_TESTS"
     variables:
       PIPELINE_TYPE: schedule_extended_test
-      DUNE_CACHE_INFO: "true"
     when: always
   - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "debian.daily"
     variables:
