@@ -265,6 +265,7 @@ end = struct
             loop ()
       with
       | Eio.Cancel.Cancelled _ ->
+          (* Worker was cancelled via Process_worker.shutdown *)
           Tezos_bees.Hive.async_lwt (fun () ->
               Event.emit_crypto_process_stopped ())
       | exn ->
@@ -497,7 +498,12 @@ let make node_ctxt =
     Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _exit_code ->
         let () = Lwt.cancel amplificator_query_sender_job in
         let () = Lwt.cancel amplificator_reply_receiver_job in
-        Lwt.return_unit)
+        (* Shutdown the Eio worker by canceling its dedicated switch *)
+        Lwt.catch
+          (fun () ->
+            Lwt_eio.run_eio (fun () ->
+                Process_worker.shutdown amplificator.process))
+          (fun _exn -> Lwt.return_unit))
   in
   let*! () = welcome_handshake amplificator in
   return amplificator
