@@ -14,6 +14,8 @@ let empty = Bitset.empty
 
 let is_empty = Bitset.is_empty
 
+let to_z = Bitset.to_z
+
 (* Helper to safely check membership in a bitset, returning false on error. *)
 let bitset_mem bitset idx =
   match Bitset.mem bitset idx with Ok b -> b | Error _ -> false
@@ -119,3 +121,213 @@ let expected_max_size_in_bits ~number_of_slots ~number_of_lags =
   (* [number_of_lags] for the prefix and [number_of_lags * number_of_slots] for
      the data section. *)
   number_of_lags * (1 + number_of_slots)
+
+let weight t = Bitset.cardinal t
+
+let number_of_attested_slots _ = assert false
+
+let intersection _ = assert false
+
+type attestation = t
+
+(** Slot availability represents the protocol's attestation result for a block.
+    It is an alias to the main attestation type. *)
+module Slot_availability = struct
+  type nonrec t = t
+
+  let empty = empty
+
+  let encoding = encoding
+
+  let is_attested = is_attested
+
+  let commit = commit
+
+  let number_of_attested_slots = number_of_attested_slots
+
+  let intersection = Bitset.inter
+end
+
+module Accountability = struct
+  type attested_slots = t
+
+  module SlotMap = Dal_slot_index_repr.Map
+  module LevelMap = Raw_level_repr.Map (* the keys represent published levels *)
+
+  type t = int SlotMap.t LevelMap.t
+
+  let init () = LevelMap.empty
+
+  (* This function must be called at most once for a given attester; otherwise
+     the count will be flawed. *)
+  let record_number_of_attested_shards t ~number_of_slots ~lags ~attested_level
+      baker_attested_slots number_of_baker_shards =
+    let update level_map ~published_level ~slot_index =
+      LevelMap.update
+        published_level
+        (function
+          | None -> Some (SlotMap.singleton slot_index number_of_baker_shards)
+          | Some slot_map ->
+              Some
+                (SlotMap.update
+                   slot_index
+                   (function
+                     | None -> Some number_of_baker_shards
+                     | Some old_number_of_attested_shards ->
+                         Some
+                           (old_number_of_attested_shards
+                          + number_of_baker_shards))
+                   slot_map))
+        level_map
+    in
+    let number_of_lags = List.length lags in
+    let _number_of_lags, level_map =
+      List.fold_left
+        (fun (lag_index, level_map) lag ->
+          let published_level_opt = Raw_level_repr.sub attested_level lag in
+          match published_level_opt with
+          | None -> (lag_index + 1, level_map)
+          | Some published_level ->
+              let level_map =
+                List.fold_left
+                  (fun level_map slot_index ->
+                    let attested =
+                      is_attested
+                        baker_attested_slots
+                        ~number_of_slots
+                        ~number_of_lags
+                        ~lag_index
+                        slot_index
+                    in
+                    if attested then
+                      update level_map ~published_level ~slot_index
+                    else level_map)
+                  level_map
+                  (Dal_slot_index_repr.all_slots ~number_of_slots)
+              in
+              (lag_index + 1, level_map))
+        (0, t)
+        lags
+    in
+    level_map
+
+  (* Given a slot encoded as [number_of_shards] shards and for which
+     [number_of_attested_shards] are attested by the bakers. The slot is
+     declated as attested_slots IFF at least [threshold] % of the total shards
+     are attested by bakers.
+
+     On rationals, the condition above means:
+
+       number_of_attested_shards / number_of_shards >= threshold / 100,
+
+     which is equivalent, on rationals, to:
+
+       number_of_attested_shards >= (threshold * number_of_shards) / 100
+
+     Note that the last reformulation translates to integers. *)
+  let compute_proto_attestation_status ~number_of_attested_shards ~threshold
+      ~number_of_shards =
+    Compare.Int.(
+      number_of_attested_shards >= threshold * number_of_shards / 100)
+
+  type attestation_status = {
+    total_shards : int;
+    attested_shards : int;
+    is_proto_attested : bool;
+  }
+
+  let is_slot_attested t ~threshold ~number_of_shards ~published_level
+      ~slot_index =
+    let number_of_attested_shards =
+      match LevelMap.find published_level t with
+      | None -> 0
+      | Some slot_map -> (
+          match SlotMap.find slot_index slot_map with None -> 0 | Some v -> v)
+    in
+    let is_proto_attested =
+      compute_proto_attestation_status
+        ~number_of_attested_shards
+        ~threshold
+        ~number_of_shards
+    in
+    {
+      is_proto_attested;
+      attested_shards = number_of_attested_shards;
+      total_shards = number_of_shards;
+    }
+end
+
+module Dal_dependent_signing = struct
+  module HashModule =
+    Blake2B.Make
+      (Base58)
+      (struct
+        let name = "DAL attestations hash"
+
+        let title = "DAL attestations hash"
+
+        let b58check_prefix = "\056\012\165" (* dba(53) *)
+
+        let size = Some 32
+      end)
+
+  (* Computes the hash of the public keys, the message [op] and the DAL attestation slot.
+     This hash is used as a weight for the companion key and companion signature
+     in the aggregated linear combinations, in [aggregate_pk] and [aggregate_sig]. *)
+  let weight ~consensus_pk ~companion_pk ~op t =
+    let consensus_bytes =
+      Bls.Public_key.hash consensus_pk |> Bls.Public_key_hash.to_bytes
+    in
+    let companion_bytes =
+      Bls.Public_key.hash companion_pk |> Bls.Public_key_hash.to_bytes
+    in
+    let bitset_bytes = Z.to_bits (to_z t) |> Bytes.of_string in
+    HashModule.(
+      hash_bytes [consensus_bytes; companion_bytes; op; bitset_bytes]
+      |> to_bytes)
+    |> Bytes.to_string |> Z.of_bits
+
+  (* Computes [(weight t) * companion_agg + consensus_agg].
+
+     Produces the same result but is faster than calling
+     [aggregate_weighted_opt
+       [(weight t, companion_agg); (Z.one, consensus_agg)]]. *)
+  let aggregate ~subgroup_check ~aggregate_opt ~aggregate_weighted_opt
+      ~consensus_pk ~companion_pk ~consensus_agg ~companion_agg ~op t =
+    let subgroup_check = Some subgroup_check in
+    let z = weight ~consensus_pk ~companion_pk ~op t in
+    let weighted_companion_opt =
+      aggregate_weighted_opt ?subgroup_check [(z, companion_agg)]
+    in
+    Option.bind weighted_companion_opt (fun weighted_companion ->
+        aggregate_opt ?subgroup_check [weighted_companion; consensus_agg])
+
+  let aggregate_pk ~subgroup_check ~consensus_pk ~companion_pk ~op t =
+    aggregate
+      ~subgroup_check
+      ~aggregate_opt:Bls.aggregate_public_key_opt
+      ~aggregate_weighted_opt:Bls.aggregate_public_key_weighted_opt
+      ~consensus_pk
+      ~companion_pk
+      ~consensus_agg:consensus_pk
+      ~companion_agg:companion_pk
+      ~op
+      t
+
+  let aggregate_sig ~subgroup_check ~consensus_pk ~companion_pk ~consensus_sig
+      ~companion_sig ~op t =
+    aggregate
+      ~subgroup_check
+      ~aggregate_opt:Bls.aggregate_signature_opt
+      ~aggregate_weighted_opt:Bls.aggregate_signature_weighted_opt
+      ~consensus_pk
+      ~companion_pk
+      ~consensus_agg:consensus_sig
+      ~companion_agg:companion_sig
+      ~op
+      t
+end
+
+module Internal_for_tests = struct
+  let of_z = Bitset.from_z
+end

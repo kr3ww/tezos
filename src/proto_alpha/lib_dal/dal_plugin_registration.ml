@@ -33,7 +33,7 @@ module Plugin = struct
 
   type block_info = Protocol_client_context.Alpha_block_services.block_info
 
-  type dal_attestation = Environment.Bitset.t
+  type dal_attestations = Environment.Bitset.t
 
   type slot_availability = Environment.Bitset.t
 
@@ -317,13 +317,13 @@ module Plugin = struct
                    }
                in
                let tb_slot = attestation.consensus_content.slot in
-               let dal_attestation =
+               let dal_attestations =
                  Option.map
                    (fun dal_content ->
-                     (dal_content.attestation :> dal_attestation))
+                     (dal_content.attestations :> dal_attestations))
                    attestation.dal_content
                in
-               Ok [(tb_slot, packed_operation, dal_attestation)]
+               Ok [(tb_slot, packed_operation, dal_attestations)]
            | Single (Attestations_aggregate {committee; _}) ->
                let packed_operation =
                  Op
@@ -338,14 +338,14 @@ module Plugin = struct
                      ( slot,
                        Option.map
                          (fun dal_content ->
-                           (dal_content.attestation :> dal_attestation))
+                           (dal_content.attestations :> dal_attestations))
                          dal_content_opt ))
                    committee
                in
                Ok
                  (List.map
-                    (fun (tb_slot, dal_attestation) ->
-                      (tb_slot, packed_operation, dal_attestation))
+                    (fun (tb_slot, dal_attestations) ->
+                      (tb_slot, packed_operation, dal_attestations))
                     slots_and_dal_attestations)
            | _ -> Ok [])
          consensus_ops
@@ -415,18 +415,19 @@ module Plugin = struct
     return
       (metadata.protocol_data.dal_slot_availability :> Environment.Bitset.t)
 
-  let is_baker_attested attestation slot_index =
+  let is_baker_attested attestation ~lag_index:_ (* TODO-DL *) slot_index =
     match Environment.Bitset.mem attestation slot_index with
     | Ok b -> b
     | Error _ -> false
 
-  let is_protocol_attested slot_availability slot_index =
+  let is_protocol_attested slot_availability ~lag_index:_
+      (* TODO-DL *) slot_index =
     match Environment.Bitset.mem slot_availability slot_index with
     | Ok b -> b
     | Error _ -> false
 
-  let number_of_attested_slots attestation =
-    Environment.Bitset.cardinal attestation
+  let number_of_attested_slots attestations =
+    Environment.Bitset.cardinal attestations
 
   let is_delegate ctxt ~pkh =
     let open Lwt_result_syntax in

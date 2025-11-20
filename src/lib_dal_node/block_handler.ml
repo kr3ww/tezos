@@ -177,7 +177,9 @@ let remove_unattested_slots_and_shards ~prev_proto_parameters proto_parameters
       let rec loop lag =
         if lag = current_lag then return_unit
         else
-          let* () = remove_slots_and_shards lag (fun _ -> false) in
+          let* () =
+            remove_slots_and_shards lag (fun _slot_index : _ -> false)
+          in
           loop (lag - 1)
       in
       loop previous_lag
@@ -557,7 +559,9 @@ let process_finalized_block_data ctxt cctxt store ~prev_proto_parameters
        proto_parameters
        ctxt
        ~attested_level:block_level
-       (Plugin.is_protocol_attested slot_availability)
+       (Plugin.is_protocol_attested
+          slot_availability
+          ~lag_index:0 (* TODO-DL *))
      [@profiler.record_s
        {verbosity = Notice} "remove_unattested_slots_and_shards"])
   in
@@ -586,7 +590,7 @@ let process_finalized_block_data ctxt cctxt store ~prev_proto_parameters
        proto_parameters
        ~block_level
        attestations
-       Plugin.is_baker_attested
+       (Plugin.is_baker_attested ~lag_index:0 (* TODO-DL *))
        Plugin.tb_slot_to_int
      [@profiler.record_s {verbosity = Notice} "check_attesters_attested"])
   in

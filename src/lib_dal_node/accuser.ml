@@ -62,10 +62,10 @@ let filter_injectable_traps attestation_map traps =
    Guarded by [proto_parameters.incentives_enable].
 *)
 let inject_entrapment_evidences
-    (type attestation_operation dal_attestation tb_slot)
+    (type attestation_operation dal_attestations tb_slot)
     (module Plugin : Dal_plugin.T
       with type attestation_operation = attestation_operation
-       and type dal_attestation = dal_attestation
+       and type dal_attestations = dal_attestations
        and type tb_slot = tb_slot) attestations slot_to_committee_pkh node_ctxt
     rpc_ctxt ~attested_level tb_slot_to_int =
   let open Lwt_result_syntax in
@@ -119,7 +119,12 @@ let inject_entrapment_evidences
                    shard_proof,
                    tb_slot )
                ->
-              if Plugin.is_baker_attested dal_attestation slot_index then
+              if
+                Plugin.is_baker_attested
+                  dal_attestation
+                  ~lag_index:0 (* TODO-DL: #1 *)
+                  slot_index
+              then
                 let*! () =
                   Event.emit_trap_injection
                     ~delegate

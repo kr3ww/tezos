@@ -33,29 +33,34 @@ let finalize_current_slot_headers ctxt =
     (Raw_context.current_level ctxt).level
     (Raw_context.Dal.candidates ctxt)
 
-let compute_slot_headers_statuses ~is_slot_attested published_slot_headers =
+let compute_slot_headers_statuses ~is_slot_attested ~number_of_slots
+    ~number_of_lags published_slot_headers =
   let open Dal_slot_repr in
-  let fold_attested_slots (rev_attested_slot_headers, attestation)
+  let fold_attested_slots (rev_attested_slot_headers, attestations)
       (slot, slot_publisher) =
     let attestation_status = is_slot_attested slot in
     let rev_attested_slot_headers =
       (slot, slot_publisher, attestation_status) :: rev_attested_slot_headers
     in
-    let attestation =
+    let attestations =
       if
-        attestation_status.Dal_attestation_repr.Accountability.is_proto_attested
+        attestation_status
+          .Dal_attestations_repr.Accountability.is_proto_attested
       then
-        Dal_attestation_repr.Slot_availability.commit
-          attestation
+        Dal_attestations_repr.Slot_availability.commit
+          attestations
+          ~number_of_slots
+          ~number_of_lags
+          ~lag_index:0
           slot.Header.id.index
-      else attestation
+      else attestations
     in
-    (rev_attested_slot_headers, attestation)
+    (rev_attested_slot_headers, attestations)
   in
   let rev_attested_slot_headers, bitset =
     List.fold_left
       fold_attested_slots
-      ([], Dal_attestation_repr.Slot_availability.empty)
+      ([], Dal_attestations_repr.Slot_availability.empty)
       published_slot_headers
   in
   (List.rev rev_attested_slot_headers, bitset)
@@ -129,10 +134,16 @@ let finalize_slot_headers_for_published_level ctxt ~number_of_slots
   let*! ctxt = remove_old_headers ctxt ~published_level in
   let* ctxt, attestation, slot_headers_statuses =
     match published_slots with
-    | None -> return (ctxt, Dal_attestation_repr.Slot_availability.empty, [])
+    | None -> return (ctxt, Dal_attestations_repr.Slot_availability.empty, [])
     | Some published_slots ->
+        let Constants_parametric_repr.{dal; _} = Raw_context.constants ctxt in
+        let number_of_lags = List.length dal.attestation_lags in
         let slot_headers_statuses, attestation =
-          compute_slot_headers_statuses ~is_slot_attested published_slots
+          compute_slot_headers_statuses
+            ~is_slot_attested
+            ~number_of_slots
+            ~number_of_lags
+            published_slots
         in
         return (ctxt, attestation, slot_headers_statuses)
   in
@@ -162,9 +173,10 @@ let finalize_slot_headers_at_lag_migration ctxt ~target_published_level
      shards). *)
   let is_slot_attested slot =
     let status =
-      Raw_context.Dal.is_slot_index_attested
+      Raw_context.Dal.is_slot_attested
         ctxt
-        slot.Dal_slot_repr.Header.id.index
+        ~published_level:target_published_level (* TODO-DL: is this ok?? *)
+        ~slot_index:slot.Dal_slot_repr.Header.id.index
     in
     {status with attested_shards = 0; is_proto_attested = false}
   in
@@ -196,7 +208,7 @@ let finalize_slot_headers_at_lag_migration ctxt ~target_published_level
         (* Defensive: not expected on our networks. *)
         return
           ( ctxt,
-            Dal_attestation_repr.Slot_availability.empty,
+            Dal_attestations_repr.Slot_availability.empty,
             cells_of_pub_levels )
     | Some published_level ->
         (* Finalize this published level. *)
@@ -237,7 +249,7 @@ let finalize_pending_slot_headers ctxt ~number_of_slots =
   let Constants_parametric_repr.{dal; _} = Raw_context.constants ctxt in
   let curr_attestation_lag = dal.attestation_lag in
   match Raw_level_repr.(sub raw_level curr_attestation_lag) with
-  | None -> return (ctxt, Dal_attestation_repr.Slot_availability.empty)
+  | None -> return (ctxt, Dal_attestations_repr.Slot_availability.empty)
   | Some published_level ->
       (* DAL/TODO: remove after P1->P2 migration:
 
@@ -277,9 +289,10 @@ let finalize_pending_slot_headers ctxt ~number_of_slots =
         (* Normal path: process the next published level, or the first published
            level if the previous genesis cell was the dummy value. *)
         let is_slot_attested slot =
-          Raw_context.Dal.is_slot_index_attested
+          Raw_context.Dal.is_slot_attested
             ctxt
-            slot.Dal_slot_repr.Header.id.index
+            ~published_level:(assert false) (* TODO-DL *)
+            ~slot_index:slot.Dal_slot_repr.Header.id.index
         in
         finalize_slot_headers_for_published_level
           ctxt

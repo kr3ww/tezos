@@ -492,10 +492,18 @@ module Dal : sig
 
   val make : t -> (t * cryptobox) tzresult
 
-  (** [record_number_of_attested_shards ctxt attestation number_of_shards]
-      records that the [number_of_shards] shards were attested (declared
-      available by some attester). *)
-  val record_number_of_attested_shards : t -> Dal_attestation_repr.t -> int -> t
+  (** [record_number_of_attested_shards ctxt ~number_of_slots ~lags
+      ~attested_level attestation number_of_shards] records that the
+      [number_of_shards] shards were attested (declared available by some
+      attester) for each of the attested slots in [attestation]. *)
+  val record_number_of_attested_shards :
+    t ->
+    number_of_slots:int ->
+    lags:int list ->
+    attested_level:Raw_level_repr.t ->
+    Dal_attestations_repr.t ->
+    int ->
+    t
 
   (** [register_slot_header ctxt slot_header ~source] returns a new context
       where the new candidate [slot] published by [source] has been taken into
@@ -508,27 +516,27 @@ module Dal : sig
   (** [record_attestation ctxt ~tb_slot attestation] records that the delegate
       with Tenderbake slot [tb_slot] emitted [attestation]. *)
   val record_attestation :
-    t -> tb_slot:Slot_repr.t -> Dal_attestation_repr.t -> t
+    t -> tb_slot:Slot_repr.t -> Dal_attestations_repr.t -> t
 
   (** [attestations] returns the recorded attestations *)
-  val attestations : t -> Dal_attestation_repr.t Slot_repr.Map.t
+  val attestations : t -> Dal_attestations_repr.t Slot_repr.Map.t
 
   (** [candidates ctxt] returns the current list of slot for which there is at
       least one candidate alongside the addresses that published them. *)
   val candidates : t -> (Dal_slot_repr.Header.t * Contract_repr.t) list
 
-  (** [is_slot_index_attested ctxt slot_index] returns [true] if the
-      [slot_index] is declared available by the protocol. [false] otherwise. If
-      the [index] is out of the interval [0;number_of_slots - 1], returns
-      [false].
+  (** [is_slot_attested ctxt ~published_level ~slot_index] returns [true] if the
+      slot with [slot_index] at [published_level] is declared available by the
+      protocol, and [false] otherwise.
 
       Whether the slot is attested by the protocol or not, the function also
       returns the ratio of attested shards w.r.t. total shards, as a rational
       number. *)
-  val is_slot_index_attested :
+  val is_slot_attested :
     t ->
-    Dal_slot_index_repr.t ->
-    Dal_attestation_repr.Accountability.attestation_status
+    published_level:Raw_level_repr.t ->
+    slot_index:Dal_slot_index_repr.t ->
+    Dal_attestations_repr.Accountability.attestation_status
 
   (** [get_accountability ctxt] returns the current block's accountability data,
       which contains the attestation information accumulated during this block. *)

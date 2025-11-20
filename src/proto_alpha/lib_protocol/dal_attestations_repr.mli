@@ -74,7 +74,7 @@ v}
     save space when attestations have few bits set, at the cost of additional
     complexity. *)
 
-type t
+type t = private Bitset.t
 
 (** The size of the encoding is not bounded. However, the size of a DAL
     attestations bitset is checked during validation of an attestation; and
@@ -119,3 +119,170 @@ val occupied_size_in_bits : t -> int
 (** [expected_max_size_in_bits ~number_of_slots ~number_of_lags] returns the
     maximum size (in bits) of a [t] value. *)
 val expected_max_size_in_bits : number_of_slots:int -> number_of_lags:int -> int
+
+val weight : t -> int
+
+(** TODO-DL: remove? [number_of_attested_slots slot_attestation] returns the number of attested
+    slots in an attestation. *)
+val number_of_attested_slots : t -> int
+
+(** TODO-DL: remove? [intersection a1 a2] returns the slots attested in both [a1] and [a2]. *)
+val intersection : t -> t -> t
+
+(** Type alias for use in submodules. *)
+type attestation = t
+
+(** Slot availability represents the protocol's attestation result for a block.
+
+    This wraps {!t} but is kept as a separate module to allow for potential
+    future interface differences between attestations in operations and
+    attestation results in block metadata. *)
+module Slot_availability : sig
+  (** The slot availability type. Currently identical to {!t}. *)
+  type t = private Bitset.t
+
+  (** [empty] is the empty slot availability. *)
+  val empty : t
+
+  (** [encoding] is the data encoding for slot availability (bitset). *)
+  val encoding : t Data_encoding.t
+
+  (** [is_attested t ~number_of_slots ~number_of_lags ~lag_index slot_index]
+      returns [true] if the attestation at [lag_index] commits that the slot at
+      [slot_index] is available. [lag_index] must satisfy [0 <= lag_index <
+      number_of_lags], and [slot_index] must satisfy [0 <= slot_index <
+      number_of_slots]. *)
+  val is_attested :
+    t ->
+    number_of_slots:int ->
+    number_of_lags:int ->
+    lag_index:int ->
+    Dal_slot_index_repr.t ->
+    bool
+
+  (** [commit t ~number_of_slots ~number_of_lags ~lag_index slot_index] commits
+      into the attestation at [lag_index] that the slot [slot_index] is
+      available.  [lag_index] must satisfy [0 <= lag_index < number_of_lags],
+      and [slot_index] must satisfy [0 <= slot_index < number_of_slots]. *)
+  val commit :
+    t ->
+    number_of_slots:int ->
+    number_of_lags:int ->
+    lag_index:int ->
+    Dal_slot_index_repr.t ->
+    t
+
+  (** [number_of_attested_slots t] returns the number of attested slots. *)
+  val number_of_attested_slots : t -> int
+
+  (** [intersection slot_availability attestation] returns the slots attested in both
+      [sa] and [attestation]. *)
+  val intersection : t -> attestation -> t
+end
+
+(** This module is used to record the shard attestations.
+
+   For each attester, a number of shards is associated. For each
+   slot (see {!type:t}) we record that that number of shards were
+   deemed available.
+
+   This information will be used at the end of block finalisation to
+   have the protocol declaring whether the slot is available.  *)
+module Accountability : sig
+  type attested_slots = t
+
+  (** The data-structure used to record the shards attestations. *)
+  type t
+
+  type attestation_status = {
+    total_shards : int;  (** The total number of (attestable) shards. *)
+    attested_shards : int;
+        (** The total number of shards that have been attested. *)
+    is_proto_attested : bool;
+        (** The boolean is set to [true] IFF the [attestation_ratio] is below or
+            equal to the threshold defined by the protocol. *)
+  }
+
+  (** [init ()] initialises a new accountability data-structure where for every
+      slot and published level, no shard is available. *)
+  val init : unit -> t
+
+  (** [record_number_of_attested_shards t ~number_of_slots  ~lags ~attested_level
+      attested_slots number] records that, for all slots declared available in
+      [attested_slots], the given [number] of shard indices are deemed
+      available. This function must be called at most once for a given attester;
+      otherwise the count will be flawed. *)
+  val record_number_of_attested_shards :
+    t ->
+    number_of_slots:int ->
+    lags:int list ->
+    attested_level:Raw_level_repr.t ->
+    attested_slots ->
+    int ->
+    t
+
+  (** [is_slot_attested t ~threshold ~number_of_shards ~published_level ~slot_index]
+      returns [true] if the number of shards recorded in [t] for the [slot] is
+      above the [threshold] with respect to the total number of shards specified
+      by [number_of_shards]. Returns [false] otherwise or if the [slot_index] is
+      out of the interval [0; number_of_slots - 1] where [number_of_slots] is
+      the value provided to the [init] function.
+
+      Whether the slot is attested by the protocol or not, the function also
+      returns the ratio of attested shards w.r.t. total shards, as a rational
+      number. *)
+  val is_slot_attested :
+    t ->
+    threshold:int ->
+    number_of_shards:int ->
+    published_level:Raw_level_repr.t ->
+    slot_index:Dal_slot_index_repr.t ->
+    attestation_status
+end
+
+module Dal_dependent_signing : sig
+  (** Encodes a {!type-t} into an integer that can be used as a weight
+      for the companion key when signing an attestation with DAL. *)
+  val weight :
+    consensus_pk:Bls.Public_key.t ->
+    companion_pk:Bls.Public_key.t ->
+    op:Bytes.t ->
+    t ->
+    Z.t
+
+  (** Efficiently computes [consensus_pk + (weight t) * companion_pk].
+
+      If [subgroup_check] is set, also checks whether the points are
+      in the appropriate subgroup.
+
+      Returns [None] if the deserialization of points fails or the
+      subgroup check fails -- this cannot happen when the provided
+      keys are valid BLS keys. *)
+  val aggregate_pk :
+    subgroup_check:bool ->
+    consensus_pk:Bls.Public_key.t ->
+    companion_pk:Bls.Public_key.t ->
+    op:Bytes.t ->
+    t ->
+    Bls.Public_key.t option
+
+  (** Computes the same {!type-t}-dependent combination as
+      {!aggregate_pk}, but with signatures instead of public keys. *)
+  val aggregate_sig :
+    subgroup_check:bool ->
+    consensus_pk:Bls.Public_key.t ->
+    companion_pk:Bls.Public_key.t ->
+    consensus_sig:Bls.t ->
+    companion_sig:Bls.t ->
+    op:Bytes.t ->
+    t ->
+    Bls.t option
+end
+
+module Internal_for_tests : sig
+  (** Builds a {!type-t} from its integer representation, that is, the
+      sum of powers of two of the indexes of attested slots.
+
+      Returns an error when the given argument is negative. *)
+  val of_z : Z.t -> t tzresult
+end

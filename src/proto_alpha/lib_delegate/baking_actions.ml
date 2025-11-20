@@ -523,16 +523,25 @@ let process_dal_rpc_result state delegate level round =
       let number_of_slots =
         state.global_state.constants.parametric.dal.number_of_slots
       in
-      let dal_attestation =
+      let number_of_lags =
+        List.length state.global_state.constants.parametric.dal.attestation_lags
+      in
+      let dal_attestations =
         List.fold_left_i
           (fun i acc flag ->
             match Dal.Slot_index.of_int_opt ~number_of_slots i with
-            | Some index when flag -> Dal.Attestation.commit acc index
+            | Some index when flag ->
+                Dal.Attestations.commit
+                  acc
+                  ~number_of_slots
+                  ~number_of_lags
+                  ~lag_index:0 (* TODO-DL: #1 *)
+                  index
             | None | Some _ -> acc)
-          Dal.Attestation.empty
+          Dal.Attestations.empty
           slots
       in
-      let dal_content = {attestation = dal_attestation} in
+      let dal_content = {attestations = dal_attestations} in
       let*! () =
         Events.(
           emit
@@ -775,7 +784,7 @@ let forge_and_sign_consensus_vote global_state ~branch unsigned_consensus_vote :
     | Some _, None ->
         (* only possible in non-BLS mode *)
         return consensus_sig
-    | Some {attestation = dal_attestation}, Some companion_key -> (
+    | Some {attestations = dal_attestation}, Some companion_key -> (
         let sk_companion_uri = companion_key.secret_key_uri in
         let* companion_sig =
           Utils.event_on_stalling_promise
@@ -807,7 +816,7 @@ let forge_and_sign_consensus_vote global_state ~branch unsigned_consensus_vote :
             Signature.Bls consensus_pk,
             Signature.Bls companion_pk ) -> (
             let dal_dependent_bls_sig_opt =
-              Alpha_context.Dal.Attestation.Dal_dependent_signing.aggregate_sig
+              Alpha_context.Dal.Attestations.Dal_dependent_signing.aggregate_sig
                 ~subgroup_check:false
                 ~consensus_pk
                 ~companion_pk

@@ -606,7 +606,7 @@ let filter_best_attestations_per_slot attestations =
   let dal_attested_slot_count = function
     | None -> 0
     | Some dal_content ->
-        Dal.Attestation.number_of_attested_slots dal_content.attestation
+        Dal.Attestations.number_of_attested_slots dal_content.attestations
   in
   let slot_map =
     List.fold_left

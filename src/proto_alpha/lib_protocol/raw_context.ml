@@ -258,18 +258,17 @@ module Raw_dal = struct
     cryptobox : Dal.t option;
     slot_fee_market : Dal_slot_repr.Slot_market.t;
         (** records the published slot headers *)
-    slot_accountability : Dal_attestation_repr.Accountability.t;
+    slot_accountability : Dal_attestations_repr.Accountability.t;
         (** records attested shards, in order to determine protocol-attested slots *)
-    attestations : Dal_attestation_repr.t Slot_repr.Map.t;
-        (** records the included DAL attestations *)
+    attestations : Dal_attestations_repr.t Slot_repr.Map.t;
+        (** records the included DAL attestations; used for computing rewards *)
   }
 
-  let init ~number_of_slots =
+  let init ~number_of_slots slot_accountability =
     {
       cryptobox = None;
       slot_fee_market = Dal_slot_repr.Slot_market.init ~length:number_of_slots;
-      slot_accountability =
-        Dal_attestation_repr.Accountability.init ~number_of_slots;
+      slot_accountability;
       attestations = Slot_repr.Map.empty;
     }
 end
@@ -910,12 +909,13 @@ let prepare ~level ~predecessor_timestamp ~timestamp
       ~first_round_duration:constants.minimal_block_delay
       ~delay_increment_per_round:constants.delay_increment_per_round
   in
-  let+ cycle_eras = get_cycle_eras ctxt in
+  let* cycle_eras = get_cycle_eras ctxt in
   check_cycle_eras cycle_eras constants ;
   let level = Level_repr.level_from_raw ~cycle_eras level in
   let sc_rollup_current_messages =
     Sc_rollup_inbox_repr.init_witness_no_history
   in
+  let+ dal_slot_accountability = assert false in
   {
     remaining_operation_gas = Gas_limit_repr.Arith.zero;
     back =
@@ -947,7 +947,8 @@ let prepare ~level ~predecessor_timestamp ~timestamp
         dal =
           Raw_dal.init
             ~number_of_slots:
-              constants.Constants_parametric_repr.dal.number_of_slots;
+              constants.Constants_parametric_repr.dal.number_of_slots
+            dal_slot_accountability;
         all_bakers_attest_first_level;
         address_registry_diff_rev = [];
       };
@@ -2215,11 +2216,16 @@ module Dal = struct
         | Error (`Fail explanation) ->
             tzfail (Dal_errors_repr.Dal_cryptobox_error {explanation}))
 
-  let record_number_of_attested_shards ctxt attestation number =
+  (* TODO-DL #2: we should have a number for each lag; now we use the same number for all lags! *)
+  let record_number_of_attested_shards ctxt ~number_of_slots ~lags
+      ~attested_level attestation number =
     let dal = dal ctxt in
     let slot_accountability =
-      Dal_attestation_repr.Accountability.record_number_of_attested_shards
+      Dal_attestations_repr.Accountability.record_number_of_attested_shards
         dal.slot_accountability
+        ~attested_level
+        ~number_of_slots
+        ~lags
         attestation
         number
     in
@@ -2259,7 +2265,7 @@ module Dal = struct
     let dal = dal ctxt in
     dal.attestations
 
-  let is_slot_index_attested ctxt =
+  let is_slot_attested ctxt =
     let dal = dal ctxt in
     let constants = constants ctxt in
     let threshold =
@@ -2269,7 +2275,7 @@ module Dal = struct
       constants.Constants_parametric_repr.dal.cryptobox_parameters
         .number_of_shards
     in
-    Dal_attestation_repr.Accountability.is_slot_attested
+    Dal_attestations_repr.Accountability.is_slot_attested
       dal.slot_accountability
       ~threshold
       ~number_of_shards

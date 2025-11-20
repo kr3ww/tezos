@@ -798,13 +798,13 @@ module Consensus = struct
 
   let check_dal_content vi level slot consensus_key = function
     | None -> return_unit
-    | Some {attestation} ->
-        Dal_apply.validate_attestation
+    | Some {attestations} ->
+        Dal_apply.validate_attestations
           vi.ctxt
           level
           slot
           consensus_key
-          attestation
+          attestations
 
   let check_attestation_signature vi consensus_key
       (operation : Kind.attestation operation) =
@@ -814,7 +814,7 @@ module Consensus = struct
     in
     let* dal_dependent_pk =
       match (consensus_key.Consensus_key.consensus_pk, dal_content) with
-      | Bls consensus_bls_pk, Some {attestation = dal_attestation}
+      | Bls consensus_bls_pk, Some {attestations = dal_attestation}
         when Constants.aggregate_attestation vi.ctxt -> (
           match consensus_key.companion_pk with
           | None ->
@@ -829,7 +829,7 @@ module Consensus = struct
                     operation)
               in
               let dal_dependent_bls_pk_opt =
-                Dal.Attestation.Dal_dependent_signing.aggregate_pk
+                Dal.Attestations.Dal_dependent_signing.aggregate_pk
                   ~subgroup_check:false
                     (* We disable subgroup check (for better
                        performances) because the context only contains
@@ -1447,13 +1447,13 @@ module Consensus = struct
                   let pks = consensus_pk :: pks in
                   match (dal, consensus_key.companion_pk) with
                   | None, _ -> return (pks, weighted_pks, total_power)
-                  | Some {attestation = dal_attestation}, Some companion_pk ->
+                  | Some {attestations = dal_attestations}, Some companion_pk ->
                       let weight =
-                        Dal.Attestation.Dal_dependent_signing.weight
+                        Dal.Attestations.Dal_dependent_signing.weight
                           ~consensus_pk
                           ~companion_pk
                           ~op:serialized_op
-                          dal_attestation
+                          dal_attestations
                       in
                       if Z.(equal weight one) then
                         return (companion_pk :: pks, weighted_pks, total_power)
@@ -2010,9 +2010,9 @@ module Anonymous = struct
                   let pks = consensus_pk :: pks in
                   match (dal, consensus_key.companion_pk) with
                   | None, _ -> return (ctxt, pks, weighted_pks)
-                  | Some {attestation = dal_attestation}, Some companion_pk ->
+                  | Some {attestations = dal_attestation}, Some companion_pk ->
                       let weight =
-                        Dal.Attestation.Dal_dependent_signing.weight
+                        Dal.Attestations.Dal_dependent_signing.weight
                           ~consensus_pk
                           ~companion_pk
                           ~op:serialized_op
@@ -2437,6 +2437,7 @@ module Anonymous = struct
              {tb_slot = consensus_slot; level; slot_index})
     | Some dal_content -> (
         let number_of_slots = Constants.dal_number_of_slots vi.ctxt in
+        let number_of_lags = Constants.dal_number_of_lags vi.ctxt in
         let*? () =
           Dal.Slot_index.check_is_in_range ~number_of_slots slot_index
         in
@@ -2447,7 +2448,12 @@ module Anonymous = struct
         in
         let*? () =
           error_unless
-            (Dal.Attestation.is_attested dal_content.attestation slot_index)
+            (Dal.Attestations.is_attested
+               dal_content.attestations
+               ~number_of_slots
+               ~number_of_lags
+               ~lag_index:0 (* TODO-DL *)
+               slot_index)
             (Invalid_accusation_slot_not_attested
                {tb_slot = consensus_slot; level; slot_index})
         in
