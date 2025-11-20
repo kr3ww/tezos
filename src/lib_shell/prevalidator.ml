@@ -851,6 +851,7 @@ module Make_s
   let fetch_operation ~notify_arrival
       (shell : ('operation_data, _) types_state_shell) ?peer oph =
     let open Lwt_syntax in
+    let tstart = Unix.gettimeofday () in
     let* () = Events.(emit fetching_operation) oph in
     let* r =
       protect @@ fun () ->
@@ -861,7 +862,14 @@ module Make_s
     in
     match r with
     | Ok op ->
-        if notify_arrival then shell.worker.push_request_now (Arrived (oph, op)) ;
+        if notify_arrival then (
+          shell.worker.push_request_now (Arrived (oph, op)) ;
+          Format.printf
+            "[%f] operation fetched from %a in %.3fs@."
+            (Unix.gettimeofday ())
+            (Format.pp_print_option P2p_peer_id.pp_short)
+            peer
+            (Unix.gettimeofday () -. tstart)) ;
         Lwt.return_unit
     | Error err -> (
         (* Make sure to remove the operation from fetching if the
@@ -1099,6 +1107,29 @@ module Make_s
     let on_notify (shell : ('operation_data, _) types_state_shell) peer mempool
         =
       let may_fetch_operation = may_fetch_operation shell (Some peer) in
+      let notified = Operation_hash.Set.cardinal mempool.Mempool.known_valid in
+      let already_fetching =
+        Operation_hash.Set.cardinal
+          (Operation_hash.Set.filter
+             (fun oph -> Operation_hash.Set.mem oph shell.fetching)
+             mempool.known_valid)
+      in
+      let already_handled =
+        Operation_hash.Set.cardinal
+          (Operation_hash.Set.filter
+             (fun oph -> already_handled ~origin:Leftover shell oph)
+             mempool.known_valid)
+      in
+      Format.printf
+        "[%f] on_notify from %a: know_valid: %d operations -- already \
+         fetching: %d, already_handled: %d, new: %d@."
+        (Unix.gettimeofday ())
+        P2p_peer_id.pp_short
+        peer
+        notified
+        already_fetching
+        already_handled
+        (notified - already_fetching - already_handled) ;
       let () =
         Operation_hash.Set.iter may_fetch_operation mempool.Mempool.known_valid
       in
@@ -1109,6 +1140,9 @@ module Make_s
     let on_flush ~handle_branch_refused pv new_predecessor new_live_blocks
         new_live_operations =
       let open Lwt_result_syntax in
+      Format.printf
+        "@.@.@.@.@.@.[%f] --------------- FLUSH --------------------@."
+        (Unix.gettimeofday ()) ;
       let old_predecessor = pv.shell.predecessor in
       pv.shell.predecessor <- new_predecessor ;
       pv.shell.live_blocks <- new_live_blocks ;
@@ -1177,10 +1211,15 @@ module Make_s
           shell.advertisement <- `None ;
           (* In this case, mempool is not empty, but let's avoid advertising
              empty mempools in case this invariant is broken. *)
-          if not (Mempool.is_empty mempool) then
+          if not (Mempool.is_empty mempool) then (
+            Format.printf
+              "[%f] advertise known_valid: %d, pending: %d@."
+              (Unix.gettimeofday ())
+              (Operation_hash.Set.cardinal mempool.known_valid)
+              (Operation_hash.Set.cardinal mempool.pending) ;
             shell.parameters.tools.advertise_current_head
               ~mempool
-              shell.predecessor
+              shell.predecessor)
 
     (* If [flush_if_validated] is [true], removing a validated
        operation triggers a flush of the mempool. Because flushing may
