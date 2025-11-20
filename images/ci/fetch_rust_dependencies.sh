@@ -39,7 +39,8 @@ find . -type f -name "$MANIFEST_FILE" |
 
     # Run the cargo fetch command
     # --locked ensures that Cargo respects the existing Cargo.lock file.
-    cargo fetch --locked
+    echo "cargo fetch --locked"
+    echo "PWD=$PWD"
 
     # Check the exit status of the previous command. [ ... ] is POSIX compliant.
     EXIT_STATUS=$?
