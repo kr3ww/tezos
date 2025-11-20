@@ -135,6 +135,54 @@ module Plugin = struct
     let* _op_hash = Shell_services.Injection.operation cctxt ~chain bytes in
     return_unit
 
+  let publish cctxt ~block_level ~source ~slot_index ~commitment
+      ~commitment_proof ~src_sk () =
+    let open Lwt_result_syntax in
+    let chain = `Main in
+    let block = `Level block_level in
+    let cpctxt = new Protocol_client_context.wrap_rpc_context cctxt in
+    let* {dal = {number_of_slots; _}; _} =
+      Plugin.Constants_services.parametric cpctxt (chain, block)
+    in
+    let*? slot_index =
+      Dal.Slot_index.of_int ~number_of_slots slot_index
+      |> Environment.wrap_tzresult
+    in
+    let* block_hash =
+      Protocol_client_context.Alpha_block_services.hash cctxt ~chain ~block ()
+    in
+    let* counter =
+      let* pcounter =
+        Plugin.Alpha_services.Contract.counter cpctxt (chain, `Head 0) source
+      in
+      return (Manager_counter.succ pcounter)
+    in
+    let operation =
+      Dal_publish_commitment {slot_index; commitment; commitment_proof}
+    in
+    let operation =
+      Alpha_context.(
+        Manager_operation
+          {
+            source;
+            fee = Tez.of_mutez_exn (Int64.of_int 800);
+            counter;
+            operation;
+            gas_limit = Gas.Arith.integral_of_int_exn 1500;
+            storage_limit = Z.of_int 100;
+          })
+    in
+    let bytes =
+      Data_encoding.Binary.to_bytes_exn
+        Operation.unsigned_encoding
+        ({branch = block_hash}, Contents_list (Single operation))
+    in
+    let bytes =
+      Signature.append ~watermark:Signature.Generic_operation src_sk bytes
+    in
+    let* _op_hash = Shell_services.Injection.operation cctxt ~chain bytes in
+    return_unit
+
   let block_info ?chain ?block ~operations_metadata ctxt =
     let cpctxt = new Protocol_client_context.wrap_rpc_context ctxt in
     Protocol_client_context.Alpha_block_services.info
