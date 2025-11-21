@@ -535,12 +535,3 @@ let child_pipeline_partial =
        Debian stable .deb packages."
     ~auto:false
     Partial
-
-let child_pipeline_partial_auto =
-  register
-    ~description:
-      "A child pipeline of 'before_merging' (and thus 'merge_train') building \
-       Debian stable .deb packages. Starts automatically on certain \
-       conditions."
-    ~auto:true
-    Partial
