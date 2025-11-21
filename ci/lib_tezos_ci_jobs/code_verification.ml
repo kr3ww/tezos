@@ -210,10 +210,10 @@ let job_build_x86_64_extra_exp =
     ~dependencies:(dependencies_needs_start pipeline_type)
     ~rules:(make_rules ~pipeline_type ~changes:changeset_octez_or_doc ())
     "script-inputs/experimental-executables"
-  (* |> enable_cargo_cache ~policy:Pull *)
+  |> enable_cargo_cache ~policy:Pull
   |> enable_sccache ~policy:Pull
-  |> enable_cargo_target_caches ~policy:Pull
-  |> enable_networked_cargo
+  (* |> enable_cargo_target_caches ~policy:Pull *)
+  (* |> enable_networked_cargo *)
   |> enable_dune_cache ~key:build_cache_key ~policy:Push
 
 let job_build_x86_64_extra_exp_bis =
