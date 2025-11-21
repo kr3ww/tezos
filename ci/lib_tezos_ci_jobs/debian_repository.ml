@@ -74,6 +74,9 @@ let ubuntu_package_release_matrix ?(ramfs = false) = function
         ];
       ]
 
+(* TODO add changeset apply ~changes:changeset_debian_packages *)
+(* ~rules:(make_rules ~manual:No ~changes:changeset_debian_packages ()) *)
+
 (* Push .deb artifacts to storagecloud apt repository. *)
 let make_job_apt_repo ?rules ~__POS__ ~name ?(stage = Stages.publish)
     ?dependencies ~prefix ~variables ?retry ~image script : tezos_job =
