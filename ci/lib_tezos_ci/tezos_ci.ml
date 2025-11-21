@@ -1444,7 +1444,7 @@ module Cache = struct
     |> append_after_script
          ["eval $(opam env)"; "dune cache trim --size=" ^ cache_size]
 
-  let enable_sccache ?key ?error_log ?idle_timeout ?log
+  let enable_sccache ?policy ?key ?error_log ?idle_timeout ?log
       ?(path = "$CI_PROJECT_DIR/_sccache") ?(cache_size = "5G") job =
     let key =
       Option.value
@@ -1457,7 +1457,7 @@ module Cache = struct
          @ opt_var "SCCACHE_ERROR_LOG" Fun.id error_log
          @ opt_var "SCCACHE_IDLE_TIMEOUT" Fun.id idle_timeout
          @ opt_var "SCCACHE_LOG" Fun.id log)
-    |> append_cache (cache ~key [path])
+    |> append_cache (cache ?policy ~key [path])
     (* Starts sccache and sets [RUSTC_WRAPPER] *)
     |> append_before_script [". ./scripts/ci/sccache-start.sh"]
     |> append_after_script ["./scripts/ci/sccache-stop.sh"]
@@ -1472,16 +1472,17 @@ module Cache = struct
 
   let enable_networked_cargo = append_variables [("CARGO_NET_OFFLINE", "false")]
 
-  let enable_cargo_cache job =
+  let enable_cargo_cache ?policy job =
     job
     |> append_cache
          (cache
+            ?policy
             ~key:("cargo-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))
             [cargo_home // "registry/cache"])
     (* Allow Cargo to access the network *)
     |> enable_networked_cargo
 
-  let enable_cargo_target_caches ?key job =
+  let enable_cargo_target_caches ?policy ?key job =
     let key =
       Option.value
         ~default:
@@ -1497,7 +1498,7 @@ module Cache = struct
            ( "OCTEZ_ETHERLINK_WASM_RUNTIME_TARGET_DIR",
              cache_dir // "etherlink_wasm_runtime" );
          ]
-    |> append_cache (cache ~key [cache_dir])
+    |> append_cache (cache ?policy ~key [cache_dir])
 end
 
 (** A set of internally and externally built images.
