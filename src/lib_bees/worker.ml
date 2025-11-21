@@ -761,7 +761,9 @@ struct
       (module Handlers : EIO_HANDLERS
         with type self = kind t
          and type launch_error = launch_error) =
-    let state = Handlers.on_launch worker name parameters in
+    let state =
+      Hive.run_on_main (fun () -> Handlers.on_launch worker name parameters)
+    in
     if id_name = base_name then
       Worker_events.(emit__dont_wait__use_with_care started) ()
     else
@@ -771,11 +773,12 @@ struct
     | Ok state ->
         worker.state <- Some state ;
         worker.status <- Worker_types.Running (Time.System.now ()) ;
-        Hive.launch_worker
-          worker
-          ~bee_name:(Format.asprintf "%a" Name.pp name)
-          ~domains
-          (worker_loop (module Handlers)) ;
+        Hive.run_on_main (fun () ->
+            Hive.launch_worker
+              worker
+              ~bee_name:(Format.asprintf "%a" Name.pp name)
+              ~domains
+              (worker_loop (module Handlers))) ;
         Ok worker
     | Error e -> Error e
 

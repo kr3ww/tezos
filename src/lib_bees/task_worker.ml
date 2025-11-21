@@ -89,7 +89,11 @@ let current_domains = ref default_max_domains
 let rec is_worker_launch_resource_error = function
   | Unix.Unix_error (Unix.ENOMEM, _, _) -> true
   | Invalid_argument msg
-    when String.equal msg "Can't resolve already-resolved promise" ->
+  (* Eio domain launch can sporadically surface an [Invalid_argument] about
+       an already-resolved promise when domain bootstrapping races; treat that
+       as a transient resource-style failure that can succeed on retry. *)
+    when String.starts_with ~prefix:"Can't resolve already-resolved promise" msg
+         || String.starts_with ~prefix:"Double resolve of a promise" msg ->
       true
   | Eio.Exn.Multiple trace ->
       List.exists (fun (exn, _) -> is_worker_launch_resource_error exn) trace
@@ -161,25 +165,18 @@ let get_worker () =
 
 let shutdown () =
   with_worker_state (fun () ->
-      let log_shutdown phase =
-        match Sys.getenv_opt "OCTEZ_BEES_TEST_LOG" with
-        | Some ("1" | "true" | "yes") ->
-            Format.eprintf "[task_worker] shutdown: %s@." phase
-        | _ -> ()
-      in
       match !worker_instance with
       | None -> ()
       | Some w ->
-          log_shutdown "enter" ;
           Events.(emit__dont_wait__use_with_care shutdown_enter) () ;
           Fun.protect
             ~finally:(fun () ->
-              Events.(emit__dont_wait__use_with_care shutdown_exit) () ;
-              log_shutdown "exit")
+              Events.(emit__dont_wait__use_with_care shutdown_exit) ())
             (fun () ->
               Worker.shutdown_eio w ;
               worker := make_worker () ;
               worker_instance := None))
+
 let launch_task_and_wait name on_request ?on_completion param =
   let r = Request.Task {name; on_request; param; on_completion} in
   Worker.Queue.push_request_and_wait_eio (get_worker ()) r

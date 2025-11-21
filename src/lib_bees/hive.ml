@@ -52,6 +52,15 @@ let hive =
     lwt_tasks_stream = Eio.Stream.create max_int;
   }
 
+type main_job =
+  | Job : {
+      run : unit -> 'a;
+      resolver : ('a, exn) result Eio.Promise.u;
+    }
+      -> main_job
+
+let main_jobs = Eio.Stream.create max_int
+
 (* Initialize the [lwt_scheduler_loop] by running it in its own domain in the
    main Eio switch *)
 let () =
@@ -67,6 +76,25 @@ let () =
   in
   Tezos_base_unix.Event_loop.on_main_run (fun _env switch ->
       Eio.Fiber.fork_daemon ~sw:switch lwt_scheduler_loop)
+
+let () =
+  let rec run_main_jobs () : [`Stop_daemon] =
+    let (Job {run; resolver}) = Eio.Stream.take main_jobs in
+    let outcome =
+      match run () with value -> Ok value | exception exn -> Error exn
+    in
+    Eio.Promise.resolve resolver outcome ;
+    run_main_jobs ()
+  in
+  Tezos_base_unix.Event_loop.on_main_run (fun _env switch ->
+      Eio.Fiber.fork_daemon ~sw:switch run_main_jobs)
+
+let run_on_main f =
+  let promise, resolver = Eio.Promise.create () in
+  Eio.Stream.add main_jobs (Job {run = f; resolver}) ;
+  match Eio.Promise.await promise with
+  | Ok value -> value
+  | Error exn -> raise exn
 
 let async_lwt = Eio.Stream.add hive.lwt_tasks_stream
 
@@ -90,6 +118,8 @@ let launch_worker (type worker) ?switch (worker : worker) ~bee_name ~domains
 
      The Event_loop's main switch is meant to be a switch available during
      the whole life of your main process, so you can use it by default.
+     This accessor must be called from the main domain; callers off-main should
+     schedule via [run_on_main] to avoid blocking on the main switch lookup.
   *)
   let switch =
     match switch with
