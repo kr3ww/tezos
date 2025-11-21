@@ -210,6 +210,8 @@ let job_build_x86_64_extra_exp =
     ~dependencies:(dependencies_needs_start pipeline_type)
     ~rules:(make_rules ~pipeline_type ~changes:changeset_octez_or_doc ())
     "script-inputs/experimental-executables"
+  |> enable_cargo_cache |> enable_sccache |> enable_cargo_target_caches
+  |> enable_dune_cache ~key:build_cache_key ~policy:Push
 
 let job_build_x86_64_extra_exp_bis =
   depending_on_pipeline_type @@ fun pipeline_type ->
@@ -221,6 +223,7 @@ let job_build_x86_64_extra_exp_bis =
     ~dependencies:(dependencies_needs_start pipeline_type)
     ~rules:(make_rules ~pipeline_type ~changes:changeset_octez_or_doc ())
     "script-inputs/experimental-executables"
+  |> enable_cargo_cache |> enable_sccache |> enable_cargo_target_caches
   |> enable_dune_cache ~key:build_cache_key ~policy:Push
 
 (* Encodes the conditional [before_merging] pipeline and its unconditional variant

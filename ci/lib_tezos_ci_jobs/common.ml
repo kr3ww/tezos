@@ -178,6 +178,7 @@ module Build = struct
   let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?retry ?cpu ?storage
       ?dependencies ?(sccache_size = "5G") ~name executable_files =
     let arch_string = Runner.Arch.show_easy_to_distinguish arch in
+    let _dummy = sccache_size in
     let build_extra =
       match arch with
       | Amd64 ->
@@ -235,9 +236,6 @@ module Build = struct
         ~artifacts
         (* ["rm -rf .cargo/git/db"; "./scripts/ci/build_full_unreleased.sh"] *)
         ["./scripts/ci/build_full_unreleased.sh"]
-      |> enable_cargo_cache
-      |> enable_sccache ~cache_size:sccache_size
-      |> enable_cargo_target_caches
     in
     (* Disable coverage for arm64 *)
     if arch = Amd64 then Coverage.enable_instrumentation job else job
