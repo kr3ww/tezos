@@ -1285,6 +1285,16 @@ open struct
       ~level:Error
       ~pp1:Error_monad.pp_print_trace
       ("error", Error_monad.trace_encoding)
+
+  let publication_failed =
+    declare_2
+      ~section
+      ~name:"publication_failed"
+      ~msg:"Publication at level {block_level} failed with error: {error}"
+      ~level:Warning
+      ("block_level", Data_encoding.int32)
+      ~pp2:Error_monad.pp_print_trace
+      ("error", Error_monad.trace_encoding)
 end
 
 (* DAL node event emission functions *)
@@ -1650,3 +1660,6 @@ let emit_reception_of_shard_detailed ~level ~slot_index ~shard_index ~sender =
 let emit_skip_attesting_shards ~level = emit skip_attesting_shards level
 
 let emit_backfill_error ~error = emit backfill_error error
+
+let emit_publication_failed ~block_level ~error =
+  emit publication_failed (block_level, error)

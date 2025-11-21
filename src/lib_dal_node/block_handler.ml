@@ -502,8 +502,9 @@ let update_slot_headers_statuses store ~attested_level skip_list_cells =
 
 (* The [Plugin] is that for the predecessor of the block level, it corresponds
    to [prev_proto_parameters]. *)
-let process_finalized_block_data ctxt cctxt store ~prev_proto_parameters
-    ~proto_parameters block_level (module Plugin : Dal_plugin.T) =
+let process_finalized_block_data ctxt cctxt store publish_slots_regularly
+    ~prev_proto_parameters ~proto_parameters block_level
+    (module Plugin : Dal_plugin.T) =
   let open Lwt_result_syntax in
   let* block_info =
     (Plugin.block_info
@@ -579,6 +580,23 @@ let process_finalized_block_data ctxt cctxt store ~prev_proto_parameters
        Plugin.tb_slot_to_int
      [@profiler.record_s {verbosity = Notice} "check_attesters_attested"])
   in
+  let* () =
+    Option.fold
+      ~none:return_unit
+      ~some:(fun Configuration_file.{frequency; slot_index; secret_key} ->
+        if Int32.rem block_level (Int32.of_int frequency) = Int32.zero then
+          Slot_production.produce_block_using_client
+            ctxt
+            cctxt
+            block_level
+            slot_index
+            secret_key
+            (Format.asprintf "%d:%d" (Int32.to_int block_level) slot_index)
+            (module Plugin : Dal_plugin.T)
+        else return_unit)
+      publish_slots_regularly
+    |> Errors.to_tzresult
+  in
   (Accuser.inject_entrapment_evidences
      (module Plugin)
      attestations
@@ -589,8 +607,8 @@ let process_finalized_block_data ctxt cctxt store ~prev_proto_parameters
      Plugin.tb_slot_to_int
    [@profiler.record_s {verbosity = Notice} "inject_entrapment_evidences"])
 
-let process_block ctxt cctxt l1_crawler proto_parameters finalized_shell_header
-    finalized_block_hash =
+let process_block ctxt cctxt l1_crawler publish_slots_regularly proto_parameters
+    finalized_shell_header finalized_block_hash =
   let open Lwt_result_syntax in
   let store = Node_context.get_store ctxt in
   let block_level = finalized_shell_header.Block_header.level in
@@ -606,6 +624,7 @@ let process_block ctxt cctxt l1_crawler proto_parameters finalized_shell_header
           ctxt
           cctxt
           store
+          publish_slots_regularly
           ~prev_proto_parameters
           ~proto_parameters
           block_level
@@ -635,14 +654,15 @@ let process_block ctxt cctxt l1_crawler proto_parameters finalized_shell_header
   let last_processed_level_store = Store.last_processed_level store in
   Store.Last_processed_level.save last_processed_level_store block_level
 
-let rec try_process_block ~retries ctxt cctxt l1_crawler proto_parameters
-    finalized_shell_header finalized_block_hash =
+let rec try_process_block ~retries ctxt cctxt l1_crawler publish_slots_regularly
+    proto_parameters finalized_shell_header finalized_block_hash =
   let open Lwt_syntax in
   let* res =
     (process_block
        ctxt
        cctxt
        l1_crawler
+       publish_slots_regularly
        proto_parameters
        finalized_shell_header
        finalized_block_hash
@@ -657,6 +677,7 @@ let rec try_process_block ~retries ctxt cctxt l1_crawler proto_parameters
         ctxt
         cctxt
         l1_crawler
+        publish_slots_regularly
         proto_parameters
         finalized_shell_header
         finalized_block_hash
@@ -694,8 +715,8 @@ let new_finalized_payload_level ctxt cctxt block_level =
    Tenderbake. However, plugin registration is based on the latest L1 head not
    on the finalized block. This ensures new plugins are registered
    immediately after migration, rather than waiting for finalization. *)
-let new_finalized_head ctxt cctxt l1_crawler cryptobox finalized_block_hash
-    finalized_shell_header ~launch_time =
+let new_finalized_head ctxt cctxt l1_crawler publish_slots_regularly cryptobox
+    finalized_block_hash finalized_shell_header ~launch_time =
   let open Lwt_result_syntax in
   let level = finalized_shell_header.Block_header.level in
   let () = Node_context.set_last_finalized_level ctxt level in
@@ -763,6 +784,7 @@ let new_finalized_head ctxt cctxt l1_crawler cryptobox finalized_block_hash
         ctxt
         cctxt
         l1_crawler
+        publish_slots_regularly
         proto_parameters
         finalized_shell_header
         finalized_block_hash

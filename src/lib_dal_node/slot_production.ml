@@ -203,3 +203,28 @@ let produce_commitment_and_proof =
                ~name:"inject_slot"
                ~error_pp
                ~commitment_of_result:fst)]
+
+let produce_block_using_client ctxt cctxt block_level slot_index secret_key
+    slot_content (module Plugin : Dal_plugin.T) =
+  let open Lwt_result_syntax in
+  let* commitment, commitment_proof =
+    produce_commitment_and_proof ctxt '\000' slot_content
+  in
+  let source =
+    Signature.Public_key.hash @@ Signature.Secret_key.to_public_key secret_key
+  in
+  let*! res =
+    Plugin.publish
+      cctxt
+      ~block_level
+      ~source
+      ~slot_index
+      ~commitment
+      ~commitment_proof
+      ~src_sk:secret_key
+      ()
+  in
+  match res with
+  | Ok () -> return_unit
+  | Error error ->
+      Lwt_result.ok @@ Event.emit_publication_failed ~block_level ~error

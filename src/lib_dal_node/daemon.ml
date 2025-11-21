@@ -82,7 +82,7 @@ let init_cryptobox config proto_parameters profile =
   | Error (`Fail msg) -> fail [Errors.Cryptobox_initialisation_failed msg]
 
 (* Monitor and process finalized heads. *)
-let on_new_finalized_head ctxt cctxt crawler =
+let on_new_finalized_head ctxt cctxt crawler publish_slots_regularly =
   let open Lwt_result_syntax in
   let stream = Crawler.finalized_heads_stream crawler in
   let rec loop () =
@@ -103,6 +103,7 @@ let on_new_finalized_head ctxt cctxt crawler =
              ctxt
              cctxt
              crawler
+             publish_slots_regularly
              cryptobox
              finalized_block_hash
              finalized_shell_header
@@ -817,6 +818,16 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
   () [@profiler.overwrite may_start_profiler data_dir] ;
   let* _ =
     Lwt.pick
-      [Lwt.bind gs return; daemonize [on_new_finalized_head ctxt cctxt crawler]]
+      [
+        Lwt.bind gs return;
+        daemonize
+          [
+            on_new_finalized_head
+              ctxt
+              cctxt
+              crawler
+              config.publish_slots_regularly;
+          ];
+      ]
   in
   return_unit
