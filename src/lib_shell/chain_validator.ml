@@ -578,6 +578,10 @@ let on_notify_head w peer_id (block_hash, header) mempool =
       && Store.Block.predecessor current_head <> block_hash
     then (
       Lwt_watcher.notify nv.received_block_input block_hash ;
+      Block_validator.add_validated_block_by_peers
+        nv.parameters.block_validator
+        block_hash
+        peer_id ;
       with_activated_peer_validator w peer_id (fun pv ->
           Peer_validator.notify_head pv block_hash header ;
           return_ok_unit))

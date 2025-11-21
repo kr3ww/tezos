@@ -179,3 +179,5 @@ val current_request :
   t ->
   (Time.System.t * Time.System.t * Block_validator_worker_state.Request.view)
   option
+
+val add_validated_block_by_peers : t -> Block_hash.t -> P2p_peer_id.t -> unit

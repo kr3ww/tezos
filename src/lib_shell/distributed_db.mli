@@ -152,7 +152,12 @@ module Advertise : sig
       The message is only sent when the peer's network version is at
      least 2. For former protocol versions, we could get kicked kicked
      for having send an invalid block that passes the validation. *)
-  val validated_head : chain_db -> ?mempool:Mempool.t -> Block_header.t -> unit
+  val validated_head :
+    chain_db ->
+    ?excluding_peers:P2p_peer_id.Set.t ->
+    ?mempool:Mempool.t ->
+    Block_header.t ->
+    unit
 
   (** [current_branch chain_db] sends a
       [Current_branch (chain_id, locator)] message to all known active peers

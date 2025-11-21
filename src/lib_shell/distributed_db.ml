@@ -483,7 +483,8 @@ module Advertise = struct
       chain_db.reader_chain_db.active_connections
       (Message.Current_head (chain_id, Store.Block.header head, mempool))
 
-  let validated_head chain_db ?(mempool = Mempool.empty) header =
+  let validated_head chain_db ?excluding_peers ?(mempool = Mempool.empty) header
+      =
     let p2p = chain_db.global_db.p2p in
     let acceptable_version conn =
       let {Network_version.distributed_db_version; _} =
@@ -496,11 +497,41 @@ module Advertise = struct
     in
     let chain_id = Store.Chain.chain_id chain_db.reader_chain_db.chain_store in
     let msg = Message.Current_head (chain_id, header, mempool) in
-    P2p.broadcast
-      chain_db.global_db.p2p
-      ~except:(fun conn -> not (acceptable_version conn))
-      chain_db.reader_chain_db.active_connections
-      msg
+    match excluding_peers with
+    | None ->
+        let t = Unix.gettimeofday () in
+        Format.eprintf
+          "%a ============ Broadcast validated_head to %d peers ===========@."
+          (Format.pp_print_option (Ptime.pp_rfc3339 ~frac_s:3 ()))
+          (Ptime.of_float_s t)
+          (P2p_peer_id.Table.length chain_db.reader_chain_db.active_connections) ;
+        P2p.broadcast
+          chain_db.global_db.p2p
+          ~except:(fun conn -> not (acceptable_version conn))
+          chain_db.reader_chain_db.active_connections
+          msg
+    | Some excluding_peers ->
+        let peers_table =
+          P2p_peer_id.Table.copy chain_db.reader_chain_db.active_connections
+        in
+        P2p_peer_id.Table.filter_map_inplace
+          (fun peer conn ->
+            if P2p_peer_id.Set.mem peer excluding_peers then None else Some conn)
+          peers_table ;
+        let t = Unix.gettimeofday () in
+
+        Format.eprintf
+          "%a ============ Advertise validated_head to %d/%d peers \
+           ===========@."
+          (Format.pp_print_option (Ptime.pp_rfc3339 ~frac_s:3 ()))
+          (Ptime.of_float_s t)
+          (P2p_peer_id.Table.length peers_table)
+          (P2p_peer_id.Table.length chain_db.reader_chain_db.active_connections) ;
+        P2p.broadcast
+          chain_db.global_db.p2p
+          ~except:(fun conn -> not (acceptable_version conn))
+          peers_table
+          msg
 
   let current_branch chain_db =
     let open Lwt_syntax in

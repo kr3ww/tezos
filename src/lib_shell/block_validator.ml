@@ -73,6 +73,7 @@ module Types = struct
     limits : Shell_limits.block_validator_limits;
     start_testchain : bool;
     inapplicable_blocks_after_validation : error trace Block_hash_ring.t;
+    validated_block_by_peers : P2p_peer_id.Set.t Block_hash_ring.t;
   }
 
   type parameters =
@@ -430,9 +431,17 @@ let on_validation_request w
               | Validated -> (
                   let () =
                     if advertise_after_validation then
-                      (* Headers which have been preapplied can be advertised
+                      (* Blocks which have been validated can be advertised
                          before being fully applied. *)
-                      Distributed_db.Advertise.validated_head chain_db header
+                      let excluding_peers =
+                        Block_hash_ring.find_opt
+                          bv.validated_block_by_peers
+                          hash
+                      in
+                      Distributed_db.Advertise.validated_head
+                        chain_db
+                        ?excluding_peers
+                        header
                   in
                   let*! r =
                     (apply_block
@@ -565,6 +574,7 @@ let on_launch _ _ (limits, start_testchain, db, validation_process) :
     (_, launch_error) result Lwt.t =
   let protocol_validator = Protocol_validator.create db in
   let inapplicable_blocks_after_validation = Block_hash_ring.create 50 in
+  let validated_block_by_peers = Block_hash_ring.create 10 in
   Lwt.return_ok
     {
       Types.protocol_validator;
@@ -572,6 +582,7 @@ let on_launch _ _ (limits, start_testchain, db, validation_process) :
       limits;
       start_testchain;
       inapplicable_blocks_after_validation;
+      validated_block_by_peers;
     }
 
 let on_error (type a b) (_w : t) st (r : (a, b) Request.t) (errs : b) =
@@ -854,3 +865,17 @@ let running_worker () =
 let pending_requests t = Worker.Queue.pending_requests t
 
 let current_request t = Worker.current_request t
+
+let add_validated_block_by_peers w block_hash peer =
+  let bv = Worker.state w in
+  match Block_hash_ring.find_opt bv.validated_block_by_peers block_hash with
+  | None ->
+      Block_hash_ring.replace
+        bv.validated_block_by_peers
+        block_hash
+        (P2p_peer_id.Set.singleton peer)
+  | Some peers ->
+      Block_hash_ring.replace
+        bv.validated_block_by_peers
+        block_hash
+        (P2p_peer_id.Set.add peer peers)
