@@ -597,9 +597,10 @@ let jobs pipeline_type =
            the log and to reduce time to merge of other MRs further
            down the merge train. *)
         ["dune build @check --stop-on-first-error"]
-      |> enable_dune_cache ~cache_size:"3GB"
-      |> enable_cargo_cache (* TODO try enable_networked_cargo instead *)
-      |> enable_sccache |> enable_cargo_target_caches
+      |> enable_networked_cargo
+      (* |> enable_dune_cache ~cache_size:"3GB" *)
+      (* |> enable_cargo_cache (\* TODO try enable_networked_cargo instead *\) *)
+      (* |> enable_sccache |> enable_cargo_target_caches *)
     in
     (* This job triggers the debian child pipeline automatically if any
        files in the changeset is modified. It's the same as
