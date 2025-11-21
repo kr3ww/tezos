@@ -514,24 +514,10 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
       @ ubuntu_jobs @ test_debian_packages_jobs @ test_ubuntu_packages_jobs
   | Release -> debian_jobs @ ubuntu_jobs
 
-let register ~auto ~description pipeline_type =
-  let pipeline_name =
-    match (pipeline_type, auto) with
-    | Partial, false -> "debian_repository_partial"
-    | Partial, true -> "debian_repository_partial_auto"
-    | Full, _ -> "debian_repository_full"
-    | Release, _ -> "debian_repository_release"
-  in
-  let jobs = jobs pipeline_type in
-  Pipeline.register_child
-    pipeline_name
-    ~description
-    ~jobs:(job_datadog_pipeline_trace :: jobs)
-
 let child_pipeline_partial =
-  register
+  Pipeline.register_child
+    "debian_repository_partial"
     ~description:
-      "A child pipeline of 'before_merging' (and thus 'merge_train') building \
+      "A child pipeline of 'before_merging' building \
        Debian stable .deb packages."
-    ~auto:false
-    Partial
+    ~jobs:(job_datadog_pipeline_trace :: jobs Partial)
