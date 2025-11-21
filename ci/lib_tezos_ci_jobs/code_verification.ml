@@ -589,15 +589,7 @@ let jobs pipeline_type =
           whole pipeline.
          To achieve that we need to duplicate the job, because
          it needs two different sets of dependencies. *)
-    let job_debian_repository_trigger_auto =
-      trigger_job
-        ~__POS__
-        ~rules:(make_rules ~manual:No ~changes:changeset_debian_packages ())
-        ~stage:Stages.test
-        ~dependencies:dependencies_needs_start
-        Debian_repository.child_pipeline_partial_auto
-    in
-
+    (* TODO clean comment above *)
     (* rpm counterpart of the debian tests *)
     let job_rpm_repository_trigger_auto =
       trigger_job
@@ -1197,11 +1189,7 @@ let jobs pipeline_type =
     let jobs_packaging =
       match pipeline_type with
       | Before_merging | Merge_train ->
-          [
-            job_debian_repository_trigger_auto;
-            job_rpm_repository_trigger_auto;
-            job_homebrew_trigger_auto;
-          ]
+          [job_rpm_repository_trigger_auto; job_homebrew_trigger_auto]
       | Schedule_extended_test -> []
     in
     jobs_packaging @ jobs_misc @ jobs_sdk_rust @ jobs_sdk_bindings
@@ -1341,3 +1329,8 @@ let jobs pipeline_type =
     | Schedule_extended_test -> []
   in
   start_stage @ sanity @ build @ test @ coverage @ manual
+  (* apply ~changes:changeset_debian_packages ()) to all the jobs. *)
+  @
+  match pipeline_type with
+  | Before_merging | Merge_train -> Debian_repository.jobs Partial
+  | Schedule_extended_test -> []
