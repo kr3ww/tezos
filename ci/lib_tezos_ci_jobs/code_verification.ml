@@ -212,7 +212,7 @@ let job_build_x86_64_extra_exp =
     "script-inputs/experimental-executables"
   (* |> enable_cargo_cache ~policy:Pull *)
   |> enable_sccache ~policy:Pull
-  (* |> enable_cargo_target_caches ~policy:Pull *)
+  |> enable_cargo_target_caches ~policy:Pull
   |> enable_networked_cargo
   |> enable_dune_cache ~key:build_cache_key ~policy:Push
 
