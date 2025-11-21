@@ -93,6 +93,7 @@ impl L2Block {
                     .map_err(|_| DecoderError::Custom("Binary decoding error"))?;
                 Ok(L2Block::Tezlink(block))
             }
+            ChainFamily::Demo => todo!(),
         }
     }
 }

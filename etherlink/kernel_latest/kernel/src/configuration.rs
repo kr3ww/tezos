@@ -214,6 +214,13 @@ fn fetch_michelson_chain_configuration<Host: Runtime>(
     ChainConfig::new_michelson_config(chain_id)
 }
 
+fn fetch_demo_chain_configuration<Host: Runtime>(
+    _host: &mut Host,
+    chain_id: U256,
+) -> ChainConfig {
+    ChainConfig::new_demo_config(chain_id)
+}
+
 pub fn fetch_chain_configuration<Host: Runtime>(
     host: &mut Host,
     chain_id: U256,
@@ -240,6 +247,7 @@ pub fn fetch_chain_configuration<Host: Runtime>(
                 Ok(chain_id) => fetch_michelson_chain_configuration(host, chain_id),
             }
         }
+        ChainFamily::Demo => fetch_demo_chain_configuration(host, chain_id),
     }
 }
 

@@ -209,6 +209,17 @@ pub fn fetch_blueprints<Host: Runtime>(
             config.enable_fa_bridge,
             chain_config,
         ),
+        (
+            ChainConfig::Demo(_),
+            ConfigurationMode::Sequencer {
+                delayed_bridge: _,
+                delayed_inbox: _,
+                sequencer: _,
+                dal: _,
+                evm_node_flag: _,
+                max_blueprint_lookahead_in_seconds: _,
+            },
+        ) => todo!(),
         (ChainConfig::Evm(chain_config), ConfigurationMode::Proxy) => {
             fetch_proxy_blueprints(
                 host,
@@ -218,7 +229,7 @@ pub fn fetch_blueprints<Host: Runtime>(
                 chain_config,
             )
         }
-        (ChainConfig::Michelson(_), ConfigurationMode::Proxy) => {
+        (ChainConfig::Michelson(_) | ChainConfig::Demo(_), ConfigurationMode::Proxy) => {
             // Proxy mode is only available for the EVM chain.
             Ok(StageOneStatus::Done)
         }

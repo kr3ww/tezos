@@ -55,6 +55,7 @@ pub const DEMO_SAFE_STORAGE_ROOT_PATH: RefPath = RefPath::assert_from(b"/demo");
 pub enum ChainFamily {
     Evm,
     Michelson,
+    Demo,
 }
 
 impl Default for ChainFamily {
@@ -68,6 +69,7 @@ impl From<String> for ChainFamily {
         match value.as_str() {
             "Michelson" => Self::Michelson,
             "Evm" => Self::Evm,
+            "Demo" => Self::Demo,
             _ => Self::default(),
         }
     }
@@ -107,6 +109,11 @@ pub struct MichelsonChainConfig {
     chain_id: ChainId,
 }
 
+#[derive(Debug)]
+pub struct DemoChainConfig {
+    chain_id: U256,
+}
+
 pub trait BlockInProgressTrait {
     fn number(&self) -> U256;
 }
@@ -134,6 +141,7 @@ impl BlockInProgressTrait for TezBlockInProgress {
 pub enum ChainConfig {
     Evm(Box<EvmChainConfig>),
     Michelson(MichelsonChainConfig),
+    Demo(DemoChainConfig),
 }
 
 pub trait TransactionsTrait {
@@ -669,6 +677,12 @@ impl MichelsonChainConfig {
     }
 }
 
+impl DemoChainConfig {
+    pub fn create_config(chain_id: U256) -> Self {
+        Self { chain_id }
+    }
+}
+
 impl ChainConfig {
     pub fn new_evm_config(
         chain_id: U256,
@@ -688,10 +702,15 @@ impl ChainConfig {
         ChainConfig::Michelson(MichelsonChainConfig::create_config(chain_id))
     }
 
+    pub fn new_demo_config(chain_id: U256) -> Self {
+        ChainConfig::Demo(DemoChainConfig::create_config(chain_id))
+    }
+
     pub fn get_chain_family(&self) -> ChainFamily {
         match self {
             ChainConfig::Evm(_) => ChainFamily::Evm,
             ChainConfig::Michelson(_) => ChainFamily::Michelson,
+            ChainConfig::Demo(_) => ChainFamily::Demo,
         }
     }
 
@@ -701,6 +720,7 @@ impl ChainConfig {
             ChainConfig::Michelson(michelson_chain_config) => {
                 michelson_chain_config.get_chain_id()
             }
+            ChainConfig::Demo(demo_chain_config) => demo_chain_config.chain_id,
         }
     }
 }
@@ -710,6 +730,7 @@ impl Display for ChainFamily {
         match self {
             Self::Evm => write!(f, "EVM"),
             Self::Michelson => write!(f, "Michelson"),
+            Self::Demo => write!(f, "Demo"),
         }
     }
 }
@@ -741,6 +762,9 @@ impl Display for ChainConfig {
             ChainConfig::Evm(evm_chain_config) => evm_chain_config.fmt_with_family(f),
             ChainConfig::Michelson(michelson_chain_config) => {
                 michelson_chain_config.fmt_with_family(f)
+            }
+            ChainConfig::Demo(demo_chain_config) => {
+                write!(f, "{{Chain family: Demo, {demo_chain_config:?}}}")
             }
         }
     }
