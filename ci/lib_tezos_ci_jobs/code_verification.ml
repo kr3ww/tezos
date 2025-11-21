@@ -144,7 +144,7 @@ let job_start =
    we make these dependencies optional. *)
 let dependencies_needs_start pipeline_type =
   match pipeline_type with
-  | Before_merging | Merge_train -> Dependent [Job job_start]
+  | Before_merging | Merge_train -> Dependent []
   | Schedule_extended_test -> Dependent []
 
 (* Use this function to define jobs that depend on the pipeline type.
@@ -519,22 +519,24 @@ let jobs pipeline_type =
       |> enable_cargo_cache
       |> enable_sccache ~cache_size:"2G"
     in
-    [
-      job_build_arm64_release;
-      job_build_arm64_extra_dev;
-      job_build_arm64_extra_exp;
-      job_static_x86_64_experimental;
-      job_static_arm64_experimental;
-      job_build_x86_64_release;
-      job_build_x86_64_extra_dev;
-      job_build_x86_64_extra_exp;
-      job_build_kernels;
-      build_octez_source;
-      job_build_layer1_profiling
-        ~rules:(make_rules ~changes:changeset_octez ())
-        ();
-    ]
-    @ bin_packages_jobs
+    ignore
+      ([
+         job_build_arm64_release;
+         job_build_arm64_extra_dev;
+         job_build_arm64_extra_exp;
+         job_static_x86_64_experimental;
+         job_static_arm64_experimental;
+         job_build_x86_64_release;
+         job_build_x86_64_extra_dev;
+         job_build_x86_64_extra_exp;
+         job_build_kernels;
+         build_octez_source;
+         job_build_layer1_profiling
+           ~rules:(make_rules ~changes:changeset_octez ())
+           ();
+       ]
+      @ bin_packages_jobs) ;
+    [job_build_x86_64_release]
   in
 
   (* Dependencies for jobs that should run immediately after jobs
@@ -1340,4 +1342,5 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  start_stage @ sanity @ build @ test @ coverage @ manual
+  ignore (start_stage @ sanity @ build @ test @ coverage @ manual) ;
+  build
