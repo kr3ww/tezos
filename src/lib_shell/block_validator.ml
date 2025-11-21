@@ -737,6 +737,8 @@ type block_validity =
   | Inapplicable_after_validation of error trace
   | Invalid of error trace
 
+let hash_timing = ref Block_hash.Set.empty
+
 let validate_and_apply w ?canceler ?peer ?(notify_new_block = fun _ -> ())
     ~advertise_after_validation chain_db hash (header : Block_header.t)
     operations =
@@ -760,6 +762,15 @@ let validate_and_apply w ?canceler ?peer ?(notify_new_block = fun _ -> ())
             }
               (profiling_validation_prefix hash ["check_chain_liveness"])]
         in
+        (if Block_hash.Set.mem hash !hash_timing then ()
+         else
+           let t = Unix.gettimeofday () in
+           Format.eprintf
+             "------------- %f Validate and apply %a -----------@."
+             t
+             Block_hash.pp_short
+             hash ;
+           hash_timing := Block_hash.Set.add hash !hash_timing) ;
         Worker.Queue.push_request_and_wait
           w
           (Request_validation

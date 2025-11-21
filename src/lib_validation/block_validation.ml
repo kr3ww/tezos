@@ -1326,6 +1326,12 @@ module Make (Proto : Protocol_plugin.T) = struct
       ~predecessor_resulting_context_hash ~cache
       ~(block_header : Block_header.t) operations =
     let open Lwt_result_syntax in
+    let t = Unix.gettimeofday () in
+    Format.eprintf
+      "------------- %f Start validation %a -----------@."
+      t
+      Block_hash.pp_short
+      block_hash ;
     let* () =
       check_block_header
         ~predecessor_block_header
@@ -1357,22 +1363,31 @@ module Make (Proto : Protocol_plugin.T) = struct
          {verbosity = Notice; metadata = [("prometheus", "")]}
            "begin_validation"])
     in
+    let nb_op = ref 0 in
+    let known_op = ref 0 in
     let* state =
       (List.fold_left_i_es
          (fun [@warning "-27"] i state ops ->
            (List.fold_left_es
               (fun state (oph, op, check_signature) ->
-                (Proto.validate_operation
-                   ~check_signature
-                   state
-                   oph
-                   op
-                 [@profiler.record_s
-                   {
-                     verbosity = Info;
-                     metadata = [("prometheus", "validate_operation")];
-                   }
-                     ("operation : " ^ Operation_hash.to_b58check oph)]))
+                incr nb_op ;
+                if not check_signature then incr known_op
+                else
+                  Format.eprintf
+                    "%a unknown in mempool @."
+                    Operation_hash.pp
+                    oph ;
+                Proto.validate_operation
+                  ~check_signature
+                  state
+                  oph
+                  op
+                [@profiler.record_s
+                  {
+                    verbosity = Info;
+                    metadata = [("prometheus", "validate_operation")];
+                  }
+                    ("operation : " ^ Operation_hash.to_b58check oph)])
               state
               ops
             [@profiler.record_s
@@ -1381,6 +1396,11 @@ module Make (Proto : Protocol_plugin.T) = struct
          operations
        [@profiler.record_s {verbosity = Notice} "validate_operations"])
     in
+    Format.eprintf
+      "------------- %f%% (%d/%d)Known op in mempool -----------@."
+      (float_of_int !known_op /. float_of_int !nb_op *. 100.)
+      !known_op
+      !nb_op ;
     let* () =
       (Proto.finalize_validation
          state

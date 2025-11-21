@@ -564,6 +564,8 @@ let on_notify_branch w peer_id locator =
       Peer_validator.notify_branch pv locator ;
       return_ok_unit)
 
+let hash_timing = ref Block_hash.Set.empty
+
 let on_notify_head w peer_id (block_hash, header) mempool =
   let open Lwt_syntax in
   let nv = Worker.state w in
@@ -579,11 +581,35 @@ let on_notify_head w peer_id (block_hash, header) mempool =
       Store.Block.hash current_head <> block_hash
       && Store.Block.predecessor current_head <> block_hash
     then (
-      Lwt_watcher.notify nv.received_block_input block_hash ;
+      Lwt_watcher.notify
+        nv.received_block_input
+        block_hash
+      [@profiler.mark
+        {verbosity = Debug; metadata = [("prometheus", "")]}
+          [
+            Format.sprintf
+              "Non current head %s"
+              (if Mempool.is_empty mempool then "" else "with mempool");
+          ]] ;
+      (if Block_hash.Set.mem block_hash !hash_timing then ()
+       else
+         let t = Unix.gettimeofday () in
+
+         Format.eprintf
+           "------------- %f Recieved %a -----------@."
+           t
+           Block_hash.pp_short
+           block_hash ;
+         hash_timing := Block_hash.Set.add block_hash !hash_timing) ;
       with_activated_peer_validator w peer_id (fun pv ->
           Peer_validator.notify_head pv block_hash header ;
           return_ok_unit))
-    else return_ok_unit
+    else (
+      ()
+      [@profiler.mark
+        {verbosity = Debug; metadata = [("prometheus", "")]}
+          ["Discarding current or pred head"]] ;
+      return_ok_unit)
   in
   match r with
   | Ok () -> (

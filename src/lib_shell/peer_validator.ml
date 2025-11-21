@@ -267,6 +267,7 @@ let assert_acceptable_head w hash (header : Block_header.t) =
 
 let may_validate_new_head w hash (header : Block_header.t) =
   let open Lwt_result_syntax in
+  let t = Unix.gettimeofday () in
   let pv = Worker.state w in
   let chain_store = Distributed_db.chain_store pv.parameters.chain_db in
   let*! valid_block = Store.Block.is_known_valid chain_store hash in
@@ -326,6 +327,10 @@ let may_validate_new_head w hash (header : Block_header.t) =
           | `Known_valid | `Lower_fitness -> return_unit
           | `Ok ->
               let* () = assert_acceptable_head w hash header in
+              let t2 = Unix.gettimeofday () in
+              Format.eprintf
+                "------------- %f May validate new head -------------@."
+                (t2 -. t) ;
               validate_new_head w hash header
 
 let may_validate_new_branch w locator =
