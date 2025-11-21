@@ -233,7 +233,8 @@ module Build = struct
              [])
         ~variables
         ~artifacts
-        ["rm -rf .cargo/git/db"; "./scripts/ci/build_full_unreleased.sh"]
+        (* ["rm -rf .cargo/git/db"; "./scripts/ci/build_full_unreleased.sh"] *)
+        ["./scripts/ci/build_full_unreleased.sh"]
       |> enable_cargo_cache
       |> enable_sccache ~cache_size:sccache_size
       |> enable_cargo_target_caches
