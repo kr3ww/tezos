@@ -190,6 +190,7 @@ let make_l2 ~eth_bootstrap_balance ~tez_bootstrap_balance
                    Data_encoding.z
                    first_big_map_id ))
       | L2_types.EVM -> []
+      | L2_types.Demo -> []
     in
     set l2_chain_family
   in

@@ -216,6 +216,16 @@ let blueprint_applied block execution_gas process_time =
           block.hash,
           execution_gas,
           process_time )
+  | Demo block ->
+      emit
+        blueprint_application
+        ( Z.of_int32 block.number,
+          block.timestamp,
+          0,
+          Z.zero,
+          block.hash,
+          execution_gas,
+          process_time )
 
 let blueprint_replayed ~execution_gas:(Ethereum_types.Qty execution_gas)
     ~process_time ~diverged (Ethereum_types.Qty level) =

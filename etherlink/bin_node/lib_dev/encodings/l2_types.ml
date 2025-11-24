@@ -34,9 +34,12 @@ type evm_chain_family = Evm_chain_family
 
 type michelson_chain_family = Michelson_chain_family
 
+type demo_chain_family = Demo_chain_family
+
 type _ chain_family =
   | EVM : evm_chain_family chain_family
   | Michelson : michelson_chain_family chain_family
+  | Demo : demo_chain_family chain_family
 
 type ex_chain_family = Ex_chain_family : _ chain_family -> ex_chain_family
 
@@ -44,19 +47,37 @@ module Chain_family = struct
   let to_string (type f) : f chain_family -> string = function
     | EVM -> "EVM"
     | Michelson -> "Michelson"
+    | Demo -> "Demo"
 
   let of_string_exn s =
     match String.lowercase_ascii s with
     | "evm" -> Ex_chain_family EVM
     | "michelson" -> Ex_chain_family Michelson
+    | "demo" -> Ex_chain_family Demo
     | _ -> invalid_arg "Chain_family.of_string"
 
   let encoding =
     Data_encoding.string_enum
-      [("EVM", Ex_chain_family EVM); ("Michelson", Ex_chain_family Michelson)]
+      [
+        ("EVM", Ex_chain_family EVM);
+        ("Michelson", Ex_chain_family Michelson);
+        ("Demo", Ex_chain_family Demo);
+      ]
 
   let pp fmt cf = Format.fprintf fmt "%s" (to_string cf)
 end
+
+let timestamp_encoding = Time.Protocol.encoding
+
+let block_hash_encoding =
+  let open Ethereum_types in
+  let open Data_encoding in
+  conv
+    (fun (Block_hash (Hex s)) -> Hex.to_bytes_exn (`Hex s))
+    (fun b ->
+      let (`Hex s) = Hex.of_bytes b in
+      Block_hash (Hex s))
+    (Fixed.bytes 32)
 
 module Tezos_block = struct
   type t = {
@@ -80,16 +101,6 @@ module Tezos_block = struct
 
   let block_encoding : t Data_encoding.t =
     let open Data_encoding in
-    let timestamp_encoding = Time.Protocol.encoding in
-    let block_hash_encoding =
-      let open Ethereum_types in
-      conv
-        (fun (Block_hash (Hex s)) -> Hex.to_bytes_exn (`Hex s))
-        (fun b ->
-          let (`Hex s) = Hex.of_bytes b in
-          Block_hash (Hex s))
-        (Fixed.bytes 32)
-    in
     def "tezlink_block"
     @@ conv
          (fun {hash; level; parent_hash; timestamp; operations} ->
@@ -157,17 +168,67 @@ module Demo = struct
 
     let dynamic_encoding = Data_encoding.dynamic_size encoding
   end
+
+  module Block = struct
+    type t = {
+      hash : Ethereum_types.block_hash;
+      number : int32;
+      timestamp : Time.Protocol.t;
+      previous_hash : Ethereum_types.block_hash;
+      applied : (Transaction.t * bool) list;
+    }
+
+    let encoding : t Data_encoding.t =
+      let open Data_encoding in
+      def "demo_block"
+      @@ conv
+           (fun {hash; number; timestamp; previous_hash; applied} ->
+             (hash, number, timestamp, previous_hash, applied))
+           (fun (hash, number, timestamp, previous_hash, applied) ->
+             {hash; number; timestamp; previous_hash; applied})
+           (obj5
+              (req "hash" block_hash_encoding)
+              (req "number" int32)
+              (req "timestamp" timestamp_encoding)
+              (req "previous_hash" block_hash_encoding)
+              (req
+                 "applied"
+                 (list
+                    (obj2
+                       (req "tx" Transaction.dynamic_encoding)
+                       (req "status" bool)))))
+
+    let from_binary = Data_encoding.Binary.of_bytes_exn encoding
+
+    let encode (block : t) : (string, string) result =
+      Ok (Data_encoding.Binary.to_string_exn encoding block)
+
+    let decode (b : string) : (t, string) result =
+      let b = Bytes.of_string b in
+      try Ok (from_binary b) with e -> Error (Printexc.to_string e)
+
+    let genesis_parent_hash =
+      let open Ethereum_types in
+      Block_hash (Hex (String.make 64 '0'))
+  end
 end
 
-type 'a block = Eth of 'a Ethereum_types.block | Tez of Tezos_block.t
+type 'a block =
+  | Eth of 'a Ethereum_types.block
+  | Tez of Tezos_block.t
+  | Demo of Demo.Block.t
 
 let block_hash block =
-  match block with Eth block -> block.hash | Tez block -> block.hash
+  match block with
+  | Eth block -> block.hash
+  | Tez block -> block.hash
+  | Demo block -> block.hash
 
 let block_number block =
   match block with
   | Eth block -> block.number
   | Tez block -> Ethereum_types.Qty (Z.of_int32 block.level)
+  | Demo block -> Ethereum_types.Qty (Z.of_int32 block.number)
 
 let block_number_of_transactions block =
   match block with
@@ -179,19 +240,25 @@ let block_number_of_transactions block =
       in
       number_of_transactions
   | Tez _ -> 0
+  | Demo block -> List.length block.applied
 
 let block_parent block =
-  match block with Eth block -> block.parent | Tez block -> block.parent_hash
+  match block with
+  | Eth block -> block.parent
+  | Tez block -> block.parent_hash
+  | Demo block -> block.previous_hash
 
 let decode_block_hash (type f) ~(chain_family : f chain_family) bytes =
   match chain_family with
   | EVM -> Ethereum_types.decode_block_hash bytes
   | Michelson -> Tezos_block.decode_block_hash bytes
+  | Demo -> Ethereum_types.decode_block_hash bytes
 
 let genesis_parent_hash (type f) ~(chain_family : f chain_family) =
   match chain_family with
   | EVM -> Ethereum_types.genesis_parent_hash
   | Michelson -> Tezos_block.genesis_parent_hash
+  | Demo -> Demo.Block.genesis_parent_hash
 
 let block_from_bytes (type f) ~(chain_family : f chain_family) bytes =
   match chain_family with
@@ -201,3 +268,6 @@ let block_from_bytes (type f) ~(chain_family : f chain_family) bytes =
   | Michelson ->
       let tez_block = Tezos_block.block_from_binary bytes in
       Tez tez_block
+  | Demo ->
+      let demo_block = Demo.Block.from_binary bytes in
+      Demo demo_block

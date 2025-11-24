@@ -65,6 +65,12 @@ let inject_tezlink_operation_request op raw_op =
     ~input_encoding:Inject_tezlink_operation.input_encoding
     (op, raw_op)
 
+let inject_demo_transaction_request tx raw_tx =
+  construct_rpc_call
+    ~method_:Inject_demo_transaction.method_
+    ~input_encoding:Inject_demo_transaction.input_encoding
+    (tx, raw_tx)
+
 let send_raw_transaction ~keep_alive ~timeout ~base ~raw_tx =
   call_rpc_service
     ~keep_alive
@@ -102,6 +108,15 @@ let inject_tezlink_operation ~keep_alive ~timeout ~base ~op ~raw_op =
     ~path:Resto.Path.(root / "private")
     (inject_tezlink_operation_request op raw_op)
     Inject_tezlink_operation.output_encoding
+
+let inject_demo_transaction ~keep_alive ~timeout ~base ~tx ~raw_tx =
+  call_rpc_service
+    ~keep_alive
+    ~timeout
+    ~base
+    ~path:Resto.Path.(root / "private")
+    (inject_demo_transaction_request tx raw_tx)
+    Inject_demo_transaction.output_encoding
 
 let get_transaction_count_request address block_param =
   construct_rpc_call

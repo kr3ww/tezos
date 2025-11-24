@@ -89,6 +89,7 @@ let container_forward_tx (type f) ~(chain_family : f L2_types.chain_family)
   | EVM -> return @@ Services_backend_sig.Evm_tx_container (module Tx_container)
   | Michelson ->
       error_with "Proxy.container_forward_tx not implemented for Tezlink"
+  | Demo -> error_with "Proxy.container_forward_tx not implemented for Demo"
 
 let tx_queue_pop_and_inject (type f)
     (module Rollup_node_rpc : Services_backend_sig.S)
@@ -101,6 +102,8 @@ let tx_queue_pop_and_inject (type f)
     | Evm_tx_container m -> return m
     | Michelson_tx_container _ ->
         error_with "Unsupported: Tezlink + Tx_queue + Proxy mode"
+    | Demo_tx_container _ ->
+        error_with "Unsupported: Demo + Tx_queue + Proxy mode"
   in
   let maximum_cumulative_size =
     Sequencer_blueprint.maximum_usable_space_in_blueprint

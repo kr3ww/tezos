@@ -169,6 +169,15 @@ module Types = struct
                storage_version;
                etherlink_infos = etherlink_infos_default;
              })
+    | L2_types.Ex_chain_family Demo ->
+        return
+          (Session
+             {
+               state;
+               state_backend;
+               storage_version;
+               etherlink_infos = etherlink_infos_default;
+             })
 
   type parameters = {
     mode : mode;

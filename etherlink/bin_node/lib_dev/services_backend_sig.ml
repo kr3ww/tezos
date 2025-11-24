@@ -126,6 +126,8 @@ module Make (Backend : Backend) (Executor : Evm_execution.S) : S = struct
       | Apply_success {block = Eth block; _} -> return block
       | Apply_success {block = Tez _; _} ->
           failwith "Could not replay a tezlink block"
+      | Apply_success {block = Demo _; _} ->
+          failwith "Could not replay a demo block"
       | Apply_failure -> failwith "Could not replay the block"
   end
 
@@ -299,6 +301,10 @@ type 'f tx_container =
       (module Tx_container
          with type transaction_object = Tezos_types.Operation.t)
       -> L2_types.michelson_chain_family tx_container
+  | Demo_tx_container :
+      (module Tx_container
+         with type transaction_object = L2_types.Demo.Transaction.t)
+      -> L2_types.demo_chain_family tx_container
 
 (** Some functions of the Tx_container module, such as [add], have
     interfaces which actually depend on the chain family but many
@@ -328,5 +334,6 @@ let tx_container_module (type f) (tx_container : f tx_container) =
   match tx_container with
   | Evm_tx_container m -> (m :> (module Tx_container))
   | Michelson_tx_container m -> (m :> (module Tx_container))
+  | Demo_tx_container m -> (m :> (module Tx_container))
 
 type ex_tx_container = Ex_tx_container : _ tx_container -> ex_tx_container

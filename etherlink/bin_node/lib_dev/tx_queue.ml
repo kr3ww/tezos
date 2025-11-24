@@ -1345,6 +1345,13 @@ module Tezlink_tx_container =
       let chain_name = "tezlink"
     end)
 
+module Demo_tx_container =
+  Tx_container
+    (Tx_queue_types.Demo_transaction)
+    (struct
+      let chain_name = "demo"
+    end)
+
 let tx_container (type f) ~(chain_family : f L2_types.chain_family) :
     _ * f Services_backend_sig.tx_container =
   match chain_family with
@@ -1355,6 +1362,9 @@ let tx_container (type f) ~(chain_family : f L2_types.chain_family) :
       ( Tezlink_tx_container.start,
         Services_backend_sig.Michelson_tx_container
           (module Tezlink_tx_container) )
+  | Demo ->
+      ( Demo_tx_container.start,
+        Services_backend_sig.Demo_tx_container (module Demo_tx_container) )
 
 module Internal_for_tests = struct
   module Nonce_bitset = Nonce_bitset

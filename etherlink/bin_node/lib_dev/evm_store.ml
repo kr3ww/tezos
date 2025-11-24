@@ -295,6 +295,12 @@ module Q = struct
       ~decode:L2_types.Tezos_block.decode_block
       string
 
+  let demo_block =
+    custom
+      ~encode:L2_types.Demo.Block.encode
+      ~decode:L2_types.Demo.Block.decode
+      string
+
   let timestamp =
     custom
       ~encode:(fun t -> Ok (Time.Protocol.to_seconds t))
@@ -881,6 +887,10 @@ DO UPDATE SET value = excluded.value
 
     let tez_insert =
       (t3 level block_hash tezos_block ->. unit) ~name:__FUNCTION__ ~table
+      @@ {eos|INSERT INTO blocks (level, hash, block) VALUES (?, ?, ?)|eos}
+
+    let demo_insert =
+      (t3 level block_hash demo_block ->. unit) ~name:__FUNCTION__ ~table
       @@ {eos|INSERT INTO blocks (level, hash, block) VALUES (?, ?, ?)|eos}
 
     let select_with_level =
@@ -1703,6 +1713,13 @@ module Blocks = struct
       conn
       Q.Blocks.tez_insert
       (Qty (Z.of_int32 block.level), block.hash, block)
+
+  let demo_store store (block : L2_types.Demo.Block.t) =
+    with_connection store @@ fun conn ->
+    Db.exec
+      conn
+      Q.Blocks.demo_insert
+      (Qty (Z.of_int32 block.number), block.hash, block)
 
   let block_with_objects store block =
     let open Lwt_result_syntax in

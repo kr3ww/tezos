@@ -321,6 +321,11 @@ module Inject_tezlink_operation :
     with type input = Tezos_types.Operation.t * bytes
      and type output = Ethereum_types.hash
 
+module Inject_demo_transaction :
+  METHOD
+    with type input = L2_types.Demo.Transaction.t * bytes
+     and type output = Ethereum_types.hash
+
 module Durable_state_value :
   METHOD
     with type input =

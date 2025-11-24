@@ -768,6 +768,8 @@ let send_raw_transaction (type f)
           | Michelson_tx_container _ ->
               failwith
                 "Unsupported JSONRPC method in Tezlink: sendRawTransaction"
+          | Demo_tx_container _ ->
+              failwith "Unsupported JSONRPC method in Demo: sendRawTransaction"
         in
         let* tx_hash =
           Tx_container.add
@@ -960,6 +962,10 @@ let dispatch_request (type f) ~websocket
                         failwith
                           "Unsupported JSONRPC method in Tezlink: \
                            getTransactionCount"
+                    | Demo_tx_container _ ->
+                        failwith
+                          "Unsupported JSONRPC method in Demo: \
+                           getTransactionCount"
                   in
                   let* next_nonce =
                     Backend_rpc.Etherlink.nonce address block_param
@@ -1077,6 +1083,9 @@ let dispatch_request (type f) ~websocket
                     failwith
                       "Unsupported JSONRPC method in Tezlink: \
                        getTransactionByHash"
+                | Demo_tx_container _ ->
+                    failwith
+                      "Unsupported JSONRPC method in Demo: getTransactionByHash"
               in
               let* transaction_object = Tx_container.find tx_hash in
               let* transaction_object =
@@ -1302,6 +1311,8 @@ let dispatch_request (type f) ~websocket
                 | Michelson_tx_container _ ->
                     failwith
                       "Unsupported JSONRPC method in Tezlink: txpoolContent"
+                | Demo_tx_container _ ->
+                    failwith "Unsupported JSONRPC method in Demo: txpoolContent"
               in
               let* txpool_content = Tx_container.content () in
               rpc_ok txpool_content
@@ -1532,6 +1543,9 @@ let dispatch_private_request (type f) ~websocket
                       failwith
                         "Unsupported JSONRPC method in Tezlink: \
                          injectTransaction"
+                  | Demo_tx_container _ ->
+                      failwith
+                        "Unsupported JSONRPC method in Demo: injectTransaction"
                 in
                 Tx_container.add
                   ~wait_confirmation
@@ -1564,11 +1578,51 @@ let dispatch_private_request (type f) ~websocket
                     "Unsupported JSONRPC method in Etherlink: \
                      injectTezlinkOperation"
               | Michelson_tx_container m -> return m
+              | Demo_tx_container _ ->
+                  failwith
+                    "Unsupported JSONRPC method in Demo: injectTezlinkOperation"
             in
             Tx_container.add
               ~next_nonce:(Ethereum_types.Qty op.first_counter)
               op
               ~raw_tx:(Ethereum_types.hex_of_bytes raw_op)
+          in
+          match hash with
+          | Ok hash -> rpc_ok hash
+          | Error reason ->
+              rpc_error (Rpc_errors.transaction_rejected reason None)
+        in
+        build_with_input ~f module_ parameters
+    | Method (Inject_demo_transaction.Method, module_) ->
+        let open Lwt_result_syntax in
+        let f ((tx : L2_types.Demo.Transaction.t), raw_tx) =
+          Octez_telemetry.Trace.(
+            add_attrs (fun () ->
+                (* TODO: https://gitlab.com/tezos/tezos/-/issues/8014
+                   Add an attribute for Tezlink operations (in base58)
+                   instead of reusing the Etherlink hexadecimal
+                   identifier. *)
+                Telemetry.Attributes.
+                  [
+                    Transaction.hash
+                      (Tx_queue_types.Demo_transaction.hash_of_tx_object tx);
+                  ])) ;
+          let* hash =
+            let* (module Tx_container) =
+              match tx_container with
+              | Evm_tx_container _ ->
+                  failwith
+                    "Unsupported JSONRPC method in Etherlink: \
+                     injectTezlinkOperation"
+              | Michelson_tx_container _ ->
+                  failwith
+                    "Unsupported JSONRPC method in Demo: injectTezlinkOperation"
+              | Demo_tx_container m -> return m
+            in
+            Tx_container.add
+              ~next_nonce:(Ethereum_types.Qty tx.tx.counter)
+              tx
+              ~raw_tx:(Ethereum_types.hex_of_bytes raw_tx)
           in
           match hash with
           | Ok hash -> rpc_ok hash
@@ -1838,7 +1892,8 @@ let directory (type f) ~(rpc_server_family : f Rpc_types.rpc_server_family) mode
             let* _ =
               Backend.Tezlink.current_level `Main (`Head 0l) ~offset:0l
             in
-            return_unit)
+            return_unit
+        | Demo -> return_unit)
   in
 
   dir |> version |> configuration config |> evm_mode config mode

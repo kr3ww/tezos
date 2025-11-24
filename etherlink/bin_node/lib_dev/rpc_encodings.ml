@@ -898,6 +898,21 @@ module Inject_tezlink_operation = struct
   type ('input, 'output) method_ += Method : (input, output) method_
 end
 
+module Inject_demo_transaction = struct
+  type input = L2_types.Demo.Transaction.t * bytes
+
+  type output = Ethereum_types.hash
+
+  let input_encoding =
+    Data_encoding.(tup2 L2_types.Demo.Transaction.dynamic_encoding bytes)
+
+  let output_encoding = Ethereum_types.hash_encoding
+
+  let method_ = "injectDemoTransaction"
+
+  type ('input, 'output) method_ += Method : (input, output) method_
+end
+
 module Durable_state_value = struct
   type input =
     Durable_storage_path.path * Ethereum_types.Block_parameter.extended
@@ -1230,6 +1245,8 @@ let evm_unsupported_methods : string list =
 
 let michelson_supported_methods = evm_supported_methods
 
+let demo_supported_methods = evm_supported_methods
+
 let multichain_sequencer_supported_methods : (module METHOD) list =
   [
     (module Generic_block_number);
@@ -1239,12 +1256,15 @@ let multichain_sequencer_supported_methods : (module METHOD) list =
     (module Produce_block);
     (module Inject_transaction);
     (module Inject_tezlink_operation);
+    (module Inject_demo_transaction);
     (module Durable_state_value);
     (module Durable_state_subkeys);
     (module Replay_block);
   ]
 
 let michelson_unsupported_methods = evm_unsupported_methods
+
+let demo_unsupported_methods = evm_unsupported_methods
 
 let multichain_sequencer_unsupported_methods =
   let diff_methods =
@@ -1266,6 +1286,8 @@ let map_method_name (type f)
         (evm_supported_methods, evm_unsupported_methods)
     | Rpc_types.Single_chain_node_rpc_server Michelson ->
         (michelson_supported_methods, michelson_unsupported_methods)
+    | Rpc_types.Single_chain_node_rpc_server Demo ->
+        (demo_supported_methods, demo_unsupported_methods)
   in
   let disabled =
     match restrict with

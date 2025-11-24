@@ -850,6 +850,12 @@ module State = struct
     let* () = Evm_store.Blocks.tez_store conn block in
     return_nil
 
+  let store_demo_block_unsafe conn block =
+    let open Lwt_result_syntax in
+    (* Store the block itself. *)
+    let* () = Evm_store.Blocks.demo_store conn block in
+    return_nil
+
   (** [store_finalized_levels ... ~l1_level ~start_l2_level
       ~end_l2_level] will:
       - store the mapping between the [l1_level] and the
@@ -1122,6 +1128,7 @@ module State = struct
           | Tez _ ->
               (* TODO: https://gitlab.com/tezos/tezos/-/issues/7866 *)
               ()
+          | Demo _ -> ()
         in
         let* payload in
         let* () =
@@ -1151,6 +1158,9 @@ module State = struct
             | Tez block ->
                 let+ receipts = store_tez_block_unsafe conn block in
                 (* TODO: support extracting the execution gas *)
+                (Z.zero, receipts)
+            | Demo block ->
+                let+ receipts = store_demo_block_unsafe conn block in
                 (Z.zero, receipts)
           in
           return (evm_state, receipts, execution_gas)
@@ -1213,7 +1223,8 @@ module State = struct
           (Ethereum_types.Subscription.NewHeads block)
     | Tez _ ->
         (* TODO: https://gitlab.com/tezos/tezos/-/issues/7866 *)
-        ()) ;
+        ()
+    | Demo _ -> ()) ;
     Option.iter
       (fun (split_level, split_timestamp) ->
         ctxt.session.last_split_block <- Some (split_level, split_timestamp))
@@ -1334,6 +1345,7 @@ module State = struct
             in
             return (L2_types.Eth current_block)
         | Tez block -> return (L2_types.Tez block)
+        | Demo block -> return (L2_types.Demo block)
       in
 
       let*! () =
@@ -2254,6 +2266,7 @@ module Handlers = struct
               | TxFull tx_objects ->
                   List.to_seq tx_objects |> Seq.map Transaction_object.hash)
           | Tez _ -> Seq.empty
+          | Demo _ -> Seq.empty
         in
         return tx_hashes
     | Last_known_L1_level -> (

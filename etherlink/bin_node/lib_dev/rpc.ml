@@ -273,6 +273,41 @@ let container_forward_request (type f) ~(chain_family : f L2_types.chain_family)
                         "TODO: implement get_transaction_by_hash in the \
                          Tezlink case"
                   end))
+  | Demo ->
+      Services_backend_sig.Demo_tx_container
+        (module Forward_container
+                  (Tx_queue_types.Demo_transaction)
+                  (struct
+                    let public_endpoint = public_endpoint
+
+                    let private_endpoint = private_endpoint
+
+                    let keep_alive = keep_alive
+
+                    let timeout = timeout
+                  end)
+                  (struct
+                    let get_transaction_count ~keep_alive:_ ~timeout:_ ~base:_ _
+                        _ =
+                      failwith
+                        "TODO: implement get_transaction_count in the Demo \
+                         case (using counter RPC)"
+
+                    let inject_transaction ~keep_alive ~timeout ~base ~tx_object
+                        ~raw_tx ~wait_confirmation:_ =
+                      Injector.inject_demo_transaction
+                        ~keep_alive
+                        ~timeout
+                        ~base
+                        ~tx:tx_object
+                        ~raw_tx:(Bytes.of_string raw_tx)
+
+                    let get_transaction_by_hash ~keep_alive:_ ~timeout:_ ~base:_
+                        _ =
+                      failwith
+                        "TODO: implement get_transaction_by_hash in the Demo \
+                         case"
+                  end))
 
 let main ~evm_node_endpoint ?evm_node_private_endpoint
     ~(config : Configuration.t) () =

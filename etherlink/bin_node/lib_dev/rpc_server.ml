@@ -214,7 +214,9 @@ let start_public_server (type f) ~(mode : Mode.t)
                      | Error s -> failwith "%s" s
                    in
                    return hash)
-    | Single_chain_node_rpc_server EVM | Multichain_sequencer_rpc_server ->
+    | Single_chain_node_rpc_server EVM
+    | Single_chain_node_rpc_server Demo
+    | Multichain_sequencer_rpc_server ->
         return @@ Evm_directory.empty config.experimental_features.rpc_server
   in
   (* If spawn_rpc is defined, use it as intermediate *)

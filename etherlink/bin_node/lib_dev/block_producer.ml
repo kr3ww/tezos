@@ -238,6 +238,9 @@ type _ transaction_object_list =
   | Michelson_tx_objects :
       (string * Tezos_types.Operation.t) list
       -> L2_types.michelson_chain_family transaction_object_list
+  | Demo_tx_objects :
+      (string * L2_types.Demo.Transaction.t) list
+      -> L2_types.demo_chain_family transaction_object_list
 
 let produce_block_with_transactions (type f)
     ~(transactions_and_objects : f transaction_object_list option)
@@ -261,6 +264,15 @@ let produce_block_with_transactions (type f)
       produce_block_with_transactions
         ~transactions_and_objects
         ~hash_of_tx_object:Tx_queue_types.Tezlink_operation.hash_of_tx_object
+  | Demo_tx_container (module Tx_container) ->
+      let transactions_and_objects =
+        match transactions_and_objects with
+        | None -> []
+        | Some (Demo_tx_objects l) -> l
+      in
+      produce_block_with_transactions
+        ~transactions_and_objects
+        ~hash_of_tx_object:Tx_queue_types.Demo_transaction.hash_of_tx_object
 
 let validate_etherlink_tx ~maximum_cumulative_size
     (validation_state : Validation_types.validation_state) raw_tx
@@ -299,6 +311,11 @@ let validate_tezlink_op ~maximum_cumulative_size
         let*! () = Block_producer_events.operation_rejected hash msg in
         return `Drop
 
+let validate_demo_tx ~maximum_cumulative_size:_
+    (state : Validation_types.validation_state) _raw_tx
+    (_tx : L2_types.Demo.Transaction.t) =
+  Lwt_result_syntax.return (`Keep state)
+
 let pop_valid_tx (type f) ~(tx_container : f Services_backend_sig.tx_container)
     (head_info : Evm_context.head) ~maximum_cumulative_size :
     f transaction_object_list tzresult Lwt.t =
@@ -320,6 +337,17 @@ let pop_valid_tx (type f) ~(tx_container : f Services_backend_sig.tx_container)
             ~initial_validation_state
         in
         return (Michelson_tx_objects l)
+  | Demo_tx_container (module Tx_container) ->
+      let* l =
+        Tx_container.pop_transactions
+          ~maximum_cumulative_size
+          ~validate_tx:(validate_demo_tx ~maximum_cumulative_size)
+          ~initial_validation_state:
+            (Validation_types.empty_validation_state
+               ~michelson_config:Validation_types.dummy_michelson_config
+               ~evm_config:Validation_types.dummy_evm_config)
+      in
+      return (Demo_tx_objects l)
   | Evm_tx_container (module Tx_container) ->
       (* Low key optimization to avoid even checking the txpool if there is not
          enough space for the smallest transaction. *)
@@ -379,6 +407,7 @@ let produce_block_if_needed (type f) ~signer ~force ~timestamp ~delayed_hashes
     match transactions_and_objects with
     | Evm_tx_objects l -> List.length l
     | Michelson_tx_objects l -> List.length l
+    | Demo_tx_objects l -> List.length l
   in
   let n = n_txs + List.length delayed_hashes in
   if force || n > 0 then
@@ -426,6 +455,13 @@ let init_michelson_validation_state () =
        ~michelson_config:Validation_types.dummy_michelson_config
        ~evm_config:Validation_types.dummy_evm_config)
 
+let init_demo_validation_state () =
+  let open Lwt_result_syntax in
+  return
+    (Validation_types.empty_validation_state
+       ~michelson_config:Validation_types.dummy_michelson_config
+       ~evm_config:Validation_types.dummy_evm_config)
+
 let init_evm_validation_state () =
   let open Lwt_result_syntax in
   let*! head_info = Evm_context.head_info () in
@@ -460,7 +496,8 @@ let init_validation_state ~(tx_container : Services_backend_sig.ex_tx_container)
   | Ex_tx_container tx_container -> (
       match tx_container with
       | Evm_tx_container _ -> init_evm_validation_state ()
-      | Michelson_tx_container _ -> init_michelson_validation_state ())
+      | Michelson_tx_container _ -> init_michelson_validation_state ()
+      | Demo_tx_container _ -> init_demo_validation_state ())
 
 let clear_preconfirmation_data ~(state : Types.state) =
   let open Lwt_result_syntax in

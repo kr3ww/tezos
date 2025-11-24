@@ -42,9 +42,12 @@ type evm_chain_family = Evm_chain_family
 
 type michelson_chain_family = Michelson_chain_family
 
+type demo_chain_family = Demo_chain_family
+
 type 'f chain_family =
   | EVM : evm_chain_family chain_family
   | Michelson : michelson_chain_family chain_family
+  | Demo : demo_chain_family chain_family
 
 (** The type [ex_chain_family] is an
     {{:https://octez.tezos.com/docs/developer/gadt.html#building-complex-expressions}existential
@@ -124,9 +127,26 @@ module Demo : sig
 
     val dynamic_encoding : t Data_encoding.t
   end
+
+  module Block : sig
+    type t = {
+      hash : Ethereum_types.block_hash;
+      number : int32;
+      timestamp : Time.Protocol.t;
+      previous_hash : Ethereum_types.block_hash;
+      applied : (Transaction.t * bool) list;
+    }
+
+    val encode : t -> (string, string) result
+
+    val decode : string -> (t, string) result
+  end
 end
 
-type 'a block = Eth of 'a Ethereum_types.block | Tez of Tezos_block.t
+type 'a block =
+  | Eth of 'a Ethereum_types.block
+  | Tez of Tezos_block.t
+  | Demo of Demo.Block.t
 
 val block_hash : 'a block -> Ethereum_types.block_hash
 

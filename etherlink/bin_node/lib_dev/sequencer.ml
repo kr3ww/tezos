@@ -78,6 +78,20 @@ let validate_and_add_tezlink_operation
       let*! () = Events.replicate_operation_dropped hash reason in
       return_unit
 
+let validate_and_add_demo_transaction
+    ~(tx_container :
+       L2_types.demo_chain_family Services_backend_sig.tx_container) raw_tx =
+  let open Lwt_result_syntax in
+  let (Demo_tx_container (module Tx_container)) = tx_container in
+  let tx =
+    Data_encoding.Binary.of_string_exn L2_types.Demo.Transaction.encoding raw_tx
+  in
+  let raw_tx = Ethereum_types.hex_of_utf8 raw_tx in
+  let* _ =
+    Tx_container.add ~next_nonce:(Ethereum_types.Qty tx.tx.counter) tx ~raw_tx
+  in
+  return_unit
+
 let validate_and_add_tx (type f)
     ~(tx_container : f Services_backend_sig.tx_container) :
     string -> unit tzresult Lwt.t =
@@ -86,6 +100,8 @@ let validate_and_add_tx (type f)
       validate_and_add_etherlink_tx ~tx_container
   | Michelson_tx_container _ as tx_container ->
       validate_and_add_tezlink_operation ~tx_container
+  | Demo_tx_container _ as tx_container ->
+      validate_and_add_demo_transaction ~tx_container
 
 let loop_sequencer (type f) multichain
     ~(tx_container : f Services_backend_sig.tx_container) ?sandbox_config

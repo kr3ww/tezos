@@ -465,6 +465,7 @@ let cumulative_execution_gas ~base_fee_per_gas ~da_fee_per_byte ctxt =
       in
       Ethereum_types.Qty result
   | Tez _ -> return (Ethereum_types.Qty Z.zero)
+  | Demo _ -> return (Ethereum_types.Qty Z.zero)
 
 type replay_result =
   | Replay_success of {

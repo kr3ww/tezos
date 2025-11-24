@@ -46,6 +46,14 @@ val inject_tezlink_operation :
   raw_op:bytes ->
   (Ethereum_types.hash, string) result tzresult Lwt.t
 
+val inject_demo_transaction :
+  keep_alive:bool ->
+  timeout:float ->
+  base:Uri.t ->
+  tx:L2_types.Demo.Transaction.t ->
+  raw_tx:bytes ->
+  (Ethereum_types.hash, string) result tzresult Lwt.t
+
 val get_transaction_count :
   keep_alive:bool ->
   timeout:float ->
