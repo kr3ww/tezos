@@ -4,15 +4,21 @@
 
 use crate::Runtime;
 use num_traits::CheckedSub;
-use primitive_types::U256;
+use primitive_types::{H256, U256};
 use tezos_crypto_rs::{
+    blake2b::digest_256,
     hash::{ChainId, UnknownSignature},
     PublicKeySignatureVerifier,
 };
-use tezos_data_encoding::{enc::BinWriter, nom::NomReader, types::Narith};
-use tezos_smart_rollup::types::PublicKey;
+use tezos_data_encoding::{
+    enc::{BinError, BinWriter},
+    nom::NomReader,
+    types::Narith,
+};
+use tezos_smart_rollup::types::{PublicKey, Timestamp};
 use tezos_smart_rollup_host::path::{concat, OwnedPath, RefPath};
 use tezos_storage::{read_optional_nom_value, store_bin};
+use tezos_tezlink::enc_wrappers::{BlockHash, BlockNumber};
 use thiserror::Error;
 
 #[derive(Debug, PartialEq, NomReader, BinWriter)]
@@ -35,6 +41,51 @@ pub struct AppliedDemoTransaction {
     #[encoding(dynamic)]
     pub transaction: DemoTransaction,
     pub status: bool,
+}
+
+#[derive(Debug, PartialEq, NomReader, BinWriter)]
+pub struct DemoBlock {
+    hash: BlockHash,
+    pub number: BlockNumber,
+    pub timestamp: Timestamp,
+    pub previous_hash: BlockHash,
+    #[encoding(dynamic, list)]
+    pub applied: Vec<AppliedDemoTransaction>,
+}
+
+impl DemoBlock {
+    #[allow(dead_code)]
+    pub fn get_hash(&self) -> &BlockHash {
+        &self.hash
+    }
+
+    // This function must only be used on a DemoBlock whose hash field is zero
+    #[allow(dead_code)]
+    fn hash(&self) -> Result<BlockHash, BinError> {
+        let encoded_data = self.to_bytes()?;
+        let hashed_data = digest_256(&encoded_data);
+        Ok(H256::from_slice(&hashed_data).into())
+    }
+
+    #[allow(dead_code)]
+    pub fn new(
+        number: BlockNumber,
+        timestamp: Timestamp,
+        previous_hash: BlockHash,
+        applied: Vec<AppliedDemoTransaction>,
+    ) -> Result<Self, BinError> {
+        let block = Self {
+            hash: H256::zero().into(), // Placeholder, will be computed
+            number,
+            timestamp,
+            previous_hash,
+            applied,
+        };
+        Ok(Self {
+            hash: block.hash()?,
+            ..block
+        })
+    }
 }
 
 const BALANCE_PATH: RefPath = RefPath::assert_from(b"/balance");
