@@ -627,6 +627,11 @@ module Make_s
         if size = batch_size then Lwt.return_error (validated, pending)
         else
           let* checks = Prevalidation_t.partial_op_validation state op in
+          Format.printf
+            "[%f] %a partially validated@."
+            (Unix.gettimeofday ())
+            Operation_hash.pp_short
+            oph ;
           let size = size + 1 in
           let validated, pending =
             let item = (status_and_priority, oph, op, checks) in
@@ -654,6 +659,11 @@ module Make_s
           (op, (classification :> Classification.classification)))
         (Prevalidation_t.handle_partially_validated checks)
     in
+    Format.printf
+      "[%f] %a checked@."
+      (Unix.gettimeofday ())
+      Operation_hash.pp_short
+      oph ;
     (status_and_priority, oph, validation)
 
   (** [update_after_operation_validation
@@ -865,8 +875,10 @@ module Make_s
         if notify_arrival then (
           shell.worker.push_request_now (Arrived (oph, op)) ;
           Format.printf
-            "[%f] operation fetched from %a in %.3fs@."
+            "[%f] %a fetched from %a in %.3fs@."
             (Unix.gettimeofday ())
+            Operation_hash.pp_short
+            oph
             (Format.pp_print_option P2p_peer_id.pp_short)
             peer
             (Unix.gettimeofday () -. tstart)) ;
@@ -925,6 +937,11 @@ module Make_s
 
     let on_arrived (pv : types_state) oph op : (unit, Empty.t) result Lwt.t =
       let open Lwt_syntax in
+      Format.printf
+        "[%f] %a arrived@."
+        (Unix.gettimeofday ())
+        Operation_hash.pp_short
+        oph ;
       pv.shell.fetching <- Operation_hash.Set.remove oph pv.shell.fetching ;
       if already_handled ~origin:Events.Arrived pv.shell oph then return_ok_unit
       else if
@@ -947,6 +964,11 @@ module Make_s
               pv.shell.classification ;
             return_ok_unit
         | Ok parsed_op -> (
+            Format.printf
+              "[%f] %a parsed@."
+              (Unix.gettimeofday ())
+              Operation_hash.pp_short
+              oph ;
             ()
             [@profiler.overwrite
               Opentelemetry_profiler.add_event "parse_operation succeeded"] ;
