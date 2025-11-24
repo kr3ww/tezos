@@ -1,7 +1,7 @@
 SRC := $(wildcard *.sol)
 BYTECODE := $(SRC:.sol=.bin)
 FORGE_WITNESS := _build/.forge
-REQUIRED_FORGE_VERSION := 1.5.0
+REQUIRED_FORGE_VERSION := 1.5.1-dev
 
 # Different versions of forge can compile the same solidity contract
 # differently; we force a specific version of forge because the EVM

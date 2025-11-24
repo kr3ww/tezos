@@ -13,12 +13,12 @@ FROM ${IMAGE} AS rust-toolchain
 # - building the EVM kernel distributed in the tezos/tezos Docker images.
 
 # Install Taplo
-RUN cargo +1.88.0 install taplo-cli --version 0.9.3 --locked && \
+RUN cargo +1.93.1 install taplo-cli --version 0.9.3 --locked && \
     taplo --version
 
 # Install cargo-audit
-RUN cargo +1.88.0 install --locked cargo-audit --version 0.22.0 && \
+RUN cargo +1.93.1 install --locked cargo-audit --version 0.22.0 && \
     cargo audit --version
 
 # Install cargo-expand, used to test derive macros in sdk/rust/encoding-derive/
-RUN cargo +1.88.0 install cargo-expand
+RUN cargo +1.93.1 install cargo-expand

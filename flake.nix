@@ -8,18 +8,19 @@
 {
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs";
+    nixpkgs-nightly.url = "github:NixOS/nixpkgs/ba133a186ec6a3c803120d3a7edc890b29933fe7";
     flake-utils.url = "github:numtide/flake-utils";
     flake-compat.url = "https://flakehub.com/f/edolstra/flake-compat/1.tar.gz";
 
     # The Opam repository is one way how dependencies are pinned for Octez.
     opam-repository = {
       flake = false;
-      url = "github:ocaml/opam-repository";
+      url = "github:ocaml/opam-repository/bbae6532c13dae4dc7459dd1fd80ac578ce1686b";
     };
 
     # This library helps us build OCaml packages and dependencies.
     opam-nix = {
-      url = "github:tweag/opam-nix";
+      url = "github:emturner/opam-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
@@ -28,6 +29,7 @@
     {
       self,
       nixpkgs,
+      nixpkgs-nightly,
       flake-utils,
       opam-repository,
       opam-nix,
@@ -37,6 +39,7 @@
       system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
+        pkgs-nightly = nixpkgs-nightly.legacyPackages.${system};
         opam = opam-nix.lib.${system};
 
         # We use this as a fake Opam switch. Some applications will look in the Opam switch to find
@@ -112,6 +115,9 @@
 
 	      # For RISC-V kernel cross-compilation
 	      pkgsCross.riscv64.pkgsStatic.stdenv.cc
+
+              # Etherlink
+	      pkgs-nightly.foundry
             ]
             ++ (
               if stdenv.isDarwin then

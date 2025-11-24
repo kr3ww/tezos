@@ -1992,7 +1992,7 @@ mod interpreter_tests {
     use TypedValue as V;
 
     #[track_caller]
-    fn mk_0x(hex: &str) -> TypedValue {
+    fn mk_0x(hex: &str) -> TypedValue<'_> {
         V::Bytes(hex::decode(hex).unwrap_or_else(|e| panic!("Invalid hex: {e}")))
     }
 
