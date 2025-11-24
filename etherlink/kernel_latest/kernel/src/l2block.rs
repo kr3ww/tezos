@@ -9,6 +9,7 @@ use tezos_tezlink::block::TezBlock;
 use crate::{
     blueprint_storage::{BlockHeader, ChainHeader},
     chains::ChainFamily,
+    demo::DemoBlock,
 };
 
 #[derive(PartialEq, Debug)]
@@ -19,6 +20,7 @@ pub enum L2Block {
     // box the whole L2Block structure enum instead
     Etherlink(Box<EthBlock>),
     Tezlink(TezBlock),
+    Demo(DemoBlock),
 }
 
 impl L2Block {
@@ -26,6 +28,7 @@ impl L2Block {
         match self {
             Self::Etherlink(block) => block.number,
             Self::Tezlink(block) => block.number.into(),
+            Self::Demo(block) => block.number.into(),
         }
     }
 
@@ -33,6 +36,7 @@ impl L2Block {
         match self {
             Self::Etherlink(block) => block.timestamp,
             Self::Tezlink(block) => block.timestamp,
+            Self::Demo(block) => block.timestamp,
         }
     }
 
@@ -40,6 +44,7 @@ impl L2Block {
         match &self {
             Self::Etherlink(block) => block.transactions.len(),
             Self::Tezlink(block) => block.operations.len(),
+            Self::Demo(block) => block.applied.len(),
         }
     }
 
@@ -47,6 +52,7 @@ impl L2Block {
         match self {
             Self::Etherlink(block) => block.gas_used,
             Self::Tezlink(_) => U256::zero(),
+            Self::Demo(_) => U256::zero(),
         }
     }
 
@@ -54,6 +60,7 @@ impl L2Block {
         match self {
             Self::Etherlink(block) => (*block).into(),
             Self::Tezlink(block) => block.into(),
+            Self::Demo(block) => block.into(),
         }
     }
 
@@ -61,6 +68,7 @@ impl L2Block {
         match self {
             Self::Etherlink(block) => block.hash,
             Self::Tezlink(block) => block.hash.0,
+            Self::Demo(block) => block.get_hash().0,
         }
     }
 
@@ -68,6 +76,7 @@ impl L2Block {
         match self {
             Self::Etherlink(block) => Ok(block.to_bytes()),
             Self::Tezlink(block) => Ok(block.to_bytes()?),
+            Self::Demo(block) => Ok(block.to_bytes()?),
         }
     }
 
@@ -77,6 +86,7 @@ impl L2Block {
         match self {
             Self::Etherlink(block) => block.base_fee_per_gas,
             Self::Tezlink(_) => MINIMUM_BASE_FEE_PER_GAS.into(),
+            Self::Demo(_) => MINIMUM_BASE_FEE_PER_GAS.into(),
         }
     }
 
@@ -93,7 +103,11 @@ impl L2Block {
                     .map_err(|_| DecoderError::Custom("Binary decoding error"))?;
                 Ok(L2Block::Tezlink(block))
             }
-            ChainFamily::Demo => todo!(),
+            ChainFamily::Demo => {
+                let block = DemoBlock::nom_read_exact(bytes)
+                    .map_err(|_| DecoderError::Custom("Binary decoding error"))?;
+                Ok(L2Block::Demo(block))
+            }
         }
     }
 }

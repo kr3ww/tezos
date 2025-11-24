@@ -97,6 +97,10 @@ impl Event<'_> {
                 number,
                 hash: tez_block_header.hash,
             },
+            ChainHeader::Demo(demo_block_header) => Self::BlueprintApplied {
+                number,
+                hash: demo_block_header.hash,
+            },
         }
     }
 }

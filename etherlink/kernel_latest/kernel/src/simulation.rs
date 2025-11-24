@@ -424,6 +424,16 @@ impl Evaluation {
                     "Should not have found a Tezlink block".to_string(),
                 )));
             }
+            Ok(L2Block::Demo(_block)) => {
+                log!(
+                    host,
+                    Fatal,
+                    "Read a demo block when expecting an etherlink block"
+                );
+                return Err(Error::Simulation(RevmError::Custom(
+                    "Should not have found a Demo block".to_string(),
+                )));
+            }
             Err(_) => {
                 // Timestamp is taken from the simulation caller if provided.
                 // If the timestamp is missing, because of an older evm-node,

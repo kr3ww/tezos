@@ -6,6 +6,7 @@
 use crate::blueprint::Blueprint;
 use crate::chains::{ChainConfigTrait, ChainHeaderTrait, TransactionsTrait};
 use crate::configuration::{Configuration, ConfigurationMode};
+use crate::demo::DemoBlock;
 use crate::error::{Error, StorageError};
 use crate::l2block::L2Block;
 use crate::migration::allow_path_not_found;
@@ -144,6 +145,7 @@ pub struct DemoBlockHeader {
 pub enum ChainHeader {
     Tez(TezBlockHeader),
     Eth(EVMBlockHeader),
+    Demo(DemoBlockHeader),
 }
 
 impl From<EthBlock> for BlockHeader<ChainHeader> {
@@ -174,11 +176,26 @@ impl From<TezBlock> for BlockHeader<ChainHeader> {
     }
 }
 
+impl From<DemoBlock> for BlockHeader<ChainHeader> {
+    fn from(block: DemoBlock) -> Self {
+        Self {
+            blueprint_header: BlueprintHeader {
+                number: block.number.into(),
+                timestamp: block.timestamp,
+            },
+            chain_header: ChainHeader::Demo(DemoBlockHeader {
+                hash: block.get_hash().0,
+            }),
+        }
+    }
+}
+
 impl From<L2Block> for BlockHeader<ChainHeader> {
     fn from(value: L2Block) -> Self {
         match value {
             L2Block::Etherlink(block) => (*block).into(),
             L2Block::Tezlink(block) => block.into(),
+            L2Block::Demo(block) => block.into(),
         }
     }
 }
@@ -440,6 +457,9 @@ impl Encodable for ChainHeader {
             }
             Self::Tez(tez_block_header) => {
                 stream.append(tez_block_header);
+            }
+            Self::Demo(demo_block_header) => {
+                stream.append(demo_block_header);
             }
         }
     }

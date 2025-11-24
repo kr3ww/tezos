@@ -822,7 +822,9 @@ mod tests {
                 assert_eq!(first_tx, &object.hash);
                 assert!(eth_block.gas_used > U256::zero());
             }
-            L2Block::Tezlink(_) => panic!("Etherlink block was expected"),
+            L2Block::Tezlink(_) | L2Block::Demo(_) => {
+                panic!("Etherlink block was expected")
+            }
         }
     }
 }

@@ -54,20 +54,17 @@ pub struct DemoBlock {
 }
 
 impl DemoBlock {
-    #[allow(dead_code)]
     pub fn get_hash(&self) -> &BlockHash {
         &self.hash
     }
 
     // This function must only be used on a DemoBlock whose hash field is zero
-    #[allow(dead_code)]
     fn hash(&self) -> Result<BlockHash, BinError> {
         let encoded_data = self.to_bytes()?;
         let hashed_data = digest_256(&encoded_data);
         Ok(H256::from_slice(&hashed_data).into())
     }
 
-    #[allow(dead_code)]
     pub fn new(
         number: BlockNumber,
         timestamp: Timestamp,
@@ -124,7 +121,6 @@ enum DemoApplicationError {
     InsufficientBalance,
 }
 
-#[allow(dead_code)]
 pub fn apply_transaction(
     host: &mut impl Runtime,
     expected_chain_id: U256,

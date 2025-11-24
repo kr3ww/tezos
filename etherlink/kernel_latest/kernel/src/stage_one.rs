@@ -210,16 +210,27 @@ pub fn fetch_blueprints<Host: Runtime>(
             chain_config,
         ),
         (
-            ChainConfig::Demo(_),
+            ChainConfig::Demo(chain_config),
             ConfigurationMode::Sequencer {
-                delayed_bridge: _,
-                delayed_inbox: _,
-                sequencer: _,
-                dal: _,
+                delayed_bridge,
+                delayed_inbox,
+                sequencer,
+                dal,
                 evm_node_flag: _,
                 max_blueprint_lookahead_in_seconds: _,
             },
-        ) => todo!(),
+        ) => fetch_sequencer_blueprints(
+            host,
+            smart_rollup_address,
+            &config.tezos_contracts,
+            delayed_bridge.clone(),
+            delayed_inbox,
+            sequencer.clone(),
+            dal.clone(),
+            config.maximum_allowed_ticks,
+            config.enable_fa_bridge,
+            chain_config,
+        ),
         (ChainConfig::Evm(chain_config), ConfigurationMode::Proxy) => {
             fetch_proxy_blueprints(
                 host,

@@ -8,9 +8,10 @@ use crate::{
     blueprint::Blueprint,
     blueprint_storage::{
         read_current_blueprint_header, BlueprintHeader, DelayedTransactionFetchingResult,
-        EVMBlockHeader, TezBlockHeader,
+        DemoBlockHeader, EVMBlockHeader, TezBlockHeader,
     },
     delayed_inbox::DelayedInbox,
+    demo::{AppliedDemoTransaction, DemoBlock, DemoTransaction},
     error,
     fees::MINIMUM_BASE_FEE_PER_GAS,
     l2block::L2Block,
@@ -37,7 +38,7 @@ use tezos_smart_rollup::{outbox::OutboxQueue, types::Timestamp};
 use tezos_smart_rollup_host::path::{Path, RefPath};
 use tezos_tezlink::{
     block::{AppliedOperation, TezBlock},
-    enc_wrappers::BlockNumber,
+    enc_wrappers::{BlockHash, BlockNumber},
     operation::{zip_operations, Operation},
     operation_result::{
         OperationBatchWithMetadata, OperationDataAndMetadata, OperationError,
@@ -674,6 +675,211 @@ impl ChainConfigTrait for MichelsonChainConfig {
 impl MichelsonChainConfig {
     pub fn create_config(chain_id: ChainId) -> Self {
         Self { chain_id }
+    }
+}
+
+#[derive(Debug)]
+pub struct DemoTransactions(pub Vec<DemoTransaction>);
+
+pub struct DemoBlockInProgress {
+    number: BlockNumber,
+    timestamp: Timestamp,
+    previous_hash: BlockHash,
+    applied: Vec<AppliedDemoTransaction>,
+    transactions: VecDeque<DemoTransaction>,
+}
+
+impl TransactionsTrait for DemoTransactions {
+    fn extend(&mut self, other: Self) {
+        let DemoTransactions(ref mut ops) = self;
+        let DemoTransactions(other) = other;
+        ops.extend(other)
+    }
+
+    fn number_of_txs(&self) -> usize {
+        let DemoTransactions(operations) = self;
+        operations.len()
+    }
+}
+
+impl Encodable for DemoTransaction {
+    fn rlp_append(&self, stream: &mut rlp::RlpStream) {
+        if let Ok(bytes) = &self.to_bytes() {
+            bytes.rlp_append(stream)
+        }
+    }
+}
+
+impl Encodable for DemoTransactions {
+    fn rlp_append(&self, stream: &mut rlp::RlpStream) {
+        let Self(transactions) = self;
+        stream.begin_list(transactions.len());
+        for tx in transactions {
+            tx.rlp_append(stream);
+        }
+    }
+}
+
+impl Decodable for DemoTransaction {
+    fn decode(rlp: &rlp::Rlp) -> Result<Self, rlp::DecoderError> {
+        Self::nom_read_exact(rlp.as_raw())
+            .map_err(|_| rlp::DecoderError::Custom("DemoTransaction::decode failed"))
+    }
+}
+
+impl Decodable for DemoTransactions {
+    fn decode(decoder: &rlp::Rlp) -> Result<Self, rlp::DecoderError> {
+        if !decoder.is_list() {
+            return Err(rlp::DecoderError::RlpExpectedToBeList);
+        }
+        let transactions = decoder
+            .iter()
+            .map(|rlp| DemoTransaction::decode(&rlp))
+            .collect::<Result<Vec<DemoTransaction>, rlp::DecoderError>>(
+        )?;
+        Ok(DemoTransactions(transactions))
+    }
+}
+
+impl BlockInProgressTrait for DemoBlockInProgress {
+    fn number(&self) -> U256 {
+        self.number.into()
+    }
+}
+
+impl ChainHeaderTrait for DemoBlockHeader {
+    fn hash(&self) -> H256 {
+        self.hash
+    }
+
+    fn genesis_header() -> Self {
+        Self { hash: H256::zero() }
+    }
+}
+
+impl ChainConfigTrait for DemoChainConfig {
+    type Transactions = DemoTransactions;
+    type BlockInProgress = DemoBlockInProgress;
+    type ChainHeader = DemoBlockHeader;
+
+    fn get_chain_id(&self) -> U256 {
+        self.chain_id
+    }
+
+    fn get_chain_family(&self) -> ChainFamily {
+        ChainFamily::Demo
+    }
+
+    fn block_in_progress_from_blueprint(
+        &self,
+        _host: &impl Runtime,
+        _tick_counter: &crate::block::TickCounter,
+        current_block_number: U256,
+        header: Self::ChainHeader,
+        blueprint: Blueprint<Self::Transactions>,
+    ) -> anyhow::Result<Self::BlockInProgress> {
+        let DemoTransactions(transactions) = blueprint.transactions;
+        Ok(DemoBlockInProgress {
+            number: current_block_number.try_into()?,
+            timestamp: blueprint.timestamp,
+            previous_hash: header.hash.into(),
+            applied: vec![],
+            transactions: VecDeque::from(transactions),
+        })
+    }
+
+    fn fetch_hashes_from_delayed_inbox(
+        _host: &mut impl Runtime,
+        _delayed_hashes: Vec<crate::delayed_inbox::Hash>,
+        _delayed_inbox: &mut DelayedInbox,
+        current_blueprint_size: usize,
+    ) -> anyhow::Result<(DelayedTransactionFetchingResult<Self::Transactions>, usize)>
+    {
+        Ok((
+            DelayedTransactionFetchingResult::Ok(DemoTransactions(vec![])),
+            current_blueprint_size,
+        ))
+    }
+
+    fn transactions_from_bytes(
+        transactions: Vec<Vec<u8>>,
+    ) -> anyhow::Result<Self::Transactions> {
+        let transactions = transactions
+            .into_iter()
+            .map(|bytes| {
+                let decoder = rlp::Rlp::new(&bytes);
+                DemoTransaction::decode(&decoder).map_err(|decode_error| {
+                    error::Error::NomReadError(format!("{decode_error:?}"))
+                })
+            })
+            .collect::<Result<Vec<DemoTransaction>, error::Error>>()?;
+        Ok(DemoTransactions(transactions))
+    }
+
+    fn read_block_in_progress(
+        _host: &impl Runtime,
+    ) -> anyhow::Result<Option<Self::BlockInProgress>> {
+        Ok(None)
+    }
+
+    fn compute_bip<Host: Runtime>(
+        &self,
+        host: &mut Host,
+        _outbox_queue: &OutboxQueue<'_, impl Path>,
+        block_in_progress: Self::BlockInProgress,
+        _tick_counter: &mut TickCounter,
+        _sequencer_pool_address: Option<H160>,
+        _maximum_allowed_ticks: u64,
+        _tracer_input: Option<TracerInput>,
+        _da_fee_per_byte: U256,
+        _coinbase: H160,
+    ) -> anyhow::Result<BlockComputationResult> {
+        let DemoBlockInProgress {
+            number,
+            timestamp,
+            previous_hash,
+            mut applied,
+            mut transactions,
+        } = block_in_progress;
+        log!(
+            host,
+            Debug,
+            "Computing the BlockInProgress at level {}",
+            number
+        );
+
+        while !transactions.is_empty() {
+            let transaction = transactions.pop_front().ok_or(error::Error::Reboot)?;
+
+            let res =
+                crate::demo::apply_transaction(host, self.get_chain_id(), &transaction);
+            log!(host, Debug, "Tx application result: {res:?}");
+            let status = res.is_ok();
+
+            applied.push(AppliedDemoTransaction {
+                transaction,
+                status,
+            });
+        }
+
+        // Create a block from the block in progress
+        let block = DemoBlock::new(number, timestamp, previous_hash, applied)?;
+        let new_block = L2Block::Demo(block);
+        let root = self.storage_root_path();
+        crate::block_storage::store_current(host, &root, &new_block)
+            .context("Failed to store the current block")?;
+        Ok(BlockComputationResult::Finished {
+            included_delayed_transactions: vec![],
+            block: new_block,
+        })
+    }
+
+    fn start_simulation_mode(&self, _host: &mut impl Runtime) -> anyhow::Result<()> {
+        todo!()
+    }
+
+    fn storage_root_path(&self) -> RefPath {
+        DEMO_SAFE_STORAGE_ROOT_PATH
     }
 }
 

@@ -330,7 +330,13 @@ pub fn run<Host: Runtime>(host: &mut Host) -> Result<(), anyhow::Error> {
                 sequencer_pool_address,
                 trace_input,
             ),
-            chains::ChainConfig::Demo(_) => todo!(),
+            chains::ChainConfig::Demo(chain_configuration) => block::produce(
+                host,
+                &chain_configuration,
+                &mut configuration,
+                sequencer_pool_address,
+                trace_input,
+            ),
         }
         .context("Failed during stage 2")?
         {
