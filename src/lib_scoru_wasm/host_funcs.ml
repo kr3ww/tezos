@@ -1456,22 +1456,25 @@ let lookup_opt ~version name =
   let v1_and_above ty name =
     match version with
     | Wasm_pvm_state.V0 -> None
-    | V1 | V2 | V3 | V4 | V5 | V6 -> Some (ExternFunc (HostFunc (ty, name)))
+    | V1 | V2 | V3 | V4 | V5 | V6 | VExperimental ->
+        Some (ExternFunc (HostFunc (ty, name)))
   in
   let v2_and_above ty name =
     match version with
     | Wasm_pvm_state.V0 | V1 -> None
-    | V2 | V3 | V4 | V5 | V6 -> Some (ExternFunc (HostFunc (ty, name)))
+    | V2 | V3 | V4 | V5 | V6 | VExperimental ->
+        Some (ExternFunc (HostFunc (ty, name)))
   in
   let v3_and_above ty name =
     match version with
     | Wasm_pvm_state.V0 | V1 | V2 -> None
-    | V3 | V4 | V5 | V6 -> Some (ExternFunc (HostFunc (ty, name)))
+    | V3 | V4 | V5 | V6 | VExperimental ->
+        Some (ExternFunc (HostFunc (ty, name)))
   in
   let v6_and_above ty name =
     match version with
     | Wasm_pvm_state.V0 | V1 | V2 | V3 | V4 | V5 -> None
-    | V6 -> Some (ExternFunc (HostFunc (ty, name)))
+    | V6 | VExperimental -> Some (ExternFunc (HostFunc (ty, name)))
   in
   match name with
   | "read_input" ->
@@ -1629,6 +1632,7 @@ let registry ~version ~write_debug =
   | Wasm_pvm_state.V5, _ -> registry_V5 ~write_debug
   | Wasm_pvm_state.V6, Noop -> registry_V6_noop
   | Wasm_pvm_state.V6, _ -> registry_V6 ~write_debug
+  | Wasm_pvm_state.VExperimental, _ -> registry_V6 ~write_debug
 
 module Internal_for_tests = struct
   let metadata_size = Int32.to_int metadata_size
