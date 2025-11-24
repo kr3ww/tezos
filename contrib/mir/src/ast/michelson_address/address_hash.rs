@@ -1,11 +1,8 @@
-/******************************************************************************/
-/*                                                                            */
-/* SPDX-License-Identifier: MIT                                               */
-/* Copyright (c) [2023] Serokell <hi@serokell.io>                             */
-/*                                                                            */
-/******************************************************************************/
+// Copyright (c) [2023] Serokell <hi@serokell.io>
+//
+// SPDX-License-Identifier: MIT
 
-// commit no coloration
+// commit with coloration
 
 //! Structures for [Tezos
 //! address](https://docs.tezos.com/smart-contracts/data-types/primitive-data-types#addresses)
