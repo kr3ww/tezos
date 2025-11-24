@@ -522,10 +522,18 @@ let on_validation_request w peer start_testchain active_chains spawn_child block
   else
     let* previous = Store.Chain.set_head chain_store block in
     () [@profiler.overwrite profiling_section (`Block block, [])] ;
-    let () =
-      if is_bootstrapped nv then
-        Distributed_db.Advertise.current_head nv.chain_db block
-    in
+    (* let () = *)
+    (*   if is_bootstrapped nv then *)
+    (*     let () = *)
+    (*       let t = Unix.gettimeofday () in *)
+    (*       Format.eprintf *)
+    (*         "%a ------------ Advertise current head is bootstrapped \ *)
+    (*          ----------@." *)
+    (*         (Format.pp_print_option (Ptime.pp_rfc3339 ~frac_s:3 ())) *)
+    (*         (Ptime.of_float_s t) *)
+    (*     in *)
+    (*     Distributed_db.Advertise.current_head nv.chain_db block *)
+    (* in *)
     let*! () =
       if start_testchain then
         may_switch_test_chain w active_chains spawn_child chain_store block
