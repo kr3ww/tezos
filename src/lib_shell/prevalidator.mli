@@ -115,7 +115,8 @@ val rpc_directory : t option Tezos_rpc.Directory.t
 module Internal_for_tests : sig
   module Tools : sig
     type tools = {
-      advertise_current_head : mempool:Mempool.t -> Store.Block.t -> unit;
+      advertise_current_mempool :
+        peer:P2p_peer_id.t -> mempool:Mempool.t -> Store.Block.t -> unit;
       chain_tools : Store.Block.t Prevalidator_classification.chain_tools;
       fetch :
         ?peer:P2p_peer.Id.t ->

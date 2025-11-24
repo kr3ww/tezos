@@ -91,10 +91,10 @@ module Tools = struct
       that are used in various places of the mempool. Gathered here so that we can test
       the mempool without requiring a full-fledged [Distributed_db]/[Store.Chain_store]. *)
   type tools = {
-    advertise_current_head : mempool:Mempool.t -> Store.Block.t -> unit;
-        (** [advertise_current_head mempool head] sends a
-            [Current_head (chain_id, head_header, mempool)] message to all known
-            active peers for the chain being considered. *)
+    advertise_current_mempool :
+      peer:P2p_peer_id.t -> mempool:Mempool.t -> Store.Block.t -> unit;
+        (** [advertise_current_mempool peer mempool head] sends a
+            [Current_head (chain_id, head_header, mempool)] message to the [peer]. *)
     chain_tools : Store.Block.t Classification.chain_tools;
         (** Lower-level tools provided by {!Prevalidator_classification} *)
     fetch :
@@ -163,6 +163,8 @@ type ('protocol_data, 'a) types_state_shell = {
   mutable mempool : Mempool.t;
   mutable advertisement : [`Pending of Mempool.t | `None];
   mutable banned_operations : Operation_hash.Set.t;
+  mutable valid_operation_by_peers :
+    ([`Active | `Deactivated] * Operation_hash.Set.t) P2p_peer_id.Map.t;
   worker : Tools.worker_tools;
 }
 
@@ -1098,6 +1100,18 @@ module Make_s
 
     let on_notify (shell : ('operation_data, _) types_state_shell) peer mempool
         =
+      shell.valid_operation_by_peers <-
+        P2p_peer_id.Map.update
+          peer
+          (function
+            | None -> Some (`Active, mempool.Mempool.known_valid)
+            | Some (_status, valid_operations) ->
+                Some
+                  ( `Active,
+                    Operation_hash.Set.union
+                      valid_operations
+                      mempool.Mempool.known_valid ))
+          shell.valid_operation_by_peers ;
       let may_fetch_operation = may_fetch_operation shell (Some peer) in
       let () =
         Operation_hash.Set.iter may_fetch_operation mempool.Mempool.known_valid
@@ -1165,6 +1179,17 @@ module Make_s
           new_pending_operations
           (Pending_ops.empty, 0)
       in
+      let pending_ophs = Pending_ops.hashes new_pending_operations in
+      pv.shell.valid_operation_by_peers <-
+        P2p_peer_id.Map.filter_map
+          (fun _peer (status, valid_operations) ->
+            match status with
+            | `Deactivated -> None
+            | `Active ->
+                Some
+                  ( `Deactivated,
+                    Operation_hash.Set.inter valid_operations pending_ophs ))
+          pv.shell.valid_operation_by_peers ;
       let*! () = Events.(emit operations_to_reclassify) nb_pending in
       pv.shell.pending <- new_pending_operations ;
       set_mempool pv.shell Mempool.empty
@@ -1178,9 +1203,46 @@ module Make_s
           (* In this case, mempool is not empty, but let's avoid advertising
              empty mempools in case this invariant is broken. *)
           if not (Mempool.is_empty mempool) then
-            shell.parameters.tools.advertise_current_head
-              ~mempool
-              shell.predecessor
+            (* let t = Unix.gettimeofday () in *)
+            (* Format.eprintf *)
+            (*   "%a ++++++++++++ Advertise current mempool with %d operations to \ *)
+            (*    %d peers ++++++++++++@." *)
+            (*   (Format.pp_print_option (Ptime.pp_rfc3339 ~frac_s:3 ())) *)
+            (*   (Ptime.of_float_s t) *)
+            (*   (Operation_hash.Set.cardinal mempool.known_valid) *)
+            (*   (P2p_peer_id.Map.cardinal shell.valid_operation_by_peers) ; *)
+            (* let tmp = ref 0 in *)
+            P2p_peer_id.Map.iter
+              (fun peer (_status, valid_operations) ->
+                let known_valid =
+                  Operation_hash.Set.diff
+                    mempool.Mempool.known_valid
+                    (Operation_hash.Set.inter
+                       mempool.Mempool.known_valid
+                       valid_operations)
+                in
+                if not (Operation_hash.Set.is_empty known_valid) then
+                  (* incr tmp ; *)
+                  (* let () = *)
+                  (*   Format.eprintf *)
+                  (*     "%a ++++++++++++ Advertise current mempool with %d \ *)
+                  (*      operations to %a ++++++++++++@." *)
+                  (*     (Format.pp_print_option (Ptime.pp_rfc3339 ~frac_s:3 ())) *)
+                  (*     (Ptime.of_float_s t) *)
+                  (*     (Operation_hash.Set.cardinal known_valid) *)
+                  (*     P2p_peer_id.pp_short *)
+                  (*     peer *)
+                  (* in *)
+                  shell.parameters.tools.advertise_current_mempool
+                    ~peer
+                    ~mempool:{mempool with known_valid}
+                    shell.predecessor)
+              shell.valid_operation_by_peers
+
+    (* Format.eprintf *)
+    (*   "++++++++++++ Advertise current mempool to %d peers \ *)
+            (*    ++++++++++++@." *)
+    (*   !tmp *)
 
     (* If [flush_if_validated] is [true], removing a validated
        operation triggers a flush of the mempool. Because flushing may
@@ -1827,6 +1889,7 @@ module Make
           pending = Pending_ops.empty;
           advertisement = `None;
           banned_operations = Operation_hash.Set.empty;
+          valid_operation_by_peers = P2p_peer_id.Map.empty;
           worker = mk_worker_tools w;
         }
       in
@@ -1919,8 +1982,8 @@ module Make
 end
 
 let mk_tools chain_db : Tools.tools =
-  let advertise_current_head ~mempool bh =
-    Distributed_db.Advertise.current_head chain_db ~mempool bh
+  let advertise_current_mempool ~peer ~mempool bh =
+    Distributed_db.Advertise.current_mempool chain_db peer ~mempool bh
   in
   let chain_tools = mk_chain_tools chain_db in
   let fetch ?peer ?timeout oph =
@@ -1940,7 +2003,7 @@ let mk_tools chain_db : Tools.tools =
     Store.Chain.set_mempool chain_store ~head mempool
   in
   {
-    advertise_current_head;
+    advertise_current_mempool;
     chain_tools;
     fetch;
     read_block;

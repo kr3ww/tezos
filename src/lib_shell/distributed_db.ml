@@ -483,6 +483,13 @@ module Advertise = struct
       chain_db.reader_chain_db.active_connections
       (Message.Current_head (chain_id, Store.Block.header head, mempool))
 
+  let current_mempool chain_db peer ?(mempool = Mempool.empty) head =
+    let chain_id = Store.Chain.chain_id chain_db.reader_chain_db.chain_store in
+    let meta = P2p.get_peer_metadata chain_db.global_db.p2p peer in
+    Peer_metadata.incr meta (Sent_request Operations) ;
+    try_send chain_db peer
+    @@ Message.Current_head (chain_id, Store.Block.header head, mempool)
+
   let validated_head chain_db ?excluding_peers ?(mempool = Mempool.empty) header
       =
     let p2p = chain_db.global_db.p2p in

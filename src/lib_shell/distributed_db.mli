@@ -143,6 +143,9 @@ module Advertise : sig
       the identifier for this [chain_db]. *)
   val current_head : chain_db -> ?mempool:Mempool.t -> Store.Block.t -> unit
 
+  val current_mempool :
+    chain_db -> P2p_peer_id.t -> ?mempool:Mempool.t -> Store.Block.t -> unit
+
   (** [validated_head chain_db ?mempool head] sends a [Current_head
      (chain_id, head_header, mempool)] message to all known active
      peers for this chain. If [mempool] isn't specified, or if remote
