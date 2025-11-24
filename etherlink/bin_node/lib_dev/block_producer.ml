@@ -646,6 +646,8 @@ let preconfirm_transactions ~(state : Types.state) ~transactions ~timestamp =
               operation
           in
           (res, Broadcast.Michelson raw)
+      | Tx_queue_types.Demo _tx ->
+          return (`Keep validation_state, Broadcast.Demo raw)
     in
     match res with
     | `Drop -> (validation_state, rev_txns)

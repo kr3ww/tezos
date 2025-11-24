@@ -54,7 +54,7 @@ type session_state = {
           only once the commits in Irmin and SQlite have been confirmed. *)
   mutable future_block_state : future_block_state option;
       (** This value starts at None to prevent inclusion confirmation
-          handling on an incomplete stream after startup. 
+          handling on an incomplete stream after startup.
           In the case where we find a divergence between the next_blueprint_number
           and the one received by Next_block_info, we lock single transaction executions
           by setting this to None again. *)
@@ -915,6 +915,8 @@ module State = struct
               return rlp
           | Broadcast.Common (Michelson _op) ->
               failwith "Michelson operations can not be executed individually"
+          | Broadcast.Common (Demo _tx) ->
+              failwith "Demo transactions can not be executed individually"
           | Broadcast.Delayed tx ->
               return (Evm_events.Delayed_transaction.to_rlp tx)
         in

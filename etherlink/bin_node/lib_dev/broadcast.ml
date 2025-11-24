@@ -12,7 +12,7 @@ let blueprint_watcher : Blueprint_types.Legacy.with_events Lwt_watcher.input =
 
 let create_blueprint_stream () = Lwt_watcher.create_stream blueprint_watcher
 
-type common_transaction = Evm of string | Michelson of string
+type common_transaction = Evm of string | Michelson of string | Demo of string
 
 let common_transaction =
   let open Data_encoding in
@@ -30,6 +30,12 @@ let common_transaction =
         (obj2 (req "kind" (constant "michelson")) (req "transaction" string))
         (function Michelson ts -> Some ((), ts) | _ -> None)
         (fun ((), ts) -> Michelson ts);
+      case
+        ~title:"Demo"
+        (Tag 2)
+        (obj2 (req "kind" (constant "demo")) (req "transaction" string))
+        (function Demo ts -> Some ((), ts) | _ -> None)
+        (fun ((), ts) -> Demo ts);
     ]
 
 type transaction =

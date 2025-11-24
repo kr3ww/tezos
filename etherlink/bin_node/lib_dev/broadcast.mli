@@ -11,7 +11,7 @@
 val create_blueprint_stream :
   unit -> Blueprint_types.Legacy.with_events Lwt_stream.t * Lwt_watcher.stopper
 
-type common_transaction = Evm of string | Michelson of string
+type common_transaction = Evm of string | Michelson of string | Demo of string
 
 (** Preconfirmed transaction can either be internal or coming from the delayed inbox *)
 type transaction =

@@ -121,6 +121,7 @@ let on_inclusion (txn : Broadcast.transaction) =
         let*! () = Events.inclusion (Transaction_object.hash obj) in
         return_unit
     | Common (Michelson _op) -> return_unit
+    | Common (Demo _op) -> return_unit
     | Delayed {hash; _} ->
         let*! () = Events.inclusion hash in
         return_unit

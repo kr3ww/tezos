@@ -8,6 +8,7 @@
 type transaction_object_t =
   | Evm of Transaction_object.t
   | Michelson of Tezos_types.Operation.t
+  | Demo of L2_types.Demo.Transaction.t
 
 module type L2_transaction = sig
   type t
@@ -58,3 +59,6 @@ module Tezlink_operation :
   L2_transaction
     with type t = Tezos_types.Operation.t
      and type nonce = tezlink_batch_nonces
+
+module Demo_transaction :
+  L2_transaction with type t = L2_types.Demo.Transaction.t and type nonce = Z.t

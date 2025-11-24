@@ -8,6 +8,7 @@
 type transaction_object_t =
   | Evm of Transaction_object.t
   | Michelson of Tezos_types.Operation.t
+  | Demo of L2_types.Demo.Transaction.t
 
 module type L2_transaction = sig
   type t
@@ -123,6 +124,51 @@ module Tezlink_operation :
   let to_transaction_object_t t = Michelson t
 
   module AddressMap = Map.Make (Signature.Public_key_hash)
+
+  let make_txpool ~pending:_ ~queued:_ : Transaction_object.txqueue_content =
+    {
+      pending = Ethereum_types.AddressMap.empty;
+      queued = Ethereum_types.AddressMap.empty;
+    }
+end
+
+module Demo_transaction :
+  L2_transaction with type t = L2_types.Demo.Transaction.t and type nonce = Z.t =
+struct
+  type t = L2_types.Demo.Transaction.t
+
+  type address = Signature.public_key
+
+  type nonce = Z.t
+
+  let address_encoding = Signature.Public_key.encoding
+
+  let hash_of_tx_object (tx : t) =
+    let bytes =
+      Data_encoding.Binary.to_bytes_exn L2_types.Demo.Transaction.encoding tx
+    in
+    let hash = Tezos_crypto.Hashed.Operation_hash.hash_bytes [bytes] in
+    let (`Hex hex) = Operation_hash.to_hex hash in
+    Ethereum_types.Hash (Ethereum_types.Hex hex)
+
+  let address_to_string = Signature.Public_key.to_b58check
+
+  let from_address_of_tx_object (tx : t) = tx.tx.sender
+
+  let bitset_add_nonce bitset counter = Nonce_bitset.add bitset ~nonce:counter
+
+  let bitset_remove_nonce bitset counter =
+    Nonce_bitset.remove bitset ~nonce:counter
+
+  let next_nonce counter = Z.succ counter
+
+  let nonce_to_z_opt counter = Some counter
+
+  let nonce_of_tx_object (tx : t) = tx.tx.counter
+
+  let to_transaction_object_t t = Demo t
+
+  module AddressMap = Map.Make (Signature.Public_key)
 
   let make_txpool ~pending:_ ~queued:_ : Transaction_object.txqueue_content =
     {
