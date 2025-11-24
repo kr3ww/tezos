@@ -106,6 +106,26 @@ module Tezos_block : sig
   val decode_block : string -> (t, string) result
 end
 
+module Demo : sig
+  module Transaction : sig
+    type unsigned = {
+      sender : Signature.public_key;
+      receiver : Signature.public_key;
+      amount : Z.t;
+      counter : Z.t;
+      chain_id : int32;
+    }
+
+    val unsigned_encoding : unsigned Data_encoding.t
+
+    type t = {tx : unsigned; signature : Signature.signature}
+
+    val encoding : t Data_encoding.t
+
+    val dynamic_encoding : t Data_encoding.t
+  end
+end
+
 type 'a block = Eth of 'a Ethereum_types.block | Tez of Tezos_block.t
 
 val block_hash : 'a block -> Ethereum_types.block_hash

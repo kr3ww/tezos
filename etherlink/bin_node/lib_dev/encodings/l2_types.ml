@@ -118,6 +118,47 @@ module Tezos_block = struct
     try Ok (block_from_binary b) with e -> Error (Printexc.to_string e)
 end
 
+module Demo = struct
+  module Transaction = struct
+    type unsigned = {
+      sender : Signature.public_key;
+      receiver : Signature.public_key;
+      amount : Z.t;
+      counter : Z.t;
+      chain_id : int32;
+    }
+
+    let unsigned_encoding : unsigned Data_encoding.t =
+      let open Data_encoding in
+      def "demo_transaction_unsigned"
+      @@ conv
+           (fun {sender; receiver; amount; counter; chain_id} ->
+             (sender, receiver, amount, counter, chain_id))
+           (fun (sender, receiver, amount, counter, chain_id) ->
+             {sender; receiver; amount; counter; chain_id})
+           (obj5
+              (req "sender" Signature.Public_key.encoding)
+              (req "receiver" Signature.Public_key.encoding)
+              (req "amount" n)
+              (req "counter" n)
+              (req "chain_id" int32))
+
+    type t = {tx : unsigned; signature : Signature.signature}
+
+    let encoding : t Data_encoding.t =
+      let open Data_encoding in
+      def "demo_transaction"
+      @@ conv
+           (fun {tx; signature} -> (tx, signature))
+           (fun (tx, signature) -> {tx; signature})
+           (obj2
+              (req "tx" unsigned_encoding)
+              (req "signature" Signature.encoding))
+
+    let dynamic_encoding = Data_encoding.dynamic_size encoding
+  end
+end
+
 type 'a block = Eth of 'a Ethereum_types.block | Tez of Tezos_block.t
 
 let block_hash block =
