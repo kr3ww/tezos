@@ -37,3 +37,8 @@ val write_message : Bytes.t Eio.Stream.t -> bytes -> unit
     *)
 val run :
   (Bytes.t Eio.Stream.t -> Bytes.t Eio.Stream.t -> 'a -> unit) -> 'a -> t
+
+(** [shutdown t] cleanly shuts down the worker by cancelling its dedicated
+    switch. This causes the worker fiber to stop and any blocked operations
+    (like [Stream.take]) to raise [Eio.Cancel.Cancelled]. *)
+val shutdown : t -> unit
