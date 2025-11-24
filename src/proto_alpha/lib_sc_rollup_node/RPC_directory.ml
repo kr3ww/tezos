@@ -146,6 +146,38 @@ let simulate_messages (node_ctxt : Node_context.ro) block ~reveal_pages
       {state_hash; status; output; inbox_level; num_ticks; insights}
 
 let () =
+  Block_helpers_directory.register0
+    Sc_rollup_services.Block.Helpers.state_mem_proof
+  @@ fun (node_ctxt, block) {key} () ->
+  let open Lwt_result_syntax in
+  let* ctxt = Node_context.checkout_context node_ctxt block in
+  let path = String.split_on_char '/' key in
+  let f state =
+    let open Lwt_syntax in
+    let* content = Context.PVMState.lookup state path in
+    return (state, content)
+  in
+  let*! proof = Context.PVMState.produce_proof ctxt f in
+  match proof with
+  | None -> failwith "Could not generate proof"
+  | Some (proof, _content) -> return proof
+
+let () =
+  Block_helpers_directory.register0
+    Sc_rollup_services.Block.Helpers.verify_state_mem_proof
+  @@ fun (node_ctxt, _block) {key} proof ->
+  let open Lwt_result_syntax in
+  let pvm_impl = Pvm.context node_ctxt.kind in
+  let path = String.split_on_char '/' key in
+  let f state =
+    let open Lwt_syntax in
+    let* content = Context.PVMState.lookup state path in
+    return (state, content)
+  in
+  let* _state, content = Context.PVMState.verify_proof pvm_impl proof f in
+  return content
+
+let () =
   Block_directory.register0 Sc_rollup_services.Block.status
   @@ fun (node_ctxt, block) () () ->
   let open Lwt_result_syntax in

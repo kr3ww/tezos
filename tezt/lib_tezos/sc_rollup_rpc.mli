@@ -156,6 +156,7 @@ type 'output_type durable_state_operation =
   | Length : int64 option durable_state_operation
   | Subkeys : string list durable_state_operation
   | Values : (string * string) list durable_state_operation
+  | Proof : JSON.t durable_state_operation
 
 (** RPC: [GET global/block/<block>/durable/<pvm_kind>/<operation>] gets the
     corresponding durable PVM state information (depending on [operation]) mapped to [key] for the [block]
@@ -167,6 +168,18 @@ val get_global_block_durable_state_value :
   key:string ->
   unit ->
   'a RPC_core.t
+
+(** RPC: [POST global/block/<block>/durable/<pvm_kind>/verify_proof] verifies
+    the proof for corresponding durable PVM state information mapped to [key]
+    for the [block] (default ["head"]). Returns the value mapped to key in the
+    proof. *)
+val post_global_block_durable_state_verify_proof :
+  ?block:string ->
+  pvm_kind:string ->
+  key:string ->
+  proof:RPC_core.data ->
+  unit ->
+  string option RPC_core.t
 
 (** RPC: [POST local/batcher/injection] injects the [messages] in the
     queue the rollup node's batcher and returns the list of message

@@ -797,6 +797,32 @@ module Encodings = struct
                 blocks_since_cemented = b;
               });
       ]
+
+  let state_proof : Context_sigs.proof Data_encoding.t =
+    let json =
+      def "state_proof.json" ~title:"JSON state proof representation"
+      @@ conv
+           (function
+             | Context_sigs.Json json | Both {json; _} -> Lazy.force json
+             | Binary _ ->
+                 (* Always built as Both *)
+                 assert false)
+           (fun json -> Json (lazy json))
+           json
+    in
+    let binary =
+      def "state_proof.binary" ~title:"Serialized state proof representation"
+      @@ conv
+           (function
+             | Context_sigs.Binary binary | Both {binary; _} ->
+                 Lazy.force binary
+             | Json _ ->
+                 (* Always built as Both *)
+                 assert false)
+           (fun binary -> Binary (lazy binary))
+           Variable.bytes
+    in
+    splitted ~json ~binary
 end
 
 module Arg = struct

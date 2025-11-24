@@ -234,6 +234,7 @@ type 'output_type durable_state_operation =
   | Length : int64 option durable_state_operation
   | Subkeys : string list durable_state_operation
   | Values : (string * string) list durable_state_operation
+  | Proof : JSON.t durable_state_operation
 
 let string_of_durable_state_operation (type a) (x : a durable_state_operation) =
   match x with
@@ -241,6 +242,7 @@ let string_of_durable_state_operation (type a) (x : a durable_state_operation) =
   | Length -> "length"
   | Subkeys -> "subkeys"
   | Values -> "values"
+  | Proof -> "proof"
 
 let get_global_block_durable_state_value ?(block = "head") ~pvm_kind ~operation
     ~key () =
@@ -252,6 +254,7 @@ let get_global_block_durable_state_value ?(block = "head") ~pvm_kind ~operation
     | Value -> as_string_opt
     | Length -> as_int64_opt
     | Subkeys -> fun json -> List.map as_string (as_list json)
+    | Proof -> Fun.id
     | Values ->
         fun json ->
           List.map
@@ -264,6 +267,15 @@ let get_global_block_durable_state_value ?(block = "head") ~pvm_kind ~operation
     GET
     ["global"; "block"; block; "durable"; pvm_kind; op]
     (f operation)
+
+let post_global_block_durable_state_verify_proof ?(block = "head") ~pvm_kind
+    ~key ~proof () =
+  make
+    ~query_string:[("key", String.trim key)]
+    POST
+    ~data:proof
+    ["global"; "block"; block; "durable"; pvm_kind; "verify_proof"]
+    JSON.as_string_opt
 
 let post_local_batcher_injection ?order ?drop_duplicate ~messages () =
   let data =

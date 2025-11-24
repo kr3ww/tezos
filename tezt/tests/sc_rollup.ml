@@ -5187,6 +5187,26 @@ let test_rpcs ~kind
         Check.((number_values = elements) (list (tuple2 string string)))
           ~error_msg:"/numbers has %L but should contain values for %R" ;
 
+        let* state_proof =
+          Sc_rollup_node.RPC.call sc_rollup_node ~rpc_hooks
+          @@ Sc_rollup_rpc.get_global_block_durable_state_value
+               ~pvm_kind:kind
+               ~operation:Sc_rollup_rpc.Proof
+               ~key:"/readonly/kernel/env/reboot_counter"
+               ()
+        in
+
+        let* counter =
+          Sc_rollup_node.RPC.call sc_rollup_node ~rpc_hooks
+          @@ Sc_rollup_rpc.post_global_block_durable_state_verify_proof
+               ~pvm_kind:kind
+               ~key:"/readonly/kernel/env/reboot_counter"
+               ~proof:(Data (JSON.unannotate state_proof))
+               ()
+        in
+        Check.((counter = Some "e9030000") (option string))
+          ~error_msg:"Invalid reboot counter from state proof" ;
+
         unit
     | "riscv" -> unit
     | _ -> failwith "incorrect kind"

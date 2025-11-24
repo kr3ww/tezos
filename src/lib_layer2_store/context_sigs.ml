@@ -1,26 +1,9 @@
 (*****************************************************************************)
 (*                                                                           *)
-(* Open Source License                                                       *)
-(* Copyright (c) 2021 Nomadic Labs, <contact@nomadic-labs.com>               *)
-(* Copyright (c) 2023 Marigold <contact@marigold.dev>                        *)
-(*                                                                           *)
-(* Permission is hereby granted, free of charge, to any person obtaining a   *)
-(* copy of this software and associated documentation files (the "Software"),*)
-(* to deal in the Software without restriction, including without limitation *)
-(* the rights to use, copy, modify, merge, publish, distribute, sublicense,  *)
-(* and/or sell copies of the Software, and to permit persons to whom the     *)
-(* Software is furnished to do so, subject to the following conditions:      *)
-(*                                                                           *)
-(* The above copyright notice and this permission notice shall be included   *)
-(* in all copies or substantial portions of the Software.                    *)
-(*                                                                           *)
-(* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR*)
-(* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,  *)
-(* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL   *)
-(* THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER*)
-(* LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING   *)
-(* FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER       *)
-(* DEALINGS IN THE SOFTWARE.                                                 *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* SPDX-FileCopyrightText: 2021-2024 Nomadic Labs <contact@nomadic-labs.com> *)
+(* SPDX-FileCopyrightText: 2023-2024 Marigold <contact@marigold.dev>         *)
+(* SPDX-FileCopyrightText: 2024 Functori <contact@functori.com>              *)
 (*                                                                           *)
 (*****************************************************************************)
 
@@ -70,6 +53,11 @@ type ('a, 'repo, 'tree) t = {
   tree : 'tree;
 }
   constraint 'a = [< `Read | `Write > `Read]
+
+type proof =
+  | Json of Ezjsonm.value lazy_t
+  | Binary of bytes lazy_t
+  | Both of {json : Ezjsonm.value lazy_t; binary : bytes lazy_t}
 
 module type S = sig
   type tree
@@ -165,6 +153,16 @@ module type S = sig
       the updated context. Note: [set] does not perform any write on disk, this
       information must be committed using {!val:commit}. *)
     val set : 'a t -> value -> 'a t Lwt.t
+
+    (** [produce_proof ctxt f] produces and returns a proof for the execution
+      of [f] on the PVM state of [ctxt]. *)
+    val produce_proof :
+      _ t -> (value -> (value * 'a) Lwt.t) -> (proof * 'a) option Lwt.t
+
+    (** [verify_proof proof f] verifies that [f] produces the proof [proof] and
+      returns the resulting [tree]. *)
+    val verify_proof :
+      proof -> (value -> (value * 'a) Lwt.t) -> (value * 'a) tzresult Lwt.t
   end
 
   module Internal_for_tests : sig

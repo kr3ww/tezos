@@ -1,25 +1,8 @@
 (*****************************************************************************)
 (*                                                                           *)
-(* Open Source License                                                       *)
-(* Copyright (c) 2021 Nomadic Labs, <contact@nomadic-labs.com>               *)
-(*                                                                           *)
-(* Permission is hereby granted, free of charge, to any person obtaining a   *)
-(* copy of this software and associated documentation files (the "Software"),*)
-(* to deal in the Software without restriction, including without limitation *)
-(* the rights to use, copy, modify, merge, publish, distribute, sublicense,  *)
-(* and/or sell copies of the Software, and to permit persons to whom the     *)
-(* Software is furnished to do so, subject to the following conditions:      *)
-(*                                                                           *)
-(* The above copyright notice and this permission notice shall be included   *)
-(* in all copies or substantial portions of the Software.                    *)
-(*                                                                           *)
-(* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR*)
-(* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,  *)
-(* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL   *)
-(* THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER*)
-(* LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING   *)
-(* FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER       *)
-(* DEALINGS IN THE SOFTWARE.                                                 *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* SPDX-FileCopyrightText: 2024 Nomadic Labs <contact@nomadic-labs.com>      *)
+(* SPDX-FileCopyrightText: 2024 Functori <contact@functori.com>              *)
 (*                                                                           *)
 (*****************************************************************************)
 
@@ -223,6 +206,67 @@ module PVMState = struct
         let+ ctxt = Pvm_Context_Impl.PVMState.set {index; tree} o2.pvmstate in
         Context {o1 with index = ctxt.index; tree = ctxt.tree}
     | _ -> err_implementation_mismatch ~expected:o1.impl_name ~got:o2.impl_name
+
+  let produce_proof
+      (Context
+        {
+          pvm_context_impl = (module Pvm_Context_Impl);
+          index;
+          tree;
+          equality_witness;
+          impl_name;
+          _;
+        }) (f : value -> (value * 'a) Lwt.t) :
+      (Context_sigs.proof * 'a) option Lwt.t =
+    let f : Pvm_Context_Impl.tree -> (Pvm_Context_Impl.tree * 'a) Lwt.t =
+     fun pvmstate ->
+      let open Lwt_syntax in
+      let pvmstate =
+        make_pvmstate
+          ~pvm_context_impl:(module Pvm_Context_Impl)
+          ~equality_witness
+          ~impl_name
+          ~pvmstate
+      in
+      let* PVMState c, res = f pvmstate in
+      match equiv equality_witness c.equality_witness with
+      | Some Refl, Some Refl ->
+          return ((c.pvmstate : Pvm_Context_Impl.tree), res)
+      | _ -> err_implementation_mismatch ~expected:impl_name ~got:c.impl_name
+    in
+    Pvm_Context_Impl.PVMState.produce_proof {index; tree} f
+
+  let verify_proof (module Pvm_Context_Impl : Context_sigs.S)
+      (proof : Context_sigs.proof) (f : value -> (value * 'a) Lwt.t) =
+    let f : Pvm_Context_Impl.tree -> (Pvm_Context_Impl.tree * 'a) Lwt.t =
+     fun pvmstate ->
+      let open Lwt_syntax in
+      let pvmstate =
+        make_pvmstate
+          ~pvm_context_impl:(module Pvm_Context_Impl)
+          ~equality_witness:Pvm_Context_Impl.equality_witness
+          ~impl_name:Pvm_Context_Impl.impl_name
+          ~pvmstate
+      in
+      let* PVMState c, res = f pvmstate in
+      match equiv Pvm_Context_Impl.equality_witness c.equality_witness with
+      | Some Refl, Some Refl ->
+          return ((c.pvmstate : Pvm_Context_Impl.tree), res)
+      | _ ->
+          err_implementation_mismatch
+            ~expected:Pvm_Context_Impl.impl_name
+            ~got:c.impl_name
+    in
+    let open Lwt_result_syntax in
+    let* pvmstate, res = Pvm_Context_Impl.PVMState.verify_proof proof f in
+    let pvmstate =
+      make_pvmstate
+        ~pvm_context_impl:(module Pvm_Context_Impl)
+        ~equality_witness:Pvm_Context_Impl.equality_witness
+        ~impl_name:Pvm_Context_Impl.impl_name
+        ~pvmstate
+    in
+    return (pvmstate, res)
 end
 
 module Internal_for_tests = struct

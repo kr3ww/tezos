@@ -1,31 +1,17 @@
 (*****************************************************************************)
 (*                                                                           *)
-(* Open Source License                                                       *)
-(* Copyright (c) 2022 DaiLambda, Inc. <contact@dailambda.jp>                 *)
-(*                                                                           *)
-(* Permission is hereby granted, free of charge, to any person obtaining a   *)
-(* copy of this software and associated documentation files (the "Software"),*)
-(* to deal in the Software without restriction, including without limitation *)
-(* the rights to use, copy, modify, merge, publish, distribute, sublicense,  *)
-(* and/or sell copies of the Software, and to permit persons to whom the     *)
-(* Software is furnished to do so, subject to the following conditions:      *)
-(*                                                                           *)
-(* The above copyright notice and this permission notice shall be included   *)
-(* in all copies or substantial portions of the Software.                    *)
-(*                                                                           *)
-(* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR*)
-(* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,  *)
-(* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL   *)
-(* THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER*)
-(* LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING   *)
-(* FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER       *)
-(* DEALINGS IN THE SOFTWARE.                                                 *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* SPDX-FileCopyrightText: 2022 DaiLambda, Inc. <contact@dailambda.jp>        *)
+(* SPDX-FileCopyrightText: 2024 Functori <contact@functori.com>              *)
 (*                                                                           *)
 (*****************************************************************************)
 
 (* Using vanilla Data_encoding.  Easier to parse but less efficient *)
 module Make_V1 (Conf : sig
   val entries : int
+
+  val hash_encoding :
+    Tezos_context_sigs.Context.Proof_types.hash Data_encoding.t
 end) =
 struct
   open Tezos_context_sigs.Context.Proof_types
@@ -42,7 +28,7 @@ struct
 
   let step_encoding : step Data_encoding.t = Bounded.string' Hex 255
 
-  let hash_encoding = Context_hash.encoding
+  let hash_encoding = Conf.hash_encoding
 
   let index_encoding = uint8
 
@@ -482,6 +468,9 @@ end
 (* Using `Data_encoding.Compact`. Harder to parse but more efficient *)
 module Make_V2 (Conf : sig
   val entries : int
+
+  val hash_encoding :
+    Tezos_context_sigs.Context.Proof_types.hash Data_encoding.t
 end) =
 struct
   open Tezos_context_sigs.Context.Proof_types
@@ -994,21 +983,61 @@ struct
 end
 
 module V1 = struct
-  module Tree32 = Make_V1 (struct
+  module MakeTree32 (Conf : sig
+    val hash_encoding :
+      Tezos_context_sigs.Context.Proof_types.hash Data_encoding.t
+  end) =
+  Make_V1 (struct
+    include Conf
+
     let entries = 32
   end)
 
-  module Tree2 = Make_V1 (struct
+  module MakeTree2 (Conf : sig
+    val hash_encoding :
+      Tezos_context_sigs.Context.Proof_types.hash Data_encoding.t
+  end) =
+  Make_V1 (struct
+    include Conf
+
     let entries = 2
+  end)
+
+  module Tree32 = MakeTree32 (struct
+    let hash_encoding = Context_hash.encoding
+  end)
+
+  module Tree2 = MakeTree2 (struct
+    let hash_encoding = Context_hash.encoding
   end)
 end
 
 module V2 = struct
-  module Tree32 = Make_V2 (struct
+  module MakeTree32 (Conf : sig
+    val hash_encoding :
+      Tezos_context_sigs.Context.Proof_types.hash Data_encoding.t
+  end) =
+  Make_V2 (struct
+    include Conf
+
     let entries = 32
   end)
 
-  module Tree2 = Make_V2 (struct
+  module MakeTree2 (Conf : sig
+    val hash_encoding :
+      Tezos_context_sigs.Context.Proof_types.hash Data_encoding.t
+  end) =
+  Make_V2 (struct
+    include Conf
+
     let entries = 2
+  end)
+
+  module Tree32 = MakeTree32 (struct
+    let hash_encoding = Context_hash.encoding
+  end)
+
+  module Tree2 = MakeTree2 (struct
+    let hash_encoding = Context_hash.encoding
   end)
 end
