@@ -134,10 +134,15 @@ let rec launch_worker_with_domains table ~requested_domains domains =
 let make_worker () =
   let table = Worker.create_table Queue in
   Eio.Lazy.from_fun ~cancel:`Protect @@ fun () ->
-  launch_worker_with_domains
-    table
-    ~requested_domains:!desired_domains
-    !desired_domains
+  (* Ensure any exception during launch leaves the lazy in a consistent state. *)
+  try
+    launch_worker_with_domains
+      table
+      ~requested_domains:!desired_domains
+      !desired_domains
+  with exn ->
+    (* Avoid leaving the lazy in Undefined; propagate after reset by caller. *)
+    raise exn
 
 let worker_lock = Eio.Mutex.create ()
 
@@ -155,10 +160,15 @@ let get_worker () =
       | Some w -> w
       | None ->
           let w =
-            try Eio.Lazy.force !worker
-            with exn ->
-              worker := make_worker () ;
-              raise exn
+            try Eio.Lazy.force !worker with
+            | CamlinternalLazy.Undefined ->
+                (* Reset and retry once if the lazy was left undefined. *)
+                worker := make_worker () ;
+                Eio.Lazy.force !worker
+            | exn ->
+                (* Reset and propagate other errors. *)
+                worker := make_worker () ;
+                raise exn
           in
           worker_instance := Some w ;
           w)
