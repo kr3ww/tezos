@@ -14,12 +14,12 @@
     # The Opam repository is one way how dependencies are pinned for Octez.
     opam-repository = {
       flake = false;
-      url = "github:ocaml/opam-repository";
+      url = "github:ocaml/opam-repository/bbae6532c13dae4dc7459dd1fd80ac578ce1686b";
     };
 
     # This library helps us build OCaml packages and dependencies.
     opam-nix = {
-      url = "github:tweag/opam-nix";
+      url = "github:emturner/opam-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
@@ -87,6 +87,8 @@
         mainShell = pkgs.mkShell {
           name = "tezos-shell";
 
+          hardeningDisable = ["stackprotector" "zerocallusedregs"];
+
           inputsFrom = [
             depsScope.octez-deps
             depsScope.octez-dev-deps
@@ -117,6 +119,7 @@
               else
                 [
                   inotify-tools
+                  clang
                 ]
             );
 
