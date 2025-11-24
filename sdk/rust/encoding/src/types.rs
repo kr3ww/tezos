@@ -641,4 +641,67 @@ mod tests {
         let bytes: Bytes = serde_json::from_value(json).unwrap();
         assert_eq!(bytes, Bytes(vec![0xde, 0xad, 0xbe, 0xef]));
     }
+
+    #[derive(PartialEq, Debug, Clone)]
+    enum Ty {
+        A,
+        B,
+    }
+
+    impl Default for Ty {
+        fn default() -> Self {
+            Self::A
+        }
+    }
+
+    impl<'a> crate::nom::NomReader<'a> for Ty {
+        fn nom_read(input: &'a [u8]) -> crate::nom::NomResult<'a, Self> {
+            use nom::{branch::alt, bytes::complete::tag, combinator::map};
+            alt((
+                map(tag(&[0x00][..]), |_| Self::A),
+                map(tag(&[0x01][..]), |_| Self::B),
+            ))(input)
+        }
+    }
+
+    impl crate::enc::BinWriter for Ty {
+        fn bin_write(&self, out: &mut Vec<u8>) -> crate::enc::BinResult {
+            use crate::enc::put_byte;
+            match self {
+                Self::A => put_byte(&0x00, out),
+                Self::B => put_byte(&0x01, out),
+            };
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn test_with_default_value_nom_read() {
+        let input = hex::decode("00").unwrap();
+        assert_eq!(
+            <WithDefaultValue<Ty>>::nom_read_exact(&input).unwrap(),
+            Ty::default().into()
+        );
+
+        let input = hex::decode("ff00").unwrap();
+        assert_eq!(
+            <WithDefaultValue<Ty>>::nom_read_exact(&input).unwrap(),
+            Ty::A.into()
+        );
+
+        let input = hex::decode("ff01").unwrap();
+        assert_eq!(
+            <WithDefaultValue<Ty>>::nom_read_exact(&input).unwrap(),
+            Ty::B.into()
+        );
+    }
+
+    #[test]
+    fn test_with_default_value_bin_write() {
+        let t: WithDefaultValue<Ty> = Ty::A.into();
+        assert_eq!(t.to_bytes().unwrap(), hex::decode("00").unwrap());
+
+        let t: WithDefaultValue<Ty> = Ty::B.into();
+        assert_eq!(t.to_bytes().unwrap(), hex::decode("ff01").unwrap());
+    }
 }
