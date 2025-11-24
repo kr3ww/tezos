@@ -5,6 +5,8 @@
 /*                                                                            */
 /******************************************************************************/
 
+// commit no coloration
+
 //! Structures for [Tezos
 //! address](https://docs.tezos.com/smart-contracts/data-types/primitive-data-types#addresses)
 //! hash part, i.e. the part without the entrypoint.
