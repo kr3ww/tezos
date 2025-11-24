@@ -134,6 +134,12 @@ pub struct TezBlockHeader {
     pub hash: H256,
 }
 
+// Part of the block header which is specific of the Demo chain.
+#[derive(PartialEq, Debug, Clone)]
+pub struct DemoBlockHeader {
+    pub hash: H256,
+}
+
 #[derive(PartialEq, Debug, Clone)]
 pub enum ChainHeader {
     Tez(TezBlockHeader),
@@ -402,6 +408,23 @@ impl Encodable for TezBlockHeader {
 
 impl Decodable for TezBlockHeader {
     fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
+        rlp_helpers::check_list(decoder, 1)?;
+        let mut it = decoder.iter();
+        let hash = decode_field(&rlp_helpers::next(&mut it)?, "hash")?;
+        Ok(Self { hash })
+    }
+}
+
+impl Encodable for DemoBlockHeader {
+    fn rlp_append(&self, stream: &mut rlp::RlpStream) {
+        let Self { hash } = self;
+        stream.begin_list(1);
+        stream.append(hash);
+    }
+}
+
+impl Decodable for DemoBlockHeader {
+    fn decode(decoder: &rlp::Rlp) -> Result<Self, rlp::DecoderError> {
         rlp_helpers::check_list(decoder, 1)?;
         let mut it = decoder.iter();
         let hash = decode_field(&rlp_helpers::next(&mut it)?, "hash")?;
