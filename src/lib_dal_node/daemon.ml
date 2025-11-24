@@ -795,17 +795,28 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
   (* Activate the p2p instance. *)
   let shards_store = Store.shards store in
   let gs =
-    connect_gossipsub_with_p2p
-      proto_parameters
-      gs_worker
-      transport_layer
-      shards_store
-      ctxt
-      amplificator
-      ~verbose:config.verbose
+    if points = [] then
+      let*! () = Event.emit_resolved_bootstrap_no_points () in
+      (* Skip gossipsub/p2p activation when no peers are configured, but keep the
+         process alive by returning a never-resolving promise. *)
+      let never, _wakeup = Lwt.wait () in
+      never
+    else
+      connect_gossipsub_with_p2p
+        proto_parameters
+        gs_worker
+        transport_layer
+        shards_store
+        ctxt
+        amplificator
+        ~verbose:config.verbose
   in
   let*! () =
-    Gossipsub.Transport_layer.activate ~additional_points:points transport_layer
+    if points = [] then Lwt.return_unit
+    else
+      Gossipsub.Transport_layer.activate
+        ~additional_points:points
+        transport_layer
   in
   let*! () = Event.emit_p2p_server_is_ready ~point:listen_addr in
   (* Start collecting stats related to the Gossipsub worker. *)

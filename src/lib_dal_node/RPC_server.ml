@@ -223,43 +223,25 @@ module Slots_handlers = struct
                    (Store.Commitment_indexed_cache.find_opt
                       (Store.not_yet_published_cache store)
                       commitment) ->
-              let () = Format.printf "%s@." __LOC__ in
-              let t, u = Lwt.wait () in
-              let p =
-                Tezos_bees.Task_worker.launch_task
-                  ~on_completion:(fun res ->
-                    Lwt_eio.run_lwt (fun () ->
-                        Lwt.wakeup u res ;
-                        Lwt.return_unit))
-                  "post_slot"
-                  (fun () -> Unix.sleep 1)
-                  ()
-              in
-              assert (p = true) ;
-              let*! _t = t in
+              Format.eprintf
+                "[post_slot dummy] cache hit; launching dummy task@." ;
+              Format.pp_print_flush Format.err_formatter () ;
+              (* Fire-and-forget dummy task on the main switch; ignore result to
+                 keep RPC responsive. *)
+              Lwt.async (fun () ->
+                  Lwt_eio.run_eio (fun () ->
+                      Tezos_bees.Hive.run_on_main (fun () ->
+                          ignore
+                            (Tezos_bees.Task_worker.launch_task
+                               ~on_completion:(fun _ -> ())
+                               "post_slot"
+                               (fun () -> Unix.sleep 1)
+                               ())) ;
+                      ())) ;
               return (commitment, commitment_proof)
           | _ ->
-              let () = Format.printf "%s@." __LOC__ in
-              (* let t, u = Lwt.wait () in *)
-              (* let p = *)
-              (*   Tezos_bees.Task_worker.launch_task *)
-              (*     ~on_completion:(fun res -> *)
-              (*       Lwt_eio.run_lwt (fun () -> *)
-              (*           Lwt.wakeup u res ; *)
-              (*           Lwt.return_unit)) *)
-              (*     "post_slot" *)
-              (*     (fun () -> *)
-              (*       build_commitment_and_proof *)
-              (*         ctxt *)
-              (*         query *)
-              (*         ~slot *)
-              (*         ~slots_cache *)
-              (*         store) *)
-              (*     () *)
-              (* in *)
-              (* assert (p = true) ; *)
-              (* let*! t = t in *)
-              (* t *)
+              Format.eprintf "[post_slot] cache miss; building slot@." ;
+              Format.pp_print_flush Format.err_formatter () ;
               build_commitment_and_proof ctxt query ~slot ~slots_cache store)
 
   let get_slot_commitment ctxt slot_level slot_index () () =
