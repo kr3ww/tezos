@@ -49,6 +49,8 @@ pub const ETHERLINK_SAFE_STORAGE_ROOT_PATH: RefPath =
 
 pub const TEZLINK_SAFE_STORAGE_ROOT_PATH: RefPath = RefPath::assert_from(b"/tezlink");
 
+pub const DEMO_SAFE_STORAGE_ROOT_PATH: RefPath = RefPath::assert_from(b"/demo");
+
 #[derive(Clone, Copy, Debug)]
 pub enum ChainFamily {
     Evm,

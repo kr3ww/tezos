@@ -53,6 +53,7 @@ mod configuration;
 mod dal;
 mod dal_slot_import_signal;
 mod delayed_inbox;
+mod demo;
 mod error;
 mod event;
 mod evm_node_entrypoint;
