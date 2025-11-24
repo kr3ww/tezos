@@ -149,7 +149,7 @@ let jobs =
       ~__POS__
       ~name:"oc.base-images.rockylinux"
       ~image_name:"rockylinux"
-      ~base_name:"rockylinux/rockylinux"
+      ~base_name:"rockylinux/rockylinux:$RELEASE"
       ~matrix:rockylinux_matrix
       ~changes
       ~version:Images.Base_images.rpm_version

@@ -184,7 +184,7 @@ oc.base-images.rockylinux:
   variables:
     DOCKER_VERSION: 24.0.7
     DISTRIBUTION: rockylinux
-    IMAGE_PATH: rockylinux/rockylinux
+    IMAGE_PATH: rockylinux/rockylinux:$RELEASE
     PLATFORM: linux/amd64,linux/arm64
     VERSION: "1.0"
   parallel:
