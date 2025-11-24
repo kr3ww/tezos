@@ -170,8 +170,9 @@ let jobs =
         ~__POS__
         ~name:"oc.base-images.rust"
         ~image_name:"debian-rust"
-        ~base_name:"debian"
+        ~base_name:(base_dep_img "debian")
         ~matrix:[("RELEASE", ["trixie"])]
+        ~dependencies:(Dependent [Job job_debian_based_images])
         ~compilation:Native
         ~version:Images.Base_images.rust_toolchain_version
         ~changes
@@ -203,7 +204,8 @@ let jobs =
       ~__POS__
       ~name:"oc.base-images.debian-homebrew"
       ~image_name:"debian-homebrew"
-      ~base_name:"debian"
+      ~base_name:(base_dep_img "debian")
+      ~dependencies:(Dependent [Job job_debian_based_images])
       ~matrix:[("RELEASE", ["trixie"])]
       ~compilation:Amd64_only
       ~changes
