@@ -1254,6 +1254,8 @@ struct
 
     let v5 = Tezos_scoru_wasm.Wasm_pvm_state.V5
 
+    let v_experimental = Tezos_scoru_wasm.Wasm_pvm_state.VExperimental
+
     module Make
         (Tree : Context.TREE with type key = string list and type value = bytes) =
     struct
