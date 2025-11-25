@@ -6,6 +6,12 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+let initial_blocks_to_ignore = ref 3
+
+type fetching_times = {sum : float; count : int; count_blocks : int}
+
+let fetching_times = ref {sum = 0.; count = 0; count_blocks = 0}
+
 (** Minimal delay between two mempool advertisements *)
 let advertisement_delay = 0.1
 
@@ -874,6 +880,13 @@ module Make_s
     | Ok op ->
         if notify_arrival then (
           shell.worker.push_request_now (Arrived (oph, op)) ;
+          let fetch_time = Unix.gettimeofday () -. tstart in
+          fetching_times :=
+            {
+              sum = !fetching_times.sum +. fetch_time;
+              count = !fetching_times.count + 1;
+              count_blocks = !fetching_times.count_blocks;
+            } ;
           Format.printf
             "[%f] %a fetched from %a in %.3fs@."
             (Unix.gettimeofday ())
@@ -881,7 +894,7 @@ module Make_s
             oph
             (Format.pp_print_option P2p_peer_id.pp_short)
             peer
-            (Unix.gettimeofday () -. tstart)) ;
+            fetch_time) ;
         Lwt.return_unit
     | Error err -> (
         (* Make sure to remove the operation from fetching if the
@@ -1165,6 +1178,18 @@ module Make_s
       Format.printf
         "@.@.@.@.@.@.[%f] --------------- FLUSH --------------------@."
         (Unix.gettimeofday ()) ;
+      if !initial_blocks_to_ignore > 0 then (
+        decr initial_blocks_to_ignore ;
+        fetching_times := {sum = 0.; count = 0; count_blocks = 0})
+      else (
+        fetching_times :=
+          {!fetching_times with count_blocks = !fetching_times.count_blocks + 1} ;
+        Format.printf
+          "average fetching time: %.3fs over %d operations in %d mempools@."
+          (!fetching_times.sum /. Float.of_int !fetching_times.count)
+          !fetching_times.count
+          !fetching_times.count_blocks) ;
+
       let old_predecessor = pv.shell.predecessor in
       pv.shell.predecessor <- new_predecessor ;
       pv.shell.live_blocks <- new_live_blocks ;
