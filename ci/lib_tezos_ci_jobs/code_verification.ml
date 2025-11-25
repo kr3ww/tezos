@@ -541,16 +541,7 @@ let jobs pipeline_type =
           whole pipeline.
          To achieve that we need to duplicate the job, because
          it needs two different sets of dependencies. *)
-    (* TODO clean comment above *)
-    (* rpm counterpart of the debian tests *)
-    let job_rpm_repository_trigger_auto =
-      trigger_job
-        ~__POS__
-        ~rules:(make_rules ~manual:No ~changes:changeset_rpm_packages ())
-        ~stage:Stages.test
-        ~dependencies:dependencies_needs_start
-        Rpm_repository.child_pipeline_partial_auto
-    in
+    (* TODO clean and move comment above in either let manual section or at the end of the job list *)
 
     let job_homebrew_trigger_auto =
       trigger_job
@@ -708,8 +699,7 @@ let jobs pipeline_type =
 
     let jobs_packaging =
       match pipeline_type with
-      | Before_merging | Merge_train ->
-          [job_rpm_repository_trigger_auto; job_homebrew_trigger_auto]
+      | Before_merging | Merge_train -> [job_homebrew_trigger_auto]
       | Schedule_extended_test -> []
     in
     jobs_packaging @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_install_octez
@@ -841,11 +831,17 @@ let jobs pipeline_type =
     | Schedule_extended_test -> []
   in
   start_stage @ sanity @ build @ test @ manual
-  (* apply ~changes:changeset_debian_packages ()) to all the jobs. *)
+  (* Debian jobs *)
+  @ (match pipeline_type with
+    | Before_merging | Merge_train ->
+        Debian_repository.jobs Partial
+        |> List.map (Tezos_ci.Helpers.add_changeset changeset_debian_packages)
+    | Schedule_extended_test -> [])
   @
+  (* Rpm jobs *)
   match pipeline_type with
   | Before_merging | Merge_train ->
-      Debian_repository.jobs Partial
-      |> List.map (Tezos_ci.Helpers.add_changeset changeset_debian_packages)
+      Rpm_repository.jobs Partial
+      |> List.map (Tezos_ci.Helpers.add_changeset changeset_rpm_packages)
   | Schedule_extended_test -> []
 

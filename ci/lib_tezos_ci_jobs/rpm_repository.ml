@@ -397,12 +397,3 @@ let child_pipeline_partial =
        Rocky Linux 9.3 .rpm packages."
     ~auto:false
     Partial
-
-let child_pipeline_partial_auto =
-  register
-    ~description:
-      "A child pipeline of 'before_merging' (and thus 'merge_train') building \
-       Rockylinux 9.3 .rpm packages. Starts automatically on certain \
-       conditions."
-    ~auto:true
-    Partial
