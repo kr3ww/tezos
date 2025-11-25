@@ -324,6 +324,11 @@ module Changeset : sig
   val ( @ ) : t -> t -> t
 end
 
+(** Helpers to modify the internals of a {!tezos_job}. *)
+module Helpers : sig
+  val add_changeset : tezos_job -> Changeset.t -> tezos_job
+end
+
 (** A job dependency.
 
     - A job that depends on [Job j] will not start until [j] finishes.
