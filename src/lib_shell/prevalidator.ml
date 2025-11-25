@@ -6,7 +6,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-let initial_blocks_to_ignore = ref 20
+let initial_blocks_to_ignore = ref 100
 
 type fetching_times = {sum : float; count : int; count_blocks : int}
 
@@ -1136,7 +1136,9 @@ module Make_s
           {!fetching_times with count_blocks = !fetching_times.count_blocks + 1} ;
         if
           !fetching_times.count_blocks <= 10
-          || !fetching_times.count_blocks mod 10 = 0
+          || !fetching_times.count_blocks <= 200
+             && !fetching_times.count_blocks mod 10 = 0
+          || !fetching_times.count_blocks mod 100 = 0
         then
           Format.printf
             "average fetching time: %.3fs over %d operations in %d mempools@."
