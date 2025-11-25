@@ -164,6 +164,7 @@ let run_baker (module Plugin : Protocol_plugin_sig.S)
         pre_emptive_forge_time;
         remote_calls_timeout;
         allow_signing_delay;
+        extra_nodes;
       } baking_mode sources cctxt =
   let open Lwt_result_syntax in
   Octez_baking_common.Signing_delay.enforce_signing_delay_gating
@@ -209,4 +210,5 @@ let run_baker (module Plugin : Protocol_plugin_sig.S)
     ?data_dir:baking_mode
     ~keep_alive
     ~state_recorder
+    ~extra_nodes
     sources
