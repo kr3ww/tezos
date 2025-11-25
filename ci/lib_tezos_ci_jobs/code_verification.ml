@@ -688,12 +688,7 @@ let jobs pipeline_type =
       [job_test_sdk_bindings]
     in
 
-    let jobs_packaging =
-      match pipeline_type with
-      | Before_merging | Merge_train -> []
-      | Schedule_extended_test -> []
-    in
-    jobs_packaging @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_install_octez
+      jobs_sdk_rust @ jobs_sdk_bindings @ jobs_install_octez
   in
 
   (* Manual jobs *)
@@ -821,24 +816,19 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  start_stage @ sanity @ build @ test @ manual
-  (* Debian jobs *)
-  @ (match pipeline_type with
-    | Before_merging | Merge_train ->
-        Debian_repository.jobs Partial
-        |> List.map (Tezos_ci.Helpers.add_changeset changeset_debian_packages)
-    | Schedule_extended_test -> [])
-  (* Rpm jobs *)
-  @ (match pipeline_type with
-    | Before_merging | Merge_train ->
-        Rpm_repository.jobs Partial
-        |> List.map (Tezos_ci.Helpers.add_changeset changeset_rpm_packages)
-    | Schedule_extended_test -> [])
-  (* Homebrew jobs *)
-  @
-  match pipeline_type with
-  | Before_merging | Merge_train ->
-      Homebrew.jobs Full
-      |> List.map (Tezos_ci.Helpers.add_changeset changeset_homebrew)
-  | Schedule_extended_test -> []
 
+  start_stage @ sanity @ build @ test @ manual
+  @
+  (* packaging jobs *)
+  match pipeline_type with
+  | Schedule_extended_test -> [] (* all in daily pipelines *)
+  | Before_merging | Merge_train ->
+      (* Debian jobs *)
+      (Debian_repository.jobs Partial
+      |> List.map (Tezos_ci.Helpers.add_changeset changeset_debian_packages))
+      (* Rpm jobs *)
+      @ (Rpm_repository.jobs Partial
+        |> List.map (Tezos_ci.Helpers.add_changeset changeset_rpm_packages))
+      (* Homebrew jobs *)
+      @ (Homebrew.jobs Full
+        |> List.map (Tezos_ci.Helpers.add_changeset changeset_homebrew))
