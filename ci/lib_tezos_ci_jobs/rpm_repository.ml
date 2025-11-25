@@ -376,24 +376,10 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
       @ test_rockylinux_packages_jobs
   | Release -> rockylinux_jobs @ fedora_jobs
 
-let register ~auto ~description pipeline_type =
-  let pipeline_name =
-    match (pipeline_type, auto) with
-    | Partial, false -> "rpm_repository_partial"
-    | Partial, true -> "rpm_repository_partial_auto"
-    | Full, _ -> "rpm_repository_full"
-    | Release, _ -> "rpm_repository_release"
-  in
-  let jobs = jobs pipeline_type in
-  Pipeline.register_child
-    pipeline_name
-    ~description
-    ~jobs:(job_datadog_pipeline_trace :: jobs)
-
 let child_pipeline_partial =
-  register
+  Pipeline.register_child
+    "rpm_repository_partial"
     ~description:
-      "A child pipeline of 'before_merging' (and thus 'merge_train') building \
+      "A child pipeline of 'before_merging' building \
        Rocky Linux 9.3 .rpm packages."
-    ~auto:false
-    Partial
+    ~jobs:(job_datadog_pipeline_trace :: jobs Partial)
