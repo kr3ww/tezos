@@ -744,6 +744,10 @@ module Changeset = struct
   let ( @ ) = union
 end
 
+module Helpers = struct
+  let add_changeset : Changeset.t -> tezos_job -> tezos_job = fun _c j -> j
+end
+
 type dependency =
   | Job of tezos_job
   | Optional of tezos_job

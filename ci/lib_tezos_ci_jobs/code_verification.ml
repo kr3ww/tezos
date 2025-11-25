@@ -844,6 +844,8 @@ let jobs pipeline_type =
   (* apply ~changes:changeset_debian_packages ()) to all the jobs. *)
   @
   match pipeline_type with
-  | Before_merging | Merge_train -> Debian_repository.jobs Partial
+  | Before_merging | Merge_train ->
+      Debian_repository.jobs Partial
+      |> List.map (Tezos_ci.Helpers.add_changeset changeset_debian_packages)
   | Schedule_extended_test -> []
 
