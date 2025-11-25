@@ -118,6 +118,7 @@ module Baker = struct
           ?data_dir
           ~user_activated_upgrades
           ?state_recorder
+          ~extra_nodes
           ()
       in
       let* () =
