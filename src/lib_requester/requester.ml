@@ -403,78 +403,124 @@ end = struct
                    {unrequested_peers; requested_peers; next_request; delay}
                    (actions, min_next_request, acc)
                  ->
-                if Ptime.is_later next_request ~than:now then
+                let n_peers_to_request_at_once = 3 in
+                (* Removing deactivated peers from sets of peers. *)
+                let remaining_unrequested_peers =
+                  P2p_peer.Set.inter unrequested_peers active_peers
+                in
+                let remaining_requested_peers =
+                  P2p_peer.Set.inter requested_peers active_peers
+                in
+                let next_request_is_in_future =
+                  Ptime.is_later next_request ~than:now
+                in
+                if
+                  next_request_is_in_future
+                  && (P2p_peer.Set.is_empty remaining_unrequested_peers
+                     || P2p_peer.Set.cardinal remaining_requested_peers
+                        >= n_peers_to_request_at_once)
+                then
                   ( actions,
                     compute_new_min_next_request min_next_request next_request,
                     acc )
+                else if
+                  (P2p_peer.Set.is_empty remaining_unrequested_peers
+                  && P2p_peer.Set.is_empty remaining_requested_peers)
+                  && not
+                       (P2p_peer.Set.is_empty unrequested_peers
+                       && P2p_peer.Set.is_empty requested_peers)
+                then (Remove {key} :: actions, min_next_request, acc)
                 else
-                  (* Removing deactivated peers from sets of peers. *)
-                  let remaining_unrequested_peers =
-                    P2p_peer.Set.inter unrequested_peers active_peers
-                  in
-                  let remaining_requested_peers =
-                    P2p_peer.Set.inter requested_peers active_peers
-                  in
-                  if
-                    (P2p_peer.Set.is_empty remaining_unrequested_peers
-                    && P2p_peer.Set.is_empty remaining_requested_peers)
-                    && not
-                         (P2p_peer.Set.is_empty unrequested_peers
-                         && P2p_peer.Set.is_empty requested_peers)
-                  then (Remove {key} :: actions, min_next_request, acc)
-                  else
-                    let ( requested_peer,
-                          remaining_unrequested_peers,
-                          remaining_requested_peers ) =
-                      match
-                        ( P2p_peer.Set.is_empty remaining_unrequested_peers,
-                          P2p_peer.Set.is_empty remaining_requested_peers )
-                      with
-                      | true, true ->
-                          (* If there is no specific peer to request, one of the
+                  let choose_next_peer_to_request ~remaining_unrequested_peers
+                      ~remaining_requested_peers =
+                    match
+                      ( P2p_peer.Set.is_empty remaining_unrequested_peers,
+                        P2p_peer.Set.is_empty remaining_requested_peers )
+                    with
+                    | true, true ->
+                        (* If there is no specific peer to request, one of the
                              active peers is randomly selected. *)
-                          ( P2p_peer.Id.Set.random_elt active_peers,
-                            remaining_unrequested_peers,
-                            remaining_requested_peers )
-                      | true, false ->
-                          (* If all requestable peers have already been
+                        ( P2p_peer.Id.Set.random_elt active_peers,
+                          remaining_unrequested_peers,
+                          remaining_requested_peers )
+                    | true, false ->
+                        (* If all requestable peers have already been
                              requested, one of the already requested peers is
                              randomly selected. *)
-                          ( P2p_peer.Id.Set.random_elt remaining_requested_peers,
-                            remaining_unrequested_peers,
-                            remaining_requested_peers )
-                      | false, _ ->
-                          (* If there are unrequested peers, one is randomly
+                        ( P2p_peer.Id.Set.random_elt remaining_requested_peers,
+                          remaining_unrequested_peers,
+                          remaining_requested_peers )
+                    | false, _ ->
+                        (* If there are unrequested peers, one is randomly
                              selected and moved to the set of requested peers. *)
-                          let peer =
-                            P2p_peer.Id.Set.random_elt
-                              remaining_unrequested_peers
-                          in
-                          ( peer,
-                            P2p_peer.Set.remove peer remaining_unrequested_peers,
-                            P2p_peer.Set.add peer remaining_requested_peers )
-                    in
-                    let next_request =
-                      Option.value ~default:Ptime.max (Ptime.add_span now delay)
-                    in
-                    let next =
-                      {
-                        unrequested_peers = remaining_unrequested_peers;
-                        requested_peers = remaining_requested_peers;
-                        next_request;
-                        delay = Time.System.Span.multiply_exn 1.5 delay;
-                      }
-                    in
-                    let new_acc =
-                      P2p_peer.Map.update
-                        requested_peer
-                        (function
-                          | None -> Some [key] | Some l -> Some (key :: l))
-                        acc
-                    in
-                    ( Replace {key; status = next} :: actions,
-                      compute_new_min_next_request min_next_request next_request,
-                      new_acc ))
+                        let peer =
+                          P2p_peer.Id.Set.random_elt remaining_unrequested_peers
+                        in
+                        ( peer,
+                          P2p_peer.Set.remove peer remaining_unrequested_peers,
+                          P2p_peer.Set.add peer remaining_requested_peers )
+                  in
+                  let rec choose_peers_to_request
+                      ( peers_to_request,
+                        remaining_unrequested_peers,
+                        remaining_requested_peers ) =
+                    if
+                      (not (List.is_empty peers_to_request))
+                      && (P2p_peer.Set.is_empty remaining_unrequested_peers
+                         || P2p_peer.Set.cardinal remaining_requested_peers
+                            >= n_peers_to_request_at_once)
+                    then
+                      ( peers_to_request,
+                        remaining_unrequested_peers,
+                        remaining_requested_peers )
+                    else
+                      let ( peer,
+                            remaining_unrequested_peers,
+                            remaining_requested_peers ) =
+                        choose_next_peer_to_request
+                          ~remaining_unrequested_peers
+                          ~remaining_requested_peers
+                      in
+                      choose_peers_to_request
+                        ( peer :: peers_to_request,
+                          remaining_unrequested_peers,
+                          remaining_requested_peers )
+                  in
+                  let ( new_peers_to_request,
+                        remaining_unrequested_peers,
+                        remaining_requested_peers ) =
+                    choose_peers_to_request
+                      ( [],
+                        remaining_unrequested_peers,
+                        remaining_requested_peers )
+                  in
+                  let next_request =
+                    Option.value ~default:Ptime.max (Ptime.add_span now delay)
+                  in
+                  let next =
+                    {
+                      unrequested_peers = remaining_unrequested_peers;
+                      requested_peers = remaining_requested_peers;
+                      next_request;
+                      delay =
+                        (if next_request_is_in_future then delay
+                         else Time.System.Span.multiply_exn 1.5 delay);
+                    }
+                  in
+                  let new_acc =
+                    List.fold_left
+                      (fun acc peer ->
+                        P2p_peer.Map.update
+                          peer
+                          (function
+                            | None -> Some [key] | Some l -> Some (key :: l))
+                          acc)
+                      acc
+                      new_peers_to_request
+                  in
+                  ( Replace {key; status = next} :: actions,
+                    compute_new_min_next_request min_next_request next_request,
+                    new_acc ))
               state.pending
               ([], None, P2p_peer.Map.empty)
           in
