@@ -88,6 +88,23 @@ type l2_chain = {
   chain_family : L2_types.ex_chain_family;
 }
 
+type signer_lock = Yes_lock
+
+let signer_lock_encoding =
+  let open Data_encoding in
+  union
+    [
+      case
+        ~title:"yes_lock"
+        ~description:
+          "Yes lock mechanism. A lock that always succeeds in acquiring and \
+           releasing."
+        Json_only
+        (constant "yes-lock")
+        (function Yes_lock -> Some ())
+        (fun () -> Yes_lock);
+    ]
+
 type tx_queue = {
   max_size : int;
   max_transaction_batch_length : int option;
@@ -173,6 +190,7 @@ type experimental_features = {
   l2_chains : l2_chain list option;
   periodic_snapshot_path : string option;
   preconfirmation_stream_enabled : bool;
+  signer_lock : signer_lock option;
 }
 
 type gcp_key = {
@@ -335,6 +353,7 @@ let default_experimental_features =
     l2_chains = default_l2_chains;
     periodic_snapshot_path = None;
     preconfirmation_stream_enabled = false;
+    signer_lock = None;
   }
 
 let default_rpc_addr = "127.0.0.1"
@@ -1023,6 +1042,7 @@ let experimental_features_encoding =
            l2_chains : l2_chain list option;
            periodic_snapshot_path;
            preconfirmation_stream_enabled;
+           signer_lock;
          }
        ->
       ( ( drop_duplicate_on_injection,
@@ -1035,7 +1055,8 @@ let experimental_features_encoding =
           spawn_rpc,
           l2_chains,
           periodic_snapshot_path,
-          preconfirmation_stream_enabled ) ))
+          preconfirmation_stream_enabled,
+          signer_lock ) ))
     (fun ( ( drop_duplicate_on_injection,
              blueprints_publisher_order_enabled,
              enable_send_raw_transaction,
@@ -1046,7 +1067,8 @@ let experimental_features_encoding =
              spawn_rpc,
              l2_chains,
              periodic_snapshot_path,
-             preconfirmation_stream_enabled ) )
+             preconfirmation_stream_enabled,
+             signer_lock ) )
        ->
       {
         drop_duplicate_on_injection;
@@ -1058,6 +1080,7 @@ let experimental_features_encoding =
         l2_chains;
         periodic_snapshot_path;
         preconfirmation_stream_enabled;
+        signer_lock;
       })
     (merge_objs
        (obj6
@@ -1108,7 +1131,7 @@ let experimental_features_encoding =
                 DEPRECATED: You should remove this option from your \
                 configuration file."
              bool))
-       (obj5
+       (obj6
           (dft
              "rpc_server"
              ~description:
@@ -1140,7 +1163,12 @@ let experimental_features_encoding =
                "Activate or not the preconfirmation stream. This includes the \
                 sequencer as well as the observer."
              bool
-             default_experimental_features.preconfirmation_stream_enabled)))
+             default_experimental_features.preconfirmation_stream_enabled)
+          (dft
+             "signer_lock"
+             ~description:"Specify a lock for the sequencer signer."
+             (option signer_lock_encoding)
+             default_experimental_features.signer_lock)))
 
 let proxy_encoding =
   let open Data_encoding in

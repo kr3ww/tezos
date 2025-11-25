@@ -98,6 +98,8 @@ type l2_chain = {
   chain_family : L2_types.ex_chain_family;
 }
 
+type signer_lock = Yes_lock
+
 type tx_queue = {
   max_size : int;
   max_transaction_batch_length : int option;
@@ -130,6 +132,7 @@ type experimental_features = {
   l2_chains : l2_chain list option;
   periodic_snapshot_path : string option;
   preconfirmation_stream_enabled : bool;
+  signer_lock : signer_lock option;
 }
 
 type gcp_key = {
