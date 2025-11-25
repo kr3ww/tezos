@@ -701,7 +701,7 @@ module Changeset = struct
 end
 
 module Helpers = struct
-  let add_changeset : tezos_job -> Changeset.t -> tezos_job = fun j _c -> j
+  let add_changeset : Changeset.t -> tezos_job -> tezos_job = fun _c j -> j
 end
 
 type dependency =

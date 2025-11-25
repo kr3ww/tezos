@@ -326,7 +326,7 @@ end
 
 (** Helpers to modify the internals of a {!tezos_job}. *)
 module Helpers : sig
-  val add_changeset : tezos_job -> Changeset.t -> tezos_job
+  val add_changeset : Changeset.t -> tezos_job -> tezos_job
 end
 
 (** A job dependency.
