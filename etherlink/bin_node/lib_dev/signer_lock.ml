@@ -91,4 +91,11 @@ module Internal_for_test = struct
 end
 
 let find_lock (s : Configuration.signer_lock) : t =
-  match s with Yes_lock -> (module YesLock)
+  match s with
+  | Yes_lock -> (module YesLock)
+  | Internal_for_test {path; host_id} ->
+      (module Internal_for_test.Make (struct
+        let path = path
+
+        let host_id = host_id
+      end))

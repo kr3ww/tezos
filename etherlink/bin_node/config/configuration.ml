@@ -88,7 +88,9 @@ type l2_chain = {
   chain_family : L2_types.ex_chain_family;
 }
 
-type signer_lock = Yes_lock
+type signer_lock =
+  | Yes_lock
+  | Internal_for_test of {path : string; host_id : string}
 
 let signer_lock_encoding =
   let open Data_encoding in
@@ -101,8 +103,20 @@ let signer_lock_encoding =
            releasing."
         Json_only
         (constant "yes-lock")
-        (function Yes_lock -> Some ())
+        (function Yes_lock -> Some () | _ -> None)
         (fun () -> Yes_lock);
+      case
+        ~title:"internal_for_test"
+        ~description:"Lock for testing purposes, do not use in production."
+        Json_only
+        (obj3
+           (req "type" (constant "internal-for-test"))
+           (req "path" string)
+           (req "host_id" string))
+        (function
+          | Internal_for_test {path; host_id} -> Some ((), path, host_id)
+          | _ -> None)
+        (fun ((), path, host_id) -> Internal_for_test {path; host_id});
     ]
 
 type tx_queue = {
