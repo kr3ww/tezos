@@ -692,12 +692,13 @@ let jobs pipeline_type =
   in
 
   (* Manual jobs *)
-  let manual =
+  let manual_child_pipeline_trigger_jobs =
     (* On scheduled pipelines we build and test the full packages test matrix.
        On [Before_merging] pipelines only a subset of the packages are built
-       and tested. There is a similar job job_debian_repository_trigger_auto
-       in the test stage that is started automatically if any files related to
-       packaging is changed. *)
+       and tested.
+       Jobs are started automatically if any file related to
+       packaging is changed.
+       Via a child-pipeline, the jobs can also be manually triggered. *)
     let job_debian_repository_trigger_partial : tezos_job =
       (* Same as [job_debian_repository_trigger_auto] but manual,
          so that one can trigger it without triggering the whole main pipeline.
@@ -747,7 +748,15 @@ let jobs pipeline_type =
         ~dependencies:(Dependent [])
         Security_scans.child_pipeline
     in
-
+    [
+      job_homebrew_repository_trigger;
+      job_rpm_repository_trigger_partial;
+      job_debian_repository_trigger_partial;
+      job_base_images_trigger;
+      security_scan_trigger;
+    ]
+  in
+  let manual =
     match pipeline_type with
     | Before_merging | Merge_train ->
         (* Note: manual jobs in stage [manual] (which is the final
@@ -795,40 +804,32 @@ let jobs pipeline_type =
             ~dependencies:(Dependent [Job job_docker_arm64_test_manual])
             ["./scripts/ci/docker_verify_signature.sh"]
         in
-        let jobs =
-          [
-            job_docker_amd64_test_manual;
-            job_docker_arm64_test_manual;
-            job_docker_verify_test_arm64;
-            job_docker_verify_test_amd64;
-          ]
-        in
-        if pipeline_type = Merge_train then jobs
-        else
-          [
-            job_homebrew_repository_trigger;
-            job_rpm_repository_trigger_partial;
-            job_debian_repository_trigger_partial;
-            job_base_images_trigger;
-            security_scan_trigger;
-          ]
-          @ jobs
+        [
+          job_docker_amd64_test_manual;
+          job_docker_arm64_test_manual;
+          job_docker_verify_test_arm64;
+          job_docker_verify_test_amd64;
+        ]
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
 
   start_stage @ sanity @ build @ test @ manual
-  @
   (* packaging jobs *)
+  @ (match pipeline_type with
+    | Schedule_extended_test -> [] (* all in daily pipelines *)
+    | Before_merging | Merge_train ->
+        (* Debian jobs *)
+        (Debian_repository.jobs Partial
+        |> List.map (Tezos_ci.Helpers.add_changeset changeset_debian_packages))
+        (* Rpm jobs *)
+        @ (Rpm_repository.jobs Partial
+          |> List.map (Tezos_ci.Helpers.add_changeset changeset_rpm_packages))
+        (* Homebrew jobs *)
+        @ (Homebrew.jobs Full
+          |> List.map (Tezos_ci.Helpers.add_changeset changeset_homebrew)))
+  (* manual child pipeline trigger jobs: packaging + base images + security scans *)
+  @
   match pipeline_type with
-  | Schedule_extended_test -> [] (* all in daily pipelines *)
-  | Before_merging | Merge_train ->
-      (* Debian jobs *)
-      (Debian_repository.jobs Partial
-      |> List.map (Tezos_ci.Helpers.add_changeset changeset_debian_packages))
-      (* Rpm jobs *)
-      @ (Rpm_repository.jobs Partial
-        |> List.map (Tezos_ci.Helpers.add_changeset changeset_rpm_packages))
-      (* Homebrew jobs *)
-      @ (Homebrew.jobs Full
-        |> List.map (Tezos_ci.Helpers.add_changeset changeset_homebrew))
+  | Before_merging -> manual_child_pipeline_trigger_jobs
+  | Merge_train | Schedule_extended_test -> []
