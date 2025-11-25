@@ -6,7 +6,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-let initial_blocks_to_ignore = ref 3
+let initial_blocks_to_ignore = ref 20
 
 type fetching_times = {sum : float; count : int; count_blocks : int}
 
@@ -1126,15 +1126,23 @@ module Make_s
       let open Lwt_result_syntax in
       if !initial_blocks_to_ignore > 0 then (
         decr initial_blocks_to_ignore ;
-        fetching_times := {sum = 0.; count = 0; count_blocks = 0})
+        Format.printf
+          "remaining blocks to ignore: %d@."
+          !initial_blocks_to_ignore ;
+        fetching_times := {sum = 0.; count = 0; count_blocks = 0} ;
+        if !initial_blocks_to_ignore = 0 then Format.printf "@.")
       else (
         fetching_times :=
           {!fetching_times with count_blocks = !fetching_times.count_blocks + 1} ;
-        Format.printf
-          "average fetching time: %.3fs over %d operations in %d mempools@."
-          (!fetching_times.sum /. Float.of_int !fetching_times.count)
-          !fetching_times.count
-          !fetching_times.count_blocks) ;
+        if
+          !fetching_times.count_blocks <= 10
+          || !fetching_times.count_blocks mod 10 = 0
+        then
+          Format.printf
+            "average fetching time: %.3fs over %d operations in %d mempools@."
+            (!fetching_times.sum /. Float.of_int !fetching_times.count)
+            !fetching_times.count
+            !fetching_times.count_blocks) ;
 
       let old_predecessor = pv.shell.predecessor in
       pv.shell.predecessor <- new_predecessor ;
