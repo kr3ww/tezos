@@ -543,15 +543,6 @@ let jobs pipeline_type =
          it needs two different sets of dependencies. *)
     (* TODO clean and move comment above in either let manual section or at the end of the job list *)
 
-    let job_homebrew_trigger_auto =
-      trigger_job
-        ~__POS__
-        ~rules:(make_rules ~manual:No ~changes:changeset_homebrew ())
-        ~stage:Stages.test
-        ~dependencies:dependencies_needs_start
-        Homebrew.child_pipeline_full_auto
-    in
-
     (* The set of installation test jobs *)
     let jobs_install_octez : tezos_job list =
       let compile_octez_rules =
@@ -699,7 +690,7 @@ let jobs pipeline_type =
 
     let jobs_packaging =
       match pipeline_type with
-      | Before_merging | Merge_train -> [job_homebrew_trigger_auto]
+      | Before_merging | Merge_train -> []
       | Schedule_extended_test -> []
     in
     jobs_packaging @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_install_octez
@@ -837,11 +828,17 @@ let jobs pipeline_type =
         Debian_repository.jobs Partial
         |> List.map (Tezos_ci.Helpers.add_changeset changeset_debian_packages)
     | Schedule_extended_test -> [])
-  @
   (* Rpm jobs *)
+  @ (match pipeline_type with
+    | Before_merging | Merge_train ->
+        Rpm_repository.jobs Partial
+        |> List.map (Tezos_ci.Helpers.add_changeset changeset_rpm_packages)
+    | Schedule_extended_test -> [])
+  (* Homebrew jobs *)
+  @
   match pipeline_type with
   | Before_merging | Merge_train ->
-      Rpm_repository.jobs Partial
-      |> List.map (Tezos_ci.Helpers.add_changeset changeset_rpm_packages)
+      Homebrew.jobs Full
+      |> List.map (Tezos_ci.Helpers.add_changeset changeset_homebrew)
   | Schedule_extended_test -> []
 
