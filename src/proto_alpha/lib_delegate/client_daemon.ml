@@ -67,7 +67,7 @@ module Baker = struct
       ?minimal_fees ?minimal_nanotez_per_gas_unit ?minimal_nanotez_per_byte
       ?votes ?extra_operations ?pre_emptive_forge_time ?force_apply_from_round
       ?remote_calls_timeout ?data_dir ?state_recorder ~chain ~keep_alive
-      delegates =
+      ~extra_nodes delegates =
     let open Lwt_result_syntax in
     let process () =
       let* user_activated_upgrades = Node_rpc.user_activated_upgrades cctxt in
@@ -118,7 +118,16 @@ module Baker = struct
           ?data_dir
           ~user_activated_upgrades
           ?state_recorder
+          ~extra_nodes
           ()
+      in
+      let* () =
+        if Option.is_some data_dir && not (List.is_empty extra_nodes) then
+          (* Multiple nodes work only when the node is remote for now. *)
+          failwith
+            "Incompatible configuration: `--extra-node` cannot be used with \
+             local node."
+        else return_unit
       in
       let*! () =
         cctxt#message
