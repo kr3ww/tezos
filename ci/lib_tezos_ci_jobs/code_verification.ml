@@ -224,20 +224,6 @@ let jobs pipeline_type =
     | Before_merging | Merge_train -> [job_start]
   in
 
-  (* Used in trigger job definitions. For code verification pipelines,
-     add type of parent pipeline. This definition shadows
-     [Tezos_ci.trigger_job]. *)
-  let trigger_job ~__POS__ ?rules ?dependencies ?description ?variables
-      child_pipeline_path =
-    trigger_job
-      ~__POS__
-      ?rules
-      ?dependencies
-      ?description
-      ?variables
-      ~parent_pipeline_name:(code_verification_pipeline_name pipeline_type)
-      child_pipeline_path
-  in
   (* Sanity jobs *)
   let sanity =
     let stage = Stages.sanity in
@@ -693,6 +679,21 @@ let jobs pipeline_type =
 
   (* Manual jobs *)
   let manual_child_pipeline_trigger_jobs =
+    (* Used in trigger job definitions. For code verification pipelines,
+     add type of parent pipeline. This definition shadows
+     [Tezos_ci.trigger_job]. *)
+    let trigger_job ~__POS__ ?rules ?dependencies ?description ?variables
+        child_pipeline_path =
+      trigger_job
+        ~__POS__
+        ?rules
+        ?dependencies
+        ?description
+        ?variables
+        ~parent_pipeline_name:(code_verification_pipeline_name pipeline_type)
+        child_pipeline_path
+    in
+
     (* On scheduled pipelines we build and test the full packages test matrix.
        On [Before_merging] pipelines only a subset of the packages are built
        and tested.
