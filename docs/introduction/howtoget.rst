@@ -335,7 +335,7 @@ Docker compose files
 ~~~~~~~~~~~~~~~~~~~~
 
 Another way to run those Docker images is with `docker-compose <https://docs.docker.com/compose>`_.
-A docker compose file is available at :src:`scripts/docker/baking.yml`.
+A docker compose file is available at :src:`scripts/docker/bake.yml`.
 The compose file is able to launch services for a node, a baker, and an accuser.
 
 First, you have to make some choices:
