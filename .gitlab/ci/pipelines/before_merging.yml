@@ -1585,6 +1585,22 @@ oc.docker-systemd_tests_debian:
   stage: images
   tags:
   - $TAGS
+  rules:
+  - changes:
+    - .gitlab/ci/pipelines/debian_repository_partial_auto.yml
+    - debian-deps-build.Dockerfile
+    - docs/introduction/install-bin-deb.sh
+    - manifest/**/*.ml*
+    - scripts/ci/build-debian-packages.sh
+    - scripts/ci/build-debian-packages_current.sh
+    - scripts/ci/build-packages-dependencies.sh
+    - scripts/ci/create_debian_repo.sh
+    - scripts/ci/prepare-apt-repo.sh
+    - scripts/packaging/Release.conf
+    - scripts/packaging/build-deb-local.sh
+    - scripts/packaging/octez/debian/*
+    - scripts/version.sh
+    when: on_success
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -1619,6 +1635,22 @@ oc.docker-build-debian-dependencies:
   stage: images
   tags:
   - $TAGS
+  rules:
+  - changes:
+    - .gitlab/ci/pipelines/debian_repository_partial_auto.yml
+    - debian-deps-build.Dockerfile
+    - docs/introduction/install-bin-deb.sh
+    - manifest/**/*.ml*
+    - scripts/ci/build-debian-packages.sh
+    - scripts/ci/build-debian-packages_current.sh
+    - scripts/ci/build-packages-dependencies.sh
+    - scripts/ci/create_debian_repo.sh
+    - scripts/ci/prepare-apt-repo.sh
+    - scripts/packaging/Release.conf
+    - scripts/packaging/build-deb-local.sh
+    - scripts/packaging/octez/debian/*
+    - scripts/version.sh
+    when: on_success
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -1653,6 +1685,22 @@ oc.build-debian:
   stage: build
   tags:
   - $TAGS
+  rules:
+  - changes:
+    - .gitlab/ci/pipelines/debian_repository_partial_auto.yml
+    - debian-deps-build.Dockerfile
+    - docs/introduction/install-bin-deb.sh
+    - manifest/**/*.ml*
+    - scripts/ci/build-debian-packages.sh
+    - scripts/ci/build-debian-packages_current.sh
+    - scripts/ci/build-packages-dependencies.sh
+    - scripts/ci/create_debian_repo.sh
+    - scripts/ci/prepare-apt-repo.sh
+    - scripts/packaging/Release.conf
+    - scripts/packaging/build-deb-local.sh
+    - scripts/packaging/octez/debian/*
+    - scripts/version.sh
+    when: on_success
   needs:
   - oc.docker-build-debian-dependencies
   dependencies: []
@@ -1696,6 +1744,22 @@ oc.build-data_packages:
   stage: build
   tags:
   - $TAGS
+  rules:
+  - changes:
+    - .gitlab/ci/pipelines/debian_repository_partial_auto.yml
+    - debian-deps-build.Dockerfile
+    - docs/introduction/install-bin-deb.sh
+    - manifest/**/*.ml*
+    - scripts/ci/build-debian-packages.sh
+    - scripts/ci/build-debian-packages_current.sh
+    - scripts/ci/build-packages-dependencies.sh
+    - scripts/ci/create_debian_repo.sh
+    - scripts/ci/prepare-apt-repo.sh
+    - scripts/packaging/Release.conf
+    - scripts/packaging/build-deb-local.sh
+    - scripts/packaging/octez/debian/*
+    - scripts/version.sh
+    when: on_success
   needs:
   - oc.docker-build-debian-dependencies
   dependencies: []
@@ -1726,6 +1790,22 @@ apt_repo_debian:
   stage: publish
   tags:
   - gcp_not_interruptible
+  rules:
+  - changes:
+    - .gitlab/ci/pipelines/debian_repository_partial_auto.yml
+    - debian-deps-build.Dockerfile
+    - docs/introduction/install-bin-deb.sh
+    - manifest/**/*.ml*
+    - scripts/ci/build-debian-packages.sh
+    - scripts/ci/build-debian-packages_current.sh
+    - scripts/ci/build-packages-dependencies.sh
+    - scripts/ci/create_debian_repo.sh
+    - scripts/ci/prepare-apt-repo.sh
+    - scripts/packaging/Release.conf
+    - scripts/packaging/build-deb-local.sh
+    - scripts/packaging/octez/debian/*
+    - scripts/version.sh
+    when: on_success
   needs:
   - oc.build-debian
   - oc.build-data_packages
@@ -1758,6 +1838,22 @@ oc.lintian_debian:
   stage: publishing_tests
   tags:
   - gcp
+  rules:
+  - changes:
+    - .gitlab/ci/pipelines/debian_repository_partial_auto.yml
+    - debian-deps-build.Dockerfile
+    - docs/introduction/install-bin-deb.sh
+    - manifest/**/*.ml*
+    - scripts/ci/build-debian-packages.sh
+    - scripts/ci/build-debian-packages_current.sh
+    - scripts/ci/build-packages-dependencies.sh
+    - scripts/ci/create_debian_repo.sh
+    - scripts/ci/prepare-apt-repo.sh
+    - scripts/packaging/Release.conf
+    - scripts/packaging/build-deb-local.sh
+    - scripts/packaging/octez/debian/*
+    - scripts/version.sh
+    when: on_success
   needs:
   - oc.build-debian
   dependencies:
@@ -1783,6 +1879,22 @@ oc.install_bin_debian_bookworm:
   stage: publishing_tests
   tags:
   - gcp
+  rules:
+  - changes:
+    - .gitlab/ci/pipelines/debian_repository_partial_auto.yml
+    - debian-deps-build.Dockerfile
+    - docs/introduction/install-bin-deb.sh
+    - manifest/**/*.ml*
+    - scripts/ci/build-debian-packages.sh
+    - scripts/ci/build-debian-packages_current.sh
+    - scripts/ci/build-packages-dependencies.sh
+    - scripts/ci/create_debian_repo.sh
+    - scripts/ci/prepare-apt-repo.sh
+    - scripts/packaging/Release.conf
+    - scripts/packaging/build-deb-local.sh
+    - scripts/packaging/octez/debian/*
+    - scripts/version.sh
+    when: on_success
   needs:
   - apt_repo_debian
   dependencies: []
@@ -1804,6 +1916,22 @@ oc.install_bin_debian_bookworm_systemd_test:
   stage: publishing_tests
   tags:
   - gcp
+  rules:
+  - changes:
+    - .gitlab/ci/pipelines/debian_repository_partial_auto.yml
+    - debian-deps-build.Dockerfile
+    - docs/introduction/install-bin-deb.sh
+    - manifest/**/*.ml*
+    - scripts/ci/build-debian-packages.sh
+    - scripts/ci/build-debian-packages_current.sh
+    - scripts/ci/build-packages-dependencies.sh
+    - scripts/ci/create_debian_repo.sh
+    - scripts/ci/prepare-apt-repo.sh
+    - scripts/packaging/Release.conf
+    - scripts/packaging/build-deb-local.sh
+    - scripts/packaging/octez/debian/*
+    - scripts/version.sh
+    when: on_success
   needs:
   - oc.docker-systemd_tests_debian
   - apt_repo_debian
@@ -1837,6 +1965,22 @@ oc.upgrade_bin_debian_bookworm-systemd:
   stage: publishing_tests
   tags:
   - gcp
+  rules:
+  - changes:
+    - .gitlab/ci/pipelines/debian_repository_partial_auto.yml
+    - debian-deps-build.Dockerfile
+    - docs/introduction/install-bin-deb.sh
+    - manifest/**/*.ml*
+    - scripts/ci/build-debian-packages.sh
+    - scripts/ci/build-debian-packages_current.sh
+    - scripts/ci/build-packages-dependencies.sh
+    - scripts/ci/create_debian_repo.sh
+    - scripts/ci/prepare-apt-repo.sh
+    - scripts/packaging/Release.conf
+    - scripts/packaging/build-deb-local.sh
+    - scripts/packaging/octez/debian/*
+    - scripts/version.sh
+    when: on_success
   needs:
   - oc.docker-systemd_tests_debian
   - apt_repo_debian
