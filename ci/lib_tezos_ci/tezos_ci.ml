@@ -745,7 +745,25 @@ module Changeset = struct
 end
 
 module Helpers = struct
-  let add_changeset : Changeset.t -> tezos_job -> tezos_job = fun _c j -> j
+  let add_changeset changes job =
+    let changeset_rule =
+      Gitlab_ci.Util.job_rule ~changes:(Changeset.encode changes) ()
+    in
+    let add_changeset_rules_opt rules_opt =
+      match rules_opt with
+      | None -> Some [changeset_rule]
+      | Some rules -> Some (changeset_rule :: rules)
+    in
+    let new_generic_job =
+      match job.job with
+      | Trigger_job trigger_job ->
+          Gitlab_ci.Types.Trigger_job
+            {trigger_job with rules = add_changeset_rules_opt trigger_job.rules}
+      | Job job ->
+          Gitlab_ci.Types.Job
+            {job with rules = add_changeset_rules_opt job.rules}
+    in
+    {job with job = new_generic_job}
 end
 
 type dependency =
