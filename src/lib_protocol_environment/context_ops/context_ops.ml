@@ -73,43 +73,415 @@ let err_impl_mismatch ~got =
     ~expected:"shell, memory, brassaia or brassaia_memory"
     ~got
 
-let irmin_dir = "context"
+let starts_with ~prefix s =
+  let prefix_len = String.length prefix in
+  String.length s >= prefix_len
+  && String.equal (String.sub s 0 prefix_len) prefix
 
-let brassaia_dir = "brassaia_context"
+let string_contains ~sub s =
+  let len = String.length s and sub_len = String.length sub in
+  let rec aux idx =
+    if idx + sub_len > len then false
+    else if String.sub s idx sub_len = sub then true
+    else aux (idx + 1)
+  in
+  if sub_len = 0 then true else aux 0
 
-let tezedge_dir = "tezedge_context"
+let concat_dir root context = Filename.(concat root context)
 
 let backend_variable = "TEZOS_CONTEXT_BACKEND"
 
-let irmin_context_dir root = Filename.(concat root irmin_dir)
+type disk_backend = Disk_irmin | Disk_brassaia | Disk_tezedge
 
-let brassaia_context_dir root = Filename.(concat root brassaia_dir)
+type duo_disk_layout = {
+  first_backend : disk_backend;
+  first_context_path : string option;
+  second_backend : disk_backend;
+  second_context_path : string option;
+}
 
-let tezedge_context_dir root = Filename.(concat root tezedge_dir)
+type backend_kind =
+  | Backend_brassaia
+  | Backend_irmin
+  | Backend_tezedge
+  | Backend_duo
 
-let context_dir root =
-  match Sys.getenv backend_variable |> String.lowercase_ascii with
-  | "tezedge" -> tezedge_context_dir root
-  | "brassaia" -> brassaia_context_dir root
-  | "irmin" | "duo" | (exception Not_found) -> irmin_context_dir root
-  | s ->
+type backend_spec = {
+  backend : backend_kind;
+  duo_disk_layout : duo_disk_layout option;
+}
+
+let default_duo_disk_layout =
+  {
+    first_backend = Disk_irmin;
+    first_context_path = Some "irmin_context";
+    second_backend = Disk_brassaia;
+    second_context_path = Some "brassaia_context";
+  }
+
+let default_duo_irmin_tezedge_layout =
+  {
+    first_backend = Disk_irmin;
+    first_context_path = Some "irmin_context";
+    second_backend = Disk_tezedge;
+    second_context_path = Some "tezedge_context";
+  }
+
+let invalid_duo_backend_value value msg =
+  Fmt.failwith "Invalid value for %s (%s): %s" backend_variable value msg
+
+let disk_backend_to_string = function
+  | Disk_irmin -> "irmin"
+  | Disk_brassaia -> "brassaia"
+  | Disk_tezedge -> "tezedge"
+
+let disk_backend_of_string value =
+  match String.lowercase_ascii (String.trim value) with
+  | "irmin" -> Disk_irmin
+  | "brassaia" -> Disk_brassaia
+  | "tezedge" -> Disk_tezedge
+  | other ->
+      invalid_duo_backend_value
+        value
+        (Printf.sprintf "unknown context backend '%s'" other)
+
+let default_duo_path = function
+  | Disk_irmin -> "irmin_context"
+  | Disk_brassaia -> "brassaia_context"
+  | Disk_tezedge -> "tezedge_context"
+
+let resolve_duo_path backend layout =
+  let path_opt =
+    if layout.first_backend = backend then layout.first_context_path
+    else if layout.second_backend = backend then layout.second_context_path
+    else
+      invalid_duo_backend_value
+        "duo"
+        (Printf.sprintf
+           "backend %s is missing from the duo specification"
+           (disk_backend_to_string backend))
+  in
+  match path_opt with
+  | Some path when String.trim path <> "" -> path
+  | _ -> default_duo_path backend
+
+type normalized_duo_layout =
+  | Duo_irmin_brassaia of {irmin_path : string; brassaia_path : string}
+  | Duo_irmin_tezedge of {irmin_path : string; tezedge_path : string}
+
+let classify_duo_layout layout =
+  let has backend =
+    if layout.first_backend = backend || layout.second_backend = backend then
+      Some (resolve_duo_path backend layout)
+    else None
+  in
+  match (has Disk_irmin, has Disk_brassaia, has Disk_tezedge) with
+  | Some irmin_path, Some brassaia_path, _ ->
+      Duo_irmin_brassaia {irmin_path; brassaia_path}
+  | Some irmin_path, _, Some tezedge_path ->
+      Duo_irmin_tezedge {irmin_path; tezedge_path}
+  | _ ->
+      invalid_duo_backend_value
+        "duo"
+        "duo mode requires either (irmin, brassaia) or (irmin, tezedge) \
+         contexts"
+
+let rec skip_whitespace s idx =
+  if idx < String.length s then
+    match s.[idx] with
+    | ' ' | '\t' | '\n' | '\r' -> skip_whitespace s (idx + 1)
+    | _ -> idx
+  else idx
+
+let parse_parenthesized_section ~value s idx =
+  let len = String.length s in
+  let idx = skip_whitespace s idx in
+  if idx >= len || s.[idx] <> '(' then
+    invalid_duo_backend_value value "expected '(' when parsing duo backend"
+  else
+    let closing =
+      try String.index_from s (idx + 1) ')'
+      with Not_found ->
+        invalid_duo_backend_value
+          value
+          "missing closing ')' when parsing duo backend"
+    in
+    let content = String.sub s (idx + 1) (closing - idx - 1) in
+    let next_idx = closing + 1 in
+    (content, next_idx)
+
+let parse_duo_disk_layout ~value spec =
+  let len = String.length spec in
+  let entries_content, final_idx = parse_parenthesized_section ~value spec 0 in
+  let final_idx = skip_whitespace spec final_idx in
+  if final_idx <> len then
+    invalid_duo_backend_value
+      value
+      "unexpected characters after duo specification" ;
+  let entries =
+    entries_content |> String.split_on_char ','
+    |> List.filter_map (fun entry ->
+           let trimmed = String.trim entry in
+           if trimmed = "" then None else Some trimmed)
+  in
+  let parse_entry entry =
+    let backend, path =
+      match String.index_opt entry ':' with
+      | None -> (entry, None)
+      | Some sep ->
+          let backend = String.sub entry 0 sep |> String.trim in
+          let path =
+            String.sub entry (sep + 1) (String.length entry - sep - 1)
+            |> String.trim
+          in
+          (backend, if path = "" then None else Some path)
+    in
+    let backend =
+      if backend = "" then
+        invalid_duo_backend_value
+          value
+          "backend name cannot be empty in duo specification"
+      else disk_backend_of_string backend
+    in
+    (backend, path)
+  in
+  match List.map parse_entry entries with
+  | [(backend_a, path_a); (backend_b, path_b)] ->
+      if backend_a = backend_b then
+        invalid_duo_backend_value
+          value
+          "the same backend cannot be specified twice in duo mode" ;
+      {
+        first_backend = backend_a;
+        first_context_path = path_a;
+        second_backend = backend_b;
+        second_context_path = path_b;
+      }
+  | _ ->
+      invalid_duo_backend_value
+        value
+        "expected exactly two entries in duo specification"
+
+let parse_duo_layout_from_value raw =
+  let trimmed = String.trim raw in
+  if String.length trimmed <= 3 then None
+  else
+    let spec =
+      String.sub trimmed 3 (String.length trimmed - 3) |> String.trim
+    in
+    if spec = "" then None else Some (parse_duo_disk_layout ~value:trimmed spec)
+
+let backend_spec_from_env backend_value =
+  let trimmed_backend = Option.map String.trim backend_value in
+  let lower_backend = Option.map String.lowercase_ascii trimmed_backend in
+  let parse_duo_layout () =
+    match trimmed_backend with
+    | Some raw -> parse_duo_layout_from_value raw
+    | None -> None
+  in
+  let make_duo layout =
+    {backend = Backend_duo; duo_disk_layout = Some layout}
+  in
+  match lower_backend with
+  | Some "tezedge" -> {backend = Backend_tezedge; duo_disk_layout = None}
+  | Some "duo_tezedge" -> make_duo default_duo_irmin_tezedge_layout
+  | Some lower when starts_with ~prefix:"duo" lower ->
+      let layout =
+        Option.value (parse_duo_layout ()) ~default:default_duo_disk_layout
+      in
+      make_duo layout
+  | Some "brassaia" -> {backend = Backend_brassaia; duo_disk_layout = None}
+  | Some "irmin" -> {backend = Backend_irmin; duo_disk_layout = None}
+  | None -> {backend = Backend_brassaia; duo_disk_layout = None}
+  | Some other ->
       Fmt.failwith
         "You tried to initialise the context with %s, this is not a known \
          context. Try `irmin` or `brassaia`"
-        s
+        other
 
-let do_not_use__brassaia_dir root = brassaia_context_dir root
+let backend_spec () = backend_spec_from_env (Sys.getenv_opt backend_variable)
+
+let context_dir root =
+  let spec = backend_spec () in
+  match spec.backend with
+  | Backend_duo ->
+      let layout =
+        Option.value ~default:default_duo_disk_layout spec.duo_disk_layout
+      in
+      let path = resolve_duo_path layout.first_backend layout in
+      concat_dir root path
+  | Backend_brassaia | Backend_irmin | Backend_tezedge ->
+      concat_dir root "context"
+
+let do_not_use__brassaia_dir root = concat_dir root "brassaia_context"
 
 let do_not_use__is_duo () =
-  match Sys.getenv backend_variable |> String.lowercase_ascii with
-  | "duo" -> true
-  | _ | (exception Not_found) -> false
+  match backend_spec () with {backend = Backend_duo; _} -> true | _ -> false
 
-let init ~kind ?patch_context ?readonly ?index_log_size ~data_dir () =
+type context_kind = Kind_irmin | Kind_brassaia | Kind_tezedge
+
+let context_kind_to_string = function
+  | Kind_irmin -> "irmin"
+  | Kind_brassaia -> "brassaia"
+  | Kind_tezedge -> "tezedge"
+
+let context_kind_of_string = function
+  | "irmin" -> Some Kind_irmin
+  | "brassaia" -> Some Kind_brassaia
+  | "tezedge" -> Some Kind_tezedge
+  | _ -> None
+
+let disk_backend_to_kind = function
+  | Disk_irmin -> Kind_irmin
+  | Disk_brassaia -> Kind_brassaia
+  | Disk_tezedge -> Kind_tezedge
+
+let marker_path ~data_dir ~dir_name =
+  Filename.concat data_dir (dir_name ^ ".kind")
+
+let read_context_kind ~data_dir ~dir_name =
   let open Lwt_syntax in
-  let irmin_dir = irmin_context_dir data_dir in
-  let init_context () =
-    let* () = Events.(emit initializing_context) ("irmin", irmin_dir) in
+  let marker = marker_path ~data_dir ~dir_name in
+  let* exists = Lwt_unix.file_exists marker in
+  if not exists then return_none
+  else
+    let* contents =
+      Lwt.catch
+        (fun () ->
+          Lwt_io.with_file ~mode:Lwt_io.Input marker (fun ic ->
+              Lwt_io.read_line_opt ic))
+        (fun _exn -> Lwt.return_none)
+    in
+    match contents with
+    | None -> return_none
+    | Some raw ->
+        let normalized = String.lowercase_ascii (String.trim raw) in
+        Lwt.return (context_kind_of_string normalized)
+
+let ensure_marker_matches_backend ~data_dir ~dir_name backend =
+  let open Lwt_syntax in
+  let expected_kind = disk_backend_to_kind backend in
+  let* existing_kind = read_context_kind ~data_dir ~dir_name in
+  match existing_kind with
+  | None -> return_unit
+  | Some kind when kind = expected_kind -> return_unit
+  | Some kind ->
+      Fmt.failwith
+        "The '%s' directory is tagged as %s but TEZOS_CONTEXT_BACKEND=%s. %s"
+        dir_name
+        (context_kind_to_string kind)
+        (context_kind_to_string expected_kind)
+        "Clean it or restart with the backend that created it to keep the data."
+
+module Internal_for_tests = struct
+  let backend_spec_from_string value = backend_spec_from_env value
+
+  let check_marker_matches_backend ~data_dir ~dir_name backend =
+    Lwt.catch
+      (fun () ->
+        let open Lwt_syntax in
+        let* () = ensure_marker_matches_backend ~data_dir ~dir_name backend in
+        Lwt.return (Ok ()))
+      (fun exn -> Lwt.return (Error (Printexc.to_string exn)))
+
+  let classify_duo_layout_from_string value =
+    match backend_spec_from_env value with
+    | {backend = Backend_duo; duo_disk_layout = Some layout} -> (
+        try
+          let _ = classify_duo_layout layout in
+          Ok ()
+        with Failure msg | Invalid_argument msg -> Error msg)
+    | _ -> Error "not a duo backend"
+end
+
+let known_context_directories ~data_dir =
+  let is_dir path =
+    try (Unix.stat path).Unix.st_kind = Unix.S_DIR
+    with Unix.Unix_error (_, _, _) -> false
+  in
+  let add_dir_if_exists path acc = if is_dir path then path :: acc else acc in
+  let configured_paths =
+    let spec = backend_spec () in
+    match spec.backend with
+    | Backend_brassaia | Backend_irmin | Backend_tezedge ->
+        [concat_dir data_dir "context"]
+    | Backend_duo -> (
+        let layout =
+          Option.value ~default:default_duo_disk_layout spec.duo_disk_layout
+        in
+        match classify_duo_layout layout with
+        | Duo_irmin_brassaia {irmin_path; brassaia_path} ->
+            [concat_dir data_dir irmin_path; concat_dir data_dir brassaia_path]
+        | Duo_irmin_tezedge {irmin_path; tezedge_path} ->
+            [concat_dir data_dir irmin_path; concat_dir data_dir tezedge_path])
+  in
+  let entries =
+    try Array.to_list (Sys.readdir data_dir) with Sys_error _ -> []
+  in
+  let from_markers acc entry =
+    if Filename.check_suffix entry ".kind" then
+      let base = Filename.chop_suffix entry ".kind" in
+      add_dir_if_exists (Filename.concat data_dir base) acc
+    else acc
+  in
+  let context_like acc entry =
+    let lower = String.lowercase_ascii entry in
+    if string_contains ~sub:"context" lower then
+      add_dir_if_exists (Filename.concat data_dir entry) acc
+    else acc
+  in
+  configured_paths
+  |> List.fold_left (fun acc path -> add_dir_if_exists path acc) []
+  |> fun acc ->
+  List.fold_left from_markers acc entries |> fun acc ->
+  List.fold_left context_like acc entries |> List.sort_uniq String.compare
+
+let init_backend ?duo_disk_layout ~kind ?patch_context ?readonly ?index_log_size
+    ~data_dir () =
+  let open Lwt_syntax in
+  let* () =
+    match backend_spec () with
+    | {backend = Backend_brassaia; _} ->
+        ensure_marker_matches_backend
+          ~data_dir
+          ~dir_name:"context"
+          Disk_brassaia
+    | {backend = Backend_irmin; _} ->
+        ensure_marker_matches_backend ~data_dir ~dir_name:"context" Disk_irmin
+    | {backend = Backend_tezedge; _} ->
+        ensure_marker_matches_backend ~data_dir ~dir_name:"context" Disk_tezedge
+    | {backend = Backend_duo; duo_disk_layout} -> (
+        let layout =
+          Option.value ~default:default_duo_disk_layout duo_disk_layout
+        in
+        let normalized = classify_duo_layout layout in
+        match normalized with
+        | Duo_irmin_brassaia {irmin_path; brassaia_path} ->
+            let* () =
+              ensure_marker_matches_backend
+                ~data_dir
+                ~dir_name:irmin_path
+                Disk_irmin
+            in
+            ensure_marker_matches_backend
+              ~data_dir
+              ~dir_name:brassaia_path
+              Disk_brassaia
+        | Duo_irmin_tezedge {irmin_path; tezedge_path} ->
+            let* () =
+              ensure_marker_matches_backend
+                ~data_dir
+                ~dir_name:irmin_path
+                Disk_irmin
+            in
+            ensure_marker_matches_backend
+              ~data_dir
+              ~dir_name:tezedge_path
+              Disk_tezedge)
+  in
+  let init_context ?(context_path = "context") () =
+    let context_dir = concat_dir data_dir context_path in
+    let* () = Events.(emit initializing_context) ("irmin", context_path) in
     let patch_context =
       Option.map
         (fun f context ->
@@ -118,12 +490,12 @@ let init ~kind ?patch_context ?readonly ?index_log_size ~data_dir () =
           return @@ Shell_context.unwrap_disk_context context)
         patch_context
     in
-    Context.init ?patch_context ?readonly ?index_log_size irmin_dir
+    Context.init ?patch_context ?readonly ?index_log_size context_dir
   in
 
-  let brassaia_dir = brassaia_context_dir data_dir in
-  let init_brassaia_context () =
-    let* () = Events.(emit initializing_context) ("brassaia", brassaia_dir) in
+  let init_brassaia_context ?(context_path = "context") () =
+    let context_dir = concat_dir data_dir context_path in
+    let* () = Events.(emit initializing_context) ("brassaia", context_dir) in
     let patch_context =
       Option.map
         (fun f context ->
@@ -132,11 +504,14 @@ let init ~kind ?patch_context ?readonly ?index_log_size ~data_dir () =
           return @@ Brassaia_context.unwrap_disk_context context)
         patch_context
     in
-    Brassaia.init ?patch_context ?readonly ?index_log_size brassaia_dir
+    Brassaia.init ?patch_context ?readonly ?index_log_size context_dir
   in
-  let tezedge_dir = tezedge_context_dir data_dir in
-  let init_tezedge_context () =
-    let* () = Events.(emit initializing_context) ("tezedge", tezedge_dir) in
+
+  let default_context_dir = concat_dir data_dir "context" in
+
+  let init_tezedge_context ?(context_path = "context") () =
+    let context_dir = concat_dir data_dir context_path in
+    let* () = Events.(emit initializing_context) ("tezedge", context_dir) in
     let patch_context =
       Option.map
         (fun f context ->
@@ -145,7 +520,7 @@ let init ~kind ?patch_context ?readonly ?index_log_size ~data_dir () =
           return @@ Tezedge_context.unwrap_disk_context context)
         patch_context
     in
-    Lwt.return (Tezedge.init ?patch_context tezedge_dir)
+    Lwt.return (Tezedge.init ?patch_context context_dir)
   in
 
   let open Lwt_syntax in
@@ -155,7 +530,10 @@ let init ~kind ?patch_context ?readonly ?index_log_size ~data_dir () =
       Disk_index index
   | `Memory ->
       let+ index =
-        Tezos_context_memory.Context.init ?readonly ?index_log_size irmin_dir
+        Tezos_context_memory.Context.init
+          ?readonly
+          ?index_log_size
+          default_context_dir
       in
       Memory_index index
   | `Brassaia ->
@@ -163,55 +541,87 @@ let init ~kind ?patch_context ?readonly ?index_log_size ~data_dir () =
       Brassaia_index index
   | `Brassaia_memory ->
       let+ index =
-        Brassaia_memory.init ?readonly ?index_log_size brassaia_dir
+        Brassaia_memory.init ?readonly ?index_log_size default_context_dir
       in
       Brassaia_memory_index index
-  | `Duo_index ->
-      let* irmin_index = init_context () in
-      let+ brassaia_index = init_brassaia_context () in
-      Duo_index (Duo_context.make_index irmin_index brassaia_index)
-  | `Duo_index_memory ->
-      let* irmin_index =
-        Tezos_context_memory.Context.init ?readonly ?index_log_size irmin_dir
+  | `Duo_index -> (
+      let layout =
+        Option.value ~default:default_duo_disk_layout duo_disk_layout
       in
-      let+ brassaia_index =
-        Brassaia_memory.init ?readonly ?index_log_size brassaia_dir
+      let normalized = classify_duo_layout layout in
+      match normalized with
+      | Duo_irmin_brassaia {irmin_path; brassaia_path} ->
+          let* irmin_index = init_context ~context_path:irmin_path () in
+          let+ brassaia_index =
+            init_brassaia_context ~context_path:brassaia_path ()
+          in
+          Duo_index (Duo_context.make_index irmin_index brassaia_index)
+      | Duo_irmin_tezedge _ ->
+          invalid_duo_backend_value
+            "duo"
+            "Irmin/Tezedge duo mode must be run with disk contexts and is \
+             incompatible with the legacy Irmin/Brassaia duo backend.")
+  | `Duo_index_memory -> (
+      let layout =
+        Option.value ~default:default_duo_disk_layout duo_disk_layout
       in
-      Duo_memory_index
-        (Duo_memory_context.make_index irmin_index brassaia_index)
+      match classify_duo_layout layout with
+      | Duo_irmin_brassaia _ ->
+          let* irmin_index =
+            Tezos_context_memory.Context.init
+              ?readonly
+              ?index_log_size
+              (concat_dir data_dir "irmin_memory_context")
+          in
+          let+ brassaia_index =
+            Brassaia_memory.init
+              ?readonly
+              ?index_log_size
+              (concat_dir data_dir "brassaia_memory_context")
+          in
+          Duo_memory_index
+            (Duo_memory_context.make_index irmin_index brassaia_index)
+      | Duo_irmin_tezedge _ ->
+          invalid_duo_backend_value
+            "duo"
+            "Irmin/Tezedge duo mode is not supported for in-memory contexts.")
   | `Tezedge ->
       let* tezedge_index = init_tezedge_context () in
       return (Tezedge_index tezedge_index)
-  | `Duo_tezedge ->
-      let* irmin_index = init_context () in
-      let+ tezedge_index = init_tezedge_context () in
-      Duo_irmin_tezedge_index
-        (Duo_irmin_tezedge_context.make_index irmin_index tezedge_index)
+  | `Duo_tezedge -> (
+      let layout =
+        Option.value ~default:default_duo_irmin_tezedge_layout duo_disk_layout
+      in
+      match classify_duo_layout layout with
+      | Duo_irmin_tezedge {irmin_path; tezedge_path} ->
+          let* irmin_index = init_context ~context_path:irmin_path () in
+          let+ tezedge_index =
+            init_tezedge_context ~context_path:tezedge_path ()
+          in
+          Duo_irmin_tezedge_index
+            (Duo_irmin_tezedge_context.make_index irmin_index tezedge_index)
+      | Duo_irmin_brassaia _ ->
+          invalid_duo_backend_value
+            "duo"
+            "Irmin/Brassaia duo mode cannot initialize the Tezedge backend.")
 
-(* Wrapper over init that uses an environment variable ('TEZOS_CONTEXT_BACKEND')
-   to select the backend between Memory|Brassaia_memory and Disk|Brassaia.
-   [data_dir] stands for the root directory in which the context directory is
-   expected to be find. *)
 let init ~kind ?patch_context ?readonly ?index_log_size ~data_dir () =
   let open Lwt_syntax in
-  (* Gather the initialisation profiling otherwise aggregates will behave
-     like records and create a section for each call *)
   () [@profiler.record {verbosity = Notice} "Context init"] ;
-  match Sys.getenv backend_variable |> String.lowercase_ascii with
-  | "tezedge" ->
-      init ~kind:`Tezedge ?patch_context ?readonly ?index_log_size ~data_dir ()
-  | "duo_tezedge" ->
-      init
-        ~kind:`Duo_tezedge
+  let spec = backend_spec () in
+  match spec.backend with
+  | Backend_tezedge ->
+      init_backend
+        ~kind:`Tezedge
         ?patch_context
         ?readonly
         ?index_log_size
         ~data_dir
         ()
-  | "brassaia" -> (
+  | Backend_brassaia -> (
       match kind with
       | `Disk ->
-          init
+          init_backend
             ~kind:`Brassaia
             ?patch_context
             ?readonly
@@ -219,37 +629,75 @@ let init ~kind ?patch_context ?readonly ?index_log_size ~data_dir () =
             ~data_dir
             ()
       | `Memory ->
-          init
+          init_backend
             ~kind:`Brassaia_memory
             ?patch_context
             ?readonly
             ?index_log_size
             ~data_dir
             ()
-      | _ -> init ~kind ?patch_context ?readonly ?index_log_size ~data_dir ())
-  | "duo" -> (
+      | _ ->
+          init_backend
+            ~kind
+            ?patch_context
+            ?readonly
+            ?index_log_size
+            ~data_dir
+            ())
+  | Backend_irmin ->
+      init_backend ~kind ?patch_context ?readonly ?index_log_size ~data_dir ()
+  | Backend_duo -> (
+      let layout =
+        Option.value ~default:default_duo_disk_layout spec.duo_disk_layout
+      in
+      let normalized_layout = classify_duo_layout layout in
       match kind with
-      | `Disk ->
+      | `Disk -> (
           let* () = Events.(emit warning_experimental) () in
-          init
-            ~kind:`Duo_index
+          match normalized_layout with
+          | Duo_irmin_brassaia _ ->
+              init_backend
+                ~duo_disk_layout:layout
+                ~kind:`Duo_index
+                ?patch_context
+                ?readonly
+                ?index_log_size
+                ~data_dir
+                ()
+          | Duo_irmin_tezedge _ ->
+              init_backend
+                ~duo_disk_layout:layout
+                ~kind:`Duo_tezedge
+                ?patch_context
+                ?readonly
+                ?index_log_size
+                ~data_dir
+                ())
+      | `Memory -> (
+          let* () = Events.(emit warning_experimental) () in
+          match normalized_layout with
+          | Duo_irmin_brassaia _ ->
+              init_backend
+                ~duo_disk_layout:layout
+                ~kind:`Duo_index_memory
+                ?patch_context
+                ?readonly
+                ?index_log_size
+                ~data_dir
+                ()
+          | Duo_irmin_tezedge _ ->
+              invalid_duo_backend_value
+                "duo"
+                "Irmin/Tezedge duo mode does not support in-memory contexts.")
+      | _ ->
+          init_backend
+            ~duo_disk_layout:layout
+            ~kind
             ?patch_context
             ?readonly
             ?index_log_size
             ~data_dir
-            ()
-      | `Memory ->
-          let* () = Events.(emit warning_experimental) () in
-          init
-            ~kind:`Duo_index_memory
-            ?patch_context
-            ?readonly
-            ?index_log_size
-            ~data_dir
-            ()
-      | _ -> init ~kind ?patch_context ?readonly ?index_log_size ~data_dir ())
-  | _ | (exception Not_found) ->
-      init ~kind ?patch_context ?readonly ?index_log_size ~data_dir ()
+            ())
 
 let index (context : Environment_context.t) =
   match[@profiler.span_f {verbosity = Notice} ["context_ops"; "index"]]
@@ -974,7 +1422,7 @@ let integrity_check ?ppf ~root ~auto_repair ~always ~heads context_index =
   | Disk_index _ ->
       Context.Checks.Pack.Integrity_check.run
         ?ppf
-        ~root:(irmin_context_dir root)
+        ~root:(concat_dir root "context")
         ~auto_repair
         ~always
         ~heads
@@ -985,7 +1433,7 @@ let integrity_check ?ppf ~root ~auto_repair ~always ~heads context_index =
   | Brassaia_index _ ->
       Brassaia.Checks.Pack.Integrity_check.run
         ?ppf
-        ~root:(brassaia_context_dir root)
+        ~root:(concat_dir root "context")
         ~auto_repair
         ~always
         ~heads
@@ -994,23 +1442,42 @@ let integrity_check ?ppf ~root ~auto_repair ~always ~heads context_index =
       Fmt.failwith
         "An in memory context doesn't need to be checked for integrity"
   | Tezedge_index _ | Duo_irmin_tezedge_index _ -> Lwt.return_unit (* FIXME *)
-  | Duo_index _ ->
-      let* () =
-        Context.Checks.Pack.Integrity_check.run
-          ?ppf
-          ~root:(irmin_context_dir root)
-          ~auto_repair
-          ~always
-          ~heads
-          ()
+  | Duo_index _ -> (
+      let layout =
+        match
+          classify_duo_layout
+            (Option.value
+               ~default:default_duo_disk_layout
+               (backend_spec ()).duo_disk_layout)
+        with
+        | layout -> layout
       in
-      Brassaia.Checks.Pack.Integrity_check.run
-        ?ppf
-        ~root:(brassaia_context_dir root)
-        ~auto_repair
-        ~always
-        ~heads
-        ()
+      match layout with
+      | Duo_irmin_brassaia {irmin_path; brassaia_path} ->
+          let* () =
+            Context.Checks.Pack.Integrity_check.run
+              ?ppf
+              ~root:(concat_dir root irmin_path)
+              ~auto_repair
+              ~always
+              ~heads
+              ()
+          in
+          Brassaia.Checks.Pack.Integrity_check.run
+            ?ppf
+            ~root:(concat_dir root brassaia_path)
+            ~auto_repair
+            ~always
+            ~heads
+            ()
+      | Duo_irmin_tezedge {irmin_path; _} ->
+          Context.Checks.Pack.Integrity_check.run
+            ?ppf
+            ~root:(concat_dir root irmin_path)
+            ~auto_repair
+            ~always
+            ~heads
+            ())
   | Duo_memory_index _ ->
       Fmt.failwith
         "An in memory context doesn't need to be checked for integrity"

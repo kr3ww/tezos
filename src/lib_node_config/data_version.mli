@@ -97,3 +97,18 @@ val lock_file : string -> string
 (** [upgrade_status ~data_dir] returns whether or not an upgrade is
     available. In addition to that, it prints a user friendly log. *)
 val upgrade_status : data_dir:string -> bool tzresult Lwt.t
+
+module Internal_for_tests : sig
+  type detected_backend =
+    | Detected_irmin
+    | Detected_brassaia
+    | Detected_tezedge
+    | Detected_duo_irmin_brassaia of {
+        irmin_path : string;
+        brassaia_path : string;
+      }
+    | Detected_duo_irmin_tezedge of {irmin_path : string; tezedge_path : string}
+
+  val detect_backend_from_disk :
+    data_dir:string -> detected_backend option tzresult Lwt.t
+end

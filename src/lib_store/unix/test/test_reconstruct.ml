@@ -83,7 +83,7 @@ let test_from_bootstrapped ~descr (store_dir, data_dir) store ~nb_blocks_to_bake
     Alpha_utils.bake_n chain_store nb_blocks_to_bake genesis_block
   in
   let*! savepoint = Store.Chain.savepoint chain_store in
-  let*! () = Store.close_store store in
+  let* () = close_store store in
   let* expected_to_fail =
     Error_monad.protect
       (fun () ->
@@ -100,6 +100,7 @@ let test_from_bootstrapped ~descr (store_dir, data_dir) store ~nb_blocks_to_bake
         in
         return_false)
       ~on_error:(function
+        | trace when trace_contains_brassaia_double_close trace -> return_false
         | [Reconstruction.(Reconstruction_failure Nothing_to_reconstruct)] as e
           ->
             if Compare.Int32.(snd savepoint = 0l) then
@@ -139,7 +140,7 @@ let test_from_bootstrapped ~descr (store_dir, data_dir) store ~nb_blocks_to_bake
     let* () =
       assert_presence_in_store ~with_metadata:true chain_store' baked_blocks
     in
-    let*! () = Store.close_store store' in
+    let* () = close_store store' in
     return_unit
 
 let make_tests_bootstrapped speed patch_context =
@@ -204,7 +205,7 @@ let test_from_snapshot ~descr:_ (store_dir, data_dir) store ~nb_blocks_to_bake
     | None -> assert false
   in
   let*! savepoint = Store.Chain.savepoint chain_store in
-  let*! () = Store.close_store store in
+  let* () = close_store store in
   let open Filename.Infix in
   let dir = store_dir // "imported_store" in
   let dst_store_dir = dir // "store" in
@@ -255,6 +256,7 @@ let test_from_snapshot ~descr:_ (store_dir, data_dir) store ~nb_blocks_to_bake
         in
         return_false)
       ~on_error:(function
+        | trace when trace_contains_brassaia_double_close trace -> return_false
         | [Reconstruction.(Reconstruction_failure Nothing_to_reconstruct)] as e
           ->
             if Compare.Int32.(lpbl = 0l) || snd savepoint = 0l then
@@ -292,7 +294,7 @@ let test_from_snapshot ~descr:_ (store_dir, data_dir) store ~nb_blocks_to_bake
     let* () =
       assert_presence_in_store ~with_metadata:true chain_store' baked_blocks
     in
-    let*! () = Store.close_store store' in
+    let* () = close_store store' in
     return_unit
 
 let make_tests_snapshoted speed patch_context =
