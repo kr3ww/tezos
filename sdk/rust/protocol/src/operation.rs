@@ -29,6 +29,18 @@ pub struct OperationContentList {
     pub contents: Vec<OperationContent>,
 }
 
+pub trait OperationCase {
+    const TAG: u8;
+}
+
+macro_rules! make_operation_case {
+    ($op:ty; $tag:expr) => {
+        impl OperationCase for $op {
+            const TAG: u8 = $tag;
+        }
+    };
+}
+
 impl<'a> NomReader<'a> for OperationContent {
     fn nom_read(input: &[u8]) -> NomResult<Self> {
         use nom::combinator::map;
@@ -37,34 +49,40 @@ impl<'a> NomReader<'a> for OperationContent {
         let (input, tag) = nom::number::complete::u8(input)?;
 
         match tag {
-            107 => map(
+            <ManagerOperationContent<RevealContent> as OperationCase>::TAG => map(
                 variant(
                     "OperationContent::Reveal",
                     <ManagerOperationContent<RevealContent> as NomReader>::nom_read,
                 ),
                 Self::Reveal,
             )(input),
-            108 => map(
-                variant(
-                    "OperationContent::Transaction",
-                    <ManagerOperationContent<TransactionContent> as NomReader>::nom_read,
-                ),
-                Self::Transaction,
-            )(input),
-            109 => map(
-                variant(
-                    "OperationContent::Origination",
-                    <ManagerOperationContent<OriginationContent> as NomReader>::nom_read,
-                ),
-                Self::Origination,
-            )(input),
-            110 => map(
-                variant(
-                    "OperationContent::Delegation",
-                    <ManagerOperationContent<DelegationContent> as NomReader>::nom_read,
-                ),
-                Self::Delegation,
-            )(input),
+            <ManagerOperationContent<TransactionContent> as OperationCase>::TAG => {
+                map(
+                    variant(
+                        "OperationContent::Transaction",
+                        <ManagerOperationContent<TransactionContent> as NomReader>::nom_read,
+                    ),
+                    Self::Transaction,
+                )(input)
+            }
+            <ManagerOperationContent<OriginationContent> as OperationCase>::TAG => {
+                map(
+                    variant(
+                        "OperationContent::Origination",
+                        <ManagerOperationContent<OriginationContent> as NomReader>::nom_read,
+                    ),
+                    Self::Origination,
+                )(input)
+            }
+            <ManagerOperationContent<DelegationContent> as OperationCase>::TAG => {
+                map(
+                    variant(
+                        "OperationContent::Delegation",
+                        <ManagerOperationContent<DelegationContent> as NomReader>::nom_read,
+                    ),
+                    Self::Delegation,
+                )(input)
+            }
             _ => Err(nom::Err::Error(
                 tezos_data_encoding::nom::error::DecodeError::invalid_tag(
                     input,
@@ -82,22 +100,38 @@ impl BinWriter for OperationContent {
                 "OperationContent::Reveal",
                 enc::u8,
                 <ManagerOperationContent<RevealContent> as BinWriter>::bin_write,
-            )(&107, op, out),
+            )(
+                &<ManagerOperationContent<RevealContent> as OperationCase>::TAG,
+                op,
+                out,
+            ),
             Self::Transaction(op) => enc::variant_with_field(
                 "OperationContent::Transaction",
                 enc::u8,
                 <ManagerOperationContent<TransactionContent> as BinWriter>::bin_write,
-            )(&108, op, out),
+            )(
+                &<ManagerOperationContent<TransactionContent> as OperationCase>::TAG,
+                op,
+                out,
+            ),
             Self::Origination(op) => enc::variant_with_field(
                 "OperationContent::Origination",
                 enc::u8,
                 <ManagerOperationContent<OriginationContent> as BinWriter>::bin_write,
-            )(&109, op, out),
+            )(
+                &<ManagerOperationContent<OriginationContent> as OperationCase>::TAG,
+                op,
+                out,
+            ),
             Self::Delegation(op) => enc::variant_with_field(
                 "OperationContent::Delegation",
                 enc::u8,
                 <ManagerOperationContent<DelegationContent> as BinWriter>::bin_write,
-            )(&110, op, out),
+            )(
+                &<ManagerOperationContent<DelegationContent> as OperationCase>::TAG,
+                op,
+                out,
+            ),
         }
     }
 }
@@ -126,6 +160,7 @@ pub struct RevealContent {
     #[encoding(dynamic)]
     pub proof: Option<BlsSignature>,
 }
+make_operation_case!(ManagerOperationContent<RevealContent>; 107);
 
 #[derive(PartialEq, Debug, Clone, NomReader, BinWriter)]
 pub struct TransactionContent {
@@ -133,6 +168,7 @@ pub struct TransactionContent {
     pub destination: Contract,
     pub parameters: WithDefaultValue<Parameters>,
 }
+make_operation_case!(ManagerOperationContent<TransactionContent>; 108);
 
 #[derive(PartialEq, Debug, Clone, NomReader, BinWriter)]
 pub struct Parameters {
@@ -158,6 +194,7 @@ pub struct OriginationContent {
     pub delegate: Option<PublicKeyHash>,
     pub script: Script,
 }
+make_operation_case!(ManagerOperationContent<OriginationContent>; 109);
 
 #[derive(PartialEq, Debug, Clone, NomReader, BinWriter)]
 pub struct Script {
@@ -171,6 +208,7 @@ pub struct Script {
 pub struct DelegationContent {
     pub delegate: Option<PublicKeyHash>,
 }
+make_operation_case!(ManagerOperationContent<DelegationContent>; 110);
 
 #[cfg(test)]
 mod tests {
