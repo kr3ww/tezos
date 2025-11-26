@@ -167,7 +167,7 @@ let jobs pipeline_type =
       ~name:"oc.build-rockylinux"
       ~dependencies:(Dependent [Job job_docker_build_rockylinux_dependencies])
       ~script:"./scripts/ci/build-rpm-packages.sh binaries"
-      ~matrix:(rockylinux_package_release_matrix ~ramfs:true pipeline_type)
+      ~matrix:(rockylinux_package_release_matrix pipeline_type)
       ~variables:(variables [("DISTRIBUTION", "rockylinux")])
       ~image:generic_packages_image
   in
@@ -177,7 +177,7 @@ let jobs pipeline_type =
       ~name:"oc.build-fedora"
       ~dependencies:(Dependent [Job job_docker_build_fedora_dependencies])
       ~script:"./scripts/ci/build-rpm-packages.sh binaries"
-      ~matrix:(fedora_package_release_matrix ~ramfs:true pipeline_type)
+      ~matrix:(fedora_package_release_matrix pipeline_type)
       ~variables:(variables [("DISTRIBUTION", "fedora")])
       ~image:generic_packages_image
   in
