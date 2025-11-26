@@ -1019,23 +1019,8 @@ let integrity_check ?ppf ~root ~auto_repair ~always ~heads context_index =
       Fmt.failwith
         "An in memory context doesn't need to be checked for integrity"
   | Tezedge_index _ | Duo_irmin_tezedge_index _ -> Lwt.return_unit (* FIXME *)
-  | Duo_index _ ->
-      let* () =
-        Context.Checks.Pack.Integrity_check.run
-          ?ppf
-          ~root:(context_dir root)
-          ~auto_repair
-          ~always
-          ~heads
-          ()
-      in
-      Brassaia.Checks.Pack.Integrity_check.run
-        ?ppf
-        ~root:(context_dir root)
-        ~auto_repair
-        ~always
-        ~heads
-        ()
+  | Duo_index i ->
+      Duo_context.integrity_check ?ppf ~root ~auto_repair ~always ~heads i
   | Duo_memory_index _ ->
       Fmt.failwith
         "An in memory context doesn't need to be checked for integrity"
