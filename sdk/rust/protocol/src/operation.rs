@@ -11,7 +11,12 @@ use tezos_crypto_rs::{
     public_key::PublicKey,
     public_key_hash::PublicKeyHash,
 };
-use tezos_data_encoding::{enc::BinWriter, nom::NomReader, types::Narith, types::WithDefaultValue};
+use tezos_data_encoding::{
+    enc::{self, BinResult, BinWriter},
+    nom::{NomReader, NomResult},
+    types::Narith,
+    types::WithDefaultValue,
+};
 
 #[derive(PartialEq, Debug, Clone, NomReader, BinWriter)]
 pub struct UnsignedOperation {
@@ -24,16 +29,84 @@ pub struct OperationContentList {
     pub contents: Vec<OperationContent>,
 }
 
-#[derive(PartialEq, Debug, Clone, NomReader, BinWriter)]
-#[encoding(tags = "u8")]
+impl<'a> NomReader<'a> for OperationContent {
+    fn nom_read(input: &[u8]) -> NomResult<Self> {
+        use nom::combinator::map;
+        use tezos_data_encoding::nom::variant;
+
+        let (input, tag) = nom::number::complete::u8(input)?;
+
+        match tag {
+            107 => map(
+                variant(
+                    "OperationContent::Reveal",
+                    <ManagerOperationContent<RevealContent> as NomReader>::nom_read,
+                ),
+                Self::Reveal,
+            )(input),
+            108 => map(
+                variant(
+                    "OperationContent::Transaction",
+                    <ManagerOperationContent<TransactionContent> as NomReader>::nom_read,
+                ),
+                Self::Transaction,
+            )(input),
+            109 => map(
+                variant(
+                    "OperationContent::Origination",
+                    <ManagerOperationContent<OriginationContent> as NomReader>::nom_read,
+                ),
+                Self::Origination,
+            )(input),
+            110 => map(
+                variant(
+                    "OperationContent::Delegation",
+                    <ManagerOperationContent<DelegationContent> as NomReader>::nom_read,
+                ),
+                Self::Delegation,
+            )(input),
+            _ => Err(nom::Err::Error(
+                tezos_data_encoding::nom::error::DecodeError::invalid_tag(
+                    input,
+                    format!("0x{tag:.2X}"),
+                ),
+            )),
+        }
+    }
+}
+
+impl BinWriter for OperationContent {
+    fn bin_write(&self, out: &mut Vec<u8>) -> BinResult {
+        match self {
+            Self::Reveal(op) => enc::variant_with_field(
+                "OperationContent::Reveal",
+                enc::u8,
+                <ManagerOperationContent<RevealContent> as BinWriter>::bin_write,
+            )(&107, op, out),
+            Self::Transaction(op) => enc::variant_with_field(
+                "OperationContent::Transaction",
+                enc::u8,
+                <ManagerOperationContent<TransactionContent> as BinWriter>::bin_write,
+            )(&108, op, out),
+            Self::Origination(op) => enc::variant_with_field(
+                "OperationContent::Origination",
+                enc::u8,
+                <ManagerOperationContent<OriginationContent> as BinWriter>::bin_write,
+            )(&109, op, out),
+            Self::Delegation(op) => enc::variant_with_field(
+                "OperationContent::Delegation",
+                enc::u8,
+                <ManagerOperationContent<DelegationContent> as BinWriter>::bin_write,
+            )(&110, op, out),
+        }
+    }
+}
+
+#[derive(PartialEq, Debug, Clone)]
 pub enum OperationContent {
-    #[encoding(tag = 107)]
     Reveal(ManagerOperationContent<RevealContent>),
-    #[encoding(tag = 108)]
     Transaction(ManagerOperationContent<TransactionContent>),
-    #[encoding(tag = 109)]
     Origination(ManagerOperationContent<OriginationContent>),
-    #[encoding(tag = 110)]
     Delegation(ManagerOperationContent<DelegationContent>),
 }
 
