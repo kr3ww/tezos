@@ -1491,6 +1491,27 @@ let load_wallet cctxt ~source_pkh =
   in
   aux [] keys
 
+(* Loads a wallet by reading directly the files to speed up things. *)
+let load_uri cctxt ~pkhs =
+  let open Lwt_result_syntax in
+  let* keys = Client_keys.get_keys cctxt in
+  (* helper: is this pkh one of the ones we want to keep? *)
+  let pkh_is_allowed pkh =
+    List.exists (fun pkh' -> Signature.Public_key_hash.equal pkh pkh') pkhs
+  in
+  let rec aux acc = function
+    | [] -> return acc
+    | (_, pkh, _, _) :: tl when not (pkh_is_allowed pkh) -> aux acc tl
+    | (_, pkh, pk, sk_uri) :: tl ->
+        let* pk_uri = Client_keys.neuterize sk_uri in
+        let payload =
+          Uri.path (sk_uri : Tezos_signer_backends.Unencrypted.sk_uri :> Uri.t)
+        in
+        let sk = Signature.Secret_key.of_b58check_exn payload in
+        aux ({pkh; pk; pk_uri; sk; sk_uri} :: acc) tl
+  in
+  aux [] keys
+
 let source_key_arg =
   let open Tezos_clic in
   param
@@ -1763,6 +1784,11 @@ let fund_accounts_from_source : Protocol_client_context.full Tezos_clic.command
        Client_proto_args.default_storage_limit_arg
        Client_proto_args.fee_parameter_args)
     (prefixes ["stresstest"; "fund"; "accounts"; "from"]
+    @@ param
+         ~name:"sources.json"
+         ~desc:
+           {|List of accounts from which to perform transfers in JSON format. The input JSON must be an array of objects of the form {"pkh":"<pkh>","pk":"<pk>","sk":"<sk>"} or  {"alias":"<alias from wallet>"} or {"pkh":"<pkh from wallet>"} with the pkh, pk and sk encoded in B58 form."|}
+         pool_source_param
     @@ source_key_arg @@ stop)
     (fun ( batch_size,
            batches_per_block,
@@ -1771,6 +1797,7 @@ let fund_accounts_from_source : Protocol_client_context.full Tezos_clic.command
            gas_limit,
            storage_limit,
            fee_parameter )
+         pool_source
          source_pkh
          (cctxt : Protocol_client_context.full)
        ->
@@ -1792,8 +1819,33 @@ let fund_accounts_from_source : Protocol_client_context.full Tezos_clic.command
               Tez.pp
               initial_amount)
       in
-      (* All generated sources *)
-      let* new_sources = load_wallet cctxt ~source_pkh in
+      let* new_sources =
+        match Client_proto_args.content_of_file_or_text pool_source with
+        | [] ->
+            let* sources = load_wallet cctxt ~source_pkh in
+            return sources
+        | sources ->
+            let*! () =
+              log Info (fun () -> cctxt#message "starting to normalize sources")
+            in
+            let*! sources =
+              List.filter_map_s (normalize_source cctxt) sources
+            in
+            let*! () =
+              log Info (fun () ->
+                  cctxt#message "all sources have been normalized")
+            in
+            let sources =
+              List.sort_uniq
+                (fun src1 src2 ->
+                  Signature.Secret_key.compare src1.source.sk src2.source.sk)
+                sources
+            in
+            let pkhs = List.map (fun s -> s.source.pkh) sources in
+            let* sources = load_uri cctxt ~pkhs in
+            return sources
+      in
+
       (* Starter sources used to initiate the "exponential"
          funding. *)
       let nb_starters =
