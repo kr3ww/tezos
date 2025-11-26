@@ -137,11 +137,15 @@ module Define (Services : Protocol_machinery.PROTOCOL_SERVICES) = struct
       (Some cycle_info)
       reception_times
 
+  let dal_shards_of _ctxt _level =
+    (* TODO: call a DAL RPC here and map to [Data.Dal.shard_assignment list]. *)
+    return_nil
+
   let () =
     Protocol_hash.Table.add
       live_block_machine
       Services.hash
-      (rights_of, get_applied_block)
+      (rights_of, get_applied_block, dal_shards_of)
 
   let rec pack_by_slot i e = function
     | ((i', l) as x) :: t ->
@@ -381,7 +385,8 @@ module Loops (Archiver : Archiver.S) = struct
                                       current_protocol)
                               in
                               Lwt.return ((fun _ _ _ _ _ -> return_unit), None)
-                          | Some (rights_of, get_applied_block) ->
+                          | Some (rights_of, get_applied_block, dal_shards_of)
+                            ->
                               let recorder cctx level hash header reception_time
                                   =
                                 let* (( _block_info,
@@ -400,11 +405,20 @@ module Loops (Archiver : Archiver.S) = struct
                                     let* rights =
                                       rights_of cctx (Int32.pred level)
                                     in
+                                    let pred_level = Int32.pred level in
                                     let () =
                                       maybe_add_rights
                                         (module Archiver)
-                                        (Int32.pred level)
+                                        pred_level
                                         rights
+                                    in
+                                    let* dal_shards =
+                                      dal_shards_of cctx pred_level
+                                    in
+                                    let () =
+                                      Archiver.add_dal_shards
+                                        ~level:pred_level
+                                        dal_shards
                                     in
                                     return_unit
                                 in
@@ -418,6 +432,12 @@ module Loops (Archiver : Archiver.S) = struct
                                         (module Archiver)
                                         level
                                         rights
+                                    in
+                                    let* dal_shards =
+                                      dal_shards_of cctx level
+                                    in
+                                    let () =
+                                      Archiver.add_dal_shards ~level dal_shards
                                     in
                                     return_unit
                                 in
