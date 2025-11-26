@@ -170,6 +170,44 @@ let to_blocks ctx endpoint auth level pred_ops_map ops_map data =
            out)
        bodies)
 
+let to_dal_shards ctx endpoint auth level data =
+  let shard_assignments =
+    data.Json_archiver.delegate_operations
+    |> List.filter (fun Data.Delegate_operations.{assigned_shard_indices; _} ->
+           assigned_shard_indices <> [])
+    |> List.map
+         (fun Data.Delegate_operations.{delegate; assigned_shard_indices; _} ->
+           Data.Dal.{delegate; assigned_shard_indices})
+  in
+  if shard_assignments = [] then Lwt.return_unit
+  else
+    let body =
+      `String
+        (Ezjsonm.value_to_string
+           (Data_encoding.Json.construct
+              Data.Dal.shard_assignments_encoding
+              shard_assignments))
+    in
+    let headers =
+      Cohttp.Header.init_with "content-type" "application/json; charset=UTF-8"
+    in
+    let headers = Cohttp.Header.add_authorization headers (`Basic auth) in
+    let*! resp, out =
+      Cohttp_lwt_unix.Client.post
+        ~ctx
+        ~body
+        ~headers
+        (Uri.with_path
+           endpoint
+           (Uri.path endpoint ^ "/" ^ level ^ "/dal_shards"))
+    in
+    let*! out = Cohttp_lwt.Body.to_string out in
+    Lwt_io.printlf
+      "%s (dal_shards): %s: %s"
+      level
+      (Cohttp.Code.string_of_status resp.status)
+      out
+
 let poor_man_lexical_sort x y =
   if String.length x = String.length y then String.compare x y
   else Int.compare (String.length x) (String.length y)
@@ -228,6 +266,9 @@ let main source password endpoint prefix =
                           previous_block_ops_map
                           out
                           data
+                      in
+                      let*! _ =
+                        to_dal_shards ctx endpoint (source, password) level data
                       in
                       Lwt.return out
                     else Lwt.return out
