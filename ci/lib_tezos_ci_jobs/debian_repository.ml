@@ -253,7 +253,7 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
       ~distribution:"debian"
       ~dependencies:(Dependent [Job job_docker_build_debian_dependencies])
       ~script:"./scripts/ci/build-debian-packages.sh binaries"
-      ~matrix:(debian_package_release_matrix ~ramfs:true pipeline_type)
+      ~matrix:(debian_package_release_matrix pipeline_type)
       ()
   in
   let job_build_ubuntu_package : tezos_job =
@@ -263,7 +263,7 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
       ~distribution:"ubuntu"
       ~dependencies:(Dependent [Job job_docker_build_ubuntu_dependencies])
       ~script:"./scripts/ci/build-debian-packages.sh binaries"
-      ~matrix:(ubuntu_package_release_matrix ~ramfs:true pipeline_type)
+      ~matrix:(ubuntu_package_release_matrix pipeline_type)
       ()
   in
 
