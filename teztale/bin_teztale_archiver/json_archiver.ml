@@ -459,6 +459,65 @@ let dump_received logger path ?unaccurate level received_ops =
             err) ;
       Lwt.return_unit
 
+let dump_dal_shards logger prefix level shard_assignments =
+  let filename = filename_of_level prefix level in
+  let mutex = get_file_mutex filename in
+  let*! out =
+    Lwt_mutex.with_lock mutex (fun () ->
+        let* infos =
+          load filename level_file_content_encoding level_file_content_empty
+        in
+        let delegate_operations =
+          List.fold_left
+            (fun acc Data.Dal.{delegate; assigned_shard_indices} ->
+              if assigned_shard_indices = [] then acc
+              else
+                let updated, rest =
+                  List.partition
+                    (fun Data.Delegate_operations.{delegate = d; _} ->
+                      Tezos_crypto.Signature.Public_key_hash.equal d delegate)
+                    acc
+                in
+                match updated with
+                | [
+                 ({Data.Delegate_operations.assigned_shard_indices = prev; _} as
+                  dops);
+                ] ->
+                    let merged =
+                      List.sort_uniq compare (assigned_shard_indices @ prev)
+                    in
+                    {dops with assigned_shard_indices = merged} :: rest
+                | [] ->
+                    let dummy =
+                      Data.Delegate_operations.
+                        {
+                          delegate;
+                          first_slot = 0;
+                          attesting_power = 0;
+                          operations = [];
+                          assigned_shard_indices;
+                        }
+                    in
+                    dummy :: acc
+                | _ -> assert false)
+            infos.delegate_operations
+            shard_assignments
+        in
+        let out_infos = {infos with delegate_operations} in
+        write filename level_file_content_encoding out_infos)
+  in
+  let () = drop_file_mutex filename in
+  match out with
+  | Ok () -> Lwt.return_unit
+  | Error err ->
+      Log.error logger (fun () ->
+          Format.asprintf
+            "@[Failed to dump DAL shards at level %li :@ @[%a@]@]"
+            level
+            Error_monad.pp_print_trace
+            err) ;
+      Lwt.return_unit
+
 type chunk =
   | Block of
       Int32.t
@@ -472,6 +531,7 @@ type chunk =
       * Consensus_ops.block_op list
       * Data.baking_right list
   | Mempool of bool option * Int32.t (* level *) * Consensus_ops.delegate_ops
+  | Dal_shards of Int32.t (* level *) * Data.Dal.shard_assignment list
 
 let chunk_stream, chunk_feeder = Lwt_stream.create ()
 
@@ -504,6 +564,8 @@ let dump prefix chunk =
         baking_rights
   | Mempool (unaccurate, level, items) ->
       dump_received logger prefix ?unaccurate level items
+  | Dal_shards (level, shard_assignments) ->
+      dump_dal_shards logger prefix level shard_assignments
 
 let launch _cctxt prefix = Lwt_stream.iter_p (dump prefix) chunk_stream
 
@@ -530,5 +592,5 @@ let add_block ~level (block, cycle_info, (endos, preendos), baking_rights) =
 (* not used *)
 let add_rights ~level:_ _rights = ()
 
-(* not used *)
-let add_dal_shards ~level:_ _shard_assignments = ()
+let add_dal_shards ~level shard_assignments =
+  chunk_feeder (Some (Dal_shards (level, shard_assignments)))

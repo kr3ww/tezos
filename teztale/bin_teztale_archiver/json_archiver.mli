@@ -20,6 +20,7 @@ type chunk =
       * Consensus_ops.block_op list
       * Data.baking_right list
   | Mempool of bool option * Int32.t (* level *) * Consensus_ops.delegate_ops
+  | Dal_shards of Int32.t (* level *) * Data.Dal.shard_assignment list
 
 val dump : string -> chunk -> unit Lwt.t
 
