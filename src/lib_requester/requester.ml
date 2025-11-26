@@ -536,7 +536,16 @@ end = struct
             P2p_peer.Map.iter_s
               (fun peer request ->
                 List.iter_s
-                  (fun (key : key) -> Events.(emit requested) (key, peer))
+                  (fun (key : key) ->
+                    Format.printf
+                      "[%a] requested %a from %a@."
+                      (Ptime.pp_human ~frac_s:3 ())
+                      now
+                      Hash.pp
+                      key
+                      P2p_peer.Id.pp_short
+                      peer ;
+                    Events.(emit requested) (key, peer))
                   request)
               requests
           in
