@@ -150,7 +150,9 @@ let () =
   register
     "master_branch"
     If.(on_tezos_namespace && push && on_branch "master")
-    ~jobs:(Master_branch.jobs @ Cacio.get_master_jobs ())
+    ~jobs:
+      ((Master_branch.jobs |> List.map (with_interruptible false))
+      @ Cacio.get_master_jobs ())
     ~description:
       "Publishes artifacts (docs, static binaries) from master on each merge.\n\n\
        This pipeline publishes the documentation at tezos.gitlab.io, builds \
