@@ -118,6 +118,7 @@ let () = Tezos_ci_jobs.Tezt.register ()
 
 (** {3 General pipelines} *)
 
+(** {3 Release pipelines} *)
 let () =
   let open Rules in
   let open Pipeline in
@@ -160,8 +161,7 @@ let () =
        This pipeline is created automatically by GitLab on each push, \
        typically resulting from the merge of a merge request, to the 'master' \
        branch on tezos/tezos."
-
-(** {3 Release pipelines} *)
+(* DUMMY CHANGE *)
 
 let () =
   (* Matches Octez major release tags, e.g. [octez-v1.0] or [octez-v2.0-rc4]. *)
