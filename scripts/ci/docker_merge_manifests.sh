@@ -32,5 +32,7 @@ for docker_image in ${docker_images}; do
     # by concatenating all the arguments together (space separated), then read and execute it
     eval "docker manifest create ${docker_image}:${docker_tag}${amends}"
     docker manifest push "${docker_image}:${docker_tag}"
+
+    ./scripts/ci/docker_sign_multiarch.sh "${docker_image}:${docker_tag}"
   done
 done

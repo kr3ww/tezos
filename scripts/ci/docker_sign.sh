@@ -1,6 +1,7 @@
 #!/bin/sh
 #
-# Sign the releasing docker images using Cosign
+# Sign the releasing docker images using Cosign.
+# This script will sign all docker images listed in docker_images.
 #
 # Reads the following environment variables:
 #  - 'GCP_SIGNER_SERVICE_ACCOUNT': signer service account key file encoded
@@ -30,7 +31,7 @@ cosign version
 # Loop over images
 for docker_image in ${docker_images}; do
 
-  # Get image digest
+  # Get image digest (better than tag for precision)
   IMAGE_DIGEST="${docker_image}@$(docker buildx imagetools inspect "${docker_image}:${DOCKER_IMAGE_TAG}" --format "{{json .Manifest}}" | jq -r '.digest')"
   echo "Image digest: ${IMAGE_DIGEST}"
 
