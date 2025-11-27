@@ -165,6 +165,8 @@ let () =
        branch on tezos/tezos."
 (* DUMMY CHANGE *)
 
+(* ANOTHER DUMMY CHANGE *)
+
 let () =
   (* Matches Octez major release tags, e.g. [octez-v1.0] or [octez-v2.0-rc4]. *)
   let octez_major_release_tag_re = "/^octez-v\\d+\\.0(?:\\-rc\\d+)?$/" in
