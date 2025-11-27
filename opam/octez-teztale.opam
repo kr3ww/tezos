@@ -22,7 +22,7 @@ depends: [
   "octez-libs"
   "lwt" { >= "5.7.0" & < "5.9.0" }
   "cmdliner" { >= "1.1.0" }
-  "octez-rust-deps"
+  "octez-rustzcash-deps"
   "octez-shell-libs"
   "tls-lwt" { >= "1.0.4" }
   "conduit-lwt-unix" { >= "7.1.0" }

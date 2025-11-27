@@ -1,0 +1,29 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name octez_riscv_api)
+ (public_name octez-riscv-api)
+ (instrumentation (backend bisect_ppx))
+ (flags
+  (:standard)
+  -w -9-27-66)
+ (modules octez_riscv_api)
+ (foreign_archives octez_riscv_api))
+
+(dirs :standard .cargo (not target))
+
+(rule
+ (targets liboctez_riscv_api.a dlloctez_riscv_api.so)
+ (deps
+  (file ../Cargo.toml)
+  (file ../Cargo.lock)
+  (file ../rust-toolchain.toml)
+  (source_tree ../../../.cargo)
+  (source_tree ../../.cargo)
+  (source_tree ../.cargo)
+  (file build.sh)
+  (file build.rs)
+  (file Cargo.toml)
+  (source_tree src))
+ (action (no-infer (bash ./build.sh))))

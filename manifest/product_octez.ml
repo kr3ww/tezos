@@ -565,7 +565,6 @@ let octez_rust_deps, lib_wasmer_riscv =
                 [S "source_tree"; S "rust_igd_next"];
                 [S "source_tree"; S "rust_tezos_context"];
                 [S "source_tree"; S "src"];
-                [S "source_tree"; S "../riscv"];
                 [S "source_tree"; S "../kernel_sdk"];
                 [S "source_tree"; S "../../sdk/rust"];
               ];
@@ -585,6 +584,7 @@ let octez_rust_igd_next =
     "octez-igd-next"
     ~path:"src/rust_deps/rust_igd_next/ocaml-api"
     ~synopsis:"OCaml API to igd-next"
+    ~link_deps:lib_wasmer_riscv
     ~flags:
       (Flags.standard
          ~disable_warnings:[66]
@@ -3671,13 +3671,43 @@ let _octez_sapling_ctypes_gen =
 let octez_riscv_api =
   public_lib
     "octez-riscv-api"
-    ~path:"src/lib_riscv/api"
+    ~path:"src/riscv/api"
     ~synopsis:"OCaml API of the RISC-V Rust components"
     ~flags:(Flags.standard ~disable_warnings:[9; 27; 66] ())
     ~dep_globs_rec:["../../riscv/*"]
-    ~link_deps:lib_wasmer_riscv
     ~modules:["octez_riscv_api"]
-    ~dune:Dune.[[S "copy_files"; S "../../riscv/api/octez_riscv_api.*"]]
+    ~foreign_archives:["octez_riscv_api"]
+    ~dune:
+      Dune.
+        [
+          [
+            S "dirs";
+            S ":standard";
+            (* We need this stanza to ensure .cargo can be used as a
+                 dependency via source_tree. *)
+            S ".cargo";
+            (* Do not track Cargo output directory. *)
+            [S "not"; S "target"];
+          ];
+          [
+            S "rule";
+            [S "targets"; S "liboctez_riscv_api.a"; S "dlloctez_riscv_api.so"];
+            [
+              S "deps";
+              [S "file"; S "../Cargo.toml"];
+              [S "file"; S "../Cargo.lock"];
+              [S "file"; S "../rust-toolchain.toml"];
+              [S "source_tree"; S "../../../.cargo"];
+              [S "source_tree"; S "../../.cargo"];
+              [S "source_tree"; S "../.cargo"];
+              [S "file"; S "build.sh"];
+              [S "file"; S "build.rs"];
+              [S "file"; S "Cargo.toml"];
+              [S "source_tree"; S "src"];
+            ];
+            [S "action"; [S "no-infer"; [S "bash"; S "./build.sh"]]];
+          ];
+        ]
 
 let octez_riscv_pvm =
   public_lib
@@ -3798,6 +3828,7 @@ let octez_rust_tezos_context =
     "octez-rust-tezos-context"
     ~path:"src/rust_deps/rust_tezos_context/ocaml-api"
     ~synopsis:"OCaml API to Tezedge context"
+    ~link_deps:lib_wasmer_riscv
     ~flags:
       (Flags.standard
          ~disable_warnings:[66]

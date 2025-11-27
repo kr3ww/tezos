@@ -14,7 +14,7 @@ depends: [
   "tezos-micheline-rewriting" { = version }
   "tezos-protocol-024-PtTALLiN" { = version }
   "hashcons"
-  "octez-rust-deps" { with-test & = version }
+  "octez-rustzcash-deps" { with-test & = version }
   "bls12-381" { with-test & = version }
   "octez-protocol-024-PtTALLiN-libs" { with-test & = version }
 ]

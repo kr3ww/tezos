@@ -51,7 +51,7 @@
  (name main)
  (instrumentation (backend bisect_ppx --bisect-sigterm))
  (libraries
-  octez-rust-deps
+  octez-rustzcash-deps
   src_proto_alpha_lib_protocol_test_integration_consensus_tezt_lib
   tezt)
  (link_flags
