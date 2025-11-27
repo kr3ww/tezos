@@ -711,7 +711,8 @@ let get_custom_extended_test_jobs () =
 
 let master_jobs = ref []
 
-let get_master_jobs () = convert_jobs ~with_condition:false !master_jobs
+let get_master_jobs () =
+  convert_jobs ~interruptible_pipeline:false ~with_condition:false !master_jobs
 
 let global_release_jobs = ref []
 
