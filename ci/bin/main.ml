@@ -150,7 +150,9 @@ let () =
        added to the merge train (typically by marge-bot)." ;
   register
     "master_branch"
-    If.(on_tezos_namespace && push && on_branch "master")
+    If.(
+      on_tezos_namespace && push
+      && on_branch "8143-bruno-master-branch-not-interruptible")
     ~jobs:
       ((Master_branch.jobs |> List.map (with_interruptible false))
       @ Cacio.get_master_jobs ())
