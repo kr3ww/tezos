@@ -210,8 +210,8 @@ module Merge = struct
         let* _ = Key_value_store.close dst_store in
         return_unit)
 
-  let merge ~data_dir:src_data_dir ~config_file ~endpoint ~min_published_level
-      ~max_published_level dst_data_dir =
+  let merge ~src_root_dir ~config_file ~endpoint ~min_published_level
+      ~max_published_level ~dst_root_dir =
     let open Lwt_result_syntax in
     let* config = Configuration_file.load ~config_file in
     let endpoint = Option.value ~default:config.endpoint endpoint in
@@ -231,21 +231,6 @@ module Merge = struct
     (* Set crypto box share size hook. *)
     Value_size_hooks.set_share_size
       (Cryptobox.Internal_for_tests.encoded_share_size cryptobox) ;
-    let store_path data_dir =
-      (* We only need data_dir field, so we can just use default as base. *)
-      Configuration_file.store_path {Configuration_file.default with data_dir}
-    in
-    let src_root_dir = store_path src_data_dir in
-    let dst_root_dir = store_path dst_data_dir in
-    let*! dst_exists = Lwt_unix.file_exists dst_root_dir in
-    let* () =
-      if dst_exists then
-        failwith
-          "Destination directory %s already exists. Please remove it or choose \
-           a different destination."
-          dst_root_dir
-      else return_unit
-    in
     let* chain_id =
       read_from_store ~root_dir:src_root_dir (module Store.Chain_id)
     in
@@ -344,10 +329,40 @@ end
 
 let export ~data_dir ~config_file ~endpoint ~min_published_level
     ~max_published_level dst =
+  let open Lwt_result_syntax in
+  let store_path data_dir =
+    Configuration_file.store_path {Configuration_file.default with data_dir}
+  in
+  let src_root_dir = store_path data_dir in
+  let dst_root_dir = store_path dst in
+  let*! dst_exists = Lwt_unix.file_exists dst_root_dir in
+  let* () =
+    if dst_exists then
+      failwith
+        "Destination directory %s already exists. Please remove it or choose a \
+         different destination."
+        dst_root_dir
+    else return_unit
+  in
   Merge.merge
-    ~data_dir
+    ~src_root_dir
     ~config_file
     ~endpoint
     ~min_published_level
     ~max_published_level
-    dst
+    ~dst_root_dir
+
+let import ~data_dir:dst ~config_file ~endpoint ~min_published_level
+    ~max_published_level src =
+  let store_path data_dir =
+    Configuration_file.store_path {Configuration_file.default with data_dir}
+  in
+  let src_root_dir = store_path src in
+  let dst_root_dir = store_path dst in
+  Merge.merge
+    ~src_root_dir
+    ~config_file
+    ~endpoint
+    ~min_published_level
+    ~max_published_level
+    ~dst_root_dir
