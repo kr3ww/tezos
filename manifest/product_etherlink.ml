@@ -426,6 +426,7 @@ let _etherlink_tezts =
       "dal_sequencer";
       "eth_call";
       "gc";
+      "signer_lock";
       "tezlink";
       "preconfirmation";
       "tezosx";
