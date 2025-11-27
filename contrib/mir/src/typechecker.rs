@@ -37,7 +37,7 @@ use crate::irrefutable_match::irrefutable_match;
 use crate::lexer::Prim;
 use crate::stack::*;
 
-/// Typechecker error type.
+/// Typechecker error type. Test ci again
 #[derive(Debug, PartialEq, Eq, Clone, thiserror::Error)]
 pub enum TcError {
     /// Two stacks didn't compare equal when they should have.
