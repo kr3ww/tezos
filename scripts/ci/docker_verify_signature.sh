@@ -13,8 +13,7 @@ set -eu
 if [ $# -gt 1 ]; then
   echo "Usage: $0 [<IMAGE:TAG>] [recursive]"
   exit 1
-fi
-if [ $# -eq 1 ]; then
+elif [ $# -eq 1 ]; then
   # Extract IMAGE and TAG from argument when provided
   IMAGE="${1%:*}"
   TAG="${1##*:}"
@@ -55,11 +54,10 @@ verify_image() {
 wget -O publickey.pem "${GCP_SIGN_KEY_URL}"
 cat publickey.pem
 
-case $# in
-1)
+# Verify the provided image or verify all images provided in $docker_images
+if [ $# -eq 1 ]; then
   verify_image "${IMAGE}" "${TAG}"
-  ;;
-*)
+else
   # Get context
   current_dir=$(cd "$(dirname "${0}")" && pwd)
 
@@ -70,5 +68,4 @@ case $# in
   for docker_image in ${docker_images}; do
     verify_image "${docker_image}" "${DOCKER_IMAGE_TAG}"
   done
-  ;;
-esac
+fi

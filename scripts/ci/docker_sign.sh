@@ -3,7 +3,6 @@
 # Sign the releasing docker image(s) using Cosign.
 # Usage:
 # - '$0 <IMAGE:TAG>' this script will sign the provided image reference
-# - '$0 <IMAGE:TAG> recursive' this script will sign the provided image reference
 # and its layers or its sub-images in case of multi-arch images
 # - Without arguments, this script will sign all docker images listed in docker_images.
 #
@@ -17,24 +16,18 @@
 set -eu
 
 # Check if argument is valid
-if [ $# -gt 2 ]; then
-  echo "Usage: $0 [<IMAGE:TAG>] [recursive]"
+if [ $# -gt 1 ]; then
+  echo "Usage: $0 [<IMAGE:TAG>]"
   exit 1
 fi
-if [ $# -gt 0 ]; then
+if [ $# -eq 1 ]; then
   # Extract IMAGE and TAG from argument when provided
   IMAGE="${1%:*}"
   TAG="${1##*:}"
   # Check the result
   if [ "$1" = "${IMAGE}" ] || [ -z "${IMAGE}" ] || [ -z "${TAG}" ]; then
     echo "Format error: When needed, the first optional argument must respect <IMAGE:TAG> format"
-    echo "Usage: $0 [<IMAGE:TAG>] [recursive]"
-    exit 1
-  fi
-  # 'recursive' argument needed for multi-arch images
-  if [ $# -eq 2 ] && [ "$2" != "recursive" ]; then
-    echo "Error: When needed, the second optional argument can only be 'recursive'"
-    echo "Usage: $0 [<IMAGE:TAG>] [recursive]"
+    echo "Usage: $0 [<IMAGE:TAG>]"
     exit 1
   fi
 fi
@@ -57,8 +50,9 @@ sign_image() {
   echo "Image digest: ${IMAGE_DIGEST}"
 
   # Sign image with cosign
+  # Check if the image is a multi-arch image
   # --recursive is needed to sign all included images and not only the manifest list for multi-arch images
-  if [ $# -eq 3 ] && [ "$3" = "recursive" ]; then
+  if [ "$(docker manifest inspect "${IMAGE_DIGEST}" | jq '.manifests | length > 1')" ]; then
     cosign sign --key "${GCP_SIGN_KEY}" "${IMAGE_DIGEST}" --recursive -y
   else
     cosign sign --key "${GCP_SIGN_KEY}" "${IMAGE_DIGEST}" -y
@@ -69,14 +63,10 @@ sign_image() {
   echo "Image signature location: ${IMAGE_SIGNATURE_LOCATION}"
 }
 
-case $# in
-1)
+# Sign the provided image or sign all images provided in $docker_images
+if [ $# -eq 1 ]; then
   sign_image "${IMAGE}" "${TAG}"
-  ;;
-2)
-  sign_image "${IMAGE}" "${TAG}" recursive
-  ;;
-*)
+else
   # Get context
   current_dir=$(cd "$(dirname "${0}")" && pwd)
   # shellcheck source=./scripts/ci/docker.sh
@@ -86,8 +76,7 @@ case $# in
   for docker_image in ${docker_images}; do
     sign_image "${docker_image}" "${DOCKER_IMAGE_TAG}"
   done
-  ;;
-esac
+fi
 
 # Remove credentials
 rm signer_sa.json
