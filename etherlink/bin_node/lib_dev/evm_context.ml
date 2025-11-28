@@ -35,6 +35,7 @@ type future_block_state = {
   evm_state : Evm_state.t;
   timestamp : Time.Protocol.t;
   next_tx_index : int32;
+  applied_sequencer_upgrade : bool;
 }
 
 type session_state = {
@@ -889,108 +890,14 @@ module State = struct
       {l1_level; start_l2_level; end_l2_level} ;
     return_unit
 
-  let next_block_info ctxt (timestamp : Time.Protocol.t)
-      (number : Ethereum_types.quantity) =
-    if Ethereum_types.Qty.(number = ctxt.session.next_blueprint_number) then
-      ctxt.session.future_block_state <-
-        Some {evm_state = ctxt.session.evm_state; timestamp; next_tx_index = 0l}
-    else ctxt.session.future_block_state <- None
-
-  let execute_single_transaction ctxt (tx : Broadcast.transaction) =
-    let open Lwt_result_syntax in
-    match ctxt.session.future_block_state with
-    | Some {evm_state; timestamp; next_tx_index} ->
-        let* tx =
-          match tx with
-          | Broadcast.Common (Evm tx) ->
-              let hash =
-                Ethereum_types.(hash_raw_tx tx |> hash_to_bytes)
-                |> String.to_bytes
-              in
-              let tx_bytes = String.to_bytes tx in
-              let tag = Bytes.of_string "\x01" in
-              let rlp =
-                Rlp.(List [Value hash; List [Value tag; Value tx_bytes]])
-              in
-              return rlp
-          | Broadcast.Common (Michelson _op) ->
-              failwith "Michelson operations can not be executed individually"
-          | Broadcast.Delayed tx ->
-              return (Evm_events.Delayed_transaction.to_rlp tx)
-        in
-        let rlp =
-          Rlp.List
-            [
-              tx;
-              Value (Ethereum_types.timestamp_to_bytes timestamp);
-              Value
-                (Ethereum_types.encode_u256_le
-                   ctxt.session.next_blueprint_number);
-            ]
-        in
-        let*! evm_state =
-          Evm_state.modify
-            ~key:Durable_storage_path.Single_tx.input_tx
-            ~value:(Rlp.encode rlp |> Bytes.to_string)
-            evm_state
-        in
-        let*! data_dir, config = execution_config in
-        let* evm_state =
-          Evm_state.execute
-            ~pool:ctxt.execution_pool
-            ~native_execution:false
-            ~data_dir
-            ~config
-            ~wasm_entrypoint:"single_tx_execution"
-            evm_state
-            (`Inbox [])
-        in
-        let read = read_from_state evm_state in
-        let* receipt =
-          Durable_storage.inspect_durable_and_decode
-            read
-            (Durable_storage_path.Block.current_receipts
-               ~root:Durable_storage_path.etherlink_root)
-            (Transaction_receipt.decode_last_from_list
-               Ethereum_types.(Block_hash (Hex (String.make 64 '0'))))
-        in
-        ctxt.session.future_block_state <-
-          Some {evm_state; timestamp; next_tx_index = Int32.succ next_tx_index} ;
-        return_some receipt
-    | None -> return_none
-
-  (** [apply_blueprint_store_unsafe ctxt conn timestamp chunks payload
-      delayed_transactions] applies the blueprint [chunks] on the head of
-      [ctxt], and commit the resulting state and the blueprint signed [payload]
-      (when the promise is fulfilled) to Irmin and the node’s store.
-
-      This function expects its connection to the store [conn] to be wrapped in
-      a SQL transaction. *)
-  let apply_blueprint_store_unsafe ctxt conn timestamp chunks payload
-      delayed_transactions =
+  let handle_sequencer_upgrade ~ctxt ~conn ~timestamp ~data_dir ~config
+      ~evm_state =
     let open Lwt_result_syntax in
     Evm_store.assert_in_transaction conn ;
-
-    let*! data_dir, config = execution_config in
-    let (Qty next) = ctxt.session.next_blueprint_number in
-    let* () =
-      List.iter_es
-        (Evm_store.Delayed_transactions.store conn (Qty next))
-        delayed_transactions
-    in
-
-    let time_processed = ref Ptime.Span.zero in
-
-    (* TODO: We should iterate when multichain https://gitlab.com/tezos/tezos/-/issues/7859 *)
-    let (Ex_chain_family chain_family) =
-      Configuration.retrieve_chain_family
-        ~l2_chains:ctxt.configuration.experimental_features.l2_chains
-    in
-    let* evm_state, applied_sequencer_upgrade =
-      match check_pending_sequencer_upgrade ctxt timestamp with
-      | Some {sequencer_upgrade; _} ->
-          let* evm_state =
-            (* The sequencer upgrade is based on the l1 timestamp
+    match check_pending_sequencer_upgrade ctxt timestamp with
+    | Some {sequencer_upgrade; _} ->
+        let* evm_state =
+          (* The sequencer upgrade is based on the l1 timestamp
                found in the inbox. To activate it it's enough to
                trigger a kernel run with a correct timestamp (>=
                activation_timstamp) and an empty inbox. The sequencer
@@ -1011,48 +918,35 @@ module State = struct
 
                Because of all that it's necessary to do a run with no
                specified blueprint. *)
-            Evm_state.execute
-              ~pool:ctxt.execution_pool
-              ~execution_timestamp:timestamp
-              ~native_execution:
-                (ctxt.configuration.kernel_execution.native_execution_policy
-               = Configuration.Always)
-              ~data_dir
-              ~config
-              ctxt.session.evm_state
-              (`Inbox [])
-          in
-          let* applied_sequencer_upgrade =
-            check_sequencer_upgrade ctxt evm_state sequencer_upgrade
-          in
-          return (evm_state, applied_sequencer_upgrade)
-      | None -> return (ctxt.session.evm_state, false)
-    in
-    let* () =
-      when_ applied_sequencer_upgrade @@ fun () ->
-      Evm_store.Sequencer_upgrades.record_apply
-        conn
-        ctxt.session.next_blueprint_number
-    in
-
-    let* try_apply =
-      Misc.with_timing
-        (fun time -> Lwt.return (time_processed := time))
-        (fun () ->
-          Evm_state.apply_unsigned_chunks
+          Evm_state.execute
             ~pool:ctxt.execution_pool
-            ~native_execution_policy:
-              ctxt.configuration.kernel_execution.native_execution_policy
-            ~wasm_pvm_fallback:(not @@ List.is_empty delayed_transactions)
+            ~execution_timestamp:timestamp
+            ~native_execution:
+              (ctxt.configuration.kernel_execution.native_execution_policy
+             = Configuration.Always)
             ~data_dir
-            ~chain_family
             ~config
             evm_state
-            chunks)
-    in
+            (`Inbox [])
+        in
+        let* applied_sequencer_upgrade =
+          check_sequencer_upgrade ctxt evm_state sequencer_upgrade
+        in
+        let* () =
+          when_ applied_sequencer_upgrade @@ fun () ->
+          Evm_store.Sequencer_upgrades.record_apply
+            conn
+            ctxt.session.next_blueprint_number
+        in
+        return (evm_state, applied_sequencer_upgrade)
+    | None -> return (ctxt.session.evm_state, false)
 
-    match try_apply with
-    | Apply_success {evm_state; block} ->
+  let record_block ~ctxt ~conn ~timestamp ~payload ~time_processed
+      ~applied_sequencer_upgrade =
+    let open Lwt_result_syntax in
+    Evm_store.assert_in_transaction conn ;
+    function
+    | Evm_state.Apply_success {evm_state; block} ->
         let block_number = L2_types.block_number block in
         let block_hash = L2_types.block_hash block in
         let* () =
@@ -1110,7 +1004,7 @@ module State = struct
                 | TxFull l -> List.length l
               in
               Metrics.set_block
-                ~time_processed:!time_processed
+                ~time_processed
                 ~transactions:number_of_transactions ;
               Option.iter
                 (fun baseFeePerGas ->
@@ -1192,12 +1086,208 @@ module State = struct
             split_info,
             execution_gas )
     | Apply_failure (* Did not produce a block *) ->
+        let (Qty next) = ctxt.session.next_blueprint_number in
         let*! () =
           if is_sequencer ctxt then
             Blueprint_events.invalid_blueprint_produced next
           else Blueprint_events.invalid_blueprint_applied next
         in
         tzfail (Cannot_apply_blueprint {local_state_level = Z.pred next})
+
+  let next_block_info ctxt (timestamp : Time.Protocol.t)
+      (number : Ethereum_types.quantity) =
+    if Ethereum_types.Qty.(number = ctxt.session.next_blueprint_number) then
+      ctxt.session.future_block_state <-
+        Some
+          {
+            evm_state = ctxt.session.evm_state;
+            timestamp;
+            next_tx_index = 0l;
+            applied_sequencer_upgrade = false;
+          }
+    else ctxt.session.future_block_state <- None
+
+  let execute_single_transaction ctxt conn (tx : Broadcast.transaction) =
+    let open Lwt_result_syntax in
+    match ctxt.session.future_block_state with
+    | Some {evm_state; timestamp; next_tx_index; _} ->
+        let*! data_dir, config = execution_config in
+        let* evm_state, applied_sequencer_upgrade =
+          handle_sequencer_upgrade
+            ~ctxt
+            ~conn
+            ~timestamp
+            ~data_dir
+            ~config
+            ~evm_state
+        in
+        let* tx =
+          match tx with
+          | Broadcast.Common (Evm tx) ->
+              let hash =
+                Ethereum_types.(hash_raw_tx tx |> hash_to_bytes)
+                |> String.to_bytes
+              in
+              let tx_bytes = String.to_bytes tx in
+              let tag = Bytes.of_string "\x01" in
+              let rlp =
+                Rlp.(List [Value hash; List [Value tag; Value tx_bytes]])
+              in
+              return rlp
+          | Broadcast.Common (Michelson _op) ->
+              failwith "Michelson operations can not be executed individually"
+          | Broadcast.Delayed tx ->
+              return (Evm_events.Delayed_transaction.to_rlp tx)
+        in
+        let rlp =
+          Rlp.List
+            [
+              tx;
+              Value (Ethereum_types.timestamp_to_bytes timestamp);
+              Value
+                (Ethereum_types.encode_u256_le
+                   ctxt.session.next_blueprint_number);
+            ]
+        in
+        let*! evm_state =
+          Evm_state.modify
+            ~key:Durable_storage_path.Single_tx.input_tx
+            ~value:(Rlp.encode rlp |> Bytes.to_string)
+            evm_state
+        in
+        let*! data_dir, config = execution_config in
+        let* evm_state =
+          Evm_state.execute
+            ~pool:ctxt.execution_pool
+            ~native_execution:false
+            ~data_dir
+            ~config
+            ~wasm_entrypoint:"single_tx_execution"
+            evm_state
+            (`Inbox [])
+        in
+        let read = read_from_state evm_state in
+        let* receipt =
+          Durable_storage.inspect_durable_and_decode
+            read
+            (Durable_storage_path.Block.current_receipts
+               ~root:Durable_storage_path.etherlink_root)
+            (Transaction_receipt.decode_last_from_list
+               Ethereum_types.(Block_hash (Hex (String.make 64 '0'))))
+        in
+        ctxt.session.future_block_state <-
+          Some
+            {
+              evm_state;
+              timestamp;
+              next_tx_index = Int32.succ next_tx_index;
+              applied_sequencer_upgrade;
+            } ;
+        return_some receipt
+    | None -> return_none
+
+  let assemble_block ctxt conn payload =
+    let open Lwt_result_syntax in
+    let (Ex_chain_family chain_family) =
+      Configuration.retrieve_chain_family
+        ~l2_chains:ctxt.configuration.experimental_features.l2_chains
+    in
+    let*! data_dir, config = execution_config in
+    match ctxt.session.future_block_state with
+    | Some {evm_state; timestamp; applied_sequencer_upgrade; _} ->
+        (* TODO: Should be just a rec apply_blueprint flag? *)
+        (* TODO: Apply evm events here? *)
+        let time_processed = ref Ptime.Span.zero in
+        let* apply_result =
+          Misc.with_timing
+            (fun time -> Lwt.return (time_processed := time))
+            (fun () ->
+              Evm_state.assemble_block
+                ~pool:ctxt.execution_pool
+                ~data_dir
+                ~chain_family
+                ~config
+                evm_state)
+        in
+        let* ( _evm_state,
+               _context,
+               block,
+               _applied_kernel_upgrade,
+               _applied_sequencer_upgrade,
+               _split_info,
+               _execution_gas ) =
+          record_block
+            ~ctxt
+            ~conn
+            ~timestamp
+            ~payload
+            ~time_processed:!time_processed
+            ~applied_sequencer_upgrade
+            apply_result
+        in
+        (* TODO: Missing on_new_head call here *)
+        (* TODO: Diverge here? *)
+        return_some (L2_types.block_hash block)
+    | None -> return_none
+
+  (** [apply_blueprint_store_unsafe ctxt conn timestamp chunks payload
+      delayed_transactions] applies the blueprint [chunks] on the head of
+      [ctxt], and commit the resulting state and the blueprint signed [payload]
+      (when the promise is fulfilled) to Irmin and the node’s store.
+
+      This function expects its connection to the store [conn] to be wrapped in
+      a SQL transaction. *)
+  let apply_blueprint_store_unsafe ctxt conn timestamp chunks payload
+      delayed_transactions =
+    let open Lwt_result_syntax in
+    let*! data_dir, config = execution_config in
+    let (Qty next) = ctxt.session.next_blueprint_number in
+    let* () =
+      List.iter_es
+        (Evm_store.Delayed_transactions.store conn (Qty next))
+        delayed_transactions
+    in
+
+    let time_processed = ref Ptime.Span.zero in
+
+    (* TODO: We should iterate when multichain https://gitlab.com/tezos/tezos/-/issues/7859 *)
+    let (Ex_chain_family chain_family) =
+      Configuration.retrieve_chain_family
+        ~l2_chains:ctxt.configuration.experimental_features.l2_chains
+    in
+    let* evm_state, applied_sequencer_upgrade =
+      handle_sequencer_upgrade
+        ~ctxt
+        ~conn
+        ~timestamp
+        ~data_dir
+        ~config
+        ~evm_state:ctxt.session.evm_state
+    in
+
+    let* apply_result =
+      Misc.with_timing
+        (fun time -> Lwt.return (time_processed := time))
+        (fun () ->
+          Evm_state.apply_unsigned_chunks
+            ~pool:ctxt.execution_pool
+            ~native_execution_policy:
+              ctxt.configuration.kernel_execution.native_execution_policy
+            ~wasm_pvm_fallback:(not @@ List.is_empty delayed_transactions)
+            ~data_dir
+            ~chain_family
+            ~config
+            evm_state
+            chunks)
+    in
+    record_block
+      ~ctxt
+      ~conn
+      ~timestamp
+      ~payload
+      ~time_processed:!time_processed
+      ~applied_sequencer_upgrade
+      apply_result
 
   let on_new_head ?split_info ctxt ~applied_kernel_upgrade
       ~applied_sequencer_upgrade evm_state context block blueprint_with_events =
@@ -2316,7 +2406,12 @@ module Handlers = struct
         return_unit
     | Execute_single_transaction tx ->
         let ctxt = Worker.state self in
-        State.execute_single_transaction ctxt tx
+        State.Transaction.run ctxt @@ fun ctxt conn ->
+        State.execute_single_transaction ctxt conn tx
+    | Assemble_block {payload} ->
+        let ctxt = Worker.state self in
+        State.Transaction.run ctxt @@ fun ctxt conn ->
+        State.assemble_block ctxt conn payload
 
   let on_completion (type a err) _self (_r : (a, err) Request.t) (_res : a) _st
       =
@@ -2339,6 +2434,7 @@ module Handlers = struct
       | Finalized_levels _ -> Eq
       | Next_block_info _ -> Eq
       | Execute_single_transaction _ -> Eq
+      | Assemble_block _ -> Eq
   end
 
   let on_error (type a b) _self _st (req : (a, b) Request.t) (errs : b) :
@@ -2706,7 +2802,7 @@ In order to still be able to sign the chunks, we need to use the next sequencer 
   in
   let* sequencer = Signer.public_key signer in
   if Signature.Public_key.(sequencer = expected_sequencer) then
-    let* (confirmed_txs, _block_hash) =
+    let* confirmed_txs, _block_hash =
       worker_wait_for_request
         (Apply_blueprint
            {events = None; timestamp; chunks; payload; delayed_transactions})

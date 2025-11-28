@@ -50,6 +50,10 @@ module Request = struct
     | Execute_single_transaction :
         Broadcast.transaction
         -> (Transaction_receipt.t option, tztrace) t
+    | Assemble_block : {
+        payload : Blueprint_types.payload tzresult Lwt.t;
+      }
+        -> (Ethereum_types.block_hash option, tztrace) t
 
   let name (type a b) (t : (a, b) t) =
     match t with
@@ -62,6 +66,7 @@ module Request = struct
     | Finalized_levels _ -> "Finalized_levels"
     | Execute_single_transaction _ -> "Execute_single_transaction"
     | Next_block_info _ -> "Next_block_info"
+    | Assemble_block _ -> "Assemble_block"
 
   type view = View : _ t -> view
 
