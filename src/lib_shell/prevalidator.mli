@@ -115,7 +115,7 @@ val rpc_directory : t option Tezos_rpc.Directory.t
 module Internal_for_tests : sig
   module Tools : sig
     type tools = {
-      advertise_current_head : mempool:Mempool.t -> Store.Block.t -> unit;
+      advertise_current_mempool : mempool:Mempool.t -> Store.Block.t -> unit;
       chain_tools : Store.Block.t Prevalidator_classification.chain_tools;
       fetch :
         ?peer:P2p_peer.Id.t ->
@@ -123,7 +123,7 @@ module Internal_for_tests : sig
         Operation_hash.t ->
         Operation.t tzresult Lwt.t;
       read_block : Block_hash.t -> Store.Block.t tzresult Lwt.t;
-      send_get_current_head : ?peer:P2p_peer_id.t -> unit -> unit;
+      send_get_current_mempool : ?peer:P2p_peer_id.t -> unit -> unit;
       set_mempool : head:Block_hash.t -> Mempool.t -> unit tzresult Lwt.t;
     }
   end

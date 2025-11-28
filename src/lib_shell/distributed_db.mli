@@ -128,11 +128,15 @@ module Request : sig
       [Get_current_head] message. *)
   val current_head_from_peer : chain_db -> P2p_peer.Id.t -> unit
 
+  val current_mempool_from_peer : chain_db -> P2p_peer.Id.t -> unit
+
   (** [current_head_from_all chain_db] sends a [Get_Current_head
       chain_id] message to all known active peers for this chain.
       [chain_id] is the identifier for [chain_db]. Expected answer is
       a [Get_current_head] message *)
   val current_head_from_all : chain_db -> unit
+
+  val current_mempool_from_all : chain_db -> unit
 end
 
 module Advertise : sig
@@ -142,6 +146,8 @@ module Advertise : sig
       remote peer has disabled its mempool, [mempool] is empty. [chain_id] is
       the identifier for this [chain_db]. *)
   val current_head : chain_db -> ?mempool:Mempool.t -> Store.Block.t -> unit
+
+  val current_mempool : chain_db -> ?mempool:Mempool.t -> Store.Block.t -> unit
 
   (** [validated_head chain_db ?mempool head] sends a [Current_head
      (chain_id, head_header, mempool)] message to all known active

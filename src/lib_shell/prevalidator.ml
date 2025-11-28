@@ -91,9 +91,9 @@ module Tools = struct
       that are used in various places of the mempool. Gathered here so that we can test
       the mempool without requiring a full-fledged [Distributed_db]/[Store.Chain_store]. *)
   type tools = {
-    advertise_current_head : mempool:Mempool.t -> Store.Block.t -> unit;
-        (** [advertise_current_head mempool head] sends a
-            [Current_head (chain_id, head_header, mempool)] message to all known
+    advertise_current_mempool : mempool:Mempool.t -> Store.Block.t -> unit;
+        (** [advertise_current_mempool mempool head] sends a
+            [Current_mempool (chain_id, head_header, mempool)] message to all known
             active peers for the chain being considered. *)
     chain_tools : Store.Block.t Classification.chain_tools;
         (** Lower-level tools provided by {!Prevalidator_classification} *)
@@ -108,8 +108,8 @@ module Tools = struct
             the request is canceled. *)
     read_block : Block_hash.t -> Store.Block.t tzresult Lwt.t;
         (** [read_block bh] tries to read the block [bh] from the chain store. *)
-    send_get_current_head : ?peer:P2p_peer_id.t -> unit -> unit;
-        (** [send_get_current_head ?peer ()] sends a [Get_Current_head]
+    send_get_current_mempool : ?peer:P2p_peer_id.t -> unit -> unit;
+        (** [send_get_current_mempool ?peer ()] sends a [Get_Current_mempool]
             to a given peer, or to all known active peers for the chain considered.
             Expected answer is a [Get_current_head] message *)
     set_mempool : head:Block_hash.t -> Mempool.t -> unit tzresult Lwt.t;
@@ -1178,7 +1178,7 @@ module Make_s
           (* In this case, mempool is not empty, but let's avoid advertising
              empty mempools in case this invariant is broken. *)
           if not (Mempool.is_empty mempool) then
-            shell.parameters.tools.advertise_current_head
+            shell.parameters.tools.advertise_current_mempool
               ~mempool
               shell.predecessor
 
@@ -1529,7 +1529,9 @@ module Make
            (Proto_services.S.Mempool.request_operations
               Tezos_rpc.Path.open_root)
            (fun pv t () ->
-             pv.shell.parameters.tools.send_get_current_head ?peer:t#peer_id () ;
+             pv.shell.parameters.tools.send_get_current_mempool
+               ?peer:t#peer_id
+               () ;
              return_unit) ;
        dir :=
          Tezos_rpc.Directory.gen_register
@@ -1919,8 +1921,8 @@ module Make
 end
 
 let mk_tools chain_db : Tools.tools =
-  let advertise_current_head ~mempool bh =
-    Distributed_db.Advertise.current_head chain_db ~mempool bh
+  let advertise_current_mempool ~mempool bh =
+    Distributed_db.Advertise.current_mempool chain_db ~mempool bh
   in
   let chain_tools = mk_chain_tools chain_db in
   let fetch ?peer ?timeout oph =
@@ -1930,21 +1932,22 @@ let mk_tools chain_db : Tools.tools =
     let chain_store = Distributed_db.chain_store chain_db in
     Store.Block.read_block chain_store bh
   in
-  let send_get_current_head ?peer () =
+  let send_get_current_mempool ?peer () =
     match peer with
-    | None -> Distributed_db.Request.current_head_from_all chain_db
-    | Some peer -> Distributed_db.Request.current_head_from_peer chain_db peer
+    | None -> Distributed_db.Request.current_mempool_from_all chain_db
+    | Some peer ->
+        Distributed_db.Request.current_mempool_from_peer chain_db peer
   in
   let set_mempool ~head mempool =
     let chain_store = Distributed_db.chain_store chain_db in
     Store.Chain.set_mempool chain_store ~head mempool
   in
   {
-    advertise_current_head;
+    advertise_current_mempool;
     chain_tools;
     fetch;
     read_block;
-    send_get_current_head;
+    send_get_current_mempool;
     set_mempool;
   }
 

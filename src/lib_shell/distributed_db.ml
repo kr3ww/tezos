@@ -449,6 +449,12 @@ module Request = struct
     Peer_metadata.incr meta (Sent_request Head) ;
     try_send chain_db peer @@ Get_current_head chain_id
 
+  let current_mempool_from_peer chain_db peer =
+    let chain_id = Store.Chain.chain_id chain_db.reader_chain_db.chain_store in
+    let meta = P2p.get_peer_metadata chain_db.global_db.p2p peer in
+    Peer_metadata.incr meta (Sent_request Mempool) ;
+    try_send chain_db peer @@ Get_current_mempool chain_id
+
   let current_head_from_all chain_db =
     let chain_id = Store.Chain.chain_id chain_db.reader_chain_db.chain_store in
     ignore
@@ -456,6 +462,14 @@ module Request = struct
          chain_db.global_db.p2p
          chain_db.reader_chain_db.active_connections
          (Get_current_head chain_id))
+
+  let current_mempool_from_all chain_db =
+    let chain_id = Store.Chain.chain_id chain_db.reader_chain_db.chain_store in
+    ignore
+      (P2p.broadcast
+         chain_db.global_db.p2p
+         chain_db.reader_chain_db.active_connections
+         (Get_current_mempool chain_id))
 
   let current_branch chain_db peer =
     let chain_id = Store.Chain.chain_id chain_db.reader_chain_db.chain_store in
@@ -482,6 +496,24 @@ module Advertise = struct
          (if_conn, then_msg))
       chain_db.reader_chain_db.active_connections
       (Message.Current_head (chain_id, Store.Block.header head, mempool))
+
+  let current_mempool chain_db ?(mempool = Mempool.empty) head =
+    let chain_id = Store.Chain.chain_id chain_db.reader_chain_db.chain_store in
+    P2p.broadcast
+      chain_db.global_db.p2p
+      ~alt:
+        (let if_conn conn =
+           let {Connection_metadata.disable_mempool; _} =
+             P2p.connection_remote_metadata chain_db.global_db.p2p conn
+           in
+           disable_mempool
+         and then_msg =
+           Message.Current_mempool
+             (chain_id, Store.Block.header head, Mempool.empty)
+         in
+         (if_conn, then_msg))
+      chain_db.reader_chain_db.active_connections
+      (Message.Current_mempool (chain_id, Store.Block.header head, mempool))
 
   let validated_head chain_db ?(mempool = Mempool.empty) header =
     let p2p = chain_db.global_db.p2p in
