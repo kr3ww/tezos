@@ -463,6 +463,14 @@ pub struct WithDefaultValue<A: PartialEq + Default + Clone> {
     pub inner: A,
 }
 
+impl<A: PartialEq + Default + Clone> Default for WithDefaultValue<A> {
+    fn default() -> Self {
+        Self {
+            inner: A::default(),
+        }
+    }
+}
+
 impl<A: PartialEq + Default + Clone> From<A> for WithDefaultValue<A> {
     fn from(inner: A) -> Self {
         Self { inner }
@@ -499,12 +507,7 @@ where
     fn nom_read(input: &'a [u8]) -> crate::nom::NomResult<'a, Self> {
         let (input, tag) = nom::number::complete::u8(input)?;
         if tag == BYTE_FIELD_NONE {
-            Ok((
-                input,
-                Self {
-                    inner: A::default(),
-                },
-            ))
+            Ok((input, Self::default()))
         } else {
             nom::combinator::map(A::nom_read, Self::from)(input)
         }
