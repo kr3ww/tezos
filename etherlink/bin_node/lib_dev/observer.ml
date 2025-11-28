@@ -64,7 +64,7 @@ let on_new_blueprint (type f)
             failwith
               "Could not recover from failing to apply latest received \
                blueprint.")
-    | Ok confirmed_txs ->
+    | Ok (confirmed_txs, _block_hash) ->
         let* () =
           Tx_container.confirm_transactions
             ~clear_pending_queue_after:false

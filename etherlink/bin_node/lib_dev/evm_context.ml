@@ -2274,7 +2274,7 @@ module Handlers = struct
                   List.to_seq tx_objects |> Seq.map Transaction_object.hash)
           | Tez _ -> Seq.empty
         in
-        return tx_hashes
+        return (tx_hashes, L2_types.block_hash block)
     | Last_known_L1_level -> (
         protect @@ fun () ->
         let ctxt = Worker.state self in
@@ -2706,7 +2706,7 @@ In order to still be able to sign the chunks, we need to use the next sequencer 
   in
   let* sequencer = Signer.public_key signer in
   if Signature.Public_key.(sequencer = expected_sequencer) then
-    let* confirmed_txs =
+    let* (confirmed_txs, _block_hash) =
       worker_wait_for_request
         (Apply_blueprint
            {events = None; timestamp; chunks; payload; delayed_transactions})

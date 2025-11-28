@@ -93,7 +93,7 @@ val apply_blueprint :
   Time.Protocol.t ->
   Blueprint_types.payload ->
   Evm_events.Delayed_transaction.t list ->
-  Ethereum_types.hash Seq.t tzresult Lwt.t
+  (Ethereum_types.hash Seq.t * Ethereum_types.block_hash) tzresult Lwt.t
 
 (** [apply_chunks ~signer chunks delayed_transactions] works similarly to
     {!apply_blueprint}, with the notable difference that it allows to start

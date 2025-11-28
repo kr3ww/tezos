@@ -21,7 +21,7 @@ module Request = struct
         payload : Blueprint_types.payload tzresult Lwt.t;
         delayed_transactions : Evm_events.Delayed_transaction.t list;
       }
-        -> (Ethereum_types.hash Seq.t, tztrace) t
+        -> (Ethereum_types.hash Seq.t * Ethereum_types.block_hash, tztrace) t
     | Last_known_L1_level : (int32 option, tztrace) t
     | Patch_state : {
         commit : bool;
