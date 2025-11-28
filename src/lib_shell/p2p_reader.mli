@@ -152,7 +152,11 @@ type callback = {
   notify_branch : P2p_peer.Id.t -> Block_locator.t -> unit;
       (** callback function called on reception of a [Current_branch] message *)
   notify_head :
-    P2p_peer.Id.t -> Block_hash.t -> Block_header.t -> Mempool.t -> unit;
+    P2p_peer.Id.t ->
+    Block_hash.t ->
+    Block_header.t ->
+    Operation_hash.t list list ->
+    unit;
       (** callback function called on reception of a [Current_head] message *)
   notify_mempool :
     P2p_peer.Id.t -> Block_hash.t -> Block_header.t -> Mempool.t -> unit;

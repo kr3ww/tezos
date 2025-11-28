@@ -54,7 +54,10 @@ module Request = struct
         -> (update, error trace) t
     | Notify_branch : P2p_peer.Id.t * Block_locator.t -> (unit, Empty.t) t
     | Notify_head :
-        P2p_peer.Id.t * Block_hash.t * Block_header.t * Mempool.t
+        P2p_peer.Id.t
+        * Block_hash.t
+        * Block_header.t
+        * Operation_hash.t list list
         -> (unit, Empty.t) t
     | Notify_mempool :
         P2p_peer.Id.t * Block_hash.t * Block_header.t * Mempool.t
@@ -566,7 +569,7 @@ let on_notify_branch w peer_id locator =
       Peer_validator.notify_branch pv locator ;
       return_ok_unit)
 
-let on_notify_head w peer_id (block_hash, header) mempool =
+let on_notify_head w peer_id (block_hash, header) operations_hashes =
   let open Lwt_syntax in
   let nv = Worker.state w in
   let* () =
@@ -583,19 +586,11 @@ let on_notify_head w peer_id (block_hash, header) mempool =
     then (
       Lwt_watcher.notify nv.received_block_input block_hash ;
       with_activated_peer_validator w peer_id (fun pv ->
-          Peer_validator.notify_head pv block_hash header ;
+          Peer_validator.notify_head pv block_hash header operations_hashes ;
           return_ok_unit))
     else return_ok_unit
   in
-  match r with
-  | Ok () -> (
-      match !(nv.prevalidator) with
-      | Some prevalidator ->
-          let* () =
-            Prevalidator.notify_operations prevalidator peer_id mempool
-          in
-          return_ok_unit
-      | None -> return_ok_unit)
+  match r with Ok () -> return_ok_unit
 
 let on_notify_mempool w peer_id (block_hash, header) mempool =
   let open Lwt_syntax in
@@ -603,21 +598,7 @@ let on_notify_mempool w peer_id (block_hash, header) mempool =
   let* () =
     check_and_update_synchronisation_state w (block_hash, header) peer_id
   in
-  let* current_head = Store.Chain.current_head nv.parameters.chain_store in
-  let* (r : (_, Empty.t) result) =
-    (* To minimize unnecessary calls to notify_head, we do nothing
-       when the received block is actually the current head or it's
-       predecessor. *)
-    if
-      Store.Block.hash current_head <> block_hash
-      && Store.Block.predecessor current_head <> block_hash
-    then (
-      Lwt_watcher.notify nv.received_block_input block_hash ;
-      with_activated_peer_validator w peer_id (fun pv ->
-          Peer_validator.notify_head pv block_hash header ;
-          return_ok_unit))
-    else return_ok_unit
-  in
+  let* (r : (_, Empty.t) result) = return_ok_unit in
   match r with
   | Ok () -> (
       match !(nv.prevalidator) with
@@ -674,12 +655,12 @@ let on_request (type a b) w start_testchain active_chains spawn_child
       [@profiler.span_s
         {verbosity = Notice; metadata = [("prometheus", "")]}
           ["on_notify_branch"]]
-  | Request.Notify_head (peer_id, hash, header, mempool) ->
+  | Request.Notify_head (peer_id, hash, header, operation_hashes) ->
       on_notify_head
         w
         peer_id
         (hash, header)
-        mempool
+        operation_hashes
       [@profiler.span_s
         {verbosity = Notice; metadata = [("prometheus", "")]} ["on_notify_head"]]
   | Request.Notify_mempool (peer_id, hash, header, mempool) ->
@@ -880,8 +861,10 @@ let on_launch w _ parameters =
   let notify_branch peer_id locator =
     Worker.Queue.push_request_now w (Notify_branch (peer_id, locator))
   in
-  let notify_head peer_id hash header ops =
-    Worker.Queue.push_request_now w (Notify_head (peer_id, hash, header, ops))
+  let notify_head peer_id hash header operation_hashes =
+    Worker.Queue.push_request_now
+      w
+      (Notify_head (peer_id, hash, header, operation_hashes))
   in
   let notify_mempool peer_id hash header ops =
     Worker.Queue.push_request_now
@@ -1141,7 +1124,9 @@ let active_peers_heads w =
       | Error _ ->
           (* Ignoring peer validators with error status. *) Lwt.return acc
       | Ok pv ->
-          let block_hash, head = Peer_validator.get_last_advertised_head pv in
+          let block_hash, head, _operation_hashes (* TODO: use?*) =
+            Peer_validator.get_last_advertised_head pv
+          in
           Lwt.return
             (Chain_services.
                {peer_id; block_hash; block_level = head.shell.level}

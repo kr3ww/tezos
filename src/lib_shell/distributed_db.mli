@@ -140,25 +140,24 @@ module Request : sig
 end
 
 module Advertise : sig
-  (** [current_head chain_db ?mempool head] sends a
-      [Current_head (chain_id, head_header, mempool)] message to all known
-      active peers for this chain. If [mempool] isn't specified, or if
-      remote peer has disabled its mempool, [mempool] is empty. [chain_id] is
+  (** [current_head chain_db head] sends a
+      [Current_head (chain_id, head_header, operation_hashes)] message to all known
+      active peers for this chain. [chain_id] is
       the identifier for this [chain_db]. *)
-  val current_head : chain_db -> ?mempool:Mempool.t -> Store.Block.t -> unit
+  val current_head : chain_db -> Store.Block.t -> unit
 
   val current_mempool : chain_db -> ?mempool:Mempool.t -> Store.Block.t -> unit
 
-  (** [validated_head chain_db ?mempool head] sends a [Current_head
-     (chain_id, head_header, mempool)] message to all known active
-     peers for this chain. If [mempool] isn't specified, or if remote
-     peer has disabled its mempool, [mempool] is empty. [chain_id] is
+  (** [validated_head chain_db head] sends a [Current_head
+     (chain_id, head_header, operation_hashes)] message to all known active
+     peers for this chain. [chain_id] is
      the identifier for this [chain_db].
 
       The message is only sent when the peer's network version is at
      least 2. For former protocol versions, we could get kicked kicked
      for having send an invalid block that passes the validation. *)
-  val validated_head : chain_db -> ?mempool:Mempool.t -> Block_header.t -> unit
+  val validated_head :
+    chain_db -> Block_header.t -> Operation_hash.t list list -> unit
 
   (** [current_branch chain_db] sends a
       [Current_branch (chain_id, locator)] message to all known active peers

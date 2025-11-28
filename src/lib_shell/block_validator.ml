@@ -432,7 +432,13 @@ let on_validation_request w
                     if advertise_after_validation then
                       (* Headers which have been preapplied can be advertised
                          before being fully applied. *)
-                      Distributed_db.Advertise.validated_head chain_db header
+                      let operation_hashes =
+                        List.map (List.map Operation.hash) operations
+                      in
+                      Distributed_db.Advertise.validated_head
+                        chain_db
+                        header
+                        operation_hashes
                   in
                   let*! r =
                     (apply_block

@@ -33,7 +33,7 @@ type t =
   | Current_branch of Chain_id.t * Block_locator.t
   | Deactivate of Chain_id.t
   | Get_current_head of Chain_id.t
-  | Current_head of Chain_id.t * Block_header.t * Mempool.t
+  | Current_head of Chain_id.t * Block_header.t * Operation_hash.t list list
   | Get_current_mempool of Chain_id.t
   | Current_mempool of Chain_id.t * Block_header.t * Mempool.t
   | Get_block_headers of Block_hash.t list

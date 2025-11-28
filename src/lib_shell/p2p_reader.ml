@@ -37,7 +37,11 @@ type connection =
 type callback = {
   notify_branch : P2p_peer.Id.t -> Block_locator.t -> unit;
   notify_head :
-    P2p_peer.Id.t -> Block_hash.t -> Block_header.t -> Mempool.t -> unit;
+    P2p_peer.Id.t ->
+    Block_hash.t ->
+    Block_header.t ->
+    Operation_hash.t list list ->
+    unit;
   notify_mempool :
     P2p_peer.Id.t -> Block_hash.t -> Block_header.t -> Mempool.t -> unit;
   disconnection : P2p_peer.Id.t -> unit;
@@ -239,32 +243,22 @@ let handle_msg (state : t) msg =
   | Get_current_head chain_id -> (
       (may_handle state chain_id @@ fun chain_db ->
       Peer_metadata.incr meta @@ Received_request Head ;
-      let {Connection_metadata.disable_mempool; _} =
-        P2p.connection_remote_metadata state.p2p state.conn
-      in
       let* current_head = Store.Chain.current_head chain_db.chain_store in
       let head = Store.Block.header current_head in
-      let* mempool =
-        if disable_mempool then Lwt.return Mempool.empty
-        else Store.Chain.mempool chain_db.chain_store
-      in
-      (* TODO bound the sent mempool size *)
+      let operation_hashes = Store.Block.all_operation_hashes current_head in
       Peer_metadata.update_responses meta Head
       @@ P2p.try_send state.p2p state.conn
-      @@ Current_head (chain_id, head, mempool) ;
+      @@ Current_head (chain_id, head, operation_hashes) ;
       Lwt.return_unit)
       [@profiler.span_s {verbosity = Notice} ["Get_current_head"]])
-  | Current_head (chain_id, header, mempool) -> (
+  | Current_head (chain_id, header, operation_hashes) -> (
       (may_handle state chain_id @@ fun chain_db ->
       let header_hash = Block_header.hash header in
       let* known_invalid =
         Store.Block.is_known_invalid chain_db.chain_store header_hash
       in
-      let {Connection_metadata.disable_mempool; _} =
-        P2p.connection_local_metadata state.p2p state.conn
-      in
       let known_invalid =
-        known_invalid || (disable_mempool && mempool <> Mempool.empty)
+        known_invalid
         (* A non-empty mempool was received while mempool is
            deactivated, so the message is ignored. This should
            probably warrant a reduction of the sender's score. *)
@@ -284,7 +278,11 @@ let handle_msg (state : t) msg =
         Peer_metadata.incr meta Future_block ;
         P2p_reader_event.(emit received_future_block) (header_hash, state.gid))
       else (
-        chain_db.callback.notify_head state.gid header_hash header mempool ;
+        chain_db.callback.notify_head
+          state.gid
+          header_hash
+          header
+          operation_hashes ;
         (* TODO discriminate between received advertisements
            and responses? *)
         Peer_metadata.incr meta @@ Received_advertisement Head ;

@@ -47,12 +47,14 @@ module Request = struct
   include Request
 
   type (_, _) t =
-    | New_head : Block_hash.t * Block_header.t -> (unit, error trace) t
+    | New_head :
+        Block_hash.t * Block_header.t * Operation_hash.t list list
+        -> (unit, error trace) t
     | New_branch : Block_locator.t * Block_locator.seed -> (unit, error trace) t
 
   let view (type a b) (req : (a, b) t) : view =
     match req with
-    | New_head (hash, _) -> New_head hash
+    | New_head (hash, _, _) -> New_head hash
     | New_branch (locator, seed) ->
         (* the seed is associated to each locator
            w.r.t. the peer_id of the sender *)
@@ -75,7 +77,8 @@ module Types = struct
     parameters : parameters;
     mutable pipeline : Bootstrap_pipeline.t option;
     mutable last_validated_head : Block_header.t;
-    mutable last_advertised_head : Block_hash.t * Block_header.t;
+    mutable last_advertised_head :
+      Block_hash.t * Block_header.t * Operation_hash.t list list;
   }
 
   let pipeline_length = function
@@ -265,7 +268,7 @@ let assert_acceptable_head w hash (header : Block_header.t) =
     acceptable
     (Validation_errors.Checkpoint_error (hash, Some pv.peer_id))
 
-let may_validate_new_head w hash (header : Block_header.t) =
+let may_validate_new_head w hash (header : Block_header.t) _operation_hashes =
   let open Lwt_result_syntax in
   let pv = Worker.state w in
   let chain_store = Distributed_db.chain_store pv.parameters.chain_db in
@@ -390,12 +393,13 @@ let on_request (type a b) w (req : (a, b) Request.t) : (a, b) result Lwt.t =
   let open Lwt_syntax in
   let pv = Worker.state w in
   match req with
-  | Request.New_head (hash, header) ->
+  | Request.New_head (hash, header, operation_hashes) ->
       let* () = Events.(emit processing_new_head) (pv.peer_id, hash) in
       (may_validate_new_head
          w
          hash
          header
+         operation_hashes
        [@profiler.span_s
          {verbosity = Notice}
            [Format.sprintf "New head : %s" (Block_hash.to_short_b58check hash)]])
@@ -564,7 +568,7 @@ let on_launch _ name parameters : (_, launch_error) result Lwt.t =
       pipeline = None;
       last_validated_head = Store.Block.header genesis;
       last_advertised_head =
-        (Store.Block.hash genesis, Store.Block.header genesis);
+        (Store.Block.hash genesis, Store.Block.header genesis, []);
     }
   and notify_new_block ({block; _} as new_block) =
     pv.last_validated_head <- Store.Block.header block ;
@@ -578,10 +582,11 @@ let table =
     let pv = Worker.state w in
     match neu with
     | Request.New_branch (locator, _) ->
-        pv.last_advertised_head <- (locator.head_hash, locator.head_header) ;
+        pv.last_advertised_head <-
+          (locator.head_hash, locator.head_header, [] (* TODO *)) ;
         Some (Worker.Any_request (neu, neu_metadata))
-    | Request.New_head (hash, header) -> (
-        pv.last_advertised_head <- (hash, header) ;
+    | Request.New_head (hash, header, operation_hashes) -> (
+        pv.last_advertised_head <- (hash, header, operation_hashes) ;
         (* TODO penalize decreasing fitness *)
         match old with
         | Some (Worker.Any_request (Request.New_branch _, _) as old) ->
@@ -638,8 +643,8 @@ let notify_branch w locator =
   let seed = {Block_locator.sender_id = pv.peer_id; receiver_id = sender_id} in
   Worker.Dropbox.put_request w (New_branch (locator, seed))
 
-let notify_head w hash header =
-  Worker.Dropbox.put_request w (New_head (hash, header))
+let notify_head w hash header operation_hashes =
+  Worker.Dropbox.put_request w (New_head (hash, header, operation_hashes))
 
 let shutdown w = Worker.shutdown w
 
