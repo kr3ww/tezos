@@ -127,6 +127,15 @@ let notify_head =
     ("peer_id", P2p_peer.Id.encoding)
     ("block_hash", Block_hash.encoding)
 
+let notify_mempool =
+  declare_1
+    ~section
+    ~name:"notify_mempool"
+    ~msg:"mempool from {peer_id} processed"
+    ~level:Debug
+    ~pp1:P2p_peer.Id.pp_short
+    ("peer_id", P2p_peer.Id.encoding)
+
 let notify_branch =
   declare_2
     ~section

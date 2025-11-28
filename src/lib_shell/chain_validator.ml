@@ -56,6 +56,9 @@ module Request = struct
     | Notify_head :
         P2p_peer.Id.t * Block_hash.t * Block_header.t * Mempool.t
         -> (unit, Empty.t) t
+    | Notify_mempool :
+        P2p_peer.Id.t * Block_hash.t * Block_header.t * Mempool.t
+        -> (unit, Empty.t) t
     | Disconnection : P2p_peer.Id.t -> (unit, Empty.t) t
 
   let view (type a b) (req : (a, b) t) : view =
@@ -63,6 +66,7 @@ module Request = struct
     | Validated {block; _} -> Hash (Store.Block.hash block)
     | Notify_branch (peer_id, _) -> PeerId peer_id
     | Notify_head (peer_id, _, _, _) -> PeerId peer_id
+    | Notify_mempool (peer_id, _, _, _) -> PeerId peer_id
     | Disconnection peer_id -> PeerId peer_id
 end
 
@@ -593,6 +597,37 @@ let on_notify_head w peer_id (block_hash, header) mempool =
           return_ok_unit
       | None -> return_ok_unit)
 
+let on_notify_mempool w peer_id (block_hash, header) mempool =
+  let open Lwt_syntax in
+  let nv = Worker.state w in
+  let* () =
+    check_and_update_synchronisation_state w (block_hash, header) peer_id
+  in
+  let* current_head = Store.Chain.current_head nv.parameters.chain_store in
+  let* (r : (_, Empty.t) result) =
+    (* To minimize unnecessary calls to notify_head, we do nothing
+       when the received block is actually the current head or it's
+       predecessor. *)
+    if
+      Store.Block.hash current_head <> block_hash
+      && Store.Block.predecessor current_head <> block_hash
+    then (
+      Lwt_watcher.notify nv.received_block_input block_hash ;
+      with_activated_peer_validator w peer_id (fun pv ->
+          Peer_validator.notify_head pv block_hash header ;
+          return_ok_unit))
+    else return_ok_unit
+  in
+  match r with
+  | Ok () -> (
+      match !(nv.prevalidator) with
+      | Some prevalidator ->
+          let* () =
+            Prevalidator.notify_operations prevalidator peer_id mempool
+          in
+          return_ok_unit
+      | None -> return_ok_unit)
+
 let on_disconnection w peer_id =
   let open Lwt_result_syntax in
   let nv = Worker.state w in
@@ -647,6 +682,15 @@ let on_request (type a b) w start_testchain active_chains spawn_child
         mempool
       [@profiler.span_s
         {verbosity = Notice; metadata = [("prometheus", "")]} ["on_notify_head"]]
+  | Request.Notify_mempool (peer_id, hash, header, mempool) ->
+      on_notify_mempool
+        w
+        peer_id
+        (hash, header)
+        mempool
+      [@profiler.span_s
+        {verbosity = Notice; metadata = [("prometheus", "")]}
+          ["on_notify_mempool"]]
   | Request.Disconnection peer_id ->
       on_disconnection
         w
@@ -715,6 +759,7 @@ let on_error (type a b) w st (request : (a, b) Request.t) (errs : b) :
      request uses its own error type. *)
   | Notify_branch _ -> ( match errs with _ -> .)
   | Notify_head _ -> ( match errs with _ -> .)
+  | Notify_mempool _ -> ( match errs with _ -> .)
   | Disconnection _ -> ( match errs with _ -> .)
 
 let on_completion (type a b) w (req : (a, b) Request.t) (update : a)
@@ -776,6 +821,8 @@ let on_completion (type a b) w (req : (a, b) Request.t) (update : a)
       Events.(emit block_info) (timestamp, fitness)
   | Request.Notify_head (peer_id, block_hash, _, _) ->
       Events.(emit notify_head) (peer_id, block_hash)
+  | Request.Notify_mempool (peer_id, _block_hash, _, _) ->
+      Events.(emit notify_mempool) peer_id
   | Request.Notify_branch (peer_id, locator) ->
       Events.(emit notify_branch) (peer_id, locator.head_hash)
   | Request.Disconnection peer_id -> Events.(emit disconnection) peer_id
@@ -836,6 +883,11 @@ let on_launch w _ parameters =
   let notify_head peer_id hash header ops =
     Worker.Queue.push_request_now w (Notify_head (peer_id, hash, header, ops))
   in
+  let notify_mempool peer_id hash header ops =
+    Worker.Queue.push_request_now
+      w
+      (Notify_mempool (peer_id, hash, header, ops))
+  in
   let disconnection peer_id =
     Worker.Queue.push_request_now w (Disconnection peer_id)
   in
@@ -843,7 +895,7 @@ let on_launch w _ parameters =
     Distributed_db.activate
       parameters.db
       parameters.chain_store
-      {notify_branch; notify_head; disconnection}
+      {notify_branch; notify_head; notify_mempool; disconnection}
   in
   (* Fetching unknown protocols requires the DDB to be active. *)
   let* () = may_load_protocols parameters in

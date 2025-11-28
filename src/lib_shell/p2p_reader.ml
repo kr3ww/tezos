@@ -38,6 +38,8 @@ type callback = {
   notify_branch : P2p_peer.Id.t -> Block_locator.t -> unit;
   notify_head :
     P2p_peer.Id.t -> Block_hash.t -> Block_header.t -> Mempool.t -> unit;
+  notify_mempool :
+    P2p_peer.Id.t -> Block_hash.t -> Block_header.t -> Mempool.t -> unit;
   disconnection : P2p_peer.Id.t -> unit;
 }
 
@@ -336,7 +338,7 @@ let handle_msg (state : t) msg =
         Peer_metadata.incr meta Future_block ;
         P2p_reader_event.(emit received_future_block) (header_hash, state.gid))
       else (
-        chain_db.callback.notify_head state.gid header_hash header mempool ;
+        chain_db.callback.notify_mempool state.gid header_hash header mempool ;
         (* TODO discriminate between received advertisements
            and responses? *)
         Peer_metadata.incr meta @@ Received_advertisement Mempool ;

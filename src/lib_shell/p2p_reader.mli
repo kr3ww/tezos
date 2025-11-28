@@ -154,6 +154,8 @@ type callback = {
   notify_head :
     P2p_peer.Id.t -> Block_hash.t -> Block_header.t -> Mempool.t -> unit;
       (** callback function called on reception of a [Current_head] message *)
+  notify_mempool :
+    P2p_peer.Id.t -> Block_hash.t -> Block_header.t -> Mempool.t -> unit;
   disconnection : P2p_peer.Id.t -> unit;
 }
 
