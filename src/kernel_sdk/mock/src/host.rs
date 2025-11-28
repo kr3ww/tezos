@@ -298,6 +298,92 @@ unsafe impl SmartRollupCore for MockHost {
             ),
         }
     }
+
+    #[cfg(feature = "experimental-storage-v2")]
+    fn registry_size(&self) -> usize {
+        unimplemented!("TODO TZX-41: Mock host exposes V2 storage host functions")
+    }
+
+    #[cfg(feature = "experimental-storage-v2")]
+    fn registry_resize(&self, _new_size: usize) {
+        unimplemented!("TODO TZX-41: Mock host exposes V2 storage host functions")
+    }
+
+    #[cfg(feature = "experimental-storage-v2")]
+    unsafe fn database_contains(
+        &self,
+        _db: usize,
+        _key: *const u8,
+        _key_len: usize,
+    ) -> bool {
+        unimplemented!("TODO TZX-41: Mock host exposes V2 storage host functions")
+    }
+
+    #[cfg(feature = "experimental-storage-v2")]
+    unsafe fn database_read(
+        &self,
+        _db: usize,
+        _key: *const u8,
+        _key_len: usize,
+        _offset: usize,
+        _data: *mut u8,
+        _max_bytes: usize,
+    ) -> i32 {
+        unimplemented!("TODO TZX-41: Mock host exposes V2 storage host functions")
+    }
+
+    #[cfg(feature = "experimental-storage-v2")]
+    unsafe fn database_write(
+        &self,
+        _db: usize,
+        _key: *const u8,
+        _key_len: usize,
+        _offset: usize,
+        _data: *const u8,
+        _len: usize,
+    ) -> i32 {
+        unimplemented!("TODO TZX-41: Mock host exposes V2 storage host functions")
+    }
+
+    #[cfg(feature = "experimental-storage-v2")]
+    unsafe fn database_delete(
+        &self,
+        _db: usize,
+        _key: *const u8,
+        _key_len: usize,
+    ) -> i32 {
+        unimplemented!("TODO TZX-41: Mock host exposes V2 storage host functions")
+    }
+
+    #[cfg(feature = "experimental-storage-v2")]
+    unsafe fn database_value_length(
+        &self,
+        _db: usize,
+        _key: *const u8,
+        _key_len: usize,
+    ) -> i64 {
+        unimplemented!("TODO TZX-41: Mock host exposes V2 storage host functions")
+    }
+
+    #[cfg(feature = "experimental-storage-v2")]
+    fn database_clear(&self, _db: usize) -> i32 {
+        unimplemented!("TODO TZX-41: Mock host exposes V2 storage host functions")
+    }
+
+    #[cfg(feature = "experimental-storage-v2")]
+    fn database_move(&self, _from_db: usize, _to_db: usize) -> i32 {
+        unimplemented!("TODO TZX-41: Mock host exposes V2 storage host functions")
+    }
+
+    #[cfg(feature = "experimental-storage-v2")]
+    fn database_copy(&self, _from_db: usize, _to_db: usize) -> i32 {
+        unimplemented!("TODO TZX-41: Mock host exposes V2 storage host functions")
+    }
+
+    #[cfg(feature = "experimental-storage-v2")]
+    unsafe fn database_hash(&self, _db: usize, _hash: *mut u8) -> i32 {
+        unimplemented!("TODO TZX-41: Mock host exposes V2 storage host functions")
+    }
 }
 
 #[cfg(test)]

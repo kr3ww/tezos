@@ -138,4 +138,85 @@ unsafe impl SmartRollupCore for RollupHost {
     unsafe fn reveal_metadata(&self, destination_addr: *mut u8, max_bytes: usize) -> i32 {
         target_impl::reveal_metadata(destination_addr, max_bytes)
     }
+
+    #[cfg(feature = "experimental-storage-v2")]
+    fn registry_size(&self) -> usize {
+        target_impl::registry_size()
+    }
+
+    #[cfg(feature = "experimental-storage-v2")]
+    fn registry_resize(&self, new_size: usize) {
+        target_impl::registry_resize(new_size)
+    }
+
+    #[cfg(feature = "experimental-storage-v2")]
+    unsafe fn database_contains(
+        &self,
+        db: usize,
+        key: *const u8,
+        key_len: usize,
+    ) -> bool {
+        target_impl::database_contains(db, key, key_len)
+    }
+
+    #[cfg(feature = "experimental-storage-v2")]
+    unsafe fn database_read(
+        &self,
+        db: usize,
+        key: *const u8,
+        key_len: usize,
+        offset: usize,
+        data: *mut u8,
+        max_bytes: usize,
+    ) -> i32 {
+        target_impl::database_read(db, key, key_len, offset, data, max_bytes)
+    }
+
+    #[cfg(feature = "experimental-storage-v2")]
+    unsafe fn database_write(
+        &self,
+        db: usize,
+        key: *const u8,
+        key_len: usize,
+        offset: usize,
+        data: *const u8,
+        len: usize,
+    ) -> i32 {
+        target_impl::database_write(db, key, key_len, offset, data, len)
+    }
+
+    #[cfg(feature = "experimental-storage-v2")]
+    unsafe fn database_delete(&self, db: usize, key: *const u8, key_len: usize) -> i32 {
+        target_impl::database_delete(db, key, key_len)
+    }
+
+    #[cfg(feature = "experimental-storage-v2")]
+    unsafe fn database_value_length(
+        &self,
+        db: usize,
+        key: *const u8,
+        key_len: usize,
+    ) -> i64 {
+        target_impl::database_value_length(db, key, key_len)
+    }
+
+    #[cfg(feature = "experimental-storage-v2")]
+    fn database_clear(&self, db: usize) -> i32 {
+        target_impl::database_clear(db)
+    }
+
+    #[cfg(feature = "experimental-storage-v2")]
+    fn database_move(&self, from_db: usize, to_db: usize) -> i32 {
+        target_impl::database_move(from_db, to_db)
+    }
+
+    #[cfg(feature = "experimental-storage-v2")]
+    fn database_copy(&self, from_db: usize, to_db: usize) -> i32 {
+        target_impl::database_copy(from_db, to_db)
+    }
+
+    #[cfg(feature = "experimental-storage-v2")]
+    unsafe fn database_hash(&self, db: usize, hash: *mut u8) -> i32 {
+        target_impl::database_hash(db, hash)
+    }
 }

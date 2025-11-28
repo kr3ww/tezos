@@ -74,3 +74,84 @@ extern "C" {
         max_bytes: usize,
     ) -> i32;
 }
+
+#[cfg(feature = "experimental-storage-v2")]
+pub(super) fn registry_size() -> usize {
+    unimplemented!("TODO TZX-40: Wasm PVM exposes V2 storage host functions")
+}
+
+#[cfg(feature = "experimental-storage-v2")]
+pub(super) fn registry_resize(_new_size: usize) {
+    unimplemented!("TODO TZX-40: Wasm PVM exposes V2 storage host functions")
+}
+
+#[cfg(feature = "experimental-storage-v2")]
+pub(super) unsafe fn database_contains(
+    _db: usize,
+    _key: *const u8,
+    _key_len: usize,
+) -> bool {
+    unimplemented!("TODO TZX-40: Wasm PVM exposes V2 storage host functions")
+}
+
+#[cfg(feature = "experimental-storage-v2")]
+pub(super) unsafe fn database_read(
+    _db: usize,
+    _key: *const u8,
+    _key_len: usize,
+    _offset: usize,
+    _data: *mut u8,
+    _max_bytes: usize,
+) -> i32 {
+    unimplemented!("TODO TZX-40: Wasm PVM exposes V2 storage host functions")
+}
+
+#[cfg(feature = "experimental-storage-v2")]
+pub(super) unsafe fn database_write(
+    _db: usize,
+    _key: *const u8,
+    _key_len: usize,
+    _offset: usize,
+    _data: *const u8,
+    _len: usize,
+) -> i32 {
+    unimplemented!("TODO TZX-40: Wasm PVM exposes V2 storage host functions")
+}
+
+#[cfg(feature = "experimental-storage-v2")]
+pub(super) unsafe fn database_delete(
+    _db: usize,
+    _key: *const u8,
+    _key_len: usize,
+) -> i32 {
+    unimplemented!("TODO TZX-40: Wasm PVM exposes V2 storage host functions")
+}
+
+#[cfg(feature = "experimental-storage-v2")]
+pub(super) unsafe fn database_value_length(
+    _db: usize,
+    _key: *const u8,
+    _key_len: usize,
+) -> i64 {
+    unimplemented!("TODO TZX-40: Wasm PVM exposes V2 storage host functions")
+}
+
+#[cfg(feature = "experimental-storage-v2")]
+pub(super) fn database_clear(_db: usize) -> i32 {
+    unimplemented!("TODO TZX-40: Wasm PVM exposes V2 storage host functions")
+}
+
+#[cfg(feature = "experimental-storage-v2")]
+pub(super) fn database_move(_from_db: usize, _to_db: usize) -> i32 {
+    unimplemented!("TODO TZX-40: Wasm PVM exposes V2 storage host functions")
+}
+
+#[cfg(feature = "experimental-storage-v2")]
+pub(super) fn database_copy(_from_db: usize, _to_db: usize) -> i32 {
+    unimplemented!("TODO TZX-40: Wasm PVM exposes V2 storage host functions")
+}
+
+#[cfg(feature = "experimental-storage-v2")]
+pub(super) unsafe fn database_hash(_db: usize, _hash: *mut u8) -> i32 {
+    unimplemented!("TODO TZX-40: Wasm PVM exposes V2 storage host functions")
+}
