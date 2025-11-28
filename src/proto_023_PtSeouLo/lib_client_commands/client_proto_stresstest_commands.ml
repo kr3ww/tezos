@@ -760,6 +760,7 @@ let stat_on_exit (cctxt : Protocol_client_context.full) state =
 
 let launch (cctxt : Protocol_client_context.full) (parameters : parameters)
     state save_pool_callback =
+  let start_time = Sys.time () in
   let injected = ref 0 in
   let target_level =
     match parameters.level_limit with
@@ -861,6 +862,11 @@ let launch (cctxt : Protocol_client_context.full) (parameters : parameters)
   (* The head iteration stops at protocol change. *)
   let* () = Lwt.pick [loop (); heads_iteration] in
   (match Lwt.state heads_iteration with Lwt.Return _ -> () | _ -> stopper ()) ;
+  let end_time = Sys.time () in
+  let*! () =
+    log Info (fun () ->
+        cctxt#message "Execution took %f seconds" (end_time -. start_time))
+  in
   return_unit
 
 let group =
