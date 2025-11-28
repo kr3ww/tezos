@@ -371,13 +371,13 @@ For instance, to configure and run the node on the active protocol on Shadownet 
 
 You may check when your node is bootstrapped by running ``octez-client`` inside the node's container::
 
-    docker compose -f $PROTO.yml exec octez-node octez-client bootstrapped
+    docker compose -f bake.yml exec octez-node octez-client bootstrapped
 
 You may stop and restart the node as needed. For instance if the Octez version you are using requires to upgrade the version of the storage, you can restart the node after upgrading the storage::
 
-    docker compose -f $PROTO.yml stop octez-node
-    docker compose -f $PROTO.yml run octez-node octez-upgrade-storage
-    docker compose -f $PROTO.yml up octez-node
+    docker compose -f bake.yml stop octez-node
+    docker compose -f bake.yml run octez-node octez-upgrade-storage
+    docker compose -f bake.yml up octez-node
 
 
 Building Docker Images Locally
