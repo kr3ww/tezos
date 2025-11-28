@@ -37,6 +37,7 @@ let one : counter = Z.one
 type messages = {
   mutable branch : counter;
   mutable head : counter;
+  mutable mempool : counter;
   mutable block_header : counter;
   mutable operations : counter;
   mutable protocols : counter;
@@ -54,6 +55,7 @@ let sent_requests_encoding =
      (fun {
             branch;
             head;
+            mempool;
             block_header;
             operations;
             protocols;
@@ -67,6 +69,7 @@ let sent_requests_encoding =
         ->
        ( branch,
          head,
+         mempool,
          block_header,
          operations,
          protocols,
@@ -78,6 +81,7 @@ let sent_requests_encoding =
          other ))
      (fun ( branch,
             head,
+            mempool,
             block_header,
             operations,
             protocols,
@@ -91,6 +95,7 @@ let sent_requests_encoding =
        {
          branch;
          head;
+         mempool;
          block_header;
          operations;
          protocols;
@@ -110,28 +115,29 @@ let sent_requests_encoding =
               (obj10
                  (req "branch" counter)
                  (req "head" counter)
+                 (req "mempool" counter)
                  (req "block_header" counter)
                  (req "operations" counter)
                  (req "protocols" counter)
                  (req "operation_hashes_for_block" counter)
                  (req "operations_for_block" counter)
                  (req "checkpoint" counter)
-                 (req "protocol_branch" counter)
-                 (req "predecessor_header" counter))
-              (obj1 (req "other" counter)))
-           (fun (b, h, bh, ops, p, ophs, opb, cp, pb, ph, o) ->
-             Some ((b, h, bh, ops, p, ophs, opb, cp, pb, ph), o))
-           (fun ((b, h, bh, ops, p, ophs, opb, cp, pb, ph), o) ->
-             (b, h, bh, ops, p, ophs, opb, cp, pb, ph, o));
+                 (req "protocol_branch" counter))
+              (obj2 (req "predecessor_header" counter) (req "other" counter)))
+           (fun (b, h, m, bh, ops, p, ophs, opb, cp, pb, ph, o) ->
+             Some ((b, h, m, bh, ops, p, ophs, opb, cp, pb), (ph, o)))
+           (fun ((b, h, m, bh, ops, p, ophs, opb, cp, pb), (ph, o)) ->
+             (b, h, m, bh, ops, p, ophs, opb, cp, pb, ph, o));
          (* This legacy encoding may be removed once every node
             upgrade to the DDB v1. This encoding is currently only
             being used to decode the peers json file. *)
          case
            ~title:"peer_metadata.legacy_v0"
            Json_only
-           (obj8
+           (obj9
               (req "branch" counter)
               (req "head" counter)
+              (req "mempool" counter)
               (req "block_header" counter)
               (req "operations" counter)
               (req "protocols" counter)
@@ -139,13 +145,14 @@ let sent_requests_encoding =
               (req "operations_for_block" counter)
               (req "other" counter))
            (fun _ -> None) (* Never used for encoding *)
-           (fun (a, b, c, d, e, f, g, h) ->
-             (a, b, c, d, e, f, g, zero, zero, zero, h));
+           (fun (a, b, c, d, e, f, g, h, i) ->
+             (a, b, c, d, e, f, g, i, zero, zero, zero, h));
        ])
 
 type requests_kind =
   | Branch
   | Head
+  | Mempool
   | Block_header
   | Operations
   | Protocols
@@ -255,7 +262,7 @@ let prevalidator_results_encoding =
 
 type resource_kind = Block | Operations | Protocol
 
-type advertisement = Head | Branch
+type advertisement = Head | Branch | Mempool
 
 type metadata =
   (* Distributed_db *)
@@ -328,14 +335,18 @@ let unadvertised_encoding =
        (req "operations" counter)
        (req "protocol" counter))
 
-type advertisements_kind = {mutable head : counter; mutable branch : counter}
+type advertisements_kind = {
+  mutable head : counter;
+  mutable branch : counter;
+  mutable mempool : counter;
+}
 
 let advertisements_kind_encoding =
   let open Data_encoding in
   (conv
-     (fun {head; branch} -> (head, branch))
-     (fun (head, branch) -> {head; branch}))
-    (obj2 (req "head" counter) (req "branch" counter))
+     (fun {head; branch; mempool} -> (head, branch, mempool))
+     (fun (head, branch, mempool) -> {head; branch; mempool}))
+    (obj3 (req "head" counter) (req "branch" counter) (req "mempool" counter))
 
 type advertisements = {
   mutable sent : advertisements_kind;
@@ -371,6 +382,7 @@ let empty () =
     {
       branch = zero;
       head = zero;
+      mempool = zero;
       block_header = zero;
       operations = zero;
       protocols = zero;
@@ -419,8 +431,8 @@ let empty () =
     unadvertised = {block = zero; operations = zero; protocol = zero};
     advertisements =
       {
-        sent = {head = zero; branch = zero};
-        received = {head = zero; branch = zero};
+        sent = {head = zero; branch = zero; mempool = zero};
+        received = {head = zero; branch = zero; mempool = zero};
       };
   }
 
@@ -489,6 +501,7 @@ let incr_requests (msgs : messages) (req : requests_kind) =
   match req with
   | Branch -> msgs.branch <- msgs.branch + one
   | Head -> msgs.head <- msgs.head + one
+  | Mempool -> msgs.mempool <- msgs.mempool + one
   | Block_header -> msgs.block_header <- msgs.block_header + one
   | Operations -> msgs.operations <- msgs.operations + one
   | Protocols -> msgs.protocols <- msgs.protocols + one
@@ -527,14 +540,19 @@ let incr m metadata =
       match ad with
       | Head -> m.advertisements.sent.head <- m.advertisements.sent.head + one
       | Branch ->
-          m.advertisements.sent.branch <- m.advertisements.sent.branch + one)
+          m.advertisements.sent.branch <- m.advertisements.sent.branch + one
+      | Mempool ->
+          m.advertisements.sent.mempool <- m.advertisements.sent.mempool + one)
   | Received_advertisement ad -> (
       match ad with
       | Head ->
           m.advertisements.received.head <- m.advertisements.received.head + one
       | Branch ->
           m.advertisements.received.branch <-
-            m.advertisements.received.branch + one)
+            m.advertisements.received.branch + one
+      | Mempool ->
+          m.advertisements.received.mempool <-
+            m.advertisements.received.mempool + one)
   (* Unexpected erroneous msg *)
   | Unactivated_chain -> m.unactivated_chains <- m.unactivated_chains + one
   | Inactive_chain -> m.inactive_chains <- m.inactive_chains + one

@@ -42,6 +42,7 @@ val score : t -> float
 type requests_kind =
   | Branch
   | Head
+  | Mempool
   | Block_header
   | Operations
   | Protocols
@@ -54,7 +55,7 @@ type requests_kind =
 
 type resource_kind = Block | Operations | Protocol
 
-type advertisement = Head | Branch
+type advertisement = Head | Branch | Mempool
 
 type metadata =
   (* Distributed_db *)

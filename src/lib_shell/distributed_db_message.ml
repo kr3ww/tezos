@@ -192,6 +192,8 @@ type t =
   | Deactivate of Chain_id.t
   | Get_current_head of Chain_id.t
   | Current_head of Chain_id.t * Block_header.t * Mempool.t
+  | Get_current_mempool of Chain_id.t
+  | Current_mempool of Chain_id.t * Block_header.t * Mempool.t
   | Get_block_headers of Block_hash.t list
   | Block_header of Block_header.t
   | Get_operations of Operation_hash.t list
@@ -256,6 +258,25 @@ let encoding =
         | Current_head (chain_id, bh, mempool) -> Some (chain_id, bh, mempool)
         | _ -> None)
       (fun (chain_id, bh, mempool) -> Current_head (chain_id, bh, mempool));
+    case
+      ~tag:0x15
+      ~title:"Get_current_mempool"
+      (obj1 (req "get_current_mempool" Chain_id.encoding))
+      (function Get_current_mempool chain_id -> Some chain_id | _ -> None)
+      (fun chain_id -> Get_current_mempool chain_id);
+    case
+      ~tag:0x16
+      ~title:"Current_mempool"
+      (obj3
+         (req "chain_id" Chain_id.encoding)
+         (req
+            "current_block_header"
+            (dynamic_size Bounded_encoding.block_header))
+         (req "current_mempool" Bounded_encoding.mempool))
+      (function
+        | Current_mempool (chain_id, bh, mempool) -> Some (chain_id, bh, mempool)
+        | _ -> None)
+      (fun (chain_id, bh, mempool) -> Current_mempool (chain_id, bh, mempool));
     case
       ~tag:0x20
       ~title:"Get_block_headers"

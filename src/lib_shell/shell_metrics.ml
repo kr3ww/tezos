@@ -312,6 +312,12 @@ module Distributed_db = struct
 
     let current_head = sent_received_broadcasted_counter ~name:"current_head"
 
+    let get_current_mempool =
+      sent_received_broadcasted_counter ~name:"get_current_mempool"
+
+    let current_mempool =
+      sent_received_broadcasted_counter ~name:"current_mempool"
+
     let get_block_headers = sent_received_counter ~name:"get_block_headers"
 
     let block_header = sent_received_counter ~name:"block_header"
@@ -354,6 +360,10 @@ module Distributed_db = struct
         | Get_current_head _ ->
             Prometheus.Counter.inc_one (action_srb get_current_head)
         | Current_head _ -> Prometheus.Counter.inc_one (action_srb current_head)
+        | Get_current_mempool _ ->
+            Prometheus.Counter.inc_one (action_srb get_current_mempool)
+        | Current_mempool _ ->
+            Prometheus.Counter.inc_one (action_srb current_mempool)
         | Get_block_headers _ ->
             Prometheus.Counter.inc_one (action_sr get_block_headers)
         | Block_header _ -> Prometheus.Counter.inc_one (action_sr block_header)
@@ -393,6 +403,8 @@ module Distributed_db = struct
           | Deactivate _, Deactivate _ -> true
           | Get_current_head _, Get_current_head _ -> true
           | Current_head _, Current_head _ -> true
+          | Get_current_mempool _, Get_current_mempool _ -> true
+          | Current_mempool _, Current_mempool _ -> true
           | Get_block_headers _, Get_block_headers _ -> true
           | Block_header _, Block_header _ -> true
           | Get_operations _, Get_operations _ -> true
@@ -416,6 +428,10 @@ module Distributed_db = struct
               Prometheus.Counter.inc_one get_current_head.broadcasted
           | Current_head _ ->
               Prometheus.Counter.inc_one current_head.broadcasted
+          | Get_current_mempool _ ->
+              Prometheus.Counter.inc_one get_current_mempool.broadcasted
+          | Current_mempool _ ->
+              Prometheus.Counter.inc_one current_mempool.broadcasted
           | _ -> assert false)
       in
       Option.iter

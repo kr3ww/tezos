@@ -288,6 +288,60 @@ let handle_msg (state : t) msg =
         Peer_metadata.incr meta @@ Received_advertisement Head ;
         Lwt.return_unit))
       [@profiler.span_s {verbosity = Notice} ["Current_head"]])
+  | Get_current_mempool chain_id -> (
+      (may_handle state chain_id @@ fun chain_db ->
+      Peer_metadata.incr meta @@ Received_request Mempool ;
+      let {Connection_metadata.disable_mempool; _} =
+        P2p.connection_remote_metadata state.p2p state.conn
+      in
+      let* current_head = Store.Chain.current_head chain_db.chain_store in
+      let head = Store.Block.header current_head in
+      let* mempool =
+        if disable_mempool then Lwt.return Mempool.empty
+        else Store.Chain.mempool chain_db.chain_store
+      in
+      (* TODO bound the sent mempool size *)
+      Peer_metadata.update_responses meta Mempool
+      @@ P2p.try_send state.p2p state.conn
+      @@ Current_mempool (chain_id, head, mempool) ;
+      Lwt.return_unit)
+      [@profiler.span_s {verbosity = Notice} ["Get_current_mempool"]])
+  | Current_mempool (chain_id, header, mempool) -> (
+      (may_handle state chain_id @@ fun chain_db ->
+      let header_hash = Block_header.hash header in
+      let* known_invalid =
+        Store.Block.is_known_invalid chain_db.chain_store header_hash
+      in
+      let {Connection_metadata.disable_mempool; _} =
+        P2p.connection_local_metadata state.p2p state.conn
+      in
+      let known_invalid =
+        known_invalid || (disable_mempool && mempool <> Mempool.empty)
+        (* A non-empty mempool was received while mempool is
+           deactivated, so the message is ignored. This should
+           probably warrant a reduction of the sender's score. *)
+      in
+      if known_invalid then (
+        let* () =
+          P2p.disconnect
+            ~reason:"invalid current head has been received"
+            state.p2p
+            state.conn
+        in
+        P2p.greylist_peer state.p2p state.gid ;
+        Lwt.return_unit)
+      else if
+        not (Clock_drift.is_not_too_far_in_the_future header.shell.timestamp)
+      then (
+        Peer_metadata.incr meta Future_block ;
+        P2p_reader_event.(emit received_future_block) (header_hash, state.gid))
+      else (
+        chain_db.callback.notify_head state.gid header_hash header mempool ;
+        (* TODO discriminate between received advertisements
+           and responses? *)
+        Peer_metadata.incr meta @@ Received_advertisement Mempool ;
+        Lwt.return_unit))
+      [@profiler.span_s {verbosity = Notice} ["Current mempool"]])
   | Get_block_headers hashes ->
       (Peer_metadata.incr meta @@ Received_request Block_header ;
        List.iter_p
