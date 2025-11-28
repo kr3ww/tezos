@@ -14,6 +14,8 @@ type path = string
 
 val tezlink_root : path
 
+val demo_root : path
+
 val etherlink_root : path
 
 val root_of_chain_family : _ L2_types.chain_family -> path

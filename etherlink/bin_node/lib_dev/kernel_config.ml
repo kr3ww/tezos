@@ -83,10 +83,11 @@ let clean_path path =
     (List.rev path)
 
 let make_l2 ~eth_bootstrap_balance ~tez_bootstrap_balance
-    ?eth_bootstrap_accounts ?tez_bootstrap_accounts ?tez_bootstrap_contracts
-    ?minimum_base_fee_per_gas ?da_fee_per_byte ?sequencer_pool_address
-    ?maximum_gas_per_transaction ?set_account_code ?world_state_path
-    ~l2_chain_id ~l2_chain_family ~output () =
+    ~demo_bootstrap_balance ?eth_bootstrap_accounts ?tez_bootstrap_accounts
+    ?tez_bootstrap_contracts ?demo_bootstrap_accounts ?minimum_base_fee_per_gas
+    ?da_fee_per_byte ?sequencer_pool_address ?maximum_gas_per_transaction
+    ?set_account_code ?world_state_path ~l2_chain_id ~l2_chain_family ~output ()
+    =
   let world_state_prefix =
     match world_state_path with
     | None -> ["evm"; "world_state"; l2_chain_id]
@@ -158,6 +159,30 @@ let make_l2 ~eth_bootstrap_balance ~tez_bootstrap_balance
                @ make_account_field "data/storage" storage encode_hexa)
         |> List.flatten
   in
+  let demo_bootstrap_accounts =
+    match demo_bootstrap_accounts with
+    | None -> []
+    | Some demo_bootstrap_accounts ->
+        List.map
+          (fun account ->
+            let make_account_field key value converter =
+              let path_prefix =
+                account |> Demo_durable_storage.Path.account
+                |> String.split_on_char '/' |> clean_path
+              in
+              make_instr ~path_prefix (Some (key, converter value))
+            in
+            make_account_field
+              "balance"
+              demo_bootstrap_balance
+              Data_encoding.(Binary.to_string_exn n)
+            @ make_account_field
+                "counter"
+                Z.zero
+                Data_encoding.(Binary.to_string_exn n))
+          demo_bootstrap_accounts
+        |> List.flatten
+  in
 
   let set_account_code =
     match set_account_code with
@@ -225,7 +250,7 @@ let make_l2 ~eth_bootstrap_balance ~tez_bootstrap_balance
       ~path_prefix:world_state_prefix
       sequencer_pool_address
     @ eth_bootstrap_accounts @ tez_bootstrap_accounts @ tez_bootstrap_contracts
-    @ set_account_code @ set_first_big_map_id
+    @ demo_bootstrap_accounts @ set_account_code @ set_first_big_map_id
   in
   Installer_config.to_file (config_instrs @ world_state_instrs) ~output
 

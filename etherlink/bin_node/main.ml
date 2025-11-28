@@ -219,6 +219,10 @@ module Params = struct
     Tezos_clic.parameter (fun _ public_key ->
         Lwt.return (Signature.Public_key.of_b58check public_key))
 
+  let demo_account =
+    Tezos_clic.parameter (fun _ public_key ->
+        Lwt.return (Signature.Public_key.of_b58check public_key))
+
   let l2_level =
     Tezos_clic.parameter (fun () s ->
         Lwt.return_ok
@@ -2304,6 +2308,21 @@ let tez_bootstrap_balance_arg =
          Lwt.return @@ Error_monad.catch
          @@ fun () -> Evm_node_lib_dev_tezlink.Tezos_types.Tez.of_string_exn s)
 
+let demo_bootstrap_balance_arg =
+  Tezos_clic.default_arg
+    ~long:"demo-bootstrap-balance"
+    ~doc:"Balance (in mutez) of the demo bootstrap accounts"
+    ~default:"1000000000000"
+    ~placeholder:"1000000000000"
+  @@ Tezos_clic.parameter (fun _ s -> Lwt_result.return @@ Z.of_string s)
+
+let demo_bootstrap_account_arg =
+  let long = "demo-bootstrap-account" in
+  let doc =
+    Format.sprintf "Add a demo bootstrap account in the installer config."
+  in
+  Tezos_clic.multiple_arg ~long ~doc ~placeholder:"edp..." Params.demo_account
+
 let set_account_code =
   let long = "set-code" in
   let doc = Format.sprintf "Add code to an account in the installer config." in
@@ -2338,7 +2357,7 @@ let make_l2_kernel_config_command =
     ~desc:
       "Produce a file containing the part of the kernel configuration \
        instructions related to a particular L2 chain."
-    (args13
+    (args15
        (config_key_arg ~name:"minimum_base_fee_per_gas" ~placeholder:"111...")
        (config_key_arg ~name:"da_fee_per_byte" ~placeholder:"111...")
        (config_key_arg ~name:"sequencer_pool_address" ~placeholder:"0x...")
@@ -2350,6 +2369,8 @@ let make_l2_kernel_config_command =
        tez_bootstrap_balance_arg
        tez_bootstrap_account_arg
        tez_bootstrap_contract_arg
+       demo_bootstrap_balance_arg
+       demo_bootstrap_account_arg
        set_account_code
        (config_key_arg
           ~name:"world_state_path"
@@ -2381,6 +2402,8 @@ let make_l2_kernel_config_command =
            tez_bootstrap_balance,
            tez_bootstrap_accounts,
            tez_bootstrap_contracts,
+           demo_bootstrap_balance,
+           demo_bootstrap_accounts,
            set_account_code,
            world_state_path,
            l2_chain_id,
@@ -2399,9 +2422,11 @@ let make_l2_kernel_config_command =
       Evm_node_lib_dev.Kernel_config.make_l2
         ~eth_bootstrap_balance
         ~tez_bootstrap_balance
+        ~demo_bootstrap_balance
         ?eth_bootstrap_accounts
         ?tez_bootstrap_accounts
         ?tez_bootstrap_contracts
+        ?demo_bootstrap_accounts
         ?minimum_base_fee_per_gas
         ?da_fee_per_byte
         ?sequencer_pool_address

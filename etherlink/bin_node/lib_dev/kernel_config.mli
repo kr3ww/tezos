@@ -54,9 +54,11 @@ val make :
 val make_l2 :
   eth_bootstrap_balance:Z.t ->
   tez_bootstrap_balance:Tezos_types.Tez.t ->
+  demo_bootstrap_balance:Z.t ->
   ?eth_bootstrap_accounts:Ethereum_types.address list ->
   ?tez_bootstrap_accounts:Signature.Public_key.t list ->
   ?tez_bootstrap_contracts:(Tezos_types.Contract.t * string * string) list ->
+  ?demo_bootstrap_accounts:Signature.Public_key.t list ->
   ?minimum_base_fee_per_gas:string * string ->
   ?da_fee_per_byte:string * string ->
   ?sequencer_pool_address:string * string ->
