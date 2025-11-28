@@ -3,6 +3,7 @@
 
 //! Defines types of the intermediate data format.
 
+use std::ops::Deref;
 use std::str::FromStr;
 
 use crate::enc::BinWriter;
@@ -468,6 +469,14 @@ impl<A: PartialEq + Default + Clone> Default for WithDefaultValue<A> {
         Self {
             inner: A::default(),
         }
+    }
+}
+
+impl<A: PartialEq + Default + Clone> Deref for WithDefaultValue<A> {
+    type Target = A;
+
+    fn deref(&self) -> &Self::Target {
+        &self.inner
     }
 }
 
