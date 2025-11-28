@@ -336,6 +336,7 @@ let generate_l2_kernel_config (l2_setup : Evm_node.l2_setup) client =
       ?eth_bootstrap_accounts:l2_setup.eth_bootstrap_accounts
       ?tez_bootstrap_accounts:l2_setup.tez_bootstrap_accounts
       ?tez_bootstrap_contracts
+      ?demo_bootstrap_accounts:l2_setup.demo_bootstrap_accounts
       ?world_state_path:l2_setup.world_state_path
       ~output:l2_config
       ()

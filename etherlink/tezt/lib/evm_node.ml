@@ -39,6 +39,7 @@ type l2_setup = {
   eth_bootstrap_accounts : string list option;
   tez_bootstrap_accounts : Account.key list option;
   tez_bootstrap_contracts : tez_contract list option;
+  demo_bootstrap_accounts : Account.key list option;
   sequencer_pool_address : string option;
   minimum_base_fee_per_gas : Wei.t option;
   da_fee_per_byte : Wei.t option;
@@ -60,6 +61,7 @@ let default_l2_setup ~l2_chain_id =
     eth_bootstrap_accounts = Some eth_default_bootstrap_accounts;
     tez_bootstrap_accounts = Some tez_default_bootstrap_accounts;
     tez_bootstrap_contracts = None;
+    demo_bootstrap_accounts = None;
     sequencer_pool_address = None;
     minimum_base_fee_per_gas = None;
     da_fee_per_byte = None;
@@ -1843,8 +1845,9 @@ let make_kernel_installer_config ?(l2_chain_ids = [])
   Runnable.{value = process; run = Process.check}
 
 let make_l2_kernel_installer_config ?chain_id ?chain_family
-    ?eth_bootstrap_balance ?tez_bootstrap_balance ?eth_bootstrap_accounts
-    ?tez_bootstrap_accounts ?tez_bootstrap_contracts ?minimum_base_fee_per_gas
+    ?eth_bootstrap_balance ?tez_bootstrap_balance ?demo_bootstrap_balance
+    ?eth_bootstrap_accounts ?tez_bootstrap_accounts ?tez_bootstrap_contracts
+    ?demo_bootstrap_accounts ?minimum_base_fee_per_gas
     ?(da_fee_per_byte = Wei.zero) ?sequencer_pool_address
     ?maximum_gas_per_transaction ?(set_account_code = []) ?world_state_path
     ~output () =
@@ -1882,6 +1885,10 @@ let make_l2_kernel_installer_config ?chain_id ?chain_family
         "tez-bootstrap-balance"
         Tez.to_string
         tez_bootstrap_balance
+    @ Cli_arg.optional_arg
+        "demo-bootstrap-balance"
+        Z.to_string
+        demo_bootstrap_balance
     @ (match tez_bootstrap_accounts with
       | None -> []
       | Some tez_bootstrap_accounts ->
@@ -1900,6 +1907,17 @@ let make_l2_kernel_installer_config ?chain_id ?chain_family
           @@ List.map
                (fun contract -> ["--tez-bootstrap-contract"; contract])
                contracts)
+    @ (match demo_bootstrap_accounts with
+      | None -> []
+      | Some demo_bootstrap_accounts ->
+          List.flatten
+          @@ List.map
+               (fun demo_bootstrap_account ->
+                 [
+                   "--demo-bootstrap-account";
+                   demo_bootstrap_account.Account.public_key;
+                 ])
+               demo_bootstrap_accounts)
     @
     match eth_bootstrap_accounts with
     | None -> []

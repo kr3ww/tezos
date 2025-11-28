@@ -41,6 +41,7 @@ type l2_setup = {
   eth_bootstrap_accounts : string list option;
   tez_bootstrap_accounts : Account.key list option;
   tez_bootstrap_contracts : tez_contract list option;
+  demo_bootstrap_accounts : Account.key list option;
   sequencer_pool_address : string option;
   minimum_base_fee_per_gas : Wei.t option;
   da_fee_per_byte : Wei.t option;
@@ -647,9 +648,11 @@ val make_l2_kernel_installer_config :
   ?chain_family:string ->
   ?eth_bootstrap_balance:Wei.t ->
   ?tez_bootstrap_balance:Tez.t ->
+  ?demo_bootstrap_balance:Z.t ->
   ?eth_bootstrap_accounts:string list ->
   ?tez_bootstrap_accounts:Account.key list ->
   ?tez_bootstrap_contracts:string list ->
+  ?demo_bootstrap_accounts:Account.key list ->
   ?minimum_base_fee_per_gas:Wei.t ->
   ?da_fee_per_byte:Wei.t ->
   ?sequencer_pool_address:string ->
