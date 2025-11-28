@@ -348,6 +348,87 @@ type apply_result =
     }
   | Apply_failure
 
+let retrieve_block_result ~data_dir ~chain_family ~before_height ?log_file
+    ?profile evm_state =
+  let open Lwt_result_syntax in
+  let root = Durable_storage_path.root_of_chain_family chain_family in
+  let* storage_version = storage_version evm_state in
+  let* block =
+    if not (Storage_version.legacy_storage_compatible ~storage_version) then
+      let*! bytes =
+        inspect evm_state (Durable_storage_path.Block.current_block ~root)
+      in
+      return (Option.map (L2_types.block_from_bytes ~chain_family) bytes)
+    else
+      let* current_block_hash = current_block_hash ~chain_family evm_state in
+      let*! bytes =
+        inspect
+          evm_state
+          (Durable_storage_path.Block.by_hash ~root current_block_hash)
+      in
+      return (Option.map (L2_types.block_from_bytes ~chain_family) bytes)
+  in
+  let export_gas_used (Qty gas) =
+    match (profile, log_file) with
+    | Some Configuration.Minimal, Some log_file ->
+        let filename =
+          Filename.concat
+            (kernel_logs_directory ~data_dir)
+            (log_file ^ "_profile.csv")
+        in
+        let flags = Unix.[O_WRONLY; O_CREAT; O_APPEND] in
+        Lwt_io.with_file ~mode:Lwt_io.Output ~flags filename @@ fun oc ->
+        Lwt_io.fprintf oc "gas_used\n%Ld\n" (Z.to_int64 gas)
+    | _ -> Lwt.return_unit
+  in
+  match block with
+  | Some block ->
+      let (Qty after_height) = L2_types.block_number block in
+      let gas =
+        match block with Eth {gasUsed; _} -> gasUsed | _ -> Qty.zero
+      in
+      let*! () = export_gas_used gas in
+      if Z.(equal (succ before_height) after_height) then
+        return (Apply_success {evm_state; block})
+      else return Apply_failure
+  | _ -> return Apply_failure
+
+let assemble_block ~pool ~data_dir ~chain_family ~config ~timestamp ~number
+    ?profile ?log_file evm_state =
+  let open Lwt_result_syntax in
+  let root = Durable_storage_path.root_of_chain_family chain_family in
+  let*! (Qty before_height) = current_block_height ~root evm_state in
+  let rlp =
+    Rlp.List
+      [
+        Value (Ethereum_types.timestamp_to_bytes timestamp);
+        Value (Ethereum_types.encode_u256_le number);
+      ]
+  in
+  let*! evm_state =
+    modify
+      ~key:Durable_storage_path.Assemble_block.input
+      ~value:(Rlp.encode rlp |> Bytes.to_string)
+      evm_state
+  in
+  let* evm_state =
+    execute
+      ~pool
+      ~native_execution:false
+      ~data_dir
+      ~config
+      ~wasm_entrypoint:"assemble_block"
+      evm_state
+      (`Inbox [])
+  in
+  retrieve_block_result
+    ~data_dir
+    ~chain_family
+    ~before_height
+    ?log_file
+    ?profile
+    evm_state
+
 let apply_unsigned_chunks ~pool ?wasm_pvm_fallback ?log_file ?profile ~data_dir
     ~chain_family ~config ~native_execution_policy evm_state
     (chunks : Sequencer_blueprint.unsigned_chunked_blueprint) =
@@ -373,48 +454,13 @@ let apply_unsigned_chunks ~pool ?wasm_pvm_fallback ?log_file ?profile ~data_dir
       evm_state
       `Skip_stage_one
   in
-  let root = Durable_storage_path.root_of_chain_family chain_family in
-  let* storage_version = storage_version evm_state in
-  let* block =
-    if not (Storage_version.legacy_storage_compatible ~storage_version) then
-      let*! bytes =
-        inspect evm_state (Durable_storage_path.Block.current_block ~root)
-      in
-      return (Option.map (L2_types.block_from_bytes ~chain_family) bytes)
-    else
-      let* current_block_hash = current_block_hash ~chain_family evm_state in
-      let*! bytes =
-        inspect
-          evm_state
-          (Durable_storage_path.Block.by_hash ~root current_block_hash)
-      in
-      return (Option.map (L2_types.block_from_bytes ~chain_family) bytes)
-  in
-
-  let export_gas_used (Qty gas) =
-    match (profile, log_file) with
-    | Some Configuration.Minimal, Some log_file ->
-        let filename =
-          Filename.concat
-            (kernel_logs_directory ~data_dir)
-            (log_file ^ "_profile.csv")
-        in
-        let flags = Unix.[O_WRONLY; O_CREAT; O_APPEND] in
-        Lwt_io.with_file ~mode:Lwt_io.Output ~flags filename @@ fun oc ->
-        Lwt_io.fprintf oc "gas_used\n%Ld\n" (Z.to_int64 gas)
-    | _ -> Lwt.return_unit
-  in
-  match block with
-  | Some block ->
-      let (Qty after_height) = L2_types.block_number block in
-      let gas =
-        match block with Eth {gasUsed; _} -> gasUsed | _ -> Qty.zero
-      in
-      let*! () = export_gas_used gas in
-      if Z.(equal (succ before_height) after_height) then
-        return (Apply_success {evm_state; block})
-      else return Apply_failure
-  | _ -> return Apply_failure
+  retrieve_block_result
+    ~data_dir
+    ~chain_family
+    ~before_height
+    ?log_file
+    ?profile
+    evm_state
 
 let delete ~kind evm_state path =
   let open Lwt_syntax in
