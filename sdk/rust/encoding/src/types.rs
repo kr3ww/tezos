@@ -443,23 +443,35 @@ impl<'de> serde::Deserialize<'de> for Bytes {
     }
 }
 
-/// This is a wrapper to encode an `A` as an `Option<A>` such that
-/// `A::default()` is encoded as `None`.
+/// A wrapper type that allows encoding a value as `None` if it is equal to its
+/// type's default value, and as `Some(value)` otherwise. Conversely, when
+/// decoding, `None` is interpreted as the default value, and `Some(value)`
+/// is decoded as the value itself.
+///
+/// # Example
+/// ```rust
+/// use tezos_data_encoding::{types::{WithDefaultValue, Bytes}, enc::BinWriter, nom::NomReader};
+///
+/// let value = WithDefaultValue { inner: Bytes::default() };
+/// let bytes = value.to_bytes().unwrap(); // Encoded as None
+///
+/// let decoded = WithDefaultValue::<Bytes>::nom_read_exact(&bytes).unwrap();
+/// assert_eq!(decoded.inner, Bytes::default()); // Decodes back to default
+/// ```
 #[derive(PartialEq, Debug, Clone)]
 pub struct WithDefaultValue<A: PartialEq + Default + Clone> {
-    as_option: Option<A>,
+    pub inner: A,
 }
 
 impl<A: PartialEq + Default + Clone> From<A> for WithDefaultValue<A> {
-    fn from(a: A) -> Self {
-        let as_option = if a == A::default() { None } else { Some(a) };
-        Self { as_option }
+    fn from(inner: A) -> Self {
+        Self { inner }
     }
 }
 
 impl<A: PartialEq + Default + Clone> WithDefaultValue<A> {
-    pub fn into(self) -> A {
-        self.as_option.unwrap_or_default()
+    pub fn into_inner(self) -> A {
+        self.inner
     }
 }
 
@@ -468,10 +480,15 @@ where
     A: BinWriter + PartialEq + Default + Clone,
 {
     fn bin_write(&self, out: &mut Vec<u8>) -> crate::enc::BinResult {
-        crate::enc::field(
-            "WithDefaultValue::as_option",
-            crate::enc::optional_field(A::bin_write),
-        )(&self.as_option, out)
+        use crate::enc;
+
+        if self.inner == A::default() {
+            enc::put_byte(&BYTE_FIELD_NONE, out);
+        } else {
+            enc::put_byte(&BYTE_FIELD_SOME, out);
+            A::bin_write(&self.inner, out)?;
+        };
+        Ok(())
     }
 }
 
@@ -479,14 +496,18 @@ impl<'a, A> NomReader<'a> for WithDefaultValue<A>
 where
     A: NomReader<'a> + PartialEq + Default + Clone,
 {
-    fn nom_read(bytes: &'a [u8]) -> crate::nom::NomResult<'a, Self> {
-        nom::combinator::map(
-            crate::nom::field(
-                "WithDefaultValue::as_option",
-                crate::nom::optional_field(A::nom_read),
-            ),
-            |as_option| WithDefaultValue { as_option },
-        )(bytes)
+    fn nom_read(input: &'a [u8]) -> crate::nom::NomResult<'a, Self> {
+        let (input, tag) = nom::number::complete::u8(input)?;
+        if tag == BYTE_FIELD_NONE {
+            Ok((
+                input,
+                Self {
+                    inner: A::default(),
+                },
+            ))
+        } else {
+            nom::combinator::map(A::nom_read, Self::from)(input)
+        }
     }
 }
 
