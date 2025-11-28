@@ -16,8 +16,16 @@ pub const MAX_OUTPUT_SIZE: usize = 4096;
 /// The maximum size that may be written to, or read from, disk in one go.
 pub const MAX_FILE_CHUNK_SIZE: usize = 2048;
 
+#[cfg(feature = "experimental-storage-v2")]
+/// The maximum size that a V2 durable storage key can have.
+pub const MAX_STORE_V2_KEY_SIZE: usize = 256;
+
 /// The size of a preimage *Reveal_hash* hash in bytes.
 pub const PREIMAGE_HASH_SIZE: usize = 33;
+
+#[cfg(feature = "experimental-storage-v2")]
+/// The size of a V2 durable storage database hash in bytes.
+pub const STORE_V2_HASH_SIZE: usize = 32;
 
 /// The store key submitted as an argument of a host function exceeds the
 /// authorized limit.

@@ -37,6 +37,7 @@
 - Add `Hash` implementation for `OwnedPath`.
 - Remove `tezos-smart-rollup-encoding::contract::Contract`. One may continue to use `tezos-smart-rollup::types::Contract`, which is exported
   from `tezos-protocol::contract::Contract`. This is a drop-in replacement that is fully backwards compatible.
+- Add host functions for the V2 durable storage behind the `experimental-storage-v2` flag.
 
 ### Installer client/kernel
 

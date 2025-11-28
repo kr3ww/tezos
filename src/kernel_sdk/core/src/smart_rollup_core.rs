@@ -234,6 +234,147 @@ pub unsafe trait SmartRollupCore {
         destination_addr: *mut u8,
         max_bytes: usize,
     ) -> i32;
+
+    #[cfg(feature = "experimental-storage-v2")]
+    /// Get the current size of the registry, which is the number of databases currently
+    /// allocated. Database IDs up to the registry size are currently valid.
+    fn registry_size(&self) -> usize;
+
+    #[cfg(feature = "experimental-storage-v2")]
+    /// Resize the registry. Depending on the given size, this results in either deleting
+    /// existing databases or allocating new databases.
+    fn registry_resize(&self, new_size: usize);
+
+    #[cfg(feature = "experimental-storage-v2")]
+    /// Check if the database contains the given key.
+    /// This function does not fail if the `db` database does not exist or if
+    /// the key is larger than [`MAX_STORE_V2_KEY_SIZE`], returning false instead.
+    ///
+    /// [`MAX_STORE_V2_KEY_SIZE`]: crate::MAX_STORE_V2_KEY_SIZE
+    ///
+    /// # Safety
+    /// - `key` must point to a slice of bytes of length `key_len`
+    unsafe fn database_contains(&self, db: usize, key: *const u8, key_len: usize)
+        -> bool;
+
+    #[cfg(feature = "experimental-storage-v2")]
+    /// Read a portion of the value associated with a key from the database.
+    /// At most `max_bytes` of the value are read, starting at `offset`, and
+    /// written to `data`.
+    ///
+    /// Can fail if:
+    /// - the `db` database does not exist
+    /// - `key` is larger than [`MAX_STORE_V2_KEY_SIZE`]
+    /// - `key` does not exist in the database
+    /// - `offset` is larger than the length of the value associated with `key` in the database
+    ///
+    /// [`MAX_STORE_V2_KEY_SIZE`]: crate::MAX_STORE_V2_KEY_SIZE
+    ///
+    /// # Safety
+    /// - `key` must point to a slice of bytes of length `key_len`
+    /// - `data` must point to a mutable slice of bytes of length at least `max_bytes`
+    unsafe fn database_read(
+        &self,
+        db: usize,
+        key: *const u8,
+        key_len: usize,
+        offset: usize,
+        data: *mut u8,
+        max_bytes: usize,
+    ) -> i32;
+
+    #[cfg(feature = "experimental-storage-v2")]
+    /// Write `len` bytes to the database at the given `key`, starting at `offset`.
+    /// Zero-sized data can be written to a key. The zero-sized key can be written to.
+    ///
+    /// Can fail if:
+    /// - the `db` database does not exist
+    /// - `key` is larger than [`MAX_STORE_V2_KEY_SIZE`]
+    /// - `offset > 0` and `key` does not exist in the database
+    /// - `offset` is larger than the length of the value associated with `key` in the database
+    ///
+    /// [`MAX_STORE_V2_KEY_SIZE`]: crate::MAX_STORE_V2_KEY_SIZE
+    ///
+    /// # Safety
+    /// - `key` must point to a slice of bytes of length `key_len`
+    /// - `data` must point to a slice of bytes of length at least `len`
+    unsafe fn database_write(
+        &self,
+        db: usize,
+        key: *const u8,
+        key_len: usize,
+        offset: usize,
+        data: *const u8,
+        len: usize,
+    ) -> i32;
+
+    #[cfg(feature = "experimental-storage-v2")]
+    /// Delete a key-value association from the database.
+    ///
+    /// Can fail if:
+    /// - the `db` database does not exist
+    /// - `key` is larger than [`MAX_STORE_V2_KEY_SIZE`]
+    ///
+    /// [`MAX_STORE_V2_KEY_SIZE`]: crate::MAX_STORE_V2_KEY_SIZE
+    ///
+    /// # Safety
+    /// - `key` must point to a slice of bytes of length `key_len`
+    unsafe fn database_delete(&self, db: usize, key: *const u8, key_len: usize) -> i32;
+
+    #[cfg(feature = "experimental-storage-v2")]
+    /// Get the length in bytes of the value associated with the given key.
+    ///
+    /// Can fail if:
+    /// - the `db` database does not exist
+    /// - `key` is larger than [`MAX_STORE_V2_KEY_SIZE`]
+    /// - `key` does not exist in the database
+    ///
+    /// [`MAX_STORE_V2_KEY_SIZE`]: crate::MAX_STORE_V2_KEY_SIZE
+    ///
+    /// # Safety
+    /// - `key` must point to a slice of bytes of length `key_len`
+    unsafe fn database_value_length(
+        &self,
+        db: usize,
+        key: *const u8,
+        key_len: usize,
+    ) -> i64;
+
+    #[cfg(feature = "experimental-storage-v2")]
+    /// Clear all key-value associations from the database.
+    ///
+    /// Can fail if the `db` database does not exist.
+    fn database_clear(&self, db: usize) -> i32;
+
+    #[cfg(feature = "experimental-storage-v2")]
+    /// Replace all key-value associations in `to_db` with those from `from_db`.
+    /// All key-value associations in `from_db` are removed.
+    ///
+    /// Can fail if:
+    /// - the `from_db` database does not exist
+    /// - the `to_db` database does not exist
+    fn database_move(&self, from_db: usize, to_db: usize) -> i32;
+
+    #[cfg(feature = "experimental-storage-v2")]
+    /// Replace all key-value associations in `to_db` with those from `from_db`.
+    /// The source database `from_db` is unmodified.
+    ///
+    /// Can fail if:
+    /// - the `from_db` database does not exist
+    /// - the `to_db` database does not exist
+    fn database_copy(&self, from_db: usize, to_db: usize) -> i32;
+
+    #[cfg(feature = "experimental-storage-v2")]
+    /// Get the hash representing the current state of the database.
+    ///
+    /// Can fail if the `db` database does not exist.
+    ///
+    /// # Safety
+    /// - `hash` must point to a mutable slice of bytes of length
+    ///   at least [`STORE_V2_HASH_SIZE`]
+    ///
+    /// [`STORE_V2_HASH_SIZE`]: crate::STORE_V2_HASH_SIZE
+    unsafe fn database_hash(&self, db: usize, hash: *mut u8) -> i32;
 }
 
 /// Information about message level & id.
