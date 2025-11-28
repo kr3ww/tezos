@@ -34,7 +34,8 @@
   eth_call
   gc
   tezlink
-  preconfirmation))
+  preconfirmation
+  demo))
 
 (executable
  (name main)
