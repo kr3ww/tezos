@@ -614,6 +614,55 @@ let register_chain_services ~l2_chain_id
              ( true,
                Tezos_shell_services.Chain_validator_worker_state.Synchronised
                  {is_chain_stuck = false} ))
+    |> register
+         ~service:Tezos_services.block_list
+         ~impl:(fun chain list_arg () ->
+           let open Lwt_result_syntax in
+           let*? chain = check_chain chain in
+
+           let* heads =
+             match list_arg#heads with
+             | [] ->
+                 let* head = Backend.block chain (`Head 0l) in
+                 let*? hash = ethereum_to_tezos_block_hash head.hash in
+                 return [hash]
+             | heads -> return heads
+           in
+
+           let min_date =
+             if Option.is_some list_arg#length then None else list_arg#min_date
+           in
+           let min_date =
+             Option.value min_date ~default:Time.Protocol.min_rfc3339
+           in
+
+           let length = Option.value list_arg#length ~default:1 in
+
+           let* genesis = Backend.block chain (`Level 0l) in
+           let*? genesis_hash = ethereum_to_tezos_block_hash genesis.hash in
+
+           let rec build_chain acc current_hash remaining =
+             if remaining <= 0 || current_hash = genesis_hash then
+               return (List.rev acc)
+             else
+               let* block =
+                 Backend.block
+                   chain
+                   (`Hash (tezos_to_ethereum_block_hash current_hash, 0l))
+               in
+               if block.timestamp < min_date then return (List.rev acc)
+               else
+                 let*? predecessor =
+                   ethereum_to_tezos_block_hash block.parent_hash
+                 in
+                 build_chain (current_hash :: acc) predecessor (remaining - 1)
+           in
+
+           let* chains =
+             List.map_es (fun head -> build_chain [] head length) heads
+           in
+
+           return chains)
     |> Tezos_rpc.Directory.map (fun ((), chain) -> Lwt.return chain)
   in
   Tezos_rpc.Directory.merge
