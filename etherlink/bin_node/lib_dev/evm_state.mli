@@ -121,6 +121,17 @@ val apply_unsigned_chunks :
   Sequencer_blueprint.unsigned_chunked_blueprint ->
   apply_result tzresult Lwt.t
 
+(* TODO *)
+val assemble_block :
+  pool:Lwt_domain.pool ->
+  data_dir:string ->
+  chain_family:'a L2_types.chain_family ->
+  config:Pvm_types.config ->
+  ?profile:Configuration.profile_mode ->
+  ?log_file:string ->
+  t ->
+  (apply_result, tztrace) result Lwt.t
+
 (** [flag_local_exec evm_state] adds a flag telling the kernel it is executed
     by an EVM node, not a rollup node. *)
 val flag_local_exec : t -> t Lwt.t
