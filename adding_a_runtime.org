@@ -1,0 +1,594 @@
+#+Title: Adding a new runtime to the canonical rollup
+
+* Motivation
+
+A core feature of Tezos X is interoperability, the ability for
+builders to use the tools they are familiar with. We want the
+canonical rollup to be interoperable with several such environments
+such as the Ethereum tech stack (EVM, Solidity, JSON-RPC API,
+web3.js), the Tezos tech stack (Michelson, Ligo, SmartPy, TzKT,
+Taquito), the traditional web tech stack (HTTP and JavaScript), and
+more. To achieve this, the canonical rollup will be the host of
+several runtimes.
+
+At the time of writing (December 2025), the development version of
+Tezos X contains two runtimes: an EVM-compatible one called Etherlink,
+which is in production; and a Tezos-compatible one called Tezlink,
+which is not yet in production but is being developed on the same code
+base. Moreover, a Javascript-compatible runtime called Jstz is also
+being developed but currently shares no code with Etherlink and Tezlink.
+
+This document is a guide to concretely add a new runtime to the
+canonical rollup along side Etherlink and Tezlink. We assume
+familiarity with Tezos and in particular its smart rollup technology
+(PVM, kernel, rollup node, etc...).
+
+* Architechture of the canonical rollup
+
+Like all smart rollups, the canonical rollup (called "Etherlink" or
+"EVM rollup" in the code base) is made of two parts; the on-chain part
+is the kernel and the off-chain part is the L2 node (called the
+"evm_node" in the code base). The kernel is a Rust program which can
+be compiled to either native code or the WASM PVM (compiling to the
+RISC-V PVM is an ongoing project); the WASM-compiled code of the
+kernel is part of the rollup state and can be changed through
+governance. The L2 node is a daemon written in OCaml. L2 nodes can
+connect to each other so they form a network but contrary to the L1
+nodes which form a graph-shaped (peer-to-peer) network, the connection
+between L2 nodes is not symmetric; L2 nodes form a tree-shaped
+network. The L2 node at the root of this tree is the unique sequencer
+of the canonical rollup, the only entity with the privilege of
+modifying the state of the rollup by producing L2 block blueprints. In
+the network of L2 nodes, transactions flow toward the sequencer so
+that they can be included in blueprints and blueprints flow in the
+opposite direction so that each L2 node can update its state.
+
+L2 nodes can run in different modes, the most important modes are:
+ - the sequencer mode, which is only used by the sequencer, the
+   sequencer has no upstream node,
+ - the observer mode, which forwards transactions to its upstream node
+   and registers to a stream of blueprints from its upstream node,
+ - the rpc mode, which runs on the same machine as another L2 node and
+   exposes a runtime-specific RPC interface.
+
+** Inside the kernel
+
+*** Stages
+
+The kernel is divided in several /stages/:
+ - stage 0 handles kernel upgrades and storage migrations,
+ - stage 1 handles reading and parsing messages from the inbox and the
+   DAL, during this stage, blueprints are stored in the durable
+   storage,
+ - stage 2 reads a blueprint from the durable storage and executes it.
+
+All the runtime-specific logic is within stage 2.
+
+For more details about kernel stages, see [[ https://docs.google.com/document/d/1Baw0Jvfoqq8uZnS6zwWLIdWYsZco4o_v3CTtk-8s314/view][Etherlink's kernel stage by
+stage]].
+
+*** Crates
+
+The main crate of the kernel is called =evm_kernel= and it is
+developed at =etherlink/kernel_latest/kernel=. Some pieces of the
+kernel have been isolated in other crates within the same directory.
+
+** Inside the node
+
+*** Libraries
+
+The code base of the L2 node is in =etherlink/bin_node=. The
+entrypoint is =etherlink/bin_node/main.ml= which parses the command
+line. The rest of the code is split into the following directories:
+
+- config: configuration of the L2 node
+- lib_dev/encodings: basic types and their encodings
+- lib_dev/tezlink: imports from the Octez code base used by Tezlink
+- lib_dev: everything else
+
+*** The state, the store, and the context
+
+The *state* of the L2 node corresponds to the durable storage of the
+rollup. It is a directory offering a git-like interface. In
+particular, it is possible to commit the state in order to get a hash
+identifying it and later use this hash to checkout the state and read
+it. The kind of data kept in the state are account balances, smart
+contract codes, and smart contract storages.
+
+The *store* of the L2 node is a SQL database used to keep blueprints,
+blocks, and transaction receipts and to link them with state hashes,
+block hashes, timestamps, L1 levels, and L2 levels.
+
+The *context* of the L2 node is composed of the state, the store, and
+in-memory information such as the queue of pending transactions.
+
+*** The workers
+
+The EVM node is composed of a few workers running concurrently and
+communicating through request queues.
+
+These workers are:
+- evm_context: manages the context
+- some sequencer-specific workers:
+  - block_producer: decides when to produce a new blueprint
+  - blueprint publisher: publishes blueprints on inbox or DAL, monitors rollup node's head to resend blueprints if the rollup seems stuck
+  - signals_publisher: publishes DAL import signals
+- tx_queue: queue incoming transactions until the next tick of the beacon,
+- prevalidator: filter transactions which will never be valid
+- evm_events_follower: handle blueprints and other events coming from the upstream L2 node
+
+Moreover, other Lwt threads are constantly running for telemetry and
+RPC servers (a public one and a private one).
+
+* Adding a new runtime in the kernel
+
+Let's now add a simple demonstration runtime to Tezos X. We will call
+this runtime "Demo". For simplicity, we will consider only a single
+kind of operations in this runtime *transactions*. The effect of a
+transaction is to transfer the ownership of some amount of tez from a
+sender account to a receiver account. For simplicity, we use public
+keys as account addresses. Each transaction must be signed by the
+secret key corresponding to the sender's public key; to avoid replay
+attacks, transactions also contain the identifier of the chain
+(chain_id) and a counter (the number of transactions previously
+submitted by the sender).
+
+** Demo transactions in the kernel
+
+*** Definition of transaction types
+
+We represent unsigned and signed transactions using these two structs:
+
+#+BEGIN_SRC rust
+#[derive(Debug, PartialEq, NomReader, BinWriter)]
+pub struct UnsignedDemoTransaction {
+    pub sender: PublicKey,
+    pub receiver: PublicKey,
+    pub amount: Narith,
+    pub counter: Narith,
+    pub chain_id: ChainId,
+}
+
+#[derive(Debug, PartialEq, NomReader, BinWriter)]
+pub struct DemoTransaction {
+    pub tx: UnsignedDemoTransaction,
+    pub signature: UnknownSignature,
+}
+#+END_SRC
+
+Note that we need transactions to be serialized and deserialized. We
+rely on the =NomReader= and =BinWriter= traits of the kernel SDK for
+that because these traits can easily be derived.
+
+We also need a struct to represent the result of the application of a
+transaction. We choose to have as result of application the
+transaction itself and a boolean =status= indicating if the
+transaction was successfully applied or not:
+
+#+BEGIN_SRC rust
+#[derive(Debug, PartialEq, NomReader, BinWriter)]
+pub struct AppliedDemoTransaction {
+    #[encoding(dynamic)]
+    pub transaction: DemoTransaction,
+    pub status: bool,
+}
+#+END_SRC
+
+*** Applying transactions
+
+The logic of transaction application is:
+- check that the chain_id field of the transaction is the expected one,
+- read from the rollup storage the counter of the sender,
+- check that the counter field of the transaction matches the counter of the sender,
+- increment in the rollup storage the counter of the sender,
+- check the signature of the transaction,
+- decrement in the rollup storage the balance of the sender by the transaction amount,
+- increment in the rollup storage the balance of the receiver by the transaction amount.
+
+Each runtime is free to store its ledger in the rollup storage using
+the layout it wants. We choose to store the information related to
+some account A (represented as the hexadecimal encoding of its public
+key) under the path =/demo/<A>/=. More precisely, the balance of =A=
+will be stored at path =/demo/<A>/balance= and its counter at path
+=/demo/<A>/counter=.
+
+#+BEGIN_SRC rust
+const BALANCE_PATH: RefPath = RefPath::assert_from(b"/balance");
+
+const COUNTER_PATH: RefPath = RefPath::assert_from(b"/counter");
+
+fn account_path(account: &PublicKey) -> anyhow::Result<OwnedPath> {
+    let path_string = alloc::format!("/{}", hex::encode(account.to_bytes()?));
+    Ok(concat(
+        &crate::chains::DEMO_SAFE_STORAGE_ROOT_PATH,
+        &OwnedPath::try_from(path_string)?,
+    )?)
+}
+
+fn balance_path(account: &PublicKey) -> anyhow::Result<OwnedPath> {
+    Ok(concat(&account_path(account)?, &BALANCE_PATH)?)
+}
+
+fn counter_path(account: &PublicKey) -> anyhow::Result<OwnedPath> {
+    Ok(concat(&account_path(account)?, &COUNTER_PATH)?)
+}
+#+END_SRC
+
+To handle the serialization of the values at these paths, we again
+choose to rely on the =NomReader= and =BinWriter= traits of the kernel
+SDK. More particularly on the =Narith= type of arbitrary-precision
+natural numbers.
+
+#+BEGIN_SRC rust
+fn read_narith(host: &impl Runtime, path: &OwnedPath) -> anyhow::Result<Narith> {
+    Ok(read_optional_nom_value(host, path)?.unwrap_or(0u64.into()))
+}
+
+#+END_SRC
+
+We can now implement transaction application:
+
+#+BEGIN_SRC rust
+#[derive(Debug, Error)]
+enum DemoApplicationError {
+    #[error("Bad chain identifier")]
+    BadChainId,
+    #[error("Bad counter")]
+    BadCounter,
+    #[error("Invalid signature")]
+    InvalidSignature,
+    #[error("Insufficient balance")]
+    InsufficientBalance,
+}
+
+pub fn apply_transaction(
+    host: &mut impl Runtime,
+    expected_chain_id: U256,
+    tx: &DemoTransaction,
+) -> anyhow::Result<()> {
+    let DemoTransaction { tx, signature } = tx;
+    let serialized_tx = tx.to_bytes()?;
+    let UnsignedDemoTransaction {
+        sender,
+        receiver,
+        amount,
+        counter,
+        chain_id,
+    } = tx;
+
+    // check chain id
+    if U256::from_big_endian(&chain_id.to_bytes()?) != expected_chain_id {
+        return Err(DemoApplicationError::BadChainId.into());
+    }
+
+    // check and increment counter
+    let counter_path = counter_path(sender)?;
+    let current_counter = read_narith(host, &counter_path)?;
+    if *counter != current_counter {
+        return Err(DemoApplicationError::BadCounter.into());
+    }
+    let new_counter = Narith(current_counter.0 + 1_u64);
+    store_bin(&new_counter, host, &counter_path)?;
+
+    // check signature
+    let check = sender
+        .verify_signature(&signature.clone().into(), &serialized_tx)
+        .unwrap_or(false);
+    if !check {
+        return Err(DemoApplicationError::InvalidSignature.into());
+    }
+
+    // transfer amount
+    if *sender != *receiver {
+        let sender_balance_path = balance_path(sender)?;
+        let receiver_balance_path = balance_path(receiver)?;
+        let sender_balance: Narith =
+            read_optional_nom_value(host, &sender_balance_path)?.unwrap_or(0u64.into());
+        let receiver_balance: Narith =
+            read_optional_nom_value(host, &receiver_balance_path)?.unwrap_or(0u64.into());
+        let new_sender_balance = match sender_balance.0.checked_sub(&amount.0) {
+            Some(balance) => Narith(balance),
+            None => {
+                return Err(DemoApplicationError::InsufficientBalance.into());
+            }
+        };
+        let new_receiver_balance = Narith(receiver_balance.0 + &amount.0);
+        store_bin(&new_sender_balance, host, &sender_balance_path)?;
+        store_bin(&new_receiver_balance, host, &receiver_balance_path)?;
+    }
+
+    Ok(())
+}
+#+END_SRC
+
+** Blocks
+
+A block is the result of applying a bunch of transactions. Each
+runtime can define its own notion of blocks but there are some
+constraints: blocks must be numbered and chained; each block points to
+the hash of its predecessor (using a runtime-specific hash function
+which must produce 256-bit long hashes). Moreover, blocks must be
+timestamped.
+
+#+BEGIN_SRC rust
+#[derive(Debug, PartialEq, NomReader, BinWriter)]
+pub struct DemoBlock {
+    hash: BlockHash,
+    pub number: BlockNumber,
+    pub timestamp: Timestamp,
+    pub previous_hash: BlockHash,
+    #[encoding(dynamic, list)]
+    pub applied: Vec<AppliedDemoTransaction>,
+}
+
+impl DemoBlock {
+    pub fn get_hash(&self) -> &BlockHash {
+        &self.hash
+    }
+
+    // This function must only be used on a DemoBlock whose hash field is zero
+    fn hash(&self) -> Result<BlockHash, BinError> {
+        let encoded_data = self.to_bytes()?;
+        let hashed_data = digest_256(&encoded_data);
+        Ok(H256::from_slice(&hashed_data).into())
+    }
+
+    pub fn new(
+        number: BlockNumber,
+        timestamp: Timestamp,
+        previous_hash: BlockHash,
+        applied: Vec<AppliedDemoTransaction>,
+    ) -> Result<Self, BinError> {
+        let block = Self {
+            hash: H256::zero().into(), // Placeholder, will be computed
+            number,
+            timestamp,
+            previous_hash,
+            applied,
+        };
+        Ok(Self {
+            hash: block.hash()?,
+            ..block
+        })
+    }
+}
+#+END_SRC
+
+** Block in progress
+
+A block in progress is the state of the kernel during the application
+of the transactions of a blueprint. This notion plays an important
+role in the Etherlink runtime because Etherlink may need to reboot in
+the middle of the application of a blueprint; when this happens, the
+block in progress needs to be serialized and stored so that the
+execution of the blueprint can be restarted without reapplying the
+first transactions of the blueprint.
+
+Block in progress are runtime-specific; they are similar to blocks but
+with an extra queue of not-yet-applied transactions.
+
+#+BEGIN_SRC rust
+pub struct DemoBlockInProgress {
+    number: BlockNumber,
+    timestamp: Timestamp,
+    previous_hash: BlockHash,
+    applied: Vec<AppliedDemoTransaction>,
+    transactions: VecDeque<DemoTransaction>,
+}
+#+END_SRC
+
+We won't support rebooting in the middle of the application of
+blueprints so we don't need to define how to serialize our blocks in
+progress.
+
+** Block headers
+
+To build a new block, the Tezos X kernel needs some information about
+the previous block:
+- the block hash, to chain the blocks,
+- the block number, to increment it,
+- the block timestamp, to check that we are not going back in time.
+
+The number and timestamp are independent of the runtime but the hash
+is runtime-dependent (because, each Etherlink block has four hashes
+pointing to the previous block, whereas Tezlink has only two and our
+demo runtime will have only one).
+
+We call *block header* the runtime-specific part of a block which is
+needed to build the next one. In our case, it contains nothing but the
+block hash.
+
+#+BEGIN_SRC rust
+#[derive(PartialEq, Debug, Clone)]
+pub struct DemoBlockHeader {
+    pub hash: H256,
+}
+#+END_SRC
+
+** Chains, chain ids, chain families, and chain configurations
+
+Currently, the kernel handles only one runtime at a time (either
+Etherlink or Tezlink). To be compatible with the support of multiple
+runtimes, the runtime configuration is not fetched directly but we
+have a level of indirection:
+- the kernel first fetches the chain id (seen as a numerical
+  identifier) from path =/evm/chain_id=,
+- then it uses it to fetch the chain family (either "Evm" or
+  "Michelson") from path
+  =/evm/chain_configurations/<chain_id>/chain_family= and the
+  configuration of the runtime from path
+  =/evm/chain_configurations/<chain_id>/*=)
+
+The first things to define for our new runtime is its
+configuration. We add a struct =DemoChainConfig= for it in =chains.rs=
+and a cases for the =ChainConfig= and =ChainFamily= enums.
+
+We call our chain family "Demo" and put nothing but the chain_id in
+the =DemoChainConfig=:
+
+#+BEGIN_SRC rust
+#[derive(Debug)]
+pub struct DemoChainConfig {
+    chain_id: U256,
+}
+#+END_SRC
+
+** Traits
+
+To integrate the demo runtime to the kernel, we need to implement the following traits in chains.rs:
+- =DemoConfig= needs to implement the =ChainConfig= trait, the main method
+  to implement is =compute_bip= which defines the logic of iterating
+  over transactions and collecting the results.
+- =DemoBlockInProgress= needs to implement =BlockInProgressTrait= which only consists in being able to convert the block number to =U256=.
+- =DemoTransactions= needs to implement =TransactionsTrait= and to be serializable using RLP.
+
+Moreover, we need to add a case =Demo(DemoBlockHeader)= to the
+=ChainHeader= enum of =blueprint_storage.rs= and to implement
+conversion functions from blueprint to block in progress and from
+block to block header.
+
+Once all these are defined, the kernel is ready to apply
+runtime-specific blueprints from the sequencer but the sequencer is
+not yet able to produce them.
+
+* Adding a new runtime in the L2 node
+
+** Transactions
+
+The L2 node needs to be able to serialize and deserialize our
+transactions using the same binary format as the kernel.
+
+We define record types for transactions and we implement serialization
+using the =Data_encoding= library:
+
+#+BEGIN_SRC ocaml
+module Demo = struct
+  module Transaction = struct
+    type unsigned = {
+      sender : Signature.public_key;
+      receiver : Signature.public_key;
+      amount : Z.t;
+      counter : Z.t;
+      chain_id : int32;
+    }
+
+    let unsigned_encoding : unsigned Data_encoding.t =
+      let open Data_encoding in
+      def "demo_transaction_unsigned"
+      @@ conv
+           (fun {sender; receiver; amount; counter; chain_id} ->
+             (sender, receiver, amount, counter, chain_id))
+           (fun (sender, receiver, amount, counter, chain_id) ->
+             {sender; receiver; amount; counter; chain_id})
+           (obj5
+              (req "sender" Signature.Public_key.encoding)
+              (req "receiver" Signature.Public_key.encoding)
+              (req "amount" n)
+              (req "counter" n)
+              (req "chain_id" int32))
+
+    type t = {tx : unsigned; signature : Signature.signature}
+
+    let encoding : t Data_encoding.t =
+      let open Data_encoding in
+      def "demo_transaction"
+      @@ conv
+           (fun {tx; signature} -> (tx, signature))
+           (fun (tx, signature) -> {tx; signature})
+           (obj2
+              (req "tx" unsigned_encoding)
+              (req "signature" Signature.encoding))
+
+    let dynamic_encoding = Data_encoding.dynamic_size encoding
+  end
+end
+#+END_SRC
+
+** The transaction queue
+
+The transaction queue is an important worker to consider when plugging
+a Tezos X runtime because it is a runtime-agnostic worker containing
+runtime-specific data (the transactions of each runtime).
+
+Plugging a runtime in the transaction queue, consists in implementing
+the =L2_transaction= interface of =tx_queue_types.ml=.
+
+#+BEGIN_SRC ocaml
+module Demo_transaction :
+  L2_transaction with type t = L2_types.Demo.Transaction.t and type nonce = Z.t =
+struct
+  type t = L2_types.Demo.Transaction.t
+
+  type address = Signature.public_key
+
+  type nonce = Z.t
+
+  let address_encoding = Signature.Public_key.encoding
+
+  let hash_of_tx_object (tx : t) =
+    let bytes =
+      Data_encoding.Binary.to_bytes_exn L2_types.Demo.Transaction.encoding tx
+    in
+    let hash = Tezos_crypto.Hashed.Operation_hash.hash_bytes [bytes] in
+    let (`Hex hex) = Operation_hash.to_hex hash in
+    Ethereum_types.Hash (Ethereum_types.Hex hex)
+
+  let address_to_string = Signature.Public_key.to_b58check
+
+  let from_address_of_tx_object (tx : t) = tx.tx.sender
+
+  let bitset_add_nonce bitset counter = Nonce_bitset.add bitset ~nonce:counter
+
+  let bitset_remove_nonce bitset counter =
+    Nonce_bitset.remove bitset ~nonce:counter
+
+  let next_nonce counter = Z.succ counter
+
+  let nonce_to_z_opt counter = Some counter
+
+  let nonce_of_tx_object (tx : t) = tx.tx.counter
+
+  let to_transaction_object_t t = Demo t
+
+  module AddressMap = Map.Make (Signature.Public_key)
+
+  let make_txpool ~pending:_ ~queued:_ : Transaction_object.txqueue_content =
+    {
+      pending = Ethereum_types.AddressMap.empty;
+      queued = Ethereum_types.AddressMap.empty;
+    }
+end
+#+END_SRC
+
+** Blocks
+
+** RPCs
+
+The bare minimum RPCs we need are:
+- in sequencer mode, a private RPC for adding transactions without validating them,
+  - This is the JSON RPC method "injectDemoTransaction"
+  - Service defined in =rpc_encodings.ml= (module module =Inject_demo_transaction=), implementation defined in =services.ml= (function =dispatch_private_request=)
+- in RPC mode, a public RPC for adding transactions.
+  - This is the POST Rest RPC =/demo/inject=
+
+** Simulation
+
+* Testing the new runtime
+
+** Unit tests in the kernel
+
+See =etherlink/kernel_latest/kernel/src/demo.rs=
+
+** Unit tests in the node
+
+In =etherlink/bin_node/test/=.
+
+** Integration tests
+
+See etherlink/tezt/tests/demo.ml
+
+** Manual tests
+
+*** Launching a sandbox sequencer
+
+*** Using octez-codec to serialize a transaction
