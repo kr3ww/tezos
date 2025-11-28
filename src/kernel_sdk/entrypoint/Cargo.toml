@@ -90,3 +90,4 @@ native-kernel = [
 	"experimental-host-in-memory-store",
 	"tezos-smart-rollup-utils",
 ]
+experimental-storage-v2 = ["tezos-smart-rollup-core/experimental-storage-v2"]

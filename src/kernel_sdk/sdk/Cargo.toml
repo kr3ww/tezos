@@ -122,3 +122,8 @@ native-kernel = [
     "tezos-smart-rollup-macros/native-kernel",
     "tezos-smart-rollup-entrypoint/native-kernel",
 ]
+experimental-storage-v2 = [
+  "tezos-smart-rollup-core/experimental-storage-v2",
+  "tezos-smart-rollup-entrypoint/experimental-storage-v2",
+  "tezos-smart-rollup-mock/experimental-storage-v2",
+]

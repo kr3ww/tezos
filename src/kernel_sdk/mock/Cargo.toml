@@ -42,3 +42,4 @@ proto-alpha = [
   "tezos-smart-rollup-core/proto-alpha",
   "tezos-smart-rollup-host/proto-alpha",
 ]
+experimental-storage-v2 = ["tezos-smart-rollup-core/experimental-storage-v2"]

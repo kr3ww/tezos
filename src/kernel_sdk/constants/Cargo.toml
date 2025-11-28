@@ -11,3 +11,6 @@ categories = ["no-std", "no-std::no-alloc"]
 
 [lib]
 path = "src/lib.rs"
+
+[features]
+experimental-storage-v2 = []

@@ -30,3 +30,4 @@ path = "../build-utils"
 [features]
 "mock-core-trait" = ["dep:mockall"]
 "proto-alpha" = []
+"experimental-storage-v2" = ["tezos-smart-rollup-constants/experimental-storage-v2"]
