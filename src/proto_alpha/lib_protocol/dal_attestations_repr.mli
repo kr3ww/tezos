@@ -242,6 +242,24 @@ module Accountability : sig
     published_level:Raw_level_repr.t ->
     slot_index:Dal_slot_index_repr.t ->
     attestation_status
+
+  (** The following type is used to persist attestation accountability
+      across blocks in a sliding window indexed by absolute published level.
+
+      This is separate from {!type:t} which is used during block application
+      to accumulate attestations within a single block.
+
+      Maps published level to slot index to attestation status and it represents
+      a sliding window of attestation statuses.
+
+      Invariant: Does not contain entries for published levels equal or smaller
+      than [current_level - attestation_lag + 1]. *)
+  type history =
+    attestation_status Dal_slot_index_repr.Map.t Raw_level_repr.Map.t
+
+  val history_encoding : history Data_encoding.t
+
+  val empty_history : history
 end
 
 module Dal_dependent_signing : sig
