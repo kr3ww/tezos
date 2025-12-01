@@ -51,6 +51,10 @@ type originated_kind =
   | Script of Script_repr.t
   | Native of Script_native_repr.with_storage
 
+type code_kind =
+  | Script_code of Script_repr.lazy_expr
+  | Native_repr of Script_native_repr.t
+
 val in_memory_size : t -> Cache_memory_helpers.sint
 
 (** {2 Originated contracts} *)

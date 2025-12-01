@@ -39,9 +39,18 @@ include Compare.Make (struct
     | Originated _, Implicit _ -> 1
 end)
 
+type 'impl originated_with_storage = {
+  implementation : 'impl;
+  storage : Script_repr.lazy_expr;
+}
+
 type originated_kind =
   | Script of Script_repr.t
   | Native of Script_native_repr.with_storage
+
+type code_kind =
+  | Script_code of Script_repr.lazy_expr
+  | Native_repr of Script_native_repr.t
 
 let in_memory_size =
   let open Cache_memory_helpers in
