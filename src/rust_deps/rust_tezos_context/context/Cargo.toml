@@ -38,6 +38,7 @@ tezos_crypto_rs = { path = "../../../../sdk/rust/crypto/", default-features = fa
   "std",
 ] }
 tezos_timing = { path = "../timing" }
+tezos_ipc = { path = "../ipc" }
 
 [dev-dependencies]
 flate2 = "1.0"

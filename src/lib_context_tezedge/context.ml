@@ -181,8 +181,20 @@ let index {context; extra} =
   let index = Tezedge.index context in
   {index; extra}
 
-let init ?patch_context dir =
-  let index = Tezedge.index_init dir in
+(* Copied from Tezos_base_unix.Socket *)
+let get_temporary_socket_dir () =
+  match Sys.getenv_opt "XDG_RUNTIME_DIR" with
+  | Some xdg_runtime_dir when xdg_runtime_dir <> "" -> xdg_runtime_dir
+  | Some _ | None -> Filename.get_temp_dir_name ()
+
+let init ?patch_context ?(readonly = false) dir =
+  let temp_dir = get_temporary_socket_dir () in
+  let socket_path =
+    Filename.concat
+      temp_dir
+      ("tezedge." ^ string_of_int (Unix.getgid ()) ^ ".sock")
+  in
+  let index = Tezedge.index_init dir readonly socket_path in
   {index; extra = {patch_context; base_path = dir}}
 
 let close index = Tezedge.index_close index.index

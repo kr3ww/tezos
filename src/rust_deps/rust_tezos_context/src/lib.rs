@@ -4,6 +4,7 @@ use ocaml::{FromValue, Pointer, Runtime, Value};
 use tezos_context::{
     self, IndexApi, ProtocolContextApi, ShellContextApi, TezedgeContext, TezedgeIndex,
     initializer::initialize_tezedge_index,
+    kv_store,
     working_tree::{
         DirEntryKind,
         storage::DirectoryId,
@@ -62,15 +63,41 @@ fn context_hash_of_value(origin: &str, v: Value) -> ContextHash {
     ContextHash::try_from_bytes(context_hash).expect(origin)
 }
 
+use slog::{Drain, Logger};
+use slog_async;
+use slog_term;
+
 #[ocaml::func]
-#[ocaml::sig("string -> index")]
-pub fn index_init(base_path: String) -> Pointer<Index> {
-    let storage_configuration = TezosContextTezEdgeStorageConfiguration {
-        backend: ContextKvStoreConfiguration::OnDisk(TezosContextTezedgeOnDiskBackendOptions {
-            base_path,
-            startup_check: true,
-        }),
-        ipc_socket_path: None,
+#[ocaml::sig("string -> bool -> string -> index")]
+pub fn index_init(base_path: String, read_only: bool, ipc_socket_path: String) -> Pointer<Index> {
+    let storage_configuration = if read_only {
+        TezosContextTezEdgeStorageConfiguration {
+            backend: ContextKvStoreConfiguration::ReadOnlyIpc,
+            ipc_socket_path: Some(ipc_socket_path),
+        }
+    } else {
+        let mut server =
+            kv_store::readonly_ipc::IpcContextListener::try_new(&ipc_socket_path).unwrap();
+        let decorator = slog_term::TermDecorator::new().build();
+        let drain = slog_term::CompactFormat::new(decorator).build().fuse();
+
+        // Make the drain asynchronous
+        let drain = slog_async::Async::new(drain).build().fuse();
+
+        // Create the logger
+        let log = Logger::root(drain, slog::o!("version" => "1.0"));
+
+        std::thread::spawn(move || {
+            println!("handle_incoming_connections");
+            server.handle_incoming_connections(&log);
+        });
+        TezosContextTezEdgeStorageConfiguration {
+            backend: ContextKvStoreConfiguration::OnDisk(TezosContextTezedgeOnDiskBackendOptions {
+                base_path,
+                startup_check: true,
+            }),
+            ipc_socket_path: Some(ipc_socket_path),
+        }
     };
     Pointer::alloc_custom(Index(
         initialize_tezedge_index(&storage_configuration, None).expect("index_init"),
