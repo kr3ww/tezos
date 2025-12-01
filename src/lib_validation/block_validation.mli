@@ -180,7 +180,7 @@ val validate :
   cache:Tezos_protocol_environment.Context.source_of_cache ->
   Block_header.t ->
   operation list list ->
-  unit tzresult Lwt.t
+  Operation_hash.t option tzresult Lwt.t
 
 val preapply :
   chain_id:Chain_id.t ->

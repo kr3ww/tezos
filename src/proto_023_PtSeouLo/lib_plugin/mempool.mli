@@ -74,6 +74,8 @@ val flush : info -> head:Block_header.shell_header -> info tzresult Lwt.t
 val syntactic_check :
   Protocol.Alpha_context.packed_operation -> [`Well_formed | `Ill_formed] Lwt.t
 
+val is_consensus_aggregate : Protocol.Alpha_context.packed_operation -> bool
+
 (** Perform some preliminary checks on an operation.
 
     For manager operations, check that its fee, fee/gas ratio, and

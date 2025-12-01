@@ -40,7 +40,9 @@ type validation_result =
   | Validation_failed of error trace
   | Commit_block_failed of error trace
 
-type validate_block_result = Validated | Validation_error of error trace
+type validate_block_result =
+  | Validated of Operation_hash.t option
+  | Validation_error of error trace
 
 type apply_block_result =
   | Applied of Block_validation.result
@@ -204,7 +206,7 @@ let validate_block worker ?canceler bv peer chain_db chain_store ~predecessor
     protect ~canceler:(Worker.canceler worker) (fun () ->
         protect ?canceler (fun () ->
             with_retry_to_load_protocol bv ~peer (fun () ->
-                let* () =
+                let* consensus_aggregate_opt =
                   Block_validator_process.validate_block
                     bv.validation_process
                     chain_store
@@ -216,15 +218,18 @@ let validate_block worker ?canceler bv peer chain_db chain_store ~predecessor
                 let*! () = Events.(emit validated_block) block_hash in
                 (* Add the block and operations to the cache of the ddb to make them
                    available to our peers *)
-                Distributed_db.inject_validated_block
-                  chain_db
-                  block_hash
-                  block_header
-                  operations)))
+                let* () =
+                  Distributed_db.inject_validated_block
+                    chain_db
+                    block_hash
+                    block_header
+                    operations
+                in
+                return consensus_aggregate_opt)))
   in
   match r with
   | Error errs -> Lwt.return (Validation_error errs)
-  | Ok () -> Lwt.return Validated
+  | Ok consensus_aggregate_opt -> Lwt.return (Validated consensus_aggregate_opt)
 
 let errors_contains_context_error errors =
   let rex =
@@ -427,7 +432,7 @@ let on_validation_request w
               match r with
               | Validation_error errs ->
                   may_commit_invalid_block w chain_db hash header errs
-              | Validated -> (
+              | Validated consensus_aggregate_opt -> (
                   let () =
                     if advertise_after_validation then
                       (* Headers which have been preapplied can be advertised
@@ -435,10 +440,32 @@ let on_validation_request w
                       let operation_hashes =
                         List.map (List.map Operation.hash) operations
                       in
+                      let consensus_aggregate_opt =
+                        match consensus_aggregate_opt with
+                        | None -> None
+                        | Some consensus_aggregate_opt ->
+                            Stdlib.List.fold_left2
+                              (fun acc ophs ops ->
+                                Stdlib.List.fold_left2
+                                  (fun acc oph op ->
+                                    if
+                                      Operation_hash.equal
+                                        oph
+                                        consensus_aggregate_opt
+                                    then Some op
+                                    else acc)
+                                  acc
+                                  ophs
+                                  ops)
+                              None
+                              operation_hashes
+                              operations
+                      in
                       Distributed_db.Advertise.validated_head
                         chain_db
                         header
                         operation_hashes
+                        consensus_aggregate_opt
                   in
                   let*! r =
                     (apply_block

@@ -157,7 +157,11 @@ module Advertise : sig
      least 2. For former protocol versions, we could get kicked kicked
      for having send an invalid block that passes the validation. *)
   val validated_head :
-    chain_db -> Block_header.t -> Operation_hash.t list list -> unit
+    chain_db ->
+    Block_header.t ->
+    Operation_hash.t list list ->
+    Operation.t option ->
+    unit
 
   (** [current_branch chain_db] sends a
       [Current_branch (chain_id, locator)] message to all known active peers

@@ -159,7 +159,8 @@ let create_ddb () =
         P2p_reader.
           {
             notify_branch = (fun _ _ -> ());
-            notify_head = (fun _ _ _ _ -> ());
+            notify_head = (fun _ _ _ _ _ -> ());
+            notify_mempool = (fun _ _ _ _ -> ());
             disconnection = (fun _ -> ());
           }
       in
@@ -168,7 +169,7 @@ let create_ddb () =
 let create_tools (advertised : Mempool.t ref) (mempool_set : Mempool.t ref)
     chain_db =
   let open Lwt_result_syntax in
-  let advertise_current_head ~(mempool : Mempool.t) _ =
+  let advertise_current_mempool ~(mempool : Mempool.t) _ =
     advertised :=
       Mempool.
         {
@@ -183,7 +184,7 @@ let create_tools (advertised : Mempool.t ref) (mempool_set : Mempool.t ref)
     let chain_store = Distributed_db.chain_store chain_db in
     Store.Block.read_block chain_store bh
   in
-  let send_get_current_head ?peer:_ () = assert false in
+  let send_get_current_mempool ?peer:_ () = assert false in
   let set_mempool ~head:_ (mempool : Mempool.t) =
     (mempool_set :=
        Mempool.
@@ -199,11 +200,11 @@ let create_tools (advertised : Mempool.t ref) (mempool_set : Mempool.t ref)
   in
   Prevalidator.Internal_for_tests.Tools.
     {
-      advertise_current_head;
+      advertise_current_mempool;
       chain_tools;
       fetch;
       read_block;
-      send_get_current_head;
+      send_get_current_mempool;
       set_mempool;
     }
 

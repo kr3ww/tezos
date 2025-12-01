@@ -76,7 +76,7 @@ type _ request =
       operations : Block_validation.operation list list;
       hash : Block_hash.t;
     }
-      -> unit request
+      -> Operation_hash.t option request
   | Commit_genesis : {chain_id : Chain_id.t} -> Context_hash.t request
   | Fork_test_chain : {
       chain_id : Chain_id.t;

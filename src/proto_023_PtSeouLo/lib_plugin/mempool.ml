@@ -570,6 +570,14 @@ let pre_filter info config
 
 let syntactic_check _ = Lwt.return `Well_formed
 
+let is_consensus_aggregate
+    ({shell = _; protocol_data = Operation_data {contents; _}} : Main.operation)
+    =
+  match contents with
+  | Single (Preattestations_aggregate _) -> false (* TODO: handle *)
+  | Single (Attestations_aggregate _) -> true
+  | _ -> false
+
 let is_manager_operation op =
   match Operation.acceptable_pass op with
   | Some pass -> Compare.Int.equal pass Operation_repr.manager_pass

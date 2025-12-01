@@ -1765,6 +1765,79 @@ let register_with_abaab ~abaab ~protocols =
   attestations_aggregation_on_reproposal_remote_node ~abaab protocols ;
   aggregated_operations_retrival_from_block_content ~abaab protocols
 
+let baker_toto =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Baker toto"
+    ~tags:[team; "baker"; "toto"]
+    ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
+    (fun protocol ->
+      let consensus_rights_delay = 1 in
+      let* parameter_file =
+        Protocol.write_parameter_file
+          ~base:(Right (protocol, None))
+          [
+            (["allow_tz4_delegate_enable"], `Bool true);
+            (["aggregate_attestation"], `Bool true);
+            (* Diminish some constants to activate consensus keys faster *)
+            (["blocks_per_cycle"], `Int 2);
+            (["nonce_revelation_threshold"], `Int 1);
+            (["consensus_rights_delay"], `Int consensus_rights_delay);
+            (["cache_sampler_state_cycles"], `Int (consensus_rights_delay + 3));
+            ( ["cache_stake_distribution_cycles"],
+              `Int (consensus_rights_delay + 3) );
+            (["minimal_block_delay"], `String "4");
+            (["consensus_committee_size"], `Int 256);
+            (["consensus_threshold_size"], `Int 256);
+          ]
+      in
+      let* node1 =
+        Node.init
+          ~event_sections_levels:[("prevalidator", `Debug)]
+          [Synchronisation_threshold 0; Private_mode]
+      and* node2 = Node.init [Synchronisation_threshold 0; Private_mode] in
+      let* client1 = Client.init ~endpoint:(Node node1) ()
+      and* client2 = Client.init ~endpoint:(Node node2) () in
+      let* () = Client.Admin.trust_address client1 ~peer:node2
+      and* () = Client.Admin.trust_address client2 ~peer:node1 in
+      let* () = Client.Admin.connect_address client1 ~peer:node2 in
+      let* () =
+        Client.activate_protocol_and_wait
+          ~parameter_file
+          ~protocol
+          client1
+          ~timestamp:Now
+      in
+      let* _ = Node.wait_for_level node2 1 in
+      let* b1 =
+        Client.update_fresh_consensus_key ~algo:"bls" bootstrap1 client1
+      in
+      let* b4 =
+        Client.update_fresh_consensus_key ~algo:"bls" bootstrap4 client2
+      in
+      let* _baker1 =
+        Agnostic_baker.init
+          ~delegates:
+            [
+              Constant.bootstrap1.alias;
+              Constant.bootstrap2.alias;
+              Constant.bootstrap3.alias;
+              b1.alias;
+            ]
+          node1
+          client1
+      in
+      let* _baker2 =
+        Agnostic_baker.init
+          ~delegates:
+            [Constant.bootstrap4.alias; Constant.bootstrap5.alias; b4.alias]
+          node2
+          client2
+      in
+      let* _ = Node.wait_for_level node2 10 in
+      let* _ = Node.wait_for_level node1 10 in
+      unit)
+
 let register ~protocols =
   check_node_version_check_bypass_test protocols ;
   check_node_version_allowed_test protocols ;
@@ -1779,4 +1852,5 @@ let register ~protocols =
   stream_is_refreshed_on_timeout protocols ;
   test_reproposal_at_abaab_activation_level protocols ;
   register_with_abaab ~abaab:false ~protocols ;
-  register_with_abaab ~abaab:true ~protocols
+  register_with_abaab ~abaab:true ~protocols ;
+  baker_toto protocols

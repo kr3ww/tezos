@@ -41,6 +41,7 @@ type callback = {
     Block_hash.t ->
     Block_header.t ->
     Operation_hash.t list list ->
+    Operation.t option ->
     unit;
   notify_mempool :
     P2p_peer.Id.t -> Block_hash.t -> Block_header.t -> Mempool.t -> unit;
@@ -246,12 +247,17 @@ let handle_msg (state : t) msg =
       let* current_head = Store.Chain.current_head chain_db.chain_store in
       let head = Store.Block.header current_head in
       let operation_hashes = Store.Block.all_operation_hashes current_head in
+      let consensus_aggregate_opt =
+        None
+        (* TODO *)
+      in
       Peer_metadata.update_responses meta Head
       @@ P2p.try_send state.p2p state.conn
-      @@ Current_head (chain_id, head, operation_hashes) ;
+      @@ Current_head (chain_id, head, operation_hashes, consensus_aggregate_opt) ;
       Lwt.return_unit)
       [@profiler.span_s {verbosity = Notice} ["Get_current_head"]])
-  | Current_head (chain_id, header, operation_hashes) -> (
+  | Current_head (chain_id, header, operation_hashes, consensus_aggregate_opt)
+    -> (
       (may_handle state chain_id @@ fun chain_db ->
       let header_hash = Block_header.hash header in
       let* known_invalid =
@@ -282,7 +288,8 @@ let handle_msg (state : t) msg =
           state.gid
           header_hash
           header
-          operation_hashes ;
+          operation_hashes
+          consensus_aggregate_opt ;
         (* TODO discriminate between received advertisements
            and responses? *)
         Peer_metadata.incr meta @@ Received_advertisement Head ;

@@ -508,6 +508,9 @@ module Make (Proto : Protocol_plugin.T) = struct
                 return (hash, op, check_signature)))
       operations
 
+  let may_get_consensus_aggregate_opt op oph =
+    if Proto.Plugin.is_consensus_aggregate op then Some oph else None
+
   (* FIXME: This code is used by preapply but emitting time
      measurement events in prevalidation should not impact current
      benchmarks.
@@ -1357,27 +1360,35 @@ module Make (Proto : Protocol_plugin.T) = struct
          {verbosity = Notice; metadata = [("prometheus", "")]}
            "begin_validation"])
     in
-    let* state =
+    let* state, consensus_aggregate_opt =
       (List.fold_left_i_es
          (fun [@warning "-27"] i state ops ->
            (List.fold_left_es
-              (fun state (oph, op, check_signature) ->
-                (Proto.validate_operation
-                   ~check_signature
-                   state
-                   oph
-                   op
-                 [@profiler.record_s
-                   {
-                     verbosity = Info;
-                     metadata = [("prometheus", "validate_operation")];
-                   }
-                     ("operation : " ^ Operation_hash.to_b58check oph)]))
+              (fun (state, consensus_aggregate_opt)
+                   (oph, op, check_signature)
+                 ->
+                let* state =
+                  (Proto.validate_operation
+                     ~check_signature
+                     state
+                     oph
+                     op
+                   [@profiler.record_s
+                     {
+                       verbosity = Info;
+                       metadata = [("prometheus", "validate_operation")];
+                     }
+                       ("operation : " ^ Operation_hash.to_b58check oph)])
+                in
+                let consensus_aggregate_opt =
+                  may_get_consensus_aggregate_opt op oph
+                in
+                return (state, consensus_aggregate_opt))
               state
               ops
             [@profiler.record_s
               {verbosity = Info} ("operation_list(" ^ string_of_int i ^ ")")]))
-         state
+         (state, None)
          operations
        [@profiler.record_s {verbosity = Notice} "validate_operations"])
     in
@@ -1388,7 +1399,7 @@ module Make (Proto : Protocol_plugin.T) = struct
          {verbosity = Notice; metadata = [("prometheus", "")]}
            "finalize_validation"])
     in
-    return_unit
+    return consensus_aggregate_opt
 
   let validate chain_id ~(predecessor_block_header : Block_header.t)
       ~predecessor_block_hash ~predecessor_context
@@ -1520,15 +1531,18 @@ let validate ~chain_id ~predecessor_block_header ~predecessor_block_hash
     Protocol_plugin.proto_with_validation_plugin ~block_hash pred_protocol_hash
   in
   let module Block_validation = Make (Proto) in
-  Block_validation.validate
-    chain_id
-    ~predecessor_block_header
-    ~predecessor_block_hash
-    ~predecessor_context
-    ~predecessor_resulting_context_hash
-    ~cache
-    ~block_header
-    operations
+  let* consensus_aggregate_opt =
+    Block_validation.validate
+      chain_id
+      ~predecessor_block_header
+      ~predecessor_block_hash
+      ~predecessor_context
+      ~predecessor_resulting_context_hash
+      ~cache
+      ~block_header
+      operations
+  in
+  return consensus_aggregate_opt
 
 let apply ?simulate ?cached_result ?(should_validate = true)
     {
@@ -1560,15 +1574,18 @@ let apply ?simulate ?cached_result ?(should_validate = true)
   in
   let* () =
     if should_validate && Proto.(compare environment_version V7 >= 0) then
-      validate
-        ~chain_id
-        ~predecessor_block_header
-        ~predecessor_block_hash:block_header.Block_header.shell.predecessor
-        ~predecessor_context
-        ~predecessor_resulting_context_hash
-        ~cache
-        block_header
-        operations
+      let* _ =
+        validate
+          ~chain_id
+          ~predecessor_block_header
+          ~predecessor_block_hash:block_header.Block_header.shell.predecessor
+          ~predecessor_context
+          ~predecessor_resulting_context_hash
+          ~cache
+          block_header
+          operations
+      in
+      return_unit
     else return_unit
   in
   let module Block_validation = Make (Proto) in

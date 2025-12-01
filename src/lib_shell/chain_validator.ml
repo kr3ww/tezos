@@ -58,6 +58,7 @@ module Request = struct
         * Block_hash.t
         * Block_header.t
         * Operation_hash.t list list
+        * Operation.t option
         -> (unit, Empty.t) t
     | Notify_mempool :
         P2p_peer.Id.t * Block_hash.t * Block_header.t * Mempool.t
@@ -68,7 +69,7 @@ module Request = struct
     match req with
     | Validated {block; _} -> Hash (Store.Block.hash block)
     | Notify_branch (peer_id, _) -> PeerId peer_id
-    | Notify_head (peer_id, _, _, _) -> PeerId peer_id
+    | Notify_head (peer_id, _, _, _, _) -> PeerId peer_id
     | Notify_mempool (peer_id, _, _, _) -> PeerId peer_id
     | Disconnection peer_id -> PeerId peer_id
 end
@@ -569,7 +570,8 @@ let on_notify_branch w peer_id locator =
       Peer_validator.notify_branch pv locator ;
       return_ok_unit)
 
-let on_notify_head w peer_id (block_hash, header) operations_hashes =
+let on_notify_head w peer_id (block_hash, header) operations_hashes
+    consensus_aggregate =
   let open Lwt_syntax in
   let nv = Worker.state w in
   let* () =
@@ -586,7 +588,12 @@ let on_notify_head w peer_id (block_hash, header) operations_hashes =
     then (
       Lwt_watcher.notify nv.received_block_input block_hash ;
       with_activated_peer_validator w peer_id (fun pv ->
-          Peer_validator.notify_head pv block_hash header operations_hashes ;
+          Peer_validator.notify_head
+            pv
+            block_hash
+            header
+            operations_hashes
+            consensus_aggregate ;
           return_ok_unit))
     else return_ok_unit
   in
@@ -655,12 +662,14 @@ let on_request (type a b) w start_testchain active_chains spawn_child
       [@profiler.span_s
         {verbosity = Notice; metadata = [("prometheus", "")]}
           ["on_notify_branch"]]
-  | Request.Notify_head (peer_id, hash, header, operation_hashes) ->
+  | Request.Notify_head
+      (peer_id, hash, header, operation_hashes, consensus_aggregate) ->
       on_notify_head
         w
         peer_id
         (hash, header)
         operation_hashes
+        consensus_aggregate
       [@profiler.span_s
         {verbosity = Notice; metadata = [("prometheus", "")]} ["on_notify_head"]]
   | Request.Notify_mempool (peer_id, hash, header, mempool) ->
@@ -800,7 +809,7 @@ let on_completion (type a b) w (req : (a, b) Request.t) (update : a)
             else Lwt.return_unit
       in
       Events.(emit block_info) (timestamp, fitness)
-  | Request.Notify_head (peer_id, block_hash, _, _) ->
+  | Request.Notify_head (peer_id, block_hash, _, _, _) ->
       Events.(emit notify_head) (peer_id, block_hash)
   | Request.Notify_mempool (peer_id, _block_hash, _, _) ->
       Events.(emit notify_mempool) peer_id
@@ -861,10 +870,11 @@ let on_launch w _ parameters =
   let notify_branch peer_id locator =
     Worker.Queue.push_request_now w (Notify_branch (peer_id, locator))
   in
-  let notify_head peer_id hash header operation_hashes =
+  let notify_head peer_id hash header operation_hashes consensus_aggregate_opt =
     Worker.Queue.push_request_now
       w
-      (Notify_head (peer_id, hash, header, operation_hashes))
+      (Notify_head
+         (peer_id, hash, header, operation_hashes, consensus_aggregate_opt))
   in
   let notify_mempool peer_id hash header ops =
     Worker.Queue.push_request_now
@@ -1124,7 +1134,10 @@ let active_peers_heads w =
       | Error _ ->
           (* Ignoring peer validators with error status. *) Lwt.return acc
       | Ok pv ->
-          let block_hash, head, _operation_hashes (* TODO: use?*) =
+          let ( block_hash,
+                head,
+                _operation_hashes,
+                _consensus_aggregate_opt (* TODO: use?*) ) =
             Peer_validator.get_last_advertised_head pv
           in
           Lwt.return

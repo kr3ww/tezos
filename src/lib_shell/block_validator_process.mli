@@ -114,7 +114,7 @@ val validate_block :
   Block_header.t ->
   Block_hash.t ->
   Block_validation.operation trace trace ->
-  unit tzresult Lwt.t
+  Operation_hash.t option tzresult Lwt.t
 
 (** [context_garbage_collection bvp context_index context_hash]
     removes contexts that are below [context_hash] in the context

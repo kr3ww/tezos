@@ -56,6 +56,8 @@ module type T = sig
         when appropriate. *)
     val syntactic_check : operation -> [`Well_formed | `Ill_formed] Lwt.t
 
+    val is_consensus_aggregate : operation -> bool
+
     (** Perform some light preliminary checks on the operation.
 
         If successful, return [`Passed_prefilter] with the priority of the

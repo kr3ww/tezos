@@ -53,7 +53,8 @@ let wrap
         P2p_reader.
           {
             notify_branch = (fun _ _ -> ());
-            notify_head = (fun _ _ _ _ -> ());
+            notify_head = (fun _ _ _ _ _ -> ());
+            notify_mempool = (fun _ _ _ _ -> ());
             disconnection = (fun _ -> ());
           }
       in

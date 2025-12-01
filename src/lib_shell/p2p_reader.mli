@@ -156,6 +156,7 @@ type callback = {
     Block_hash.t ->
     Block_header.t ->
     Operation_hash.t list list ->
+    Operation.t option ->
     unit;
       (** callback function called on reception of a [Current_head] message *)
   notify_mempool :

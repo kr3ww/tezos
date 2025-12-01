@@ -89,7 +89,7 @@ module type S = sig
     Block_header.t ->
     Block_hash.t ->
     Block_validation.operation trace trace ->
-    unit tzresult Lwt.t
+    Operation_hash.t option tzresult Lwt.t
 
   val context_garbage_collection :
     t ->

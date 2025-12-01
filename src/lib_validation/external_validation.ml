@@ -78,7 +78,7 @@ type _ request =
       operations : Block_validation.operation list list;
       hash : Block_hash.t;
     }
-      -> unit request
+      -> Operation_hash.t option request
   | Commit_genesis : {chain_id : Chain_id.t} -> Context_hash.t request
   | Fork_test_chain : {
       chain_id : Chain_id.t;
@@ -484,7 +484,7 @@ let request_encoding =
 let result_encoding : type a. a request -> a Data_encoding.t = function
   | Apply _ -> Block_validation.result_encoding
   | Preapply _ -> Block_validation.preapply_result_encoding
-  | Validate _ -> Data_encoding.unit
+  | Validate _ -> Data_encoding.option Operation_hash.encoding
   | Commit_genesis _ -> Context_hash.encoding
   | Fork_test_chain _ -> Block_header.encoding
   | Context_garbage_collection _ -> Data_encoding.unit

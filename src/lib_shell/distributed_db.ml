@@ -487,7 +487,8 @@ module Advertise = struct
       (Message.Current_head
          ( chain_id,
            Store.Block.header head,
-           Store.Block.all_operation_hashes head ))
+           Store.Block.all_operation_hashes head,
+           None (* TODO *) ))
 
   let current_mempool chain_db ?(mempool = Mempool.empty) head =
     let chain_id = Store.Chain.chain_id chain_db.reader_chain_db.chain_store in
@@ -507,7 +508,7 @@ module Advertise = struct
       chain_db.reader_chain_db.active_connections
       (Message.Current_mempool (chain_id, Store.Block.header head, mempool))
 
-  let validated_head chain_db header operation_hashes =
+  let validated_head chain_db header operation_hashes consensus_aggregate_opt =
     let p2p = chain_db.global_db.p2p in
     let acceptable_version conn =
       let {Network_version.distributed_db_version; _} =
@@ -519,7 +520,10 @@ module Advertise = struct
       >= 0
     in
     let chain_id = Store.Chain.chain_id chain_db.reader_chain_db.chain_store in
-    let msg = Message.Current_head (chain_id, header, operation_hashes) in
+    let msg =
+      Message.Current_head
+        (chain_id, header, operation_hashes, consensus_aggregate_opt)
+    in
     P2p.broadcast
       chain_db.global_db.p2p
       ~except:(fun conn -> not (acceptable_version conn))
