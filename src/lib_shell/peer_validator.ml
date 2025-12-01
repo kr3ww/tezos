@@ -169,26 +169,83 @@ let profiling_new_head_prefix hash info =
 let[@warning "-32"] profiling_validate_new_head_prefix hash info =
   profiling_new_head_prefix hash ("validate_new_head" :: info)
 
-let validate_new_head w hash (header : Block_header.t) =
+let validate_new_head w hash (header : Block_header.t)
+    (operation_hashes_and_aggregate :
+      (Operation_hash.t list list * Operation.t) option) =
   let open Lwt_result_syntax in
   ((let pv = Worker.state w in
     let block_received = (pv.peer_id, hash) in
     let*! () = Events.(emit fetching_operations_for_head) block_received in
     let* operations =
-      (List.map_ep
-         (fun i ->
-           protect ~canceler:(Worker.canceler w) (fun () ->
-               Distributed_db.Operations.fetch
-                 ~timeout:pv.parameters.limits.block_operations_timeout
-                 pv.parameters.chain_db
-                 ~peer:pv.peer_id
-                 (hash, i)
-                 header.shell.operations_hash))
-         (0 -- (header.shell.validation_passes - 1))
-       [@profiler.span_s
-         {verbosity = Debug}
-           (profiling_validate_new_head_prefix hash ["operation fetching"])])
+      match operation_hashes_and_aggregate with
+      | None ->
+          (* Validate block from New_branch without operation_hashes *)
+          List.map_ep
+            (fun i ->
+              protect ~canceler:(Worker.canceler w) (fun () ->
+                  Distributed_db.Operations.fetch
+                    ~timeout:pv.parameters.limits.block_operations_timeout
+                    pv.parameters.chain_db
+                    ~peer:pv.peer_id
+                    (hash, i)
+                    header.shell.operations_hash))
+            (0 -- (header.shell.validation_passes - 1))
+          [@profiler.span_s
+            {verbosity = Debug}
+              (profiling_validate_new_head_prefix
+                 hash
+                 ["operation fetching from peer"])]
+      | Some (operation_hashes, consensus_aggregate) ->
+          (* Validate block from New_head with operations_hashes *)
+          List.mapi_ep
+            (fun i operation_hashes ->
+              let* operations =
+                List.map_ep
+                  (fun operation_hash ->
+                    if
+                      Operation_hash.equal
+                        operation_hash
+                        (Operation.hash consensus_aggregate)
+                    then return consensus_aggregate
+                    else
+                      let*! op_opt =
+                        Distributed_db.Operation.read_opt
+                          pv.parameters.chain_db
+                          operation_hash
+                      in
+                      match op_opt with
+                      | Some op ->
+                          (* The operation is already known in the mempool *)
+                          return op
+                      | None ->
+                          protect ~canceler:(Worker.canceler w) (fun () ->
+                              Distributed_db.Operation.fetch
+                                ~timeout:
+                                  pv.parameters.limits.block_operations_timeout
+                                  (* TODO: fetch only once for all the validation pass *)
+                                pv.parameters.chain_db
+                                ~peer:pv.peer_id
+                                operation_hash
+                                ()))
+                  operation_hashes
+              in
+              let*! b =
+                Distributed_db.Operations.inject
+                  pv.parameters.chain_db
+                  (hash, i)
+                  operations
+              in
+              if not b then
+                Format.eprintf "already known in the block operations db@." ;
+              return operations)
+            operation_hashes
+          [@profiler.span_s
+            {verbosity = Debug}
+              (profiling_validate_new_head_prefix
+                 hash
+                 ["operation fetching from mempool"])]
     in
+
     (* We redo a check for the fitness here because while waiting for the
       operations, a new head better than this block might be validated. *)
     only_if_fitness_increases w header hash @@ function
@@ -268,7 +325,8 @@ let assert_acceptable_head w hash (header : Block_header.t) =
     acceptable
     (Validation_errors.Checkpoint_error (hash, Some pv.peer_id))
 
-let may_validate_new_head w hash (header : Block_header.t) _operation_hashes =
+let may_validate_new_head w hash (header : Block_header.t) operation_hashes
+    consensus_aggregate =
   let open Lwt_result_syntax in
   let pv = Worker.state w in
   let chain_store = Distributed_db.chain_store pv.parameters.chain_db in
@@ -329,7 +387,11 @@ let may_validate_new_head w hash (header : Block_header.t) _operation_hashes =
           | `Known_valid | `Lower_fitness -> return_unit
           | `Ok ->
               let* () = assert_acceptable_head w hash header in
-              validate_new_head w hash header
+              validate_new_head
+                w
+                hash
+                header
+                (Some (operation_hashes, consensus_aggregate))
 
 let may_validate_new_branch w locator =
   let open Lwt_result_syntax in
@@ -361,7 +423,8 @@ let may_validate_new_branch w locator =
       | Known_valid, {history = []; _} -> return_unit
       | Known_valid, {history = [x]; head_header; head_hash}
         when Block_hash.equal x head_header.shell.predecessor ->
-          validate_new_head w head_hash head_header
+          validate_new_head w head_hash head_header None
+          (* Validate without block operation hashes and consensus aggregate *)
       | Known_valid, prefix_locator -> bootstrap_new_branch w prefix_locator
       | Unknown, _ ->
           (* May happen when:
@@ -400,6 +463,7 @@ let on_request (type a b) w (req : (a, b) Request.t) : (a, b) result Lwt.t =
          hash
          header
          operation_hashes
+         (Obj.magic 1) (* TODO: add consensus_aggregate *)
        [@profiler.span_s
          {verbosity = Notice}
            [Format.sprintf "New head : %s" (Block_hash.to_short_b58check hash)]])
@@ -667,6 +731,8 @@ let pipeline_length w =
 module Internal_for_tests = struct
   let validate_new_head (t : t) block_hash block_header =
     let open Lwt_result_syntax in
-    let* () = validate_new_head t block_hash block_header in
+    let* () =
+      validate_new_head t block_hash block_header None (* TODO: adapt *)
+    in
     return_unit
 end
