@@ -482,10 +482,6 @@ let jobs pipeline_type =
        pipeline type. However, we can put them in the build stage on
        [before_merging] pipelines as long as we're careful to put
        [allow_failure: true]. *)
-    let bin_packages_jobs =
-      match pipeline_type with
-      | Schedule_extended_test | Before_merging | Merge_train -> []
-    in
     let build_octez_source =
       (* We check compilation of the octez tarball on scheduled
          pipelines because it's not worth testing it for every merge
@@ -534,7 +530,6 @@ let jobs pipeline_type =
         ~rules:(make_rules ~changes:changeset_octez ())
         ();
     ]
-    @ bin_packages_jobs
   in
 
   (* Test jobs*)
