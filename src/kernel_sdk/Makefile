@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2023 Nomadic Labs <contact@nomadic-labs.com>
-# SPDX-FileCopyrightText: 2023-2024 TriliTech <contact@trili.tech>
+# SPDX-FileCopyrightText: 2023-2025 TriliTech <contact@trili.tech>
 # SPDX-FileCopyrightText: 2025 Functori <contact@functori.com>
 #
 # SPDX-License-Identifier: MIT
@@ -38,7 +38,7 @@ check: installer-template publish-check doc riscv-check
 # a workspace, features enabled by one crate are enabled
 # on all.
 .PHONY: publish-check
-publish-check: installer-template
+publish-check: 
 	@cargo check -p tezos-smart-rollup-constants
 	@cargo check -p tezos-smart-rollup-core
 	@cargo check -p tezos-smart-rollup-host
@@ -68,7 +68,7 @@ riscv-check:
 	# @cargo +${RISCV_RUSTC_VERSION} check -p tezos-smart-rollup-storage $(RISCV_OPTS_ALPHA)
 
 .PHONY: build
-build: installer-template
+build:
 	@cargo build -p tezos-smart-rollup-installer \
                 --release \
                 $(NATIVE_OPT)

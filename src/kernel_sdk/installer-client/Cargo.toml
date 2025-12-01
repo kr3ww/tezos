@@ -55,3 +55,8 @@ version = "0.9"
 installer-kernel = { path = "../installer-kernel", default-features = false }
 tezos-smart-rollup = { path = "../sdk", default-features = false }
 tezos-smart-rollup-mock = { path = "../mock" }
+
+[build-dependencies.installer-kernel]
+path = "../installer-kernel"
+version = "0.2.2"
+default-features = false
