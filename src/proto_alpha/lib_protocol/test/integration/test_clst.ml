@@ -52,3 +52,90 @@ let test_deposit_zero =
   | Ok _ ->
       Test.fail "Empty deposits on CLST are forbidden and expected to fail"
   | Error trace -> Error_helpers.expect_clst_empty_deposit ~loc:__LOC__ trace
+
+(*
+   { storage unit;
+  parameter (contract unit);
+  code
+    {
+      UNPAIR ;
+      AMOUNT;
+      UNIT;
+      TRANSFER_TOKENS ;
+      NIL operation ;
+      SWAP ;
+      CONS ;
+      PAIR ;
+    };
+}
+*)
+let proxy_contract =
+  let open Environment.Micheline in
+  let open Script in
+  {
+    code =
+      lazy_expr
+        (strip_locations
+           (Seq
+              ( (),
+                [
+                  Prim ((), K_storage, [Prim ((), T_unit, [], [])], []);
+                  Prim
+                    ( (),
+                      K_parameter,
+                      [Prim ((), T_contract, [Prim ((), T_unit, [], [])], [])],
+                      [] );
+                  Prim
+                    ( (),
+                      K_code,
+                      [
+                        Seq
+                          ( (),
+                            [
+                              Prim ((), I_UNPAIR, [], []);
+                              Prim ((), I_AMOUNT, [], []);
+                              Prim ((), I_UNIT, [], []);
+                              Prim ((), I_TRANSFER_TOKENS, [], []);
+                              Prim
+                                ((), I_NIL, [Prim ((), T_operation, [], [])], []);
+                              Prim ((), I_SWAP, [], []);
+                              Prim ((), I_CONS, [], []);
+                              Prim ((), I_PAIR, [], []);
+                            ] );
+                      ],
+                      [] );
+                ] )));
+    storage = lazy_expr (strip_locations (Prim ((), D_Unit, [], [])));
+  }
+
+(*
+ {
+
+*)
+let internal_deposit_from_contract contract =
+  let open Environment.Micheline in
+  let open Script in
+  lazy_expr
+    (strip_locations
+       (Seq
+          ( (),
+            [
+              Prim ((), I_UNIT, [], []);
+              Prim ((), I_AMOUNT, [], []);
+              String ((), contract);
+              Prim ((), I_CONTRACT, [], []);
+            ] )))
+
+let test_deposit_from_originated_contract =
+  register_test ~title:"Test depositing 0 tez amount is forbidden" @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  let* b, sender = Context.init1 () in
+  let credit = Tez.of_mutez_exn 10L in
+  let* origination_op, proxy_hash =
+    Op.contract_origination ~script:proxy_contract (Context.B b) sender ~credit
+  in
+  let*! b = Block.bake ~operation:origination_op b in
+  match b with
+  | Ok _ ->
+      Test.fail "Empty deposits on CLST are forbidden and expected to fail"
+  | Error trace -> Error_helpers.expect_clst_empty_deposit ~loc:__LOC__ trace
