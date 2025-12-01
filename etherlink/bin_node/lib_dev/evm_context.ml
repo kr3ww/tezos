@@ -35,6 +35,7 @@ type future_block_state = {
   evm_state : Evm_state.t;
   timestamp : Time.Protocol.t;
   next_tx_index : int32;
+  applied_sequencer_upgrade : bool;
 }
 
 type session_state = {
@@ -889,19 +890,77 @@ module State = struct
       {l1_level; start_l2_level; end_l2_level} ;
     return_unit
 
-  let next_block_info ctxt (timestamp : Time.Protocol.t)
+  let handle_sequencer_upgrade ctxt conn ~timestamp ~data_dir ~config =
+    let open Lwt_result_syntax in
+    match check_pending_sequencer_upgrade ctxt timestamp with
+    | Some {sequencer_upgrade; _} ->
+        let* evm_state =
+          (* The sequencer upgrade is based on the l1 timestamp
+               found in the inbox. To activate it it's enough to
+               trigger a kernel run with a correct timestamp (>=
+               activation_timstamp) and an empty inbox. The sequencer
+               upgrade is checked in the kernel just after finishing
+               to parse the inbox, there is no need for a blueprint to
+               be applied.
+
+               Also as the application of the sequencer upgrade is
+               done after parsing the blueprint and it clears the
+               storage. If we try to do a run with a blueprint :
+
+               - For the previous sequencer, the blueprint will be
+               validated but removed when the sequencer upgrade is
+               applied.
+
+               - for the new sequencer, the blueprint will not be
+               validated.
+
+               Because of all that it's necessary to do a run with no
+               specified blueprint. *)
+          Evm_state.execute
+            ~pool:ctxt.execution_pool
+            ~execution_timestamp:timestamp
+            ~native_execution:
+              (ctxt.configuration.kernel_execution.native_execution_policy
+             = Configuration.Always)
+            ~data_dir
+            ~config
+            ctxt.session.evm_state
+            (`Inbox [])
+        in
+        let* applied_sequencer_upgrade =
+          check_sequencer_upgrade ctxt evm_state sequencer_upgrade
+        in
+        let* () =
+          when_ applied_sequencer_upgrade @@ fun () ->
+          Evm_store.Sequencer_upgrades.record_apply
+            conn
+            ctxt.session.next_blueprint_number
+        in
+        return (evm_state, applied_sequencer_upgrade)
+    | None -> return (ctxt.session.evm_state, false)
+
+  let next_block_info ctxt conn (timestamp : Time.Protocol.t)
       (number : Ethereum_types.quantity) =
-    if Ethereum_types.Qty.(number = ctxt.session.next_blueprint_number) then
+    let open Lwt_result_syntax in
+    if Ethereum_types.Qty.(number = ctxt.session.next_blueprint_number) then (
+      let*! data_dir, config = execution_config in
+      let* evm_state, applied_sequencer_upgrade =
+        handle_sequencer_upgrade ctxt conn ~timestamp ~data_dir ~config
+      in
       ctxt.session.future_block_state <-
-        Some {evm_state = ctxt.session.evm_state; timestamp; next_tx_index = 0l}
-    else ctxt.session.future_block_state <- None
+        Some
+          {evm_state; timestamp; next_tx_index = 0l; applied_sequencer_upgrade} ;
+      return_unit)
+    else (
+      ctxt.session.future_block_state <- None ;
+      return_unit)
 
   let execute_single_transaction ctxt (tx : Broadcast.transaction) hash =
     let open Lwt_result_syntax in
     Octez_telemetry.Trace.add_attrs (fun () ->
         Telemetry.Attributes.[Transaction.hash hash]) ;
     match ctxt.session.future_block_state with
-    | Some {evm_state; timestamp; next_tx_index} ->
+    | Some {evm_state; timestamp; next_tx_index; applied_sequencer_upgrade} ->
         let* tx =
           match tx with
           | Broadcast.Common (Evm tx) ->
@@ -957,7 +1016,13 @@ module State = struct
                Ethereum_types.(Block_hash (Hex (String.make 64 '0'))))
         in
         ctxt.session.future_block_state <-
-          Some {evm_state; timestamp; next_tx_index = Int32.succ next_tx_index} ;
+          Some
+            {
+              evm_state;
+              timestamp;
+              next_tx_index = Int32.succ next_tx_index;
+              applied_sequencer_upgrade;
+            } ;
         return_some receipt
     | None -> return_none
 
@@ -989,52 +1054,7 @@ module State = struct
         ~l2_chains:ctxt.configuration.experimental_features.l2_chains
     in
     let* evm_state, applied_sequencer_upgrade =
-      match check_pending_sequencer_upgrade ctxt timestamp with
-      | Some {sequencer_upgrade; _} ->
-          let* evm_state =
-            (* The sequencer upgrade is based on the l1 timestamp
-               found in the inbox. To activate it it's enough to
-               trigger a kernel run with a correct timestamp (>=
-               activation_timstamp) and an empty inbox. The sequencer
-               upgrade is checked in the kernel just after finishing
-               to parse the inbox, there is no need for a blueprint to
-               be applied.
-
-               Also as the application of the sequencer upgrade is
-               done after parsing the blueprint and it clears the
-               storage. If we try to do a run with a blueprint :
-
-               - For the previous sequencer, the blueprint will be
-               validated but removed when the sequencer upgrade is
-               applied.
-
-               - for the new sequencer, the blueprint will not be
-               validated.
-
-               Because of all that it's necessary to do a run with no
-               specified blueprint. *)
-            Evm_state.execute
-              ~pool:ctxt.execution_pool
-              ~execution_timestamp:timestamp
-              ~native_execution:
-                (ctxt.configuration.kernel_execution.native_execution_policy
-               = Configuration.Always)
-              ~data_dir
-              ~config
-              ctxt.session.evm_state
-              (`Inbox [])
-          in
-          let* applied_sequencer_upgrade =
-            check_sequencer_upgrade ctxt evm_state sequencer_upgrade
-          in
-          return (evm_state, applied_sequencer_upgrade)
-      | None -> return (ctxt.session.evm_state, false)
-    in
-    let* () =
-      when_ applied_sequencer_upgrade @@ fun () ->
-      Evm_store.Sequencer_upgrades.record_apply
-        conn
-        ctxt.session.next_blueprint_number
+      handle_sequencer_upgrade ctxt conn ~timestamp ~data_dir ~config
     in
 
     let* try_apply =
@@ -2314,8 +2334,8 @@ module Handlers = struct
           ~end_l2_level
     | Next_block_info {timestamp; number} ->
         let ctxt = Worker.state self in
-        State.next_block_info ctxt timestamp number ;
-        return_unit
+        State.Transaction.run ctxt @@ fun ctxt conn ->
+        State.next_block_info ctxt conn timestamp number
     | Execute_single_transaction {tx; hash} ->
         let ctxt = Worker.state self in
         State.execute_single_transaction ctxt tx hash
