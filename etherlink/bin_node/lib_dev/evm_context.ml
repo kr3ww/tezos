@@ -1054,24 +1054,38 @@ module State = struct
         ~l2_chains:ctxt.configuration.experimental_features.l2_chains
     in
     let* evm_state, applied_sequencer_upgrade =
-      handle_sequencer_upgrade ctxt conn ~timestamp ~data_dir ~config
+      match ctxt.session.future_block_state with
+      | Some {applied_sequencer_upgrade; _} ->
+          return (ctxt.session.evm_state, applied_sequencer_upgrade)
+      | None -> handle_sequencer_upgrade ctxt conn ~timestamp ~data_dir ~config
     in
 
     let* try_apply =
       Misc.with_timing
         (fun time -> Lwt.return (time_processed := time))
         (fun () ->
-          Evm_state.apply_unsigned_chunks
-            ~pool:ctxt.execution_pool
-            ~native_execution_policy:
-              ctxt.configuration.kernel_execution.native_execution_policy
-            ~wasm_pvm_fallback:(not @@ List.is_empty delayed_transactions)
-            ~data_dir
-            ~chain_family
-            ~config
-            evm_state
-            chunks)
+          match ctxt.session.future_block_state with
+          | Some _ ->
+              Evm_state.assemble_block
+                ~pool:ctxt.execution_pool
+                ~chain_family
+                ~data_dir
+                ~config
+                evm_state
+          | None ->
+              Evm_state.apply_unsigned_chunks
+                ~pool:ctxt.execution_pool
+                ~native_execution_policy:
+                  ctxt.configuration.kernel_execution.native_execution_policy
+                ~wasm_pvm_fallback:(not @@ List.is_empty delayed_transactions)
+                ~data_dir
+                ~chain_family
+                ~config
+                evm_state
+                chunks)
     in
+
+    ctxt.session.future_block_state <- None ;
 
     match try_apply with
     | Apply_success {evm_state; block} ->
@@ -1390,7 +1404,6 @@ module State = struct
               {number = ctxt.session.next_blueprint_number; timestamp; payload};
           }
       in
-      ctxt.session.future_block_state <- None ;
       return (current_block, execution_gas)
     in
     current_block
