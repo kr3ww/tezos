@@ -28,6 +28,49 @@ open Alpha_context
 module Smart_contracts = Client_proto_stresstest_contracts
 module Alpha_services = Plugin.Alpha_services
 
+module Bench = struct
+  type entry = {mutable calls : int; mutable total_s : float}
+
+  type t = (string, entry) Stdlib.Hashtbl.t
+
+  let create () : t = Stdlib.Hashtbl.create 17
+
+  let record (t : t) (label : string) (dt_s : float) : unit =
+    let e =
+      match Stdlib.Hashtbl.find_opt t label with
+      | Some e -> e
+      | None ->
+          let e = {calls = 0; total_s = 0.} in
+          Stdlib.Hashtbl.add t label e ;
+          e
+    in
+    e.calls <- e.calls + 1 ;
+    e.total_s <- e.total_s +. dt_s
+
+  let with_lwt (t : t) (label : string) (f : unit -> 'a Lwt.t) : 'a Lwt.t =
+    let open Lwt.Syntax in
+    let start = Mtime_clock.counter () in
+    let* res = f () in
+    let dt_s = Mtime_clock.count start |> Time.Monotonic.Span.to_float_s in
+    record t label dt_s ;
+    Lwt.return res
+
+  (* For RPCs returning 'a tzresult Lwt.t *)
+  let with_lwt_result (t : t) (label : string) (f : unit -> 'a tzresult Lwt.t) :
+      'a tzresult Lwt.t =
+    let open Lwt_result_syntax in
+    let start = Mtime_clock.counter () in
+    let* res = f () in
+    let dt_s = Mtime_clock.count start |> Time.Monotonic.Span.to_float_s in
+    record t label dt_s ;
+    return res
+
+  let to_list (t : t) : (string * entry) list =
+    Stdlib.Hashtbl.fold (fun l e acc -> (l, e) :: acc) t []
+end
+
+let bench = Bench.create ()
+
 type transfer_strategy =
   | Fixed_amount of {mutez : Tez.t}  (** Amount to transfer *)
   | Evaporation of {fraction : float}
@@ -801,7 +844,9 @@ let launch (cctxt : Protocol_client_context.full) (parameters : parameters)
 
   let rec loop () =
     let open Lwt_result_syntax in
-    let*! terminated = terminated () in
+    let*! terminated =
+      Bench.with_lwt bench "termination_check" (fun () -> terminated ())
+    in
     if terminated then
       let*! () = save_pool_callback () in
       let*! () = save_injected_operations cctxt state in
@@ -813,22 +858,27 @@ let launch (cctxt : Protocol_client_context.full) (parameters : parameters)
             cctxt#message "launch.loop: invoke sample_transfer")
       in
       let* transfer =
-        sample_transfer cctxt cctxt#chain cctxt#block parameters state
+        Bench.with_lwt_result bench "sample_transfer" (fun () ->
+            sample_transfer cctxt cctxt#chain cctxt#block parameters state)
       in
       let*! () =
         log Debug (fun () ->
             cctxt#message "launch.loop: invoke inject_transfer")
       in
-      let* () = inject_transfer cctxt parameters state transfer in
+      let* () =
+        Bench.with_lwt_result bench "inject_transfer" (fun () ->
+            inject_transfer cctxt parameters state transfer)
+      in
       incr injected ;
       let elapsed = Time.Monotonic.Span.to_float_s (Mtime_clock.count start) in
       let remaining = dt -. elapsed in
       let*! () =
-        if remaining <= 0.0 then
-          cctxt#warning
-            "warning: tps target could not be reached, consider using a lower \
-             value for --tps"
-        else Lwt_unix.sleep remaining
+        Bench.with_lwt bench "sleep_or_warn" (fun () ->
+            if remaining <= 0.0 then
+              cctxt#warning
+                "warning: tps target could not be reached, consider using a \
+                 lower value for --tps"
+            else Lwt_unix.sleep remaining)
       in
       loop ()
   in
@@ -860,12 +910,34 @@ let launch (cctxt : Protocol_client_context.full) (parameters : parameters)
   let open Lwt_result_syntax in
   let* heads_iteration, stopper = heads_iter cctxt on_new_head in
   (* The head iteration stops at protocol change. *)
-  let* () = Lwt.pick [loop (); heads_iteration] in
+  let* () =
+    Bench.with_lwt_result bench "main_loop" (fun () ->
+        Lwt.pick [loop (); heads_iteration])
+  in
   (match Lwt.state heads_iteration with Lwt.Return _ -> () | _ -> stopper ()) ;
   let end_time = Sys.time () in
+
   let*! () =
     log Info (fun () ->
         cctxt#message "Execution took %f seconds" (end_time -. start_time))
+  in
+
+  let stats = Bench.to_list bench in
+
+  let*! () = cctxt#message "---- Benchmark ----" in
+  let*! () =
+    Lwt_list.iter_s
+      (fun (label, entry) ->
+        let calls = entry.Bench.calls in
+        let total_s = entry.Bench.total_s in
+        let avg_ms = total_s *. 1000. /. float calls in
+        cctxt#message
+          "%s: total = %.6fs, calls = %d, avg = %.3fms"
+          label
+          total_s
+          calls
+          avg_ms)
+      stats
   in
   return_unit
 
