@@ -49,3 +49,6 @@ REQUIRED_EXECUTABLES="$OCTEZ_EXECUTABLES" ./scripts/ci/docker_smoke_test.sh "${D
 
 # Sign images
 ./scripts/ci/docker_sign.sh
+
+# Verify signature
+./scripts/ci/docker_verify_signature.sh

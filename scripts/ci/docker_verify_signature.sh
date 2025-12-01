@@ -11,7 +11,7 @@ set -eu
 
 # Check if argument is valid
 if [ $# -gt 1 ]; then
-  echo "Usage: $0 [<IMAGE:TAG>] [recursive]"
+  echo "Usage: $0 [<IMAGE:TAG>]"
   exit 1
 elif [ $# -eq 1 ]; then
   # Extract IMAGE and TAG from argument when provided
@@ -20,7 +20,7 @@ elif [ $# -eq 1 ]; then
   # Check the result
   if [ "$1" = "${IMAGE}" ] || [ -z "${IMAGE}" ] || [ -z "${TAG}" ]; then
     echo "Format error: When needed, the first optional argument must respect <IMAGE:TAG> format"
-    echo "Usage: $0 [<IMAGE:TAG>] [recursive]"
+    echo "Usage: $0 [<IMAGE:TAG>]"
     exit 1
   fi
 fi
@@ -38,7 +38,7 @@ verify_image() {
   # Pull images
   docker pull "$1:$2"
 
-  # Get image digest
+  # Get image digest (better than tag for precision)
   IMAGE_DIGEST="$(docker image inspect "$1:$2" --format="{{index .RepoDigests 0}}")"
   echo "Image digest: ${IMAGE_DIGEST}"
 
