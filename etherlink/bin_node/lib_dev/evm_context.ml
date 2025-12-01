@@ -31,8 +31,7 @@ type parameters = {
   tx_container : Services_backend_sig.ex_tx_container;
 }
 
-type future_block_state = {
-  evm_state : Evm_state.t;
+type future_block_info = {
   timestamp : Time.Protocol.t;
   next_tx_index : int32;
   applied_sequencer_upgrade : bool;
@@ -54,7 +53,7 @@ type session_state = {
       (** A function to be run by the worker at the end of the current
           {!Transaction.run} call. This can be used to delay some computation
           only once the commits in Irmin and SQlite have been confirmed. *)
-  mutable future_block_state : future_block_state option;
+  mutable future_block_info : future_block_info option;
       (** This value starts at None to prevent inclusion confirmation
           handling on an incomplete stream after startup. 
           In the case where we find a divergence between the next_blueprint_number
@@ -214,7 +213,7 @@ module State = struct
           evm_state;
           last_split_block;
           post_transaction_run_hook;
-          future_block_state;
+          future_block_info;
         } =
       {
         context;
@@ -227,7 +226,7 @@ module State = struct
         evm_state;
         last_split_block;
         post_transaction_run_hook;
-        future_block_state;
+        future_block_info;
       }
 
     (* [apply session session'] modifies [session] in-place to match the content of [session']. *)
@@ -243,7 +242,7 @@ module State = struct
           evm_state;
           last_split_block;
           post_transaction_run_hook;
-          future_block_state;
+          future_block_info;
         } =
       session.context <- context ;
       session.storage_version <- storage_version ;
@@ -255,7 +254,7 @@ module State = struct
       session.evm_state <- evm_state ;
       session.last_split_block <- last_split_block ;
       session.post_transaction_run_hook <- post_transaction_run_hook ;
-      session.future_block_state <- future_block_state
+      session.future_block_info <- future_block_info
 
     let session_to_head_info session =
       {
@@ -947,20 +946,20 @@ module State = struct
       let* evm_state, applied_sequencer_upgrade =
         handle_sequencer_upgrade ctxt conn ~timestamp ~data_dir ~config
       in
-      ctxt.session.future_block_state <-
-        Some
-          {evm_state; timestamp; next_tx_index = 0l; applied_sequencer_upgrade} ;
+      ctxt.session.evm_state <- evm_state ;
+      ctxt.session.future_block_info <-
+        Some {timestamp; next_tx_index = 0l; applied_sequencer_upgrade} ;
       return_unit)
     else (
-      ctxt.session.future_block_state <- None ;
+      ctxt.session.future_block_info <- None ;
       return_unit)
 
   let execute_single_transaction ctxt (tx : Broadcast.transaction) hash =
     let open Lwt_result_syntax in
     Octez_telemetry.Trace.add_attrs (fun () ->
         Telemetry.Attributes.[Transaction.hash hash]) ;
-    match ctxt.session.future_block_state with
-    | Some {evm_state; timestamp; next_tx_index; applied_sequencer_upgrade} ->
+    match ctxt.session.future_block_info with
+    | Some {timestamp; next_tx_index; applied_sequencer_upgrade} ->
         let* tx =
           match tx with
           | Broadcast.Common (Evm tx) ->
@@ -993,7 +992,7 @@ module State = struct
           Evm_state.modify
             ~key:Durable_storage_path.Single_tx.input_tx
             ~value:(Rlp.encode rlp |> Bytes.to_string)
-            evm_state
+            ctxt.session.evm_state
         in
         let*! data_dir, config = execution_config in
         let* evm_state =
@@ -1015,10 +1014,10 @@ module State = struct
             (Transaction_receipt.decode_last_from_list
                Ethereum_types.(Block_hash (Hex (String.make 64 '0'))))
         in
-        ctxt.session.future_block_state <-
+        ctxt.session.evm_state <- evm_state ;
+        ctxt.session.future_block_info <-
           Some
             {
-              evm_state;
               timestamp;
               next_tx_index = Int32.succ next_tx_index;
               applied_sequencer_upgrade;
@@ -1054,7 +1053,7 @@ module State = struct
         ~l2_chains:ctxt.configuration.experimental_features.l2_chains
     in
     let* evm_state, applied_sequencer_upgrade =
-      match ctxt.session.future_block_state with
+      match ctxt.session.future_block_info with
       | Some {applied_sequencer_upgrade; _} ->
           return (ctxt.session.evm_state, applied_sequencer_upgrade)
       | None -> handle_sequencer_upgrade ctxt conn ~timestamp ~data_dir ~config
@@ -1064,7 +1063,7 @@ module State = struct
       Misc.with_timing
         (fun time -> Lwt.return (time_processed := time))
         (fun () ->
-          match ctxt.session.future_block_state with
+          match ctxt.session.future_block_info with
           | Some _ ->
               Evm_state.assemble_block
                 ~pool:ctxt.execution_pool
@@ -1085,7 +1084,7 @@ module State = struct
                 chunks)
     in
 
-    ctxt.session.future_block_state <- None ;
+    ctxt.session.future_block_info <- None ;
 
     match try_apply with
     | Apply_success {evm_state; block} ->
@@ -1967,7 +1966,7 @@ module State = struct
             evm_state;
             last_split_block;
             post_transaction_run_hook = None;
-            future_block_state = None;
+            future_block_info = None;
           };
         store;
         signer;
