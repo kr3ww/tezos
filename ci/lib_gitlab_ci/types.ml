@@ -96,6 +96,7 @@ type reports = {
   junit : string option;
   coverage_report : coverage_report option;
   container_scanning : string option;
+  metrics : string option;
 }
 
 type image = Image of string
