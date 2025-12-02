@@ -168,7 +168,15 @@
            sequencer as well as the observer. */,
       "signer_lock"?:
         /* Specify a lock for the sequencer signer. */
-        /* Some */"yes-lock" || null /* None */ },
+        /* Some */
+        "yes-lock"
+        || { /* internal_for_test
+                Lock for testing purposes, do not use in production. */
+             "type": "internal-for-test",
+             "path": $unistring,
+             "host_id": $unistring }
+        || null
+        /* None */ },
   "proxy"?:
     { "finalized_view"?:
         boolean

@@ -98,7 +98,9 @@ type l2_chain = {
   chain_family : L2_types.ex_chain_family;
 }
 
-type signer_lock = Yes_lock
+type signer_lock =
+  | Yes_lock
+  | Internal_for_test of {path : string; host_id : string}
 
 type tx_queue = {
   max_size : int;
