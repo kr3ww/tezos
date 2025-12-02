@@ -167,7 +167,7 @@ let start_public_server (type f) ~(mode : Mode.t)
           impl.time_between_blocks
   in
   let*? () = Rpc_types.check_rpc_server_config rpc_server_family config in
-  let* register_tezos_services =
+  let* register_non_evm_services =
     match rpc_server_family with
     | Rpc_types.Single_chain_node_rpc_server Michelson ->
         let (module Backend : Services_backend_sig.S), _ = ctxt in
@@ -214,9 +214,11 @@ let start_public_server (type f) ~(mode : Mode.t)
                      | Error s -> failwith "%s" s
                    in
                    return hash)
-    | Single_chain_node_rpc_server EVM
-    | Single_chain_node_rpc_server Demo
-    | Multichain_sequencer_rpc_server ->
+    | Single_chain_node_rpc_server Demo ->
+        let (module Backend : Services_backend_sig.S), _ = ctxt in
+        return @@ Evm_directory.init_from_resto_directory
+        @@ Demo_directory.register_services ~tx_container
+    | Single_chain_node_rpc_server EVM | Multichain_sequencer_rpc_server ->
         return @@ Evm_directory.empty config.experimental_features.rpc_server
   in
   (* If spawn_rpc is defined, use it as intermediate *)
@@ -227,7 +229,7 @@ let start_public_server (type f) ~(mode : Mode.t)
   in
 
   let directory =
-    register_tezos_services
+    register_non_evm_services
     |> Services.directory ~rpc_server_family mode rpc config tx_container ctxt
     |> register_evm_services
     |> Evm_directory.register_metrics "/metrics"
