@@ -16,5 +16,5 @@ scripts/packaging/build-rpm-local.sh "$1"
 
 # Move the rpm package to be packed as artifacts
 mkdir -p "$BUILDDIR/packages/$DISTRIBUTION/$RELEASE"
-cp -va "$HOME"/rpmbuild/RPMS/* \
+mv -va "$HOME"/rpmbuild/RPMS/* \
   "$BUILDDIR/packages/$DISTRIBUTION/$RELEASE"
