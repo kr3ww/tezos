@@ -383,6 +383,13 @@ and stream_loop ~multichain ~sbl_callbacks_activated ~instant_confirmations
         (Qty next_blueprint_number)
         params
         monitor
+  | Ok (Some (Block_hash _hash)) ->
+      (stream_loop [@tailcall])
+        ~multichain
+        ~sbl_callbacks_activated
+        (Qty next_blueprint_number)
+        params
+        monitor
   | Ok None | Error [Timeout] ->
       Evm_services.close_monitor monitor ;
       (catchup [@tailcall])

@@ -230,7 +230,7 @@ let register_broadcast_service find_blueprint get_next_blueprint_number dir =
           ( Lwt_stream.filter
               (function
                 | Broadcast.Next_block_info _ | Included_transaction _
-                | Dropped_transaction _ ->
+                | Dropped_transaction _ | Block_hash _ ->
                     false
                 | Blueprint _ | Finalized_levels _ -> true)
               stream,

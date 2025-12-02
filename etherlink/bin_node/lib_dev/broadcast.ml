@@ -71,6 +71,7 @@ type message =
     }
   | Included_transaction of {tx : transaction; hash : Ethereum_types.hash}
   | Dropped_transaction of {hash : Ethereum_types.hash; reason : string}
+  | Block_hash of Ethereum_types.block_hash
 
 let message_encoding =
   let open Data_encoding in
@@ -113,7 +114,7 @@ let message_encoding =
         ~title:"Next_block_info"
         (Tag 3)
         (obj3
-           (req "kind" (constant "block_timestamp"))
+           (req "kind" (constant "next_block_info"))
            (req "timestamp" Time.Protocol.encoding)
            (req "number" Ethereum_types.quantity_encoding))
         (function
@@ -141,6 +142,14 @@ let message_encoding =
           | Dropped_transaction {hash; reason} -> Some ((), hash, reason)
           | _ -> None)
         (fun ((), hash, reason) -> Dropped_transaction {hash; reason});
+      case
+        ~title:"Block_hash"
+        (Tag 6)
+        (obj2
+           (req "kind" (constant "block_hash"))
+           (req "hash" Ethereum_types.block_hash_encoding))
+        (function Block_hash hash -> Some ((), hash) | _ -> None)
+        (fun ((), hash) -> Block_hash hash);
     ]
 
 (** Stream on which all messages are broadcasted *)
@@ -165,6 +174,9 @@ let notify_inclusion tx hash =
 
 let notify_dropped ~hash ~reason =
   Lwt_watcher.notify message_watcher (Dropped_transaction {hash; reason})
+
+let notify_block_hash hash =
+  Lwt_watcher.notify message_watcher (Block_hash hash)
 
 type transaction_result = {
   hash : Ethereum_types.hash;
