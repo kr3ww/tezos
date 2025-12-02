@@ -101,11 +101,14 @@ let make_rules ~pipeline_type ?label ?changes ?(manual = No)
         | None -> []
         | Some changes ->
             [job_rule ~changes:(Changeset.encode changes) ~when_:On_success ()])
-      (* It can be relevant to start some jobs manually. *)
+      (* It can be relevant to start some jobs manually - in [before_merging] pipelines only.*)
       @
       match manual with
       | No -> []
-      | Yes -> [job_rule ~when_:Manual ()]
+      | Yes ->
+          if pipeline_type = Merge_train then
+            print_endline "Manual job in merge_train." ;
+          [job_rule ~when_:Manual ()]
       | On_changes changes ->
           [job_rule ~when_:Manual ~changes:(Changeset.encode changes) ()])
 
@@ -1081,7 +1084,7 @@ let jobs pipeline_type =
     in
 
     match pipeline_type with
-    | Before_merging | Merge_train ->
+    | Before_merging ->
         (* Note: manual jobs in stage [manual] (which is the final
            stage) in [Before_merging] pipelines should be [Dependent]
            by default, and in particular [Dependent []] if they have
@@ -1145,7 +1148,7 @@ let jobs pipeline_type =
             security_scan_trigger;
           ]
           @ jobs
-    (* No manual jobs on the scheduled pipeline *)
-    | Schedule_extended_test -> []
+    (* No manual jobs on scheduled pipelines nor in merge train pipelines.*)
+    | Merge_train | Schedule_extended_test -> []
   in
   start_stage @ sanity @ build @ test @ coverage @ manual
