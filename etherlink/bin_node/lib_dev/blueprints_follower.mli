@@ -14,6 +14,7 @@ type sbl_callbacks_activated = {sbl_callbacks_activated : bool}
 type new_blueprint_handler =
   quantity ->
   Blueprint_types.with_events ->
+  Ethereum_types.block_hash option ->
   [`Restart_from of quantity | `Continue of sbl_callbacks_activated] tzresult
   Lwt.t
 
