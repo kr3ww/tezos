@@ -132,3 +132,44 @@ pub fn apply_transaction(
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pretty_assertions::assert_eq;
+    use tezos_crypto_rs::hash::{HashTrait, SecretKeyEd25519};
+
+    fn test_tx() -> DemoTransaction {
+        let sender = PublicKey::from_b58check(
+            "edpkuBknW28nW72KG6RoHtYW7p12T6GKc7nAbwYX5m8Wd9sDVC9yav",
+        )
+        .unwrap();
+        let receiver = PublicKey::from_b58check(
+            "edpktzNbDAUjUk697W7gYg2CRuBQjyPxbEg8dLccYYwKSKvkPvjtV9",
+        )
+        .unwrap();
+        let _sk = SecretKeyEd25519::from_b58check(
+            "edsk3gUfUPyBSfrS9CCgmCiQsTCHGkviBDusMxDJstFtojtc1zcpsh",
+        )
+        .unwrap();
+
+        let signature = UnknownSignature::from_b58check("sigoYwQB6Kj2ZPLZg5UDJUDsywDA71AGFAXjGbt6mpRJT429qeS1V8uJQuBgqsrM5MrWaTck4H4WFGFEPQFvhwDBuagHAh72").unwrap();
+        let tx = UnsignedDemoTransaction {
+            sender,
+            receiver,
+            amount: 1000.into(),
+            counter: 0.into(),
+            chain_id: ChainId::try_from_bytes(&(12u32.to_be_bytes())).unwrap(),
+        };
+        DemoTransaction { tx, signature }
+    }
+
+    #[test]
+    fn test_demo_transaction_roundtrip() {
+        let tx = test_tx();
+        let encoded = tx.to_bytes().unwrap();
+        let decoded = DemoTransaction::nom_read_exact(&encoded).unwrap();
+        assert_eq!(tx, decoded);
+        assert_eq!(encoded, hex::decode("004798d2cc98473d7e250c898885718afd2e4efbcb1a1595ab9730761ed830de0f002dc050925cf3a80c0d0fd4589e1d86e2a4e07118e29458a537ed6382cb697d97e807000000000cc364543816ba0d9d28ae609d4f02b6c67a622d19d1513104a9752f82c20c75bff80cfa82cfa29042f81187897bc8e76eb7d4f4e112e0a8eabbe5a0781bc0ac0c").unwrap());
+    }
+}
