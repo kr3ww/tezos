@@ -41,6 +41,8 @@ let upload_metrics (kernel : Uses.t) {median; _} =
   ]
   |> Datadog.send |> Runnable.run
 
+(* XXX *)
+
 (* See
    https://docs.gitlab.com/ci/testing/metrics_reports/#configure-metrics-reports
    and
