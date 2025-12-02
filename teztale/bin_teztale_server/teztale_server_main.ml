@@ -942,6 +942,23 @@ let import_callback ~logger conf db_pool g data =
                 operations)
             data.Lib_teztale_base.Data.delegate_operations
         in
+        (* DAL attested slots *)
+        let* () =
+          Tezos_lwt_result_stdlib.Lwtreslib.Bare.List.iter_es
+            (fun Lib_teztale_base.Data.Delegate_operations.{operations; _} ->
+              Tezos_lwt_result_stdlib.Lwtreslib.Bare.List.iter_es
+                (fun Lib_teztale_base.Data.Delegate_operations.
+                       {hash; attested_slot_indices; _}
+                   ->
+                  Tezos_lwt_result_stdlib.Lwtreslib.Bare.List.iter_es
+                    (fun slot_index ->
+                      Db.exec
+                        Sql_requests.insert_dal_attested_slot
+                        (level, hash, slot_index))
+                    attested_slot_indices)
+                operations)
+            data.Lib_teztale_base.Data.delegate_operations
+        in
         (* block reception *)
         let* () =
           Tezos_lwt_result_stdlib.Lwtreslib.Bare.List.iter_es
@@ -1056,6 +1073,38 @@ let dal_shards_callback ~logger conf db_pool g shard_assignments =
         ~body:"DAL shard assignments"
         ())
 
+let dal_attested_slots_callback ~logger conf db_pool g attested_slots =
+  let level = Int32.of_string (Re.Group.get g 1) in
+  let out =
+    Caqti_lwt_unix.Pool.use
+      (fun (module Db : Caqti_lwt.CONNECTION) ->
+        let rows =
+          List.concat_map
+            (fun Lib_teztale_base.Data.Dal.
+                   {operation_hash; attested_slot_indices}
+               ->
+              List.map
+                (fun slot_index -> (level, operation_hash, slot_index))
+                attested_slot_indices)
+            attested_slots
+        in
+        maybe_with_metrics conf "insert_dal_attested_slots" @@ fun () ->
+        without_cache
+          Sql_requests.Mutex.dal_attested_slots
+          Sql_requests.insert_dal_attested_slot
+          (module Db)
+          conf
+          rows)
+      db_pool
+  in
+  with_caqti_error ~logger out (fun () ->
+      Cohttp_lwt_unix.Server.respond_string
+        ~headers:
+          (Cohttp.Header.init_with "content-type" "text/plain; charset=UTF-8")
+        ~status:`OK
+        ~body:"DAL attested slots"
+        ())
+
 let extract_boundaries g =
   let min = Re.Group.get g 1 in
   let max = Re.Group.get g 2 in
@@ -1072,6 +1121,8 @@ let extract_boundaries g =
       Used by archiver to import past data recorded locally.
   - /<LEVEL>/dal_shards
       Used by archiver to send DAL shard assignments per delegate for a given level.
+  - /<LEVEL>/dal_attested_slots
+      Used by archiver to send DAL attested slots per delegate for a given level.
   - /timestamp/<TIMESTAMP>
       Get the levels (if any) before and after a given timestamp.
   - /ping
@@ -1144,6 +1195,14 @@ let routes :
               Lib_teztale_base.Data.Dal.shard_assignments_encoding
               body
               (dal_shards_callback ~logger conf db_pool g)) );
+    ( Re.seq
+        [Re.str "/"; Re.group (Re.rep1 Re.digit); Re.str "/dal_attested_slots"],
+      fun g ~logger ~conf ~admins:_ ~users db_pool header meth body ->
+        post_only_endpoint !users header meth (fun _source ->
+            with_data
+              Lib_teztale_base.Data.Dal.attested_slots_list_encoding
+              body
+              (dal_attested_slots_callback ~logger conf db_pool g)) );
     ( Re.seq [Re.str "/timestamp/"; Re.group (Re.rep1 Re.digit)],
       fun g ~logger ~conf:_ ~admins:_ ~users:_ db_pool _header meth _body ->
         get_only_endpoint meth (fun () ->

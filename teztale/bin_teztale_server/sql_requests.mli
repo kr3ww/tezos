@@ -130,4 +130,10 @@ val insert_dal_shard_assignment :
     [`Zero] )
   Caqti_request.t
 
+val insert_dal_attested_slot :
+  ( int32 * Tezos_crypto.Hashed.Operation_hash.t * int,
+    unit,
+    [`Zero] )
+  Caqti_request.t
+
 val maybe_with_metrics : Config.t -> string -> (unit -> 'a Lwt.t) -> 'a Lwt.t

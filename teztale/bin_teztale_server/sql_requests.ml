@@ -447,5 +447,19 @@ let insert_dal_shard_assignment =
      AND delegates.address = $2\n\
      ON CONFLICT DO NOTHING"
 
+let insert_dal_attested_slot =
+  Caqti_request.Infix.(
+    Caqti_type.(
+      t3
+        (* $1 level *) int32
+        (* $2 operation_hash *) Type.operation_hash
+        (* $3 slot_index *) int
+      ->. unit))
+    "INSERT INTO dal_attested_slots (operation, slot_index)\n\
+     SELECT o.id AS operation, $3 AS slot_index\n\
+     FROM operations o\n\
+     WHERE o.level = $1 AND o.hash = $2\n\
+     ON CONFLICT DO NOTHING"
+
 let maybe_with_metrics (c : Config.t) (name : string) (f : unit -> 'a Lwt.t) =
   if c.with_metrics then Metrics.sql name f else f ()

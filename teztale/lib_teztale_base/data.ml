@@ -465,4 +465,6 @@ module Dal = struct
       (obj2
          (req "operation_hash" Operation_hash.encoding)
          (dft "attested_slot_indices" (list int16) []))
+
+  let attested_slots_list_encoding = Data_encoding.list attested_slots_encoding
 end
