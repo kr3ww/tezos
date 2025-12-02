@@ -63,7 +63,7 @@ let test_swaps () =
   in
   register_all
     ~__FILE__
-    ~tags:["benchmark"; "evm"; "uniswap"; "ci_disabled"]
+    ~tags:["benchmark"; "evm"; "uniswap"]
     ~title:"Benchmarking Uniswap transactions"
     ~time_between_blocks:Nothing
     ~eth_bootstrap_accounts
