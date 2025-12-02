@@ -165,7 +165,10 @@
       "preconfirmation_stream_enabled"?:
         boolean
         /* Activate or not the preconfirmation stream. This includes the
-           sequencer as well as the observer. */ },
+           sequencer as well as the observer. */,
+      "signer_lock"?:
+        /* Specify a lock for the sequencer signer. */
+        /* Some */"yes-lock" || null /* None */ },
   "proxy"?:
     { "finalized_view"?:
         boolean
