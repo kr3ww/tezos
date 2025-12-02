@@ -1338,11 +1338,15 @@ let update_or_create_json ~origin key f json =
       f json)
     json
 
+type signer_lock =
+  | Yes_lock
+  | Internal_for_test of {path : string; host_id : string}
+
 let patch_config_with_experimental_feature
     ?(drop_duplicate_when_injection = false)
     ?(blueprints_publisher_order_enabled = false) ?(next_wasm_runtime = true)
     ?rpc_server ?spawn_rpc ?periodic_snapshot_path ?l2_chains
-    ?(preconfirmation_stream_enabled = false) () =
+    ?(preconfirmation_stream_enabled = false) ?signer_lock () =
   JSON.update "experimental_features" @@ fun json ->
   conditional_json_put
     drop_duplicate_when_injection
@@ -1360,6 +1364,15 @@ let patch_config_with_experimental_feature
   |> optional_json_put ~name:"rpc_server" rpc_server (function
        | Resto -> `String "resto"
        | Dream -> `String "dream")
+  |> optional_json_put ~name:"signer_lock" signer_lock (function
+       | Yes_lock -> `String "yes-lock"
+       | Internal_for_test {path; host_id} ->
+           `O
+             [
+               ("type", `String "internal-for-test");
+               ("path", `String path);
+               ("host_id", `String host_id);
+             ])
   |> optional_json_put spawn_rpc ~name:"spawn_rpc" (fun port ->
          `O [("protected_port", `Float (float_of_int port))])
   |> optional_json_put

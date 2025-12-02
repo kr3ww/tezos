@@ -539,6 +539,30 @@ let patched_sequencer_key =
     ("pk", Signature.Public_key.encoding)
     ("pkh", Signature.Public_key_hash.encoding)
 
+let no_signer_lock =
+  Internal_event.Simple.declare_0
+    ~section
+    ~name:"signer_lock_none"
+    ~msg:"no signer lock configured"
+    ~level:Notice
+    ()
+
+let clean_release_signer_lock =
+  Internal_event.Simple.declare_0
+    ~section
+    ~name:"signer_lock_release_properly"
+    ~msg:"signer lock has been properly released"
+    ~level:Notice
+    ()
+
+let dirty_release_signer_lock =
+  Internal_event.Simple.declare_0
+    ~section
+    ~name:"signer_lock_dirty_release"
+    ~msg:"node could not relase properly the signer lock"
+    ~level:Warning
+    ()
+
 let received_upgrade payload = emit received_upgrade payload
 
 let pending_upgrade (upgrade : Evm_events.Upgrade.t) =
@@ -675,3 +699,9 @@ let inclusion t = emit event_tx_inclusion t
 
 let patched_sequencer_key pk =
   emit patched_sequencer_key (pk, Signature.Public_key.hash pk)
+
+let no_signer_lock_configured () = emit no_signer_lock ()
+
+let clean_release_signer_lock () = emit clean_release_signer_lock ()
+
+let dirty_release_signer_lock () = emit dirty_release_signer_lock ()

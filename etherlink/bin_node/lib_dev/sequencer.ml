@@ -24,7 +24,7 @@ type sandbox_config = {
 
 let install_finalizer_seq ~(tx_container : _ Services_backend_sig.tx_container)
     server_public_finalizer server_private_finalizer finalizer_rpc_process
-    telemetry_cleanup =
+    release_signer_lock telemetry_cleanup =
   let open Lwt_syntax in
   let (module Tx_container) =
     Services_backend_sig.tx_container_module tx_container
@@ -41,6 +41,7 @@ let install_finalizer_seq ~(tx_container : _ Services_backend_sig.tx_container)
   let* () = Evm_events_follower.shutdown () in
   let* () = Blueprints_publisher.shutdown () in
   let* () = Signals_publisher.shutdown () in
+  let* () = release_signer_lock () in
   return_unit
 
 let validate_and_add_etherlink_tx
@@ -562,11 +563,24 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
           ())
       configuration.experimental_features.spawn_rpc
   in
+  let release_signer_lock () =
+    Option.iter_es
+      (fun signer_lock ->
+        let lock = Signer_lock.find_lock signer_lock in
+        let* clean_release = Signer_lock.release lock in
+        let*! () =
+          if clean_release then Events.clean_release_signer_lock ()
+          else Events.dirty_release_signer_lock ()
+        in
+        return_unit)
+      configuration.experimental_features.signer_lock
+  in
   let (_ : Lwt_exit.clean_up_callback_id) =
     install_finalizer_seq
       finalizer_public_server
       finalizer_private_server
       finalizer_rpc_process
+      release_signer_lock
       telemetry_cleanup
       ~tx_container
   in

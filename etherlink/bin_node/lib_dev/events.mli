@@ -216,3 +216,16 @@ val inclusion : Ethereum_types.hash -> unit Lwt.t
 (** [patched_sequencer_key pk] advertises that the sequencer key in
     state was patched with [pk] . *)
 val patched_sequencer_key : Signature.Public_key.t -> unit Lwt.t
+
+(** [no_signer_lock_configured ()] advertises that no signer lock has been
+    configured for the node. *)
+val no_signer_lock_configured : unit -> unit Lwt.t
+
+(** [clean_release_signer_lock ()] advertises that the signer lock was
+    released cleanly. *)
+val clean_release_signer_lock : unit -> unit Lwt.t
+
+(** [dirty_release_signer_lock ()] advertises that the signer lock was
+    released in a dirty state (e.g., after an error or unexpected
+    shutdown). *)
+val dirty_release_signer_lock : unit -> unit Lwt.t

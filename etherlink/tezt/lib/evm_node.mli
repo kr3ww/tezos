@@ -327,6 +327,10 @@ val spawn_init_config_minimal :
 
 type rpc_server = Resto | Dream
 
+type signer_lock =
+  | Yes_lock
+  | Internal_for_test of {path : string; host_id : string}
+
 (** [patch_config_with_experimental_feature
     ?drop_duplicate_when_injection ?next_wasm_runtime ?rpc_server
     json_config]
@@ -341,6 +345,7 @@ val patch_config_with_experimental_feature :
   ?periodic_snapshot_path:string ->
   ?l2_chains:l2_setup list ->
   ?preconfirmation_stream_enabled:bool ->
+  ?signer_lock:signer_lock ->
   unit ->
   JSON.t ->
   JSON.t

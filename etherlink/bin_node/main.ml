@@ -1325,14 +1325,24 @@ let start_sequencer ~wallet_ctxt ~data_dir ?sequencer_keys ?rpc_addr ?rpc_port
   let* () = websocket_checks configuration in
   let*! () = set_gc_parameters configuration in
   let*! () = Internal_event.Simple.emit Event.event_starting "sequencer" in
-
-  Evm_node_lib_dev.Sequencer.main
-    ~cctxt:wallet_ctxt
-    ?genesis_timestamp
-    ~configuration
-    ?kernel
-    ?sandbox_config
-    ()
+  let* lock_acquired =
+    match configuration.experimental_features.signer_lock with
+    | Some signer_lock ->
+        let lock = Evm_node_lib_dev.Signer_lock.find_lock signer_lock in
+        Evm_node_lib_dev.Signer_lock.try_acquire lock
+    | None ->
+        let*! () = Evm_node_lib_dev.Events.no_signer_lock_configured () in
+        return_true
+  in
+  if not lock_acquired then return_unit
+  else
+    Evm_node_lib_dev.Sequencer.main
+      ~cctxt:wallet_ctxt
+      ?genesis_timestamp
+      ~configuration
+      ?kernel
+      ?sandbox_config
+      ()
 
 let rpc_run_args =
   Tezos_clic.args5
