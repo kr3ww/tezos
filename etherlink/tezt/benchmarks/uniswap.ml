@@ -41,6 +41,18 @@ let upload_metrics (kernel : Uses.t) {median; _} =
   ]
   |> Datadog.send |> Runnable.run
 
+(* See
+   https://docs.gitlab.com/ci/testing/metrics_reports/#configure-metrics-reports
+   and
+   https://prometheus.io/docs/instrumenting/exposition_formats/#text-format-details
+   for format. *)
+let export_ci_metrics {median; p90; _} path =
+  Log.info "Dumping metrics for gitlab CI in %s" path ;
+  let contents =
+    Format.sprintf "median_capacity %.2f\np90_capacity %.2f\n#EOF" median p90
+  in
+  Base.write_file path ~contents
+
 let test_swaps () =
   let nb_accounts = Option.value parameters.accounts ~default:100 in
   let nb_tokens = Option.value parameters.contracts ~default:1 in
@@ -78,6 +90,7 @@ let test_swaps () =
     let* () = shutdown () in
     stop_profile ()
   in
+  Option.iter (export_ci_metrics monitor_result) parameters.ci_metrics ;
   if parameters.datadog_export then upload_metrics kernel monitor_result
   else unit
 
