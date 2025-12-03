@@ -365,12 +365,19 @@ let connect_gossipsub_with_p2p proto_parameters gs_worker transport_layer
         ~app_in_callback:(shards_in_handler still_to_receive_indices)
         ~verbose)
     (fun exn ->
-      let msg =
-        "[dal_node] error in Daemon.connect_gossipsub_with_p2p: "
-        ^ Printexc.to_string exn
-      in
-      Format.eprintf "Error: %s@." msg ;
-      Lwt_exit.exit_and_raise 1)
+      match exn with
+      | Lwt.Canceled ->
+          (* Don't log or exit on cancellation - this is expected when:
+             - The daemon shuts down normally
+             - Lwt.pick cancels this promise because another promise failed *)
+          Lwt.return_unit
+      | _ ->
+          (* Log and exit on any real error from the shard handlers or activate
+             function *)
+          Format.eprintf
+            "Error: [dal_node] error in Daemon.connect_gossipsub_with_p2p: %s@."
+            (Printexc.to_string exn) ;
+          Lwt_exit.exit_and_raise 1)
 
 let resolve names =
   let open Lwt_result_syntax in
