@@ -497,7 +497,15 @@ let make node_ctxt =
     Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _exit_code ->
         let () = Lwt.cancel amplificator_query_sender_job in
         let () = Lwt.cancel amplificator_reply_receiver_job in
-        Lwt.return_unit)
+        (* Signal the Eio worker to stop by adding an empty message to the input
+           stream *)
+        Lwt.catch
+          (fun () ->
+            Lwt_eio.run_eio (fun () ->
+                let input = Process_worker.input_channel amplificator.process in
+                Eio.Stream.add input (Bytes.of_string "") ;
+                ()))
+          (fun _exn -> Lwt.return_unit))
   in
   let*! () = welcome_handshake amplificator in
   return amplificator
