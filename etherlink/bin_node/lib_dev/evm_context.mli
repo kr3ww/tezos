@@ -90,6 +90,7 @@ val apply_evm_events' :
     produces the expected block. *)
 val apply_blueprint :
   ?events:Evm_events.t list ->
+  ?block_hash:Ethereum_types.block_hash ->
   Time.Protocol.t ->
   Blueprint_types.payload ->
   Evm_events.Delayed_transaction.t list ->

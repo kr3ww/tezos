@@ -1032,8 +1032,8 @@ module State = struct
 
       This function expects its connection to the store [conn] to be wrapped in
       a SQL transaction. *)
-  let apply_blueprint_store_unsafe ctxt conn timestamp chunks payload
-      delayed_transactions =
+  let rec apply_blueprint_store_unsafe ctxt conn timestamp chunks payload
+      delayed_transactions sequencer_block_hash =
     let open Lwt_result_syntax in
     Evm_store.assert_in_transaction conn ;
 
@@ -1064,12 +1064,14 @@ module State = struct
         (fun time -> Lwt.return (time_processed := time))
         (fun () ->
           match ctxt.session.future_block_info with
-          | Some _ ->
+          | Some {timestamp; _} ->
               Evm_state.assemble_block
                 ~pool:ctxt.execution_pool
                 ~chain_family
                 ~data_dir
                 ~config
+                ~timestamp
+                ~number:ctxt.session.next_blueprint_number
                 evm_state
           | None ->
               Evm_state.apply_unsigned_chunks
@@ -1084,148 +1086,183 @@ module State = struct
                 chunks)
     in
 
-    ctxt.session.future_block_info <- None ;
-
     match try_apply with
-    | Apply_success {evm_state; block} ->
+    | Apply_success {evm_state; block} -> (
         let block_number = L2_types.block_number block in
         let block_hash = L2_types.block_hash block in
-        let* () =
-          if is_sequencer ctxt then return_unit
-          else
-            let* finalized_hash =
-              Evm_store.Pending_confirmations.find_with_level conn block_number
-            in
-            match finalized_hash with
-            | None -> return_unit
-            | Some expected_block_hash ->
-                if expected_block_hash = block_hash then
-                  Evm_store.Pending_confirmations.delete_with_level
+        match (ctxt.session.future_block_info, sequencer_block_hash) with
+        (* Future info and sequencer hash are present:
+            Node could executed txns incrementally andreceived the block hash
+            for verification *)
+        | Some _, Some sequencer_block_hash
+          when sequencer_block_hash <> block_hash ->
+            let*! evm_state = Pvm.State.get ctxt.session.context in
+            ctxt.session.evm_state <- evm_state ;
+            ctxt.session.future_block_info <- None ;
+            apply_blueprint_store_unsafe
+              ctxt
+              conn
+              timestamp
+              chunks
+              payload
+              delayed_transactions
+              None
+        (* Future info is present but no sequencer hash was received:
+            Should not happen but if it does we re-apply the full blueprint
+            as we have no way of checking the assemble validity *)
+        | Some _, None ->
+            let*! evm_state = Pvm.State.get ctxt.session.context in
+            ctxt.session.evm_state <- evm_state ;
+            ctxt.session.future_block_info <- None ;
+            apply_blueprint_store_unsafe
+              ctxt
+              conn
+              timestamp
+              chunks
+              payload
+              delayed_transactions
+              None
+        (* Any other case is standard procedure *)
+        | _ ->
+            ctxt.session.future_block_info <- None ;
+            let* () =
+              if is_sequencer ctxt then return_unit
+              else
+                let* finalized_hash =
+                  Evm_store.Pending_confirmations.find_with_level
                     conn
                     block_number
-                else
-                  let Ethereum_types.(Qty number) = block_number in
+                in
+                match finalized_hash with
+                | None -> return_unit
+                | Some expected_block_hash ->
+                    if expected_block_hash = block_hash then
+                      Evm_store.Pending_confirmations.delete_with_level
+                        conn
+                        block_number
+                    else
+                      let Ethereum_types.(Qty number) = block_number in
 
-                  let*! () =
-                    Evm_events_follower_events.diverged
-                      (number, expected_block_hash, block_hash)
-                  in
-                  (* If the observer cannot reset to finalized level it must
+                      let*! () =
+                        Evm_events_follower_events.diverged
+                          (number, expected_block_hash, block_hash)
+                      in
+                      (* If the observer cannot reset to finalized level it must
                      exit. *)
-                  let exit_error =
-                    Node_error.Diverged
-                      {
-                        level = number;
-                        expected_block_hash;
-                        found_block_hash = Some block_hash;
-                        must_exit = true;
-                      }
-                  in
-                  let* (_ : Evm_state.t) =
-                    reset_to_finalized_level exit_error ctxt conn
-                  in
-                  (* If the observer managed to reset to finalized level it must
+                      let exit_error =
+                        Node_error.Diverged
+                          {
+                            level = number;
+                            expected_block_hash;
+                            found_block_hash = Some block_hash;
+                            must_exit = true;
+                          }
+                      in
+                      let* (_ : Evm_state.t) =
+                        reset_to_finalized_level exit_error ctxt conn
+                      in
+                      (* If the observer managed to reset to finalized level it must
                      not exit. *)
-                  tzfail
-                    (Node_error.Diverged
-                       {
-                         level = number;
-                         expected_block_hash;
-                         found_block_hash = Some block_hash;
-                         must_exit = false;
-                       })
-        in
-        (* Set metrics for the block *)
-        let () =
-          match block with
-          | Eth block ->
-              let number_of_transactions =
-                match block.transactions with
-                | TxHash l -> List.length l
-                | TxFull l -> List.length l
+                      tzfail
+                        (Node_error.Diverged
+                           {
+                             level = number;
+                             expected_block_hash;
+                             found_block_hash = Some block_hash;
+                             must_exit = false;
+                           })
+            in
+            (* Set metrics for the block *)
+            let () =
+              match block with
+              | Eth block ->
+                  let number_of_transactions =
+                    match block.transactions with
+                    | TxHash l -> List.length l
+                    | TxFull l -> List.length l
+                  in
+                  Metrics.set_block
+                    ~time_processed:!time_processed
+                    ~transactions:number_of_transactions ;
+                  Option.iter
+                    (fun baseFeePerGas ->
+                      baseFeePerGas |> Ethereum_types.Qty.to_z
+                      |> Metrics.set_gas_price)
+                    block.baseFeePerGas
+              | Tez _ ->
+                  (* TODO: https://gitlab.com/tezos/tezos/-/issues/7866 *)
+                  ()
+            in
+            let* payload in
+            let* () =
+              Evm_store.Blueprints.store
+                conn
+                {number = block_number; timestamp; payload}
+            in
+
+            let* evm_state, receipts, execution_gas =
+              let* execution_gas, receipts =
+                match block with
+                | Eth block ->
+                    let* da_fee_per_byte =
+                      Etherlink_durable_storage.da_fee_per_byte
+                        (read_from_state evm_state)
+                    in
+                    let* (Qty base_fee_per_gas) =
+                      Etherlink_durable_storage.base_fee_per_gas
+                        (read_from_state evm_state)
+                    in
+                    store_block_unsafe
+                      ~da_fee_per_byte
+                      ~base_fee_per_gas
+                      conn
+                      evm_state
+                      block
+                | Tez block ->
+                    let+ receipts = store_tez_block_unsafe conn block in
+                    (* TODO: support extracting the execution gas *)
+                    (Z.zero, receipts)
               in
-              Metrics.set_block
-                ~time_processed:!time_processed
-                ~transactions:number_of_transactions ;
-              Option.iter
-                (fun baseFeePerGas ->
-                  baseFeePerGas |> Ethereum_types.Qty.to_z
-                  |> Metrics.set_gas_price)
-                block.baseFeePerGas
-          | Tez _ ->
-              (* TODO: https://gitlab.com/tezos/tezos/-/issues/7866 *)
-              ()
-        in
-        let* payload in
-        let* () =
-          Evm_store.Blueprints.store
-            conn
-            {number = block_number; timestamp; payload}
-        in
+              return (evm_state, receipts, execution_gas)
+            in
+            List.iter (Lwt_watcher.notify receipt_watcher) receipts ;
 
-        let* evm_state, receipts, execution_gas =
-          let* execution_gas, receipts =
-            match block with
-            | Eth block ->
-                let* da_fee_per_byte =
-                  Etherlink_durable_storage.da_fee_per_byte
-                    (read_from_state evm_state)
-                in
-                let* (Qty base_fee_per_gas) =
-                  Etherlink_durable_storage.base_fee_per_gas
-                    (read_from_state evm_state)
-                in
-                store_block_unsafe
-                  ~da_fee_per_byte
-                  ~base_fee_per_gas
-                  conn
-                  evm_state
-                  block
-            | Tez block ->
-                let+ receipts = store_tez_block_unsafe conn block in
-                (* TODO: support extracting the execution gas *)
-                (Z.zero, receipts)
-          in
-          return (evm_state, receipts, execution_gas)
-        in
-        List.iter (Lwt_watcher.notify receipt_watcher) receipts ;
+            let upgrade_candidate = check_pending_upgrade ctxt timestamp in
+            let* applied_kernel_upgrade =
+              check_upgrade ctxt evm_state upgrade_candidate
+            in
+            let* () =
+              when_ applied_kernel_upgrade @@ fun () ->
+              Evm_store.Kernel_upgrades.record_apply
+                conn
+                ctxt.session.next_blueprint_number
+            in
 
-        let upgrade_candidate = check_pending_upgrade ctxt timestamp in
-        let* applied_kernel_upgrade =
-          check_upgrade ctxt evm_state upgrade_candidate
-        in
-        let* () =
-          when_ applied_kernel_upgrade @@ fun () ->
-          Evm_store.Kernel_upgrades.record_apply
-            conn
-            ctxt.session.next_blueprint_number
-        in
+            let* context, split_info =
+              commit_next_head ctxt conn timestamp evm_state
+            in
 
-        let* context, split_info =
-          commit_next_head ctxt conn timestamp evm_state
-        in
+            Octez_telemetry.Trace.add_attrs (fun () ->
+                Telemetry.Attributes.
+                  [
+                    Block.number ctxt.session.next_blueprint_number;
+                    Block.transaction_count (List.length receipts);
+                    Block.execution_gas execution_gas;
+                  ]) ;
 
-        Octez_telemetry.Trace.add_attrs (fun () ->
-            Telemetry.Attributes.
-              [
-                Block.number ctxt.session.next_blueprint_number;
-                Block.transaction_count (List.length receipts);
-                Block.execution_gas execution_gas;
-              ]) ;
+            let* evm_state =
+              if ctxt.session.storage_version >= 43 then return evm_state
+              else Lwt_result.ok (Evm_state.clear_events evm_state)
+            in
 
-        let* evm_state =
-          if ctxt.session.storage_version >= 43 then return evm_state
-          else Lwt_result.ok (Evm_state.clear_events evm_state)
-        in
-
-        return
-          ( evm_state,
-            context,
-            block,
-            applied_kernel_upgrade,
-            applied_sequencer_upgrade,
-            split_info,
-            execution_gas )
+            return
+              ( evm_state,
+                context,
+                block,
+                applied_kernel_upgrade,
+                applied_sequencer_upgrade,
+                split_info,
+                execution_gas ))
     | Apply_failure (* Did not produce a block *) ->
         let*! () =
           if is_sequencer ctxt then
@@ -1336,8 +1373,9 @@ module State = struct
     ctxt.session.evm_state <- cleaned_evm_state ;
     return_unit
 
-  let rec apply_blueprint ?(events = []) ctxt conn timestamp chunks payload
-      delayed_transactions : 'a L2_types.block tzresult Lwt.t =
+  let rec apply_blueprint ?(events = []) ?(block_hash = None) ctxt conn
+      timestamp chunks payload delayed_transactions :
+      'a L2_types.block tzresult Lwt.t =
     let open Lwt_result_syntax in
     let+ current_block, _execution_gas =
       Misc.with_timing_f_e (fun (block, execution_gas) ->
@@ -1358,6 +1396,7 @@ module State = struct
           chunks
           payload
           delayed_transactions
+          block_hash
       in
       let kernel_upgrade =
         match ctxt.session.pending_upgrade with
@@ -2273,7 +2312,8 @@ module Handlers = struct
         let ctxt = Worker.state self in
         State.Transaction.run ctxt @@ fun ctxt conn ->
         State.apply_evm_events ?finalized_level conn ctxt events
-    | Apply_blueprint {events; timestamp; chunks; payload; delayed_transactions}
+    | Apply_blueprint
+        {events; timestamp; chunks; payload; delayed_transactions; block_hash}
       ->
         protect @@ fun () ->
         (* As defined in [blueprint_storage.rs] *)
@@ -2293,6 +2333,7 @@ module Handlers = struct
         let* block =
           State.apply_blueprint
             ?events
+            ~block_hash
             ctxt
             conn
             timestamp
@@ -2682,7 +2723,7 @@ let head_info () =
   let+ head_info in
   !head_info
 
-let apply_blueprint ?events timestamp payload delayed_transactions =
+let apply_blueprint ?events ?block_hash timestamp payload delayed_transactions =
   let open Lwt_result_syntax in
   let*! head = head_info () in
   let* sequencer =
@@ -2714,6 +2755,7 @@ let apply_blueprint ?events timestamp payload delayed_transactions =
          chunks;
          payload = return payload;
          delayed_transactions;
+         block_hash;
        })
 
 let apply_chunks ~signer timestamp chunks delayed_transactions =
@@ -2744,7 +2786,14 @@ In order to still be able to sign the chunks, we need to use the next sequencer 
     let* confirmed_txs =
       worker_wait_for_request
         (Apply_blueprint
-           {events = None; timestamp; chunks; payload; delayed_transactions})
+           {
+             events = None;
+             timestamp;
+             chunks;
+             payload;
+             delayed_transactions;
+             block_hash = None;
+           })
     and* blueprint_chunks
     and* payload in
     return (blueprint_chunks, payload, confirmed_txs)
