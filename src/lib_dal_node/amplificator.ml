@@ -151,12 +151,18 @@ let proved_shards_encoding =
    needs to be properly wrapped with the adequate [Lwt_eio] wrapper.
  *)
 module Reconstruction_process_worker : sig
+  (* Sentinel value to signal the worker to shutdown cleanly *)
+  val shutdown_signal : int
+
   val reconstruct_process_worker :
     Bytes.t Eio.Stream.t ->
     Bytes.t Eio.Stream.t ->
     Cryptobox.t * Cryptobox.shards_proofs_precomputation ->
     unit
 end = struct
+  (* Sentinel value to signal the worker to shutdown cleanly *)
+  let shutdown_signal = -1
+
   let welcome_handshake input =
     let r = Process_worker.read_message input in
     match r with
@@ -249,32 +255,41 @@ end = struct
       let query_id =
         Eio.Stream.take input |> Bytes.to_string |> int_of_string
       in
-      try
-        let r =
-          process_query ~query_id ~input cryptobox shards_proofs_precomputation
-        in
-        match r with
-        | Ok proved_shards_encoded ->
-            let () = reply_success ~query_id ~proved_shards_encoded ~output in
-            loop ()
-        | Error err ->
-            let (`Other err) = err in
-            let error = Format.asprintf "%a" Error_monad.pp_print_trace err in
-            (* send a reply with the error, and continue *)
-            let () = reply_error_query ~output ~query_id ~error in
-            loop ()
-      with
-      | Eio.Cancel.Cancelled _ ->
-          Tezos_bees.Hive.async_lwt (fun () ->
-              Event.emit_crypto_process_stopped ())
-      | exn ->
-          let error = Printexc.to_string exn in
-          let () =
-            Tezos_bees.Hive.async_lwt (fun () ->
-                Event.emit_crypto_process_error ~msg:error)
+      (* Check for shutdown signal *)
+      if query_id = shutdown_signal then
+        Tezos_bees.Hive.async_lwt (fun () ->
+            Event.emit_crypto_process_stopped ())
+      else
+        try
+          let r =
+            process_query
+              ~query_id
+              ~input
+              cryptobox
+              shards_proofs_precomputation
           in
-          let () = reply_error_query ~output ~query_id ~error in
-          raise exn
+          match r with
+          | Ok proved_shards_encoded ->
+              let () = reply_success ~query_id ~proved_shards_encoded ~output in
+              loop ()
+          | Error err ->
+              let (`Other err) = err in
+              let error = Format.asprintf "%a" Error_monad.pp_print_trace err in
+              (* send a reply with the error, and continue *)
+              let () = reply_error_query ~output ~query_id ~error in
+              loop ()
+        with
+        | Eio.Cancel.Cancelled _ ->
+            Tezos_bees.Hive.async_lwt (fun () ->
+                Event.emit_crypto_process_stopped ())
+        | exn ->
+            let error = Printexc.to_string exn in
+            let () =
+              Tezos_bees.Hive.async_lwt (fun () ->
+                  Event.emit_crypto_process_error ~msg:error)
+            in
+            let () = reply_error_query ~output ~query_id ~error in
+            raise exn
     in
     loop ()
 end
@@ -497,13 +512,17 @@ let make node_ctxt =
     Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _exit_code ->
         let () = Lwt.cancel amplificator_query_sender_job in
         let () = Lwt.cancel amplificator_reply_receiver_job in
-        (* Signal the Eio worker to stop by adding an empty message to the input
-           stream *)
+        (* Signal the Eio worker to stop by sending the shutdown sentinel value *)
         Lwt.catch
           (fun () ->
             Lwt_eio.run_eio (fun () ->
                 let input = Process_worker.input_channel amplificator.process in
-                Eio.Stream.add input (Bytes.of_string "") ;
+                let shutdown_msg =
+                  Bytes.of_string
+                    (Int.to_string
+                       Reconstruction_process_worker.shutdown_signal)
+                in
+                Eio.Stream.add input shutdown_msg ;
                 ()))
           (fun _exn -> Lwt.return_unit))
   in
