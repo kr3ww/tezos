@@ -53,6 +53,7 @@ module Worker : sig
        and type GS.Peer.t = Types.Peer.t
        and type GS.Span.t = Types.Span.t
        and type GS.Time.t = Types.Time.t
+       and type 'a Monad.t = 'a Lwt.t
        and type Point.t = Types.Point.t
 
   module Logging : sig
