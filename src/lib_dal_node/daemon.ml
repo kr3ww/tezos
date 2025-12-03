@@ -652,11 +652,6 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
       p2p_limits
       ~network_name
   in
-  let (_ : Lwt_exit.clean_up_callback_id) =
-    (* This is important to prevent stall connections. *)
-    Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _exit_status ->
-        Gossipsub.Transport_layer.shutdown transport_layer)
-  in
   (* Initialize store *)
   let* store = Store.init config profile_ctxt proto_parameters in
   let* current_chain_id = L1_helpers.fetch_l1_chain_id cctxt in
@@ -869,6 +864,10 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
       ~verbose:config.verbose
   in
   let*! () =
+    let (_ : Lwt_exit.clean_up_callback_id) =
+      Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _exit_status ->
+          Gossipsub.Transport_layer.shutdown transport_layer)
+    in
     Gossipsub.Transport_layer.activate ~additional_points:points transport_layer
   in
   let*! () = Event.emit_p2p_server_is_ready ~point:listen_addr in
