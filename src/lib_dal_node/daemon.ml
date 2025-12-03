@@ -639,6 +639,10 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
           limits
           peer_filter_parameters)
     in
+    let (_ : Lwt_exit.clean_up_callback_id) =
+      Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _exit_status ->
+          Gossipsub.Worker.shutdown gs_worker)
+    in
     Gossipsub.Worker.start [] gs_worker ;
     gs_worker
   in
