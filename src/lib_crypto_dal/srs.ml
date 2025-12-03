@@ -397,7 +397,7 @@ module Internal_for_tests = struct
     in
     (* Mainnet parameters *)
     let default_params =
-      Print.{slot = [126_944]; page = [3967]; redundancy = [8]; shards = [512]}
+      Print.{slot = [507_776]; page = [3967]; redundancy = [8]; shards = [512]}
     in
     (* Some additionnal parameters used in tests *)
     let test_params =
