@@ -113,6 +113,7 @@ let job_script_snapshot_alpha_and_link =
         "scripts/snapshot_alpha.sh";
         "scripts/user_activated_upgrade.sh";
       ]
+    ~needs_legacy:needs_cache_from_x86_64_build_jobs
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
     ~dune_cache:dune_cache_pull_from_pipeline
