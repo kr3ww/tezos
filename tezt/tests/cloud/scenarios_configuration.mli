@@ -55,6 +55,7 @@ module DAL : sig
     attestation_lag : int option;
     traps_fraction : Q.t option;
     publish_slots_regularly : bool;
+    stresstest : Stresstest.t option;
   }
 
   val encoding : t Data_encoding.t
