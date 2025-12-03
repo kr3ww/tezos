@@ -203,8 +203,8 @@ let validate_new_head w hash (header : Block_header.t)
             {verbosity = Debug}
               (profiling_validate_new_head_prefix
                  hash
-                 ["operation fetching from peer"])]
-      | operation_hashes ->
+                 ["operation fetching without ophs and CA from peer"])]
+      | operation_hashes -> (
           (* Validate block from New_head with operations_hashes *)
           (* Format.eprintf *)
           (*   "@. NEW HEAD with %d operations %s@." *)
@@ -216,110 +216,160 @@ let validate_new_head w hash (header : Block_header.t)
           (*         "WITH CONSENSUS AGGREGATE %a" *)
           (*         Operation_hash.pp *)
           (*         (Operation.hash op)) ; *)
-          let is_consensus_aggregate_hash hash =
-            match consensus_aggregate_opt with
-            | None -> false
-            | Some consensus_aggregate ->
-                if
-                  Operation_hash.equal hash (Operation.hash consensus_aggregate)
-                then
+          match consensus_aggregate_opt with
+          | None ->
+              let* b =
+                List.for_all_ep
+                  (List.for_all_ep (fun operation_hash ->
+                       let*! op_opt =
+                         Distributed_db.Operation.read_opt
+                           pv.parameters.chain_db
+                           operation_hash
+                       in
+                       match op_opt with
+                       | Some _op -> return_true
+                       | None -> return_false))
+                  operation_hashes
+              in
+              if b then
+                List.mapi_ep
+                  (fun i operation_hashes ->
+                    let* operations =
+                      List.map_es
+                        (fun operation_hash ->
+                          let*! op_opt =
+                            Distributed_db.Operation.read_opt
+                              pv.parameters.chain_db
+                              operation_hash
+                          in
+                          match op_opt with
+                          | Some op ->
+                              (* Format.eprintf *)
+                              (*   "Operation %a already known in mempool@." *)
+                              (*   Operation_hash.pp *)
+                              (*   operation_hash ; *)
+                              (* The operation is already known in the mempool *)
+                              return op
+                          | None ->
+                              (* Format.eprintf *)
+                              (*   "Operation %a NOT already known in mempool, \ *)
+                            (*    fetching@." *)
+                              (*   Operation_hash.pp *)
+                              (*   operation_hash ; *)
+                              assert false
+                          (* protect ~canceler:(Worker.canceler w) (fun () -> *)
+                          (*     Distributed_db.Operation.fetch *)
+                          (*       ~timeout: *)
+                          (*         pv.parameters.limits.block_operations_timeout *)
+                          (*       pv.parameters.chain_db *)
+                          (*       ~peer:pv.peer_id *)
+                          (*       operation_hash *)
+                          (*       ()) *))
+                        operation_hashes
+                    in
+                    let*! _b =
+                      Distributed_db.Operations.inject
+                        pv.parameters.chain_db
+                        (hash, i)
+                        operations
+                    in
+                    (* if not b then *)
+                    (*   Format.eprintf "already known in the block operations db@." ; *)
+                    return operations)
+                  operation_hashes
+                [@profiler.span_s
+                  {verbosity = Debug}
+                    (profiling_validate_new_head_prefix
+                       hash
+                       ["operation fetching without CA from mempool"])]
+              else
+                (* Format.eprintf "NOT FOUND, fetch everything.@." ; *)
+                (* Validate block from New_branch without operation_hashes *)
+                List.map_ep
+                  (fun i ->
+                    protect ~canceler:(Worker.canceler w) (fun () ->
+                        Distributed_db.Operations.fetch
+                          ~timeout:pv.parameters.limits.block_operations_timeout
+                          pv.parameters.chain_db
+                          ~peer:pv.peer_id
+                          (hash, i)
+                          header.shell.operations_hash))
+                  (0 -- (header.shell.validation_passes - 1))
+                [@profiler.span_s
+                  {verbosity = Debug}
+                    (profiling_validate_new_head_prefix
+                       hash
+                       ["operation fetching without CA from peer"])]
+          | Some consensus_aggregate ->
+              let consensus_aggregate_hash =
+                Operation.hash consensus_aggregate
+              in
+              let is_consensus_aggregate_hash hash =
+                if Operation_hash.equal hash consensus_aggregate_hash then
                   (* Format.eprintf "consensus_aggregate Known@." ; *)
                   true
                 else false
-          in
-          let get_consensus_aggreagate () =
-            match consensus_aggregate_opt with
-            | Some consensus_aggregate -> consensus_aggregate
-            | None -> assert false
-          in
-          let* b =
-            List.for_all_ep
-              (List.for_all_ep (fun operation_hash ->
-                   if is_consensus_aggregate_hash operation_hash then
-                     return_true
-                   else
-                     let*! op_opt =
-                       Distributed_db.Operation.read_opt
-                         pv.parameters.chain_db
-                         operation_hash
-                     in
-                     match op_opt with
-                     | Some _op -> return_true
-                     | None -> return_false))
-              operation_hashes
-          in
-          if b then
-            List.mapi_ep
-              (fun i operation_hashes ->
-                let* operations =
-                  List.map_es
-                    (fun operation_hash ->
-                      if is_consensus_aggregate_hash operation_hash then
-                        return (get_consensus_aggreagate ())
-                      else
-                        let*! op_opt =
-                          Distributed_db.Operation.read_opt
-                            pv.parameters.chain_db
-                            operation_hash
-                        in
-                        match op_opt with
-                        | Some op ->
-                            (* Format.eprintf *)
-                            (*   "Operation %a already known in mempool@." *)
-                            (*   Operation_hash.pp *)
-                            (*   operation_hash ; *)
-                            (* The operation is already known in the mempool *)
-                            return op
-                        | None ->
-                            (* Format.eprintf *)
-                            (*   "Operation %a NOT already known in mempool, \ *)
-                            (*    fetching@." *)
-                            (*   Operation_hash.pp *)
-                            (*   operation_hash ; *)
-                            assert false
-                        (* protect ~canceler:(Worker.canceler w) (fun () -> *)
-                        (*     Distributed_db.Operation.fetch *)
-                        (*       ~timeout: *)
-                        (*         pv.parameters.limits.block_operations_timeout *)
-                        (*       pv.parameters.chain_db *)
-                        (*       ~peer:pv.peer_id *)
-                        (*       operation_hash *)
-                        (*       ()) *))
-                    operation_hashes
-                in
-                let*! _b =
-                  Distributed_db.Operations.inject
-                    pv.parameters.chain_db
-                    (hash, i)
-                    operations
-                in
-                (* if not b then *)
-                (*   Format.eprintf "already known in the block operations db@." ; *)
-                return operations)
-              operation_hashes
-            [@profiler.span_s
-              {verbosity = Debug}
-                (profiling_validate_new_head_prefix
-                   hash
-                   ["operation fetching from mempool"])]
-          else
-            (* Format.eprintf "NOT FOUND, fetch everything.@." ; *)
-            (* Validate block from New_branch without operation_hashes *)
-            List.map_ep
-              (fun i ->
-                protect ~canceler:(Worker.canceler w) (fun () ->
-                    Distributed_db.Operations.fetch
-                      ~timeout:pv.parameters.limits.block_operations_timeout
-                      pv.parameters.chain_db
-                      ~peer:pv.peer_id
-                      (hash, i)
-                      header.shell.operations_hash))
-              (0 -- (header.shell.validation_passes - 1))
-            [@profiler.span_s
-              {verbosity = Debug}
-                (profiling_validate_new_head_prefix
-                   hash
-                   ["operation fetching from peer"])]
+              in
+              (List.mapi_ep
+                 (fun i operation_hashes ->
+                   let* operations =
+                     List.map_ep
+                       (fun operation_hash ->
+                         if is_consensus_aggregate_hash operation_hash then
+                           return consensus_aggregate
+                         else
+                           let*! op_opt =
+                             Distributed_db.Operation.read_opt
+                               pv.parameters.chain_db
+                               operation_hash
+                           in
+                           match op_opt with
+                           | Some op ->
+                               (* Format.eprintf *)
+                               (*   "Operation %a already known in mempool@." *)
+                               (*   Operation_hash.pp *)
+                               (*   operation_hash ; *)
+                               (* The operation is already known in the mempool *)
+                               return op
+                           | None ->
+                               (* Format.eprintf *)
+                               (*   "Operation %a NOT already known in mempool, \ *)
+                               (*    fetching@." *)
+                               (*   Operation_hash.pp *)
+                               (*   operation_hash ; *)
+                               (* assert false *)
+                               protect ~canceler:(Worker.canceler w) (fun () ->
+                                   Distributed_db.Operation.fetch
+                                     ~timeout:
+                                       pv.parameters.limits
+                                         .block_operations_timeout
+                                     pv.parameters.chain_db
+                                     ~peer:pv.peer_id
+                                     operation_hash
+                                     ())
+                               [@profiler.span_s
+                                 {verbosity = Debug}
+                                   (profiling_validate_new_head_prefix
+                                      hash
+                                      ["operation fetching with CA from peer"])]
+                           (* TODO: should clear_or_cancel operations in mempool db *))
+                       operation_hashes
+                   in
+                   let*! _b =
+                     Distributed_db.Operations.inject
+                       pv.parameters.chain_db
+                       (hash, i)
+                       operations
+                   in
+                   (* if not b then *)
+                   (*   Format.eprintf "already known in the block operations db@." ; *)
+                   return operations)
+                 operation_hashes
+               [@profiler.span_s
+                 {verbosity = Debug}
+                   (profiling_validate_new_head_prefix
+                      hash
+                      ["operation fetching with CA from mempool"])]))
     in
 
     (* We redo a check for the fitness here because while waiting for the
