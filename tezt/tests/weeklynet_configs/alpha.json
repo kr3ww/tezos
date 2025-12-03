@@ -72,7 +72,6 @@
     "cache_stake_distribution_cycles": 5,
     "cache_sampler_state_cycles": 5,
     "dal_parametric": {
-        "feature_enable": true,
         "incentives_enable": false,
         "number_of_slots": 32,
         "attestation_lag": 8,
