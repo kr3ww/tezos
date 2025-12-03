@@ -53,7 +53,7 @@ let parameters_for_a_level () =
   let previous_parameters_to_current previous_parameters =
     let Constants_parametric_previous_repr.
           {
-            feature_enable;
+            feature_enable = _;
             incentives_enable;
             number_of_slots;
             attestation_lag;
@@ -67,7 +67,6 @@ let parameters_for_a_level () =
     in
     Constants_parametric_repr.
       {
-        feature_enable;
         incentives_enable;
         number_of_slots;
         attestation_lag;

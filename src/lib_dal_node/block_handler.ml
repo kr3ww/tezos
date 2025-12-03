@@ -629,19 +629,17 @@ let process_block ctxt cctxt l1_crawler proto_parameters finalized_shell_header
     Node_context.get_plugin_and_parameters_for_level ctxt ~level:pred_level
   in
   let* () =
-    if proto_parameters.Types.feature_enable then
-      if Node_context.is_bootstrap_node ctxt then return_unit
-      else
-        process_finalized_block_data
-          ctxt
-          cctxt
-          store
-          ~prev_proto_parameters
-          ~proto_parameters
-          block_level
-          (module Plugin)
-        [@profiler.record_s {verbosity = Notice} "process_finalized_block_data"]
-    else return_unit
+    if Node_context.is_bootstrap_node ctxt then return_unit
+    else
+      process_finalized_block_data
+        ctxt
+        cctxt
+        store
+        ~prev_proto_parameters
+        ~proto_parameters
+        block_level
+        (module Plugin)
+      [@profiler.record_s {verbosity = Notice} "process_finalized_block_data"]
   in
   let*? block_round = Plugin.get_round finalized_shell_header.fitness in
   Dal_metrics.layer1_block_finalized ~block_level ;
@@ -704,11 +702,7 @@ let new_finalized_payload_level ctxt cctxt block_level =
       Node_context.get_plugin_and_parameters_for_level ctxt ~level:block_level
     in
     let store = Node_context.get_store ctxt in
-    let* () =
-      if proto_parameters.Types.feature_enable then
-        may_update_topics ctxt proto_parameters ~block_level
-      else return_unit
-    in
+    let* () = may_update_topics ctxt proto_parameters ~block_level in
     (process_commitments
        ctxt
        cctxt
@@ -750,24 +744,21 @@ let new_finalized_head ctxt cctxt l1_crawler cryptobox finalized_block_hash
      level + attestation_lag - 1). This is in particular used by GS
      messages ids validation that cannot depend on Lwt. *)
   let* () =
-    if not proto_parameters.feature_enable then return_unit
-    else
-      let attestation_level =
-        Int32.(
-          pred @@ add level (of_int proto_parameters.Types.attestation_lag))
-      in
-      (* Note that, when the baker and DAL node are synchronized, then if
-         the baker is at level L, then in this function `block_level = L - 2`.
-         We therefore need the committee at `block_level + 2`. So, as long as
-         `attestation_lag > 2`, there should be no issue. *)
-      let* (committee : (int trace * int) Signature.Public_key_hash.Map.t) =
-        Node_context.fetch_committees ctxt ~level:attestation_level
-      in
-      Attestable_slots.may_notify_not_in_committee
-        ctxt
-        committee
-        ~attestation_level ;
-      return_unit
+    let attestation_level =
+      Int32.(pred @@ add level (of_int proto_parameters.Types.attestation_lag))
+    in
+    (* Note that, when the baker and DAL node are synchronized, then if
+       the baker is at level L, then in this function `block_level = L - 2`.
+       We therefore need the committee at `block_level + 2`. So, as long as
+       `attestation_lag > 2`, there should be no issue. *)
+    let* (committee : (int trace * int) Signature.Public_key_hash.Map.t) =
+      Node_context.fetch_committees ctxt ~level:attestation_level
+    in
+    Attestable_slots.may_notify_not_in_committee
+      ctxt
+      committee
+      ~attestation_level ;
+    return_unit
   in
   Gossipsub.Worker.Validate_message_hook.set_batch
     (Message_validation.gossipsub_batch_validation

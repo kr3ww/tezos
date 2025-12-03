@@ -67,7 +67,7 @@ module Plugin = struct
     let open Lwt_result_syntax in
     let* parametric = parametric_constants chain block ctxt in
     let {
-      Constants.Parametric.feature_enable;
+      Constants.Parametric.feature_enable = _;
       incentives_enable;
       number_of_slots;
       attestation_lag;
@@ -81,8 +81,7 @@ module Plugin = struct
     in
     return
       {
-        Tezos_dal_node_services.Types.feature_enable;
-        incentives_enable;
+        Tezos_dal_node_services.Types.incentives_enable;
         number_of_slots;
         attestation_lag;
         attestation_threshold;

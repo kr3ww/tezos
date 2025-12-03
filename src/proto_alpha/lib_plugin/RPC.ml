@@ -3131,10 +3131,8 @@ module Dal = struct
       ~chunked:false
       S.dal_commitments_history
       (fun ctxt () () ->
-        if (Constants.parametric ctxt).dal.feature_enable then
-          let+ result = Dal.Slots_storage.get_slot_headers_history ctxt in
-          Option.some result
-        else return_none)
+        let+ result = Dal.Slots_storage.get_slot_headers_history ctxt in
+        Option.some result)
 
   let dal_commitments_history ctxt block =
     RPC_context.make_call0 S.dal_commitments_history ctxt block () ()

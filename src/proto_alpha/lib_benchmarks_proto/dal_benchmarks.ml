@@ -76,9 +76,7 @@ module Publish_commitment : Benchmark.S = struct
   let make_bench rng_state (config : config) () : workload Generator.benchmark =
     let open Lwt_result_wrap_syntax in
     let bench_promise =
-      let dal =
-        {Default_parameters.constants_mainnet.dal with feature_enable = true}
-      in
+      let dal = Default_parameters.constants_mainnet.dal in
       let* ctxt, _ = Execution_context.make ~dal ~rng_state () in
       let* cryptobox =
         match Tezos_crypto_dal.Cryptobox.make config with

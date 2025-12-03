@@ -49,7 +49,7 @@ module Plugin = struct
     let open Lwt_result_syntax in
     let* parametric = parametric_constants chain block ctxt in
     let {
-      Constants.Parametric.feature_enable;
+      Constants.Parametric.feature_enable = _;
       incentives_enable;
       number_of_slots;
       attestation_lag;
@@ -60,8 +60,7 @@ module Plugin = struct
     in
     return
       {
-        Tezos_dal_node_services.Types.feature_enable;
-        incentives_enable;
+        Tezos_dal_node_services.Types.incentives_enable;
         number_of_slots;
         attestation_lag;
         attestation_threshold;
@@ -321,20 +320,13 @@ module Plugin = struct
         Int32.sub attested_level (Int32.of_int attestation_lag)
       in
       (* 1. There are no cells for [published_level = 0]. *)
-      if published_level <= 0l then return []
+      if published_level <= 1l then return []
       else
-        let* feature_enable, prev_number_of_slots =
-          if published_level = 1l then
-            (* For this level, cannot retrieve the constants (as [pred
-               publication_level = 0]), but dummy values will suffice. *)
-            return (false, 0)
-          else
-            let* prev_constants =
-              Lazy.force pred_publication_level_dal_constants
-            in
-            return
-              ( prev_constants.Tezos_dal_node_services.Types.feature_enable,
-                prev_constants.number_of_slots )
+        let* prev_number_of_slots =
+          let* prev_constants =
+            Lazy.force pred_publication_level_dal_constants
+          in
+          return prev_constants.Tezos_dal_node_services.Types.number_of_slots
         in
         let cpctxt = new Protocol_client_context.wrap_rpc_context ctxt in
         (* 2. We retrieve the last cell of the DAL skip list from the context,
@@ -352,46 +344,40 @@ module Plugin = struct
           @@ Option.value previous_cell_opt ~default:Dal.Slots_history.genesis
         in
         let* attested_slot_headers =
-          if not feature_enable then
-            (* There are no published headers, because the DAL was not enabled,
-               and therefore there are no attested headers. *)
-            return []
-          else
-            (* 3. We retrieve the slot headers published at level [level -
+          (* 3. We retrieve the slot headers published at level [level -
                attestation_lag] from the context. *)
-            let* published_slot_headers =
-              if published_level = 1l then return []
-              else
-                Plugin.RPC.Dal.dal_published_slot_headers
-                  cpctxt
-                  (`Main, `Level published_level)
-                  ()
+          let* published_slot_headers =
+            if published_level = 1l then return []
+            else
+              Plugin.RPC.Dal.dal_published_slot_headers
+                cpctxt
+                (`Main, `Level published_level)
+                ()
+          in
+          (* 4. We retrieve the bitset of attested slots at level [level]. *)
+          let* attested_slots =
+            let*? metadata =
+              Option.to_result
+                block_info.metadata
+                ~none:
+                  (TzTrace.make
+                 @@ Layer1_services.Cannot_read_block_metadata block_info.hash)
             in
-            (* 4. We retrieve the bitset of attested slots at level [level]. *)
-            let* attested_slots =
-              let*? metadata =
-                Option.to_result
-                  block_info.metadata
-                  ~none:
-                    (TzTrace.make
-                   @@ Layer1_services.Cannot_read_block_metadata block_info.hash
-                    )
-              in
-              return metadata.protocol_data.dal_attestation
-            in
-            let is_slot_attested slot =
-              Dal.Attestation.is_attested
-                attested_slots
-                slot.Dal.Slot.Header.id.index
-            in
-            (* 5. We filter the list of slot headers published at [level -
+            return metadata.protocol_data.dal_attestation
+          in
+          let is_slot_attested slot =
+            Dal.Attestation.is_attested
+              attested_slots
+              slot.Dal.Slot.Header.id.index
+          in
+          (* 5. We filter the list of slot headers published at [level -
                attestation_lag] and keep only those attested at level [level]. *)
-            let attested_slot_headers, _attested_slots_bitset =
-              Dal.Slot.compute_attested_slot_headers
-                ~is_slot_attested
-                published_slot_headers
-            in
-            return attested_slot_headers
+          let attested_slot_headers, _attested_slots_bitset =
+            Dal.Slot.compute_attested_slot_headers
+              ~is_slot_attested
+              published_slot_headers
+          in
+          return attested_slot_headers
         in
         let*? published_level =
           Raw_level.of_int32 published_level |> Environment.wrap_tzresult

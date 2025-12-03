@@ -90,21 +90,19 @@ module Make_fueled (F : Fuel.S) : FUELED_PVM with type fuel = F.t = struct
     let metadata = metadata node_ctxt in
     let dal_attested_slots_validity_lag =
       match constants.sc_rollup.reveal_activation_level with
-      | Some reveal_activation_level when constants.dal.feature_enable ->
+      | Some reveal_activation_level ->
           Int32.to_int reveal_activation_level.dal_attested_slots_validity_lag
-      | _ -> max_int
+      | None -> max_int
     in
     let* dal_activation_level =
-      if constants.dal.feature_enable then
-        match constants.sc_rollup.reveal_activation_level with
-        | None -> return_none
-        | Some reveal_activation_level ->
-            let*? level =
-              Raw_level.of_int32 reveal_activation_level.dal_parameters
-              |> Environment.wrap_tzresult
-            in
-            return_some level
-      else return_none
+      match constants.sc_rollup.reveal_activation_level with
+      | None -> return_none
+      | Some reveal_activation_level ->
+          let*? level =
+            Raw_level.of_int32 reveal_activation_level.dal_parameters
+            |> Environment.wrap_tzresult
+          in
+          return_some level
     in
     let dal_parameters =
       Sc_rollup.Dal_parameters.

@@ -447,11 +447,8 @@ let game_move ctxt rollup ~player ~opponent ~step ~choice =
   in
   let* ctxt, metadata = Sc_rollup_storage.get_metadata ctxt rollup in
   let constants = Constants_storage.parametric ctxt in
-  let dal = constants.dal in
   let dal_activation_level =
-    if dal.feature_enable then
-      Some constants.sc_rollup.reveal_activation_level.dal_parameters
-    else None
+    Some constants.sc_rollup.reveal_activation_level.dal_parameters
   in
   let dal_attested_slots_validity_lag =
     constants.sc_rollup.reveal_activation_level.dal_attested_slots_validity_lag

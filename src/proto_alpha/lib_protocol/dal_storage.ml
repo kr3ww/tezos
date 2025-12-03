@@ -20,7 +20,7 @@ let save_parameters ctxt
   let previous_parameters : Constants_parametric_repr.dal =
     let Constants_parametric_previous_repr.
           {
-            feature_enable;
+            feature_enable = _;
             incentives_enable;
             number_of_slots;
             attestation_lag;
@@ -33,7 +33,6 @@ let save_parameters ctxt
       previous_parameters
     in
     {
-      feature_enable;
       incentives_enable;
       number_of_slots;
       attestation_lag;

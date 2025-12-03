@@ -53,7 +53,7 @@ let page_info_from_pvm_state constants (node_ctxt : _ Node_context.t)
   in
   let* dal_activation_level, dal_attested_slots_validity_lag =
     match constants.sc_rollup.reveal_activation_level with
-    | Some reveal_activation_level when constants.dal.feature_enable ->
+    | Some reveal_activation_level ->
         let*? level =
           Raw_level.of_int32 reveal_activation_level.dal_parameters
           |> Environment.wrap_tzresult
@@ -62,7 +62,7 @@ let page_info_from_pvm_state constants (node_ctxt : _ Node_context.t)
           ( Some level,
             Int32.to_int reveal_activation_level.dal_attested_slots_validity_lag
           )
-    | _ -> return (None, max_int)
+    | None -> return (None, max_int)
   in
   let*! input_request =
     let open (val Pvm.of_kind node_ctxt.kind) in
@@ -149,7 +149,7 @@ let generate_proof (node_ctxt : _ Node_context.t)
   let dal_number_of_slots = dal_l1_parameters.number_of_slots in
   let* dal_activation_level, dal_attested_slots_validity_lag =
     match constants.sc_rollup.reveal_activation_level with
-    | Some reveal_activation_level when dal_l1_parameters.feature_enable ->
+    | Some reveal_activation_level ->
         let*? level =
           Raw_level.of_int32 reveal_activation_level.dal_parameters
           |> Environment.wrap_tzresult
@@ -158,7 +158,7 @@ let generate_proof (node_ctxt : _ Node_context.t)
           ( Some level,
             Int32.to_int reveal_activation_level.dal_attested_slots_validity_lag
           )
-    | _ -> return (None, max_int)
+    | None -> return (None, max_int)
   in
   let state = PVM.Ctxt_wrapper.of_node_pvmstate start_state in
   let* page_info =

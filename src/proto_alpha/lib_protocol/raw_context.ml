@@ -1050,7 +1050,6 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
         let* c = get_constants ctxt in
         let dal =
           let ({
-                 feature_enable;
                  incentives_enable;
                  number_of_slots;
                  attestation_lag;
@@ -1064,8 +1063,7 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
             c.dal
           in
           {
-            Constants_parametric_repr.feature_enable;
-            incentives_enable;
+            Constants_parametric_repr.incentives_enable;
             number_of_slots;
             attestation_lag;
             attestation_threshold;
@@ -1349,7 +1347,7 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
         let*! c = get_previous_protocol_constants ctxt in
         let dal =
           let ({
-                 feature_enable;
+                 feature_enable = _;
                  incentives_enable;
                  number_of_slots;
                  attestation_lag = _;
@@ -1363,8 +1361,7 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
             c.dal
           in
           {
-            Constants_parametric_repr.feature_enable;
-            incentives_enable;
+            Constants_parametric_repr.incentives_enable;
             number_of_slots;
             attestation_lag = 5;
             attestation_threshold;
@@ -2268,15 +2265,9 @@ module Dal = struct
       ~threshold
       ~number_of_shards
 
-  let assert_feature_enabled ctxt =
-    let constants = constants ctxt in
-    error_unless
-      Compare.Bool.(constants.dal.feature_enable = true)
-      Dal_errors_repr.Dal_feature_disabled
+  let assert_feature_enabled _ctxt = Result_syntax.return_unit
 
-  let only_if_feature_enabled ctxt ~default f =
-    let constants = constants ctxt in
-    if constants.dal.feature_enable then f ctxt else default ctxt
+  let only_if_feature_enabled ctxt ~default:_ f = f ctxt
 
   let assert_incentives_enabled ctxt =
     let constants = constants ctxt in

@@ -1017,9 +1017,7 @@ let make_pvm_with_context_and_state (type context state)
 
       let dal_activation_level =
         let constants = Default_parameters.constants_test in
-        if constants.dal.feature_enable then
-          Some constants.sc_rollup.reveal_activation_level.dal_parameters
-        else None
+        Some constants.sc_rollup.reveal_activation_level.dal_parameters
 
       let dal_attested_slots_validity_lag =
         let constants = Default_parameters.constants_test in

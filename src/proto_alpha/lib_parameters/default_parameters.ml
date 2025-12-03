@@ -155,7 +155,6 @@ let default_cryptobox_parameters =
 let default_dal =
   Constants.Parametric.
     {
-      feature_enable = true;
       incentives_enable = true;
       number_of_slots = 32;
       attestation_lag = 5;
@@ -205,18 +204,7 @@ let constants_mainnet : Constants.Parametric.t =
       ~consensus_committee_size
       ~dal_rewards_ratio:default_dal.rewards_ratio
   in
-  let dal_activation_level =
-    if default_dal.feature_enable then Raw_level.succ Raw_level.root
-    else
-      (* Deactivate the reveal if the dal is not enabled. *)
-      (* https://gitlab.com/tezos/tezos/-/issues/5968
-         Encoding error with Raw_level
-
-         We set the activation level to [pred max_int] to deactivate
-         the feature. The [pred] is needed to not trigger an encoding
-         exception with the value [Int32.int_min] (see tezt/tests/mockup.ml). *)
-      Raw_level.of_int32_exn Int32.(pred max_int)
-  in
+  let dal_activation_level = Raw_level.succ Raw_level.root in
   let dal_attested_slots_validity_lag =
     (* A rollup node shouldn't import a page of an attested slot whose attested
        level is too far in the past w.r.t. the current level. Importation window

@@ -46,7 +46,6 @@ let between_zero_and_excluding_one_q_encoding =
   q_encoding (fun num den -> Compare.Z.(num >= Z.zero && num < den))
 
 type dal = {
-  feature_enable : bool;
   incentives_enable : bool;
   number_of_slots : int;
   attestation_lag : int;
@@ -80,7 +79,6 @@ let dal_encoding =
   let open Data_encoding in
   conv
     (fun {
-           feature_enable;
            incentives_enable;
            number_of_slots;
            attestation_lag;
@@ -91,8 +89,7 @@ let dal_encoding =
            traps_fraction;
          }
        ->
-      ( ( feature_enable,
-          incentives_enable,
+      ( ( incentives_enable,
           number_of_slots,
           attestation_lag,
           attestation_threshold,
@@ -100,8 +97,7 @@ let dal_encoding =
           rewards_ratio,
           traps_fraction ),
         cryptobox_parameters ))
-    (fun ( ( feature_enable,
-             incentives_enable,
+    (fun ( ( incentives_enable,
              number_of_slots,
              attestation_lag,
              attestation_threshold,
@@ -111,7 +107,6 @@ let dal_encoding =
            cryptobox_parameters )
        ->
       {
-        feature_enable;
         incentives_enable;
         number_of_slots;
         attestation_lag;
@@ -122,8 +117,7 @@ let dal_encoding =
         traps_fraction;
       })
     (merge_objs
-       (obj8
-          (req "feature_enable" bool)
+       (obj7
           (req "incentives_enable" bool)
           (req "number_of_slots" uint16)
           (req "attestation_lag" uint8)

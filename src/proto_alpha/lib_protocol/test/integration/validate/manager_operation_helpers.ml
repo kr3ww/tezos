@@ -386,7 +386,8 @@ let manager_parameters : Parameters.t -> ctxt_req -> Parameters.t =
     | Some gb -> gb
     | None -> Default_parameters.constants_mainnet.hard_gas_limit_per_block
   in
-  let dal = {params.constants.dal with feature_enable = flags.dal} in
+  let dal = params.constants.dal in
+  ignore flags.dal ;
   let sc_rollup =
     {params.constants.sc_rollup with arith_pvm_enable = flags.scoru_arith}
   in

@@ -669,9 +669,7 @@ let prepare_initial_context_params ?consensus_committee_size
       ~default:constants.sc_rollup.private_enable
       sc_rollup_private_enable
   in
-  let dal_enable =
-    Option.value ~default:constants.dal.feature_enable dal_enable
-  in
+  ignore dal_enable ;
 
   let dal_incentives_enable =
     Option.value ~default:constants.dal.incentives_enable dal_incentives_enable
@@ -734,12 +732,7 @@ let prepare_initial_context_params ?consensus_committee_size
           private_enable = sc_rollup_private_enable;
           riscv_pvm_enable = sc_rollup_riscv_pvm_enable;
         };
-      dal =
-        {
-          dal with
-          feature_enable = dal_enable;
-          incentives_enable = dal_incentives_enable;
-        };
+      dal = {dal with incentives_enable = dal_incentives_enable};
       zk_rollup = {constants.zk_rollup with enable = zk_rollup_enable};
       adaptive_issuance;
       hard_gas_limit_per_block;

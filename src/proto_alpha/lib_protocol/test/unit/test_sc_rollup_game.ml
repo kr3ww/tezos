@@ -244,9 +244,7 @@ let test_invalid_serialized_inbox_proof () =
   let dal_snapshot = Dal.Slots_history.genesis in
   let constants = Default_parameters.constants_mainnet in
   let dal_activation_level =
-    if constants.dal.feature_enable then
-      Some constants.sc_rollup.reveal_activation_level.dal_parameters
-    else None
+    Some constants.sc_rollup.reveal_activation_level.dal_parameters
   in
   let dal_attested_slots_validity_lag =
     constants.sc_rollup.reveal_activation_level.dal_attested_slots_validity_lag

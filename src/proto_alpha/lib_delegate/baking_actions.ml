@@ -500,17 +500,11 @@ let dal_checks_and_warnings state =
 
 let only_if_dal_feature_enabled state ~default_value f =
   let open Lwt_result_syntax in
-  let open Constants in
-  let Parametric.{dal = {feature_enable; _}; _} =
-    state.global_state.constants.parametric
-  in
-  if feature_enable then
-    let*! () = dal_checks_and_warnings state in
-    Option.fold
-      ~none:(return default_value)
-      ~some:f
-      state.global_state.dal_node_rpc_ctxt
-  else return default_value
+  let*! () = dal_checks_and_warnings state in
+  Option.fold
+    ~none:(return default_value)
+    ~some:f
+    state.global_state.dal_node_rpc_ctxt
 
 let process_dal_rpc_result state delegate level round =
   let open Lwt_result_syntax in
