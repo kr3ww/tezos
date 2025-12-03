@@ -3058,7 +3058,7 @@ etherlink.capacity_benchmark:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_very_high_cpu_ramfs
   rules:
   - changes:
     - etherlink.mk

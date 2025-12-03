@@ -302,6 +302,8 @@ let job_benchmark =
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
     ~cargo_target_caches:true
+    ~cpu:Very_high
+    ~storage:Ramfs
     ~needs_legacy:
       [
         ( Artifacts,

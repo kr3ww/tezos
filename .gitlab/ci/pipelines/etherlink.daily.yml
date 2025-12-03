@@ -581,7 +581,7 @@ etherlink.capacity_benchmark:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_very_high_cpu_ramfs
   needs:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
