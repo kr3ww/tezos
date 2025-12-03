@@ -144,7 +144,7 @@ module Advertise : sig
       [Current_head (chain_id, head_header, operation_hashes)] message to all known
       active peers for this chain. [chain_id] is
       the identifier for this [chain_db]. *)
-  val current_head : chain_db -> Store.Block.t -> unit
+  (* val current_head : chain_db -> Store.Block.t -> unit *)
 
   val current_mempool : chain_db -> ?mempool:Mempool.t -> Store.Block.t -> unit
 

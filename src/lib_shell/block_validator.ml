@@ -442,24 +442,33 @@ let on_validation_request w
                       in
                       let consensus_aggregate_opt =
                         match consensus_aggregate_opt with
-                        | None -> None
+                        | None ->
+                            (* Format.eprintf "@.CONSENSUS AGGREGATE NONE@.@." ; *)
+                            None
                         | Some consensus_aggregate_opt ->
-                            Stdlib.List.fold_left2
-                              (fun acc ophs ops ->
-                                Stdlib.List.fold_left2
-                                  (fun acc oph op ->
-                                    if
-                                      Operation_hash.equal
-                                        oph
-                                        consensus_aggregate_opt
-                                    then Some op
-                                    else acc)
-                                  acc
-                                  ophs
-                                  ops)
-                              None
-                              operation_hashes
-                              operations
+                            (* Format.eprintf "@.CONSENSUS AGGREGATE SOME" ; *)
+                            let res =
+                              Stdlib.List.fold_left2
+                                (fun acc ophs ops ->
+                                  Stdlib.List.fold_left2
+                                    (fun acc oph op ->
+                                      if
+                                        Operation_hash.equal
+                                          oph
+                                          consensus_aggregate_opt
+                                      then Some op
+                                      else acc)
+                                    acc
+                                    ophs
+                                    ops)
+                                None
+                                operation_hashes
+                                operations
+                            in
+                            (* (match res with *)
+                            (* | None -> Format.eprintf " LOOSED@.@." *)
+                            (* | Some _ -> Format.eprintf " FOUND@.@.") ; *)
+                            res
                       in
                       Distributed_db.Advertise.validated_head
                         chain_db

@@ -479,16 +479,16 @@ module Request = struct
 end
 
 module Advertise = struct
-  let current_head chain_db head =
-    let chain_id = Store.Chain.chain_id chain_db.reader_chain_db.chain_store in
-    P2p.broadcast
-      chain_db.global_db.p2p
-      chain_db.reader_chain_db.active_connections
-      (Message.Current_head
-         ( chain_id,
-           Store.Block.header head,
-           Store.Block.all_operation_hashes head,
-           None (* TODO *) ))
+  (* let current_head chain_db head = *)
+  (*   let chain_id = Store.Chain.chain_id chain_db.reader_chain_db.chain_store in *)
+  (*   P2p.broadcast *)
+  (*     chain_db.global_db.p2p *)
+  (*     chain_db.reader_chain_db.active_connections *)
+  (*     (Message.Current_head *)
+  (*        ( chain_id, *)
+  (*          Store.Block.header head, *)
+  (*          Store.Block.all_operation_hashes head, *)
+  (*          None (\* TODO *\) )) *)
 
   let current_mempool chain_db ?(mempool = Mempool.empty) head =
     let chain_id = Store.Chain.chain_id chain_db.reader_chain_db.chain_store in

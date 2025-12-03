@@ -530,10 +530,10 @@ let on_validation_request w peer start_testchain active_chains spawn_child block
   else
     let* previous = Store.Chain.set_head chain_store block in
     () [@profiler.overwrite profiling_section (`Block block, [])] ;
-    let () =
-      if is_bootstrapped nv then
-        Distributed_db.Advertise.current_head nv.chain_db block
-    in
+    (* let () = *)
+    (*   if is_bootstrapped nv then *)
+    (*     Distributed_db.Advertise.current_head nv.chain_db block *)
+    (* in *)
     let*! () =
       if start_testchain then
         may_switch_test_chain w active_chains spawn_child chain_store block

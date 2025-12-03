@@ -218,6 +218,7 @@ let validate_new_head w hash (header : Block_header.t)
           (*         (Operation.hash op)) ; *)
           match consensus_aggregate_opt with
           | None ->
+              (* Format.eprintf "WITHOUT consensus_aggregate Known@." ; *)
               let* b =
                 List.for_all_ep
                   (List.for_all_ep (fun operation_hash ->
@@ -253,7 +254,7 @@ let validate_new_head w hash (header : Block_header.t)
                           | None ->
                               (* Format.eprintf *)
                               (*   "Operation %a NOT already known in mempool, \ *)
-                            (*    fetching@." *)
+                              (*    fetching@." *)
                               (*   Operation_hash.pp *)
                               (*   operation_hash ; *)
                               assert false
@@ -301,13 +302,12 @@ let validate_new_head w hash (header : Block_header.t)
                        hash
                        ["operation fetching without CA from peer"])]
           | Some consensus_aggregate ->
+              (* Format.eprintf "WITH consensus_aggregate Known@." ; *)
               let consensus_aggregate_hash =
                 Operation.hash consensus_aggregate
               in
               let is_consensus_aggregate_hash hash =
-                if Operation_hash.equal hash consensus_aggregate_hash then
-                  (* Format.eprintf "consensus_aggregate Known@." ; *)
-                  true
+                if Operation_hash.equal hash consensus_aggregate_hash then true
                 else false
               in
               (List.mapi_ep

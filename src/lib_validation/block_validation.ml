@@ -508,8 +508,9 @@ module Make (Proto : Protocol_plugin.T) = struct
                 return (hash, op, check_signature)))
       operations
 
-  let may_get_consensus_aggregate_opt op oph =
-    if Proto.Plugin.is_consensus_aggregate op then Some oph else None
+  let may_get_consensus_aggregate_opt op oph = function
+    | None -> if Proto.Plugin.is_consensus_aggregate op then Some oph else None
+    | Some oph -> Some oph
 
   (* FIXME: This code is used by preapply but emitting time
      measurement events in prevalidation should not impact current
@@ -1381,7 +1382,7 @@ module Make (Proto : Protocol_plugin.T) = struct
                        ("operation : " ^ Operation_hash.to_b58check oph)])
                 in
                 let consensus_aggregate_opt =
-                  may_get_consensus_aggregate_opt op oph
+                  may_get_consensus_aggregate_opt op oph consensus_aggregate_opt
                 in
                 return (state, consensus_aggregate_opt))
               state
