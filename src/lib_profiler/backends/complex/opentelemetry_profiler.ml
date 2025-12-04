@@ -29,10 +29,8 @@ let op_hash_to_trace_id op_hash =
   |> Opentelemetry.Trace_id.of_bytes
 
 let add_event ?attrs name =
-  Opentelemetry.(
-    Scope.get_ambient_scope ()
-    |> Option.iter @@ fun scope ->
-       Scope.add_event scope @@ fun () -> Event.make ?attrs name)
+  Octez_telemetry.Trace.add_event (fun () ->
+      Opentelemetry.Event.make ?attrs name)
 
 let add_attribute attrs id value =
   match attrs with None -> [(id, value)] | Some attrs -> (id, value) :: attrs
