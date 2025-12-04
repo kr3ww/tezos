@@ -38,7 +38,11 @@ module Parameters = struct
   }
 
   let parameter_file protocol =
-    let args = [(["dal_parametric"; "feature_enable"], `Bool true)] in
+    let args =
+      if Protocol.number protocol >= 025 then
+        [(["dal_parametric"; "feature_enable"], `Bool true)]
+      else []
+    in
     Protocol.write_parameter_file ~base:(Either.right (protocol, None)) args
 
   let from_protocol_parameters json =
@@ -52,7 +56,10 @@ module Parameters = struct
     let attestation_threshold =
       JSON.(json |-> "attestation_threshold" |> as_int)
     in
-    let feature_enabled = JSON.(json |-> "feature_enable" |> as_bool) in
+    let feature_enabled =
+      JSON.(json |-> "feature_enable" |> as_bool_opt)
+      |> Option.value ~default:true
+    in
     let incentives_enabled =
       JSON.(json |-> "incentives_enable" |> as_bool_opt)
       |> Option.value ~default:false

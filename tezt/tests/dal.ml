@@ -536,7 +536,8 @@ let with_layer1 ?custom_constants ?additional_bootstrap_accounts
         challenge_window
     (* this will produce the empty list if dal_enable is not passed to the function invocation,
        hence the value from the protocol constants will be used. *)
-    @ dal_enable_param dal_enable
+    @ (if Protocol.number protocol >= 025 then []
+       else dal_enable_param dal_enable)
     @ incentives_enable_param incentives_enable
     @ sc_rollup_activation_dal_params dal_enable
     @ [(["smart_rollup_arith_pvm_enable"], `Bool true)]
@@ -3399,8 +3400,7 @@ let make_invalid_dal_node node1 protocol parameters =
   let* node2, _client2, _xdal_parameters2 =
     let crypto_params = parameters.Dal.Parameters.cryptobox in
     let parameter_overrides =
-      dal_enable_param (Some true)
-      @ redundancy_factor_param (Some (crypto_params.redundancy_factor / 2))
+      redundancy_factor_param (Some (crypto_params.redundancy_factor / 2))
       @ slot_size_param (Some (crypto_params.slot_size / 2))
     in
     setup_node ~protocol ~parameter_overrides ()
