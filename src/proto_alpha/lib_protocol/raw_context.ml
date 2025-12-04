@@ -264,11 +264,14 @@ module Raw_dal = struct
         (** records the included DAL attestations; used for computing rewards *)
   }
 
-  let init ~number_of_slots slot_accountability =
+  let init ~number_of_slots ~number_of_lags =
     {
       cryptobox = None;
       slot_fee_market = Dal_slot_repr.Slot_market.init ~length:number_of_slots;
-      slot_accountability;
+      slot_accountability =
+        Dal_attestations_repr.Accountability.init
+          ~number_of_slots
+          ~number_of_lags;
       attestations = Slot_repr.Map.empty;
     }
 end
@@ -909,13 +912,18 @@ let prepare ~level ~predecessor_timestamp ~timestamp
       ~first_round_duration:constants.minimal_block_delay
       ~delay_increment_per_round:constants.delay_increment_per_round
   in
-  let* cycle_eras = get_cycle_eras ctxt in
+  let+ cycle_eras = get_cycle_eras ctxt in
   check_cycle_eras cycle_eras constants ;
   let level = Level_repr.level_from_raw ~cycle_eras level in
   let sc_rollup_current_messages =
     Sc_rollup_inbox_repr.init_witness_no_history
   in
-  let+ dal_slot_accountability = assert false in
+  let dal =
+    Raw_dal.init
+      ~number_of_slots:constants.Constants_parametric_repr.dal.number_of_slots
+      ~number_of_lags:
+        (List.length constants.Constants_parametric_repr.dal.attestation_lags)
+  in
   {
     remaining_operation_gas = Gas_limit_repr.Arith.zero;
     back =
@@ -944,11 +952,7 @@ let prepare ~level ~predecessor_timestamp ~timestamp
         stake_distribution_for_current_cycle = None;
         reward_coeff_for_current_cycle = Q.one;
         sc_rollup_current_messages;
-        dal =
-          Raw_dal.init
-            ~number_of_slots:
-              constants.Constants_parametric_repr.dal.number_of_slots
-            dal_slot_accountability;
+        dal;
         all_bakers_attest_first_level;
         address_registry_diff_rev = [];
       };

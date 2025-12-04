@@ -203,9 +203,10 @@ module Accountability : sig
             equal to the threshold defined by the protocol. *)
   }
 
-  (** [init ()] initialises a new accountability data-structure where for every
-      slot and published level, no shard is available. *)
-  val init : unit -> t
+  (** [init ~number_of_slots ~number_of_lags] initialises a new accountability
+      data-structure with [number_of_slots] slots and [number_of_lags] lags, and
+      where for every slot and lag, no shard is available. *)
+  val init : number_of_slots:int -> number_of_lags:int -> t
 
   (** [record_number_of_attested_shards t ~number_of_slots  ~lags ~attested_level
       attested_slots number] records that, for all slots declared available in

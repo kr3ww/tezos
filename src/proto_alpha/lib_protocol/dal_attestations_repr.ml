@@ -154,9 +154,19 @@ module Accountability = struct
   module SlotMap = Dal_slot_index_repr.Map
   module LevelMap = Raw_level_repr.Map (* the keys represent published levels *)
 
-  type t = (Signature.Public_key_hash.Set.t * int) SlotMap.t LevelMap.t
+  type t = {
+    number_of_attested_shards :
+      (Signature.Public_key_hash.Set.t * int) SlotMap.t LevelMap.t;
+    number_of_slots : int;
+    number_of_lags : int;
+  }
 
-  let init () = LevelMap.empty
+  let init ~number_of_slots ~number_of_lags =
+    {
+      number_of_attested_shards = LevelMap.empty;
+      number_of_slots;
+      number_of_lags;
+    }
 
   (* This function must be called at most once for a given attester; otherwise
      the count will be flawed. *)
@@ -217,10 +227,10 @@ module Accountability = struct
                   (Dal_slot_index_repr.all_slots ~number_of_slots)
               in
               (lag_index + 1, level_map))
-        (0, t)
+        (0, t.number_of_attested_shards)
         lags
     in
-    level_map
+    {t with number_of_attested_shards = level_map}
 
   (* Given a slot encoded as [number_of_shards] shards and for which
      [number_of_attested_shards] are attested by the bakers. The slot is
@@ -250,7 +260,7 @@ module Accountability = struct
   let is_slot_attested t ~threshold ~number_of_shards ~published_level
       ~slot_index =
     let number_of_attested_shards =
-      match LevelMap.find published_level t with
+      match LevelMap.find published_level t.number_of_attested_shards with
       | None -> 0
       | Some slot_map -> (
           match SlotMap.find slot_index slot_map with
