@@ -941,8 +941,7 @@ let jobs pipeline_type =
           ~rules:
             (make_rules ~dependent:true ~changes:changeset_test_sdk_rust ())
           ["make -C sdk/rust check"; "make -C sdk/rust test"]
-        |> enable_cargo_cache
-        |> enable_sccache ~policy:Pull_push
+        |> enable_cargo_cache |> enable_sccache
       in
       [job_test_sdk_rust]
     in
