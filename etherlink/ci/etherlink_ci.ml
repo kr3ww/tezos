@@ -69,12 +69,13 @@ end)
 
 let job_build_evm_node_static =
   Cacio.parameterize @@ fun arch ->
+  Cacio.parameterize @@ fun stage ->
   let arch_string = Tezos_ci.Runner.Arch.show_easy_to_distinguish arch in
   CI.job
     ("build_evm_node_static_"
     ^ Tezos_ci.Runner.Arch.show_easy_to_distinguish arch)
     ~__POS__
-    ~stage:Test
+    ~stage
     ~description:"Build the EVM node (statically linked)."
     ~arch
     ?cpu:(match arch with Amd64 -> Some Very_high | Arm64 -> None)
@@ -358,8 +359,8 @@ let job_tezt_flaky =
 let register () =
   CI.register_before_merging_jobs
     [
-      (Manual, job_build_evm_node_static Amd64);
-      (Manual, job_build_evm_node_static Arm64);
+      (Manual, job_build_evm_node_static Amd64 Test);
+      (Manual, job_build_evm_node_static Arm64 Test);
       (Auto, job_lint_wasm_runtime);
       (Auto, job_unit_tests);
       (* We rely on the fact that [Tezos_ci_pipelines.Code_verification.job_build_kernels]
@@ -387,8 +388,8 @@ let register () =
         Tezos_ci_jobs.Code_verification.job_build_kernels Schedule_extended_test;
       ]
     [
-      (Auto, job_build_evm_node_static Amd64);
-      (Auto, job_build_evm_node_static Arm64);
+      (Auto, job_build_evm_node_static Amd64 Test);
+      (Auto, job_build_evm_node_static Arm64 Test);
       (Auto, job_lint_wasm_runtime);
       (Auto, job_unit_tests);
       (Auto, job_test_kernel Schedule_extended_test);
@@ -401,5 +402,10 @@ let register () =
       (Auto, job_tezt_flaky `scheduled);
       (Auto, job_mir_unit);
       (Auto, job_mir_tzt);
+    ] ;
+  CI.register_master_jobs
+    [
+      (Auto, job_build_evm_node_static Amd64 Publish);
+      (Auto, job_build_evm_node_static Arm64 Publish);
     ] ;
   ()
