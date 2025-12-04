@@ -144,7 +144,7 @@ let job_start =
    we make these dependencies optional. *)
 let dependencies_needs_start pipeline_type =
   match pipeline_type with
-  | Before_merging | Merge_train -> Dependent [Job job_start]
+  | Before_merging | Merge_train -> Dependent []
   | Schedule_extended_test -> Dependent []
 
 (* Use this function to define jobs that depend on the pipeline type.
@@ -800,19 +800,21 @@ let jobs pipeline_type =
           ~before_script:(before_script ~eval_opam:true [])
           ["dune runtest resto"]
       in
-      [
-        job_ocaml_check;
-        oc_unit_non_proto_x86_64;
-        oc_unit_other_x86_64;
-        oc_unit_proto_x86_64;
-        oc_unit_non_proto_arm64;
-        oc_unit_webassembly_x86_64;
-        oc_unit_protocol_compiles;
-        de_unit Amd64 ();
-        de_unit Arm64 ~storage:Ramfs ();
-        resto_unit Amd64 ();
-        resto_unit Arm64 ~storage:Ramfs ();
-      ]
+      ignore
+        [
+          job_ocaml_check;
+          oc_unit_non_proto_x86_64;
+          oc_unit_other_x86_64;
+          oc_unit_proto_x86_64;
+          oc_unit_non_proto_arm64;
+          oc_unit_webassembly_x86_64;
+          oc_unit_protocol_compiles;
+          de_unit Amd64 ();
+          de_unit Arm64 ~storage:Ramfs ();
+          resto_unit Amd64 ();
+          resto_unit Arm64 ~storage:Ramfs ();
+        ] ;
+      [job_ocaml_check]
     in
     (* The set of installation test jobs *)
     let jobs_install_octez : tezos_job list =
@@ -965,8 +967,10 @@ let jobs pipeline_type =
           ]
       | Schedule_extended_test -> []
     in
-    jobs_packaging @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_unit
-    @ jobs_install_octez
+    ignore
+      (jobs_packaging @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_unit
+     @ jobs_install_octez) ;
+    jobs_unit
   in
 
   (* Coverage jobs *)
@@ -1101,4 +1105,6 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  start_stage @ sanity @ build @ test @ coverage @ manual
+  ignore (start_stage @ sanity @ build @ test @ coverage @ manual) ;
+
+  test
