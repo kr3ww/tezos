@@ -11,6 +11,7 @@
   octez-libs.octez-profiler
   octez-libs.octez-profiler.unix
   octez-libs.octez-profiler.backends
+  octez-libs.octez-telemetry
   octez-libs.stdlib
   octez-libs.data-encoding
   octez-libs.prometheus
