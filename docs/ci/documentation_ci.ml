@@ -135,9 +135,6 @@ let job_manuals =
             ( Artifacts,
               Tezos_ci_jobs.Code_verification.job_build_x86_64_exp
                 Before_merging );
-            ( Artifacts,
-              Tezos_ci_jobs.Code_verification.job_build_kernels Before_merging
-            );
           ]
       | `static -> [(Artifacts, Tezos_ci_jobs.Master_branch.job_static_x86_64)])
     ~only_if_changed:Files.odoc
