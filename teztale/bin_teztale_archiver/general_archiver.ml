@@ -43,6 +43,8 @@ let registered_rights_levels = Ring.create 120
 
 let registered_dal_shards_levels = Ring.create 120
 
+let registered_dal_slots_levels = Ring.create 120
+
 let rights_machine = Protocol_hash.Table.create 10
 
 let past_block_machine = Protocol_hash.Table.create 10
@@ -64,6 +66,12 @@ let maybe_add_dal_shards (module A : Archiver.S) level shard_assignments =
   else (
     Ring.add registered_dal_shards_levels level ;
     A.add_dal_shards ~level shard_assignments)
+
+let maybe_add_dal_attested_slots (module A : Archiver.S) level attested_slots =
+  if Ring.mem registered_dal_slots_levels level then ()
+  else (
+    Ring.add registered_dal_slots_levels level ;
+    A.add_dal_attested_slots ~level attested_slots)
 
 let dump_my_current_attestations (module A : Archiver.S) ~unaccurate ~level
     rights attestations =
@@ -188,7 +196,10 @@ module Define (Services : Protocol_machinery.PROTOCOL_SERVICES) = struct
     let* op_stream, _stopper = Services.consensus_operation_stream cctx' in
     let*! out =
       Lwt_stream.fold
-        (fun ((hash, ((block, level, kind, round), slot)), errors) acc ->
+        (fun ( (hash, ((block, level, kind, round), slot, _dal_attested_slots)),
+               errors )
+             acc
+           ->
           let reception_time = Time.System.now () in
           let op =
             Consensus_ops.{op = {hash; kind; round}; errors; reception_time}
@@ -345,6 +356,14 @@ module Loops (Archiver : Archiver.S) = struct
         in
         Lwt.return_unit
 
+  let dal_attested_slots_of_ops =
+    List.filter_map
+      (fun Consensus_ops.{op = {hash; _}; dal_attested_slots; _} ->
+        match dal_attested_slots with
+        | [] -> None
+        | slots ->
+            Some Data.Dal.{operation_hash = hash; attested_slot_indices = slots})
+
   let maybe_register_rights_and_dal_shards ~rights_of ~dal_shards_of cctx ~level
       ops =
     if List.is_empty ops then return_unit
@@ -353,6 +372,10 @@ module Loops (Archiver : Archiver.S) = struct
       let () = maybe_add_rights (module Archiver) level rights in
       let* dal_shards = dal_shards_of cctx level in
       let () = maybe_add_dal_shards (module Archiver) level dal_shards in
+      let attested_slots = dal_attested_slots_of_ops ops in
+      let () =
+        maybe_add_dal_attested_slots (module Archiver) level attested_slots
+      in
       return_unit
 
   let reception_blocks_loop cctx =

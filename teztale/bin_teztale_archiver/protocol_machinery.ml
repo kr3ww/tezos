@@ -26,7 +26,8 @@ module type PROTOCOL_SERVICES = sig
     wrap_full ->
     (((Operation_hash.t
       * ((block_id * Int32.t * Consensus_ops.operation_kind * Int32.t option)
-        * int))
+        * int
+        * int list))
      * error trace option)
      Lwt_stream.t
     * Tezos_rpc.Context.stopper)

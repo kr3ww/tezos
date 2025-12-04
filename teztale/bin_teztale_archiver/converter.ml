@@ -127,6 +127,7 @@ let included_ops_map level data =
                     op = {kind; round; hash = maybe_faked_hash};
                     delegate;
                     power = attesting_power;
+                    dal_attested_slots = [];
                   }
                 acc)
             acc

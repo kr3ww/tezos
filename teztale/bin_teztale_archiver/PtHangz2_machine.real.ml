@@ -84,7 +84,8 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
               Protocol.Alpha_context.Raw_level.to_int32 level,
               Consensus_ops.Attestation,
               None ),
-            slot )
+            slot,
+            [] )
     | _ -> None
 
   let consensus_operation_stream cctxt =
@@ -211,6 +212,7 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                     op = {hash; round = None; kind = Consensus_ops.Attestation};
                     delegate = public_key_hash_of_v0 delegate;
                     power = List.length slots;
+                    dal_attested_slots = [];
                   }
           | _ -> None)
         ops

@@ -73,14 +73,18 @@ type block_op = {
   op : operation;
   delegate : Tezos_crypto.Signature.public_key_hash;
   power : int;
+  dal_attested_slots : int list;
 }
 
 let block_op_encoding =
   let open Data_encoding in
   conv
-    (fun {op; delegate; power} -> (op, delegate, power))
-    (fun (op, delegate, power) -> {op; delegate; power})
-    (obj3
+    (fun {op; delegate; power; dal_attested_slots} ->
+      (op, delegate, power, dal_attested_slots))
+    (fun (op, delegate, power, dal_attested_slots) ->
+      {op; delegate; power; dal_attested_slots})
+    (obj4
        (req "operation" operation_encoding)
        (req "delegate" Tezos_crypto.Signature.Public_key_hash.encoding)
-       (req "endorsing_power" int16))
+       (req "endorsing_power" int16)
+       (dft "dal_attested_slots" (list int31) []))

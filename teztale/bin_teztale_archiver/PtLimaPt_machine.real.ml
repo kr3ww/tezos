@@ -82,7 +82,8 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
               Protocol.Alpha_context.Raw_level.to_int32 level,
               Consensus_ops.Attestation,
               Some (Protocol.Alpha_context.Round.to_int32 round) ),
-            slot_to_int slot )
+            slot_to_int slot,
+            [] )
     | {
      Protocol.Main.protocol_data =
        Protocol.Alpha_context.Operation_data
@@ -98,7 +99,8 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
               Protocol.Alpha_context.Raw_level.to_int32 level,
               Consensus_ops.Preattestation,
               Some (Protocol.Alpha_context.Round.to_int32 round) ),
-            slot_to_int slot )
+            slot_to_int slot,
+            [] )
     | _ -> None
 
   let consensus_operation_stream cctxt =
@@ -247,6 +249,7 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                   };
                 delegate = public_key_hash_of_v0 delegate;
                 power = preendorsement_power;
+                dal_attested_slots = [];
               }
             :: acc
         | Receipt
@@ -267,6 +270,7 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                   };
                 delegate = public_key_hash_of_v0 delegate;
                 power = endorsement_power;
+                dal_attested_slots = [];
               }
             :: acc
         | _ -> acc)
