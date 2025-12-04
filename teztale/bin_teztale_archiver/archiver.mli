@@ -37,4 +37,7 @@ module type S = sig
   val add_rights : level:Int32.t -> Consensus_ops.rights -> unit
 
   val add_dal_shards : level:Int32.t -> Data.Dal.shard_assignment list -> unit
+
+  val add_dal_attested_slots :
+    level:int32 -> Data.Dal.attested_slots list -> unit
 end

@@ -91,6 +91,7 @@ let server_to_json_chunk : Server_archiver.chunk -> Json_archiver.chunk option =
   | Mempool (level, ops) -> Some (Mempool (None, level, ops))
   | Rights (_, _) -> None
   | Dal_shards (_, _) -> None
+  | Dal_attested_slots (_, _) -> None
 
 let select_commands _ctxt Client_config.{chain; _} =
   return
@@ -234,6 +235,8 @@ let select_commands _ctxt Client_config.{chain; _} =
                             | Mempool (level, _) -> (level, "/mempool")
                             | Rights (level, _) -> (level, "/rights")
                             | Dal_shards (level, _) -> (level, "/dal_shards")
+                            | Dal_attested_slots (level, _) ->
+                                (level, "/dal_attested_slots")
                           in
                           Printf.sprintf
                             "(%ld) Failed to send %s data and --backup-dir is \

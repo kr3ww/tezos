@@ -20,6 +20,7 @@ type chunk =
   | Mempool of Int32.t (* level *) * Consensus_ops.delegate_ops
   | Rights of (Int32.t (* level *) * Consensus_ops.rights)
   | Dal_shards of Int32.t (* level *) * Data.Dal.shard_assignment list
+  | Dal_attested_slots of Int32.t (* level *) * Data.Dal.attested_slots list
 
 type ctx = {
   cohttp_ctx : Cohttp_lwt_unix.Net.ctx;
@@ -111,6 +112,17 @@ let send_dal_shards ctx level shard_assignments =
   let path = Int32.to_string level ^ "/dal_shards" in
   send_something ctx path body
 
+let send_dal_attested_slots ctx level attested_slots =
+  let body =
+    `String
+      (Ezjsonm.value_to_string
+         (Data_encoding.Json.construct
+            Data.Dal.attested_slots_list_encoding
+            attested_slots))
+  in
+  let path = Int32.to_string level ^ "/dal_attested_slots" in
+  send_something ctx path body
+
 let chunk_stream, chunk_feeder = Lwt_stream.create ()
 
 let send actx = function
@@ -119,6 +131,8 @@ let send actx = function
   | Rights (level, rights) -> send_rights actx level rights
   | Dal_shards (level, shard_assignments) ->
       send_dal_shards actx level shard_assignments
+  | Dal_attested_slots (level, attested_slots) ->
+      send_dal_attested_slots actx level attested_slots
 
 let launch actx _source =
   Lwt_stream.iter_p
@@ -137,3 +151,6 @@ let add_rights ~level rights = chunk_feeder (Some (Rights (level, rights)))
 
 let add_dal_shards ~level shard_assignments =
   chunk_feeder (Some (Dal_shards (level, shard_assignments)))
+
+let add_dal_attested_slots ~level attested_slots =
+  chunk_feeder (Some (Dal_attested_slots (level, attested_slots)))

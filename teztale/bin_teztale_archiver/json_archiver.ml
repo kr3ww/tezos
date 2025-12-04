@@ -545,3 +545,6 @@ let add_rights ~level:_ _rights = ()
 
 (* not used *)
 let add_dal_shards ~level:_ _shard_assignments = ()
+
+(* not used *)
+let add_dal_attested_slots ~level:_ _attested_slots = ()
