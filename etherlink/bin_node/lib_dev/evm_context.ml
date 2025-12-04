@@ -1065,6 +1065,7 @@ module State = struct
         (fun () ->
           match ctxt.session.future_block_info with
           | Some {timestamp; _} ->
+              Format.printf "ASSEMBLE CALLED@." ;
               Evm_state.assemble_block
                 ~pool:ctxt.execution_pool
                 ~chain_family
@@ -1090,12 +1091,14 @@ module State = struct
     | Apply_success {evm_state; block} -> (
         let block_number = L2_types.block_number block in
         let block_hash = L2_types.block_hash block in
+        Format.printf "BLOCKY = %a@." Ethereum_types.pp_block_hash block_hash ;
         match (ctxt.session.future_block_info, sequencer_block_hash) with
         (* Future info and sequencer hash are present:
             Node could executed txns incrementally andreceived the block hash
             for verification *)
         | Some _, Some sequencer_block_hash
           when sequencer_block_hash <> block_hash ->
+            Format.printf "DIVERGED@." ;
             let*! evm_state = Pvm.State.get ctxt.session.context in
             ctxt.session.evm_state <- evm_state ;
             ctxt.session.future_block_info <- None ;
@@ -1111,6 +1114,7 @@ module State = struct
             Should not happen but if it does we re-apply the full blueprint
             as we have no way of checking the assemble validity *)
         | Some _, None ->
+            Format.printf "HASH MISSING@." ;
             let*! evm_state = Pvm.State.get ctxt.session.context in
             ctxt.session.evm_state <- evm_state ;
             ctxt.session.future_block_info <- None ;
@@ -1124,6 +1128,7 @@ module State = struct
               None
         (* Any other case is standard procedure *)
         | _ ->
+            Format.printf "STANDARD PROCEDURE@." ;
             ctxt.session.future_block_info <- None ;
             let* () =
               if is_sequencer ctxt then return_unit

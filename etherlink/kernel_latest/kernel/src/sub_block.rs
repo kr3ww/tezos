@@ -5,6 +5,7 @@
 
 use crate::{
     apply::{pure_fa_deposit, revm_run_transaction},
+    block::GAS_LIMIT,
     block_storage,
     bridge::{execute_etherlink_deposit, DepositResult},
     chains::{ChainConfigTrait, EvmChainConfig, ETHERLINK_SAFE_STORAGE_ROOT_PATH},
@@ -37,7 +38,7 @@ use tezos_ethereum::{
         TransactionType, TRANSACTION_HASH_SIZE,
     },
 };
-use tezos_evm_logging::__trace_kernel_add_attrs;
+use tezos_evm_logging::{Level, __trace_kernel_add_attrs, log};
 use tezos_evm_runtime::{runtime::Runtime, safe_storage::SafeStorage};
 use tezos_smart_rollup::{host::RuntimeError, types::Timestamp};
 use tezos_smart_rollup_host::path::{OwnedPath, RefPath};
@@ -335,24 +336,29 @@ fn handle_transaction_object<Host: Runtime>(
     input_data: &SingleTxExecutionInput,
     gas_price: U256,
     result_data: &ResultData,
+    gas: U256,
 ) -> Result<(), Error> {
     let mut txs_objects = get_current_transactions_objects(host)?;
 
     let tx_object = TransactionObject {
         block_number: input_data.block_number,
         from,
-        gas_used: result_data.gas_used.into(),
+        gas_used: gas,
         gas_price,
         hash: input_data.tx.tx_hash,
         input: input_data.tx.data(),
         nonce: input_data.tx.nonce(),
         to: input_data.tx.to()?,
-        index: (txs_objects.len() + 1)
-            .try_into()
-            .map_err(|_| Error::InvalidConversion)?,
+        // index: txs_objects
+        //     .len()
+        //     .try_into()
+        //     .map_err(|_| Error::InvalidConversion)?,
+        index: 0u32,
         value: input_data.tx.value(),
         signature: input_data.tx.signature(),
     };
+
+    log!(&host, Level::Error, "TESTOS = {:?}", tx_object);
 
     txs_objects.push(tx_object);
 
@@ -375,7 +381,7 @@ fn block_constants<Host: Runtime>(
         number,
         coinbase,
         timestamp: timestamp.as_u64().into(),
-        gas_limit: config.get_limits().maximum_gas_limit,
+        gas_limit: GAS_LIMIT,
         block_fees,
         chain_id: config.get_chain_id(),
         prevrandao: None,
@@ -386,6 +392,7 @@ struct RunOutcome {
     result: ExecutionResult,
     caller: H160,
     receipt_data: ReceiptData,
+    gas: U256,
 }
 
 #[trace_kernel]
@@ -431,12 +438,13 @@ pub fn handle_run_transaction<Host: Runtime>(
         result,
         caller,
         receipt_data,
+        gas,
     } = match &input_data.tx.content {
         TransactionContent::Ethereum(ethx)
         | TransactionContent::EthereumDelayed(ethx) => {
             let caller = ethx.caller().map_err(|_| Error::InvalidSignatureCheck)?;
             let ExecutionOutcome { result, .. } = revm_run_transaction(
-                &mut safe_host,
+                host,
                 &block_constants,
                 Some(input_data.tx.tx_hash),
                 caller,
@@ -465,6 +473,7 @@ pub fn handle_run_transaction<Host: Runtime>(
                     to: ethx.to,
                     type_: ethx.type_,
                 },
+                gas: ethx.gas_limit_with_fees().into(),
             }
         }
         TransactionContent::Deposit(deposit) => {
@@ -486,6 +495,7 @@ pub fn handle_run_transaction<Host: Runtime>(
                     to: Some(receiver),
                     type_: TransactionType::Legacy,
                 },
+                gas: U256::zero(),
             }
         }
         TransactionContent::FaDeposit(fa_deposit) => {
@@ -506,6 +516,7 @@ pub fn handle_run_transaction<Host: Runtime>(
                     to: Some(fa_deposit.receiver),
                     type_: TransactionType::Legacy,
                 },
+                gas: U256::zero(),
             }
         }
     };
@@ -541,6 +552,7 @@ pub fn handle_run_transaction<Host: Runtime>(
         &input_data,
         block_constants.base_fee_per_gas(),
         &result_data,
+        gas,
     )
 }
 
@@ -636,6 +648,9 @@ pub fn assemble_block<Host: Runtime>(
         block_constants.block_fees.minimum_base_fee_per_gas(),
     );
 
+    log!(host, Level::Error, "RECEIPTS = {}", receipts.len());
+    log!(host, Level::Error, "OBJECTS = {}", objects.len());
+
     let BlockReceiptInfo {
         valid_txs,
         logs_bloom,
@@ -655,6 +670,7 @@ pub fn assemble_block<Host: Runtime>(
         &block_constants,
         base_fee_per_gas,
     );
+    log!(host, Level::Error, "SUB BLOCK = {:?}", sub_block);
 
     block_storage::store_current(
         host,

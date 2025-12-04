@@ -29,6 +29,7 @@ use tezos_ethereum::transaction::{
     TransactionStatus, TRANSACTION_HASH_SIZE,
 };
 use tezos_ethereum::Bloom;
+use tezos_evm_logging::Level;
 use tezos_evm_logging::{log, tracing::instrument, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
@@ -456,6 +457,9 @@ impl EthBlockInProgress {
             &self.cumulative_receipts,
         )?;
         let transactions_root = self.transactions_root();
+        for e in self.cumulative_tx_objects.iter() {
+            log!(&host, Level::Error, "TESTOSTERONE = {:?}", e);
+        }
         block_storage::store_current_transactions_objects(
             host,
             &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
@@ -479,6 +483,7 @@ impl EthBlockInProgress {
             block_constants,
             base_fee_per_gas,
         );
+        log!(host, Level::Error, "NEW BLOCK = {:?}", new_block);
         let new_block = L2Block::Etherlink(Box::new(new_block));
         block_storage::store_current(host, &ETHERLINK_SAFE_STORAGE_ROOT_PATH, &new_block)
             .context("Failed to store the current block")?;
