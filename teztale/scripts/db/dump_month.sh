@@ -54,6 +54,7 @@ DROP VIEW IF EXISTS monthly_view_operations_reception CASCADE;
 DROP VIEW IF EXISTS monthly_view_operations_inclusion CASCADE;
 DROP VIEW IF EXISTS monthly_view_endorsing_rights CASCADE;
 DROP VIEW IF EXISTS monthly_view_dal_shard_assignments CASCADE;
+DROP VIEW IF EXISTS monthly_view_dal_attested_slots CASCADE;
 DROP VIEW IF EXISTS monthly_view_delegates CASCADE;
 DROP VIEW IF EXISTS monthly_view_cycles CASCADE;
 DROP VIEW IF EXISTS monthly_view_missing_blocks CASCADE;
@@ -96,6 +97,11 @@ AND er.level <= (SELECT MAX(level) FROM monthly_view_blocks);
 CREATE VIEW monthly_view_dal_shard_assignments AS
 SELECT dsa.* FROM dal_shard_assignments dsa
 JOIN monthly_view_endorsing_rights er ON er.id = dsa.endorsing_right;
+
+-- Create view for related DAL attested slots
+CREATE VIEW monthly_view_dal_attested_slots AS
+SELECT das.* FROM dal_attested_slots das
+JOIN monthly_view_operations o ON o.id = das.operation;
 
 -- Create view for related delegates
 CREATE VIEW monthly_view_delegates AS
@@ -141,6 +147,7 @@ SELECT
     (SELECT COUNT(*) FROM monthly_view_operations_reception) as operation_reception_count,
     (SELECT COUNT(*) FROM monthly_view_endorsing_rights) as endorsing_rights_count,
     (SELECT COUNT(*) FROM monthly_view_dal_shard_assignments) as dal_shard_assignments_count,
+    (SELECT COUNT(*) FROM monthly_view_dal_attested_slots) as dal_attested_slots_count,
     (SELECT COUNT(*) FROM monthly_view_delegates) as delegate_count,
     (SELECT COUNT(*) FROM monthly_view_cycles) as cycle_count,
     (SELECT COUNT(*) FROM monthly_view_missing_blocks) as missing_block_count,
@@ -181,6 +188,9 @@ CREATE TABLE temp_monthly_view_endorsing_rights AS TABLE monthly_view_endorsing_
 
 DROP TABLE IF EXISTS temp_monthly_view_dal_shard_assignments;
 CREATE TABLE temp_monthly_view_dal_shard_assignments AS TABLE monthly_view_dal_shard_assignments;
+
+DROP TABLE IF EXISTS temp_monthly_view_dal_attested_slots;
+CREATE TABLE temp_monthly_view_dal_attested_slots AS TABLE monthly_view_dal_attested_slots;
 
 DROP TABLE IF EXISTS temp_monthly_view_delegates;
 CREATE TABLE temp_monthly_view_delegates AS TABLE monthly_view_delegates;
@@ -224,6 +234,7 @@ pg_dump \
   --table=temp_monthly_view_operations_inclusion \
   --table=temp_monthly_view_endorsing_rights \
   --table=temp_monthly_view_dal_shard_assignments \
+  --table=temp_monthly_view_dal_attested_slots \
   --table=temp_monthly_view_delegates \
   --table=temp_monthly_view_cycles \
   --table=temp_monthly_view_missing_blocks \
@@ -240,6 +251,7 @@ DROP VIEW IF EXISTS monthly_view_operations_reception CASCADE;
 DROP VIEW IF EXISTS monthly_view_operations_inclusion CASCADE;
 DROP VIEW IF EXISTS monthly_view_endorsing_rights CASCADE;
 DROP VIEW IF EXISTS monthly_view_dal_shard_assignments CASCADE;
+DROP VIEW IF EXISTS monthly_view_dal_attested_slots CASCADE;
 DROP VIEW IF EXISTS monthly_view_delegates CASCADE;
 DROP VIEW IF EXISTS monthly_view_cycles CASCADE;
 DROP VIEW IF EXISTS monthly_view_missing_blocks CASCADE;
@@ -253,6 +265,7 @@ DROP TABLE IF EXISTS temp_monthly_view_operations_reception;
 DROP TABLE IF EXISTS temp_monthly_view_operations_inclusion;
 DROP TABLE IF EXISTS temp_monthly_view_endorsing_rights;
 DROP TABLE IF EXISTS temp_monthly_view_dal_shard_assignments;
+DROP TABLE IF EXISTS temp_monthly_view_dal_attested_slots;
 DROP TABLE IF EXISTS temp_monthly_view_delegates;
 DROP TABLE IF EXISTS temp_monthly_view_cycles;
 DROP TABLE IF EXISTS temp_monthly_view_missing_blocks;
