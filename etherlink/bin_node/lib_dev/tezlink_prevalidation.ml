@@ -679,3 +679,66 @@ let validate_for_blueprint state (operation : Tezos_types.Operation.t) =
          addr_balance = add_ operation.source new_balance state.addr_balance;
          gas = Z.(state.gas + operation.gas_limit);
        })
+
+module Parsing = struct
+  let parse_batch ~mock ~error_clue (batch : packed_contents list) =
+    let open Lwt_result_syntax in
+    if mock then return (0, Tez.zero, Z.zero)
+    else
+      let rec loop (remaining : packed_contents list) (acc_len : int)
+          (acc_fee : Tez.t) (acc_gas : Z.t) =
+        match remaining with
+        | [] -> return (acc_len, acc_fee, acc_gas)
+        | Contents (Manager_operation {fee; gas_limit; _}) :: rest ->
+            let acc_len = acc_len + 1 in
+            let*? acc_fee =
+              Imported_env.wrap_tzresult @@ Tez.(acc_fee +? fee)
+            in
+            let gas_limit_z = Tezos_types.Operation.gas_limit_to_z gas_limit in
+            let acc_gas = Z.add acc_gas gas_limit_z in
+            (loop [@ocaml.tailcall]) rest acc_len acc_fee acc_gas
+        | _ :: _ -> tzfail @@ Not_a_manager_operation error_clue
+      in
+      loop batch 0 Tez.zero Z.zero
+
+  let parse_for_queue ?(mock = false) (raw : bytes) =
+    let open Lwt_result_syntax in
+    let error_clue = Operation_hash.hash_bytes [raw] in
+
+    let* op =
+      match Data_encoding.Binary.of_bytes Operation.encoding raw with
+      | Error e -> tzfail @@ Parsing_failure (error_clue, e)
+      | Ok op -> return op
+    in
+
+    let {protocol_data = Operation_data {contents; _}; _} = op in
+
+    let first, rest =
+      match contents with
+      | Single op_content -> (Contents op_content, [])
+      | Cons (first_content, rest_contents) ->
+          ( Contents first_content,
+            Operation.to_list (Contents_list rest_contents) )
+    in
+
+    let* source, first_counter_raw =
+      match first with
+      | Contents (Manager_operation {source; counter; _}) ->
+          return (source, counter)
+      | _ -> tzfail @@ Not_a_manager_operation error_clue
+    in
+
+    let*? first_counter =
+      Tezos_types.Operation.counter_to_z first_counter_raw
+    in
+
+    let* length, fee, gas_limit =
+      parse_batch ~mock ~error_clue (first :: rest)
+    in
+
+    let operation : Tezos_types.Operation.t =
+      Tezos_types.Operation.
+        {length; source; raw; op; first_counter; fee; gas_limit}
+    in
+    return operation
+end
