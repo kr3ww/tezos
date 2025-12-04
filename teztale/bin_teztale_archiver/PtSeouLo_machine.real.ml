@@ -54,11 +54,36 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
              answer.Plugin.RPC.Attestation_rights.delegates_rights)
     | [] -> return_nil
 
+  let dal_attested_slots_of_dal_content ~number_of_slots dal_content =
+    match dal_content with
+    | None -> []
+    | Some Protocol.Alpha_context.{attestation} ->
+        let acc =
+          List.fold_left
+            (fun acc i ->
+              match
+                Protocol.Alpha_context.Dal.Slot_index.of_int_opt
+                  ~number_of_slots
+                  i
+              with
+              | None -> acc
+              | Some slot_index ->
+                  if
+                    Protocol.Alpha_context.Dal.Attestation.is_attested
+                      attestation
+                      slot_index
+                  then i :: acc
+                  else acc)
+            []
+            (Stdlib.List.init number_of_slots Fun.id)
+        in
+        List.rev acc
+
   type block_id = Protocol.Block_payload_hash.t
 
   module BlockIdMap = Map.Make (Protocol.Block_payload_hash)
 
-  let extract_attestation
+  let extract_attestation ~number_of_slots
       (operation_content : Protocol.Alpha_context.packed_operation) =
     match operation_content with
     | {
@@ -70,19 +95,22 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                (Attestation
                   {
                     consensus_content = {slot; level; round; block_payload_hash};
-                    _;
+                    dal_content;
                   });
            signature = _;
          };
      shell = _;
     } ->
+        let attested_slots =
+          dal_attested_slots_of_dal_content ~number_of_slots dal_content
+        in
         Some
           ( ( block_payload_hash,
               Protocol.Alpha_context.Raw_level.to_int32 level,
               Consensus_ops.Attestation,
               Some (Protocol.Alpha_context.Round.to_int32 round) ),
             slot_to_int slot,
-            [] )
+            attested_slots )
     | {
      Protocol.Main.protocol_data =
        Protocol.Alpha_context.Operation_data
@@ -102,7 +130,24 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
             [] )
     | _ -> None
 
+  let dal_number_of_slots =
+    let ans = ref None in
+    fun cctxt ref_block ->
+      match !ans with
+      | Some x -> return x
+      | None ->
+          let* constants =
+            Plugin.Alpha_services.Constants.parametric cctxt ref_block
+          in
+          let dal_constants =
+            constants.Protocol.Alpha_context.Constants.Parametric.dal
+          in
+          let out = dal_constants.number_of_slots in
+          ans := Some out ;
+          return out
+
   let consensus_operation_stream cctxt =
+    let* number_of_slots = dal_number_of_slots cctxt (cctxt#chain, `Head 0) in
     let* ops_stream, stopper =
       Block_services.Mempool.monitor_operations
         cctxt
@@ -119,7 +164,9 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
     return
       ( Lwt_stream.filter_map
           (fun ((hash, op), errors) ->
-            Option.map (fun x -> ((hash, x), errors)) (extract_attestation op))
+            Option.map
+              (fun x -> ((hash, x), errors))
+              (extract_attestation ~number_of_slots op))
           op_stream,
         stopper )
 
@@ -276,8 +323,22 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
         ~block:(`Hash (hash, 0))
         0
     in
+    let* number_of_slots =
+      dal_number_of_slots cctxt (cctxt#chain, `Hash (hash, 0))
+    in
+    let dal_attested_slots_of_protocol_data protocol_data =
+      match protocol_data with
+      | Protocol.Alpha_context.Operation_data {contents; _} -> (
+          match contents with
+          | Single (Attestation {dal_content; _}) ->
+              dal_attested_slots_of_dal_content ~number_of_slots dal_content
+          | _ -> [])
+    in
     List.fold_left_es
       (fun acc Block_services.{hash; receipt; protocol_data; _} ->
+        let dal_attested_slots =
+          dal_attested_slots_of_protocol_data protocol_data
+        in
         match receipt with
         | Receipt
             (Protocol.Apply_results.Operation_metadata
@@ -322,7 +383,7 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                    delegate =
                      Tezos_crypto.Signature.Of_V2.public_key_hash delegate;
                    power = consensus_power;
-                   dal_attested_slots = [];
+                   dal_attested_slots;
                  }
                :: acc
         | Receipt
