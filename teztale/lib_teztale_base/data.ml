@@ -412,4 +412,20 @@ module Dal = struct
          (dft "assigned_shard_indices" (list int16) []))
 
   let shard_assignments_encoding = Data_encoding.list shard_assignment_encoding
+
+  type attested_slots = {
+    operation_hash : Operation_hash.t;
+    attested_slot_indices : int list;
+  }
+
+  let attested_slots_encoding =
+    let open Data_encoding in
+    conv
+      (fun {operation_hash; attested_slot_indices} ->
+        (operation_hash, attested_slot_indices))
+      (fun (operation_hash, attested_slot_indices) ->
+        {operation_hash; attested_slot_indices})
+      (obj2
+         (req "operation_hash" Operation_hash.encoding)
+         (dft "attested_slot_indices" (list int16) []))
 end
