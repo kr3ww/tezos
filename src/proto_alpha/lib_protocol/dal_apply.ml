@@ -54,7 +54,8 @@ let validate_attestations ctxt level slot consensus_key attestations =
     (let attester = pkh_of_consensus_key consensus_key in
      Dal_data_availibility_attester_not_in_committee {attester; level; slot})
 
-let apply_attestations ctxt ~attested_level attestations ~tb_slot ~power =
+let apply_attestations ctxt ~delegate ~attested_level attestations ~tb_slot
+    ~power =
   let open Result_syntax in
   let* () = Dal.assert_feature_enabled ctxt in
   let ctxt =
@@ -71,6 +72,7 @@ let apply_attestations ctxt ~attested_level attestations ~tb_slot ~power =
        ctxt
        ~number_of_slots
        ~lags
+       ~delegate
        ~attested_level
        attestations
        power)

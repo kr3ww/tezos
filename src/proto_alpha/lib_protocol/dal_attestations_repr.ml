@@ -154,29 +154,40 @@ module Accountability = struct
   module SlotMap = Dal_slot_index_repr.Map
   module LevelMap = Raw_level_repr.Map (* the keys represent published levels *)
 
-  type t = int SlotMap.t LevelMap.t
+  type t = (Signature.Public_key_hash.Set.t * int) SlotMap.t LevelMap.t
 
   let init () = LevelMap.empty
 
   (* This function must be called at most once for a given attester; otherwise
      the count will be flawed. *)
-  let record_number_of_attested_shards t ~number_of_slots ~lags ~attested_level
-      baker_attested_slots number_of_baker_shards =
+  let record_number_of_attested_shards t ~number_of_slots ~lags ~delegate
+      ~attested_level baker_attested_slots number_of_baker_shards =
     let update level_map ~published_level ~slot_index =
       LevelMap.update
         published_level
         (function
-          | None -> Some (SlotMap.singleton slot_index number_of_baker_shards)
+          | None ->
+              Some
+                (SlotMap.singleton
+                   slot_index
+                   ( Signature.Public_key_hash.Set.singleton delegate,
+                     number_of_baker_shards ))
           | Some slot_map ->
               Some
                 (SlotMap.update
                    slot_index
                    (function
-                     | None -> Some number_of_baker_shards
-                     | Some old_number_of_attested_shards ->
+                     | None ->
                          Some
-                           (old_number_of_attested_shards
-                          + number_of_baker_shards))
+                           ( Signature.Public_key_hash.Set.singleton delegate,
+                             number_of_baker_shards )
+                     | Some (delegate_set, old_number_of_attested_shards) ->
+                         Some
+                           ( Signature.Public_key_hash.Set.add
+                               delegate
+                               delegate_set,
+                             old_number_of_attested_shards
+                             + number_of_baker_shards ))
                    slot_map))
         level_map
     in
@@ -242,7 +253,9 @@ module Accountability = struct
       match LevelMap.find published_level t with
       | None -> 0
       | Some slot_map -> (
-          match SlotMap.find slot_index slot_map with None -> 0 | Some v -> v)
+          match SlotMap.find slot_index slot_map with
+          | None -> 0
+          | Some (_delegate_set, n) -> n)
     in
     let is_proto_attested =
       compute_proto_attestation_status

@@ -500,6 +500,7 @@ module Dal : sig
     t ->
     number_of_slots:int ->
     lags:int list ->
+    delegate:Signature.public_key_hash ->
     attested_level:Raw_level_repr.t ->
     Dal_attestations_repr.t ->
     int ->

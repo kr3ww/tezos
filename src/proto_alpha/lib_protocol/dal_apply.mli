@@ -51,6 +51,7 @@ val validate_attestations :
     attester has the given [power]. *)
 val apply_attestations :
   t ->
+  delegate:Signature.public_key_hash ->
   attested_level:Raw_level.t ->
   Dal.Attestations.t ->
   tb_slot:Slot.t ->
