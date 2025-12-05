@@ -43,6 +43,8 @@ module Mutex : sig
   val missing_blocks : Lwt_mutex.t
 
   val dal_shard_assignments : Lwt_mutex.t
+
+  val dal_attested_slots : Lwt_mutex.t
 end
 
 val create_tables : string list

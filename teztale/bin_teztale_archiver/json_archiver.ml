@@ -80,7 +80,14 @@ let add_to_operations block_hash ops_hash ops_kind ?ops_round operations =
       operations
   with
   | ( Data.Delegate_operations.
-        {hash; kind; round = _; mempool_inclusion; block_inclusion}
+        {
+          hash;
+          kind;
+          round = _;
+          mempool_inclusion;
+          block_inclusion;
+          attested_slot_indices;
+        }
       :: _,
       operations' ) ->
       Data.Delegate_operations.
@@ -90,6 +97,7 @@ let add_to_operations block_hash ops_hash ops_kind ?ops_round operations =
           round = ops_round;
           mempool_inclusion;
           block_inclusion = block_hash :: block_inclusion;
+          attested_slot_indices;
         }
       :: operations'
   | [], _ ->
@@ -99,6 +107,7 @@ let add_to_operations block_hash ops_hash ops_kind ?ops_round operations =
         round = ops_round;
         mempool_inclusion = [];
         block_inclusion = [block_hash];
+        attested_slot_indices = [];
       }
       :: operations
 
@@ -166,6 +175,7 @@ let add_inclusion_in_block block_hash validators delegate_operations =
                     round = op.op.round;
                     mempool_inclusion = [];
                     block_inclusion = [block_hash];
+                    attested_slot_indices = [];
                   };
                 ];
               assigned_shard_indices = [];
@@ -336,6 +346,7 @@ let merge_operations =
               mempool_inclusion =
                 [{source = "archiver"; reception_time; errors}];
               block_inclusion;
+              attested_slot_indices = [];
             }
           :: acc'
       | _ :: _, _ -> acc
@@ -346,6 +357,7 @@ let merge_operations =
             round;
             mempool_inclusion = [{source = "archiver"; reception_time; errors}];
             block_inclusion = [];
+            attested_slot_indices = [];
           }
           :: acc)
 
@@ -427,6 +439,7 @@ let dump_received logger path ?unaccurate level received_ops =
                                      };
                                    ];
                                  block_inclusion = [];
+                                 attested_slot_indices = [];
                                })
                              ops;
                          assigned_shard_indices = [];

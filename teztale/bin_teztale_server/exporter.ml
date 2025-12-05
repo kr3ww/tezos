@@ -214,6 +214,7 @@ type op_info = {
   round : Int32.t option;
   included : Tezos_crypto.Hashed.Block_hash.t list;
   received : Lib_teztale_base.Data.Delegate_operations.reception list;
+  attested_slot_indices : int list;
 }
 
 let kind_of_bool = function
@@ -241,11 +242,15 @@ let select_ops conf db_pool boundaries =
       ->* Caqti_type.(
             t2
               (t4 int32 Sql_requests.Type.public_key_hash bool (option int32))
-              (t2 Sql_requests.Type.operation_hash Sql_requests.Type.block_hash)))
-      "SELECT o.level, d.address, o.endorsement, o.round, o.hash, b.hash FROM \
-       operations o JOIN operations_inclusion i ON i.operation = o.id JOIN \
-       delegates d ON o.endorser = d.id JOIN blocks b ON i.block = b.id WHERE \
-       o.level >= ? AND o.level <= ?"
+              (t3
+                 (option int)
+                 Sql_requests.Type.operation_hash
+                 Sql_requests.Type.block_hash)))
+      "SELECT o.level, d.address, o.endorsement, o.round, das.slot_index, \
+       o.hash, b.hash FROM operations o JOIN operations_inclusion i ON \
+       i.operation = o.id JOIN delegates d ON o.endorser = d.id JOIN blocks b \
+       ON i.block = b.id LEFT JOIN dal_attested_slots das ON das.operation = \
+       o.id WHERE o.level >= ? AND o.level <= ?"
   in
   let q_received =
     Caqti_request.Infix.(
@@ -279,8 +284,9 @@ let select_ops conf db_pool boundaries =
     in
     Int32Map.add level ops info
   in
-  let cb_included ((level, delegate, attestation, round), (op_hash, block_hash))
-      info =
+  let cb_included
+      ( (level, delegate, attestation, round),
+        (slot_index_opt, op_hash, block_hash) ) info =
     let ops =
       match Int32Map.find_opt level info with Some m -> m | None -> Ops.empty
     in
@@ -295,8 +301,32 @@ let select_ops conf db_pool boundaries =
                   Tezos_crypto.Hashed.Operation_hash.Map.find_opt op_hash ops
                 with
                 | Some op_info ->
-                    {op_info with included = block_hash :: op_info.included}
-                | None -> {kind; round; included = [block_hash]; received = []}
+                    let included =
+                      if List.mem block_hash op_info.included then
+                        op_info.included
+                      else block_hash :: op_info.included
+                    in
+                    let attested_slot_indices =
+                      match slot_index_opt with
+                      | None -> op_info.attested_slot_indices
+                      | Some slot_index ->
+                          if List.mem slot_index op_info.attested_slot_indices
+                          then op_info.attested_slot_indices
+                          else slot_index :: op_info.attested_slot_indices
+                    in
+                    {op_info with included; attested_slot_indices}
+                | None ->
+                    {
+                      kind;
+                      round;
+                      included = [block_hash];
+                      received = [];
+                      attested_slot_indices =
+                        Option.fold
+                          ~none:[]
+                          ~some:(fun slot_index -> [slot_index])
+                          slot_index_opt;
+                    }
               in
               let ops' =
                 Tezos_crypto.Hashed.Operation_hash.Map.add op_hash op ops
@@ -330,7 +360,13 @@ let select_ops conf db_pool boundaries =
                 | Some op_info ->
                     {op_info with received = received_info :: op_info.received}
                 | None ->
-                    {kind; round; included = []; received = [received_info]}
+                    {
+                      kind;
+                      round;
+                      included = [];
+                      received = [received_info];
+                      attested_slot_indices = [];
+                    }
               in
               let ops' =
                 Tezos_crypto.Hashed.Operation_hash.Map.add op_hash op ops
@@ -402,7 +438,7 @@ let select_ops conf db_pool boundaries =
 let translate_ops info =
   let translate pkh_ops =
     Tezos_crypto.Hashed.Operation_hash.Map.fold
-      (fun hash {kind; round; included; received} acc ->
+      (fun hash {kind; round; included; received; attested_slot_indices} acc ->
         Lib_teztale_base.Data.Delegate_operations.
           {
             hash;
@@ -410,6 +446,7 @@ let translate_ops info =
             round;
             mempool_inclusion = received;
             block_inclusion = included;
+            attested_slot_indices = List.sort_uniq compare attested_slot_indices;
           }
         :: acc)
       pkh_ops

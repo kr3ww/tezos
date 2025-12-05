@@ -125,6 +125,14 @@ let create_dal_shard_assignments =
   \  FOREIGN KEY (endorsing_right) REFERENCES endorsing_rights(id),\n\
   \  UNIQUE (endorsing_right, shard_index))"
 
+let create_dal_attested_slots =
+  "CREATE TABLE IF NOT EXISTS dal_attested_slots(\n\
+  \  id $(PRIMARY_INCREMENTING_INT) PRIMARY KEY,\n\
+  \  operation $(PRIMARY_INCREMENTING_INT_REF) NOT NULL,\n\
+  \  slot_index INTEGER NOT NULL,\n\
+  \  FOREIGN KEY (operation) REFERENCES operations(id),\n\
+  \  UNIQUE (operation, slot_index))"
+
 module Mutex = struct
   let delegates = Lwt_mutex.create ()
 
@@ -147,6 +155,8 @@ module Mutex = struct
   let missing_blocks = Lwt_mutex.create ()
 
   let dal_shard_assignments = Lwt_mutex.create ()
+
+  let dal_attested_slots = Lwt_mutex.create ()
 end
 
 let create_endorsing_rights_level_idx =
@@ -181,6 +191,10 @@ let create_dal_shard_assignments_endorsing_right_idx =
   "CREATE INDEX IF NOT EXISTS dal_shard_assignments_endorsing_right_idx ON \
    dal_shard_assignments(endorsing_right)"
 
+let create_dal_attested_slots_operation_idx =
+  "CREATE INDEX IF NOT EXISTS dal_attested_slots_operation_idx\n\
+   ON dal_attested_slots(operation)"
+
 let create_tables =
   [
     create_delegates;
@@ -194,6 +208,7 @@ let create_tables =
     create_cycles;
     create_missing_blocks;
     create_dal_shard_assignments;
+    create_dal_attested_slots;
     create_endorsing_rights_level_idx;
     create_blocks_level_idx;
     create_operations_level_idx;
@@ -203,6 +218,7 @@ let create_tables =
     create_cycles_level_idx;
     create_missing_blocks_level_idx;
     create_dal_shard_assignments_endorsing_right_idx;
+    create_dal_attested_slots_operation_idx;
   ]
 
 let alter_blocks =

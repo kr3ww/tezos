@@ -38,6 +38,7 @@ let to_received_ops ctx endpoint auth level data =
                         round;
                         mempool_inclusion;
                         block_inclusion = _;
+                        attested_slot_indices = _;
                       }
                   ->
                  List.map
@@ -103,7 +104,14 @@ let included_ops_map level data =
       List.fold_left
         (fun acc
              Data.Delegate_operations.
-               {hash; kind; round; mempool_inclusion = _; block_inclusion}
+               {
+                 hash;
+                 kind;
+                 round;
+                 mempool_inclusion = _;
+                 block_inclusion;
+                 attested_slot_indices = _;
+               }
            ->
           List.fold_left
             (fun acc block ->

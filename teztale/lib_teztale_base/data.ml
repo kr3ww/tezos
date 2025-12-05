@@ -28,13 +28,20 @@ module Delegate_operations = struct
     round : Int32.t option;
     mempool_inclusion : reception list;
     block_inclusion : Block_hash.t list;
+    attested_slot_indices : int list;
   }
 
   let legacy_operation_encoding =
     let open Data_encoding in
     conv
       (fun _ -> assert false)
-      (fun (kind, round, reception_time, errors, block_inclusion) ->
+      (fun ( kind,
+             round,
+             reception_time,
+             errors,
+             block_inclusion,
+             attested_slot_indices )
+         ->
         let mempool_inclusion =
           match reception_time with
           | None -> []
@@ -47,8 +54,9 @@ module Delegate_operations = struct
           round;
           mempool_inclusion;
           block_inclusion;
+          attested_slot_indices;
         })
-      (obj5
+      (obj6
          (dft
             "kind"
             Consensus_ops.operation_kind_encoding
@@ -56,16 +64,43 @@ module Delegate_operations = struct
          (opt "round" int32)
          (req "reception_time" (option Time.System.encoding))
          (dft "errors" Tezos_rpc.Error.opt_encoding None)
-         (dft "included_in_blocks" (list Block_hash.encoding) []))
+         (dft "included_in_blocks" (list Block_hash.encoding) [])
+         (dft "attested_slot_indices" (list int16) []))
 
   let operation_encoding =
     let open Data_encoding in
     conv
-      (fun {hash; kind; round; mempool_inclusion; block_inclusion} ->
-        (hash, kind, round, mempool_inclusion, block_inclusion))
-      (fun (hash, kind, round, mempool_inclusion, block_inclusion) ->
-        {hash; kind; round; mempool_inclusion; block_inclusion})
-      (obj5
+      (fun {
+             hash;
+             kind;
+             round;
+             mempool_inclusion;
+             block_inclusion;
+             attested_slot_indices;
+           }
+         ->
+        ( hash,
+          kind,
+          round,
+          mempool_inclusion,
+          block_inclusion,
+          attested_slot_indices ))
+      (fun ( hash,
+             kind,
+             round,
+             mempool_inclusion,
+             block_inclusion,
+             attested_slot_indices )
+         ->
+        {
+          hash;
+          kind;
+          round;
+          mempool_inclusion;
+          block_inclusion;
+          attested_slot_indices;
+        })
+      (obj6
          (dft "hash" Operation_hash.encoding Operation_hash.zero)
          (dft
             "kind"
@@ -73,7 +108,8 @@ module Delegate_operations = struct
             Consensus_ops.Attestation)
          (opt "round" int32)
          (dft "received_in_mempools" (list reception_encoding) [])
-         (dft "included_in_blocks" (list Block_hash.encoding) []))
+         (dft "included_in_blocks" (list Block_hash.encoding) [])
+         (dft "attested_slot_indices" (list int16) []))
 
   let operation_encoding =
     let open Data_encoding in
@@ -137,6 +173,7 @@ module Delegate_operations = struct
                     mempool_inclusion;
                     round = None;
                     block_inclusion;
+                    attested_slot_indices = [];
                   };
                 ];
               assigned_shard_indices = [];
