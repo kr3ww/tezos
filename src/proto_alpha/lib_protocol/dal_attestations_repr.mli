@@ -198,6 +198,8 @@ module Accountability : sig
     total_shards : int;  (** The total number of (attestable) shards. *)
     attested_shards : int;
         (** The total number of shards that have been attested. *)
+    attesters : Signature.Public_key_hash.Set.t;
+        (** Who attested the shards. *)
     is_proto_attested : bool;
         (** The boolean is set to [true] IFF the [attestation_ratio] is below or
             equal to the threshold defined by the protocol. *)

@@ -2959,6 +2959,7 @@ module Dal : sig
     type attestation_status = {
       total_shards : int;
       attested_shards : int;
+      attesters : Signature.Public_key_hash.Set.t;
       is_proto_attested : bool;
     }
 

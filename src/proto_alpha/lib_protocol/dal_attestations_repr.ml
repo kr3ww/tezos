@@ -254,18 +254,19 @@ module Accountability = struct
   type attestation_status = {
     total_shards : int;
     attested_shards : int;
+    attesters : Signature.Public_key_hash.Set.t;
     is_proto_attested : bool;
   }
 
   let is_slot_attested t ~threshold ~number_of_shards ~published_level
       ~slot_index =
-    let number_of_attested_shards =
+    let attesters, number_of_attested_shards =
       match LevelMap.find published_level t.number_of_attested_shards with
-      | None -> 0
+      | None -> (Signature.Public_key_hash.Set.empty, 0)
       | Some slot_map -> (
           match SlotMap.find slot_index slot_map with
-          | None -> 0
-          | Some (_delegate_set, n) -> n)
+          | None -> (Signature.Public_key_hash.Set.empty, 0)
+          | Some v -> v)
     in
     let is_proto_attested =
       compute_proto_attestation_status
@@ -277,6 +278,7 @@ module Accountability = struct
       is_proto_attested;
       attested_shards = number_of_attested_shards;
       total_shards = number_of_shards;
+      attesters;
     }
 end
 
