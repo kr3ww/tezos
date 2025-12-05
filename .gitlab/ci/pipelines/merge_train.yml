@@ -479,6 +479,9 @@ oc.build_arm64-released:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -531,6 +534,9 @@ oc.build_arm64-extra-dev:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -590,6 +596,9 @@ oc.build_arm64-exp:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -670,6 +679,9 @@ oc.build:static-x86_64-linux-binaries:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -742,6 +754,9 @@ oc.build:static-arm64-linux-binaries:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -818,6 +833,9 @@ oc.build_x86_64-released:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -898,6 +916,9 @@ oc.build_amd64-extra-dev:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   - key: dune-build-cache-$CI_PIPELINE_ID
     paths:
@@ -994,6 +1015,9 @@ oc.build_amd64-exp:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   - key: dune-build-cache-$CI_PIPELINE_ID
     paths:
@@ -1094,6 +1118,9 @@ oc.build_kernels:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -1146,6 +1173,9 @@ build_octez_source:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -1219,6 +1249,9 @@ build-layer1-profiling:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -1364,6 +1397,9 @@ test_sdk_rust:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -1413,6 +1449,9 @@ test_sdk_bindings:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -1527,6 +1566,9 @@ oc.unit:non-proto-x86_64:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   - key: dune-build-cache-$CI_PIPELINE_ID
     paths:
@@ -1615,6 +1657,9 @@ oc.unit:other-x86_64:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   - key: dune-build-cache-$CI_PIPELINE_ID
     paths:
@@ -1703,6 +1748,9 @@ oc.unit:proto-x86_64:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   - key: dune-build-cache-$CI_PIPELINE_ID
     paths:
@@ -1791,6 +1839,9 @@ oc.unit:non-proto-arm64:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -1924,6 +1975,9 @@ oc.unit:protocol_compiles:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -2337,6 +2391,9 @@ oc.check_lift_limits_patch:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   interruptible: true
   before_script:
@@ -2437,6 +2494,9 @@ oc.integration:compiler-rejections:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   interruptible: true
   before_script:
@@ -2533,6 +2593,9 @@ oc.script:snapshot_alpha_and_link:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   - key: dune-build-cache-$CI_PIPELINE_ID
     paths:
@@ -2717,6 +2780,9 @@ check_riscv_kernels:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   interruptible: true
   before_script:
@@ -2760,6 +2826,9 @@ audit_riscv_deps:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   interruptible: true
   before_script:
@@ -2810,6 +2879,9 @@ test_kernels:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   interruptible: true
   before_script:
@@ -2854,6 +2926,9 @@ etherlink.lint_wasm_runtime:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   interruptible: true
   before_script:
@@ -2900,6 +2975,9 @@ etherlink.unit_tests:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   - key: dune_cache-$CI_JOB_NAME_SLUG
     paths:
@@ -2965,6 +3043,9 @@ etherlink.mir_unit:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   interruptible: true
   before_script:
@@ -3002,6 +3083,9 @@ etherlink.mir_tzt:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   interruptible: true
   before_script:
@@ -3057,6 +3141,9 @@ etherlink.build_tezt:
   - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   - key: dune-build-cache-$CI_PIPELINE_ID
     paths:
@@ -3156,6 +3243,9 @@ documentation.docgen:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   interruptible: true
   before_script:
@@ -3209,6 +3299,9 @@ client-libs.kaitai_checks:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   interruptible: true
   before_script:
@@ -3327,6 +3420,9 @@ teztale.build-arm64:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   interruptible: true
   before_script:
@@ -3380,6 +3476,9 @@ teztale.build-x86_64:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   interruptible: true
   before_script:
@@ -3508,6 +3607,9 @@ documentation.odoc:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   interruptible: true
   before_script:
@@ -4092,6 +4194,9 @@ etherlink.test_revm_compatibility:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   interruptible: true
   before_script:
@@ -4144,6 +4249,9 @@ etherlink.test_evm_compatibility:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   interruptible: true
   before_script:
@@ -4197,6 +4305,9 @@ etherlink.test_firehose:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   interruptible: true
   before_script:
@@ -4252,6 +4363,9 @@ etherlink.test_kernel:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   interruptible: true
   before_script:
@@ -4299,6 +4413,9 @@ etherlink.build_evm_node_static_arm64:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   interruptible: true
   before_script:
@@ -4354,6 +4471,9 @@ etherlink.build_evm_node_static_x86_64:
     key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
+    - $CI_PROJECT_DIR/.cargo/registry/index
+    - $CI_PROJECT_DIR/.cargo/registry/src
+    - $CI_PROJECT_DIR/.cargo/git/db
     policy: pull-push
   interruptible: true
   before_script:
