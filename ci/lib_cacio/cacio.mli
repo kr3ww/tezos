@@ -327,7 +327,8 @@ module type COMPONENT_API = sig
     job
 
   (** Register jobs to be included in [before_merging] and [merge_train] pipelines. *)
-  val register_before_merging_jobs : (trigger * job) list -> unit
+  val register_before_merging_jobs :
+    ?keep_mini:bool -> (trigger * job) list -> unit
 
   (** Register jobs to be included in [schedule_extended_test] pipelines.
 

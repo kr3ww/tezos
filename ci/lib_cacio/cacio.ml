@@ -510,9 +510,11 @@ let convert_graph ?(interruptible_pipeline = true) ~with_condition
                       job
               in
               let maybe_enable_test_coverage job =
-                if test_coverage then
-                  job |> Tezos_ci.Coverage.enable_instrumentation
-                  |> Tezos_ci.Coverage.enable_output_artifact
+                if test_coverage then (
+                  ignore
+                    (job |> Tezos_ci.Coverage.enable_instrumentation
+                   |> Tezos_ci.Coverage.enable_output_artifact) ;
+                  job)
                 else job
               in
               Tezos_ci.job
@@ -640,7 +642,8 @@ module type COMPONENT_API = sig
     string ->
     job
 
-  val register_before_merging_jobs : (trigger * job) list -> unit
+  val register_before_merging_jobs :
+    ?keep_mini:bool -> (trigger * job) list -> unit
 
   val register_schedule_extended_test_jobs : (trigger * job) list -> unit
 
@@ -1113,7 +1116,7 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
           wrap_with_exit_code (wrap_with_timeout cmd_run_tests);
         ])
 
-  let register_before_merging_jobs jobs =
+  let register_before_merging_jobs ?(keep_mini = false) jobs =
     (* Add [trigger] as a dependency of all [jobs]. *)
     let jobs =
       (* The actual [trigger] job is defined deep inside [code_verification.ml]
@@ -1134,7 +1137,7 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
           in
           (trigger, job)
     in
-    before_merging_jobs := jobs @ !before_merging_jobs
+    if keep_mini then before_merging_jobs := jobs @ !before_merging_jobs else ()
 
   let register_schedule_extended_test_jobs jobs =
     match Component.name with

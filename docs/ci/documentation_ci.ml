@@ -256,6 +256,7 @@ let job_publish =
 
 let register () =
   CI.register_before_merging_jobs
+    ~keep_mini:true
     [
       (Immediate, job_rst_check);
       (Auto, job_install_python `debian_bookworm `current_branch);
