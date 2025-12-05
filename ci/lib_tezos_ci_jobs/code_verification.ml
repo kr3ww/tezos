@@ -903,15 +903,7 @@ let jobs pipeline_type =
               ~project:"tezos/tezos"
               ~branch:"latest-release"
               ~matrix:
-                [
-                  [
-                    ( "IMAGE",
-                      [
-                        "build-debian-bookworm:master";
-                        "build-ubuntu-noble:master";
-                      ] );
-                  ];
-                ]
+                [[("IMAGE", ["debian-bookworm:master"; "ubuntu-noble:master"])]]
               ();
           ]
       (* Test compiling the [master] branch on Bookworm, to make sure
