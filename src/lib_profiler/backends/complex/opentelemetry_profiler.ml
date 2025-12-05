@@ -5,22 +5,76 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-let initialize ?unique_identifier ?env service_name =
+let initialize ?unique_identifier ?env ?telemetry_config ?data_dir
+    ?service_namespace ?version ?level ?sections service_name =
   let service_name =
     match unique_identifier with
     | None -> service_name
     | Some id -> Format.sprintf "%s-%s" service_name id
   in
-  Opentelemetry.Globals.service_name := service_name ;
-  (match env with
-  | None -> ()
-  | Some env ->
-      Opentelemetry.Globals.add_global_attribute
-        "deployment.environment"
-        (`String env)) ;
-  Opentelemetry.GC_metrics.basic_setup () ;
-  Ambient_context.set_storage_provider (Ambient_context_lwt.storage ()) ;
-  Opentelemetry_client_cohttp_lwt.setup ()
+  let telemetry_config =
+    let base_config =
+      match telemetry_config with
+      | Some config -> config
+      | None ->
+          let open Octez_telemetry.Opentelemetry_config in
+          let c = default |> enable true in
+          let gc_telemetry = {c.gc_telemetry with enable = true} in
+          {c with gc_telemetry}
+    in
+    let base_config =
+      match (unique_identifier, base_config.instance_id) with
+      | Some id, None -> {base_config with instance_id = Some id}
+      | _ -> base_config
+    in
+    match env with
+    | Some environment -> {base_config with environment = Some environment}
+    | None -> base_config
+  in
+  let data_dir =
+    match data_dir with
+    | Some dir -> dir
+    | None -> Filename.concat (Filename.get_temp_dir_name ()) "octez-telemetry"
+  in
+  let service_namespace =
+    match service_namespace with Some ns -> ns | None -> service_name
+  in
+  let version =
+    match version with
+    | Some v -> v
+    | None -> Tezos_version_value.Bin_version.octez_version_string
+  in
+  (* Always delegate to the shared telemetry setup. Failures are logged but do
+     not abort the caller. *)
+  let setup () =
+    Octez_telemetry.Opentelemetry_setup.setup
+      ~data_dir
+      ~service_namespace
+      ~service_name
+      ~version
+      ?level
+      ?sections
+      telemetry_config
+  in
+  Lwt.dont_wait
+    (fun () ->
+      let open Lwt_syntax in
+      let* res = setup () in
+      match res with
+      | Ok _cleanup -> Lwt.return_unit
+      | Error err ->
+          Format.eprintf
+            "Failed to setup opentelemetry (%s): %a@."
+            service_name
+            Error_monad.pp_print_trace
+            err ;
+          Lwt.return_unit)
+    (fun exn ->
+      Format.eprintf
+        "Failed to setup opentelemetry (%s): %s@."
+        service_name
+        (Printexc.to_string exn)) ;
+  ()
 
 let op_hash_to_trace_id op_hash =
   (* A trace id must be of 16 bytes. We use the first 16 bytes of an operation

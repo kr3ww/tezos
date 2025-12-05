@@ -5,12 +5,32 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** [initialize ?unique_identifier ?env service_name] initializes the
-    Opentelemetry client to output the traces. [?unique_identifier] can be used
-    to discriminate a service used in multiple binaries (for example multiple
-    `octez-node` in the network). [?env] correspond to the execution environment
-    (NL-vigie1, etherlink-mainnet). *)
-val initialize : ?unique_identifier:string -> ?env:string -> string -> unit
+(** [initialize ?unique_identifier ?env ?telemetry_config ?data_dir
+    ?service_namespace ?version ?level ?sections service_name] configures and
+    starts the Opentelemetry exporter. [service_name] is the base name reported
+    to the collector. [?unique_identifier] is appended to the service name to
+    distinguish multiple instances of the same binary.
+
+    [?env] sets the ["deployment.environment"] resource attribute (e.g. "prod",
+    "testnet").
+
+    [?telemetry_config] overrides the exporter configuration.
+    [?data_dir], [?service_namespace], and [?version] feed resource attributes
+    and default exporter settings.
+
+    [?level] and [?sections] control the minimum
+    Internal_event levels that are forwarded as spans/logs. *)
+val initialize :
+  ?unique_identifier:string ->
+  ?env:string ->
+  ?telemetry_config:Octez_telemetry.Opentelemetry_config.t ->
+  ?data_dir:string ->
+  ?service_namespace:string ->
+  ?level:Internal_event.level ->
+  ?version:string ->
+  ?sections:(Internal_event.Section.t * Internal_event.level) list ->
+  string ->
+  unit
 
 (** [op_hash_to_trace_id op_hash] returns a valid [Opentelemetry.Trace_id.t] that can be
     used when tracing. When tracing an operation application, using the
