@@ -857,8 +857,7 @@ let jobs pipeline_type =
             (* This job uses a CARGO_HOME different from
                {!Common.cargo_home}. That CARGO_HOME used is outside the
                CI_PROJECT_DIR, and is thus uncachable. *)
-          ~variables:
-            [("CARGO_HOME", "/home/opam/.cargo"); ("GIT_STRATEGY", "none")]
+          ~variables:[("CARGO_HOME", "/home/opam/.cargo")]
           [sf "./docs/introduction/compile-sources-setup.sh"]
         |> enable_networked_cargo
       in
@@ -880,8 +879,7 @@ let jobs pipeline_type =
             (* This job uses a CARGO_HOME different from
                {!Common.cargo_home}. That CARGO_HOME used is outside the
                CI_PROJECT_DIR, and is thus uncachable. *)
-          ~variables:
-            [("CARGO_HOME", "/home/opam/.cargo"); ("GIT_STRATEGY", "none")]
+          ~variables:[("CARGO_HOME", "/home/opam/.cargo")]
           [sf "./docs/introduction/compile-sources.sh %s %s" project branch]
         |> enable_networked_cargo
       in

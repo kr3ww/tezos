@@ -30,7 +30,6 @@ oc.compile_sources_doc_master:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     CARGO_HOME: /home/opam/.cargo
-    GIT_STRATEGY: none
     CARGO_NET_OFFLINE: "false"
   parallel:
     matrix:
