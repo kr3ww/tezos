@@ -1488,6 +1488,7 @@ module Cache = struct
            ("DUNE_CACHE", "enabled");
            ("DUNE_CACHE_STORAGE_MODE", "hardlink");
            ("DUNE_CACHE_ROOT", path);
+           ("DUNE_CACHE_INFO", "true");
          ]
     |> append_cache (cache ~policy ~key [path])
     |> append_after_script ["eval $(opam env)"; "dune cache trim --size=5GB"]

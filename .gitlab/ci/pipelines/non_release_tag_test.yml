@@ -160,6 +160,7 @@ oc.build:static-x86_64-linux-binaries:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     expire_in: 90 days
     paths:
@@ -213,6 +214,7 @@ oc.build:static-arm64-linux-binaries:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     expire_in: 90 days
     paths:

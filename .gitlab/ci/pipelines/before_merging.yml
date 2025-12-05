@@ -283,6 +283,7 @@ oc.ocaml_fmt:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 oc.semgrep:
   image: returntocorp/semgrep-agent:sha-c6cd7cf
@@ -514,6 +515,7 @@ oc.build_arm64-released:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -577,6 +579,7 @@ oc.build_arm64-extra-dev:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -643,6 +646,7 @@ oc.build_arm64-exp:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -732,6 +736,7 @@ oc.build:static-x86_64-linux-binaries:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     paths:
     - octez-binaries/$ARCH/*
@@ -813,6 +818,7 @@ oc.build:static-arm64-linux-binaries:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     paths:
     - octez-binaries/$ARCH/*
@@ -898,6 +904,7 @@ oc.build_x86_64-released:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -989,6 +996,7 @@ oc.build_amd64-extra-dev:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -1083,6 +1091,7 @@ oc.build_amd64-exp:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -2201,6 +2210,7 @@ oc.script:snapshot_alpha_and_link:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 oc.script:b58_prefix:
   image: ${ci_image_name}/test:${ci_image_tag}
@@ -2519,6 +2529,7 @@ oc.unit:non-proto-x86_64:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: $CI_JOB_NAME-$CI_COMMIT_SHA-x86_64
     expire_in: 1 day
@@ -2682,6 +2693,7 @@ oc.unit:proto-x86_64:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: $CI_JOB_NAME-$CI_COMMIT_SHA-x86_64
     expire_in: 1 day
@@ -2767,6 +2779,7 @@ oc.unit:other-x86_64:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: $CI_JOB_NAME-$CI_COMMIT_SHA-x86_64
     expire_in: 1 day
@@ -2821,6 +2834,7 @@ ocaml-check:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 etherlink.lint_wasm_runtime:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -2920,6 +2934,7 @@ etherlink.unit_tests:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: $CI_JOB_NAME-$CI_COMMIT_SHA-x86_64
     expire_in: 1 day
@@ -3288,6 +3303,7 @@ etherlink.build_tezt:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: etherlink_tezt_exe
     expire_in: 1 day
