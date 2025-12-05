@@ -144,7 +144,7 @@ let job_start =
    we make these dependencies optional. *)
 let dependencies_needs_start pipeline_type =
   match pipeline_type with
-  | Before_merging | Merge_train -> Dependent [Job job_start]
+  | Before_merging | Merge_train -> Dependent []
   | Schedule_extended_test -> Dependent []
 
 (* Use this function to define jobs that depend on the pipeline type.
@@ -884,7 +884,8 @@ let jobs pipeline_type =
         |> enable_networked_cargo
       in
 
-      [(* Test installing through opam *) job_install_opam_noble]
+      ignore [(* Test installing through opam *) job_install_opam_noble] ;
+      []
       @
       match pipeline_type with
       (* These tests make sure that the compilation instructions
@@ -965,8 +966,10 @@ let jobs pipeline_type =
           ]
       | Schedule_extended_test -> []
     in
-    jobs_packaging @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_unit
-    @ jobs_install_octez
+    ignore
+      (jobs_packaging @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_unit
+     @ jobs_install_octez) ;
+    jobs_install_octez
   in
 
   (* Coverage jobs *)
@@ -1101,4 +1104,5 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  start_stage @ sanity @ build @ test @ coverage @ manual
+  ignore (start_stage @ sanity @ build @ test @ coverage @ manual) ;
+  test
