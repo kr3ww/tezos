@@ -221,6 +221,7 @@ module Build = struct
       ["./scripts/ci/build_full_unreleased.sh"]
     |> enable_cargo_cache
     |> enable_sccache ~policy:Pull_push
+    |> enable_dune_cache
 
   let job_build_arm64_release ?rules () : tezos_job =
     job_build_released_binaries ?rules ~__POS__ ~arch:Arm64 ~storage:Ramfs ()
