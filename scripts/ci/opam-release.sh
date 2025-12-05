@@ -51,12 +51,12 @@ echo "$script_dir/releases/opam-release.sh" \
 branch_name="octez-$(echo "$opam_release_tag" | tr '~' -)"
 latest_branch="octez-latest"
 
-if [ -z "$dry_run" ]; then
+log "While we're here, update master on the fork..."
+cd "$opam_dir"
+git remote add github "$opam_repository_fork"
+git push github master:master
 
-  log "While we're here, update master on the fork..."
-  cd "$opam_dir"
-  git remote add github "$opam_repository_fork"
-  git push github master:master
+if [ -z "$dry_run" ]; then
 
   log "Pushing $branch_name to $opam_repository_fork..."
   git push --force-with-lease github "${branch_name}:${branch_name}"
