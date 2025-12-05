@@ -81,9 +81,6 @@ let job_script_test_gen_genesis =
     ~only_if_changed:(Changesets.changeset_octez |> Tezos_ci.Changeset.encode)
     ["eval $(opam env)"; "dune build scripts/gen-genesis/gen_genesis.exe"]
 
-let dune_cache_pull_from_pipeline =
-  Cacio.dune_cache ~key:Pipeline ~policy:Pull ()
-
 (* Add these jobs to the [needs_legacy] of jobs that use [dune_cache_pull_from_pipeline]
    so that the cache is actually available. *)
 let needs_cache_from_x86_64_build_jobs =
@@ -112,7 +109,7 @@ let job_script_snapshot_alpha_and_link =
       ]
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
-    ~dune_cache:dune_cache_pull_from_pipeline
+    ~dune_cache:(Cacio.dune_cache ())
     [
       "./scripts/ci/take_ownership.sh";
       ". ./scripts/version.sh";
@@ -291,7 +288,7 @@ let job_oc_unit_non_proto_x86_64 =
     ~needs_legacy:needs_cache_from_x86_64_build_jobs
     ~variables:[("DUNE_ARGS", "-j 12")]
     ~artifacts:(artifacts_test_results_xml Amd64)
-    ~dune_cache:dune_cache_pull_from_pipeline
+    ~dune_cache:(Cacio.dune_cache ())
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
     [
@@ -349,7 +346,7 @@ let job_oc_unit_proto_x86_64 =
     ~needs_legacy:needs_cache_from_x86_64_build_jobs
     ~variables:[("DUNE_ARGS", "-j 12")]
     ~artifacts:(artifacts_test_results_xml Amd64)
-    ~dune_cache:dune_cache_pull_from_pipeline
+    ~dune_cache:(Cacio.dune_cache ())
     [". ./scripts/version.sh"; "eval $(opam env)"; "make test-proto-unit"]
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
@@ -369,7 +366,7 @@ let job_oc_unit_other_x86_64 =
     ~needs_legacy:needs_cache_from_x86_64_build_jobs
     ~variables:[("DUNE_ARGS", "-j 12")]
     ~artifacts:(artifacts_test_results_xml Amd64)
-    ~dune_cache:dune_cache_pull_from_pipeline
+    ~dune_cache:(Cacio.dune_cache ())
     [". ./scripts/version.sh"; "eval $(opam env)"; "make test-other-unit"]
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
