@@ -867,7 +867,6 @@ let jobs pipeline_type =
           ~__POS__
           ~name
           ~cpu:Very_high
-          ~storage:Ramfs
           ~image:
             (Image.mk_external
                ~image_path:(Images.Base_images.path_prefix ^ "/$IMAGE"))
