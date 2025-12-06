@@ -1360,6 +1360,7 @@ struct
       let*! application_state =
         begin_application ctxt chain_id ~predecessor mode
       in
+      Format.printf "begin_application with cache:@.%a@." Context.Cache.pp ctxt ;
       Lwt.return (wrap_tzresult application_state)
 
     let apply_operation application_state oph operation =
