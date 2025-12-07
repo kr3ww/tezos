@@ -242,7 +242,7 @@ let errors_contains_context_error errors =
 let apply_block worker ?canceler bv peer chain_store ~predecessor block_header
     block_hash bv_operations =
   let open Lwt_result_syntax in
-  let rec apply_block ~retry =
+  let rec apply_block ~retry:_ =
     let*! () = Events.(emit applying_block) block_hash in
     let*! r =
       protect ~canceler:(Worker.canceler worker) (fun () ->
@@ -265,7 +265,7 @@ let apply_block worker ?canceler bv peer chain_store ~predecessor block_header
 
            If the re-application fails, the errors will be raised and the node
            will shutdown gracefully. *)
-        if retry && errors_contains_context_error errs then
+        if false then
           match Block_validator_process.kind bv.validation_process with
           | Block_validator_process.External_process -> (
               let*! () =
