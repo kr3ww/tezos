@@ -151,6 +151,154 @@ let singleprocess_reorg =
   let* (_level : int) = Node.wait_for_level node2 3 in
   unit
 
+let cache_poisoning =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Reproduce cache poisoning error"
+    ~supports:Protocol.(From_protocol 25)
+    ~tags:["wip"]
+  @@ fun protocol ->
+  let* parameter_file =
+    Protocol.write_parameter_file
+      ~base:(Right (protocol, None))
+      (* Diminish some contants to have frequent context GC *)
+      [(["blocks_per_cycle"], `Int 2); (["nonce_revelation_threshold"], `Int 1)]
+  in
+  let* node, client =
+    Client.init_with_protocol
+      `Client
+      ~protocol
+      ~parameter_file
+      ~timestamp:Now
+      ~event_level:`Debug
+      ~nodes_args:
+        Node.
+          [
+            Synchronisation_threshold 0;
+            Connections 1;
+            History_mode (Rolling (Some 50));
+          ]
+      ()
+  in
+  (*   Node.log_events node ; *)
+  let* _ = Node.wait_for_level node 1 in
+  let poison_contract_code =
+    {|
+      parameter unit;
+      storage (big_map int int);
+      code {
+             CDR ;
+             LAMBDA (big_map int int) unit { DROP ; UNIT } ;
+             SWAP ;
+             EXEC ;
+             DROP ;
+             EMPTY_BIG_MAP int int ;
+             NIL operation ;
+             PAIR
+           }
+    |}
+  in
+  let* poison_contract_id =
+    Client.originate_contract
+      ~alias:"poison"
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.alias
+      ~prg:poison_contract_code
+      ~init:"{}"
+      ~burn_cap:Tez.one
+      client
+  in
+  let* () = Client.bake_for ~keys:[] client in
+  Log.info "Contract originated at %s" poison_contract_id ;
+  (* Generates 128KB of data per call to force context GC to actually move data *)
+  let noise_contract_code =
+    {|
+      parameter int;
+      storage (big_map int bytes);
+      code {
+             UNPAIR;
+             # Start with 32 bytes of zeros
+             PUSH bytes 0x0000000000000000000000000000000000000000000000000000000000000000;
+
+             # Loop 10 times: 32B * 2^10 = 32KB
+             # We push a list of 10 Units and ITER over it to double the bytes 10 times.
+             PUSH (list unit) {Unit;Unit;Unit;Unit;Unit;Unit;Unit;Unit;Unit;Unit};
+             ITER { DROP ; DUP ; CONCAT } ;
+
+             # Store in Big Map at index 'parameter'
+             SOME; SWAP; UPDATE;
+             NIL operation; PAIR
+           }
+    |}
+  in
+  let* noise_contract_id =
+    Client.originate_contract
+      ~alias:"noise"
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.alias
+      ~prg:noise_contract_code
+      ~init:"{}"
+      ~burn_cap:(Tez.of_int 40)
+      client
+  in
+  Log.info "Contract originated at %s" noise_contract_id ;
+  let* () = Client.bake_for_and_wait ~keys:[] client in
+  (* Call the poison contract to cache the script *)
+  let* () =
+    Client.transfer
+      ~amount:Tez.zero
+      ~giver:Constant.bootstrap1.alias
+      ~receiver:poison_contract_id
+      ~arg:"Unit"
+      ~burn_cap:Tez.one
+      client
+  in
+  let* () = Client.bake_for_and_wait ~keys:[] client in
+  (* Flood the context by calling the noise contract multiple times.
+     20 calls * 32KB = ~TODO MB of new data appended to the pack file.
+     This ensures that when GC runs, it does significantly moves data from the
+     suffix file *)
+  let* () =
+    Lwt_list.iter_s
+      (fun i ->
+        let* () =
+          Client.transfer
+            ~amount:Tez.zero
+            ~giver:Constant.bootstrap1.alias
+            ~receiver:noise_contract_id
+            ~arg:(string_of_int i)
+            ~burn_cap:(Tez.of_int 40)
+            ~storage_limit:35000 (* allowing 35KB per call *)
+            client
+        in
+        Client.bake_for_and_wait ~keys:[] client)
+      (List.init 20 (fun x -> x))
+  in
+  (* Call the poisoned contract again. This time the script is expected to be
+     fetched from cache and the block application is expected to fail. *)
+  let* () =
+    Client.transfer
+      ~amount:Tez.zero
+      ~giver:Constant.bootstrap1.alias
+      ~receiver:poison_contract_id
+      ~arg:"Unit"
+      ~burn_cap:Tez.one
+      client
+  in
+  let* level = Client.bake_for_and_wait_level ~keys:[] client in
+  let* node2, client2 =
+    Client.init_with_node
+      ~nodes_args:Node.[Synchronisation_threshold 0; Connections 1]
+      `Client
+      ()
+  in
+  let* () = Client.Admin.connect_address ~peer:node client2 in
+  let* () = Client.Admin.connect_address ~peer:node2 client in
+  Log.info "Node2 is connected, waiting for him to bootstrap" ;
+  let* _ = Node.wait_for_level node2 level in
+  unit
+
 let register ~protocols =
   cache_annotation_consistency protocols ;
-  singleprocess_reorg protocols
+  singleprocess_reorg protocols ;
+  cache_poisoning protocols
