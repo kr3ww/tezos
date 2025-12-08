@@ -264,6 +264,31 @@ let gs_worker_p2p_output_handler gs_worker p2p_layer =
   in
   Worker.p2p_output_stream gs_worker |> loop
 
+let gs_worker_send_iwant_message_for_catchup gs_worker slot_index pkh
+    shards_indices commitment level =
+  let open Worker in
+  let topic = Types.Topic.{slot_index; pkh} in
+  let peers = get_peers_on_topic gs_worker topic in
+  List.iter
+    (fun to_peer ->
+      Stream.push
+        (Out_message
+           {
+             to_peer;
+             p2p_message =
+               IWant
+                 {
+                   message_ids =
+                     List.map
+                       (fun shard_index ->
+                         Types.Message_id.
+                           {commitment; level; slot_index; shard_index; pkh})
+                       shards_indices;
+                 };
+           })
+        (p2p_output_stream gs_worker))
+    peers
+
 (** This handler forwards p2p messages received via Octez p2p to the Gossipsub
     worker. *)
 let transport_layer_inputs_handler gs_worker p2p_layer ~app_in_callback =

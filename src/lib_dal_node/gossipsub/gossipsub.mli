@@ -206,6 +206,15 @@ module Transport_layer_hooks : sig
     app_in_callback:(Types.Message_id.t -> Types.Peer.t -> unit tzresult Lwt.t) ->
     verbose:bool ->
     unit Lwt.t
+
+  val gs_worker_send_iwant_message_for_catchup :
+    Worker.t ->
+    int ->
+    Signature.public_key_hash ->
+    int trace ->
+    Cryptobox.commitment ->
+    int32 ->
+    unit
 end
 
 (** [version ~network_name] returns the current version of the P2P. *)

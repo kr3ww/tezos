@@ -49,3 +49,12 @@ val activate :
   app_in_callback:(Types.Message_id.t -> Types.Peer.t -> unit tzresult Lwt.t) ->
   verbose:bool ->
   unit Lwt.t
+
+val gs_worker_send_iwant_message_for_catchup :
+  Gs_interface.Worker_instance.t ->
+  int ->
+  Signature.public_key_hash ->
+  int trace ->
+  Cryptobox.commitment ->
+  int32 ->
+  unit

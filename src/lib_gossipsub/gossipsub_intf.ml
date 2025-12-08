@@ -1294,6 +1294,8 @@ module type WORKER = sig
   (** [is_subscribed t topic] checks whether [topic] is in the mesh of [t]. *)
   val is_subscribed : t -> GS.Topic.t -> bool
 
+  val get_peers_on_topic : t -> GS.Topic.t -> GS.Peer.t trace
+
   (** Pretty-printer for values of type {!p2p_output}. *)
   val pp_p2p_output : Format.formatter -> p2p_output -> unit
 

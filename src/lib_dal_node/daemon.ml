@@ -783,14 +783,19 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
   (* Wait for the L1 node to be bootstrapped. *)
   Node_context.(set_l1_crawler_status ctxt L1_bootstrapping) ;
   let* () = L1_helpers.wait_for_l1_bootstrapped cctxt in
-  let* () =
+  let status =
     match last_processed_level with
-    | None -> (* there's nothing to clean up *) return_unit
+    | None -> L1_crawler_status.Unknown
     | Some last_processed_level ->
         L1_crawler_status.catching_up_or_synced_status
           ~head_level
           ~last_processed_level
-        |> Node_context.set_l1_crawler_status ctxt ;
+  in
+  Node_context.set_l1_crawler_status ctxt status ;
+  let* () =
+    match last_processed_level with
+    | None -> (* there's nothing to clean up *) return_unit
+    | Some last_processed_level ->
         Store_cleanup.clean_up_store_and_catch_up
           ctxt
           cctxt

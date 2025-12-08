@@ -497,16 +497,63 @@ let process_commitments ctxt cctxt store proto_parameters block_level
        [@profiler.aggregate_s {verbosity = Notice} "publish_slot_data"]))
     slot_headers
 
-let update_slot_headers_statuses store ~attested_level skip_list_cells =
-  List.iter
+let update_slot_headers_statuses ctxt cctxt store ~attested_level
+    skip_list_cells (module Plugin : Dal_plugin.T) =
+  let open Lwt_result_syntax in
+  List.iter_es
     (fun (_hash, _cell, slot_index, cell_attestation_lag, status_opt) ->
       let slot_level =
         Int32.(sub attested_level (of_int cell_attestation_lag))
       in
+      let* headers =
+        Plugin.get_published_slot_headers ~block_level:slot_level cctxt
+      in
       let slot_id = Types.Slot_id.{slot_level; slot_index} in
-      Option.iter
-        (Slot_manager.update_slot_header_status store slot_id)
-        status_opt)
+      match status_opt with
+      | None -> return_unit
+      | Some (`Attested _ as status) ->
+          Slot_manager.update_slot_header_status store slot_id status ;
+          let profile = Node_context.get_profile_ctxt ctxt in
+          if Profile_manager.is_prover_profile profile then
+            let shard_store = Store.shards store in
+            let* nb =
+              Store.Shards.number_of_shards_available
+                shard_store
+                slot_id
+                (0 -- 512)
+            in
+            if nb < 64 then (
+              let commitment_opt =
+                List.find_map
+                  (fun Dal_plugin.{slot_index = s_i; commitment; _} ->
+                    if slot_index = s_i then Some commitment else None)
+                  headers
+              in
+              match commitment_opt with
+              | None -> return_unit
+              | Some commitment ->
+                  let gs_worker = Node_context.get_gs_worker ctxt in
+                  let level = Int32.pred attested_level in
+                  let* committee_tbl =
+                    Node_context.fetch_committees ctxt ~level
+                  in
+                  Signature.Public_key_hash.Map.iter
+                    (fun pkh (shard_indices, _) ->
+                      Gossipsub.Transport_layer_hooks
+                      .gs_worker_send_iwant_message_for_catchup
+                        gs_worker
+                        slot_index
+                        pkh
+                        shard_indices
+                        commitment
+                        level)
+                    committee_tbl ;
+                  return_unit)
+            else return_unit
+          else return_unit
+      | Some status ->
+          Slot_manager.update_slot_header_status store slot_id status ;
+          return_unit)
     skip_list_cells
 
 (* The [Plugin] is that for the predecessor of the block level, it corresponds
@@ -543,11 +590,14 @@ let process_finalized_block_data ctxt cctxt store ~prev_proto_parameters
     (Plugin.dal_attestation
        block_info [@profiler.record_f {verbosity = Notice} "dal_attestation"])
   in
-  let () =
+  let* () =
     update_slot_headers_statuses
+      ctxt
+      cctxt
       store
       ~attested_level:block_level
       skip_list_cells
+      (module Plugin : Dal_plugin.T)
   in
   let*! () =
     (remove_unattested_slots_and_shards

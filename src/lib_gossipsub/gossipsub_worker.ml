@@ -1149,6 +1149,9 @@ module Make (C : Gossipsub_intf.WORKER_CONFIGURATION) :
   let is_subscribed t topic =
     GS.Introspection.(has_joined topic (view t.state.gossip_state))
 
+  let get_peers_on_topic t topic =
+    GS.Introspection.(get_peers_in_topic_mesh topic (view t.state.gossip_state))
+
   let set_unreachable_point t point =
     let GS.Introspection.{heartbeat_ticks; _} =
       GS.Introspection.(view t.state.gossip_state)
