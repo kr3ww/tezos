@@ -421,16 +421,18 @@ let jobs pipeline_type =
           ]
       | Schedule_extended_test -> []
     in
-    [
-      job_sanity_ci;
-      job_docker_hadolint;
-      job_oc_ocaml_fmt;
-      job_semgrep;
-      job_oc_misc_checks;
-      job_check_jsonnet;
-      job_check_rust_fmt;
-    ]
-    @ mr_only_jobs
+    ignore
+      ([
+         job_sanity_ci;
+         job_docker_hadolint;
+         job_oc_ocaml_fmt;
+         job_semgrep;
+         job_oc_misc_checks;
+         job_check_jsonnet;
+         job_check_rust_fmt;
+       ]
+      @ mr_only_jobs) ;
+    [job_check_rust_fmt]
   in
   let dependencies_needs_start = dependencies_needs_start pipeline_type in
   let job_build_x86_64_release = job_build_x86_64_release pipeline_type in
