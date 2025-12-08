@@ -12,7 +12,7 @@ json=$(sccache --show-stats --stats-format json)
 printf '%s' "$json" | jq '
     # Get stats object, that contains all available statistics. Hit
     # rate not available and needs to be computed from hits and misses.
-    stats.  .stats // {} as $stats |
+    .stats // {} as $stats |
 
 
     # Calculate total cache hits
