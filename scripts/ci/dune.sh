@@ -62,6 +62,7 @@ if [ -f "${CACHE_DEBUG_LOG}" ]; then
 
   TOTAL_OPS=$((CACHE_HITS + FS_MISS))
 
+  # TODO rename in datadog_dune_cache_metrics.sh: needs yaml + makefile as well
   if [ ${TOTAL_OPS} -gt 0 ]; then
     HIT_RATIO=$(awk -v h="${CACHE_HITS}" -v t="${TOTAL_OPS}" 'BEGIN { printf "%f", (h / t) }')
   else
