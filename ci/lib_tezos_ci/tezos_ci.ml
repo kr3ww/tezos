@@ -1472,8 +1472,9 @@ let job_docker_authenticated ?(skip_docker_initialization = false)
 
 (** {2 Caches} *)
 module Cache = struct
-  let enable_dune_cache ?key ?(path = "$CI_PROJECT_DIR/_dune_cache")
-      ?(cache_size = "5GB") ?(copy_mode = false) ?policy job =
+  let enable_dune_cache ?(allow_overwrite = false) ?key
+      ?(path = "$CI_PROJECT_DIR/_dune_cache") ?(cache_size = "5GB")
+      ?(copy_mode = false) ?policy job =
     let key =
       Option.value
         ~default:
@@ -1482,6 +1483,7 @@ module Cache = struct
     in
     job
     |> append_variables
+         ~allow_overwrite
          [
            ("DUNE_CACHE", "enabled");
            ("DUNE_CACHE_STORAGE_MODE", if copy_mode then "copy" else "hardlink");
