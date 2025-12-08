@@ -85,9 +85,11 @@ if command -v datadog-ci > /dev/null 2>&1; then
       sccache --show-stats > /dev/null 2>&1; then
 
       # print stats on the job console
+      echo "sccache --show-stats"
       sccache --show-stats
 
       # send sccache metrics to datadog
+      echo "Trying to send sccache metrics to Datadog"
       ./scripts/ci/datadog_sccache_metrics.sh
 
     else
