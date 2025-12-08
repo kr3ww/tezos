@@ -63,15 +63,15 @@ if [ -f "${CACHE_DEBUG_LOG}" ]; then
   TOTAL_OPS=$((CACHE_HITS + FS_MISS))
 
   if [ ${TOTAL_OPS} -gt 0 ]; then
-    HIT_RATIO=$(awk -v h="${CACHE_HITS}" -v t="${TOTAL_OPS}" 'BEGIN { printf "%.2f", (h / t) * 100 }')
+    HIT_RATIO=$(awk -v h="${CACHE_HITS}" -v t="${TOTAL_OPS}" 'BEGIN { printf "%f", (h / t) }')
   else
-    HIT_RATIO="0.00"
+    HIT_RATIO="0.0"
   fi
 else
   CACHE_HITS=0
   FS_MISS=0
   TOTAL_OPS=0
-  HIT_RATIO="0.00"
+  HIT_RATIO="0.0"
 fi
 
 echo
