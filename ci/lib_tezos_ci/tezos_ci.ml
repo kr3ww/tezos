@@ -1307,6 +1307,15 @@ let append_cache cache tezos_job =
   let caches = Option.value ~default:[] job.cache in
   {job with cache = Some (caches @ [cache])}
 
+let reset_cache tezos_job =
+  map_non_trigger_job
+    ~error_on_trigger:
+      (sf
+         "[append_cache] attempting to append a cache to trigger job '%s'"
+         (name_of_tezos_job tezos_job))
+    tezos_job
+  @@ fun job -> {job with cache = None}
+
 let append_before_script script tezos_job =
   map_non_trigger_job
     ~error_on_trigger:
