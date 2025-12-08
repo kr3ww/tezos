@@ -420,11 +420,6 @@ nix:
   needs: []
   dependencies: []
   timeout: 60 minutes
-  cache:
-    key: nix-store
-    paths:
-    - /nix/store
-    policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh

@@ -78,11 +78,6 @@ container_scanning_tezos-tezos-latest:
   needs: []
   dependencies: []
   timeout: 60 minutes
-  cache:
-    key: trivy
-    paths:
-    - .trivycache/
-    policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -109,11 +104,6 @@ container_scanning_tezos-tezos-octez-evm-node-latest:
   needs: []
   dependencies: []
   timeout: 60 minutes
-  cache:
-    key: trivy
-    paths:
-    - .trivycache/
-    policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -140,11 +130,6 @@ container_scanning_tezos-tezos-master:
   needs: []
   dependencies: []
   timeout: 60 minutes
-  cache:
-    key: trivy
-    paths:
-    - .trivycache/
-    policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -171,11 +156,6 @@ container_scanning_tezos-debian-unstable-master:
   needs: []
   dependencies: []
   timeout: 60 minutes
-  cache:
-    key: trivy
-    paths:
-    - .trivycache/
-    policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -202,11 +182,6 @@ container_scanning_tezos-debian-bookworm-master:
   needs: []
   dependencies: []
   timeout: 60 minutes
-  cache:
-    key: trivy
-    paths:
-    - .trivycache/
-    policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -233,11 +208,6 @@ container_scanning_tezos-debian-trixie-master:
   needs: []
   dependencies: []
   timeout: 60 minutes
-  cache:
-    key: trivy
-    paths:
-    - .trivycache/
-    policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -264,11 +234,6 @@ container_scanning_tezos-ubuntu-noble-master:
   needs: []
   dependencies: []
   timeout: 60 minutes
-  cache:
-    key: trivy
-    paths:
-    - .trivycache/
-    policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -295,11 +260,6 @@ container_scanning_tezos-ubuntu-jammy-master:
   needs: []
   dependencies: []
   timeout: 60 minutes
-  cache:
-    key: trivy
-    paths:
-    - .trivycache/
-    policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -326,11 +286,6 @@ container_scanning_tezos-ubuntu-plucky-master:
   needs: []
   dependencies: []
   timeout: 60 minutes
-  cache:
-    key: trivy
-    paths:
-    - .trivycache/
-    policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -357,11 +312,6 @@ container_scanning_tezos-fedora-39-master:
   needs: []
   dependencies: []
   timeout: 60 minutes
-  cache:
-    key: trivy
-    paths:
-    - .trivycache/
-    policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -388,11 +338,6 @@ container_scanning_tezos-fedora-41-master:
   needs: []
   dependencies: []
   timeout: 60 minutes
-  cache:
-    key: trivy
-    paths:
-    - .trivycache/
-    policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -419,11 +364,6 @@ container_scanning_tezos-fedora-42-master:
   needs: []
   dependencies: []
   timeout: 60 minutes
-  cache:
-    key: trivy
-    paths:
-    - .trivycache/
-    policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -450,11 +390,6 @@ container_scanning_tezos-rockylinux-9.3-master:
   needs: []
   dependencies: []
   timeout: 60 minutes
-  cache:
-    key: trivy
-    paths:
-    - .trivycache/
-    policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -481,11 +416,6 @@ container_scanning_tezos-rockylinux-9.6-master:
   needs: []
   dependencies: []
   timeout: 60 minutes
-  cache:
-    key: trivy
-    paths:
-    - .trivycache/
-    policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -512,11 +442,6 @@ container_scanning_tezos-rockylinux-10.0-master:
   needs: []
   dependencies: []
   timeout: 60 minutes
-  cache:
-    key: trivy
-    paths:
-    - .trivycache/
-    policy: pull-push
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh

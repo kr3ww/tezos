@@ -1507,7 +1507,7 @@ let job ?(cache_observability = true) ?(arch : Runner.Arch.t option)
     }
   in
   (* custom cache if [cache_observability] is set *)
-  if cache_observability then job else job
+  if cache_observability then job |> reset_cache else job
 
 (** Helper to create jobs that uses the Docker daemon.
 
