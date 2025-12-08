@@ -23,7 +23,6 @@ install -m 0755 $HOME/rpmbuild/SPECS/binaries/octez-baker-P* %{buildroot}/usr/bi
 install -m 0755 $HOME/rpmbuild/SPECS/binaries/octez-baker %{buildroot}/usr/bin/
 install -m 0755 $HOME/rpmbuild/SPECS/binaries/octez-accuser-P* %{buildroot}/usr/bin/
 install -m 0755 $HOME/rpmbuild/SPECS/binaries/octez-accuser %{buildroot}/usr/bin/
-install -m 0755 $HOME/rpmbuild/SPECS/scripts/wait-for-node-up.sh %{buildroot}/usr/share/octez-baker/
 install -m 0755 $HOME/rpmbuild/SPECS/scripts/systemd-octez-bakers.sh %{buildroot}/usr/share/octez-baker/
 install -D -m 644 $HOME/rpmbuild/SPECS/manpages/octez-baker.1 %{buildroot}%{_mandir}/man1/octez-baker.1
 gzip %{buildroot}%{_mandir}/man1/octez-baker.1
@@ -41,7 +40,6 @@ install -D -m 644  $HOME/rpmbuild/SPECS/octez-baker.default %{buildroot}/etc/def
 /usr/bin/octez-baker
 /usr/bin/octez-accuser-*
 /usr/bin/octez-accuser
-/usr/share/octez-baker/wait-for-node-up.sh
 /usr/share/octez-baker/systemd-octez-bakers.sh
 %{_mandir}/man1/octez-baker.1*
 %{_mandir}/man1/octez-accuser.1*
