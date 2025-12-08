@@ -414,6 +414,7 @@ val enc_git_strategy : git_strategy -> string
     You may also specify the runner [tag] explicitly instead,
     in which case the function simply checks that your requirements are compatible. *)
 val job :
+  ?cache_observability:bool ->
   ?arch:Runner.Arch.t ->
   ?after_script:string list ->
   ?allow_failure:Gitlab_ci.Types.allow_failure_job ->
