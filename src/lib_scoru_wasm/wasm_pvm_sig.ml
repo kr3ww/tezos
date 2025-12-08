@@ -39,6 +39,9 @@ module type Unsafe = sig
   (** Set a value to a given key in the durable storage of [tree].
       If there is an existing value, it is overwritten. *)
   val durable_set : key:string -> value:string -> tree -> tree Lwt.t
+
+  (** Set the PVM version of [tree]. *)
+  val set_pvm_version : version:string -> tree -> tree Lwt.t
 end
 
 module type Internal_for_tests = sig

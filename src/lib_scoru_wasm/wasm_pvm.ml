@@ -374,6 +374,18 @@ module Make_pvm (Wasm_vm : Wasm_vm_sig.S) (T : Tezos_tree_encoding.TREE) :
       let* durable = Durable.set_value_exn pvm_state.durable key value in
       let pvm_state = {pvm_state with durable} in
       Tree_encoding_runner.encode pvm_state_encoding pvm_state tree
+
+    let set_pvm_version ~version tree =
+      let open Lwt_syntax in
+      let version = Wasm_pvm_state.version_of_string version in
+      match version with
+      | None -> return tree
+      | Some version ->
+          let* pvm_state =
+            Tree_encoding_runner.decode pvm_state_encoding tree
+          in
+          let pvm_state = Wasm_vm.Unsafe.apply_migration version pvm_state in
+          Tree_encoding_runner.encode pvm_state_encoding pvm_state tree
   end
 
   module Internal_for_tests = struct

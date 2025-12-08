@@ -87,6 +87,10 @@ module type Generic = sig
   (** [get_wasm_version pvm_state] returns the current version at
       which the WASM PVM operates. *)
   val get_wasm_version : state -> version Lwt.t
+
+  module Unsafe : sig
+    val apply_migration : Wasm_pvm_state.version -> state -> state
+  end
 end
 
 module type S = sig
