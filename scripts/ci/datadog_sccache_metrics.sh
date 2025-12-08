@@ -7,6 +7,9 @@
 #   • DATADOG_API_KEY is exported in the environment
 # --------------------------------------------------------------
 
+echo "sccache --show-stats --stats-format json"
+sccache --show-stats --stats-format json
+
 json=$(sccache --show-stats --stats-format json)
 
 printf '%s' "$json" | jq '
