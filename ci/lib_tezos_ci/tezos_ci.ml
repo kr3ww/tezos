@@ -1264,7 +1264,8 @@ let number_of_declared_jobs = ref 0
 
 let get_number_of_declared_jobs () = !number_of_declared_jobs
 
-let job ?(cache_observability = false) ?(arch : Runner.Arch.t option)
+(* TODO: add a specific makefile target to toggle [cache_observability] *)
+let job ?(cache_observability = true) ?(arch : Runner.Arch.t option)
     ?(after_script = []) ?allow_failure ?artifacts ?(before_script = []) ?cache
     ?id_tokens ?interruptible ?(dependencies = Dependent [])
     ?(image_dependencies = []) ?services ?variables
