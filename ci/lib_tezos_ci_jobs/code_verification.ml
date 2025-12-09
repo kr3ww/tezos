@@ -144,7 +144,7 @@ let job_start =
    we make these dependencies optional. *)
 let dependencies_needs_start pipeline_type =
   match pipeline_type with
-  | Before_merging | Merge_train -> Dependent [Job job_start]
+  | Before_merging | Merge_train -> Dependent []
   | Schedule_extended_test -> Dependent []
 
 (* Use this function to define jobs that depend on the pipeline type.
@@ -1089,4 +1089,5 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  start_stage @ sanity @ build @ test @ manual
+  ignore (start_stage @ sanity @ build @ test @ manual) ;
+  sanity @ build

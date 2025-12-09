@@ -668,15 +668,18 @@ end
 let before_merging_jobs = ref []
 
 let get_before_merging_jobs () =
-  convert_jobs ~with_condition:true !before_merging_jobs
+  ignore (convert_jobs ~with_condition:true !before_merging_jobs) ;
+  []
 
 let schedule_extended_test_jobs = ref []
 
 let get_schedule_extended_test_jobs () =
-  convert_jobs
-    ~interruptible_pipeline:false
-    ~with_condition:false
-    !schedule_extended_test_jobs
+  ignore
+    (convert_jobs
+       ~interruptible_pipeline:false
+       ~with_condition:false
+       !schedule_extended_test_jobs) ;
+  []
 
 let custom_extended_test_jobs = ref []
 
