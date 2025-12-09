@@ -134,30 +134,6 @@ module Sink : Internal_event.SINK = struct
         | Some (_, None) -> (* exclude list *) false
         | Some (_, Some lvl) -> Internal_event.Level.compare M.level lvl >= 0)
 
-  (** [json_to_value json] recursively converts an Ezjsonm.value to an
-      OpenTelemetry `any_value`. This is used to structure the event data in a
-      format that OpenTelemetry can understand. *)
-  let rec json_to_value (j : Ezjsonm.value) :
-      Opentelemetry.Proto.Common.any_value option =
-    match j with
-    | `Null -> None
-    | `Bool b -> Some (Bool_value b)
-    | `Float f ->
-        let i = Int64.of_float f in
-        Some (if Int64.to_float i = f then Int_value i else Double_value f)
-    | `String s -> Some (String_value s)
-    | `O kv ->
-        Some
-          (Kvlist_value
-             {
-               values =
-                 List.map
-                   (fun (key, j) ->
-                     Opentelemetry.Proto.Common.{key; value = json_to_value j})
-                   kv;
-             })
-    | `A l -> Some (Array_value {values = List.filter_map json_to_value l})
-
   (** [handle sink event_definition ~section event] is the core function of the
       sink. It processes an event by converting it into an OpenTelemetry log
       record and emitting it. The log record includes metadata such as
@@ -186,12 +162,7 @@ module Sink : Internal_event.SINK = struct
     let log =
       Format.asprintf "%a" (M.pp ~all_fields:false ~block:false) event
     in
-    let v_event =
-      let (`O [(_, json)] | json) =
-        Data_encoding.Json.construct M.encoding event
-      in
-      json_to_value json
-    in
+    let v_event = Value.encode_any_value M.encoding event in
     let section_str =
       Internal_event.Section.to_string_list section |> String.concat "."
     in
