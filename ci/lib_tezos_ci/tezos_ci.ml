@@ -1512,10 +1512,7 @@ module Cache = struct
 
   let enable_dune_cache_safe job =
     try
-      enable_dune_cache
-        ~allow_overwrite:true
-        ~policy:Gitlab_ci.Types.Pull_push
-        job
+      enable_dune_cache ~allow_overwrite:true ~policy:Gitlab_ci.Types.Pull job
       |> append_variables [("DUNE_CACHE_INFO", "true")]
     with _ -> job
 
