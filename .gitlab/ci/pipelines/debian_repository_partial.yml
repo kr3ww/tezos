@@ -36,6 +36,7 @@ datadog_pipeline_trace:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
@@ -55,6 +56,7 @@ oc.docker-systemd_tests_debian:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
@@ -89,6 +91,7 @@ oc.docker-build-debian-dependencies:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
@@ -125,6 +128,7 @@ oc.build-debian:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
@@ -168,6 +172,7 @@ oc.build-data_packages:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - export CARGO_NET_OFFLINE=false
@@ -201,6 +206,7 @@ apt_repo_debian:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - . ./scripts/version.sh
   - apt-get install -y --update apt-utils debsigs
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -231,6 +237,7 @@ oc.lintian_debian:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - . ./scripts/version.sh
   - export DEBIAN_FRONTEND=noninteractive
   - apt-get update
@@ -255,6 +262,7 @@ oc.install_bin_debian_bookworm:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./docs/introduction/install-bin-deb.sh debian bookworm
@@ -278,6 +286,7 @@ oc.install_bin_debian_bookworm_systemd_test:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
@@ -311,6 +320,7 @@ oc.upgrade_bin_debian_bookworm-systemd:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:

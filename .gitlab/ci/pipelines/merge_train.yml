@@ -16,6 +16,7 @@ oc.docker:ci:amd64:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./images/ci_create_ci_images.sh
@@ -43,6 +44,7 @@ oc.docker:rust-toolchain:amd64:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_rust_toolchain_build.sh
@@ -69,6 +71,7 @@ oc.docker:ci:arm64:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./images/ci_create_ci_images.sh
@@ -106,6 +109,7 @@ sanity_ci:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -144,6 +148,7 @@ docker:hadolint:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - hadolint build.Dockerfile
@@ -184,6 +189,7 @@ oc.ocaml_fmt:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -230,6 +236,7 @@ oc.semgrep:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - echo "OCaml code linting. For information on how to reproduce locally, check out
@@ -276,6 +283,7 @@ oc.misc_checks:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -319,6 +327,7 @@ check_jsonnet:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - cd grafazos/
   - jb install github.com/grafana/grafonnet/gen/grafonnet-v11.1.0@1ce5aec
   - cd ../
@@ -360,6 +369,7 @@ check_rust_fmt:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - scripts/check-format-rust.sh
@@ -396,6 +406,7 @@ nix:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - mkdir -p ~/.config/nix
   - echo 'extra-experimental-features = flakes nix-command' > ~/.config/nix/nix.conf
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -433,6 +444,7 @@ commit_titles:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/check_commit_messages.sh || exit $?
@@ -470,6 +482,7 @@ oc.build_arm64-released:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -528,6 +541,7 @@ oc.build_arm64-extra-dev:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -593,6 +607,7 @@ oc.build_arm64-exp:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -678,6 +693,7 @@ oc.build:static-x86_64-linux-binaries:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -755,6 +771,7 @@ oc.build:static-arm64-linux-binaries:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
@@ -836,6 +853,7 @@ oc.build_x86_64-released:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -921,6 +939,7 @@ oc.build_amd64-extra-dev:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -1015,6 +1034,7 @@ oc.build_amd64-exp:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -1114,6 +1134,7 @@ oc.build_kernels:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
@@ -1172,6 +1193,7 @@ build_octez_source:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -1251,6 +1273,7 @@ build-layer1-profiling:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)

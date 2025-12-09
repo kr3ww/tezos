@@ -18,6 +18,7 @@ datadog_pipeline_trace:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
@@ -41,6 +42,7 @@ oc.build-homebrew-formula:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/packaging/test_homebrew_install.sh
@@ -63,6 +65,7 @@ oc.create-homebrew-formula:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/packaging/homebrew_release.sh
@@ -84,6 +87,7 @@ oc.build-homebrew-formula-macosx:
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
+  - echo $DUNE_CACHE_INFO
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/packaging/homebrew_install.sh

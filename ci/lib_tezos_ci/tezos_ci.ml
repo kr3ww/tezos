@@ -1007,7 +1007,8 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
         Some
           (if datadog then
              "SCRIPT_STEP_BEGIN=$(date +%s)"
-             :: ". ./scripts/ci/datadog_send_job_info.sh" :: before_script
+             :: ". ./scripts/ci/datadog_send_job_info.sh"
+             :: "echo $DUNE_CACHE_INFO" :: before_script
              @ [". ./scripts/ci/datadog_send_job_cache_info.sh 'before'"]
            else before_script);
       cache;
