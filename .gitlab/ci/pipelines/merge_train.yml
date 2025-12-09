@@ -184,6 +184,11 @@ trigger:
   needs: []
   dependencies: []
   timeout: 10 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -196,6 +201,12 @@ trigger:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 sanity_ci:
   image: ${ci_image_name_protected}/build:amd64--master
@@ -205,6 +216,11 @@ sanity_ci:
   needs: []
   dependencies: []
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -217,6 +233,12 @@ sanity_ci:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 docker:hadolint:
   image: hadolint/hadolint:2.12.0-alpine
@@ -231,6 +253,11 @@ docker:hadolint:
   needs: []
   dependencies: []
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -241,6 +268,12 @@ docker:hadolint:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 oc.ocaml_fmt:
   image: ${ci_image_name_protected}/build:amd64--master
@@ -259,6 +292,11 @@ oc.ocaml_fmt:
   needs: []
   dependencies: []
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -272,6 +310,8 @@ oc.ocaml_fmt:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
@@ -297,6 +337,11 @@ oc.semgrep:
   needs: []
   dependencies: []
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -308,6 +353,12 @@ oc.semgrep:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 oc.misc_checks:
   image: ${ci_image_name_protected}/test:amd64--master
@@ -331,6 +382,11 @@ oc.misc_checks:
   needs: []
   dependencies: []
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -349,6 +405,12 @@ oc.misc_checks:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 check_jsonnet:
   image: ${jsonnet_image_name_protected}:master
@@ -362,6 +424,11 @@ check_jsonnet:
   needs: []
   dependencies: []
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -375,6 +442,12 @@ check_jsonnet:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 check_rust_fmt:
   image: ${rust_toolchain_image_name_protected}:master
@@ -391,6 +464,11 @@ check_rust_fmt:
   needs: []
   dependencies: []
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -400,6 +478,12 @@ check_rust_fmt:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 nix:
   image: nixos/nix:2.22.1
@@ -415,6 +499,11 @@ nix:
   needs: []
   dependencies: []
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -426,6 +515,12 @@ nix:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     paths:
     - flake.lock
@@ -440,6 +535,11 @@ commit_titles:
   dependencies: []
   allow_failure: false
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -449,6 +549,12 @@ commit_titles:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 oc.build_arm64-released:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -465,6 +571,11 @@ oc.build_arm64-released:
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -479,6 +590,8 @@ oc.build_arm64-released:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     ARCH: arm64
     EXECUTABLE_FILES: script-inputs/released-executables
@@ -489,6 +602,9 @@ oc.build_arm64-released:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -512,6 +628,11 @@ oc.build_arm64-extra-dev:
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -526,6 +647,8 @@ oc.build_arm64-extra-dev:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     ARCH: arm64
     EXECUTABLE_FILES: script-inputs/dev-executables
@@ -538,6 +661,9 @@ oc.build_arm64-extra-dev:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -566,6 +692,11 @@ oc.build_arm64-exp:
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -580,6 +711,8 @@ oc.build_arm64-exp:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     ARCH: arm64
     EXECUTABLE_FILES: script-inputs/experimental-executables
@@ -590,6 +723,9 @@ oc.build_arm64-exp:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -641,6 +777,11 @@ oc.build:static-x86_64-linux-binaries:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -654,6 +795,8 @@ oc.build:static-x86_64-linux-binaries:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     ARCH: x86_64
     EXECUTABLE_FILES: script-inputs/octez-released-executables script-inputs/octez-experimental-executables
@@ -665,6 +808,9 @@ oc.build:static-x86_64-linux-binaries:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     paths:
     - octez-binaries/$ARCH/*
@@ -708,6 +854,11 @@ oc.build:static-arm64-linux-binaries:
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -721,6 +872,8 @@ oc.build:static-arm64-linux-binaries:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     ARCH: arm64
     EXECUTABLE_FILES: script-inputs/octez-released-executables script-inputs/octez-experimental-executables
@@ -732,6 +885,9 @@ oc.build:static-arm64-linux-binaries:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     paths:
     - octez-binaries/$ARCH/*
@@ -779,6 +935,11 @@ oc.build_x86_64-released:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -793,6 +954,8 @@ oc.build_x86_64-released:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     ARCH: x86_64
     EXECUTABLE_FILES: script-inputs/released-executables
@@ -803,6 +966,9 @@ oc.build_x86_64-released:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -854,6 +1020,11 @@ oc.build_amd64-extra-dev:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -868,6 +1039,8 @@ oc.build_amd64-extra-dev:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
@@ -941,6 +1114,11 @@ oc.build_amd64-exp:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -955,6 +1133,8 @@ oc.build_amd64-exp:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
@@ -1032,6 +1212,11 @@ oc.build_kernels:
   dependencies:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1044,6 +1229,8 @@ oc.build_kernels:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     CC: clang
     NATIVE_TARGET: x86_64-unknown-linux-musl
@@ -1054,6 +1241,9 @@ oc.build_kernels:
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
     CARGO_NET_OFFLINE: "false"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     name: build-kernels-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -1079,6 +1269,11 @@ build_octez_source:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1100,6 +1295,8 @@ build_octez_source:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     DUNE_BUILD_JOBS: -j 12
     CARGO_NET_OFFLINE: "false"
@@ -1109,6 +1306,9 @@ build_octez_source:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 build-layer1-profiling:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -1147,6 +1347,11 @@ build-layer1-profiling:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1170,6 +1375,8 @@ build-layer1-profiling:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     PROFILE: static
     CARGO_NET_OFFLINE: "false"
@@ -1179,6 +1386,9 @@ build-layer1-profiling:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     expire_in: 1 day
     paths:
@@ -1287,6 +1497,11 @@ test_sdk_rust:
   dependencies:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1299,6 +1514,8 @@ test_sdk_rust:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     CARGO_NET_OFFLINE: "false"
     CARGO_INCREMENTAL: "0"
@@ -1307,6 +1524,9 @@ test_sdk_rust:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 test_sdk_bindings:
   image: ${rust_sdk_bindings_image_name}:${rust_sdk_bindings_image_tag}
@@ -1331,6 +1551,11 @@ test_sdk_bindings:
   dependencies:
   - oc.docker:rust-sdk-bindings:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1344,6 +1569,8 @@ test_sdk_bindings:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     CARGO_NET_OFFLINE: "false"
     CARGO_INCREMENTAL: "0"
@@ -1352,6 +1579,9 @@ test_sdk_bindings:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 ocaml-check:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -1375,6 +1605,11 @@ ocaml-check:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1389,11 +1624,13 @@ ocaml-check:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - eval $(opam env)
   - dune cache trim --size=3GB
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
+    CARGO_NET_OFFLINE: "false"
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
-    CARGO_NET_OFFLINE: "false"
 
 oc.unit:non-proto-x86_64:
   image: ${ci_image_name}/test:${ci_image_tag}
@@ -1435,6 +1672,11 @@ oc.unit:non-proto-x86_64:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1448,6 +1690,8 @@ oc.unit:non-proto-x86_64:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
@@ -1514,6 +1758,11 @@ oc.unit:other-x86_64:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1527,6 +1776,8 @@ oc.unit:other-x86_64:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
@@ -1593,6 +1844,11 @@ oc.unit:proto-x86_64:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1606,6 +1862,8 @@ oc.unit:proto-x86_64:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
@@ -1672,6 +1930,11 @@ oc.unit:non-proto-arm64:
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1685,6 +1948,8 @@ oc.unit:non-proto-arm64:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     ARCH: arm64
     MAKE_TARGETS: test-nonproto-unit test-webassembly
@@ -1697,6 +1962,9 @@ oc.unit:non-proto-arm64:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     name: $CI_JOB_NAME-$CI_COMMIT_SHA-${ARCH}
     expire_in: 1 day
@@ -1748,6 +2016,11 @@ oc.unit:webassembly-x86_64:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 20 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1759,6 +2032,12 @@ oc.unit:webassembly-x86_64:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 oc.unit:protocol_compiles:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -1800,6 +2079,11 @@ oc.unit:protocol_compiles:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1813,6 +2097,8 @@ oc.unit:protocol_compiles:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     CARGO_NET_OFFLINE: "false"
     CARGO_INCREMENTAL: "0"
@@ -1821,6 +2107,9 @@ oc.unit:protocol_compiles:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 de.unit:x86_64:
   image: ${ci_image_name}/test:${ci_image_tag}
@@ -1842,6 +2131,11 @@ de.unit:x86_64:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1852,6 +2146,12 @@ de.unit:x86_64:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 de.unit:arm64:
   image: ${ci_image_name}/test:${ci_image_tag}
@@ -1873,6 +2173,11 @@ de.unit:arm64:
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1883,6 +2188,12 @@ de.unit:arm64:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 resto.unit:x86_64:
   image: ${ci_image_name}/test:${ci_image_tag}
@@ -1904,6 +2215,11 @@ resto.unit:x86_64:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 10 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1914,6 +2230,12 @@ resto.unit:x86_64:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 resto.unit:arm64:
   image: ${ci_image_name}/test:${ci_image_tag}
@@ -1935,6 +2257,11 @@ resto.unit:arm64:
   dependencies:
   - oc.docker:ci:arm64
   timeout: 10 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1945,6 +2272,12 @@ resto.unit:arm64:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 oc.install_opam_noble:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/build-ubuntu-noble:master
@@ -1958,6 +2291,11 @@ oc.install_opam_noble:
   dependencies: []
   allow_failure: true
   timeout: 2 hours
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1969,8 +2307,13 @@ oc.install_opam_noble:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     CARGO_NET_OFFLINE: "false"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 oc.compile_sources_doc_master:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$IMAGE
@@ -1987,6 +2330,11 @@ oc.compile_sources_doc_master:
   - trigger
   dependencies: []
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -1997,9 +2345,14 @@ oc.compile_sources_doc_master:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     CARGO_HOME: /home/opam/.cargo
     CARGO_NET_OFFLINE: "false"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   parallel:
     matrix:
     - IMAGE:
@@ -2024,6 +2377,11 @@ oc.docker:amd64:
   - oc.docker:rust-toolchain:amd64
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -2034,6 +2392,8 @@ oc.docker:amd64:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
@@ -2042,6 +2402,9 @@ oc.docker:amd64:
     DOCKER_BUILD_TARGET: with-evm-artifacts
     IMAGE_ARCH_PREFIX: amd64_
     EXECUTABLE_FILES: script-inputs/released-executables script-inputs/experimental-executables
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 oc.docker:arm64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
@@ -2060,6 +2423,11 @@ oc.docker:arm64:
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -2070,6 +2438,8 @@ oc.docker:arm64:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
@@ -2078,6 +2448,9 @@ oc.docker:arm64:
     DOCKER_BUILD_TARGET: without-evm-artifacts
     IMAGE_ARCH_PREFIX: arm64_
     EXECUTABLE_FILES: script-inputs/released-executables script-inputs/experimental-executables
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 oc.script.docker_verify_image_arm64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
@@ -2091,6 +2464,11 @@ oc.script.docker_verify_image_arm64:
   - oc.docker:arm64
   dependencies: []
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -2101,11 +2479,16 @@ oc.script.docker_verify_image_arm64:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
     DOCKER_VERSION: 24.0.7
     IMAGE_ARCH_PREFIX: arm64_
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 oc.script.docker_verify_image_amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
@@ -2119,6 +2502,11 @@ oc.script.docker_verify_image_amd64:
   - oc.docker:amd64
   dependencies: []
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
@@ -2129,11 +2517,16 @@ oc.script.docker_verify_image_amd64:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
     DOCKER_VERSION: 24.0.7
     IMAGE_ARCH_PREFIX: amd64_
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 select_tezts:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
@@ -2174,6 +2567,11 @@ select_tezts:
   allow_failure:
     exit_codes: 17
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -2186,6 +2584,12 @@ select_tezts:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     expire_in: 3 days
     paths:
@@ -2208,6 +2612,11 @@ oc.check_lift_limits_patch:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -2225,6 +2634,8 @@ oc.check_lift_limits_patch:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     CARGO_NET_OFFLINE: "false"
     CARGO_INCREMENTAL: "0"
@@ -2233,6 +2644,9 @@ oc.check_lift_limits_patch:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 oc.python_check:
   image: ${ci_image_name}/test:${ci_image_tag}
@@ -2251,6 +2665,11 @@ oc.python_check:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -2264,6 +2683,12 @@ oc.python_check:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 oc.integration:compiler-rejections:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -2303,6 +2728,11 @@ oc.integration:compiler-rejections:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -2317,6 +2747,8 @@ oc.integration:compiler-rejections:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     CARGO_NET_OFFLINE: "false"
     CARGO_INCREMENTAL: "0"
@@ -2325,6 +2757,9 @@ oc.integration:compiler-rejections:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 oc.script:test-gen-genesis:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -2364,6 +2799,11 @@ oc.script:test-gen-genesis:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -2375,6 +2815,12 @@ oc.script:test-gen-genesis:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 oc.script:snapshot_alpha_and_link:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -2394,6 +2840,11 @@ oc.script:snapshot_alpha_and_link:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -2409,6 +2860,8 @@ oc.script:snapshot_alpha_and_link:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
@@ -2439,6 +2892,11 @@ oc.script:b58_prefix:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -2453,6 +2911,12 @@ oc.script:b58_prefix:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 oc.test-liquidity-baking-scripts:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -2477,6 +2941,11 @@ oc.test-liquidity-baking-scripts:
   - oc.build_amd64-exp
   - oc.build_amd64-extra-dev
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -2489,6 +2958,12 @@ oc.test-liquidity-baking-scripts:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 oc.script:test_octez_release_versions:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -2506,6 +2981,11 @@ oc.script:test_octez_release_versions:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -2519,6 +2999,12 @@ oc.script:test_octez_release_versions:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 oc:scripts:release_script_values:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
@@ -2537,6 +3023,11 @@ oc:scripts:release_script_values:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -2547,6 +3038,12 @@ oc:scripts:release_script_values:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 check_riscv_kernels:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
@@ -2569,6 +3066,11 @@ check_riscv_kernels:
   dependencies:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -2582,6 +3084,8 @@ check_riscv_kernels:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     CC: clang
     NATIVE_TARGET: x86_64-unknown-linux-musl
@@ -2592,6 +3096,9 @@ check_riscv_kernels:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 audit_riscv_deps:
   image: ${rust_toolchain_image_name_protected}:master
@@ -2607,6 +3114,11 @@ audit_riscv_deps:
   needs: []
   dependencies: []
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -2619,6 +3131,8 @@ audit_riscv_deps:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     CC: clang
     NATIVE_TARGET: x86_64-unknown-linux-musl
@@ -2629,6 +3143,9 @@ audit_riscv_deps:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 test_kernels:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
@@ -2652,6 +3169,11 @@ test_kernels:
   dependencies:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -2665,6 +3187,8 @@ test_kernels:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     CC: clang
     NATIVE_TARGET: x86_64-unknown-linux-musl
@@ -2675,6 +3199,9 @@ test_kernels:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 etherlink.lint_wasm_runtime:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -2691,6 +3218,11 @@ etherlink.lint_wasm_runtime:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -2706,6 +3238,8 @@ etherlink.lint_wasm_runtime:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     CARGO_NET_OFFLINE: "false"
     CARGO_INCREMENTAL: "0"
@@ -2714,6 +3248,9 @@ etherlink.lint_wasm_runtime:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 etherlink.unit_tests:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -2732,6 +3269,11 @@ etherlink.unit_tests:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -2746,6 +3288,8 @@ etherlink.unit_tests:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
@@ -2788,6 +3332,11 @@ etherlink.mir_unit:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -2798,8 +3347,13 @@ etherlink.mir_unit:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     CARGO_NET_OFFLINE: "false"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 etherlink.mir_tzt:
   image: ${ci_image_name}/test:${ci_image_tag}
@@ -2820,6 +3374,11 @@ etherlink.mir_tzt:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -2830,8 +3389,13 @@ etherlink.mir_tzt:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     CARGO_NET_OFFLINE: "false"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 etherlink.build_tezt:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -2870,6 +3434,11 @@ etherlink.build_tezt:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -2885,6 +3454,8 @@ etherlink.build_tezt:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
@@ -2917,6 +3488,11 @@ documentation.rst-check:
   needs: []
   dependencies: []
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -2928,6 +3504,12 @@ documentation.rst-check:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 documentation.docgen:
   image: ${ci_image_name}/test:${ci_image_tag}
@@ -2960,6 +3542,11 @@ documentation.docgen:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -2973,6 +3560,8 @@ documentation.docgen:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     CARGO_NET_OFFLINE: "false"
     CARGO_INCREMENTAL: "0"
@@ -2981,6 +3570,9 @@ documentation.docgen:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     expire_in: 1 week
     paths:
@@ -3008,6 +3600,11 @@ client-libs.kaitai_checks:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -3024,6 +3621,8 @@ client-libs.kaitai_checks:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     CARGO_NET_OFFLINE: "false"
     CARGO_INCREMENTAL: "0"
@@ -3032,6 +3631,9 @@ client-libs.kaitai_checks:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     expire_in: 1 hour
     paths:
@@ -3058,6 +3660,11 @@ client-libs.kaitai_e2e_checks:
   - oc.docker:client-libs-dependencies
   - client-libs.kaitai_checks
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -3071,6 +3678,12 @@ client-libs.kaitai_e2e_checks:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 grafazos.build:
   image: ${jsonnet_image_name}:${jsonnet_image_tag}
@@ -3087,6 +3700,11 @@ grafazos.build:
   dependencies:
   - oc.docker:jsonnet:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -3099,6 +3717,12 @@ grafazos.build:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     name: grafazos-dashboards
     expire_in: 1 day
@@ -3121,6 +3745,11 @@ teztale.build-arm64:
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -3138,6 +3767,8 @@ teztale.build-arm64:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     PROFILE: static
     CARGO_NET_OFFLINE: "false"
@@ -3147,6 +3778,9 @@ teztale.build-arm64:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     name: teztale-binaries
     expire_in: 1 day
@@ -3169,6 +3803,11 @@ teztale.build-x86_64:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -3186,6 +3825,8 @@ teztale.build-x86_64:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     PROFILE: static
     CARGO_NET_OFFLINE: "false"
@@ -3195,6 +3836,9 @@ teztale.build-x86_64:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     name: teztale-binaries
     expire_in: 1 day
@@ -3241,6 +3885,11 @@ documentation.manuals:
   - oc.build_amd64-exp
   - oc.build_kernels
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -3252,6 +3901,12 @@ documentation.manuals:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     expire_in: 1 week
     paths:
@@ -3292,6 +3947,11 @@ documentation.odoc:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -3305,6 +3965,8 @@ documentation.odoc:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     CARGO_NET_OFFLINE: "false"
     CARGO_INCREMENTAL: "0"
@@ -3313,6 +3975,9 @@ documentation.odoc:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     expire_in: 4 hours
     paths:
@@ -3358,6 +4023,11 @@ documentation.build_all:
   - documentation.manuals
   - documentation.docgen
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -3371,6 +4041,12 @@ documentation.build_all:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     expire_in: 1 week
     paths:
@@ -3418,6 +4094,11 @@ documentation.linkcheck:
   - documentation.build_all
   allow_failure: true
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -3432,6 +4113,12 @@ documentation.linkcheck:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 documentation.install_python_bookworm:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian:bookworm
@@ -3450,6 +4137,11 @@ documentation.install_python_bookworm:
   - trigger
   dependencies: []
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -3461,6 +4153,12 @@ documentation.install_python_bookworm:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
+  variables:
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 etherlink.tezt-flaky:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
@@ -3512,6 +4210,11 @@ etherlink.tezt-flaky:
   - etherlink.build_tezt
   allow_failure: true
   timeout: 40 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -3539,6 +4242,8 @@ etherlink.tezt-flaky:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     JUNIT: tezt-junit.xml
     TEZT_VARIANT: -flaky
@@ -3546,6 +4251,9 @@ etherlink.tezt-flaky:
     TEZT_RETRY: "3"
     TEZT_PARALLEL: "1"
     TEZT_NO_NPX: "true"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     expire_in: 7 days
     paths:
@@ -3609,6 +4317,11 @@ etherlink.tezt-extra:
   - select_tezts
   - etherlink.build_tezt
   timeout: 40 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -3636,6 +4349,8 @@ etherlink.tezt-extra:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     JUNIT: tezt-junit.xml
     TEZT_VARIANT: -extra
@@ -3643,6 +4358,9 @@ etherlink.tezt-extra:
     TEZT_RETRY: "1"
     TEZT_PARALLEL: "6"
     TEZT_NO_NPX: "true"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     expire_in: 7 days
     paths:
@@ -3706,6 +4424,11 @@ etherlink.tezt-slow:
   - select_tezts
   - etherlink.build_tezt
   timeout: 40 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -3732,6 +4455,8 @@ etherlink.tezt-slow:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     JUNIT: tezt-junit.xml
     TEZT_VARIANT: -slow
@@ -3739,6 +4464,9 @@ etherlink.tezt-slow:
     TEZT_RETRY: "1"
     TEZT_PARALLEL: "3"
     TEZT_NO_NPX: "true"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     expire_in: 7 days
     paths:
@@ -3801,6 +4529,11 @@ etherlink.tezt:
   - select_tezts
   - etherlink.build_tezt
   timeout: 40 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -3828,6 +4561,8 @@ etherlink.tezt:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     JUNIT: tezt-junit.xml
     TEZT_VARIANT: ""
@@ -3835,6 +4570,9 @@ etherlink.tezt:
     TEZT_RETRY: "1"
     TEZT_PARALLEL: "6"
     TEZT_NO_NPX: "true"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     expire_in: 7 days
     paths:
@@ -3871,6 +4609,11 @@ etherlink.test_revm_compatibility:
   dependencies:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -3885,6 +4628,8 @@ etherlink.test_revm_compatibility:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     CC: clang
     NATIVE_TARGET: x86_64-unknown-linux-musl
@@ -3895,6 +4640,9 @@ etherlink.test_revm_compatibility:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 etherlink.test_evm_compatibility:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
@@ -3918,6 +4666,11 @@ etherlink.test_evm_compatibility:
   dependencies:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -3934,6 +4687,8 @@ etherlink.test_evm_compatibility:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     CC: clang
     NATIVE_TARGET: x86_64-unknown-linux-musl
@@ -3944,6 +4699,9 @@ etherlink.test_evm_compatibility:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 etherlink.test_firehose:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
@@ -3966,6 +4724,11 @@ etherlink.test_firehose:
   dependencies:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -3978,6 +4741,8 @@ etherlink.test_firehose:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     CC: clang
     NATIVE_TARGET: x86_64-unknown-linux-musl
@@ -3988,6 +4753,9 @@ etherlink.test_firehose:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 etherlink.test_kernel:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
@@ -4016,6 +4784,11 @@ etherlink.test_kernel:
   dependencies:
   - oc.docker:rust-toolchain:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -4029,6 +4802,8 @@ etherlink.test_kernel:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     CC: clang
     NATIVE_TARGET: x86_64-unknown-linux-musl
@@ -4039,6 +4814,9 @@ etherlink.test_kernel:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 etherlink.build_evm_node_static_arm64:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -4058,6 +4836,11 @@ etherlink.build_evm_node_static_arm64:
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -4073,6 +4856,8 @@ etherlink.build_evm_node_static_arm64:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     ARCH: arm64
     EXECUTABLE_FILES: script-inputs/etherlink-experimental-executables
@@ -4084,6 +4869,9 @@ etherlink.build_evm_node_static_arm64:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     name: octez-binaries
     paths:
@@ -4108,6 +4896,11 @@ etherlink.build_evm_node_static_x86_64:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -4123,6 +4916,8 @@ etherlink.build_evm_node_static_x86_64:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     ARCH: x86_64
     EXECUTABLE_FILES: script-inputs/etherlink-experimental-executables
@@ -4134,6 +4929,9 @@ etherlink.build_evm_node_static_x86_64:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     name: octez-binaries
     paths:
@@ -4186,6 +4984,11 @@ tezt-static-binaries:
   - oc.build_amd64-extra-dev
   - select_tezts
   timeout: 40 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -4212,6 +5015,8 @@ tezt-static-binaries:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     JUNIT: tezt-junit.xml
     TEZT_VARIANT: -static-binaries
@@ -4220,6 +5025,9 @@ tezt-static-binaries:
     TEZT_RETRY: "1"
     TEZT_PARALLEL: "3"
     TEZT_NO_NPX: "true"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     expire_in: 7 days
     paths:
@@ -4282,6 +5090,11 @@ tezt-flaky:
   - select_tezts
   allow_failure: true
   timeout: 40 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -4307,6 +5120,8 @@ tezt-flaky:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     JUNIT: tezt-junit.xml
     TEZT_VARIANT: -flaky
@@ -4314,6 +5129,9 @@ tezt-flaky:
     TEZT_RETRY: "3"
     TEZT_PARALLEL: "1"
     TEZT_NO_NPX: "true"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     expire_in: 7 days
     paths:
@@ -4377,6 +5195,11 @@ tezt-extra:
   - oc.build_kernels
   - select_tezts
   timeout: 40 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -4402,6 +5225,8 @@ tezt-extra:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     JUNIT: tezt-junit.xml
     TEZT_VARIANT: -extra
@@ -4409,6 +5234,9 @@ tezt-extra:
     TEZT_RETRY: "1"
     TEZT_PARALLEL: "6"
     TEZT_NO_NPX: "true"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     expire_in: 7 days
     paths:
@@ -4471,6 +5299,11 @@ tezt-slow:
   - oc.build_kernels
   - select_tezts
   timeout: 40 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -4496,6 +5329,8 @@ tezt-slow:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     JUNIT: tezt-junit.xml
     TEZT_VARIANT: -slow
@@ -4503,6 +5338,9 @@ tezt-slow:
     TEZT_RETRY: "1"
     TEZT_PARALLEL: "3"
     TEZT_NO_NPX: "true"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     expire_in: 7 days
     paths:
@@ -4566,6 +5404,11 @@ tezt-riscv-slow-sequential:
   - oc.build_kernels
   - select_tezts
   timeout: 40 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -4591,6 +5434,8 @@ tezt-riscv-slow-sequential:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     JUNIT: tezt-junit.xml
     TEZT_VARIANT: -riscv-slow-sequential
@@ -4598,6 +5443,9 @@ tezt-riscv-slow-sequential:
     TEZT_RETRY: "1"
     TEZT_PARALLEL: "1"
     TEZT_NO_NPX: "true"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     expire_in: 7 days
     paths:
@@ -4659,6 +5507,11 @@ tezt-time-sensitive:
   - oc.build_kernels
   - select_tezts
   timeout: 40 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -4684,6 +5537,8 @@ tezt-time-sensitive:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     JUNIT: tezt-junit.xml
     TEZT_VARIANT: -time-sensitive
@@ -4691,6 +5546,9 @@ tezt-time-sensitive:
     TEZT_RETRY: "1"
     TEZT_PARALLEL: "1"
     TEZT_NO_NPX: "true"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     expire_in: 7 days
     paths:
@@ -4753,6 +5611,11 @@ tezt:
   - oc.build_kernels
   - select_tezts
   timeout: 40 minutes
+  cache:
+    key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
+    policy: pull
   interruptible: true
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
@@ -4778,6 +5641,8 @@ tezt:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     JUNIT: tezt-junit.xml
     TEZT_VARIANT: ""
@@ -4785,6 +5650,9 @@ tezt:
     TEZT_RETRY: "1"
     TEZT_PARALLEL: "6"
     TEZT_NO_NPX: "true"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     expire_in: 7 days
     paths:

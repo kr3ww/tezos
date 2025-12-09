@@ -1509,6 +1509,10 @@ module Cache = struct
     |> append_after_script
          ["eval $(opam env)"; "dune cache trim --size=" ^ cache_size]
 
+  let enable_dune_cache_safe job =
+    try enable_dune_cache ~allow_overwrite:true ~policy:Gitlab_ci.Types.Pull job
+    with _ -> job
+
   let enable_sccache ?error_log ?log ?(policy = Gitlab_ci.Types.Pull) job =
     let rw_mode =
       match policy with Pull -> "READ_ONLY" | Pull_push | Push -> "READ_WRITE"

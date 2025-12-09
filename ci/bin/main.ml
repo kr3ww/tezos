@@ -140,7 +140,8 @@ let () =
     If.(on_tezos_namespace && merge_request && merge_train)
     ~jobs:
       (Code_verification.jobs Merge_train @ Cacio.get_before_merging_jobs ()
-      |> List.map Tezos_ci.reset_cache)
+      |> List.map Tezos_ci.reset_cache
+      |> List.map Tezos_ci.Cache.enable_dune_cache_safe)
     ~description:
       "A merge-train-specific version of 'before_merging'.\n\n\
        This pipeline contains the same set of jobs as 'before_merging' but \

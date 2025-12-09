@@ -213,6 +213,8 @@ module Cache : sig
     tezos_job ->
     tezos_job
 
+  val enable_dune_cache_safe : tezos_job -> tezos_job
+
   (** Add variable enabling sccache.
 
     This function should be applied to jobs that build rust files and
