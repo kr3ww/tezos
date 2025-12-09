@@ -223,6 +223,7 @@ oc.build_arm64-released:
   variables:
     ARCH: arm64
     EXECUTABLE_FILES: script-inputs/released-executables
+    DUNE_BUILD_JOBS: -j 12
     CARGO_NET_OFFLINE: "false"
     CARGO_INCREMENTAL: "0"
     SCCACHE_GCS_BUCKET: $GCP_SCCACHE_BUCKET

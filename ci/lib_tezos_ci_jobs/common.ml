@@ -128,7 +128,11 @@ module Build = struct
     let name = sf "oc.build_%s-released" arch_string in
     let executable_files = "script-inputs/released-executables" in
     let variables =
-      [("ARCH", arch_string); ("EXECUTABLE_FILES", executable_files)]
+      [
+        ("ARCH", arch_string);
+        ("EXECUTABLE_FILES", executable_files);
+        ("DUNE_BUILD_JOBS", "-j 12");
+      ]
     in
     let artifacts =
       artifacts
