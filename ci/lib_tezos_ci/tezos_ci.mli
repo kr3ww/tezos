@@ -204,6 +204,7 @@ module Cache : sig
     used, which is typically more performant but requires that the
     build and cache folder be on the same volume. *)
   val enable_dune_cache :
+    ?allow_overwrite:bool ->
     ?key:string ->
     ?path:string ->
     ?cache_size:string ->
