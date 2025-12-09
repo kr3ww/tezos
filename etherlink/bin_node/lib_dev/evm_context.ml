@@ -2761,6 +2761,29 @@ let patch_sequencer_key ?block_number pk =
          block_number;
        })
 
+let patch_code_hash ?block_number ~address ~code_hash () =
+  worker_wait_for_request
+    (Patch_state
+       {
+         commit = true;
+         key = Durable_storage_path.Accounts.info address;
+         patch =
+           (function
+           | Some info_bytes ->
+               let info =
+                 Etherlink_durable_storage.AccountInfo.decode_exn
+                   (Bytes.unsafe_of_string info_bytes)
+               in
+               let patched_info = {info with code_hash} in
+               let encoded_patched_info =
+                 String.of_bytes
+                   (Etherlink_durable_storage.AccountInfo.encode patched_info)
+               in
+               Some encoded_patched_info
+           | None -> None);
+         block_number;
+       })
+
 let provision_balance ?block_number address value =
   let new_info u =
     String.of_bytes

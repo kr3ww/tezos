@@ -215,6 +215,12 @@ module Params = struct
         in
         return (Evm_node_lib_dev_encoding.Ethereum_types.Address (Hex hex)))
 
+  let hash =
+    Tezos_clic.parameter (fun _ hash ->
+        let open Lwt_result_syntax in
+        let*? (`Hex hex) = Evm_node_lib_dev.Misc.normalize_hex hash in
+        return (Evm_node_lib_dev_encoding.Ethereum_types.Hash (Hex hex)))
+
   let tez_account =
     Tezos_clic.parameter (fun _ public_key ->
         Lwt.return (Signature.Public_key.of_b58check public_key))
@@ -3548,6 +3554,61 @@ let patch_state_command =
            As a reminder, patching the state is an advanced and unsafe \
            procedure.")
 
+let patch_code_hash_command =
+  let open Tezos_clic in
+  let open Lwt_result_syntax in
+  command
+    ~group:Groups.debug
+    ~desc:
+      "Patches the code hash of the given address. Changing the code hash only \
+       modifies the bytecode pointer associated to an address, contract must \
+       be deployed separately. This is an unsafe command, it should be used \
+       for debugging only. Patched state is persisted and you need to use the \
+       command `reset` to revert the changes."
+    (args4
+       data_dir_arg
+       config_path_arg
+       (block_number_arg
+          ~doc:
+            "If provided, the state resulting in the application of the \
+             requested block will be used instead of the latest state.")
+       (force_arg ~doc:"Force patching the state."))
+    (prefixes ["patch"; "code"; "hash"; "at"]
+    @@ param ~name:"address" ~desc:"Account address" Params.eth_address
+    @@ prefixes ["with"]
+    @@ param
+         ~name:"code_hash"
+         ~desc:"Keccak256 hash of the new contract bytecode"
+         Params.hash
+    @@ stop)
+    (fun (data_dir, config_file, block_number, force) address code_hash () ->
+      let open Evm_node_lib_dev in
+      let config_file =
+        Configuration.config_filename ~data_dir ?config_file ()
+      in
+      let* configuration = Cli.create_or_read_config ~data_dir config_file in
+      let*! () = init_logs ~daily_logs:false configuration in
+      if force then
+        (* We remove the [observer] configuration. This [patch] should not need
+           to interact with an upstream EVM node. *)
+        let configuration = {configuration with observer = None} in
+        let _start_tx_queue, tx_container =
+          Evm_node_lib_dev.Tx_queue.tx_container ~chain_family:EVM
+        in
+        let* _status =
+          Evm_context.start
+            ~configuration
+            ~store_perm:Read_write
+            ~tx_container
+            ()
+        in
+        Evm_context.patch_code_hash ?block_number ~address ~code_hash ()
+      else
+        failwith
+          "You must add --force to your command-line to execute this command. \
+           As a reminder, patching the state is an advanced and unsafe \
+           procedure.")
+
 let preemptive_kernel_download_command =
   let open Tezos_clic in
   command
@@ -3736,6 +3797,7 @@ let commands =
     preemptive_kernel_download_command;
     dump_to_rlp_command;
     patch_state_command;
+    patch_code_hash_command;
     debug_print_store_schemas_command;
     list_metrics_command;
     list_events_command;

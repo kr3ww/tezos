@@ -163,6 +163,17 @@ val patch_sequencer_key :
   Signature.public_key ->
   unit tzresult Lwt.t
 
+(** [patch_code_hash ?block_number ~address ~code_hash ()] patches the code_hash field
+    of an account info value at the given address. The existing account info is first
+    RLP-decoded, updated with the new code_hash, then re-encoded and written back.
+    If block_number is provided, the patch is applied in that block context. *)
+val patch_code_hash :
+  ?block_number:Ethereum_types.quantity ->
+  address:Ethereum_types.address ->
+  code_hash:Ethereum_types.hash ->
+  unit ->
+  (unit, tztrace) result Lwt.t
+
 (** [patch_state ~key ~value ()] writes [value] at [key]. *)
 val patch_state :
   ?block_number:Ethereum_types.quantity ->
