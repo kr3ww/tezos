@@ -207,6 +207,7 @@ trigger:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 sanity_ci:
   image: ${ci_image_name_protected}/build:amd64--master
@@ -239,6 +240,7 @@ sanity_ci:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 docker:hadolint:
   image: hadolint/hadolint:2.12.0-alpine
@@ -274,6 +276,7 @@ docker:hadolint:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 oc.ocaml_fmt:
   image: ${ci_image_name_protected}/build:amd64--master
@@ -318,6 +321,7 @@ oc.ocaml_fmt:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 oc.semgrep:
   image: returntocorp/semgrep-agent:sha-c6cd7cf
@@ -359,6 +363,7 @@ oc.semgrep:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 oc.misc_checks:
   image: ${ci_image_name_protected}/test:amd64--master
@@ -411,6 +416,7 @@ oc.misc_checks:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 check_jsonnet:
   image: ${jsonnet_image_name_protected}:master
@@ -448,6 +454,7 @@ check_jsonnet:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 check_rust_fmt:
   image: ${rust_toolchain_image_name_protected}:master
@@ -484,6 +491,7 @@ check_rust_fmt:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 nix:
   image: nixos/nix:2.22.1
@@ -521,6 +529,7 @@ nix:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     paths:
     - flake.lock
@@ -555,6 +564,7 @@ commit_titles:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 oc.build_arm64-released:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -605,6 +615,7 @@ oc.build_arm64-released:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -664,6 +675,7 @@ oc.build_arm64-extra-dev:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -726,6 +738,7 @@ oc.build_arm64-exp:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -811,6 +824,7 @@ oc.build:static-x86_64-linux-binaries:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     paths:
     - octez-binaries/$ARCH/*
@@ -888,6 +902,7 @@ oc.build:static-arm64-linux-binaries:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     paths:
     - octez-binaries/$ARCH/*
@@ -969,6 +984,7 @@ oc.build_x86_64-released:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -1058,6 +1074,7 @@ oc.build_amd64-extra-dev:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -1150,6 +1167,7 @@ oc.build_amd64-exp:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -1244,6 +1262,7 @@ oc.build_kernels:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: build-kernels-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -1309,6 +1328,7 @@ build_octez_source:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 build-layer1-profiling:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -1389,6 +1409,7 @@ build-layer1-profiling:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     expire_in: 1 day
     paths:
@@ -1527,6 +1548,7 @@ test_sdk_rust:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 test_sdk_bindings:
   image: ${rust_sdk_bindings_image_name}:${rust_sdk_bindings_image_tag}
@@ -1582,6 +1604,7 @@ test_sdk_bindings:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 ocaml-check:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -1631,6 +1654,7 @@ ocaml-check:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 oc.unit:non-proto-x86_64:
   image: ${ci_image_name}/test:${ci_image_tag}
@@ -1708,6 +1732,7 @@ oc.unit:non-proto-x86_64:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: $CI_JOB_NAME-$CI_COMMIT_SHA-${ARCH}
     expire_in: 1 day
@@ -1794,6 +1819,7 @@ oc.unit:other-x86_64:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: $CI_JOB_NAME-$CI_COMMIT_SHA-${ARCH}
     expire_in: 1 day
@@ -1880,6 +1906,7 @@ oc.unit:proto-x86_64:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: $CI_JOB_NAME-$CI_COMMIT_SHA-${ARCH}
     expire_in: 1 day
@@ -1965,6 +1992,7 @@ oc.unit:non-proto-arm64:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: $CI_JOB_NAME-$CI_COMMIT_SHA-${ARCH}
     expire_in: 1 day
@@ -2038,6 +2066,7 @@ oc.unit:webassembly-x86_64:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 oc.unit:protocol_compiles:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -2110,6 +2139,7 @@ oc.unit:protocol_compiles:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 de.unit:x86_64:
   image: ${ci_image_name}/test:${ci_image_tag}
@@ -2152,6 +2182,7 @@ de.unit:x86_64:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 de.unit:arm64:
   image: ${ci_image_name}/test:${ci_image_tag}
@@ -2194,6 +2225,7 @@ de.unit:arm64:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 resto.unit:x86_64:
   image: ${ci_image_name}/test:${ci_image_tag}
@@ -2236,6 +2268,7 @@ resto.unit:x86_64:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 resto.unit:arm64:
   image: ${ci_image_name}/test:${ci_image_tag}
@@ -2278,6 +2311,7 @@ resto.unit:arm64:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 oc.install_opam_noble:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/build-ubuntu-noble:master
@@ -2314,6 +2348,7 @@ oc.install_opam_noble:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 oc.compile_sources_doc_master:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$IMAGE
@@ -2353,6 +2388,7 @@ oc.compile_sources_doc_master:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   parallel:
     matrix:
     - IMAGE:
@@ -2405,6 +2441,7 @@ oc.docker:amd64:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 oc.docker:arm64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
@@ -2451,6 +2488,7 @@ oc.docker:arm64:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 oc.script.docker_verify_image_arm64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
@@ -2489,6 +2527,7 @@ oc.script.docker_verify_image_arm64:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 oc.script.docker_verify_image_amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
@@ -2527,6 +2566,7 @@ oc.script.docker_verify_image_amd64:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 select_tezts:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
@@ -2590,6 +2630,7 @@ select_tezts:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     expire_in: 3 days
     paths:
@@ -2647,6 +2688,7 @@ oc.check_lift_limits_patch:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 oc.python_check:
   image: ${ci_image_name}/test:${ci_image_tag}
@@ -2689,6 +2731,7 @@ oc.python_check:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 oc.integration:compiler-rejections:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -2760,6 +2803,7 @@ oc.integration:compiler-rejections:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 oc.script:test-gen-genesis:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -2821,6 +2865,7 @@ oc.script:test-gen-genesis:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 oc.script:snapshot_alpha_and_link:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -2875,6 +2920,7 @@ oc.script:snapshot_alpha_and_link:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 oc.script:b58_prefix:
   image: ${ci_image_name}/test:${ci_image_tag}
@@ -2917,6 +2963,7 @@ oc.script:b58_prefix:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 oc.test-liquidity-baking-scripts:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -2964,6 +3011,7 @@ oc.test-liquidity-baking-scripts:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 oc.script:test_octez_release_versions:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -3005,6 +3053,7 @@ oc.script:test_octez_release_versions:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 oc:scripts:release_script_values:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
@@ -3044,6 +3093,7 @@ oc:scripts:release_script_values:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 check_riscv_kernels:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
@@ -3099,6 +3149,7 @@ check_riscv_kernels:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 audit_riscv_deps:
   image: ${rust_toolchain_image_name_protected}:master
@@ -3146,6 +3197,7 @@ audit_riscv_deps:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 test_kernels:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
@@ -3202,6 +3254,7 @@ test_kernels:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 etherlink.lint_wasm_runtime:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -3251,6 +3304,7 @@ etherlink.lint_wasm_runtime:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 etherlink.unit_tests:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -3304,6 +3358,7 @@ etherlink.unit_tests:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: $CI_JOB_NAME-$CI_COMMIT_SHA-x86_64
     expire_in: 1 day
@@ -3354,6 +3409,7 @@ etherlink.mir_unit:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 etherlink.mir_tzt:
   image: ${ci_image_name}/test:${ci_image_tag}
@@ -3396,6 +3452,7 @@ etherlink.mir_tzt:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 etherlink.build_tezt:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -3469,6 +3526,7 @@ etherlink.build_tezt:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: etherlink_tezt_exe
     expire_in: 1 day
@@ -3510,6 +3568,7 @@ documentation.rst-check:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 documentation.docgen:
   image: ${ci_image_name}/test:${ci_image_tag}
@@ -3573,6 +3632,7 @@ documentation.docgen:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     expire_in: 1 week
     paths:
@@ -3634,6 +3694,7 @@ client-libs.kaitai_checks:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     expire_in: 1 hour
     paths:
@@ -3684,6 +3745,7 @@ client-libs.kaitai_e2e_checks:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 grafazos.build:
   image: ${jsonnet_image_name}:${jsonnet_image_tag}
@@ -3723,6 +3785,7 @@ grafazos.build:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: grafazos-dashboards
     expire_in: 1 day
@@ -3781,6 +3844,7 @@ teztale.build-arm64:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: teztale-binaries
     expire_in: 1 day
@@ -3839,6 +3903,7 @@ teztale.build-x86_64:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: teztale-binaries
     expire_in: 1 day
@@ -3907,6 +3972,7 @@ documentation.manuals:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     expire_in: 1 week
     paths:
@@ -3978,6 +4044,7 @@ documentation.odoc:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     expire_in: 4 hours
     paths:
@@ -4047,6 +4114,7 @@ documentation.build_all:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     expire_in: 1 week
     paths:
@@ -4119,6 +4187,7 @@ documentation.linkcheck:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 documentation.install_python_bookworm:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian:bookworm
@@ -4159,6 +4228,7 @@ documentation.install_python_bookworm:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 etherlink.tezt-flaky:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
@@ -4254,6 +4324,7 @@ etherlink.tezt-flaky:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     expire_in: 7 days
     paths:
@@ -4361,6 +4432,7 @@ etherlink.tezt-extra:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     expire_in: 7 days
     paths:
@@ -4467,6 +4539,7 @@ etherlink.tezt-slow:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     expire_in: 7 days
     paths:
@@ -4573,6 +4646,7 @@ etherlink.tezt:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     expire_in: 7 days
     paths:
@@ -4643,6 +4717,7 @@ etherlink.test_revm_compatibility:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 etherlink.test_evm_compatibility:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
@@ -4702,6 +4777,7 @@ etherlink.test_evm_compatibility:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 etherlink.test_firehose:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
@@ -4756,6 +4832,7 @@ etherlink.test_firehose:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 etherlink.test_kernel:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
@@ -4817,6 +4894,7 @@ etherlink.test_kernel:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
 
 etherlink.build_evm_node_static_arm64:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -4872,6 +4950,7 @@ etherlink.build_evm_node_static_arm64:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: octez-binaries
     paths:
@@ -4932,6 +5011,7 @@ etherlink.build_evm_node_static_x86_64:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     name: octez-binaries
     paths:
@@ -5028,6 +5108,7 @@ tezt-static-binaries:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     expire_in: 7 days
     paths:
@@ -5132,6 +5213,7 @@ tezt-flaky:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     expire_in: 7 days
     paths:
@@ -5237,6 +5319,7 @@ tezt-extra:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     expire_in: 7 days
     paths:
@@ -5341,6 +5424,7 @@ tezt-slow:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     expire_in: 7 days
     paths:
@@ -5446,6 +5530,7 @@ tezt-riscv-slow-sequential:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     expire_in: 7 days
     paths:
@@ -5549,6 +5634,7 @@ tezt-time-sensitive:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     expire_in: 7 days
     paths:
@@ -5653,6 +5739,7 @@ tezt:
     DUNE_CACHE: enabled
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
+    DUNE_CACHE_INFO: "true"
   artifacts:
     expire_in: 7 days
     paths:
