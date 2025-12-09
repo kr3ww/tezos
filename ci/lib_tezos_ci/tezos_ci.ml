@@ -1231,6 +1231,19 @@ let append_variables ?(allow_overwrite = false) new_variables
   in
   {job with variables = Some variables}
 
+(*
+let reset_variables variables (tezos_job : tezos_job) : tezos_job =
+  map_non_trigger_job
+    ~error_on_trigger:
+      (sf
+         "[append_variables] attempting to append variables to trigger job '%s'"
+         (name_of_tezos_job tezos_job))
+    tezos_job
+  @@ fun job ->
+     let current_variables = Option.value ~default:[] job.variables in
+     ignore(current_variables) ; job
+                                 *)
+
 let check_files ~remove_extra_files ?(exclude = fun _ -> false) () =
   let all_files =
     let root = "." in
