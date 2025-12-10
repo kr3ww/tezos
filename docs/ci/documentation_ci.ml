@@ -193,6 +193,19 @@ let job_build_all =
     ~only_if_changed:Files.odoc
     ~force_if_label:["ci--docs"]
     ~needs:[(Artifacts, job_odoc mode); (Artifacts, job_docgen)]
+    ~needs_legacy:
+      (match executables_to_use with
+      | `dynamic ->
+          (* It's ok to assume Before_merging here because we only care about the job name. *)
+          [
+            ( Artifacts,
+              Tezos_ci_jobs.Code_verification.job_build_x86_64_release
+                Before_merging );
+            ( Artifacts,
+              Tezos_ci_jobs.Code_verification.job_build_x86_64_exp
+                Before_merging );
+          ]
+      | `static -> [(Artifacts, Tezos_ci_jobs.Master_branch.job_static_x86_64)])
     ~artifacts:
       (Gitlab_ci.Util.artifacts
          ~expose_as:"Documentation - excluding old protocols"

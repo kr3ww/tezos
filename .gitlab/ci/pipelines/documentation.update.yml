@@ -195,10 +195,12 @@ documentation.build_all:
   - gcp_very_high_cpu
   needs:
   - oc.docker:ci:amd64
+  - oc.build:static-x86_64-linux-binaries
   - documentation.odoc
   - documentation.docgen
   dependencies:
   - oc.docker:ci:amd64
+  - oc.build:static-x86_64-linux-binaries
   - documentation.odoc
   - documentation.docgen
   timeout: 60 minutes
