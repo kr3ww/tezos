@@ -194,6 +194,7 @@ let job_build_all =
     ~image:Tezos_ci.Images.CI.test
     ~stage:Build
     ~description:"Build the RSTs. Include material from previous build jobs."
+    ~cpu:Tezos_ci.Runner.CPU.Very_high
     ~only_if_changed:Files.odoc
     ~force_if_label:["ci--docs"]
     ~needs:
