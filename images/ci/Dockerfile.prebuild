@@ -77,7 +77,6 @@ RUN apk update \
     protobuf \
     protobuf-dev \
     sqlite-static \
-    rustup \
     sqlite-dev
 
 ARG OPAM_VERSION
@@ -93,11 +92,16 @@ USER tezos
 WORKDIR /home/tezos
 
 ARG RUST_VERSION
-RUN rustup-init -y --default-toolchain ${RUST_VERSION} \
-                -t x86_64-unknown-linux-musl
+#RUN rustup-init -y --default-toolchain ${RUST_VERSION} \
+#                -t x86_64-unknown-linux-musl
+
+# hadolint ignore=DL4006
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
+    sh -s -- --default-toolchain ${RUST_VERSION} -y
 
 ENV PATH=/home/tezos/.cargo/bin:$PATH
-RUN rustup default ${RUST_VERSION}
+RUN rustup target add x86_64-unknown-linux-musl && \
+    rustup default ${RUST_VERSION}
 
 # Create an opam-repository directory that is a clone of the public opam repository
 # filtered to only keep packages which we actually need.
