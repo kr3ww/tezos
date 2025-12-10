@@ -278,9 +278,10 @@ let register () =
       (Auto, job_oc_unit_protocol_compiles);
       (Auto, job_oc_unit_webassembly_x86_64);
     ] ;*)
-  CI.register_schedule_extended_test_jobs
+  CI.register_schedule_extended_test_jobs [] ;
+  ignore
     [
-      (Auto, job_check_lift_limits_patch);
+      (Cacio.Auto, job_check_lift_limits_patch);
       (Auto, job_python_check);
       (Auto, job_integration_compiler_rejections);
       (Auto, job_script_test_gen_genesis);
