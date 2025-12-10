@@ -200,6 +200,7 @@ let job_resto_unit =
     ~__POS__
     ~description:"Run unit tests for resto."
     ~arch
+    ?cpu:(match arch with Amd64 -> Some Very_high | Arm64 -> Some Normal)
     ?storage:(match arch with Arm64 -> Some Ramfs | _ -> None)
     ~image:Tezos_ci.Images.CI.test
     ~stage:Test
@@ -215,6 +216,7 @@ let job_de_unit =
     ~__POS__
     ~description:"Run unit tests for data-encoding."
     ~arch
+    ?cpu:(match arch with Amd64 -> Some Very_high | Arm64 -> Some Normal)
     ?storage:(match arch with Arm64 -> Some Ramfs | _ -> None)
     ~image:Tezos_ci.Images.CI.test
     ~stage:Test
