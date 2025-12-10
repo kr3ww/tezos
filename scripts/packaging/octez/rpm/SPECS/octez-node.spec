@@ -29,12 +29,14 @@ install -D -m 644 $HOME/rpmbuild/SPECS/octez-node.service %{buildroot}/usr/lib/s
 %config /etc/default/octez-node
 %postun
 
-. /etc/default/octez-node
+if [ $1 -eq 0 ]; then
+  . /etc/default/octez-node
 
-rm -Rf "$DATADIR"
+  rm -Rf "$DATADIR"
 
-userdel tezos
-rm /etc/default/octez-node
+  userdel tezos
+  rm /etc/default/octez-node
+fi
 
 %post
 TEZOS_HOME=/var/tezos
