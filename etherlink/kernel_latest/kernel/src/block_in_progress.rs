@@ -378,7 +378,6 @@ impl BlockInProgress<Transaction, TransactionReceipt> {
     #[instrument(skip_all)]
     pub fn register_valid_transaction<Host: Runtime>(
         &mut self,
-        transaction: &Transaction,
         execution_info: ExecutionInfo,
         host: &mut Host,
     ) -> Result<(), anyhow::Error> {
@@ -387,6 +386,9 @@ impl BlockInProgress<Transaction, TransactionReceipt> {
             tx_object,
             estimated_ticks_used,
             runtime,
+            tx_data_size,
+            tx_is_ethereum,
+            tx_hash,
         } = execution_info;
         let execution_gas_used = receipt_info.execution_outcome.result.gas_used();
         // account for gas
@@ -396,8 +398,8 @@ impl BlockInProgress<Transaction, TransactionReceipt> {
 
         // account for transaction ticks
         self.add_ticks(tick_model::ticks_of_valid_transaction(
-            transaction.data_size(),
-            transaction.is_ethereum(),
+            tx_data_size,
+            tx_is_ethereum,
             estimated_ticks_used,
         ));
         // keep track of execution gas used
@@ -405,7 +407,7 @@ impl BlockInProgress<Transaction, TransactionReceipt> {
         match runtime {
             RuntimeId::Ethereum => {
                 // register transaction as done
-                self.valid_txs.push(transaction.tx_hash);
+                self.valid_txs.push(tx_hash);
                 self.index += 1;
 
                 // make receipt

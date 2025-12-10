@@ -660,6 +660,9 @@ pub struct ExecutionInfo {
     pub tx_object: TransactionObject,
     pub estimated_ticks_used: u64,
     pub runtime: RuntimeId,
+    pub tx_data_size: u64,
+    pub tx_is_ethereum: bool,
+    pub tx_hash: TransactionHash,
 }
 
 pub enum ExecutionResult<T> {
@@ -754,6 +757,9 @@ pub fn handle_transaction_result<Host: Runtime>(
         tx_object,
         estimated_ticks_used: ticks_used,
         runtime,
+        tx_data_size: transaction.data_size(),
+        tx_is_ethereum: transaction.is_ethereum(),
+        tx_hash: transaction.tx_hash,
     })
 }
 
