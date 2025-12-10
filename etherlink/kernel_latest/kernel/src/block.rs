@@ -92,12 +92,13 @@ pub enum BlockInProgressProvenance {
 
 fn on_invalid_transaction<Host: Runtime, Tx: TransactionTrait, Receipt>(
     host: &mut Host,
-    transaction: &Tx,
+    is_delayed: bool,
+    tx_hash: TransactionHash,
     block_in_progress: &mut BlockInProgress<Tx, Receipt>,
     data_size: u64,
 ) {
-    if transaction.is_delayed() {
-        block_in_progress.register_delayed_transaction(transaction.tx_hash());
+    if is_delayed {
+        block_in_progress.register_delayed_transaction(tx_hash);
     }
 
     block_in_progress.account_for_invalid_transaction(data_size);
@@ -146,6 +147,8 @@ pub fn compute<Host: Runtime>(
     // iteration over all remaining transaction in the block
     while block_in_progress.has_tx() {
         let transaction = block_in_progress.pop_tx().ok_or(Error::Reboot)?;
+        let tx_hash = transaction.tx_hash();
+        let is_delayed = transaction.is_delayed();
         let data_size: u64 = transaction.data_size();
 
         log!(host, Benchmarking, "Transaction data size: {}", data_size);
@@ -176,7 +179,7 @@ pub fn compute<Host: Runtime>(
                 registry,
                 outbox_queue,
                 block_constants,
-                &transaction,
+                transaction,
                 block_in_progress.index,
                 sequencer_pool_address,
                 tracer_input,
@@ -185,8 +188,8 @@ pub fn compute<Host: Runtime>(
             )?
         ) {
             ExecutionResult::Valid(execution_info) => {
-                if transaction.is_delayed() {
-                    block_in_progress.register_delayed_transaction(transaction.tx_hash);
+                if is_delayed {
+                    block_in_progress.register_delayed_transaction(tx_hash);
                 }
 
                 block_in_progress.register_valid_transaction(execution_info, host)?;
@@ -197,9 +200,13 @@ pub fn compute<Host: Runtime>(
                     block_in_progress.estimated_ticks_in_run
                 );
             }
-            ExecutionResult::Invalid => {
-                on_invalid_transaction(host, &transaction, block_in_progress, data_size)
-            }
+            ExecutionResult::Invalid => on_invalid_transaction(
+                host,
+                is_delayed,
+                tx_hash,
+                block_in_progress,
+                data_size,
+            ),
         };
     }
     Ok(BlockInProgressComputationResult::Finished {
