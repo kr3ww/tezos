@@ -530,6 +530,10 @@ module Dal : sig
     Dal_slot_index_repr.t ->
     Dal_attestation_repr.Accountability.attestation_status
 
+  (** [get_accountability ctxt] returns the current block's accountability data,
+      which contains the attestation information accumulated during this block. *)
+  val get_accountability : t -> Dal_attestations_repr.Accountability.t
+
   (* Check whether the DAL feature flag is set and return the error
      {!Dal_feature_disabled} if not. *)
   val assert_feature_enabled : t -> unit tzresult

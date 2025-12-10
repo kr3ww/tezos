@@ -2274,6 +2274,10 @@ module Dal = struct
       ~threshold
       ~number_of_shards
 
+  let get_accountability ctxt =
+    let dal = dal ctxt in
+    dal.slot_accountability
+
   let assert_feature_enabled ctxt =
     let constants = constants ctxt in
     error_unless
