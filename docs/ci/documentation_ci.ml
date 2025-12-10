@@ -112,47 +112,47 @@ let job_odoc =
     ~sccache:(Cacio.sccache ())
     ["eval $(opam env)"; "make -C docs " ^ target]
 
-let job_manuals =
-  Cacio.parameterize @@ fun executables_to_use ->
-  CI.job
-    "manuals"
-    ~__POS__
-    ~image:Tezos_ci.Images.CI.test
-    ~stage:Build
-    ~description:
-      "Build the command-line interface manuals (man pages) of Octez \
-       executables."
-    ~cpu:Tezos_ci.Runner.CPU.Very_high
-    ~needs_legacy:
-      (match executables_to_use with
-      | `dynamic ->
-          (* It's ok to assume Before_merging here because we only care about the job name. *)
-          [
-            ( Artifacts,
-              Tezos_ci_jobs.Code_verification.job_build_x86_64_release
-                Before_merging );
-            ( Artifacts,
-              Tezos_ci_jobs.Code_verification.job_build_x86_64_exp
-                Before_merging );
-          ]
-      | `static -> [(Artifacts, Tezos_ci_jobs.Master_branch.job_static_x86_64)])
-    ~only_if_changed:Files.odoc
-    ~force_if_label:["ci--docs"]
-    ~artifacts:
-      (Gitlab_ci.Util.artifacts
-         ~expire_in:(Duration (Weeks 1))
-         [
-           "docs/*/octez-*.html";
-           "docs/api/octez-*.txt";
-           "docs/developer/metrics.csv";
-           "docs/developer/rollup_metrics.csv";
-           "docs/user/node-config.json";
-         ])
-    ("eval $(opam env)"
-    ::
-    (match executables_to_use with
-    | `dynamic -> ["make -C docs -j octez-gen"]
-    | `static -> ["scripts/ci/documentation:manuals_static.sh"]))
+(* let job_manuals = *)
+(*   Cacio.parameterize @@ fun executables_to_use -> *)
+(*   CI.job *)
+(*     "manuals" *)
+(*     ~__POS__ *)
+(*     ~image:Tezos_ci.Images.CI.test *)
+(*     ~stage:Build *)
+(*     ~description: *)
+(*       "Build the command-line interface manuals (man pages) of Octez \ *)
+(*        executables." *)
+(*     ~cpu:Tezos_ci.Runner.CPU.Very_high *)
+(*     ~needs_legacy: *)
+(*       (match executables_to_use with *)
+(*       | `dynamic -> *)
+(*           (\* It's ok to assume Before_merging here because we only care about the job name. *\) *)
+(*           [ *)
+(*             ( Artifacts, *)
+(*               Tezos_ci_jobs.Code_verification.job_build_x86_64_release *)
+(*                 Before_merging ); *)
+(*             ( Artifacts, *)
+(*               Tezos_ci_jobs.Code_verification.job_build_x86_64_exp *)
+(*                 Before_merging ); *)
+(*           ] *)
+(*       | `static -> [(Artifacts, Tezos_ci_jobs.Master_branch.job_static_x86_64)]) *)
+(*     ~only_if_changed:Files.odoc *)
+(*     ~force_if_label:["ci--docs"] *)
+(*     ~artifacts: *)
+(*       (Gitlab_ci.Util.artifacts *)
+(*          ~expire_in:(Duration (Weeks 1)) *)
+(*          [ *)
+(*            "docs/*/octez-*.html"; *)
+(*            "docs/api/octez-*.txt"; *)
+(*            "docs/developer/metrics.csv"; *)
+(*            "docs/developer/rollup_metrics.csv"; *)
+(*            "docs/user/node-config.json"; *)
+(*          ]) *)
+(*     ("eval $(opam env)" *)
+(*     :: *)
+(*     (match executables_to_use with *)
+(*     | `dynamic -> ["make -C docs -j octez-gen"] *)
+(*     | `static -> ["scripts/ci/documentation:manuals_static.sh"])) *)
 
 let job_docgen =
   CI.job
@@ -192,12 +192,7 @@ let job_build_all =
     ~cpu:Tezos_ci.Runner.CPU.Very_high
     ~only_if_changed:Files.odoc
     ~force_if_label:["ci--docs"]
-    ~needs:
-      [
-        (Artifacts, job_odoc mode);
-        (Artifacts, job_manuals executables_to_use);
-        (Artifacts, job_docgen);
-      ]
+    ~needs:[(Artifacts, job_odoc mode); (Artifacts, job_docgen)]
     ~artifacts:
       (Gitlab_ci.Util.artifacts
          ~expose_as:"Documentation - excluding old protocols"
@@ -205,6 +200,9 @@ let job_build_all =
          (* Path must be terminated with / to expose artifact (gitlab-org/gitlab#/36706) *)
          ["docs/_build/"])
     [
+      (match executables_to_use with
+      | `dynamic -> "make -C docs -j octez-gen"
+      | `static -> "scripts/ci/documentation:manuals_static.sh");
       "eval $(opam env)";
       ". $HOME/.venv/bin/activate";
       "make -C docs -j sphinx";
@@ -223,7 +221,6 @@ let job_linkcheck =
     ~force_if_label:["ci--docs"]
     ~needs:
       [
-        (Artifacts, job_manuals executables_to_use);
         (Artifacts, job_docgen);
         (Artifacts, job_build_all mode executables_to_use);
       ]
