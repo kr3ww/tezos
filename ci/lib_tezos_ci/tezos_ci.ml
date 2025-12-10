@@ -810,7 +810,7 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
     ?(dependencies = Dependent []) ?(image_dependencies = []) ?services
     ?variables ?(rules : Gitlab_ci.Types.job_rule list option)
     ?(timeout = Gitlab_ci.Types.Minutes 60) ?(tag : Runner.Tag.t option)
-    ?(cpu : Runner.CPU.t option) ?(storage : Runner.Storage.t option)
+    ?(cpu = Runner.CPU.Very_high) ?(storage : Runner.Storage.t option)
     ?interruptible_runner ?git_strategy ?retry ?parallel ?description
     ?(dev_infra = false) ~__POS__ ?image ?template ?(datadog = true) ~stage
     ~name script : tezos_job =
@@ -824,7 +824,7 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
     in
     let provider_string = Runner.Provider.show provider in
     let arch_string = show Runner.Arch.show_uniform arch in
-    let cpu_string = show Runner.CPU.show cpu in
+    let cpu_string = Runner.CPU.show cpu in
     let storage_string = show Runner.Storage.show storage in
     let interruptible_runner_string =
       show string_of_bool interruptible_runner
@@ -835,7 +835,7 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
           Runner.Tag.choose
             ~provider
             ?arch
-            ?cpu
+            ~cpu
             ?storage
             ?interruptible:interruptible_runner
             ()
@@ -860,7 +860,7 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
             (Runner.Tag.has
                ~provider
                ?arch
-               ?cpu
+               ~cpu
                ?storage
                ?interruptible:interruptible_runner
                tag)
