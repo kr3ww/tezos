@@ -88,7 +88,7 @@ let monitoring_child_pipeline =
       [
         job_datadog_pipeline_trace;
         job_build_layer1_profiling ~expire_in:Never ();
-        job_teztale_build ~arch:Arm64 ~storage:Ramfs ();
+        job_teztale_build ~arch:Arm64 ~cpu:Normal ~storage:Ramfs ();
         job_teztale_build ~arch:Amd64 ~cpu:Very_high ();
       ]
 
@@ -131,6 +131,7 @@ let job_release_page ~test ?dependencies () =
     ["./scripts/releases/publish_release_page.sh"]
     ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
     ~tag:Gcp_not_interruptible
+    ~cpu:Normal
 
 (** Create an Octez release tag pipeline of type {!release_tag_pipeline_type}.
 
@@ -160,6 +161,7 @@ let octez_jobs ?(test = false) ?(major = true) release_tag_pipeline_type =
       ~dependencies:(Dependent [])
       ~__POS__
       ~arch:Arm64
+      ~cpu:Normal
       ~storage:Ramfs
       (if test then Test else Release)
   in
@@ -215,6 +217,7 @@ let octez_jobs ?(test = false) ?(major = true) release_tag_pipeline_type =
       ]
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
       ~tag:Gcp_not_interruptible
+      ~cpu:Normal
   in
   let job_gitlab_publish ~dependencies () : Tezos_ci.tezos_job =
     let before_script =
@@ -241,6 +244,7 @@ let octez_jobs ?(test = false) ?(major = true) release_tag_pipeline_type =
       ]
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
       ~tag:Gcp_not_interruptible
+      ~cpu:Normal
   in
   let jobs_dnf_repository =
     Rpm_repository.jobs ~limit_dune_build_jobs:true Release
@@ -289,6 +293,7 @@ let octez_jobs ?(test = false) ?(major = true) release_tag_pipeline_type =
       [("./scripts/ci/opam-release.sh" ^ if dry_run then " --dry-run" else "")]
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
       ~tag:Gcp_not_interruptible
+      ~cpu:Normal
   in
   let job_promote_to_latest_test =
     job_docker_promote_to_latest

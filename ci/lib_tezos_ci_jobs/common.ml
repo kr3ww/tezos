@@ -418,6 +418,7 @@ module Docker = struct
       ["./scripts/ci/docker_promote_to_latest.sh"]
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
       ~tag:Gcp_not_interruptible
+      ~cpu:Normal
 end
 
 (** {2 Helpers for Debian/RPM packaging jobs} *)

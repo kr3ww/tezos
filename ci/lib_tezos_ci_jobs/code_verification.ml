@@ -959,6 +959,7 @@ let jobs pipeline_type =
           job_docker_build
             ~__POS__
             ~arch:Arm64
+            ~cpu:Normal
             ~storage:Ramfs
             ~dependencies:(Dependent [])
             ~rules:(make_rules ~changes:changeset_docker_files ~manual:Yes ())
