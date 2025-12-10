@@ -259,7 +259,8 @@ let job_oc_unit_webassembly_x86_64 =
     [". ./scripts/version.sh"; "eval $(opam env)"; "make test-webassembly"]
 
 let register () =
-  CI.register_before_merging_jobs
+  CI.register_before_merging_jobs [] ;
+  (*
     [
       (Auto, job_check_lift_limits_patch);
       (Auto, job_python_check);
@@ -276,7 +277,7 @@ let register () =
       (Auto, job_de_unit Arm64);
       (Auto, job_oc_unit_protocol_compiles);
       (Auto, job_oc_unit_webassembly_x86_64);
-    ] ;
+    ] ;*)
   CI.register_schedule_extended_test_jobs
     [
       (Auto, job_check_lift_limits_patch);

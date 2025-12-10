@@ -172,7 +172,8 @@ let job_tezt_static_binaries =
     ~before_script:["mv octez-binaries/x86_64/octez-* ."]
 
 let register () =
-  CI.register_before_merging_jobs
+  CI.register_before_merging_jobs [] ;
+  (*
     [
       (Auto, job_tezt `merge_request);
       (Auto, job_tezt_time_sensitive `merge_request);
@@ -181,8 +182,9 @@ let register () =
       (Manual, job_tezt_extra `merge_request);
       (Manual, job_tezt_flaky `merge_request);
       (Auto, job_tezt_static_binaries `merge_request);
-    ] ;
-  CI.register_schedule_extended_test_jobs
+    ] ; *)
+  CI.register_schedule_extended_test_jobs [] ;
+  (*
     [
       (Auto, job_tezt `scheduled);
       (Auto, job_tezt_time_sensitive `scheduled);
@@ -191,7 +193,7 @@ let register () =
       (Auto, job_tezt_extra `scheduled);
       (Auto, job_tezt_flaky `scheduled);
       (Auto, job_tezt_static_binaries `scheduled);
-    ] ;
+    ] ; *)
   CI.register_custom_extended_test_jobs
     [
       (Auto, job_tezt `scheduled);

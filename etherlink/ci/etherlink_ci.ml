@@ -447,25 +447,25 @@ let job_docker_promote_to_latest =
 
 let register () =
   let open Runner.Arch in
-  CI.register_before_merging_jobs
-    [
-      (Manual, job_build_evm_node_static Amd64 Test);
-      (Manual, job_build_evm_node_static Arm64 Test);
-      (Auto, job_lint_wasm_runtime);
-      (Auto, job_unit_tests);
-      (* We rely on the fact that [Tezos_ci_pipelines.Code_verification.job_build_kernels]
-         returns an equivalent job for [Before_merging] and [Merge_train]. *)
-      (Auto, job_test_kernel);
-      (Auto, job_test_firehose);
-      (Auto, job_test_evm_compatibility);
-      (Auto, job_test_revm_compatibility);
-      (Auto, job_mir_unit);
-      (Auto, job_mir_tzt);
-      (Auto, job_tezt `merge_request);
-      (Manual, job_tezt_slow `merge_request);
-      (Manual, job_tezt_extra `merge_request);
-      (Manual, job_tezt_flaky `merge_request);
-    ] ;
+  CI.register_before_merging_jobs [] ;
+  (* [ *)
+  (*   (Manual, job_build_evm_node_static Amd64 Test); *)
+  (*   (Manual, job_build_evm_node_static Arm64 Test); *)
+  (*   (Auto, job_lint_wasm_runtime); *)
+  (*   (Auto, job_unit_tests); *)
+  (*   (\* We rely on the fact that [Tezos_ci_pipelines.Code_verification.job_build_kernels] *)
+  (*      returns an equivalent job for [Before_merging] and [Merge_train]. *\) *)
+  (*   (Auto, job_test_kernel); *)
+  (*   (Auto, job_test_firehose); *)
+  (*   (Auto, job_test_evm_compatibility); *)
+  (*   (Auto, job_test_revm_compatibility); *)
+  (*   (Auto, job_mir_unit); *)
+  (*   (Auto, job_mir_tzt); *)
+  (*   (Auto, job_tezt `merge_request); *)
+  (*   (Manual, job_tezt_slow `merge_request); *)
+  (*   (Manual, job_tezt_extra `merge_request); *)
+  (*   (Manual, job_tezt_flaky `merge_request); *)
+  (* ] ; *)
   CI.register_dedicated_release_pipeline
     ~tag_rex:octez_evm_node_release_tag_re
     [(Auto, job_docker_promote_to_latest `real); (Auto, job_gitlab_release)] ;

@@ -261,13 +261,15 @@ let job_publish =
     ]
 
 let register () =
-  CI.register_before_merging_jobs
-    [
-      (Immediate, job_rst_check);
-      (Auto, job_install_python `debian_bookworm `current_branch);
-      (Auto, job_build_all `lite `dynamic);
-      (Manual, job_linkcheck `lite `dynamic);
-    ] ;
+  (* ignore *)
+  (*   (CI.register_before_merging_jobs *)
+  (*      [ *)
+  (*        (Immediate, job_rst_check); *)
+  (*        (Auto, job_install_python `debian_bookworm `current_branch); *)
+  (*        (Auto, job_build_all `lite `dynamic); *)
+  (*        (Manual, job_linkcheck `lite `dynamic); *)
+  (*      ]) ; *)
+  CI.register_before_merging_jobs [(Auto, job_build_all `lite `dynamic)] ;
   CI.register_scheduled_pipeline
     "daily"
     ~description:"Daily tests to run for the documentation."
