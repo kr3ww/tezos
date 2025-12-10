@@ -267,7 +267,7 @@ let create_state cctxt ?synchronize ?monitor_node_mempool ~config
       ~attestation_lags:constants.parametric.dal.attestation_lags
       ~number_of_slots:constants.parametric.dal.number_of_slots
   in
-  Baking_scheduling.create_initial_state
+  Baking_automaton.create_initial_state
     cctxt
     ?synchronize
     ~constants
