@@ -86,6 +86,7 @@ let job_docker_build =
     ~stage:Build
     ~image:Images_external.docker
     ~arch
+    ?cpu:(if arch = Amd64 then Some Very_high else Some Normal)
     ?storage:(if arch = Arm64 then Some Ramfs else None)
     ~variables:
       [
@@ -109,7 +110,7 @@ let job_build_evm_node_static =
     ~stage:(match purpose with Release -> Build | Test -> Test)
     ~description:"Build the Etherlink executables (statically linked)."
     ~arch
-    ?cpu:(match arch with Amd64 -> Some Very_high | Arm64 -> None)
+    ?cpu:(match arch with Amd64 -> Some Very_high | Arm64 -> Some Normal)
     ?storage:
       (match (purpose, arch) with
       | Release, _ | Test, Arm64 -> Some Ramfs
@@ -391,6 +392,7 @@ let job_gitlab_release =
     "gitlab:octez-evm-node-release"
     ~image:Images.ci_release
     ~stage:Publish
+    ~cpu:Normal
     ~needs:
       [
         (Artifacts, job_build_evm_node_static Amd64 Release);
@@ -419,6 +421,7 @@ let job_docker_merge =
     ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
     ~services:[{name = "docker:${DOCKER_VERSION}-dind"}]
     ~description:"Merge manifest for arm64 and arm64 docker images."
+    ~cpu:Normal
     [
       "./scripts/ci/docker_initialize.sh";
       "./scripts/ci/docker_merge_manifests.sh";
@@ -439,6 +442,7 @@ let job_docker_promote_to_latest =
         ("CI_DOCKER_HUB", match test with `real -> "true" | `test -> "false");
       ]
     ~description:"Promote the docker images to octez-evm-node-latest."
+    ~cpu:Normal
     [
       "./scripts/ci/docker_initialize.sh";
       "./scripts/ci/docker_promote_to_latest.sh octez-evm-node-latest \

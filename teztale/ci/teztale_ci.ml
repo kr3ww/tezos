@@ -19,7 +19,7 @@ let job_build =
     ("build-" ^ arch_string)
     ~__POS__
     ~arch
-    ?cpu:(match arch with Amd64 -> Some Very_high | Arm64 -> None)
+    ?cpu:(match arch with Amd64 -> Some Very_high | Arm64 -> Some Normal)
     ~storage:Ramfs
     ~image:Tezos_ci.Images.CI.build
     ~stage:(match mode with `test -> Test | `release -> Build)
@@ -52,6 +52,7 @@ let job_gitlab_release =
     ~image:Tezos_ci.Images.ci_release
     ~stage:Publish
     ~description:"Create a GitLab release for Teztale."
+    ~cpu:Normal
     ~needs:
       [
         (Artifacts, job_build `release Amd64);
@@ -72,6 +73,7 @@ let job_release_page =
        assets are pushed in the [release-page-test.nomadic-labs.com] bucket. \
        Otherwise they are pushed in [site.prod.octez.tezos.com]. Then its \
        [index.html] is updated accordingly."
+    ~cpu:Normal
     ~needs:
       (match needs with
       | `build_dependencies ->

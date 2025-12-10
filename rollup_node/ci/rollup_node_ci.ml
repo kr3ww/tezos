@@ -30,6 +30,7 @@ let job_docker_build =
     ~stage:Build
     ~image:Images_external.docker
     ~arch
+    ?cpu:(if arch = Amd64 then Some Very_high else Some Normal)
     ?storage:(if arch = Arm64 then Some Ramfs else None)
     ~variables:
       [
@@ -56,7 +57,7 @@ let job_build_static_binaries =
          arch_string)
     ~stage:Build
     ~arch
-    ?cpu:(if arch = Amd64 then Some Very_high else None)
+    ?cpu:(if arch = Amd64 then Some Very_high else Some Normal)
     ?storage:(if arch = Arm64 then Some Ramfs else None)
     ~image:Images.CI.build
     ~variables:
@@ -98,6 +99,7 @@ let job_docker_merge_manifests =
     ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
     ~services:[{name = "docker:${DOCKER_VERSION}-dind"}]
     ~description:"Merge manifest for arm64 and arm64 docker images."
+    ~cpu:Normal
     [
       "./scripts/ci/docker_initialize.sh";
       "./scripts/ci/docker_merge_manifests.sh";
@@ -116,6 +118,7 @@ let job_release_page =
        [release-page-test.nomadic-labs.com] bucket. Otherwise they are pushed \
        in [site.prod.octez.tezos.com]. Then its [index.html] is updated \
        accordingly."
+    ~cpu:Normal
     ~artifacts:
       (Gitlab_ci.Util.artifacts
          ~expire_in:(Duration (Days 1))
@@ -158,6 +161,7 @@ let job_gitlab_release =
     ~__POS__
     ~image:Images.ci_release
     ~stage:Publish
+    ~cpu:Normal
     ~needs:
       [
         (Artifacts, job_build_static_binaries Amd64);

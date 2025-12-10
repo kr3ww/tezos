@@ -40,6 +40,7 @@ let job_gitlab_release =
     ~image:Tezos_ci.Images.ci_release
     ~stage:Publish
     ~description:"Create a GitLab release for Grafazos."
+    ~cpu:Normal
     ~needs:[(Artifacts, job_build Build)]
     ["./grafazos/scripts/releases/create_gitlab_release.sh"]
 
@@ -56,6 +57,7 @@ let job_release_page =
        assets are pushed in the [release-page-test.nomadic-labs.com] bucket. \
        Otherwise they are pushed in [site.prod.octez.tezos.com]. Then its \
        [index.html] is updated accordingly."
+    ~cpu:Normal
     ~needs:
       (match needs with
       | `build_dependencies -> [(Artifacts, job_build Build)]

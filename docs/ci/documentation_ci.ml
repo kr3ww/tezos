@@ -253,6 +253,7 @@ let job_publish =
     ~image:Tezos_ci.Images.CI.test
     ~stage:Publish
     ~description:"Publish the documentation to octez.com/docs."
+    ~cpu:Normal
     ~needs:[(Artifacts, job_build_all `full `static)]
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
