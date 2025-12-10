@@ -422,12 +422,10 @@ documentation.manuals:
   needs:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
-  - oc.build_amd64-extra-dev
   - oc.build_amd64-exp
   dependencies:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
-  - oc.build_amd64-extra-dev
   - oc.build_amd64-exp
   timeout: 60 minutes
   interruptible: true
