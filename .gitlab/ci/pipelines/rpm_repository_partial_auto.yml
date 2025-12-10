@@ -28,7 +28,7 @@ datadog_pipeline_trace:
   image: datadog/ci:v4.1.0
   stage: start
   tags:
-  - gcp
+  - gcp_very_high_cpu
   needs: []
   dependencies: []
   allow_failure: true
@@ -231,7 +231,7 @@ oc.install_bin_rockylinux_9.3.doc:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/rockylinux:9.3
   stage: publishing_tests
   tags:
-  - gcp
+  - gcp_very_high_cpu
   needs:
   - rpm_repo_rockylinux
   dependencies: []
@@ -251,7 +251,7 @@ oc.install_bin_rockylinux_93_systemd:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: publishing_tests
   tags:
-  - gcp
+  - gcp_very_high_cpu
   needs:
   - oc.docker-systemd-tests-rpm-rockylinux
   - rpm_repo_rockylinux

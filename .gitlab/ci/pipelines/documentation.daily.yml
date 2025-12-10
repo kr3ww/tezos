@@ -11,7 +11,7 @@ oc.docker:ci:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: images
   tags:
-  - gcp
+  - gcp_very_high_cpu
   dependencies: []
   timeout: 90 minutes
   before_script:
@@ -38,7 +38,7 @@ datadog_pipeline_trace:
   image: datadog/ci:v4.1.0
   stage: start
   tags:
-  - gcp
+  - gcp_very_high_cpu
   needs: []
   dependencies: []
   allow_failure: true
@@ -104,7 +104,7 @@ documentation.rst-check:
   image: ${ci_image_name_protected}/test:amd64--master
   stage: test
   tags:
-  - gcp
+  - gcp_very_high_cpu
   needs: []
   dependencies: []
   timeout: 60 minutes
@@ -248,7 +248,7 @@ documentation.linkcheck:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_very_high_cpu
   needs:
   - oc.docker:ci:amd64
   - documentation.docgen
@@ -278,7 +278,7 @@ documentation.install_python_bookworm:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian:bookworm
   stage: test
   tags:
-  - gcp
+  - gcp_very_high_cpu
   needs: []
   dependencies: []
   timeout: 60 minutes
@@ -297,7 +297,7 @@ documentation.install_python_jammy:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ubuntu:jammy
   stage: test
   tags:
-  - gcp
+  - gcp_very_high_cpu
   needs: []
   dependencies: []
   timeout: 60 minutes
@@ -316,7 +316,7 @@ documentation.install_python_noble:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ubuntu:noble
   stage: test
   tags:
-  - gcp
+  - gcp_very_high_cpu
   needs: []
   dependencies: []
   timeout: 60 minutes
