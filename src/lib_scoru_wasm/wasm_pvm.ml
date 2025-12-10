@@ -211,8 +211,8 @@ let pvm_state_encoding =
        output_buffer_parameters_encoding)
 
 module Make_pvm (Wasm_vm : Wasm_vm_sig.S) (T : Tezos_tree_encoding.TREE) :
-  Wasm_pvm_sig.S with type tree = T.tree = struct
-  type tree = T.tree
+  Wasm_pvm_sig.S with type state = T.tree = struct
+  type state = T.tree
 
   module Tree_encoding_runner = Tezos_tree_encoding.Runner.Make (T)
 

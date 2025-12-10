@@ -1689,7 +1689,7 @@ let test_scheduling_multiple_inboxes ~version input_numbers =
     |}
   in
   let*! initial_tree = initial_tree ~version ~from_binary:false module_ in
-  let+ (_ : Wasm.tree) =
+  let+ (_ : Wasm.state) =
     List.fold_left_i_es
       (fun level tree input_number ->
         let*! tree = test_set_inputs input_number (Int32.of_int level) tree in

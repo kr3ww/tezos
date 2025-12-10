@@ -26,47 +26,47 @@
 open Wasm_pvm_state
 
 module type Unsafe = sig
-  type tree
+  type state
 
   (** Retrieve the maximum number of ticks for the PVM from the state. *)
-  val get_max_nb_ticks : tree -> Z.t Lwt.t
+  val get_max_nb_ticks : state -> Z.t Lwt.t
 
   (** Change the maximum number of ticks (per snapshot) of the WASM PVM. This is
       to be used only for tests or to increase the tick limit in a non-refutable
       setting. *)
-  val set_max_nb_ticks : Z.t -> tree -> tree Lwt.t
+  val set_max_nb_ticks : Z.t -> state -> state Lwt.t
 
-  (** Set a value to a given key in the durable storage of [tree].
+  (** Set a value to a given key in the durable storage of [state].
       If there is an existing value, it is overwritten. *)
-  val durable_set : key:string -> value:string -> tree -> tree Lwt.t
+  val durable_set : key:string -> value:string -> state -> state Lwt.t
 
-  (** Set the PVM version of [tree]. *)
-  val set_pvm_version : version:string -> tree -> tree Lwt.t
+  (** Set the PVM version of [state]. *)
+  val set_pvm_version : version:string -> state -> state Lwt.t
 end
 
 module type Internal_for_tests = sig
   open Internal_state
 
-  type tree
+  type state
 
-  val get_tick_state : tree -> tick_state Lwt.t
+  val get_tick_state : state -> tick_state Lwt.t
 
   val get_module_instance_exn :
-    tree -> Tezos_webassembly_interpreter.Instance.module_inst Lwt.t
+    state -> Tezos_webassembly_interpreter.Instance.module_inst Lwt.t
 
-  val is_stuck : tree -> Wasm_pvm_errors.t option Lwt.t
+  val is_stuck : state -> Wasm_pvm_errors.t option Lwt.t
 
-  val set_maximum_reboots_per_input : Z.t -> tree -> tree Lwt.t
+  val set_maximum_reboots_per_input : Z.t -> state -> state Lwt.t
 
-  val decr_reboot_counter : tree -> tree Lwt.t
+  val decr_reboot_counter : state -> state Lwt.t
 
-  val reset_reboot_counter : tree -> tree Lwt.t
+  val reset_reboot_counter : state -> state Lwt.t
 
   val get_input_buffer :
-    tree -> Tezos_webassembly_interpreter.Input_buffer.t Lwt.t
+    state -> Tezos_webassembly_interpreter.Input_buffer.t Lwt.t
 
   val get_output_buffer :
-    tree -> Tezos_webassembly_interpreter.Output_buffer.t Lwt.t
+    state -> Tezos_webassembly_interpreter.Output_buffer.t Lwt.t
 
   val compute_step_many_until :
     wasm_entrypoint:string ->
@@ -75,44 +75,44 @@ module type Internal_for_tests = sig
     ?reveal_builtins:Builtins.reveals ->
     ?write_debug:Builtins.write_debug ->
     (pvm_state -> bool Lwt.t) ->
-    tree ->
-    (tree * int64) Lwt.t
+    state ->
+    (state * int64) Lwt.t
 
-  include Unsafe with type tree := tree
+  include Unsafe with type state := state
 end
 
 (** This module type defines a WASM VM API used for smart-contract rollups. *)
 module type S = sig
-  type tree
+  type state
 
-  include Wasm_vm_sig.Generic with type state := tree
+  include Wasm_vm_sig.Generic with type state := state
 
-  (** [initial_state empty_tree] computes the initial tree whose hash
+  (** [initial_state empty_tree] computes the initial state whose hash
       is hard-coded in the protocol. *)
-  val initial_state : version -> tree -> tree Lwt.t
+  val initial_state : version -> state -> state Lwt.t
 
   (** [install_boot_sector ~ticks_per_snapshot ~output_validity_period payload
-      tree] installs the [payload] passed as an argument in [tree] so that it is
+      state] installs the [payload] passed as an argument in [state] so that it is
       interpreted as the kernel to be used by the PVM. *)
   val install_boot_sector :
     ticks_per_snapshot:Z.t ->
     outbox_validity_period:int32 ->
     outbox_message_limit:Z.t ->
     string ->
-    tree ->
-    tree Lwt.t
+    state ->
+    state Lwt.t
 
   (** [get_output output state] returns the payload associated with the given
       output. The result is meant to be deserialized using
       [Sc_rollup_PVM_sem.output_encoding]. If the output is missing, this
       function may raise an exception. *)
-  val get_output : output_info -> tree -> string option Lwt.t
+  val get_output : output_info -> state -> string option Lwt.t
 
-  val get_wasm_version : tree -> Wasm_pvm_state.version Lwt.t
+  val get_wasm_version : state -> Wasm_pvm_state.version Lwt.t
 
-  module Unsafe : Unsafe with type tree := tree
+  module Unsafe : Unsafe with type state := state
 
-  module Internal_for_tests : Internal_for_tests with type tree := tree
+  module Internal_for_tests : Internal_for_tests with type state := state
 end
 
 (* Encodings *)
