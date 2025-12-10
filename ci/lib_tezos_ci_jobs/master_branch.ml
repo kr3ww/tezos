@@ -55,6 +55,7 @@ let octez_distribution_docker_jobs =
       ~__POS__
       ~rules:rules_always
       ~arch:Arm64
+      ~cpu:Normal
       ~storage:Ramfs
       Experimental
   in

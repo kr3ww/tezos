@@ -222,7 +222,13 @@ module Build = struct
     |> enable_sccache ~policy:Pull_push
 
   let job_build_arm64_release ?rules () : tezos_job =
-    job_build_released_binaries ?rules ~__POS__ ~arch:Arm64 ~storage:Ramfs ()
+    job_build_released_binaries
+      ?rules
+      ~__POS__
+      ~arch:Arm64
+      ~cpu:Normal
+      ~storage:Ramfs
+      ()
 
   let job_build_arm64_extra_dev ?rules () : tezos_job =
     job_build_dynamic_binaries
@@ -230,6 +236,7 @@ module Build = struct
       ?rules
       ~__POS__
       ~arch:Arm64
+      ~cpu:Normal
       ~storage:Ramfs
       ~extra:true
       "script-inputs/dev-executables"
@@ -240,6 +247,7 @@ module Build = struct
       ?rules
       ~__POS__
       ~arch:Arm64
+      ~cpu:Normal
       ~storage:Ramfs
       "script-inputs/experimental-executables"
 
@@ -322,7 +330,7 @@ module Docker = struct
     | Test_manual
 
   (** Creates a Docker build job of the given [arch] and [docker_build_type]. *)
-  let job_docker_build ?rules ?dependencies ~__POS__ ~arch ?storage
+  let job_docker_build ?rules ?dependencies ~__POS__ ~arch ?cpu ?storage
       docker_build_type : tezos_job =
     let arch_string = Runner.Arch.show_uniform arch in
     let ci_docker_hub =
@@ -378,6 +386,7 @@ module Docker = struct
       ~__POS__
       ~stage
       ~arch
+      ?cpu
       ?storage
       ~name
       ~variables
@@ -390,6 +399,7 @@ module Docker = struct
       ~stage:Stages.publish
       ~name:"docker:merge_manifests"
       ~tag:Gcp_not_interruptible
+      ~cpu:Normal
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
         (* This job merges the images produced in the jobs
          [docker:{amd64,arm64}] into a single multi-architecture image, and
