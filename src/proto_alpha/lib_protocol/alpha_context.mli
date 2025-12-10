@@ -3163,6 +3163,8 @@ module Dal : sig
     val finalize_pending_slot_headers :
       context ->
       number_of_slots:int ->
+      get_attester_shards:
+        (shard_assignment_level:Raw_level.t -> public_key_hash -> int) ->
       (context * Slot_availability.t) tzresult Lwt.t
   end
 
@@ -3251,15 +3253,15 @@ module Dal : sig
     module History_cache :
       Bounded_history_repr.S with type key = hash and type value = t
 
-    val update_skip_list_no_cache :
+    val update_skip_list_with_unpublished :
       t ->
+      History_cache.t ->
       published_level:Raw_level.t ->
       number_of_slots:int ->
-      attestation_lag:attestation_lag_kind ->
-      (Slot.Header.t * Contract.t * Attestations.attestation_status) list ->
-      t tzresult
+      published_headers:(Slot.Header.t * Contract.t) list ->
+      (t * History_cache.t) tzresult
 
-    val update_skip_list :
+    val update_skip_list_with_published :
       t ->
       History_cache.t ->
       published_level:Raw_level.t ->

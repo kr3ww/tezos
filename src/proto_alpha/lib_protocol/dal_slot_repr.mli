@@ -393,8 +393,19 @@ module History : sig
       - [published_level] is the successor the last inserted cell's level.
 
       - [slot_headers_with_statuses] is sorted in increasing order w.r.t. slots
-      indices. *)
-  val update_skip_list :
+      indices.
+
+      TODO-DL
+  *)
+  val update_skip_list_with_unpublished :
+    t ->
+    History_cache.t ->
+    published_level:Raw_level_repr.t ->
+    number_of_slots:int ->
+    published_headers:(Header.t * Contract_repr.t) list ->
+    (t * History_cache.t) tzresult
+
+  val update_skip_list_with_published :
     t ->
     History_cache.t ->
     published_level:Raw_level_repr.t ->
@@ -405,19 +416,6 @@ module History : sig
     * Dal_attestations_repr.Accountability.attestation_status)
     list ->
     (t * History_cache.t) tzresult
-
-  (** Similiar to {!update_skip_list}, but no cache is provided or
-      updated. *)
-  val update_skip_list_no_cache :
-    t ->
-    published_level:Raw_level_repr.t ->
-    number_of_slots:int ->
-    attestation_lag:attestation_lag_kind ->
-    (Header.t
-    * Contract_repr.t
-    * Dal_attestations_repr.Accountability.attestation_status)
-    list ->
-    t tzresult
 
   (** [equal a b] returns true iff a is equal to b. *)
   val equal : t -> t -> bool

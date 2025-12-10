@@ -534,6 +534,25 @@ let process_finalized_block_data ctxt cctxt store ~prev_proto_parameters
        (module Plugin : Dal_plugin.T)
      [@profiler.record_s {verbosity = Notice} "fetch_skip_list_cells"])
   in
+  Format.printf
+    "at attested level %ld fetched cells: %a@."
+    block_level
+    Format.(
+      pp_print_list
+        ~pp_sep:(fun fmt () -> pp_print_string fmt ",")
+        (fun fmt (_hash, _cell, slot_index, lag, status_opt) ->
+          let status_str =
+            match status_opt with
+            | None -> "None"
+            | Some status -> Format.asprintf "%a" Types.pp_header_status status
+          in
+          fprintf
+            fmt
+            "(%d,%d,%s)"
+            (Int32.to_int block_level - lag)
+            slot_index
+            status_str))
+    skip_list_cells ;
   let* () =
     if Node_context.supports_refutations ctxt then
       store_skip_list_cells

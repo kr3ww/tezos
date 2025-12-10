@@ -246,6 +246,20 @@ module Accountability : sig
     slot_index:Dal_slot_index_repr.t ->
     attestation_status
 
+  (** [is_threshold_reached ~threshold ~number_of_shards ~attested_shards]
+      returns [true] if [attested_shards] is sufficient to meet the attestation
+      threshold. The threshold is a percentage (e.g., 50 for 50%). *)
+  val is_threshold_reached :
+    threshold:int -> number_of_shards:int -> attested_shards:int -> bool
+
+  (** [get_level_map t] returns the internal level map from the accountability
+      data structure. The map is indexed by published level, and for each level
+      contains a slot map with (attesters_set, shard_count) pairs. *)
+  val get_level_map :
+    t ->
+    (Signature.Public_key_hash.Set.t * int) Dal_slot_index_repr.Map.t
+    Raw_level_repr.Map.t
+
   (** The following type is used to persist attestation accountability
       across blocks in a sliding window indexed by absolute published level.
 

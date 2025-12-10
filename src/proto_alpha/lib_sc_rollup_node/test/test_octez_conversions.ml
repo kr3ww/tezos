@@ -288,13 +288,18 @@ let gen_slot_history =
   in
   List.fold_left_e
     (fun hist (published_level, attested_slots) ->
-      Dal.Slots_history.(
-        update_skip_list_no_cache
-          ~number_of_slots
-          hist
-          ~published_level
-          attested_slots
-          ~attestation_lag:Legacy))
+      let open Result_syntax in
+      let+ hist, _cache =
+        Dal.Slots_history.(
+          update_skip_list_with_published
+            ~number_of_slots
+            hist
+            (History_cache.empty ~capacity:0L)
+            ~published_level
+            ~attestation_lag:Legacy
+            attested_slots)
+      in
+      hist)
     Dal.Slots_history.genesis
     l
   |> function
@@ -325,7 +330,7 @@ let gen_slot_history_cache =
   List.fold_left_e
     (fun (hist, cache) (published_level, attested_slots) ->
       Dal.Slots_history.(
-        update_skip_list
+        update_skip_list_with_published
           ~number_of_slots
           hist
           cache

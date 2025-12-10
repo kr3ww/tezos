@@ -33,9 +33,9 @@ module Plugin = struct
 
   type block_info = Protocol_client_context.Alpha_block_services.block_info
 
-  type dal_attestations = Environment.Bitset.t
+  type dal_attestations = Alpha_context.Dal.Attestations.t
 
-  type slot_availability = Environment.Bitset.t
+  type slot_availability = Alpha_context.Dal.Slot_availability.t
 
   type attestation_operation =
     | Op : 'a Kind.consensus Alpha_context.operation -> attestation_operation
@@ -412,22 +412,36 @@ module Plugin = struct
         ~none:
           (TzTrace.make @@ Layer1_services.Cannot_read_block_metadata block.hash)
     in
-    return
-      (metadata.protocol_data.dal_slot_availability :> Environment.Bitset.t)
+    return metadata.protocol_data.dal_slot_availability
 
-  let is_baker_attested attestation ~lag_index:_ (* TODO-DL *) slot_index =
-    match Environment.Bitset.mem attestation slot_index with
-    | Ok b -> b
-    | Error _ -> false
+  let is_baker_attested attestations ~lag_index slot_index =
+    (* TODO-DL *)
+    match Dal.Slot_index.of_int_opt ~number_of_slots:32 slot_index with
+    | None -> false
+    | Some slot_index ->
+        Dal.Attestations.is_attested
+          attestations
+          ~number_of_slots:32
+          ~number_of_lags:1
+          ~lag_index
+          slot_index
 
-  let is_protocol_attested slot_availability ~lag_index:_
-      (* TODO-DL *) slot_index =
-    match Environment.Bitset.mem slot_availability slot_index with
-    | Ok b -> b
-    | Error _ -> false
+  let is_protocol_attested slot_availability ~lag_index slot_index =
+    (* TODO-DL *)
+    match Dal.Slot_index.of_int_opt ~number_of_slots:32 slot_index with
+    | None -> false
+    | Some slot_index ->
+        Alpha_context.Dal.Slot_availability.is_attested
+          slot_availability
+          ~number_of_slots:32
+          ~number_of_lags:1
+          ~lag_index
+          slot_index
 
   let number_of_attested_slots attestations =
-    Environment.Bitset.cardinal attestations
+    Alpha_context.Dal.Attestations.number_of_attested_slots
+      ~number_of_lags:1 (* TODO-DL *)
+      attestations
 
   let is_delegate ctxt ~pkh =
     let open Lwt_result_syntax in

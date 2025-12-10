@@ -3065,6 +3065,13 @@ let test_attester_with_bake_for _protocol parameters cryptobox node client
   let last_level = last_checked_level + lag + 1 in
 
   Log.info "attestation_lag = %d" lag ;
+  Log.info
+    "first_level = %d, intermediary_level = %d, last_checked_level = %d, \
+     last_level = %d"
+    first_level
+    intermediary_level
+    last_checked_level
+    last_level ;
 
   let wait_level = last_level + 1 in
   let wait_block_processing_on_l1 = wait_for_layer1_head dal_node wait_level in
@@ -3096,8 +3103,10 @@ let test_attester_with_bake_for _protocol parameters cryptobox node client
       dal_node
   in
   let* () = bake_for client in
-  let* _lvl = wait_block_processing_on_l1 in
+  let* () = wait_block_processing_on_l1 in
   let* () = wait_block_processing_on_dal in
+  let* current_level = Node.get_level node in
+  Log.info "current level is %d" current_level ;
   Log.info "Check the attestation status of the published slots." ;
   let rec check_attestations level =
     if level > last_checked_level then return ()

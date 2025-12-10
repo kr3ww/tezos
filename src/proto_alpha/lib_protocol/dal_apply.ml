@@ -145,6 +145,48 @@ let record_participation ctxt delegate tb_slot ~dal_power slot_availability =
           ~number_of_slots_attested_by_delegate
           ~number_of_protocol_attested_slots)
 
+(* Build a map from delegate to dal_power from a slot map *)
+let build_delegate_dal_power_map slot_map =
+  Slot.Map.fold
+    (fun _slot (power : Consensus_key.power) acc ->
+      Signature.Public_key_hash.Map.add
+        power.consensus_key.delegate
+        power.dal_power
+        acc)
+    slot_map
+    Signature.Public_key_hash.Map.empty
+
+(* Compute dal_power for all delegates at a given attested_level.
+   dal_power = number of consensus slots < number_of_shards assigned to delegate.
+   This replicates the logic from Baking.attesting_rights_by_first_slot. *)
+let compute_dal_power_for_level ctxt ~attested_level =
+  let open Lwt_result_syntax in
+  let number_of_shards = Constants.dal_number_of_shards ctxt in
+  let consensus_committee_size = Constants.consensus_committee_size ctxt in
+  let*? slots = Slot.Range.create ~min:0 ~count:consensus_committee_size in
+  (* Iterate through all slots and count slots < number_of_shards per delegate *)
+  Slot.Range.fold_es
+    (fun (ctxt, acc) slot ->
+      let*? round = Round.of_slot slot in
+      let* ctxt, _, consensus_pk =
+        Stake_distribution.baking_rights_owner ctxt attested_level ~round
+      in
+      let delegate = consensus_pk.delegate in
+      let in_dal_committee =
+        if Compare.Int.(Slot.to_int slot < number_of_shards) then 1 else 0
+      in
+      let acc =
+        Signature.Public_key_hash.Map.update
+          delegate
+          (function
+            | None -> Some in_dal_committee
+            | Some count -> Some (count + in_dal_committee))
+          acc
+      in
+      return (ctxt, acc))
+    (ctxt, Signature.Public_key_hash.Map.empty)
+    slots
+
 let finalisation ctxt =
   let open Lwt_result_syntax in
   Dal.only_if_feature_enabled
@@ -168,7 +210,84 @@ let finalisation ctxt =
            level where the game started.
       *)
       let number_of_slots = Constants.dal_number_of_slots ctxt in
+      let current_level = (Level.current ctxt).level in
+      let current_shard_assignment_level =
+        match Raw_level.pred current_level with
+        | None -> assert false (* Unreachable: we're past level 0 *)
+        | Some prev -> prev
+      in
+      (* Build a map from delegate to dal_power for the current level
+         (from the consensus attestations map which is already available). *)
+      let current_level_dal_power =
+        match Consensus.allowed_attestations ctxt with
+        | None -> Signature.Public_key_hash.Map.empty
+        | Some slot_map -> build_delegate_dal_power_map slot_map
+      in
+      (* For multi-lag scenarios, we may need to look up dal_power for
+         shard assignment levels other than current_shard_assignment_level.
+         We precompute dal_power for all levels that might be needed.
+
+         For a slot published at level L, the shard_assignment_level is
+         L + attestation_lag - 1. With multiple lags, we need to cover
+         all possible shard assignment levels. *)
+      let attestation_lag = Constants.dal_attestation_lag ctxt in
+      let attestation_lags = Constants.dal_attestation_lags ctxt in
+      (* Compute all unique shard assignment levels we might need *)
+      let shard_assignment_levels =
+        List.filter_map
+          (fun lag ->
+            (* published_level = current_level - lag *)
+            match Raw_level.sub current_level lag with
+            | None -> None
+            | Some published_level ->
+                (* shard_assignment_level = published_level + attestation_lag - 1 *)
+                Some (Raw_level.add published_level (attestation_lag - 1)))
+          attestation_lags
+        |> List.sort_uniq Raw_level.compare
+        (* Remove current_shard_assignment_level since we already have it *)
+        |> List.filter (fun lvl ->
+               not (Raw_level.equal lvl current_shard_assignment_level))
+      in
+      (* Precompute dal_power maps for all other shard assignment levels *)
+      let* ctxt, other_levels_dal_power =
+        List.fold_left_es
+          (fun (ctxt, acc) shard_assignment_level ->
+            (* attested_level = shard_assignment_level + 1 *)
+            let attested_level =
+              Level.from_raw ctxt (Raw_level.succ shard_assignment_level)
+            in
+            let* ctxt, dal_power_map =
+              compute_dal_power_for_level ctxt ~attested_level
+            in
+            return
+              (ctxt, Raw_level.Map.add shard_assignment_level dal_power_map acc))
+          (ctxt, Raw_level.Map.empty)
+          shard_assignment_levels
+      in
+      (* Build the lookup function for attester shard counts (dal_power) *)
+      let get_attester_shards ~shard_assignment_level delegate =
+        let dal_power_map =
+          if Raw_level.(shard_assignment_level = current_shard_assignment_level)
+          then current_level_dal_power
+          else
+            match
+              Raw_level.Map.find shard_assignment_level other_levels_dal_power
+            with
+            | Some map -> map
+            | None ->
+                (* This should not happen if we precomputed correctly *)
+                Signature.Public_key_hash.Map.empty
+        in
+        match Signature.Public_key_hash.Map.find delegate dal_power_map with
+        | Some dal_power -> dal_power
+        | None ->
+            (* Delegate not in the map means they have 0 dal_power for this level *)
+            0
+      in
       let+ ctxt, slot_availability =
-        Dal.Slot.finalize_pending_slot_headers ctxt ~number_of_slots
+        Dal.Slot.finalize_pending_slot_headers
+          ctxt
+          ~number_of_slots
+          ~get_attester_shards
       in
       (ctxt, slot_availability))

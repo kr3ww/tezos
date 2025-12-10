@@ -219,14 +219,15 @@ let gen_dal_slots_history () =
             slot_headers
         in
         History.(
-          update_skip_list_no_cache
+          update_skip_list_with_published
             ~number_of_slots
             history
+            (History_cache.empty ~capacity:0L)
             ~published_level
             slot_headers
             ~attestation_lag:Legacy)
         |> function
-        | Ok history -> loop history llist
+        | Ok (history, _cache) -> loop history llist
         | Error e ->
             return
             @@ Stdlib.failwith

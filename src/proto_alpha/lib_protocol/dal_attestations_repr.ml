@@ -353,6 +353,14 @@ module Accountability = struct
       attesters;
     }
 
+  let is_threshold_reached ~threshold ~number_of_shards ~attested_shards =
+    compute_proto_attestation_status
+      ~number_of_attested_shards:attested_shards
+      ~threshold
+      ~number_of_shards
+
+  let get_level_map t = t.number_of_attested_shards
+
   type history =
     attestation_status Dal_slot_index_repr.Map.t Raw_level_repr.Map.t
 

@@ -120,7 +120,7 @@ struct
       in
       let*?@ cell, cache =
         Dal_slot_repr.History.(
-          update_skip_list
+          update_skip_list_with_published
             ~number_of_slots:Parameters.dal_parameters.number_of_slots
             cell
             cache

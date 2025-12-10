@@ -899,73 +899,38 @@ module History = struct
       let* cache = History_cache.remember new_head_hash new_head cache in
       return (new_head, cache)
 
-    (* Given a list [attested_slot_headers] of well-ordered (wrt slots indices)
-       (attested) slot headers, this function builds an extension [l] of
-       [attested_slot_headers] such that:
-
-       - all elements in [attested_slot_headers] are in [l],
-
-       - for every slot index i in [0, number_of_slots - 1] that doesn't appear
-       in [attested_slot_headers], an unattested slot id is inserted in [l],
-
-       - [l] is well sorted wrt. slots indices. *)
-    let fill_slot_headers ~number_of_slots ~published_level ~attestation_lag
-        slot_headers_with_statuses =
+    let update_skip_list_with_unpublished (t : t) cache ~published_level
+        ~number_of_slots ~published_headers =
       let open Result_syntax in
       let module I = Dal_slot_index_repr in
-      let* all_indices =
-        I.slots_range ~number_of_slots ~lower:0 ~upper:(number_of_slots - 1)
-      in
-      let mk_unpublished index =
-        Content.Unpublished
-          {header_id = Header.{published_level; index}; attestation_lag}
-      in
+      let all_slot_indices = I.all_slots ~number_of_slots in
       (* Hypothesis: both lists are sorted in increasing order w.r.t. slots
          indices. *)
+      let mk_unpublished index =
+        Content.Unpublished
+          {
+            header_id = Header.{published_level; index};
+            attestation_lag = Dynamic 0;
+          }
+      in
       let rec aux indices slots =
         match (indices, slots) with
         | _, [] -> List.map mk_unpublished indices |> ok
-        | [], _s :: _ -> tzfail Add_element_in_slots_skip_list_violates_ordering
-        | i :: indices', (s, publisher, status) :: slots' ->
-            if I.(i = s.Header.id.index) then
-              let* res = aux indices' slots' in
-              let Dal_attestations_repr.Accountability.
-                    {
-                      is_proto_attested;
-                      attested_shards;
-                      total_shards;
-                      attesters = _;
-                    } =
-                status
-              in
-              let content =
-                Content.(
-                  Published
-                    {
-                      header = s;
-                      attestation_lag;
-                      publisher;
-                      is_proto_attested;
-                      attested_shards;
-                      total_shards;
-                    })
-              in
-              content :: res |> ok
-            else if I.(i < s.Header.id.index) then
+        | [], _ :: _ -> tzfail Add_element_in_slots_skip_list_violates_ordering
+        | i :: indices', (header, _publisher) :: published_slots' ->
+            if I.(i = header.Header.id.index) then aux indices' published_slots'
+            else if I.(i < header.Header.id.index) then
               let* res = aux indices' slots in
               mk_unpublished i :: res |> ok
             else
-              (* i > s.Header.id.index *)
+              (* [i > header.Header.id.index] *)
               tzfail Add_element_in_slots_skip_list_violates_ordering
       in
-      aux all_indices slot_headers_with_statuses
+      let* slot_headers = aux all_slot_indices published_headers in
+      List.fold_left_e (add_cell ~number_of_slots) (t, cache) slot_headers
 
-    (* Assuming a [number_of_slots] per L1 level, we will ensure below that we
-       insert exactly [number_of_slots] cells in the skip list per level. This
-       will simplify the shape of proofs and help bounding the history cache
-       required for their generation. *)
-    let update_skip_list (t : t) cache ~published_level ~number_of_slots
-        ~attestation_lag slot_headers_with_statuses =
+    let update_skip_list_with_published (t : t) cache ~published_level
+        ~number_of_slots ~attestation_lag published_slot_headers_with_statuses =
       let open Result_syntax in
       let* () =
         List.iter_e
@@ -974,36 +939,33 @@ module History = struct
               Raw_level_repr.(
                 published_level = slot_header.Header.id.published_level)
               Add_element_in_slots_skip_list_violates_ordering)
-          slot_headers_with_statuses
+          published_slot_headers_with_statuses
       in
-      let* slot_headers =
-        fill_slot_headers
-          ~number_of_slots
-          ~published_level
-          ~attestation_lag
-          slot_headers_with_statuses
+      let slot_headers =
+        List.map
+          (fun (header, publisher, status) ->
+            let Dal_attestations_repr.Accountability.
+                  {
+                    is_proto_attested;
+                    attested_shards;
+                    total_shards;
+                    attesters = _;
+                  } =
+              status
+            in
+            Content.(
+              Published
+                {
+                  header;
+                  attestation_lag;
+                  publisher;
+                  is_proto_attested;
+                  attested_shards;
+                  total_shards;
+                }))
+          attested_slot_headers_with_statuses
       in
       List.fold_left_e (add_cell ~number_of_slots) (t, cache) slot_headers
-
-    let update_skip_list_no_cache =
-      let empty_cache = History_cache.empty ~capacity:0L in
-      fun t
-          ~published_level
-          ~number_of_slots
-          ~attestation_lag
-          slot_headers_with_statuses
-        ->
-        let open Result_syntax in
-        let+ cell, (_ : History_cache.t) =
-          update_skip_list
-            t
-            empty_cache
-            ~published_level
-            ~number_of_slots
-            ~attestation_lag
-            slot_headers_with_statuses
-        in
-        cell
 
     (* Dal proofs section *)
 
