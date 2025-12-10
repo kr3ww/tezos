@@ -89,6 +89,7 @@ let make_job_apt_repo ?rules ~__POS__ ~name ?(stage = Stages.publish)
     ~id_tokens:Tezos_ci.id_tokens
     ~image
     ~tag:Gcp_not_interruptible
+    ~cpu:Normal
     ?retry
     ~before_script:
       (before_script

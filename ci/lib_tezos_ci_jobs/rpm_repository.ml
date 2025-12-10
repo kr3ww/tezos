@@ -54,7 +54,7 @@ let fedora_package_release_matrix ?(ramfs = false) = function
 (* Push .rpm artifacts to storagecloud rpm repository. *)
 let make_job_repo ?rules ~__POS__ ~name ?(stage = Stages.publish)
     ?(prefix = false) ?dependencies ~variables ?id_tokens ~image ~before_script
-    ?tag ?retry script : tezos_job =
+    ?tag ?cpu ?retry script : tezos_job =
   let variables =
     variables
     @ [("GNUPGHOME", "$CI_PROJECT_DIR/.gnupg")]
@@ -71,6 +71,7 @@ let make_job_repo ?rules ~__POS__ ~name ?(stage = Stages.publish)
     ~before_script
     ~variables
     ?tag
+    ?cpu
     ?retry
     script
 
@@ -234,6 +235,7 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
       ["./scripts/ci/create_rpm_repo.sh rockylinux 9.3"]
       ~tag:Gcp_not_interruptible
+      ~cpu:Normal
   in
   let job_rpm_repo_fedora =
     make_job_repo
@@ -256,6 +258,7 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
       ["./scripts/ci/create_rpm_repo.sh fedora 39 42"]
       ~tag:Gcp_not_interruptible
+      ~cpu:Normal
   in
   (* These test the installability *)
   let job_install_bin ~__POS__ ~name ~dependencies ~image ?(variables = [])
