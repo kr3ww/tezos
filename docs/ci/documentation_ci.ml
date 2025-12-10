@@ -122,6 +122,7 @@ let job_manuals =
     ~description:
       "Build the command-line interface manuals (man pages) of Octez \
        executables."
+    ~cpu:Tezos_ci.Runner.CPU.Very_high
     ~needs_legacy:
       (match executables_to_use with
       | `dynamic ->
