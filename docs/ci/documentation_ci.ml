@@ -122,10 +122,6 @@ let job_manuals =
     ~description:
       "Build the command-line interface manuals (man pages) of Octez \
        executables."
-    ~needs:
-      (match executables_to_use with
-      | `dynamic -> [(Artifacts, Tezos_ci_jobs.Kernels.job_build_kernels)]
-      | `static -> [])
     ~needs_legacy:
       (match executables_to_use with
       | `dynamic ->
