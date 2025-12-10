@@ -29,7 +29,6 @@ ARG TARGETARCH
 COPY --chown=tezos:tezos .gitconfig /home/tezos/
 
 # Rust installer script
-COPY --chown=tezos:tezos install-rust.sh /tmp/
 COPY --chown=tezos:tezos scripts/install_opam_static.sh /tmp/
 COPY --chown=tezos:tezos scripts/install_sccache_static.sh /tmp/
 
@@ -78,11 +77,8 @@ RUN apk update \
     protobuf \
     protobuf-dev \
     sqlite-static \
+    rustup \
     sqlite-dev
-
-# Install Cargo and Rust (more information in the shell script)
-RUN ./install-rust.sh \
-    && rm -rf /tmp/install-rust.sh
 
 ARG OPAM_VERSION
 ENV OPAM_VERSION=$OPAM_VERSION
@@ -95,6 +91,13 @@ RUN ./install_sccache_static.sh \
 
 USER tezos
 WORKDIR /home/tezos
+
+ARG RUST_VERSION
+RUN rustup-init -y --default-toolchain ${RUST_VERSION} \
+                -t x86_64-unknown-linux-musl
+
+ENV PATH=/home/tezos/.cargo/bin:$PATH
+RUN rustup default ${RUST_VERSION}
 
 # Create an opam-repository directory that is a clone of the public opam repository
 # filtered to only keep packages which we actually need.
