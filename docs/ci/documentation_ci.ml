@@ -201,9 +201,9 @@ let job_build_all =
             ( Artifacts,
               Tezos_ci_jobs.Code_verification.job_build_x86_64_release
                 Before_merging );
-            ( Artifacts,
-              Tezos_ci_jobs.Code_verification.job_build_x86_64_exp
-                Before_merging );
+            (* ( Artifacts, *)
+            (*   Tezos_ci_jobs.Code_verification.job_build_x86_64_exp *)
+            (*     Before_merging ); *)
           ]
       | `static -> [(Artifacts, Tezos_ci_jobs.Master_branch.job_static_x86_64)])
     ~artifacts:
