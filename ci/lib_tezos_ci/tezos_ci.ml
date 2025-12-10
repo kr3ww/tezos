@@ -1437,7 +1437,7 @@ let opt_var name f = function Some value -> [(name, f value)] | None -> []
     [CI_DOCKER_AUTH] contains the appropriate credentials. *)
 let job_docker_authenticated ?(skip_docker_initialization = false)
     ?ci_docker_hub ?artifacts ?(variables = []) ?rules
-    ?(dependencies = Staged []) ?image_dependencies ?arch ?storage ?tag
+    ?(dependencies = Staged []) ?image_dependencies ?arch ?cpu ?storage ?tag
     ?allow_failure ?parallel ?timeout ?retry ?description ?dev_infra ~__POS__
     ~stage ~name script : tezos_job =
   let docker_version = "24.0.7" in
@@ -1447,6 +1447,7 @@ let job_docker_authenticated ?(skip_docker_initialization = false)
     ?image_dependencies
     ?artifacts
     ?arch
+    ?cpu
     ?storage
     ?tag
     ?allow_failure
@@ -1618,9 +1619,10 @@ module Images = struct
   let rust_toolchain =
     (* The job that builds the rust_toolchain image.
        This job is automatically included in any pipeline that uses this image. *)
-    let image_builder arch ?storage () =
+    let image_builder arch ?cpu ?storage () =
       job_docker_authenticated
         ~__POS__
+        ?cpu
         ~arch
         ?storage
         ~skip_docker_initialization:true
@@ -1643,7 +1645,7 @@ module Images = struct
     in
     Image.mk_internal
       ~image_builder_amd64:(image_builder Amd64 ())
-      ~image_builder_arm64:(image_builder Arm64 ~storage:Ramfs ())
+      ~image_builder_arm64:(image_builder Arm64 ~cpu:Normal ~storage:Ramfs ())
       ~image_path
       ()
 
@@ -1656,10 +1658,11 @@ module Images = struct
   let rust_sdk_bindings =
     (* The job that builds the rust-sdk-bindings image.
        This job is automatically included in any pipeline that uses this image. *)
-    let image_builder arch ?storage () =
+    let image_builder arch ?cpu ?storage () =
       job_docker_authenticated
         ~__POS__
         ~arch
+        ?cpu
         ?storage
         ~stage
         ~name:("oc.docker:rust-sdk-bindings:" ^ Runner.Arch.show_uniform arch)
@@ -1678,7 +1681,7 @@ module Images = struct
     in
     Image.mk_internal
       ~image_builder_amd64:(image_builder Amd64 ())
-      ~image_builder_arm64:(image_builder Arm64 ~storage:Ramfs ())
+      ~image_builder_arm64:(image_builder Arm64 ~cpu:Normal ~storage:Ramfs ())
       ~image_path
       ()
 
@@ -1706,7 +1709,7 @@ module Images = struct
   module CI = struct
     (* The job that builds the CI images.
        This job is automatically included in any pipeline that uses any of these images. *)
-    let job_docker_ci arch ?storage () =
+    let job_docker_ci arch ?cpu ?storage () =
       let variables =
         Some
           [
@@ -1726,6 +1729,7 @@ module Images = struct
         ?retry
         ~__POS__
         ~arch
+        ?cpu
         ?storage
         ~skip_docker_initialization:true
         ~stage
@@ -1741,7 +1745,7 @@ module Images = struct
     let mk_ci_image ~image_path =
       Image.mk_internal
         ~image_builder_amd64:(job_docker_ci Amd64 ())
-        ~image_builder_arm64:(job_docker_ci Arm64 ~storage:Ramfs ())
+        ~image_builder_arm64:(job_docker_ci Arm64 ~cpu:Normal ~storage:Ramfs ())
         ~image_path
         ()
 

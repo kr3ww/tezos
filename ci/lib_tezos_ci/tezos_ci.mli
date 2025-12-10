@@ -550,6 +550,7 @@ val job_docker_authenticated :
   ?dependencies:dependencies ->
   ?image_dependencies:Image.t list ->
   ?arch:Runner.Arch.t ->
+  ?cpu:Runner.CPU.t ->
   ?storage:Runner.Storage.t ->
   ?tag:Runner.Tag.t ->
   ?allow_failure:Gitlab_ci.Types.allow_failure_job ->
@@ -629,7 +630,11 @@ module Images : sig
 
   module CI : sig
     val job_docker_ci :
-      Runner.Arch.t -> ?storage:Runner.Storage.t -> unit -> tezos_job
+      Runner.Arch.t ->
+      ?cpu:Runner.CPU.t ->
+      ?storage:Runner.Storage.t ->
+      unit ->
+      tezos_job
 
     val runtime : Image.t
 
