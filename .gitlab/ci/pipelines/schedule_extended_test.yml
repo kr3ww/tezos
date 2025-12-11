@@ -1532,9 +1532,6 @@ oc.unit:non-proto-x86_64:
   - gcp
   needs:
   - oc.docker:ci:amd64
-  - oc.build_x86_64-released
-  - oc.build_amd64-exp
-  - oc.build_amd64-extra-dev
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -1642,9 +1639,6 @@ oc.unit:proto-x86_64:
   - gcp_very_high_cpu
   needs:
   - oc.docker:ci:amd64
-  - oc.build_x86_64-released
-  - oc.build_amd64-exp
-  - oc.build_amd64-extra-dev
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -1702,9 +1696,6 @@ oc.unit:other-x86_64:
   - gcp_high_cpu
   needs:
   - oc.docker:ci:amd64
-  - oc.build_x86_64-released
-  - oc.build_amd64-exp
-  - oc.build_amd64-extra-dev
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes

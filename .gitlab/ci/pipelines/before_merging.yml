@@ -2425,9 +2425,6 @@ oc.unit:non-proto-x86_64:
   needs:
   - oc.docker:ci:amd64
   - trigger
-  - oc.build_x86_64-released
-  - oc.build_amd64-exp
-  - oc.build_amd64-extra-dev
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -2591,9 +2588,6 @@ oc.unit:proto-x86_64:
   needs:
   - oc.docker:ci:amd64
   - trigger
-  - oc.build_x86_64-released
-  - oc.build_amd64-exp
-  - oc.build_amd64-extra-dev
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -2679,9 +2673,6 @@ oc.unit:other-x86_64:
   needs:
   - oc.docker:ci:amd64
   - trigger
-  - oc.build_x86_64-released
-  - oc.build_amd64-exp
-  - oc.build_amd64-extra-dev
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
