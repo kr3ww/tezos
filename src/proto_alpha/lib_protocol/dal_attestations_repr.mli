@@ -122,9 +122,9 @@ val expected_max_size_in_bits : number_of_slots:int -> number_of_lags:int -> int
 
 val weight : t -> int
 
-(** TODO-DL: remove? [number_of_attested_slots slot_attestation] returns the number of attested
-    slots in an attestation. *)
-val number_of_attested_slots : t -> int
+(** [number_of_attested_slots t ~number_of_lags] returns the number of attested
+    slots in the given attestations. *)
+val number_of_attested_slots : t -> number_of_lags:int -> int
 
 (** TODO-DL: remove? [intersection a1 a2] returns the slots attested in both [a1] and [a2]. *)
 val intersection : t -> t -> t
@@ -172,8 +172,8 @@ module Slot_availability : sig
     Dal_slot_index_repr.t ->
     t
 
-  (** [number_of_attested_slots t] returns the number of attested slots. *)
-  val number_of_attested_slots : t -> int
+  (** [number_of_attested_slots t ~number_of_lags] returns the number of attested slots. *)
+  val number_of_attested_slots : t -> number_of_lags:int -> int
 
   (** [intersection slot_availability attestation] returns the slots attested in both
       [sa] and [attestation]. *)

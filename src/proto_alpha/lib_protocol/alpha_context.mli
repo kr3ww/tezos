@@ -2988,9 +2988,9 @@ module Dal : sig
     val expected_max_size_in_bits :
       number_of_slots:int -> number_of_lags:int -> int
 
-    val number_of_attested_slots : t -> int
+    val number_of_attested_slots : t -> number_of_lags:int -> int
 
-    val intersection : t -> t -> t
+    val weight : t -> int
 
     val record_number_of_attested_shards :
       context ->
@@ -3066,7 +3066,7 @@ module Dal : sig
       Slot_index.t ->
       t
 
-    val number_of_attested_slots : t -> int
+    val number_of_attested_slots : t -> number_of_lags:int -> int
 
     val intersection : t -> Attestations.t -> t
   end

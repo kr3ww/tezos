@@ -124,7 +124,18 @@ let expected_max_size_in_bits ~number_of_slots ~number_of_lags =
 
 let weight t = Bitset.cardinal t
 
-let number_of_attested_slots _ = assert false
+let number_of_attested_slots t ~number_of_lags =
+  (* Count all 1 bits and subtract the prefix bits (which are 1 for non-empty lags) *)
+  let total_bits = Bitset.cardinal t in
+  (* Count prefix 1s: how many of the first number_of_lags bits are set *)
+  let rec count_prefix_ones acc i =
+    if Compare.Int.(i >= number_of_lags) then acc
+    else
+      let acc = match Bitset.mem t i with Ok true -> acc + 1 | _ -> acc in
+      count_prefix_ones acc (i + 1)
+  in
+  let prefix_ones = count_prefix_ones 0 0 in
+  total_bits - prefix_ones
 
 let intersection _ = assert false
 
