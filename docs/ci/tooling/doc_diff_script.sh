@@ -18,7 +18,7 @@ FOLDER2="$JOB2"
 OUTPUT_FILE="folder_comparison_${JOB1}_${JOB2}_summary.diff"
 
 # Clear the output file if it already exists
-> "$OUTPUT_FILE"
+echo "" > "$OUTPUT_FILE"
 
 echo "--- Starting Directory Comparison ---" >> "$OUTPUT_FILE"
 echo "Comparing: $FOLDER1 vs $FOLDER2" >> "$OUTPUT_FILE"
@@ -31,7 +31,7 @@ echo -e "\n--- Detailed File Differences (Content) ---" >> "$OUTPUT_FILE"
 # Find common files and generate the actual diff for each
 find "$FOLDER1" -type f | while read -r FILE_PATH_1; do
   # Get the relative path of the file
-  RELATIVE_PATH="${FILE_PATH_1#$FOLDER1/}"
+  RELATIVE_PATH="${FILE_PATH_1}#${FOLDER1}/}"
 
   FILE_PATH_2="$FOLDER2/$RELATIVE_PATH"
 
