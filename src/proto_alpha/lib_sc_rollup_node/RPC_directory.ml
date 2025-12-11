@@ -38,16 +38,11 @@ module Block_directory = Rpc_directory.Make_block_directory (struct end)
 module Block_helpers_directory =
 Rpc_directory.Make_block_helpers_directory (struct end)
 
-let get_state (node_ctxt : _ Node_context.t) block_hash =
-  let open Lwt_result_syntax in
-  let* ctxt = Node_context.checkout_context node_ctxt block_hash in
-  let*! state = Context.PVMState.find ctxt in
-  match state with None -> failwith "No state" | Some state -> return state
-
-let simulate_messages (node_ctxt : Node_context.ro) block ~reveal_pages
+let simulate_messages (rpc_ctxt : Rpc_context.ro) block block_id ~reveal_pages
     ~insight_requests ~log_kernel_debug_file messages =
   let open Lwt_result_syntax in
   let open Alpha_context in
+  let node_ctxt = Rpc_context.node_ctxt rpc_ctxt in
   let module PVM = (val Pvm.of_kind node_ctxt.kind) in
   let reveal_map =
     match reveal_pages with
@@ -72,10 +67,11 @@ let simulate_messages (node_ctxt : Node_context.ro) block ~reveal_pages
   let* level = Node_context.level_of_hash node_ctxt block in
   let* sim =
     Simulation.start_simulation
-      node_ctxt
+      rpc_ctxt
       ~reveal_map
       ?log_kernel_debug_file
       Layer1.{hash = block; level}
+      block_id
   in
   let* sim, num_ticks_0 = Simulation.simulate_messages sim messages in
   let* {state; inbox_level; _}, num_ticks_end = Simulation.end_simulation sim in
@@ -115,11 +111,11 @@ let simulate_messages (node_ctxt : Node_context.ro) block ~reveal_pages
 
 let () =
   Block_directory.register0 Sc_rollup_services.Block.status
-  @@ fun (node_ctxt, block) () () ->
+  @@ fun (rpc_ctxt, block_id, block_hash) () () ->
   let open Lwt_result_syntax in
-  let* state = get_state node_ctxt block in
+  let node_ctxt = Rpc_context.node_ctxt rpc_ctxt in
   let* constants =
-    Protocol_plugins.get_constants_of_block_hash node_ctxt block
+    Protocol_plugins.get_constants_of_block_hash node_ctxt block_hash
   in
   let is_reveal_enabled =
     constants.sc_rollup.reveal_activation_level
@@ -128,6 +124,7 @@ let () =
     |> Protocol.Alpha_context.Sc_rollup.is_reveal_enabled_predicate
   in
   let open (val Pvm.of_kind node_ctxt.kind) in
+  Rpc_context.with_pvm_state rpc_ctxt block_id block_hash @@ fun state ->
   let*! status =
     Mutable_state.get_status
       ~is_reveal_enabled
@@ -135,9 +132,10 @@ let () =
   in
   return (string_of_status status)
 
-let get_outbox_messages node_ctxt block outbox_level =
+let get_outbox_messages rpc_ctxt block_id block_hash outbox_level =
   let open Lwt_result_syntax in
-  let* block_level = Node_context.level_of_hash node_ctxt block in
+  let node_ctxt = Rpc_context.node_ctxt rpc_ctxt in
+  let* block_level = Node_context.level_of_hash node_ctxt block_hash in
   let outbox_level_int32 = Alpha_context.Raw_level.to_int32 outbox_level in
   let* () =
     when_ (outbox_level_int32 > block_level) @@ fun () ->
@@ -146,8 +144,8 @@ let get_outbox_messages node_ctxt block outbox_level =
       outbox_level_int32
       block_level
   in
-  let* state = get_state node_ctxt block in
   let open (val Pvm.of_kind node_ctxt.kind) in
+  Rpc_context.with_pvm_state rpc_ctxt block_id block_hash @@ fun state ->
   let*! outbox =
     Mutable_state.get_outbox
       outbox_level_int32
@@ -157,19 +155,20 @@ let get_outbox_messages node_ctxt block outbox_level =
 
 let () =
   Block_directory.register0 Sc_rollup_services.Block.outbox
-  @@ fun (node_ctxt, block) outbox_level () ->
-  get_outbox_messages node_ctxt block outbox_level
+  @@ fun (rpc_ctxt, block_id, block_hash) outbox_level () ->
+  get_outbox_messages rpc_ctxt block_id block_hash outbox_level
 
 let () =
   Block_directory.register1 Sc_rollup_services.Block.outbox_messages
-  @@ fun (node_ctxt, block) outbox_level () () ->
-  get_outbox_messages node_ctxt block outbox_level
+  @@ fun (rpc_ctxt, block_id, block_hash) outbox_level () () ->
+  get_outbox_messages rpc_ctxt block_id block_hash outbox_level
 
 let () =
   Block_helpers_directory.register1
     Sc_rollup_services.Block.Helpers.outbox_proof_simple
-  @@ fun (node_ctxt, _block_hash) outbox_level message_index () ->
+  @@ fun (rpc_ctxt, _block_id, _block_hash) outbox_level message_index () ->
   let open Lwt_result_syntax in
+  let node_ctxt = Rpc_context.node_ctxt rpc_ctxt in
   let+ commitment, proof =
     Outbox.proof_of_output_simple node_ctxt ~outbox_level ~message_index
   in
@@ -178,22 +177,24 @@ let () =
 let () =
   Block_directory.register0 Sc_rollup_services.Block.simulate
   @@
-  fun (node_ctxt, block)
+  fun (rpc_ctxt, block_id, block_hash)
       ()
       {messages; reveal_pages; insight_requests; log_kernel_debug_file}
     ->
   simulate_messages
-    node_ctxt
-    block
+    rpc_ctxt
+    block_hash
+    block_id
     ~reveal_pages
     ~insight_requests
     ~log_kernel_debug_file
     messages
 
-let block_directory (node_ctxt : _ Node_context.t) =
+let block_directory (rpc_ctxt : _ Rpc_context.t) =
+  let node_ctxt = Rpc_context.node_ctxt rpc_ctxt in
   let module PVM = (val Pvm_rpc.of_kind node_ctxt.kind) in
   List.fold_left
-    (fun dir f -> Tezos_rpc.Directory.merge dir (f node_ctxt))
+    (fun dir f -> Tezos_rpc.Directory.merge dir (f rpc_ctxt))
     Tezos_rpc.Directory.empty
     [
       Rpc_directory.build_block_subdirectory;
@@ -202,9 +203,9 @@ let block_directory (node_ctxt : _ Node_context.t) =
       PVM.build_sub_directory;
     ]
 
-let directory (node_ctxt : _ Node_context.t) =
+let directory (rpc_ctxt : _ Rpc_context.t) =
   Tezos_rpc.Directory.merge
-    (Octez_smart_rollup_node.Rpc_directory.top_directory node_ctxt)
+    (Octez_smart_rollup_node.Rpc_directory.top_directory rpc_ctxt)
     (Tezos_rpc.Directory.prefix
        Sc_rollup_services.Block.prefix
-       (block_directory node_ctxt))
+       (block_directory rpc_ctxt))
