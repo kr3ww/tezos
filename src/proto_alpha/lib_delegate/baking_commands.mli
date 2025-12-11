@@ -25,11 +25,6 @@
 
 type baking_mode = Local of {local_data_dir_path : string} | Remote
 
-val get_delegates :
-  Protocol_client_context.full ->
-  Environment.Signature.public_key_hash trace ->
-  Baking_state_types.Key.t list tzresult Lwt.t
-
 val run_baker :
   string option
   * bool

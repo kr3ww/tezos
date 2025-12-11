@@ -43,19 +43,22 @@ val bake :
   ?count:int ->
   ?votes:Baking_configuration.per_block_votes_config ->
   ?state_recorder:Baking_configuration.state_recorder_config ->
-  Baking_state_types.Key.t list ->
+  provided_pkhs:public_key_hash list ->
+  unit ->
   unit tzresult Lwt.t
 
 val preattest :
   Protocol_client_context.full ->
   ?force:bool ->
-  Baking_state_types.Key.t list ->
+  provided_pkhs:public_key_hash list ->
+  unit ->
   unit tzresult Lwt.t
 
 val attest :
   Protocol_client_context.full ->
   ?force:bool ->
-  Baking_state_types.Key.t list ->
+  provided_pkhs:public_key_hash list ->
+  unit ->
   unit tzresult Lwt.t
 
 val propose :
@@ -69,7 +72,8 @@ val propose :
   ?extra_operations:Baking_configuration.Operations_source.t ->
   ?data_dir:string ->
   ?state_recorder:Baking_configuration.state_recorder_config ->
-  Baking_state_types.Key.t list ->
+  provided_pkhs:public_key_hash list ->
+  unit ->
   unit tzresult Lwt.t
 
 (** [repropose] tries to bake a new block proposal on the same level
@@ -82,5 +86,6 @@ val repropose :
   ?force_round:Round.t ->
   ?minimal_timestamp:bool ->
   ?force_reproposal:bool ->
-  Baking_state_types.Key.t list ->
+  provided_pkhs:public_key_hash list ->
+  unit ->
   unit tzresult Lwt.t

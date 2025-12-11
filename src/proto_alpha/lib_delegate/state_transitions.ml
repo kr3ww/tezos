@@ -96,7 +96,8 @@ let make_consensus_vote_batch state proposal kind =
     List.map
       (fun (delegate_info : delegate_info) ->
         (delegate_info.delegate, delegate_info.attestation_slot))
-      (Delegate_infos.own_delegates state.level_state.delegate_infos)
+      (Delegate_infos.own_delegates
+         state.level_state.delegate_state.delegate_infos_current_level)
   in
   (* The branch is the latest finalized block. *)
   let batch_branch =
@@ -199,11 +200,12 @@ let extract_pqc state (new_proposal : proposal) =
   match new_proposal.block.prequorum with
   | None -> None
   | Some prequorum ->
+      let delegate_infos =
+        state.level_state.delegate_state.delegate_infos_current_level
+      in
       let voting_power =
         let voting_power_of_slot slot =
-          match
-            Delegate_infos.voting_power state.level_state.delegate_infos ~slot
-          with
+          match Delegate_infos.voting_power delegate_infos ~slot with
           | Some attesting_power -> attesting_power
           | None -> 0L
         in
@@ -226,7 +228,7 @@ let extract_pqc state (new_proposal : proposal) =
           prequorum.preattestations
       in
       let consensus_threshold =
-        Delegate_infos.consensus_threshold state.level_state.delegate_infos
+        Delegate_infos.consensus_threshold delegate_infos
       in
       if Compare.Int64.(voting_power >= consensus_threshold) then
         Some (prequorum.preattestations, prequorum.round)
@@ -426,8 +428,7 @@ let rec handle_proposal ~is_proposal_applied state (new_proposal : proposal) =
          This is where we update our [level_state] (and our [round_state]) *)
     let* () = Events.(emit new_head_with_increasing_level ()) in
     let new_level = new_proposal.block.shell.level in
-    let compute_new_state ~current_round ~delegate_infos
-        ~next_level_delegate_infos =
+    let compute_new_state ~current_round ~delegate_state =
       let round_state =
         {
           current_round;
@@ -446,8 +447,7 @@ let rec handle_proposal ~is_proposal_applied state (new_proposal : proposal) =
           locked_round = None;
           attestable_payload = None;
           elected_block = None;
-          delegate_infos;
-          next_level_delegate_infos;
+          delegate_state;
           next_level_latest_forge_request = None;
         }
       in

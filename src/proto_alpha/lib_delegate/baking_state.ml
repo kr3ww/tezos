@@ -105,18 +105,14 @@ let block_info_encoding =
        (req "payload" Operation_pool.payload_encoding)
        (req "grandparent" Block_hash.encoding))
 
-module SlotMap : Map.S with type key = Slot.t = Map.Make (Slot)
-
-module RoundMap : Map.S with type key = Round.t = Map.Make (Round)
-
 module Delegate_infos = struct
   type t = {
     own_delegates : delegate_info list;
-    own_delegate_rounds : delegate_info RoundMap.t;
+    own_delegate_rounds : delegate_info Round.Map.t;
         (* This map cannot have as keys just the first round of delegates,
            because it is used in [round_proposer] for which we need all slots,
            as the round can be arbitrary. *)
-    all_delegate_voting_power : int64 SlotMap.t;
+    all_delegate_voting_power : int64 Slot.Map.t;
         (* This is a map having as keys the attestation slot of all delegates, and as
            values their attesting power.
            Without all bakers attest, this map contains just the first slot for a delegate, because it is
@@ -130,6 +126,51 @@ module Delegate_infos = struct
     consensus_threshold : int64;
     consensus_committee : int64;
   }
+
+  let voting_power t ~slot = Slot.Map.find slot t.all_delegate_voting_power
+
+  (* this type is only used below for pretty-printing *)
+  type for_pp = {attester : Delegate.t; all_rounds : Round.t list}
+
+  let for_pp delegate_info_map =
+    Round.Map.fold
+      (fun round {delegate; attestation_slot; attesting_power = _} acc ->
+        match Slot.Map.find attestation_slot acc with
+        | None ->
+            Slot.Map.add
+              attestation_slot
+              {attester = delegate; all_rounds = [round]}
+              acc
+        | Some {attester; all_rounds} ->
+            Slot.Map.add
+              attestation_slot
+              {attester; all_rounds = round :: all_rounds}
+              acc)
+      delegate_info_map
+      Slot.Map.empty
+    |> Slot.Map.map (fun {attester; all_rounds} ->
+           {attester; all_rounds = List.rev all_rounds})
+
+  let pp fmt ({own_delegate_rounds; _} as t) =
+    Format.fprintf
+      fmt
+      "@[<v>%a@]"
+      Format.(
+        pp_print_list
+          ~pp_sep:pp_print_cut
+          (fun fmt (first_slot, {attester; all_rounds}) ->
+            Format.fprintf
+              fmt
+              "attester: %a, attesting_power: %Ld, first 10 rounds: %a"
+              Delegate.pp
+              attester
+              (Option.value ~default:0L @@ voting_power t ~slot:first_slot)
+              (Format.pp_print_list
+                 ~pp_sep:(fun fmt () -> Format.pp_print_string fmt ",")
+                 pp_print_int)
+              (List.filteri (fun i _ -> i < 10) all_rounds
+              |> List.map (fun x -> Round.to_int32 x |> Int32.to_int))))
+      (Slot.Map.bindings (for_pp own_delegate_rounds))
 
   let own_delegates t = t.own_delegates
 
@@ -145,14 +186,12 @@ module Delegate_infos = struct
     let* round_rem =
       Round.of_int (round_int mod committee_size) |> Environment.wrap_tzresult
     in
-    return @@ RoundMap.find round_rem t.own_delegate_rounds
+    return @@ Round.Map.find round_rem t.own_delegate_rounds
 
   let find_first_round_from t ~round =
-    RoundMap.find_first (fun s -> Round.(s >= round)) t.own_delegate_rounds
+    Round.Map.find_first (fun s -> Round.(s >= round)) t.own_delegate_rounds
 
-  let min_round t = RoundMap.min_binding t.own_delegate_rounds
-
-  let voting_power t ~slot = SlotMap.find slot t.all_delegate_voting_power
+  let min_round t = Round.Map.min_binding t.own_delegate_rounds
 
   let consensus_threshold {consensus_threshold; _} = consensus_threshold
 
@@ -160,6 +199,8 @@ module Delegate_infos = struct
 end
 
 type delegate_infos = Delegate_infos.t
+
+let pp_delegate_infos = Delegate_infos.pp
 
 let proposal_encoding =
   let open Data_encoding in
@@ -214,6 +255,11 @@ type prepared_block = {
   baking_votes : Per_block_votes_repr.per_block_votes;
 }
 
+type delegate_state = {
+  delegate_infos_current_level : delegate_infos;
+  delegate_infos_next_level : delegate_infos;
+}
+
 (* The fields {current_level}, {delegate_infos}, {next_level_delegate_infos},
    {next_level_latest_forge_request} are updated only when we receive a block at a different
    level than {current_level}.  Note that this means that there is always a {latest_proposal},
@@ -229,8 +275,7 @@ type level_state = {
   attestable_payload : attestable_payload option;
   (* Block for which we've seen 2f+1 attestations and that we may bake onto *)
   elected_block : elected_block option;
-  delegate_infos : delegate_infos;
-  next_level_delegate_infos : delegate_infos;
+  delegate_state : delegate_state;
   next_level_latest_forge_request : Round.t option;
 }
 
@@ -504,8 +549,8 @@ type global_state = {
   mutable forge_worker_hooks : forge_worker_hooks;
   (* the validation mode used by the baker*)
   validation_mode : validation_mode;
-  (* the delegates on behalf of which the baker is running *)
-  delegates : Baking_state_types.Key.t list;
+  (* the keys provided to the baker *)
+  known_keys : Key.Set.t;
   cache : cache;
   dal_node_rpc_ctxt : Tezos_rpc.Context.generic option;
 }
@@ -914,9 +959,8 @@ let may_load_attestable_data state =
 
 (* Helpers *)
 
-let delegate_infos attesting_rights delegates =
+let delegate_infos_from_attesting_rights attesting_rights ~known_keys =
   let open Lwt_syntax in
-  let known_keys = Key.Set.of_list delegates in
   match attesting_rights with
   | [] | _ :: _ :: _ -> assert false
   | [
@@ -942,7 +986,7 @@ let delegate_infos attesting_rights delegates =
               validator
             in
             let all_map =
-              SlotMap.add attestation_slot attesting_power all_map
+              Slot.Map.add attestation_slot attesting_power all_map
             in
             let* own_list, own_map =
               let* delegate_opt = Delegate.of_validator ~known_keys validator in
@@ -956,12 +1000,12 @@ let delegate_infos attesting_rights delegates =
                     ( attesting_slot :: own_list,
                       List.fold_left
                         (fun own_map round ->
-                          RoundMap.add round attesting_slot own_map)
+                          Round.Map.add round attesting_slot own_map)
                         own_map
                         rounds )
             in
             return (own_list, own_map, all_map))
-          ([], RoundMap.empty, SlotMap.empty)
+          ([], Round.Map.empty, Slot.Map.empty)
           attesting_rights
       in
       return
@@ -973,24 +1017,69 @@ let delegate_infos attesting_rights delegates =
           consensus_committee;
         }
 
-let compute_delegate_infos (cctxt : Protocol_client_context.full)
-    ?(block = `Head 0) ~level ~chain delegates =
+let compute_delegate_infos (cctxt : Protocol_client_context.full) ~level ~chain
+    ~known_keys =
   let open Lwt_result_syntax in
   let* attesting_rights =
-    Node_rpc.get_validators cctxt ~chain ~block ~levels:[level] ()
+    Node_rpc.get_validators cctxt ~chain ~levels:[level] ()
   in
   let*! delegate_infos =
-    (delegate_infos
+    (delegate_infos_from_attesting_rights
        attesting_rights
-       delegates [@profiler.record_f {verbosity = Debug} "delegate_infos"])
+       ~known_keys
+     [@profiler.record_f
+       {verbosity = Debug} "delegate_infos_from_attesting_rights"])
   in
   return delegate_infos
+
+let compute_delegate_state cctxt ~chain ~new_level ~known_keys ?old_level
+    ?old_delegate_state () =
+  let open Lwt_result_syntax in
+  match (old_level, old_delegate_state) with
+  | Some old_level, Some old_delegate_state when Int32.equal new_level old_level
+    ->
+      return old_delegate_state
+  | Some old_level, Some old_delegate_state
+    when Int32.(new_level = succ old_level) ->
+      let delegate_infos_current_level =
+        old_delegate_state.delegate_infos_next_level
+      in
+      let* delegate_infos_next_level =
+        (compute_delegate_infos
+           cctxt
+           ~chain
+           ~level:(Int32.succ new_level)
+           ~known_keys
+         [@profiler.record_s
+           {verbosity = Debug} "compute delegate_infos_next_level"])
+      in
+      return {delegate_infos_current_level; delegate_infos_next_level}
+  | _ ->
+      let* delegate_infos_current_level =
+        (compute_delegate_infos
+           cctxt
+           ~chain
+           ~level:new_level
+           ~known_keys
+         [@profiler.record_s
+           {verbosity = Debug} "compute delegate_infos_current_level"])
+      in
+      let* delegate_infos_next_level =
+        (compute_delegate_infos
+           cctxt
+           ~chain
+           ~level:(Int32.succ new_level)
+           ~known_keys
+         [@profiler.record_s
+           {verbosity = Debug} "compute delegate_infos_next_level"])
+      in
+      return {delegate_infos_current_level; delegate_infos_next_level}
 
 let round_proposer state ~level round =
   let slots =
     match level with
-    | `Current -> state.level_state.delegate_infos
-    | `Next -> state.level_state.next_level_delegate_infos
+    | `Current -> state.level_state.delegate_state.delegate_infos_current_level
+    | `Next -> state.level_state.delegate_state.delegate_infos_next_level
   in
   let committee_size =
     state.global_state.constants.parametric.consensus_committee_size
@@ -1060,7 +1149,7 @@ let pp_validation_mode fmt = function
   | Node -> Format.fprintf fmt "node"
   | Local _ -> Format.fprintf fmt "local"
 
-let pp_global_state fmt {chain_id; config; validation_mode; delegates; _} =
+let pp_global_state fmt {chain_id; config; validation_mode; known_keys; _} =
   Format.fprintf
     fmt
     "@[<v 2>Global state:@ chain_id: %a@ @[<v 2>config:@ %a@]@ \
@@ -1071,8 +1160,8 @@ let pp_global_state fmt {chain_id; config; validation_mode; delegates; _} =
     config
     pp_validation_mode
     validation_mode
-    Format.(pp_print_list Baking_state_types.Key.pp)
-    delegates
+    Format.(pp_print_list Key.pp)
+    (Key.Set.elements known_keys)
 
 let pp_option pp fmt = function
   | None -> Format.fprintf fmt "none"
@@ -1158,50 +1247,6 @@ let pp_delegate_info fmt {delegate; attestation_slot; attesting_power} =
     delegate
     attesting_power
 
-(* this type is only used below for pretty-printing *)
-type delegate_infos_for_pp = {attester : Delegate.t; all_rounds : Round.t list}
-
-let delegate_infos_for_pp delegate_info_map =
-  RoundMap.fold
-    (fun round {delegate; attestation_slot; attesting_power = _} acc ->
-      match SlotMap.find attestation_slot acc with
-      | None ->
-          SlotMap.add
-            attestation_slot
-            {attester = delegate; all_rounds = [round]}
-            acc
-      | Some {attester; all_rounds} ->
-          SlotMap.add
-            attestation_slot
-            {attester; all_rounds = round :: all_rounds}
-            acc)
-    delegate_info_map
-    SlotMap.empty
-  |> SlotMap.map (fun {attester; all_rounds} ->
-         {attester; all_rounds = List.rev all_rounds})
-
-let pp_delegate_infos fmt (Delegate_infos.{own_delegate_rounds; _} as t) =
-  Format.fprintf
-    fmt
-    "@[<v>%a@]"
-    Format.(
-      pp_print_list
-        ~pp_sep:pp_print_cut
-        (fun fmt (first_slot, {attester; all_rounds}) ->
-          Format.fprintf
-            fmt
-            "attester: %a, power: %Ld, first 10 slots: %a"
-            Delegate.pp
-            attester
-            (Option.value ~default:0L
-            @@ Delegate_infos.voting_power t ~slot:first_slot)
-            (Format.pp_print_list
-               ~pp_sep:(fun fmt () -> Format.pp_print_string fmt ",")
-               pp_print_int)
-            (List.filteri (fun i _ -> i < 10) all_rounds
-            |> List.map (fun x -> Round.to_int32 x |> Int32.to_int))))
-    (SlotMap.bindings (delegate_infos_for_pp own_delegate_rounds))
-
 let pp_prepared_block fmt {signed_block_header; delegate; _} =
   Format.fprintf
     fmt
@@ -1222,9 +1267,8 @@ let pp_level_state fmt
       locked_round;
       attestable_payload;
       elected_block;
-      delegate_infos;
-      next_level_delegate_infos;
       next_level_latest_forge_request;
+      delegate_state = {delegate_infos_current_level; delegate_infos_next_level};
     } =
   Format.fprintf
     fmt
@@ -1243,9 +1287,9 @@ let pp_level_state fmt
     (pp_option pp_elected_block)
     elected_block
     pp_delegate_infos
-    delegate_infos
+    delegate_infos_current_level
     pp_delegate_infos
-    next_level_delegate_infos
+    delegate_infos_next_level
     (pp_option Round.pp)
     next_level_latest_forge_request
 

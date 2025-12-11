@@ -50,7 +50,7 @@ let sleep_until_block_timestamp prepared_block =
   | None -> Lwt.return_unit
 
 let create_state cctxt ?dal_node_rpc_ctxt ?synchronize ?monitor_node_mempool
-    ~config ~current_proposal delegates =
+    ~config ~current_proposal ~provided_pkhs () =
   let open Lwt_result_syntax in
   let chain = cctxt#chain in
   let monitor_node_operations = monitor_node_mempool in
@@ -75,6 +75,7 @@ let create_state cctxt ?dal_node_rpc_ctxt ?synchronize ?monitor_node_mempool
   let* state =
     Baking_scheduling.create_initial_state
       cctxt
+      ~constants
       ?dal_node_rpc_ctxt
       ?synchronize
       ~chain
@@ -83,8 +84,7 @@ let create_state cctxt ?dal_node_rpc_ctxt ?synchronize ?monitor_node_mempool
       dal_attestable_slots_worker
       round_durations
       ~current_proposal
-      ~constants
-      delegates
+      ~provided_pkhs
   in
   let* () =
     Baking_actions.only_if_dal_feature_enabled
@@ -94,7 +94,7 @@ let create_state cctxt ?dal_node_rpc_ctxt ?synchronize ?monitor_node_mempool
         let*! delegates =
           List.map_s
             (Baking_scheduling.try_resolve_consensus_keys cctxt)
-            delegates
+            (Key.Set.elements state.global_state.known_keys)
         in
         let delegate_ids =
           List.map Baking_state_types.Delegate_id.of_pkh delegates
@@ -121,15 +121,14 @@ let get_current_proposal cctxt ?cache () =
   | Some current_head -> return (block_stream, current_head)
   | None -> failwith "head stream unexpectedly ended"
 
-let preattest (cctxt : Protocol_client_context.full) ?(force = false) delegates
-    =
+let preattest (cctxt : Protocol_client_context.full) ?(force = false)
+    ~provided_pkhs () =
   let open State_transitions in
   let open Lwt_result_syntax in
-  let*! () = Events.(emit Baking_events.Launch.keys_used delegates) in
   let cache = Baking_cache.Block_cache.create 10 in
   let* _, current_proposal = get_current_proposal cctxt ~cache () in
   let config = Baking_configuration.make ~force () in
-  let* state = create_state cctxt ~config ~current_proposal delegates in
+  let* state = create_state cctxt ~config ~current_proposal ~provided_pkhs () in
   let proposal = state.level_state.latest_proposal in
   let*! () =
     Events.(
@@ -165,14 +164,14 @@ let preattest (cctxt : Protocol_client_context.full) ?(force = false) delegates
   in
   Baking_actions.inject_consensus_votes state signed_consensus_batch
 
-let attest (cctxt : Protocol_client_context.full) ?(force = false) delegates =
+let attest (cctxt : Protocol_client_context.full) ?(force = false)
+    ~provided_pkhs () =
   let open State_transitions in
   let open Lwt_result_syntax in
-  let*! () = Events.(emit Baking_events.Launch.keys_used delegates) in
   let cache = Baking_cache.Block_cache.create 10 in
   let* _, current_proposal = get_current_proposal cctxt ~cache () in
   let config = Baking_configuration.make ~force () in
-  let* state = create_state cctxt ~config ~current_proposal delegates in
+  let* state = create_state cctxt ~config ~current_proposal ~provided_pkhs () in
   let proposal = state.level_state.latest_proposal in
   let*! () =
     Events.(
@@ -275,7 +274,9 @@ let first_automaton_event state =
 let attestations_attesting_power state attestations =
   let get_attestation_voting_power {slot; _} =
     match
-      Delegate_infos.voting_power state.level_state.delegate_infos ~slot
+      Delegate_infos.voting_power
+        state.level_state.delegate_state.delegate_infos_current_level
+        ~slot
     with
     | None -> 0L (* cannot happen *)
     | Some attesting_power -> attesting_power
@@ -389,7 +390,8 @@ let propose_at_next_level ~minimal_timestamp state =
 let attestation_quorum state =
   let power, attestations = state_attesting_power state in
   let consensus_threshold =
-    Delegate_infos.consensus_threshold state.level_state.delegate_infos
+    Delegate_infos.consensus_threshold
+      state.level_state.delegate_state.delegate_infos_current_level
   in
   if Compare.Int64.(power >= consensus_threshold) then Some (power, attestations)
   else None
@@ -407,9 +409,8 @@ let attestation_quorum state =
 let propose (cctxt : Protocol_client_context.full) ?minimal_fees
     ?minimal_nanotez_per_gas_unit ?minimal_nanotez_per_byte
     ?force_apply_from_round ?(force = false) ?(minimal_timestamp = false)
-    ?extra_operations ?data_dir ?state_recorder delegates =
+    ?extra_operations ?data_dir ?state_recorder ~provided_pkhs () =
   let open Lwt_result_syntax in
-  let*! () = Events.(emit Baking_events.Launch.keys_used delegates) in
   let cache = Baking_cache.Block_cache.create 10 in
   let* _block_stream, current_proposal = get_current_proposal cctxt ~cache () in
   let config =
@@ -424,7 +425,7 @@ let propose (cctxt : Protocol_client_context.full) ?minimal_fees
       ?state_recorder
       ()
   in
-  let* state = create_state cctxt ~config ~current_proposal delegates in
+  let* state = create_state cctxt ~config ~current_proposal ~provided_pkhs () in
   (* Make sure the operation worker is populated to avoid empty blocks
      being proposed. *)
   let* () =
@@ -575,14 +576,13 @@ let mk_prequorum state latest_proposal =
 
 let repropose (cctxt : Protocol_client_context.full) ?(force = false)
     ?force_round ?(minimal_timestamp = false) ?(force_reproposal = false)
-    delegates =
+    ~provided_pkhs () =
   let open Lwt_result_syntax in
   let open Baking_state in
-  let*! () = Events.(emit Baking_events.Launch.keys_used delegates) in
   let cache = Baking_cache.Block_cache.create 10 in
   let* _block_stream, current_proposal = get_current_proposal cctxt ~cache () in
   let config = Baking_configuration.make ~force () in
-  let* state = create_state cctxt ~config ~current_proposal delegates in
+  let* state = create_state cctxt ~config ~current_proposal ~provided_pkhs () in
   (* Make sure the operation worker is populated to avoid empty blocks
      being proposed. *)
   let*? event = Baking_scheduling.compute_bootstrap_event state in
@@ -749,7 +749,8 @@ let rec baking_minimal_timestamp ~count state
     |> attestations_attesting_power state
   in
   let consensus_threshold =
-    Delegate_infos.consensus_threshold state.level_state.delegate_infos
+    Delegate_infos.consensus_threshold
+      state.level_state.delegate_state.delegate_infos_current_level
   in
   let* () =
     if Compare.Int64.(total_voting_power < consensus_threshold) then
@@ -859,9 +860,8 @@ let bake (cctxt : Protocol_client_context.full) ?dal_node_rpc_ctxt ?minimal_fees
     ?minimal_nanotez_per_gas_unit ?minimal_nanotez_per_byte
     ?force_apply_from_round ?force ?(minimal_timestamp = false)
     ?extra_operations ?(monitor_node_mempool = true) ?data_dir ?(count = 1)
-    ?votes ?state_recorder delegates =
+    ?votes ?state_recorder ~provided_pkhs () =
   let open Lwt_result_syntax in
-  let*! () = Events.(emit Baking_events.Launch.keys_used delegates) in
   let config =
     Baking_configuration.make
       ?minimal_fees
@@ -885,7 +885,8 @@ let bake (cctxt : Protocol_client_context.full) ?dal_node_rpc_ctxt ?minimal_fees
       ~synchronize:(not minimal_timestamp)
       ~config
       ~current_proposal
-      delegates
+      ~provided_pkhs
+      ()
   in
   let* () =
     when_ monitor_node_mempool (fun () ->

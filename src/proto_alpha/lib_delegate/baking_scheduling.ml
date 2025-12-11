@@ -316,14 +316,18 @@ let first_potential_round_at_next_level state ~earliest_round =
   let committee_size =
     state.global_state.constants.Constants.parametric.consensus_committee_size
   in
-  let owned_slots = state.level_state.next_level_delegate_infos in
+  let owned_slots =
+    state.level_state.delegate_state.delegate_infos_next_level
+  in
   first_potential_round ~committee_size ~owned_slots ~earliest_round
 
 let first_potential_round_at_current_level state ~earliest_round =
   let committee_size =
     state.global_state.constants.Constants.parametric.consensus_committee_size
   in
-  let owned_slots = state.level_state.delegate_infos in
+  let owned_slots =
+    state.level_state.delegate_state.delegate_infos_current_level
+  in
   first_potential_round ~committee_size ~owned_slots ~earliest_round
 
 (** [current_round_at_next_level] converts the current system timestamp
@@ -615,9 +619,45 @@ let create_round_durations constants =
   Environment.wrap_tzresult
     (Round.Durations.create ~first_round_duration ~delay_increment_per_round)
 
-let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
-    config operation_worker dal_attestable_slots_worker round_durations
-    ~(current_proposal : proposal) ?constants delegates =
+let get_known_keys (cctxt : Protocol_client_context.full)
+    (pkhs : Signature.public_key_hash list) =
+  let open Lwt_result_syntax in
+  let* keys =
+    if pkhs = [] then
+      let* keys = Client_keys.get_keys cctxt in
+      List.map
+        (fun (alias, public_key_hash, public_key, secret_key_uri) ->
+          Key.make ~alias ~public_key_hash ~public_key ~secret_key_uri)
+        keys
+      |> return
+    else
+      List.map_es
+        (fun public_key_hash ->
+          let* alias, public_key, secret_key_uri =
+            Client_keys.get_key cctxt public_key_hash
+          in
+          return (Key.make ~alias ~public_key_hash ~public_key ~secret_key_uri))
+        pkhs
+  in
+  let* () =
+    Tezos_signer_backends.Encrypted.decrypt_list
+      cctxt
+      (List.map (function {Key.alias; _} -> alias) keys)
+  in
+  let keys_no_duplicates = List.sort_uniq compare keys in
+  let*! () =
+    if List.compare_lengths keys keys_no_duplicates <> 0 then
+      cctxt#warning
+        "Warning: the list of public key hash aliases contains duplicate \
+         hashes, which are ignored"
+    else Lwt.return_unit
+  in
+  return keys_no_duplicates
+
+let create_initial_state cctxt ?constants ?dal_node_rpc_ctxt
+    ?(synchronize = true) ~chain config operation_worker
+    dal_attestable_slots_worker round_durations ~(current_proposal : proposal)
+    ~provided_pkhs =
   let open Lwt_result_syntax in
   (* FIXME: https://gitlab.com/tezos/tezos/-/issues/7391
      consider saved attestable value *)
@@ -638,6 +678,9 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
       | ContextIndex index -> return (Local index))
   in
   let cache = Baking_state.create_cache () in
+  let* known_keys = get_known_keys cctxt provided_pkhs in
+  let*! () = Event.emit Baking_events.Launch.keys_used known_keys in
+  let known_keys = Key.Set.of_list known_keys in
   let global_state =
     {
       cctxt;
@@ -654,7 +697,7 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
           cancel_all_pending_tasks = (fun _ -> assert false);
         };
       validation_mode;
-      delegates;
+      known_keys;
       cache;
       dal_node_rpc_ctxt;
     }
@@ -672,19 +715,13 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
     } ;
   let chain = `Hash chain_id in
   let current_level = current_proposal.block.shell.level in
-  let* delegate_infos =
-    Baking_state.compute_delegate_infos
+  let* delegate_state =
+    Baking_state.compute_delegate_state
       cctxt
-      delegates
-      ~level:current_level
       ~chain
-  in
-  let* next_level_delegate_infos =
-    Baking_state.compute_delegate_infos
-      cctxt
-      delegates
-      ~level:(Int32.succ current_level)
-      ~chain
+      ~known_keys
+      ~new_level:current_level
+      ()
   in
   let elected_block =
     if Baking_state.is_first_block_in_protocol current_proposal then
@@ -703,8 +740,7 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
       locked_round = None;
       attestable_payload = None;
       elected_block;
-      delegate_infos;
-      next_level_delegate_infos;
+      delegate_state;
       next_level_latest_forge_request = None;
     }
   in
@@ -983,9 +1019,8 @@ let register_dal_profiles cctxt dal_node_rpc_ctxt dal_attestable_slots_worker
 
 let run cctxt ?dal_node_rpc_ctxt ?canceler ?(stop_on_event = fun _ -> false)
     ?(on_error = fun _ -> Lwt_result_syntax.return_unit) ?constants ~chain
-    config delegates =
+    config ~provided_pkhs =
   let open Lwt_result_syntax in
-  let*! () = Events.(emit Baking_events.Launch.keys_used delegates) in
   let* chain_id = Node_rpc.chain_id cctxt ~chain in
   let*! () = Events.emit Node_rpc_events.chain_id chain_id in
   let* constants =
@@ -1024,6 +1059,7 @@ let run cctxt ?dal_node_rpc_ctxt ?canceler ?(stop_on_event = fun _ -> false)
   let* initial_state =
     create_initial_state
       cctxt
+      ~constants
       ?dal_node_rpc_ctxt
       ~chain
       config
@@ -1031,15 +1067,14 @@ let run cctxt ?dal_node_rpc_ctxt ?canceler ?(stop_on_event = fun _ -> false)
       dal_attestable_slots_worker
       round_durations
       ~current_proposal
-      ~constants
-      delegates
+      ~provided_pkhs
   in
   let _promise =
     register_dal_profiles
       cctxt
       initial_state.global_state.dal_node_rpc_ctxt
       dal_attestable_slots_worker
-      delegates
+      (Key.Set.elements initial_state.global_state.known_keys)
   in
   let cloned_block_stream = Lwt_stream.clone heads_stream in
   let*! revelation_worker_canceler =

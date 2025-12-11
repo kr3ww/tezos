@@ -214,45 +214,6 @@ let node_version_allowed_arg =
        or a prefix of at least 8 characters long."
     string_parameter
 
-let get_delegates (cctxt : Protocol_client_context.full)
-    (pkhs : Signature.public_key_hash list) =
-  let open Lwt_result_syntax in
-  let proj_delegate (alias, public_key_hash, public_key, secret_key_uri) =
-    Baking_state_types.Key.make
-      ~alias
-      ~public_key_hash
-      ~public_key
-      ~secret_key_uri
-  in
-  let* delegates =
-    if pkhs = [] then
-      let* keys = Client_keys.get_keys cctxt in
-      List.map proj_delegate keys |> return
-    else
-      List.map_es
-        (fun pkh ->
-          let* result = Client_keys.get_key cctxt pkh in
-          match result with
-          | alias, pk, sk_uri -> return (proj_delegate (alias, pkh, pk, sk_uri)))
-        pkhs
-  in
-  let* () =
-    Tezos_signer_backends.Encrypted.decrypt_list
-      cctxt
-      (List.map
-         (function {Baking_state_types.Key.alias; _} -> alias)
-         delegates)
-  in
-  let delegates_no_duplicates = List.sort_uniq compare delegates in
-  let*! () =
-    if List.compare_lengths delegates delegates_no_duplicates <> 0 then
-      cctxt#warning
-        "Warning: the list of public key hash aliases contains duplicate \
-         hashes, which are ignored"
-    else Lwt.return_unit
-  in
-  return delegates_no_duplicates
-
 let sources_param =
   Tezos_clic.seq_of_param
     (Client_keys.Public_key_hash.source_param
@@ -448,13 +409,12 @@ let delegate_commands () : Protocol_client_context.full Tezos_clic.command list
              dal_node_endpoint,
              block_count,
              state_recorder )
-           pkhs
+           provided_pkhs
            cctxt
          ->
         let*! () =
           Events.warn_if_adaptive_issuance_vote_present ~adaptive_issuance_vote
         in
-        let* delegates = get_delegates cctxt pkhs in
         let dal_node_rpc_ctxt =
           Option.map create_dal_node_rpc_ctxt dal_node_endpoint
         in
@@ -472,23 +432,22 @@ let delegate_commands () : Protocol_client_context.full Tezos_clic.command list
           ?data_dir
           ~count:block_count
           ~state_recorder
-          delegates);
+          ~provided_pkhs
+          ());
     command
       ~group
       ~desc:"Forge and inject an attestation operation."
       (args1 attestation_force_switch_arg)
       (prefixes ["attest"; "for"] @@ sources_param)
-      (fun force pkhs cctxt ->
-        let* delegates = get_delegates cctxt pkhs in
-        Baking_lib.attest ~force cctxt delegates);
+      (fun force provided_pkhs cctxt ->
+        Baking_lib.attest ~force cctxt ~provided_pkhs ());
     command
       ~group
       ~desc:"Forge and inject a preattestation operation."
       (args1 attestation_force_switch_arg)
       (prefixes ["preattest"; "for"] @@ sources_param)
-      (fun force pkhs cctxt ->
-        let* delegates = get_delegates cctxt pkhs in
-        Baking_lib.preattest ~force cctxt delegates);
+      (fun force provided_pkhs cctxt ->
+        Baking_lib.preattest ~force cctxt ~provided_pkhs ());
     command
       ~group
       ~desc:"Send a Tenderbake proposal"
@@ -512,10 +471,9 @@ let delegate_commands () : Protocol_client_context.full Tezos_clic.command list
              extra_operations,
              data_dir,
              state_recorder )
-           sources
+           provided_pkhs
            cctxt
          ->
-        let* delegates = get_delegates cctxt sources in
         Baking_lib.propose
           cctxt
           ~minimal_nanotez_per_gas_unit
@@ -527,7 +485,8 @@ let delegate_commands () : Protocol_client_context.full Tezos_clic.command list
           ?extra_operations
           ?data_dir
           ~state_recorder
-          delegates);
+          ~provided_pkhs
+          ());
     command
       ~group
       ~desc:"Send a block proposal for the current level"
@@ -538,7 +497,7 @@ let delegate_commands () : Protocol_client_context.full Tezos_clic.command list
          force_reproposal)
       (prefixes ["repropose"; "for"] @@ sources_param)
       (fun (force, force_round, minimal_timestamp, force_reproposal)
-           sources
+           provided_pkhs
            cctxt
          ->
         let*? force_round =
@@ -548,14 +507,14 @@ let delegate_commands () : Protocol_client_context.full Tezos_clic.command list
               @@ Protocol.Alpha_context.Round.of_int r)
             force_round
         in
-        let* delegates = get_delegates cctxt sources in
         Baking_lib.repropose
           cctxt
           ~force
           ~minimal_timestamp
           ~force_reproposal
           ?force_round
-          delegates);
+          ~provided_pkhs
+          ());
   ]
 
 let directory_parameter =
@@ -672,7 +631,7 @@ let run_baker
       state_recorder,
       pre_emptive_forge_time,
       remote_calls_timeout,
-      allow_signing_delay ) baking_mode sources cctxt =
+      allow_signing_delay ) baking_mode provided_pkhs cctxt =
   let open Lwt_result_syntax in
   Octez_baking_common.Signing_delay.enforce_signing_delay_gating
     ~allow:allow_signing_delay ;
@@ -729,7 +688,6 @@ let run_baker
     Option.map create_dal_node_rpc_ctxt dal_node_endpoint
   in
   let* () = Command_run.check_dal_node without_dal dal_node_rpc_ctxt in
-  let* delegates = get_delegates cctxt sources in
   let data_dir =
     match baking_mode with
     | Local {local_data_dir_path} -> Some local_data_dir_path
@@ -750,7 +708,8 @@ let run_baker
     ?data_dir
     ~keep_alive
     ~state_recorder
-    delegates
+    ~provided_pkhs
+    ()
 
 (* /*\ DO NOT MODIFY /!\
 

@@ -576,6 +576,9 @@ module Launch = struct
       ~pp1:(fun ppf keys ->
         Format.fprintf ppf "@[<v 2>@,%a@]" (Format.pp_print_list Key.pp) keys)
       ("keys", Data_encoding.list Key.encoding_for_logging__cannot_decode)
+
+  let notice_known_keys ~known_keys =
+    emit keys_used (Key.Set.elements known_keys)
 end
 
 module Scheduling = struct

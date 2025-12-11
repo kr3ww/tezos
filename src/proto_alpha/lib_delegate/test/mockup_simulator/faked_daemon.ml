@@ -7,7 +7,7 @@
 
 module Baker = struct
   let run ~(cctxt : #Protocol_client_context.full) ~stop_on_event ~chain_id
-      ~(context_index : Abstract_context_index.t) ~delegates =
+      ~(context_index : Abstract_context_index.t) ~provided_pkhs =
     let open Lwt_result_syntax in
     let chain = `Hash chain_id in
     let baking_configuration =
@@ -34,5 +34,5 @@ module Baker = struct
       ~on_error
       ~chain
       baking_configuration
-      delegates
+      ~provided_pkhs
 end

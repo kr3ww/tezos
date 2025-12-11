@@ -70,17 +70,6 @@ type delegate_infos = Delegate_infos.t
 
 val pp_delegate_infos : Format.formatter -> delegate_infos -> unit
 
-(** [compute_delegate_infos cctxt ?block ~level ~chain delegates] computes the
-    delegate slots of the given [delegates] for the [level]
-    @param block default to [`Head 0]*)
-val compute_delegate_infos :
-  Protocol_client_context.full ->
-  ?block:Block_services.block ->
-  level:int32 ->
-  chain:Shell_services.chain ->
-  Key.t list ->
-  delegate_infos tzresult Lwt.t
-
 (** {2 Consensus operations types functions} *)
 
 type consensus_vote_kind = Attestation | Preattestation
@@ -260,6 +249,11 @@ val pp_attestable_payload : Format.formatter -> attestable_payload -> unit
 
 (** {2 Level_state type and functions} *)
 
+type delegate_state = {
+  delegate_infos_current_level : delegate_infos;
+  delegate_infos_next_level : delegate_infos;
+}
+
 (** A level state consists of all usefull information regarding the current
     level such as the latest proposal, its status, the delegate slots, etc. *)
 type level_state = {
@@ -276,10 +270,8 @@ type level_state = {
           round. *)
   elected_block : elected_block option;
       (** A quorum has been reached on an applied proposal. *)
-  delegate_infos : delegate_infos;
-      (** Delegate infos for the baker delegates at the current level *)
-  next_level_delegate_infos : delegate_infos;
-      (** Delegate infos for the baker delegates at the next level *)
+  delegate_state : delegate_state;
+      (** Delegate infos for the baker delegates at the current and next level *)
   next_level_latest_forge_request : Round.t option;
       (** Some if a forge request has been sent for the next level on the given
           round *)
@@ -432,7 +424,7 @@ type global_state = {
   dal_attestable_slots_worker : Dal_attestable_slots_worker.t;
   mutable forge_worker_hooks : forge_worker_hooks;
   validation_mode : validation_mode;
-  delegates : Key.t list;
+  known_keys : Key.Set.t;
   cache : cache;
   dal_node_rpc_ctxt : Tezos_rpc.Context.generic option;
 }
@@ -542,3 +534,13 @@ val pp_short_event : Format.formatter -> event -> unit
     Warning: As a consequence, decoding from this encoding will always
     fail. *)
 val event_encoding_for_logging__cannot_decode : event Data_encoding.t
+
+val compute_delegate_state :
+  Protocol_client_context.full ->
+  chain:Chain_services.chain ->
+  new_level:int32 ->
+  known_keys:Key.Set.t ->
+  ?old_level:int32 ->
+  ?old_delegate_state:delegate_state ->
+  unit ->
+  delegate_state tzresult Lwt.t

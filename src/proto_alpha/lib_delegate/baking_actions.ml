@@ -146,8 +146,7 @@ and level_update = {
   new_level_proposal : proposal;
   compute_new_state :
     current_round:Round.t ->
-    delegate_infos:delegate_infos ->
-    next_level_delegate_infos:delegate_infos ->
+    delegate_state:delegate_state ->
     (state * action) Lwt.t;
 }
 
@@ -1023,14 +1022,13 @@ let inject_block ?(force_injection = false) ?(asynchronous = true) state
   return new_state
 
 let prepare_waiting_for_quorum state =
-  let consensus_threshold =
-    Delegate_infos.consensus_threshold state.level_state.delegate_infos
+  let delegate_infos =
+    state.level_state.delegate_state.delegate_infos_current_level
   in
-  let consensus_committee =
-    Delegate_infos.consensus_committee state.level_state.delegate_infos
-  in
+  let consensus_threshold = Delegate_infos.consensus_threshold delegate_infos in
+  let consensus_committee = Delegate_infos.consensus_committee delegate_infos in
   let get_slot_voting_power ~slot =
-    Delegate_infos.voting_power state.level_state.delegate_infos ~slot
+    Delegate_infos.voting_power delegate_infos ~slot
   in
   let latest_proposal = state.level_state.latest_proposal.block in
   (* assert (latest_proposal.block.round = state.round_state.current_round) ; *)
@@ -1105,7 +1103,7 @@ let update_to_level state level_update =
   let open Lwt_result_syntax in
   let {new_level_proposal; compute_new_state} = level_update in
   let cctxt = state.global_state.cctxt in
-  let delegates = state.global_state.delegates in
+  let known_keys = state.global_state.known_keys in
   let new_level = new_level_proposal.block.shell.level in
   let chain = `Hash state.global_state.chain_id in
   (* Sync the context to clean-up potential GC artifacts *)
@@ -1114,28 +1112,21 @@ let update_to_level state level_update =
     | Node -> Lwt.return_unit
     | Local index -> index.sync_fun ()
   in
-  let* delegate_infos =
-    if Int32.(new_level = succ state.level_state.current_level) then
-      return state.level_state.next_level_delegate_infos
-    else
-      Baking_state.compute_delegate_infos
-        cctxt
-        delegates
-        ~level:new_level
-        ~chain
-      [@profiler.record_s
-        {verbosity = Debug} "compute predecessor delegate slots"]
-  in
-  let* next_level_delegate_infos =
-    (Baking_state.compute_delegate_infos
-       cctxt
-       delegates
-       ~level:(Int32.succ new_level)
-       ~chain
-     [@profiler.record_s {verbosity = Debug} "compute current delegate slots"])
+  let* delegate_state =
+    Baking_state.compute_delegate_state
+      cctxt
+      ~chain
+      ~known_keys
+      ~new_level
+      ~old_level:state.level_state.current_level
+      ~old_delegate_state:state.level_state.delegate_state
+      ()
   in
   let*! () =
-    notice_delegates_without_slots delegates delegate_infos new_level
+    notice_delegates_without_slots
+      (Key.Set.elements known_keys)
+      delegate_state.delegate_infos_current_level
+      new_level
   in
   let round_durations = state.global_state.round_durations in
   let*? current_round =
@@ -1146,8 +1137,7 @@ let update_to_level state level_update =
   let*! new_state, new_action =
     (compute_new_state
        ~current_round
-       ~delegate_infos
-       ~next_level_delegate_infos
+       ~delegate_state
      [@profiler.record_s {verbosity = Debug} "compute new state"])
   in
   let _promise =
@@ -1156,7 +1146,8 @@ let update_to_level state level_update =
       ~default_value:()
       (fun dal_node_rpc_ctxt ->
         let next_level_delegate_ids =
-          Baking_state.Delegate_infos.own_delegate_ids next_level_delegate_infos
+          Baking_state.Delegate_infos.own_delegate_ids
+            delegate_state.delegate_infos_next_level
         in
         (* Refresh per-delegate subscriptions for the next level. Rights/committee
            can change at level boundaries (e.g. migrations, reorganisations, key/profile
