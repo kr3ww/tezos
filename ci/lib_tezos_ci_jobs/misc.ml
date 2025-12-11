@@ -81,8 +81,7 @@ let job_script_test_gen_genesis =
     ~only_if_changed:(Changesets.changeset_octez |> Tezos_ci.Changeset.encode)
     ["eval $(opam env)"; "dune build scripts/gen-genesis/gen_genesis.exe"]
 
-let dune_cache_pull_from_pipeline =
-  Cacio.dune_cache ~key:Pipeline ~policy:Pull ()
+let dune_cache_pull_from_pipeline = Cacio.dune_cache ()
 
 (* Add these jobs to the [needs_legacy] of jobs that use [dune_cache_pull_from_pipeline]
    so that the cache is actually available. *)
