@@ -94,7 +94,13 @@ let on_new_finalized_head ctxt cctxt crawler =
     | Some (finalized_block_hash, finalized_shell_header) ->
         ()
         [@profiler.overwrite
-          Profiler.reset_block_section (finalized_block_hash, [])] ;
+          Profiler.reset_block_section
+            ( Format.asprintf
+                "%s - %a"
+                __LOC__
+                Block_hash.pp
+                finalized_block_hash,
+              [] )] ;
         ()
         [@profiler.overwrite
           Gossipsub_profiler.reset_block_section (finalized_block_hash, [])] ;
@@ -267,7 +273,7 @@ let connect_gossipsub_with_p2p proto_parameters gs_worker transport_layer
             return_unit
         | _ -> return_unit)
       [@profiler.aggregate_s
-        {verbosity = Notice; profiler_module = Profiler} "shards_handler"])
+        {verbosity = Notice; profiler_module = Profiler} "output_shards_handler"])
   in
   let shards_in_handler still_to_receive_indices =
    fun Types.Message_id.{level; slot_index; shard_index; _} from_peer ->
@@ -281,43 +287,50 @@ let connect_gossipsub_with_p2p proto_parameters gs_worker transport_layer
     in
     let slot_id : Types.slot_id = {slot_level = level; slot_index} in
     let update_metric_and_emit_event if_no_shards_yet =
-      let still_to_receive_shards =
-        match
-          Dal_metrics.Slot_id_bounded_map.find_opt
-            still_to_receive_indices
-            slot_id
-        with
-        | None -> if_no_shards_yet ()
-        | Some l -> l
-      in
-      let last_expected_shard =
-        if IntSet.is_empty still_to_receive_shards then false
-        else
-          let new_set = IntSet.remove shard_index still_to_receive_shards in
-          Dal_metrics.Slot_id_bounded_map.replace
-            still_to_receive_indices
-            slot_id
-            new_set ;
-          IntSet.is_empty new_set
-      in
-      let updated, slot_metrics =
-        (Dal_metrics.update_timing_shard_received
-           shards_timing_table
-           slot_id
-           ~last_expected_shard
-         [@profiler.aggregate_f
-           {verbosity = Notice; profiler_module = Profiler}
-             "update_timing_shard_received"])
-      in
-      let*! () =
-        if updated then
-          Event.emit_reception_of_shard_update ~level ~slot_index ~slot_metrics
-        else Lwt.return_unit
-      in
-      return_unit
+      ((let still_to_receive_shards =
+          match
+            Dal_metrics.Slot_id_bounded_map.find_opt
+              still_to_receive_indices
+              slot_id
+          with
+          | None -> if_no_shards_yet ()
+          | Some l -> l
+        in
+        let last_expected_shard =
+          if IntSet.is_empty still_to_receive_shards then false
+          else
+            let new_set = IntSet.remove shard_index still_to_receive_shards in
+            Dal_metrics.Slot_id_bounded_map.replace
+              still_to_receive_indices
+              slot_id
+              new_set ;
+            IntSet.is_empty new_set
+        in
+        let updated, slot_metrics =
+          (Dal_metrics.update_timing_shard_received
+             shards_timing_table
+             slot_id
+             ~last_expected_shard
+           [@profiler.aggregate_f
+             {verbosity = Notice; profiler_module = Profiler}
+               "update_timing_shard_received"])
+        in
+        let*! () =
+          if updated then
+            Event.emit_reception_of_shard_update
+              ~level
+              ~slot_index
+              ~slot_metrics
+          else Lwt.return_unit
+        in
+        return_unit)
+      [@profiler.aggregate_f
+        {verbosity = Notice; profiler_module = Profiler}
+          "update_metric_and_emit_event"])
     in
     match[@profiler.aggregate_s
-           {verbosity = Notice; profiler_module = Profiler} "shards_handler"]
+           {verbosity = Notice; profiler_module = Profiler}
+             "input_shards_handler"]
       Profile_manager.get_profiles @@ Node_context.get_profile_ctxt node_ctxt
     with
     | Controller profile
@@ -339,7 +352,12 @@ let connect_gossipsub_with_p2p proto_parameters gs_worker transport_layer
               level
               (Int32.of_int (proto_parameters.Types.attestation_lag - 1))
           in
-          Node_context.fetch_committees node_ctxt ~level
+          (Node_context.fetch_committees
+             node_ctxt
+             ~level
+           [@profiler.aggregate_f
+             {verbosity = Notice; profiler_module = Profiler}
+               "fetch_committee_from_input_shard_handler"])
         in
         update_metric_and_emit_event (fun () ->
             Signature.Public_key_hash.Set.fold
