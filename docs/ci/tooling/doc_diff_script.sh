@@ -1,21 +1,28 @@
 #!/bin/bash
 
+# Check if two arguments were provided
+if [ "$#" -ne 2 ]; then
+  echo "Usage: $0 <job1_id> <job2_id>"
+  echo "Example: $0 12404037562 12404233275"
+  exit 1
+fi
+
 # JOBS
-JOB1="12404037562"
-JOB2="12404233275"
-
-# Download artifacts
-wget "https://gitlab.com/tezos/tezos/-/jobs/$JOB1/artifacts/download" -O "$JOB1.zip"
-wget "https://gitlab.com/tezos/tezos/-/jobs/$JOB2/artifacts/download" -O "$JOB2.zip"
-
-# Unzip artifacts
-unzip "$JOB1.zip" -d "$JOB1"
-unzip "$JOB2.zip" -d "$JOB2"
+JOB1="$1"
+JOB2="$2"
 
 # Define the folder paths and output file
 FOLDER1="$JOB1"
 FOLDER2="$JOB2"
 OUTPUT_FILE="folder_comparison_${JOB1}_${JOB2}_summary.diff"
+
+# Download artifacts
+wget "https://gitlab.com/tezos/tezos/-/jobs/$JOB1/artifacts/download" -O "${FOLDER1}.zip"
+wget "https://gitlab.com/tezos/tezos/-/jobs/$JOB2/artifacts/download" -O "${FOLDER2}.zip"
+
+# Unzip artifacts
+unzip "$FOLDER1.zip" -d "$FOLDER1"
+unzip "$FOLDER2.zip" -d "$FOLDER2"
 
 # Clear the output file if it already exists
 echo "" > "$OUTPUT_FILE"
@@ -24,7 +31,7 @@ echo "--- Starting Directory Comparison ---" >> "$OUTPUT_FILE"
 echo "Comparing: $FOLDER1 vs $FOLDER2" >> "$OUTPUT_FILE"
 
 # Find files unique to one folder or that differ between them
-diff -rq "$FOLDER1" "$FOLDER2" >> "$OUTPUT_FILE"
+diff -rq "${FOLDER1}" "${FOLDER2}" >> "${OUTPUT_FILE}"
 
 echo -e "\n--- Detailed File Differences (Content) ---" >> "$OUTPUT_FILE"
 
