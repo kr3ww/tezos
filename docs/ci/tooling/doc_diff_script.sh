@@ -1,9 +1,21 @@
 #!/bin/bash
 
+# JOBS
+JOB1="12404037562"
+JOB2="12404233275"
+
+# Download artifacts
+wget "https://gitlab.com/tezos/tezos/-/jobs/$JOB1/artifacts/download" -O "$JOB1.zip"
+wget "https://gitlab.com/tezos/tezos/-/jobs/$JOB2/artifacts/download" -O "$JOB2.zip"
+
+# Unzip artifacts
+unzip "$JOB1.zip" -d "$JOB1"
+unzip "$JOB2.zip" -d "$JOB2"
+
 # Define the folder paths and output file
-FOLDER1="docs_static"
-FOLDER2="docs_dynamic"
-OUTPUT_FILE="folder_comparison_summary.diff"
+FOLDER1="$JOB1"
+FOLDER2="$JOB2"
+OUTPUT_FILE="folder_comparison_${JOB1}_${JOB2}_summary.diff"
 
 # Clear the output file if it already exists
 > "$OUTPUT_FILE"
