@@ -269,6 +269,7 @@ val invoke :
 val step :
   ?init:bool ->
   ?durable:Durable_storage.t ->
+  ?secondary_durable:Durable_storage.t ->
   host_funcs:Host_funcs.registry ->
   module_reg ->
   config ->

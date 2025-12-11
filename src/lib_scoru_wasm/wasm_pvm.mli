@@ -32,7 +32,20 @@ val durable_buffers_encoding :
 
 val durable_storage_encoding : Durable.t Tezos_tree_encoding.t
 
-module Make (T : Tezos_tree_encoding.TREE) :
+module Make_with_one_tree (T : Tezos_tree_encoding.TREE) :
   Wasm_pvm_sig.S with type state = T.tree
 
-module Make_pvm (Wasm_vm : Wasm_vm_sig.S) : module type of Make
+module Make_pvm_with_one_tree (Wasm_vm : Wasm_vm_sig.S) :
+    module type of Make_with_one_tree
+
+module Make_with_two_tree (T : sig
+  include Tezos_tree_encoding.TREE
+
+  val init_new_durable_storage : unit -> tree
+end) : Wasm_pvm_sig.S with type state = T.tree * T.tree option
+
+module Make_pvm_with_two_tree (Wasm_vm : Wasm_vm_sig.S) :
+    module type of Make_with_two_tree
+
+module Make = Make_with_one_tree
+module Make_pvm = Make_pvm_with_one_tree

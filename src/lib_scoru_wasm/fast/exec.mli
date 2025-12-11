@@ -39,6 +39,7 @@ val compute :
   version:Wasm_pvm_state.version ->
   reveal_builtins:Builtins.reveals ->
   write_debug:Builtins.write_debug ->
+  ?secondary_durable:Durable.t ->
   Durable.t ->
   Eval.buffers ->
   Durable.t Lwt.t

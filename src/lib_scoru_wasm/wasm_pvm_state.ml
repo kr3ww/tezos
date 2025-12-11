@@ -171,11 +171,16 @@ module Internal_state = struct
     message_limit : Z.t;  (** Maximum number of messages per inbox *)
   }
 
+  type ds =
+    | Unique of Durable.t
+    | Augmentable of {durable : Durable.t; new_ds : unit -> Durable.t}
+    | Pair of {primary : Durable.t; secondary : Durable.t}
+
   type pvm_state = {
     last_input_info : input_info option;  (** Info about last read input. *)
     current_tick : Z.t;  (** Current tick of the PVM. *)
     reboot_counter : Z.t;  (** Number of reboots for the current input. *)
-    durable : Durable.t;  (** The durable storage of the PVM. *)
+    durable : ds;  (** The durable storage of the PVM. *)
     buffers : Tezos_webassembly_interpreter.Eval.buffers;
         (** Input and outut buffers used by the PVM host functions. *)
     tick_state : tick_state;  (** The current tick state. *)
@@ -187,6 +192,23 @@ module Internal_state = struct
     output_buffer_parameters : output_buffer_parameters;
         (** Outbox paramaters defined by the protocol. *)
   }
+
+  let primary_durable = function
+    | Unique ds -> ds
+    | Augmentable {durable; _} -> durable
+    | Pair {primary; _} -> primary
+
+  let secondary_durable = function
+    | Unique _ | Augmentable _ -> None
+    | Pair {secondary; _} -> Some secondary
+
+  let update_primary durable = function
+    | Unique _ -> Unique durable
+    | Augmentable {new_ds; _} -> Augmentable {durable; new_ds}
+    | Pair {secondary; _} -> Pair {primary = durable; secondary}
+
+  let update_pvm_state_primary_durable pvm_state durable =
+    {pvm_state with durable = update_primary durable pvm_state.durable}
 
   type computation_status =
     | Yielding

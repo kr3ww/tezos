@@ -82,8 +82,9 @@ let preload_kernel ~hooks durable =
   return_unit
 
 let compute ?(wasm_entrypoint = Constants.wasm_entrypoint) ~hooks ~version
-    ~reveal_builtins ~write_debug durable buffers =
+    ~reveal_builtins ~write_debug ?secondary_durable durable buffers =
   let open Lwt.Syntax in
+  let _ = secondary_durable in
   let* module_ = load_kernel ~hooks durable in
 
   let main_mem : (unit -> Wasmer.Memory.t) option ref = ref None in

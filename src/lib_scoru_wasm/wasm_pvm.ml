@@ -199,7 +199,13 @@ let pvm_state_encoding =
        (value_option ["wasm"; "input"] Wasm_pvm_sig.input_info_encoding)
        (value ~default:Z.zero ["wasm"; "current_tick"] Data_encoding.n)
        (value_option ["wasm"; "reboot_counter"] Data_encoding.n)
-       durable_storage_encoding
+       (conv
+          (fun ds -> Unique ds)
+          (function
+            | Unique durable -> durable
+            | Augmentable {durable; _} -> durable
+            | Pair {primary; _} -> primary)
+          durable_storage_encoding)
        (option durable_buffers_encoding)
        (scope ["wasm"] tick_state_encoding)
        (value ~default:Z.zero ["pvm"; "last_top_level_call"] Data_encoding.n)
@@ -210,58 +216,44 @@ let pvm_state_encoding =
           Data_encoding.n)
        output_buffer_parameters_encoding)
 
-module Make_pvm (Wasm_vm : Wasm_vm_sig.S) (T : Tezos_tree_encoding.TREE) :
-  Wasm_pvm_sig.S with type state = T.tree = struct
-  type state = T.tree
+module type State_sig = sig
+  type state
 
-  module Tree_encoding_runner = Tezos_tree_encoding.Runner.Make (T)
+  val encode : Wasm_pvm_state.Internal_state.pvm_state -> state -> state Lwt.t
 
-  let decode tree = Tree_encoding_runner.decode pvm_state_encoding tree
+  val decode : state -> Wasm_pvm_state.Internal_state.pvm_state Lwt.t
 
-  let encode pvm_state tree =
+  val encode_primary_durable : Durable.t -> state -> state Lwt.t
+
+  val decode_primary_durable : state -> Durable.t Lwt.t
+
+  val decode_buffers :
+    state -> Tezos_webassembly_interpreter.Eval.buffers option Lwt.t
+end
+
+module Make_generic_pvm (State : State_sig) (Wasm_vm : Wasm_vm_sig.S) :
+  Wasm_pvm_sig.S with type state = State.state = struct
+  include State
+
+  let initial_state version empty_state =
     let open Lwt.Syntax in
-    (* {{Note tick state clean-up}}
-
-       The "wasm" directory in the Irmin tree of the PVM is used to
-       maintain a lot of information across tick, but as of now, it
-       was never cleaned up. It meant that the tree would become
-       crowded with data that were no longer needed.
-
-       It turns out it is very simple to clean up, thanks to subtree
-       move.  Because we keep in the lazy-containers the original
-       subtree, and we inject it prior to updating read keys, the
-       tree-encoding library does not rely on the input tree at
-       encoding time.
-
-       With this, we gain an additional 5% of proof size in the
-       worst tick of the computation.wasm kernel. *)
-    let* tree = T.remove tree ["wasm"] in
-    Tree_encoding_runner.encode pvm_state_encoding pvm_state tree
-
-  let initial_state version empty_tree =
-    let open Lwt.Syntax in
-    let* durable =
-      Tree_encoding_runner.decode durable_storage_encoding empty_tree
-    in
+    let* primary_durable = decode_primary_durable empty_state in
     let version_str =
       Data_encoding.Binary.to_string_exn Wasm_pvm_state.version_encoding version
     in
-    let* durable =
+    let* primary_durable =
       Durable.set_value_exn
         ~edit_readonly:true
-        durable
+        primary_durable
         Constants.version_key
         version_str
     in
-    Tree_encoding_runner.encode durable_storage_encoding durable empty_tree
+    encode_primary_durable primary_durable empty_state
 
   let install_boot_sector ~ticks_per_snapshot ~outbox_validity_period
-      ~outbox_message_limit bs tree =
+      ~outbox_message_limit bs state =
     let open Lwt_syntax in
-    let open Tezos_tree_encoding in
-    let* durable =
-      Tree_encoding_runner.decode (scope durable_scope Durable.encoding) tree
-    in
+    let* durable = decode_primary_durable state in
     let reboot_flag_key = Durable.key_of_string_exn "/kernel/env/reboot" in
     let kernel_key = Durable.key_of_string_exn "/kernel/boot.wasm" in
     let* durable = Durable.set_value_exn durable reboot_flag_key "" in
@@ -271,7 +263,7 @@ module Make_pvm (Wasm_vm : Wasm_vm_sig.S) (T : Tezos_tree_encoding.TREE) :
         last_input_info = None;
         current_tick = Z.zero;
         reboot_counter = Z.succ Constants.maximum_reboots_per_input;
-        durable;
+        durable = Unique durable;
         buffers = default_buffers outbox_validity_period outbox_message_limit ();
         tick_state = Collect;
         last_top_level_call = Z.zero;
@@ -284,7 +276,7 @@ module Make_pvm (Wasm_vm : Wasm_vm_sig.S) (T : Tezos_tree_encoding.TREE) :
           };
       }
     in
-    encode pvm tree
+    encode pvm state
 
   let compute_step_many ?reveal_builtins ?hooks ?write_debug ?stop_at_snapshot
       ~wasm_entrypoint ~max_steps tree =
@@ -317,13 +309,9 @@ module Make_pvm (Wasm_vm : Wasm_vm_sig.S) (T : Tezos_tree_encoding.TREE) :
   let compute_step ~wasm_entrypoint tree =
     compute_step_with_debug tree ~wasm_entrypoint ~write_debug:Noop
 
-  let get_output output_info tree =
+  let get_output output_info state =
     let open Lwt_syntax in
-    let* candidate =
-      Tree_encoding_runner.decode
-        (Tezos_tree_encoding.option durable_buffers_encoding)
-        tree
-    in
+    let* candidate = decode_buffers state in
     Lwt.catch
       (fun () ->
         match candidate with
@@ -352,28 +340,30 @@ module Make_pvm (Wasm_vm : Wasm_vm_sig.S) (T : Tezos_tree_encoding.TREE) :
 
   let get_wasm_version tree =
     let open Lwt.Syntax in
-    let* pvm = Tree_encoding_runner.decode pvm_state_encoding tree in
+    let* pvm = decode tree in
     Wasm_vm.get_wasm_version pvm
 
   module Unsafe = struct
     let get_max_nb_ticks tree =
       let open Lwt_syntax in
-      let+ pvm_state = Tree_encoding_runner.decode pvm_state_encoding tree in
+      let+ pvm_state = decode tree in
       pvm_state.max_nb_ticks
 
     let set_max_nb_ticks n tree =
       let open Lwt_syntax in
-      let* pvm_state = Tree_encoding_runner.decode pvm_state_encoding tree in
+      let* pvm_state = decode tree in
       let pvm_state = {pvm_state with max_nb_ticks = n} in
-      Tree_encoding_runner.encode pvm_state_encoding pvm_state tree
+      encode pvm_state tree
 
     let durable_set ~key ~value tree =
       let open Lwt_syntax in
-      let* pvm_state = Tree_encoding_runner.decode pvm_state_encoding tree in
+      let* pvm_state = decode tree in
       let key = Durable.key_of_string_exn key in
-      let* durable = Durable.set_value_exn pvm_state.durable key value in
-      let pvm_state = {pvm_state with durable} in
-      Tree_encoding_runner.encode pvm_state_encoding pvm_state tree
+      let* durable =
+        Durable.set_value_exn (primary_durable pvm_state.durable) key value
+      in
+      let pvm_state = update_pvm_state_primary_durable pvm_state durable in
+      encode pvm_state tree
 
     let set_pvm_version ~version tree =
       let open Lwt_syntax in
@@ -381,11 +371,9 @@ module Make_pvm (Wasm_vm : Wasm_vm_sig.S) (T : Tezos_tree_encoding.TREE) :
       match version with
       | None -> return tree
       | Some version ->
-          let* pvm_state =
-            Tree_encoding_runner.decode pvm_state_encoding tree
-          in
+          let* pvm_state = decode tree in
           let pvm_state = Wasm_vm.Unsafe.apply_migration version pvm_state in
-          Tree_encoding_runner.encode pvm_state_encoding pvm_state tree
+          encode pvm_state tree
   end
 
   module Internal_for_tests = struct
@@ -393,12 +381,12 @@ module Make_pvm (Wasm_vm : Wasm_vm_sig.S) (T : Tezos_tree_encoding.TREE) :
 
     let get_tick_state tree =
       let open Lwt_syntax in
-      let+ pvm_state = Tree_encoding_runner.decode pvm_state_encoding tree in
+      let+ pvm_state = decode tree in
       pvm_state.tick_state
 
     let get_module_instance_exn tree =
       let open Lwt_syntax in
-      let* pvm_state = Tree_encoding_runner.decode pvm_state_encoding tree in
+      let* pvm_state = decode tree in
       match pvm_state.tick_state with
       | Eval {module_reg; _} | Init {module_reg; _} ->
           Wasm.Instance.ModuleMap.get Constants.wasm_main_module_name module_reg
@@ -406,14 +394,14 @@ module Make_pvm (Wasm_vm : Wasm_vm_sig.S) (T : Tezos_tree_encoding.TREE) :
 
     let is_stuck tree =
       let open Lwt.Syntax in
-      let* pvm = Tree_encoding_runner.decode pvm_state_encoding tree in
+      let* pvm = decode tree in
       match pvm.tick_state with
       | Stuck error -> Lwt.return_some error
       | _ -> Lwt.return_none
 
     let set_maximum_reboots_per_input n tree =
       let open Lwt_syntax in
-      let* pvm_state = Tree_encoding_runner.decode pvm_state_encoding tree in
+      let* pvm_state = decode tree in
       let pvm_state =
         {
           pvm_state with
@@ -421,41 +409,41 @@ module Make_pvm (Wasm_vm : Wasm_vm_sig.S) (T : Tezos_tree_encoding.TREE) :
           reboot_counter = Z.(min (succ n) pvm_state.reboot_counter);
         }
       in
-      Tree_encoding_runner.encode pvm_state_encoding pvm_state tree
+      encode pvm_state tree
 
     let decr_reboot_counter tree =
       let open Lwt_syntax in
-      let* pvm_state = Tree_encoding_runner.decode pvm_state_encoding tree in
+      let* pvm_state = decode tree in
       let pvm_state =
         {pvm_state with reboot_counter = Z.pred pvm_state.reboot_counter}
       in
-      Tree_encoding_runner.encode pvm_state_encoding pvm_state tree
+      encode pvm_state tree
 
     let reset_reboot_counter tree =
       let open Lwt_syntax in
-      let* pvm_state = Tree_encoding_runner.decode pvm_state_encoding tree in
+      let* pvm_state = decode tree in
       let pvm_state =
         {
           pvm_state with
           reboot_counter = Z.succ pvm_state.maximum_reboots_per_input;
         }
       in
-      Tree_encoding_runner.encode pvm_state_encoding pvm_state tree
+      encode pvm_state tree
 
     let get_output_buffer tree =
       let open Lwt.Syntax in
-      let+ pvm = Tree_encoding_runner.decode pvm_state_encoding tree in
+      let+ pvm = decode tree in
       pvm.buffers.output
 
     let get_input_buffer tree =
       let open Lwt.Syntax in
-      let+ pvm = Tree_encoding_runner.decode pvm_state_encoding tree in
+      let+ pvm = decode tree in
       pvm.buffers.input
 
     let compute_step_many_until ~wasm_entrypoint ?max_steps ?hooks
         ?reveal_builtins ?write_debug should_compute tree =
       let open Lwt.Syntax in
-      let* pvm_state = Tree_encoding_runner.decode pvm_state_encoding tree in
+      let* pvm_state = decode tree in
       let* pvm_state, ticks =
         Wasm_vm.compute_step_many_until
           ~wasm_entrypoint
@@ -466,11 +454,152 @@ module Make_pvm (Wasm_vm : Wasm_vm_sig.S) (T : Tezos_tree_encoding.TREE) :
           should_compute
           pvm_state
       in
-      let+ tree =
-        Tree_encoding_runner.encode pvm_state_encoding pvm_state tree
-      in
+      let+ tree = encode pvm_state tree in
       (tree, ticks)
   end
 end
 
-module Make = Make_pvm (Wasm_vm)
+module Make_pvm_with_one_tree
+    (Wasm_vm : Wasm_vm_sig.S)
+    (T : Tezos_tree_encoding.TREE) : Wasm_pvm_sig.S with type state = T.tree =
+struct
+  module State = struct
+    module Tree_encoding_runner = Tezos_tree_encoding.Runner.Make (T)
+
+    type state = T.tree
+
+    let decode tree = Tree_encoding_runner.decode pvm_state_encoding tree
+
+    let encode pvm_state tree =
+      let open Lwt.Syntax in
+      (* {{Note tick state clean-up}}
+
+       The "wasm" directory in the Irmin tree of the PVM is used to
+       maintain a lot of information across tick, but as of now, it
+       was never cleaned up. It meant that the tree would become
+       crowded with data that were no longer needed.
+
+       It turns out it is very simple to clean up, thanks to subtree
+       move.  Because we keep in the lazy-containers the original
+       subtree, and we inject it prior to updating read keys, the
+       tree-encoding library does not rely on the input tree at
+       encoding time.
+
+       With this, we gain an additional 5% of proof size in the
+       worst tick of the computation.wasm kernel. *)
+      let* tree = T.remove tree ["wasm"] in
+      Tree_encoding_runner.encode pvm_state_encoding pvm_state tree
+
+    let encode_primary_durable durable tree =
+      Tree_encoding_runner.encode durable_storage_encoding durable tree
+
+    let decode_primary_durable tree =
+      Tree_encoding_runner.decode durable_storage_encoding tree
+
+    let decode_buffers tree =
+      Tree_encoding_runner.decode
+        (Tezos_tree_encoding.option durable_buffers_encoding)
+        tree
+  end
+
+  include Make_generic_pvm (State) (Wasm_vm)
+end
+
+module Make_with_one_tree = Make_pvm_with_one_tree (Wasm_vm)
+
+module Make_pvm_with_two_tree
+    (Wasm_vm : Wasm_vm_sig.S)
+    (T : sig
+      include Tezos_tree_encoding.TREE
+
+      val init_new_durable_storage : unit -> tree
+    end) : Wasm_pvm_sig.S with type state = T.tree * T.tree option = struct
+  module State = struct
+    module Tree_encoding_runner = Tezos_tree_encoding.Runner.Make (T)
+
+    type state = T.tree * T.tree option
+
+    let empty_durable () =
+      let tree = T.init_new_durable_storage () in
+      Durable.of_storage_exn
+      @@ Wasm.Durable_storage.of_tree (Wrapped_tree (tree, (module T)))
+
+    let decode (primary_tree, secondary_tree) =
+      let open Lwt_syntax in
+      let* pvm_state =
+        Tree_encoding_runner.decode pvm_state_encoding primary_tree
+      in
+      let* durable =
+        let primary =
+          primary_durable pvm_state.durable
+          (*Is Unique because the encoding only allows unique*)
+        in
+        match secondary_tree with
+        | Some tree ->
+            let* secondary =
+              Tree_encoding_runner.decode durable_storage_encoding tree
+            in
+            return @@ Pair {primary; secondary}
+        | None ->
+            return @@ Augmentable {durable = primary; new_ds = empty_durable}
+      in
+      return {pvm_state with durable}
+
+    let encode pvm_state (primary_tree, secondary_tree) =
+      let open Lwt_syntax in
+      (* {{Note tick state clean-up}}
+
+         The "wasm" directory in the Irmin tree of the PVM is used to
+         maintain a lot of information across tick, but as of now, it
+         was never cleaned up. It meant that the tree would become
+         crowded with data that were no longer needed.
+
+         It turns out it is very simple to clean up, thanks to subtree
+         move.  Because we keep in the lazy-containers the original
+         subtree, and we inject it prior to updating read keys, the
+         tree-encoding library does not rely on the input tree at
+         encoding time.
+
+         With this, we gain an additional 5% of proof size in the
+         worst tick of the computation.wasm kernel. *)
+      let* primary_tree = T.remove primary_tree ["wasm"] in
+      let* primary_tree =
+        Tree_encoding_runner.encode pvm_state_encoding pvm_state primary_tree
+      in
+      match (pvm_state.durable, secondary_tree) with
+      | Unique _ds, None -> return (primary_tree, None)
+      | Pair {secondary; _}, Some secondary_tree ->
+          let* secondary_tree =
+            Tree_encoding_runner.encode
+              durable_storage_encoding
+              secondary
+              secondary_tree
+          in
+          return (primary_tree, Some secondary_tree)
+      | _ -> assert false
+
+    let encode_primary_durable durable (primary_tree, secondary_tree) =
+      let open Lwt_syntax in
+      let* primary_tree =
+        Tree_encoding_runner.encode
+          durable_storage_encoding
+          durable
+          primary_tree
+      in
+      return (primary_tree, secondary_tree)
+
+    let decode_primary_durable (tree, _secondary_tree) =
+      Tree_encoding_runner.decode durable_storage_encoding tree
+
+    let decode_buffers (tree, _secondary_tree) =
+      Tree_encoding_runner.decode
+        (Tezos_tree_encoding.option durable_buffers_encoding)
+        tree
+  end
+
+  include Make_generic_pvm (State) (Wasm_vm)
+end
+
+module Make_with_two_tree = Make_pvm_with_two_tree (Wasm_vm)
+module Make_pvm = Make_pvm_with_one_tree
+module Make = Make_with_one_tree

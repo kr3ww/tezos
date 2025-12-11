@@ -1557,8 +1557,9 @@ let frame_step ~init ~host_funcs durable module_reg c buffers = function
       in
       (durable, SK_Next (frame, stack, istep))
 
-let step ?(init = false) ?(durable = Durable_storage.empty) ~host_funcs
-    module_reg c buffers =
+let step ?(init = false) ?(durable = Durable_storage.empty) ?secondary_durable
+    ~host_funcs module_reg c buffers =
+  let _ = secondary_durable in
   match c.step_kont with
   | SK_Result _ | SK_Trapped _ -> raise (Evaluation_step_error Eval_step)
   | kont ->
