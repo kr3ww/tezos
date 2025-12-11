@@ -595,13 +595,30 @@ let insert_operations_from_block (module Db : Caqti_lwt.CONNECTION) conf level
           (block_hash, level) ))
       operations
   in
-  maybe_with_metrics conf "insert_included_operations" @@ fun () ->
+  let* () =
+    maybe_with_metrics conf "insert_included_operations" @@ fun () ->
+    without_cache
+      Sql_requests.Mutex.operations_inclusion
+      Sql_requests.insert_included_operation
+      (module Db)
+      conf
+      operation_inclusion
+  in
+  let dal_slots =
+    List.concat_map
+      (fun {Lib_teztale_base.Consensus_ops.op; dal_attested_slots; _} ->
+        List.map
+          (fun slot_index -> (level, op.hash, slot_index))
+          dal_attested_slots)
+      operations
+  in
+  maybe_with_metrics conf "insert_dal_attested_slots" @@ fun () ->
   without_cache
-    Sql_requests.Mutex.operations_inclusion
-    Sql_requests.insert_included_operation
+    Sql_requests.Mutex.dal_attested_slots
+    Sql_requests.insert_dal_attested_slot
     (module Db)
     conf
-    operation_inclusion
+    dal_slots
 
 module Block_lru_cache =
   Aches.Vache.Set (Aches.Vache.LRU_Precise) (Aches.Vache.Strong)
