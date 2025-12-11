@@ -112,39 +112,6 @@ let job_odoc =
     ~sccache:(Cacio.sccache ())
     ["eval $(opam env)"; "make -C docs " ^ target]
 
-let job_manuals =
-  CI.job
-    "manuals"
-    ~__POS__
-    ~image:Tezos_ci.Images.CI.test
-    ~stage:Build
-    ~description:
-      "Build the command-line interface manuals (man pages) of Octez \
-       executables."
-    ~needs_legacy:
-      (* It's ok to assume Before_merging here because we only care about the job name. *)
-      [
-        ( Artifacts,
-          Tezos_ci_jobs.Code_verification.job_build_x86_64_release
-            Before_merging );
-        ( Artifacts,
-          Tezos_ci_jobs.Code_verification.job_build_x86_64_extra_dev
-            Before_merging );
-      ]
-    ~only_if_changed:Files.odoc
-    ~force_if_label:["ci--docs"]
-    ~artifacts:
-      (Gitlab_ci.Util.artifacts
-         ~expire_in:(Duration (Weeks 1))
-         [
-           "docs/*/octez-*.html";
-           "docs/api/octez-*.txt";
-           "docs/developer/metrics.csv";
-           "docs/developer/rollup_metrics.csv";
-           "docs/user/node-config.json";
-         ])
-    ["eval $(opam env)"; "make -C docs -j octez-gen"]
-
 let job_docgen =
   CI.job
     "docgen"
@@ -178,14 +145,21 @@ let job_build_all =
     ~__POS__
     ~image:Tezos_ci.Images.CI.test
     ~stage:Build
-    ~description:"Build the RSTs. Include material from previous build jobs."
+    ~description:
+      "Build the RSTs and command-line interface manuals (man pages) of Octez \
+       executables. Include material from previous build jobs."
     ~only_if_changed:Files.odoc
     ~force_if_label:["ci--docs"]
-    ~needs:
+    ~needs:[(Artifacts, job_odoc mode); (Artifacts, job_docgen)]
+    ~needs_legacy:
+      (* It's ok to assume Before_merging here because we only care about the job name. Needed for the man pages of Octez executables. *)
       [
-        (Artifacts, job_odoc mode);
-        (Artifacts, job_manuals);
-        (Artifacts, job_docgen);
+        ( Artifacts,
+          Tezos_ci_jobs.Code_verification.job_build_x86_64_release
+            Before_merging );
+        ( Artifacts,
+          Tezos_ci_jobs.Code_verification.job_build_x86_64_extra_dev
+            Before_merging );
       ]
     ~artifacts:
       (Gitlab_ci.Util.artifacts
@@ -195,6 +169,8 @@ let job_build_all =
          ["docs/_build/"])
     [
       "eval $(opam env)";
+      (* Build the command-line interface manuals (man pages) of Octez executables. *)
+      "make -C docs -j octez-gen";
       ". $HOME/.venv/bin/activate";
       "make -C docs -j sphinx";
       "make -C docs -j _build/octezdoc.txt";
@@ -210,12 +186,7 @@ let job_linkcheck =
     ~description:"Check links in the documentation."
     ~only_if_changed:Files.odoc
     ~force_if_label:["ci--docs"]
-    ~needs:
-      [
-        (Artifacts, job_manuals);
-        (Artifacts, job_docgen);
-        (Artifacts, job_build_all mode);
-      ]
+    ~needs:[(Artifacts, job_docgen); (Artifacts, job_build_all mode)]
     ~allow_failure:Yes
     [
       ". ./scripts/version.sh";
