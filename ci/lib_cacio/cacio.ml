@@ -41,9 +41,9 @@ type sccache_config = {
 
 let sccache ?error_log ?log ?policy () = {error_log; log; policy}
 
-type dune_cache_config = {pipeline_type : Tezos_ci.Cache.pipeline_type option}
+type dune_cache_config = {pipeline_type : Tezos_ci.Cache.pipeline_type}
 
-let dune_cache ?pipeline_type () = {pipeline_type}
+let dune_cache ~pipeline_type () = {pipeline_type}
 
 (* Conditions are disjunctions: the job is included in the pipeline if
    ANY file in [changed] changed, or if the merge request has ANY of the [label]s. *)
@@ -494,7 +494,7 @@ let convert_graph ?(interruptible_pipeline = true)
                 match dune_cache with
                 | None -> job
                 | Some {pipeline_type} ->
-                    Tezos_ci.Cache.enable_dune_cache ?pipeline_type job
+                    Tezos_ci.Cache.enable_dune_cache ~pipeline_type job
               in
               Tezos_ci.job
                 ~__POS__:source_location

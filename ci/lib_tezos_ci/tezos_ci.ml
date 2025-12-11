@@ -1474,7 +1474,7 @@ let job_docker_authenticated ?(skip_docker_initialization = false)
 module Cache = struct
   type pipeline_type = Cache_pipeline | Regular_pipeline
 
-  let enable_dune_cache ?(pipeline_type = Regular_pipeline) job =
+  let enable_dune_cache ~pipeline_type job =
     let path = "$CI_PROJECT_DIR/_dune_cache" in
     let policy =
       match pipeline_type with

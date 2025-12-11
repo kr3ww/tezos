@@ -198,7 +198,7 @@ module Cache : sig
 
     *)
 
-  val enable_dune_cache : ?pipeline_type:pipeline_type -> tezos_job -> tezos_job
+  val enable_dune_cache : pipeline_type:pipeline_type -> tezos_job -> tezos_job
 
   (** Add variable enabling sccache.
 

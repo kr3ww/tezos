@@ -66,7 +66,7 @@ type dune_cache_config
 
     See {!Tezos_ci.Cache.enable_dune_cache}. *)
 val dune_cache :
-  ?pipeline_type:Tezos_ci.Cache.pipeline_type -> unit -> dune_cache_config
+  pipeline_type:Tezos_ci.Cache.pipeline_type -> unit -> dune_cache_config
 
 (** Pipeline jobs.
 
