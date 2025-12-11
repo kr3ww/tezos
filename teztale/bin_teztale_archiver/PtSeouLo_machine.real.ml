@@ -398,13 +398,54 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                           balance_updates = _;
                         });
                }) ->
+            let committee_with_dal_content =
+              match protocol_data with
+              | Protocol.Alpha_context.Operation_data {contents; _} -> (
+                  match contents with
+                  | Single
+                      (Attestations_aggregate {committee = dal_committee; _}) ->
+                      List.fold_left
+                        (fun (acc, dal_list) (ck, power) ->
+                          let dal_slots, remianing =
+                            match dal_list with
+                            | (_slot, dal_content_opt) :: rest ->
+                                let dal_attested_slots =
+                                  dal_attested_slots_of_dal_content
+                                    ~number_of_slots
+                                    dal_content_opt
+                                in
+                                (dal_attested_slots, rest)
+                            | [] -> ([], [])
+                          in
+                          (((ck, power), dal_slots) :: acc, remianing))
+                        ([], dal_committee)
+                        committee
+                      |> fst |> List.rev
+                  | _ -> List.map (fun x -> (x, [])) committee)
+            in
             return
-            @@ consensus_ops_from_aggregate
+            @@ List.fold_left
+                 (fun acc
+                      ( ((ck : Protocol.Alpha_context.Consensus_key.t), power),
+                        dal_attested_slots )
+                    ->
+                   Consensus_ops.
+                     {
+                       op =
+                         {
+                           hash;
+                           round = Some (get_attestation_round protocol_data);
+                           kind = Consensus_ops.Attestation;
+                         };
+                       delegate =
+                         Tezos_crypto.Signature.Of_V2.public_key_hash
+                           ck.delegate;
+                       power;
+                       dal_attested_slots;
+                     }
+                   :: acc)
                  acc
-                 hash
-                 protocol_data
-                 committee
-                 Consensus_ops.Attestation
+                 committee_with_dal_content
         | Receipt
             (Protocol.Apply_results.Operation_metadata
                {
