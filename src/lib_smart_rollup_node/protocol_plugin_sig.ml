@@ -29,7 +29,7 @@ module type RPC_DIRECTORY = sig
   (** The RPC directory, specific to blocks of the protocol, for this rollup
       node. *)
   val block_directory :
-    Node_context.rw ->
+    Rpc_context.rw ->
     (unit * Rollup_node_services.Arg.block_id) Tezos_rpc.Directory.t
 end
 

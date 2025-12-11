@@ -70,9 +70,10 @@ let set_simulation_kernel_log ?log_kernel_debug_file
   in
   return {node_ctxt with kernel_debug_logger; finaliser}
 
-let start_simulation node_ctxt ~reveal_map ?log_kernel_debug_file
+let start_simulation rpc_ctxt ~reveal_map ?log_kernel_debug_file
     (Layer1.{hash; level} as head) =
   let open Lwt_result_syntax in
+  let node_ctxt = Rpc_context.node_ctxt rpc_ctxt in
   let*! node_ctxt =
     set_simulation_kernel_log ?log_kernel_debug_file node_ctxt
   in
@@ -89,7 +90,7 @@ let start_simulation node_ctxt ~reveal_map ?log_kernel_debug_file
       (* This is before we have interpreted the boot sector, so we start
          with an empty context in genesis *)
       return (Context.empty node_ctxt.context)
-    else Node_context.checkout_context node_ctxt hash
+    else Node_context.checkout_context (Rpc_context.node_ctxt rpc_ctxt) hash
   in
   let* state =
     Interpreter.state_of_head (module (val plugin)) node_ctxt ctxt head

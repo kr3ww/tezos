@@ -84,6 +84,9 @@ val readonly : _ index -> [`Read] index
 
 val readonly_context : _ t -> ro
 
+val readonly_index :
+  < index : _ ; state : 'a > t -> < index : [`Read] ; state : 'a > t
+
 val access_mode_state : < index : _ ; state : 'a > t -> 'a Access_mode.t
 
 (** [checkout ctxt hash] checkouts the content that corresponds to the commit
@@ -95,6 +98,11 @@ val checkout :
 
 (** [empty ctxt] is the context with an empty content for the repository [ctxt]. *)
 val empty : 'a index -> < index : 'a ; state : [`Read | `Write] > t
+
+val copy :
+  'a Access_mode.t ->
+  < index : 'index_access ; state : _ > t ->
+  < index : 'index_access ; state : 'a > t
 
 (** [commit ?message context] commits content of the context [context] on disk,
     and return the commit hash. *)

@@ -25,10 +25,10 @@
 
 (** The RPC top level directory (without the block directory) for this rollup
     node. *)
-val top_directory : Node_context.rw -> unit Tezos_rpc.Directory.t
+val top_directory : Rpc_context.rw -> unit Tezos_rpc.Directory.t
 
 (** The full RPC directory for the protocol agnostic rollup node. *)
-val directory : Node_context.rw -> unit Tezos_rpc.Directory.t
+val directory : Rpc_context.rw -> unit Tezos_rpc.Directory.t
 
 (** Generate the OpenAPI description for the RPC API of the node. If [protocol]
     is not specified, the API will be generated for the newest protocol. *)
@@ -38,7 +38,7 @@ val generate_openapi :
   Ezjsonm.value tzresult Lwt.t
 
 val build_block_subdirectory :
-  Node_context.rw ->
+  Rpc_context.rw ->
   (unit * Rollup_node_services.Arg.block_id) Tezos_rpc.Directory.t
 
 (** {2 Exported directories for protocol plugins} *)
@@ -46,11 +46,11 @@ val build_block_subdirectory :
 module Make_block_directory (X : sig end) :
   Rpc_directory_helpers.SUBDIRECTORY
     with type prefix := unit * Rollup_node_services.Arg.block_id
-     and type context := Node_context.rw
-     and type subcontext := Node_context.ro * Block_hash.t
+     and type context := Rpc_context.rw
+     and type subcontext := Rpc_context.ro * Block_hash.t
 
 module Make_block_helpers_directory (X : sig end) :
   Rpc_directory_helpers.SUBDIRECTORY
     with type prefix := unit * Rollup_node_services.Arg.block_id
-     and type context := Node_context.rw
-     and type subcontext := Node_context.rw * Block_hash.t
+     and type context := Rpc_context.rw
+     and type subcontext := Rpc_context.rw * Block_hash.t

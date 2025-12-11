@@ -139,6 +139,10 @@ let readonly_context
   Context
     {o with index = Pvm_Context_Impl.readonly index; state_access = Read_only}
 
+let readonly_index
+    (Context ({pvm_context_impl = (module Pvm_Context_Impl); index; _} as o)) =
+  Context {o with index = Pvm_Context_Impl.readonly index}
+
 let access_mode_state (Context {state_access; _}) = state_access
 
 let checkout
@@ -188,6 +192,11 @@ let empty
       state;
       state_access = Read_write;
     }
+
+let copy state_access
+    (Context ({pvm_context_impl = (module Pvm_Context_Impl); state; _} as o)) =
+  Context
+    {o with state = Pvm_Context_Impl.(from_imm @@ to_imm state); state_access}
 
 let commit ?message
     (Context {pvm_context_impl = (module Pvm_Context_Impl); index; state; _} :

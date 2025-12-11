@@ -34,8 +34,8 @@ type genesis_info = Metadata.genesis_info = {
 
 type context_status = Valid | Dirty
 
-type context_state = {
-  ctxt : Context.rw;
+type 'index context_state = {
+  ctxt : < index : 'index ; state : Access_mode.rw > Context.t;
   status : context_status;
   block : Layer1.header;
 }

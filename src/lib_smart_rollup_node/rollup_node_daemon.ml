@@ -30,7 +30,7 @@ type state = {
   rpc_server : Rpc_server.t;
   configuration : Configuration.t;
   node_ctxt : Node_context.rw;
-  current_ctxt : Node_context.context_state option Reference.rw;
+  current_ctxt : Access_mode.rw Node_context.context_state option Reference.rw;
 }
 
 let is_before_origination (node_ctxt : _ Node_context.t)
@@ -983,7 +983,8 @@ let run ~data_dir ~irmin_cache_size (configuration : Configuration.t)
       configuration
   in
   let current_ctxt = Reference.new_ None in
-  let dir = Rpc_directory.directory node_ctxt in
+  let rpc_ctxt = Rpc_context.make node_ctxt current_ctxt in
+  let dir = Rpc_directory.directory rpc_ctxt in
   let* rpc_server =
     Rpc_server.start
       ~rpc_addr:configuration.rpc_addr

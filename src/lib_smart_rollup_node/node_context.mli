@@ -46,8 +46,9 @@ type context_status = Valid | Dirty
 
     In particular, when [status = Dirty], [ctxt] is being evaluated for [block]
     and may be in an intermediate state. *)
-type context_state = {
-  ctxt : Context.rw;  (** The mutable context with read-write PVM state. *)
+type 'index context_state = {
+  ctxt : < index : 'index ; state : Access_mode.rw > Context.t;
+      (** The mutable context with read-write PVM state. *)
   status : context_status;
       (** Whether this context is fully committed or still being evaluated. *)
   block : Layer1.header;  (** The block this context corresponds to. *)
