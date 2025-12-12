@@ -151,7 +151,14 @@ let () =
     |> Env.add
          p_dev
          ~key:"flags"
-         Dune.[S ":standard"; S "-w"; S warnings_for_dev]
+         Dune.
+           [
+             S ":standard";
+             S "-w";
+             S warnings_for_dev;
+             S "-ccopt";
+             S "-Wno-maybe-uninitialized";
+           ]
   in
   let dune =
     Dune.
