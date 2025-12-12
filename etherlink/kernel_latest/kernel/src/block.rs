@@ -1035,12 +1035,11 @@ mod tests {
 
     fn assert_current_block_reading_validity<Host: Runtime>(
         host: &mut Host,
-        chain_config: &impl ChainConfigTrait,
+        chain_config: &EvmChainConfig,
     ) {
-        match block_storage::read_current(
+        match block_storage::read_current_evm_block(
             host,
             &chain_config.storage_root_path(),
-            &chain_config.get_chain_family(),
         ) {
             Ok(_) => (),
             Err(e) => {

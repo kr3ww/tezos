@@ -27,6 +27,7 @@ use crate::storage::{
 use primitive_types::U256;
 use revm_etherlink::storage::block::BLOCKS_STORED;
 use revm_etherlink::storage::version::{store_evm_version, EVMVersion};
+use tezos_ethereum::block::EthBlock;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup::storage::path::RefPath;
@@ -79,8 +80,6 @@ mod legacy {
     // functions. The legacy semantics of these functions is needed in
     // some migration step to access the storage using the fields
     // which were present at the time.
-
-    use crate::chains::ChainFamily;
 
     use super::*;
     use primitive_types::{H160, H256};
@@ -289,12 +288,11 @@ mod legacy {
     pub fn read_current(
         host: &mut impl Runtime,
         root: &impl Path,
-        chain_family: &ChainFamily,
-    ) -> anyhow::Result<L2Block> {
+    ) -> anyhow::Result<EthBlock> {
         let hash = read_current_hash(host, root)?;
         let block_path = path(root, hash)?;
         let bytes = &host.store_read_all(&block_path)?;
-        let block_from_bytes = L2Block::try_from_bytes(chain_family, bytes)?;
+        let block_from_bytes = EthBlock::from_bytes(bytes)?;
         Ok(block_from_bytes)
     }
 }
@@ -474,11 +472,7 @@ fn migrate_to<Host: Runtime>(
         }
         StorageVersion::V27 => {
             // Initialize the next_blueprint_info field
-            match legacy::read_current(
-                host,
-                &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
-                &crate::chains::ChainFamily::Evm,
-            ) {
+            match legacy::read_current(host, &ETHERLINK_SAFE_STORAGE_ROOT_PATH) {
                 Ok(block) => {
                     store_current_block_header(host, &block.into())?;
                     Ok(MigrationStatus::Done)
@@ -623,8 +617,7 @@ fn migrate_to<Host: Runtime>(
                     )?,
                     &hash_path,
                 )?)?;
-                let block_from_bytes =
-                    L2Block::try_from_bytes(&crate::chains::ChainFamily::Evm, &block)?;
+                let block_from_bytes = EthBlock::from_bytes(&block)?;
                 allow_path_not_found(host.store_delete(&concat(
                     &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
                     &RefPath::assert_from(b"/blocks"),
@@ -632,7 +625,7 @@ fn migrate_to<Host: Runtime>(
                 store_current(
                     host,
                     &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
-                    &block_from_bytes,
+                    &L2Block::Etherlink(Box::new(block_from_bytes)),
                 )?;
             } else {
                 allow_path_not_found(host.store_delete(&concat(
