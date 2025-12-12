@@ -7,12 +7,10 @@ use crate::operation_result::OperationDataAndMetadata;
 use primitive_types::H256;
 use tezos_crypto_rs::blake2b::digest_256;
 use tezos_data_encoding::enc as tezos_enc;
-use tezos_data_encoding::nom::{self as tezos_nom};
 use tezos_enc::{BinError, BinWriter};
-use tezos_nom::NomReader;
 use tezos_smart_rollup::types::Timestamp;
 
-#[derive(PartialEq, Debug, BinWriter, NomReader)]
+#[derive(PartialEq, Debug, BinWriter)]
 pub struct AppliedOperation {
     // OperationHash are 32 bytes long
     pub hash: OperationHash,
@@ -22,7 +20,7 @@ pub struct AppliedOperation {
 }
 
 // WIP: This structure will evolve to look like Tezos block
-#[derive(PartialEq, Debug, BinWriter, NomReader)]
+#[derive(PartialEq, Debug, BinWriter)]
 pub struct TezBlock {
     pub hash: BlockHash,
     pub number: BlockNumber,
