@@ -116,6 +116,8 @@ let record_participation ctxt delegate tb_slot ~dal_power slot_availability =
         return ctxt
       else
         let attestation_lag = Constants.dal_attestation_lag ctxt in
+        let attestation_lags = Constants.dal_attestation_lags ctxt in
+        let number_of_slots = Constants.dal_number_of_slots ctxt in
         let number_of_slots_attested_by_delegate =
           match
             Slot.Map.find_opt tb_slot (Dal.Attestations.attestations ctxt)
@@ -125,7 +127,11 @@ let record_participation ctxt delegate tb_slot ~dal_power slot_availability =
               (* Note: there is no double-counting because [dal_attestations] are
                  different in each block. *)
               Dal.Slot_availability.(
-                intersection slot_availability delegate_attestations
+                intersection
+                  slot_availability
+                  delegate_attestations
+                  ~number_of_slots
+                  ~attestation_lags
                 |> number_of_attested_slots ~number_of_lags:attestation_lag)
         in
         let number_of_protocol_attested_slots =

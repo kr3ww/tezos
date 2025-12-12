@@ -137,8 +137,6 @@ let number_of_attested_slots t ~number_of_lags =
   let prefix_ones = count_prefix_ones 0 0 in
   total_bits - prefix_ones
 
-let intersection _ = assert false
-
 type attestation = t
 
 (** Slot availability represents the protocol's attestation result for a block.
@@ -156,7 +154,70 @@ module Slot_availability = struct
 
   let number_of_attested_slots = number_of_attested_slots
 
-  let intersection = Bitset.inter
+  let intersection sa attestations ~number_of_slots ~attestation_lags =
+    (* Intersection between Slot_availability.t and Dal_attestations_repr.t
+
+       The indexing differs:
+       - Slot_availability.t (sa): lag_index i corresponds to lag (i+1)
+       - Dal_attestations_repr.t (attestations): lag_index i corresponds to attestation_lags[i]
+
+       For each lag value in attestation_lags:
+       1. Find the lag_index in attestations (position in attestation_lags list)
+       2. Find the lag_index in sa (which is lag - 1)
+       3. For each slot, check if attested in both
+       4. Commit to result at the sa lag_index *)
+    let number_of_lags_att = List.length attestation_lags in
+    (* For sa: number_of_lags_sa = max(attestation_lags) since lag_index i corresponds to lag (i+1) *)
+    let number_of_lags_sa =
+      match attestation_lags with
+      | [] -> 0
+      | _ -> List.fold_left Compare.Int.max 0 attestation_lags
+    in
+    if Compare.Int.(number_of_lags_sa = 0) then empty
+    else
+      (* Build result by iterating through each lag in attestation_lags *)
+      let _, result =
+        List.fold_left
+          (fun (att_lag_index, result) lag ->
+            (* sa uses lag_index = lag - 1 *)
+            let sa_lag_index = lag - 1 in
+
+            (* For each slot, check if attested in both and commit to result *)
+            let result =
+              List.fold_left
+                (fun result slot_index ->
+                  let sa_attested =
+                    is_attested
+                      sa
+                      ~number_of_slots
+                      ~number_of_lags:number_of_lags_sa
+                      ~lag_index:sa_lag_index
+                      slot_index
+                  in
+                  let att_attested =
+                    is_attested
+                      attestations
+                      ~number_of_slots
+                      ~number_of_lags:number_of_lags_att
+                      ~lag_index:att_lag_index
+                      slot_index
+                  in
+                  if sa_attested && att_attested then
+                    commit
+                      result
+                      ~number_of_slots
+                      ~number_of_lags:number_of_lags_sa
+                      ~lag_index:sa_lag_index
+                      slot_index
+                  else result)
+                result
+                (Dal_slot_index_repr.all_slots ~number_of_slots)
+            in
+            (att_lag_index + 1, result))
+          (0, empty)
+          attestation_lags
+      in
+      result
 end
 
 module Accountability = struct

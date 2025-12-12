@@ -126,9 +126,6 @@ val weight : t -> int
     slots in the given attestations. *)
 val number_of_attested_slots : t -> number_of_lags:int -> int
 
-(** TODO-DL: remove? [intersection a1 a2] returns the slots attested in both [a1] and [a2]. *)
-val intersection : t -> t -> t
-
 (** Type alias for use in submodules. *)
 type attestation = t
 
@@ -175,9 +172,15 @@ module Slot_availability : sig
   (** [number_of_attested_slots t ~number_of_lags] returns the number of attested slots. *)
   val number_of_attested_slots : t -> number_of_lags:int -> int
 
-  (** [intersection slot_availability attestation] returns the slots attested in both
-      [sa] and [attestation]. *)
-  val intersection : t -> attestation -> t
+  (** [intersection sa attestations ~number_of_slots ~attestation_lags] returns
+      the slots attested in both [sa] and [attestations].
+
+      Note: [sa] uses indices 0..n-1 corresponding to lags 1..n, while
+      [attestations] uses indices based on positions in [attestation_lags].
+      The [attestation_lags] parameter is needed to map between these indexing
+      schemes. *)
+  val intersection :
+    t -> attestation -> number_of_slots:int -> attestation_lags:int list -> t
 end
 
 (** This module is used to record the shard attestations.
