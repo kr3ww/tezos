@@ -23,13 +23,16 @@ let build_endpoint ?path ~runner ~dns_domain port =
 type proxy_internal_info = {port : int; path : string option}
 
 type proxy_info =
-  | No_proxy of proxy_internal_info
+  | No_proxy of {internal_info : proxy_internal_info; agent : Agent.t}
   | Proxy of {
       dns_domain : string;
       external_port : int;
       internal_info : proxy_internal_info;
       activate_ssl : bool;
+      agent : Agent.t;
     }
+
+let agent_of_proxy = function No_proxy {agent; _} | Proxy {agent; _} -> agent
 
 (* There are several dual functions that include either [internal] or [external]
    in their name, and that are used by services to fetch the end-point of other
@@ -42,7 +45,7 @@ type proxy_info =
      node, which means its external end-point. *)
 
 let proxy_internal_info = function
-  | No_proxy internal_info | Proxy {internal_info; _} -> internal_info
+  | No_proxy {internal_info; _} | Proxy {internal_info; _} -> internal_info
 
 let proxy_internal_port proxy_info = (proxy_internal_info proxy_info).port
 
@@ -53,16 +56,18 @@ let proxy_internal_endpoint proxy_info =
   Client.Foreign_endpoint (Endpoint.make ?path ~host ~scheme ~port ())
 
 let proxy_external_endpoint ~runner = function
-  | No_proxy {port; path} -> build_endpoint ?path ~runner ~dns_domain:None port
-  | Proxy {dns_domain; external_port; activate_ssl; internal_info = _} ->
+  | No_proxy {internal_info = {port; path}; _} ->
+      build_endpoint ?path ~runner ~dns_domain:None port
+  | Proxy
+      {dns_domain; external_port; activate_ssl; internal_info = _; agent = _} ->
       let scheme = if activate_ssl then "https" else "http" in
       Client.Foreign_endpoint
         (Endpoint.make ~host:dns_domain ~scheme ~port:external_port ())
 
-let nginx_reverse_proxy_config ~agent ~proxy =
+let nginx_reverse_proxy_config ~proxy =
   match proxy with
   | No_proxy _ -> Lwt.return_nil
-  | Proxy {dns_domain; external_port; activate_ssl; internal_info = _} ->
+  | Proxy {dns_domain; external_port; activate_ssl; internal_info = _; agent} ->
       let internal_endpoint = proxy_internal_endpoint proxy in
       let proxy_pass =
         (* The trailing / is mandatory, otherwise the reverse proxy
@@ -100,7 +105,7 @@ let make_proxy agent ~path ~dns_domain public_port activate_ssl =
   | None ->
       (* No DNS so no proxy, so we must use the public port. *)
       let public_port = port_of_option agent public_port in
-      No_proxy {port = public_port; path}
+      No_proxy {internal_info = {port = public_port; path}; agent}
   | Some dns_domain when Option.is_some public_port ->
       Test.fail
         "Setting a public port is only allowed for non-proxy localhost mode, \
@@ -118,6 +123,7 @@ let make_proxy agent ~path ~dns_domain public_port activate_ssl =
           dns_domain;
           external_port = public_port;
           activate_ssl;
+          agent;
         }
 
 type sequencer_endpoint =
@@ -260,7 +266,8 @@ let git_clone agent ?branch repo_url directory =
     @ (match branch with None -> [] | Some branch -> ["-b"; branch])
     @ [repo_url; directory])
 
-let init_tzkt ~tzkt_proxy ~agent ~sequencer_endpoint ~time_between_blocks =
+let init_tzkt ~tzkt_proxy ~sequencer_endpoint ~time_between_blocks =
+  let agent = agent_of_proxy tzkt_proxy in
   (* Set of functions helpful for Tzkt setup *)
   let run = run agent in
   let tezlink_sandbox_endpoint =
@@ -434,8 +441,9 @@ let create_env_file ~agent destination env =
   let* (_ : string) = Agent.copy agent ~source:temp_file ~destination in
   unit
 
-let init_faucet_backend ~agent ~sequencer_endpoint ~faucet_private_key
+let init_faucet_backend ~sequencer_endpoint ~faucet_private_key
     ~faucet_api_proxy =
+  let agent = agent_of_proxy faucet_api_proxy in
   let tezlink_sandbox_endpoint =
     sequencer_internal_endpoint sequencer_endpoint
   in
@@ -481,8 +489,9 @@ let init_faucet_backend ~agent ~sequencer_endpoint ~faucet_private_key
   let runner = Agent.runner agent in
   Faucet_backend_process.run ?runner ~path:faucet_backend_dir ()
 
-let init_bridge_frontend ~agent ~network ~l1_endpoint ~bridge_contract
-    ~tzkt_api_url ~rollup ~bridge_proxy =
+let init_bridge_frontend ~network ~l1_endpoint ~bridge_contract ~tzkt_api_url
+    ~rollup ~bridge_proxy =
+  let agent = agent_of_proxy bridge_proxy in
   let bridge_frontend_port = proxy_internal_port bridge_proxy in
   let bridge_dir = "bridge-tezlink" in
   (* Clone bridge frontend *)
@@ -514,8 +523,9 @@ let init_bridge_frontend ~agent ~network ~l1_endpoint ~bridge_contract
     ~port:bridge_frontend_port
     ()
 
-let init_faucet_frontend ~faucet_api_proxy ~agent ~sequencer_endpoint
-    ~faucet_pkh ~tzkt_proxy ~faucet_frontend_proxy =
+let init_faucet_frontend ~faucet_api_proxy ~sequencer_endpoint ~faucet_pkh
+    ~tzkt_proxy ~faucet_frontend_proxy =
+  let agent = agent_of_proxy faucet_frontend_proxy in
   let runner = Agent.runner agent in
   let faucet_api = proxy_external_endpoint ~runner faucet_api_proxy in
   let tezlink_sandbox_endpoint =
@@ -658,7 +668,8 @@ index 1d28850f..fbd54ed7 100644
     rpc_url
     tzkt_api_url
 
-let init_umami agent ~sequencer_endpoint ~tzkt_proxy ~umami_proxy =
+let init_umami ~sequencer_endpoint ~tzkt_proxy ~umami_proxy =
+  let agent = agent_of_proxy umami_proxy in
   let runner = Agent.runner agent in
   let external_tzkt_api_endpoint = proxy_external_endpoint ~runner tzkt_proxy in
   let rpc_url = sequencer_external_endpoint ~runner sequencer_endpoint in
@@ -684,7 +695,8 @@ let init_umami agent ~sequencer_endpoint ~tzkt_proxy ~umami_proxy =
 
 let init_tezlink_sequencer (cloud : Cloud.t) (name : string)
     ~(sequencer_proxy : proxy_info) (verbose : bool)
-    (time_between_blocks : Evm_node.time_between_blocks) agent =
+    (time_between_blocks : Evm_node.time_between_blocks) =
+  let agent = agent_of_proxy sequencer_proxy in
   let chain_id = 1 in
   let () = toplog "Initializing the tezlink scenario" in
   let tezlink_config = Temp.file "l2-tezlink-config.yaml" in
@@ -791,15 +803,16 @@ let add_service cloud ~name ~url =
   let () = toplog "New service: %s: %s" name url in
   Cloud.add_service cloud ~name ~url
 
-let add_proxy_service cloud runner name ?(url = Fun.id) proxy =
+let add_proxy_service cloud name ?(url = Fun.id) proxy =
+  let runner = Agent.runner (agent_of_proxy proxy) in
   let endpoint =
     Client.string_of_endpoint (proxy_external_endpoint ~runner proxy)
   in
   add_service cloud ~name ~url:(url endpoint)
 
-let add_services cloud runner ~sequencer_endpoint ~tzkt_proxy_opt
-    ~faucet_proxys_opt ~umami_proxys_opt ~bridge_proxy_opt =
-  let add_proxy_service = add_proxy_service cloud runner in
+let add_services cloud ~sequencer_endpoint ~tzkt_proxy_opt ~faucet_proxys_opt
+    ~umami_proxys_opt ~bridge_proxy_opt =
+  let add_proxy_service = add_proxy_service cloud in
   let* () =
     let name_check = "Check Tezlink RPC endpoint" in
     let name_endpoint = "Tezlink RPC endpoint" in
@@ -865,9 +878,9 @@ type dns_domains = {
   bridge_domain : string;
 }
 
-let nginx_config_of_proxy_opt agent = function
+let nginx_config_of_proxy_opt = function
   | None -> Lwt.return_nil
-  | Some proxy -> nginx_reverse_proxy_config ~agent ~proxy
+  | Some proxy -> nginx_reverse_proxy_config ~proxy
 
 let register (module Cli : Scenarios_cli.Tezlink) =
   let () = toplog "Parsing CLI done" in
@@ -892,7 +905,6 @@ let register (module Cli : Scenarios_cli.Tezlink) =
             else Test.fail ~__LOC__ "Agent not found: %s" name
         | Some agent -> agent
       in
-      let runner = Agent.runner tezlink_sequencer_agent in
       if
         Tezt_cloud.Tezt_cloud_cli.(
           (not proxy) && localhost && not (List.is_empty dns_domains))
@@ -1010,7 +1022,6 @@ let register (module Cli : Scenarios_cli.Tezlink) =
       let* () =
         add_services
           cloud
-          runner
           ~sequencer_endpoint
           ~tzkt_proxy_opt
           ~faucet_proxys_opt
@@ -1027,7 +1038,6 @@ let register (module Cli : Scenarios_cli.Tezlink) =
               ~sequencer_proxy
               Cli.verbose
               Cli.time_between_blocks
-              tezlink_sequencer_agent
         | External _ -> unit
       and* () =
         match tzkt_proxy_opt with
@@ -1036,18 +1046,13 @@ let register (module Cli : Scenarios_cli.Tezlink) =
             let () = toplog "Starting TzKT" in
             init_tzkt
               ~tzkt_proxy
-              ~agent:tezlink_sequencer_agent
               ~sequencer_endpoint
               ~time_between_blocks:Cli.time_between_blocks
       and* () =
         match umami_proxys_opt with
         | None -> unit
         | Some {tzkt_proxy; umami_proxy} ->
-            init_umami
-              tezlink_sequencer_agent
-              ~sequencer_endpoint
-              ~tzkt_proxy
-              ~umami_proxy
+            init_umami ~sequencer_endpoint ~tzkt_proxy ~umami_proxy
       and* () =
         match faucet_proxys_opt with
         | None -> unit
@@ -1062,14 +1067,12 @@ let register (module Cli : Scenarios_cli.Tezlink) =
             in
             let* () =
               init_faucet_backend
-                ~agent:tezlink_sequencer_agent
                 ~sequencer_endpoint
                 ~faucet_private_key
                 ~faucet_api_proxy
             in
             let* () =
               init_faucet_frontend
-                ~agent:tezlink_sequencer_agent
                 ~faucet_api_proxy
                 ~sequencer_endpoint
                 ~faucet_pkh
@@ -1093,7 +1096,6 @@ let register (module Cli : Scenarios_cli.Tezlink) =
             in
             let _ =
               init_bridge_frontend
-                ~agent:tezlink_sequencer_agent
                 ~network:Cli.l1_network
                 ~l1_endpoint:Cli.l1_endpoint
                 ~bridge_contract
@@ -1107,19 +1109,15 @@ let register (module Cli : Scenarios_cli.Tezlink) =
         let* rpc_nginx_config =
           match sequencer_endpoint with
           | Internal sequencer_proxy ->
-              nginx_reverse_proxy_config
-                ~agent:tezlink_sequencer_agent
-                ~proxy:sequencer_proxy
+              nginx_reverse_proxy_config ~proxy:sequencer_proxy
           | External _ -> Lwt.return_nil
         in
-        let* tzkt_nginx_config =
-          nginx_config_of_proxy_opt tezlink_sequencer_agent tzkt_proxy_opt
-        in
+        let* tzkt_nginx_config = nginx_config_of_proxy_opt tzkt_proxy_opt in
         let* faucet_api_nginx_config =
           let faucet_api_proxy =
             Option.map (fun proxys -> proxys.faucet_api_proxy) faucet_proxys_opt
           in
-          nginx_config_of_proxy_opt tezlink_sequencer_agent faucet_api_proxy
+          nginx_config_of_proxy_opt faucet_api_proxy
         in
         let* faucet_nginx_config =
           let faucet_proxy =
@@ -1127,17 +1125,15 @@ let register (module Cli : Scenarios_cli.Tezlink) =
               (fun proxys -> proxys.faucet_frontend_proxy)
               faucet_proxys_opt
           in
-          nginx_config_of_proxy_opt tezlink_sequencer_agent faucet_proxy
+          nginx_config_of_proxy_opt faucet_proxy
         in
         let* umami_nginx_config =
           let umami_proxy =
             Option.map (fun proxys -> proxys.umami_proxy) umami_proxys_opt
           in
-          nginx_config_of_proxy_opt tezlink_sequencer_agent umami_proxy
+          nginx_config_of_proxy_opt umami_proxy
         in
-        let* bridge_nginx_config =
-          nginx_config_of_proxy_opt tezlink_sequencer_agent bridge_proxy_opt
-        in
+        let* bridge_nginx_config = nginx_config_of_proxy_opt bridge_proxy_opt in
         match
           rpc_nginx_config @ tzkt_nginx_config @ faucet_api_nginx_config
           @ faucet_nginx_config @ umami_nginx_config @ bridge_nginx_config
