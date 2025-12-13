@@ -50,6 +50,11 @@ type code_verification_pipeline =
   | Schedule_extended_test
   | Merge_train
 
+let cache_pipeline_type pipeline_type =
+  match pipeline_type with
+  | Schedule_extended_test -> Tezos_ci.Cache.Cache_pipeline
+  | Before_merging | Merge_train -> Tezos_ci.Cache.Regular_pipeline
+
 let code_verification_pipeline_name = function
   | Before_merging -> "before_merging"
   | Schedule_extended_test -> "schedule_extended_test"
@@ -184,7 +189,7 @@ let job_build_x86_64_extra_dev =
     ~rules:(make_rules ~pipeline_type ~changes:changeset_octez_or_doc ())
     ~extra:true
     "script-inputs/dev-executables"
-  |> enable_dune_cache ~key:Pipeline ~policy:Push
+  |> enable_dune_cache ~pipeline_type:(cache_pipeline_type pipeline_type)
 
 let job_build_x86_64_exp =
   depending_on_pipeline_type @@ fun pipeline_type ->
@@ -196,7 +201,7 @@ let job_build_x86_64_exp =
     ~dependencies:(dependencies_needs_start pipeline_type)
     ~rules:(make_rules ~pipeline_type ~changes:changeset_octez_or_doc ())
     "script-inputs/experimental-executables"
-  |> enable_dune_cache ~key:Pipeline ~policy:Push
+  |> enable_dune_cache ~pipeline_type:(cache_pipeline_type pipeline_type)
 
 let build_arm_rules ~pipeline_type =
   make_rules ~pipeline_type ~label:"ci--arm64" ~manual:Yes ()
@@ -312,7 +317,7 @@ let jobs pipeline_type =
           (* Check actual formatting. *)
           "scripts/ci/dune.sh build --profile=dev @fmt";
         ]
-      |> enable_dune_cache
+      |> enable_dune_cache ~pipeline_type:(cache_pipeline_type pipeline_type)
     in
     let job_semgrep : tezos_job =
       job

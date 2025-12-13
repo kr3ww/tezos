@@ -165,6 +165,7 @@ let job_lint_wasm_runtime =
     ]
 
 let job_unit_tests =
+  Cacio.parameterize @@ fun pipeline_type ->
   CI.job
     "unit_tests"
     ~__POS__
@@ -181,7 +182,7 @@ let job_unit_tests =
          ~when_:Always)
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
-    ~dune_cache:(Cacio.dune_cache ())
+    ~dune_cache:(Cacio.dune_cache ~pipeline_type ())
     ~variables:[("DUNE_ARGS", "-j 12")]
     ~retry:{max = 2; when_ = []}
     [". ./scripts/version.sh"; "eval $(opam env)"; "make test-etherlink-unit"]
@@ -281,6 +282,7 @@ let job_mir_tzt =
     ]
 
 let job_build_tezt =
+  Cacio.parameterize @@ fun pipeline_type ->
   CI.job
     "build_tezt"
     ~__POS__
@@ -293,7 +295,7 @@ let job_build_tezt =
          ~when_:On_success
          ~expire_in:(Duration (Days 1))
          ["_build/default/etherlink/tezt/tests/main.exe"])
-    ~dune_cache:(Cacio.dune_cache ~key:Pipeline ())
+    ~dune_cache:(Cacio.dune_cache ~pipeline_type ())
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
     [
@@ -311,11 +313,6 @@ let tezt_job ?(retry_tests = 1) =
   CI.tezt_job
     ~tezt_exe:"etherlink/tezt/tests/main.exe"
     ~only_if_changed:(Changeset.encode Tezos_ci_jobs.Changesets.changeset_octez)
-    ~needs:
-      [
-        (Artifacts, job_build_tezt);
-        (Artifacts, Tezos_ci_jobs.Kernels.job_build_kernels);
-      ]
     ~needs_legacy:
       [
         ( Artifacts,
@@ -328,10 +325,20 @@ let tezt_job ?(retry_tests = 1) =
 
 let job_tezt =
   Cacio.parameterize @@ fun pipeline ->
+  let pipeline_type =
+    match pipeline with
+    | `merge_request -> Tezos_ci.Cache.Regular_pipeline
+    | `scheduled -> Tezos_ci.Cache.Cache_pipeline
+  in
   tezt_job
     ""
     ~__POS__
     ~pipeline
+    ~needs:
+      [
+        (Artifacts, job_build_tezt pipeline_type);
+        (Artifacts, Tezos_ci_jobs.Kernels.job_build_kernels);
+      ]
     ~description:"Run normal Etherlink Tezt tests."
     ~test_selection:
       (Tezos_ci_jobs.Tezt.tests_tag_selector [Not (Has_tag "flaky")])
@@ -341,10 +348,20 @@ let job_tezt =
 
 let job_tezt_slow =
   Cacio.parameterize @@ fun pipeline ->
+  let pipeline_type =
+    match pipeline with
+    | `merge_request -> Tezos_ci.Cache.Regular_pipeline
+    | `scheduled -> Tezos_ci.Cache.Cache_pipeline
+  in
   tezt_job
     "slow"
     ~__POS__
     ~pipeline
+    ~needs:
+      [
+        (Artifacts, job_build_tezt pipeline_type);
+        (Artifacts, Tezos_ci_jobs.Kernels.job_build_kernels);
+      ]
     ~description:"Run Etherlink Tezt tests tagged as slow."
     ~test_selection:(Tezos_ci_jobs.Tezt.tests_tag_selector ~slow:true [])
     ~test_timeout:No_timeout
@@ -354,10 +371,20 @@ let job_tezt_slow =
 
 let job_tezt_extra =
   Cacio.parameterize @@ fun pipeline ->
+  let pipeline_type =
+    match pipeline with
+    | `merge_request -> Tezos_ci.Cache.Regular_pipeline
+    | `scheduled -> Tezos_ci.Cache.Cache_pipeline
+  in
   tezt_job
     "extra"
     ~__POS__
     ~pipeline
+    ~needs:
+      [
+        (Artifacts, job_build_tezt pipeline_type);
+        (Artifacts, Tezos_ci_jobs.Kernels.job_build_kernels);
+      ]
     ~description:"Run Etherlink Tezt tests tagged as extra and not flaky."
     ~test_selection:
       (Tezos_ci_jobs.Tezt.tests_tag_selector
@@ -369,10 +396,20 @@ let job_tezt_extra =
 
 let job_tezt_flaky =
   Cacio.parameterize @@ fun pipeline ->
+  let pipeline_type =
+    match pipeline with
+    | `merge_request -> Tezos_ci.Cache.Regular_pipeline
+    | `scheduled -> Tezos_ci.Cache.Cache_pipeline
+  in
   tezt_job
     "flaky"
     ~__POS__
     ~pipeline
+    ~needs:
+      [
+        (Artifacts, job_build_tezt pipeline_type);
+        (Artifacts, Tezos_ci_jobs.Kernels.job_build_kernels);
+      ]
     ~description:"Run Etherlink Tezt tests tagged as flaky."
     ~allow_failure:Yes
     ~test_selection:(Tezos_ci_jobs.Tezt.tests_tag_selector [Has_tag "flaky"])
@@ -447,7 +484,7 @@ let register () =
       (Manual, job_build_evm_node_static Amd64 Test);
       (Manual, job_build_evm_node_static Arm64 Test);
       (Auto, job_lint_wasm_runtime);
-      (Auto, job_unit_tests);
+      (Auto, job_unit_tests Tezos_ci.Cache.Regular_pipeline);
       (* We rely on the fact that [Tezos_ci_pipelines.Code_verification.job_build_kernels]
          returns an equivalent job for [Before_merging] and [Merge_train]. *)
       (Auto, job_test_kernel);
@@ -481,7 +518,7 @@ let register () =
       (Auto, job_build_evm_node_static Amd64 Test);
       (Auto, job_build_evm_node_static Arm64 Test);
       (Auto, job_lint_wasm_runtime);
-      (Auto, job_unit_tests);
+      (Auto, job_unit_tests Tezos_ci.Cache.Cache_pipeline);
       (Auto, job_test_kernel);
       (Auto, job_test_firehose);
       (Auto, job_test_evm_compatibility);

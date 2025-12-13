@@ -81,9 +81,6 @@ let job_script_test_gen_genesis =
     ~only_if_changed:(Changesets.changeset_octez |> Tezos_ci.Changeset.encode)
     ["eval $(opam env)"; "dune build scripts/gen-genesis/gen_genesis.exe"]
 
-let dune_cache_pull_from_pipeline =
-  Cacio.dune_cache ~key:Pipeline ~policy:Pull ()
-
 (* Add these jobs to the [needs_legacy] of jobs that use [dune_cache_pull_from_pipeline]
    so that the cache is actually available. *)
 let needs_cache_from_x86_64_build_jobs =
@@ -95,6 +92,7 @@ let needs_cache_from_x86_64_build_jobs =
   ]
 
 let job_script_snapshot_alpha_and_link =
+  Cacio.parameterize @@ fun pipeline_type ->
   CI.job
     "oc.script:snapshot_alpha_and_link"
     ~__POS__
@@ -112,7 +110,7 @@ let job_script_snapshot_alpha_and_link =
       ]
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
-    ~dune_cache:dune_cache_pull_from_pipeline
+    ~dune_cache:(Cacio.dune_cache ~pipeline_type ())
     [
       "./scripts/ci/take_ownership.sh";
       ". ./scripts/version.sh";
@@ -277,6 +275,7 @@ let artifacts_test_results_xml arch =
     ~when_:Always
 
 let job_oc_unit_non_proto_x86_64 =
+  Cacio.parameterize @@ fun pipeline_type ->
   CI.job
     "oc.unit:non-proto-x86_64"
     ~__POS__
@@ -291,7 +290,7 @@ let job_oc_unit_non_proto_x86_64 =
     ~needs_legacy:needs_cache_from_x86_64_build_jobs
     ~variables:[("DUNE_ARGS", "-j 12")]
     ~artifacts:(artifacts_test_results_xml Amd64)
-    ~dune_cache:dune_cache_pull_from_pipeline
+    ~dune_cache:(Cacio.dune_cache ~pipeline_type ())
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
     [
@@ -336,6 +335,7 @@ let job_oc_unit_non_proto_arm64 =
     ]
 
 let job_oc_unit_proto_x86_64 =
+  Cacio.parameterize @@ fun pipeline_type ->
   CI.job
     "oc.unit:proto-x86_64"
     ~__POS__
@@ -349,13 +349,14 @@ let job_oc_unit_proto_x86_64 =
     ~needs_legacy:needs_cache_from_x86_64_build_jobs
     ~variables:[("DUNE_ARGS", "-j 12")]
     ~artifacts:(artifacts_test_results_xml Amd64)
-    ~dune_cache:dune_cache_pull_from_pipeline
+    ~dune_cache:(Cacio.dune_cache ~pipeline_type ())
     [". ./scripts/version.sh"; "eval $(opam env)"; "make test-proto-unit"]
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
 
 (* TODO: the changeset is silly since this tests non-Octez parts of the repository. *)
 let job_oc_unit_other_x86_64 =
+  Cacio.parameterize @@ fun pipeline_type ->
   CI.job
     "oc.unit:other-x86_64"
     ~__POS__
@@ -369,12 +370,13 @@ let job_oc_unit_other_x86_64 =
     ~needs_legacy:needs_cache_from_x86_64_build_jobs
     ~variables:[("DUNE_ARGS", "-j 12")]
     ~artifacts:(artifacts_test_results_xml Amd64)
-    ~dune_cache:dune_cache_pull_from_pipeline
+    ~dune_cache:(Cacio.dune_cache ~pipeline_type ())
     [". ./scripts/version.sh"; "eval $(opam env)"; "make test-other-unit"]
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
 
 let job_ocaml_check =
+  Cacio.parameterize @@ fun pipeline_type ->
   CI.job
     "ocaml-check"
     ~__POS__
@@ -385,7 +387,7 @@ let job_ocaml_check =
     ~only_if_changed:
       ["src/**/*"; "tezt/**/*"; "devtools/**/*"; "**/*.ml"; "**/*.mli"]
     ~variables:[("CARGO_NET_OFFLINE", "false")]
-    ~dune_cache:(Cacio.dune_cache ())
+    ~dune_cache:(Cacio.dune_cache ~pipeline_type ())
     [
       "./scripts/ci/take_ownership.sh";
       ". ./scripts/version.sh";
@@ -397,13 +399,14 @@ let job_ocaml_check =
     ]
 
 let register () =
+  let pipeline_type = Tezos_ci.Cache.Regular_pipeline in
   CI.register_before_merging_jobs
     [
       (Auto, job_check_lift_limits_patch);
       (Auto, job_python_check);
       (Auto, job_integration_compiler_rejections);
       (Auto, job_script_test_gen_genesis);
-      (Auto, job_script_snapshot_alpha_and_link);
+      (Auto, job_script_snapshot_alpha_and_link pipeline_type);
       (Auto, job_script_b58_prefix);
       (Auto, job_test_liquidity_baking_scripts);
       (Auto, job_oc_script_test_release_versions);
@@ -414,19 +417,20 @@ let register () =
       (Auto, job_de_unit Arm64);
       (Auto, job_oc_unit_protocol_compiles);
       (Auto, job_oc_unit_webassembly_x86_64);
-      (Auto, job_oc_unit_non_proto_x86_64);
+      (Auto, job_oc_unit_non_proto_x86_64 pipeline_type);
       (Auto, job_oc_unit_non_proto_arm64);
-      (Auto, job_oc_unit_proto_x86_64);
-      (Auto, job_oc_unit_other_x86_64);
-      (Auto, job_ocaml_check);
+      (Auto, job_oc_unit_proto_x86_64 pipeline_type);
+      (Auto, job_oc_unit_other_x86_64 pipeline_type);
+      (Auto, job_ocaml_check pipeline_type);
     ] ;
+  let pipeline_type = Tezos_ci.Cache.Cache_pipeline in
   CI.register_schedule_extended_test_jobs
     [
       (Auto, job_check_lift_limits_patch);
       (Auto, job_python_check);
       (Auto, job_integration_compiler_rejections);
       (Auto, job_script_test_gen_genesis);
-      (Auto, job_script_snapshot_alpha_and_link);
+      (Auto, job_script_snapshot_alpha_and_link pipeline_type);
       (Auto, job_script_b58_prefix);
       (Auto, job_test_liquidity_baking_scripts);
       (Auto, job_oc_script_test_release_versions);
@@ -437,10 +441,10 @@ let register () =
       (Auto, job_de_unit Arm64);
       (Auto, job_oc_unit_protocol_compiles);
       (Auto, job_oc_unit_webassembly_x86_64);
-      (Auto, job_oc_unit_non_proto_x86_64);
+      (Auto, job_oc_unit_non_proto_x86_64 pipeline_type);
       (Auto, job_oc_unit_non_proto_arm64);
-      (Auto, job_oc_unit_proto_x86_64);
-      (Auto, job_oc_unit_other_x86_64);
-      (Auto, job_ocaml_check);
+      (Auto, job_oc_unit_proto_x86_64 pipeline_type);
+      (Auto, job_oc_unit_other_x86_64 pipeline_type);
+      (Auto, job_ocaml_check pipeline_type);
     ] ;
   ()
