@@ -249,7 +249,6 @@ let jobs pipeline_type =
       ~dependencies:dependencies_needs_start
       ~rules:(make_rules ~changes:changeset_octez ())
       ()
-    |> enable_dune_cache
   in
   let job_static_arm64_experimental =
     job_build_static_binaries
