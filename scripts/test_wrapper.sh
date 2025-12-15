@@ -58,6 +58,7 @@ exitcode_file=$(mktemp)
   # The same holds for ${group_target:-$all_targets} which may contain multiple targets
   # and must be word split.
   # shellcheck disable=SC2086
+  # TODO instrument dune cache hit ratio for unit test jobs
   dune build ${DUNE_ARGS:-} --error-reporting=twice ${COVERAGE_OPTIONS:-} ${group_target:-$all_targets} 2>&1 ||
     echo "$?" > "$exitcode_file"
 } | tee "test_results/$name.log"
