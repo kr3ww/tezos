@@ -93,13 +93,13 @@ module Request = struct
     | Produce_block :
         (bool * Time.Protocol.t * bool)
         -> ([`Block_produced of int | `No_block], tztrace) t
-    | Preconfirm_transactions :
-        (string * Tx_queue_types.transaction_object_t) list
-        -> (Ethereum_types.hash list, tztrace) t
+    | Preconfirm_transaction :
+        (string * Tx_queue_types.transaction_object_t)
+        -> ([`Accepted | `Continue | `Refused], tztrace) t
 
   let name : type a b. (a, b) t -> string = function
     | Produce_block _ -> "Produce_block"
-    | Preconfirm_transactions _ -> "Preconfirm_transactions"
+    | Preconfirm_transaction _ -> "Preconfirm_transaction"
 
   type view = View : _ t -> view
 
@@ -148,15 +148,11 @@ module Request = struct
           ~title:"Preconfirm_transactions"
           (obj2
              (req "request" (constant "preconfirm_transactions"))
-             (req
-                "transactions"
-                (list (tup2 string transaction_object_t_encoding))))
+             (req "transaction" (tup2 string transaction_object_t_encoding)))
           (function
-            | View (Preconfirm_transactions transactions) ->
-                Some ((), transactions)
+            | View (Preconfirm_transaction transaction) -> Some ((), transaction)
             | _ -> None)
-          (fun ((), transactions) ->
-            View (Preconfirm_transactions transactions));
+          (fun ((), transaction) -> View (Preconfirm_transaction transaction));
       ]
 
   let pp _ppf (View _) = ()
@@ -589,7 +585,7 @@ let preconfirm_delayed_transactions ~(state : Types.state)
   state.selected_delayed_txns <- txns ;
   return remaining_cumulative_size
 
-let preconfirm_transactions ~(state : Types.state) ~transactions ~timestamp =
+let preconfirm_transaction ~(state : Types.state) ~transaction ~timestamp =
   let open Lwt_result_syntax in
   let maximum_cumulative_size =
     Sequencer_blueprint.maximum_usable_space_in_blueprint
@@ -598,7 +594,7 @@ let preconfirm_transactions ~(state : Types.state) ~transactions ~timestamp =
   let*! head_info = Evm_context.head_info () in
   let* current_size =
     (* Accumulator empty and at least one transaction = start next future block *)
-    if state.validated_txns = [] && transactions <> [] then (
+    if state.validated_txns = [] then (
       let proto_timestamp = Time.System.to_protocol timestamp in
       Broadcast.notify_next_block_info
         proto_timestamp
@@ -610,50 +606,42 @@ let preconfirm_transactions ~(state : Types.state) ~transactions ~timestamp =
       return (Int.sub maximum_cumulative_size remaining_cumulative_size))
     else return state.validation_state.current_size
   in
-  let input_validation_state = {state.validation_state with current_size} in
-  let validate (validation_state, (rev_txns, rev_accepted_hashes))
-      ((raw, tx_object) as entry) =
-    let* res, wrapped_raw, hash =
-      match tx_object with
-      | Tx_queue_types.Evm tx_object ->
-          let+ res =
-            validate_etherlink_tx
-              ~maximum_cumulative_size
-              validation_state
-              raw
-              tx_object
-          in
-          (res, Broadcast.Evm raw, Transaction_object.hash tx_object)
-      | Tx_queue_types.Michelson operation ->
-          let+ res =
-            validate_tezlink_op
-              ~maximum_cumulative_size
-              validation_state
-              raw
-              operation
-          in
-          ( res,
-            Broadcast.Michelson raw,
-            Tezos_types.Operation.hash_operation operation )
-    in
-    match res with
-    | `Drop msg ->
-        Broadcast.notify_dropped ~hash ~reason:msg ;
-        return (validation_state, (rev_txns, rev_accepted_hashes))
-    | `Keep latest_validation_state ->
-        Broadcast.notify_inclusion (Common wrapped_raw) hash ;
-        let*! () = Events.inclusion hash in
-        return
-          ( latest_validation_state,
-            (entry :: rev_txns, hash :: rev_accepted_hashes) )
-    | `Stop -> return (validation_state, (rev_txns, rev_accepted_hashes))
+  let validation_state = {state.validation_state with current_size} in
+  let raw, tx_object = transaction in
+  let* res, wrapped_raw, hash =
+    match tx_object with
+    | Tx_queue_types.Evm tx_object ->
+        let+ res =
+          validate_etherlink_tx
+            ~maximum_cumulative_size
+            validation_state
+            raw
+            tx_object
+        in
+        (res, Broadcast.Evm raw, Transaction_object.hash tx_object)
+    | Tx_queue_types.Michelson operation ->
+        let+ res =
+          validate_tezlink_op
+            ~maximum_cumulative_size
+            validation_state
+            raw
+            operation
+        in
+        ( res,
+          Broadcast.Michelson raw,
+          Tezos_types.Operation.hash_operation operation )
   in
-  let* validation_state, (rev_validated_txns, rev_accepted_hashes) =
-    List.fold_left_es validate (input_validation_state, ([], [])) transactions
-  in
-  state.validated_txns <- state.validated_txns @ List.rev rev_validated_txns ;
-  state.validation_state <- validation_state ;
-  return (List.rev rev_accepted_hashes)
+  match res with
+  | `Drop msg ->
+      Broadcast.notify_dropped ~hash ~reason:msg ;
+      return `Refused
+  | `Keep latest_validation_state ->
+      Broadcast.notify_inclusion (Common wrapped_raw) hash ;
+      let*! () = Events.inclusion hash in
+      state.validated_txns <- transaction :: state.validated_txns ;
+      state.validation_state <- latest_validation_state ;
+      return `Accepted
+  | `Stop -> return `Continue
 
 module Handlers = struct
   type self = worker
@@ -667,14 +655,14 @@ module Handlers = struct
     | Request.Produce_block (with_delayed_transactions, timestamp, force) ->
         protect @@ fun () ->
         produce_block state ~force ~timestamp ~with_delayed_transactions
-    | Request.Preconfirm_transactions transactions -> (
+    | Request.Preconfirm_transaction transaction -> (
         protect @@ fun () ->
         (* If we are before the first created block and block producer
           is not aware of its future timestamp, preconfirmation are disabled *)
         match state.next_block_timestamp with
         | Some timestamp ->
-            preconfirm_transactions ~state ~transactions ~timestamp
-        | None -> Lwt_result_syntax.return [])
+            preconfirm_transaction ~state ~transaction ~timestamp
+        | None -> Lwt_result_syntax.return `Continue)
 
   type launch_error = error trace
 
@@ -763,12 +751,12 @@ let produce_block ~with_delayed_transactions ~force ~timestamp =
     (Request.Produce_block (with_delayed_transactions, timestamp, force))
   |> handle_request_error
 
-let preconfirm_transactions ~transactions =
+let preconfirm_transaction ~transaction =
   let open Lwt_result_syntax in
   let*? worker = Lazy.force worker in
   Worker.Queue.push_request_and_wait
     worker
-    (Request.Preconfirm_transactions transactions)
+    (Request.Preconfirm_transaction transaction)
   |> handle_request_error
 
 module Internal_for_tests = struct

@@ -674,31 +674,8 @@ struct
       assert (M.is_empty missed_transactions) ;
       return_unit
 
-    let build_sequencer_batch ~(state : Types.state) (seq : queue_request Seq.t)
-        =
-      let open Lwt_result_syntax in
-      let rec select rev_selected rev_callbacks seq =
-        match seq () with
-        | Seq.Nil -> return (rev_selected, rev_callbacks)
-        | Seq.Cons ({hash; payload; queue_callback}, rest) -> (
-            let raw_tx = Ethereum_types.hex_to_bytes payload in
-            match Transaction_objects.find state.tx_object hash with
-            | None ->
-                let*! () = Tx_queue_events.missing_tx_object hash in
-                let*! () = queue_callback `Refused in
-                select rev_selected rev_callbacks rest
-            | Some tx_object ->
-                select
-                  ((raw_tx, Tx.to_transaction_object_t tx_object)
-                  :: rev_selected)
-                  ((hash, queue_callback) :: rev_callbacks)
-                  rest)
-      in
-      let* rev_selected, rev_callbacks = select [] [] seq in
-      return (List.rev rev_selected, rev_callbacks)
-
-    let send_transactions_batch ~evm_node_endpoint ~timeout ~keep_alive ~state
-        self transactions =
+    let send_transactions_batch ~evm_node_endpoint ~timeout ~keep_alive self
+        transactions =
       let open Lwt_result_syntax in
       let module M = Map.Make (String) in
       let module Srt = Rpc_encodings.Send_raw_transaction in
@@ -746,22 +723,7 @@ struct
                 batch
             in
             check_missed_transactions ~self ~hashes ~responses
-        | Block_producer ->
-            let* batch, rev_callbacks =
-              build_sequencer_batch ~state transactions
-            in
-            let* hashes =
-              Block_producer.preconfirm_transactions ~transactions:batch
-            in
-            let*! () =
-              List.iter_s
-                (fun (hash, callback) ->
-                  if List.exists (Ethereum_types.equal_hash hash) hashes then
-                    callback `Accepted
-                  else callback `Refused)
-                rev_callbacks
-            in
-            return_unit
+        | Block_producer -> return_unit
 
     (** clear values and keep the allocated space *)
     let clear
@@ -992,6 +954,31 @@ struct
       else
         return (Error "Transaction limit was reached. Transaction is rejected.")
 
+    let rec preconfirm_and_pop ~state =
+      let open Lwt_result_syntax in
+      if Queue.is_empty state.queue then return_unit
+      else
+        let {hash; payload; queue_callback} = Queue.peek state.queue in
+        match Transaction_objects.find state.tx_object hash with
+        | None ->
+            let*! () = Tx_queue_events.missing_tx_object hash in
+            let _ = Queue.pop state.queue in
+            let*! () = queue_callback `Refused in
+            preconfirm_and_pop ~state
+        | Some t -> (
+            let tx_object = Tx.to_transaction_object_t t in
+            let raw_tx = Ethereum_types.hex_to_bytes payload in
+            let* decision =
+              Block_producer.preconfirm_transaction
+                ~transaction:(raw_tx, tx_object)
+            in
+            match decision with
+            | `Continue -> return_unit
+            | (`Accepted | `Refused) as status ->
+                let _ = Queue.pop state.queue in
+                let*! () = queue_callback status in
+                preconfirm_and_pop ~state)
+
     let on_request : type r request_error.
         worker ->
         (r, request_error) Request.t ->
@@ -1035,84 +1022,87 @@ struct
       | Find {txn_hash} ->
           protect @@ fun () ->
           return @@ Transaction_objects.find state.tx_object txn_hash
-      | Tick {evm_node_endpoint} ->
+      | Tick {evm_node_endpoint} -> (
           protect @@ fun () ->
-          let all_transactions = Queue.to_seq state.queue in
-          let* transactions_to_inject, remaining_transactions =
-            match state.config.max_transaction_batch_length with
-            | None -> return (all_transactions, Seq.empty)
-            | Some max_transaction_batch_length ->
-                let when_negative_length =
-                  TzTrace.make
-                    (Exn (Failure "Negative max_transaction_batch_length"))
-                in
-                let*? transactions_to_inject =
-                  Seq.take
-                    ~when_negative_length
-                    max_transaction_batch_length
-                    all_transactions
-                in
-                let*? remaining_transactions =
-                  Seq.drop
-                    ~when_negative_length
-                    max_transaction_batch_length
-                    all_transactions
-                in
-                return (transactions_to_inject, remaining_transactions)
-          in
-
-          state.waiting_injection <-
-            Inflight_transactions.merge
-              state.waiting_injection
-              (Inflight_transactions.of_seq
-                 (Seq.map
-                    (fun ({hash; _} as txn : queue_request) -> (hash, txn))
-                    transactions_to_inject)) ;
-          state.queue <- Queue.of_seq remaining_transactions ;
-          let txns =
-            Pending_transactions.drop
-              ~max_lifespan:(Ptime.Span.of_int_s state.config.max_lifespan_s)
-              state.pending
-          in
-          let*! () =
-            List.iter_s
-              (fun {pending_callback; _} -> pending_callback `Dropped)
-              txns
-          in
-
-          Lwt.dont_wait
-            (fun () ->
-              let open Lwt_syntax in
-              let* send_result =
-                protect @@ fun () ->
-                send_transactions_batch
-                  ~keep_alive:state.keep_alive
-                  ~timeout:state.timeout
-                  ~evm_node_endpoint
-                  ~state
-                  self
-                  transactions_to_inject
+          match evm_node_endpoint with
+          | Block_producer -> preconfirm_and_pop ~state
+          | _ ->
+              let all_transactions = Queue.to_seq state.queue in
+              let* transactions_to_inject, remaining_transactions =
+                match state.config.max_transaction_batch_length with
+                | None -> return (all_transactions, Seq.empty)
+                | Some max_transaction_batch_length ->
+                    let when_negative_length =
+                      TzTrace.make
+                        (Exn (Failure "Negative max_transaction_batch_length"))
+                    in
+                    let*? transactions_to_inject =
+                      Seq.take
+                        ~when_negative_length
+                        max_transaction_batch_length
+                        all_transactions
+                    in
+                    let*? remaining_transactions =
+                      Seq.drop
+                        ~when_negative_length
+                        max_transaction_batch_length
+                        all_transactions
+                    in
+                    return (transactions_to_inject, remaining_transactions)
               in
-              match send_result with
-              | Ok () -> return_unit
-              | Error error ->
-                  let* () =
-                    Tx_queue_events.injecting_transactions_failed error
-                  in
-                  (* Something went wrong, we confirm all transactions as refused *)
-                  Seq.S.iter
-                    (fun {hash; _} ->
-                      let* _pushed =
-                        Worker.Queue.push_request
-                          self
-                          (Injection_confirmation
-                             {txn_hash = hash; status = `Refused})
-                      in
-                      return_unit)
-                    transactions_to_inject)
-            ignore ;
 
-          return_unit
+              state.waiting_injection <-
+                Inflight_transactions.merge
+                  state.waiting_injection
+                  (Inflight_transactions.of_seq
+                     (Seq.map
+                        (fun ({hash; _} as txn : queue_request) -> (hash, txn))
+                        transactions_to_inject)) ;
+              state.queue <- Queue.of_seq remaining_transactions ;
+              let txns =
+                Pending_transactions.drop
+                  ~max_lifespan:
+                    (Ptime.Span.of_int_s state.config.max_lifespan_s)
+                  state.pending
+              in
+              let*! () =
+                List.iter_s
+                  (fun {pending_callback; _} -> pending_callback `Dropped)
+                  txns
+              in
+
+              Lwt.dont_wait
+                (fun () ->
+                  let open Lwt_syntax in
+                  let* send_result =
+                    protect @@ fun () ->
+                    send_transactions_batch
+                      ~keep_alive:state.keep_alive
+                      ~timeout:state.timeout
+                      ~evm_node_endpoint
+                      self
+                      transactions_to_inject
+                  in
+                  match send_result with
+                  | Ok () -> return_unit
+                  | Error error ->
+                      let* () =
+                        Tx_queue_events.injecting_transactions_failed error
+                      in
+                      (* Something went wrong, we confirm all transactions as refused *)
+                      Seq.S.iter
+                        (fun {hash; _} ->
+                          let* _pushed =
+                            Worker.Queue.push_request
+                              self
+                              (Injection_confirmation
+                                 {txn_hash = hash; status = `Refused})
+                          in
+                          return_unit)
+                        transactions_to_inject)
+                ignore ;
+
+              return_unit)
       | Injection_confirmation {txn_hash; status} -> (
           match
             Inflight_transactions.find_opt txn_hash state.waiting_injection
