@@ -12120,11 +12120,25 @@ let test_apply_from_full_history_mode =
   unit
 
 let test_tx_queue () =
+  let tx_queue_max_batch_length = 3 in
+  let patch_config =
+   fun json ->
+    JSON.(
+      update
+        "tx_pool"
+        (put
+           ( "max_transaction_batch_length",
+             annotate
+               ~origin:""
+               (`Float (float_of_int tx_queue_max_batch_length)) ))
+        json)
+  in
   register_sandbox_with_observer
     ~__FILE__
     ~tags:["observer"; "tx_queue"]
     ~websockets:false
     ~title:"Submits transactions to an observer with a tx queue."
+    ~patch_config
   (* TODO #7843: Adapt this test to multichain context *)
   @@ fun {sandbox; observer} ->
   let* () =
