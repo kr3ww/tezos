@@ -96,6 +96,10 @@ module Pipeline : sig
       [register ~description ?variables ?default name rule] will register a pipeline [name]
       that runs when [rule] is true.
 
+      If [trigger] is set, then the images jobs will need it. If
+      [trigger] is not set, then images jobs will have empty needs and
+      start at the beginning of the pipeline.
+
       If [variables] is set, then these variables will be added to the
       [workflow:] clause for this pipeline in the top-level [.gitlab-ci.yml].
       Similarly, an [auto_cancel] clause can be specified.
@@ -109,6 +113,7 @@ module Pipeline : sig
       The [jobs] of the pipeline are generated to the file
       [.gitlab/ci/pipelines/NAME.yml] when {!write} is called. *)
   val register :
+    ?trigger:tezos_job ->
     ?variables:Gitlab_ci.Types.variables ->
     ?auto_cancel:Gitlab_ci.Types.auto_cancel ->
     description:string ->

@@ -170,6 +170,7 @@ module Pipeline = struct
     variables : Gitlab_ci.Types.variables option;
     auto_cancel : Gitlab_ci.Types.auto_cancel option;
     jobs : tezos_job list;
+    trigger : tezos_job option;
   }
 
   type child_pipeline = {
@@ -234,9 +235,9 @@ module Pipeline = struct
         (name pipeline)
     else pipelines := pipeline :: !pipelines
 
-  let register ?variables ?auto_cancel ~description ~jobs name if_ =
+  let register ?trigger ?variables ?auto_cancel ~description ~jobs name if_ =
     register_raw
-      (Pipeline {variables; if_; name; jobs; auto_cancel; description})
+      (Pipeline {variables; if_; name; jobs; auto_cancel; description; trigger})
 
   let register_child ?auto_cancel ?inherit_ ?(default = default_config)
       ~description ~jobs name =
