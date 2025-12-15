@@ -521,7 +521,7 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
 
   let tick () =
     when_ configuration.experimental_features.preconfirmation_stream_enabled
-    @@ fun () -> Tx_container.tx_queue_tick ~evm_node_endpoint:Block_producer
+    @@ fun () -> Tx_container.tx_queue_tick ~injection_type:Block_producer
   in
 
   let* finalizer_public_server =
@@ -580,7 +580,7 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
       when_ configuration.experimental_features.preconfirmation_stream_enabled
       @@ fun () ->
       Tx_container.tx_queue_beacon
-        ~evm_node_endpoint:Block_producer
+        ~injection_type:Block_producer
         ~tick_interval:(float_of_int configuration.tx_queue.max_lifespan_s)) ;
   loop_sequencer
     enable_multichain

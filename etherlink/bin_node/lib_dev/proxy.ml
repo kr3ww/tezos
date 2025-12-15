@@ -61,9 +61,9 @@ let container_forward_tx (type f) ~(chain_family : f L2_types.chain_family)
 
       let clear () = Lwt_result_syntax.return_unit
 
-      let tx_queue_tick ~evm_node_endpoint:_ = Lwt_result_syntax.return_unit
+      let tx_queue_tick ~injection_type:_ = Lwt_result_syntax.return_unit
 
-      let tx_queue_beacon ~evm_node_endpoint:_ ~tick_interval:_ =
+      let tx_queue_beacon ~injection_type:_ ~tick_interval:_ =
         Lwt_result_syntax.return_unit
 
       let lock_transactions () = Lwt_result_syntax.return_unit

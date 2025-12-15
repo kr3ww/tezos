@@ -349,7 +349,7 @@ struct
         }
           -> (Ethereum_types.quantity, tztrace) t
       | Tick : {
-          evm_node_endpoint : Services_backend_sig.endpoint;
+          injection_type : Services_backend_sig.injection_type;
         }
           -> (unit, tztrace) t
       | Injection_confirmation : {
@@ -405,12 +405,14 @@ struct
 
     let view req = View req
 
-    let endpoint_encoding =
+    let injection_type_encoding =
       let open Data_encoding in
       conv
         (function
-          | Services_backend_sig.Rpc uri -> Uri.to_string uri
-          | Websocket _ -> "[websocket]"
+          | Services_backend_sig.Network endpoint -> (
+              match endpoint with
+              | Services_backend_sig.Rpc uri -> Uri.to_string uri
+              | Websocket _ -> "[websocket]")
           | Block_producer -> "[block_producer]")
         (fun _ -> assert false)
         string
@@ -444,9 +446,9 @@ struct
             ~title:"Tick"
             (obj2
                (req "request" (constant "tick"))
-               (req "evm_node_endpoint" endpoint_encoding))
+               (req "injection_type" injection_type_encoding))
             (function
-              | View (Tick {evm_node_endpoint}) -> Some ((), evm_node_endpoint)
+              | View (Tick {injection_type}) -> Some ((), injection_type)
               | _ -> None)
             (fun _ -> assert false);
           case
@@ -723,7 +725,6 @@ struct
                 batch
             in
             check_missed_transactions ~self ~hashes ~responses
-        | Block_producer -> return_unit
 
     (** clear values and keep the allocated space *)
     let clear
@@ -1022,11 +1023,11 @@ struct
       | Find {txn_hash} ->
           protect @@ fun () ->
           return @@ Transaction_objects.find state.tx_object txn_hash
-      | Tick {evm_node_endpoint} -> (
+      | Tick {injection_type} -> (
           protect @@ fun () ->
-          match evm_node_endpoint with
+          match injection_type with
           | Block_producer -> preconfirm_and_pop ~state
-          | _ ->
+          | Network evm_node_endpoint ->
               let all_transactions = Queue.to_seq state.queue in
               let* transactions_to_inject, remaining_transactions =
                 match state.config.max_transaction_batch_length with
@@ -1381,13 +1382,13 @@ struct
     let*? w = Lazy.force worker in
     Worker.Queue.push_request_and_wait w Clear |> handle_request_error
 
-  let tx_queue_tick ~evm_node_endpoint =
-    bind_worker @@ fun w -> push_request w (Tick {evm_node_endpoint})
+  let tx_queue_tick ~injection_type =
+    bind_worker @@ fun w -> push_request w (Tick {injection_type})
 
-  let tx_queue_beacon ~evm_node_endpoint ~tick_interval =
+  let tx_queue_beacon ~injection_type ~tick_interval =
     let open Lwt_result_syntax in
     let rec loop () =
-      let* () = tx_queue_tick ~evm_node_endpoint in
+      let* () = tx_queue_tick ~injection_type in
       let*! () = Lwt_unix.sleep tick_interval in
       loop ()
     in

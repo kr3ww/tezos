@@ -263,9 +263,8 @@ let main ?network ?kernel_path ~(config : Configuration.t) ~no_sync
       (module Rpc_backend)
   in
   let rpc_server_family = Rpc_types.Single_chain_node_rpc_server chain_family in
-  let tick () =
-    Tx_container.tx_queue_tick ~evm_node_endpoint:(Rpc evm_node_endpoint)
-  in
+  let injection_type = Services_backend_sig.Network (Rpc evm_node_endpoint) in
+  let tick () = Tx_container.tx_queue_tick ~injection_type in
   let* finalizer_public_server =
     Rpc_server.start_public_server
       ~mode:(Observer tx_container)
@@ -358,7 +357,7 @@ let main ?network ?kernel_path ~(config : Configuration.t) ~no_sync
           Evm_context.next_blueprint_number) ;
     Misc.background_task ~name:"tx_queue_beacon" (fun () ->
         Tx_container.tx_queue_beacon
-          ~evm_node_endpoint:(Rpc evm_node_endpoint)
+          ~injection_type
           ~tick_interval:(float_of_int config.tx_queue.max_lifespan_s)) ;
     Blueprints_follower.start
       ~multichain:enable_multichain

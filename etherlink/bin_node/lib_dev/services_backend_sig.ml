@@ -187,13 +187,19 @@ module Make (Backend : Backend) (Executor : Evm_execution.S) : S = struct
     | _ -> tzfail Node_error.Unexpected_multichain
 end
 
-(** Represents the different ways transactions can be injected into the system *)
+(** Represents the different ways transactions can be forwarded to the network *)
 type endpoint =
   | Rpc of Uri.t
-    (* Send transactions through standard RPC calls to the node at uri *)
+  (* Send transactions through standard RPC calls to the node at uri *)
   | Websocket of Websocket_client.t
-    (* Use an active websocket client to push transactions in real time *)
-  | Block_producer (* Inject transactions directly into the block producer. *)
+(* Use an active websocket client to push transactions in real time *)
+
+(** Represents the different ways transactions can be injected into the system *)
+type injection_type =
+  | Block_producer
+  (* Inject transactions directly into the block producer. *)
+  | Network of endpoint
+(* Network injection to the associated endpoint *)
 
 type callback_status = [`Accepted | `Confirmed | `Dropped | `Refused]
 
@@ -255,13 +261,13 @@ module type Tx_container = sig
   val clear : unit -> unit tzresult Lwt.t
 
   (** Trigger a tick in the [Tx_queue]. *)
-  val tx_queue_tick : evm_node_endpoint:endpoint -> unit tzresult Lwt.t
+  val tx_queue_tick : injection_type:injection_type -> unit tzresult Lwt.t
 
   (** [tx_queue_beacon ~evm_node_endpoint ~tick_interval] is a never fulfilled
     promise which triggers a tick in the [Tx_queue] every
     [tick_interval] seconds. *)
   val tx_queue_beacon :
-    evm_node_endpoint:endpoint -> tick_interval:float -> unit tzresult Lwt.t
+    injection_type:injection_type -> tick_interval:float -> unit tzresult Lwt.t
 
   (** [lock_transactions] locks the transactions in the queue, new
     transactions can be added but nothing can be retrieved with
