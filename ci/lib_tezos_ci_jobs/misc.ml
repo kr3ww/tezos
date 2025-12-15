@@ -354,6 +354,7 @@ let job_oc_unit_other_x86_64 =
     ~variables:[("DUNE_ARGS", "-j 12")]
     ~artifacts:(artifacts_test_results_xml Amd64)
     [". ./scripts/version.sh"; "eval $(opam env)"; "make test-other-unit"]
+    ~dune_cache:(Cacio.dune_cache ())
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
 
