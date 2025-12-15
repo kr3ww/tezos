@@ -12119,26 +12119,16 @@ let test_apply_from_full_history_mode =
   let*@ _ = Rpc.get_block_by_number ~block:"1" observer in
   unit
 
-let test_tx_queue =
-  register_all
+let test_tx_queue () =
+  register_sandbox_with_observer
     ~__FILE__
     ~tags:["observer"; "tx_queue"]
-    ~time_between_blocks:Nothing
-    ~kernels:[Latest] (* node only test *)
-    ~use_dal:Register_without_feature
     ~websockets:false
-    ~tx_queue:
-      {
-        max_size = 1000;
-        max_lifespan = 100000 (* absurd value so no TX are dropped *);
-        tx_per_addr_limit = 100000;
-      }
-    ~title:"Submits a transaction to an observer with a tx queue."
-    ~use_multichain:Register_without_feature
+    ~title:"Submits transactions to an observer with a tx queue."
   (* TODO #7843: Adapt this test to multichain context *)
-  @@ fun {sequencer; observer; _} _protocol ->
+  @@ fun {sandbox; observer} ->
   let* () =
-    let*@ _ = produce_block sequencer in
+    let*@ _ = produce_block sandbox in
     unit
   and* () = Evm_node.wait_for_blueprint_applied observer 1 in
   let check_tx_is_found ~__LOC__ ~hash ~node =
@@ -12188,10 +12178,10 @@ let test_tx_queue =
       let*@ hash = Rpc.send_raw_transaction ~raw_tx observer in
       return hash
     and* _ = Evm_node.wait_for_tx_queue_add_transaction observer
-    and* _ = Evm_node.wait_for_tx_queue_add_transaction sequencer
+    and* _ = Evm_node.wait_for_tx_queue_add_transaction sandbox
     and* _ = Evm_node.wait_for_tx_queue_injecting_transaction observer in
     let* () = check_tx_is_found ~__LOC__ ~hash ~node:observer
-    and* () = check_tx_is_found ~__LOC__ ~hash ~node:sequencer in
+    and* () = check_tx_is_found ~__LOC__ ~hash ~node:sandbox in
     return (hash :: hashes)
   in
 
@@ -12211,7 +12201,7 @@ let test_tx_queue =
 
   (* Checks that all txs were included in a unique block by the sequencer *)
   let* () =
-    let*@ included_nb_txs = produce_block sequencer in
+    let*@ included_nb_txs = produce_block sandbox in
     Check.(
       (included_nb_txs = nb_txs)
         int
@@ -12227,7 +12217,7 @@ let test_tx_queue =
     Lwt_list.iter_p
       (fun hash ->
         let* () = check_tx_is_found ~__LOC__ ~hash ~node:observer
-        and* () = check_tx_is_found ~__LOC__ ~hash ~node:sequencer in
+        and* () = check_tx_is_found ~__LOC__ ~hash ~node:sandbox in
         unit)
       hashes
   in
@@ -14902,7 +14892,7 @@ let () =
   test_eip2930_transaction_object [Alpha] ;
   test_eip1559_transaction_object [Alpha] ;
   test_apply_from_full_history_mode protocols ;
-  test_tx_queue [Alpha] ;
+  test_tx_queue () ;
   test_tx_queue_clear [Alpha] ;
   test_spawn_rpc protocols ;
   test_observer_init_from_snapshot protocols ;
