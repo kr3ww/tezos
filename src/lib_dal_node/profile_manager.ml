@@ -29,6 +29,13 @@ type t = Types.profile
 
 let encoding = Types.profile_encoding
 
+let pp ppf profile =
+  Format.fprintf
+    ppf
+    "%a"
+    Data_encoding.Json.pp
+    (Data_encoding.Json.construct encoding profile)
+
 type unresolved_profile = Profile of t | Random_observer | Empty
 
 let unresolved_encoding =

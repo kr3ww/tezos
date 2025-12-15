@@ -637,6 +637,7 @@ open struct
       ~name:"loading_profiles_failed"
       ~msg:"loading profiles failed: {error}"
       ~level:Info
+      ~pp1:Error_monad.pp_print_trace
       ("error", Error_monad.trace_encoding)
 
   let saving_profiles_failed =
