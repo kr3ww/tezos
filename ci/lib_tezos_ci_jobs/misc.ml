@@ -326,7 +326,13 @@ let job_oc_unit_non_proto_arm64 =
         ("DISTRIBUTE_TESTS_TO_PARALLELS", "true");
         ("DUNE_ARGS", "-j 12");
       ]
-    ~artifacts:(artifacts_test_results_xml Arm64)
+    ~artifacts:
+      (let profiled_binaries =
+         ["octez-node"; "octez-dal-node"; "octez-baker"; "octez-client"]
+       in
+       Gitlab_ci.Util.artifacts
+         ~expire_in:(Duration (Hours 1))
+         profiled_binaries)
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
     [
