@@ -646,7 +646,7 @@ index 1d28850f..fbd54ed7 100644
 +  name: "custom",
 +  rpcUrl: "%s",
 +  tzktApiUrl: "%s",
-+  tzktExplorerUrl: "",
++  tzktExplorerUrl: "https://shadownet.tezlink.tzkt.io/",
 +  buyTezUrl: "",
 +};
 +
