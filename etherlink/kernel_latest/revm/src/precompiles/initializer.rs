@@ -13,16 +13,15 @@ use crate::{
     custom,
     helpers::storage::bytes_hash,
     precompiles::constants::{
-        FA_BRIDGE_SOL_ADDR, FA_BRIDGE_SOL_CONTRACT, INTERNAL_FORWARDER_SOL_CONTRACT,
-        WITHDRAWAL_SOL_ADDR, WITHDRAWAL_SOL_CONTRACT,
+        FA_BRIDGE_SOL_ADDR, FA_BRIDGE_SOL_CONTRACT, INTERNAL_FORWARDER_SOL_CODE_HASH,
+        INTERNAL_FORWARDER_SOL_CONTRACT, WITHDRAWAL_SOL_ADDR, WITHDRAWAL_SOL_CODE_HASH,
+        WITHDRAWAL_SOL_CONTRACT,
     },
     storage::{code::CodeStorage, world_state_handler::StorageAccount},
     Error,
 };
 
-use super::constants::{
-    FA_BRIDGE_SOL_CODE_HASH, INTERNAL_FORWARDER_SOL_CODE_HASH, WITHDRAWAL_SOL_CODE_HASH,
-};
+use super::constants::PredeployedContract;
 
 pub fn init_precompile_bytecodes<Host: Runtime>(host: &'_ mut Host) -> Result<(), Error> {
     init_precompile_bytecode(
@@ -37,14 +36,11 @@ pub fn init_precompile_bytecodes<Host: Runtime>(host: &'_ mut Host) -> Result<()
         WITHDRAWAL_SOL_CONTRACT,
         &WITHDRAWAL_SOL_CODE_HASH,
     )?;
-    init_precompile_bytecode(
+    init_precompile_bytecode_predeployed(
         host,
         &FA_BRIDGE_SOL_ADDR,
-        FA_BRIDGE_SOL_CONTRACT,
-        &FA_BRIDGE_SOL_CODE_HASH,
-    )?;
-
-    Ok(())
+        &FA_BRIDGE_SOL_CONTRACT,
+    )
 }
 
 fn init_precompile_bytecode<Host: Runtime>(
@@ -71,5 +67,35 @@ fn init_precompile_bytecode<Host: Runtime>(
         .set_info(host, account_info)
         .map_err(custom)?;
     CodeStorage::add(host, code.original_byte_slice(), Some(code_hash))?;
+    Ok(())
+}
+
+fn init_precompile_bytecode_predeployed<Host: Runtime>(
+    host: &'_ mut Host,
+    addr: &Address,
+    predeployed: &'static PredeployedContract,
+) -> Result<(), Error> {
+    let mut created_account = StorageAccount::from_address(addr)?;
+    let mut account_info = created_account.info(host).map_err(custom)?;
+
+    if account_info.code_hash == predeployed.code_hash {
+        return Ok(());
+    }
+
+    if account_info.code_hash != KECCAK_EMPTY {
+        CodeStorage::delete(host, &account_info.code_hash)?;
+    }
+
+    let code = Bytecode::new_legacy(Bytes::from_static(predeployed.code));
+    account_info.code_hash = predeployed.code_hash;
+    created_account
+        .set_info(host, account_info)
+        .map_err(custom)?;
+    CodeStorage::add(
+        host,
+        code.original_byte_slice(),
+        Some(predeployed.code_hash),
+    )?;
+
     Ok(())
 }
