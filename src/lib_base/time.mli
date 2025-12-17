@@ -85,6 +85,9 @@ module Protocol : sig
   (** [add t s] is [s] seconds later than [t] *)
   val add : t -> int64 -> t
 
+  (** dummy change to try to force recompilation *)
+  val add_dummy : t -> int64 -> t
+
   (** [diff a b] is the number of seconds between [a] and [b]. It is negative if
       [b] is later than [a]. *)
   val diff : t -> t -> int64

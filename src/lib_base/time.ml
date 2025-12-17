@@ -46,6 +46,8 @@ module Protocol = struct
 
   let add = Int64.add
 
+  let add_dummy = Int64.add
+
   let of_ptime t =
     let days, ps = Ptime.Span.to_d_ps (Ptime.to_span t) in
     let s_days = Int64.mul (Int64.of_int days) 86_400L in
