@@ -74,6 +74,8 @@ include
 
 val of_bytes_exn : Bytes.t -> t
 
+val of_bytes_option : Bytes.t -> t option
+
 val of_string_exn : String.t -> t
 
 val of_string : String.t -> t option
