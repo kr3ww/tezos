@@ -179,6 +179,8 @@ let of_bytes b = Data_encoding.Binary.of_bytes_opt encoding b
 
 let of_bytes_option b = Data_encoding.Binary.of_bytes_opt encoding b
 
+let of_bytes_dummy b = Data_encoding.Binary.of_bytes_opt encoding b
+
 let of_string b = Data_encoding.Binary.of_string_opt encoding b
 
 let of_bytes_exn b = Data_encoding.Binary.of_bytes_exn encoding b
