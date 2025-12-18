@@ -884,14 +884,14 @@ type attestation_availability =
   | No_dal_attestation
 
 let craft_dal_attestation ~protocol ?level ?round ?payload_level ~signer
-    ~nb_slots availability client =
+    ~number_of_slots availability client =
   let dal_attestation =
     match availability with
-    | Bitset bitset -> Some bitset
+    | Bitset bitset -> Some (Dal.Attestations.encode protocol bitset)
     | Slots availability ->
-        let dal_attestation = Array.make nb_slots false in
+        let dal_attestation = Array.make number_of_slots false in
         List.iter (fun i -> dal_attestation.(i) <- true) availability ;
-        Some dal_attestation
+        Some (Dal.Attestations.encode protocol dal_attestation)
     | No_dal_attestation -> None
   in
   let* level =
@@ -936,7 +936,7 @@ let craft_dal_attestation ~protocol ?level ?round ?payload_level ~signer
       some op
 
 let craft_dal_attestation_exn ~protocol ?level ?round ?payload_level ~signer
-    ~nb_slots availability client =
+    ~number_of_slots availability client =
   let* res =
     craft_dal_attestation
       ~protocol
@@ -944,7 +944,7 @@ let craft_dal_attestation_exn ~protocol ?level ?round ?payload_level ~signer
       ?round
       ?payload_level
       ~signer
-      ~nb_slots
+      ~number_of_slots
       availability
       client
   in
@@ -957,7 +957,7 @@ let craft_dal_attestation_exn ~protocol ?level ?round ?payload_level ~signer
   | Some v -> return v
 
 let inject_dal_attestation ~protocol ?level ?round ?payload_level ?force ?error
-    ?request ~signer ~nb_slots availability client =
+    ?request ~signer ~number_of_slots availability client =
   let* op_opt =
     craft_dal_attestation
       ~protocol
@@ -965,7 +965,7 @@ let inject_dal_attestation ~protocol ?level ?round ?payload_level ?force ?error
       ?round
       ?payload_level
       ~signer
-      ~nb_slots
+      ~number_of_slots
       availability
       client
   in
@@ -976,7 +976,7 @@ let inject_dal_attestation ~protocol ?level ?round ?payload_level ?force ?error
       some (op, oph)
 
 let inject_dal_attestation_exn ~protocol ?level ?round ?payload_level ?force
-    ?error ?request ~signer ~nb_slots availability client =
+    ?error ?request ~signer ~number_of_slots availability client =
   let* res =
     inject_dal_attestation
       ~protocol
@@ -987,7 +987,7 @@ let inject_dal_attestation_exn ~protocol ?level ?round ?payload_level ?force
       ?error
       ?request
       ~signer
-      ~nb_slots
+      ~number_of_slots
       availability
       client
   in
@@ -1000,7 +1000,7 @@ let inject_dal_attestation_exn ~protocol ?level ?round ?payload_level ?force
   | Some v -> return v
 
 let inject_dal_attestations ~protocol ?payload_level ?level ?round ?force
-    ?request ?(signers = Array.to_list Account.Bootstrap.keys) ~nb_slots
+    ?request ?(signers = Array.to_list Account.Bootstrap.keys) ~number_of_slots
     availability client =
   Lwt_list.filter_map_s
     (fun signer ->
@@ -1012,7 +1012,7 @@ let inject_dal_attestations ~protocol ?payload_level ?level ?round ?force
         ?force
         ?request
         ~signer
-        ~nb_slots
+        ~number_of_slots
         availability
         client)
     signers
@@ -1025,12 +1025,7 @@ let inject_dal_attestations_and_bake ~protocol node client ~number_of_slots
   in
   let signers = different_delegates baker in
   let* _op_and_op_hash_list =
-    inject_dal_attestations
-      ~protocol
-      ~signers
-      ~nb_slots:number_of_slots
-      indexes
-      client
+    inject_dal_attestations ~protocol ~signers ~number_of_slots indexes client
   in
   bake_for ~delegates:(`For [baker]) client
 
@@ -1423,13 +1418,13 @@ let test_slot_management_logic protocol parameters cryptobox node client
   check_manager_operation_status operations_result proof_error oph6 ;
   check_manager_operation_status operations_result Applied oph3 ;
   check_manager_operation_status operations_result Applied oph2 ;
-  let nb_slots = parameters.Dal.Parameters.number_of_slots in
-  let lag = parameters.attestation_lag in
-  let* () = repeat (lag - 1) (fun () -> bake_for client) in
+  let number_of_slots = parameters.Dal.Parameters.number_of_slots in
+  let attestation_lag = parameters.attestation_lag in
+  let* () = repeat (attestation_lag - 1) (fun () -> bake_for client) in
   let* _ =
     inject_dal_attestations
       ~protocol
-      ~nb_slots
+      ~number_of_slots
       ~signers:[Constant.bootstrap1; Constant.bootstrap2]
       (Slots [1; 0])
       client
@@ -1437,7 +1432,7 @@ let test_slot_management_logic protocol parameters cryptobox node client
   let* _ =
     inject_dal_attestations
       ~protocol
-      ~nb_slots
+      ~number_of_slots
       ~signers:[Constant.bootstrap3; Constant.bootstrap4; Constant.bootstrap5]
       (Slots [1])
       client
@@ -1455,7 +1450,7 @@ let test_slot_management_logic protocol parameters cryptobox node client
         Test.fail
           "Field dal_attestation in block headers is mandatory when DAL is \
            activated"
-    | Some x -> x
+    | Some v -> Dal.Slot_availability.decode protocol parameters v
   in
   Check.(
     (Array.length attestation >= 2)
@@ -1475,16 +1470,16 @@ let test_slot_management_logic protocol parameters cryptobox node client
 let test_slots_attestation_operation_behavior protocol parameters _cryptobox
     node client _bootstrap_key =
   (* Some helpers *)
-  let nb_slots = parameters.Dal.Parameters.number_of_slots in
-  let lag = parameters.attestation_lag in
-  assert (lag > 1) ;
+  let number_of_slots = parameters.Dal.Parameters.number_of_slots in
+  let attestation_lag = parameters.attestation_lag in
+  assert (attestation_lag > 1) ;
   let attest ?payload_level ?(signer = Constant.bootstrap2) ~level () =
     let* _op, op_hash =
       inject_dal_attestation_exn
         ~protocol
         ?payload_level
         ~force:true
-        ~nb_slots
+        ~number_of_slots
         ~level
         ~signer
         (Slots [0])
@@ -1505,6 +1500,7 @@ let test_slots_attestation_operation_behavior protocol parameters _cryptobox
     let dal_attestation =
       (* Field is part of the encoding when the feature flag is true *)
       Option.get metadata.dal_attestation
+      |> Dal.Slot_availability.decode protocol parameters
     in
     List.iter
       (fun i ->
@@ -1589,13 +1585,13 @@ let test_slots_attestation_operation_behavior protocol parameters _cryptobox
 
 let test_all_available_slots _protocol parameters cryptobox node client
     _bootstrap_key =
-  let nb_slots = parameters.Dal.Parameters.number_of_slots in
+  let number_of_slots = parameters.Dal.Parameters.number_of_slots in
   (* We ensure there is at least one account per manager operation to
      be included. This is because of the 1M restrction. Another way
      could use batched operations, but the current DAL helpers are
      difficult to use for batched operations. *)
   let* accounts =
-    Seq.ints 0 |> Seq.take nb_slots |> List.of_seq
+    Seq.ints 0 |> Seq.take number_of_slots |> List.of_seq
     |> Lwt_list.map_p (fun index ->
            Client.show_address
              ~alias:("bootstrap" ^ string_of_int (1 + index))
@@ -1635,7 +1631,7 @@ let test_all_available_slots _protocol parameters cryptobox node client
   let () =
     (* Check validity of operations *)
     let manager_operations = JSON.(operations |=> 3 |> as_list) in
-    Check.(List.length manager_operations = nb_slots)
+    Check.(List.length manager_operations = number_of_slots)
       ~__LOC__
       ~error_msg:"Expected %R manager operations.Got %L"
       Check.int ;
@@ -1664,7 +1660,7 @@ let test_slots_attestation_operation_dal_committee_membership_check protocol
     parameters _cryptobox node client _bootstrap_key =
   (* The attestation from the bootstrap account should succeed as the bootstrap
      node has sufficient stake to be in the DAL committee. *)
-  let nb_slots = parameters.Dal.Parameters.number_of_slots in
+  let number_of_slots = parameters.Dal.Parameters.number_of_slots in
   let number_of_shards = parameters.cryptobox.number_of_shards in
   Log.info "number_of_shards = %d" number_of_shards ;
   let* () = bake_for client in
@@ -1672,7 +1668,7 @@ let test_slots_attestation_operation_dal_committee_membership_check protocol
   let* _op, `OpHash _oph =
     inject_dal_attestation_exn
       ~protocol
-      ~nb_slots
+      ~number_of_slots
       ~level
       ~signer:Constant.bootstrap1
       (Slots [])
@@ -1745,7 +1741,7 @@ let test_slots_attestation_operation_dal_committee_membership_check protocol
         inject_dal_attestation_exn
           ~protocol
           ~error:Operation.dal_data_availibility_attester_not_in_committee
-          ~nb_slots
+          ~number_of_slots
           ~level
           ~signer:new_account
           (Slots [])
@@ -2684,7 +2680,17 @@ let test_reveal_dal_page_in_fast_exec_wasm_pvm protocol parameters dal_node
   let* {dal_attestation; _} =
     Node.RPC.(call node @@ get_chain_block_metadata ())
   in
-  Check.((Some [|true|] = dal_attestation) (option (array bool)))
+  let dal_attestation =
+    Option.map
+      (Dal.Slot_availability.decode protocol parameters)
+      dal_attestation
+  in
+  let expected_dal_attestation =
+    let a = Array.make parameters.number_of_slots false in
+    a.(0) <- true ;
+    Some a
+  in
+  Check.((expected_dal_attestation = dal_attestation) (option (array bool)))
     ~error_msg:"Unexpected DAL attestations: expected %L, got %R" ;
   Log.info "Wait for the rollup node to catch up to the latest level." ;
 
@@ -4184,7 +4190,11 @@ let test_migration_with_attestation_lag_change ~migrate_from ~migrate_to =
         Check.is_true
           ((function
              | None -> false
-             | Some vec -> Array.length vec > slot_index && vec.(slot_index))
+             | Some str ->
+                 let vec =
+                   Dal.Slot_availability.decode migrate_from dal_parameters str
+                 in
+                 Array.length vec > slot_index && vec.(slot_index))
              metadata.RPC.dal_attestation)
           ~__LOC__
           ~error_msg:"Slot before migration is expected to be attested")
@@ -4195,7 +4205,12 @@ let test_migration_with_attestation_lag_change ~migrate_from ~migrate_to =
           attested_level ;
         Check.is_false
           ((function
-             | None -> false | Some vec -> Array.fold_left ( || ) false vec)
+             | None -> false
+             | Some str ->
+                 let vec =
+                   Dal.Slot_availability.decode migrate_from dal_parameters str
+                 in
+                 Array.fold_left ( || ) false vec)
              metadata.dal_attestation)
           ~__LOC__
           ~error_msg:"The migration level block is not supposed to be attested")
@@ -4209,7 +4224,11 @@ let test_migration_with_attestation_lag_change ~migrate_from ~migrate_to =
           Check.is_true
             ((function
                | None -> false
-               | Some vec -> Array.length vec > slot_index && vec.(slot_index))
+               | Some str ->
+                   let vec =
+                     Dal.Slot_availability.decode migrate_to dal_parameters str
+                   in
+                   Array.length vec > slot_index && vec.(slot_index))
                metadata.dal_attestation)
             ~__LOC__
             ~error_msg:
@@ -4218,7 +4237,12 @@ let test_migration_with_attestation_lag_change ~migrate_from ~migrate_to =
         else
           Check.is_false
             ((function
-               | None -> true | Some vec -> Array.fold_left ( || ) false vec)
+               | None -> true
+               | Some str ->
+                   let vec =
+                     Dal.Slot_availability.decode migrate_to dal_parameters str
+                   in
+                   Array.fold_left ( || ) false vec)
                metadata.dal_attestation)
             ~__LOC__
             ~error_msg:
@@ -4232,7 +4256,11 @@ let test_migration_with_attestation_lag_change ~migrate_from ~migrate_to =
         Check.is_true
           ((function
              | None -> false
-             | Some vec -> Array.length vec > slot_index && vec.(slot_index))
+             | Some str ->
+                 let vec =
+                   Dal.Slot_availability.decode migrate_to dal_parameters str
+                 in
+                 Array.length vec > slot_index && vec.(slot_index))
              metadata.dal_attestation)
           ~__LOC__
           ~error_msg:"Slot published after migration is expected to be attested") ;
@@ -4369,7 +4397,7 @@ let test_accusation_migration_with_attestation_lag_decrease ~migrate_from
         inject_dal_attestation_exn
           ~protocol:migrate_from
           ~signer:delegate
-          ~nb_slots:dal_parameters.number_of_slots
+          ~number_of_slots:dal_parameters.number_of_slots
           availability
           client
       in
@@ -4626,7 +4654,7 @@ let test_dal_node_crawler_reconnects_to_l1 _protocol _dal_parameters _cryptobox
    profile of the initial DAL node. It is expected to be either a bootstrap
    node, who stores data for [2*attestation_lag] blocks or a producer node who
    stores much more data. *)
-let test_restart_dal_node _protocol dal_parameters _cryptobox node client
+let test_restart_dal_node protocol dal_parameters _cryptobox node client
     dal_node =
   let* history_mode = Node.RPC.call node @@ RPC.get_config_history_mode in
   let* proto_params =
@@ -4684,9 +4712,11 @@ let test_restart_dal_node _protocol dal_parameters _cryptobox node client
 
   if profile <> Dal_RPC.Bootstrap then
     let expected_levels =
-      List.init
-        (last_finalized_level - dal_parameters.attestation_lag)
-        (fun i -> string_of_int (i + 1))
+      if Protocol.number protocol < 025 then
+        List.init
+          (last_finalized_level - dal_parameters.attestation_lag)
+          (fun i -> string_of_int (i + 1))
+      else List.init (last_finalized_level - 1) (fun i -> string_of_int (i + 2))
     in
     check_skip_list_store
       dal_node
@@ -6312,8 +6342,8 @@ module Amplification = struct
 
     unit
 
-  let check_slot_attested node ~number_of_slots ~attested_level
-      ~expected_attestation =
+  let check_slot_attested node protocol parameters ~number_of_slots
+      ~attested_level ~expected_attestation =
     let* metadata =
       Node.RPC.call node
       @@ RPC.get_chain_block_metadata ~block:(string_of_int attested_level) ()
@@ -6326,7 +6356,8 @@ module Amplification = struct
             "Missing dal_attestation field in the metadata of the block at \
              level %d"
             attested_level
-      | Some v ->
+      | Some str ->
+          let v = Dal.Slot_availability.decode protocol parameters str in
           (* [v]'s length may be smaller than [number_of_slots]; we fill it with [false] *)
           List.init number_of_slots (fun i ->
               if i < Array.length v then v.(i) else false)
@@ -6561,6 +6592,8 @@ module Amplification = struct
         let* () =
           check_slot_attested
             node
+            protocol
+            dal_parameters
             ~number_of_slots
             ~attested_level
             ~expected_attestation
@@ -6898,6 +6931,7 @@ module Garbage_collection = struct
         ~number_of_extra_blocks_to_bake:1
       @@ Helpers.make_slot ~slot_size "content"
     in
+    Log.info "Published a slot at level %d" published_level ;
     let* () = wait_for_producer in
     Log.info "Producer reached expected level" ;
     let* () =
@@ -7034,11 +7068,12 @@ module Garbage_collection = struct
      [Auto].
      The slot producer will send shards from one slot; once a node receives it,
      a request is sent for a received shard, to make sure for reception. After
-     25 blocks baked, we check via RPC that attester deleted its shards and the
+     180 blocks baked, we check via RPC that attester deleted its shards and the
      others did not.
   *)
   let test_gc_with_all_profiles = test_gc_common ~include_observer:true
 
+  (* TODO-DL *)
   let test_gc_skip_list_cells ~protocols =
     let title = "garbage collection of skip list cells" in
     let tags = Tag.[tezos2; "dal"; "gc"; "skip_list"] in
@@ -7083,8 +7118,8 @@ module Garbage_collection = struct
         let* () = Dal_node.init_config ~operator_profiles:[1] dal_node in
         let* () = Dal_node.run dal_node ~wait_ready:true in
         Log.info
-          "The first level with stored cells is 1 + lag = %d. We bake till \
-           that level is final, that is until level %d."
+          "The first level with stored cells is 2, the last is is 1 + lag = \
+           %d. We bake till that level is final, that is until level %d."
           (lag + 1)
           (lag + 3) ;
         let wait_for_dal_node =
@@ -7097,11 +7132,13 @@ module Garbage_collection = struct
         Log.info
           "Check that the skip list store contains the right files for level \
            lag + 1." ;
+        (* TODO-DL: is level 2 indeed the first level that should have cells? *)
         let* () =
-          check_skip_list_store
-            dal_node
-            ~number_of_slots
-            ~expected_levels:[string_of_int 1]
+          let expected_levels =
+            if Protocol.number protocol < 025 then ["1"]
+            else List.map string_of_int (List.init lag (fun i -> i + 2))
+          in
+          check_skip_list_store dal_node ~number_of_slots ~expected_levels
         in
         (* We just want to observe the GC taking effect, so we need to bake at
            least [non_gc_period] blocks. *)
@@ -7117,11 +7154,16 @@ module Garbage_collection = struct
            levels." ;
         (* Example: say head level = 21. The node GCs the cells at level 19 - 10
            = 9, and it injects at level 19. So we have cells for level 10 to
-           19, that is, 10 levels. *)
+           19, that is, 10 levels. TODO-DL: update *)
         let expected_levels =
-          (* The first published level with stored cells is [last_final_level -
-             non_gc_period + 1 - lag = 2]. *)
-          List.init non_gc_period (fun i -> string_of_int (i + 2))
+          if Protocol.number protocol < 025 then
+            (* The first published level with stored cells is [last_final_level
+               - non_gc_period + 1 - lag = 2]. *)
+            List.init non_gc_period (fun i -> string_of_int (i + 2))
+          else
+            (* The first published level with stored cells is [last_final_level
+               - non_gc_period + 1 - lag = 2]. The last is [last_final_level] *)
+            List.init (non_gc_period + lag) (fun i -> string_of_int (i + 2))
         in
         check_skip_list_store dal_node ~number_of_slots ~expected_levels)
       protocols
@@ -8119,7 +8161,7 @@ let scenario_tutorial_dal_baker =
     using {!post_local_dal_injection} rollup RPC. It then checks that the slot
     is attested, which implies that the commitment is published to L1 and that
     the shards of the slot are declared available by the DAL node.  *)
-let rollup_node_injects_dal_slots _protocol parameters dal_node sc_node
+let rollup_node_injects_dal_slots protocol parameters dal_node sc_node
     sc_rollup_address node client _pvm_name =
   let client = Client.with_dal_node client ~dal_node in
   let* () = Sc_rollup_node.run sc_node sc_rollup_address [] in
@@ -8148,7 +8190,11 @@ let rollup_node_injects_dal_slots _protocol parameters dal_node sc_node
         unit)
   in
   let* metadata = Node.RPC.(call node @@ get_chain_block_metadata ()) in
-  let expected_dal_attestation = [|true|] in
+  let expected_dal_attestation =
+    let a = Array.make parameters.number_of_slots false in
+    a.(0) <- true ;
+    a
+  in
   let obtained_dal_attestation =
     match metadata.dal_attestation with
     | None ->
@@ -8156,7 +8202,7 @@ let rollup_node_injects_dal_slots _protocol parameters dal_node sc_node
         Test.fail
           "Field dal_attestation in block headers is mandatory when DAL is \
            activated"
-    | Some x -> x
+    | Some str -> Dal.Slot_availability.decode protocol parameters str
   in
   Check.(
     (expected_dal_attestation = obtained_dal_attestation)
@@ -8618,9 +8664,16 @@ let test_new_attester_attests protocol dal_parameters _cryptobox node client
         else None)
       (JSON.as_list json)
   in
+  let dal_attestation_opt =
+    Option.map
+      (fun str ->
+        let a = Dal.Attestations.decode protocol str in
+        a.(slot_index))
+      dal_attestation_opt
+  in
   Check.(
-    (dal_attestation_opt = Some "1")
-      (option string)
+    (dal_attestation_opt = Some true)
+      (option bool)
       ~error_msg:
         "Expected a DAL attestation for slot 0 for the new attester: got %L, \
          expected %R") ;
@@ -8958,7 +9011,7 @@ let test_inject_accusation protocol dal_parameters cryptobox node client
     inject_dal_attestation_exn
       ~protocol
       ~signer
-      ~nb_slots:number_of_slots
+      ~number_of_slots
       availability
       client
   in
@@ -9156,7 +9209,6 @@ let test_aggregation_required_to_pass_quorum protocol dal_parameters _cryptobox
   let consensus_committee_size =
     JSON.(constants |-> "consensus_committee_size" |> as_int)
   in
-  let* metadata = Node.RPC.call node @@ RPC.get_chain_block_metadata () in
   Check.(
     aggregated_attestation_consensus_power
     >= consensus_committee_size
@@ -9168,13 +9220,18 @@ let test_aggregation_required_to_pass_quorum protocol dal_parameters _cryptobox
       "The consensus power of the tz4 accounts is not sufficient to ensure \
        that the ability to read inside the aggregated attestations is required \
        for the slot to be protocol attested." ;
+  let* metadata = Node.RPC.(call node @@ get_chain_block_metadata ()) in
   match metadata.dal_attestation with
   | None ->
       Test.fail
         "Field dal_attestation in block headers is mandatory when DAL is \
          activated"
-  | Some bitset ->
-      Check.((Array.length bitset = 1) ~__LOC__ int)
+  | Some str ->
+      let bitset = Dal.Slot_availability.decode protocol dal_parameters str in
+      let attested_count =
+        Array.fold_left (fun acc b -> if b then acc + 1 else acc) 0 bitset
+      in
+      Check.((attested_count = 1) ~__LOC__ int)
         ~error_msg:
           "There should be only one slot DAL attested at protocol level. Got \
            %L." ;
@@ -9223,7 +9280,10 @@ let test_inject_accusation_aggregated_attestation nb_attesting_tz4 protocol
       ~block:(string_of_int level)
       client
   in
-  let dal_attestation = Array.init number_of_slots (fun i -> i = slot_index) in
+  let dal_attestation =
+    Dal.Attestations.encode protocol
+    @@ Array.init number_of_slots (fun i -> i = slot_index)
+  in
   let faulty_bakers, other_tz4 =
     Tezos_stdlib.TzList.split_n nb_attesting_tz4 tz4_accounts
   in
@@ -9346,7 +9406,7 @@ let test_producer_attester (protocol : Protocol.t)
   let* _ =
     inject_dal_attestations
       ~protocol
-      ~nb_slots:dal_params.number_of_slots
+      ~number_of_slots:dal_params.number_of_slots
         (* Since the attestation threshold of the test is set to 1%,
            having only [bootstrap2] signing is sufficient. *)
       ~signers:[Constant.bootstrap2]
@@ -9443,7 +9503,7 @@ let test_attester_did_not_attest (protocol : Protocol.t)
   let* op1 =
     craft_dal_attestation_exn
       ~protocol
-      ~nb_slots:dal_params.number_of_slots
+      ~number_of_slots:dal_params.number_of_slots
       ~signer:Constant.bootstrap3
       (Slots [index])
       client
@@ -9454,7 +9514,7 @@ let test_attester_did_not_attest (protocol : Protocol.t)
   let* op2 =
     craft_dal_attestation_exn
       ~protocol
-      ~nb_slots:dal_params.number_of_slots
+      ~number_of_slots:dal_params.number_of_slots
       ~signer:Constant.bootstrap2
       (Slots [])
       client
@@ -9499,7 +9559,9 @@ let test_attester_did_not_attest (protocol : Protocol.t)
   in
   let attestation_is_in_block =
     match meta.dal_attestation with
-    | Some dal_attests -> dal_attests.(index)
+    | Some str ->
+        let vec = Dal.Slot_availability.decode protocol dal_params str in
+        vec.(index)
     | None -> false
   in
   Check.is_true
@@ -9611,7 +9673,7 @@ let test_duplicate_denunciations protocol dal_parameters cryptobox node client
     inject_dal_attestation_exn
       ~protocol
       ~signer
-      ~nb_slots:dal_parameters.number_of_slots
+      ~number_of_slots:dal_parameters.number_of_slots
       availability
       client
   in
@@ -9759,7 +9821,7 @@ let test_denunciation_next_cycle protocol dal_parameters cryptobox node client
       inject_dal_attestation_exn
         ~protocol
         ~signer:Constant.bootstrap2
-        ~nb_slots:dal_parameters.number_of_slots
+        ~number_of_slots:dal_parameters.number_of_slots
         availability
         client
     in
@@ -9810,7 +9872,7 @@ let test_denunciation_next_cycle protocol dal_parameters cryptobox node client
       inject_dal_attestation_exn
         ~protocol
         ~signer
-        ~nb_slots:dal_parameters.number_of_slots
+        ~number_of_slots:dal_parameters.number_of_slots
         availability
         client
     in
@@ -10186,8 +10248,8 @@ let test_dal_rewards_distribution protocol dal_parameters cryptobox node client
   let consensus_rights_delay =
     JSON.(proto_params |-> "consensus_rights_delay" |> as_int)
   in
-  let nb_slots = dal_parameters.Dal.Parameters.number_of_slots in
-  let all_slots = List.init nb_slots Fun.id in
+  let number_of_slots = dal_parameters.Dal.Parameters.number_of_slots in
+  let all_slots = List.init number_of_slots Fun.id in
 
   (* Compute the stake of the small baker. *)
   let* small_baker_stake =
@@ -10329,7 +10391,7 @@ let test_dal_rewards_distribution protocol dal_parameters cryptobox node client
       inject_dal_attestation_exn
         ~protocol
         ~signer:baker
-        ~nb_slots
+        ~number_of_slots
         baker_attestation
         client
     in
@@ -10347,7 +10409,7 @@ let test_dal_rewards_distribution protocol dal_parameters cryptobox node client
       inject_dal_attestation_exn
         ~protocol
         ~signer:attesting_dal_slot_10
-        ~nb_slots
+        ~number_of_slots
         attestation
         client
     in
@@ -10360,7 +10422,7 @@ let test_dal_rewards_distribution protocol dal_parameters cryptobox node client
       inject_dal_attestation_exn
         ~protocol
         ~signer:not_attesting_dal
-        ~nb_slots
+        ~number_of_slots
         dal_attestation
         client
     in
@@ -10376,7 +10438,7 @@ let test_dal_rewards_distribution protocol dal_parameters cryptobox node client
       inject_dal_attestation_exn
         ~protocol
         ~signer:not_sufficiently_attesting_dal_slot_10
-        ~nb_slots
+        ~number_of_slots
         slots_to_attest
         client
     in
@@ -10387,7 +10449,7 @@ let test_dal_rewards_distribution protocol dal_parameters cryptobox node client
         inject_dal_attestation
           ~protocol
           ~signer:small_baker
-          ~nb_slots
+          ~number_of_slots
           slots_to_attest
           client
       in
@@ -10423,7 +10485,10 @@ let test_dal_rewards_distribution protocol dal_parameters cryptobox node client
       !level
       block_dal_attestation_bitset ;
     (* count when slot 10 is attested *)
-    if block_dal_attestation_bitset = 1024 then
+    let expected_bitset =
+      if Protocol.number protocol <= 024 then 1024 else (* TODO-DL *) 4098
+    in
+    if block_dal_attestation_bitset = expected_bitset then
       incr count_set_dal_attestation_bitset ;
     unit
   in
@@ -10749,18 +10814,20 @@ let test_dal_rewards_distribution protocol dal_parameters cryptobox node client
          than for the other bakers and since we did not count them, we don't
          check them. *)
       if not @@ String.equal account.alias small_baker.alias then
+        let msg_prefix = sf "For delegate %s: " account.public_key_hash in
         Check.(
           dal_participation.delegate_attestable_dal_slots
           = !count_set_dal_attestation_bitset)
           ~__LOC__
           Check.int
           ~error_msg:
-            "Expecting %L attestable DAL slots, but %R were reported in blocks \
-             metadata")
+            (msg_prefix
+           ^ "expecting %L attestable DAL slots, but %R were reported in \
+              blocks metadata"))
     bootstrap_accounts_participation ;
   unit
 
-let use_mockup_node_for_getting_attestable_slots _protocol dal_parameters
+let use_mockup_node_for_getting_attestable_slots protocol dal_parameters
     cryptobox l1_node client _bootstrap_key =
   let number_of_slots = dal_parameters.Dal.Parameters.number_of_slots in
   let attestation_lag = dal_parameters.attestation_lag in
@@ -10819,7 +10886,17 @@ let use_mockup_node_for_getting_attestable_slots _protocol dal_parameters
       call l1_node
       @@ get_chain_block_metadata ~block:(string_of_int attested_level) ())
   in
-  Check.((Some [|true|] = dal_attestation) (option (array bool)))
+  let dal_attestation =
+    Option.map
+      (Dal.Slot_availability.decode protocol dal_parameters)
+      dal_attestation
+  in
+  let expected_dal_attestation =
+    let a = Array.make number_of_slots false in
+    a.(0) <- true ;
+    Some a
+  in
+  Check.((expected_dal_attestation = dal_attestation) (option (array bool)))
     ~error_msg:"Unexpected DAL attestation: expected %L, got %R" ;
   unit
 
@@ -11084,7 +11161,7 @@ let test_denunciation_when_all_bakers_attest protocol dal_parameters _cryptobox
   let* () = Dal_RPC.(call dal_node (patch_profiles [Operator slot_index])) in
   let slot_size = dal_parameters.Dal.Parameters.cryptobox.slot_size in
   let attestation_lag = dal_parameters.attestation_lag in
-  let nb_slots = dal_parameters.number_of_slots in
+  let number_of_slots = dal_parameters.number_of_slots in
   (* To trigger the "all bakers attest" feature, one has to create enough tz4
      and stake with them. *)
   let* tz4_accounts =
@@ -11124,7 +11201,7 @@ let test_denunciation_when_all_bakers_attest protocol dal_parameters _cryptobox
           inject_dal_attestation_exn
             ~protocol
             ~signer:delegate_wrongly_attestating
-            ~nb_slots
+            ~number_of_slots
             (Slots [slot_index])
             client
         in

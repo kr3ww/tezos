@@ -129,6 +129,231 @@ module Parameters = struct
     else 1 + (default_block_storage / blocks_per_cycle)
 end
 
+(* Decoding of the multi-lag Slot_availability.t bitset format.
+
+   The encoding format is:
+   - Prefix: first [number_of_lags] bits indicate which lag indices have non-empty
+     attestations
+   - Data: for each non-empty lag (in order), [number_of_slots] bits representing
+     which slots are attested for that lag
+
+   For Slot_availability.t, lag_index i corresponds to lag (i+1), and
+   number_of_lags = attestation_lag = max(attestation_lags). *)
+module Slot_availability = struct
+  (* Decode the multi-lag format and return a slot-indexed boolean array.
+     The result is the union of all attested slots across all lags. *)
+  let decode_after_025 ~number_of_slots ~attestation_lag str =
+    let z = Z.of_string str in
+    let number_of_lags = attestation_lag in
+    (* First, read the prefix to see which lags have attestations *)
+    let lag_has_attestation lag_index = Z.testbit z lag_index in
+    (* Count non-empty lags before a given index to compute data offset *)
+    let count_non_empty_before idx =
+      let rec loop acc i =
+        if i >= idx then acc
+        else if lag_has_attestation i then loop (acc + 1) (i + 1)
+        else loop acc (i + 1)
+      in
+      loop 0 0
+    in
+    (* Extract attested slots for a specific lag_index *)
+    let get_attested_slots_for_lag lag_index =
+      if not (lag_has_attestation lag_index) then []
+      else
+        let num_preceding = count_non_empty_before lag_index in
+        let data_offset = number_of_lags + (num_preceding * number_of_slots) in
+        let rec loop acc slot =
+          if slot >= number_of_slots then acc
+          else
+            let bit_pos = data_offset + slot in
+            let acc' = if Z.testbit z bit_pos then slot :: acc else acc in
+            loop acc' (slot + 1)
+        in
+        loop [] 0
+    in
+    (* Collect all attested slots across all lags *)
+    let all_attested_slots =
+      let rec loop acc lag_idx =
+        if lag_idx >= number_of_lags then acc
+        else
+          let slots = get_attested_slots_for_lag lag_idx in
+          loop (List.rev_append slots acc) (lag_idx + 1)
+      in
+      loop [] 0
+    in
+    (* Build the boolean array *)
+    let result = Array.make number_of_slots false in
+    List.iter (fun slot -> result.(slot) <- true) all_attested_slots ;
+    result
+
+  let decode protocol parameters slot_availability =
+    if Protocol.number protocol < 025 then (
+      let attestation = Z.of_string slot_availability in
+      let length = Z.numbits attestation in
+      let array = Array.make parameters.Parameters.number_of_slots false in
+      List.iter
+        (fun i -> if Z.testbit attestation i then array.(i) <- true)
+        (range 0 (length - 1)) ;
+      array)
+    else
+      decode_after_025
+        ~number_of_slots:parameters.Parameters.number_of_slots
+        ~attestation_lag:parameters.attestation_lag
+        slot_availability
+end
+
+(* Encoding/decoding of the multi-lag Attestations format used in attestation
+   operations (Dal_attestations_repr.t).
+
+   The format is similar to [Slot_availability] but uses a different indexing:
+   - [number_of_lags = List.length attestation_lags]
+   - [lag_index i] corresponds to [attestation_lags[i]]
+
+   Encoding format:
+   - Prefix: first [number_of_lags] bits indicate which lag indices have non-empty
+     attestations
+   - Data: for each non-empty lag (in order), [number_of_slots] bits representing
+     which slots are attested for that lag *)
+module Attestations = struct
+  (* Encode a list of bool arrays (one per lag) into the multi-lag Z format.
+     Each element in the list corresponds to a lag_index, containing the slot
+     attestations for that lag. *)
+  let encode ~number_of_slots attestations_per_lag =
+    let number_of_lags = List.length attestations_per_lag in
+    (* Build the prefix: bit [i] is set if [lag_index i] has any attestations *)
+    let prefix =
+      List.fold_left
+        (fun (acc, idx) slots_array ->
+          let has_attestation = Array.exists Fun.id slots_array in
+          let acc' =
+            if has_attestation then Z.logor acc (Z.shift_left Z.one idx)
+            else acc
+          in
+          (acc', idx + 1))
+        (Z.zero, 0)
+        attestations_per_lag
+      |> fst
+    in
+    (* Build the data segments: for each non-empty lag, add [number_of_slots] bits *)
+    let _, result =
+      List.fold_left
+        (fun (data_offset, acc) slots_array ->
+          let has_attestation = Array.exists Fun.id slots_array in
+          if not has_attestation then (data_offset, acc)
+          else
+            (* Add bits for each attested slot *)
+            let acc' =
+              Array.fold_left
+                (fun (slot_idx, z) is_attested ->
+                  let z' =
+                    if is_attested then
+                      Z.logor z (Z.shift_left Z.one (data_offset + slot_idx))
+                    else z
+                  in
+                  (slot_idx + 1, z'))
+                (0, acc)
+                slots_array
+              |> snd
+            in
+            (data_offset + number_of_slots, acc'))
+        (number_of_lags, prefix)
+        attestations_per_lag
+    in
+    Z.to_string result
+
+  (* Convenience function: encode a single-lag attestation (the common case).
+     Takes a bool array of slot attestations for lag_index 0. *)
+  let _encode_single_lag ~number_of_slots slots_array =
+    encode ~number_of_slots [slots_array]
+
+  (* Encode using the multi-lag format (Dal_attestations_repr.t encoding).
+       For a single bool array, we encode it as lag_index 0 attestations.
+
+       Format:
+       - Prefix: first [number_of_lags] bits indicate which lag indices have
+         non-empty attestations (bit 0 = 1 since we have data at lag_index 0)
+       - Data: [number_of_slots] bits for the slot attestations
+
+       For single-lag: number_of_lags = 1, prefix = 0b1 (bit 0 set).
+       Then data bits follow at offset 1. *)
+  let encode_single_lag_after_025 dal_attestation =
+    let number_of_lags = 1 in
+    (* Check if any slot is attested *)
+    let has_attestation = Array.exists Fun.id dal_attestation in
+    if not has_attestation then "0"
+    else
+      (* Prefix: bit 0 is set (lag_index 0 has data) *)
+      let prefix = Z.one in
+      (* Add data bits at offset number_of_lags *)
+      let result =
+        Array.fold_left
+          (fun (slot_idx, z) is_attested ->
+            let z' =
+              if is_attested then
+                Z.logor z (Z.shift_left Z.one (number_of_lags + slot_idx))
+              else z
+            in
+            (slot_idx + 1, z'))
+          (0, prefix)
+          dal_attestation
+        |> snd
+      in
+      Z.to_string result
+
+  let encode protocol dal_attestation =
+    if Protocol.number protocol < 025 then
+      let aux (acc, n) b =
+        let bit = if b then 1 else 0 in
+        (acc lor (bit lsl n), n + 1)
+      in
+      Array.fold_left aux (0, 0) dal_attestation |> fst |> string_of_int
+    else encode_single_lag_after_025 dal_attestation
+
+  (* Decode the multi-lag format and return a list of bool arrays
+     (one per [lag_index] from [0] to [number_of_lags-1]). *)
+  let _decode_general_case ~number_of_slots ~number_of_lags str =
+    let z = Z.of_string str in
+    (* First, read the prefix to see which lags have attestations *)
+    let lag_has_attestation lag_index = Z.testbit z lag_index in
+    (* Count non-empty lags before a given index to compute data offset *)
+    let count_non_empty_before idx =
+      let rec loop acc i =
+        if i >= idx then acc
+        else if lag_has_attestation i then loop (acc + 1) (i + 1)
+        else loop acc (i + 1)
+      in
+      loop 0 0
+    in
+    (* Extract attestation array for a specific lag_index *)
+    let get_attestation_for_lag lag_index =
+      let result = Array.make number_of_slots false in
+      (if lag_has_attestation lag_index then
+         let num_preceding = count_non_empty_before lag_index in
+         let data_offset = number_of_lags + (num_preceding * number_of_slots) in
+         for slot = 0 to number_of_slots - 1 do
+           let bit_pos = data_offset + slot in
+           if Z.testbit z bit_pos then result.(slot) <- true
+         done) ;
+      result
+    in
+    (* Build list of attestations for each lag *)
+    List.init number_of_lags get_attestation_for_lag
+
+  let rec decode protocol str =
+    if Protocol.number protocol < 025 then (
+      (* the same code as for [Attestations.decode] *)
+      let attestation = Z.of_string str in
+      let length = Z.numbits attestation in
+      let array = Array.make length false in
+      List.iter
+        (fun i -> if Z.testbit attestation i then array.(i) <- true)
+        (range 0 (length - 1)) ;
+      array)
+    else
+      let z = Z.of_string str in
+      Z.shift_right z 1 |> Z.to_string |> decode Protocol.T024
+end
+
 module Committee = struct
   type member = {attester : string; indexes : int list}
 
