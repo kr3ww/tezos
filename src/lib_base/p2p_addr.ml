@@ -45,6 +45,8 @@ let of_string_opt str =
   | Ok (V6 addr) -> Some addr
   | Error (`Msg _) -> None
 
+let of_string_opt_dummy _s = None
+
 let of_string_error_message = "P2p_addr.of_string"
 
 let of_string_exc = Failure of_string_error_message

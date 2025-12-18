@@ -33,6 +33,8 @@ val pp : Format.formatter -> t -> unit
 
 val of_string_opt : string -> t option
 
+val of_string_opt_dummy : string -> t option
+
 val of_string_exn : string -> t
 
 val to_string : t -> string
