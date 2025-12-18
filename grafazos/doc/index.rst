@@ -77,7 +77,7 @@ using a particular label for the instance names, you can use
 
 
 If you need hardware metrics, note that, by default, the storage stat considered is the used space of the whole disk.
-Optionnally you can enable storage monitoring with ``filecheck``:
+Optionnally you can enable storage monitoring with ``filecheck`` (metrics from netdata):
 
 .. code-block:: shell
 
