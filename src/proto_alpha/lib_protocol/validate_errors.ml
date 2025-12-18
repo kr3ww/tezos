@@ -1677,6 +1677,12 @@ module Manager = struct
     | Sc_rollup_arith_pvm_disabled
     | Sc_rollup_riscv_pvm_disabled
     | Zk_rollup_feature_disabled
+    | Sc_rollup_refutation_game_start_too_early of {
+        current_level : Raw_level.t;
+        earliest_start_level : Raw_level.t;
+        conflict_inbox_level : Raw_level.t;
+        max_dal_attestation_lag : int;
+      }
 
   let () =
     register_error_kind
@@ -1939,6 +1945,66 @@ module Manager = struct
       Data_encoding.unit
       (function Zk_rollup_feature_disabled -> Some () | _ -> None)
       (fun () -> Zk_rollup_feature_disabled)
+
+  let () =
+    register_error_kind
+      `Temporary
+      ~id:"validate.operation.sc_rollup_refutation_game_start_too_early"
+      ~title:"Refutation game start too early"
+      ~description:
+        "The refutation game cannot be started yet. The protocol requires a \
+         delay so that the DAL skip list snapshot contains the cells needed to \
+         produce/verify DAL-related proofs."
+      ~pp:(fun
+          ppf
+          ( current_level,
+            earliest_start_level,
+            conflict_inbox_level,
+            max_dal_attestation_lag )
+        ->
+        Format.fprintf
+          ppf
+          "Cannot start refutation game at level %a. Earliest start level is \
+           %a (= conflict inbox level %a + max DAL attestation lag %d + 1)."
+          Raw_level.pp
+          current_level
+          Raw_level.pp
+          earliest_start_level
+          Raw_level.pp
+          conflict_inbox_level
+          max_dal_attestation_lag)
+      Data_encoding.(
+        obj4
+          (req "current_level" Raw_level.encoding)
+          (req "earliest_start_level" Raw_level.encoding)
+          (req "conflict_inbox_level" Raw_level.encoding)
+          (req "max_dal_attestation_lag" int31))
+      (function
+        | Sc_rollup_refutation_game_start_too_early
+            {
+              current_level;
+              earliest_start_level;
+              conflict_inbox_level;
+              max_dal_attestation_lag;
+            } ->
+            Some
+              ( current_level,
+                earliest_start_level,
+                conflict_inbox_level,
+                max_dal_attestation_lag )
+        | _ -> None)
+      (fun ( current_level,
+             earliest_start_level,
+             conflict_inbox_level,
+             max_dal_attestation_lag )
+         ->
+        Sc_rollup_refutation_game_start_too_early
+          {
+            current_level;
+            earliest_start_level;
+            conflict_inbox_level;
+            max_dal_attestation_lag;
+          })
 end
 
 type error += Failing_noop_error
