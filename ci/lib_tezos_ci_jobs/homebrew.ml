@@ -37,8 +37,17 @@ let job_build_homebrew_formula : tezos_job =
     ~image
     ~stage
     ~dependencies:(Dependent [Job job_create_homebrew_formula])
-    ~variables:[("DUNE_BUILD_JOBS", "-j 12")]
-    ["./scripts/packaging/test_homebrew_install.sh"]
+    ~variables:
+      [
+        ("DUNE_BUILD_JOBS", "-j 12");
+        ("HOMEBREW_KISSCACHE", "http://kisscache.kisscache.svc.cluster.local");
+        ("HOMEBREW_OPAMFETCH", "/usr/local/bin/kiss-fetch.sh");
+      ]
+    [
+      (* enable cargo proxy *)
+      "cp images/ci/.cargo/config.toml .cargo/";
+      "./scripts/packaging/test_homebrew_install.sh";
+    ]
   |> enable_networked_cargo
 
 let job_build_homebrew_formula_macosx : tezos_job =
@@ -46,7 +55,12 @@ let job_build_homebrew_formula_macosx : tezos_job =
     ~__POS__
     ~name:"oc.build-homebrew-formula-macosx"
     ~image:Images.macosx_15
-    ~variables:[("TAGS", "saas-macos-large-m2pro")]
+    ~variables:
+      [
+        ("TAGS", "saas-macos-large-m2pro");
+        ("HOMEBREW_KISSCACHE", "http://kisscache.kisscache.svc.cluster.local");
+        ("HOMEBREW_OPAMFETCH", "scripts/kiss-fetch.sh");
+      ]
     ~dependencies:(Dependent [Job job_create_homebrew_formula])
     ~stage
     ~description:"Run the homebrew installation on MacOSX 15"
@@ -55,6 +69,7 @@ let job_build_homebrew_formula_macosx : tezos_job =
     [
       "./scripts/packaging/homebrew_install.sh";
       "eval $(/opt/homebrew/bin/brew shellenv)";
+      "cp images/ci/.cargo/config.toml .cargo/";
       "./scripts/packaging/test_homebrew_install.sh";
     ]
 
