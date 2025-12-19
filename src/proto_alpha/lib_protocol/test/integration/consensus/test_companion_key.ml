@@ -195,6 +195,7 @@ let update_consensus_key_any_algo_with_fresh_key ~ck_name src =
       ("Secp256k1", Secp256k1);
       ("P256", P256);
       ("BLS", Bls);
+      ("Mldsa44", Mldsa44);
     ]
 
 let update_companion_key_with_fresh_key ~ck_name src =
@@ -1027,7 +1028,12 @@ let test_fail_companion_not_tz4 =
   --> begin_test ~force_attest_all:true ~default_algo:Bls [delegate; "signer"]
   --> fold_tag
         (fun algo -> add_account ~algo "ck")
-        [("Ed25519", Ed25519); ("Secp256k1", Secp256k1); ("P256", P256)]
+        [
+          ("Ed25519", Ed25519);
+          ("Secp256k1", Secp256k1);
+          ("P256", P256);
+          ("Mldsa44", Mldsa44);
+        ]
   --> assert_failure
         ~loc:__LOC__
         ~expected_error:(fun (_block, state) err ->

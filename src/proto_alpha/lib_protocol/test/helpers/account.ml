@@ -41,11 +41,12 @@ let random_seed ~rng_state =
       Char.chr (Random.State.int rng_state 256))
 
 let random_algo ~rng_state : Signature.algo =
-  match Random.State.int rng_state 3 with
+  match Random.State.int rng_state 4 with
   | 0 -> Ed25519
   | 1 -> Secp256k1
   | 2 -> P256
-  | 3 -> Bls
+  | 3 -> Mldsa44
+  | 4 -> Bls
   | _ -> assert false
 
 let new_account ?(rng_state = Random.State.make_self_init ())

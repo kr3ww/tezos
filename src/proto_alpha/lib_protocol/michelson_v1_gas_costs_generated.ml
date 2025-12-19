@@ -860,6 +860,13 @@ let cost_N_ICheck_signature_bls size =
   let size = S.safe_int size in
   (size * S.safe_int 3) + S.safe_int 1570000
 
+(* FIXME: use proper bench measure *)
+(* model interpreter/N_ICheck_signature_mldsa44 *)
+(* fun size -> max 10 (1570000. + (3. * size)) *)
+let cost_N_ICheck_signature_mldsa44 size =
+  let size = S.safe_int size in
+  (size * S.safe_int 3) + S.safe_int 1570000
+
 (* model interpreter/N_ICheck_signature_bls_alloc *)
 (* fun size -> max 10 0. *)
 let cost_N_ICheck_signature_bls_alloc _size = S.safe_int 10
