@@ -67,6 +67,12 @@ pub struct Operation {
     pub signature: UnknownSignature,
 }
 
+#[derive(PartialEq, Debug, Clone, NomReader, BinWriter)]
+pub struct UnsignedOperation {
+    pub branch: BlockHash,
+    pub content: Vec<ManagerOperationContent>,
+}
+
 impl Operation {
     // The `rlp_append` function from the Encodable trait can't fail but `to_bytes`
     // return a result. To avoid unwrapping and risk a panic we're not implementing
@@ -649,6 +655,48 @@ ManagerOperationContent::Origination(ManagerOperation {
             fetch_generated_data("S023", "operation", "operation-origination");
 
         let (bytes, decoded_operation) = Operation::nom_read(&operation_bytes).unwrap();
+        assert_eq!(expected_operation, decoded_operation);
+        assert!(bytes.is_empty());
+    }
+
+    #[test]
+    fn debug_encoding() {
+        let branch_vec = HashType::b58check_to_hash(
+            &HashType::BlockHash,
+            "BL1Z4CL1b7eYjVEZgfiqhmhduC31rzwNQAnyxhtfaBeiPSeK9yh",
+        )
+        .unwrap();
+        let branch = BlockHash::from(H256::from_slice(&branch_vec));
+        let content = vec![
+                ManagerOperationContent::Transaction(ManagerOperation {
+                    source: PublicKeyHash::from_b58check("tz1PQ31MZXHPJuRFa7gHTMzabo3B8kEd3fpX")
+                        .unwrap(),
+                    fee: 0.into(),
+                    counter: 13.into(),
+                    operation: TransferContent {
+                        amount: 0.into(),
+                        destination: Contract::from_b58check("KT1F7Ku5LPV6kyZNYnMrtqc8wMoEgiG1mAoH")
+                            .unwrap(),
+                        parameters: Parameters {
+                            entrypoint: Entrypoint::try_from("create").unwrap(),
+                            value: hex::decode("07070100000024747a31505133314d5a5848504a75524661376748544d7a61626f3342386b4564336670580100000009746573745f6e616d65").unwrap(),
+                        },
+                    },
+                    gas_limit: 1040000.into(),
+                    storage_limit: 60000.into(),
+                }
+            )];
+
+        let expected_operation = UnsignedOperation { branch, content };
+
+        let operation_bytes = fetch_generated_data(
+            "S023",
+            "operation.unsigned",
+            "transaction-to-originated-debug",
+        );
+
+        let (bytes, decoded_operation) =
+            UnsignedOperation::nom_read(&operation_bytes).unwrap();
         assert_eq!(expected_operation, decoded_operation);
         assert!(bytes.is_empty());
     }

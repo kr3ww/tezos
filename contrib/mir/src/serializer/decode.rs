@@ -345,6 +345,15 @@ mod test {
         use super::*;
 
         #[test]
+        fn debug_parameter() {
+            use crate::parser::test_helpers::*;
+            check(
+                parse("Pair \"tz1PQ31MZXHPJuRFa7gHTMzabo3B8kEd3fpX\" \"test_name\"").unwrap(),
+                "0x07070100000024747a31505133314d5a5848504a75524661376748544d7a61626f3342386b4564336670580100000009746573745f6e616d65"
+            )
+        }
+
+        #[test]
         fn primitive_values() {
             check((), "0x030b");
             check(true, "0x030a");
