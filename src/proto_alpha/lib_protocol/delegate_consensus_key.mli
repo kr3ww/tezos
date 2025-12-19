@@ -75,6 +75,10 @@ val pkh : pk -> t
 val check_not_tz4 :
   Operation_repr.consensus_key_kind -> Signature.public_key -> unit tzresult
 
+(** [check_not_tz5 pk] checks that [pk] is not a ML-DSA-44 address. *)
+val check_not_tz5 :
+  Operation_repr.consensus_key_kind -> Signature.public_key -> unit tzresult
+
 (** Initialize the consensus key when registering a delegate. *)
 val init :
   Raw_context.t ->

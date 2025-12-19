@@ -34,8 +34,18 @@ type error +=
         (** Delegates cannot be tz4 accounts (i.e. BLS public key hashes). This
             error is returned when we try to register such a delegate.  *)
 
+type error +=
+  | (* `Permanent *)
+      Forbidden_tz5_delegate of
+      Mldsa44.Public_key_hash.t
+        (** Delegates cannot be tz5 accounts (i.e. ML-DSA-44 public key hashes).
+            This error is returned when we try to register such a delegate. *)
+
 (** [check_not_tz4 pkh] checks that [pkh] is not a BLS address. *)
 val check_not_tz4 : Signature.public_key_hash -> unit tzresult
+
+(** [check_not_tz5 pkh] checks that [pkh] is not a ML-DSA-44 address. *)
+val check_not_tz5 : Signature.public_key_hash -> unit tzresult
 
 (** [find ctxt contract] returns the delegate associated to [contract], or [None]
     if [contract] has no delegate. *)
