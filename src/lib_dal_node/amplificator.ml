@@ -422,9 +422,9 @@ let start_amplificator node_ctxt =
   let*? amplification_random_delay_min, amplification_random_delay_max =
     determine_amplification_delays node_ctxt
   in
-  let cryptobox = Node_context.get_cryptobox node_ctxt in
-  let shards_proofs_precomputation =
-    Node_context.get_shards_proofs_precomputation node_ctxt
+  (* This is not great, since the amplificator should not run forever with the same cryptobox. *)
+  let*? cryptobox, shards_proofs_precomputation =
+    Node_context.get_cryptobox_and_precomputations node_ctxt
   in
   let* shards_proofs_precomputation =
     match shards_proofs_precomputation with
