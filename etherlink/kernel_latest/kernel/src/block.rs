@@ -619,9 +619,7 @@ mod tests {
     use tezos_execution::account_storage::{
         Manager, TezosImplicitAccount, TezosOriginatedAccount,
     };
-    use tezos_execution::context::{
-        self, Context as _, ContextImplicitAccount, ContextOriginatedAccount,
-    };
+    use tezos_execution::context::{self, Context as _};
     use tezos_protocol::contract::Contract;
     use tezos_smart_rollup::types::PublicKey;
     use tezos_smart_rollup::types::PublicKeyHash;

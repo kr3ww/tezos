@@ -21,8 +21,10 @@ pub struct TezlinkContext {
     path: OwnedPath,
 }
 
-pub trait ContextImplicitAccount {
+pub trait Context {
     type ImplicitAccountType: TezosImplicitAccount;
+
+    type OriginatedAccountType: TezosOriginatedAccount;
 
     fn implicit_from_contract(
         &self,
@@ -38,10 +40,6 @@ pub trait ContextImplicitAccount {
         &self,
         pkh: &PublicKeyHash,
     ) -> Result<Self::ImplicitAccountType, tezos_storage::error::Error>;
-}
-
-pub trait ContextOriginatedAccount {
-    type OriginatedAccountType: TezosOriginatedAccount;
 
     fn originated_from_contract(
         &self,
@@ -57,9 +55,7 @@ pub trait ContextOriginatedAccount {
         &self,
         kt1: &ContractKt1Hash,
     ) -> Result<Self::OriginatedAccountType, tezos_storage::error::Error>;
-}
 
-pub trait Context: ContextImplicitAccount + ContextOriginatedAccount {
     fn path(&self) -> OwnedPath;
 
     fn from_root(root: &impl Path) -> Result<Self, PathError>
@@ -72,7 +68,7 @@ pub trait Context: ContextImplicitAccount + ContextOriginatedAccount {
         Self: Sized;
 }
 
-impl ContextImplicitAccount for TezlinkContext {
+impl Context for TezlinkContext {
     type ImplicitAccountType = TezlinkImplicitAccount;
 
     fn implicit_from_public_key_hash(
@@ -87,9 +83,7 @@ impl ContextImplicitAccount for TezlinkContext {
             pkh: pkh.clone(),
         })
     }
-}
 
-impl ContextOriginatedAccount for TezlinkContext {
     type OriginatedAccountType = TezlinkOriginatedAccount;
 
     fn originated_from_kt1(
@@ -104,9 +98,7 @@ impl ContextOriginatedAccount for TezlinkContext {
             kt1: kt1.clone(),
         })
     }
-}
 
-impl Context for TezlinkContext {
     fn from_root(root: &impl Path) -> Result<Self, PathError> {
         let context = RefPath::assert_from(b"/context");
         let path = concat(root, &context)?;

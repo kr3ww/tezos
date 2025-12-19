@@ -1025,7 +1025,7 @@ mod tests {
     use crate::account_storage::{
         TezlinkImplicitAccount, TezosImplicitAccount, TezosOriginatedAccount,
     };
-    use crate::context::{Context, ContextImplicitAccount, ContextOriginatedAccount};
+    use crate::context::Context;
     use crate::{
         account_storage::TezlinkOriginatedAccount, address::OriginationNonce,
         mir_ctx::BlockCtx,
