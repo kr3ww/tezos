@@ -40,6 +40,18 @@ let untracked_conflicts opponents conflicts =
            opponents)
     conflicts
 
+let wait_max_dal_attestation_lag_before_starting_new_games ~current_level
+    conflicts =
+  List.filter
+    (fun conflict ->
+      let commitment_inbox_level = conflict.Game.their_commitment.inbox_level in
+      let max_attested_level =
+        let max_dal_attestation_lag = 8 in
+        Int32.add commitment_inbox_level (Int32.of_int max_dal_attestation_lag)
+      in
+      current_level > max_attested_level)
+    conflicts
+
 (* Transform the list of ongoing games [(Game.t * pkh * pkh) list]
    into a mapping from opponents' pkhs to their corresponding game
    state.
@@ -85,7 +97,11 @@ let on_process Layer1.{level; _} state =
           let opponents = Player.current_games () in
           (* Conflicts for which we need to start new refutation players.
              Some of these might be ongoing. *)
-          let new_conflicts = untracked_conflicts opponents conflicts in
+          let new_conflicts =
+            untracked_conflicts opponents conflicts
+            |> wait_max_dal_attestation_lag_before_starting_new_games
+                 ~current_level:level
+          in
           (* L1 ongoing games *)
           let* ongoing_games =
             Plugin.Refutation_game_helpers.get_ongoing_games
