@@ -416,7 +416,8 @@ mod test {
         let contract = Contract::from_b58check(BOOTSTRAP1_PKH)
             .expect("Contract base58 conversion should succeeded");
 
-        let account = context::ContextImplicitAccount::from_contract(&context, &contract)
+        let account = context
+            .implicit_from_contract(&contract)
             .expect("Account creation should have succeeded");
 
         let read_balance = account
@@ -442,7 +443,8 @@ mod test {
         let contract = Contract::from_b58check(BOOTSTRAP1_PKH)
             .expect("Contract base58 conversion should succeeded");
 
-        let account = context::ContextImplicitAccount::from_contract(&context, &contract)
+        let account = context
+            .implicit_from_contract(&contract)
             .expect("Account creation should have succeeded");
 
         let read_counter = account
@@ -464,7 +466,8 @@ mod test {
         let contract = Contract::from_b58check(BOOTSTRAP1_PKH)
             .expect("Contract base58 conversion should succeeded");
 
-        let account = context::ContextImplicitAccount::from_contract(&context, &contract)
+        let account = context
+            .implicit_from_contract(&contract)
             .expect("Account creation should have succeeded");
 
         let () = account
@@ -490,7 +493,8 @@ mod test {
         let contract = Contract::from_b58check(BOOTSTRAP1_PKH)
             .expect("Contract base58 conversion should succeeded");
 
-        let account = context::ContextImplicitAccount::from_contract(&context, &contract)
+        let account = context
+            .implicit_from_contract(&contract)
             .expect("Account creation should have succeeded");
 
         let () = account
@@ -522,7 +526,8 @@ mod test {
         let contract = Contract::from_b58check(BOOTSTRAP1_PKH)
             .expect("Contract base58 conversion should succeeded");
 
-        let account = context::ContextImplicitAccount::from_contract(&context, &contract)
+        let account = context
+            .implicit_from_contract(&contract)
             .expect("Account creation should have succeeded");
 
         let manager = account.manager(&host).expect("Can't read manager");
@@ -548,7 +553,8 @@ mod test {
         let contract = Contract::from_b58check(BOOTSTRAP1_PKH)
             .expect("Contract base58 conversion should succeeded");
 
-        let account = context::ContextImplicitAccount::from_contract(&context, &contract)
+        let account = context
+            .implicit_from_contract(&contract)
             .expect("Account creation should have succeeded");
 
         let public_key = PublicKey::from_b58check(BOOTSTRAP1_PK).unwrap();
@@ -578,7 +584,8 @@ mod test {
             .expect("PublicKeyHash base58 conversion should succeeded");
 
         let contract = Contract::Implicit(pkh);
-        let account = context::ContextImplicitAccount::from_contract(&context, &contract)
+        let account = context
+            .implicit_from_contract(&contract)
             .expect("Account creation should have succeeded");
 
         let pkh = PublicKeyHash::from_b58check(BOOTSTRAP1_PKH)
@@ -609,7 +616,8 @@ mod test {
             .expect("PublicKeyHash base58 conversion should succeeded");
 
         let contract = Contract::Implicit(pkh);
-        let account = context::ContextImplicitAccount::from_contract(&context, &contract)
+        let account = context
+            .implicit_from_contract(&contract)
             .expect("Account creation should have succeeded");
 
         let exist = account

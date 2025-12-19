@@ -450,10 +450,9 @@ fn tezlink_deposit<Host: Runtime, C: Context>(
     amount: u64,
     receiver: Contract,
 ) -> Result<TransferSuccess, TransferError> {
-    let to_account = tezos_execution::context::ContextImplicitAccount::from_contract(
-        context, &receiver,
-    )
-    .map_err(|_| TransferError::FailedToFetchDestinationAccount)?;
+    let to_account = context
+        .implicit_from_contract(&receiver)
+        .map_err(|_| TransferError::FailedToFetchDestinationAccount)?;
 
     match to_account.add_balance(host, amount) {
         Ok(()) => {

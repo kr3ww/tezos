@@ -619,7 +619,9 @@ mod tests {
     use tezos_execution::account_storage::{
         Manager, TezosImplicitAccount, TezosOriginatedAccount,
     };
-    use tezos_execution::context::{self, Context as _};
+    use tezos_execution::context::{
+        self, Context as _, ContextImplicitAccount, ContextOriginatedAccount,
+    };
     use tezos_protocol::contract::Contract;
     use tezos_smart_rollup::types::PublicKey;
     use tezos_smart_rollup::types::PublicKeyHash;
@@ -1096,7 +1098,8 @@ mod tests {
 
         let contract = Contract::Implicit(src.clone());
 
-        let account = context::ContextImplicitAccount::from_contract(&context, &contract)
+        let account = context
+            .implicit_from_contract(&contract)
             .expect("Account interface should be correct");
 
         // Allocate bootstrap 1
@@ -1153,11 +1156,9 @@ mod tests {
 
         let bootstrap1_contract = Contract::Implicit(src.clone());
 
-        let bootstrap1 = context::ContextImplicitAccount::from_contract(
-            &context,
-            &bootstrap1_contract,
-        )
-        .expect("Account interface should be correct");
+        let bootstrap1 = context
+            .implicit_from_contract(&bootstrap1_contract)
+            .expect("Account interface should be correct");
 
         // Allocate bootstrap 1 and give some mutez for a transfer
         bootstrap1
@@ -1190,11 +1191,9 @@ mod tests {
 
         let bootstrap2_contract = Contract::Implicit(dst.clone());
 
-        let bootstrap2 = context::ContextImplicitAccount::from_contract(
-            &context,
-            &bootstrap2_contract,
-        )
-        .expect("Contract creation should have succeed");
+        let bootstrap2 = context
+            .implicit_from_contract(&bootstrap2_contract)
+            .expect("Contract creation should have succeed");
 
         // Verify that bootstrap 2 is not allocated
         assert!(!bootstrap2
@@ -1284,11 +1283,9 @@ mod tests {
             .expect("TezlinkContext creation should have succeed");
 
         let bootstrap1_contract = Contract::Implicit(src.clone());
-        let bootstrap1 = context::ContextImplicitAccount::from_contract(
-            &context,
-            &bootstrap1_contract,
-        )
-        .expect("Account interface should be correct");
+        let bootstrap1 = context
+            .implicit_from_contract(&bootstrap1_contract)
+            .expect("Account interface should be correct");
         // Allocate bootstrap 1 and give some mutez for a transfer
         bootstrap1
             .allocate(&mut host)
@@ -1364,13 +1361,11 @@ mod tests {
             parser.parse(&expected_storage).unwrap(),
             mir::ast::Micheline::decode_raw(
                 &parser.arena,
-                &context::ContextOriginatedAccount::from_contract(
-                    &context,
-                    &generated_contract
-                )
-                .unwrap()
-                .storage(&host)
-                .unwrap()
+                &context
+                    .originated_from_contract(&generated_contract)
+                    .unwrap()
+                    .storage(&host)
+                    .unwrap()
             )
             .unwrap()
         )

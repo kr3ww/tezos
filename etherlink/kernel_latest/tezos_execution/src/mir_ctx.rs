@@ -8,7 +8,7 @@ use crate::account_storage::{
     TezlinkAccount, TezosImplicitAccount, TezosOriginatedAccount,
 };
 use crate::address::OriginationNonce;
-use crate::context::{big_maps::*, Context, ContextOriginatedAccount};
+use crate::context::{big_maps::*, Context};
 use crate::get_contract_entrypoint;
 use mir::parser::Parser;
 use mir::typechecker::{MichelineContractScript, MichelineView};
@@ -253,8 +253,7 @@ impl<'a, Host: Runtime, C: Context> CtxTrait<'a> for Ctx<'_, 'a, Host, C> {
         mir::typechecker::MichelineView<Micheline<'a>>,
         (Micheline<'a>, Vec<u8>),
     )> {
-        let account =
-            ContextOriginatedAccount::from_kt1(self.tc_ctx.context, &contract).ok()?;
+        let account = self.tc_ctx.context.originated_from_kt1(&contract).ok()?;
         let serialized_script = account.code(self.tc_ctx.host).ok()?;
         let MichelineContractScript {
             code: _,

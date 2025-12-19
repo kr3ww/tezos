@@ -20,7 +20,7 @@ use tezos_tezlink::{
 
 use crate::{
     account_storage::{Manager, TezlinkAccount, TezosImplicitAccount},
-    context::{Context, ContextImplicitAccount},
+    context::Context,
     gas::TezlinkOperationGas,
     BalanceUpdate,
 };
@@ -146,7 +146,8 @@ fn validate_source<Host: Runtime, C: Context>(
         }
     }
 
-    let account = ContextImplicitAccount::from_public_key_hash(context, source)
+    let account = context
+        .implicit_from_public_key_hash(source)
         .map_err(|_| ValidityError::FailedToFetchAccount)?;
 
     // Account must exist in the durable storage

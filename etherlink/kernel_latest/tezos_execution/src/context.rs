@@ -24,18 +24,18 @@ pub struct TezlinkContext {
 pub trait ContextImplicitAccount {
     type ImplicitAccountType: TezosImplicitAccount;
 
-    fn from_contract(
-        context: &Self,
+    fn implicit_from_contract(
+        &self,
         contract: &Contract,
     ) -> Result<Self::ImplicitAccountType, tezos_storage::error::Error> {
         match contract {
-            Contract::Implicit(pkh) => Self::from_public_key_hash(context, pkh),
+            Contract::Implicit(pkh) => self.implicit_from_public_key_hash(pkh),
             _ => Err(tezos_storage::error::Error::OriginatedToImplicit),
         }
     }
 
-    fn from_public_key_hash(
-        context: &Self,
+    fn implicit_from_public_key_hash(
+        &self,
         pkh: &PublicKeyHash,
     ) -> Result<Self::ImplicitAccountType, tezos_storage::error::Error>;
 }
@@ -43,18 +43,18 @@ pub trait ContextImplicitAccount {
 pub trait ContextOriginatedAccount {
     type OriginatedAccountType: TezosOriginatedAccount;
 
-    fn from_contract(
-        context: &Self,
+    fn originated_from_contract(
+        &self,
         contract: &Contract,
     ) -> Result<Self::OriginatedAccountType, tezos_storage::error::Error> {
         match contract {
-            Contract::Originated(kt1) => Self::from_kt1(context, kt1),
+            Contract::Originated(kt1) => self.originated_from_kt1(kt1),
             _ => Err(tezos_storage::error::Error::ImplicitToOriginated),
         }
     }
 
-    fn from_kt1(
-        context: &Self,
+    fn originated_from_kt1(
+        &self,
         kt1: &ContractKt1Hash,
     ) -> Result<Self::OriginatedAccountType, tezos_storage::error::Error>;
 }
@@ -75,11 +75,11 @@ pub trait Context: ContextImplicitAccount + ContextOriginatedAccount {
 impl ContextImplicitAccount for TezlinkContext {
     type ImplicitAccountType = TezlinkImplicitAccount;
 
-    fn from_public_key_hash(
-        context: &Self,
+    fn implicit_from_public_key_hash(
+        &self,
         pkh: &PublicKeyHash,
     ) -> Result<Self::ImplicitAccountType, tezos_storage::error::Error> {
-        let index = contracts::index(context)?;
+        let index = contracts::index(self)?;
         let contract = Contract::Implicit(pkh.clone());
         let path = concat(&index, &account::account_path(&contract)?)?;
         Ok(TezlinkImplicitAccount {
@@ -92,11 +92,11 @@ impl ContextImplicitAccount for TezlinkContext {
 impl ContextOriginatedAccount for TezlinkContext {
     type OriginatedAccountType = TezlinkOriginatedAccount;
 
-    fn from_kt1(
-        context: &Self,
+    fn originated_from_kt1(
+        &self,
         kt1: &ContractKt1Hash,
     ) -> Result<Self::OriginatedAccountType, tezos_storage::error::Error> {
-        let index = contracts::index(context)?;
+        let index = contracts::index(self)?;
         let contract = Contract::Originated(kt1.clone());
         let path = concat(&index, &account::account_path(&contract)?)?;
         Ok(TezlinkOriginatedAccount {

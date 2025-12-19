@@ -43,7 +43,7 @@ use tezos_tezlink::{
 
 use crate::account_storage::{TezosImplicitAccount, TezosOriginatedAccount};
 use crate::address::OriginationNonce;
-use crate::context::{Context, ContextImplicitAccount, ContextOriginatedAccount};
+use crate::context::Context;
 use crate::gas::Cost;
 use crate::mir_ctx::{
     clear_temporary_big_maps, convert_big_map_diff, BlockCtx, Ctx, ExecCtx, OperationCtx,
@@ -360,9 +360,10 @@ fn transfer<'a, Host: Runtime, C: Context>(
                 return Err(TransferError::EmptyImplicitTransfer);
             };
 
-            let dest_account =
-                ContextImplicitAccount::from_public_key_hash(tc_ctx.context, pkh)
-                    .map_err(|_| TransferError::FailedToFetchDestinationAccount)?;
+            let dest_account = tc_ctx
+                .context
+                .implicit_from_public_key_hash(pkh)
+                .map_err(|_| TransferError::FailedToFetchDestinationAccount)?;
             // Allocated is not being used on purpose (see below the comment on the allocated_destination_contract field)
             let _allocated = dest_account
                 .allocate(tc_ctx.host)
@@ -380,7 +381,9 @@ fn transfer<'a, Host: Runtime, C: Context>(
             })
         }
         Contract::Originated(kt1) => {
-            let dest_account = ContextOriginatedAccount::from_kt1(tc_ctx.context, kt1)
+            let dest_account = tc_ctx
+                .context
+                .originated_from_kt1(kt1)
                 .map_err(|_| TransferError::FailedToFetchDestinationAccount)?;
             let receipt =
                 transfer_tez(tc_ctx.host, sender_account, amount, &dest_account)?;
@@ -438,8 +441,7 @@ fn get_contract_entrypoint<C: Context>(
     address: &AddressHash,
 ) -> Option<HashMap<mir::ast::Entrypoint, mir::ast::Type>> {
     let contract = contract_from_address(address.clone()).ok()?;
-    let contract_account =
-        ContextOriginatedAccount::from_contract(context, &contract).ok()?;
+    let contract_account = context.originated_from_contract(&contract).ok()?;
     let code = contract_account.code(host).ok()?;
     let parser = Parser::new();
     let micheline = Micheline::decode_raw(&parser.arena, &code).ok()?;
@@ -561,7 +563,9 @@ fn originate_contract<'a, Host: Runtime, C: Context>(
         handle_storage_with_big_maps(ctx, script_storage)?;
 
     // Set the storage of the contract
-    let smart_contract = ContextOriginatedAccount::from_kt1(ctx.context, &contract)
+    let smart_contract = ctx
+        .context
+        .originated_from_kt1(&contract)
         .map_err(|_| OriginationError::FailedToFetchOriginated)?;
 
     let total_size = smart_contract
@@ -1021,7 +1025,7 @@ mod tests {
     use crate::account_storage::{
         TezlinkImplicitAccount, TezosImplicitAccount, TezosOriginatedAccount,
     };
-    use crate::context::Context;
+    use crate::context::{Context, ContextImplicitAccount, ContextOriginatedAccount};
     use crate::{
         account_storage::TezlinkOriginatedAccount, address::OriginationNonce,
         mir_ctx::BlockCtx,
@@ -1348,7 +1352,8 @@ mod tests {
 
         let context = context::TezlinkContext::init_context();
 
-        let account = context::ContextImplicitAccount::from_contract(&context, &contract)
+        let account = context
+            .implicit_from_contract(&contract)
             .expect("Account creation should have succeed");
 
         // Allocate the account
@@ -1366,9 +1371,9 @@ mod tests {
 
     fn reveal_account(host: &mut impl Runtime, source: &Bootstrap) {
         let context = context::TezlinkContext::init_context();
-        let account =
-            context::ContextImplicitAccount::from_public_key_hash(&context, &source.pkh)
-                .expect("Account creation should have succeed");
+        let account = context
+            .implicit_from_public_key_hash(&source.pkh)
+            .expect("Account creation should have succeed");
         account.set_manager_public_key(host, &source.pk).unwrap()
     }
 
@@ -1385,9 +1390,9 @@ mod tests {
 
         let context = context::TezlinkContext::init_context();
 
-        let account =
-            context::ContextOriginatedAccount::from_contract(&context, &contract)
-                .expect("Account creation should have succeeded");
+        let account = context
+            .originated_from_contract(&contract)
+            .expect("Account creation should have succeeded");
 
         let parser = mir::parser::Parser::new();
         let script_micheline = parser.parse_top_level(script).unwrap();
@@ -2757,7 +2762,7 @@ mod tests {
         assert_eq!(receipts, Err(expected_error));
 
         assert_eq!(
-            context::ContextImplicitAccount::from_public_key_hash(&ctx, &src.pkh)
+            ctx.implicit_from_public_key_hash(&src.pkh)
                 .unwrap()
                 .balance(&host)
                 .unwrap(),
@@ -2765,7 +2770,7 @@ mod tests {
         );
 
         assert_eq!(
-            context::ContextImplicitAccount::from_public_key_hash(&ctx, &src.pkh)
+            ctx.implicit_from_public_key_hash(&src.pkh)
                 .unwrap()
                 .manager(&host)
                 .unwrap(),
@@ -2910,9 +2915,9 @@ mod tests {
 
         let context = context::TezlinkContext::init_context();
 
-        let src_account =
-            context::ContextImplicitAccount::from_public_key_hash(&context, &src.pkh)
-                .expect("Should have succeeded to create an account");
+        let src_account = context
+            .implicit_from_public_key_hash(&src.pkh)
+            .expect("Should have succeeded to create an account");
 
         // Retrieve initial balance for the end of the test
         let initial_balance = src_account
@@ -3059,11 +3064,9 @@ mod tests {
             "Source current balance doesn't match the expected one"
         );
 
-        let smart_contract_account = context::ContextOriginatedAccount::from_contract(
-            &context,
-            &Contract::Originated(expected_kt1),
-        )
-        .expect("Should have been able to create an account from the KT1");
+        let smart_contract_account = context
+            .originated_from_contract(&Contract::Originated(expected_kt1))
+            .expect("Should have been able to create an account from the KT1");
 
         // Balance of the smart contract
         let current_kt1_balance = smart_contract_account
@@ -3648,19 +3651,15 @@ mod tests {
         );
 
         // Check Balances of everything is correct
-        let src_account =
-            context::ContextImplicitAccount::from_public_key_hash(&context, &src.pkh)
-                .expect("Should have succeeded to create an account");
-        let init_contract_account = context::ContextOriginatedAccount::from_contract(
-            &context,
-            &Contract::Originated(contract_chapo_hash),
-        )
-        .expect("Should have succeeded to create an account");
-        let originated_account = context::ContextOriginatedAccount::from_contract(
-            &context,
-            &Contract::Originated(expected_address),
-        )
-        .expect("Should have succeeded to create an account");
+        let src_account = context
+            .implicit_from_public_key_hash(&src.pkh)
+            .expect("Should have succeeded to create an account");
+        let init_contract_account = context
+            .originated_from_contract(&Contract::Originated(contract_chapo_hash))
+            .expect("Should have succeeded to create an account");
+        let originated_account = context
+            .originated_from_contract(&Contract::Originated(expected_address))
+            .expect("Should have succeeded to create an account");
         let expected_src_balance = init_src_balance
             - 10 // fee for the operation
             - 7500 // origination cost paid by the contract
@@ -4206,11 +4205,9 @@ mod tests {
         // Check the originated contracts
         let expected_contracts = [expected_kt1_1, expected_kt1_2];
         for (i, expected_kt1) in expected_contracts.iter().enumerate() {
-            let account = context::ContextOriginatedAccount::from_contract(
-                &ctx,
-                &Contract::Originated(expected_kt1.clone()),
-            )
-            .unwrap();
+            let account = ctx
+                .originated_from_contract(&Contract::Originated(expected_kt1.clone()))
+                .unwrap();
             assert!(
                 account.code(&host).is_err(),
                 "Account {i} for KT1{expected_kt1} should not exist"
@@ -4993,23 +4990,26 @@ mod tests {
         let Originated {
             contract: created_addr_0,
         } = &contracts[0];
-        let created_acount_0 =
-            context::ContextOriginatedAccount::from_kt1(ctx.context, created_addr_0)
-                .expect("Failed to retrieve generated account");
+        let created_acount_0 = ctx
+            .context
+            .originated_from_kt1(created_addr_0)
+            .expect("Failed to retrieve generated account");
 
         let Originated {
             contract: created_addr_1,
         } = &contracts[1];
-        let created_acount_1 =
-            context::ContextOriginatedAccount::from_kt1(ctx.context, created_addr_1)
-                .expect("Failed to retrieve generated account");
+        let created_acount_1 = ctx
+            .context
+            .originated_from_kt1(created_addr_1)
+            .expect("Failed to retrieve generated account");
 
         let Originated {
             contract: created_addr_2,
         } = &contracts[2];
-        let created_acount_2 =
-            context::ContextOriginatedAccount::from_kt1(ctx.context, created_addr_2)
-                .expect("Failed to retrieve generated account");
+        let created_acount_2 = ctx
+            .context
+            .originated_from_kt1(created_addr_2)
+            .expect("Failed to retrieve generated account");
 
         let storage_originator = originator_contract
             .storage(ctx.host)
