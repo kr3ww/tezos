@@ -426,6 +426,12 @@ let test_sc_rollup_refute =
         ~src:Constant.bootstrap2.public_key_hash
         tezos_client
     in
+    let* () =
+      (* For DAL dynamic lag, and before starting refutations, we should wait
+         for the skip list to contain all needed cells.  *)
+      let max_dal_attestation_lag = 8 in
+      Client.bake_for_and_wait tezos_client ~count:max_dal_attestation_lag
+    in
     let refutation =
       Operation.Manager.Start {player_commitment_hash; opponent_commitment_hash}
     in

@@ -4657,6 +4657,11 @@ let test_refutation_reward_and_punishment ~kind =
   let module M = Operation.Manager in
   (* [operator1] starts a dispute, but will never play. *)
   let* () =
+    let* () =
+      (* Bake max DAL attestation lag before starting the refutation game. *)
+      let max_dal_lag = 8 in
+      Client.bake_for_and_wait ~count:max_dal_lag client
+    in
     start_refute
       client
       ~source:operator1
