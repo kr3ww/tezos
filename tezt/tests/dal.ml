@@ -10364,7 +10364,7 @@ let test_dal_rewards_distribution protocol dal_parameters cryptobox node client
     | _ -> Test.fail "Not reachable."
   in
 
-  (* Snapshot the balances of the accounts at startup. *)
+  Log.info "Snapshot the balances of the accounts at startup." ;
   let* ( _baker_bal0,
          attesting_dal_slot_10_bal0,
          not_attesting_at_all_bal0,
@@ -10497,6 +10497,9 @@ let test_dal_rewards_distribution protocol dal_parameters cryptobox node client
      in which we inject DAL slots publications at slot index 10 and TB/DAL
      attestations. We stop before baking the last block of the current cycle,
      where DAL rewards are distributed. *)
+  Log.info
+    "Bake and publish for one cycle minus one block (%d blocks)"
+    (blocks_per_cycle - 1) ;
   let* () =
     repeat (blocks_per_cycle - 1) (fun () ->
         let* () = count_slot_10_if_attested () in
@@ -10544,8 +10547,9 @@ let test_dal_rewards_distribution protocol dal_parameters cryptobox node client
         unit)
   in
 
-  (* After this first round of blocks, we snapshot the balances of our delegates
-     again. *)
+  Log.info
+    "After this first round of blocks, we snapshot the balances of our \
+     delegates again." ;
   let* ( _baker_bal1,
          attesting_dal_slot_10_bal1,
          not_attesting_at_all_bal1,
@@ -10602,8 +10606,10 @@ let test_dal_rewards_distribution protocol dal_parameters cryptobox node client
     snapshot_tb_participation ()
   in
 
-  (* We now bake the last block of the cycle, which should trigger TB and DAL
-     rewards distribution. TB rewards are actually set to 0. *)
+  Log.info
+    "We now bake the last block of the cycle, which should trigger (TB and) \
+     DAL rewards distribution." ;
+  (* TB rewards are actually set to 0. *)
   let* () = bake_for ~delegates:(`For [baker.Account.public_key_hash]) client in
   let* metadata = Node.RPC.(call node @@ get_chain_block_metadata_raw ()) in
   incr level ;
