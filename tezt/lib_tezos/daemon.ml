@@ -578,6 +578,46 @@ module Make (X : PARAMETERS) = struct
               Test.fail
                 "failed to set up memory consumption measurement: %s"
                 (Printexc.to_string exn)))
+
+  (* Finite State Machine (fsm) for waiting for complex series of events 
+  The idea is to define a fsm where each step waits for a given event
+  and processes it to decide what is the next step. This allow to wait for 
+  complex series of events without risking to miss any event in between. 
+  It should prevents flakkiness in tests.
+  *)
+
+  type ('state, 'result) event_fsm = {
+    initial_state : 'state;
+    step : 'state -> string * (JSON.t -> ('state, 'result) step_result);
+  }
+
+  and ('state, 'result) step_result = Continue of 'state | Done of 'result
+
+  let wait_for_fsm daemon fsm =
+    let result_promise, result_resolver = Lwt.task () in
+    let current_state = ref fsm.initial_state in
+    let fsm_handler (event : event) =
+      let expected_event_name, handler = fsm.step !current_state in
+      if event.name = expected_event_name then
+        try
+          match handler event.value with
+          | Continue new_state -> current_state := new_state
+          | Done result -> Lwt.wakeup_later result_resolver (Ok result)
+        with exn ->
+          Lwt.wakeup_later result_resolver (Error (Printexc.to_string exn))
+    in
+    (* Register persistent handler to catch ALL events continuously *)
+    on_event daemon fsm_handler ;
+    let cleanup () =
+      (* Remove our handler using physical equality *)
+      daemon.persistent_event_handlers <-
+        List.filter (fun h -> h != fsm_handler) daemon.persistent_event_handlers
+    in
+    let* result = result_promise in
+    cleanup () ;
+    match result with
+    | Ok result -> return result
+    | Error msg -> Test.fail "%s in daemon %s" msg daemon.name
 end
 
 let n_events_rev n filter =

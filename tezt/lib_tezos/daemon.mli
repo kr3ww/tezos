@@ -293,6 +293,34 @@ module Make : functor (X : PARAMETERS) -> sig
       returns the observation memory consumption.
   *)
   val memory_consumption : t -> observe_memory_consumption Lwt.t
+
+  (** {2 Finite State Machine for Event Waiting} *)
+
+  (** Event-driven finite state machine for complex event waiting patterns.
+      
+      A state machine that can wait for different events based on its current state,
+      preventing race conditions where events might be missed between iterations. *)
+  type ('state, 'result) event_fsm = {
+    initial_state : 'state;
+    step : 'state -> string * (JSON.t -> ('state, 'result) step_result);
+  }
+
+  and ('state, 'result) step_result =
+    | Continue of 'state  (** Continue to next state *)
+    | Done of 'result  (** Finish with result *)
+
+  (** Wait for events using a finite state machine.
+      
+      [wait_for_fsm ?timeout fsm daemon] starts the FSM in its initial state
+      and processes events until it reaches a [Done] state.
+      
+      @param timeout Maximum time to wait for each event (default 30 seconds)
+      @param fsm The finite state machine specification  
+      @param daemon The daemon to wait for events from *)
+  val wait_for_fsm :
+    ?timeout:float -> ('state, 'result) event_fsm -> t -> 'result Lwt.t
+
+  
 end
 
 (** {2 Filter combinators } *)
