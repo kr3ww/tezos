@@ -593,7 +593,7 @@ module Make (X : PARAMETERS) = struct
 
   and ('state, 'result) step_result = Continue of 'state | Done of 'result
 
-  let wait_for_fsm daemon fsm =
+  let wait_for_fsm ?(timeout = 30.) daemon fsm =
     let result_promise, result_resolver = Lwt.task () in
     let current_state = ref fsm.initial_state in
     let fsm_handler (event : event) =
@@ -613,11 +613,20 @@ module Make (X : PARAMETERS) = struct
       daemon.persistent_event_handlers <-
         List.filter (fun h -> h != fsm_handler) daemon.persistent_event_handlers
     in
-    let* result = result_promise in
+    (* Use timeout similar to resolve_or_timeout in evm_node *)
+    let res = ref None in
+    let promise =
+      let* result = result_promise in
+      res := Some result ;
+      unit
+    in
+    let* () = Lwt.pick [promise; Lwt_unix.sleep timeout] in
     cleanup () ;
-    match result with
-    | Ok result -> return result
-    | Error msg -> Test.fail "%s in daemon %s" msg daemon.name
+    match !res with
+    | Some (Ok result) -> return result
+    | Some (Error msg) -> Test.fail "%s in daemon %s" msg daemon.name
+    | None ->
+        Test.fail "Timeout waiting for FSM completion in daemon %s" daemon.name
 end
 
 let n_events_rev n filter =
