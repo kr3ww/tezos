@@ -172,7 +172,7 @@ type metadata = {
   history_mode : Configuration.history_mode;
 }
 
-type block_encoding_version = V0
+type block_encoding_version = V0 | V1
 
 module Q = struct
   open Sqlite.Request
@@ -341,11 +341,140 @@ module Q = struct
 
   let block_encoding_version =
     custom
-      ~encode:(function V0 -> Ok 0)
+      ~encode:(function V0 -> Ok 0 | V1 -> Ok 1)
       ~decode:(function
         | 0 -> Ok V0
+        | 1 -> Ok V1
         | v -> Error Format.(sprintf "unsupported block encoding version %d" v))
       int
+
+  let logs_blooms_columns_query =
+    Format.asprintf
+      "%a"
+      Format.(
+        pp_print_list
+          ~pp_sep:(fun fmt () -> pp_print_string fmt ", ")
+          pp_print_string)
+      (Stdlib.List.init 32 (fun i -> Format.sprintf "bloom_%i" (i + 1)))
+
+  let logs_blooms_select_query =
+    Format.asprintf
+      "%a"
+      Format.(
+        pp_print_list
+          ~pp_sep:(fun fmt () -> pp_print_string fmt ", ")
+          pp_print_string)
+      (Stdlib.List.init 32 (fun _ -> "?"))
+
+  let logs_bloom =
+    let proj_i i h = Bytes.get_int64_le h (i * 8) in
+    product
+      (fun
+        b1
+        b2
+        b3
+        b4
+        b5
+        b6
+        b7
+        b8
+        b9
+        b10
+        b11
+        b12
+        b13
+        b14
+        b15
+        b16
+        b17
+        b18
+        b19
+        b20
+        b21
+        b22
+        b23
+        b24
+        b25
+        b26
+        b27
+        b28
+        b29
+        b30
+        b31
+        b32
+      ->
+        let l =
+          [
+            b1;
+            b2;
+            b3;
+            b4;
+            b5;
+            b6;
+            b7;
+            b8;
+            b9;
+            b10;
+            b11;
+            b12;
+            b13;
+            b14;
+            b15;
+            b16;
+            b17;
+            b18;
+            b19;
+            b20;
+            b21;
+            b22;
+            b23;
+            b24;
+            b25;
+            b26;
+            b27;
+            b28;
+            b29;
+            b30;
+            b31;
+            b32;
+          ]
+        in
+        let bytes = Bytes.make 256 '\x00' in
+        List.iteri (fun i b -> Bytes.set_int64_le bytes (i * 8) b) l ;
+        bytes)
+    @@ proj int64 (proj_i 0)
+    @@ proj int64 (proj_i 1)
+    @@ proj int64 (proj_i 2)
+    @@ proj int64 (proj_i 3)
+    @@ proj int64 (proj_i 4)
+    @@ proj int64 (proj_i 5)
+    @@ proj int64 (proj_i 6)
+    @@ proj int64 (proj_i 7)
+    @@ proj int64 (proj_i 8)
+    @@ proj int64 (proj_i 9)
+    @@ proj int64 (proj_i 10)
+    @@ proj int64 (proj_i 11)
+    @@ proj int64 (proj_i 12)
+    @@ proj int64 (proj_i 13)
+    @@ proj int64 (proj_i 14)
+    @@ proj int64 (proj_i 15)
+    @@ proj int64 (proj_i 16)
+    @@ proj int64 (proj_i 17)
+    @@ proj int64 (proj_i 18)
+    @@ proj int64 (proj_i 19)
+    @@ proj int64 (proj_i 20)
+    @@ proj int64 (proj_i 21)
+    @@ proj int64 (proj_i 22)
+    @@ proj int64 (proj_i 23)
+    @@ proj int64 (proj_i 24)
+    @@ proj int64 (proj_i 25)
+    @@ proj int64 (proj_i 26)
+    @@ proj int64 (proj_i 27)
+    @@ proj int64 (proj_i 28)
+    @@ proj int64 (proj_i 29)
+    @@ proj int64 (proj_i 30)
+    @@ proj int64 (proj_i 31)
+    @@ proj_end
 
   let pending_kernel_upgrade =
     product (fun injected_before hash timestamp ->
@@ -418,7 +547,7 @@ module Q = struct
       You can review the result at
       [etherlink/tezt/tests/expected/evm_sequencer.ml/EVM Node- debug print store schemas.out].
     *)
-    let version = 23
+    let version = 24
 
     let all : Evm_node_migrations.migration list =
       Evm_node_migrations.migrations version
@@ -857,26 +986,35 @@ DO UPDATE SET value = excluded.value
     let table = "blocks" (* For opentelemetry *)
 
     let insert =
-      (t3 level block_hash octets ->. unit) ~name:__FUNCTION__ ~table
-      @@ {eos|INSERT INTO blocks (version, level, hash, block) VALUES (0, ?, ?, ?)|eos}
+      (t4 level block_hash octets logs_bloom ->. unit) ~name:__FUNCTION__ ~table
+      @@ Format.sprintf
+           {eos|INSERT INTO blocks (version, level, hash, block, %s) VALUES (1, ?, ?, ?, %s)|eos}
+           logs_blooms_columns_query
+           logs_blooms_select_query
 
     let tez_insert =
       (t3 level block_hash tezos_block ->. unit) ~name:__FUNCTION__ ~table
       @@ {eos|INSERT INTO blocks (version, level, hash, block) VALUES (0, ?, ?, ?)|eos}
 
     let select_with_level =
-      (level ->? t2 block_encoding_version octets) ~name:__FUNCTION__ ~table
-      @@ {eos|SELECT version, block FROM blocks WHERE level = ?|eos}
+      (level ->? t3 block_encoding_version octets logs_bloom)
+        ~name:__FUNCTION__
+        ~table
+      @@ Format.sprintf
+           {eos|SELECT version, block, %s FROM blocks WHERE level = ?|eos}
+           logs_blooms_columns_query
 
     let tez_select_with_level =
       (level ->? tezos_block) ~name:__FUNCTION__ ~table
       @@ {eos|SELECT block FROM blocks WHERE level = ?|eos}
 
     let select_with_hash =
-      (block_hash ->? t2 block_encoding_version octets)
+      (block_hash ->? t3 block_encoding_version octets logs_bloom)
         ~name:__FUNCTION__
         ~table
-      @@ {eos|SELECT version, block FROM blocks WHERE hash = ?|eos}
+      @@ Format.sprintf
+           {eos|SELECT version, block, %s FROM blocks WHERE hash = ?|eos}
+           logs_blooms_columns_query
 
     let select_hash_of_number =
       (level ->? block_hash) ~name:__FUNCTION__ ~table
@@ -1675,7 +1813,7 @@ module Irmin_chunks = struct
 end
 
 module Blocks = struct
-  let decode bytes = function
+  let decode bytes bloom = function
     | V0 -> (
         let result =
           Result.bind_error
@@ -1697,20 +1835,43 @@ module Blocks = struct
         match result with
         | Error err ->
             error_with
-              "Not a valid block payload: %a"
+              "Not a valid block payload for version %d: %a"
+              0
               Data_encoding.Binary.pp_read_error
               err
         | Ok x -> Ok x)
+    | V1 -> (
+        let result =
+          Data_encoding.Binary.of_string
+            Ethereum_types.(
+              block_with_placeholder_bloom_encoding
+                legacy_transaction_object_encoding)
+            bytes
+        in
+        let (`Hex bloom) = Hex.of_bytes bloom in
+        let bloom = Ethereum_types.Hex bloom in
+        match result with
+        | Error err ->
+            error_with
+              "Not a valid block payload for version %d: %a"
+              1
+              Data_encoding.Binary.pp_read_error
+              err
+        | Ok block -> Ok Ethereum_types.{block with logsBloom = bloom})
 
   let store store
       (block : Ethereum_types.legacy_transaction_object Ethereum_types.block) =
     let octet =
       Data_encoding.Binary.to_string_exn
-        Ethereum_types.(block_encoding legacy_transaction_object_encoding)
+        Ethereum_types.(
+          block_with_placeholder_bloom_encoding
+            legacy_transaction_object_encoding)
         block
     in
+    let (Hex bloom) = block.logsBloom in
+    let bloom = Hex.to_bytes_exn (`Hex bloom) in
     with_connection store @@ fun conn ->
-    Db.exec conn Q.Blocks.insert (block.number, block.hash, octet)
+    Db.exec conn Q.Blocks.insert (block.number, block.hash, octet, bloom)
 
   let tez_store store (block : L2_types.Tezos_block.t) =
     with_connection store @@ fun conn ->
@@ -1770,16 +1931,16 @@ module Blocks = struct
     let open Lwt_result_syntax in
     if full_transaction_object then
       Option.map_es
-        (fun (version, bytes) ->
-          let*? block = decode bytes version in
+        (fun (version, bytes, bloom) ->
+          let*? block = decode bytes bloom version in
           block_with_objects store block)
         block_opt
     else
       let*? block_opt =
         Option.map_e
-          (fun (version, bytes) ->
+          (fun (version, bytes, bloom) ->
             let open Result_syntax in
-            let+ block = decode bytes version in
+            let+ block = decode bytes bloom version in
             Transaction_object.block_from_legacy block)
           block_opt
       in

@@ -976,6 +976,154 @@ let block_encoding transaction_object_encoding =
           (opt "excessBlobGas" hex_encoding)
           (opt "parentBeaconBlockRoot" hash_encoding)))
 
+let block_with_placeholder_bloom_encoding transaction_object_encoding =
+  let open Data_encoding in
+  conv
+    (fun {
+           number;
+           hash;
+           parent;
+           nonce;
+           sha3Uncles;
+           logsBloom = _;
+           transactionRoot;
+           stateRoot;
+           receiptRoot;
+           miner;
+           difficulty;
+           totalDifficulty;
+           extraData;
+           size;
+           gasLimit;
+           gasUsed;
+           timestamp;
+           transactions;
+           uncles;
+           baseFeePerGas;
+           prevRandao;
+           withdrawals;
+           withdrawalsRoot;
+           blobGasUsed;
+           excessBlobGas;
+           parentBeaconBlockRoot;
+         }
+       ->
+      ( ( ( number,
+            hash,
+            parent,
+            nonce,
+            sha3Uncles,
+            transactionRoot,
+            stateRoot,
+            receiptRoot,
+            miner ),
+          ( difficulty,
+            totalDifficulty,
+            extraData,
+            size,
+            gasLimit,
+            gasUsed,
+            timestamp,
+            transactions,
+            uncles,
+            baseFeePerGas ) ),
+        ( prevRandao,
+          withdrawals,
+          withdrawalsRoot,
+          blobGasUsed,
+          excessBlobGas,
+          parentBeaconBlockRoot ) ))
+    (fun ( ( ( number,
+               hash,
+               parent,
+               nonce,
+               sha3Uncles,
+               transactionRoot,
+               stateRoot,
+               receiptRoot,
+               miner ),
+             ( difficulty,
+               totalDifficulty,
+               extraData,
+               size,
+               gasLimit,
+               gasUsed,
+               timestamp,
+               transactions,
+               uncles,
+               baseFeePerGas ) ),
+           ( prevRandao,
+             withdrawals,
+             withdrawalsRoot,
+             blobGasUsed,
+             excessBlobGas,
+             parentBeaconBlockRoot ) )
+       ->
+      {
+        number;
+        hash;
+        parent;
+        nonce;
+        sha3Uncles;
+        logsBloom = Hex (String.make 512 '0');
+        transactionRoot;
+        stateRoot;
+        receiptRoot;
+        miner;
+        difficulty;
+        totalDifficulty;
+        extraData;
+        size;
+        gasLimit;
+        gasUsed;
+        baseFeePerGas;
+        timestamp;
+        transactions;
+        uncles;
+        prevRandao;
+        withdrawals;
+        withdrawalsRoot;
+        blobGasUsed;
+        excessBlobGas;
+        parentBeaconBlockRoot;
+      })
+    (merge_objs
+       (merge_objs
+          (obj9
+             (req "number" quantity_encoding)
+             (req "hash" block_hash_encoding)
+             (req "parentHash" block_hash_encoding)
+             (req "nonce" hex_encoding)
+             (req "sha3Uncles" hash_encoding)
+             (req "transactionsRoot" hash_encoding)
+             (req "stateRoot" hash_encoding)
+             (req "receiptsRoot" hash_encoding)
+             (req "miner" hex_encoding))
+          (obj10
+             (req "difficulty" quantity_encoding)
+             (req "totalDifficulty" quantity_encoding)
+             (req "extraData" hex_encoding)
+             (req "size" quantity_encoding)
+             (req "gasLimit" quantity_encoding)
+             (req "gasUsed" quantity_encoding)
+             (req "timestamp" quantity_encoding)
+             (req
+                "transactions"
+                (block_transactions_encoding transaction_object_encoding))
+             (req "uncles" (list hash_encoding))
+             (opt "baseFeePerGas" quantity_encoding)))
+       (obj6
+          (* [mixHash] has been replaced by [prevRandao] internally in the
+             Paris EVM version, but every public RPC endpoints we have been
+             testing keep using [mixHash] in their JSON encoding (probably for
+             backward compatibility). *)
+          (opt "mixHash" block_hash_encoding)
+          (opt "withdrawals" (list hash_encoding))
+          (opt "withdrawalsRoot" hash_encoding)
+          (opt "blobGasUsed" hex_encoding)
+          (opt "excessBlobGas" hex_encoding)
+          (opt "parentBeaconBlockRoot" hash_encoding)))
+
 type call = {
   from : address option;
   to_ : address option;
