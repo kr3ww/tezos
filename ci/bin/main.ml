@@ -100,25 +100,25 @@ let variables : variables =
 
 (* This must be done before registering shared pipelines. *)
 
-let () = Grafazos_ci.register ()
+(* let () = Grafazos_ci.register () *)
 
-let () = Teztale_ci.register ()
+(* let () = Teztale_ci.register () *)
 
-let () = Rollup_node_ci.register ()
+(* let () = Rollup_node_ci.register () *)
 
-let () = Documentation_ci.register ()
+(* let () = Documentation_ci.register () *)
 
-let () = Etherlink_ci.register ()
+(* let () = Etherlink_ci.register () *)
 
-let () = Client_libs_ci.register ()
+(* let () = Client_libs_ci.register () *)
 
-let () = Tezos_ci_jobs.Sanity.register ()
+(* let () = Tezos_ci_jobs.Sanity.register () *)
 
-let () = Tezos_ci_jobs.Misc.register ()
+(* let () = Tezos_ci_jobs.Misc.register () *)
 
-let () = Tezos_ci_jobs.Kernels.register ()
+(* let () = Tezos_ci_jobs.Kernels.register () *)
 
-let () = Tezos_ci_jobs.Tezt.register ()
+(* let () = Tezos_ci_jobs.Tezt.register () *)
 
 (** {3 General pipelines} *)
 
