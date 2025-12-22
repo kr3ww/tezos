@@ -462,6 +462,12 @@ val wait_for_rollup_node_ahead : t -> int Lwt.t
 val wait_for_tx_queue_add_transaction :
   ?timeout:float -> ?hash:string -> t -> string Lwt.t
 
+(** [wait_for_tx_queue_add_n_transactions ?timeout evm_node n] waits for 
+    [n] occurrences of the event [tx_queue_add_transaction.v0] and returns 
+    a list of transaction hashes. *)
+val wait_for_tx_queue_add_n_transactions :
+  ?timeout:float -> t -> int -> string list Lwt.t
+
 (** [wait_for_tx_queue_transaction_confirmed ?timeout ?hash evm_node]
     waits for the event [tx_queue_transaction_confirmed.v0] using
     {!wait_for} and returns the transaction hash. If [hash] is
@@ -480,6 +486,12 @@ val wait_for_tx_queue_transaction_dropped :
     for the event [tx_queue_injecting_transaction.v0] using
     {!wait_for} and returns the number of transactions injected. *)
 val wait_for_tx_queue_injecting_transaction : ?timeout:float -> t -> int Lwt.t
+
+(** [wait_for_tx_queue_injecting_n_tx_batch ?timeout evm_node n] waits for 
+    [n] occurrences of the event [tx_queue_injecting_transaction.v0] and returns 
+    a list of batch sizes. *)
+val wait_for_tx_queue_injecting_n_tx_batch :
+  ?timeout:float -> t -> int -> int list Lwt.t
 
 (** [wait_for_tx_queue_cleared ?timeout evm_node] waits for the [tx_queue_cleared.v0]. *)
 val wait_for_tx_queue_cleared : ?timeout:float -> t -> unit Lwt.t

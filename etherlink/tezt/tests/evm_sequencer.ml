@@ -12176,28 +12176,77 @@ let test_tx_queue () =
     Log.info "All (%d) txs processed: \"%s\"." (List.length hashes) name ;
     unit
   in
+  (* Promises that sends [nb_txs] txs to the observer and gives the txs hashes list. *)
+  let send_all_txs () =
+    let* raw_tx_list =
+      fold nb_txs [] @@ fun i tx_list ->
+      let* raw_tx = raw_tx ~nonce:(nb_txs - i - 1) in
+      (* the "(nb_txs - i - 1)" just serve to have nonce in increasing orders *)
+      return (raw_tx :: tx_list)
+    in
+    let* hash_results = Rpc.send_raw_transaction_batch ~raw_tx_list observer in
+    let* hashes =
+      Lwt_list.map_p
+        (fun hash_result ->
+          let*@ hash = hash_result in
+          return hash)
+        hash_results
+    in
+    return hashes
+  in
 
-  (* Promises that checks that [nb_txs] txs have been seen with different
+  (* Promises that checks that [nb_txs] txs have been added to tx_queue with different
      events. *)
+  let wait_for_all_tx_add node =
+    let* _ = Evm_node.wait_for_tx_queue_add_n_transactions node nb_txs in
+    unit
+  in
+
+  (* compute expected batch behavior, for example:
+  When sending nb_txs = 10 with a tx_queue_max_batch_length = 3.
+  We then expect the batch sizes expected_batch_sizes = [3; 3; 3; 1] *)
+  let batch_n =
+    (* number of batches expected *)
+    (nb_txs + tx_queue_max_batch_length - 1) / tx_queue_max_batch_length
+  in
+  let expected_batch_sizes =
+    List.init batch_n @@ fun i ->
+    if i < batch_n - 1 then tx_queue_max_batch_length
+    else nb_txs - (tx_queue_max_batch_length * (batch_n - 1))
+  in
+
+  (* Promises that checks that [nb_txs] txs have been injected out of tx_queue with different
+     events. It also checks that we observe the intended batch behavior*)
+  let wait_for_all_tx_inject node =
+    let* batch_sizes =
+      Evm_node.wait_for_tx_queue_injecting_n_tx_batch node batch_n
+    in
+    return batch_sizes
+  in
 
   (* Test start here *)
   Log.info
     "Sending %d transactions to the observer and check after each submission \
      that the tx can be retrieved"
     nb_txs ;
-  let* hashes =
-    fold nb_txs [] @@ fun i hashes ->
-    let* raw_tx = raw_tx ~nonce:i in
-    let* hash =
-      let*@ hash = Rpc.send_raw_transaction ~raw_tx observer in
-      return hash
-    and* _ = Evm_node.wait_for_tx_queue_add_transaction observer
-    and* _ = Evm_node.wait_for_tx_queue_add_transaction sandbox
-    and* _ = Evm_node.wait_for_tx_queue_injecting_transaction observer in
-    let* () = check_tx_is_found ~__LOC__ ~hash ~node:observer
-    and* () = check_tx_is_found ~__LOC__ ~hash ~node:sandbox in
-    return (hash :: hashes)
-  in
+
+  let add_promise_obs = wait_for_all_tx_add observer in
+  let add_promise_seq = wait_for_all_tx_add sandbox in
+  let inject_promise = wait_for_all_tx_inject observer in
+
+  let* hashes = send_all_txs () in
+
+  let* _ = add_promise_obs
+  and* _ = add_promise_seq
+  and* batch_sizes = inject_promise in
+
+  Check.(
+    (batch_sizes = expected_batch_sizes)
+      (list int)
+      ~__LOC__
+      ~error_msg:
+        "Expected %R as a batch length injection sequence, instead batch \
+         length sequence is %L") ;
 
   Log.info
     "Produce enough block to include all txs and make sure they are confirmed \
