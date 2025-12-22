@@ -38,7 +38,7 @@ CREATE TABLE blocks (
   level serial PRIMARY KEY,
   hash VARCHAR(32) NOT NULL,
   block BLOB NOT NULL
-);
+, version INT8 DEFAULT 0);
 
 CREATE TABLE transactions (
   block_hash VARCHAR(32) NOT NULL,
