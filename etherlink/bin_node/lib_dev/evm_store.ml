@@ -172,7 +172,9 @@ type metadata = {
   history_mode : Configuration.history_mode;
 }
 
-type block_encoding_version = V0
+type block_encoding_version = Block_v0
+
+type transaction_encoding_version = Transaction_v0
 
 module Q = struct
   open Sqlite.Request
@@ -341,10 +343,20 @@ module Q = struct
 
   let block_encoding_version =
     custom
-      ~encode:(function V0 -> Ok 0)
+      ~encode:(function Block_v0 -> Ok 0)
       ~decode:(function
-        | 0 -> Ok V0
+        | 0 -> Ok Block_v0
         | v -> Error Format.(sprintf "unsupported block encoding version %d" v))
+      int
+
+  let transaction_encoding_version =
+    custom
+      ~encode:(function Transaction_v0 -> Ok 0)
+      ~decode:(function
+        | 0 -> Ok Transaction_v0
+        | v ->
+            Error
+              Format.(sprintf "unsupported transaction encoding version %d" v))
       int
 
   let pending_kernel_upgrade =
@@ -418,7 +430,7 @@ module Q = struct
       You can review the result at
       [etherlink/tezt/tests/expected/evm_sequencer.ml/EVM Node- debug print store schemas.out].
     *)
-    let version = 23
+    let version = 24
 
     let all : Evm_node_migrations.migration list =
       Evm_node_migrations.migrations version
@@ -725,20 +737,6 @@ DO UPDATE SET value = excluded.value
   module Transactions = struct
     let table = "transactions" (* For opentelemetry *)
 
-    let receipt_fields =
-      custom
-        ~encode:(fun payload ->
-          Ok
-            (Data_encoding.Binary.to_string_exn
-               Transaction_info.receipt_fields_encoding
-               payload))
-        ~decode:(fun bytes ->
-          Option.to_result ~none:"Not a valid receipt fields payload"
-          @@ Data_encoding.Binary.of_string_opt
-               Transaction_info.receipt_fields_encoding
-               bytes)
-        string
-
     let object_fields =
       custom
         ~encode:(fun payload ->
@@ -761,54 +759,57 @@ DO UPDATE SET value = excluded.value
          root_hash
          address
          (option address)
-         receipt_fields
+         octets
          object_fields
       ->. unit)
         ~name:__FUNCTION__
         ~table
         ~attrs:(fun (_, _, _, hash, _, _, _, _) ->
           [Telemetry.Attributes.Transaction.hash hash])
-      @@ {eos|INSERT INTO transactions (block_hash, block_number, index_, hash, from_, to_, receipt_fields, object_fields) VALUES (?, ?, ?, ?, ?, ?, ?, ?)|eos}
+      @@ {eos|INSERT INTO transactions (version, block_hash, block_number, index_, hash, from_, to_, receipt_fields, object_fields) VALUES (0, ?, ?, ?, ?, ?, ?, ?, ?)|eos}
 
     let select_receipt =
       (root_hash
-      ->? t7
+      ->? t8
+            transaction_encoding_version
             block_hash
             level
             quantity
             root_hash
             address
             (option address)
-            receipt_fields)
+            octets)
         ~name:__FUNCTION__
         ~table
-      @@ {eos|SELECT block_hash, block_number, index_, hash, from_, to_, receipt_fields FROM transactions WHERE hash = ?|eos}
+      @@ {eos|SELECT version, block_hash, block_number, index_, hash, from_, to_, receipt_fields FROM transactions WHERE hash = ?|eos}
 
     let select_receipts_from_block_number =
       (level
-      ->* t6
+      ->* t7
+            transaction_encoding_version
             block_hash
             quantity
             root_hash
             address
             (option address)
-            receipt_fields)
+            octets)
         ~name:__FUNCTION__
         ~table
-      @@ {eos|SELECT block_hash, index_, hash, from_, to_, receipt_fields FROM transactions WHERE block_number = ? ORDER BY index_ DESC|eos}
+      @@ {eos|SELECT version, block_hash, index_, hash, from_, to_, receipt_fields FROM transactions WHERE block_number = ? ORDER BY index_ DESC|eos}
 
     let select_receipts_from_block_range =
       (t2 level level
-      ->* t6
+      ->* t7
+            transaction_encoding_version
             block_hash
             quantity
             root_hash
             address
             (option address)
-            receipt_fields)
+            octets)
         ~name:__FUNCTION__
         ~table
-      @@ {eos|SELECT block_hash, index_, hash, from_, to_, receipt_fields FROM transactions
+      @@ {eos|SELECT version, block_hash, index_, hash, from_, to_, receipt_fields FROM transactions
               WHERE ? <= block_number AND block_number < ?
               ORDER BY block_number DESC, index_ DESC|eos}
 
@@ -1430,6 +1431,19 @@ module Metadata = struct
 end
 
 module Transactions = struct
+  let decode octets = function
+    | Transaction_v0 ->
+        Option.to_result
+          ~none:[error_of_fmt "Not a valid receipt fields payload"]
+        @@ Data_encoding.Binary.of_string_opt
+             Transaction_info.receipt_fields_encoding
+             octets
+
+  let decode_exn octets version =
+    match decode octets version with
+    | Error _ -> raise (Invalid_argument "decode_exn: cannot decode")
+    | Ok x -> x
+
   let store store
       ({
          block_hash;
@@ -1442,84 +1456,79 @@ module Transactions = struct
          object_fields;
        } :
         Transaction_info.t) =
+    let octets =
+      Data_encoding.Binary.to_string_exn
+        Transaction_info.receipt_fields_encoding
+        receipt_fields
+    in
     with_connection store @@ fun conn ->
     Db.exec
       conn
       Q.Transactions.insert
-      ( block_hash,
-        block_number,
-        index,
-        hash,
-        from,
-        to_,
-        receipt_fields,
-        object_fields )
+      (block_hash, block_number, index, hash, from, to_, octets, object_fields)
 
   let find_receipt store hash =
     let open Lwt_result_syntax in
     with_connection store @@ fun conn ->
-    let+ receipt = Db.find_opt conn Q.Transactions.select_receipt hash in
-    Option.map
-      (fun ( block_hash,
-             block_number,
-             index,
-             hash,
-             from,
-             to_,
-             Transaction_info.
-               {
-                 cumulative_gas_used;
-                 effective_gas_price;
-                 gas_used;
-                 logs;
-                 logs_bloom;
-                 type_;
-                 status;
-                 contract_address;
-               } )
-         ->
-        Transaction_receipt.
-          {
-            transactionHash = hash;
-            transactionIndex = index;
-            blockHash = block_hash;
-            blockNumber = block_number;
-            from;
-            to_;
-            cumulativeGasUsed = cumulative_gas_used;
-            effectiveGasPrice = effective_gas_price;
-            gasUsed = gas_used;
-            logs;
-            logsBloom = logs_bloom;
-            type_;
-            status;
-            contractAddress = contract_address;
-          })
-      receipt
+    let* receipt = Db.find_opt conn Q.Transactions.select_receipt hash in
+    let*? result =
+      Option.map_e
+        (fun (version, block_hash, block_number, index, hash, from, to_, receipt)
+           ->
+          let open Result_syntax in
+          let+ Transaction_info.
+                 {
+                   cumulative_gas_used;
+                   effective_gas_price;
+                   gas_used;
+                   logs;
+                   logs_bloom;
+                   type_;
+                   status;
+                   contract_address;
+                 } =
+            decode receipt version
+          in
+          Transaction_receipt.
+            {
+              transactionHash = hash;
+              transactionIndex = index;
+              blockHash = block_hash;
+              blockNumber = block_number;
+              from;
+              to_;
+              cumulativeGasUsed = cumulative_gas_used;
+              effectiveGasPrice = effective_gas_price;
+              gasUsed = gas_used;
+              logs;
+              logsBloom = logs_bloom;
+              type_;
+              status;
+              contractAddress = contract_address;
+            })
+        receipt
+    in
+    return result
 
   let receipts_of_block_number store level =
     with_connection store @@ fun conn ->
     Db.fold
       conn
       Q.Transactions.select_receipts_from_block_number
-      (fun ( block_hash,
-             index,
-             hash,
-             from,
-             to_,
-             Transaction_info.
-               {
-                 cumulative_gas_used;
-                 effective_gas_price;
-                 gas_used;
-                 logs;
-                 logs_bloom;
-                 type_;
-                 status;
-                 contract_address;
-               } )
-           acc
-         ->
+      (fun (version, block_hash, index, hash, from, to_, octets) acc ->
+        let Transaction_info.
+              {
+                cumulative_gas_used;
+                effective_gas_price;
+                gas_used;
+                logs;
+                logs_bloom;
+                type_;
+                status;
+                contract_address;
+              } =
+          decode_exn octets version
+        in
         Transaction_receipt.
           {
             transactionHash = hash;
@@ -1548,24 +1557,20 @@ module Transactions = struct
       Db.fold
         conn
         Q.Transactions.select_receipts_from_block_range
-        (fun ( block_hash,
-               index,
-               hash,
-               from,
-               to_,
-               Transaction_info.
-                 {
-                   cumulative_gas_used;
-                   effective_gas_price;
-                   gas_used;
-                   logs;
-                   logs_bloom;
-                   type_;
-                   status;
-                   contract_address;
-                 } )
-             acc
-           ->
+        (fun (version, block_hash, index, hash, from, to_, octets) acc ->
+          let Transaction_info.
+                {
+                  cumulative_gas_used;
+                  effective_gas_price;
+                  gas_used;
+                  logs;
+                  logs_bloom;
+                  type_;
+                  status;
+                  contract_address;
+                } =
+            decode_exn octets version
+          in
           Transaction_receipt.
             {
               transactionHash = hash;
@@ -1676,7 +1681,7 @@ end
 
 module Blocks = struct
   let decode bytes = function
-    | V0 -> (
+    | Block_v0 -> (
         let result =
           Result.bind_error
             (Data_encoding.Binary.of_string
