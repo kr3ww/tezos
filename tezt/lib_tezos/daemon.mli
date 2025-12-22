@@ -309,6 +309,45 @@ module Make : functor (X : PARAMETERS) -> sig
     | Continue of 'state  (** Continue to next state *)
     | Done of 'result  (** Finish with result *)
 
+  (** Create an FSM from a list of event handlers.
+      
+      [fsm_from_event_list events] creates an FSM that processes a sequence of events.
+      Each element in [events] is [(event_name, handler)] where:
+      - [event_name] is the name of the event to wait for
+      - [handler] takes the event JSON and returns [None] to continue waiting for this event
+        or [Some result] to move to the next event (or finish if it's the last one)
+        
+      This is useful for simple sequential event processing without complex state management.
+      
+      Example:
+      [fsm_from_event_list [|
+        ("ready.v0", fun _json -> Some ());
+        ("level_updated.v0", fun json -> 
+          let level = JSON.(json |> as_int) in 
+          if level >= 10 then Some level else None);
+        ("finalized.v0", fun _json -> Some ());
+      |]]
+  *)
+  val fsm_from_event_list :
+    (string * (JSON.t -> 'result option)) array -> (int, 'result) event_fsm
+
+  (** Create an FSM that waits for the same event n times.
+      
+      [fsm_repeat_event n event_name handler] creates an FSM that waits for [event_name]
+      to occur [n] times, applying [handler] each time. The [handler] should return:
+      - [None] if the event should be ignored (doesn't count toward the n)
+      - [Some result] if the event should be counted
+      
+      The FSM completes after [n] successful events and returns the result of the last one.
+      
+      Example:
+      [fsm_repeat_event 3 "level_updated.v0" (fun json ->
+        let level = JSON.(json |> as_int) in
+        if level > 0 then Some level else None)]
+  *)
+  val fsm_repeat_event :
+    int -> string -> (JSON.t -> 'result option) -> (int, 'result) event_fsm
+
   (** Compose two FSMs sequentially.
       
       [fsm_then fsm1 fsm2] creates an FSM that first runs [fsm1], 

@@ -593,6 +593,47 @@ module Make (X : PARAMETERS) = struct
 
   and ('state, 'result) step_result = Continue of 'state | Done of 'result
 
+  let fsm_from_event_list events =
+    (* Create an FSM that processes a list of (event_name, handler) pairs sequentially *)
+    let initial_state = 0 in
+    let step current_index =
+      if current_index >= Array.length events then
+        failwith "FSM: reached end of event list without completion"
+      else
+        let event_name, handler = events.(current_index) in
+        ( event_name,
+          fun json ->
+            match handler json with
+            | None ->
+                Continue current_index
+                (* Stay in same state, wait for matching event *)
+            | Some result ->
+                let next_index = current_index + 1 in
+                if next_index >= Array.length events then
+                  Done result (* Last event, we're done *)
+                else Continue next_index (* Move to next event *) )
+    in
+    {initial_state; step}
+
+  let fsm_repeat_event n event_name handler =
+    (* Create an FSM that waits for the same event n times *)
+    if n <= 0 then invalid_arg "fsm_repeat_event: n must be > 0" ;
+    let initial_state = 0 in
+    let step current_count =
+      ( event_name,
+        fun json ->
+          match handler json with
+          | None ->
+              Continue
+                current_count (* Event didn't match, stay in same state *)
+          | Some result ->
+              let next_count = current_count + 1 in
+              if next_count >= n then
+                Done result (* We've seen n matching events, we're done *)
+              else Continue next_count (* Continue waiting for more events *) )
+    in
+    {initial_state; step}
+
   let fsm_then fsm1 fsm2_setter =
     (* Combine two FSMs sequentially: run fsm1, then use its result to run fsm2 *)
     let initial_state = `First fsm1.initial_state in
