@@ -298,7 +298,6 @@ documentation.build_all:
     - docs/developer/metrics.csv
     - docs/developer/rollup_metrics.csv
     - docs/user/node-config.json
-    expose_as: Documentation - excluding old protocols
 
 documentation.publish:
   image: ${ci_image_name}/test:${ci_image_tag}

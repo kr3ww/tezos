@@ -163,7 +163,6 @@ let job_build_all =
       ]
     ~artifacts:
       (Gitlab_ci.Util.artifacts
-         ~expose_as:"Documentation - excluding old protocols"
          ~expire_in:(Duration (Weeks 1))
          (* Path must be terminated with / to expose artifact (gitlab-org/gitlab#/36706) *)
          [
