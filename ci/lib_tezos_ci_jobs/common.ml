@@ -159,6 +159,7 @@ module Build = struct
       ["./scripts/ci/build_full_unreleased.sh"]
     |> enable_cargo_cache
     |> enable_sccache ~policy:Pull_push
+    |> enable_dune_cache
 
   let job_build_dynamic_binaries ?(extra = false) ?rules ~__POS__ ~arch ?retry
       ?cpu ?storage ?dependencies ~name executable_files =
