@@ -166,7 +166,14 @@ let job_build_all =
          ~expose_as:"Documentation - excluding old protocols"
          ~expire_in:(Duration (Weeks 1))
          (* Path must be terminated with / to expose artifact (gitlab-org/gitlab#/36706) *)
-         ["docs/_build/"])
+         [
+           "docs/_build/";
+           "docs/*/octez-*.html";
+           "docs/api/octez-*.txt";
+           "docs/developer/metrics.csv";
+           "docs/developer/rollup_metrics.csv";
+           "docs/user/node-config.json";
+         ])
     [
       "eval $(opam env)";
       (* Build the command-line interface manuals (man pages) of Octez executables. *)
