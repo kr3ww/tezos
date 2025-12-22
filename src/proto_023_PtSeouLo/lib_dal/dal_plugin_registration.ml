@@ -335,12 +335,14 @@ module Plugin = struct
     in
     return (metadata.protocol_data.dal_attestation :> Environment.Bitset.t)
 
-  let is_baker_attested attestation ~lag_index:_ slot_index =
+  let is_baker_attested attestation ~number_of_slots:_ ~number_of_lags:_
+      ~lag_index:_ slot_index =
     match Environment.Bitset.mem attestation slot_index with
     | Ok b -> b
     | Error _ -> false
 
-  let is_protocol_attested slot_availability ~lag_index:_ slot_index =
+  let is_protocol_attested slot_availability ~number_of_slots:_
+      ~number_of_lags:_ ~lag_index:_ slot_index =
     match Environment.Bitset.mem slot_availability slot_index with
     | Ok b -> b
     | Error _ -> false

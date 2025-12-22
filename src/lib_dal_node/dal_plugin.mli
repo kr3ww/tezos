@@ -114,19 +114,31 @@ module type T = sig
       stripped.  *)
   val slot_availability : block_info -> slot_availability tzresult
 
-  (** [is_baker_attested dal_attestation ~lag_index slot_index] returns [true]
-      if [slot_index] is set in the bitset of the [dal_attestation] at the given
-      [lag_index] and [false] otherwise.  *)
+  (** [is_baker_attested dal_attestation ~number_of_slots ~number_of_lags
+      ~lag_index slot_index] returns [true] if [slot_index] is set in the bitset
+      of the [dal_attestation] at the given [lag_index] and [false] otherwise.  *)
   val is_baker_attested :
-    dal_attestations -> lag_index:int -> slot_index -> bool
+    dal_attestations ->
+    number_of_slots:int ->
+    number_of_lags:int ->
+    lag_index:int ->
+    slot_index ->
+    bool
 
-  (** [is_protocol_attested slot_availability ~lag_index slot_index] returns
-      [true] if [slot_index] is one of the attested slots in [slot_availability]
-      at the given [lag_index] and [false] otherwise.  *)
+  (** [is_protocol_attested slot_availability ~number_of_slots ~number_of_lags
+      ~lag_index slot_index] returns [true] if [slot_index] is one of the
+      attested slots in [slot_availability] at the given [lag_index] and [false]
+      otherwise.  *)
   val is_protocol_attested :
-    slot_availability -> lag_index:int -> slot_index -> bool
+    slot_availability ->
+    number_of_slots:int ->
+    number_of_lags:int ->
+    lag_index:int ->
+    slot_index ->
+    bool
 
-  (** [number_of_attested_slots] returns the number of slots attested in the [dal_attestation]. *)
+  (** [number_of_attested_slots] returns the number of slots attested in the
+      [dal_attestation]. *)
   val number_of_attested_slots : dal_attestations -> int
 
   (** [get_round fitness] returns the block round contained in [fitness]. *)

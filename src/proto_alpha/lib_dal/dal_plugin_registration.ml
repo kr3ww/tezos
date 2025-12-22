@@ -414,27 +414,27 @@ module Plugin = struct
     in
     return metadata.protocol_data.dal_slot_availability
 
-  let is_baker_attested attestations ~lag_index slot_index =
-    (* TODO-DL *)
-    match Dal.Slot_index.of_int_opt ~number_of_slots:32 slot_index with
+  let is_baker_attested attestations ~number_of_slots ~number_of_lags ~lag_index
+      slot_index =
+    match Dal.Slot_index.of_int_opt ~number_of_slots slot_index with
     | None -> false
     | Some slot_index ->
         Dal.Attestations.is_attested
           attestations
-          ~number_of_slots:32
-          ~number_of_lags:1
+          ~number_of_slots
+          ~number_of_lags
           ~lag_index
           slot_index
 
-  let is_protocol_attested slot_availability ~lag_index slot_index =
-    (* TODO-DL *)
-    match Dal.Slot_index.of_int_opt ~number_of_slots:32 slot_index with
+  let is_protocol_attested slot_availability ~number_of_slots ~number_of_lags
+      ~lag_index slot_index =
+    match Dal.Slot_index.of_int_opt ~number_of_slots slot_index with
     | None -> false
     | Some slot_index ->
         Alpha_context.Dal.Slot_availability.is_attested
           slot_availability
-          ~number_of_slots:32
-          ~number_of_lags:1
+          ~number_of_slots
+          ~number_of_lags
           ~lag_index
           slot_index
 
@@ -498,38 +498,45 @@ module Plugin = struct
           (Int32.of_int
              dal_constants.Tezos_dal_node_services.Types.attestation_lag)
       in
-      (* 1. There are no cells for [published_level = 0]. *)
-      if published_level <= 0l then return []
-      else
-        let* cells =
-          Plugin.RPC.Dal.skip_list_cells_of_level
-            cpctxt
-            (`Main, `Level attested_level)
-            ()
-        in
-        (* 2. For other levels, fetch the cells and retrieve the slot indices
+      (* (\* 1. There are no cells for [published_level = 0]. *\) *)
+      (* if published_level <= 0l then return [] *)
+      (* else *)
+      let* cells =
+        Plugin.RPC.Dal.skip_list_cells_of_level
+          cpctxt
+          (`Main, `Level attested_level)
+          ()
+      in
+      (* 2. For other levels, fetch the cells and retrieve the slot indices
            from the cells' content. *)
-        let module H = Dal.Slots_history in
-        List.map_es
-          (fun (hash, cell) ->
-            let cell_id = H.(content cell |> content_id) in
-            let slot_id = cell_id.H.header_id in
-            let slot_index = Dal.Slot_index.to_int slot_id.index in
-            let attestation_lag =
-              H.attestation_lag_value cell_id.attestation_lag
+      let module H = Dal.Slots_history in
+      List.map_es
+        (fun (hash, cell) ->
+          let cell_id = H.(content cell |> content_id) in
+          let slot_id = cell_id.H.header_id in
+          let slot_index = Dal.Slot_index.to_int slot_id.index in
+          let attestation_lag =
+            H.attestation_lag_value cell_id.attestation_lag
+          in
+          let* () =
+            let expected_attested_level =
+              Raw_level.(
+                add slot_id.published_level attestation_lag |> to_int32)
             in
-            let* () =
-              let expected_attested_level =
-                Raw_level.(
-                  add slot_id.published_level attestation_lag |> to_int32)
-              in
-              fail_unless
-                (Int32.equal attested_level expected_attested_level)
-                (Attested_level_mismatch
-                   {attested_level; published_level; attestation_lag})
-            in
-            return (hash, cell, slot_index, attestation_lag))
-          cells
+            Format.printf
+              "[cells_of_level] attested_level = %ld (expected = %ld), index = \
+               %d, lag = %d@."
+              attested_level
+              expected_attested_level
+              slot_index
+              attestation_lag ;
+            fail_unless
+              (Int32.equal attested_level expected_attested_level)
+              (Attested_level_mismatch
+                 {attested_level; published_level; attestation_lag})
+          in
+          return (hash, cell, slot_index, attestation_lag))
+        cells
 
     let slot_header_of_cell cell =
       match Dal.Slots_history.(content cell) with

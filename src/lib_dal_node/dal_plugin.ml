@@ -82,10 +82,20 @@ module type T = sig
   val slot_availability : block_info -> slot_availability tzresult
 
   val is_baker_attested :
-    dal_attestations -> lag_index:int -> slot_index -> bool
+    dal_attestations ->
+    number_of_slots:int ->
+    number_of_lags:int ->
+    lag_index:int ->
+    slot_index ->
+    bool
 
   val is_protocol_attested :
-    slot_availability -> lag_index:int -> slot_index -> bool
+    slot_availability ->
+    number_of_slots:int ->
+    number_of_lags:int ->
+    lag_index:int ->
+    slot_index ->
+    bool
 
   val number_of_attested_slots : dal_attestations -> int
 

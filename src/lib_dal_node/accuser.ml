@@ -122,6 +122,9 @@ let inject_entrapment_evidences
               if
                 Plugin.is_baker_attested
                   dal_attestation
+                  ~number_of_slots:proto_parameters.number_of_slots
+                  ~number_of_lags:
+                    (List.length proto_parameters.attestation_lags)
                   ~lag_index:0 (* TODO-DL: #1 *)
                   slot_index
               then

@@ -580,7 +580,9 @@ let process_finalized_block_data ctxt cctxt store ~prev_proto_parameters
        ~attested_level:block_level
        (Plugin.is_protocol_attested
           slot_availability
-          ~lag_index:0 (* TODO-DL *))
+          ~number_of_slots:proto_parameters.Types.number_of_slots
+          ~number_of_lags:proto_parameters.attestation_lag
+          ~lag_index:(proto_parameters.attestation_lag - 1))
      [@profiler.record_s
        {verbosity = Notice} "remove_unattested_slots_and_shards"])
   in
@@ -609,7 +611,10 @@ let process_finalized_block_data ctxt cctxt store ~prev_proto_parameters
        proto_parameters
        ~block_level
        attestations
-       (Plugin.is_baker_attested ~lag_index:0 (* TODO-DL *))
+       (Plugin.is_baker_attested
+          ~number_of_slots:proto_parameters.Types.number_of_slots
+          ~number_of_lags:(List.length proto_parameters.Types.attestation_lags)
+          ~lag_index:0 (* TODO-DL: #1 *))
        Plugin.tb_slot_to_int
      [@profiler.record_s {verbosity = Notice} "check_attesters_attested"])
   in
