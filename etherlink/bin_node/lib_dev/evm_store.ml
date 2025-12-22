@@ -174,7 +174,7 @@ type metadata = {
 
 type block_encoding_version = Block_v0
 
-type transaction_encoding_version = Transaction_v0
+type transaction_encoding_version = Transaction_v0 | Transaction_v1
 
 module Q = struct
   open Sqlite.Request
@@ -351,13 +351,142 @@ module Q = struct
 
   let transaction_encoding_version =
     custom
-      ~encode:(function Transaction_v0 -> Ok 0)
+      ~encode:(function Transaction_v0 -> Ok 0 | Transaction_v1 -> Ok 1)
       ~decode:(function
         | 0 -> Ok Transaction_v0
+        | 1 -> Ok Transaction_v1
         | v ->
             Error
               Format.(sprintf "unsupported transaction encoding version %d" v))
       int
+
+  let logs_bloom =
+    let proj_i i h = Bytes.get_int64_le h (i * 8) in
+    product
+      (fun
+        b1
+        b2
+        b3
+        b4
+        b5
+        b6
+        b7
+        b8
+        b9
+        b10
+        b11
+        b12
+        b13
+        b14
+        b15
+        b16
+        b17
+        b18
+        b19
+        b20
+        b21
+        b22
+        b23
+        b24
+        b25
+        b26
+        b27
+        b28
+        b29
+        b30
+        b31
+        b32
+      ->
+        let l =
+          [
+            b1;
+            b2;
+            b3;
+            b4;
+            b5;
+            b6;
+            b7;
+            b8;
+            b9;
+            b10;
+            b11;
+            b12;
+            b13;
+            b14;
+            b15;
+            b16;
+            b17;
+            b18;
+            b19;
+            b20;
+            b21;
+            b22;
+            b23;
+            b24;
+            b25;
+            b26;
+            b27;
+            b28;
+            b29;
+            b30;
+            b31;
+            b32;
+          ]
+        in
+        let bytes = Bytes.make 256 '\x00' in
+        List.iteri (fun i b -> Bytes.set_int64_le bytes (i * 8) b) l ;
+        bytes)
+    @@ proj int64 (proj_i 0)
+    @@ proj int64 (proj_i 1)
+    @@ proj int64 (proj_i 2)
+    @@ proj int64 (proj_i 3)
+    @@ proj int64 (proj_i 4)
+    @@ proj int64 (proj_i 5)
+    @@ proj int64 (proj_i 6)
+    @@ proj int64 (proj_i 7)
+    @@ proj int64 (proj_i 8)
+    @@ proj int64 (proj_i 9)
+    @@ proj int64 (proj_i 10)
+    @@ proj int64 (proj_i 11)
+    @@ proj int64 (proj_i 12)
+    @@ proj int64 (proj_i 13)
+    @@ proj int64 (proj_i 14)
+    @@ proj int64 (proj_i 15)
+    @@ proj int64 (proj_i 16)
+    @@ proj int64 (proj_i 17)
+    @@ proj int64 (proj_i 18)
+    @@ proj int64 (proj_i 19)
+    @@ proj int64 (proj_i 20)
+    @@ proj int64 (proj_i 21)
+    @@ proj int64 (proj_i 22)
+    @@ proj int64 (proj_i 23)
+    @@ proj int64 (proj_i 24)
+    @@ proj int64 (proj_i 25)
+    @@ proj int64 (proj_i 26)
+    @@ proj int64 (proj_i 27)
+    @@ proj int64 (proj_i 28)
+    @@ proj int64 (proj_i 29)
+    @@ proj int64 (proj_i 30)
+    @@ proj int64 (proj_i 31)
+    @@ proj_end
+
+  let logs_blooms_columns_query =
+    Format.asprintf
+      "%a"
+      Format.(
+        pp_print_list
+          ~pp_sep:(fun fmt () -> pp_print_string fmt ", ")
+          pp_print_string)
+      (Stdlib.List.init 32 (fun i -> Format.sprintf "bloom_%i" (i + 1)))
+
+  let logs_blooms_select_query =
+    Format.asprintf
+      "%a"
+      Format.(
+        pp_print_list
+          ~pp_sep:(fun fmt () -> pp_print_string fmt ", ")
+          pp_print_string)
+      (Stdlib.List.init 32 (fun _ -> "?"))
 
   let pending_kernel_upgrade =
     product (fun injected_before hash timestamp ->
@@ -430,7 +559,7 @@ module Q = struct
       You can review the result at
       [etherlink/tezt/tests/expected/evm_sequencer.ml/EVM Node- debug print store schemas.out].
     *)
-    let version = 24
+    let version = 25
 
     let all : Evm_node_migrations.migration list =
       Evm_node_migrations.migrations version
@@ -752,7 +881,7 @@ DO UPDATE SET value = excluded.value
         string
 
     let insert =
-      (t8
+      (t9
          block_hash
          level
          quantity
@@ -761,16 +890,20 @@ DO UPDATE SET value = excluded.value
          (option address)
          octets
          object_fields
+         logs_bloom
       ->. unit)
         ~name:__FUNCTION__
         ~table
-        ~attrs:(fun (_, _, _, hash, _, _, _, _) ->
+        ~attrs:(fun (_, _, _, hash, _, _, _, _, _) ->
           [Telemetry.Attributes.Transaction.hash hash])
-      @@ {eos|INSERT INTO transactions (version, block_hash, block_number, index_, hash, from_, to_, receipt_fields, object_fields) VALUES (0, ?, ?, ?, ?, ?, ?, ?, ?)|eos}
+      @@ Format.sprintf
+           {eos|INSERT INTO transactions (version, block_hash, block_number, index_, hash, from_, to_, receipt_fields, object_fields, %s) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, %s)|eos}
+           logs_blooms_columns_query
+           logs_blooms_select_query
 
     let select_receipt =
       (root_hash
-      ->? t8
+      ->? t9
             transaction_encoding_version
             block_hash
             level
@@ -778,40 +911,49 @@ DO UPDATE SET value = excluded.value
             root_hash
             address
             (option address)
-            octets)
+            octets
+            logs_bloom)
         ~name:__FUNCTION__
         ~table
-      @@ {eos|SELECT version, block_hash, block_number, index_, hash, from_, to_, receipt_fields FROM transactions WHERE hash = ?|eos}
+      @@ Format.sprintf
+           {eos|SELECT version, block_hash, block_number, index_, hash, from_, to_, receipt_fields, %s FROM transactions WHERE hash = ?|eos}
+           logs_blooms_columns_query
 
     let select_receipts_from_block_number =
       (level
-      ->* t7
+      ->* t8
             transaction_encoding_version
             block_hash
             quantity
             root_hash
             address
             (option address)
-            octets)
+            octets
+            logs_bloom)
         ~name:__FUNCTION__
         ~table
-      @@ {eos|SELECT version, block_hash, index_, hash, from_, to_, receipt_fields FROM transactions WHERE block_number = ? ORDER BY index_ DESC|eos}
+      @@ Format.sprintf
+           {eos|SELECT version, block_hash, index_, hash, from_, to_, receipt_fields, %s FROM transactions WHERE block_number = ? ORDER BY index_ DESC|eos}
+           logs_blooms_columns_query
 
     let select_receipts_from_block_range =
       (t2 level level
-      ->* t7
+      ->* t8
             transaction_encoding_version
             block_hash
             quantity
             root_hash
             address
             (option address)
-            octets)
+            octets
+            logs_bloom)
         ~name:__FUNCTION__
         ~table
-      @@ {eos|SELECT version, block_hash, index_, hash, from_, to_, receipt_fields FROM transactions
-              WHERE ? <= block_number AND block_number < ?
-              ORDER BY block_number DESC, index_ DESC|eos}
+      @@ Format.sprintf
+           {sql|SELECT version, block_hash, index_, hash, from_, to_, receipt_fields, %s FROM transactions
+                WHERE ? <= block_number AND block_number < ?
+                ORDER BY block_number DESC, index_ DESC|sql}
+           logs_blooms_columns_query
 
     let select_object =
       (root_hash
@@ -1431,16 +1573,28 @@ module Metadata = struct
 end
 
 module Transactions = struct
-  let decode octets = function
+  let decode octets bloom = function
     | Transaction_v0 ->
         Option.to_result
           ~none:[error_of_fmt "Not a valid receipt fields payload"]
         @@ Data_encoding.Binary.of_string_opt
              Transaction_info.receipt_fields_encoding
              octets
+    | Transaction_v1 ->
+        let open Result_syntax in
+        let (`Hex h) = Hex.of_bytes bloom in
+        let hex = Ethereum_types.Hex h in
+        let+ res =
+          Option.to_result
+            ~none:[error_of_fmt "Not a valid receipt fields payload"]
+          @@ Data_encoding.Binary.of_string_opt
+               Transaction_info.receipt_fields_with_placeholder_bloom_encoding
+               octets
+        in
+        {res with logs_bloom = hex}
 
-  let decode_exn octets version =
-    match decode octets version with
+  let decode_exn octets bloom version =
+    match decode octets bloom version with
     | Error _ -> raise (Invalid_argument "decode_exn: cannot decode")
     | Ok x -> x
 
@@ -1458,14 +1612,23 @@ module Transactions = struct
         Transaction_info.t) =
     let octets =
       Data_encoding.Binary.to_string_exn
-        Transaction_info.receipt_fields_encoding
+        Transaction_info.receipt_fields_with_placeholder_bloom_encoding
         receipt_fields
     in
+    let (Ethereum_types.Hex h) = receipt_fields.logs_bloom in
     with_connection store @@ fun conn ->
     Db.exec
       conn
       Q.Transactions.insert
-      (block_hash, block_number, index, hash, from, to_, octets, object_fields)
+      ( block_hash,
+        block_number,
+        index,
+        hash,
+        from,
+        to_,
+        octets,
+        object_fields,
+        Hex.to_bytes_exn (`Hex h) )
 
   let find_receipt store hash =
     let open Lwt_result_syntax in
@@ -1473,7 +1636,15 @@ module Transactions = struct
     let* receipt = Db.find_opt conn Q.Transactions.select_receipt hash in
     let*? result =
       Option.map_e
-        (fun (version, block_hash, block_number, index, hash, from, to_, receipt)
+        (fun ( version,
+               block_hash,
+               block_number,
+               index,
+               hash,
+               from,
+               to_,
+               receipt,
+               bloom )
            ->
           let open Result_syntax in
           let+ Transaction_info.
@@ -1487,7 +1658,7 @@ module Transactions = struct
                    status;
                    contract_address;
                  } =
-            decode receipt version
+            decode receipt bloom version
           in
           Transaction_receipt.
             {
@@ -1515,7 +1686,7 @@ module Transactions = struct
     Db.fold
       conn
       Q.Transactions.select_receipts_from_block_number
-      (fun (version, block_hash, index, hash, from, to_, octets) acc ->
+      (fun (version, block_hash, index, hash, from, to_, octets, bloom) acc ->
         let Transaction_info.
               {
                 cumulative_gas_used;
@@ -1527,7 +1698,7 @@ module Transactions = struct
                 status;
                 contract_address;
               } =
-          decode_exn octets version
+          decode_exn octets bloom version
         in
         Transaction_receipt.
           {
@@ -1557,7 +1728,7 @@ module Transactions = struct
       Db.fold
         conn
         Q.Transactions.select_receipts_from_block_range
-        (fun (version, block_hash, index, hash, from, to_, octets) acc ->
+        (fun (version, block_hash, index, hash, from, to_, octets, bloom) acc ->
           let Transaction_info.
                 {
                   cumulative_gas_used;
@@ -1569,7 +1740,7 @@ module Transactions = struct
                   status;
                   contract_address;
                 } =
-            decode_exn octets version
+            decode_exn octets bloom version
           in
           Transaction_receipt.
             {

@@ -150,6 +150,54 @@ let receipt_fields_encoding =
        (req "status" quantity_encoding)
        (req "contract_address" (option address_encoding)))
 
+let receipt_fields_with_placeholder_bloom_encoding =
+  let open Data_encoding in
+  conv
+    (fun {
+           cumulative_gas_used;
+           effective_gas_price;
+           gas_used;
+           logs;
+           logs_bloom = _;
+           type_;
+           status;
+           contract_address;
+         }
+       ->
+      ( cumulative_gas_used,
+        effective_gas_price,
+        gas_used,
+        logs,
+        type_,
+        status,
+        contract_address ))
+    (fun ( cumulative_gas_used,
+           effective_gas_price,
+           gas_used,
+           logs,
+           type_,
+           status,
+           contract_address )
+       ->
+      {
+        cumulative_gas_used;
+        effective_gas_price;
+        gas_used;
+        logs;
+        logs_bloom = Hex (String.make 512 '0');
+        type_;
+        status;
+        contract_address;
+      })
+    (obj7
+       (req "cumulative_gas_used" quantity_encoding)
+       (req "effective_gas_price" quantity_encoding)
+       (req "gas_used" quantity_encoding)
+       (req "logs" (list transaction_log_encoding))
+       (req "type_" quantity_encoding)
+       (req "status" quantity_encoding)
+       (req "contract_address" (option address_encoding)))
+
 let object_fields_encoding =
   let open Data_encoding in
   conv

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-This release includes migrations to the internal store (version 24),
+This release includes migrations to the internal store (version 25),
 which means it is not possible to downgrade to the previous version.
 Besides, the migration can take some time on archive nodes.
 

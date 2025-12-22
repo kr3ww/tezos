@@ -50,4 +50,7 @@ val of_receipt_and_object :
 
 val receipt_fields_encoding : receipt_fields Data_encoding.t
 
+val receipt_fields_with_placeholder_bloom_encoding :
+  receipt_fields Data_encoding.t
+
 val object_fields_encoding : object_fields Data_encoding.t
