@@ -1488,9 +1488,15 @@ module History = struct
          moved before it in order to catch as many definitely-invalid cases as
          possible, even when the skip-list history is incomplete. *)
       let max_attestation_lag = legacy_attestation_lag in
+      let current_attestation_lag =
+        let {attestation_lag; header_id = _} =
+          Skip_list.content slots_hist |> Content.content_id
+        in
+        attestation_lag_value attestation_lag
+      in
       let may_be_valid_in_our_range_of_lags =
         page_id_is_valid ~dal_attestation_lag:max_attestation_lag page_id
-        || page_id_is_valid ~dal_attestation_lag:0 page_id
+        || page_id_is_valid ~dal_attestation_lag:current_attestation_lag page_id
       in
       if not may_be_valid_in_our_range_of_lags then
         (* Page id is definitely invalid, even under the upper bound. *)
@@ -1666,9 +1672,18 @@ module History = struct
           (* We handle this case first, before processing the others. See where
              it is returned in [produced_proof] above for more details. *)
           let max_attestation_lag = legacy_attestation_lag in
+          let current_attestation_lag =
+            let {attestation_lag; header_id = _} =
+              Skip_list.content snapshot |> Content.content_id
+            in
+            attestation_lag_value attestation_lag
+          in
+
           if
             page_id_is_valid ~dal_attestation_lag:max_attestation_lag page_id
-            || page_id_is_valid ~dal_attestation_lag:0 page_id
+            || page_id_is_valid
+                 ~dal_attestation_lag:current_attestation_lag
+                 page_id
           then
             tzfail
             @@ dal_proof_error
