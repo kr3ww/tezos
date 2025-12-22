@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+This release includes migrations to the internal store (version 23),
+which means it is not possible to downgrade to the previous version.
+Besides, the migration can take some time on archive nodes.
+
 ### Breaking changes
 
 ### Configuration changes

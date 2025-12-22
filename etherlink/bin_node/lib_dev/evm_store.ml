@@ -172,6 +172,8 @@ type metadata = {
   history_mode : Configuration.history_mode;
 }
 
+type block_encoding_version = V0
+
 module Q = struct
   open Sqlite.Request
   open Caqti_type.Std
@@ -260,35 +262,6 @@ module Q = struct
         Ok (Block_hash (Hex hash)))
       string
 
-  let block =
-    custom
-      ~encode:(fun payload ->
-        Ok
-          (Data_encoding.Binary.to_string_exn
-             Ethereum_types.(block_encoding legacy_transaction_object_encoding)
-             payload))
-      ~decode:(fun bytes ->
-        Result.map_error
-          (Format.asprintf
-             "Not a valid block payload: %a"
-             Data_encoding.Binary.pp_read_error)
-          (* The block encoding in Ethereum_types was modified in a patch
-             without taking into account backward compatibility.
-
-             As a consequence, it is possible for a block to be serialized
-             with the previous encoding. We fallback to this legacy encoding
-             just in case. *)
-          (Result.bind_error
-             (Data_encoding.Binary.of_string
-                Ethereum_types.(
-                  block_encoding legacy_transaction_object_encoding)
-                bytes)
-             (fun _ ->
-               Data_encoding.Binary.of_string
-                 Legacy_encodings.block_encoding
-                 bytes)))
-      string
-
   let tezos_block =
     custom
       ~encode:L2_types.Tezos_block.encode_block
@@ -366,6 +339,14 @@ module Q = struct
         Ok {start_l2_level; end_l2_level})
       (t2 level level)
 
+  let block_encoding_version =
+    custom
+      ~encode:(function V0 -> Ok 0)
+      ~decode:(function
+        | 0 -> Ok V0
+        | v -> Error Format.(sprintf "unsupported block encoding version %d" v))
+      int
+
   let pending_kernel_upgrade =
     product (fun injected_before hash timestamp ->
         {injected_before; kernel_upgrade = Evm_events.Upgrade.{hash; timestamp}})
@@ -437,7 +418,7 @@ module Q = struct
       You can review the result at
       [etherlink/tezt/tests/expected/evm_sequencer.ml/EVM Node- debug print store schemas.out].
     *)
-    let version = 22
+    let version = 23
 
     let all : Evm_node_migrations.migration list =
       Evm_node_migrations.migrations version
@@ -876,24 +857,26 @@ DO UPDATE SET value = excluded.value
     let table = "blocks" (* For opentelemetry *)
 
     let insert =
-      (t3 level block_hash block ->. unit) ~name:__FUNCTION__ ~table
-      @@ {eos|INSERT INTO blocks (level, hash, block) VALUES (?, ?, ?)|eos}
+      (t3 level block_hash octets ->. unit) ~name:__FUNCTION__ ~table
+      @@ {eos|INSERT INTO blocks (version, level, hash, block) VALUES (0, ?, ?, ?)|eos}
 
     let tez_insert =
       (t3 level block_hash tezos_block ->. unit) ~name:__FUNCTION__ ~table
-      @@ {eos|INSERT INTO blocks (level, hash, block) VALUES (?, ?, ?)|eos}
+      @@ {eos|INSERT INTO blocks (version, level, hash, block) VALUES (0, ?, ?, ?)|eos}
 
     let select_with_level =
-      (level ->? block) ~name:__FUNCTION__ ~table
-      @@ {eos|SELECT block FROM blocks WHERE level = ?|eos}
+      (level ->? t2 block_encoding_version octets) ~name:__FUNCTION__ ~table
+      @@ {eos|SELECT version, block FROM blocks WHERE level = ?|eos}
 
     let tez_select_with_level =
       (level ->? tezos_block) ~name:__FUNCTION__ ~table
       @@ {eos|SELECT block FROM blocks WHERE level = ?|eos}
 
     let select_with_hash =
-      (block_hash ->? block) ~name:__FUNCTION__ ~table
-      @@ {eos|SELECT block FROM blocks WHERE hash = ?|eos}
+      (block_hash ->? t2 block_encoding_version octets)
+        ~name:__FUNCTION__
+        ~table
+      @@ {eos|SELECT version, block FROM blocks WHERE hash = ?|eos}
 
     let select_hash_of_number =
       (level ->? block_hash) ~name:__FUNCTION__ ~table
@@ -1692,10 +1675,42 @@ module Irmin_chunks = struct
 end
 
 module Blocks = struct
+  let decode bytes = function
+    | V0 -> (
+        let result =
+          Result.bind_error
+            (Data_encoding.Binary.of_string
+               Ethereum_types.(
+                 block_encoding legacy_transaction_object_encoding)
+               bytes)
+            (fun _ ->
+              (* The block encoding in Ethereum_types was modified in a patch
+             without taking into account backward compatibility.
+
+             As a consequence, it is possible for a block to be serialized with
+             the previous encoding. We fallback to this legacy encoding just in
+             case. *)
+              Data_encoding.Binary.of_string
+                Legacy_encodings.block_encoding
+                bytes)
+        in
+        match result with
+        | Error err ->
+            error_with
+              "Not a valid block payload: %a"
+              Data_encoding.Binary.pp_read_error
+              err
+        | Ok x -> Ok x)
+
   let store store
       (block : Ethereum_types.legacy_transaction_object Ethereum_types.block) =
+    let octet =
+      Data_encoding.Binary.to_string_exn
+        Ethereum_types.(block_encoding legacy_transaction_object_encoding)
+        block
+    in
     with_connection store @@ fun conn ->
-    Db.exec conn Q.Blocks.insert (block.number, block.hash, block)
+    Db.exec conn Q.Blocks.insert (block.number, block.hash, octet)
 
   let tez_store store (block : L2_types.Tezos_block.t) =
     with_connection store @@ fun conn ->
@@ -1751,15 +1766,32 @@ module Blocks = struct
     in
     return res
 
+  let post_process ~full_transaction_object store block_opt =
+    let open Lwt_result_syntax in
+    if full_transaction_object then
+      Option.map_es
+        (fun (version, bytes) ->
+          let*? block = decode bytes version in
+          block_with_objects store block)
+        block_opt
+    else
+      let*? block_opt =
+        Option.map_e
+          (fun (version, bytes) ->
+            let open Result_syntax in
+            let+ block = decode bytes version in
+            Transaction_object.block_from_legacy block)
+          block_opt
+      in
+      return block_opt
+
   let find_with_level ~full_transaction_object store level =
     let open Lwt_result_syntax in
     let* block_opt =
       with_connection store @@ fun conn ->
       Db.find_opt conn Q.Blocks.select_with_level level
     in
-    if full_transaction_object then
-      Option.map_es (block_with_objects store) block_opt
-    else return (Option.map Transaction_object.block_from_legacy block_opt)
+    post_process ~full_transaction_object store block_opt
 
   let get_with_level ~full_transaction_object store (Ethereum_types.Qty level) =
     let open Lwt_result_syntax in
@@ -1784,9 +1816,7 @@ module Blocks = struct
       with_connection store @@ fun conn ->
       Db.find_opt conn Q.Blocks.select_with_hash hash
     in
-    if full_transaction_object then
-      Option.map_es (block_with_objects store) block_opt
-    else return (Option.map Transaction_object.block_from_legacy block_opt)
+    post_process ~full_transaction_object store block_opt
 
   let find_hash_of_number store level =
     with_connection store @@ fun conn ->

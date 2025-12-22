@@ -34,12 +34,6 @@ ON kernel_upgrades (
   COALESCE(applied_before, -1)
 );
 
-CREATE TABLE blocks (
-  level serial PRIMARY KEY,
-  hash VARCHAR(32) NOT NULL,
-  block BLOB NOT NULL
-);
-
 CREATE TABLE transactions (
   block_hash VARCHAR(32) NOT NULL,
   block_number serial NOT NULL,
@@ -50,8 +44,6 @@ CREATE TABLE transactions (
   receipt_fields BLOB NOT NULL,
   object_fields BLOB NOT NULL
 );
-
-CREATE UNIQUE INDEX block_hash_index ON blocks (hash);
 
 CREATE TABLE pending_confirmations (
     level serial PRIMARY KEY,
@@ -98,4 +90,13 @@ CREATE TABLE sequencer_upgrades (
 CREATE UNIQUE INDEX unapplied_sequencer_upgrade
 ON sequencer_upgrades (
   COALESCE(applied_before, -1)
-)
+);
+
+CREATE TABLE blocks (
+  version INT8 NOT NULL,
+  level serial PRIMARY KEY,
+  hash VARCHAR(32) NOT NULL,
+  block BLOB NOT NULL
+);
+
+CREATE UNIQUE INDEX block_hash_index ON blocks (hash)
