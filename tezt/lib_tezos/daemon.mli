@@ -309,6 +309,18 @@ module Make : functor (X : PARAMETERS) -> sig
     | Continue of 'state  (** Continue to next state *)
     | Done of 'result  (** Finish with result *)
 
+  (** Compose two FSMs sequentially.
+      
+      [fsm_then fsm1 fsm2] creates an FSM that first runs [fsm1], 
+      then uses its result to construct and run [fsm2].
+      
+      This is useful for chaining dependent operations where the second
+      FSM depends on the result of the first one. *)
+  val fsm_then :
+    ('s1, 'r1) event_fsm ->
+    ('r1 -> ('s2, 'r2) event_fsm) ->
+    ([`First of 's1 | `Second of ('s2, 'r2) event_fsm * 's2], 'r2) event_fsm
+
   (** Wait for events using a finite state machine.
       
       [wait_for_fsm ?timeout fsm daemon] starts the FSM in its initial state
@@ -318,9 +330,7 @@ module Make : functor (X : PARAMETERS) -> sig
       @param fsm The finite state machine specification  
       @param daemon The daemon to wait for events from *)
   val wait_for_fsm :
-    ?timeout:float -> ('state, 'result) event_fsm -> t -> 'result Lwt.t
-
-  
+    ?timeout:float -> t -> ('state, 'result) event_fsm -> 'result Lwt.t
 end
 
 (** {2 Filter combinators } *)

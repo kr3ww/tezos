@@ -593,6 +593,29 @@ module Make (X : PARAMETERS) = struct
 
   and ('state, 'result) step_result = Continue of 'state | Done of 'result
 
+  let fsm_then fsm1 fsm2_setter =
+    (* Combine two FSMs sequentially: run fsm1, then use its result to run fsm2 *)
+    let initial_state = `First fsm1.initial_state in
+    let step = function
+      | `First state1 -> (
+          let event_name, handler1 = fsm1.step state1 in
+          ( event_name,
+            fun json ->
+              match handler1 json with
+              | Continue new_state1 -> Continue (`First new_state1)
+              | Done result1 ->
+                  let fsm2 = fsm2_setter result1 in
+                  Continue (`Second (fsm2, fsm2.initial_state)) ))
+      | `Second (fsm2, state2) -> (
+          let event_name, handler2 = fsm2.step state2 in
+          ( event_name,
+            fun json ->
+              match handler2 json with
+              | Continue new_state2 -> Continue (`Second (fsm2, new_state2))
+              | Done result2 -> Done result2 ))
+    in
+    {initial_state; step}
+
   let wait_for_fsm ?(timeout = 30.) daemon fsm =
     let result_promise, result_resolver = Lwt.task () in
     let current_state = ref fsm.initial_state in
