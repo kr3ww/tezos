@@ -187,7 +187,7 @@ let job_build_x86_64_exp =
   |> enable_dune_cache
 
 let build_arm_rules ~pipeline_type =
-  make_rules ~pipeline_type ~label:"ci--arm64" ~manual:Yes ()
+  make_rules ~pipeline_type ~label:"ci--arm64" ~manual:No ()
 
 let job_build_arm64_release =
   depending_on_pipeline_type @@ fun pipeline_type ->

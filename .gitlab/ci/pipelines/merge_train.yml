@@ -71,8 +71,6 @@ oc.build_arm64-released:
   rules:
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--arm64(?:$|,)/
     when: on_success
-  - when: manual
-    allow_failure: true
   needs:
   - oc.docker:ci:arm64
   dependencies:
