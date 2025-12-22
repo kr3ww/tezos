@@ -366,6 +366,16 @@ module Q = struct
           pp_print_string)
       (Stdlib.List.init 32 (fun _ -> "?"))
 
+  let logs_blooms_filter_query ~table =
+    Format.asprintf
+      "%a"
+      Format.(
+        pp_print_list
+          ~pp_sep:(fun fmt () -> pp_print_string fmt " AND ")
+          pp_print_string)
+      (Stdlib.List.init 32 (fun i ->
+           Format.sprintf "%s.bloom_%i & ? = ?" table (i + 1)))
+
   let logs_bloom =
     let proj_i i h = Bytes.get_int64_le h (i * 8) in
     product
@@ -473,6 +483,180 @@ module Q = struct
     @@ proj int64 (proj_i 28)
     @@ proj int64 (proj_i 29)
     @@ proj int64 (proj_i 30)
+    @@ proj int64 (proj_i 31)
+    @@ proj_end
+
+  let mask =
+    let proj_i i h = Bytes.get_int64_le h (i * 8) in
+    product
+      (fun
+        b1
+        _
+        b2
+        _
+        b3
+        _
+        b4
+        _
+        b5
+        _
+        b6
+        _
+        b7
+        _
+        b8
+        _
+        b9
+        _
+        b10
+        _
+        b11
+        _
+        b12
+        _
+        b13
+        _
+        b14
+        _
+        b15
+        _
+        b16
+        _
+        b17
+        _
+        b18
+        _
+        b19
+        _
+        b20
+        _
+        b21
+        _
+        b22
+        _
+        b23
+        _
+        b24
+        _
+        b25
+        _
+        b26
+        _
+        b27
+        _
+        b28
+        _
+        b29
+        _
+        b30
+        _
+        b31
+        _
+        b32
+        _
+      ->
+        let l =
+          [
+            b1;
+            b2;
+            b3;
+            b4;
+            b5;
+            b6;
+            b7;
+            b8;
+            b9;
+            b10;
+            b11;
+            b12;
+            b13;
+            b14;
+            b15;
+            b16;
+            b17;
+            b18;
+            b19;
+            b20;
+            b21;
+            b22;
+            b23;
+            b24;
+            b25;
+            b26;
+            b27;
+            b28;
+            b29;
+            b30;
+            b31;
+            b32;
+          ]
+        in
+        let bytes = Bytes.make 256 '\x00' in
+        List.iteri (fun i b -> Bytes.set_int64_le bytes (i * 8) b) l ;
+        bytes)
+    @@ proj int64 (proj_i 0)
+    @@ proj int64 (proj_i 0)
+    @@ proj int64 (proj_i 1)
+    @@ proj int64 (proj_i 1)
+    @@ proj int64 (proj_i 2)
+    @@ proj int64 (proj_i 2)
+    @@ proj int64 (proj_i 3)
+    @@ proj int64 (proj_i 3)
+    @@ proj int64 (proj_i 4)
+    @@ proj int64 (proj_i 4)
+    @@ proj int64 (proj_i 5)
+    @@ proj int64 (proj_i 5)
+    @@ proj int64 (proj_i 6)
+    @@ proj int64 (proj_i 6)
+    @@ proj int64 (proj_i 7)
+    @@ proj int64 (proj_i 7)
+    @@ proj int64 (proj_i 8)
+    @@ proj int64 (proj_i 8)
+    @@ proj int64 (proj_i 9)
+    @@ proj int64 (proj_i 9)
+    @@ proj int64 (proj_i 10)
+    @@ proj int64 (proj_i 10)
+    @@ proj int64 (proj_i 11)
+    @@ proj int64 (proj_i 11)
+    @@ proj int64 (proj_i 12)
+    @@ proj int64 (proj_i 12)
+    @@ proj int64 (proj_i 13)
+    @@ proj int64 (proj_i 13)
+    @@ proj int64 (proj_i 14)
+    @@ proj int64 (proj_i 14)
+    @@ proj int64 (proj_i 15)
+    @@ proj int64 (proj_i 15)
+    @@ proj int64 (proj_i 16)
+    @@ proj int64 (proj_i 16)
+    @@ proj int64 (proj_i 17)
+    @@ proj int64 (proj_i 17)
+    @@ proj int64 (proj_i 18)
+    @@ proj int64 (proj_i 18)
+    @@ proj int64 (proj_i 19)
+    @@ proj int64 (proj_i 19)
+    @@ proj int64 (proj_i 20)
+    @@ proj int64 (proj_i 20)
+    @@ proj int64 (proj_i 21)
+    @@ proj int64 (proj_i 21)
+    @@ proj int64 (proj_i 22)
+    @@ proj int64 (proj_i 22)
+    @@ proj int64 (proj_i 23)
+    @@ proj int64 (proj_i 23)
+    @@ proj int64 (proj_i 24)
+    @@ proj int64 (proj_i 24)
+    @@ proj int64 (proj_i 25)
+    @@ proj int64 (proj_i 25)
+    @@ proj int64 (proj_i 26)
+    @@ proj int64 (proj_i 26)
+    @@ proj int64 (proj_i 27)
+    @@ proj int64 (proj_i 27)
+    @@ proj int64 (proj_i 28)
+    @@ proj int64 (proj_i 28)
+    @@ proj int64 (proj_i 29)
+    @@ proj int64 (proj_i 29)
+    @@ proj int64 (proj_i 30)
+    @@ proj int64 (proj_i 30)
+    @@ proj int64 (proj_i 31)
     @@ proj int64 (proj_i 31)
     @@ proj_end
 
@@ -927,7 +1111,7 @@ DO UPDATE SET value = excluded.value
       @@ {eos|SELECT block_hash, index_, hash, from_, to_, receipt_fields FROM transactions WHERE block_number = ? ORDER BY index_ DESC|eos}
 
     let select_receipts_from_block_range =
-      (t2 level level
+      (t3 level level mask
       ->* t6
             block_hash
             quantity
@@ -937,9 +1121,17 @@ DO UPDATE SET value = excluded.value
             receipt_fields)
         ~name:__FUNCTION__
         ~table
-      @@ {eos|SELECT block_hash, index_, hash, from_, to_, receipt_fields FROM transactions
-              WHERE ? <= block_number AND block_number < ?
-              ORDER BY block_number DESC, index_ DESC|eos}
+      @@ Format.sprintf
+           {eos|SELECT t.block_hash, t.index_, t.hash, t.from_, t.to_, t.receipt_fields
+                FROM transactions AS t
+                JOIN blocks AS b
+                ON b.level = t.block_number
+                WHERE
+                ? <= b.level
+                AND b.level < ?
+                AND (b.version = 0 OR (%s))
+                ORDER BY block_number DESC, index_ DESC|eos}
+           (logs_blooms_filter_query ~table:"b")
 
     let select_object =
       (root_hash
@@ -1679,7 +1871,7 @@ module Transactions = struct
       level
       []
 
-  let receipts_of_block_range store (Ethereum_types.Qty level) len =
+  let receipts_of_block_range store (Ethereum_types.Qty level) len mask =
     let open Lwt_result_syntax in
     with_connection store @@ fun conn ->
     let+ res =
@@ -1722,7 +1914,7 @@ module Transactions = struct
               contractAddress = contract_address;
             }
           :: acc)
-        (Qty level, Qty Z.(level + of_int len))
+        (Qty level, Qty Z.(level + of_int len), mask)
         []
     in
     res

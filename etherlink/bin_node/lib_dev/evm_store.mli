@@ -252,6 +252,7 @@ module Transactions : sig
     conn ->
     Ethereum_types.quantity ->
     int ->
+    Ethbloom.t ->
     Transaction_receipt.t list tzresult Lwt.t
 end
 

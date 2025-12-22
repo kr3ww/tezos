@@ -279,6 +279,7 @@ let get_logs (log_filter_config : Configuration.log_filter_config)
                     Rollup_node_rpc.Etherlink_block_storage.block_range_receipts
                       offset
                       len
+                      filter.bloom
                   in
                   Octez_telemetry.Trace.with_tzresult
                     ~service_name:"get_logs"
