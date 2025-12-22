@@ -68,6 +68,7 @@ let job_test_kernels =
     ~__POS__
     ~stage:Test
     ~description:"Run 'make check' and 'make test' for kernels."
+    ~cpu:Very_high
     ~only_if_changed:Files.(test_kernels @ rust_toolchain)
     ~image:Tezos_ci.Images.rust_toolchain
     ["make -f kernels.mk check"; "make -f kernels.mk test"]

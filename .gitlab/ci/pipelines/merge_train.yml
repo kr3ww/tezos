@@ -1411,7 +1411,7 @@ test_kernels:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_very_high_cpu
   rules:
   - changes:
     - images/create_image.sh
