@@ -30,6 +30,8 @@ let equal_shell_header {branch = b1} {branch = b2} =
 
 let dummy = "toto"
 
+let more_dummy = "titi"
+
 let shell_header_encoding =
   let open Data_encoding in
   def "operation.shell_header" ~description:"An operation's shell header."
