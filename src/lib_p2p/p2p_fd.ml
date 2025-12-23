@@ -369,12 +369,15 @@ let close ?reason t =
   let open Lwt_syntax in
   Option.iter (fun reason -> add_closing_reason ~reason t) reason ;
   let* () =
-    Events.(emit close_fd) (t.id, t.closing_reasons, t.nread, t.nwrit)
+    Lwt.no_cancel
+      (Events.(emit close_fd) (t.id, t.closing_reasons, t.nread, t.nwrit))
   in
   let* () =
-    match t.closing_reasons with
-    | [] -> Events.(emit close_fd_unknown_reason) (t.point, t.peer_id)
-    | _ -> Events.(emit close_fd_reason) (t.point, t.peer_id, t.closing_reasons)
+    Lwt.no_cancel
+      (match t.closing_reasons with
+      | [] -> Events.(emit close_fd_unknown_reason) (t.point, t.peer_id)
+      | _ ->
+          Events.(emit close_fd_reason) (t.point, t.peer_id, t.closing_reasons))
   in
   Lwt.catch
     (fun () ->
