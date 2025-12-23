@@ -81,15 +81,17 @@ let job_script_test_gen_genesis =
     ~only_if_changed:(Changesets.changeset_octez |> Tezos_ci.Changeset.encode)
     ["eval $(opam env)"; "dune build scripts/gen-genesis/gen_genesis.exe"]
 
-let job_script_snapshot_alpha_and_link =
+let job_script_snapshot_alpha_and_link ?storage ?variables name =
   CI.job
-    "oc.script:snapshot_alpha_and_link"
+    ("oc.script:snapshot_alpha_and_link" ^ "-" ^ name)
     ~__POS__
     ~stage:Test
     ~description:
       "Test that Alpha can be snapshotted using snapshot_alpha_and_link.sh."
     ~image:Tezos_ci.Images.CI.build
     ~cpu:Very_high
+    ?storage
+    ?variables
     ~only_if_changed:
       [
         "src/proto_alpha/**/*";
@@ -106,6 +108,14 @@ let job_script_snapshot_alpha_and_link =
       "eval $(opam env)";
       "./scripts/ci/script:snapshot_alpha_and_link.sh";
     ]
+
+let job_script_snapshot_alpha_and_link_default =
+  job_script_snapshot_alpha_and_link "default"
+
+let job_script_snapshot_alpha_and_link_j12 =
+  job_script_snapshot_alpha_and_link
+    ~variables:[("DUNE_BUILD_ARGS", "-j 12")]
+    "j12"
 
 (* Requires Python.
    Can be changed to a python image, but using the build docker image
@@ -387,7 +397,7 @@ let register () =
       (Auto, job_python_check);
       (Auto, job_integration_compiler_rejections);
       (Auto, job_script_test_gen_genesis);
-      (Auto, job_script_snapshot_alpha_and_link);
+      (Auto, job_script_snapshot_alpha_and_link "toto");
       (Auto, job_script_b58_prefix);
       (Auto, job_test_liquidity_baking_scripts);
       (Auto, job_oc_script_test_release_versions);
@@ -404,9 +414,14 @@ let register () =
       (Auto, job_oc_unit_other_x86_64);
       (Auto, job_ocaml_check);
     ] ;
-  CI.register_merge_request_jobs [(Auto, job_script_snapshot_alpha_and_link)] ;
-  CI.register_schedule_extended_test_jobs
-    [(Auto, job_script_snapshot_alpha_and_link)] ;
+  let list_jobs =
+    [
+      (Cacio.Auto, job_script_snapshot_alpha_and_link_default);
+      (Auto, job_script_snapshot_alpha_and_link_j12);
+    ]
+  in
+  CI.register_merge_request_jobs list_jobs ;
+  CI.register_schedule_extended_test_jobs list_jobs ;
   (* CI.register_merge_request_jobs *)
   (*   [ *)
   (*     (Auto, job_check_lift_limits_patch); *)
