@@ -35,6 +35,7 @@ let min_daysL =
   let min_days, _ = Ptime.(Span.to_d_ps (to_span min)) in
   Int64.of_int min_days
 
+(* dummy comment to test dune hit rate *)
 module Protocol = struct
   type t = int64
 
