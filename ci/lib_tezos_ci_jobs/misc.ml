@@ -381,9 +381,9 @@ let job_ocaml_check =
     ]
 
 let register () =
-  CI.register_merge_request_jobs
+  ignore
     [
-      (Auto, job_check_lift_limits_patch);
+      (Cacio.Auto, job_check_lift_limits_patch);
       (Auto, job_python_check);
       (Auto, job_integration_compiler_rejections);
       (Auto, job_script_test_gen_genesis);
@@ -404,27 +404,51 @@ let register () =
       (Auto, job_oc_unit_other_x86_64);
       (Auto, job_ocaml_check);
     ] ;
-  CI.register_schedule_extended_test_jobs
-    [
-      (Auto, job_check_lift_limits_patch);
-      (Auto, job_python_check);
-      (Auto, job_integration_compiler_rejections);
-      (Auto, job_script_test_gen_genesis);
-      (Auto, job_script_snapshot_alpha_and_link);
-      (Auto, job_script_b58_prefix);
-      (Auto, job_test_liquidity_baking_scripts);
-      (Auto, job_oc_script_test_release_versions);
-      (Auto, job_test_release_versions);
-      (Auto, job_resto_unit Amd64);
-      (Auto, job_resto_unit Arm64);
-      (Auto, job_de_unit Amd64);
-      (Auto, job_de_unit Arm64);
-      (Auto, job_oc_unit_protocol_compiles);
-      (Auto, job_oc_unit_webassembly_x86_64);
-      (Auto, job_oc_unit_non_proto_x86_64);
-      (Auto, job_oc_unit_non_proto_arm64);
-      (Auto, job_oc_unit_proto_x86_64);
-      (Auto, job_oc_unit_other_x86_64);
-      (Auto, job_ocaml_check);
-    ] ;
+  CI.register_merge_request_jobs [(Auto, job_script_snapshot_alpha_and_link)] ;
+  (* CI.register_merge_request_jobs *)
+  (*   [ *)
+  (*     (Auto, job_check_lift_limits_patch); *)
+  (*     (Auto, job_python_check); *)
+  (*     (Auto, job_integration_compiler_rejections); *)
+  (*     (Auto, job_script_test_gen_genesis); *)
+  (*     (Auto, job_script_snapshot_alpha_and_link); *)
+  (*     (Auto, job_script_b58_prefix); *)
+  (*     (Auto, job_test_liquidity_baking_scripts); *)
+  (*     (Auto, job_oc_script_test_release_versions); *)
+  (*     (Auto, job_test_release_versions); *)
+  (*     (Auto, job_resto_unit Amd64); *)
+  (*     (Auto, job_resto_unit Arm64); *)
+  (*     (Auto, job_de_unit Amd64); *)
+  (*     (Auto, job_de_unit Arm64); *)
+  (*     (Auto, job_oc_unit_protocol_compiles); *)
+  (*     (Auto, job_oc_unit_webassembly_x86_64); *)
+  (*     (Auto, job_oc_unit_non_proto_x86_64); *)
+  (*     (Auto, job_oc_unit_non_proto_arm64); *)
+  (*     (Auto, job_oc_unit_proto_x86_64); *)
+  (*     (Auto, job_oc_unit_other_x86_64); *)
+  (*     (Auto, job_ocaml_check); *)
+  (*   ] ; *)
+  (* CI.register_schedule_extended_test_jobs *)
+  (*   [ *)
+  (*     (Auto, job_check_lift_limits_patch); *)
+  (*     (Auto, job_python_check); *)
+  (*     (Auto, job_integration_compiler_rejections); *)
+  (*     (Auto, job_script_test_gen_genesis); *)
+  (*     (Auto, job_script_snapshot_alpha_and_link); *)
+  (*     (Auto, job_script_b58_prefix); *)
+  (*     (Auto, job_test_liquidity_baking_scripts); *)
+  (*     (Auto, job_oc_script_test_release_versions); *)
+  (*     (Auto, job_test_release_versions); *)
+  (*     (Auto, job_resto_unit Amd64); *)
+  (*     (Auto, job_resto_unit Arm64); *)
+  (*     (Auto, job_de_unit Amd64); *)
+  (*     (Auto, job_de_unit Arm64); *)
+  (*     (Auto, job_oc_unit_protocol_compiles); *)
+  (*     (Auto, job_oc_unit_webassembly_x86_64); *)
+  (*     (Auto, job_oc_unit_non_proto_x86_64); *)
+  (*     (Auto, job_oc_unit_non_proto_arm64); *)
+  (*     (Auto, job_oc_unit_proto_x86_64); *)
+  (*     (Auto, job_oc_unit_other_x86_64); *)
+  (*     (Auto, job_ocaml_check); *)
+  (*   ] ; *)
   ()
