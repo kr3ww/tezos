@@ -117,6 +117,11 @@ let job_script_snapshot_alpha_and_link_j12 =
     ~variables:[("DUNE_BUILD_JOBS", "-j 12")]
     "j12"
 
+let job_script_snapshot_alpha_and_link_j6 =
+  job_script_snapshot_alpha_and_link
+    ~variables:[("DUNE_BUILD_JOBS", "-j 6")]
+    "j6"
+
 let job_script_snapshot_alpha_and_link_j1 =
   job_script_snapshot_alpha_and_link
     ~variables:[("DUNE_BUILD_JOBS", "-j 1")]
@@ -124,6 +129,24 @@ let job_script_snapshot_alpha_and_link_j1 =
 
 let job_script_snapshot_alpha_and_link_ramfs =
   job_script_snapshot_alpha_and_link ~storage:Ramfs "ramfs"
+
+let job_script_snapshot_alpha_and_link_ramfs_j12 =
+  job_script_snapshot_alpha_and_link
+    ~storage:Ramfs
+    ~variables:[("DUNE_BUILD_JOBS", "-j 12")]
+    "ramfs-j12"
+
+let job_script_snapshot_alpha_and_link_ramfs_j6 =
+  job_script_snapshot_alpha_and_link
+    ~storage:Ramfs
+    ~variables:[("DUNE_BUILD_JOBS", "-j 6")]
+    "ramfs-j6"
+
+let job_script_snapshot_alpha_and_link_ramfs_j1 =
+  job_script_snapshot_alpha_and_link
+    ~storage:Ramfs
+    ~variables:[("DUNE_BUILD_JOBS", "-j 1")]
+    "ramfs-j1"
 
 (* Requires Python.
    Can be changed to a python image, but using the build docker image
@@ -426,8 +449,12 @@ let register () =
     [
       (Cacio.Auto, job_script_snapshot_alpha_and_link_default);
       (Auto, job_script_snapshot_alpha_and_link_j12);
+      (Auto, job_script_snapshot_alpha_and_link_j6);
       (Auto, job_script_snapshot_alpha_and_link_j1);
       (Auto, job_script_snapshot_alpha_and_link_ramfs);
+      (Auto, job_script_snapshot_alpha_and_link_ramfs_j12);
+      (Auto, job_script_snapshot_alpha_and_link_ramfs_j6);
+      (Auto, job_script_snapshot_alpha_and_link_ramfs_j1);
     ]
   in
   CI.register_merge_request_jobs list_jobs ;
