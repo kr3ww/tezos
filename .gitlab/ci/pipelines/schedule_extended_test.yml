@@ -117,7 +117,7 @@ oc.script:snapshot_alpha_and_link-j12:
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
-    DUNE_BUILD_ARGS: -j 12
+    DUNE_BUILD_JOBS: -j 12
     CARGO_NET_OFFLINE: "false"
     CARGO_INCREMENTAL: "0"
     SCCACHE_GCS_BUCKET: $GCP_SCCACHE_BUCKET

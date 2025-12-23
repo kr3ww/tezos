@@ -114,7 +114,7 @@ let job_script_snapshot_alpha_and_link_default =
 
 let job_script_snapshot_alpha_and_link_j12 =
   job_script_snapshot_alpha_and_link
-    ~variables:[("DUNE_BUILD_ARGS", "-j 12")]
+    ~variables:[("DUNE_BUILD_JOBS", "-j 12")]
     "j12"
 
 (* Requires Python.
