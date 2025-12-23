@@ -25,6 +25,8 @@
 
 type shell_header = {branch : Tezos_crypto.Hashed.Block_hash.t}
 
+type shell_header_dummy = string
+
 let equal_shell_header {branch = b1} {branch = b2} =
   Tezos_crypto.Hashed.Block_hash.equal b1 b2
 
