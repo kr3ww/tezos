@@ -117,6 +117,14 @@ let job_script_snapshot_alpha_and_link_j12 =
     ~variables:[("DUNE_BUILD_JOBS", "-j 12")]
     "j12"
 
+let job_script_snapshot_alpha_and_link_j1 =
+  job_script_snapshot_alpha_and_link
+    ~variables:[("DUNE_BUILD_JOBS", "-j 1")]
+    "j1"
+
+let job_script_snapshot_alpha_and_link_ramfs =
+  job_script_snapshot_alpha_and_link ~storage:Ramfs "ramfs"
+
 (* Requires Python.
    Can be changed to a python image, but using the build docker image
    to keep in sync with the python version used for the tests. *)
@@ -418,6 +426,8 @@ let register () =
     [
       (Cacio.Auto, job_script_snapshot_alpha_and_link_default);
       (Auto, job_script_snapshot_alpha_and_link_j12);
+      (Auto, job_script_snapshot_alpha_and_link_j1);
+      (Auto, job_script_snapshot_alpha_and_link_ramfs);
     ]
   in
   CI.register_merge_request_jobs list_jobs ;
