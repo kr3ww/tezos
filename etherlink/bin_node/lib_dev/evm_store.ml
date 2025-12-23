@@ -470,6 +470,180 @@ module Q = struct
     @@ proj int64 (proj_i 31)
     @@ proj_end
 
+  let mask =
+    let proj_i i h = Bytes.get_int64_le h (i * 8) in
+    product
+      (fun
+        b1
+        _
+        b2
+        _
+        b3
+        _
+        b4
+        _
+        b5
+        _
+        b6
+        _
+        b7
+        _
+        b8
+        _
+        b9
+        _
+        b10
+        _
+        b11
+        _
+        b12
+        _
+        b13
+        _
+        b14
+        _
+        b15
+        _
+        b16
+        _
+        b17
+        _
+        b18
+        _
+        b19
+        _
+        b20
+        _
+        b21
+        _
+        b22
+        _
+        b23
+        _
+        b24
+        _
+        b25
+        _
+        b26
+        _
+        b27
+        _
+        b28
+        _
+        b29
+        _
+        b30
+        _
+        b31
+        _
+        b32
+        _
+      ->
+        let l =
+          [
+            b1;
+            b2;
+            b3;
+            b4;
+            b5;
+            b6;
+            b7;
+            b8;
+            b9;
+            b10;
+            b11;
+            b12;
+            b13;
+            b14;
+            b15;
+            b16;
+            b17;
+            b18;
+            b19;
+            b20;
+            b21;
+            b22;
+            b23;
+            b24;
+            b25;
+            b26;
+            b27;
+            b28;
+            b29;
+            b30;
+            b31;
+            b32;
+          ]
+        in
+        let bytes = Bytes.make 256 '\x00' in
+        List.iteri (fun i b -> Bytes.set_int64_le bytes (i * 8) b) l ;
+        bytes)
+    @@ proj int64 (proj_i 0)
+    @@ proj int64 (proj_i 0)
+    @@ proj int64 (proj_i 1)
+    @@ proj int64 (proj_i 1)
+    @@ proj int64 (proj_i 2)
+    @@ proj int64 (proj_i 2)
+    @@ proj int64 (proj_i 3)
+    @@ proj int64 (proj_i 3)
+    @@ proj int64 (proj_i 4)
+    @@ proj int64 (proj_i 4)
+    @@ proj int64 (proj_i 5)
+    @@ proj int64 (proj_i 5)
+    @@ proj int64 (proj_i 6)
+    @@ proj int64 (proj_i 6)
+    @@ proj int64 (proj_i 7)
+    @@ proj int64 (proj_i 7)
+    @@ proj int64 (proj_i 8)
+    @@ proj int64 (proj_i 8)
+    @@ proj int64 (proj_i 9)
+    @@ proj int64 (proj_i 9)
+    @@ proj int64 (proj_i 10)
+    @@ proj int64 (proj_i 10)
+    @@ proj int64 (proj_i 11)
+    @@ proj int64 (proj_i 11)
+    @@ proj int64 (proj_i 12)
+    @@ proj int64 (proj_i 12)
+    @@ proj int64 (proj_i 13)
+    @@ proj int64 (proj_i 13)
+    @@ proj int64 (proj_i 14)
+    @@ proj int64 (proj_i 14)
+    @@ proj int64 (proj_i 15)
+    @@ proj int64 (proj_i 15)
+    @@ proj int64 (proj_i 16)
+    @@ proj int64 (proj_i 16)
+    @@ proj int64 (proj_i 17)
+    @@ proj int64 (proj_i 17)
+    @@ proj int64 (proj_i 18)
+    @@ proj int64 (proj_i 18)
+    @@ proj int64 (proj_i 19)
+    @@ proj int64 (proj_i 19)
+    @@ proj int64 (proj_i 20)
+    @@ proj int64 (proj_i 20)
+    @@ proj int64 (proj_i 21)
+    @@ proj int64 (proj_i 21)
+    @@ proj int64 (proj_i 22)
+    @@ proj int64 (proj_i 22)
+    @@ proj int64 (proj_i 23)
+    @@ proj int64 (proj_i 23)
+    @@ proj int64 (proj_i 24)
+    @@ proj int64 (proj_i 24)
+    @@ proj int64 (proj_i 25)
+    @@ proj int64 (proj_i 25)
+    @@ proj int64 (proj_i 26)
+    @@ proj int64 (proj_i 26)
+    @@ proj int64 (proj_i 27)
+    @@ proj int64 (proj_i 27)
+    @@ proj int64 (proj_i 28)
+    @@ proj int64 (proj_i 28)
+    @@ proj int64 (proj_i 29)
+    @@ proj int64 (proj_i 29)
+    @@ proj int64 (proj_i 30)
+    @@ proj int64 (proj_i 30)
+    @@ proj int64 (proj_i 31)
+    @@ proj int64 (proj_i 31)
+    @@ proj_end
+
   let logs_blooms_columns_query =
     Format.asprintf
       "%a"
@@ -487,6 +661,16 @@ module Q = struct
           ~pp_sep:(fun fmt () -> pp_print_string fmt ", ")
           pp_print_string)
       (Stdlib.List.init 32 (fun _ -> "?"))
+
+  let logs_blooms_filter_query =
+    Format.asprintf
+      "%a"
+      Format.(
+        pp_print_list
+          ~pp_sep:(fun fmt () -> pp_print_string fmt " AND ")
+          pp_print_string)
+      (Stdlib.List.init 32 (fun i ->
+           Format.sprintf "(bloom_%i & ? = ?)" (i + 1)))
 
   let pending_kernel_upgrade =
     product (fun injected_before hash timestamp ->
@@ -954,6 +1138,27 @@ DO UPDATE SET value = excluded.value
                 WHERE ? <= block_number AND block_number < ?
                 ORDER BY block_number DESC, index_ DESC|sql}
            logs_blooms_columns_query
+
+    let select_receipts_from_block_range_and_mask =
+      (t3 level level mask
+      ->* t8
+            transaction_encoding_version
+            block_hash
+            quantity
+            root_hash
+            address
+            (option address)
+            octets
+            logs_bloom)
+        ~name:__FUNCTION__
+        ~table
+      @@ Format.sprintf
+           {sql|SELECT version, block_hash, index_, hash, from_, to_, receipt_fields, %s FROM transactions
+                WHERE ? <= block_number AND block_number < ?
+                AND ((version = 0) OR (%s))
+                ORDER BY block_number DESC, index_ DESC|sql}
+           logs_blooms_columns_query
+           logs_blooms_filter_query
 
     let select_object =
       (root_hash
@@ -1721,47 +1926,58 @@ module Transactions = struct
       level
       []
 
-  let receipts_of_block_range store (Ethereum_types.Qty level) len =
+  let receipts_of_block_range ?mask store (Ethereum_types.Qty level) len =
     let open Lwt_result_syntax in
-    with_connection store @@ fun conn ->
-    let+ res =
-      Db.fold
-        conn
-        Q.Transactions.select_receipts_from_block_range
-        (fun (version, block_hash, index, hash, from, to_, octets, bloom) acc ->
-          let Transaction_info.
-                {
-                  cumulative_gas_used;
-                  effective_gas_price;
-                  gas_used;
-                  logs;
-                  logs_bloom;
-                  type_;
-                  status;
-                  contract_address;
-                } =
-            decode_exn octets bloom version
-          in
-          Transaction_receipt.
+    let aux (version, block_hash, index, hash, from, to_, octets, bloom) acc =
+      let Transaction_info.
             {
-              transactionHash = hash;
-              transactionIndex = index;
-              blockHash = block_hash;
-              blockNumber = Qty level;
-              from;
-              to_;
-              cumulativeGasUsed = cumulative_gas_used;
-              effectiveGasPrice = effective_gas_price;
-              gasUsed = gas_used;
+              cumulative_gas_used;
+              effective_gas_price;
+              gas_used;
               logs;
-              logsBloom = logs_bloom;
+              logs_bloom;
               type_;
               status;
-              contractAddress = contract_address;
-            }
-          :: acc)
-        (Qty level, Qty Z.(level + of_int len))
-        []
+              contract_address;
+            } =
+        decode_exn octets bloom version
+      in
+      Transaction_receipt.
+        {
+          transactionHash = hash;
+          transactionIndex = index;
+          blockHash = block_hash;
+          blockNumber = Qty level;
+          from;
+          to_;
+          cumulativeGasUsed = cumulative_gas_used;
+          effectiveGasPrice = effective_gas_price;
+          gasUsed = gas_used;
+          logs;
+          logsBloom = logs_bloom;
+          type_;
+          status;
+          contractAddress = contract_address;
+        }
+      :: acc
+    in
+    with_connection store @@ fun conn ->
+    let+ res =
+      match mask with
+      | None ->
+          Db.fold
+            conn
+            Q.Transactions.select_receipts_from_block_range
+            aux
+            (Qty level, Qty Z.(level + of_int len))
+            []
+      | Some mask ->
+          Db.fold
+            conn
+            Q.Transactions.select_receipts_from_block_range_and_mask
+            aux
+            (Qty level, Qty Z.(level + of_int len), mask)
+            []
     in
     res
 

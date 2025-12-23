@@ -249,6 +249,7 @@ module Transactions : sig
       found in [len] blocks, starting from level [block_number]. The function does
       not check if these blocks exist. *)
   val receipts_of_block_range :
+    ?mask:Ethbloom.t ->
     conn ->
     Ethereum_types.quantity ->
     int ->
