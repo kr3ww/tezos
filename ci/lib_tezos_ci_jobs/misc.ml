@@ -405,6 +405,8 @@ let register () =
       (Auto, job_ocaml_check);
     ] ;
   CI.register_merge_request_jobs [(Auto, job_script_snapshot_alpha_and_link)] ;
+  CI.register_schedule_extended_test_jobs
+    [(Auto, job_script_snapshot_alpha_and_link)] ;
   (* CI.register_merge_request_jobs *)
   (*   [ *)
   (*     (Auto, job_check_lift_limits_patch); *)

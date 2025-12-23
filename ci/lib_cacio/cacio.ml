@@ -1203,7 +1203,7 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
       (* The actual [trigger] job is defined deep inside [code_verification.ml]
          (look for [job_start]). CIAO only really cares about the name of the job,
          so we hackishly redefine it here. *)
-      let job_trigger =
+      let _job_trigger =
         Tezos_ci.job ~__POS__ ~stage:Tezos_ci.Stages.start ~name:"trigger" []
       in
       (* Here we re-allocate the jobs with the same UID to override [needs_legacy].
@@ -1213,9 +1213,7 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
       match trigger with
       | Immediate | Manual -> (trigger, job)
       | Auto ->
-          let job =
-            {job with needs_legacy = (Job, job_trigger) :: job.needs_legacy}
-          in
+          let job = {job with needs_legacy = job.needs_legacy} in
           (trigger, job)
     in
     before_merging_jobs := jobs @ !before_merging_jobs
