@@ -25,8 +25,6 @@
 
 type shell_header = {branch : Tezos_crypto.Hashed.Block_hash.t}
 
-type shell_header_dummy
-
 val dummy : string
 
 val equal_shell_header : shell_header -> shell_header -> bool
