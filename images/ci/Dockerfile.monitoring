@@ -21,8 +21,10 @@ ENV PATH $PATH:/usr/local/gcloud/google-cloud-sdk/bin
 
 # python3 py3-crcmod are needed to run gcloud
 
+# git used in prebuild, e2etest and in job to create a non-protected clone of master
+
 # hadolint ignore=DL3018,DL3019
-RUN apk update && apk add --no-cache npm curl jq python3 py3-crcmod
+RUN apk update && apk add --no-cache npm curl jq python3 py3-crcmod git
 
 # Set NPM registry
 # NPM_REGISTRY_DOMAIN and NPM_REGISTRY are set in the GitLab CI/CD
