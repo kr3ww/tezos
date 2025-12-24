@@ -25,7 +25,7 @@ let job_mirror_master_unprotected =
     [
       (* Add the current workspace to safe.directory *)
       "git config --global --add safe.directory /builds/tezos/tezos";
-      "git checkout master-unprotected";
+      "git fetch origin master-unprotected; git checkout master-unprotected";
       (* should be removed once merged *)
       "git fetch origin master ; git rebase origin/master ; git push -f";
     ]
