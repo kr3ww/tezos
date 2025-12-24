@@ -22,7 +22,11 @@ let job_mirror_master_unprotected =
     ~image:Tezos_ci.Images.CI.monitoring
     ~stage:Test
     ~description:"Clones [master] in [master-unprotected]"
-    ["git fetch origin master ; git rebase master ; git push -f"]
+    [
+      (* Add the current workspace to safe.directory *)
+      "git config --global --add safe.directory /builds/tezos/tezos";
+      "git fetch origin master ; git rebase master ; git push -f";
+    ]
 
 let register () =
   CI.register_scheduled_pipeline
