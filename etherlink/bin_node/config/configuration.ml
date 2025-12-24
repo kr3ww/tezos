@@ -372,7 +372,7 @@ let default_rpc ?(rpc_port = default_rpc_port) ?(rpc_addr = default_rpc_addr)
     max_active_connections;
   }
 
-let default_db = {pool_size = 8; max_conn_reuse_count = None}
+let default_db = {pool_size = 64; max_conn_reuse_count = None}
 
 let default_max_active_connections =
   Tezos_rpc_http_server.RPC_server.Max_active_rpc_connections.default

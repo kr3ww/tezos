@@ -16,6 +16,9 @@
 
 ### Storage changes
 
+- Increase the connection pool’s upper-bound size of the node’s store from 8 to
+  64. It can be changed using the `db.pool_size` key. (!todo)
+
 ### Documentation changes
 
 ### Experimental features changes
