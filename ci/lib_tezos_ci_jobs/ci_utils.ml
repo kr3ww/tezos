@@ -1,0 +1,32 @@
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* Copyright (c) 2025 Nomadic Labs. <contact@nomadic-labs.com>               *)
+(*                                                                           *)
+(*****************************************************************************)
+
+(* This file defines helper jobs for the CI. I.e. jobs that are useful
+   to help maintenance and development of the CI. Typically jobs
+   helpful for CI observability. *)
+
+module CI = Cacio.Make (struct
+  let name = "ci_utils"
+
+  let paths = []
+end)
+
+let job_mirror_master_unprotected =
+  CI.job
+    "mirror-master-unprotected"
+    ~__POS__
+    ~image:Tezos_ci.Images.CI.monitoring
+    ~stage:Test
+    ~description:"Clones [master] in [master-unprotected]"
+    ["git fetch origin master ; git rebase master ; git push -f"]
+
+let register () =
+  CI.register_scheduled_pipeline
+    "daily"
+    ~description:"Daily refresh of [master-unprotected]"
+    [(Auto, job_mirror_master_unprotected)] ;
+  ()

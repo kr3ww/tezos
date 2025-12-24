@@ -112,6 +112,8 @@ let () = Etherlink_ci.register ()
 
 let () = Client_libs_ci.register ()
 
+let () = Tezos_ci_jobs.Ci_utils.register ()
+
 let () = Tezos_ci_jobs.Sanity.register ()
 
 let () = Tezos_ci_jobs.Build.register ()
