@@ -76,6 +76,8 @@ oc.script:snapshot_alpha_and_link-default:
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
+    DUNE_DISPLAY: verbose
+    CARGO_TERM_VERBOSE: "true"
     CARGO_NET_OFFLINE: "false"
     CARGO_INCREMENTAL: "0"
     SCCACHE_GCS_BUCKET: $GCP_SCCACHE_BUCKET
@@ -131,6 +133,8 @@ oc.script:snapshot_alpha_and_link-j12:
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
+    DUNE_DISPLAY: verbose
+    CARGO_TERM_VERBOSE: "true"
     DUNE_BUILD_JOBS: -j 12
     CARGO_NET_OFFLINE: "false"
     CARGO_INCREMENTAL: "0"
@@ -187,6 +191,8 @@ oc.script:snapshot_alpha_and_link-j6:
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
+    DUNE_DISPLAY: verbose
+    CARGO_TERM_VERBOSE: "true"
     DUNE_BUILD_JOBS: -j 6
     CARGO_NET_OFFLINE: "false"
     CARGO_INCREMENTAL: "0"
@@ -243,6 +249,8 @@ oc.script:snapshot_alpha_and_link-j1:
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
+    DUNE_DISPLAY: verbose
+    CARGO_TERM_VERBOSE: "true"
     DUNE_BUILD_JOBS: -j 1
     CARGO_NET_OFFLINE: "false"
     CARGO_INCREMENTAL: "0"
@@ -299,6 +307,8 @@ oc.script:snapshot_alpha_and_link-ramfs:
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
+    DUNE_DISPLAY: verbose
+    CARGO_TERM_VERBOSE: "true"
     CARGO_NET_OFFLINE: "false"
     CARGO_INCREMENTAL: "0"
     SCCACHE_GCS_BUCKET: $GCP_SCCACHE_BUCKET
@@ -354,6 +364,8 @@ oc.script:snapshot_alpha_and_link-ramfs-j12:
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
+    DUNE_DISPLAY: verbose
+    CARGO_TERM_VERBOSE: "true"
     DUNE_BUILD_JOBS: -j 12
     CARGO_NET_OFFLINE: "false"
     CARGO_INCREMENTAL: "0"
@@ -410,6 +422,8 @@ oc.script:snapshot_alpha_and_link-ramfs-j6:
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
+    DUNE_DISPLAY: verbose
+    CARGO_TERM_VERBOSE: "true"
     DUNE_BUILD_JOBS: -j 6
     CARGO_NET_OFFLINE: "false"
     CARGO_INCREMENTAL: "0"
@@ -466,6 +480,8 @@ oc.script:snapshot_alpha_and_link-ramfs-j1:
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
+    DUNE_DISPLAY: verbose
+    CARGO_TERM_VERBOSE: "true"
     DUNE_BUILD_JOBS: -j 1
     CARGO_NET_OFFLINE: "false"
     CARGO_INCREMENTAL: "0"
@@ -522,6 +538,8 @@ oc.script:snapshot_alpha_and_link-j1-cargo-dune:
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
+    DUNE_DISPLAY: verbose
+    CARGO_TERM_VERBOSE: "true"
     DUNE_BUILD_JOBS: -j 1
     CARGO_BUILD_JOBS: "1"
     CARGO_NET_OFFLINE: "false"
@@ -579,6 +597,8 @@ oc.script:snapshot_alpha_and_link-j1-cargo:
   - eval $(opam env)
   - dune cache trim --size=5GB
   variables:
+    DUNE_DISPLAY: verbose
+    CARGO_TERM_VERBOSE: "true"
     CARGO_BUILD_JOBS: "1"
     CARGO_NET_OFFLINE: "false"
     CARGO_INCREMENTAL: "0"

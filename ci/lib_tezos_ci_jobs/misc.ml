@@ -81,7 +81,7 @@ let job_script_test_gen_genesis =
     ~only_if_changed:(Changesets.changeset_octez |> Tezos_ci.Changeset.encode)
     ["eval $(opam env)"; "dune build scripts/gen-genesis/gen_genesis.exe"]
 
-let job_script_snapshot_alpha_and_link ?storage ?variables name =
+let job_script_snapshot_alpha_and_link ?storage ?(variables = []) name =
   CI.job
     ("oc.script:snapshot_alpha_and_link" ^ "-" ^ name)
     ~__POS__
@@ -91,7 +91,8 @@ let job_script_snapshot_alpha_and_link ?storage ?variables name =
     ~image:Tezos_ci.Images.CI.build
     ~cpu:Very_high
     ?storage
-    ?variables
+    ~variables:
+      ([("DUNE_DISPLAY", "verbose"); ("CARGO_TERM_VERBOSE", "true")] @ variables)
     ~only_if_changed:
       [
         "src/proto_alpha/**/*";
