@@ -25,7 +25,7 @@ let job_mirror_master_unprotected =
     [
       (* Add the current workspace to safe.directory *)
       "git config --global --add safe.directory /builds/tezos/tezos";
-      "git fetch origin master ; git rebase master ; git push -f";
+      "git fetch origin master ; git rebase origin/master ; git push -f";
     ]
 
 let register () =

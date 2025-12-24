@@ -71,7 +71,7 @@ ci_utils.mirror-master-unprotected:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - git config --global --add safe.directory /builds/tezos/tezos
-  - git fetch origin master ; git rebase master ; git push -f
+  - git fetch origin master ; git rebase origin/master ; git push -f
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
