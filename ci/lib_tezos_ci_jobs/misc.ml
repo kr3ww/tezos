@@ -148,6 +148,16 @@ let job_script_snapshot_alpha_and_link_ramfs_j1 =
     ~variables:[("DUNE_BUILD_JOBS", "-j 1")]
     "ramfs-j1"
 
+let job_script_snapshot_alpha_and_link_j1_cargo_dune =
+  job_script_snapshot_alpha_and_link
+    ~variables:[("DUNE_BUILD_JOBS", "-j 1"); ("CARGO_BUILD_JOBS", "1")]
+    "j1-cargo-dune"
+
+let job_script_snapshot_alpha_and_link_j1_cargo =
+  job_script_snapshot_alpha_and_link
+    ~variables:[("CARGO_BUILD_JOBS", "1")]
+    "j1-cargo"
+
 (* Requires Python.
    Can be changed to a python image, but using the build docker image
    to keep in sync with the python version used for the tests. *)
@@ -451,6 +461,8 @@ let register () =
       (Auto, job_script_snapshot_alpha_and_link_j12);
       (Auto, job_script_snapshot_alpha_and_link_j6);
       (Auto, job_script_snapshot_alpha_and_link_j1);
+      (Auto, job_script_snapshot_alpha_and_link_j1_cargo_dune);
+      (Auto, job_script_snapshot_alpha_and_link_j1_cargo);
       (Auto, job_script_snapshot_alpha_and_link_ramfs);
       (Auto, job_script_snapshot_alpha_and_link_ramfs_j12);
       (Auto, job_script_snapshot_alpha_and_link_ramfs_j6);
