@@ -3258,6 +3258,7 @@ module Dal : sig
       History_cache.t ->
       published_level:Raw_level.t ->
       number_of_slots:int ->
+      attestation_lag:attestation_lag_kind ->
       published_headers:(Slot.Header.t * Contract.t) list ->
       (t * History_cache.t) tzresult
 

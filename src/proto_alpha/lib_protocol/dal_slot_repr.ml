@@ -900,7 +900,7 @@ module History = struct
       return (new_head, cache)
 
     let update_skip_list_with_unpublished (t : t) cache ~published_level
-        ~number_of_slots ~published_headers =
+        ~number_of_slots ~attestation_lag ~published_headers =
       let open Result_syntax in
       let module I = Dal_slot_index_repr in
       let all_slot_indices = I.all_slots ~number_of_slots in
@@ -908,10 +908,7 @@ module History = struct
          indices. *)
       let mk_unpublished index =
         Content.Unpublished
-          {
-            header_id = Header.{published_level; index};
-            attestation_lag = Dynamic 0;
-          }
+          {header_id = Header.{published_level; index}; attestation_lag}
       in
       let rec aux indices slots =
         match (indices, slots) with
@@ -963,8 +960,53 @@ module History = struct
                   attested_shards;
                   total_shards;
                 }))
-          attested_slot_headers_with_statuses
+          published_slot_headers_with_statuses
       in
+      List.fold_left_e (add_cell ~number_of_slots) (t, cache) slot_headers
+
+    (* A combination of the two functions above: it also inserts skip-list cells
+       for the unpublished_slots. *)
+    let update_skip_list_with_both (t : t) cache ~published_level
+        ~number_of_slots ~attestation_lag slot_headers_with_statuses =
+      let open Result_syntax in
+      let module I = Dal_slot_index_repr in
+      let all_slot_indices = I.all_slots ~number_of_slots in
+      (* Hypothesis: both lists are sorted in increasing order w.r.t. slots
+         indices. *)
+      let mk_unpublished index =
+        Content.Unpublished
+          {header_id = Header.{published_level; index}; attestation_lag}
+      in
+      let mk_published header publisher
+          Dal_attestations_repr.Accountability.
+            {is_proto_attested; attested_shards; total_shards; attesters = _} =
+        Content.(
+          Published
+            {
+              header;
+              attestation_lag;
+              publisher;
+              is_proto_attested;
+              attested_shards;
+              total_shards;
+            })
+      in
+      let rec aux indices slots =
+        match (indices, slots) with
+        | _, [] -> List.map mk_unpublished indices |> ok
+        | [], _ :: _ -> tzfail Add_element_in_slots_skip_list_violates_ordering
+        | i :: indices', (header, publisher, status) :: published_slots' ->
+            if I.(i = header.Header.id.index) then
+              let* res = aux indices' published_slots' in
+              mk_published header publisher status :: res |> ok
+            else if I.(i < header.Header.id.index) then
+              let* res = aux indices' slots in
+              mk_unpublished i :: res |> ok
+            else
+              (* [i > header.Header.id.index] *)
+              tzfail Add_element_in_slots_skip_list_violates_ordering
+      in
+      let* slot_headers = aux all_slot_indices slot_headers_with_statuses in
       List.fold_left_e (add_cell ~number_of_slots) (t, cache) slot_headers
 
     (* Dal proofs section *)

@@ -214,6 +214,7 @@ struct
           skip_list
           cache
           ~published_level:level
+          ~attestation_lag:Legacy
           ~number_of_slots
           ~published_headers:[(slot, Contract_repr.zero)])
     in

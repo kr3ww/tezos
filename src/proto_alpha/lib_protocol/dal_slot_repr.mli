@@ -402,10 +402,23 @@ module History : sig
     History_cache.t ->
     published_level:Raw_level_repr.t ->
     number_of_slots:int ->
+    attestation_lag:attestation_lag_kind ->
     published_headers:(Header.t * Contract_repr.t) list ->
     (t * History_cache.t) tzresult
 
   val update_skip_list_with_published :
+    t ->
+    History_cache.t ->
+    published_level:Raw_level_repr.t ->
+    number_of_slots:int ->
+    attestation_lag:attestation_lag_kind ->
+    (Header.t
+    * Contract_repr.t
+    * Dal_attestations_repr.Accountability.attestation_status)
+    list ->
+    (t * History_cache.t) tzresult
+
+  val update_skip_list_with_both :
     t ->
     History_cache.t ->
     published_level:Raw_level_repr.t ->
