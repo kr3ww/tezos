@@ -4226,7 +4226,10 @@ let test_migration_with_attestation_lag_change ~migrate_from ~migrate_to =
                | None -> false
                | Some str ->
                    let vec =
-                     Dal.Slot_availability.decode migrate_to dal_parameters str
+                     Dal.Slot_availability.decode
+                       migrate_to
+                       new_dal_parameters
+                       str
                    in
                    Array.length vec > slot_index && vec.(slot_index))
                metadata.dal_attestation)
@@ -4258,9 +4261,12 @@ let test_migration_with_attestation_lag_change ~migrate_from ~migrate_to =
              | None -> false
              | Some str ->
                  let vec =
-                   Dal.Slot_availability.decode migrate_to dal_parameters str
+                   Dal.Slot_availability.decode
+                     migrate_to
+                     new_dal_parameters
+                     str
                  in
-                 Array.length vec > slot_index && vec.(slot_index))
+                 vec.(slot_index))
              metadata.dal_attestation)
           ~__LOC__
           ~error_msg:"Slot published after migration is expected to be attested") ;
@@ -5265,7 +5271,9 @@ let test_attestation_through_p2p ~batching_time_interval _protocol
 
 module Skip_list_rpcs = struct
   (* In the following function, no migration is performed (expect from genesis
-     to alpha) when [migration_level] is equal to or smaller than 1. *)
+     to alpha) when [migration_level] is equal to or smaller than 1.
+     In case of a migration, [protocol] is the new protocol.
+  *)
   let main_scenario ?(migration_level = 1) ~slot_index
       ~last_confirmed_published_level protocol dal_parameters client node
       dal_node =
@@ -5432,7 +5440,8 @@ module Skip_list_rpcs = struct
             in
             let expected_published_level =
               if level = 1 then (* the "level" of genesis *) 0
-              else if Protocol.number protocol < 025 || expected_published then
+              else if Protocol.number protocol < 025 then level - applied_lag
+              else if expected_published || level <= migration_level then
                 level - applied_lag
               else level
             in
@@ -5537,12 +5546,23 @@ module Skip_list_rpcs = struct
         let num_cells = List.length cells in
         let common_tail () =
           if level = migration_level + 1 then
-            (lag - new_lag + 1) * number_of_slots
+            if Protocol.number protocol < 025 then
+              (lag - new_lag + 1) * number_of_slots
+            else
+              (* The cardinal of the set of :
+                 * [(lag - new_lag + 1) * number_of_slots]: all slots for all
+                 levels between [migration_level - lag + 1] and [migration_level
+                 - new_lag + 1];
+                 * [new_lag * (number_of_slots - 1)]: all unpublished slots
+                 between [migration_level - new_lag + 2] and [migration_level +
+                 1]. *)
+              ((lag - new_lag + 1) * number_of_slots)
+              + (new_lag * (number_of_slots - 1))
           else number_of_slots
         in
         let expected_num_cells =
           if Protocol.number protocol >= 025 then
-            if level < 2 then 0
+            if level < max 2 (min migration_level lag) then 0
             else if level < lag then number_of_slots - 1
             else common_tail ()
           else if level < lag then 0
