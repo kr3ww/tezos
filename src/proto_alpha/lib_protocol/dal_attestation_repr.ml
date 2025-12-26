@@ -53,6 +53,7 @@ let expected_size_in_bits ~max_index =
 
 let number_of_attested_slots = Bitset.cardinal
 
+let of_attestations (t : Dal_attestations_repr.t) = (t :> Bitset.t)
 
 module Internal_for_tests = struct
   let of_z = Bitset.from_z

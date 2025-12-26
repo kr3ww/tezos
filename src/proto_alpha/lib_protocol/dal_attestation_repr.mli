@@ -75,6 +75,8 @@ val expected_size_in_bits : max_index:Dal_slot_index_repr.t -> int
     slots in an attestation. *)
 val number_of_attested_slots : t -> int
 
+(** TODO-DL: add TODO to remove this in next protocol *)
+val of_attestations : Dal_attestations_repr.t -> t
 
 module Internal_for_tests : sig
   (** Builds a {!type-t} from its integer representation, that is, the

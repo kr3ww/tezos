@@ -3042,6 +3042,16 @@ module Dal : sig
     end
   end
 
+  (** This module re-exports definitions from {!Dal_attestation_repr} and
+      {!Raw_context.Dal}. *)
+  module Attestation : sig
+    type t
+
+    val of_attestations : Attestations.t -> t
+
+    val is_attested : t -> Slot_index.t -> bool
+  end
+
   (** See {!Dal_attestation_repr.Slot_availability}. *)
   module Slot_availability : sig
     type t = private Bitset.t

@@ -2446,14 +2446,26 @@ module Anonymous = struct
         let*? () =
           check_shard_index_is_in_range ~number_of_shards shard_index
         in
-        let*? () =
-          error_unless
-            (Dal.Attestations.is_attested
-               dal_content.attestations
-               ~number_of_slots
-               ~number_of_lags
-               ~lag_index:0 (* TODO-DL *)
-               slot_index)
+        let* () =
+          let* protocol_activation_level =
+            Protocol_activation_level.get vi.ctxt
+          in
+          let is_attested =
+            if Raw_level.(level <= protocol_activation_level) then
+              let attestation =
+                Dal.Attestation.of_attestations dal_content.attestations
+              in
+              Dal.Attestation.is_attested attestation slot_index
+            else
+              Dal.Attestations.is_attested
+                dal_content.attestations
+                ~number_of_slots
+                ~number_of_lags
+                ~lag_index:0 (* TODO-DL #3 *)
+                slot_index
+          in
+          fail_unless
+            is_attested
             (Invalid_accusation_slot_not_attested
                {tb_slot = consensus_slot; level; slot_index})
         in
