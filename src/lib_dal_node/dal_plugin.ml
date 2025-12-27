@@ -97,8 +97,6 @@ module type T = sig
     slot_index ->
     bool
 
-  val number_of_attested_slots : dal_attestations -> int
-
   val get_round : Fitness.t -> int32 tzresult
 
   val block_shell_header : block_info -> Block_header.shell_header

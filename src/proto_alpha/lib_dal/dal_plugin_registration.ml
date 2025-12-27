@@ -438,11 +438,6 @@ module Plugin = struct
           ~lag_index
           slot_index
 
-  let number_of_attested_slots attestations =
-    Alpha_context.Dal.Attestations.number_of_attested_slots
-      ~number_of_lags:1 (* TODO-DL *)
-      attestations
-
   let is_delegate ctxt ~pkh =
     let open Lwt_result_syntax in
     let*? pkh = Signature.Of_V_latest.get_public_key_hash pkh in

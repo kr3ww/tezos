@@ -137,10 +137,6 @@ module type T = sig
     slot_index ->
     bool
 
-  (** [number_of_attested_slots] returns the number of slots attested in the
-      [dal_attestation]. *)
-  val number_of_attested_slots : dal_attestations -> int
-
   (** [get_round fitness] returns the block round contained in [fitness]. *)
   val get_round : Fitness.t -> int32 tzresult
 
