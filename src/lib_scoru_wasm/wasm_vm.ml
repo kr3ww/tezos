@@ -89,12 +89,15 @@ let has_upgrade_error_flag durable =
   let+ error = Durable.(find_value durable Constants.upgrade_error_flag_key) in
   Option.is_some error
 
-let get_wasm_version {durable; _} =
+let get_wasm_version_from_durable durable =
   let open Lwt_syntax in
-  let durable = primary_durable durable in
   let* cbv = Durable.find_value_exn durable Constants.version_key in
   let+ bytes = Tezos_lazy_containers.Chunked_byte_vector.to_bytes cbv in
   Data_encoding.Binary.of_bytes_exn Wasm_pvm_state.version_encoding bytes
+
+let get_wasm_version {durable; _} =
+  let durable = primary_durable durable in
+  get_wasm_version_from_durable durable
 
 let stack_size_limit = function
   | Wasm_pvm_state.V0 -> 300
@@ -490,6 +493,31 @@ let patch_reboot_counter durable reboot_counter =
             Data_encoding_utils.Little_endian.int32
             (Z.to_int32 reboot_counter))
 
+(** When rebooting, we update the new [reboot_counter] exposed to the
+    kernel.  *)
+let create_new_ds_if_needed durable =
+  let open Lwt_syntax in
+  function
+  | Running | Failing -> return durable
+  | Reboot | Forcing_yield | Yielding -> (
+      (* Deleting first allows to not have to fetch the previous
+         contents, which is a full chunks. This reduces the size of
+         the resulting proof. *)
+      match durable with
+      | Unique _ | Pair _ -> return durable
+      | Augmentable {durable = primary; new_ds} ->
+          let* version = get_wasm_version_from_durable primary in
+          if version = VExperimental then
+            let* must_init =
+              Durable.find_value primary Constants.init_new_ds_key
+            in
+            match must_init with
+            | Some _v ->
+                let secondary = new_ds () in
+                return (Pair {primary; secondary})
+            | None -> return durable
+          else return durable)
+
 (** Every time the kernel yields, we reset the input buffer. *)
 let clean_up_input_buffer buffers =
   let open Tezos_webassembly_interpreter in
@@ -523,6 +551,7 @@ let compute_step_with_host_functions ~wasm_entrypoint ~version ~stack_size_limit
   in
   let () = clean_up_input_buffer pvm_state.buffers status in
   let durable = update_primary primary_durable durable in
+  let* durable = create_new_ds_if_needed durable status in
   let pvm_state =
     {
       pvm_state with
