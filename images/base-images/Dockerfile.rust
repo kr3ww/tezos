@@ -81,13 +81,14 @@ RUN rustup update 1.66.0 1.68.2 1.73.0 1.76.0 1.83.0 1.88.0 && \
     rustup component add --toolchain=nightly-2025-01-30 rustfmt miri rust-src && \
     rustup default 1.88.0
 
-# Foundry releases nightly build. We pick the commit of the day (at the time
-# of proposing the change)
+# Foundry releases nightly build. We pick an older nightly that is
+# compatible with Rust 1.88.0. The newer nightly-efdf0ff81807fa8dc426cbf1316503945aa5544e
+# requires Rust 1.89+.
 RUN cargo install \
- --git https://github.com/foundry-rs/foundry/ cast forge \
+ --git https://github.com/foundry-rs/foundry/ foundry-cast forge \
  --profile release \
  --force --locked \
- --tag nightly-efdf0ff81807fa8dc426cbf1316503945aa5544e \
+ --tag nightly-07a1f67114565968b188d1abf42fe2c5c57bfca5 \
  && cp /root/.cargo/bin/cast /bin && cp /root/.cargo/bin/forge /bin
 
 ENV PATH=/root/.cargo/bin:$PATH
