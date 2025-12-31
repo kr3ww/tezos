@@ -2988,8 +2988,6 @@ module Dal : sig
     val expected_max_size_in_bits :
       number_of_slots:int -> number_of_lags:int -> int
 
-    val number_of_attested_slots : t -> number_of_lags:int -> int
-
     val weight : t -> int
 
     val record_number_of_attested_shards :
