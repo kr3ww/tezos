@@ -1261,7 +1261,7 @@ struct
     struct
       type Tezos_tree_encoding.tree_instance += PVM_tree of Tree.tree
 
-      include Tezos_scoru_wasm.Wasm_pvm.Make (struct
+      include Tezos_scoru_wasm.Wasm_pvm.Make_with_one_tree (struct
         include Tree
 
         let select = function
