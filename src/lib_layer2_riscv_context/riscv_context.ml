@@ -13,6 +13,8 @@ type repo = Storage.Repo.t
 
 type tree = Storage.State.t
 
+type state = Storage.State.t
+
 type 'a raw_index = ('a, repo) Context_sigs.raw_index
 
 type 'a index = ('a, repo) Context_sigs.index
@@ -29,8 +31,10 @@ module Mutable_state = struct
   let to_imm = Backend.Mutable_state.to_imm
 end
 
-let equality_witness : (repo, tree) Context_sigs.equality_witness =
-  (Context_sigs.Equality_witness.make (), Context_sigs.Equality_witness.make ())
+let equality_witness : (repo, tree, state) Context_sigs.equality_witness =
+  ( Context_sigs.Equality_witness.make (),
+    Context_sigs.Equality_witness.make (),
+    Context_sigs.Equality_witness.make () )
 
 type nonrec 'a t = ('a, repo, tree) t
 
@@ -87,6 +91,8 @@ let export_snapshot {path = _; repo} hash ~path =
 
 module PVMState = struct
   type value = tree
+
+  type state = tree
 
   let empty () = Storage.empty ()
 

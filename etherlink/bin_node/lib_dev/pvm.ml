@@ -10,6 +10,8 @@ module type S = sig
 
   type tree
 
+  type state
+
   type 'a index = ('a, repo) Context_sigs.index
 
   (** Read/write {!type:index}. *)
@@ -27,7 +29,7 @@ module type S = sig
       committed to disk, i.e. the {!type:commit} hash. *)
   type hash
 
-  val equality_witness : (repo, tree) Context_sigs.equality_witness
+  val equality_witness : (repo, tree, state) Context_sigs.equality_witness
 
   (** [load cache_size path] initializes from disk a context from [path].
       [cache_size] allows to change the LRU cache size of Irmin
@@ -120,8 +122,10 @@ module Context = struct
 
   let make_tree ~tree ~impl = Tree {tree; impl}
 
-  let equiv (a, b) (c, d) =
-    (Context_sigs.Equality_witness.eq a c, Context_sigs.Equality_witness.eq b d)
+  let equiv (a, b, c) (d, e, f) =
+    ( Context_sigs.Equality_witness.eq a d,
+      Context_sigs.Equality_witness.eq b e,
+      Context_sigs.Equality_witness.eq c f )
 
   let load : type tree repo.
       (repo, tree) impl ->
@@ -193,7 +197,7 @@ module State = struct
        (Tree ({impl = (module ImplT); _} as t)) ->
     let open Lwt_syntax in
     match Context.equiv Impl.equality_witness ImplT.equality_witness with
-    | Some Refl, Some Refl ->
+    | Some Refl, Some Refl, Some Refl ->
         let* ctxt = Impl.PVMState.set {index; tree} t.tree in
         return
         @@ Context.make_ctxt
@@ -209,7 +213,7 @@ module Wasm_internal = struct
     match
       Context.equiv Irmin_context.equality_witness Impl.equality_witness
     with
-    | Some Refl, Some Refl -> tree
+    | Some Refl, Some Refl, Some Refl -> tree
     | _ -> raise (Invalid_argument "Not an Irmin tree")
 
   let of_irmin : Irmin_context.tree -> Context.tree =

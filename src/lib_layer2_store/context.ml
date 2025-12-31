@@ -32,26 +32,30 @@ let err_implementation_mismatch ~expected ~got =
 
 open Context_sigs
 
-type ('repo, 'tree) pvm_context_impl =
-  (module Context_sigs.S with type repo = 'repo and type tree = 'tree)
+type ('repo, 'tree, 'state) pvm_context_impl =
+  (module Context_sigs.S
+     with type repo = 'repo
+      and type tree = 'tree
+      and type state = 'state)
 
-let equiv (a, b) (c, d) = (Equality_witness.eq a c, Equality_witness.eq b d)
+let equiv (a, b, c) (d, e, f) =
+  (Equality_witness.eq a d, Equality_witness.eq b e, Equality_witness.eq c f)
 
 module Hash = Smart_rollup_context_hash
 
 type hash = Hash.t
 
-type ('a, 'repo, 'tree, 'loaded_tree) container = {
+type ('a, 'repo, 'tree, 'state, 'loaded_tree) container = {
   index : ('a, 'repo) index;
-  pvm_context_impl : ('repo, 'tree) pvm_context_impl;
+  pvm_context_impl : ('repo, 'tree, 'state) pvm_context_impl;
   impl_name : string;
   tree : 'loaded_tree;
-  equality_witness : ('repo, 'tree) equality_witness;
+  equality_witness : ('repo, 'tree, 'state) equality_witness;
 }
 
-type 'a index = Index : ('a, 'repo, 'tree, unit) container -> 'a index
+type 'a index = Index : ('a, 'repo, 'tree, 'state, unit) container -> 'a index
 
-type 'a t = Context : ('a, 'repo, 'tree, 'tree) container -> 'a t
+type 'a t = Context : ('a, 'repo, 'tree, 'state, 'tree) container -> 'a t
 
 type ro = [`Read] t
 
@@ -64,8 +68,8 @@ type rw_index = [`Read | `Write] index
 let make_index ~index ~pvm_context_impl ~equality_witness ~impl_name =
   Index {index; tree = (); pvm_context_impl; equality_witness; impl_name}
 
-let load : type tree repo.
-    (repo, tree) pvm_context_impl ->
+let load : type tree repo state.
+    (repo, tree, state) pvm_context_impl ->
     cache_size:int ->
     'a Access_mode.t ->
     string ->
@@ -153,10 +157,10 @@ let export_snapshot (type a)
 
 type pvmstate =
   | PVMState : {
-      pvm_context_impl : ('repo, 'tree) pvm_context_impl;
+      pvm_context_impl : ('repo, 'tree, 'state) pvm_context_impl;
       impl_name : string;
-      pvmstate : 'tree;
-      equality_witness : ('repo, 'tree) equality_witness;
+      pvmstate : 'state;
+      equality_witness : ('repo, 'tree, 'state) equality_witness;
     }
       -> pvmstate
 
@@ -165,9 +169,9 @@ let make_pvmstate ~pvm_context_impl ~equality_witness ~impl_name ~pvmstate =
 
 (** State of the PVM that this rollup node deals with *)
 module PVMState = struct
-  type value = pvmstate
+  type state = pvmstate
 
-  let empty : type a. a index -> value =
+  let empty : type a. a index -> state =
    fun (Index
           {
             pvm_context_impl = (module Pvm_Context_Impl);
@@ -181,7 +185,7 @@ module PVMState = struct
       ~pvmstate:(Pvm_Context_Impl.PVMState.empty ())
       ~impl_name
 
-  let find : type a. a t -> value option Lwt.t =
+  let find : type a. a t -> state option Lwt.t =
    fun (Context
           {
             pvm_context_impl = (module Pvm_Context_Impl);
@@ -212,18 +216,18 @@ module PVMState = struct
           "Could not retrieve PVM state from context, this shouldn't happen."
     | Some pvm_state -> return pvm_state
 
-  let lookup : value -> string list -> bytes option Lwt.t =
+  let lookup : state -> string list -> bytes option Lwt.t =
    fun (PVMState {pvm_context_impl = (module Pvm_Context_Impl); pvmstate; _})
        path ->
     Pvm_Context_Impl.PVMState.lookup pvmstate path
 
-  let set : type a. a t -> value -> a t Lwt.t =
+  let set : type a. a t -> state -> a t Lwt.t =
    fun (Context
           ({pvm_context_impl = (module Pvm_Context_Impl); index; tree; _} as o1))
        (PVMState o2) ->
     let open Lwt_syntax in
     match equiv o1.equality_witness o2.equality_witness with
-    | Some Refl, Some Refl ->
+    | Some Refl, Some Refl, Some Refl ->
         let+ ctxt = Pvm_Context_Impl.PVMState.set {index; tree} o2.pvmstate in
         Context {o1 with index = ctxt.index; tree = ctxt.tree}
     | _ -> err_implementation_mismatch ~expected:o1.impl_name ~got:o2.impl_name
@@ -266,28 +270,31 @@ module Wrapper = struct
 
     type tree
 
+    type state
+
     type mut_state
 
     val of_node_context : 'a index -> ('a, repo) Context_sigs.index
 
     val to_node_context : ('a, repo) Context_sigs.index -> 'a index
 
-    val of_node_pvmstate : pvmstate -> tree
+    val of_node_pvmstate : pvmstate -> state
 
-    val to_node_pvmstate : tree -> pvmstate
+    val to_node_pvmstate : state -> pvmstate
 
-    val from_imm : tree -> mut_state
+    val from_imm : state -> mut_state
 
-    val to_imm : mut_state -> tree
+    val to_imm : mut_state -> state
   end
 
   (* Context *)
-  let of_node_context : type repo tree.
-      (repo, tree) equality_witness -> 'a index -> ('a, repo) Context_sigs.index
-      =
+  let of_node_context : type repo tree state.
+      (repo, tree, state) equality_witness ->
+      'a index ->
+      ('a, repo) Context_sigs.index =
    fun eqw (Index {equality_witness; index; _}) ->
     match equiv equality_witness eqw with
-    | Some Refl, Some Refl -> index
+    | Some Refl, Some Refl, Some Refl -> index
     | _ ->
         (* This could happen if the context backend was to change for a
          given pvm/rollup. For now we only use Irmin, if this changes,
@@ -307,15 +314,17 @@ module Wrapper = struct
       ~impl_name:C.impl_name
 
   (* PVMState *)
-  let of_node_pvmstate : type repo tree.
-      (repo, tree) equality_witness -> pvmstate -> tree =
+  let of_node_pvmstate : type repo tree state.
+      (repo, tree, state) equality_witness -> pvmstate -> state =
    fun eqw (PVMState {equality_witness; pvmstate; _}) ->
     match equiv equality_witness eqw with
-    | Some Refl, Some Refl -> pvmstate
+    | Some Refl, Some Refl, Some Refl -> pvmstate
     | _ -> assert false
 
-  let to_node_pvmstate : type tree.
-      (module Context_sigs.S with type tree = tree) -> tree -> pvmstate =
+  let to_node_pvmstate : type tree state.
+      (module Context_sigs.S with type tree = tree and type state = state) ->
+      state ->
+      pvmstate =
    fun (module C) pvmstate ->
     make_pvmstate
       ~pvmstate
@@ -328,17 +337,20 @@ module Wrapper = struct
 
     type mut_state
 
-    val from_imm : tree -> mut_state
+    val from_imm : state -> mut_state
 
-    val to_imm : mut_state -> tree
+    val to_imm : mut_state -> state
   end) :
     S
       with type repo = C.repo
        and type tree = C.tree
+       and type state = C.state
        and type mut_state = C.mut_state = struct
     type repo = C.repo
 
     type tree = C.tree
+
+    type state = C.state
 
     type mut_state = C.mut_state
 
@@ -348,13 +360,13 @@ module Wrapper = struct
     let to_node_context : ('a, repo) Context_sigs.index -> 'a index =
      fun ctxt -> to_node_context (module C) ctxt
 
-    let of_node_pvmstate : pvmstate -> tree =
+    let of_node_pvmstate : pvmstate -> state =
      fun c -> of_node_pvmstate C.equality_witness c
 
-    let to_node_pvmstate : tree -> pvmstate = to_node_pvmstate (module C)
+    let to_node_pvmstate : state -> pvmstate = to_node_pvmstate (module C)
 
-    let from_imm : tree -> mut_state = C.from_imm
+    let from_imm : state -> mut_state = C.from_imm
 
-    let to_imm : mut_state -> tree = C.to_imm
+    let to_imm : mut_state -> state = C.to_imm
   end
 end

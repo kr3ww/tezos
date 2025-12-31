@@ -69,13 +69,16 @@ module type S = sig
   type tree
 
   module Ctxt_wrapper :
-    Context.Wrapper.S with type repo = repo and type tree = tree
+    Context.Wrapper.S
+      with type repo = repo
+       and type tree = tree
+       and type state = tree
 
   include
     Sc_rollup.PVM.S
       with type hash = Sc_rollup.State_hash.t
        and type context = ([`Read | `Write], repo) Context_sigs.raw_index
-       and type state = tree
+       and type state = Ctxt_wrapper.state
 
   (** Kind of the PVM. *)
   val kind : Sc_rollup.Kind.t

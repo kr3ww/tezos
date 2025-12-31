@@ -13,6 +13,8 @@ module type S = sig
 
   type tree
 
+  type state
+
   type 'a index = ('a, repo) Context_sigs.index
 
   (** Read/write {!type:index}. *)
@@ -30,7 +32,7 @@ module type S = sig
       committed to disk, i.e. the {!type:commit} hash. *)
   type hash
 
-  val equality_witness : (repo, tree) Context_sigs.equality_witness
+  val equality_witness : (repo, tree, state) Context_sigs.equality_witness
 
   (** [load cache_size path] initializes from disk a context from [path].
       [cache_size] allows to change the LRU cache size of Irmin

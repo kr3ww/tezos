@@ -58,7 +58,8 @@ end = struct
    fun (module A) (module B) -> match A.Eq with B.Eq -> Some Refl | _ -> None
 end
 
-type ('a, 'b) equality_witness = 'a Equality_witness.t * 'b Equality_witness.t
+type ('a, 'b, 'c) equality_witness =
+  'a Equality_witness.t * 'b Equality_witness.t * 'c Equality_witness.t
 
 type ('a, 'repo) raw_index = {path : string; repo : 'repo}
 
@@ -74,6 +75,8 @@ type ('a, 'repo, 'tree) t = {
 module type S = sig
   type tree
 
+  type state
+
   type repo
 
   type hash
@@ -82,7 +85,7 @@ module type S = sig
 
   val impl_name : string
 
-  val equality_witness : (repo, tree) equality_witness
+  val equality_witness : (repo, tree, state) equality_witness
 
   type nonrec 'a t = ('a, repo, tree) t
 
@@ -149,27 +152,27 @@ module type S = sig
   (** State of the PVM that this rollup node deals with *)
   module PVMState : sig
     (** The value of a PVM state *)
-    type value = tree
+    type value = state
 
     (** [empty ()] is the empty PVM state. *)
-    val empty : unit -> value
+    val empty : unit -> state
 
     (** [find context] returns the PVM state stored in the [context], if any. *)
-    val find : _ t -> value option Lwt.t
+    val find : _ t -> state option Lwt.t
 
     (** [lookup state path] returns the data stored for the path [path] in the PVM
       state [state].  *)
-    val lookup : value -> string list -> bytes option Lwt.t
+    val lookup : state -> string list -> bytes option Lwt.t
 
     (** [set context state] saves the PVM state [state] in the context and returns
       the updated context. Note: [set] does not perform any write on disk, this
       information must be committed using {!val:commit}. *)
-    val set : 'a t -> value -> 'a t Lwt.t
+    val set : 'a t -> state -> 'a t Lwt.t
   end
 
   module Internal_for_tests : sig
     (** [get_a_tree key] provides a value of internal type [tree] which can be
       used as a state to be set in the context directly. *)
-    val get_a_tree : string -> tree Lwt.t
+    val get_a_tree : string -> state Lwt.t
   end
 end

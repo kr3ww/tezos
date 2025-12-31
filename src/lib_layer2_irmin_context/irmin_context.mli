@@ -30,6 +30,8 @@ type repo
 (** The type of trees stored in the context, i.e. the actual data. *)
 type tree
 
+type state = tree
+
 type mut_state = tree ref
 
 type 'a raw_index = ('a, repo) Context_sigs.raw_index
@@ -69,11 +71,11 @@ type commit
 
 val impl_name : string
 
-val equality_witness : (repo, tree) Context_sigs.equality_witness
+val equality_witness : (repo, tree, state) Context_sigs.equality_witness
 
-val from_imm : tree -> mut_state
+val from_imm : state -> mut_state
 
-val to_imm : mut_state -> tree
+val to_imm : mut_state -> state
 
 (** [load cache_size path] initializes from disk a context from [path].
     [cache_size] allows to change the LRU cache size of Irmin
@@ -215,24 +217,24 @@ end
 (** State of the PVM that this rollup node deals with *)
 module PVMState : sig
   (** The value of a PVM state *)
-  type value = tree
+  type value = state
 
   (** [empty ()] is the empty PVM state. *)
-  val empty : unit -> value
+  val empty : unit -> state
 
   (** [find context] returns the PVM state stored in the [context], if any. *)
-  val find : _ t -> value option Lwt.t
+  val find : _ t -> state option Lwt.t
 
-  val get : _ t -> value Lwt.t
+  val get : _ t -> state Lwt.t
 
   (** [lookup state path] returns the data stored for the path [path] in the PVM
       state [state].  *)
-  val lookup : value -> string list -> bytes option Lwt.t
+  val lookup : state -> string list -> bytes option Lwt.t
 
   (** [set context state] saves the PVM state [state] in the context and returns
       the updated context. Note: [set] does not perform any write on disk, this
       information must be committed using {!val:commit}. *)
-  val set : 'a t -> value -> 'a t Lwt.t
+  val set : 'a t -> state -> 'a t Lwt.t
 end
 
 module Internal_for_tests : sig

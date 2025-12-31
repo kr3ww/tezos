@@ -75,7 +75,7 @@ module type S = sig
     Sc_rollup.PVM.S
       with type hash = Sc_rollup.State_hash.t
        and type context = ([`Read | `Write], repo) Context_sigs.raw_index
-       and type state = tree
+       and type state = Ctxt_wrapper.state
 
   (** Kind of the PVM. *)
   val kind : Sc_rollup.Kind.t

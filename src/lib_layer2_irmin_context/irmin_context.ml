@@ -49,6 +49,8 @@ type repo = IStore.Repo.t
 
 type tree = IStore.tree
 
+type state = tree
+
 type mut_state = tree ref
 
 type 'a raw_index = ('a, repo) Context_sigs.raw_index
@@ -92,8 +94,10 @@ let () = assert (Context_hash.size = IStore.Hash.hash_size)
 
 let impl_name = "Irmin"
 
-let equality_witness : (repo, tree) Context_sigs.equality_witness =
-  (Context_sigs.Equality_witness.make (), Context_sigs.Equality_witness.make ())
+let equality_witness : (repo, tree, state) Context_sigs.equality_witness =
+  ( Context_sigs.Equality_witness.make (),
+    Context_sigs.Equality_witness.make (),
+    Context_sigs.Equality_witness.make () )
 
 let from_imm imm_state = ref imm_state
 
@@ -299,7 +303,7 @@ end
 
 (** State of the PVM that this rollup node deals with. *)
 module PVMState = struct
-  type value = tree
+  type value = state
 
   let key = ["pvm_state"]
 

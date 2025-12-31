@@ -30,8 +30,11 @@
     corresponding to the used pvm. *)
 
 (** See {!module:Tezos_protocol_environment.Environement_context.ops} *)
-type ('repo, 'tree) pvm_context_impl =
-  (module Context_sigs.S with type repo = 'repo and type tree = 'tree)
+type ('repo, 'tree, 'state) pvm_context_impl =
+  (module Context_sigs.S
+     with type repo = 'repo
+      and type tree = 'tree
+      and type state = 'state)
 
 (* Context existential that embeds the context_module associated to
    pvm protocol_plugins *)
@@ -61,7 +64,7 @@ type hash = Hash.t
     in use (for instance, the LRU cache size of Irmin (100_000 by
     default at irmin-pack/config.ml) *)
 val load :
-  ('repo, 'tree) pvm_context_impl ->
+  ('repo, 'tree, 'state) pvm_context_impl ->
   cache_size:int ->
   ([< `Read | `Write > `Read] as 'a) Access_mode.t ->
   string ->
@@ -122,26 +125,26 @@ type pvmstate
 (** State of the PVM that this rollup node deals with *)
 module PVMState : sig
   (** The value of a PVM state *)
-  type value = pvmstate
+  type state = pvmstate
 
   (** [empty ()] is the empty PVM state. *)
-  val empty : 'a index -> value
+  val empty : 'a index -> state
 
   (** [find context] returns the PVM state stored in the [context], if any. *)
-  val find : 'a t -> value option Lwt.t
+  val find : 'a t -> state option Lwt.t
 
   (** [get context] is the same as {!find} but fails if there is no PVM state
       stored in the context. *)
-  val get : 'a t -> value tzresult Lwt.t
+  val get : 'a t -> state tzresult Lwt.t
 
   (** [lookup state path] returns the data stored for the path [path] in the PVM
       state [state].  *)
-  val lookup : value -> string list -> bytes option Lwt.t
+  val lookup : state -> string list -> bytes option Lwt.t
 
   (** [set context state] saves the PVM state [state] in the context and returns
       the updated context. Note: [set] does not perform any write on disk, this
       information must be committed using {!val:commit}. *)
-  val set : 'a t -> value -> 'a t Lwt.t
+  val set : 'a t -> state -> 'a t Lwt.t
 end
 
 module Version : sig
@@ -177,6 +180,8 @@ module Wrapper : sig
 
     type tree
 
+    type state
+
     (** Type used by the mutable API for PVMs *)
     type mut_state
 
@@ -184,13 +189,13 @@ module Wrapper : sig
 
     val to_node_context : ('a, repo) Context_sigs.index -> 'a index
 
-    val of_node_pvmstate : pvmstate -> tree
+    val of_node_pvmstate : pvmstate -> state
 
-    val to_node_pvmstate : tree -> pvmstate
+    val to_node_pvmstate : state -> pvmstate
 
-    val from_imm : tree -> mut_state
+    val from_imm : state -> mut_state
 
-    val to_imm : mut_state -> tree
+    val to_imm : mut_state -> state
   end
 
   (** Specialized module to handle translation to/from a specific context
@@ -200,12 +205,13 @@ module Wrapper : sig
 
     type mut_state
 
-    val from_imm : tree -> mut_state
+    val from_imm : state -> mut_state
 
-    val to_imm : mut_state -> tree
+    val to_imm : mut_state -> state
   end) :
     S
       with type repo = C.repo
        and type tree = C.tree
+       and type state = C.state
        and type mut_state = C.mut_state
 end
