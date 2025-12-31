@@ -72,14 +72,14 @@ module V2_0_0 : sig
       (Context : Sc_rollup_PVM_sig.Generic_irmin_pvm_context_sig) :
     S
       with type context = Context.Tree.t
-       and type state = Context.tree
+       and type state = Context.tree * Context.tree option
        and type proof = Context.proof
 
   (** This PVM is used for verification in the Protocol. [produce_proof] always returns [None]. *)
   module Protocol_implementation :
     S
       with type context = Context.t
-       and type state = Context.tree
+       and type state = Context.tree * Context.tree option
        and type proof = Context.Proof.tree Context.Proof.t
 
   (** Number of ticks between snapshotable states, chosen low enough

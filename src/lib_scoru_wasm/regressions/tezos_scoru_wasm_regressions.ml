@@ -146,7 +146,7 @@ let checked_eval ~proof_size_limit context s =
       ~proof_size_limit
       context
       None
-      s
+      (s, None)
   in
   unit
 

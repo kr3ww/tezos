@@ -4046,7 +4046,7 @@ module Sc_rollup : sig
       include
         PVM.S
           with type context = C.Tree.t
-           and type state = C.tree
+           and type state = C.tree * C.tree option
            and type proof = C.proof
 
       val get_tick : state -> Tick.t Lwt.t
@@ -4072,7 +4072,7 @@ module Sc_rollup : sig
     module Protocol_implementation :
       PVM.PROTO_VERIFICATION
         with type context = Context.t
-         and type state = Context.tree
+         and type state = Context.tree * Context.tree option
          and type proof = Context.Proof.tree Context.Proof.t
   end
 

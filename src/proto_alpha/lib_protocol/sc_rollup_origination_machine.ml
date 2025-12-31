@@ -70,7 +70,9 @@ end
 module Wasm : S = struct
   include Sc_rollup_wasm.V2_0_0.Make (Wasm_2_0_0.Make) (Context_no_proofs)
 
-  let empty_state = empty_tree
+  let empty_state () =
+    let tree = empty_tree () in
+    (tree, None)
 end
 
 module Riscv : S = struct

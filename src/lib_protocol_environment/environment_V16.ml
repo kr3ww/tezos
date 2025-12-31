@@ -1254,12 +1254,15 @@ struct
 
     let v5 = Tezos_scoru_wasm.Wasm_pvm_state.V5
 
-    module Make
-        (Tree : Context.TREE with type key = string list and type value = bytes) =
+    module Make (Tree : sig
+      include Context.TREE with type key = string list and type value = bytes
+
+      val init_new_durable_storage : unit -> tree
+    end) =
     struct
       type Tezos_tree_encoding.tree_instance += PVM_tree of Tree.tree
 
-      include Tezos_scoru_wasm.Wasm_pvm.Make (struct
+      include Tezos_scoru_wasm.Wasm_pvm.Make_with_two_tree (struct
         include Tree
 
         let select = function

@@ -284,7 +284,9 @@ let test_output () =
     Sc_rollup_PVM_sig.{output_info = {outbox_level; message_index}; message}
   in
 
-  let*! pf = Full_Wasm.produce_output_proof dummy_context final_tree output in
+  let*! pf =
+    Full_Wasm.produce_output_proof dummy_context (final_tree, None) output
+  in
 
   match pf with
   | Ok proof ->

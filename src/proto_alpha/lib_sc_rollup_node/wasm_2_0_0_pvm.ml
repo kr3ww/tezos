@@ -32,7 +32,7 @@ open Alpha_context
     It is imperative that this is aligned with the protocol's implementation.
 *)
 module Wasm_2_0_0_proof_format =
-  Irmin_context.Proof
+  Irmin_context_two_tree.Proof
     (struct
       include Sc_rollup.State_hash
 
@@ -49,8 +49,11 @@ module type TreeS =
     with type key = string list
      and type value = bytes
 
-module Make_wrapped_tree (Tree : TreeS) :
-  Tezos_tree_encoding.TREE with type tree = Tree.tree = struct
+module Make_wrapped_tree (Tree : TreeS) : sig
+  include Tezos_tree_encoding.TREE with type tree = Tree.tree
+
+  val init_new_durable_storage : unit -> tree
+end = struct
   type Tezos_tree_encoding.tree_instance += PVM_tree of Tree.tree
 
   include Tree
@@ -60,10 +63,12 @@ module Make_wrapped_tree (Tree : TreeS) :
     | _ -> raise Tezos_tree_encoding.Incorrect_tree_type
 
   let wrap t = PVM_tree t
+
+  let init_new_durable_storage () = assert false
 end
 
 module Make_backend (Tree : TreeS) = struct
-  include Tezos_scoru_wasm_fast.Pvm.Make (Make_wrapped_tree (Tree))
+  include Tezos_scoru_wasm_fast.Pvm.Make_with_two_tree (Make_wrapped_tree (Tree))
 
   let compute_step =
     compute_step ~wasm_entrypoint:Tezos_scoru_wasm.Constants.wasm_entrypoint
@@ -86,33 +91,35 @@ module type Durable_state = sig
         Empty list in case if path doesn't exist. *)
   val list : state -> string -> string list Lwt.t
 
-  module Tree_encoding_runner :
-    Tezos_tree_encoding.Runner.S with type tree = state
+  module Tree_encoding_runner : Tezos_tree_encoding.Runner.S
 end
 
 module Make_durable_state
-    (T : Tezos_tree_encoding.TREE with type tree = Irmin_context.tree) :
-  Durable_state with type state = T.tree = struct
+    (T : Tezos_tree_encoding.TREE with type tree = Irmin_context_two_tree.tree) :
+  Durable_state
+    with type Tree_encoding_runner.tree = T.tree
+     and type Tree_encoding_runner.tree = Irmin_context_two_tree.tree
+     and type state = T.tree * T.tree option = struct
   module Tree_encoding_runner = Tezos_tree_encoding.Runner.Make (T)
 
-  type state = T.tree
+  type state = T.tree * T.tree option
 
-  let decode_durable tree =
+  let decode_durable (tree, _secondary) =
     Tree_encoding_runner.decode
       Tezos_scoru_wasm.Wasm_pvm.durable_storage_encoding
       tree
 
-  let value_length tree key_str =
+  let value_length state key_str =
     let open Lwt_syntax in
     let key = Tezos_scoru_wasm.Durable.key_of_string_exn key_str in
-    let* durable = decode_durable tree in
+    let* durable = decode_durable state in
     let+ res_opt = Tezos_scoru_wasm.Durable.find_value durable key in
     Option.map Tezos_lazy_containers.Chunked_byte_vector.length res_opt
 
-  let lookup tree key_str =
+  let lookup state key_str =
     let open Lwt_syntax in
     let key = Tezos_scoru_wasm.Durable.key_of_string_exn key_str in
-    let* durable = decode_durable tree in
+    let* durable = decode_durable state in
     let* res_opt = Tezos_scoru_wasm.Durable.find_value durable key in
     match res_opt with
     | None -> return_none
@@ -120,10 +127,10 @@ module Make_durable_state
         let+ bts = Tezos_lazy_containers.Chunked_byte_vector.to_bytes v in
         Some bts
 
-  let list tree key_str =
+  let list state key_str =
     let open Lwt_syntax in
     let key = Tezos_scoru_wasm.Durable.key_of_string_exn key_str in
-    let* durable = decode_durable tree in
+    let* durable = decode_durable state in
     Tezos_scoru_wasm.Durable.list durable key
 end
 
@@ -140,17 +147,17 @@ module Impl : Pvm_sig.S with type Unsafe_patches.t = unsafe_patch = struct
     Sc_rollup.Wasm_2_0_0PVM.Make (Make_backend) (Wasm_2_0_0_proof_format)
   include PVM
 
-  type repo = Irmin_context.repo
+  type repo = Irmin_context_two_tree.repo
 
-  type tree = Irmin_context.tree
+  type tree = Irmin_context_two_tree.tree
 
-  module Ctxt_wrapper = Context_wrapper.Irmin
+  module Ctxt_wrapper = Context_wrapper.Irmin_two_durable_state
 
   let kind = Sc_rollup.Kind.Wasm_2_0_0
 
   let new_dissection = Game_helpers.Wasm.new_dissection
 
-  module State = Irmin_context.PVMState
+  module State = Irmin_context_two_tree.PVMState
 
   module Inspect_durable_state = struct
     let lookup state keys =
@@ -225,21 +232,33 @@ module Impl : Pvm_sig.S with type Unsafe_patches.t = unsafe_patch = struct
     Pvm_sig.MUTABLE_STATE_S
       with type hash = hash
        and type t = Ctxt_wrapper.mut_state = struct
-    type t = tree ref
+    type t = (tree * tree option) ref
 
     type hash = Sc_rollup.State_hash.t
 
-    let get_tick state = get_tick !state
+    let deref_state state : state = !state
+    (*       (!primary, Option.map (fun r -> !r) secondary) *)
 
-    let state_hash state = state_hash !state
+    let set_mut_state (mut_state : t) (*  ((mut_primary, mut_secondary) : t) *)
+        (state : state) (*         ((primary, secondary) : state)  *) =
+      mut_state := state
+    (*       mut_primary := primary ; *)
+    (* Option.iter *)
+    (*         (fun mut_secondary -> *)
+    (*           Option.iter (fun secondary -> mut_secondary := secondary) secondary) *)
+    (*         mut_secondary *)
+
+    let get_tick state = get_tick (deref_state state)
+
+    let state_hash state = state_hash (deref_state state)
 
     let is_input_state ~is_reveal_enabled state =
-      is_input_state ~is_reveal_enabled !state
+      is_input_state ~is_reveal_enabled (deref_state state)
 
-    let set_input input state =
+    let set_input input mut_state =
       let open Lwt_syntax in
-      let* imm_state = set_input input !state in
-      state := imm_state ;
+      let* imm_state = set_input input (deref_state mut_state) in
+      set_mut_state mut_state imm_state ;
       return_unit
 
     let eval_many ?check_invalid_kernel ~reveal_builtins ~write_debug
@@ -253,16 +272,18 @@ module Impl : Pvm_sig.S with type Unsafe_patches.t = unsafe_patch = struct
           ~is_reveal_enabled
           ?stop_at_snapshot
           ~max_steps
-          !mut_state
+          (deref_state mut_state)
       in
-      mut_state := imm_state ;
+      set_mut_state mut_state imm_state ;
       return steps
 
     module Internal_for_tests = struct
-      let insert_failure state =
+      let insert_failure mut_state =
         let open Lwt_syntax in
-        let* imm_state = Internal_for_tests.insert_failure !state in
-        state := imm_state ;
+        let* imm_state =
+          Internal_for_tests.insert_failure (deref_state mut_state)
+        in
+        set_mut_state mut_state imm_state ;
         return_unit
     end
   end

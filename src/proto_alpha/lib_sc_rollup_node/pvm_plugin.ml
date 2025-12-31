@@ -214,20 +214,22 @@ let produce_serialized_output_proof node_ctxt state ~outbox_level ~message_index
 
 module Wasm_2_0_0 = struct
   (* We can use Irmin directly here as the Wasm PVM uses only Irmin *)
-  open Irmin
+  open Irmin_two_durable_state
 
   let decode_durable_state enc tree =
-    Wasm_2_0_0_pvm.Durable_state.Tree_encoding_runner.decode
-      enc
-      (of_node_pvmstate tree)
+    let tree, _secondary = of_node_pvmstate tree in
+    Wasm_2_0_0_pvm.Durable_state.Tree_encoding_runner.decode enc tree
 
   let proof_mem_tree tree =
-    Wasm_2_0_0_pvm.Wasm_2_0_0_proof_format.Tree.mem_tree (of_node_pvmstate tree)
+    let tree, _secondary = of_node_pvmstate tree in
+    Wasm_2_0_0_pvm.Wasm_2_0_0_proof_format.Tree.mem_tree tree
 
   let proof_fold_tree ?depth tree key ~order ~init ~f =
+    let tree, secondary = of_node_pvmstate tree in
+    let to_node_pvmstate tree = to_node_pvmstate (tree, secondary) in
     Wasm_2_0_0_pvm.Wasm_2_0_0_proof_format.Tree.fold
       ?depth
-      (of_node_pvmstate tree)
+      tree
       key
       ~order
       ~init

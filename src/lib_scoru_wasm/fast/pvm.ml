@@ -24,3 +24,4 @@
 (*****************************************************************************)
 
 module Make = Tezos_scoru_wasm.Wasm_pvm.Make_pvm_with_one_tree (Vm)
+module Make_with_two_tree = Tezos_scoru_wasm.Wasm_pvm.Make_pvm_with_two_tree (Vm)

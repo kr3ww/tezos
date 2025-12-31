@@ -15,6 +15,13 @@ module Irmin :
      and type state = Irmin_context.state
      and type mut_state = Irmin_context.mut_state
 
+module Irmin_two_durable_state :
+  Context.Wrapper.S
+    with type repo = Irmin_context_two_tree.repo
+     and type tree = Irmin_context_two_tree.tree
+     and type state = Irmin_context_two_tree.state
+     and type mut_state = Irmin_context_two_tree.mut_state
+
 module Riscv :
   Context.Wrapper.S
     with type repo = Riscv_context.repo

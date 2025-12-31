@@ -173,9 +173,13 @@ module V2_0_0 = struct
       (Context : Sc_rollup_PVM_sig.Generic_irmin_pvm_context_sig) :
     S
       with type context = Context.Tree.t
-       and type state = Context.tree
+       and type state = Context.tree * Context.tree option
        and type proof = Context.proof = struct
-    module Tree = Context.Tree
+    module Tree = struct
+      include Context.Tree
+
+      let init_new_durable_storage () = assert false
+    end
 
     type context = Context.Tree.t
 
@@ -201,7 +205,7 @@ module V2_0_0 = struct
       | Waiting_for_reveal of Sc_rollup_PVM_sig.reveal
 
     module State = struct
-      type state = tree
+      type state = tree * tree option
 
       module Monad : sig
         type 'a t
@@ -214,9 +218,9 @@ module V2_0_0 = struct
           val ( let* ) : 'a t -> ('a -> 'b t) -> 'b t
         end
 
-        val get : tree t
+        val get : state t
 
-        val set : tree -> unit t
+        val set : state -> unit t
 
         val lift : 'a Lwt.t -> 'a t
       end = struct
@@ -263,7 +267,7 @@ module V2_0_0 = struct
         boot_sector
         state
 
-    let state_hash state =
+    let state_hash (state, _) =
       let context_hash = Tree.hash state in
       Lwt.return @@ State_hash.context_hash_to_state_hash context_hash
 
@@ -437,7 +441,7 @@ module V2_0_0 = struct
       let proof = Context.cast_read_only proof in
       let*! result =
         Context.verify_proof proof (fun state ->
-            let*! current_level_opt = get_current_level state in
+            let*! current_level_opt = get_current_level (state, None) in
             Lwt.return (state, current_level_opt))
       in
       match result with
@@ -447,21 +451,26 @@ module V2_0_0 = struct
     let verify_proof ~is_reveal_enabled input_given proof =
       let open Lwt_result_syntax in
       let*! result =
-        Context.verify_proof
-          proof
-          (step_transition ~is_reveal_enabled input_given)
+        Context.verify_proof proof (fun state ->
+            let open Lwt_syntax in
+            let* (state, _), input_request =
+              step_transition ~is_reveal_enabled input_given (state, None)
+            in
+            return (state, input_request))
       in
       match result with
       | None -> tzfail WASM_proof_verification_failed
       | Some (_state, request) -> return request
 
-    let produce_proof context ~is_reveal_enabled input_given state =
+    let produce_proof context ~is_reveal_enabled input_given (state, _) =
       let open Lwt_result_syntax in
       let*! result =
-        Context.produce_proof
-          context
-          state
-          (step_transition ~is_reveal_enabled input_given)
+        Context.produce_proof context state (fun state ->
+            let open Lwt_syntax in
+            let* (state, _), input_request =
+              step_transition ~is_reveal_enabled input_given (state, None)
+            in
+            return (state, input_request))
       in
       match result with
       | Some (tree_proof, _requested) -> return tree_proof
@@ -513,7 +522,13 @@ module V2_0_0 = struct
 
     let verify_output_proof p =
       let open Lwt_result_syntax in
-      let transition = run @@ get_output p.output_proof_output in
+      let transition state =
+        let open Lwt_syntax in
+        let* (state, _), output =
+          run (get_output p.output_proof_output) (state, None)
+        in
+        return (state, output)
+      in
       let*! result = Context.verify_proof p.output_proof transition in
       match result with
       | Some (_state, Some message) ->
@@ -522,12 +537,15 @@ module V2_0_0 = struct
               {output_info = p.output_proof_output.output_info; message}
       | _ -> tzfail WASM_output_proof_verification_failed
 
-    let produce_output_proof context state output_proof_output =
+    let produce_output_proof context (state, _) output_proof_output =
       let open Lwt_result_syntax in
       let*! result =
-        Context.produce_proof context state
-        @@ run
-        @@ get_output output_proof_output
+        let open Lwt_syntax in
+        Context.produce_proof context state @@ fun state ->
+        let* (state, _), output =
+          run (get_output output_proof_output) (state, None)
+        in
+        return (state, output)
       in
       match result with
       | Some (output_proof, Some message) ->
@@ -660,11 +678,12 @@ module V2_0_0 = struct
     let get_current_level = get_current_level
 
     module Internal_for_tests = struct
-      let insert_failure state =
+      let insert_failure (state, secondary) =
         let open Lwt_syntax in
         let add n = Tree.add state ["failures"; string_of_int n] Bytes.empty in
         let* n = Tree.length state ["failures"] in
-        add n
+        let* tree = add n in
+        return (tree, secondary)
     end
   end
 

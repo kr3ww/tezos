@@ -241,7 +241,7 @@ module Pvm_state_generator = struct
         (Some buffers)
         tree
     in
-    Lwt.return (dummy_context, output, tree)
+    Lwt.return (dummy_context, output, (tree, None))
 
   let select_output ~output_buffer ~nb_output_buffer_levels ~output_buffer_size
       rng_state =
@@ -695,7 +695,7 @@ module Sc_rollup_install_boot_sector_benchmark = struct
     in
     let workload = {boot_sector_length} in
     let boot_sector = uniform_string ~nbytes:boot_sector_length rng_state in
-    let state = empty_tree in
+    let state = (empty_tree, None) in
 
     let closure () = ignore (Full_Wasm.install_boot_sector state boot_sector) in
     Generator.Plain {workload; closure}

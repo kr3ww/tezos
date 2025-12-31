@@ -12201,9 +12201,12 @@ type info = {
   input_request : input_request;
 }
 
-module Make
-    (Tree : Context.TREE with type key = string list and type value = bytes) : sig
-  type state = Tree.tree
+module Make (Tree : sig
+  include Context.TREE with type key = string list and type value = bytes
+
+  val init_new_durable_storage : unit -> tree
+end) : sig
+  type state = Tree.tree * Tree.tree option
 
   val initial_state : version -> state -> state Lwt.t
 
