@@ -139,6 +139,9 @@ let record_participation ctxt delegate tb_slot ~dal_power slot_availability =
             slot_availability
             ~number_of_lags:attestation_lag
         in
+        (* TODO-DL: [number_of_protocol_attested_slots] may include slots at
+           levels which are MAYBE not attestable by the delegate because he's not
+           in the committee?? *)
         Delegate.record_dal_participation
           ctxt
           ~delegate
