@@ -14,7 +14,9 @@ let bridge_path () =
 let admin_path () = Base.(project_root // "etherlink/tezos_contracts/admin.tz")
 
 let withdrawal_abi_path () =
-  Base.(project_root // "etherlink/tezos_contracts/withdrawal.abi")
+  Base.(
+    project_root
+    // "etherlink/kernel_latest/revm/contracts/predeployed/abi/xtz_bridge.abi")
 
 let fast_withdrawal_path () =
   Base.(project_root // "etherlink/tezos_contracts/fast_withdrawal_mockup.tz")
