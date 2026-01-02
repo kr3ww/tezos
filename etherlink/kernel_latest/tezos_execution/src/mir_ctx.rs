@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use std::collections::BTreeMap;
+use tezos_evm_logging::{log, Level::*};
 
 use crate::account_storage::{
     TezlinkAccount, TezosImplicitAccount, TezosOriginatedAccount,
@@ -184,6 +185,10 @@ impl<'a, Host: Runtime, C: Context> CtxTrait<'a> for Ctx<'_, 'a, Host, C> {
         self.exec_ctx.sender.clone()
     }
 
+    fn write_debug(&self, msg: &str) {
+        log!(self.tc_ctx.host, Debug, "{}", msg);
+    }
+
     fn source(&self) -> PublicKeyHash {
         self.operation_ctx.source.pkh().clone()
     }
@@ -255,6 +260,13 @@ impl<'a, Host: Runtime, C: Context> CtxTrait<'a> for Ctx<'_, 'a, Host, C> {
     )> {
         let account = self.tc_ctx.context.originated_from_kt1(&contract).ok()?;
         let serialized_script = account.code(self.tc_ctx.host).ok()?;
+        log!(
+            self.tc_ctx.host,
+            Debug,
+            "Decoding contract script for view lookup, size: {}, content: {}",
+            serialized_script.len(),
+            hex::encode(&serialized_script)
+        );
         let MichelineContractScript {
             code: _,
             parameter_ty: _,

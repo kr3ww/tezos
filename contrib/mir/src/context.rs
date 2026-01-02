@@ -85,6 +85,8 @@ pub trait CtxTrait<'a>: TypecheckingCtx<'a> {
 
     fn now(&self) -> BigInt;
 
+    fn write_debug(&self, msg: &str);
+
     fn total_voting_power(&self) -> BigUint;
 
     fn operation_group_hash(&self) -> [u8; 32];
@@ -343,6 +345,10 @@ impl<'a> CtxTrait<'a> for Ctx<'a> {
 
     fn lazy_storage(&mut self) -> Box<&mut dyn LazyStorage<'a>> {
         Box::new(&mut self.big_map_storage)
+    }
+
+    fn write_debug(&self, msg: &str) {
+        println!("[DEBUG]: {}", msg);
     }
 
     fn lookup_view_and_storage(

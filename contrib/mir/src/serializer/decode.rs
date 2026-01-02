@@ -21,7 +21,7 @@ use crate::{
 };
 
 /// Errors that can happen during deserialization.
-#[derive(PartialEq, Eq, Debug, Clone, Copy, thiserror::Error)]
+#[derive(PartialEq, Eq, Debug, Clone, thiserror::Error)]
 pub enum DecodeError {
     /// Trailing bytes present after decoding a value.
     #[error("trailing bytes after decoding the value")]
@@ -32,6 +32,15 @@ pub enum DecodeError {
     /// Expected more data, but found EOF.
     #[error("expected more data, but got EOF")]
     UnexpectedEOF,
+    /// Expected more data, but found EOF.
+    #[error("decode_micheline_eof")]
+    UnexpectedEOFDecodeMicheline,
+    /// Expected more data, but found EOF.
+    #[error("get_len_eof")]
+    UnexpectedEOFGetLen,
+    /// Expected more data, but found EOF.
+    #[error("get_bytes_eof. Read {0:?}")]
+    UnexpectedEOFGetBytes(String),
     /// Unknown data tag.
     #[error("unknown tag: {0}")]
     UnknownTag(u8),
@@ -141,7 +150,7 @@ fn decode_micheline<'a>(
     bytes: &mut BytesIt,
 ) -> Result<Micheline<'a>, DecodeError> {
     match bytes.next() {
-        None => Err(DecodeError::UnexpectedEOF),
+        None => Err(DecodeError::UnexpectedEOFDecodeMicheline),
         Some(b) => match b {
             NUMBER_TAG => decode_int(bytes),
             STRING_TAG => decode_string(bytes),
@@ -161,7 +170,9 @@ fn decode_micheline<'a>(
 
 fn get_len(bytes: &mut BytesIt) -> Result<u32, DecodeError> {
     Ok(u32::from_be_bytes(
-        *bytes.take_const::<4>().ok_or(DecodeError::UnexpectedEOF)?,
+        *bytes
+            .take_const::<4>()
+            .ok_or(DecodeError::UnexpectedEOFGetLen)?,
     ))
 }
 
@@ -195,7 +206,11 @@ fn decode_int(bytes: &mut BytesIt) -> Result<Micheline<'static>, DecodeError> {
 
 fn get_bytes<'a>(bytes: &mut BytesIt<'a>) -> Result<&'a [u8], DecodeError> {
     let len = get_len(bytes)? as usize;
-    bytes.take(len).ok_or(DecodeError::UnexpectedEOF)
+    bytes
+        .take(len)
+        .ok_or(DecodeError::UnexpectedEOFGetBytes(hex::encode(
+            bytes.0.to_vec(),
+        )))
 }
 
 fn validate_str(bytes: &[u8]) -> Result<&str, DecodeError> {

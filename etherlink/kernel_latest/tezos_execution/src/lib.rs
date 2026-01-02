@@ -8,7 +8,6 @@ use mir::ast::{AddressHash, Entrypoint, OperationInfo, TransferTokens, TypedValu
 use mir::context::TypecheckingCtx;
 use mir::{
     ast::{big_map::BigMapId, IntoMicheline, Micheline},
-    context::CtxTrait,
     gas::Gas,
     parser::Parser,
 };
@@ -444,6 +443,13 @@ fn get_contract_entrypoint<C: Context>(
     let contract_account = context.originated_from_contract(&contract).ok()?;
     let code = contract_account.code(host).ok()?;
     let parser = Parser::new();
+    log!(
+        host,
+        Debug,
+        "Going to decode `code` {0} bytes: {1}",
+        code.len(),
+        hex::encode(&code)
+    );
     let micheline = Micheline::decode_raw(&parser.arena, &code).ok()?;
     // TODO (Linear issue L2-383): handle gas consumption here.
     let typechecked = micheline
@@ -481,6 +487,13 @@ fn transfer_external<'a, Host: Runtime, C: Context>(
         operation_ctx.source.pkh()
     );
     let entrypoint = &parameters.entrypoint;
+    log!(
+        tc_ctx.host,
+        Debug,
+        "Going to decode `value` {0} bytes: {1}",
+        parameters.value.len(),
+        hex::encode(&parameters.value)
+    );
     let value = Micheline::decode_raw(&parser.arena, &parameters.value)?;
 
     transfer(
@@ -504,6 +517,13 @@ fn typecheck_code_and_storage<'a, Host: Runtime, C: Context>(
     parser: &'a Parser<'a>,
     script: &Script,
 ) -> Result<TypedValue<'a>, OriginationError> {
+    log!(
+        ctx.host,
+        Debug,
+        "Going to decode `script.code` for typechecking {0} bytes: {1}",
+        script.code.len(),
+        hex::encode(&script.code)
+    );
     let contract_micheline = Micheline::decode_raw(&parser.arena, &script.code)
         .map_err(|e| OriginationError::MichelineDecodeError(e.to_string()))?;
     let allow_lazy_storage_in_storage = true;
@@ -514,6 +534,13 @@ fn typecheck_code_and_storage<'a, Host: Runtime, C: Context>(
         })?
         .typecheck_script(ctx.gas(), allow_lazy_storage_in_storage, true)
         .map_err(|e| OriginationError::MirTypecheckingError(format!("Script : {e}")))?;
+    log!(
+        ctx.host,
+        Debug,
+        "Going to decode `script.storage` for typechecking {0} bytes: {1}",
+        script.storage.len(),
+        hex::encode(&script.storage)
+    );
     let storage_micheline = Micheline::decode_raw(&parser.arena, &script.storage)
         .map_err(|e| OriginationError::MichelineDecodeError(e.to_string()))?;
     contract_typechecked
@@ -725,20 +752,53 @@ fn apply_balance_changes(
 }
 
 /// Executes the entrypoint logic of an originated smart contract and returns the new storage.
-fn execute_smart_contract<'a>(
+fn execute_smart_contract<'a, 'b, Host: Runtime, C: Context>(
     code: Vec<u8>,
     storage: Vec<u8>,
     entrypoint: &Entrypoint,
     value: Micheline<'a>,
     parser: &'a Parser<'a>,
-    ctx: &mut impl CtxTrait<'a>,
-) -> Result<(impl Iterator<Item = OperationInfo<'a>>, Vec<u8>), TransferError> {
+    ctx: &mut Ctx<'b, 'a, Host, C>,
+) -> Result<
+    (
+        impl Iterator<Item = OperationInfo<'a>> + use<'a, 'b, Host, C>,
+        Vec<u8>,
+    ),
+    TransferError,
+> {
+    log!(
+        ctx.tc_ctx.host,
+        Debug,
+        "Going to decode `code` for execution {0} bytes: {1}",
+        code.len(),
+        hex::encode(&code)
+    );
     // Parse and typecheck the contract
     let contract_micheline = Micheline::decode_raw(&parser.arena, &code)?;
-    let contract_typechecked =
-        contract_micheline
-            .split_script()?
-            .typecheck_script(ctx.gas(), true, false)?;
+    log!(
+        ctx.tc_ctx.host,
+        Debug,
+        "Contract micheline decoded: {contract_micheline:#?}"
+    );
+    let split_contract = contract_micheline.split_script()?;
+    log!(
+        ctx.tc_ctx.host,
+        Debug,
+        "Contract micheline splitted: {split_contract:#?}"
+    );
+    let contract_typechecked = split_contract.typecheck_script(ctx.gas(), true, false)?;
+    log!(
+        ctx.tc_ctx.host,
+        Debug,
+        "Contract typechecked: {contract_typechecked:#?}"
+    );
+    log!(
+        ctx.tc_ctx.host,
+        Debug,
+        "Going to decode `storage` for execution {0} bytes: {1}",
+        storage.len(),
+        hex::encode(&storage)
+    );
     let storage_micheline = Micheline::decode_raw(&parser.arena, &storage)?;
 
     // Execute the contract
