@@ -93,6 +93,7 @@ clang-supports-wasm:
 
 .PHONY: build-dev-deps
 build-dev-deps: clang-supports-wasm build-deps
+	@etherlink/scripts/foundryup.sh
 	@$(MAKE) -C ${KERNEL_DIR} build-dev-deps
 
 .PHONY: build-deps
