@@ -133,15 +133,34 @@ let init_consensus_rights_for_block ctxt mode ~predecessor_level =
     Baking.attesting_rights_by_first_slot ctxt ~attested_level:predecessor_level
   in
   let*? can_contain_preattestations = can_contain_preattestations mode in
+  let current_level = Level.current ctxt in
   let* ctxt, allowed_preattestations =
     if can_contain_preattestations then
       let* ctxt, preattestations_map =
-        Baking.attesting_rights_by_first_slot
-          ctxt
-          ~attested_level:(Level.current ctxt)
+        Baking.attesting_rights_by_first_slot ctxt ~attested_level:current_level
       in
       return (ctxt, Some preattestations_map)
     else return (ctxt, None)
+  in
+  (* The relevant DAL levels are: [published_level + attestation_lag - 1], where
+     [published_level = dal_attested_level - lag], [dal_attested_level] is the
+     current_level and [lag] is in [attestation_lags]. *)
+  let attestation_lag = Constants.dal_attestation_lag ctxt in
+  let dal_levels =
+    List.filter_map
+      (fun lag ->
+        match Level.sub ctxt current_level lag with
+        | None -> None
+        | Some level -> Some (Level.add ctxt level (attestation_lag - 1)))
+      (Constants.dal_attestation_lags ctxt)
+  in
+  let* ctxt, dal_powers =
+    List.fold_left_es
+      (fun (ctxt, dal_map) level ->
+        let* ctxt, powers = Baking.dal_powers ctxt level in
+        return (ctxt, Raw_level.Map.add level.level powers dal_map))
+      (ctxt, Raw_level.Map.empty)
+      dal_levels
   in
   let ctxt =
     Consensus.initialize_consensus_operation
@@ -149,6 +168,7 @@ let init_consensus_rights_for_block ctxt mode ~predecessor_level =
       ~allowed_attestations:(Some attestations_map)
       ~allowed_preattestations
       ~allowed_consensus:None
+      ~dal_powers:(Some dal_powers)
   in
   return ctxt
 
@@ -188,6 +208,7 @@ let init_consensus_rights_for_mempool ctxt ~predecessor_level =
       ~allowed_attestations:None
       ~allowed_preattestations:None
       ~allowed_consensus:(Some minimal_slots)
+      ~dal_powers:None
   in
   return ctxt
 
