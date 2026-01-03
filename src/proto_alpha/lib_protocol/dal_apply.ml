@@ -55,7 +55,7 @@ let validate_attestations ctxt level slot consensus_key attestations =
      Dal_data_availibility_attester_not_in_committee {attester; level; slot})
 
 let apply_attestations ctxt ~delegate ~attested_level attestations ~tb_slot
-    ~power =
+    ~powers =
   let open Result_syntax in
   let* () = Dal.assert_feature_enabled ctxt in
   let ctxt =
@@ -65,17 +65,13 @@ let apply_attestations ctxt ~delegate ~attested_level attestations ~tb_slot
       (fun ctxt ->
         Dal.Attestations.record_attestation ctxt ~tb_slot attestations)
   in
-  let number_of_slots = Constants.dal_number_of_slots ctxt in
-  let lags = Constants.dal_attestation_lags ctxt in
   return
     (Dal.Attestations.record_number_of_attested_shards
        ctxt
-       ~number_of_slots
-       ~lags
        ~delegate
        ~attested_level
        attestations
-       power)
+       powers)
 
 (* This function should fail if we don't want the operation to be
    propagated over the L1 gossip network. Because this is a manager

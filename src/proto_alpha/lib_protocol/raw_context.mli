@@ -498,18 +498,16 @@ module Dal : sig
 
   val make : t -> (t * cryptobox) tzresult
 
-  (** [record_number_of_attested_shards ctxt ~number_of_slots ~lags
-      ~attested_level attestation number_of_shards] records that the
-      [number_of_shards] shards were attested (declared available by some
-      attester) for each of the attested slots in [attestation]. *)
+  (** [record_number_of_attested_shards ctxt ~attested_level attestations
+      number_of_shards] records for each relevant [level] that the
+      [number_of_shards level] shards were attested (declared available by some
+      attester) for each of the attested slots in [attestations]. *)
   val record_number_of_attested_shards :
     t ->
-    number_of_slots:int ->
-    lags:int list ->
     delegate:Signature.public_key_hash ->
     attested_level:Raw_level_repr.t ->
     Dal_attestations_repr.t ->
-    int ->
+    int Raw_level_repr.Map.t ->
     t
 
   (** [register_slot_header ctxt slot_header ~source] returns a new context

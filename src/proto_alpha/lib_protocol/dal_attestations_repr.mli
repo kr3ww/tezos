@@ -209,19 +209,21 @@ module Accountability : sig
       where for every slot and lag, no shard is available. *)
   val init : number_of_slots:int -> number_of_lags:int -> t
 
-  (** [record_number_of_attested_shards t ~number_of_slots  ~lags ~attested_level
-      attested_slots number] records that, for all slots declared available in
-      [attested_slots], the given [number] of shard indices are deemed
-      available. This function must be called at most once for a given attester;
-      otherwise the count will be flawed. *)
+  (** [record_number_of_attested_shards t ~number_of_slots ~attestation_lag
+      ~lags ~attested_level attested_slots powers] records that, for all slots
+      declared available in [attested_slots], a number of shard indices are
+      deemed available, this number being given by the [powers] map. This
+      function must be called at most once for a given attester; otherwise the
+      count will be flawed. *)
   val record_number_of_attested_shards :
     t ->
     number_of_slots:int ->
+    attestation_lag:int ->
     lags:int list ->
     delegate:Signature.public_key_hash ->
     attested_level:Raw_level_repr.t ->
     attested_slots ->
-    int ->
+    int Raw_level_repr.Map.t ->
     t
 
   (** [is_slot_attested t ~threshold ~number_of_shards ~published_level ~slot_index]

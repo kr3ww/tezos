@@ -2240,19 +2240,20 @@ module Dal = struct
         | Error (`Fail explanation) ->
             tzfail (Dal_errors_repr.Dal_cryptobox_error {explanation}))
 
-  (* TODO-DL #2: we should have a number for each lag; now we use the same number for all lags! *)
-  let record_number_of_attested_shards ctxt ~number_of_slots ~lags ~delegate
-      ~attested_level attestation number =
+  let record_number_of_attested_shards ctxt ~delegate ~attested_level
+      attestation dal_powers =
     let dal = dal ctxt in
+    let c = (constants ctxt).dal in
     let slot_accountability =
       Dal_attestations_repr.Accountability.record_number_of_attested_shards
         dal.slot_accountability
-        ~number_of_slots
-        ~lags
+        ~number_of_slots:c.number_of_slots
+        ~attestation_lag:c.attestation_lag
+        ~lags:c.attestation_lags
         ~delegate
         ~attested_level
         attestation
-        number
+        dal_powers
     in
     update_dal ctxt {dal with slot_accountability}
 

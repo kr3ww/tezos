@@ -2347,6 +2347,27 @@ let record_dal_content ctxt ~delegate level slot ~dal_power
         else attestations
       in
       let attested_level = Raw_level.succ level in
+      let powers =
+        let level_map_opt = Consensus.dal_powers ctxt in
+        match level_map_opt with
+        | None -> assert false
+        | Some level_map ->
+            let new_map =
+              Raw_level.Map.fold
+                (fun level delegate_map map ->
+                  let power =
+                    match
+                      Signature.Public_key_hash.Map.find delegate delegate_map
+                    with
+                    | None -> 0
+                    | Some v -> v
+                  in
+                  Raw_level.Map.add level power map)
+                level_map
+                Raw_level.Map.empty
+            in
+            Raw_level.Map.add level dal_power new_map
+      in
       let*? ctxt =
         Dal_apply.apply_attestations
           ctxt
@@ -2354,7 +2375,7 @@ let record_dal_content ctxt ~delegate level slot ~dal_power
           ~attested_level
           ~tb_slot:slot
           attestations
-          ~power:dal_power
+          ~powers
       in
       return ctxt
 

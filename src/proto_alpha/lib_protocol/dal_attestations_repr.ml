@@ -242,9 +242,9 @@ module Accountability = struct
 
   (* This function must be called at most once for a given attester; otherwise
      the count will be flawed. *)
-  let record_number_of_attested_shards t ~number_of_slots ~lags ~delegate
-      ~attested_level baker_attested_slots number_of_baker_shards =
-    let update level_map ~published_level ~slot_index =
+  let record_number_of_attested_shards t ~number_of_slots ~attestation_lag ~lags
+      ~delegate ~attested_level baker_attested_slots dal_powers =
+    let update level_map ~published_level ~slot_index number_of_baker_shards =
       LevelMap.update
         published_level
         (function
@@ -281,6 +281,9 @@ module Accountability = struct
           match published_level_opt with
           | None -> (lag_index + 1, level_map)
           | Some published_level ->
+              let committee_level =
+                Raw_level_repr.add published_level (attestation_lag - 1)
+              in
               let level_map =
                 List.fold_left
                   (fun level_map slot_index ->
@@ -292,8 +295,19 @@ module Accountability = struct
                         ~lag_index
                         slot_index
                     in
-                    if attested then
-                      update level_map ~published_level ~slot_index
+                    let number_of_baker_shards =
+                      match
+                        Raw_level_repr.Map.find committee_level dal_powers
+                      with
+                      | None -> 0
+                      | Some v -> v
+                    in
+                    if attested && Compare.Int.(number_of_baker_shards > 0) then
+                      update
+                        level_map
+                        ~published_level
+                        ~slot_index
+                        number_of_baker_shards
                     else level_map)
                   level_map
                   (Dal_slot_index_repr.all_slots ~number_of_slots)

@@ -2992,12 +2992,10 @@ module Dal : sig
 
     val record_number_of_attested_shards :
       context ->
-      number_of_slots:int ->
-      lags:int list ->
       delegate:Signature.public_key_hash ->
       attested_level:Raw_level.t ->
       t ->
-      int ->
+      int Raw_level.Map.t ->
       context
 
     val record_attestation : context -> tb_slot:Slot.t -> t -> context

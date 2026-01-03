@@ -55,7 +55,7 @@ val apply_attestations :
   attested_level:Raw_level.t ->
   Dal.Attestations.t ->
   tb_slot:Slot.t ->
-  power:int ->
+  powers:int Raw_level.Map.t ->
   t tzresult
 
 (** [validate_publish_commitment ctxt slot] ensures that [slot_header] is
