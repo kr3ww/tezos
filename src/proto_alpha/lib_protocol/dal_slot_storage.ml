@@ -59,6 +59,17 @@ let remove_old_headers ctxt ~published_level =
   | None -> return ctxt
   | Some level -> Storage.Dal.Slot.Headers.remove ctxt level
 
+let get_number_of_shards ctxt ~shard_assignment_level delegate =
+  match Raw_context.Consensus.dal_powers ctxt with
+  | None -> assert false
+  | Some dal_powers -> (
+      match Raw_level_repr.Map.find shard_assignment_level dal_powers with
+      | None -> 0
+      | Some map -> (
+          match Signature.Public_key_hash.Map.find delegate map with
+          | None -> 0
+          | Some n -> n))
+
 (* Finalization/merging of attestation history.
 
    This function merges the current block's accountability data with the
@@ -88,8 +99,7 @@ let remove_old_headers ctxt ~published_level =
       slot_indices for slots that crossed the attestation threshold during
       this merge *)
 let merge_attestation_history ~attestation_lag ~threshold ~number_of_shards
-    ~number_of_slots:_ ~get_attester_shards current_block_accountability
-    stored_history =
+    ~get_number_of_shards current_block_accountability stored_history =
   let open Dal_attestations_repr.Accountability in
   (* Merge a single slot's attestation data from the current block into the
      stored history for that slot.
@@ -128,7 +138,7 @@ let merge_attestation_history ~attestation_lag ~threshold ~number_of_shards
       let shards_to_add =
         Signature.Public_key_hash.Set.fold
           (fun attester acc ->
-            acc + get_attester_shards ~shard_assignment_level attester)
+            acc + get_number_of_shards ~shard_assignment_level attester)
           new_attesters
           0
       in
@@ -403,10 +413,10 @@ let update_skip_list ctxt availability_history newly_attested ~current_level
   in
   return ctxt
 
-(** [finalize_attestation_history ctxt ~number_of_slots ~get_attester_shards]
-    merges the current block's accountability with stored history, updates
-    storage, and returns the newly attested slots as a bitset. *)
-let finalize_attestation_history ctxt ~number_of_slots ~get_attester_shards =
+(** [finalize_attestation_history ctxt] merges the current block's
+    accountability with stored history, updates storage, and returns the newly
+    attested slots as a bitset. *)
+let finalize_attestation_history ctxt =
   let open Lwt_result_syntax in
   let {Level_repr.level = current_level; _} = Raw_context.current_level ctxt in
   let Constants_parametric_repr.{dal; _} = Raw_context.constants ctxt in
@@ -420,13 +430,13 @@ let finalize_attestation_history ctxt ~number_of_slots ~get_attester_shards =
       ~default:Dal_attestations_repr.Accountability.empty_history
       stored_history_opt
   in
+  let get_number_of_shards = get_number_of_shards ctxt in
   let updated_history, newly_attested =
     merge_attestation_history
       ~attestation_lag
       ~threshold
       ~number_of_shards
-      ~number_of_slots
-      ~get_attester_shards
+      ~get_number_of_shards
       current_block_accountability
       stored_history
   in
@@ -447,6 +457,7 @@ let finalize_attestation_history ctxt ~number_of_slots ~get_attester_shards =
           slot_indices)
       newly_attested
   in
+  let number_of_slots = dal.number_of_slots in
   let* ctxt =
     update_skip_list
       ctxt
@@ -485,7 +496,7 @@ let finalize_attestation_history ctxt ~number_of_slots ~get_attester_shards =
   in
   return (ctxt, attestation_bitset)
 
-let finalize_pending_slot_headers ctxt ~number_of_slots ~get_attester_shards =
+let finalize_pending_slot_headers ctxt =
   let open Lwt_result_syntax in
   let Constants_parametric_repr.{dal; _} = Raw_context.constants ctxt in
   let min_attestation_lag =
@@ -507,8 +518,9 @@ let finalize_pending_slot_headers ctxt ~number_of_slots ~get_attester_shards =
   in
   if dynamic_lag || reset_dummy_genesis then
     (* Normal path: use new multi-lag attestation history. *)
-    finalize_attestation_history ctxt ~number_of_slots ~get_attester_shards
+    finalize_attestation_history ctxt
   else
+    let number_of_slots = dal.number_of_slots in
     let {Level_repr.level = current_level; _} =
       Raw_context.current_level ctxt
     in

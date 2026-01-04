@@ -69,23 +69,13 @@ val find_level_histories :
    context.  *)
 val finalize_current_slot_headers : Raw_context.t -> Raw_context.t Lwt.t
 
-(** [finalize_pending_slot_headers ctxt ~number_of_slots ~get_attester_shards]
-    finalizes pending slot headers which are old enough (i.e. registered at
-    level [current_level - attestation_lag]). All slots marked as available are
-    returned. All the pending slots at [current_level - attestation_lag] level
-    are removed from the context.
-
-    @param get_attester_shards A function that returns the number of shards
-      (DAL power) controlled by a given delegate at a given shard assignment
-      level. This is used to accurately compute shard counts when merging
-      attestation history. *)
+(** [finalize_pending_slot_headers ctxt] finalizes pending slot headers which
+    are old enough (i.e. registered at level [current_level -
+    attestation_lag]). All slots marked as available are returned. All the
+    pending slots at [current_level - attestation_lag] level are removed from
+    the context. *)
 val finalize_pending_slot_headers :
   Raw_context.t ->
-  number_of_slots:int ->
-  get_attester_shards:
-    (shard_assignment_level:Raw_level_repr.t ->
-    Signature.public_key_hash ->
-    int) ->
   (Raw_context.t * Dal_attestations_repr.Slot_availability.t) tzresult Lwt.t
 
 (** [get_slot_headers_history ctxt] returns the current value of slots_history stored
