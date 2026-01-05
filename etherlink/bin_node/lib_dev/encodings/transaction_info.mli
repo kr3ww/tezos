@@ -50,4 +50,6 @@ val of_receipt_and_object :
 
 val receipt_fields_encoding : receipt_fields Data_encoding.t
 
+val extract_receipt_logs_bloom : string -> string
+
 val object_fields_encoding : object_fields Data_encoding.t

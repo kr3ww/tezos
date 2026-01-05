@@ -1011,6 +1011,50 @@ module Migrations = struct
     Db.exec conn Q.Migrations.register_migration (id, M.name)
 end
 
+module User_functions = struct
+  open Sqlite3
+
+  let _register_extract_logs_bloom_from_receipt db =
+    create_fun1 db "extract_logs_bloom_from_receipt" @@ function
+    | BLOB octets | TEXT octets ->
+        let bloom = Transaction_info.extract_receipt_logs_bloom octets in
+        BLOB bloom
+    | _ -> NONE
+
+  let _register_bloom_filter_contains db =
+    create_fun2 db "bloom_filter_contains" @@ fun d1 d2 ->
+    match (d1, d2) with
+    | BLOB b1, (BLOB b2 | TEXT b2) -> (
+        let len = min (String.length b1) (String.length b2) in
+        try
+          for i = 0 to len - 1 do
+            let c1 = Char.code b1.[i] in
+            let c2 = Char.code b2.[i] in
+            if c1 land c2 <> c2 then raise Exit
+          done ;
+          INT 1L
+        with Exit -> INT 0L)
+    | _ -> INT 0L
+
+  let register_receipt_contains_bloom_filter db =
+    create_fun2 db "receipt_contains_bloom_filter" @@ fun receipt d2 ->
+    match (receipt, d2) with
+    | (BLOB receipt_blob | TEXT receipt_blob), (BLOB b2 | TEXT b2) -> (
+        let b1 = Transaction_info.extract_receipt_logs_bloom receipt_blob in
+        let len = min (String.length b1) (String.length b2) in
+        try
+          for i = 0 to len - 1 do
+            let c1 = Char.code b1.[i] in
+            let c2 = Char.code b2.[i] in
+            if c1 land c2 <> c2 then raise Exit
+          done ;
+          INT 1L
+        with Exit -> INT 0L)
+    | _ -> INT 0L
+
+  let register db = register_receipt_contains_bloom_filter db
+end
+
 let sqlite_file_name = "store.sqlite"
 
 let init ?max_conn_reuse_count ~data_dir ~perm () =
@@ -1065,7 +1109,12 @@ let init ?max_conn_reuse_count ~data_dir ~perm () =
     in
     return_unit
   in
-  Sqlite.init ?max_conn_reuse_count ~path ~perm migration
+  Sqlite.init
+    ?max_conn_reuse_count
+    ~register:User_functions.register
+    ~path
+    ~perm
+    migration
 
 module Context_hashes = struct
   let store store number hash =

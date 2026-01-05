@@ -150,6 +150,28 @@ let receipt_fields_encoding =
        (req "status" quantity_encoding)
        (req "contract_address" (option address_encoding)))
 
+let extract_receipt_logs_bloom octets =
+  let offset = ref 0 in
+  let len = String.length octets in
+  let skip_variable () =
+    if !offset + 4 > len then invalid_arg "Cannot find logs bloom in receipt" ;
+    let l = TzEndian.get_int32_string octets !offset in
+    offset := !offset + 4 + Int32.to_int l
+  in
+  (* cumulative_gas_used *)
+  skip_variable () ;
+  (* effective_gas_price *)
+  skip_variable () ;
+  (* gas_used *)
+  skip_variable () ;
+  (* logs *)
+  skip_variable () ;
+  (* We're at the logs_bloom offset *)
+  let _, Hex hex =
+    Data_encoding.Binary.read_exn hex_encoding octets !offset (len - !offset)
+  in
+  Hex.to_string (`Hex hex) |> WithExceptions.Option.get ~loc:__LOC__
+
 let object_fields_encoding =
   let open Data_encoding in
   conv
