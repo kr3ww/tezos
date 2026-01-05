@@ -47,6 +47,7 @@ opam init --bare
 # we hide this detail here from the script that is copied verbatim in
 # the documentation
 ln -s /root/tezos/_opam .
+opam pin remove --all --yes
 
 # [make build-deps]
 make build-deps
