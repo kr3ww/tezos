@@ -14,8 +14,6 @@ depends: [
   "bls12-381" { = version }
   "zarith" { >= "1.13" & < "1.14" }
   "class_group_vdf" { >= "0.0.4" }
-  "aches" { >= "1.1.0" }
-  "aches-lwt" { >= "1.1.0" }
   "octez-riscv-pvm" { = version }
   "octez-rust-deps" { with-test & = version }
   "tezt" { with-test & >= "4.1.0" & < "5.0.0" }

@@ -246,7 +246,7 @@ let octez_stdlib =
     ~internal_name:"tezos_stdlib"
     ~path:"src/lib_stdlib"
     ~synopsis:"Yet-another local-extension of the OCaml standard library"
-    ~deps:[hex; zarith; lwt; aches]
+    ~deps:[hex; zarith; lwt; octez_aches]
     ~inline_tests:ppx_expect
     ~foreign_stubs:
       {language = C; flags = []; names = ["tzBytes_c"]; include_dirs = []}
@@ -859,7 +859,7 @@ let octez_crypto =
         secp256k1_internal;
         octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
         octez_rpc;
-        aches;
+        octez_aches;
         zarith;
         bls12_381;
         octez_bls12_381_signature;
@@ -1520,7 +1520,6 @@ let octez_stdlib_unix =
         octez_event_logging |> open_;
         octez_stdlib |> open_;
         data_encoding |> open_;
-        aches_lwt;
         lwt_unix;
         lwt_exit;
         ipaddr_unix;
@@ -2760,7 +2759,7 @@ let octez_p2p =
         lwt_watcher;
         lwt_canceler;
         ringo;
-        aches;
+        octez_aches;
         octez_base |> open_ ~m:"TzPervasives";
         octez_base_unix |> open_;
         octez_stdlib_unix |> open_;
@@ -2909,7 +2908,7 @@ let octez_gossipsub =
     ~deps:
       [
         ringo;
-        aches;
+        octez_aches;
         fmt;
         octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
         octez_base |> open_ ~m:"TzPervasives";
@@ -3766,8 +3765,7 @@ let octez_protocol_environment =
         octez_plonk |> open_;
         octez_crypto_dal;
         vdf;
-        aches;
-        aches_lwt;
+        octez_aches;
         octez_base |> open_ ~m:"TzPervasives";
         octez_sapling;
         tezos_protocol_environment_sigs;
@@ -4280,8 +4278,7 @@ let octez_store_shared =
         octez_base |> open_ |> open_ ~m:"TzPervasives";
         octez_crypto |> open_;
         octez_shell_services |> open_;
-        aches;
-        aches_lwt;
+        octez_aches;
         octez_validation |> open_;
       ]
     ~modules:
@@ -4318,8 +4315,7 @@ let octez_store_unix =
         octez_stdlib |> open_;
         octez_crypto |> open_;
         lwt_watcher;
-        aches;
-        aches_lwt;
+        octez_aches;
         camlzip;
         tar;
         tar_unix;
@@ -4869,8 +4865,7 @@ let octez_proxy =
     ~synopsis:"Tezos: proxy"
     ~deps:
       [
-        aches;
-        aches_lwt;
+        octez_aches;
         octez_base |> open_ ~m:"TzPervasives";
         octez_clic;
         octez_client_base;
@@ -5233,7 +5228,6 @@ let octez_layer2_store =
         irmin_pack;
         irmin_pack_unix;
         irmin;
-        aches_lwt;
         octez_stdlib_unix |> open_;
         octez_context_encoding;
         octez_context_sigs;
@@ -5375,6 +5369,7 @@ let octez_dal_node_gossipsub_lib =
     ~path:"src/lib_dal_node/gossipsub"
     ~deps:
       [
+        octez_aches;
         octez_base |> open_ ~m:"TzPervasives";
         octez_crypto_dal |> open_;
         octez_gossipsub |> open_;
@@ -5411,6 +5406,7 @@ let octez_dal_node_lib =
     ~deps:
       [
         bls12_381_archive;
+        octez_aches;
         octez_base |> open_ ~m:"TzPervasives";
         octez_base_unix;
         octez_bees;
@@ -7854,8 +7850,7 @@ let hash = Protocol.hash
             irmin_pack;
             irmin_pack_unix;
             irmin;
-            aches;
-            aches_lwt;
+            octez_aches;
             octez_injector_lib |> open_;
             octez_smart_rollup_node_lib |> open_;
             octez_scoru_wasm;

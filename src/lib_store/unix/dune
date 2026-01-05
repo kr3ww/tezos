@@ -20,8 +20,7 @@
   octez-libs.stdlib
   octez-libs.crypto
   lwt-watcher
-  aches
-  aches-lwt
+  octez-libs.aches
   camlzip
   tar
   tar-unix
@@ -41,7 +40,8 @@
   -open Tezos_protocol_updater
   -open Tezos_stdlib_unix
   -open Tezos_stdlib
-  -open Tezos_crypto)
+  -open Tezos_crypto
+  -open Octez_cache)
  (modules
   block_repr_unix
   block_store

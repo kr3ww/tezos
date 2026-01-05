@@ -7,7 +7,7 @@
  (instrumentation (backend bisect_ppx))
  (libraries
   ringo
-  aches
+  octez-libs.aches
   fmt
   octez-libs.error-monad
   octez-libs.base
@@ -20,6 +20,7 @@
  (preprocessor_deps (env_var TEZOS_PPX_PROFILER))
  (flags
   (:standard)
+  -open Octez_cache
   -open Tezos_error_monad
   -open Tezos_error_monad.TzLwtreslib
   -open Tezos_base.TzPervasives

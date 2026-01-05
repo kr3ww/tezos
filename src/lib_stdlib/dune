@@ -9,7 +9,10 @@
   hex
   zarith
   lwt
-  aches)
+  octez-libs.aches)
  (inline_tests (flags -verbose) (modes native))
  (preprocess (pps ppx_expect))
+ (flags
+  (:standard)
+  -open Octez_cache)
  (foreign_stubs (language c) (names tzBytes_c)))

@@ -12,7 +12,6 @@
   octez-libs.event-logging
   octez-libs.stdlib
   octez-libs.data-encoding
-  aches-lwt
   lwt.unix
   lwt-exit
   ipaddr.unix

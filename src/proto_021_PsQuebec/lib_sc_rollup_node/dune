@@ -37,8 +37,7 @@
   octez-internal-libs.irmin_pack
   octez-internal-libs.irmin_pack.unix
   octez-internal-libs.irmin
-  aches
-  aches-lwt
+  octez-libs.aches
   octez-injector
   octez-smart-rollup-node-lib
   octez-libs.scoru-wasm
@@ -70,6 +69,7 @@
   -open Tezos_layer2_riscv_context
   -open Tezos_layer2_irmin_context
   -open Octez_crawler
+  -open Octez_cache
   -open Octez_injector
   -open Octez_smart_rollup_node
   -open Tezos_crypto_dal))

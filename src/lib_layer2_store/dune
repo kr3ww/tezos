@@ -11,7 +11,6 @@
   octez-internal-libs.irmin_pack
   octez-internal-libs.irmin_pack.unix
   octez-internal-libs.irmin
-  aches-lwt
   octez-libs.stdlib-unix
   octez-libs.tezos-context.encoding
   octez-libs.context.sigs
