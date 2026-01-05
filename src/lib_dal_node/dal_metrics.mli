@@ -101,7 +101,7 @@ val pp_slot_metrics : Format.formatter -> slot_metrics -> unit
 val pp_slot_metrics_received : Format.formatter -> slot_metrics -> unit
 
 (* Stores the [slot_metric] for the slots *)
-module Slot_id_bounded_map : Vache.MAP with type key = Types.Slot_id.t
+module Slot_id_bounded_map : Aches.Vache.MAP with type key = Types.Slot_id.t
 
 (** [collect_gossipsub_metrics gs_worker] allows to periodically collect metrics
     from the given GS Worker state. *)
