@@ -1,0 +1,11 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name octez_cache)
+ (public_name octez-libs.aches)
+ (instrumentation (backend bisect_ppx))
+ (libraries
+  aches
+  aches-lwt
+  octez-libs.prometheus))

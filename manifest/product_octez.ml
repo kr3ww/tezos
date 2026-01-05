@@ -231,6 +231,15 @@ let _octez_expect_helper_test =
     ~deps:[octez_expect_helper]
     ~inline_tests:ppx_expect
 
+let octez_aches =
+  octez_lib
+    "aches"
+    ~internal_name:"octez_cache"
+    ~path:"src/lib_cache"
+    ~synopsis:"wrappers around aches lib, with metrics"
+    ~deps:[aches; aches_lwt; prometheus]
+  |> open_
+
 let octez_stdlib =
   octez_lib
     "stdlib"
