@@ -525,6 +525,15 @@ let jobs pipeline_type =
         ~dependencies:(Dependent [])
         Base_images.child_pipeline
     in
+    let job_build_images_trigger =
+      trigger_job
+        ~__POS__
+        ~rules:(make_rules ~manual:Yes ())
+        ~stage:Stages.manual
+        ~variables:[("DOCKER_FORCE_BUILD", "true")]
+        ~dependencies:(Dependent [])
+        Build_images.child_pipeline
+    in
     let security_scan_trigger =
       trigger_job
         ~__POS__
@@ -596,6 +605,7 @@ let jobs pipeline_type =
             job_rpm_repository_trigger_partial;
             job_debian_repository_trigger_partial;
             job_base_images_trigger;
+            job_build_images_trigger;
             security_scan_trigger;
           ]
           @ jobs
