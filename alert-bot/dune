@@ -1,0 +1,5 @@
+(executables
+ (names main slack_mockup)
+ (libraries cohttp-lwt-unix cohttp-server-lwt-unix tezt.json clap))
+
+(ocamllex time)
