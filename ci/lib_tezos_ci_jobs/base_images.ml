@@ -169,7 +169,6 @@ let jobs =
   in
   let job_rust_based_images, job_rust_based_images_merge =
     let images =
-      let changes = Changeset.make ["images/base-images/Dockerfile.rust"] in
       make_job_base_images
         ~__POS__
         ~name:"oc.base-images.rust"
@@ -179,7 +178,7 @@ let jobs =
         ~dependencies:(Dependent [Job job_debian_based_images])
         ~compilation:Native
         ~version:Images.Base_images.rust_toolchain_version
-        ~changes
+        ~changes:(Changeset.make ["images/base-images/Dockerfile.rust"])
         "images/base-images/Dockerfile.rust"
     in
     let merge =
