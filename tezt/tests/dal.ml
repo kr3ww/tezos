@@ -10526,7 +10526,13 @@ let test_dal_rewards_distribution protocol dal_parameters cryptobox node client
       block_dal_attestation_bitset ;
     (* count when slot 10 is attested *)
     let expected_bitset =
-      if Protocol.number protocol <= 024 then 1024 else (* TODO-DL *) 4098
+      if Protocol.number protocol <= 024 then 1024
+      else
+        (* For the new multi-lag encoding with 1 lag and slot 10:
+           bit 0 = 1 (prefix for lag 0)
+           bit 11 = 1 (slot 10 at position 1 + 10)
+           Result: 2^0 + 2^11 = 1 + 2048 = 2049 *)
+        2049
     in
     if block_dal_attestation_bitset = expected_bitset then
       incr count_set_dal_attestation_bitset ;

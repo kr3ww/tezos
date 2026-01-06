@@ -111,8 +111,9 @@ let record_participation ctxt delegate tb_slot ~dal_power slot_availability =
            the participation *)
         return ctxt
       else
-        let attestation_lag = Constants.dal_attestation_lag ctxt in
+        let _attestation_lag = Constants.dal_attestation_lag ctxt in
         let attestation_lags = Constants.dal_attestation_lags ctxt in
+        let number_of_lags = List.length attestation_lags in
         let number_of_slots = Constants.dal_number_of_slots ctxt in
         let number_of_slots_attested_by_delegate =
           match
@@ -128,12 +129,12 @@ let record_participation ctxt delegate tb_slot ~dal_power slot_availability =
                   delegate_attestations
                   ~number_of_slots
                   ~attestation_lags
-                |> number_of_attested_slots ~number_of_lags:attestation_lag)
+                |> number_of_attested_slots ~number_of_lags)
         in
         let number_of_protocol_attested_slots =
           Dal.Slot_availability.number_of_attested_slots
             slot_availability
-            ~number_of_lags:attestation_lag
+            ~number_of_lags
         in
         (* TODO-DL: [number_of_protocol_attested_slots] may include slots at
            levels which are MAYBE not attestable by the delegate because he's not

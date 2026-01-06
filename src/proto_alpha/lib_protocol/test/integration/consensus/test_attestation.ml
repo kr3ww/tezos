@@ -746,6 +746,7 @@ let test_dal_attestation_threshold () =
              dal =
                {
                  attestation_lag;
+                 attestation_lags;
                  attestation_threshold;
                  cryptobox_parameters = {number_of_shards; _};
                  _;
@@ -787,9 +788,10 @@ let test_dal_attestation_threshold () =
           Dal.Slot_availability.is_attested
             metadata.dal_slot_availability
             ~number_of_slots
-            ~number_of_lags:genesis.constants.dal.attestation_lag
-            ~lag_index:(genesis.constants.dal.attestation_lag - 1)
-            (* TODO-DL #1 *) slot_index
+            ~number_of_lags:(List.length attestation_lags)
+            ~lag_index:0
+            (* The first (and only for now) lag in attestation_lags *)
+            slot_index
         in
         Log.info "With %d power, the slot is attested: %b " power attested ;
         Check.(attested = attested_expected)

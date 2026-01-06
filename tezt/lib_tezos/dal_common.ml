@@ -142,9 +142,12 @@ end
 module Slot_availability = struct
   (* Decode the multi-lag format and return a slot-indexed boolean array.
      The result is the union of all attested slots across all lags. *)
-  let decode_after_025 ~number_of_slots ~attestation_lag str =
+  let decode_after_025 ~number_of_slots ~attestation_lag:_ str =
     let z = Z.of_string str in
-    let number_of_lags = attestation_lag in
+    (* TODO-DL: https://gitlab.com/tezos/tezos/-/issues/XXXX
+       Hardcoded to 1 because currently attestation_lags always has length 1.
+       Should use List.length attestation_lags when dynamic lag is fully enabled. *)
+    let number_of_lags = 1 in
     (* First, read the prefix to see which lags have attestations *)
     let lag_has_attestation lag_index = Z.testbit z lag_index in
     (* Count non-empty lags before a given index to compute data offset *)

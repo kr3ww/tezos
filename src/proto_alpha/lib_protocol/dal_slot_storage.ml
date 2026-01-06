@@ -211,23 +211,34 @@ let merge_attestation_history ~attestation_lag ~threshold ~number_of_shards
     (get_level_map current_block_accountability)
     (stored_history, Raw_level_repr.Map.empty)
 
-(** [newly_attested_to_bitset ~number_of_slots ~attestation_lag ~current_level
+(* In stdlib since OCaml 5.1, but not exported... *)
+let list_find_index p =
+  let rec aux i = function
+    | [] -> None
+    | a :: l -> if p a then Some i else aux (i + 1) l
+  in
+  aux 0
+
+(** [newly_attested_to_bitset ~number_of_slots ~attestation_lags ~current_level
     newly_attested_by_level] converts a map from published_level to slot_indices
     to a [Dal_attestations_repr.t] bitset. *)
-let newly_attested_to_bitset ~number_of_slots ~attestation_lag ~current_level
+let newly_attested_to_bitset ~number_of_slots ~attestation_lags ~current_level
     newly_attested_by_level =
+  let number_of_lags = List.length attestation_lags in
   Raw_level_repr.Map.fold
     (fun published_level slot_indices bitset ->
       let lag = Raw_level_repr.diff current_level published_level in
-      (* [lag_index = lag - 1] because [Slot_availability] uses 0-based indexing where
-         lag index [i] corresponds to lag [i+1] *)
-      let lag_index = Int32.to_int lag - 1 in
+      let lag_index =
+        match list_find_index (Compare.Int32.equal lag) attestation_lags with
+        | None -> assert false
+        | Some i -> i
+      in
       List.fold_left
         (fun bitset slot_index ->
           Dal_attestations_repr.Slot_availability.commit
             bitset
             ~number_of_slots
-            ~number_of_lags:attestation_lag
+            ~number_of_lags
             ~lag_index
             slot_index)
         bitset
@@ -468,7 +479,7 @@ let finalize_attestation_history ctxt ~number_of_slots ~get_attester_shards =
   let attestation_bitset =
     newly_attested_to_bitset
       ~number_of_slots
-      ~attestation_lag
+      ~attestation_lags:(List.map Int32.of_int dal.attestation_lags)
       ~current_level
       newly_attested
   in

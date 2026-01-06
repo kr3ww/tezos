@@ -24,29 +24,25 @@ let bitset_mem bitset idx =
 let bitset_add bitset idx =
   match Bitset.add bitset idx with Ok b -> b | Error _ -> bitset
 
+(* Helper: compute the data section offset for a lag_index.
+   Returns None if the attestation at lag_index is empty.
+   The offset is: number_of_lags + (count_of_preceding_non_empty * number_of_slots) *)
+let compute_data_offset t ~number_of_slots ~number_of_lags ~lag_index =
+  if not (bitset_mem t lag_index) then None
+  else
+    let rec count_preceding acc idx =
+      if Compare.Int.(idx >= lag_index) then acc
+      else count_preceding (if bitset_mem t idx then acc + 1 else acc) (idx + 1)
+    in
+    Some (number_of_lags + (count_preceding 0 0 * number_of_slots))
+
 (* Helper: compute the data bit position for a slot at a given lag_index.
    Returns None if the attestation at lag_index is empty. *)
 let compute_data_bit_position t ~number_of_slots ~number_of_lags ~lag_index
     slot_index =
-  (* Check if the attestation at [lag_index] is non-empty *)
-  let is_non_empty = bitset_mem t lag_index in
-  if not is_non_empty then None
-  else
-    (* Count non-empty attestations before [lag_index] *)
-    let rec count_preceding acc idx =
-      if Compare.Int.(idx >= lag_index) then acc
-      else
-        let is_set = bitset_mem t idx in
-        count_preceding (if is_set then acc + 1 else acc) (idx + 1)
-    in
-    let num_preceding_non_empty = count_preceding 0 0 in
-    let slot_bit_idx = Dal_slot_index_repr.to_int slot_index in
-    let data_bit_pos =
-      number_of_lags
-      + (num_preceding_non_empty * number_of_slots)
-      + slot_bit_idx
-    in
-    Some data_bit_pos
+  match compute_data_offset t ~number_of_slots ~number_of_lags ~lag_index with
+  | None -> None
+  | Some offset -> Some (offset + Dal_slot_index_repr.to_int slot_index)
 
 let is_attested t ~number_of_slots ~number_of_lags ~lag_index slot_index =
   assert (Compare.Int.(lag_index >= 0 && lag_index < number_of_lags)) ;
@@ -155,69 +151,88 @@ module Slot_availability = struct
   let number_of_attested_slots = number_of_attested_slots
 
   let intersection sa attestations ~number_of_slots ~attestation_lags =
-    (* Intersection between Slot_availability.t and Dal_attestations_repr.t
+    (* Compute intersection of two attestation bitsets.
 
-       The indexing differs:
-       - Slot_availability.t (sa): lag_index i corresponds to lag (i+1)
-       - Dal_attestations_repr.t (attestations): lag_index i corresponds to attestation_lags[i]
+       Strategy: AND the prefix bits to find common lags, then for each
+       common lag, AND the data sections. Only include lags with non-empty
+       intersection in the result.
 
-       For each lag value in attestation_lags:
-       1. Find the lag_index in attestations (position in attestation_lags list)
-       2. Find the lag_index in sa (which is lag - 1)
-       3. For each slot, check if attested in both
-       4. Commit to result at the sa lag_index *)
-    let number_of_lags_att = List.length attestation_lags in
-    (* For sa: number_of_lags_sa = max(attestation_lags) since lag_index i corresponds to lag (i+1) *)
-    let number_of_lags_sa =
-      match attestation_lags with
-      | [] -> 0
-      | _ -> List.fold_left Compare.Int.max 0 attestation_lags
-    in
-    if Compare.Int.(number_of_lags_sa = 0) then empty
+       We maintain running counts of non-empty lags for both inputs to compute
+       data offsets incrementally, achieving O(number_of_lags) complexity. *)
+    let number_of_lags = List.length attestation_lags in
+    if Compare.Int.(number_of_lags = 0) then empty
     else
-      (* Build result by iterating through each lag in attestation_lags *)
-      let _, result =
-        List.fold_left
-          (fun (att_lag_index, result) lag ->
-            (* sa uses lag_index = lag - 1 *)
-            let sa_lag_index = lag - 1 in
-
-            (* For each slot, check if attested in both and commit to result *)
-            let result =
-              List.fold_left
-                (fun result slot_index ->
-                  let sa_attested =
-                    is_attested
-                      sa
-                      ~number_of_slots
-                      ~number_of_lags:number_of_lags_sa
-                      ~lag_index:sa_lag_index
-                      slot_index
-                  in
-                  let att_attested =
-                    is_attested
-                      attestations
-                      ~number_of_slots
-                      ~number_of_lags:number_of_lags_att
-                      ~lag_index:att_lag_index
-                      slot_index
-                  in
-                  if sa_attested && att_attested then
-                    commit
-                      result
-                      ~number_of_slots
-                      ~number_of_lags:number_of_lags_sa
-                      ~lag_index:sa_lag_index
-                      slot_index
-                  else result)
-                result
-                (Dal_slot_index_repr.all_slots ~number_of_slots)
-            in
-            (att_lag_index + 1, result))
-          (0, empty)
-          attestation_lags
+      let prefix_mask =
+        match Bitset.fill ~length:number_of_lags with
+        | Ok mask -> mask
+        | Error _ -> assert false
       in
-      result
+      let common_prefix =
+        Bitset.inter (Bitset.inter sa attestations) prefix_mask
+      in
+
+      (* Extract number_of_slots bits at offset, normalized to position 0 *)
+      let extract_data_section bitset ~offset =
+        let z = Bitset.to_z bitset in
+        let mask =
+          Z.(shift_left (pred (shift_left one number_of_slots)) offset)
+        in
+        let normalized_z = Z.shift_right (Z.logand z mask) offset in
+        match Bitset.from_z normalized_z with Ok bs -> bs | Error _ -> empty
+      in
+
+      (* Single pass through lags, tracking running counts for offset computation *)
+      let rec build_result lag_index ~sa_count ~att_count result result_offset =
+        if Compare.Int.(lag_index >= number_of_lags) then result
+        else
+          let sa_is_set = bitset_mem sa lag_index in
+          let att_is_set = bitset_mem attestations lag_index in
+
+          if not (bitset_mem common_prefix lag_index) then
+            (* Lag not in both - update counts for whichever is set *)
+            build_result
+              (lag_index + 1)
+              ~sa_count:(if sa_is_set then sa_count + 1 else sa_count)
+              ~att_count:(if att_is_set then att_count + 1 else att_count)
+              result
+              result_offset
+          else
+            (* Lag is in both - compute offsets from running counts *)
+            let sa_offset = number_of_lags + (sa_count * number_of_slots) in
+            let att_offset = number_of_lags + (att_count * number_of_slots) in
+            let sa_data = extract_data_section sa ~offset:sa_offset in
+            let att_data =
+              extract_data_section attestations ~offset:att_offset
+            in
+            let common_data = Bitset.inter sa_data att_data in
+
+            if Bitset.is_empty common_data then
+              build_result
+                (lag_index + 1)
+                ~sa_count:(sa_count + 1)
+                ~att_count:(att_count + 1)
+                result
+                result_offset
+            else
+              let result = bitset_add result lag_index in
+              let result_z =
+                Z.logor
+                  (Bitset.to_z result)
+                  (Z.shift_left (Bitset.to_z common_data) result_offset)
+              in
+              let result =
+                match Bitset.from_z result_z with
+                | Ok r -> r
+                | Error _ -> result
+              in
+              build_result
+                (lag_index + 1)
+                ~sa_count:(sa_count + 1)
+                ~att_count:(att_count + 1)
+                result
+                (result_offset + number_of_slots)
+      in
+      build_result 0 ~sa_count:0 ~att_count:0 empty number_of_lags
 end
 
 module Accountability = struct
