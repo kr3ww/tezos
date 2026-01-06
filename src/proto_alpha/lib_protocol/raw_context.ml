@@ -1075,7 +1075,10 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
                  traps_fraction;
                }
                 : Previous.dal) =
-            c.dal
+            let cryptobox_parameters =
+              {c.dal.cryptobox_parameters with slot_size = 126_944 * 2}
+            in
+            {c.dal with cryptobox_parameters}
           in
           {
             Constants_parametric_repr.feature_enable;
@@ -1376,7 +1379,10 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
                  traps_fraction;
                }
                 : Previous.dal) =
-            c.dal
+            let cryptobox_parameters =
+              {c.dal.cryptobox_parameters with slot_size = 126_944 * 2}
+            in
+            {c.dal with cryptobox_parameters}
           in
           {
             Constants_parametric_repr.feature_enable;

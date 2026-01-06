@@ -144,9 +144,9 @@ let make_sc_rollup_parameter ~dal_activation_level
 let default_cryptobox_parameters =
   {
     Dal.page_size = 3967;
-    slot_size = 126_944;
+    slot_size = 126_944 * 2;
     redundancy_factor = 8;
-    number_of_shards = 512;
+    number_of_shards = 1024;
     (* TODO: https://gitlab.com/tezos/tezos/-/issues/7742
        Changing these values will be tricky. (The issue suggests a way to deal
        with such changes.) *)
@@ -452,7 +452,7 @@ let constants_sandbox =
           constants_mainnet.dal with
           number_of_slots = 16;
           cryptobox_parameters =
-            {default_cryptobox_parameters with number_of_shards = 256};
+            {default_cryptobox_parameters with slot_size = 126_944 * 2};
         };
     issuance_weights;
     blocks_preservation_cycles = 1;
@@ -491,7 +491,7 @@ let constants_test =
           cryptobox_parameters =
             {
               default_cryptobox_parameters with
-              number_of_shards = 64;
+              slot_size = 126_944 * 2;
               redundancy_factor = 2;
             };
         };
