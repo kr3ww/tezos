@@ -53,6 +53,7 @@ let string_of_severity = function
 type alert = {
   name : string;
   expr : string;
+  agent : string option;
   group_name : string option;
   interval : string option;
   severity : severity option;
@@ -165,11 +166,12 @@ let alert_template (alert : alert) =
         Tstr (Option.fold ~none:"none" ~some:string_of_severity alert.severity)
       );
     ]
+    @ Option.fold ~none:[] ~some:(fun v -> [("agent", Tstr v)]) alert.agent
     @ Option.fold
         ~none:[]
         ~some:(fun v -> [("description", Tstr v)])
         alert.description
-    @ Option.fold ~none:[] ~some:(fun v -> [("for", Tstr v)]) alert.for_
+    @ Option.fold ~none:[] ~some:(fun v -> [("for_", Tstr v)]) alert.for_
     @ Option.fold ~none:[] ~some:(fun v -> [("summary", Tstr v)]) alert.summary
   in
   Tobj payload
@@ -278,9 +280,19 @@ let add_rule groups (alert : alert) =
   let group = {name = group_name; interval; rules = [Alert alert]} in
   add_group groups group
 
-let make_alert ?for_ ?description ?summary ?severity ?group_name ?interval ~name
-    ~expr () =
-  {name; expr; severity; for_; description; summary; group_name; interval}
+let make_alert ?agent ?for_ ?description ?summary ?severity ?group_name
+    ?interval ~name ~expr () =
+  {
+    name;
+    expr;
+    agent;
+    severity;
+    for_;
+    description;
+    summary;
+    group_name;
+    interval;
+  }
 
 let make_record ~name ~query = {name; query}
 

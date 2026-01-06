@@ -40,6 +40,7 @@ type severity = Critical | Warning | Info
    - [description]: optional detailed explanation.
    - [summary]: optional brief overview. *)
 val make_alert :
+  ?agent:string ->
   ?for_:string ->
   ?description:string ->
   ?summary:string ->

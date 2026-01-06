@@ -19,7 +19,7 @@ module Alert = struct
   type severity = Prometheus.severity = Critical | Warning | Info
 
   let make ?route ?for_ ?description ?summary ?severity ?group_name ?interval
-      ~name ~expr () =
+      ~agent_name ~name ~expr () =
     let alert =
       Prometheus.make_alert
         ?for_
@@ -28,6 +28,7 @@ module Alert = struct
         ?severity
         ?group_name
         ?interval
+        ~agent:agent_name
         ~name
         ~expr
         ()

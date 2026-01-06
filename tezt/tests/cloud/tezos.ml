@@ -118,25 +118,23 @@ let service_manager_receiver notifier =
         ~name:(Format.asprintf "%s_service_manager" name)
         ~channel:slack_channel_id
         ~bot_token:slack_bot_token
-        ~title:"service_manager: process crashed"
+        ~title:"Service manager: Alert raised"
         ~text:
-          {|{{ range .Alerts }}service_manager: process crashed: {{ .Labels.name }} on agent {{ .Labels.agent }}
-            {{ .Annotations.summary }}
+          {|{{ range .Alerts }}service_manager: alert of severity {{ .Labels.severity }} raised: {{ .Labels.alertname }} on agent {{ .Labels.agent }}\n
+          {{ .Annotations.summary }}\n
+          {{ .Annotations.description}}
       {{ end }}|}
         ()
 
 module Alerts = struct
-  let service_manager_process_down ~(agent : string) executable receiver
-      metric_name name =
+  let service_manager_process_down ~agent_name executable receiver metric_name
+      name =
     Alert.make
       ~name:"ServiceManagerProcessDown"
       ~description:
         {|This alert is raised when a process monitored by the service_manager is detected as being not running. This happens typically when the process pid is not found anymore in the process tree, or the pid has been recycled and does not correspond to the executable that was run initially|}
-      ~summary:
-        (Format.asprintf
-           "'[%s.service_manager] the process [%s] is down'"
-           agent
-           executable)
+      ~summary:(Format.asprintf "'The process [%s] is down'" executable)
+      ~agent_name
       ~route:(Alert.route receiver)
       ~severity:Alert.Critical
       ~expr:(Format.asprintf {|%s{name="%s"} < 1|} metric_name name)
@@ -147,11 +145,8 @@ module Alerts = struct
       ~name:"ProcessExporterProcessHighCPUUsage"
       ~description:
         "'The executable has been using more than 80% CPU for 5 minutes'"
-      ~summary:
-        (Format.asprintf
-           "'[%s.process_exporter] high cpu usage of process [%s]'"
-           agent_name
-           groupname)
+      ~summary:(Format.asprintf "'High cpu usage of process [%s]'" groupname)
+      ~agent_name
       ~for_:"5m"
       ~severity:Warning
       ~expr:
@@ -173,12 +168,9 @@ module Alerts = struct
     Alert.make
       ~name:"ProcessExporterProcessHighMemory"
       ~description:"'The executable is using a large amount of memory'"
-      ~summary:
-        (Format.asprintf
-           "'[%s.process_exporter] high memory usage of process [%s]'"
-           agent_name
-           groupname)
-      ~for_:"5m"
+      ~summary:(Format.asprintf "'High memory usage of process [%s]'" groupname)
+      ~agent_name
+      ~for_:"30m"
       ~severity:Warning
       ~expr:
         (Format.asprintf
@@ -201,11 +193,8 @@ module Alerts = struct
            groupname)
       ~for_:"30m"
       ~severity:Warning
-      ~summary:
-        (Format.asprintf
-           "'[%s.process_exporter] increase of %s memory usage'"
-           agent_name
-           groupname)
+      ~summary:(Format.asprintf "'Increase of %s memory usage'" groupname)
+      ~agent_name
       ~description:
         {|'The process memory usage is more than 50% higher than the average from the previous 24h'|}
       ~route:(Alert.route receiver)
@@ -234,9 +223,9 @@ module Alerts = struct
       ~severity:Warning
       ~summary:
         (Format.asprintf
-           {|'[%s.process_exporter]: %s memory usage increased compared to reference'|}
-           agent_name
+           {|'%s memory usage increased compared to reference'|}
            groupname)
+      ~agent_name
       ~description:
         (Format.asprintf
            "The %s memory usage has increased compared to the reference period"
@@ -252,9 +241,9 @@ module Alerts = struct
         "The executable is using more than 70% of its file descriptor quota"
       ~summary:
         (Format.asprintf
-           "'[%s.process_exporter] high number of open files for process [%s]'"
-           agent_name
+           "'High number of open files for process [%s]'"
            groupname)
+      ~agent_name
       ~for_:"5m"
       ~route:(Alert.route receiver)
       ~severity:Alert.Warning
@@ -266,8 +255,8 @@ module Alerts = struct
            appname)
       ()
 
-  let add_process_exporter_alerts ~cloud ~agent_name ~appname ~groupname
-      receiver =
+  let add_process_exporter_alerts ?expected_mem ~cloud ~agent_name ~appname
+      ~groupname receiver =
     Log.report
       "Process_monitoring: adding alerts for %s on agent %s"
       groupname
@@ -279,7 +268,7 @@ module Alerts = struct
         Lwt.return_unit)
       [
         process_exporter_high_cpu;
-        process_exporter_high_mem ?expected_mem:None;
+        process_exporter_high_mem ?expected_mem;
         process_exporter_increase_mem;
         process_exporter_increase_mem_threshold;
         process_exporter_high_open_files;
@@ -351,7 +340,7 @@ module Node = struct
       let receiver = service_manager_receiver (Cloud.notifier cloud) in
       let alert =
         Alerts.service_manager_process_down
-          ~agent:(Agent.name agent)
+          ~agent_name:(Agent.name agent)
           executable
           receiver
           metric_name
@@ -382,6 +371,7 @@ module Node = struct
         let* () = Cloud.add_prometheus_source cloud ~name [target] in
         (* Prometheus process-exporter *)
         Alerts.add_process_exporter_alerts
+          ~expected_mem:3 (* The L1 node is expected to use up to 3 GB of  *)
           ~cloud
           ~agent_name:(Agent.name agent)
           ~appname:
@@ -591,11 +581,8 @@ module Dal_node = struct
           ~name:"ServiceManagerProcessDown"
           ~description:
             {|This alert is raised when a process monitored by the service_manager is detected as being not running. This happens typically when the process pid is not found anymore in the process tree, or the pid has been recycled and does not correspond to the executable that was run initially|}
-          ~summary:
-            (Format.asprintf
-               "'[%s.service_manager] the process [%s] is down'"
-               (Agent.name agent)
-               executable)
+          ~summary:(Format.asprintf "'The process [%s] is down'" executable)
+          ~agent_name:(Agent.name agent)
           ~route:(Alert.route receiver)
           ~severity:Alert.Critical
           ~expr:(Format.asprintf {|%s{name="%s"} < 1|} metric_name name)
@@ -604,7 +591,7 @@ module Dal_node = struct
       let* () = Cloud.add_alert cloud ~alert in
       let alert =
         Alerts.service_manager_process_down
-          ~agent:(Agent.name agent)
+          ~agent_name:(Agent.name agent)
           executable
           receiver
           metric_name
@@ -621,6 +608,7 @@ module Dal_node = struct
         in
         let* () = Cloud.add_prometheus_source cloud ~name [target] in
         Alerts.add_process_exporter_alerts
+          ~expected_mem:2
           ~cloud
           ~agent_name:(Agent.name agent)
           ~appname:

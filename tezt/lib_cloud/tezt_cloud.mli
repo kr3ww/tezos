@@ -129,6 +129,7 @@ module Alert : sig
     ?severity:severity ->
     ?group_name:string ->
     ?interval:string ->
+    agent_name:string ->
     name:string ->
     expr:string ->
     unit ->

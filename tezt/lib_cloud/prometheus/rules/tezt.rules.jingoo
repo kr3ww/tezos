@@ -14,6 +14,9 @@ groups:
         {%- endif %}
         labels:
           severity:  {{ rule.alert.severity }}
+          {%- if rule.alert.agent %}
+          agent: {{ rule.alert.agent }}
+          {%- endif %}
         {%- if (rule.alert.summary or rule.alert.description) %}
         annotations:
           {%- if rule.alert.summary %}
