@@ -39,6 +39,12 @@ General
   shutdown for tests. Improves reliability under domain contention and low
   resources. (MR :gl:`!19990`) (MR :gl:`!20258`) (MR :gl:`!20261`)
 
+- Logging: When using daily log rotation, a ``latest.log`` symbolic
+  link is now automatically created and maintained in the log
+  directory. This symlink always points to the current day's log file
+  and is updated automatically when rotation occurs, making it easier
+  to monitor logs without tracking date-stamped filenames.
+
 Node
 ----
 
