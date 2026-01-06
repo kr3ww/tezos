@@ -116,7 +116,9 @@ Options available only for the ``file-descriptor-path://`` case:
    hence the number of files. The day of the year with format ["yyyymmdd"] is
    added as a suffix to the filename, prefixed by a dash. We recomend not to put
    your tezos logs in ``/var/log`` if you use this option, as you system would
-   use ``logrotate`` automatically.
+   use ``logrotate`` automatically. When this option is enabled, a symbolic link
+   named ``latest.log`` is automatically created in the same directory and always
+   points to the current day's log file.
 -  ``create-dirs=<bool>`` when ``true`` allows to create the directory where
    the log files are stored and all its parents recursively if they don't
    exist.
@@ -148,8 +150,9 @@ Option available only for ``file-descriptor-syslog://`` case:
 -  ``"file-descriptor-path:///tmp/node-logs/node.log?daily-logs=5&create-dirs=true&section-prefix=:info"``
    sets up daily log files with a history of up to 5 days and verbosity level
    ``info`` for all logs. Files will be named ``node-19700101.log`` in an
-   example of a file produced in 1970, January, the 1st. The log directory
-   ``node-logs`` will be automatically created if it doesn't exist.
+   example of a file produced in 1970, January, the 1st. A ``latest.log``
+   symlink will automatically point to the current day's log file. The log
+   directory ``node-logs`` will be automatically created if it doesn't exist.
 
 The format of the events is (usually minified):
 
