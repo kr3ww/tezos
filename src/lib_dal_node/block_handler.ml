@@ -147,9 +147,13 @@ let remove_unattested_slots_and_shards ~prev_proto_parameters proto_parameters
   let open Lwt_syntax in
   let number_of_slots = proto_parameters.Types.number_of_slots in
   let slot_size = proto_parameters.cryptobox_parameters.slot_size in
-  let store = Node_context.get_store ctxt in
   let previous_lag = prev_proto_parameters.Types.attestation_lag in
   let current_lag = proto_parameters.attestation_lag in
+  let store = Node_context.get_store ctxt in
+  let* first_seen_level =
+    let* fsl = Store.First_seen_level.load (Store.first_seen_level store) in
+    match fsl with Ok (Some v) -> return v | Ok None | Error _ -> return 0l
+  in
   (* This function removes from the store all the slots (and their shards)
      published [lag] levels before the [attested_level] and which are not
      listed in the [attested]. *)
@@ -162,7 +166,11 @@ let remove_unattested_slots_and_shards ~prev_proto_parameters proto_parameters
           let slot_id : Types.slot_id =
             {slot_level = published_level; slot_index}
           in
-          remove_slots_and_shards ~slot_size store slot_id)
+          (* Do not try to remove slot that will never be stored. *)
+          if slot_id.slot_level < first_seen_level then return_unit
+          else
+            let* () = remove_slots_and_shards ~slot_size store slot_id in
+            return_unit)
       (0 -- (number_of_slots - 1))
   in
   let* () =
@@ -750,11 +758,9 @@ let new_finalized_head ctxt cctxt l1_crawler finalized_block_hash
       ~proto_level
       ~block_level
   in
-
   (* If L = HEAD~2, then HEAD~1 is payload final. *)
   let finalized_payload_level = Int32.succ level in
   let* () = new_finalized_payload_level ctxt cctxt finalized_payload_level in
-
   let*? proto_parameters =
     Node_context.get_proto_parameters ctxt ~level:(`Level level)
   in

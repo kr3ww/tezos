@@ -33,6 +33,9 @@ module Shards_disk : sig
     root_dir:string ->
     Types.slot_id ->
     (int, Cryptobox.share) Key_value_store.layout
+
+  val add_shard_layout :
+    int32 -> Cryptobox.parameters -> (unit, [> `Fail of string]) result
 end
 
 module Shards : sig
@@ -109,6 +112,8 @@ module Slots : sig
     (bytes, [> Errors.other | Errors.not_found]) result Lwt.t
 
   val remove_slot : t -> slot_size:int -> Types.slot_id -> unit tzresult Lwt.t
+
+  val add_slot_layout : int32 -> Cryptobox.parameters -> unit
 end
 
 module Slot_id_cache : sig
