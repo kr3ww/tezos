@@ -32,7 +32,7 @@ let unexpected_precomputed_shards_proofs ~given ~expected =
            expected);
     ]
 
-let init config proto_parameters profile ~level =
+let init_state config proto_parameters profile ~level =
   let open Lwt_result_syntax in
   let prover_srs = Profile_manager.is_prover_profile profile in
   let* () =
@@ -49,6 +49,7 @@ let init config proto_parameters profile ~level =
       if prover_srs then
         match Cryptobox.precompute_shards_proofs cryptobox with
         | Ok precomputation ->
+            let*! () = Event.emit_cryptobox_registered ~level in
             return
             @@ With_precomputation
                  (LevelMap.singleton
@@ -57,7 +58,9 @@ let init config proto_parameters profile ~level =
         | Error (`Invalid_degree_strictly_less_than_expected {given; expected})
           ->
             unexpected_precomputed_shards_proofs ~given ~expected
-      else return @@ No_precomputation (LevelMap.singleton level cryptobox)
+      else
+        let*! () = Event.emit_cryptobox_registered ~level in
+        return @@ No_precomputation (LevelMap.singleton level cryptobox)
   | Error (`Fail msg) -> fail [Errors.Cryptobox_initialisation_failed msg]
 
 let add proto_parameters ~level t =
@@ -68,6 +71,7 @@ let add proto_parameters ~level t =
       | With_precomputation prev -> (
           match Cryptobox.precompute_shards_proofs cryptobox with
           | Ok precomputation ->
+              let*! () = Event.emit_cryptobox_registered ~level in
               return
               @@ With_precomputation
                    (LevelMap.add
@@ -78,10 +82,11 @@ let add proto_parameters ~level t =
               (`Invalid_degree_strictly_less_than_expected {given; expected}) ->
               unexpected_precomputed_shards_proofs ~given ~expected)
       | No_precomputation prev ->
+          let*! () = Event.emit_cryptobox_registered ~level in
           return @@ No_precomputation (LevelMap.add level cryptobox prev))
   | Error (`Fail msg) -> fail [Errors.Cryptobox_initialisation_failed msg]
 
-type error += No_cryptobox
+type error += No_cryptobox | Cannot_register_shard_layout of {msg : string}
 
 let () =
   register_error_kind
@@ -95,7 +100,123 @@ let () =
         "No cryptobox has been registered. Unexpected DAL initialization.")
     Data_encoding.unit
     (function No_cryptobox -> Some () | _ -> None)
-    (fun () -> No_cryptobox)
+    (fun () -> No_cryptobox) ;
+  register_error_kind
+    `Permanent
+    ~id:"dal.node.Cannot_register_shard_layout"
+    ~title:"DAL node: Cannot register shard layout"
+    ~description:"DAL node: Cannot register shard layout"
+    ~pp:(fun ppf msg ->
+      Format.fprintf
+        ppf
+        "Cannot register shard layout. Failed to make cryptobox: %s."
+        msg)
+    Data_encoding.(obj1 (req "msg" string))
+    (function Cannot_register_shard_layout {msg} -> Some msg | _ -> None)
+    (fun msg -> Cannot_register_shard_layout {msg})
+
+let init ~cctxt ~header ~config ~current_head_proto_parameters ~first_seen_level
+    profile_ctxt proto_plugins =
+  let open Lwt_result_syntax in
+  let* l1_known_protocols = L1_helpers.fetch_l1_known_protocols cctxt in
+  let head_protocol_info =
+    List.find
+      (fun e ->
+        e.Chain_services.proto_level = header.Block_header.shell.proto_level)
+      l1_known_protocols
+  in
+  let* head_proto_first_block =
+    match head_protocol_info with
+    | Some p -> return (snd p.Chain_services.activation_block)
+    | None -> tzfail No_cryptobox
+  in
+  (* Init Proto_cryptoboxes state with the current head's cryptobox. *)
+  let* head_cryptobox =
+    init_state
+      config
+      current_head_proto_parameters
+      profile_ctxt
+      ~level:head_proto_first_block
+  in
+  let* () =
+    (* For a given activation block, the layout associated to it always start at
+       the next level. Indeed, the shards and slots of the activation block have
+       been created with the protocol running before the activation. However, if
+       the activation block is <= to the first_seen_level, we associate the
+       first_seen_level to that protocol's layout. Thus, the first_seen_level is
+       associated to a layout. *)
+    let layout_level =
+      if head_proto_first_block <= first_seen_level then first_seen_level
+      else Int32.add head_proto_first_block 1l
+    in
+    Store.Slots.add_slot_layout
+      layout_level
+      current_head_proto_parameters.cryptobox_parameters ;
+    match
+      Store.Shards_disk.add_shard_layout
+        layout_level
+        current_head_proto_parameters.cryptobox_parameters
+    with
+    | Ok () -> return_unit
+    | Error (`Fail msg) -> tzfail (Cannot_register_shard_layout {msg})
+  in
+  (* Retrieve the protocol_info needed to handle all blocks above
+     [first_seen_level]. *)
+  let additional_protocol_info =
+    let sorted_protocol_info =
+      List.sort
+        (fun p1 p2 -> Int.compare p1.Chain_services.proto_level p2.proto_level)
+        l1_known_protocols
+    in
+    (* Loop over protocols activation block and stop as soon as the
+       [first_seen_block] fits into a protocol interval. *)
+    let rec aux acc = function
+      | [] -> []
+      | hd :: tl ->
+          if snd hd.Chain_services.activation_block < first_seen_level then
+            aux [hd] tl
+          else acc @ (hd :: tl)
+    in
+    let tmp = aux [] sorted_protocol_info in
+    (* Remove the current head protocol_info as it was already added during
+       init. *)
+    List.filter
+      (fun e ->
+        e.Chain_services.proto_level != header.Block_header.shell.proto_level)
+      tmp
+  in
+  List.fold_left_es
+    (fun box pi ->
+      let activation_block = snd pi.Chain_services.activation_block in
+      if activation_block = 0l then
+        (* Do not register any cryptobox for level 0. *)
+        return box
+      else
+        let first_proto_level = activation_block in
+        let layout_level =
+          if activation_block <= first_seen_level then first_seen_level
+          else Int32.add first_proto_level 1l
+        in
+        let*? _, proto_params =
+          Proto_plugins.get_plugin_and_parameters_for_level
+            proto_plugins
+            ~level:first_proto_level
+        in
+        Store.Slots.add_slot_layout
+          layout_level
+          proto_params.cryptobox_parameters ;
+        let* () =
+          match
+            Store.Shards_disk.add_shard_layout
+              layout_level
+              proto_params.cryptobox_parameters
+          with
+          | Ok () -> return_unit
+          | Error (`Fail msg) -> tzfail (Cannot_register_shard_layout {msg})
+        in
+        add proto_params ~level:first_proto_level box)
+    head_cryptobox
+    additional_protocol_info
 
 let get_as_pair f t =
   let open Result_syntax in

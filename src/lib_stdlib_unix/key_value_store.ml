@@ -774,7 +774,7 @@ end = struct
         0o644
     in
     let total_size =
-      file_prefix_bitset_size
+      file_prefix_bitset_size (* Over approximation far away from limits*)
       + (layout.number_of_keys_per_file * layout.value_size)
     in
     let* () = Lwt_unix.ftruncate fd total_size in
