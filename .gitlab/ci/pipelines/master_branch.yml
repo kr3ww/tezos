@@ -13,22 +13,10 @@ oc.docker:ci:amd64:
   timeout: 90 minutes
   script:
   - echo "it works" > ci_image_tag.env
+  - exit 1
   artifacts:
     reports:
       dotenv: ci_image_tag.env
-
-oc.docker:rust-toolchain:amd64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
-  stage: build
-  tags:
-  - gcp
-  dependencies: []
-  timeout: 60 minutes
-  script:
-  - echo "it works" > rust_toolchain_image_tag.env
-  artifacts:
-    reports:
-      dotenv: rust_toolchain_image_tag.env
 
 oc.docker:ci:arm64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
@@ -49,7 +37,6 @@ oc.docker:amd64:
   tags:
   - gcp
   dependencies:
-  - oc.docker:rust-toolchain:amd64
   - oc.docker:ci:amd64
   timeout: 60 minutes
   before_script:
@@ -99,30 +86,3 @@ oc.docker:arm64:
     DOCKER_BUILD_TARGET: without-evm-artifacts
     IMAGE_ARCH_PREFIX: arm64_
     EXECUTABLE_FILES: script-inputs/released-executables script-inputs/experimental-executables
-
-docker:merge_manifests:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
-  stage: publish
-  tags:
-  - gcp_not_interruptible
-  needs:
-  - oc.docker:amd64
-  - oc.docker:arm64
-  dependencies: []
-  timeout: 60 minutes
-  before_script:
-  - SCRIPT_STEP_BEGIN=$(date +%s)
-  - . ./scripts/ci/datadog_send_job_info.sh
-  - ./scripts/ci/docker_initialize.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  script:
-  - ./scripts/ci/docker_merge_manifests.sh
-  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
-  after_script:
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  services:
-  - docker:${DOCKER_VERSION}-dind
-  variables:
-    DOCKER_VERSION: 24.0.7
-    CI_DOCKER_HUB: "true"
-  retry: 0
