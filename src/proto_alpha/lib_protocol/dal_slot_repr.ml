@@ -899,80 +899,24 @@ module History = struct
       let* cache = History_cache.remember new_head_hash new_head cache in
       return (new_head, cache)
 
-    let update_skip_list_with_unpublished (t : t) cache ~published_level
-        ~number_of_slots ~attestation_lag ~published_headers =
+    (* Unified function to update the skip list with slots.
+
+       This function combines the logic of the three previous separate functions
+       by using:
+       - An optional [status] field to distinguish between Published and
+         Unpublished slots
+       - A [fill_unpublished_gaps] flag to control whether to fill missing
+         slot indices with Unpublished cells
+
+       Behavior:
+       - When [fill_unpublished_gaps = false]: only processes the provided slots
+       - When [fill_unpublished_gaps = true]: fills gaps with Unpublished
+         - If [status = Some s]: creates a Published cell
+         - If [status = None]: skips the slot (no cell added) *)
+    let update_skip_list (t : t) cache ~published_level ~number_of_slots
+        ~attestation_lag ~slots ~fill_unpublished_gaps =
       let open Result_syntax in
       let module I = Dal_slot_index_repr in
-      let all_slot_indices = I.all_slots ~number_of_slots in
-      (* Hypothesis: both lists are sorted in increasing order w.r.t. slots
-         indices. *)
-      let mk_unpublished index =
-        Content.Unpublished
-          {header_id = Header.{published_level; index}; attestation_lag}
-      in
-      let rec aux indices slots =
-        match (indices, slots) with
-        | _, [] -> List.map mk_unpublished indices |> ok
-        | [], _ :: _ -> tzfail Add_element_in_slots_skip_list_violates_ordering
-        | i :: indices', (header, _publisher) :: published_slots' ->
-            if I.(i = header.Header.id.index) then aux indices' published_slots'
-            else if I.(i < header.Header.id.index) then
-              let* res = aux indices' slots in
-              mk_unpublished i :: res |> ok
-            else
-              (* [i > header.Header.id.index] *)
-              tzfail Add_element_in_slots_skip_list_violates_ordering
-      in
-      let* slot_headers = aux all_slot_indices published_headers in
-      List.fold_left_e (add_cell ~number_of_slots) (t, cache) slot_headers
-
-    let update_skip_list_with_published (t : t) cache ~published_level
-        ~number_of_slots ~attestation_lag published_slot_headers_with_statuses =
-      let open Result_syntax in
-      let* () =
-        List.iter_e
-          (fun (slot_header, _slot_publisher, _status) ->
-            error_unless
-              Raw_level_repr.(
-                published_level = slot_header.Header.id.published_level)
-              Add_element_in_slots_skip_list_violates_ordering)
-          published_slot_headers_with_statuses
-      in
-      let slot_headers =
-        List.map
-          (fun (header, publisher, status) ->
-            let Dal_attestations_repr.Accountability.
-                  {
-                    is_proto_attested;
-                    attested_shards;
-                    total_shards;
-                    attesters = _;
-                  } =
-              status
-            in
-            Content.(
-              Published
-                {
-                  header;
-                  attestation_lag;
-                  publisher;
-                  is_proto_attested;
-                  attested_shards;
-                  total_shards;
-                }))
-          published_slot_headers_with_statuses
-      in
-      List.fold_left_e (add_cell ~number_of_slots) (t, cache) slot_headers
-
-    (* A combination of the two functions above: it also inserts skip-list cells
-       for the unpublished_slots. *)
-    let update_skip_list_with_both (t : t) cache ~published_level
-        ~number_of_slots ~attestation_lag slot_headers_with_statuses =
-      let open Result_syntax in
-      let module I = Dal_slot_index_repr in
-      let all_slot_indices = I.all_slots ~number_of_slots in
-      (* Hypothesis: both lists are sorted in increasing order w.r.t. slots
-         indices. *)
       let mk_unpublished index =
         Content.Unpublished
           {header_id = Header.{published_level; index}; attestation_lag}
@@ -991,23 +935,62 @@ module History = struct
               total_shards;
             })
       in
-      let rec aux indices slots =
-        match (indices, slots) with
-        | _, [] -> List.map mk_unpublished indices |> ok
-        | [], _ :: _ -> tzfail Add_element_in_slots_skip_list_violates_ordering
-        | i :: indices', (header, publisher, status) :: published_slots' ->
-            if I.(i = header.Header.id.index) then
-              let* res = aux indices' published_slots' in
-              mk_published header publisher status :: res |> ok
-            else if I.(i < header.Header.id.index) then
-              let* res = aux indices' slots in
-              mk_unpublished i :: res |> ok
-            else
-              (* [i > header.Header.id.index] *)
-              tzfail Add_element_in_slots_skip_list_violates_ordering
+      let* slot_contents =
+        if fill_unpublished_gaps then
+          (* Fill gaps with Unpublished cells *)
+          let all_slot_indices = I.all_slots ~number_of_slots in
+          let rec aux indices provided_slots =
+            match (indices, provided_slots) with
+            | _, [] ->
+                (* All remaining indices become Unpublished *)
+                List.map mk_unpublished indices |> ok
+            | [], _ :: _ ->
+                (* Provided slots exceed number_of_slots *)
+                tzfail Add_element_in_slots_skip_list_violates_ordering
+            | i :: indices', (header, publisher, status_opt) :: provided_slots'
+              ->
+                if I.(i = header.Header.id.index) then
+                  (* This index has a provided slot *)
+                  match status_opt with
+                  | Some status ->
+                      (* Published slot with status: add Published cell *)
+                      let* res = aux indices' provided_slots' in
+                      let cell = mk_published header publisher status in
+                      cell :: res |> ok
+                  | None ->
+                      (* Published slot without status: skip it (don't add any cell). *)
+                      aux indices' provided_slots'
+                else if I.(i < header.Header.id.index) then
+                  (* Gap: create Unpublished for this index *)
+                  let* res = aux indices' provided_slots in
+                  mk_unpublished i :: res |> ok
+                else
+                  (* i > header.Header.id.index: ordering violation *)
+                  tzfail Add_element_in_slots_skip_list_violates_ordering
+          in
+          aux all_slot_indices slots
+        else
+          (* No gap filling: only process provided slots *)
+          let* () =
+            List.iter_e
+              (fun (slot_header, _publisher, _status_opt) ->
+                error_unless
+                  Raw_level_repr.(
+                    published_level = slot_header.Header.id.published_level)
+                  Add_element_in_slots_skip_list_violates_ordering)
+              slots
+          in
+          List.map_e
+            (fun (header, publisher, status_opt) ->
+              match status_opt with
+              | Some status -> return (mk_published header publisher status)
+              | None ->
+                  (* This shouldn't happen when fill_unpublished_gaps = false,
+                     but if it does, we fail gracefully *)
+                  tzfail Add_element_in_slots_skip_list_violates_ordering)
+            slots
       in
-      let* slot_headers = aux all_slot_indices slot_headers_with_statuses in
-      List.fold_left_e (add_cell ~number_of_slots) (t, cache) slot_headers
+      List.fold_left_e (add_cell ~number_of_slots) (t, cache) slot_contents
 
     (* Dal proofs section *)
 

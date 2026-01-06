@@ -337,14 +337,21 @@ let update_skip_list ctxt availability_history newly_attested ~current_level
               (List.length slot_headers_statuses)
               Raw_level_repr.pp
               published_level ;
+            let slots =
+              List.map
+                (fun (header, publisher, status) ->
+                  (header, publisher, Some status))
+                slot_headers_statuses
+            in
             let*? slots_history, cache =
-              Dal_slot_repr.History.update_skip_list_with_published
+              Dal_slot_repr.History.update_skip_list
                 slots_history
                 cache
-                slot_headers_statuses
                 ~published_level
                 ~number_of_slots
                 ~attestation_lag:(Dynamic attestation_lag)
+                ~slots
+                ~fill_unpublished_gaps:false
             in
             return (slots_history, cache))
       newly_attested
@@ -354,14 +361,23 @@ let update_skip_list ctxt availability_history newly_attested ~current_level
   let published_headers =
     match published_slots_opt with None -> [] | Some v -> v
   in
+  (* For newly published slots at [current_level], pass [status = None] so they
+     are skipped. Cells will be added for them later when their attestation
+     status is known. *)
+  let slots =
+    List.map
+      (fun (header, publisher) -> (header, publisher, None))
+      published_headers
+  in
   let*? slots_history, cache =
-    Dal_slot_repr.History.update_skip_list_with_unpublished
+    Dal_slot_repr.History.update_skip_list
       slots_history
       cache
       ~published_level:current_level
       ~number_of_slots
       ~attestation_lag:(Dynamic 0)
-      ~published_headers
+      ~slots
+      ~fill_unpublished_gaps:true
   in
   Logging.log
     Notice
@@ -538,21 +554,36 @@ let finalize_pending_slot_headers ctxt ~number_of_slots ~get_attester_shards =
                   (slot, slot_publisher, status))
                 published_headers
             in
-            Dal_slot_repr.History.update_skip_list_with_both
+            let slots =
+              List.map
+                (fun (header, publisher, status) ->
+                  (header, publisher, Some status))
+                slot_headers_statuses
+            in
+            Dal_slot_repr.History.update_skip_list
               slots_history
               cache
               ~published_level
-              ~attestation_lag
               ~number_of_slots
-              slot_headers_statuses
+              ~attestation_lag
+              ~slots
+              ~fill_unpublished_gaps:true
           else
-            Dal_slot_repr.History.update_skip_list_with_unpublished
+            (* For published slots that haven't reached the attestation
+               deadline, pass [status = None] to skip adding cells for them. *)
+            let slots =
+              List.map
+                (fun (header, publisher) -> (header, publisher, None))
+                published_headers
+            in
+            Dal_slot_repr.History.update_skip_list
               slots_history
               cache
               ~published_level
               ~number_of_slots
               ~attestation_lag
-              ~published_headers
+              ~slots
+              ~fill_unpublished_gaps:true
         in
         let*! ctxt = remove_old_headers ctxt ~published_level in
         loop (Raw_level_repr.succ published_level) (ctxt, slots_history, cache)

@@ -71,13 +71,14 @@ struct
     let* _data, _poly, slot = mk_slot ~level ~index () in
     let@ result =
       Hist.(
-        update_skip_list_with_published
+        update_skip_list
           skip_list
           (History_cache.empty ~capacity:0L)
           ~published_level:level
-          [(slot, Contract_repr.zero, mk_attested)]
           ~number_of_slots:Parameters.dal_parameters.number_of_slots
-          ~attestation_lag:Legacy)
+          ~attestation_lag:Legacy
+          ~slots:[(slot, Contract_repr.zero, Some mk_attested)]
+          ~fill_unpublished_gaps:false)
     in
     check_result result
 
@@ -195,28 +196,19 @@ struct
     let open Lwt_result_wrap_syntax in
     let* _slot_data, polynomial, slot = mk_slot ~level ?index () in
     let number_of_slots = Parameters.dal_parameters.number_of_slots in
+    (* Add the published slot and fill all other slot indices with
+       [Unpublished] entries. This is needed for the search function to find
+       entries for unconfirmed slots. *)
     let*?@ skip_list, cache =
       Hist.(
-        update_skip_list_with_published
-          ~number_of_slots
+        update_skip_list
           genesis_history
           genesis_history_cache
           ~published_level:level
-          [(slot, Contract_repr.zero, mk_attested)]
-          ~attestation_lag:Legacy)
-    in
-    (* Also add [Unpublished] entries for all other slot indices at this
-       level. This is needed for the search function to find entries for
-       unconfirmed slots. *)
-    let*?@ skip_list, cache =
-      Hist.(
-        update_skip_list_with_unpublished
-          skip_list
-          cache
-          ~published_level:level
-          ~attestation_lag:Legacy
           ~number_of_slots
-          ~published_headers:[(slot, Contract_repr.zero)])
+          ~attestation_lag:Legacy
+          ~slots:[(slot, Contract_repr.zero, Some mk_attested)]
+          ~fill_unpublished_gaps:true)
     in
     let* page_info, page_id = mk_page_info slot polynomial in
     produce_and_verify_proof

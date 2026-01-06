@@ -218,14 +218,21 @@ let gen_dal_slots_history () =
               if c <> 0 then c else Index.compare a.index b.index)
             slot_headers
         in
+        let slots =
+          List.map
+            (fun (header, publisher, status) ->
+              (header, publisher, Some status))
+            slot_headers
+        in
         History.(
-          update_skip_list_with_published
-            ~number_of_slots
+          update_skip_list
             history
             (History_cache.empty ~capacity:0L)
             ~published_level
-            slot_headers
-            ~attestation_lag:Legacy)
+            ~number_of_slots
+            ~attestation_lag:Legacy
+            ~slots
+            ~fill_unpublished_gaps:false)
         |> function
         | Ok (history, _cache) -> loop history llist
         | Error e ->
