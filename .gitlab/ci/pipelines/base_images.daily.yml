@@ -56,7 +56,7 @@ oc.base-images.debian:
   variables:
     DOCKER_VERSION: 24.0.7
     DISTRIBUTION: debian
-    IMAGE_PATH: debian
+    IMAGE_PATH: debian:$RELEASE
     PLATFORM: linux/amd64,linux/arm64
     VERSION: "1.0"
   parallel:
@@ -95,7 +95,7 @@ oc.base-images.ubuntu:
   variables:
     DOCKER_VERSION: 24.0.7
     DISTRIBUTION: ubuntu
-    IMAGE_PATH: ubuntu
+    IMAGE_PATH: ubuntu:$RELEASE
     PLATFORM: linux/amd64,linux/arm64
     VERSION: "1.0"
   parallel:
@@ -134,7 +134,7 @@ oc.base-images.fedora:
   variables:
     DOCKER_VERSION: 24.0.7
     DISTRIBUTION: fedora
-    IMAGE_PATH: fedora
+    IMAGE_PATH: fedora:$RELEASE
     PLATFORM: linux/amd64,linux/arm64
     VERSION: "1.0"
   parallel:

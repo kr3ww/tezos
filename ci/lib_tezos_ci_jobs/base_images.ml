@@ -96,9 +96,13 @@ let jobs =
     let variables =
       [
         ("DISTRIBUTION", image_name);
+        (* if the base name is passed explicitely, then we assume is a
+           fully qualified image, otherwise we add the release component
+           to the image name *)
         ( "IMAGE_PATH",
-          if Option.is_none base_name then image_name else Option.get base_name
-        );
+          if Option.is_none base_name then
+            Format.asprintf "%s:$RELEASE" image_name
+          else Option.get base_name );
         ("PLATFORM", platform);
         ("VERSION", Images.Base_images.(Format.asprintf "%a" version_pp version));
       ]
