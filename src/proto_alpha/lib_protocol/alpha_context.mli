@@ -2904,6 +2904,8 @@ module Dal : sig
     number_of_shards : int;
   }
 
+  val legacy_attestation_lag : int
+
   type cryptobox
 
   val make : context -> (context * cryptobox) tzresult
@@ -3073,6 +3075,16 @@ module Dal : sig
     val pp : Format.formatter -> t -> unit
 
     val equal : t -> t -> bool
+
+    (** A page from an attested slot, identified by its page ID and the
+        attestation lag that was in effect when the slot was attested. *)
+    type attested = {page_id : t; attestation_lag : int}
+
+    val attested_encoding : attested Data_encoding.t
+
+    val attested_equal : attested -> attested -> bool
+
+    val pp_attested : Format.formatter -> attested -> unit
   end
 
   (** This module re-exports definitions from {!Dal_slot_repr},
@@ -3168,8 +3180,6 @@ module Dal : sig
     type attestation_lag_kind = Legacy | Dynamic of int
 
     val attestation_lag_value : attestation_lag_kind -> int
-
-    val legacy_attestation_lag : int
 
     type cell_id = {
       header_id : Slot.Header.id;
@@ -3574,7 +3584,7 @@ module Sc_rollup : sig
   type reveal =
     | Reveal_raw_data of Sc_rollup_reveal_hash.t
     | Reveal_metadata
-    | Request_dal_page of Dal.Page.t
+    | Request_dal_page of Dal.Page.attested
     | Request_adal_page of {
         page_id : Dal.Page.t;
         attestation_threshold_percent : int;

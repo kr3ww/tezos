@@ -432,7 +432,8 @@ let reveals config request =
       Stdlib.failwith
         "The kernel tried to request DAL parameters, but this is not yet \
          supported by the debugger."
-  | Request_dal_page {slot_id = {published_level; index}; page_index} ->
+  | Request_dal_page
+      {page_id = {slot_id = {published_level; index}; page_index}; _} ->
       request_dal_page config num_retries published_level index page_index
   | Request_adal_page _ ->
       (* ADAL/FIXME: https://gitlab.com/tezos/tezos/-/milestones/410

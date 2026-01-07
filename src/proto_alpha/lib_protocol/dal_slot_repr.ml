@@ -192,6 +192,9 @@ module Shard_with_proof = struct
     | Error `Decoding_error -> error Dal_encoding_error_in_share_is_trap
 end
 
+(** The legacy attestation lag used in protocols up to T. *)
+let legacy_attestation_lag = 8
+
 module Page = struct
   type content = Bytes.t
 
@@ -282,6 +285,43 @@ module Page = struct
     Data_encoding.Json.pp
       fmt
       (Data_encoding.Json.construct proof_encoding proof)
+
+  (** A page from an attested slot, identified by its page ID and the
+      attestation lag that was in effect when the slot was attested.
+      The [attestation_lag] enables direct skip list lookup without
+      range-check ambiguity. *)
+  type attested = {page_id : t; attestation_lag : int}
+
+  (** Create an [attested] value from a [page_id] using the legacy attestation
+      lag. *)
+  let attested_of_page_id page_id =
+    {page_id; attestation_lag = legacy_attestation_lag}
+
+  let attested_encoding =
+    let open Data_encoding in
+    conv
+      (fun {
+             page_id = {slot_id = {published_level; index}; page_index};
+             attestation_lag;
+           }
+         -> (published_level, index, page_index, attestation_lag))
+      (fun (published_level, index, page_index, attestation_lag) ->
+        {
+          page_id = {slot_id = {published_level; index}; page_index};
+          attestation_lag;
+        })
+      (obj4
+         (req "published_level" Raw_level_repr.encoding)
+         (req "slot_index" Slot_index.encoding)
+         (req "page_index" Index.encoding)
+         (req "attestation_lag" uint8))
+
+  let attested_equal a1 a2 =
+    equal a1.page_id a2.page_id
+    && Compare.Int.equal a1.attestation_lag a2.attestation_lag
+
+  let pp_attested fmt {page_id; attestation_lag} =
+    Format.fprintf fmt "%a (lag: %d)" pp page_id attestation_lag
 end
 
 module Slot_market = struct
@@ -337,8 +377,7 @@ module History = struct
 
   type attestation_lag_kind = Legacy | Dynamic of int
 
-  (** The legacy attestation lag used by mainnet, ghostnet and shadownet *)
-  let legacy_attestation_lag = 8
+  let legacy_attestation_lag = legacy_attestation_lag
 
   let attestation_lag_value = function
     | Legacy -> legacy_attestation_lag

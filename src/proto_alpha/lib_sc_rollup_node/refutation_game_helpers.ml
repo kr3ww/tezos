@@ -71,7 +71,10 @@ let page_info_from_pvm_state constants (node_ctxt : _ Node_context.t)
       (Ctxt_wrapper.of_node_pvmstate start_state)
   in
   match input_request with
-  | Sc_rollup.(Needs_reveal (Request_dal_page page_id)) -> (
+  | Sc_rollup.(Needs_reveal (Request_dal_page {page_id; attestation_lag = _}))
+    -> (
+      (* Note: attestation_lag is used in Sc_rollup_proof.produce via the
+         PVM's input request. Here we only fetch page content and KZG proof. *)
       let Dal.Page.{slot_id; page_index} = page_id in
       let* page_content_opt =
         Dal_pages_request.page_content

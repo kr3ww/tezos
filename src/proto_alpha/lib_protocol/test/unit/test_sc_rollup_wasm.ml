@@ -362,13 +362,18 @@ let test_reveal_host_function_can_request_dal_pages () =
   in
   let request_dal_module level slot_index page_index payload_addr
       destination_addr max_bytes =
-    let payload_value =
-      Sc_rollup.Request_dal_page
+    let page_id =
+      Dal.Page.
         {
           slot_id =
             {published_level = Raw_level.of_int32_exn level; index = slot_index};
           page_index;
         }
+    in
+    (* Use legacy attestation lag for tests *)
+    let payload_value =
+      Sc_rollup.Request_dal_page
+        {page_id; attestation_lag = Dal.legacy_attestation_lag}
     in
     let payload =
       Data_encoding.Binary.to_string_exn Sc_rollup.reveal_encoding payload_value

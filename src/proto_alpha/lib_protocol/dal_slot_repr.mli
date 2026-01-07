@@ -36,6 +36,10 @@ type parameters = Dal.parameters = {
 (** An encoding for values of type {!parameters}. *)
 val parameters_encoding : parameters Data_encoding.t
 
+(** Value of the attestation lag used by protocols prior to T. It's the same on
+    all the networks we upgrade (e.g., mainnet, ghostnet and shadownet). *)
+val legacy_attestation_lag : int
+
 (** Slot header representation for the data-availability layer.
 
     {1 Overview}
@@ -226,6 +230,24 @@ module Page : sig
 
   (** pretty-printer for values of type {!t}. *)
   val pp : Format.formatter -> t -> unit
+
+  (** A page from an attested slot, identified by its page ID and the
+      attestation lag that was in effect when the slot was attested.
+      The [attestation_lag] enables direct skip list lookup without
+      range-check ambiguity. *)
+  type attested = {page_id : t; attestation_lag : int}
+
+  (** Create an [attested] from a [page_id] using the legacy attestation lag. *)
+  val attested_of_page_id : t -> attested
+
+  (** Encoding for {!attested}. *)
+  val attested_encoding : attested Data_encoding.t
+
+  (** Equality function for {!attested}. *)
+  val attested_equal : attested -> attested -> bool
+
+  (** Pretty-printer for {!attested}. *)
+  val pp_attested : Format.formatter -> attested -> unit
 end
 
 (** Only one slot header is accepted per slot index. If two slots
@@ -295,10 +317,6 @@ module History : sig
   (** Returns the value of attestation_lag parameter based on the given
       attestation_lag_kind. *)
   val attestation_lag_value : attestation_lag_kind -> int
-
-  (** Value of the attestation lag used by protocols prior to T. It's the same
-      on all the networks we upgrade (e.g., mainnet, ghostnet and shadownet). *)
-  val legacy_attestation_lag : int
 
   (** Identify a cell not only by its published_level + slot_index (Header.id),
       but also by the attestation lag that applied when it was attested. *)

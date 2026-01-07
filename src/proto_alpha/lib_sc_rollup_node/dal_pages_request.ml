@@ -272,7 +272,7 @@ let get_slot_header_attestation_info (Node_context.{cctxt; _} as node_ctxt)
         SI.add dal_constants.attestation_lag
         |>
         (* Add legacy lag if not already present *)
-        SI.add Dal.Slots_history.legacy_attestation_lag
+        SI.add Dal.legacy_attestation_lag
       in
       let* res =
         List.fold_left_es
@@ -431,7 +431,7 @@ let may_be_valid_in_our_range_of_lags chain_id ~number_of_slots ~number_of_pages
      precise check will be performed later using the exact attestation lag. The
      exact lag will be fetched from DAL (either already indexed, or indexed
      within at most [max_dal_attestation_lag] L1 blocks). *)
-  let max_dal_attestation_lag = Dal.Slots_history.legacy_attestation_lag in
+  let max_dal_attestation_lag = Dal.legacy_attestation_lag in
   page_id_is_valid ~dal_attestation_lag:0
   || page_id_is_valid ~dal_attestation_lag:max_dal_attestation_lag
 
