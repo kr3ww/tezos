@@ -141,7 +141,7 @@ let send_transaction_and_wait ~infos ~gas_limit ~from ~to_ ~value =
   let* () =
     transfer
       ~callback:(function
-        | `Accepted -> Lwt.return_unit
+        | `Accepted | `Included -> Lwt.return_unit
         | `Confirmed ->
             Lwt.wakeup waker (Ok ()) ;
             Lwt.return_unit
@@ -225,6 +225,14 @@ let retry_transfer ?confirmation_wakener ~start ~infos ~gas_limit ~nonce
                 (Transaction_object.hash tx_object)
                 (Ptime_clock.now ()))
             ic_data ;
+          return_unit
+      | `Included ->
+          let end_ = Time.System.now () in
+          let* () =
+            Floodgate_events.transaction_included
+              account
+              Ptime.(diff end_ start)
+          in
           return_unit
       | `Refused ->
           let* () = Floodgate_events.transaction_refused account in
@@ -377,7 +385,7 @@ let wait_for_receipt ~rpc_endpoint ?to_ ?(value = Z.zero) ?data ?nonce
                 "Could not get the transaction receipt: transaction was \
                  dropped]") ;
         return_unit
-    | `Accepted -> return_unit
+    | `Included | `Accepted -> return_unit
     | `Confirmed ->
         Account.debit from Z.(value + fees) ;
         Account.increment_nonce from ;
@@ -704,6 +712,7 @@ let start_blueprint_follower ~relay_endpoint ~rpc_endpoint ?ic_data () =
       ic_bench_csv ?ic_data () ;
       return_unit)
     ~on_inclusion:(fun _ hash ->
+      let* () = Tx_container.included_transaction hash in
       match ic_data with
       | Some {ic_bench; _} ->
           Stdlib.Hashtbl.add ic_bench.included hash (Ptime_clock.now ()) ;

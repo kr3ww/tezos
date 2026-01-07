@@ -833,7 +833,7 @@ let wait_confirmation_callback wait_confirmation_wakener =
   let () =
     let open Result_syntax in
     match status with
-    | `Accepted -> ()
+    | `Accepted | `Included -> ()
     | `Confirmed -> Lwt.wakeup wait_confirmation_wakener (return return_unit)
     | `Dropped ->
         Lwt.wakeup wait_confirmation_wakener
@@ -1720,6 +1720,7 @@ let dispatch_private_request (type f) ~websocket
                     Lwt.return_unit
                 | (`Dropped | `Confirmed) as status ->
                     wait_confirmation_callback wait_confirmation_wakener status
+                | `Included -> Lwt.return_unit
               in
               let* () = Tx_container.add_pending_callback hash ~callback in
               let wait_on_confirmation () =

@@ -81,6 +81,16 @@ let transaction_confirmed =
     ("address", Ethereum_types.address_encoding)
     ("duration", Time.System.Span.encoding)
 
+let transaction_included =
+  declare_2
+    ~section
+    ~name:"transaction_included"
+    ~msg:"Transaction from {address} included in {duration}"
+    ~level:Info
+    ~pp2:Ptime.Span.pp
+    ("address", Ethereum_types.address_encoding)
+    ("duration", Time.System.Span.encoding)
+
 let transaction_refused =
   declare_1
     ~section
@@ -188,6 +198,9 @@ let spam_started address = emit spam_started address
 let setup_completed () = emit setup_completed ()
 
 let injecting_transactions n = emit injecting_transactions n
+
+let transaction_included account duration =
+  emit transaction_included (Account.address_et account, duration)
 
 let transaction_confirmed account duration =
   emit transaction_confirmed (Account.address_et account, duration)

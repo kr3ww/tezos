@@ -26,6 +26,8 @@ val received_blueprint : Ethereum_types.quantity -> unit Lwt.t
     spam the Etherlink network. *)
 val spam_started : Ethereum_types.address -> unit Lwt.t
 
+val transaction_included : Account.t -> Ptime.Span.t -> unit Lwt.t
+
 (** [transaction_confirmed account duration] advertises that a transaction from
     [account] has been seen in a blueprint, [duration] seconds after it has
     been accepted by the relay endpoint. *)

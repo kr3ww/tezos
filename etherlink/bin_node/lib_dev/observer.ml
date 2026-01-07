@@ -121,9 +121,14 @@ let on_next_block_info timestamp number =
   let* () = Evm_context.next_block_info timestamp number in
   return_unit
 
-let on_inclusion (txn : Broadcast.transaction) hash =
+let on_inclusion (type f) (tx_container : f Services_backend_sig.tx_container)
+    (txn : Broadcast.transaction) hash =
   let open Lwt_result_syntax in
+  let (module Tx_container) =
+    Services_backend_sig.tx_container_module tx_container
+  in
   Broadcast.notify_inclusion txn hash ;
+  let* () = Tx_container.included_transaction hash in
   let*! () = Events.inclusion hash in
   let* opt_receipt = Evm_context.execute_single_transaction txn hash in
   Option.iter
@@ -399,7 +404,7 @@ let main ?network ?kernel_path ~(config : Configuration.t) ~no_sync
       ~on_new_blueprint:(on_new_blueprint tx_container evm_node_endpoint)
       ~on_finalized_levels:(on_finalized_levels ~rollup_node_tracking)
       ~on_next_block_info
-      ~on_inclusion
+      ~on_inclusion:(on_inclusion tx_container)
       ~on_dropped:(fun hash reason ->
         Broadcast.notify_transaction_result {hash; result = Error reason} ;
         let* () = Tx_container.dropped_transaction ~dropped_tx:hash ~reason in

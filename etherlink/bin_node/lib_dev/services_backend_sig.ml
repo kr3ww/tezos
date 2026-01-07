@@ -195,7 +195,7 @@ type endpoint =
     (* Use an active websocket client to push transactions in real time *)
   | Block_producer (* Inject transactions directly into the block producer. *)
 
-type callback_status = [`Accepted | `Confirmed | `Dropped | `Refused]
+type callback_status = [`Accepted | `Included | `Confirmed | `Dropped | `Refused]
 
 type 'a variant_callback = 'a -> unit Lwt.t
 
@@ -275,6 +275,8 @@ module type Tx_container = sig
   (** [is_locked] checks if the queue is locked. *)
   val is_locked : unit -> bool tzresult Lwt.t
 
+  val included_transaction : Ethereum_types.hash -> unit tzresult Lwt.t
+
   (** The Tx_queue has a table of pending transactions. There are two
       ways for transactions to be removed from this table; either they
       are confirmed because they have been seen in a block or they are
@@ -305,7 +307,7 @@ module type Tx_container = sig
       called when the transaction is either confirmed or dropped. *)
   val add_pending_callback :
     Ethereum_types.hash ->
-    callback:[`Confirmed | `Dropped | `Missing] variant_callback ->
+    callback:[`Included | `Confirmed | `Dropped | `Missing] variant_callback ->
     unit tzresult Lwt.t
 
   (** The Tx_pool pops transactions until the sum of the sizes of the

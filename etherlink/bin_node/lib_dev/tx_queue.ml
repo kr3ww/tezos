@@ -14,7 +14,7 @@ type parameters = {
 
 type queue_variant = [`Accepted | `Refused]
 
-type pending_variant = [`Confirmed | `Dropped]
+type pending_variant = [`Included | `Confirmed | `Dropped]
 
 type all_variant = Services_backend_sig.callback_status
 
@@ -226,6 +226,8 @@ struct
              }
               : pending_request)
 
+    let find htbl (Hash (Hex hash)) = S.find htbl hash
+
     let pop htbl (Hash (Hex hash)) =
       match S.find htbl hash with
       | Some pending ->
@@ -368,6 +370,10 @@ struct
             [`Keep of 'a | `Drop of string | `Stop] tzresult Lwt.t;
         }
           -> ((string * Tx.t) list, tztrace) t
+      | Included_transaction : {
+          included_tx : Ethereum_types.hash;
+        }
+          -> (unit, tztrace) t
       | Confirm_transactions : {
           confirmed_txs : Ethereum_types.hash Seq.t;
           clear_pending_queue_after : bool;
@@ -395,6 +401,7 @@ struct
       | Content -> "Content"
       | Size_info -> "Size_info"
       | Pop_transactions _ -> "Pop_transactions"
+      | Included_transaction _ -> "Included_transaction"
       | Confirm_transactions _ -> "Confirm_transactions"
       | Dropped_transaction _ -> "Dropped_transaction"
       | Drop_stale_transactions -> "Drop_stale_transactions"
@@ -530,6 +537,17 @@ struct
             (fun _ -> assert false);
           case
             Json_only
+            ~title:"Included_transaction"
+            (obj2
+               (req "request" (constant "included_transaction"))
+               (req "included_tx" Ethereum_types.hash_encoding))
+            (function
+              | View (Included_transaction {included_tx}) ->
+                  Some ((), included_tx)
+              | _ -> None)
+            (fun _ -> assert false);
+          case
+            Json_only
             ~title:"Confirm_transactions"
             (obj3
                (req "request" (constant "confirm_transactions"))
@@ -589,6 +607,7 @@ struct
       | Size_info -> fprintf fmt "Size_info"
       | Pop_transactions {validation_state = _; validate_tx = _} ->
           fprintf fmt "Popping transactions with validation function"
+      | Included_transaction _ -> fprintf fmt "Including transaction"
       | Confirm_transactions _ -> fprintf fmt "Confirming transactions"
       | Dropped_transaction _ -> fprintf fmt "Dropping transaction"
       | Drop_stale_transactions -> fprintf fmt "Drop_stale_transactions"
@@ -858,50 +877,61 @@ struct
       return @@ List.rev rev_selected
 
     let pending_callback state ~tx_nonce ~addr ~tx_object ~caller_callback =
-     fun (reason : pending_variant) ->
-      let open Lwt_syntax in
-      let* res =
-        match reason with
-        | `Dropped ->
-            let* () =
-              Tx_queue_events.transaction_dropped
-                (Tx.hash_of_tx_object tx_object)
-            in
-            return
-            @@ Address_nonce.remove
-                 state.address_nonce
-                 ~addr
-                 ~nonce:tx_nonce
-                 ~rm:Tx.bitset_remove_nonce
-        | `Confirmed ->
-            let* () =
-              Tx_queue_events.transaction_confirmed
-                (Tx.hash_of_tx_object tx_object)
-            in
-            return
-            @@ Address_nonce.confirm_nonce
-                 state.address_nonce
-                 ~addr
-                 ~nonce:tx_nonce
-                 ~next:Tx.next_nonce
-      in
-      let* () =
-        match res with
-        | Ok () -> return_unit
-        | Error errs -> Tx_queue_events.callback_error errs
-      in
-      Transactions_per_addr.decrement
-        state.tx_per_address
-        (Tx.from_address_of_tx_object tx_object) ;
-      Transaction_objects.remove
-        state.tx_object
-        (Tx.hash_of_tx_object tx_object) ;
-      Lwt.dont_wait
-        (fun () -> caller_callback (reason :> all_variant))
-        (fun exn ->
-          Tx_queue_events.callback_error__dont_wait__use_with_care
-            [Error_monad.error_of_exn exn]) ;
-      Lwt.return_unit
+      function
+      | (`Included : pending_variant) ->
+          (* Included is an intermediate status: the transaction is in a
+             blueprint but not yet confirmed. Only notify the caller, don't
+             do any cleanup - the transaction stays in the pending queue. *)
+          Lwt.dont_wait
+            (fun () -> caller_callback `Included)
+            (fun exn ->
+              Tx_queue_events.callback_error__dont_wait__use_with_care
+                [Error_monad.error_of_exn exn]) ;
+          Lwt.return_unit
+      | (`Dropped | `Confirmed) as reason ->
+          let open Lwt_syntax in
+          let* res =
+            match reason with
+            | `Dropped ->
+                let* () =
+                  Tx_queue_events.transaction_dropped
+                    (Tx.hash_of_tx_object tx_object)
+                in
+                return
+                @@ Address_nonce.remove
+                     state.address_nonce
+                     ~addr
+                     ~nonce:tx_nonce
+                     ~rm:Tx.bitset_remove_nonce
+            | `Confirmed ->
+                let* () =
+                  Tx_queue_events.transaction_confirmed
+                    (Tx.hash_of_tx_object tx_object)
+                in
+                return
+                @@ Address_nonce.confirm_nonce
+                     state.address_nonce
+                     ~addr
+                     ~nonce:tx_nonce
+                     ~next:Tx.next_nonce
+          in
+          let* () =
+            match res with
+            | Ok () -> return_unit
+            | Error errs -> Tx_queue_events.callback_error errs
+          in
+          Transactions_per_addr.decrement
+            state.tx_per_address
+            (Tx.from_address_of_tx_object tx_object) ;
+          Transaction_objects.remove
+            state.tx_object
+            (Tx.hash_of_tx_object tx_object) ;
+          Lwt.dont_wait
+            (fun () -> caller_callback (reason :> all_variant))
+            (fun exn ->
+              Tx_queue_events.callback_error__dont_wait__use_with_care
+                [Error_monad.error_of_exn exn]) ;
+          return_unit
 
     let queue_callback state ~tx_nonce ~addr ~tx_object ~pending_callback
         ~caller_callback =
@@ -1229,6 +1259,13 @@ struct
           protect @@ fun () ->
           if is_locked state then return []
           else pop_queue_until state ~validate_tx ~validation_state
+      | Included_transaction {included_tx} -> (
+          protect @@ fun () ->
+          let callback = Pending_transactions.find state.pending included_tx in
+          match callback with
+          | Some {pending_callback; _} ->
+              Lwt_result.ok (pending_callback `Included)
+          | None -> return_unit)
       | Confirm_transactions {confirmed_txs; clear_pending_queue_after} ->
           protect @@ fun () ->
           let*! () =
@@ -1441,6 +1478,11 @@ struct
       loop ()
     in
     loop ()
+
+  let included_transaction hash =
+    let open Lwt_result_syntax in
+    let*? w = Lazy.force worker in
+    push_request w (Included_transaction {included_tx = hash})
 
   let confirm_transactions ~clear_pending_queue_after ~confirmed_txs =
     let open Lwt_result_syntax in

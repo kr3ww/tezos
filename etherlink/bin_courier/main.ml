@@ -207,6 +207,7 @@ let withdraw ~container ~endpoint ~infos value from receiver =
   let txn_hash = Transaction_object.hash transaction_object in
   let callback reason =
     match reason with
+    | `Included -> Lwt.return_unit
     | `Confirmed ->
         let*! () = Events.confirmed_withdrawal () in
         Lwt.wakeup rwaker (Ok ()) ;

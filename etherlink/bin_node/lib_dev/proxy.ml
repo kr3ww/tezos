@@ -80,6 +80,8 @@ let container_forward_tx (type f) ~(chain_family : f L2_types.chain_family)
         Lwt_result.return
           Metrics.Tx_pool.{number_of_addresses = 0; number_of_transactions = 0}
 
+      let included_transaction _ = Lwt_result_syntax.return_unit
+
       let confirm_transactions ~clear_pending_queue_after:_ ~confirmed_txs:_ =
         Lwt_result_syntax.return_unit
 

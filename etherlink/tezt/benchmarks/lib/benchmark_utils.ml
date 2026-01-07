@@ -375,7 +375,7 @@ let call ~container infos rpc_node contract sender ?gas_limit ?nonce
   let fees = Z.(gas_limit * infos.Network_info.base_fee_per_gas) in
   let callback status =
     match status with
-    | `Accepted -> unit
+    | `Accepted | `Included -> unit
     | (`Refused | `Dropped | `Confirmed) as status ->
         let c =
           match status with
