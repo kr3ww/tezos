@@ -97,7 +97,13 @@ oc.base-images.rust:
   - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
   needs:
-  - oc.base-images
+    - job: oc.base-images
+      parallel:
+        matrix:
+          - FLAVOR: debian
+            RELEASE: trixie
+            DOCKERFILE_EXT: debian
+            PATH_PREFIX: ""
   dependencies: []
   timeout: 60 minutes
   interruptible: false
