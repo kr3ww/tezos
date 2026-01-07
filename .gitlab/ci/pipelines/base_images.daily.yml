@@ -172,6 +172,8 @@ oc.base-images.debian-homebrew:
         matrix:
           - FLAVOR: debian
             RELEASE: trixie
+            DOCKERFILE_EXT: debian
+            PATH_PREFIX: ""
   dependencies: []
   timeout: 60 minutes
   interruptible: false
