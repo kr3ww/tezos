@@ -9,6 +9,8 @@ open Gitlab_ci.Types
 open Gitlab_ci.Util
 open Tezos_ci
 
+let release_envvar = "RELEASE"
+
 let debian_releases = ["unstable"; "bookworm"; "trixie"]
 
 let ubuntu_releases = ["noble"; "jammy"; "plucky"]
@@ -89,7 +91,7 @@ let jobs =
            to the image name *)
         ( "IMAGE_PATH",
           if Option.is_none base_name then
-            Format.asprintf "%s:$RELEASE" image_name
+            Format.asprintf "%s:$%s" image_name release_envvar
           else Option.get base_name );
         ("PLATFORM", platform);
         ("VERSION", Images.Base_images.(Format.asprintf "%a" version_pp version));
@@ -105,7 +107,7 @@ let jobs =
           job_rule ~changes:(Changeset.encode changes) ~when_:On_success ();
           job_rule ~if_:Rules.force_rebuild ~when_:On_success ();
         ]
-      ~parallel:(Matrix [[("RELEASE", releases)] @ tags])
+      ~parallel:(Matrix [[(release_envvar, releases)] @ tags])
       ~tag:(if emulated then Gcp_very_high_cpu else Dynamic)
       ?dependencies
       [Printf.sprintf "scripts/ci/build-base-images.sh %s" dockerfile]
@@ -173,7 +175,7 @@ let jobs =
         ~dependencies:(Dependent [Job images])
         ~variables:
           [
-            ("RELEASE", "trixie");
+            (release_envvar, "trixie");
             ( "VERSION",
               Images.Base_images.(
                 Format.asprintf "%a" version_pp rust_toolchain_version) );
