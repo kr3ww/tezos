@@ -204,6 +204,7 @@ struct
     let*!@ res =
       Hist.produce_proof
         params
+        ~dal_attestation_lag:8
         ~page_id_is_valid:(fun ~dal_attestation_lag:_ _page_id -> true)
         ~page_info
         ~attestation_threshold_percent:None
@@ -220,10 +221,11 @@ struct
         let@ res =
           Hist.verify_proof
             params
+            ~dal_attestation_lag:8
+            ~page_id_is_valid:(fun ~dal_attestation_lag:_ _page_id -> true)
             page_id
             skip_list
             proof
-            ~page_id_is_valid:(fun ~dal_attestation_lag:_ _page_id -> true)
         in
         check_verify res page_info
 

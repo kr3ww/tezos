@@ -506,6 +506,7 @@ module History : sig
       in particular across protocol migrations that decrease the lag. *)
   val produce_proof :
     parameters ->
+    dal_attestation_lag:int ->
     page_id_is_valid:(dal_attestation_lag:int -> Page.t -> bool) ->
     attestation_threshold_percent:int option ->
     restricted_commitments_publishers:Contract_repr.t list option ->
@@ -531,6 +532,7 @@ module History : sig
       list is returned, alongside the page's bytes if the slot is attested. *)
   val verify_proof :
     parameters ->
+    dal_attestation_lag:int ->
     page_id_is_valid:(dal_attestation_lag:int -> Page.t -> bool) ->
     Page.t ->
     t ->

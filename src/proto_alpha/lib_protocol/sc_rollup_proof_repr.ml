@@ -293,15 +293,13 @@ module Dal_helpers = struct
          ~dal_attested_slots_validity_lag
 
   let verify ~metadata ~dal_activation_level ~dal_number_of_slots
-      ~import_inbox_level dal_parameters page_id dal_snapshot proof
-      ~dal_attested_slots_validity_lag =
+      ~dal_attestation_lag ~import_inbox_level dal_parameters page_id
+      dal_snapshot proof ~dal_attested_slots_validity_lag =
     let open Result_syntax in
     let* input_opt =
       Dal_slot_repr.History.verify_proof
         dal_parameters
-        page_id
-        dal_snapshot
-        proof
+        ~dal_attestation_lag
         ~page_id_is_valid:
           (page_id_is_valid
              dal_parameters
@@ -311,32 +309,37 @@ module Dal_helpers = struct
              ~import_inbox_level
              ~dal_number_of_slots
              ~dal_attested_slots_validity_lag)
+        page_id
+        dal_snapshot
+        proof
     in
     return_some (Sc_rollup_PVM_sig.Reveal (Dal_page input_opt))
 
   let produce ~metadata ~dal_activation_level ~dal_number_of_slots
-      ~import_inbox_level dal_parameters ~attestation_threshold_percent
-      ~restricted_commitments_publishers page_id ~page_info ~get_history
-      confirmed_slots_history ~dal_attested_slots_validity_lag =
+      ~dal_attestation_lag ~import_inbox_level dal_parameters
+      ~attestation_threshold_percent ~restricted_commitments_publishers page_id
+      ~page_info ~get_history confirmed_slots_history
+      ~dal_attested_slots_validity_lag =
     let open Lwt_result_syntax in
     let* proof, content_opt =
       Dal_slot_repr.History.produce_proof
         dal_parameters
+        ~dal_attestation_lag
+        ~page_id_is_valid:
+          (page_id_is_valid
+             dal_parameters
+             ~dal_number_of_slots
+             ~dal_activation_level
+             ~origination_level:
+               metadata.Sc_rollup_metadata_repr.origination_level
+             ~import_inbox_level
+             ~dal_attested_slots_validity_lag)
         ~attestation_threshold_percent
         ~restricted_commitments_publishers
         page_id
         ~page_info
         ~get_history
         confirmed_slots_history
-        ~page_id_is_valid:
-          (page_id_is_valid
-             dal_parameters
-             ~dal_number_of_slots
-             ~dal_activation_level
-             ~origination_level:
-               metadata.Sc_rollup_metadata_repr.origination_level
-             ~import_inbox_level
-             ~dal_attested_slots_validity_lag)
     in
     return
       ( Some (Reveal_proof (Dal_page_proof {proof; page_id})),
@@ -407,11 +410,11 @@ let valid (type state proof output)
         let* disputed_level = P.get_proof_state_level proof.pvm_step in
         let import_inbox_level =
           (* The rationale for [Option.value
-                ~default:metatadata.origination_level] is the first input a
-                Smart Rollup will consume is the [Start_of_level] of
-                origination_level + 1. As the level of a PVM is given by the
-                inputs, if it's none, that means the PVM has never consumed an
-                input and therefore is on the origination level. *)
+             ~default:metatadata.origination_level] is the first input a Smart
+             Rollup will consume is the [Start_of_level] of origination_level +
+             1. As the level of a PVM is given by the inputs, if it's none, that
+             means the PVM has never consumed an input and therefore is on the
+             origination level. *)
           Option.value ~default:metadata.origination_level disputed_level
         in
         let* dal_parameters : Constants_parametric_repr.dal =
@@ -419,6 +422,7 @@ let valid (type state proof output)
         in
         Dal_helpers.verify
           ~dal_number_of_slots:dal_parameters.number_of_slots
+          ~dal_attestation_lag:dal_params.attestation_lag
           ~metadata
           ~dal_activation_level
           ~dal_attested_slots_validity_lag
@@ -621,6 +625,7 @@ let produce ~metadata ~find_dal_parameters pvm_and_state commit_inbox_level
         in
         Dal_helpers.produce
           ~dal_number_of_slots:dal_parameters.number_of_slots
+          ~dal_attestation_lag:dal_parameters.attestation_lag
           ~metadata
           ~dal_activation_level
           dal_parameters.cryptobox_parameters
@@ -652,6 +657,7 @@ let produce ~metadata ~find_dal_parameters pvm_and_state commit_inbox_level
         in
         Dal_helpers.produce
           ~dal_number_of_slots:dal_parameters.number_of_slots
+          ~dal_attestation_lag:dal_parameters.attestation_lag
           ~metadata
           ~dal_activation_level
           dal_parameters.cryptobox_parameters
