@@ -9,21 +9,13 @@ open Gitlab_ci.Types
 open Gitlab_ci.Util
 open Tezos_ci
 
-let debian_releases = ["unstable"; "bookworm"; "trixie"]
+let debian_matrix = [("RELEASE", ["unstable"; "bookworm"; "trixie"])]
 
-let debian_matrix = [("RELEASE", debian_releases)]
+let ubuntu_matrix = [("RELEASE", ["noble"; "jammy"; "plucky"])]
 
-let ubuntu_releases = ["noble"; "jammy"; "plucky"]
+let rockylinux_matrix = [("RELEASE", ["9.3"; "9.6"; "10.0"])]
 
-let ubuntu_matrix = [("RELEASE", ubuntu_releases)]
-
-let rockylinux_releases = ["9.3"; "9.6"; "10.0"]
-
-let rockylinux_matrix = [("RELEASE", rockylinux_releases)]
-
-let fedora_releases = ["39"; "41"; "42"]
-
-let fedora_matrix = [("RELEASE", fedora_releases)]
+let fedora_matrix = [("RELEASE", ["39"; "41"; "42"])]
 
 (* Helper function to standardise the path of a base image built in the same
    pipeline. Used to build more complex base images and avoid code duplications *)
