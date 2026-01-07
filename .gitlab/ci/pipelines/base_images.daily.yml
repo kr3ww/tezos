@@ -33,6 +33,14 @@ oc.base-images:
   stage: images
   tags:
     - gcp_very_high_cpu
+  rules:
+    # Trigger if either Dockerfile changes
+    - changes:
+        - images/base-images/Dockerfile.debian
+        - images/base-images/Dockerfile.rpm
+      when: on_success
+    - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
+      when: on_success
   dependencies: []
   timeout: 60 minutes
   interruptible: false
@@ -42,6 +50,7 @@ oc.base-images:
     - ./scripts/ci/docker_initialize.sh
     - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
+    # Dynamically select the Dockerfile based on the matrix flavor base
     - scripts/ci/build-base-images.sh images/base-images/Dockerfile.${DOCKERFILE_EXT}
     - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
@@ -56,39 +65,25 @@ oc.base-images:
     IMAGE_PATH: ${PATH_PREFIX}${FLAVOR}:$RELEASE
   parallel:
     matrix:
-      # --- DEBIAN FAMILY ---
+      # DEBIAN FAMILY
       - FLAVOR: debian
         RELEASE: [unstable, bookworm, trixie]
         DOCKERFILE_EXT: debian
         PATH_PREFIX: ""
-        rules:
-          - changes: [images/base-images/Dockerfile.debian]
-          - if: $DOCKER_FORCE_BUILD =~ /true/i
-
       - FLAVOR: ubuntu
         RELEASE: [noble, jammy, plucky]
         DOCKERFILE_EXT: debian
         PATH_PREFIX: ""
-        rules:
-          - changes: [images/base-images/Dockerfile.debian]
-          - if: $DOCKER_FORCE_BUILD =~ /true/i
 
-      # --- RPM FAMILY ---
+      # RPM FAMILY
       - FLAVOR: fedora
         RELEASE: ["39", "41", "42"]
         DOCKERFILE_EXT: rpm
         PATH_PREFIX: ""
-        rules:
-          - changes: [images/base-images/Dockerfile.rpm]
-          - if: $DOCKER_FORCE_BUILD =~ /true/i
-
       - FLAVOR: rockylinux
         RELEASE: ["9.3", "9.6", "10.0"]
         DOCKERFILE_EXT: rpm
         PATH_PREFIX: "rockylinux/"
-        rules:
-          - changes: [images/base-images/Dockerfile.rpm]
-          - if: $DOCKER_FORCE_BUILD =~ /true/i
 
 oc.base-images.rust:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
