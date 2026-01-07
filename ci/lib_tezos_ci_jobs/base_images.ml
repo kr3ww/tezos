@@ -73,8 +73,7 @@ let jobs =
      a native runner. In this case we also must add a merge manifest job.
      *)
   let make_job_base_images ~__POS__ ~name ~matrix ~image_name ?base_name
-      ?(changes = Changeset.make []) ?(compilation = Emulated) ?dependencies
-      ~version dockerfile =
+      ~changes ?(compilation = Emulated) ?dependencies ~version dockerfile =
     let script =
       Printf.sprintf "scripts/ci/build-base-images.sh %s" dockerfile
     in
