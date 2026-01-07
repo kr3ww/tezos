@@ -1496,43 +1496,19 @@ module History = struct
 
     (** The [produce_proof_repr] function assumes that some invariants hold, such as:
         - The DAL has been activated,
-        - The level of [page_id] is after the DAL activation level.
+        - The level of [attested_page] is after the DAL activation level.
 
         Under these assumptions, we recall that we maintain an invariant
         ensuring that we a have a cell per slot index in the skip list at every level
         after DAL activation. *)
     let produce_proof_repr dal_params ~page_id_is_valid
         ~attestation_threshold_percent ~restricted_commitments_publishers
-        page_id ~page_info ~get_history slots_hist =
+        attested_page ~page_info ~get_history slots_hist =
       let open Lwt_result_syntax in
-      (* We might be able to decide about the validity of [page_id] even
-         though we do not know the exact DAL attestation lag. To do so, we
-         over-approximate the set of admissible lags by the whole interval
-         [0, legacy_attestation_lag].
-
-           - If [page_id_is_valid] is false for both extremal lags (0 and
-             [legacy_attestation_lag]), then [page_id] is definitely invalid
-             for any admissible lag, and we can immediately return
-             [Invalid_page_id].
-
-           - Otherwise, there exists at least one admissible lag for which
-             [page_id] may still be valid. In that case, a failure to fetch
-             the target skip-list cell is interpreted as missing history in
-             the operator's context rather than a definitely invalid page id.
-             The proof may later be requalified as [Invalid_page_id] once the
-             actual attestation lag is known; see the second call to
-             [page_id_is_valid] below.
-
-         This check used to be done after the skip-list search, but it was
-         moved before it in order to catch as many definitely-invalid cases as
-         possible, even when the skip-list history is incomplete. *)
-      let max_attestation_lag = legacy_attestation_lag in
-      let may_be_valid_in_our_range_of_lags =
-        page_id_is_valid ~dal_attestation_lag:max_attestation_lag page_id
-        || page_id_is_valid ~dal_attestation_lag:0 page_id
-      in
-      if not may_be_valid_in_our_range_of_lags then
-        (* Page id is definitely invalid, even under the upper bound. *)
+      let Page.{page_id; attestation_lag = _} = attested_page in
+      (* Check if the page_id is valid using the attestation_lag provided
+         in attested_page. *)
+      if not (page_id_is_valid attested_page) then
         return
           ( Invalid_page_id
               {
@@ -1584,79 +1560,67 @@ module History = struct
                   ~restricted_commitments_publishers
                   target_cell_content
               in
-              let {attestation_lag; header_id = _} =
-                Content.content_id target_cell_content
-              in
-              let dal_attestation_lag = attestation_lag_value attestation_lag in
-              if not (page_id_is_valid ~dal_attestation_lag page_id) then
-                return
-                  ( Invalid_page_id
-                      {
-                        target_cell_and_inc_proof = Some (target_cell, inc_proof);
-                        attestation_threshold_percent;
-                        restricted_commitments_publishers;
-                      },
-                    None )
-              else
-                match (page_info, is_commitment_attested) with
-                | Some (page_data, page_proof), Some commitment ->
-                    (* The case where the slot to which the page is supposed to belong
+              (* The validity was already checked upfront with the attestation_lag
+                 provided in attested_page, so we proceed directly. *)
+              match (page_info, is_commitment_attested) with
+              | Some (page_data, page_proof), Some commitment ->
+                  (* The case where the slot to which the page is supposed to belong
                  is found and the page's information are given. *)
-                    let*? () =
-                      (* We check the page's proof against the commitment. *)
-                      check_page_proof
-                        dal_params
-                        page_proof
-                        page_data
-                        page_id
-                        commitment
-                    in
-                    (* All checks succeeded. We return a `Page_confirmed` proof. *)
-                    return
-                      ( Page_confirmed
-                          {
-                            target_cell;
-                            inc_proof;
-                            page_data;
-                            page_proof;
-                            attestation_threshold_percent;
-                            restricted_commitments_publishers;
-                          },
-                        Some page_data )
-                | None, None ->
-                    (* The slot corresponding to the given page's index is not found in
+                  let*? () =
+                    (* We check the page's proof against the commitment. *)
+                    check_page_proof
+                      dal_params
+                      page_proof
+                      page_data
+                      page_id
+                      commitment
+                  in
+                  (* All checks succeeded. We return a `Page_confirmed` proof. *)
+                  return
+                    ( Page_confirmed
+                        {
+                          target_cell;
+                          inc_proof;
+                          page_data;
+                          page_proof;
+                          attestation_threshold_percent;
+                          restricted_commitments_publishers;
+                        },
+                      Some page_data )
+              | None, None ->
+                  (* The slot corresponding to the given page's index is not found in
                  the attested slots of the page's level, and no information is
                  given for that page. So, we produce a proof that the page is not
                  attested. *)
-                    return
-                      ( Page_unconfirmed
-                          {
-                            target_cell;
-                            inc_proof;
-                            attestation_threshold_percent;
-                            restricted_commitments_publishers;
-                          },
-                        None )
-                | None, Some _ ->
-                    (* Mismatch: case where no page information are given, but the
+                  return
+                    ( Page_unconfirmed
+                        {
+                          target_cell;
+                          inc_proof;
+                          attestation_threshold_percent;
+                          restricted_commitments_publishers;
+                        },
+                      None )
+              | None, Some _ ->
+                  (* Mismatch: case where no page information are given, but the
                  slot is attested. *)
-                    tzfail
-                    @@ dal_proof_error
-                         "The page ID's slot is confirmed, but no page content \
-                          and proof are provided."
-                | Some _, None ->
-                    (* Mismatch: case where page information are given, but the slot
+                  tzfail
+                  @@ dal_proof_error
+                       "The page ID's slot is confirmed, but no page content \
+                        and proof are provided."
+              | Some _, None ->
+                  (* Mismatch: case where page information are given, but the slot
                  is not attested. *)
-                    tzfail
-                    @@ dal_proof_error
-                         "The page ID's slot is not confirmed, but page \
-                          content and proof are provided."
+                  tzfail
+                  @@ dal_proof_error
+                       "The page ID's slot is not confirmed, but page content \
+                        and proof are provided."
             in
             return (proof, page_opt)
 
     let produce_proof dal_params ~page_id_is_valid
         ~attestation_threshold_percent ~restricted_commitments_publishers
-        page_id ~page_info ~get_history slots_hist :
+        attested_page ~page_info ~get_history slots_hist :
         (proof * Page.content option) tzresult Lwt.t =
       let open Lwt_result_syntax in
       let* proof_repr, page_data =
@@ -1665,7 +1629,7 @@ module History = struct
           ~page_id_is_valid
           ~attestation_threshold_percent
           ~restricted_commitments_publishers
-          page_id
+          attested_page
           ~page_info
           ~get_history
           slots_hist
@@ -1695,8 +1659,10 @@ module History = struct
            path)
         (dal_proof_error "verify_proof_repr: invalid inclusion Dal proof.")
 
-    let verify_proof_repr dal_params ~page_id_is_valid page_id snapshot proof =
+    let verify_proof_repr dal_params ~page_id_is_valid attested_page snapshot
+        proof =
       let open Result_syntax in
+      let Page.{page_id; attestation_lag = _} = attested_page in
       let Page.{slot_id = Header.{published_level; index}; page_index = _} =
         page_id
       in
@@ -1704,11 +1670,7 @@ module History = struct
       | Invalid_page_id {target_cell_and_inc_proof = None; _} ->
           (* We handle this case first, before processing the others. See where
              it is returned in [produced_proof] above for more details. *)
-          let max_attestation_lag = legacy_attestation_lag in
-          if
-            page_id_is_valid ~dal_attestation_lag:max_attestation_lag page_id
-            || page_id_is_valid ~dal_attestation_lag:0 page_id
-          then
+          if page_id_is_valid attested_page then
             tzfail
             @@ dal_proof_error
                  "page_id_is_valid returned true for an Invalid_page_id but \
@@ -1756,7 +1718,7 @@ module History = struct
           let cell_content = Skip_list.content target_cell in
           (* We check that the target cell has the same level and index than the
          page we're about to prove. *)
-          let {header_id = slot_id; attestation_lag} =
+          let {header_id = slot_id; attestation_lag = _} =
             Content.content_id cell_content
           in
           let* () =
@@ -1806,10 +1768,7 @@ module History = struct
                 in
                 return_some page_data
             | Invalid_page_id _, _ ->
-                let dal_attestation_lag =
-                  attestation_lag_value attestation_lag
-                in
-                if page_id_is_valid ~dal_attestation_lag page_id then
+                if page_id_is_valid attested_page then
                   tzfail
                   @@ dal_proof_error
                        "page_id_is_valid returned true for an Invalid_page_id \
@@ -1818,11 +1777,16 @@ module History = struct
           in
           return data_opt
 
-    let verify_proof dal_params ~page_id_is_valid page_id snapshot
+    let verify_proof dal_params ~page_id_is_valid attested_page snapshot
         serialized_proof =
       let open Result_syntax in
       let* proof_repr = deserialize_proof serialized_proof in
-      verify_proof_repr dal_params ~page_id_is_valid page_id snapshot proof_repr
+      verify_proof_repr
+        dal_params
+        ~page_id_is_valid
+        attested_page
+        snapshot
+        proof_repr
 
     let adal_parameters_of_proof serialized_proof =
       let open Result_syntax in

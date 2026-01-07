@@ -201,14 +201,16 @@ struct
   let produce_and_verify_proof ~check_produce ?check_verify ~get_history
       skip_list ~page_info ~page_id =
     let open Lwt_result_wrap_syntax in
+    (* Construct an attested_page with a default attestation_lag for testing *)
+    let attested_page = P.{page_id; attestation_lag = 1} in
     let*!@ res =
       Hist.produce_proof
         params
-        ~page_id_is_valid:(fun ~dal_attestation_lag:_ _page_id -> true)
+        ~page_id_is_valid:(fun _attested_page -> true)
         ~page_info
         ~attestation_threshold_percent:None
         ~restricted_commitments_publishers:None
-        page_id
+        attested_page
         ~get_history
         skip_list
     in
@@ -220,10 +222,10 @@ struct
         let@ res =
           Hist.verify_proof
             params
-            page_id
+            attested_page
             skip_list
             proof
-            ~page_id_is_valid:(fun ~dal_attestation_lag:_ _page_id -> true)
+            ~page_id_is_valid:(fun _attested_page -> true)
         in
         check_verify res page_info
 

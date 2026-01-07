@@ -50,11 +50,11 @@ type reveal_proof =
           [input_requested] is the [Needs_reveal Reveal_raw_data]. *)
   | Metadata_proof
   | Dal_page_proof of {
-      page_id : Dal_slot_repr.Page.t;
+      attested_page : Dal_slot_repr.Page.attested;
       proof : Dal_slot_repr.History.proof;
     }
-      (** The existence or not of a confirmed slot for a given page ID when the
-          [input_requested] is the [Needs_reveal Request_dal_page]. *)
+      (** The existence or not of a confirmed slot for a given attested page
+          when the [input_requested] is the [Needs_reveal Request_dal_page]. *)
   | Dal_parameters_proof
       (** Proof for revealing DAL parameters that were used for the slots
           published at [published_level]. The [published_level] parameter

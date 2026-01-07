@@ -4161,7 +4161,7 @@ module Sc_rollup : sig
       | Raw_data_proof of string
       | Metadata_proof
       | Dal_page_proof of {
-          page_id : Dal.Page.t;
+          attested_page : Dal.Page.attested;
           proof : Dal.Slots_history.proof;
         }
       | Dal_parameters_proof

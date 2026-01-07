@@ -485,20 +485,20 @@ module History : sig
     cell_content ->
     Commitment.t option
 
-  (** [produce_proof dal_parameters page_id ~attestation_threshold_percent
+  (** [produce_proof dal_parameters attested_page ~attestation_threshold_percent
       ~restricted_commitments_publishers page_info ~get_history slots_hist]
       produces a proof that either:
 
       - there exists a confirmed slot in the skip list that contains
-        the page identified by [page_id] whose data and slot inclusion proof
+        the page identified by [attested_page] whose data and slot inclusion proof
         are given by [page_info], or
 
       - there cannot exist a confirmed slot in the skip list (whose head is
-        given by [slots_hist]) containing the page identified by [page_id].
+        given by [slots_hist]) containing the page identified by [attested_page].
 
       In the first case above, [page_info] should contain the page's content
       and the proof that the page is part of the (confirmed) slot whose
-      id is given in [page_id]. In the second case, no page content or proof
+      id is given in [attested_page]. In the second case, no page content or proof
       should be provided, as they are not needed to construct a non-confirmation
       proof.
 
@@ -517,40 +517,35 @@ module History : sig
       attestation threshold of the commitment is used instead of the Protocol's
       flag to decide if the page's slot is attested. Furthermore, in case some
       publishers are provided in [restricted_commitments_publishers], we also
-      check if the commitment's publisher is whitelisted in that list.
-
-      The returned result also contains the attestation lag used for the target
-      cell in the skip list so that refutation games use the correct value,
-      in particular across protocol migrations that decrease the lag. *)
+      check if the commitment's publisher is whitelisted in that list. *)
   val produce_proof :
     parameters ->
-    page_id_is_valid:(dal_attestation_lag:int -> Page.t -> bool) ->
+    page_id_is_valid:(Page.attested -> bool) ->
     attestation_threshold_percent:int option ->
     restricted_commitments_publishers:Contract_repr.t list option ->
-    Page.t ->
+    Page.attested ->
     page_info:(Page.content * Page.proof) option ->
     get_history:(hash -> t option Lwt.t) ->
     t ->
     (proof * Page.content option) tzresult Lwt.t
 
-  (** [verify_proof dal_params page_id snapshot proof] verifies
+  (** [verify_proof dal_params attested_page snapshot proof] verifies
       that the given [proof] is a valid proof to show that either:
 
-      - the page identified by [page_id] belongs to a confirmed slot stored in
+      - the page identified by [attested_page] belongs to a confirmed slot stored in
       the skip list whose head is [snapshot], or
 
       - there is not confirmed slot in the skip list (whose head is) [snapshot]
-      that could contain the page identified by [page_id].
+      that could contain the page identified by [attested_page].
 
       [dal_parameters] is used when verifying that/if the page is part of
       the candidate slot (if any).
 
-      In both cases, the attestation lag used for the target cell in the skip
-      list is returned, alongside the page's bytes if the slot is attested. *)
+      Returns the page's bytes if the slot is attested. *)
   val verify_proof :
     parameters ->
-    page_id_is_valid:(dal_attestation_lag:int -> Page.t -> bool) ->
-    Page.t ->
+    page_id_is_valid:(Page.attested -> bool) ->
+    Page.attested ->
     t ->
     proof ->
     bytes option tzresult

@@ -53,7 +53,7 @@ type reveal_proof =
   | Raw_data_proof of string
   | Metadata_proof
   | Dal_page_proof of {
-      page_id : Dal_slot_repr.Page.t;
+      attested_page : Dal_slot_repr.Page.attested;
       proof : Dal_slot_repr.History.proof;
     }
   | Dal_parameters_proof
@@ -89,12 +89,13 @@ let reveal_proof_encoding =
       (Tag 2)
       (obj3
          (req "reveal_proof_kind" (constant "dal_page_proof"))
-         (req "dal_page_id" Dal_slot_repr.Page.encoding)
+         (req "dal_attested_page" Dal_slot_repr.Page.attested_encoding)
          (req "dal_proof" Dal_slot_repr.History.proof_encoding))
       (function
-        | Dal_page_proof {page_id; proof} -> Some ((), page_id, proof)
+        | Dal_page_proof {attested_page; proof} ->
+            Some ((), attested_page, proof)
         | _ -> None)
-      (fun ((), page_id, proof) -> Dal_page_proof {page_id; proof})
+      (fun ((), attested_page, proof) -> Dal_page_proof {attested_page; proof})
   in
   let case_dal_parameters =
     case
@@ -263,10 +264,13 @@ module Dal_helpers = struct
     && ttl_not_expired
 
   let page_id_is_valid ~dal_number_of_slots ~dal_activation_level
-      ~dal_attestation_lag ~origination_level ~import_inbox_level
-      cryptobox_parameters
-      Dal_slot_repr.Page.{slot_id = {published_level; index}; page_index}
-      ~dal_attested_slots_validity_lag =
+      ~origination_level ~import_inbox_level cryptobox_parameters
+      ~dal_attested_slots_validity_lag
+      Dal_slot_repr.Page.
+        {
+          page_id = {slot_id = {published_level; index}; page_index};
+          attestation_lag;
+        } =
     let open Dal_slot_repr in
     Result.is_ok
       (Page.Index.check_is_in_range
@@ -278,20 +282,20 @@ module Dal_helpers = struct
             index)
     && import_level_is_valid
          ~dal_activation_level
-         ~dal_attestation_lag
+         ~dal_attestation_lag:attestation_lag
          ~origination_level
          ~import_inbox_level
          ~published_level
          ~dal_attested_slots_validity_lag
 
   let verify ~metadata ~dal_activation_level ~dal_number_of_slots
-      ~import_inbox_level dal_parameters page_id dal_snapshot proof
+      ~import_inbox_level dal_parameters attested_page dal_snapshot proof
       ~dal_attested_slots_validity_lag =
     let open Result_syntax in
     let* input_opt =
       Dal_slot_repr.History.verify_proof
         dal_parameters
-        page_id
+        attested_page
         dal_snapshot
         proof
         ~page_id_is_valid:
@@ -308,7 +312,7 @@ module Dal_helpers = struct
 
   let produce ~metadata ~dal_activation_level ~dal_number_of_slots
       ~import_inbox_level dal_parameters ~attestation_threshold_percent
-      ~restricted_commitments_publishers page_id ~page_info ~get_history
+      ~restricted_commitments_publishers attested_page ~page_info ~get_history
       confirmed_slots_history ~dal_attested_slots_validity_lag =
     let open Lwt_result_syntax in
     let* proof, content_opt =
@@ -316,7 +320,7 @@ module Dal_helpers = struct
         dal_parameters
         ~attestation_threshold_percent
         ~restricted_commitments_publishers
-        page_id
+        attested_page
         ~page_info
         ~get_history
         confirmed_slots_history
@@ -331,47 +335,11 @@ module Dal_helpers = struct
              ~dal_attested_slots_validity_lag)
     in
     return
-      ( Some (Reveal_proof (Dal_page_proof {proof; page_id})),
+      ( Some (Reveal_proof (Dal_page_proof {proof; attested_page})),
         Some (Sc_rollup_PVM_sig.Reveal (Dal_page content_opt)) )
 
-  (** [produce_with_lag] produces a DAL page proof using the provided
-      [attestation_lag] directly for the page_id_is_valid check. This enables
-      direct skip list lookup when the kernel knows the exact attestation lag
-      (e.g., from a Dal_attested_slots inbox message). *)
-  let produce_with_lag ~metadata ~dal_activation_level ~dal_number_of_slots
-      ~import_inbox_level dal_parameters ~attestation_threshold_percent
-      ~restricted_commitments_publishers page_id ~attestation_lag ~page_info
-      ~get_history confirmed_slots_history ~dal_attested_slots_validity_lag =
-    let open Lwt_result_syntax in
-    (* Use the provided attestation_lag directly for validation *)
-    let page_id_is_valid_fn ~dal_attestation_lag:_ pid =
-      page_id_is_valid
-        dal_parameters
-        ~dal_number_of_slots
-        ~dal_activation_level
-        ~origination_level:metadata.Sc_rollup_metadata_repr.origination_level
-        ~import_inbox_level
-        ~dal_attested_slots_validity_lag
-        ~dal_attestation_lag:attestation_lag
-        pid
-    in
-    let* proof, content_opt =
-      Dal_slot_repr.History.produce_proof
-        dal_parameters
-        ~attestation_threshold_percent
-        ~restricted_commitments_publishers
-        page_id
-        ~page_info
-        ~get_history
-        confirmed_slots_history
-        ~page_id_is_valid:page_id_is_valid_fn
-    in
-    return
-      ( Some (Reveal_proof (Dal_page_proof {proof; page_id})),
-        Some (Sc_rollup_PVM_sig.Reveal (Dal_page content_opt)) )
-
-  let validate_dal_input_request proof ~proof_page_id ~request_page_id
-      ~request_attestation_threshold_percent
+  let validate_dal_input_request proof ~proof_attested_page
+      ~request_attested_page ~request_attestation_threshold_percent
       ~request_restricted_commitments_publishers =
     let open Lwt_result_syntax in
     let*? ( proof_attestation_threshold_percent,
@@ -380,8 +348,10 @@ module Dal_helpers = struct
     in
     let* () =
       check
-        (Dal_slot_repr.Page.equal proof_page_id request_page_id)
-        "The DAL proof's page id does not match input request's one."
+        (Dal_slot_repr.Page.attested_equal
+           proof_attested_page
+           request_attested_page)
+        "The DAL proof's attested page does not match input request's one."
     in
     let* () =
       check
@@ -431,7 +401,9 @@ let valid (type state proof output)
         return_some (Sc_rollup_PVM_sig.Reveal (Raw_data data))
     | Some (Reveal_proof Metadata_proof) ->
         return_some (Sc_rollup_PVM_sig.Reveal (Metadata metadata))
-    | Some (Reveal_proof (Dal_page_proof {proof = dal_page_proof; page_id})) ->
+    | Some
+        (Reveal_proof (Dal_page_proof {proof = dal_page_proof; attested_page}))
+      ->
         let* disputed_level = P.get_proof_state_level proof.pvm_step in
         let import_inbox_level =
           (* The rationale for [Option.value
@@ -452,7 +424,7 @@ let valid (type state proof output)
           ~dal_attested_slots_validity_lag
           dal_parameters.cryptobox_parameters
           ~import_inbox_level
-          page_id
+          attested_page
           dal_snapshot
           dal_page_proof
         |> Lwt.return
@@ -505,20 +477,22 @@ let valid (type state proof output)
           "Invalid reveal"
     | Some (Reveal_proof Metadata_proof), Needs_reveal Reveal_metadata ->
         return_unit
-    | ( Some (Reveal_proof (Dal_page_proof {page_id = proof_page_id; proof})),
-        Needs_reveal (Request_dal_page {page_id; attestation_lag = _}) ) ->
-        (* The attestation_lag is used for skip list lookup during proof
-           production; validation uses the same logic regardless of lag *)
+    | ( Some
+          (Reveal_proof
+             (Dal_page_proof {attested_page = proof_attested_page; proof})),
+        Needs_reveal (Request_dal_page request_attested_page) ) ->
         Dal_helpers.validate_dal_input_request
           proof
-          ~proof_page_id
-          ~request_page_id:page_id
+          ~proof_attested_page
+          ~request_attested_page
           ~request_attestation_threshold_percent:None
           ~request_restricted_commitments_publishers:None
     | ( Some (Reveal_proof Dal_parameters_proof),
         Needs_reveal Reveal_dal_parameters ) ->
         return_unit
-    | ( Some (Reveal_proof (Dal_page_proof {page_id = proof_page_id; proof})),
+    | ( Some
+          (Reveal_proof
+             (Dal_page_proof {attested_page = proof_attested_page; proof})),
         Needs_reveal
           (Request_adal_page
              {
@@ -526,10 +500,15 @@ let valid (type state proof output)
                attestation_threshold_percent;
                restricted_commitments_publishers;
              }) ) ->
+        (* For ADAL, we construct an attested_page from the page_id. The
+           attestation_lag is not used since ADAL has its own validation. *)
+        let request_attested_page =
+          Dal_slot_repr.Page.{page_id; attestation_lag = 0}
+        in
         Dal_helpers.validate_dal_input_request
           proof
-          ~proof_page_id
-          ~request_page_id:page_id
+          ~proof_attested_page
+          ~request_attested_page
           ~request_attestation_threshold_percent:
             (Some attestation_threshold_percent)
           ~request_restricted_commitments_publishers:
@@ -646,14 +625,13 @@ let produce ~metadata ~find_dal_parameters pvm_and_state commit_inbox_level
         return
           ( Some (Reveal_proof Metadata_proof),
             Some Sc_rollup_PVM_sig.(Reveal (Metadata metadata)) )
-    | Needs_reveal (Request_dal_page {page_id; attestation_lag}) ->
+    | Needs_reveal (Request_dal_page attested_page) ->
         let open Dal_with_history in
         let*! disputed_level = P.get_current_level P.state in
         let import_inbox_level =
           Option.value ~default:metadata.origination_level disputed_level
         in
-        (* Use the attestation_lag from the request for direct skip list lookup *)
-        Dal_helpers.produce_with_lag
+        Dal_helpers.produce
           ~dal_number_of_slots
           ~metadata
           ~dal_activation_level
@@ -661,8 +639,7 @@ let produce ~metadata ~find_dal_parameters pvm_and_state commit_inbox_level
           ~import_inbox_level
           ~attestation_threshold_percent:None
           ~restricted_commitments_publishers:None
-          page_id
-          ~attestation_lag
+          attested_page
           ~page_info
           ~get_history
           ~dal_attested_slots_validity_lag
@@ -682,6 +659,11 @@ let produce ~metadata ~find_dal_parameters pvm_and_state commit_inbox_level
         let import_inbox_level =
           Option.value ~default:metadata.origination_level disputed_level
         in
+        (* For ADAL, we construct an attested_page with attestation_lag=0.
+           The actual lag handling is done via the threshold check. *)
+        let attested_page =
+          Dal_slot_repr.Page.{page_id; attestation_lag = dal_attestation_lag}
+        in
         Dal_helpers.produce
           ~dal_number_of_slots
           ~metadata
@@ -690,7 +672,7 @@ let produce ~metadata ~find_dal_parameters pvm_and_state commit_inbox_level
           ~import_inbox_level
           ~attestation_threshold_percent
           ~restricted_commitments_publishers
-          page_id
+          attested_page
           ~page_info
           ~get_history
           ~dal_attested_slots_validity_lag
