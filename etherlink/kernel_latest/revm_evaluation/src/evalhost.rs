@@ -172,6 +172,24 @@ impl SdkRuntime for EvalHost {
     }
 
     #[inline(always)]
+    fn reveal_dal_page_with_lag(
+        &self,
+        published_level: i32,
+        slot_index: u8,
+        page_index: i16,
+        attestation_lag: u8,
+        destination: &mut [u8],
+    ) -> Result<usize, RuntimeError> {
+        self.host.reveal_dal_page_with_lag(
+            published_level,
+            slot_index,
+            page_index,
+            attestation_lag,
+            destination,
+        )
+    }
+
+    #[inline(always)]
     fn reveal_dal_parameters(&self) -> RollupDalParameters {
         self.host.reveal_dal_parameters()
     }

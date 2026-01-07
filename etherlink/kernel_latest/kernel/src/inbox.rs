@@ -215,6 +215,8 @@ impl InputHandler for SequencerInput {
                 let params = host.reveal_dal_parameters();
                 let next_blueprint_number: U256 =
                     crate::blueprint_storage::read_next_blueprint_number(host)?;
+                // Get the current L1 level to compute attestation_lag for proofs
+                let inbox_level = read_l1_level(host)?;
                 for signal in signals.0.iter() {
                     let published_level = signal.published_level;
                     let slot_indices = &signal.slot_indices;
@@ -233,6 +235,7 @@ impl InputHandler for SequencerInput {
                                 &next_blueprint_number,
                                 *slot_index,
                                 published_level,
+                                inbox_level,
                             )
                         {
                             log!(

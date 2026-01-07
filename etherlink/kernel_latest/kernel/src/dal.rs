@@ -24,11 +24,17 @@ enum ParsedInput {
 }
 
 // Import all the pages of a DAL slot and concatenate them.
+//
+// The `inbox_level` parameter is the L1 level at which the kernel received the
+// DAL attestation signal for this slot. This is used to compute the attestation_lag
+// as `inbox_level - published_level`, which enables direct skip list lookup for
+// refutation game proofs.
 fn import_dal_slot<Host: Runtime>(
     host: &mut Host,
     params: &RollupDalParameters,
     published_level: u32,
     slot_index: u8,
+    inbox_level: u32,
 ) -> Option<Vec<u8>> {
     // From the protocol perspective the levels are encoded in [0; 2^31[, as
     // such any levels above would be invalid and the rollup node will return
@@ -36,6 +42,10 @@ fn import_dal_slot<Host: Runtime>(
     if published_level > i32::MAX as u32 {
         return None;
     }
+    // Compute attestation_lag from inbox_level and published_level.
+    // This enables direct skip list lookup for refutation game proofs.
+    let attestation_lag = inbox_level.saturating_sub(published_level) as u8;
+
     let page_size = params.page_size as usize;
     let slot_size = params.slot_size as usize;
     let mut slot: Vec<u8> = vec![0u8; slot_size];
@@ -43,10 +53,11 @@ fn import_dal_slot<Host: Runtime>(
     let mut page_start = 0usize;
     for page_index in 0..number_of_pages {
         let imported_page_len = host
-            .reveal_dal_page(
+            .reveal_dal_page_with_lag(
                 published_level as i32,
                 slot_index,
                 page_index,
+                attestation_lag,
                 &mut slot[page_start..page_start + page_size],
             )
             .unwrap_or(0);
@@ -172,8 +183,11 @@ pub fn fetch_and_parse_sequencer_blueprint_from_dal<Host: Runtime>(
     next_blueprint_number: &U256,
     slot_index: u8,
     published_level: u32,
+    inbox_level: u32,
 ) -> Option<Vec<UnsignedSequencerBlueprint>> {
-    if let Some(slot) = import_dal_slot(host, params, published_level, slot_index) {
+    if let Some(slot) =
+        import_dal_slot(host, params, published_level, slot_index, inbox_level)
+    {
         log!(
             host,
             Debug,
@@ -358,7 +372,8 @@ pub mod tests {
         );
 
         let dal_parameters = host.reveal_dal_parameters();
-        let published_level = host.host.level() - (dal_parameters.attestation_lag as u32);
+        let inbox_level = host.host.level();
+        let published_level = inbox_level - (dal_parameters.attestation_lag as u32);
         prepare_dal_slot(&mut host, &chunks, published_level as i32, 0);
 
         let chunks_from_slot = fetch_and_parse_sequencer_blueprint_from_dal(
@@ -367,6 +382,7 @@ pub mod tests {
             &0.into(),
             0,
             published_level,
+            inbox_level,
         );
 
         assert_eq!(Some(chunks), chunks_from_slot)
@@ -391,7 +407,8 @@ pub mod tests {
         );
 
         let dal_parameters = host.reveal_dal_parameters();
-        let published_level = host.host.level() - (dal_parameters.attestation_lag as u32);
+        let inbox_level = host.host.level();
+        let published_level = inbox_level - (dal_parameters.attestation_lag as u32);
         prepare_invalid_dal_slot(
             &mut host,
             &chunks,
@@ -407,6 +424,7 @@ pub mod tests {
             &0.into(),
             0,
             published_level,
+            inbox_level,
         );
 
         (chunks, chunks_from_slot)
@@ -464,7 +482,8 @@ pub mod tests {
         expected_chunks.extend(valid_blueprint_chunks_2);
 
         let dal_parameters = host.reveal_dal_parameters();
-        let published_level = host.host.level() - (dal_parameters.attestation_lag as u32);
+        let inbox_level = host.host.level();
+        let published_level = inbox_level - (dal_parameters.attestation_lag as u32);
         prepare_dal_slot(&mut host, &chunks, published_level as i32, 0);
 
         let chunks_from_slot = fetch_and_parse_sequencer_blueprint_from_dal(
@@ -473,6 +492,7 @@ pub mod tests {
             &0.into(),
             0,
             published_level,
+            inbox_level,
         );
 
         assert_eq!(Some(expected_chunks), chunks_from_slot)
@@ -540,7 +560,8 @@ pub mod tests {
         let chunks = chunk_blueprint(blueprint, 0.into());
 
         let dal_parameters = host.reveal_dal_parameters();
-        let published_level = host.host.level();
+        let inbox_level = host.host.level();
+        let published_level = inbox_level;
 
         // Slot will be invalid as it hasn't been attested yet.
         prepare_dal_slot(&mut host, &chunks, published_level as i32, 0);
@@ -551,6 +572,7 @@ pub mod tests {
             &0.into(),
             0,
             published_level,
+            inbox_level,
         );
 
         assert_eq!(None, chunks_from_slot);
@@ -565,6 +587,7 @@ pub mod tests {
             &0.into(),
             0,
             published_level,
+            inbox_level,
         );
 
         assert_eq!(None, chunks_from_slot)
@@ -590,7 +613,8 @@ pub mod tests {
         assert_eq!(2, expected_chunks.len());
 
         let dal_parameters = host.reveal_dal_parameters();
-        let published_level = host.host.level() - (dal_parameters.attestation_lag as u32);
+        let inbox_level = host.host.level();
+        let published_level = inbox_level - (dal_parameters.attestation_lag as u32);
         prepare_dal_slot(&mut host, &chunks, published_level as i32, 0);
 
         let chunks_from_slot = fetch_and_parse_sequencer_blueprint_from_dal(
@@ -599,6 +623,7 @@ pub mod tests {
             &next_blueprint_number,
             0,
             published_level,
+            inbox_level,
         );
 
         assert_eq!(chunks_from_slot, Some(expected_chunks));
