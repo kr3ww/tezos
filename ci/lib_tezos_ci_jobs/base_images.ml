@@ -64,7 +64,7 @@ let jobs =
      If [compilation] is set to [Native] we build for both architectures using
      a native runner. In this case we also must add a merge manifest job.
      *)
-  let make_job_base_images ~__POS__ ~name ~matrix ~image_name ?base_name
+  let make_job_base_images ~__POS__ ~name ~releases ~image_name ?base_name
       ~changes ?(compilation = Emulated) ?dependencies ~version dockerfile =
     (* cf. [scripts/ci/build-base-images.sh] for more details on the coupling between $PLATFORM and $TAGS *)
     let platform, tags =
@@ -105,7 +105,7 @@ let jobs =
           job_rule ~changes:(Changeset.encode changes) ~when_:On_success ();
           job_rule ~if_:Rules.force_rebuild ~when_:On_success ();
         ]
-      ~parallel:(Matrix [matrix @ tags])
+      ~parallel:(Matrix [[("RELEASE", releases)] @ tags])
       ~tag:(if emulated then Gcp_very_high_cpu else Dynamic)
       ?dependencies
       [Printf.sprintf "scripts/ci/build-base-images.sh %s" dockerfile]
@@ -115,7 +115,7 @@ let jobs =
       ~__POS__
       ~name:"oc.base-images.debian"
       ~image_name:"debian"
-      ~matrix:[("RELEASE", debian_releases)]
+      ~releases:debian_releases
       ~changes:(Changeset.make ["images/base-images/Dockerfile.debian"])
       ~version:Images.Base_images.debian_version
       "images/base-images/Dockerfile.debian"
@@ -125,7 +125,7 @@ let jobs =
       ~__POS__
       ~name:"oc.base-images.ubuntu"
       ~image_name:"ubuntu"
-      ~matrix:[("RELEASE", ubuntu_releases)]
+      ~releases:ubuntu_releases
       ~changes:(Changeset.make ["images/base-images/Dockerfile.debian"])
       ~version:Images.Base_images.debian_version
       "images/base-images/Dockerfile.debian"
@@ -135,7 +135,7 @@ let jobs =
       ~__POS__
       ~name:"oc.base-images.fedora"
       ~image_name:"fedora"
-      ~matrix:[("RELEASE", fedora_releases)]
+      ~releases:fedora_releases
       ~changes:(Changeset.make ["images/base-images/Dockerfile.rpm"])
       ~version:Images.Base_images.rpm_version
       "images/base-images/Dockerfile.rpm"
@@ -146,7 +146,7 @@ let jobs =
       ~name:"oc.base-images.rockylinux"
       ~image_name:"rockylinux"
       ~base_name:"rockylinux/rockylinux:$RELEASE"
-      ~matrix:[("RELEASE", rockylinux_releases)]
+      ~releases:rockylinux_releases
       ~changes:(Changeset.make ["images/base-images/Dockerfile.rpm"])
       ~version:Images.Base_images.rpm_version
       "images/base-images/Dockerfile.rpm"
@@ -158,7 +158,7 @@ let jobs =
         ~name:"oc.base-images.rust"
         ~image_name:"debian-rust"
         ~base_name:(base_dep_img "debian")
-        ~matrix:[("RELEASE", ["trixie"])]
+        ~releases:["trixie"]
         ~dependencies:(Dependent [Job job_debian_based_images])
         ~compilation:Native
         ~version:Images.Base_images.rust_toolchain_version
@@ -190,7 +190,7 @@ let jobs =
       ~image_name:"debian-homebrew"
       ~base_name:(base_dep_img "debian")
       ~dependencies:(Dependent [Job job_debian_based_images])
-      ~matrix:[("RELEASE", ["trixie"])]
+      ~releases:["trixie"]
       ~compilation:Amd64_only
       ~changes:
         (Changeset.make ["images/base-images/Dockerfile.debian-homebrew"])
