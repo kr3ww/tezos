@@ -74,9 +74,6 @@ let jobs =
      *)
   let make_job_base_images ~__POS__ ~name ~matrix ~image_name ?base_name
       ~changes ?(compilation = Emulated) ?dependencies ~version dockerfile =
-    let script =
-      Printf.sprintf "scripts/ci/build-base-images.sh %s" dockerfile
-    in
     (* cf. [scripts/ci/build-base-images.sh] for more details on the coupling between $PLATFORM and $TAGS *)
     let platform, tags =
       match compilation with
@@ -119,7 +116,7 @@ let jobs =
       ~parallel:(Matrix [matrix @ tags])
       ~tag:(if emulated then Gcp_very_high_cpu else Dynamic)
       ?dependencies
-      [script]
+      [Printf.sprintf "scripts/ci/build-base-images.sh %s" dockerfile]
   in
   let job_debian_based_images =
     make_job_base_images
