@@ -207,6 +207,9 @@ module Shard_with_proof = struct
     | Error `Decoding_error -> error Dal_encoding_error_in_share_is_trap
 end
 
+(** The legacy attestation lag used in protocols up to T. *)
+let legacy_attestation_lag = 8
+
 module Page = struct
   type content = Bytes.t
 
@@ -297,6 +300,52 @@ module Page = struct
     Data_encoding.Json.pp
       fmt
       (Data_encoding.Json.construct proof_encoding proof)
+
+  (** A page from an attested slot, identified by its page ID and the
+      attested level (i.e., published_level + attestation_lag).
+      The [attested_level] enables direct skip list lookup without
+      range-check ambiguity. *)
+  type attested = {page_id : t; attested_level : Raw_level_repr.t}
+
+  (** Create an [attested] value from a [page_id] using the legacy attestation
+      lag. *)
+  let attested_of_page_id page_id =
+    let attested_level =
+      Raw_level_repr.add page_id.slot_id.published_level legacy_attestation_lag
+    in
+    {page_id; attested_level}
+
+  let attested_encoding =
+    let open Data_encoding in
+    conv
+      (fun {
+             page_id = {slot_id = {published_level; index}; page_index};
+             attested_level;
+           }
+         -> (published_level, index, page_index, attested_level))
+      (fun (published_level, index, page_index, attested_level) ->
+        {
+          page_id = {slot_id = {published_level; index}; page_index};
+          attested_level;
+        })
+      (obj4
+         (req "published_level" Raw_level_repr.encoding)
+         (req "slot_index" Slot_index.encoding)
+         (req "page_index" Index.encoding)
+         (req "attested_level" Raw_level_repr.encoding))
+
+  let attested_equal a1 a2 =
+    equal a1.page_id a2.page_id
+    && Raw_level_repr.equal a1.attested_level a2.attested_level
+
+  let pp_attested fmt {page_id; attested_level} =
+    Format.fprintf
+      fmt
+      "%a (attested_level: %a)"
+      pp
+      page_id
+      Raw_level_repr.pp
+      attested_level
 end
 
 module Slot_market = struct
@@ -352,8 +401,7 @@ module History = struct
 
   type attestation_lag_kind = Legacy | Dynamic of int
 
-  (** The legacy attestation lag used by mainnet, ghostnet and shadownet *)
-  let legacy_attestation_lag = 8
+  let legacy_attestation_lag = legacy_attestation_lag
 
   let attestation_lag_value = function
     | Legacy -> legacy_attestation_lag

@@ -997,8 +997,8 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_irmin_pvm_context_sig) :
         | Some reveal -> return (PS.Needs_reveal reveal))
     | Waiting_for_reveal Reveal_metadata ->
         return PS.(Needs_reveal Reveal_metadata)
-    | Waiting_for_reveal (Request_dal_page page) ->
-        return PS.(Needs_reveal (Request_dal_page page))
+    | Waiting_for_reveal (Request_dal_page attested) ->
+        return PS.(Needs_reveal (Request_dal_page attested))
     | Waiting_for_reveal (Request_adal_page arg) ->
         return PS.(Needs_reveal (Request_adal_page arg))
     | Waiting_for_reveal Reveal_dal_parameters ->
@@ -1090,8 +1090,15 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_irmin_pvm_context_sig) :
     match case with
     | `Dal (published_level, index, page_index) ->
         let page_id = {Page.slot_id = {published_level; index}; page_index} in
-        let* () = Required_reveal.set @@ Some (Request_dal_page page_id) in
-        Status.set (Waiting_for_reveal (Request_dal_page page_id))
+        (* For the arith PVM, compute attested_level using legacy attestation lag *)
+        let attested_level =
+          Raw_level_repr.add
+            published_level
+            Dal_slot_repr.legacy_attestation_lag
+        in
+        let attested = Page.{page_id; attested_level} in
+        let* () = Required_reveal.set @@ Some (Request_dal_page attested) in
+        Status.set (Waiting_for_reveal (Request_dal_page attested))
     | `Inbox_message ->
         let* () = Required_reveal.set None in
         Status.set Waiting_for_input_message
@@ -1120,7 +1127,7 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_irmin_pvm_context_sig) :
         | Some published_level, None ->
             (* We are explictely asked to start fetching DAL pages. *)
             next_dal_page dal_params ~target:(`First_page published_level)
-        | Some published_level, Some (Request_dal_page page_id) ->
+        | Some published_level, Some (Request_dal_page {page_id; _}) ->
             (* We are moving to the next level, and there are no explicit inbox
                messages in the previous level. *)
             let* remaining_slots = Dal_remaining_slots.get in
@@ -1134,7 +1141,7 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_irmin_pvm_context_sig) :
                 && List.is_empty remaining_slots
                 && page_index = Int32.to_int dal_params.number_of_pages - 1)) ;
             next_dal_page dal_params ~target:(`First_page published_level)
-        | None, Some (Request_dal_page page_id) ->
+        | None, Some (Request_dal_page {page_id; _}) ->
             (* We are in the same level, fetch the next page. *)
             next_dal_page dal_params ~target:(`Page_after page_id)
         | _, Some Reveal_metadata

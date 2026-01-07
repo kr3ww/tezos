@@ -40,6 +40,10 @@ module Parameters : sig
   val parameters_encoding : t Data_encoding.t
 end
 
+(** Value of the attestation lag used by protocols prior to T. It's the same on
+    all the networks we upgrade (e.g., mainnet, ghostnet and shadownet). *)
+val legacy_attestation_lag : int
+
 (** Slot header representation for the data-availability layer.
 
     {1 Overview}
@@ -239,6 +243,24 @@ module Page : sig
 
   (** pretty-printer for values of type {!t}. *)
   val pp : Format.formatter -> t -> unit
+
+  (** A page from an attested slot, identified by its page ID and the
+      attested level (i.e., published_level + attestation_lag).
+      The [attested_level] enables direct skip list lookup without
+      range-check ambiguity. *)
+  type attested = {page_id : t; attested_level : Raw_level_repr.t}
+
+  (** Create an [attested] from a [page_id] using the legacy attestation lag. *)
+  val attested_of_page_id : t -> attested
+
+  (** Encoding for {!attested}. *)
+  val attested_encoding : attested Data_encoding.t
+
+  (** Equality function for {!attested}. *)
+  val attested_equal : attested -> attested -> bool
+
+  (** Pretty-printer for {!attested}. *)
+  val pp_attested : Format.formatter -> attested -> unit
 end
 
 (** Only one slot header is accepted per slot index. If two slots

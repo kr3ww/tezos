@@ -352,6 +352,49 @@ module Dal_helpers = struct
       ( Some (Reveal_proof (Dal_page_proof {proof; page_id})),
         Some (Sc_rollup_PVM_sig.Reveal (Dal_page content_opt)) )
 
+  (** [produce_with_attested_level] produces a DAL page proof using the provided
+      [attested_level] to compute the attestation lag for the page_id_is_valid
+      check. This enables direct skip list lookup when the kernel knows the exact
+      attested level. *)
+  let _produce_with_attested_level ~metadata ~dal_activation_level
+      ~dal_number_of_slots ~import_inbox_level dal_parameters
+      ~attestation_threshold_percent ~restricted_commitments_publishers page_id
+      ~attested_level ~page_info ~get_history confirmed_slots_history
+      ~dal_attested_slots_validity_lag =
+    let open Lwt_result_syntax in
+    (* Compute attestation_lag from attested_level and published_level *)
+    let attestation_lag =
+      Int32.to_int
+        (Raw_level_repr.diff
+           attested_level
+           page_id.Dal_slot_repr.Page.slot_id.published_level)
+    in
+    (* Use the computed attestation_lag directly for validation *)
+    let precheck_lag = Dal_slot_repr.History.Exact_lag attestation_lag in
+    let* proof, content_opt =
+      Dal_slot_repr.History.produce_proof
+        dal_parameters
+        ~precheck_lag
+        ~attestation_threshold_percent
+        ~restricted_commitments_publishers
+        page_id
+        ~page_info
+        ~get_history
+        confirmed_slots_history
+        ~page_id_is_valid:
+          (page_id_is_valid
+             dal_parameters
+             ~dal_number_of_slots
+             ~dal_activation_level
+             ~origination_level:
+               metadata.Sc_rollup_metadata_repr.origination_level
+             ~import_inbox_level
+             ~dal_attested_slots_validity_lag)
+    in
+    return
+      ( Some (Reveal_proof (Dal_page_proof {proof; page_id})),
+        Some (Sc_rollup_PVM_sig.Reveal (Dal_page content_opt)) )
+
   let validate_dal_input_request proof ~proof_page_id ~request_page_id
       ~request_attestation_threshold_percent
       ~request_restricted_commitments_publishers =
@@ -493,11 +536,13 @@ let valid (type state proof output)
     | Some (Reveal_proof Metadata_proof), Needs_reveal Reveal_metadata ->
         return_unit
     | ( Some (Reveal_proof (Dal_page_proof {page_id = proof_page_id; proof})),
-        Needs_reveal (Request_dal_page request_page_id) ) ->
+        Needs_reveal (Request_dal_page {page_id; attested_level = _}) ) ->
+        (* The attested_level is used for skip list lookup during proof
+           production; validation uses the same logic regardless of level *)
         Dal_helpers.validate_dal_input_request
           proof
           ~proof_page_id
-          ~request_page_id
+          ~request_page_id:page_id
           ~request_attestation_threshold_percent:None
           ~request_restricted_commitments_publishers:None
     | ( Some (Reveal_proof Dal_parameters_proof),
@@ -625,14 +670,20 @@ let produce ~metadata ~find_dal_parameters pvm_and_state commit_inbox_level
         return
           ( Some (Reveal_proof Metadata_proof),
             Some Sc_rollup_PVM_sig.(Reveal (Metadata metadata)) )
-    | Needs_reveal (Request_dal_page page_id) ->
+    | Needs_reveal (Request_dal_page {page_id; attested_level}) ->
         let open Dal_with_history in
         let* dal_parameters : Constants_parametric_repr.dal =
           find_dal_parameters page_id.slot_id.published_level
         in
+        (* Use the computed attestation_lag directly for validation *)
         let precheck_lag =
-          Dal_slot_repr.History.interval_lag_check
-            ~attestation_lags:dal_parameters.attestation_lags
+          let attestation_lag =
+            Int32.to_int
+              (Raw_level_repr.diff
+                 attested_level
+                 page_id.Dal_slot_repr.Page.slot_id.published_level)
+          in
+          Dal_slot_repr.History.Exact_lag attestation_lag
         in
         let*! disputed_level = P.get_current_level P.state in
         let import_inbox_level =

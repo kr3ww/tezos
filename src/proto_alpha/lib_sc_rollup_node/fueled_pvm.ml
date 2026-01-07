@@ -143,7 +143,10 @@ module Make_fueled (F : Fuel.S) : FUELED_PVM with type fuel = F.t = struct
       | (Request_dal_page _ | Request_adal_page _) as xdal_request -> (
           let dal_page =
             match xdal_request with
-            | Request_dal_page dal_page -> dal_page
+            | Request_dal_page {page_id; attested_level = _} ->
+                (* Note: attested_level is used in proof generation
+                   (Sc_rollup_proof.produce), not for fetching page content *)
+                page_id
             | Request_adal_page _ -> Stdlib.failwith "Not_implemented"
             | _ ->
                 (* This case is not reachable because we know that [xdal_request]
@@ -321,7 +324,10 @@ module Make_fueled (F : Fuel.S) : FUELED_PVM with type fuel = F.t = struct
           ((Request_dal_page _ | Request_adal_page _) as xdal_request) -> (
           let page_id =
             match xdal_request with
-            | Request_dal_page page_id -> page_id
+            | Request_dal_page {page_id; attested_level = _} ->
+                (* Note: attested_level is used in proof generation
+                   (Sc_rollup_proof.produce), not for fetching page content *)
+                page_id
             | Request_adal_page _ -> Stdlib.failwith "Not_implemented"
             | _ ->
                 (* This case is not reachable because we know that [xdal_request]
