@@ -296,14 +296,16 @@ let first_potential_round ~committee_size ~owned_slots ~earliest_round =
 
 let first_potential_round_at_next_level state ~earliest_round =
   let committee_size =
-    state.global_state.constants.Constants.parametric.consensus_committee_size
+    state.automaton_state.constants.Constants.parametric
+      .consensus_committee_size
   in
   let owned_slots = state.level_state.next_level_delegate_infos in
   first_potential_round ~committee_size ~owned_slots ~earliest_round
 
 let first_potential_round_at_current_level state ~earliest_round =
   let committee_size =
-    state.global_state.constants.Constants.parametric.consensus_committee_size
+    state.automaton_state.constants.Constants.parametric
+      .consensus_committee_size
   in
   let owned_slots = state.level_state.delegate_infos in
   first_potential_round ~committee_size ~owned_slots ~earliest_round
@@ -463,7 +465,7 @@ let compute_next_timeout state : Baking_state.timeout_kind Lwt.t tzresult Lwt.t
         let delta =
           max
             1L
-            ( state.global_state.constants.parametric.minimal_block_delay
+            ( state.automaton_state.constants.parametric.minimal_block_delay
               |> Period.to_seconds
             |> fun d -> Int64.div d 5L )
         in
@@ -612,12 +614,9 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
   let cache = Baking_state.create_cache () in
   let global_state =
     {
-      cctxt;
       chain_id;
       config;
-      constants;
       round_durations;
-      operation_worker;
       dal_attestable_slots_worker;
       forge_worker_hooks =
         {
@@ -625,7 +624,6 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
           get_forge_event_stream = (fun _ -> assert false);
           cancel_all_pending_tasks = (fun _ -> assert false);
         };
-      validation_mode;
       delegates;
       cache;
       dal_node_rpc_ctxt;
@@ -703,7 +701,8 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
           awaiting_unlocking_pqc = false;
         }
   in
-  let state = {global_state; level_state; round_state} in
+  let automaton_state = {cctxt; constants; validation_mode; operation_worker} in
+  let state = {global_state; automaton_state; level_state; round_state} in
   (* Try loading locked round and attestable round from disk *)
   let* state = Baking_state.may_load_attestable_data state in
   may_initialise_with_latest_proposal_pqc state

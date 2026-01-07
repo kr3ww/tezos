@@ -182,7 +182,7 @@ let run cctxt ?dal_node_rpc_ctxt ?canceler ?(stop_on_event = fun _ -> false)
       cctxt
       initial_state.global_state.config.nonce
       initial_state.global_state.chain_id
-      initial_state.global_state.constants
+      initial_state.automaton_state.constants
       cloned_block_stream
   in
   Option.iter
@@ -205,7 +205,7 @@ let run cctxt ?dal_node_rpc_ctxt ?canceler ?(stop_on_event = fun _ -> false)
       ~get_valid_blocks_stream
       ~forge_event_stream
       ~heads_stream
-      initial_state.global_state.operation_worker
+      initial_state.automaton_state.operation_worker
   in
   let on_error err =
     let*! () = Events.(emit error_while_baking err) in
