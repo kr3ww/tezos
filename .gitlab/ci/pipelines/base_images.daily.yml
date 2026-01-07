@@ -97,7 +97,7 @@ oc.base-images.rust:
   - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
   needs:
-  - oc.base-images.debian_family
+  - oc.base-images
   dependencies: []
   timeout: 60 minutes
   interruptible: false
@@ -167,7 +167,7 @@ oc.base-images.debian-homebrew:
   - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
   needs:
-  - oc.base-images.debian_family
+  - oc.base-images
   dependencies: []
   timeout: 60 minutes
   interruptible: false
