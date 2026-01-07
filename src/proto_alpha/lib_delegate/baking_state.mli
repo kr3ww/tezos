@@ -345,14 +345,28 @@ type block_to_bake = {
           [baking_commands.ml]). *)
 }
 
+(** The validation mode specifies whether the baker (filters and) validates
+    mempool operations via an RPC to the node, or if it does so "locally", by
+    using the context. *)
+type validation_mode = Node | Local of Abstract_context_index.t
+
+type automaton_state = {
+  cctxt : Protocol_client_context.full;
+  constants : Constants.t;
+  validation_mode : validation_mode;
+  operation_worker : Operation_worker.t;
+}
+
 (** [forge_request] type used to push a concurrent forging task in the forge
     worker. *)
 type forge_request =
-  | Forge_and_sign_block of block_to_bake
+  | Forge_and_sign_block of automaton_state * block_to_bake
   | Forge_and_sign_preattestations of {
+      automaton_state : automaton_state;
       unsigned_preattestations : unsigned_consensus_vote_batch;
     }
   | Forge_and_sign_attestations of {
+      automaton_state : automaton_state;
       unsigned_attestations : unsigned_consensus_vote_batch;
     }
 
@@ -406,11 +420,6 @@ type forge_worker_hooks = {
 
 (** {2 Global_state types and functions} *)
 
-(** The validation mode specifies whether the baker (filters and) validates
-    mempool operations via an RPC to the node, or if it does so "locally", by
-    using the context. *)
-type validation_mode = Node | Local of Abstract_context_index.t
-
 val pp_validation_mode : Format.formatter -> validation_mode -> unit
 
 (** Caches of timestamps *)
@@ -423,15 +432,11 @@ val create_cache : unit -> cache
 (** A global state contains all information related to the chain and baker
     configuration. *)
 type global_state = {
-  cctxt : Protocol_client_context.full;
   chain_id : Chain_id.t;
   config : Baking_configuration.t;
-  constants : Constants.t;
   round_durations : Round.round_durations;
-  operation_worker : Operation_worker.t;
   dal_attestable_slots_worker : Dal_attestable_slots_worker.t;
   mutable forge_worker_hooks : forge_worker_hooks;
-  validation_mode : validation_mode;
   delegates : Key.t list;
   cache : cache;
   dal_node_rpc_ctxt : Tezos_rpc.Context.generic option;
@@ -439,8 +444,11 @@ type global_state = {
 
 val pp_global_state : Format.formatter -> global_state -> unit
 
+val pp_automaton_state : Format.formatter -> automaton_state -> unit
+
 type state = {
   global_state : global_state;
+  automaton_state : automaton_state;
   level_state : level_state;
   round_state : round_state;
 }

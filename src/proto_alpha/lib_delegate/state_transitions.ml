@@ -532,7 +532,7 @@ let prepare_block_to_bake ~attestations ?last_proposal
     let current_mempool =
       let pool =
         Operation_worker.get_current_operations
-          state.global_state.operation_worker
+          state.automaton_state.operation_worker
       in
       (* Considered the operations in the previous proposal as well *)
       match last_proposal with
@@ -561,7 +561,7 @@ let prepare_block_to_bake ~attestations ?last_proposal
         }
       in
       let aggregate_attestation_feature_flag =
-        state.global_state.constants.parametric.aggregate_attestation
+        state.automaton_state.constants.parametric.aggregate_attestation
       in
       (Operation_pool.filter_with_relevant_consensus_ops
          ~aggregate_attestation_feature_flag
@@ -644,7 +644,7 @@ let propose_block_action state delegate round ~last_proposal =
            into [packed_operation trace]. *)
         let mempool_consensus_operations =
           (Operation_worker.get_current_operations
-             state.global_state.operation_worker)
+             state.automaton_state.operation_worker)
             .consensus
         in
         let all_consensus_operations =
@@ -673,7 +673,7 @@ let propose_block_action state delegate round ~last_proposal =
             }
         in
         let aggregate_attestation_feature_flag =
-          state.global_state.constants.parametric.aggregate_attestation
+          state.automaton_state.constants.parametric.aggregate_attestation
         in
         Operation_pool.(
           filter_with_relevant_consensus_ops

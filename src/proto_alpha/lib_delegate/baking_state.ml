@@ -466,12 +466,21 @@ type forge_event =
   | Preattestation_ready of signed_consensus_vote
   | Attestation_ready of signed_consensus_vote
 
+type automaton_state = {
+  cctxt : Protocol_client_context.full;
+  constants : Constants.t;
+  validation_mode : validation_mode;
+  operation_worker : Operation_worker.t;
+}
+
 type forge_request =
-  | Forge_and_sign_block of block_to_bake
+  | Forge_and_sign_block of automaton_state * block_to_bake
   | Forge_and_sign_preattestations of {
+      automaton_state : automaton_state;
       unsigned_preattestations : unsigned_consensus_vote_batch;
     }
   | Forge_and_sign_attestations of {
+      automaton_state : automaton_state;
       unsigned_attestations : unsigned_consensus_vote_batch;
     }
 
@@ -482,24 +491,16 @@ type forge_worker_hooks = {
 }
 
 type global_state = {
-  (* client context *)
-  cctxt : Protocol_client_context.full;
   (* chain id *)
   chain_id : Chain_id.t;
   (* baker configuration *)
   config : Baking_configuration.t;
-  (* protocol constants *)
-  constants : Constants.t;
   (* round durations *)
   round_durations : Round.round_durations;
-  (* worker that monitors and aggregates new operations *)
-  operation_worker : Operation_worker.t;
   (* worker that retrieves DAL attestable slots from the DAL node *)
   dal_attestable_slots_worker : Dal_attestable_slots_worker.t;
   (* hooks to the consensus and block forge worker *)
   mutable forge_worker_hooks : forge_worker_hooks;
-  (* the validation mode used by the baker*)
-  validation_mode : validation_mode;
   (* the delegates on behalf of which the baker is running *)
   delegates : Baking_state_types.Key.t list;
   cache : cache;
@@ -508,6 +509,7 @@ type global_state = {
 
 type state = {
   global_state : global_state;
+  automaton_state : automaton_state;
   level_state : level_state;
   round_state : round_state;
 }
@@ -771,7 +773,7 @@ let state_data_encoding =
 
 let record_state (state : state) =
   let open Lwt_result_syntax in
-  let cctxt = state.global_state.cctxt in
+  let cctxt = state.automaton_state.cctxt in
   let location =
     Baking_files.resolve_location ~chain_id:state.global_state.chain_id `State
   in
@@ -888,7 +890,7 @@ let load_attestable_data cctxt location =
 
 let may_load_attestable_data state =
   let open Lwt_result_syntax in
-  let cctxt = state.global_state.cctxt in
+  let cctxt = state.automaton_state.cctxt in
   let chain_id = state.global_state.chain_id in
   let location = Baking_files.resolve_location ~chain_id `State in
   protect ~on_error:(fun _ -> return state) @@ fun () ->
@@ -989,7 +991,7 @@ let round_proposer state ~level round =
     | `Next -> state.level_state.next_level_delegate_infos
   in
   let committee_size =
-    state.global_state.constants.parametric.consensus_committee_size
+    state.automaton_state.constants.parametric.consensus_committee_size
   in
   match Delegate_infos.own_round_owner slots ~round ~committee_size with
   | Error _ -> None
@@ -1056,17 +1058,22 @@ let pp_validation_mode fmt = function
   | Node -> Format.fprintf fmt "node"
   | Local _ -> Format.fprintf fmt "local"
 
-let pp_global_state fmt {chain_id; config; validation_mode; delegates; _} =
+let pp_automaton_state fmt {validation_mode; _} =
   Format.fprintf
     fmt
-    "@[<v 2>Global state:@ chain_id: %a@ @[<v 2>config:@ %a@]@ \
-     validation_mode: %a@ @[<v 2>delegates:@ %a@]@]"
+    "@[<v 2>Automaton state:@ validation_mode: %a@]"
+    pp_validation_mode
+    validation_mode
+
+let pp_global_state fmt {chain_id; config; delegates; _} =
+  Format.fprintf
+    fmt
+    "@[<v 2>Global state:@ chain_id: %a@ @[<v 2>config:@ %a@]@ @[<v \
+     2>delegates:@ %a@]@]"
     Chain_id.pp
     chain_id
     Baking_configuration.pp
     config
-    pp_validation_mode
-    validation_mode
     Format.(pp_print_list Baking_state_types.Key.pp)
     delegates
 
@@ -1272,12 +1279,14 @@ let pp_round_state fmt
     (List.length early_attestations)
     awaiting_unlocking_pqc
 
-let pp fmt {global_state; level_state; round_state} =
+let pp fmt {global_state; automaton_state; level_state; round_state} =
   Format.fprintf
     fmt
-    "@[<v 2>State:@ %a@ %a@ %a@]"
+    "@[<v 2>State:@ %a@ %a@ %a@ %a@]"
     pp_global_state
     global_state
+    pp_automaton_state
+    automaton_state
     pp_level_state
     level_state
     pp_round_state
