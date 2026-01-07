@@ -27,83 +27,49 @@ datadog_pipeline_trace:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
-oc.base-images.debian:
+oc.base-images.debian_family:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: images
   tags:
-  - gcp_very_high_cpu
+    - gcp_very_high_cpu
   rules:
-  - changes:
-    - images/base-images/Dockerfile.debian
-    when: on_success
-  - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
-    when: on_success
+    - changes:
+        - images/base-images/Dockerfile.debian
+      when: on_success
+    - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
+      when: on_success
   dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
-  - SCRIPT_STEP_BEGIN=$(date +%s)
-  - . ./scripts/ci/datadog_send_job_info.sh
-  - ./scripts/ci/docker_initialize.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+    - SCRIPT_STEP_BEGIN=$(date +%s)
+    - . ./scripts/ci/datadog_send_job_info.sh
+    - ./scripts/ci/docker_initialize.sh
+    - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian
-  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+    # Use the FLAVOR variable in the path if necessary,
+    # though your original used Dockerfile.debian for both.
+    - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian
+    - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+    - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   services:
-  - docker:${DOCKER_VERSION}-dind
+    - docker:${DOCKER_VERSION}-dind
   variables:
     DOCKER_VERSION: 24.0.7
-    DISTRIBUTION: debian
-    IMAGE_PATH: debian:$RELEASE
     PLATFORM: linux/amd64,linux/arm64
     VERSION: "1.0"
+    # Map FLAVOR to DISTRIBUTION and IMAGE_PATH dynamically
+    DISTRIBUTION: $FLAVOR
+    IMAGE_PATH: $FLAVOR:$RELEASE
   parallel:
     matrix:
-    - RELEASE:
-      - unstable
-      - bookworm
-      - trixie
-
-oc.base-images.ubuntu:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
-  stage: images
-  tags:
-  - gcp_very_high_cpu
-  rules:
-  - changes:
-    - images/base-images/Dockerfile.debian
-    when: on_success
-  - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
-    when: on_success
-  dependencies: []
-  timeout: 60 minutes
-  interruptible: false
-  before_script:
-  - SCRIPT_STEP_BEGIN=$(date +%s)
-  - . ./scripts/ci/datadog_send_job_info.sh
-  - ./scripts/ci/docker_initialize.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  script:
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian
-  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
-  after_script:
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  services:
-  - docker:${DOCKER_VERSION}-dind
-  variables:
-    DOCKER_VERSION: 24.0.7
-    DISTRIBUTION: ubuntu
-    IMAGE_PATH: ubuntu:$RELEASE
-    PLATFORM: linux/amd64,linux/arm64
-    VERSION: "1.0"
-  parallel:
-    matrix:
-    - RELEASE:
-      - noble
-      - jammy
-      - plucky
+      # Block 1: Debian specific releases
+      - FLAVOR: debian
+        RELEASE: [unstable, bookworm, trixie]
+      # Block 2: Ubuntu specific releases
+      - FLAVOR: ubuntu
+        RELEASE: [noble, jammy, plucky]
 
 oc.base-images.fedora:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
@@ -195,7 +161,7 @@ oc.base-images.rust:
   - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
   needs:
-  - oc.base-images.debian
+  - oc.base-images.debian_family
   dependencies: []
   timeout: 60 minutes
   interruptible: false
@@ -265,7 +231,7 @@ oc.base-images.debian-homebrew:
   - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
   needs:
-  - oc.base-images.debian
+  - oc.base-images.debian_family
   dependencies: []
   timeout: 60 minutes
   interruptible: false
