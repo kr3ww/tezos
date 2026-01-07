@@ -171,7 +171,7 @@ oc.base-images.debian-homebrew:
       parallel:
         matrix:
           - FLAVOR: debian
-          - RELEASE: trixie
+            RELEASE: trixie
   dependencies: []
   timeout: 60 minutes
   interruptible: false
