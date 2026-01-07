@@ -27,57 +27,16 @@ datadog_pipeline_trace:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
-oc.base-images.debian_family:
+
+oc.base-images:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: images
   tags:
     - gcp_very_high_cpu
   rules:
+    # Trigger if either Dockerfile changes
     - changes:
         - images/base-images/Dockerfile.debian
-      when: on_success
-    - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
-      when: on_success
-  dependencies: []
-  timeout: 60 minutes
-  interruptible: false
-  before_script:
-    - SCRIPT_STEP_BEGIN=$(date +%s)
-    - . ./scripts/ci/datadog_send_job_info.sh
-    - ./scripts/ci/docker_initialize.sh
-    - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  script:
-    # Use the FLAVOR variable in the path if necessary,
-    # though your original used Dockerfile.debian for both.
-    - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian
-    - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
-  after_script:
-    - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  services:
-    - docker:${DOCKER_VERSION}-dind
-  variables:
-    DOCKER_VERSION: 24.0.7
-    PLATFORM: linux/amd64,linux/arm64
-    VERSION: "1.0"
-    # Map FLAVOR to DISTRIBUTION and IMAGE_PATH dynamically
-    DISTRIBUTION: $FLAVOR
-    IMAGE_PATH: $FLAVOR:$RELEASE
-  parallel:
-    matrix:
-      # Block 1: Debian specific releases
-      - FLAVOR: debian
-        RELEASE: [unstable, bookworm, trixie]
-      # Block 2: Ubuntu specific releases
-      - FLAVOR: ubuntu
-        RELEASE: [noble, jammy, plucky]
-
-oc.base-images.rpm_family:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
-  stage: images
-  tags:
-    - gcp_very_high_cpu
-  rules:
-    - changes:
         - images/base-images/Dockerfile.rpm
       when: on_success
     - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
@@ -91,7 +50,8 @@ oc.base-images.rpm_family:
     - ./scripts/ci/docker_initialize.sh
     - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-    - scripts/ci/build-base-images.sh images/base-images/Dockerfile.rpm
+    # Dynamically select the Dockerfile based on the matrix flavor base
+    - scripts/ci/build-base-images.sh images/base-images/Dockerfile.${DOCKERFILE_EXT}
     - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
     - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -105,13 +65,24 @@ oc.base-images.rpm_family:
     IMAGE_PATH: ${PATH_PREFIX}${FLAVOR}:$RELEASE
   parallel:
     matrix:
-      # Block 1: Fedora
+      # DEBIAN FAMILY
+      - FLAVOR: debian
+        RELEASE: [unstable, bookworm, trixie]
+        DOCKERFILE_EXT: debian
+        PATH_PREFIX: ""
+      - FLAVOR: ubuntu
+        RELEASE: [noble, jammy, plucky]
+        DOCKERFILE_EXT: debian
+        PATH_PREFIX: ""
+
+      # RPM FAMILY
       - FLAVOR: fedora
         RELEASE: ["39", "41", "42"]
+        DOCKERFILE_EXT: rpm
         PATH_PREFIX: ""
-      # Block 2: Rocky Linux
       - FLAVOR: rockylinux
         RELEASE: ["9.3", "9.6", "10.0"]
+        DOCKERFILE_EXT: rpm
         PATH_PREFIX: "rockylinux/"
 
 oc.base-images.rust:
