@@ -101,7 +101,6 @@ oc.base-images.rust:
           - FLAVOR: debian
             RELEASE: trixie
             DOCKERFILE_EXT: debian
-            PATH_PREFIX: ""
   dependencies: []
   timeout: 60 minutes
   interruptible: false
@@ -177,7 +176,6 @@ oc.base-images.debian-homebrew:
           - FLAVOR: debian
             RELEASE: trixie
             DOCKERFILE_EXT: debian
-            PATH_PREFIX: ""
   dependencies: []
   timeout: 60 minutes
   interruptible: false
