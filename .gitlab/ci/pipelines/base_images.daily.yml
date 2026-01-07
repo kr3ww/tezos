@@ -62,24 +62,22 @@ oc.base-images:
     PLATFORM: linux/amd64,linux/arm64
     VERSION: "1.0"
     DISTRIBUTION: $FLAVOR
-    IMAGE_PATH: ${PATH_PREFIX}${FLAVOR}:$RELEASE
+    # Uses PATH_PREFIX if defined in matrix, otherwise empty
+    IMAGE_PATH: ${PATH_PREFIX:-}${FLAVOR}:$RELEASE
   parallel:
     matrix:
       # DEBIAN FAMILY
       - FLAVOR: debian
         RELEASE: [unstable, bookworm, trixie]
         DOCKERFILE_EXT: debian
-        PATH_PREFIX: ""
       - FLAVOR: ubuntu
         RELEASE: [noble, jammy, plucky]
         DOCKERFILE_EXT: debian
-        PATH_PREFIX: ""
 
       # RPM FAMILY
       - FLAVOR: fedora
         RELEASE: ["39", "41", "42"]
         DOCKERFILE_EXT: rpm
-        PATH_PREFIX: ""
       - FLAVOR: rockylinux
         RELEASE: ["9.3", "9.6", "10.0"]
         DOCKERFILE_EXT: rpm
