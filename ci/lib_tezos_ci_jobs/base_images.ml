@@ -123,47 +123,43 @@ let jobs =
       [script]
   in
   let job_debian_based_images =
-    let changes = Changeset.make ["images/base-images/Dockerfile.debian"] in
     make_job_base_images
       ~__POS__
       ~name:"oc.base-images.debian"
       ~image_name:"debian"
       ~matrix:debian_matrix
-      ~changes
+      ~changes:(Changeset.make ["images/base-images/Dockerfile.debian"])
       ~version:Images.Base_images.debian_version
       "images/base-images/Dockerfile.debian"
   in
   let job_ubuntu_based_images =
-    let changes = Changeset.make ["images/base-images/Dockerfile.debian"] in
     make_job_base_images
       ~__POS__
       ~name:"oc.base-images.ubuntu"
       ~image_name:"ubuntu"
       ~matrix:ubuntu_matrix
-      ~changes
+      ~changes:(Changeset.make ["images/base-images/Dockerfile.debian"])
       ~version:Images.Base_images.debian_version
       "images/base-images/Dockerfile.debian"
   in
   let job_fedora_based_images =
-    let changes = Changeset.make ["images/base-images/Dockerfile.rpm"] in
     make_job_base_images
       ~__POS__
       ~name:"oc.base-images.fedora"
       ~image_name:"fedora"
       ~matrix:fedora_matrix
-      ~changes
+      ~changes:(Changeset.make ["images/base-images/Dockerfile.rpm"])
       ~version:Images.Base_images.rpm_version
       "images/base-images/Dockerfile.rpm"
   in
   let job_rockylinux_based_images =
-    let changes = Changeset.make ["images/base-images/Dockerfile.rpm"] in
     make_job_base_images
       ~__POS__
       ~name:"oc.base-images.rockylinux"
       ~image_name:"rockylinux"
       ~base_name:"rockylinux/rockylinux:$RELEASE"
       ~matrix:rockylinux_matrix
-      ~changes
+      ~changes:(Changeset.make ["images/base-images/Dockerfile.rpm"])
       ~version:Images.Base_images.rpm_version
       "images/base-images/Dockerfile.rpm"
   in
@@ -200,9 +196,6 @@ let jobs =
     (images, merge)
   in
   let job_debian_homebrew_base_images =
-    let changes =
-      Changeset.make ["images/base-images/Dockerfile.debian-homebrew"]
-    in
     make_job_base_images
       ~__POS__
       ~name:"oc.base-images.debian-homebrew"
@@ -211,7 +204,8 @@ let jobs =
       ~dependencies:(Dependent [Job job_debian_based_images])
       ~matrix:[("RELEASE", ["trixie"])]
       ~compilation:Amd64_only
-      ~changes
+      ~changes:
+        (Changeset.make ["images/base-images/Dockerfile.debian-homebrew"])
       ~version:Images.Base_images.homebrew_version
       "images/base-images/Dockerfile.debian-homebrew"
   in
