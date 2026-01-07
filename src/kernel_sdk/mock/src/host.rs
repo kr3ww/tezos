@@ -262,22 +262,27 @@ unsafe impl SmartRollupCore for MockHost {
                 self.reveal_metadata(destination_addr, max_bytes)
             }
             2 => {
-                // Reveal_dal_page
+                // Tag 2: Legacy Reveal_dal_page (without attestation_lag)
+                // Format: [published_level(4), slot_index(1), page_index(2)]
 
                 const PAYLOAD_SIZE: usize =
                     size_of::<i32>() + size_of::<u8>() + size_of::<i16>();
+
                 if payload.len() < PAYLOAD_SIZE {
                     return 0;
                 }
 
                 let (published_level, remaining) = payload.split_at(size_of::<i32>());
                 let (slot_index, remaining) = remaining.split_at(size_of::<u8>());
-                let (page_index, _) = remaining.split_at(size_of::<i16>());
+                let (page_index, _remaining) = remaining.split_at(size_of::<i16>());
 
                 let published_level =
                     i32::from_be_bytes(published_level.try_into().unwrap());
                 let slot_index = slot_index[0];
                 let page_index = i16::from_be_bytes(page_index.try_into().unwrap());
+
+                // Legacy format uses default attestation_lag (ignored by mock)
+                let _attestation_lag = 8u8;
 
                 reveal_dal_page(
                     self,
@@ -291,6 +296,40 @@ unsafe impl SmartRollupCore for MockHost {
             3 => {
                 // Reveal_dal_parameters
                 reveal_dal_parameters(self, destination_addr, max_bytes)
+            }
+            5 => {
+                // Tag 5: Reveal_dal_page_with_lag (with explicit attestation_lag)
+                // Format: [published_level(4), slot_index(1), page_index(2), attestation_lag(1)]
+
+                const PAYLOAD_SIZE: usize = size_of::<i32>()
+                    + size_of::<u8>()
+                    + size_of::<i16>()
+                    + size_of::<u8>();
+
+                if payload.len() < PAYLOAD_SIZE {
+                    return 0;
+                }
+
+                let (published_level, remaining) = payload.split_at(size_of::<i32>());
+                let (slot_index, remaining) = remaining.split_at(size_of::<u8>());
+                let (page_index, remaining) = remaining.split_at(size_of::<i16>());
+
+                let published_level =
+                    i32::from_be_bytes(published_level.try_into().unwrap());
+                let slot_index = slot_index[0];
+                let page_index = i16::from_be_bytes(page_index.try_into().unwrap());
+
+                // Explicit attestation_lag (ignored by mock, but parsed for correctness)
+                let _attestation_lag = remaining[0];
+
+                reveal_dal_page(
+                    self,
+                    published_level,
+                    slot_index,
+                    page_index,
+                    destination_addr,
+                    max_bytes,
+                )
             }
             tag => unimplemented!(
                 "The `reveal` host function is not yet mocked for tag {}.",

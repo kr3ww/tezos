@@ -191,12 +191,31 @@ pub trait Runtime {
     ) -> Result<usize, RuntimeError>;
 
     /// Reveal a DAL page.
+    ///
+    /// This is the legacy function that uses a default attestation lag.
+    /// For refutation-game-safe DAL page reveals, use `reveal_dal_page_with_lag`.
     #[cfg(feature = "alloc")]
     fn reveal_dal_page(
         &self,
         published_level: i32,
         slot_index: u8,
         page_index: i16,
+        destination: &mut [u8],
+    ) -> Result<usize, RuntimeError>;
+
+    /// Reveal a DAL page with explicit attestation lag.
+    ///
+    /// The `attestation_lag` should be computed as `inbox_level - published_level`
+    /// where `inbox_level` is the level at which the kernel received the DAL
+    /// attestation signal for this slot. This enables direct skip list lookup
+    /// and makes the proof generation resilient to attestation lag changes.
+    #[cfg(feature = "alloc")]
+    fn reveal_dal_page_with_lag(
+        &self,
+        published_level: i32,
+        slot_index: u8,
+        page_index: i16,
+        attestation_lag: u8,
         destination: &mut [u8],
     ) -> Result<usize, RuntimeError>;
 
@@ -607,12 +626,51 @@ where
         page_index: i16,
         destination: &mut [u8],
     ) -> Result<usize, RuntimeError> {
-        // This will match the encoding declared for a DAL page in the Tezos protocol.
+        // Use the LEGACY 8-byte format for backward compatibility with old protocols.
+        // Format: [tag(1), published_level(4), slot_index(1), page_index(2)]
+        // This does NOT include attestation_lag, which is required for the new format.
         let payload: &[u8] = &[
-            &[2u8], // tag
+            &[2u8], // tag for Request_dal_page
             published_level.to_be_bytes().as_ref(),
             &[slot_index],
             page_index.to_be_bytes().as_ref(),
+        ]
+        .concat();
+
+        let res = unsafe {
+            SmartRollupCore::reveal(
+                self,
+                payload.as_ptr(),
+                payload.len(),
+                destination.as_mut_ptr(),
+                destination.len(),
+            )
+        };
+
+        match Error::wrap(res) {
+            Ok(size) => Ok(size),
+            Err(e) => Err(RuntimeError::HostErr(e)),
+        }
+    }
+
+    #[cfg(feature = "alloc")]
+    fn reveal_dal_page_with_lag(
+        &self,
+        published_level: i32,
+        slot_index: u8,
+        page_index: i16,
+        attestation_lag: u8,
+        destination: &mut [u8],
+    ) -> Result<usize, RuntimeError> {
+        // Uses Tag 5 (Request_dal_page_with_lag) which includes attestation_lag.
+        // Format: [tag(1), published_level(4), slot_index(1), page_index(2), attestation_lag(1)]
+        // Note: Tag 2 is the legacy format without attestation_lag.
+        let payload: &[u8] = &[
+            &[5u8], // tag for Request_dal_page_with_lag (new format)
+            published_level.to_be_bytes().as_ref(),
+            &[slot_index],
+            page_index.to_be_bytes().as_ref(),
+            &[attestation_lag],
         ]
         .concat();
 
