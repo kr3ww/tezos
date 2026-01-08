@@ -65,7 +65,6 @@ let fedora_distros = flavor_distros Fedora
 let rockylinux_distros = flavor_distros Rockylinux
 
 type 'a flavor_images = {
-  flavor : 'a flavor;
   registry : string option; (* if [None], Docker Hub *)
   image_name : string;
   image_tags : string list;
@@ -74,8 +73,6 @@ type 'a flavor_images = {
 
 let flavor_images_of_flavor_distros (type a) {flavor : a flavor; releases} =
   {
-    flavor;
-    (* NB: [flavor] added just to handle the [DISTRIBUTION] value for rockylinux *)
     registry = None;
     (* Docker Hub *)
     image_name =
@@ -105,11 +102,7 @@ let make_job_distro_images (type a) ~__POS__ ~version
     (distro_images : a flavor_images) =
   let variables =
     [
-      (* TODO use [image_name] for [DISTRIBUTION] and rm [flavor] from
-         [flavor_images]. Only needed to handle
-         rockylinux/rockylinux.
-         + also refactor DISTRIBUTION -> IMAGE_NAME *)
-      ("DISTRIBUTION", string_of_flavor distro_images.flavor);
+      ("IMAGE_NAME", distro_images.image_name);
       (* [IMAGE_PATH] is basically [IMAGE_NAME:IMAGE_TAG].
         TODO use [IMAGE_TAG] and refactor [build-base-images.sh] *)
       ( "IMAGE_PATH",
