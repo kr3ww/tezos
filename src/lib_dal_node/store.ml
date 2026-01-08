@@ -174,6 +174,13 @@ module Shards_disk = struct
            parameters. It must always be > 0. *)
   }
 
+  let file_layout_map = (* block_level x layout*) ()
+
+  let init_file_layouts (proto_plugins : Proto_plugins.t) =
+    let l = Proto_plugins.to_list proto_plugins in
+    let () = List.iter (fun (module E : Dal_plugin.T) -> assert false) l in
+    ()
+
   let file_layout ~root_dir (slot_id : Types.slot_id) =
     (* Make Key-Value store layout resilient to crypto parameters change.  Also,
        putting a value not far from the real number of shards allows saving disk
@@ -307,8 +314,10 @@ module Shards_disk = struct
     in
     return_unit
 
-  let init node_store_dir shard_store_dir ~min_shards_to_reconstruct_slot =
+  let init node_store_dir shard_store_dir ~min_shards_to_reconstruct_slot
+      proto_plugins =
     let open Lwt_result_syntax in
+    let () = init_file_layouts proto_plugins in
     if min_shards_to_reconstruct_slot <= 0 then
       tzfail
         (Invalid_min_shards_to_reconstruct_slot
@@ -425,7 +434,8 @@ module Shards = struct
 
   type t = {disk : Disk.t option; cache : Cache.t}
 
-  let init ~profile_ctxt ~proto_parameters node_store_dir shard_store_dir =
+  let init ~profile_ctxt ~proto_parameters node_store_dir shard_store_dir
+      proto_plugins =
     let open Lwt_result_syntax in
     let* disk =
       if Profile_manager.is_attester_only_profile profile_ctxt then return_none
@@ -441,6 +451,7 @@ module Shards = struct
             node_store_dir
             shard_store_dir
             ~min_shards_to_reconstruct_slot
+            proto_plugins
         in
         return_some store
     in
@@ -945,13 +956,18 @@ let rec check_version_and_may_upgrade base_dir =
           (Version.Invalid_data_dir_version
              {actual = version; expected = Version.current_version})
 
-let init config profile_ctxt proto_parameters =
+let init config profile_ctxt proto_parameters proto_plugins =
   let open Lwt_result_syntax in
   let base_dir = Configuration_file.store_path config in
   let* () = check_version_and_may_upgrade base_dir in
   let statuses_cache = Statuses_cache.init Constants.statuses_cache_size in
   let* shards =
-    Shards.init ~profile_ctxt ~proto_parameters base_dir Stores_dirs.shard
+    Shards.init
+      ~profile_ctxt
+      ~proto_parameters
+      base_dir
+      Stores_dirs.shard
+      proto_plugins
   in
   let* slots = Slots.init base_dir Stores_dirs.slot in
   let* () = Version.(write_version_file ~base_dir ~version:current_version) in

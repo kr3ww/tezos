@@ -240,6 +240,7 @@ val init :
   Configuration_file.t ->
   Profile_manager.t ->
   Types.proto_parameters ->
+  Proto_plugins.t ->
   t tzresult Lwt.t
 
 (** [add_slot_headers ~number_of_slots ~block_level slot_headers store]

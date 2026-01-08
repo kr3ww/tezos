@@ -619,7 +619,7 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
         Gossipsub.Transport_layer.shutdown transport_layer)
   in
   (* Initialize store *)
-  let* store = Store.init config profile_ctxt proto_parameters in
+  let* store = Store.init config profile_ctxt proto_parameters proto_plugins in
   let* current_chain_id = L1_helpers.fetch_l1_chain_id cctxt in
   let chain_id_store = Store.chain_id store in
   let* stored_chain_id = Store.Chain_id.load chain_id_store in
