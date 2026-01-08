@@ -103,10 +103,7 @@ let make_job_distro_images (type a) ~__POS__ ~version
   let variables =
     [
       ("IMAGE_NAME", distro_images.image_name);
-      (* [IMAGE_PATH] is basically [IMAGE_NAME:IMAGE_TAG].
-        TODO use [IMAGE_TAG] and refactor [build-base-images.sh] *)
-      ( "IMAGE_PATH",
-        Format.asprintf "%s:$%s" distro_images.image_name release_envvar );
+      ("IMAGE_TAG", Format.asprintf "$%s" release_envvar);
       ("PLATFORM", "linux/amd64,linux/arm64");
       ("VERSION", version);
     ]
