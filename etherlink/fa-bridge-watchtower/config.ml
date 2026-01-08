@@ -1,7 +1,7 @@
 (*****************************************************************************)
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
-(* Copyright (c) 2025 Functori, <contact@functori.com>                       *)
+(* Copyright (c) 2025-2026 Functori, <contact@functori.com>                  *)
 (* Copyright (c) 2025 Nomadic Labs, <contact@nomadic-labs.com>               *)
 (*                                                                           *)
 (*****************************************************************************)
@@ -26,6 +26,8 @@ type t = {
   max_fee_per_gas : int64;  (** Maximum fee per gas unit *)
   rpc : rpc option;  (** Optional RPC server configuration *)
   secret_key : secret_key option;  (** Optional secret key for signing *)
+  predeployed_address : string;
+      (** Predeployed address the watchtower is monitoring *)
   whitelist : whitelist_item list option;
       (** Optional list of whitelisted addresses *)
   monitor_all_deposits : bool;  (** Whether to store all deposits in the DB.  *)
@@ -62,6 +64,8 @@ let default_gas_limit = 1_000_000L
 
 let default_max_fee_per_gas = 100_000_000_000L
 
+let default_predeployed_address = "0xff00000000000000000000000000000000000002"
+
 let default_rpc_config = None
 
 let default_secret_key = None
@@ -75,6 +79,7 @@ let default =
     max_fee_per_gas = default_max_fee_per_gas;
     rpc = default_rpc_config;
     secret_key = default_secret_key;
+    predeployed_address = default_predeployed_address;
     whitelist = default_whitelist;
     monitor_all_deposits = false;
     block_timeout = 10. (* seconds *);
@@ -155,6 +160,7 @@ let encoding =
            max_fee_per_gas;
            rpc;
            secret_key;
+           predeployed_address;
            whitelist;
            monitor_all_deposits;
            block_timeout;
@@ -166,6 +172,7 @@ let encoding =
         max_fee_per_gas,
         rpc,
         secret_key,
+        predeployed_address,
         whitelist,
         monitor_all_deposits,
         block_timeout,
@@ -175,6 +182,7 @@ let encoding =
            max_fee_per_gas,
            rpc,
            secret_key,
+           predeployed_address,
            whitelist,
            monitor_all_deposits,
            block_timeout,
@@ -186,12 +194,13 @@ let encoding =
         max_fee_per_gas;
         rpc;
         secret_key;
+        predeployed_address;
         whitelist;
         monitor_all_deposits;
         block_timeout;
         rpc_timeout;
       })
-    (obj9
+    (obj10
        (dft
           "evm_node_endpoint"
           ~description:"URL of the EVM node"
@@ -220,6 +229,11 @@ let encoding =
              read from the CLI or the environment variable \
              FA_BRIDGE_WATCHTOWER_SK."
           secret_key_encoding)
+       (dft
+          "predeployed_address"
+          ~description:"URL of the EVM node"
+          string
+          default.predeployed_address)
        (opt
           "whitelist"
           ~description:"Optional list of whitelisted items"

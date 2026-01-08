@@ -1,7 +1,7 @@
 (*****************************************************************************)
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
-(* Copyright (c) 2025 Functori, <contact@functori.com>                       *)
+(* Copyright (c) 2025-2026 Functori, <contact@functori.com>                  *)
 (* Copyright (c) 2025 Nomadic Labs, <contact@nomadic-labs.com>               *)
 (*                                                                           *)
 (*****************************************************************************)
@@ -11,6 +11,7 @@ type ctx = {
   ws_client : Websocket_client.t;
   max_fee_per_gas : Z.t;
   public_key : Ethereum_types.address;
+  predeployed_address : Ethereum_types.address;
   sk : Libsecp256k1.External.Key.secret Libsecp256k1.External.Key.t;
   chain_id : L2_types.chain_id;
   gas_limit : Z.t;
@@ -21,6 +22,13 @@ type ctx = {
 }
 
 module Craft = struct
+  let strip_0x s =
+    if String.starts_with ~prefix:"0x" s then
+      String.sub s 2 (String.length s - 2)
+    else s
+
+  let add_0x s = if String.starts_with ~prefix:"0x" s then s else "0x" ^ s
+
   let prepare_and_forge_tx
       {max_fee_per_gas; sk; gas_limit; chain_id = L2_types.Chain_id chain_id; _}
       ?to_ ?data ~nonce ~value () =
@@ -435,13 +443,6 @@ module Deposit = struct
     amount : Ethereum_types.quantity;
   }
 
-  (* FA bridge address, see [kernel]/revm/src/precompiles/constants.rs *)
-  let fa_bridge_address_hex = "ff00000000000000000000000000000000000002"
-
-  let fa_bridge_address_0x = "0x" ^ fa_bridge_address_hex
-
-  let fa_bridge_address = Ethereum_types.Address (Hex fa_bridge_address_hex)
-
   module Dionysus = struct
     (*
     event QueuedEvent (
@@ -477,8 +478,8 @@ module Deposit = struct
         "QueuedDeposit(uint256,address,uint256,address,uint256,uint256,uint256)"
   end
 
-  let filter whitelist =
-    mk_filter fa_bridge_address [Dionysus.topic; Ebisu.topic] whitelist
+  let filter ~address whitelist =
+    mk_filter address [Dionysus.topic; Ebisu.topic] whitelist
 
   let whitelist_filter whitelist topics =
     let open Result_syntax in
@@ -580,7 +581,11 @@ let parse_log whitelist (log : Ethereum_types.transaction_log) =
   let* deposit_data = Deposit.decode_event_data whitelist log in
   return (Option.map (parsed_log_to_db log) deposit_data)
 
-let fa_bridge_address = Efunc_core.Private.a Deposit.fa_bridge_address_hex
+let bridge_address predeployed_address =
+  let (Ethereum_types.Address (Hex predeployed_address_hex)) =
+    predeployed_address
+  in
+  Efunc_core.Private.a (Craft.strip_0x predeployed_address_hex)
 
 let claim ctx ~deposit_id =
   let open Lwt_result_syntax in
@@ -589,7 +594,13 @@ let claim ctx ~deposit_id =
   in
   let _ : unit Lwt.t =
     let open Lwt_syntax in
-    let* res = Tx_queue.transfer ctx ~to_:fa_bridge_address ~data () in
+    let* res =
+      Tx_queue.transfer
+        ctx
+        ~to_:(bridge_address ctx.predeployed_address)
+        ~data
+        ()
+    in
     match res with
     | Ok (Ok ()) -> return_unit
     | Error trace ->
@@ -664,7 +675,7 @@ let rec get_logs ?(n = 1) ctx ~block =
   let open Lwt_result_syntax in
   let open Ethereum_types in
   (* Query logs for the specified block range *)
-  let filter = Deposit.filter ctx.whitelist in
+  let filter = Deposit.filter ~address:ctx.predeployed_address ctx.whitelist in
   let*! logs =
     Websocket_client.send_jsonrpc
       ?timeout:ctx.rpc_timeout
@@ -675,7 +686,7 @@ let rec get_logs ?(n = 1) ctx ~block =
              {
                from_block = Some (Number block);
                to_block = Some (Number block);
-               address = Some (Single Deposit.fa_bridge_address);
+               address = Some (Single ctx.predeployed_address);
                topics = Some filter.topics;
                block_hash = None;
              } ))
@@ -703,7 +714,8 @@ let claim_selector =
 
 let is_claim_input = String.starts_with ~prefix:claim_selector
 
-let handle_confirmed_txs {db; ws_client; rpc_timeout; _} number =
+let handle_confirmed_txs {db; ws_client; rpc_timeout; predeployed_address; _}
+    number =
   let open Lwt_result_syntax in
   let* b =
     Websocket_client.send_jsonrpc
@@ -722,7 +734,7 @@ let handle_confirmed_txs {db; ws_client; rpc_timeout; _} number =
      let (Hex input) = Transaction_object.input tx in
      match Transaction_object.to_ tx with
      | Some to_
-       when Ethereum_types.Address.compare to_ Deposit.fa_bridge_address = 0
+       when Ethereum_types.Address.compare to_ predeployed_address = 0
             && is_claim_input input -> (
          let tx_hash = Transaction_object.hash tx in
          let input =
@@ -986,12 +998,16 @@ let start db ~config ~notify_ws_change ~first_block =
     (* We checked that it exists in main.ml *)
     let secret_key = Stdlib.Option.get config.Config.secret_key in
     let public_key = Public_key.(to_address (from_sk secret_key)) in
+    let predeployed_address =
+      Ethereum_types.Address (Hex (Craft.add_0x config.predeployed_address))
+    in
     let ctx =
       {
         db;
         ws_client;
         max_fee_per_gas = Z.of_int64 config.max_fee_per_gas;
         public_key;
+        predeployed_address;
         sk = secret_key;
         chain_id;
         gas_limit = Z.of_int64 config.gas_limit;
