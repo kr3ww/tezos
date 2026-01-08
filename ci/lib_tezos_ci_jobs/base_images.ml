@@ -136,7 +136,7 @@ let make_job_distro_images (type a) ~__POS__ ~version
     ~tag:Gcp_very_high_cpu
     [
       Printf.sprintf
-        "scripts/ci/build-base-images.sh %s"
+        "scripts/ci/build-distro-images.sh %s"
         distro_images.dockerfile;
     ]
 
