@@ -144,7 +144,7 @@ oc.base-images.fedora:
       - "41"
       - "42"
 
-oc.base-images.rockylinux:
+oc.base-images.rockylinux/rockylinux:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: images
   tags:
@@ -172,7 +172,7 @@ oc.base-images.rockylinux:
   - docker:${DOCKER_VERSION}-dind
   variables:
     DOCKER_VERSION: 24.0.7
-    DISTRIBUTION: rockylinux
+    DISTRIBUTION: rockylinux/rockylinux
     IMAGE_PATH: rockylinux/rockylinux:$RELEASE
     PLATFORM: linux/amd64,linux/arm64
     VERSION: "1.0"

@@ -232,17 +232,6 @@ let jobs =
       ?dependencies
       [Printf.sprintf "scripts/ci/build-base-images.sh %s" dockerfile]
   in
-  let job_rockylinux_based_images =
-    make_job_base_images
-      ~__POS__
-      ~name:"oc.base-images.rockylinux"
-      ~image_name:"rockylinux"
-      ~base_name:"rockylinux/rockylinux:$RELEASE"
-      ~releases:rockylinux_releases
-      ~changes:(Changeset.make ["images/base-images/Dockerfile.rpm"])
-      ~version:Images.Base_images.rpm_version
-      "images/base-images/Dockerfile.rpm"
-  in
   let job_rust_based_images, job_rust_based_images_merge =
     let images =
       make_job_base_images
@@ -293,7 +282,7 @@ let jobs =
     job_debian_images;
     job_ubuntu_images;
     job_fedora_images;
-    job_rockylinux_based_images;
+    job_rockylinux_images;
     job_rust_based_images;
     job_rust_based_images_merge;
     job_debian_homebrew_base_images;
