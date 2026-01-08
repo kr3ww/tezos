@@ -266,16 +266,6 @@ let jobs =
       ?dependencies
       [Printf.sprintf "scripts/ci/build-base-images.sh %s" dockerfile]
   in
-  let job_debian_based_images =
-    make_job_base_images
-      ~__POS__
-      ~name:"oc.base-images.debian"
-      ~image_name:"debian"
-      ~releases:debian_releases
-      ~changes:(Changeset.make ["images/base-images/Dockerfile.debian"])
-      ~version:Images.Base_images.debian_version
-      "images/base-images/Dockerfile.debian"
-  in
   let job_ubuntu_based_images =
     make_job_base_images
       ~__POS__
@@ -285,16 +275,6 @@ let jobs =
       ~changes:(Changeset.make ["images/base-images/Dockerfile.debian"])
       ~version:Images.Base_images.debian_version
       "images/base-images/Dockerfile.debian"
-  in
-  let job_fedora_based_images =
-    make_job_base_images
-      ~__POS__
-      ~name:"oc.base-images.fedora"
-      ~image_name:"fedora"
-      ~releases:fedora_releases
-      ~changes:(Changeset.make ["images/base-images/Dockerfile.rpm"])
-      ~version:Images.Base_images.rpm_version
-      "images/base-images/Dockerfile.rpm"
   in
   let job_rockylinux_based_images =
     make_job_base_images
@@ -315,7 +295,7 @@ let jobs =
         ~image_name:"debian-rust"
         ~base_name:(base_dep_img "debian")
         ~releases:["trixie"]
-        ~dependencies:(Dependent [Job job_debian_based_images])
+        ~dependencies:(Dependent [Job job_debian_images])
         ~compilation:Native
         ~version:Images.Base_images.rust_toolchain_version
         ~changes:(Changeset.make ["images/base-images/Dockerfile.rust"])
@@ -345,7 +325,7 @@ let jobs =
       ~name:"oc.base-images.debian-homebrew"
       ~image_name:"debian-homebrew"
       ~base_name:(base_dep_img "debian")
-      ~dependencies:(Dependent [Job job_debian_based_images])
+      ~dependencies:(Dependent [Job job_debian_images])
       ~releases:["trixie"]
       ~compilation:Amd64_only
       ~changes:
@@ -356,7 +336,7 @@ let jobs =
   [
     job_debian_images;
     job_ubuntu_based_images;
-    job_fedora_based_images;
+    job_fedora_images;
     job_rockylinux_based_images;
     job_rust_based_images;
     job_rust_based_images_merge;
