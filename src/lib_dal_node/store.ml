@@ -175,9 +175,7 @@ module Shards_disk = struct
   }
 
   let file_layout ~root_dir (slot_id : Types.slot_id) =
-    (* FIXME: https://gitlab.com/tezos/tezos/-/issues/7045
-
-       Make Key-Value store layout resilient to crypto parameters change.  Also,
+    (* Make Key-Value store layout resilient to crypto parameters change.  Also,
        putting a value not far from the real number of shards allows saving disk
        storage. *)
     let number_of_shards = 4096 in
