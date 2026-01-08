@@ -9,7 +9,26 @@ open Gitlab_ci.Types
 open Gitlab_ci.Util
 open Tezos_ci
 
-let release_envvar = "RELEASE"
+type docker_image = {
+  registry : string option; (* if [None], Docker Hub *)
+  image_name : string;
+  image_tag : string option; (* if [None], "latest" *)
+  dockerfile : string;
+}
+
+(* type linux_distro = {family : string; flavor : string; release : string} *)
+
+type debian_family
+
+type rpm_family
+
+type _ flavor =
+  (* Debian Flavors *)
+  | Debian : debian_family flavor
+  | Ubuntu : debian_family flavor
+  (* RPM Flavors *)
+  | Fedora : rpm_family flavor
+  | Rockylinux : rpm_family flavor
 
 let debian_releases = ["unstable"; "bookworm"; "trixie"]
 
@@ -19,12 +38,139 @@ let rockylinux_releases = ["9.3"; "9.6"; "10.0"]
 
 let fedora_releases = ["39"; "41"; "42"]
 
-(* Helper function to standardise the path of a base image built in the same
-   pipeline. Used to build more complex base images and avoid code duplications *)
-let base_dep_img image =
-  Format.sprintf
-    "${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/%s:${RELEASE}-${CI_COMMIT_REF_SLUG}"
-    image
+(* take 1: single distro *)
+
+type 'a linux_distro = {flavor : 'a flavor; release : string}
+
+(* let make_distros flavor releases = *)
+(*   List.map (fun release -> {flavor; release}) releases *)
+
+(* let make_all_distros lst = *)
+(*   List.concat_map (fun (flavor, releases) -> make_distros flavor releases) lst *)
+
+(* let debian_distros = *)
+(*   make_all_distros [(Debian, debian_releases); (Ubuntu, ubuntu_releases)] *)
+
+(* let toto = docker_image_of_linux_distro (List.hd debian_distros) *)
+
+(* let rpm_distros = *)
+(*   make_all_distros *)
+(*     [(Fedora, fedora_releases); (Rockylinux, rockylinux_releases)] *)
+
+let docker_image_of_linux_distro (type a) (distro : a linux_distro) =
+  {
+    registry = None;
+    (* Docker Hub *)
+    image_name =
+      (match distro.flavor with
+      | Debian -> "debian"
+      | Ubuntu -> "ubuntu"
+      | Fedora -> "fedora"
+      | Rockylinux -> "rockylinux/rockylinux");
+    image_tag = Some distro.release;
+    dockerfile =
+      (match distro.flavor with
+      | Debian | Ubuntu -> "images/base-images/Dockerfile.debian"
+      | Fedora | Rockylinux -> "images/base-images/Dockerfile.rpm");
+  }
+
+(* take 2 : group of flavor distros *)
+
+type 'a flavor_distros = {flavor : 'a flavor; releases : string list}
+
+let flavor_distros flavor releases = {flavor; releases}
+
+let make_all_flavor_distros lst =
+  List.map (fun (flavor, releases) -> {flavor; releases}) lst
+
+type all_distros = {
+  debian_distros : debian_family flavor_distros;
+  fedora_distros : rpm_family flavor_distros;
+}
+
+(* let distros = *)
+(*   { *)
+(*     debian_distros = flavor_distros Debian debian_releases; *)
+(*     fedora_distros = flavor_distros Fedora fedora_releases; *)
+(*   } *)
+
+let debian_distros = flavor_distros Debian debian_releases
+
+let fedora_distros = flavor_distros Fedora fedora_releases
+
+type flavor_images = {
+  registry : string option; (* if [None], Docker Hub *)
+  image_name : string;
+  image_tags : string list;
+  dockerfile : string;
+}
+
+let flavor_images_of_flavor_distros (type a) {flavor : a flavor; releases} =
+  {
+    registry = None;
+    (* Docker Hub *)
+    image_name =
+      (match flavor with
+      | Debian -> "debian"
+      | Ubuntu -> "ubuntu"
+      | Fedora -> "fedora"
+      | Rockylinux -> "rockylinux/rockylinux");
+    image_tags = releases;
+    dockerfile =
+      (match flavor with
+      | Debian | Ubuntu -> "images/base-images/Dockerfile.debian"
+      | Fedora | Rockylinux -> "images/base-images/Dockerfile.rpm");
+  }
+
+let debian_images = flavor_images_of_flavor_distros debian_distros
+
+let fedora_images = flavor_images_of_flavor_distros fedora_distros
+
+(* type all_distro_images = { *)
+(*     debian_images : flavor_images ; *)
+(*     fedora_images : flavor_images ; *)
+(*   } *)
+
+let release_envvar = "RELEASE"
+
+let make_job_distro_images ~__POS__ ~version distro_images =
+  let platform = "linux/amd64,linux/arm64" in
+  let variables =
+    [
+      ("DISTRIBUTION", distro_images.image_name);
+      (* if the base name is passed explicitely, then we assume is a
+           fully qualified image, otherwise we add the release component
+           to the image name *)
+      ( "IMAGE_PATH",
+        Format.asprintf "%s:$%s" distro_images.image_name release_envvar );
+      ("PLATFORM", platform);
+      ("VERSION", version);
+    ]
+  in
+  let changeset = Changeset.make [distro_images.dockerfile] in
+  job_docker_authenticated
+    ~__POS__
+    ~name:(Format.asprintf "oc.base-images.%s" distro_images.image_name)
+    ~stage:Stages.images
+    ~variables
+    ~rules:
+      [
+        job_rule ~changes:(Changeset.encode changeset) ~when_:On_success ();
+        job_rule ~if_:Rules.force_rebuild ~when_:On_success ();
+      ]
+    ~parallel:(Matrix [[(release_envvar, distro_images.image_tags)]])
+    ~tag:Gcp_very_high_cpu
+    [
+      Printf.sprintf
+        "scripts/ci/build-base-images.sh %s"
+        distro_images.dockerfile;
+    ]
+
+let job_debian_images =
+  make_job_distro_images ~__POS__ ~version:"1.0" debian_images
+
+let job_fedora_images =
+  make_job_distro_images ~__POS__ ~version:"1.0" fedora_images
 
 type compilation =
   | Amd64_only (* Built on amd64 runner *)
@@ -38,6 +184,68 @@ type compilation =
    Use 3 runners. 2 jobs for building the images, one job for merging the manifest
    must be added to create one multi-arch image. Both images are suffixed,
    repesctively, with -amd64 or -arm64 *)
+
+type base_image = {
+  name : string;
+  upstream_image : docker_image;
+  compilation_mode : compilation;
+  dockerfile : string;
+}
+
+(*
+let make_job_base_images ~__POS__
+    ?(compilation = Emulated) ?dependencies docker_image =
+  (* cf. [scripts/ci/build-base-images.sh] for more details on the coupling between $PLATFORM and $TAGS *)
+  let platform, tags =
+    match compilation with
+    | Amd64_only -> ("linux/amd64", [])
+    | Arm64_only -> ("", [("TAGS", [Runner.Tag.show Gcp_arm64])])
+    | Emulated -> ("linux/amd64,linux/arm64", []) (* default *)
+    | Native ->
+        ( "",
+          [
+            ( "TAGS",
+              [Runner.Tag.show Gcp_very_high_cpu; Runner.Tag.show Gcp_arm64] );
+          ] )
+  in
+  let emulated = tags = [] in
+  let variables =
+    [
+      ("DISTRIBUTION", image_name);
+      (* if the base name is passed explicitely, then we assume is a
+           fully qualified image, otherwise we add the release component
+           to the image name *)
+      ( "IMAGE_PATH",
+        if Option.is_none base_name then
+          Format.asprintf "%s:$%s" image_name release_envvar
+        else Option.get base_name );
+      ("PLATFORM", platform);
+      ("VERSION", Images.Base_images.(Format.asprintf "%a" version_pp version));
+    ]
+  in
+  job_docker_authenticated
+    ~__POS__
+    ~name
+    ~stage:Stages.images
+    ~variables
+    ~rules:
+      [
+        job_rule ~changes:(Changeset.encode changes) ~when_:On_success ();
+        job_rule ~if_:Rules.force_rebuild ~when_:On_success ();
+      ]
+    ~parallel:(Matrix [[(release_envvar, releases)] @ tags])
+    ~tag:(if emulated then Gcp_very_high_cpu else Dynamic)
+    ?dependencies
+    [Printf.sprintf "scripts/ci/build-base-images.sh %s" dockerfile]
+
+  *)
+
+(* Helper function to standardise the path of a base image built in the same
+   pipeline. Used to build more complex base images and avoid code duplications *)
+let base_dep_img image =
+  Format.sprintf
+    "${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/%s:${RELEASE}-${CI_COMMIT_REF_SLUG}"
+    image
 
 let jobs =
   (* This function can build docker images both in an emulated environment using
@@ -200,7 +408,7 @@ let jobs =
       "images/base-images/Dockerfile.debian-homebrew"
   in
   [
-    job_debian_based_images;
+    job_debian_images;
     job_ubuntu_based_images;
     job_fedora_based_images;
     job_rockylinux_based_images;
