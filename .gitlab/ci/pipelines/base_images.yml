@@ -61,7 +61,7 @@ oc.base-images.debian:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian
+  - scripts/ci/build-distro-images.sh images/base-images/Dockerfile.debian
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -99,7 +99,7 @@ oc.base-images.ubuntu:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian
+  - scripts/ci/build-distro-images.sh images/base-images/Dockerfile.debian
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -137,7 +137,7 @@ oc.base-images.fedora:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.rpm
+  - scripts/ci/build-distro-images.sh images/base-images/Dockerfile.rpm
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -175,7 +175,7 @@ oc.base-images.rockylinux/rockylinux:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.rpm
+  - scripts/ci/build-distro-images.sh images/base-images/Dockerfile.rpm
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
