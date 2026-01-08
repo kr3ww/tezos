@@ -456,7 +456,7 @@ module Deposit = struct
    topics  = keccak selector + ticket_hash + proxy
   *)
 
-    let topic =
+    let fa_topic =
       kecack_topic "QueuedDeposit(uint256,address,uint256,uint256,uint256)"
   end
 
@@ -473,13 +473,34 @@ module Deposit = struct
       );
     *)
 
-    let topic =
+    let fa_topic =
       kecack_topic
         "QueuedDeposit(uint256,address,uint256,address,uint256,uint256,uint256)"
   end
 
+  module FarfadetR2 = struct
+    (*
+      event QueuedDeposit(
+          uint256 amount,
+          address receiver,
+          uint256 inbox_level,
+          uint256 inbox_msg_id
+      );
+    *)
+
+    let xtz_topic =
+      kecack_topic "QueuedDeposit(uint256,address,uint256,uint256,uint256)"
+  end
+
+  let xtz_bridge_address =
+    Ethereum_types.Address (Hex "0xff00000000000000000000000000000000000001")
+
   let filter ~address whitelist =
-    mk_filter address [Dionysus.topic; Ebisu.topic] whitelist
+    let topics =
+      if address = xtz_bridge_address then [FarfadetR2.xtz_topic]
+      else [Dionysus.fa_topic; Ebisu.fa_topic]
+    in
+    mk_filter address topics whitelist
 
   let whitelist_filter whitelist topics =
     let open Result_syntax in
