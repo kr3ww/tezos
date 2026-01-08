@@ -38,20 +38,24 @@ let rockylinux_releases = ["9.3"; "9.6"; "10.0"]
 
 let fedora_releases = ["39"; "41"; "42"]
 
+let flavor_releases (type a) (flavor : a flavor) =
+  match flavor with
+  | Debian -> debian_releases
+  | Ubuntu -> ubuntu_releases
+  | Fedora -> fedora_releases
+  | Rockylinux -> rockylinux_releases
+
 type 'a flavor_distros = {flavor : 'a flavor; releases : string list}
 
-let flavor_distros flavor releases = {flavor; releases}
+let flavor_distros flavor = {flavor; releases = flavor_releases flavor}
 
-let make_all_flavor_distros lst =
-  List.map (fun (flavor, releases) -> {flavor; releases}) lst
+let debian_distros = flavor_distros Debian
 
-let debian_distros = flavor_distros Debian debian_releases
+let ubuntu_distros = flavor_distros Ubuntu
 
-let ubuntu_distros = flavor_distros Ubuntu ubuntu_releases
+let fedora_distros = flavor_distros Fedora
 
-let fedora_distros = flavor_distros Fedora fedora_releases
-
-let rockylinux_distros = flavor_distros Rockylinux rockylinux_releases
+let rockylinux_distros = flavor_distros Rockylinux
 
 type flavor_images = {
   registry : string option; (* if [None], Docker Hub *)
