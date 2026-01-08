@@ -11,6 +11,7 @@ VERSION=${VERSION:?"Version missing"}
 
 ## Build multi-arch Docker image
 ## why no VERSION in non-protected registry?
+# IMAGE_NAME is set in the CI job
 gcp="${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$IMAGE_NAME:$RELEASE-${LATEST_TAG}"
 gcp_generic="${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$IMAGE_NAME:$RELEASE-${LATEST_TAG_GENERIC}"
 protected_gcp="${GCP_PROTECTED_REGISTRY}/tezos/tezos/$IMAGE_NAME:$RELEASE-$VERSION"
@@ -59,7 +60,8 @@ esac
 docker buildx create --driver docker-container --use --name tezos || echo "Warning: Docker builder instance already exists"
 
 echo "Building images to GCP registries ..."
-IMAGE=$IMAGE_NAME:$IMAGE_TAG
+# RELEASE is set in the CI job
+IMAGE=$IMAGE_NAME:$RELEASE
 echo "IMAGE=${IMAGE}"
 echo "gcp=${gcp}"
 echo "gcp_generic=${gcp_generic}"
