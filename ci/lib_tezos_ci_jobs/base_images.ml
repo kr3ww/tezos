@@ -252,37 +252,34 @@ let jobs =
       ?dependencies
       [Printf.sprintf "scripts/ci/build-base-images.sh %s" dockerfile]
   in
-  let job_rust_based_images, job_rust_based_images_merge =
-    let images =
-      make_job_base_images
-        ~__POS__
-        ~name:"oc.base-images.rust"
-        ~image_name:"debian-rust"
-        ~base_name:(base_dep_img "debian")
-        ~releases:["trixie"]
-        ~dependencies:(Dependent [Job job_debian_images])
-        ~compilation:Native
-        ~version:Images.Base_images.rust_toolchain_version
-        ~changes:(Changeset.make ["images/base-images/Dockerfile.rust"])
-        "images/base-images/Dockerfile.rust"
-    in
-    let merge =
-      job_docker_authenticated
-        ~__POS__
-        ~name:"oc.base-images.rust.merge"
-        ~stage:Stages.images
-        ~dependencies:(Dependent [Job images])
-        ~variables:
-          [
-            (release_envvar, "trixie");
-            ( "VERSION",
-              Images.Base_images.(
-                Format.asprintf "%a" version_pp rust_toolchain_version) );
-            ("IMAGE_NAME", "${GCP_REGISTRY}/tezos/tezos/debian-rust");
-          ]
-        ["scripts/ci/docker-merge-base-images.sh"]
-    in
-    (images, merge)
+  let job_rust_based_images =
+    make_job_base_images
+      ~__POS__
+      ~name:"oc.base-images.rust"
+      ~image_name:"debian-rust"
+      ~base_name:(base_dep_img "debian")
+      ~releases:["trixie"]
+      ~dependencies:(Dependent [Job job_debian_images])
+      ~compilation:Native
+      ~version:Images.Base_images.rust_toolchain_version
+      ~changes:(Changeset.make ["images/base-images/Dockerfile.rust"])
+      "images/base-images/Dockerfile.rust"
+  in
+  let job_rust_based_images_merge =
+    job_docker_authenticated
+      ~__POS__
+      ~name:"oc.base-images.rust.merge"
+      ~stage:Stages.images
+      ~dependencies:(Dependent [Job job_rust_based_images])
+      ~variables:
+        [
+          (release_envvar, "trixie");
+          ( "VERSION",
+            Images.Base_images.(
+              Format.asprintf "%a" version_pp rust_toolchain_version) );
+          ("IMAGE_NAME", "${GCP_REGISTRY}/tezos/tezos/debian-rust");
+        ]
+      ["scripts/ci/docker-merge-base-images.sh"]
   in
   let job_debian_homebrew_base_images =
     make_job_base_images
