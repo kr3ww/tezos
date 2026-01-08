@@ -225,16 +225,6 @@ let jobs =
       ?dependencies
       [Printf.sprintf "scripts/ci/build-base-images.sh %s" dockerfile]
   in
-  let job_ubuntu_based_images =
-    make_job_base_images
-      ~__POS__
-      ~name:"oc.base-images.ubuntu"
-      ~image_name:"ubuntu"
-      ~releases:ubuntu_releases
-      ~changes:(Changeset.make ["images/base-images/Dockerfile.debian"])
-      ~version:Images.Base_images.debian_version
-      "images/base-images/Dockerfile.debian"
-  in
   let job_rockylinux_based_images =
     make_job_base_images
       ~__POS__
@@ -294,7 +284,7 @@ let jobs =
   in
   [
     job_debian_images;
-    job_ubuntu_based_images;
+    job_ubuntu_images;
     job_fedora_images;
     job_rockylinux_based_images;
     job_rust_based_images;
