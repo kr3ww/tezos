@@ -103,22 +103,22 @@ let release_envvar = "RELEASE"
 
 let make_job_distro_images (type a) ~__POS__ ~version
     (distro_images : a flavor_images) =
-  let platform = "linux/amd64,linux/arm64" in
   let variables =
     [
-      (* in build-base-images.sh, [DISTRIBUTION] is used in the GCP
-         registries. it uses [flavor] only b/c of rockylinux as its
-         image name is not rockylinux but rockylinux/rockylinux. Maybe
-         we could resue the docker image name and thus rm [flavor] from [flavor_images]. *)
+      (* TODO use [image_name] for [DISTRIBUTION] and rm [flavor] from
+         [flavor_images]. Only needed to handle
+         rockylinux/rockylinux.
+         + also refactor DISTRIBUTION -> IMAGE_NAME *)
       ("DISTRIBUTION", string_of_flavor distro_images.flavor);
-      (* NB: in [flavor] is needed only to handle *)
+      (* [IMAGE_PATH] is basically [IMAGE_NAME:IMAGE_TAG].
+        TODO use [IMAGE_TAG] and refactor [build-base-images.sh] *)
       ( "IMAGE_PATH",
         Format.asprintf "%s:$%s" distro_images.image_name release_envvar );
-      ("PLATFORM", platform);
+      ("PLATFORM", "linux/amd64,linux/arm64");
       ("VERSION", version);
     ]
   in
-  let changeset = Changeset.make [distro_images.dockerfile] in
+
   job_docker_authenticated
     ~__POS__
     ~name:(Format.asprintf "oc.base-images.%s" distro_images.image_name)
@@ -126,7 +126,10 @@ let make_job_distro_images (type a) ~__POS__ ~version
     ~variables
     ~rules:
       [
-        job_rule ~changes:(Changeset.encode changeset) ~when_:On_success ();
+        (let changes =
+           Changeset.make [distro_images.dockerfile] |> Changeset.encode
+         in
+         job_rule ~changes ~when_:On_success ());
         job_rule ~if_:Rules.force_rebuild ~when_:On_success ();
       ]
     ~parallel:(Matrix [[(release_envvar, distro_images.image_tags)]])
