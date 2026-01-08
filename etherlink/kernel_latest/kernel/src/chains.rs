@@ -661,7 +661,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
         }
 
         // Create a Tezos block from the block in progress
-        let tezblock = TezBlock::new(
+        let tezblock = TezBlock::create(
             level,
             block_in_progress.timestamp,
             block_in_progress.parent_hash,

@@ -3,9 +3,11 @@
 // SPDX-License-Identifier: MIT
 
 use crate::enc_wrappers::{BlockHash, BlockNumber, OperationHash};
+use crate::operation::TARGET_TEZOS_PROTOCOL_HASH;
 use crate::operation_result::OperationDataAndMetadata;
 use primitive_types::H256;
 use tezos_crypto_rs::blake2b::digest_256;
+use tezos_crypto_rs::hash::ProtocolHash;
 use tezos_data_encoding::enc as tezos_enc;
 use tezos_enc::{BinError, BinWriter};
 use tezos_smart_rollup::types::Timestamp;
@@ -22,6 +24,8 @@ pub struct AppliedOperation {
 // WIP: This structure will evolve to look like Tezos block
 #[derive(PartialEq, Debug, BinWriter)]
 pub struct TezBlock {
+    pub protocol: ProtocolHash,
+    pub next_protocol: ProtocolHash,
     pub hash: BlockHash,
     pub number: BlockNumber,
     pub previous_hash: BlockHash,
@@ -50,7 +54,9 @@ impl TezBlock {
         Ok(BlockHash(H256::from_slice(&hashed_data)))
     }
 
-    pub fn new(
+    fn new(
+        protocol: ProtocolHash,
+        next_protocol: ProtocolHash,
         number: BlockNumber,
         timestamp: Timestamp,
         previous_hash: H256,
@@ -58,6 +64,8 @@ impl TezBlock {
     ) -> Result<Self, BinError> {
         let block = Self {
             hash: BlockHash(H256::zero()), // Placeholder, will be computed
+            protocol,
+            next_protocol,
             number,
             timestamp,
             previous_hash: BlockHash(previous_hash),
@@ -67,5 +75,42 @@ impl TezBlock {
             hash: block.hash()?,
             ..block
         })
+    }
+
+    pub fn create(
+        number: BlockNumber,
+        timestamp: Timestamp,
+        previous_hash: H256,
+        operations: Vec<AppliedOperation>,
+    ) -> Result<Self, BinError> {
+        let protocol_hash =
+            ProtocolHash::from_base58_check(TARGET_TEZOS_PROTOCOL_HASH).unwrap();
+        let next_protocol_hash = protocol_hash.clone();
+        Self::new(
+            protocol_hash,
+            next_protocol_hash,
+            number,
+            timestamp,
+            previous_hash,
+            operations,
+        )
+    }
+
+    pub fn create_migration_block(
+        next_protocol_hash: ProtocolHash,
+        number: BlockNumber,
+        timestamp: Timestamp,
+        previous_hash: H256,
+    ) -> Result<Self, BinError> {
+        let protocol_hash =
+            ProtocolHash::from_base58_check(TARGET_TEZOS_PROTOCOL_HASH).unwrap();
+        Self::new(
+            protocol_hash,
+            next_protocol_hash,
+            number,
+            timestamp,
+            previous_hash,
+            vec![],
+        )
     }
 }

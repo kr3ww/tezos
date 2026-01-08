@@ -33,6 +33,8 @@ use tezos_smart_rollup::types::PublicKey;
 use tezos_smart_rollup::types::PublicKeyHash;
 use thiserror::Error;
 
+pub const TARGET_TEZOS_PROTOCOL_HASH: &str =
+    "PtSeouLouXkxhg39oWzjxDWaCydNfR3RxCUrNe4Q9Ro8BTehcbh";
 #[cfg(test)]
 pub const TARGET_TEZOS_PROTOCOL: &str = "S023";
 
