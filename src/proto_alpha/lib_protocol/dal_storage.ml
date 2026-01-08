@@ -72,3 +72,67 @@ let parameters ctxt level =
   | None ->
       let constants = Constants_storage.parametric ctxt in
       return constants.dal
+
+(* [effective_attestation_lag ctxt published_level] returns the attestation lag
+   that was actually used when creating the skip list cell for the given
+   [published_level].
+
+   During protocol migrations where the attestation lag decreases (e.g., from 8
+   to 5), slots published in the "migration window" are backfilled with
+   synthetic lags. For such slots, the effective lag differs from the protocol
+   parameters.
+
+   Migration window: For a migration at level n (last block of previous
+   protocol) where lag decreases from prev_lag to curr_lag, the window is
+   [n - prev_lag + 1, n - curr_lag]. For a slot at published_level P in this
+   window, the effective lag is (n + 1) - P.
+
+   Example: T->Alpha migration at level n, lag 8->5:
+   - P = n-7: effective_lag = n+1 - (n-7) = 8
+   - P = n-6: effective_lag = n+1 - (n-6) = 7
+   - P = n-5: effective_lag = n+1 - (n-5) = 6
+   - P = n-4: effective_lag = n+1 - (n-4) = 5 *)
+let effective_attestation_lag ctxt published_level =
+  let open Lwt_result_syntax in
+  let* past_parameters = get_past_parameters ctxt in
+  let current_constants = Constants_storage.parametric ctxt in
+  let curr_lag = current_constants.dal.attestation_lag in
+  (* Build list of (next_protocol_activation, prev_lag, next_lag) for each
+     migration, from newest to oldest. next_lag is the lag of the protocol
+     that starts after the migration. *)
+  let rec find_effective_lag next_lag = function
+    | [] ->
+        (* No migration window applies, use normal lookup *)
+        let+ params = parameters ctxt published_level in
+        params.attestation_lag
+    | Constants_parametric_repr.{dal_parameters; next_protocol_activation}
+      :: rest ->
+        let prev_lag = dal_parameters.attestation_lag in
+        if Compare.Int.(prev_lag > next_lag) then
+          (* Lag decreased at this migration - check if published_level is in
+             the migration window [n - prev_lag + 1, n - next_lag] *)
+          let migration_level = Raw_level_repr.succ next_protocol_activation in
+          let window_start =
+            Raw_level_repr.sub next_protocol_activation (prev_lag - 1)
+          in
+          let window_end =
+            Raw_level_repr.sub next_protocol_activation next_lag
+          in
+          match (window_start, window_end) with
+          | Some start, Some end_
+            when Raw_level_repr.(
+                   start <= published_level && published_level <= end_) ->
+              (* Effective lag = migration_level - published_level *)
+              let effective =
+                Int32.to_int
+                  (Raw_level_repr.diff migration_level published_level)
+              in
+              return effective
+          | _ ->
+              (* Not in this migration window, check older migrations *)
+              find_effective_lag prev_lag rest
+        else
+          (* Lag did not decrease, check older migrations *)
+          find_effective_lag prev_lag rest
+  in
+  find_effective_lag curr_lag (List.rev past_parameters)

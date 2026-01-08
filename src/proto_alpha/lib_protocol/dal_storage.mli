@@ -30,3 +30,25 @@ val parameters :
   Raw_context.t ->
   Raw_level_repr.t ->
   Constants_parametric_repr.dal tzresult Lwt.t
+
+(** [effective_attestation_lag ctxt published_level] returns the attestation lag
+    that was actually used when creating the skip list cell for the given
+    [published_level].
+
+    During normal operation, this simply returns the [attestation_lag] from the
+    protocol parameters in effect at [published_level].
+
+    However, during protocol migrations where the attestation lag decreases
+    (e.g., from 8 to 5), there is a "migration window" of slots that are
+    backfilled into the skip list with intermediate lag values. For example,
+    if migration happens at level [n], slots published at levels [n-7] through
+    [n-4] are backfilled at level [n+1] with lags 8, 7, 6, 5 respectively.
+
+    For slots in this migration window, the function computes the effective lag
+    as [migration_level - published_level], which matches the lag that was
+    actually used when inserting the cell into the skip list.
+
+    For slots outside any migration window, this returns the same [attestation_lag]
+    as would be found in the protocol parameters for that level. *)
+val effective_attestation_lag :
+  Raw_context.t -> Raw_level_repr.t -> int tzresult Lwt.t
