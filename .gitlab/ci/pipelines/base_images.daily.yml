@@ -56,7 +56,6 @@ oc.base-images.debian:
   variables:
     DOCKER_VERSION: 24.0.7
     IMAGE_NAME: debian
-    PLATFORM: linux/amd64,linux/arm64
     VERSION: "1.0"
   parallel:
     matrix:
@@ -94,7 +93,6 @@ oc.base-images.ubuntu:
   variables:
     DOCKER_VERSION: 24.0.7
     IMAGE_NAME: ubuntu
-    PLATFORM: linux/amd64,linux/arm64
     VERSION: "1.0"
   parallel:
     matrix:
@@ -132,7 +130,6 @@ oc.base-images.fedora:
   variables:
     DOCKER_VERSION: 24.0.7
     IMAGE_NAME: fedora
-    PLATFORM: linux/amd64,linux/arm64
     VERSION: "1.0"
   parallel:
     matrix:
@@ -170,7 +167,6 @@ oc.base-images.rockylinux/rockylinux:
   variables:
     DOCKER_VERSION: 24.0.7
     IMAGE_NAME: rockylinux/rockylinux
-    PLATFORM: linux/amd64,linux/arm64
     VERSION: "1.0"
   parallel:
     matrix:

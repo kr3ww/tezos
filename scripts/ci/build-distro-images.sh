@@ -16,47 +16,8 @@ gcp="${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$IMAGE_NAME:$RELEASE-${LATEST_T
 gcp_generic="${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$IMAGE_NAME:$RELEASE-${LATEST_TAG_GENERIC}"
 protected_gcp="${GCP_PROTECTED_REGISTRY}/tezos/tezos/$IMAGE_NAME:$RELEASE-$VERSION"
 
-# Native vs emulated build.
-# if we set the platform to only one architecture, we
-# add an additional information to the image label.
-# if we specify a platform for both, we install qemu
-# If we specify a $PLATFORM on the wrong host arch, we'll get an error
-case "${PLATFORM:-}" in
-"linux/amd64")
-  # In case we only want to compile for one architecture.
-  # This is a native compilation as the default runner is amd64
-  : nop
-  ;;
-"linux/amd64,linux/arm64")
-  # Cross-platform emulator collection
-  # We cannot make this installation permanent inside the GitLab
-  # executor GCP image yet
-  # https://github.com/tonistiigi/binfmt/issues/75
-  # we assume we always compile using amd64 host and emulate arm64
-  docker run --privileged --rm "tonistiigi/binfmt:qemu-v${BINFMT_VERSION}" --install "arm64"
-  ;;
-*)
-  # Determine platform based on runner's tags
-  case "$TAGS" in
-  gcp_arm64 | gcp_dev_arm64)
-    PLATFORM="linux/arm64"
-    ARCHITECTURE="arm64"
-    ;;
-  gcp | gcp_dev | gcp_high_cpu | gcp_very_high_cpu | gcp_very_high_cpu_ramfs | gcp_very_high_cpu_ramfs_dev)
-    PLATFORM="linux/amd64"
-    ARCHITECTURE="amd64"
-    ;;
-  *)
-    echo "Unknown tag: $TAGS"
-    exit 1
-    ;;
-  esac
-  gcp="${gcp}-${ARCHITECTURE}"
-  gcp_generic="${gcp_generic}-${ARCHITECTURE}"
-  protected_gcp="${protected_gcp}-${ARCHITECTURE}"
-  ;;
-esac
-
+# Emulated compilation via QEMU to build in one go multi-platform messages
+docker run --privileged --rm "tonistiigi/binfmt:qemu-v${BINFMT_VERSION}" --install "arm64"
 docker buildx create --driver docker-container --use --name tezos || echo "Warning: Docker builder instance already exists"
 
 echo "Building images to GCP registries ..."
@@ -71,7 +32,7 @@ set -x
 
 # shellcheck disable=SC2046
 docker buildx build --push \
-  --platform "$PLATFORM" \
+  --platform "linux/amd64,linux/arm64" \
   --provenance=false \
   --label "com.tezos.build-pipeline-id"="${CI_PIPELINE_ID}" \
   --label "com.tezos.build-pipeline-url"="${CI_PIPELINE_URL}" \

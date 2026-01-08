@@ -101,11 +101,7 @@ let release_envvar = "RELEASE"
 let make_job_distro_images (type a) ~__POS__ ~version
     (distro_images : a flavor_images) =
   let variables =
-    [
-      ("IMAGE_NAME", distro_images.image_name);
-      ("PLATFORM", "linux/amd64,linux/arm64");
-      ("VERSION", version);
-    ]
+    [("IMAGE_NAME", distro_images.image_name); ("VERSION", version)]
   in
 
   job_docker_authenticated
