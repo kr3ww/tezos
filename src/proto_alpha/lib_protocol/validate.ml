@@ -2503,10 +2503,10 @@ module Anonymous = struct
                })
         in
         let* attestation_lag =
-          let+ parameters =
+          let+ Alpha_context.Dal.Past_parameters.{dal; _} =
             Alpha_context.Dal.Past_parameters.parameters ctxt level.level
           in
-          parameters.attestation_lag
+          dal.attestation_lag
         in
         let* published_level =
           match Raw_level.(sub (succ level.level) attestation_lag) with

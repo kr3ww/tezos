@@ -49,6 +49,11 @@ let () =
     (function Sc_rollup_invalid_serialized_inbox_proof -> Some () | _ -> None)
     (fun () -> Sc_rollup_invalid_serialized_inbox_proof)
 
+type dal_parameters_for_level = {
+  dal : Constants_parametric_repr.dal;
+  effective_attestation_lag : int;
+}
+
 type reveal_proof =
   | Raw_data_proof of string
   | Metadata_proof
@@ -417,12 +422,15 @@ let valid (type state proof output)
              origination level. *)
           Option.value ~default:metadata.origination_level disputed_level
         in
-        let* dal_parameters : Constants_parametric_repr.dal =
+        let* {
+               dal = dal_parameters;
+               effective_attestation_lag = dal_attestation_lag;
+             } =
           find_dal_parameters page_id.slot_id.published_level
         in
         Dal_helpers.verify
           ~dal_number_of_slots:dal_parameters.number_of_slots
-          ~dal_attestation_lag:dal_params.attestation_lag
+          ~dal_attestation_lag
           ~metadata
           ~dal_activation_level
           ~dal_attested_slots_validity_lag
@@ -437,7 +445,9 @@ let valid (type state proof output)
         let import_inbox_level =
           Option.value ~default:metadata.origination_level disputed_level
         in
-        let* dal_parameters = find_dal_parameters import_inbox_level in
+        let* {dal = dal_parameters; _} =
+          find_dal_parameters import_inbox_level
+        in
         return_some
           (Sc_rollup_PVM_sig.Reveal
              (Dal_parameters
@@ -616,7 +626,11 @@ let produce ~metadata ~find_dal_parameters pvm_and_state commit_inbox_level
             Some Sc_rollup_PVM_sig.(Reveal (Metadata metadata)) )
     | Needs_reveal (Request_dal_page page_id) ->
         let open Dal_with_history in
-        let* dal_parameters : Constants_parametric_repr.dal =
+        let* {
+               dal = dal_parameters;
+               effective_attestation_lag = dal_attestation_lag;
+               _;
+             } =
           find_dal_parameters page_id.slot_id.published_level
         in
         let*! disputed_level = P.get_current_level P.state in
@@ -625,7 +639,7 @@ let produce ~metadata ~find_dal_parameters pvm_and_state commit_inbox_level
         in
         Dal_helpers.produce
           ~dal_number_of_slots:dal_parameters.number_of_slots
-          ~dal_attestation_lag:dal_parameters.attestation_lag
+          ~dal_attestation_lag
           ~metadata
           ~dal_activation_level
           dal_parameters.cryptobox_parameters
@@ -645,7 +659,10 @@ let produce ~metadata ~find_dal_parameters pvm_and_state commit_inbox_level
              restricted_commitments_publishers;
            }) ->
         let open Dal_with_history in
-        let* dal_parameters : Constants_parametric_repr.dal =
+        let* {
+               dal = dal_parameters;
+               effective_attestation_lag = dal_attestation_lag;
+             } =
           find_dal_parameters page_id.slot_id.published_level
         in
         let attestation_threshold_percent =
@@ -657,7 +674,7 @@ let produce ~metadata ~find_dal_parameters pvm_and_state commit_inbox_level
         in
         Dal_helpers.produce
           ~dal_number_of_slots:dal_parameters.number_of_slots
-          ~dal_attestation_lag:dal_parameters.attestation_lag
+          ~dal_attestation_lag
           ~metadata
           ~dal_activation_level
           dal_parameters.cryptobox_parameters
@@ -672,9 +689,7 @@ let produce ~metadata ~find_dal_parameters pvm_and_state commit_inbox_level
     | Needs_reveal Reveal_dal_parameters ->
         let*! level = P.get_current_level P.state in
         let level = Option.value ~default:metadata.origination_level level in
-        let* dal_parameters : Constants_parametric_repr.dal =
-          find_dal_parameters level
-        in
+        let* {dal = dal_parameters; _} = find_dal_parameters level in
         return
           ( Some (Reveal_proof Dal_parameters_proof),
             Some

@@ -3090,10 +3090,23 @@ module Dal = struct
         ~output:(Data_encoding.list shards_assignment_encoding)
         RPC_path.(path / "shards")
 
+    let parameters_for_level_encoding =
+      let open Data_encoding in
+      conv
+        (fun Dal.Past_parameters.{dal; effective_attestation_lag} ->
+          (dal, effective_attestation_lag))
+        (fun (dal, effective_attestation_lag) ->
+          Dal.Past_parameters.{dal; effective_attestation_lag})
+        (obj2
+           (req "dal" Constants.Parametric.dal_encoding)
+           (req "effective_attestation_lag" int31))
+
     let past_parameters =
       RPC_service.get_service
-        ~description:"Get the DAL parameters to use for a given level"
-        ~output:Constants.Parametric.dal_encoding
+        ~description:
+          "Get the DAL parameters for a given level, including the effective \
+           attestation lag which accounts for migration backfill"
+        ~output:parameters_for_level_encoding
         ~query:RPC_query.empty
         RPC_path.(path / "past_parameters" /: Raw_level.rpc_arg)
 

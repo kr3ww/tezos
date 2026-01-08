@@ -392,7 +392,8 @@ val play :
   Sc_rollups.Kind.t ->
   dal_activation_level:Raw_level_repr.t option ->
   find_dal_parameters:
-    (Raw_level_repr.t -> Constants_parametric_repr.dal tzresult Lwt.t) ->
+    (Raw_level_repr.t ->
+    Sc_rollup_proof_repr.dal_parameters_for_level tzresult Lwt.t) ->
   stakers:Index.t ->
   Sc_rollup_metadata_repr.t ->
   t ->

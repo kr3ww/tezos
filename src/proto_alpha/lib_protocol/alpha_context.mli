@@ -3269,8 +3269,13 @@ module Dal : sig
   end
 
   module Past_parameters : sig
+    type parameters_for_level = {
+      dal : Constants.Parametric.dal;
+      effective_attestation_lag : int;
+    }
+
     val parameters :
-      context -> Raw_level.t -> Constants.Parametric.dal tzresult Lwt.t
+      context -> Raw_level.t -> parameters_for_level tzresult Lwt.t
   end
 end
 
@@ -4167,6 +4172,13 @@ module Sc_rollup : sig
 
     type 'proof t = {pvm_step : 'proof; input_proof : input_proof option}
 
+    (** DAL parameters for a specific level, including effective attestation
+        lag which may differ from protocol parameters during migration. *)
+    type dal_parameters_for_level = {
+      dal : Constants.Parametric.dal;
+      effective_attestation_lag : int;
+    }
+
     type serialized = private string
 
     val serialize_pvm_step :
@@ -4227,7 +4239,7 @@ module Sc_rollup : sig
       Raw_level.t ->
       Dal.Slots_history.t ->
       find_dal_parameters:
-        (Raw_level.t -> Constants.Parametric.dal tzresult Lwt.t) ->
+        (Raw_level.t -> dal_parameters_for_level tzresult Lwt.t) ->
       dal_activation_level:Raw_level.t option ->
       is_reveal_enabled:is_reveal_enabled ->
       dal_attested_slots_validity_lag:int ->
@@ -4237,7 +4249,7 @@ module Sc_rollup : sig
     val produce :
       metadata:Metadata.t ->
       find_dal_parameters:
-        (Raw_level.t -> Constants.Parametric.dal tzresult Lwt.t) ->
+        (Raw_level.t -> dal_parameters_for_level tzresult Lwt.t) ->
       (module PVM_with_context_and_state) ->
       Raw_level.t ->
       is_reveal_enabled:is_reveal_enabled ->
@@ -4351,7 +4363,7 @@ module Sc_rollup : sig
       Kind.t ->
       dal_activation_level:Raw_level.t option ->
       find_dal_parameters:
-        (Raw_level.t -> Constants.Parametric.dal tzresult Lwt.t) ->
+        (Raw_level.t -> Proof.dal_parameters_for_level tzresult Lwt.t) ->
       stakers:Index.t ->
       Metadata.t ->
       t ->

@@ -464,11 +464,18 @@ let game_move ctxt rollup ~player ~opponent ~step ~choice =
       let play_cost = Sc_rollup_game_repr.cost_play ~step ~choice in
       let*? ctxt = Raw_context.consume_gas ctxt play_cost in
 
+      let find_dal_parameters level =
+        let open Lwt_result_syntax in
+        let+ Dal_storage.{dal; effective_attestation_lag} =
+          Dal_storage.parameters ctxt level
+        in
+        Sc_rollup_proof_repr.{dal; effective_attestation_lag}
+      in
       let* move_result =
         Sc_rollup_game_repr.play
           kind
           ~dal_activation_level
-          ~find_dal_parameters:(Dal_storage.parameters ctxt)
+          ~find_dal_parameters
           ~stakers
           metadata
           game

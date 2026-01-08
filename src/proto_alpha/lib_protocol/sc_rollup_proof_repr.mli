@@ -138,6 +138,13 @@ val stop_of_pvm_step :
   'proof ->
   Sc_rollup_repr.State_hash.t
 
+(** DAL parameters for a specific level, including the effective attestation
+    lag which may differ from protocol parameters during migration backfill. *)
+type dal_parameters_for_level = {
+  dal : Constants_parametric_repr.dal;
+  effective_attestation_lag : int;
+}
+
 (** Check the validity of a proof.
 
     This function requires a few bits of data (available from the
@@ -169,7 +176,7 @@ val valid :
   Raw_level_repr.t ->
   Dal_slot_repr.History.t ->
   find_dal_parameters:
-    (Raw_level_repr.t -> Constants_parametric_repr.dal tzresult Lwt.t) ->
+    (Raw_level_repr.t -> dal_parameters_for_level tzresult Lwt.t) ->
   dal_activation_level:Raw_level_repr.t option ->
   is_reveal_enabled:Sc_rollup_PVM_sig.is_reveal_enabled ->
   dal_attested_slots_validity_lag:int ->
@@ -256,7 +263,7 @@ end
 val produce :
   metadata:Sc_rollup_metadata_repr.t ->
   find_dal_parameters:
-    (Raw_level_repr.t -> Constants_parametric_repr.dal tzresult Lwt.t) ->
+    (Raw_level_repr.t -> dal_parameters_for_level tzresult Lwt.t) ->
   (module PVM_with_context_and_state) ->
   Raw_level_repr.t ->
   is_reveal_enabled:Sc_rollup_PVM_sig.is_reveal_enabled ->

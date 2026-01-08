@@ -99,7 +99,7 @@ let parameters_for_a_level () =
       ~next_protocol_activation:(Raw_level_repr.of_int32_exn 15l)
   in
 
-  let*@ stored_parameters =
+  let*@ Dal_storage.{dal = stored_parameters; _} =
     Dal_storage.parameters ctxt (Raw_level_repr.of_int32_exn 0l)
   in
   let* () =
@@ -109,7 +109,7 @@ let parameters_for_a_level () =
       (previous_parameters_to_current @@ parameters 5)
   in
 
-  let*@ stored_parameters =
+  let*@ Dal_storage.{dal = stored_parameters; _} =
     Dal_storage.parameters ctxt (Raw_level_repr.of_int32_exn 5l)
   in
   let* () =
@@ -119,7 +119,7 @@ let parameters_for_a_level () =
       (previous_parameters_to_current @@ parameters 5)
   in
 
-  let*@ stored_parameters =
+  let*@ Dal_storage.{dal = stored_parameters; _} =
     Dal_storage.parameters ctxt (Raw_level_repr.of_int32_exn 10l)
   in
   let* () =
@@ -129,7 +129,7 @@ let parameters_for_a_level () =
       (previous_parameters_to_current @@ parameters 10)
   in
 
-  let*@ stored_parameters =
+  let*@ Dal_storage.{dal = stored_parameters; _} =
     Dal_storage.parameters ctxt (Raw_level_repr.of_int32_exn 15l)
   in
   let* () =
@@ -141,7 +141,7 @@ let parameters_for_a_level () =
 
   (* If the level is greater than any saved parameters, whatever are the current
      protocol constants are returned. *)
-  let*@ stored_parameters =
+  let*@ Dal_storage.{dal = stored_parameters; _} =
     Dal_storage.parameters ctxt (Raw_level_repr.of_int32_exn 20l)
   in
   let current_constants = Raw_context.constants ctxt in

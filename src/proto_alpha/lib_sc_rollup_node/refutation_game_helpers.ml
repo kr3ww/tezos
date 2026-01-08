@@ -269,7 +269,9 @@ let generate_proof (node_ctxt : _ Node_context.t)
            Note that this is the opposite direction than the one provided by
            `Environment.wrap_tzresult`. *)
         match shell_result with
-        | Ok dal_params -> Lwt.return dal_params
+        | Ok Dal.Past_parameters.{dal; effective_attestation_lag} ->
+            (* Convert to the type expected by Sc_rollup.Proof *)
+            Lwt.return Sc_rollup.Proof.{dal; effective_attestation_lag}
         | Error err ->
             Lwt.fail
               (Failure

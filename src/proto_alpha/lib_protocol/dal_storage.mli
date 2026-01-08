@@ -22,33 +22,28 @@ val save_parameters :
   next_protocol_activation:Raw_level_repr.t ->
   Raw_context.t tzresult Lwt.t
 
-(** [parameters ctxt level] returns the constants used for a given [level]. When
-    [level] is a migration level, it returns the constants of the protocol that
-    ends at that level. If the level is greater than any protocol migration
-    level, it returns the current protocol constants. *)
+(** The DAL parameters for a specific level, including the effective
+    attestation lag which may differ from the protocol parameters during
+    migration backfill. *)
+type parameters_for_level = {
+  dal : Constants_parametric_repr.dal;
+  effective_attestation_lag : int;
+      (** The attestation lag actually used for the skip list cell at this
+          level. During normal operation, this equals [dal.attestation_lag].
+          During protocol migrations where the lag decreases (e.g., 8 to 5),
+          slots in the "migration window" are backfilled with intermediate
+          lags. For example, if migration happens at level [n], slots at
+          levels [n-7] through [n-4] get lags 8, 7, 6, 5 respectively. *)
+}
+
+(** [parameters ctxt level] returns the DAL parameters for a given [level],
+    including the effective attestation lag.
+
+    When [level] is a migration level, the [dal] field contains the constants
+    of the protocol that ends at that level. If the level is greater than any
+    protocol migration level, it returns the current protocol constants.
+
+    The [effective_attestation_lag] field accounts for migration backfill
+    where the actual lag used may differ from the protocol parameters. *)
 val parameters :
-  Raw_context.t ->
-  Raw_level_repr.t ->
-  Constants_parametric_repr.dal tzresult Lwt.t
-
-(** [effective_attestation_lag ctxt published_level] returns the attestation lag
-    that was actually used when creating the skip list cell for the given
-    [published_level].
-
-    During normal operation, this simply returns the [attestation_lag] from the
-    protocol parameters in effect at [published_level].
-
-    However, during protocol migrations where the attestation lag decreases
-    (e.g., from 8 to 5), there is a "migration window" of slots that are
-    backfilled into the skip list with intermediate lag values. For example,
-    if migration happens at level [n], slots published at levels [n-7] through
-    [n-4] are backfilled at level [n+1] with lags 8, 7, 6, 5 respectively.
-
-    For slots in this migration window, the function computes the effective lag
-    as [migration_level - published_level], which matches the lag that was
-    actually used when inserting the cell into the skip list.
-
-    For slots outside any migration window, this returns the same [attestation_lag]
-    as would be found in the protocol parameters for that level. *)
-val effective_attestation_lag :
-  Raw_context.t -> Raw_level_repr.t -> int tzresult Lwt.t
+  Raw_context.t -> Raw_level_repr.t -> parameters_for_level tzresult Lwt.t

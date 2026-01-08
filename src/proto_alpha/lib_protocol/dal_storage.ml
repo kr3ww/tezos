@@ -55,10 +55,14 @@ let save_parameters ctxt
   in
   return ctxt
 
-let parameters ctxt level =
-  let open Lwt_result_syntax in
-  let* past_parameters = get_past_parameters ctxt in
-  let parameters =
+type parameters_for_level = {
+  dal : Constants_parametric_repr.dal;
+  effective_attestation_lag : int;
+}
+
+(* Internal helper to get DAL parameters without effective_attestation_lag *)
+let get_dal_params ctxt level past_parameters =
+  let params =
     List.find_map
       (fun Constants_parametric_repr.{dal_parameters; next_protocol_activation}
          ->
@@ -67,15 +71,13 @@ let parameters ctxt level =
         else None)
       (List.rev past_parameters)
   in
-  match parameters with
-  | Some parameters -> return parameters
+  match params with
+  | Some params -> params
   | None ->
       let constants = Constants_storage.parametric ctxt in
-      return constants.dal
+      constants.dal
 
-(* [effective_attestation_lag ctxt published_level] returns the attestation lag
-   that was actually used when creating the skip list cell for the given
-   [published_level].
+(* Compute the effective attestation lag for a given published_level.
 
    During protocol migrations where the attestation lag decreases (e.g., from 8
    to 5), slots published in the "migration window" are backfilled with
@@ -92,19 +94,15 @@ let parameters ctxt level =
    - P = n-6: effective_lag = n+1 - (n-6) = 7
    - P = n-5: effective_lag = n+1 - (n-5) = 6
    - P = n-4: effective_lag = n+1 - (n-4) = 5 *)
-let effective_attestation_lag ctxt published_level =
-  let open Lwt_result_syntax in
-  let* past_parameters = get_past_parameters ctxt in
+let compute_effective_attestation_lag ctxt published_level past_parameters =
   let current_constants = Constants_storage.parametric ctxt in
   let curr_lag = current_constants.dal.attestation_lag in
-  (* Build list of (next_protocol_activation, prev_lag, next_lag) for each
-     migration, from newest to oldest. next_lag is the lag of the protocol
-     that starts after the migration. *)
+  (* Check each migration (from newest to oldest) for a decreasing lag *)
   let rec find_effective_lag next_lag = function
     | [] ->
-        (* No migration window applies, use normal lookup *)
-        let+ params = parameters ctxt published_level in
-        params.attestation_lag
+        (* No migration window applies, use normal protocol lag *)
+        let dal = get_dal_params ctxt published_level past_parameters in
+        dal.attestation_lag
     | Constants_parametric_repr.{dal_parameters; next_protocol_activation}
       :: rest ->
         let prev_lag = dal_parameters.attestation_lag in
@@ -123,11 +121,7 @@ let effective_attestation_lag ctxt published_level =
             when Raw_level_repr.(
                    start <= published_level && published_level <= end_) ->
               (* Effective lag = migration_level - published_level *)
-              let effective =
-                Int32.to_int
-                  (Raw_level_repr.diff migration_level published_level)
-              in
-              return effective
+              Int32.to_int (Raw_level_repr.diff migration_level published_level)
           | _ ->
               (* Not in this migration window, check older migrations *)
               find_effective_lag prev_lag rest
@@ -136,3 +130,12 @@ let effective_attestation_lag ctxt published_level =
           find_effective_lag prev_lag rest
   in
   find_effective_lag curr_lag (List.rev past_parameters)
+
+let parameters ctxt level =
+  let open Lwt_result_syntax in
+  let* past_parameters = get_past_parameters ctxt in
+  let dal = get_dal_params ctxt level past_parameters in
+  let effective_attestation_lag =
+    compute_effective_attestation_lag ctxt level past_parameters
+  in
+  return {dal; effective_attestation_lag}
