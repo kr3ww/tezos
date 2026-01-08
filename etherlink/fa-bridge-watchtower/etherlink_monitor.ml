@@ -550,7 +550,48 @@ module Deposit = struct
     if matched_by_whitelist then return_some (log_ticket_hash, log_proxy)
     else return_none
 
-  let decode_event_data whitelist
+  let decode_xtz_event_data Ethereum_types.{topics; data = Hex hex_data; _} =
+    let open Result_syntax in
+    let* is_xtz_event_deposit =
+      match topics with
+      | [selector] -> Ok (selector = FarfadetR2.xtz_topic)
+      | _ ->
+          error_with
+            "Something went wront while parsing topics, should at least \
+             contain one topic"
+    in
+    if not is_xtz_event_deposit then return_none
+    else
+      let data = Hex.to_bytes (`Hex hex_data) in
+      let* data =
+        match data with
+        | None -> error_with "Invalid hex data in deposit event"
+        | Some d -> return d
+      in
+      let* () =
+        if Bytes.length data < 2 * 32 then
+          error_with "Invalid length for data of deposit event"
+        else return_unit
+      in
+      let receiver =
+        extract_32 0 data ~padding:(`Left_padded 20)
+        |> Ethereum_types.decode_address
+      in
+      let amount = extract_32 1 data |> Ethereum_types.decode_number_be in
+      return_some
+        {
+          nonce = Qty Z.zero;
+          proxy =
+            Ethereum_types.Address
+              (Hex "0x0000000000000000000000000000000000000000");
+          ticket_hash =
+            Ethereum_types.Hash
+              (Hex "0x0000000000000000000000000000000000000000");
+          receiver;
+          amount;
+        }
+
+  let decode_fa_event_data whitelist
       Ethereum_types.{topics; data = Hex hex_data; _} =
     let open Result_syntax in
     let* th_proxy = whitelist_filter whitelist topics in
@@ -605,9 +646,14 @@ let parsed_log_to_db (log : Ethereum_types.transaction_log) event =
           }
   | _ -> None
 
-let parse_log whitelist (log : Ethereum_types.transaction_log) =
+let parse_log predeployed_address whitelist
+    (log : Ethereum_types.transaction_log) =
   let open Result_syntax in
-  let* deposit_data = Deposit.decode_event_data whitelist log in
+  let* deposit_data =
+    if predeployed_address = Deposit.xtz_bridge_address then
+      Deposit.decode_xtz_event_data log
+    else Deposit.decode_fa_event_data whitelist log
+  in
   return (Option.map (parsed_log_to_db log) deposit_data)
 
 let param_address address =
@@ -642,11 +688,11 @@ let claim ctx ~data =
   in
   return_unit
 
-let handle_one_log {ws_client; db; whitelist; _}
+let handle_one_log {ws_client; db; whitelist; predeployed_address; _}
     (log : Ethereum_types.transaction_log) =
   let open Lwt_result_syntax in
   let*! () = Event.(emit transaction_log) log in
-  let deposit = parse_log whitelist log in
+  let deposit = parse_log predeployed_address whitelist log in
   match deposit with
   | Error e ->
       let*! () =
