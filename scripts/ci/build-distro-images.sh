@@ -17,6 +17,8 @@ gcp_generic="${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$IMAGE_NAME:$RELEASE-${
 protected_gcp="${GCP_PROTECTED_REGISTRY}/tezos/tezos/$IMAGE_NAME:$RELEASE-$VERSION"
 
 # Emulated compilation via QEMU to build in one go multi-platform messages
+# We cannot make this installation permanent inside the GitLab executor GCP image yet
+# https://github.com/tonistiigi/binfmt/issues/75
 docker run --privileged --rm "tonistiigi/binfmt:qemu-v${BINFMT_VERSION}" --install "arm64"
 docker buildx create --driver docker-container --use --name tezos || echo "Warning: Docker builder instance already exists"
 
