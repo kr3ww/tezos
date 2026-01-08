@@ -145,54 +145,6 @@ type base_image = {
   dockerfile : string;
 }
 
-(*
-let make_job_base_images ~__POS__
-    ?(compilation = Emulated) ?dependencies docker_image =
-  (* cf. [scripts/ci/build-base-images.sh] for more details on the coupling between $PLATFORM and $TAGS *)
-  let platform, tags =
-    match compilation with
-    | Amd64_only -> ("linux/amd64", [])
-    | Arm64_only -> ("", [("TAGS", [Runner.Tag.show Gcp_arm64])])
-    | Emulated -> ("linux/amd64,linux/arm64", []) (* default *)
-    | Native ->
-        ( "",
-          [
-            ( "TAGS",
-              [Runner.Tag.show Gcp_very_high_cpu; Runner.Tag.show Gcp_arm64] );
-          ] )
-  in
-  let emulated = tags = [] in
-  let variables =
-    [
-      ("DISTRIBUTION", image_name);
-      (* if the base name is passed explicitely, then we assume is a
-           fully qualified image, otherwise we add the release component
-           to the image name *)
-      ( "IMAGE_PATH",
-        if Option.is_none base_name then
-          Format.asprintf "%s:$%s" image_name release_envvar
-        else Option.get base_name );
-      ("PLATFORM", platform);
-      ("VERSION", Images.Base_images.(Format.asprintf "%a" version_pp version));
-    ]
-  in
-  job_docker_authenticated
-    ~__POS__
-    ~name
-    ~stage:Stages.images
-    ~variables
-    ~rules:
-      [
-        job_rule ~changes:(Changeset.encode changes) ~when_:On_success ();
-        job_rule ~if_:Rules.force_rebuild ~when_:On_success ();
-      ]
-    ~parallel:(Matrix [[(release_envvar, releases)] @ tags])
-    ~tag:(if emulated then Gcp_very_high_cpu else Dynamic)
-    ?dependencies
-    [Printf.sprintf "scripts/ci/build-base-images.sh %s" dockerfile]
-
-  *)
-
 (* Helper function to standardise the path of a base image built in the same
    pipeline. Used to build more complex base images and avoid code duplications *)
 let base_dep_img image =
