@@ -51,6 +51,8 @@ let ubuntu_distros = flavor_distros Ubuntu ubuntu_releases
 
 let fedora_distros = flavor_distros Fedora fedora_releases
 
+let rockylinux_distros = flavor_distros Rockylinux rockylinux_releases
+
 type flavor_images = {
   registry : string option; (* if [None], Docker Hub *)
   image_name : string;
@@ -80,6 +82,8 @@ let debian_images = flavor_images_of_flavor_distros debian_distros
 let ubuntu_images = flavor_images_of_flavor_distros ubuntu_distros
 
 let fedora_images = flavor_images_of_flavor_distros fedora_distros
+
+let rockylinux_images = flavor_images_of_flavor_distros rockylinux_distros
 
 let release_envvar = "RELEASE"
 
@@ -124,6 +128,9 @@ let job_ubuntu_images =
 
 let job_fedora_images =
   make_job_distro_images ~__POS__ ~version:"1.0" fedora_images
+
+let job_rockylinux_images =
+  make_job_distro_images ~__POS__ ~version:"1.0" rockylinux_images
 
 type compilation =
   | Amd64_only (* Built on amd64 runner *)
