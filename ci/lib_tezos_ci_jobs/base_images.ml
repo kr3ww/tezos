@@ -38,61 +38,12 @@ let rockylinux_releases = ["9.3"; "9.6"; "10.0"]
 
 let fedora_releases = ["39"; "41"; "42"]
 
-(* take 1: single distro *)
-
-type 'a linux_distro = {flavor : 'a flavor; release : string}
-
-(* let make_distros flavor releases = *)
-(*   List.map (fun release -> {flavor; release}) releases *)
-
-(* let make_all_distros lst = *)
-(*   List.concat_map (fun (flavor, releases) -> make_distros flavor releases) lst *)
-
-(* let debian_distros = *)
-(*   make_all_distros [(Debian, debian_releases); (Ubuntu, ubuntu_releases)] *)
-
-(* let toto = docker_image_of_linux_distro (List.hd debian_distros) *)
-
-(* let rpm_distros = *)
-(*   make_all_distros *)
-(*     [(Fedora, fedora_releases); (Rockylinux, rockylinux_releases)] *)
-
-let docker_image_of_linux_distro (type a) (distro : a linux_distro) =
-  {
-    registry = None;
-    (* Docker Hub *)
-    image_name =
-      (match distro.flavor with
-      | Debian -> "debian"
-      | Ubuntu -> "ubuntu"
-      | Fedora -> "fedora"
-      | Rockylinux -> "rockylinux/rockylinux");
-    image_tag = Some distro.release;
-    dockerfile =
-      (match distro.flavor with
-      | Debian | Ubuntu -> "images/base-images/Dockerfile.debian"
-      | Fedora | Rockylinux -> "images/base-images/Dockerfile.rpm");
-  }
-
-(* take 2 : group of flavor distros *)
-
 type 'a flavor_distros = {flavor : 'a flavor; releases : string list}
 
 let flavor_distros flavor releases = {flavor; releases}
 
 let make_all_flavor_distros lst =
   List.map (fun (flavor, releases) -> {flavor; releases}) lst
-
-type all_distros = {
-  debian_distros : debian_family flavor_distros;
-  fedora_distros : rpm_family flavor_distros;
-}
-
-(* let distros = *)
-(*   { *)
-(*     debian_distros = flavor_distros Debian debian_releases; *)
-(*     fedora_distros = flavor_distros Fedora fedora_releases; *)
-(*   } *)
 
 let debian_distros = flavor_distros Debian debian_releases
 
@@ -125,11 +76,6 @@ let flavor_images_of_flavor_distros (type a) {flavor : a flavor; releases} =
 let debian_images = flavor_images_of_flavor_distros debian_distros
 
 let fedora_images = flavor_images_of_flavor_distros fedora_distros
-
-(* type all_distro_images = { *)
-(*     debian_images : flavor_images ; *)
-(*     fedora_images : flavor_images ; *)
-(*   } *)
 
 let release_envvar = "RELEASE"
 
