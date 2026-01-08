@@ -30,6 +30,13 @@ type _ flavor =
   | Fedora : rpm_family flavor
   | Rockylinux : rpm_family flavor
 
+let string_of_flavor (type a) (flavor : a flavor) =
+  match flavor with
+  | Debian -> "debian"
+  | Ubuntu -> "ubuntu"
+  | Fedora -> "fedora"
+  | Rockylinux -> "rockylinux"
+
 let debian_releases = ["unstable"; "bookworm"; "trixie"]
 
 let ubuntu_releases = ["noble"; "jammy"; "plucky"]
@@ -57,7 +64,8 @@ let fedora_distros = flavor_distros Fedora
 
 let rockylinux_distros = flavor_distros Rockylinux
 
-type flavor_images = {
+type 'a flavor_images = {
+  flavor : 'a flavor;
   registry : string option; (* if [None], Docker Hub *)
   image_name : string;
   image_tags : string list;
@@ -66,6 +74,8 @@ type flavor_images = {
 
 let flavor_images_of_flavor_distros (type a) {flavor : a flavor; releases} =
   {
+    flavor;
+    (* NB: [flavor] added just to handle the [DISTRIBUTION] value for rockylinux *)
     registry = None;
     (* Docker Hub *)
     image_name =
@@ -91,14 +101,17 @@ let rockylinux_images = flavor_images_of_flavor_distros rockylinux_distros
 
 let release_envvar = "RELEASE"
 
-let make_job_distro_images ~__POS__ ~version distro_images =
+let make_job_distro_images (type a) ~__POS__ ~version
+    (distro_images : a flavor_images) =
   let platform = "linux/amd64,linux/arm64" in
   let variables =
     [
-      ("DISTRIBUTION", distro_images.image_name);
-      (* if the base name is passed explicitely, then we assume is a
-           fully qualified image, otherwise we add the release component
-           to the image name *)
+      (* in build-base-images.sh, [DISTRIBUTION] is used in the GCP
+         registries. it uses [flavor] only b/c of rockylinux as its
+         image name is not rockylinux but rockylinux/rockylinux. Maybe
+         we could resue the docker image name and thus rm [flavor] from [flavor_images]. *)
+      ("DISTRIBUTION", string_of_flavor distro_images.flavor);
+      (* NB: in [flavor] is needed only to handle *)
       ( "IMAGE_PATH",
         Format.asprintf "%s:$%s" distro_images.image_name release_envvar );
       ("PLATFORM", platform);
