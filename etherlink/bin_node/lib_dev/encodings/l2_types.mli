@@ -86,8 +86,17 @@ module Chain_family : sig
   val pp : Format.formatter -> _ chain_family -> unit
 end
 
+type tezlink_protocol = S023 | T024
+
+val tezlink_protocol_encoding : tezlink_protocol Data_encoding.t
+
 module Tezos_block : sig
+  type version = V0 | V1
+
   type t = {
+    version : version;
+    protocol : tezlink_protocol;
+    next_protocol : tezlink_protocol;
     hash : Ethereum_types.block_hash;
     level : int32;
     timestamp : Time.Protocol.t;

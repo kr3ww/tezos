@@ -84,6 +84,9 @@ let make_tez_block ~level ~timestamp ~parent_hash () =
   let block_without_hash =
     L2_types.Tezos_block.
       {
+        version = V1;
+        protocol = S023;
+        next_protocol = S023;
         level;
         hash = zero_hash;
         timestamp;
@@ -102,7 +105,16 @@ let make_tez_block ~level ~timestamp ~parent_hash () =
   in
   return
     L2_types.Tezos_block.
-      {level; hash; timestamp; parent_hash; operations = Bytes.empty}
+      {
+        version = V1;
+        protocol = S023;
+        next_protocol = S023;
+        level;
+        hash;
+        timestamp;
+        parent_hash;
+        operations = Bytes.empty;
+      }
 
 let test_blueprint_roundtrip ~title ~delayed_transactions ~transactions () =
   register ~title:(sf "Blueprint producer decoder roundtrip (%s)" title)
