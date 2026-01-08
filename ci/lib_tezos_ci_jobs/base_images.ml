@@ -47,6 +47,8 @@ let make_all_flavor_distros lst =
 
 let debian_distros = flavor_distros Debian debian_releases
 
+let ubuntu_distros = flavor_distros Ubuntu ubuntu_releases
+
 let fedora_distros = flavor_distros Fedora fedora_releases
 
 type flavor_images = {
@@ -74,6 +76,8 @@ let flavor_images_of_flavor_distros (type a) {flavor : a flavor; releases} =
   }
 
 let debian_images = flavor_images_of_flavor_distros debian_distros
+
+let ubuntu_images = flavor_images_of_flavor_distros ubuntu_distros
 
 let fedora_images = flavor_images_of_flavor_distros fedora_distros
 
@@ -114,6 +118,9 @@ let make_job_distro_images ~__POS__ ~version distro_images =
 
 let job_debian_images =
   make_job_distro_images ~__POS__ ~version:"1.0" debian_images
+
+let job_ubuntu_images =
+  make_job_distro_images ~__POS__ ~version:"1.0" ubuntu_images
 
 let job_fedora_images =
   make_job_distro_images ~__POS__ ~version:"1.0" fedora_images
