@@ -10,9 +10,9 @@ LATEST_TAG_GENERIC="${CI_COMMIT_REF_SLUG}"
 VERSION=${VERSION:?"Version missing"}
 
 ## Build multi-arch Docker image
-gcp="${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$DISTRIBUTION:$RELEASE-${LATEST_TAG}"
-gcp_generic="${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$DISTRIBUTION:$RELEASE-${LATEST_TAG_GENERIC}"
-protected_gcp="${GCP_PROTECTED_REGISTRY}/tezos/tezos/$DISTRIBUTION:$RELEASE-$VERSION"
+gcp="${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$IMAGE_NAME:$RELEASE-${LATEST_TAG}"
+gcp_generic="${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$IMAGE_NAME:$RELEASE-${LATEST_TAG_GENERIC}"
+protected_gcp="${GCP_PROTECTED_REGISTRY}/tezos/tezos/$IMAGE_NAME:$RELEASE-$VERSION"
 
 # Native vs emulated build.
 # if we set the platform to only one architecture, we
