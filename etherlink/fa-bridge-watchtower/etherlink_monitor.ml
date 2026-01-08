@@ -272,6 +272,14 @@ module Event = struct
       ("nonce", Db.quantity_hum_encoding)
       ~pp1:Ethereum_types.pp_quantity
 
+  let claiming_xtz_deposit =
+    declare_1
+      ~section
+      ~name:"claiming_xtz_deposit"
+      ~msg:"Claiming deposit {address}"
+      ~level:Notice
+      ("address", Data_encoding.string)
+
   let claimed_deposit =
     declare_3
       ~section
@@ -602,23 +610,27 @@ let parse_log whitelist (log : Ethereum_types.transaction_log) =
   let* deposit_data = Deposit.decode_event_data whitelist log in
   return (Option.map (parsed_log_to_db log) deposit_data)
 
-let bridge_address predeployed_address =
-  let (Ethereum_types.Address (Hex predeployed_address_hex)) =
-    predeployed_address
-  in
-  Efunc_core.Private.a (Craft.strip_0x predeployed_address_hex)
+let param_address address =
+  let (Ethereum_types.Address (Hex address_hex)) = address in
+  Efunc_core.Private.a (Craft.strip_0x address_hex)
 
-let claim ctx ~deposit_id =
+let claim_xtz_call_data claim_to_address =
+  Efunc_core.Evm.encode
+    ~name:"claim_xtz"
+    [`address]
+    [`address (param_address claim_to_address)]
+
+let claim_fa_call_data deposit_id =
+  Efunc_core.Evm.encode ~name:"claim" [`uint 256] [`int deposit_id]
+
+let claim ctx ~data =
   let open Lwt_result_syntax in
-  let data =
-    Efunc_core.Evm.encode ~name:"claim" [`uint 256] [`int deposit_id]
-  in
   let _ : unit Lwt.t =
     let open Lwt_syntax in
     let* res =
       Tx_queue.transfer
         ctx
-        ~to_:(bridge_address ctx.predeployed_address)
+        ~to_:(param_address ctx.predeployed_address)
         ~data
         ()
     in
@@ -730,10 +742,16 @@ let rec get_logs ?(n = 1) ctx ~block =
       get_logs ~n:(n + 1) ctx ~block
   | Error e -> fail e
 
-let claim_selector =
+let claim_fa_selector =
   (Efunc_core.Evm.method_id ~name:"claim" [`uint 256] :> string)
 
-let is_claim_input = String.starts_with ~prefix:claim_selector
+let claim_xtz_selector =
+  (Efunc_core.Evm.method_id ~name:"claim_xtz" [`address] :> string)
+
+let is_claim_input predeployed_address =
+  if predeployed_address = Deposit.xtz_bridge_address then
+    String.starts_with ~prefix:claim_xtz_selector
+  else String.starts_with ~prefix:claim_fa_selector
 
 let handle_confirmed_txs {db; ws_client; rpc_timeout; predeployed_address; _}
     number =
@@ -756,7 +774,7 @@ let handle_confirmed_txs {db; ws_client; rpc_timeout; predeployed_address; _}
      match Transaction_object.to_ tx with
      | Some to_
        when Ethereum_types.Address.compare to_ predeployed_address = 0
-            && is_claim_input input -> (
+            && is_claim_input predeployed_address input -> (
          let tx_hash = Transaction_object.hash tx in
          let input =
            Hex.to_string (`Hex input) |> WithExceptions.Option.get ~loc:__LOC__
@@ -829,12 +847,21 @@ let claim_deposits ctx =
       (* Clear queue because we reinject all missing claims. *)
       let (module Tx_container) = Tx_queue.tx_container in
       let* () = Tx_container.clear () in
-      List.iter_es
-        (fun deposit ->
+      let handle_deposits =
+        if ctx.predeployed_address = Deposit.xtz_bridge_address then
+          fun deposit ->
+          let receiver = deposit.Db.receiver in
+          let*! () =
+            let (Ethereum_types.Address (Hex receiver)) = receiver in
+            Event.(emit claiming_xtz_deposit) receiver
+          in
+          claim ctx ~data:(claim_xtz_call_data receiver)
+        else fun deposit ->
           let (Qty deposit_id) = deposit.Db.nonce in
           let*! () = Event.(emit claiming_deposit) deposit.Db.nonce in
-          claim ctx ~deposit_id)
-        deposits
+          claim ctx ~data:(claim_fa_call_data deposit_id)
+      in
+      List.iter_es handle_deposits deposits
 
 let on_new_block ctx ~catch_up number =
   let open Lwt_result_syntax in
