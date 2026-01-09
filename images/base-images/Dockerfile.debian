@@ -24,7 +24,7 @@ ENV PATH=/usr/local/bin:$PATH
 
 #hadolint ignore=DL3008,DL3015
 RUN apt-get update && \
-  apt-get -y install curl jq gpg && \
+  apt-get -y install curl jq gpg emacs && \
   apt-get clean && \
   rm -rf /var/lib/apt/lists/* && \
   /tmp/install-gcloud-apt.sh && \
