@@ -665,21 +665,86 @@ module Statuses_cache = struct
 
   let get_slot_status = Slot_map.find_opt
 
+  let pp_slot_id fmt (slot_id : Types.slot_id) =
+    Format.fprintf
+      fmt
+      "(level=%ld, index=%d)"
+      slot_id.slot_level
+      slot_id.slot_index
+
+  let fail_with_log fmt =
+    Format.kasprintf
+      (fun msg ->
+        Format.eprintf "[DAL NODE STORE ERROR] %s@." msg ;
+        Stdlib.failwith msg)
+      fmt
+
   let update_slot_header_status t slot_id status =
-    assert (status <> `Waiting_attestation) ;
+    if status = `Waiting_attestation then
+      fail_with_log
+        "Invalid slot status update: Cannot directly update slot %a to \
+         Waiting_attestation"
+        pp_slot_id
+        slot_id ;
     (match get_slot_status t slot_id with
     | None -> add_status t status slot_id
-    | Some `Unpublished -> assert (status = `Unpublished)
+    | Some `Unpublished -> (
+        match status with
+        | `Unpublished -> () (* No-op, already unpublished *)
+        | `Unattested ->
+            (* Allow transition from Unpublished to Unattested.
+               This can happen when skip list cells provide updated status. *)
+            Format.eprintf
+              "[DAL NODE STORE] Slot %a: transitioning from Unpublished to \
+               Unattested (skip list update)@."
+              pp_slot_id
+              slot_id ;
+            add_status t status slot_id
+        | `Attested _lag ->
+            fail_with_log
+              "Invalid slot status transition: slot %a is Unpublished but \
+               trying to transition to Attested (expected: published slots \
+               should be Waiting_attestation first)"
+              pp_slot_id
+              slot_id
+        | `Waiting_attestation ->
+            fail_with_log
+              "Invalid slot status transition: slot %a is Unpublished but \
+               trying to transition to Waiting_attestation (expected: \
+               Unpublished or Unattested)"
+              pp_slot_id
+              slot_id)
     | Some `Waiting_attestation -> (
         match status with
         | `Attested _lag -> add_status t status slot_id
         | `Unattested -> add_status t status slot_id
-        | `Unpublished | `Waiting_attestation -> assert false)
+        | `Unpublished ->
+            fail_with_log
+              "Invalid slot status transition: slot %a is Waiting_attestation \
+               but trying to transition to Unpublished."
+              pp_slot_id
+              slot_id
+        | `Waiting_attestation -> () (* No-op, already waiting *))
     | Some (`Attested _lag) ->
         (* If a status was already inserted, then its value was either
            [Unpublished] or [Waiting_attestation]. *)
-        assert false
-    | Some `Unattested -> assert false) ;
+        fail_with_log
+          "Invalid slot status transition: slot %a is already Attested but \
+           trying to update to %a (status should not be updated after being \
+           Attested)"
+          pp_slot_id
+          slot_id
+          Types.pp_header_status
+          status
+    | Some `Unattested ->
+        fail_with_log
+          "Invalid slot status transition: slot %a is already Unattested but \
+           trying to update to %a (status should not be updated after being \
+           Unattested)"
+          pp_slot_id
+          slot_id
+          Types.pp_header_status
+          status) ;
     match status with
     | `Attested _lag -> Dal_metrics.slot_attested ~set:true slot_id.slot_index
     | `Unattested ->
@@ -983,6 +1048,8 @@ let add_slot_headers ~number_of_slots ~block_level slot_headers t =
   let module SI = Set.Make (Int) in
   let open Lwt_syntax in
   let statuses_cache = t.statuses_cache in
+  (* Set initial status for published slots.
+     Skip list cells will later update these to final status (Attested/Unattested). *)
   let* waiting =
     List.fold_left_s
       (fun waiting slot_header ->
@@ -994,6 +1061,8 @@ let add_slot_headers ~number_of_slots ~block_level slot_headers t =
         let slot_id =
           Types.Slot_id.{slot_level = published_level; slot_index}
         in
+        (* Mark slots with published headers as Waiting_attestation.
+           The skip list will later update this to Attested or Unattested. *)
         let () =
           Statuses_cache.add_status statuses_cache `Waiting_attestation slot_id
         in
@@ -1002,6 +1071,7 @@ let add_slot_headers ~number_of_slots ~block_level slot_headers t =
       SI.empty
       slot_headers
   in
+  (* Update metrics based on which slots have headers. *)
   List.iter
     (fun i ->
       let i_is_waiting_for_attestation = SI.mem i waiting in

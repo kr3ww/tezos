@@ -287,6 +287,24 @@ let fetch_and_store_skip_list_cells ctxt cctxt proto_params ~attested_level
       ~attested_level
       (module Plugin : Dal_plugin.T)
   in
+  Format.printf
+    "at attested level %ld fetched cells: %a@."
+    attested_level
+    Format.(
+      pp_print_list
+        ~pp_sep:(fun fmt () -> pp_print_string fmt ",")
+        (fun fmt (_hash, _cell, slot_index, lag, status_opt) ->
+          fprintf
+            fmt
+            "(%d,%d,%a)"
+            (Int32.to_int attested_level - lag)
+            slot_index
+            (fun fmt () ->
+              match status_opt with
+              | None -> pp_print_string fmt "None"
+              | Some status -> Types.pp_header_status fmt status)
+            ()))
+    skip_list_cells ;
   store_skip_list_cells ctxt ~attested_level skip_list_cells
 
 (* This functions counts, for each slot, the number of shards attested by the bakers. *)
@@ -581,8 +599,9 @@ let process_finalized_block_data ctxt cctxt store ~prev_proto_parameters
        (Plugin.is_protocol_attested
           slot_availability
           ~number_of_slots:proto_parameters.Types.number_of_slots
-          ~number_of_lags:proto_parameters.attestation_lag
-          ~lag_index:(proto_parameters.attestation_lag - 1))
+          ~number_of_lags:(List.length proto_parameters.attestation_lags)
+          ~lag_index:0
+            (* The first (and only for now) lag in attestation_lags *))
      [@profiler.record_s
        {verbosity = Notice} "remove_unattested_slots_and_shards"])
   in

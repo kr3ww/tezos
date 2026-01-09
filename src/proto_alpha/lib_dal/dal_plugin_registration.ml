@@ -483,27 +483,18 @@ module Plugin = struct
        cells of the skip list by calling the appropriate DAL function in the
        protocol. *)
 
-    let cells_of_level ~attested_level ctxt ~dal_constants
+    let cells_of_level ~attested_level ctxt ~dal_constants:_
         ~pred_publication_level_dal_constants:_ =
       let open Lwt_result_syntax in
       let cpctxt = new Protocol_client_context.wrap_rpc_context ctxt in
-      let published_level =
-        Int32.sub
-          attested_level
-          (Int32.of_int
-             dal_constants.Tezos_dal_node_services.Types.attestation_lag)
-      in
-      (* (\* 1. There are no cells for [published_level = 0]. *\) *)
-      (* if published_level <= 0l then return [] *)
-      (* else *)
       let* cells =
         Plugin.RPC.Dal.skip_list_cells_of_level
           cpctxt
           (`Main, `Level attested_level)
           ()
       in
-      (* 2. For other levels, fetch the cells and retrieve the slot indices
-           from the cells' content. *)
+      (* With dynamic lags, cells at a given block level can have different
+         attested levels. We return all cells and let the DAL node handle them. *)
       let module H = Dal.Slots_history in
       List.map_es
         (fun (hash, cell) ->
@@ -512,23 +503,6 @@ module Plugin = struct
           let slot_index = Dal.Slot_index.to_int slot_id.index in
           let attestation_lag =
             H.attestation_lag_value cell_id.attestation_lag
-          in
-          let* () =
-            let expected_attested_level =
-              Raw_level.(
-                add slot_id.published_level attestation_lag |> to_int32)
-            in
-            Format.printf
-              "[cells_of_level] attested_level = %ld (expected = %ld), index = \
-               %d, lag = %d@."
-              attested_level
-              expected_attested_level
-              slot_index
-              attestation_lag ;
-            fail_unless
-              (Int32.equal attested_level expected_attested_level)
-              (Attested_level_mismatch
-                 {attested_level; published_level; attestation_lag})
           in
           return (hash, cell, slot_index, attestation_lag))
         cells
