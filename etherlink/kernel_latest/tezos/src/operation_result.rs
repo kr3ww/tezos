@@ -6,7 +6,7 @@
 
 use crate::lazy_storage_diff::LazyStorageDiffList;
 use crate::operation::{
-    ManagerOperation, ManagerOperationContent, ManagerOperationContentConv,
+    EventContent, ManagerOperation, ManagerOperationContent, ManagerOperationContentConv,
     OperationContent, OriginationContent, RevealContent, TransferContent,
 };
 use mir::gas;
@@ -309,6 +309,10 @@ impl OperationKind for OriginationContent {
     type Success = OriginationSuccess;
 }
 
+impl OperationKind for EventContent {
+    type Success = EventSuccess;
+}
+
 // Inspired from `src/proto_alpha/lib_protocol/apply_results.ml` : transaction_contract_variant_cases
 #[derive(PartialEq, Debug, BinWriter)]
 pub enum TransferTarget {
@@ -404,6 +408,11 @@ pub struct TransferSuccess {
     pub paid_storage_size_diff: Zarith,
     pub allocated_destination_contract: bool,
     pub lazy_storage_diff: Option<LazyStorageDiffList>,
+}
+
+#[derive(PartialEq, Debug, BinWriter)]
+pub struct EventSuccess {
+    pub consumed_milligas: Narith,
 }
 
 impl Default for TransferSuccess {
@@ -533,6 +542,8 @@ pub enum InternalOperationSum {
     Transfer(InternalContentWithMetadata<TransferContent>),
     #[encoding(tag = 2)]
     Origination(InternalContentWithMetadata<OriginationContent>),
+    #[encoding(tag = 3)]
+    Event(InternalContentWithMetadata<EventContent>),
 }
 
 impl BalanceUpdate {
@@ -563,6 +574,9 @@ impl InternalOperationSum {
             InternalOperationSum::Origination(op_res) => {
                 op_res.result.backtrack_if_applied();
             }
+            InternalOperationSum::Event(op_res) => {
+                op_res.result.backtrack_if_applied();
+            }
         }
     }
     pub fn is_applied(&self) -> bool {
@@ -571,6 +585,9 @@ impl InternalOperationSum {
                 matches!(op_res.result, ContentResult::Applied(_))
             }
             InternalOperationSum::Origination(op_res) => {
+                matches!(op_res.result, ContentResult::Applied(_))
+            }
+            InternalOperationSum::Event(op_res) => {
                 matches!(op_res.result, ContentResult::Applied(_))
             }
         }

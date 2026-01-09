@@ -644,6 +644,7 @@ mod tests {
     use tezos_tezlink::operation::RevealContent;
     use tezos_tezlink::operation::Script;
     use tezos_tezlink::operation::TransferContent;
+    //use tezos_tezlink::operation::EventContent;
 
     #[derive(Clone)]
     struct Bootstrap {

@@ -16,6 +16,7 @@ use tezos_data_encoding::{
     nom::NomReader,
 };
 pub use tezos_protocol::operation::{
+    EventContent,
     ManagerOperationContent as ManagerOperation,
     OperationContent as ManagerOperationContent,
     OriginationContent,

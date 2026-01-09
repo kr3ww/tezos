@@ -54,6 +54,13 @@ pub struct RevealContent {
     pub proof: Option<BlsSignature>,
 }
 
+#[derive(PartialEq, Debug, Clone, NomReader, BinWriter)]
+pub struct EventContent {
+    pub tag: Entrypoint,
+    pub payload: Vec<u8>,
+    //pub ty: Or<Type, Vec<u8>>,
+}
+
 mod internal {
     use super::*;
 

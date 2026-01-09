@@ -33,11 +33,13 @@ use tezos_tezlink::operation_result::{
     OriginationSuccess, TransferTarget,
 };
 use tezos_tezlink::{
-    operation::{OperationContent, Parameters, RevealContent, TransferContent},
+    operation::{
+        EventContent, OperationContent, Parameters, RevealContent, TransferContent,
+    },
     operation_result::{
-        produce_operation_result, Balance, BalanceTooLow, BalanceUpdate, OperationError,
-        OperationResultSum, OriginationError, RevealError, RevealSuccess, TransferError,
-        TransferSuccess, UpdateOrigin,
+        produce_operation_result, Balance, BalanceTooLow, BalanceUpdate, EventSuccess,
+        OperationError, OperationResultSum, OriginationError, RevealError, RevealSuccess,
+        TransferError, TransferSuccess, UpdateOrigin,
     },
 };
 
@@ -152,6 +154,7 @@ fn burn_tez(
     Ok(new_balance)
 }
 
+#[allow(unreachable_code)]
 fn execute_internal_operations<'a, Host: Runtime, C: Context>(
     tc_ctx: &mut TcCtx<'a, Host, C>,
     operation_ctx: &mut OperationCtx<'a, C::ImplicitAccountType>,
@@ -308,7 +311,34 @@ fn execute_internal_operations<'a, Host: Runtime, C: Context>(
                 )));
             }
             mir::ast::Operation::Emit(emit) => {
-                return Err(ApplyOperationError::UnSupportedEmit(format!("{emit:?}")));
+                let mir::ast::Emit {
+                    tag,
+                    value,
+                    arg_ty: _,
+                } = emit;
+                //return Err(ApplyOperationError::UnSupportedEmit(format!("{emit:?}")));
+                let tag = TryFrom::try_from(tag.unwrap_or_default()).unwrap_or_default();
+                let payload = value
+                    .into_micheline_optimized_legacy(&parser.arena)
+                    .encode();
+                //let ty =  arg_ty.bimap(|t| t, |m| m.encode());
+
+                InternalOperationSum::Event(InternalContentWithMetadata {
+                    content: EventContent {
+                        tag,
+                        payload, /*, ty*/
+                    },
+                    //OriginationContent {
+                    //    balance: amount,
+                    //    delegate,
+                    //    script,
+                    //},
+                    sender: sender_account.contract(),
+                    nonce,
+                    result: ContentResult::Applied(EventSuccess {
+                        consumed_milligas: 0.into(), /* TODO */
+                    }),
+                })
             }
         };
         log!(
@@ -4258,18 +4288,22 @@ mod tests {
         );
 
         assert_eq!(receipts.len(), 1, "There should be one receipt");
-        assert!(matches!(
-            &receipts[0].receipt,
-            OperationResultSum::Origination(OperationResult {
-            result: ContentResult::Failed(ApplyOperationErrors { errors }),
-            ..
-            }) if errors.len() == 1 && matches!(
-            &errors[0],
-            ApplyOperationError::Origination(
-                OriginationError::MirTypecheckingError(_)
-            )
-            )
-        ), "Expected Failed Origination operation result with MirTypecheckingError, got {:?}", receipts[0]);
+        assert!(
+            matches!(
+                &receipts[0].receipt,
+                OperationResultSum::Origination(OperationResult {
+                result: ContentResult::Failed(ApplyOperationErrors { errors }),
+                ..
+                }) if errors.len() == 1 && matches!(
+                &errors[0],
+                ApplyOperationError::Origination(
+                    OriginationError::MirTypecheckingError(_)
+                )
+                )
+            ),
+            "Expected Failed Origination operation result with MirTypecheckingError, got {:?}",
+            receipts[0]
+        );
     }
 
     #[test]
@@ -4333,18 +4367,22 @@ mod tests {
         );
 
         assert_eq!(receipts1.len(), 1, "There should be one receipt");
-        assert!(matches!(
-            &receipts1[0].receipt,
-            OperationResultSum::Transfer(OperationResult {
-                result: ContentResult::Failed(ApplyOperationErrors { errors }),
-                ..
-            }) if errors.len() == 1 && matches!(
-                &errors[0],
-                ApplyOperationError::Transfer(
-                    TransferError::EmptyImplicitTransfer
+        assert!(
+            matches!(
+                &receipts1[0].receipt,
+                OperationResultSum::Transfer(OperationResult {
+                    result: ContentResult::Failed(ApplyOperationErrors { errors }),
+                    ..
+                }) if errors.len() == 1 && matches!(
+                    &errors[0],
+                    ApplyOperationError::Transfer(
+                        TransferError::EmptyImplicitTransfer
+                    )
                 )
-            )
-        ), "Expected Failed Transfer operation result with EmptyImplicitTransfer, got {:?}", receipts1[0]);
+            ),
+            "Expected Failed Transfer operation result with EmptyImplicitTransfer, got {:?}",
+            receipts1[0]
+        );
 
         // An empty external transfer to a smart contract succeeds.
         let operation = make_transfer_operation(
