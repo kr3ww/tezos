@@ -27,6 +27,8 @@ pub enum GasLimitError {
     GasLimitTooHigh(u32, num_bigint::BigUint),
     #[error("Failed gas limit conversion: {0}")]
     CannotConvertToU32(num_bigint::TryFromBigIntError<num_bigint::BigUint>),
+    #[error("Operation cannot fit in block: operation gas limit ({1}) exceeds remaining block gas ({0})")]
+    OperationCannotFitInBlock(u32, u32),
 }
 
 pub struct Cost(u32);
@@ -127,6 +129,35 @@ impl Default for TezlinkOperationGas {
         Self {
             milligas_limit: Self::MAX_GAS_UNIT_AMOUNT * 1000,
             current_gas: gas::Gas::new(Self::MAX_GAS_UNIT_AMOUNT * 1000),
+        }
+    }
+}
+
+/// Manages gas consumption at the block level for Tezlink operations.
+///
+/// This structure tracks the remaining gas available for the current block
+/// and enforces per-operation gas reservation.
+///
+/// ## Gas model
+/// Tezlink follows the Tezos gas model:
+/// - Each operation declares a `gas_limit`.
+/// - At the start of execution, the full `gas_limit` is **reserved** from the
+///   block gas budget.
+/// - The actual gas used during execution may be lower, but the unused portion
+///   is not returned to the block.
+pub struct TezlinkBlockGas {
+    pub remaining_gas: gas::Gas,
+}
+
+impl TezlinkBlockGas {
+    /// This corresponds to the default value of the `hard_gas_limit_per_block` parametric constant.
+    /// Currently can be found in Tezos source code at: src/proto_023_PtSeouLo/lib_parameters/default_parameter.ml
+    pub const MAX_GAS_UNIT_AMOUNT: u32 = 1_386_666;
+
+    pub fn reset() -> Self {
+        let milligas_limit = Self::MAX_GAS_UNIT_AMOUNT * 1000;
+        Self {
+            remaining_gas: gas::Gas::new(milligas_limit),
         }
     }
 }
