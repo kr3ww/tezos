@@ -1,4 +1,38 @@
 services:
+
+  config-set:
+    container_name: config-set
+    image: tezos/tezos-bare:latest
+    environment:
+      - HISTORY_MODE=${HISTORY_MODE:-rolling}
+      - NETWORK_ADDR=${NETWORK_ADDR:-https://teztnets.com/${NETWORK:-shadownet}}
+    command: "/bin/sh -c \"if [ ! -f .tezos-node/config.json ]; then \
+    octez-node config init \
+    --network $$NETWORK_ADDR \
+    --history-mode $$HISTORY_MODE \
+    --data-dir /var/run/tezos/node/data \
+    --rpc-addr '[::]:8732' --allow-all-rpc '[::]:8732'; \
+    fi\""
+    volumes:
+      - node_data:/var/run/tezos/node
+      - client_data:/var/run/tezos/client
+
+  snapshot-downloader:
+    container_name: snapshot-downloader
+    image: tezos/tezos-bare:latest
+    environment:
+      - HISTORY_MODE=${HISTORY_MODE:-rolling}
+      - NETWORK=${NETWORK:-shadownet}
+      - NETWORK_ADDR=${NETWORK_ADDR:-https://teztnets.com/$NETWORK}
+    command: '/bin/sh -c "if [ $HISTORY_MODE = \"archive\" ]; then SNAPSHOT_MODE=\"full\"; fi; \
+    export SNAPSHOT_NAME=${SNAPSHOT_NAME:-$${NETWORK}.$${SNAPSHOT_MODE:-$$HISTORY_MODE}}; \
+    export SNAPSHOT_ADDR=${SNAPSHOT_ADDR:-https://snapshots.tzinit.org/$${NETWORK}/$${SNAPSHOT_MODE:-$$HISTORY_MODE}};
+    if [ ! -f $$SNAPSHOT_ADDR ]; then wget -O $$SNAPSHOT_NAME $$SNAPSHOT_ADDR; fi; \
+    octez-node snapshot import --data-dir /var/run/tezos/node/data $$SNAPSHOT_NAME"'
+    volumes:
+      - client_data:/var/run/tezos/client
+      - node_data:/var/run/tezos/node
+
   node:
     container_name: octez-node-box
     image: tezos/tezos-bare:latest
@@ -10,6 +44,23 @@ services:
     volumes:
       - node_data:/var/run/tezos/node
       - client_data:/var/run/tezos/client
+    depends_on:
+      config-set:
+        condition: service_completed_successfully
+      snapshot-downloader:
+        condition: service_completed_successfully
+    restart: on-failure
+
+  bootstrap-checker:
+    container_name: bootstrap-checker
+    image: tezos/tezos-bare:latest
+    command: octez-client --endpoint http://octez-node:8732 bootstrapped
+    volumes:
+      - client_data:/var/run/tezos/client
+      - node_data:/var/run/tezos/node
+    depends_on:
+      node:
+        condition: service_started
     restart: on-failure
 
   dal-node:
@@ -20,6 +71,9 @@ services:
     volumes:
       - client_data:/var/run/tezos/client
       - node_data:/var/run/tezos/node
+    depends_on:
+      bootstrap-checker:
+        condition: service_completed_successfully
     restart: on-failure
 
   baker:
@@ -30,6 +84,9 @@ services:
     volumes:
       - client_data:/var/run/tezos/client
       - node_data:/var/run/tezos/node
+    depends_on:
+      bootstrap-checker:
+         condition: service_completed_successfully
     restart: on-failure
 
   accuser:
@@ -40,6 +97,9 @@ services:
     volumes:
       - client_data:/var/run/tezos/client
       - node_data:/var/run/tezos/node
+    depends_on:
+      bootstrap-checker:
+        condition: service_completed_successfully
     restart: on-failure
 
 volumes:
