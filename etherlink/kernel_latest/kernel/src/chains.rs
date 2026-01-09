@@ -36,6 +36,7 @@ use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_execution::{
     context::{self, Context as _},
+    gas::TezlinkBlockGas,
     mir_ctx::BlockCtx,
 };
 use tezos_smart_rollup::{outbox::OutboxQueue, types::Timestamp};
@@ -556,6 +557,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
             level: &level,
             now: &now,
             chain_id: &self.chain_id,
+            block_gas: &mut TezlinkBlockGas::reset(),
         };
 
         let mut included_delayed_transactions = vec![];
@@ -735,6 +737,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
             level: &number.as_u32().into(),
             now: &timestamp,
             chain_id: &self.chain_id,
+            block_gas: &mut TezlinkBlockGas::reset(),
         };
         let branch = operation.branch.clone();
         let signature = operation.signature.clone();

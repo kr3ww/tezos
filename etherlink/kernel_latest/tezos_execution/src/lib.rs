@@ -54,7 +54,7 @@ extern crate alloc;
 pub mod account_storage;
 mod address;
 pub mod context;
-mod gas;
+pub mod gas;
 pub mod mir_ctx;
 mod validate;
 
@@ -1100,7 +1100,7 @@ mod tests {
     };
     use typed_arena::Arena;
 
-    use crate::gas::TezlinkOperationGas;
+    use crate::gas::{TezlinkBlockGas, TezlinkOperationGas};
     use crate::TcCtx;
     use crate::ORIGINATION_COST;
     use crate::{
@@ -1115,6 +1115,7 @@ mod tests {
                 level: &0u32.into(),
                 now: &0i64.into(),
                 chain_id: &HashTrait::try_from_bytes(&[0, 0, 0, 0]).unwrap(),
+                block_gas: &mut TezlinkBlockGas::start(),
             }
         };
     }

@@ -78,6 +78,7 @@ pub struct BlockCtx<'block> {
     pub level: &'block BlockNumber,
     pub now: &'block Timestamp,
     pub chain_id: &'block ChainId,
+    pub block_gas: &'block mut crate::gas::TezlinkBlockGas,
 }
 
 fn address_from_contract(contract: Contract) -> AddressHash {

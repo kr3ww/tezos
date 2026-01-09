@@ -42,6 +42,7 @@ use tezos_ethereum::tx_signature::TxSignature;
 use tezos_evm_logging::{log, tracing::instrument, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_execution::context::Context;
+use tezos_execution::gas::TezlinkBlockGas;
 use tezos_execution::mir_ctx::BlockCtx;
 use tezos_smart_rollup::outbox::{OutboxMessage, OutboxQueue};
 use tezos_smart_rollup::types::Timestamp;
@@ -868,6 +869,7 @@ pub fn apply_transaction<Host: Runtime>(
                     now: &Timestamp::from(i64_timestamp),
                     // SAFETY: chain_id_bytes is defined as 32 bytes long.
                     chain_id: &ChainId::try_from_bytes(&chain_id_bytes[..4])?,
+                    block_gas: &mut TezlinkBlockGas::reset(),
                 },
                 skip_signature_check,
             ) {
