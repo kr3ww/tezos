@@ -859,7 +859,7 @@ pub fn apply_transaction<Host: Runtime>(
                 })?,
                 // TODO: !20198 avoid this clone.
                 op.clone(),
-                &BlockCtx {
+                &mut BlockCtx {
                     level: &BlockNumber {
                         block_number: block_constants
                             .number

@@ -798,7 +798,7 @@ pub fn validate_and_apply_operation<Host: Runtime, C: Context>(
     context: &C,
     hash: OperationHash,
     operation: Operation,
-    block_ctx: &BlockCtx,
+    block_ctx: &mut BlockCtx,
     skip_signature_check: bool,
 ) -> Result<Vec<OperationWithMetadata>, OperationError> {
     let mut safe_host = SafeStorage {
@@ -815,6 +815,7 @@ pub fn validate_and_apply_operation<Host: Runtime, C: Context>(
         context,
         operation,
         skip_signature_check,
+        block_ctx.block_gas,
     ) {
         Ok(validation_info) => validation_info,
         Err(validity_err) => {
@@ -1115,7 +1116,7 @@ mod tests {
                 level: &0u32.into(),
                 now: &0i64.into(),
                 chain_id: &HashTrait::try_from_bytes(&[0, 0, 0, 0]).unwrap(),
-                block_gas: &mut TezlinkBlockGas::start(),
+                block_gas: &mut TezlinkBlockGas::reset(),
             }
         };
     }
@@ -1484,7 +1485,7 @@ mod tests {
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation,
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         );
 
@@ -1517,7 +1518,7 @@ mod tests {
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation,
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         );
 
@@ -1550,7 +1551,7 @@ mod tests {
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation,
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         );
 
@@ -1597,7 +1598,7 @@ mod tests {
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation.clone(),
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .expect(
@@ -1662,7 +1663,7 @@ mod tests {
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation.clone(),
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .expect(
@@ -1722,7 +1723,7 @@ mod tests {
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation,
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         );
 
@@ -1764,7 +1765,7 @@ mod tests {
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation.clone(),
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .expect(
@@ -1839,7 +1840,7 @@ mod tests {
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation.clone(),
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .expect(
@@ -1918,7 +1919,7 @@ mod tests {
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation.clone(),
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .expect(
@@ -2010,7 +2011,7 @@ mod tests {
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation.clone(),
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .expect(
@@ -2127,7 +2128,7 @@ mod tests {
             &context,
             OperationHash(H256::zero()),
             operation.clone(),
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .expect("validate_and_apply_operation should not have failed with a kernel error")
@@ -2261,7 +2262,7 @@ mod tests {
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation.clone(),
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .expect(
@@ -2376,7 +2377,7 @@ mod tests {
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation.clone(),
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .expect(
@@ -2457,7 +2458,7 @@ mod tests {
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation.clone(),
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .expect(
@@ -2523,7 +2524,7 @@ mod tests {
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation.clone(),
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .expect(
@@ -2606,7 +2607,7 @@ mod tests {
             &ctx,
             OperationHash(H256::zero()),
             batch.clone(),
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .unwrap();
@@ -2788,7 +2789,7 @@ mod tests {
             &ctx,
             OperationHash(H256::zero()),
             batch,
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         );
 
@@ -2882,7 +2883,7 @@ mod tests {
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             batch,
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .unwrap();
@@ -2996,7 +2997,7 @@ mod tests {
             &context,
             OperationHash(H256::zero()),
             operation.clone(),
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .expect(
@@ -3217,7 +3218,7 @@ mod tests {
             &context,
             OperationHash(H256::zero()),
             operation,
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .expect(
@@ -3380,7 +3381,7 @@ mod tests {
             &context::TezlinkContext::init_context(),
             operation.hash().unwrap(),
             operation,
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .expect(
@@ -3443,7 +3444,7 @@ mod tests {
             &context::TezlinkContext::init_context(),
             operation.hash().unwrap(),
             operation,
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .expect(
@@ -3510,7 +3511,7 @@ mod tests {
             &context::TezlinkContext::init_context(),
             operation.hash().unwrap(),
             operation,
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .expect(
@@ -3588,7 +3589,7 @@ mod tests {
             &context,
             OperationHash(H256::zero()),
             operation.clone(),
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .expect(
@@ -3784,7 +3785,7 @@ mod tests {
             &context,
             OperationHash(H256::zero()),
             operation.clone(),
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .expect(
@@ -4010,7 +4011,7 @@ mod tests {
             &ctx,
             OperationHash(H256::zero()),
             batch.clone(),
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .unwrap();
@@ -4286,7 +4287,7 @@ mod tests {
             &context,
             OperationHash(H256::zero()),
             operation,
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .expect(
@@ -4361,7 +4362,7 @@ mod tests {
             &context,
             OperationHash(H256::zero()),
             operation,
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .expect(
@@ -4402,7 +4403,7 @@ mod tests {
             &context,
             OperationHash(H256::zero()),
             operation,
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .expect(
@@ -4444,7 +4445,7 @@ mod tests {
             &context,
             OperationHash(H256::zero()),
             operation,
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .expect(
@@ -4494,7 +4495,7 @@ mod tests {
             &context,
             OperationHash(H256::zero()),
             operation,
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .expect(
@@ -4587,7 +4588,7 @@ mod tests {
             &context,
             OperationHash(H256::zero()),
             operation,
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .expect(
@@ -4689,7 +4690,7 @@ mod tests {
             ctx.context,
             OperationHash(H256::zero()),
             operation,
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .expect(
@@ -4986,7 +4987,7 @@ mod tests {
             &context,
             OperationHash(H256::zero()),
             operation,
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .expect(
@@ -5231,7 +5232,7 @@ mod tests {
             ctx.context,
             OperationHash(H256::zero()),
             operation,
-            &block_ctx!(),
+            &mut block_ctx!(),
             false,
         )
         .expect(

@@ -8,7 +8,7 @@
 /// and calculate gas consumed by operations.
 ///
 /// Every Gas Related Function or Constant should be defined here.
-use mir::gas;
+use mir::gas::{self, OutOfGas};
 use tezos_crypto_rs::CryptoError;
 use tezos_data_encoding::types::Narith;
 use tezos_smart_rollup::types::PublicKey;
@@ -59,6 +59,7 @@ impl TezlinkOperationGas {
 
     pub fn start(
         limit_in_gas_unit: &tezos_data_encoding::types::Narith,
+        block_gas: &TezlinkBlockGas,
     ) -> Result<Self, GasLimitError> {
         let limit_in_milligas = &limit_in_gas_unit.0 * 1000u32;
         if limit_in_milligas > num_bigint::BigUint::from(Self::MAX_LIMIT) {
@@ -73,10 +74,13 @@ impl TezlinkOperationGas {
             .try_into()
             .map_err(GasLimitError::CannotConvertToU32)?;
 
-        Ok(Self {
+        let operation_gas = Self {
             limit,
             current: gas::Gas::new(limit),
-        })
+        };
+
+        block_gas.check_operation_gas_limit_fits(&operation_gas)?;
+        Ok(operation_gas)
     }
 
     fn start_internal(&mut self) {
@@ -160,5 +164,25 @@ impl TezlinkBlockGas {
         Self {
             remaining: gas::Gas::new(Self::MAX_LIMIT),
         }
+    }
+
+    fn check_operation_gas_limit_fits(
+        &self,
+        operation_gas: &TezlinkOperationGas,
+    ) -> Result<(), GasLimitError> {
+        if operation_gas.limit > self.remaining.milligas() {
+            return Err(GasLimitError::OperationCannotFitInBlock(
+                self.remaining.milligas() / 1000,
+                operation_gas.limit / 1000,
+            ));
+        }
+        Ok(())
+    }
+
+    pub fn consume_limit_in_block(
+        &mut self,
+        operation_gas: &TezlinkOperationGas,
+    ) -> Result<(), OutOfGas> {
+        self.remaining.consume(operation_gas.limit)
     }
 }

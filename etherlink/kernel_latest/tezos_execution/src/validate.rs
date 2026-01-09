@@ -252,6 +252,7 @@ pub fn execute_validation<Host: Runtime, C: Context>(
     context: &C,
     operation: tezos_tezlink::operation::Operation,
     skip_signature_check: bool,
+    block_gas: &mut crate::gas::TezlinkBlockGas,
 ) -> Result<ValidatedBatch<C::ImplicitAccountType>, ValidityError> {
     if operation.content.is_empty() {
         return Err(ValidityError::EmptyBatch);
@@ -259,7 +260,7 @@ pub fn execute_validation<Host: Runtime, C: Context>(
 
     // Initialize the validation gas using the gas limit of the first operation in the batch
     let mut validation_gas =
-        TezlinkOperationGas::start(operation.content[0].gas_limit()?)
+        TezlinkOperationGas::start(operation.content[0].gas_limit()?, block_gas)
             .map_err(|err| ValidityError::GasLimitSetError(err.to_string()))?;
 
     let (pk, source_account) = validate_source(host, context, &operation.content)?;
@@ -311,7 +312,7 @@ pub fn execute_validation<Host: Runtime, C: Context>(
         validation_gas,
     )?);
     for content in unvalidated_operation {
-        let operation_gas = TezlinkOperationGas::start(&content.gas_limit)
+        let operation_gas = TezlinkOperationGas::start(&content.gas_limit, block_gas)
             .map_err(|err| ValidityError::GasLimitSetError(err.to_string()))?;
         let validated_operation = validate_individual_operation(
             host,
@@ -324,6 +325,8 @@ pub fn execute_validation<Host: Runtime, C: Context>(
         validated_operations.push(validated_operation);
     }
 
+    // This corresponds to take_fees in Tezos protocol
+    // Currently can be found in Tezos source code at: src/proto_023_PtSeouLo/lib_protocol/apply.ml
     source_account
         .set_balance(host, &source_balance)
         .map_err(|_| ValidityError::FailedToUpdateBalance)?;
@@ -331,6 +334,10 @@ pub fn execute_validation<Host: Runtime, C: Context>(
     source_account
         .increment_counter(host, validated_operations.len())
         .map_err(|_| ValidityError::FailedToIncrementCounter)?;
+
+    for op in &validated_operations {
+        block_gas.consume_limit_in_block(&op.gas)?;
+    }
 
     Ok(ValidatedBatch {
         source_account,

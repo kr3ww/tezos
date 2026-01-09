@@ -553,7 +553,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
 
         let level = block_in_progress.number.try_into()?;
         let now = block_in_progress.timestamp;
-        let block_ctx = BlockCtx {
+        let mut block_ctx = BlockCtx {
             level: &level,
             now: &now,
             chain_id: &self.chain_id,
@@ -583,7 +583,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
                             &context,
                             hash.clone(),
                             operation,
-                            &block_ctx,
+                            &mut block_ctx,
                             skip_signature_check,
                         ) {
                             Ok(receipt) => receipt,
@@ -733,7 +733,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
         let context = context::TezlinkContext::from_root(&self.storage_root_path())?;
 
         let BlueprintHeader { number, timestamp } = read_current_blueprint_header(host)?;
-        let block_ctx = BlockCtx {
+        let mut block_ctx = BlockCtx {
             level: &number.as_u32().into(),
             now: &timestamp,
             chain_id: &self.chain_id,
@@ -746,7 +746,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
             &context,
             hash.clone(),
             operation.clone(),
-            &block_ctx,
+            &mut block_ctx,
             skip_signature_check,
         )?;
         let result = AppliedOperation {
