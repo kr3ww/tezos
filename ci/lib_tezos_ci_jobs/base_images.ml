@@ -109,7 +109,13 @@ let jobs =
       [script]
   in
   let job_debian_based_images =
-    let changes = Changeset.make ["images/base-images/Dockerfile.debian"] in
+    let changes =
+      Changeset.make
+        [
+          "images/base-images/Dockerfile.debian";
+          "scripts/ci/build-base-images.sh";
+        ]
+    in
     make_job_base_images
       ~__POS__
       ~name:"oc.base-images.debian"
@@ -119,7 +125,13 @@ let jobs =
       "images/base-images/Dockerfile.debian"
   in
   let job_ubuntu_based_images =
-    let changes = Changeset.make ["images/base-images/Dockerfile.debian"] in
+    let changes =
+      Changeset.make
+        [
+          "images/base-images/Dockerfile.debian";
+          "scripts/ci/build-base-images.sh";
+        ]
+    in
     make_job_base_images
       ~__POS__
       ~name:"oc.base-images.ubuntu"
@@ -129,7 +141,10 @@ let jobs =
       "images/base-images/Dockerfile.debian"
   in
   let job_fedora_based_images =
-    let changes = Changeset.make ["images/base-images/Dockerfile.rpm"] in
+    let changes =
+      Changeset.make
+        ["images/base-images/Dockerfile.rpm"; "scripts/ci/build-base-images.sh"]
+    in
     make_job_base_images
       ~__POS__
       ~name:"oc.base-images.fedora"
@@ -139,7 +154,10 @@ let jobs =
       "images/base-images/Dockerfile.rpm"
   in
   let job_rockylinux_based_images =
-    let changes = Changeset.make ["images/base-images/Dockerfile.rpm"] in
+    let changes =
+      Changeset.make
+        ["images/base-images/Dockerfile.rpm"; "scripts/ci/build-base-images.sh"]
+    in
     make_job_base_images
       ~__POS__
       ~name:"oc.base-images.rockylinux"

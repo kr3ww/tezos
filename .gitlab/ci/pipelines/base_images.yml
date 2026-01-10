@@ -50,6 +50,7 @@ oc.base-images.debian:
   rules:
   - changes:
     - images/base-images/Dockerfile.debian
+    - scripts/ci/build-base-images.sh
     when: on_success
   - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
@@ -87,6 +88,7 @@ oc.base-images.ubuntu:
   rules:
   - changes:
     - images/base-images/Dockerfile.debian
+    - scripts/ci/build-base-images.sh
     when: on_success
   - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
@@ -124,6 +126,7 @@ oc.base-images.fedora:
   rules:
   - changes:
     - images/base-images/Dockerfile.rpm
+    - scripts/ci/build-base-images.sh
     when: on_success
   - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
@@ -161,6 +164,7 @@ oc.base-images.rockylinux:
   rules:
   - changes:
     - images/base-images/Dockerfile.rpm
+    - scripts/ci/build-base-images.sh
     when: on_success
   - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
