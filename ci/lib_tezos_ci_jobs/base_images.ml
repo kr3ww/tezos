@@ -169,12 +169,21 @@ let jobs =
   in
   let job_rust_based_images, job_rust_based_images_merge =
     let images =
+      let changes =
+        Changeset.make
+          [
+            "images/base-images/Dockerfile.debian";
+            "images/base-images/Dockerfile.rust";
+            "scripts/ci/build-base-images.sh";
+          ]
+      in
       make_job_base_images
         ~__POS__
         ~name:"oc.base-images.rust"
         ~image_name:"debian-rust"
         ~base_name:"debian"
         ~matrix:[("RELEASE", ["trixie"])]
+        ~changes
         ~compilation:Native
         "images/base-images/Dockerfile.rust"
     in
