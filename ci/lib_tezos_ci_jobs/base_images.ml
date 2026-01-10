@@ -188,11 +188,24 @@ let jobs =
         "images/base-images/Dockerfile.rust"
     in
     let merge =
+      let changes =
+        Changeset.make
+          [
+            "images/base-images/Dockerfile.debian";
+            "images/base-images/Dockerfile.rust";
+            "scripts/ci/build-base-images.sh";
+          ]
+      in
       job_docker_authenticated
         ~__POS__
         ~name:"oc.base-images.rust.merge"
         ~stage:Stages.images
         ~dependencies:(Dependent [Job images])
+        ~rules:
+          [
+            job_rule ~changes:(Changeset.encode changes) ~when_:On_success ();
+            job_rule ~if_:Rules.force_rebuild ~when_:On_success ();
+          ]
         ~variables:
           [
             ("RELEASE", "trixie");
