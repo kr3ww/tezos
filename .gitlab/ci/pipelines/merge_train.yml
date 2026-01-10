@@ -1220,8 +1220,6 @@ oc.base-images.debian:
     - images/base-images/Dockerfile.debian
     - scripts/ci/build-base-images.sh
     when: on_success
-  - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
-    when: on_success
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -1257,8 +1255,6 @@ oc.base-images.ubuntu:
   - changes:
     - images/base-images/Dockerfile.debian
     - scripts/ci/build-base-images.sh
-    when: on_success
-  - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
   dependencies: []
   timeout: 60 minutes
@@ -1296,8 +1292,6 @@ oc.base-images.fedora:
     - images/base-images/Dockerfile.rpm
     - scripts/ci/build-base-images.sh
     when: on_success
-  - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
-    when: on_success
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -1333,8 +1327,6 @@ oc.base-images.rockylinux:
   - changes:
     - images/base-images/Dockerfile.rpm
     - scripts/ci/build-base-images.sh
-    when: on_success
-  - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
   dependencies: []
   timeout: 60 minutes
@@ -1372,8 +1364,6 @@ oc.base-images.rust:
     - images/base-images/Dockerfile.debian
     - images/base-images/Dockerfile.rust
     - scripts/ci/build-base-images.sh
-    when: on_success
-  - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
   dependencies: []
   timeout: 60 minutes
@@ -1413,8 +1403,6 @@ oc.base-images.rust.merge:
     - images/base-images/Dockerfile.rust
     - scripts/ci/build-base-images.sh
     when: on_success
-  - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
-    when: on_success
   needs:
   - oc.base-images.rust
   dependencies: []
@@ -1444,8 +1432,6 @@ oc.base-images.debian-homebrew:
   rules:
   - changes:
     - images/base-images/Dockerfile.debian-homebrew
-    when: on_success
-  - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
   dependencies: []
   timeout: 60 minutes
