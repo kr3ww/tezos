@@ -385,6 +385,7 @@ let () =
     ~jobs:
       (Tezos_ci.job_datadog_pipeline_trace :: Base_images.jobs
       |> List.map (with_interruptible false))
+      (* TODO rm changesets *)
     ~description:
       "Daily pipeline containing all Base Images jobs (build and merge)." ;
   register
