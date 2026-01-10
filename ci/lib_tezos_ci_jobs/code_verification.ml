@@ -603,3 +603,4 @@ let jobs pipeline_type =
     | Schedule_extended_test -> []
   in
   start_stage @ build @ test @ manual
+  @ if pipeline_type != Schedule_extended_test then Base_images.jobs else []
