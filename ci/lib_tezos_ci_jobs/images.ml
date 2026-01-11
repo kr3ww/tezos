@@ -1,0 +1,150 @@
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* Copyright (c) 2026 Nomadic Labs. <contact@nomadic-labs.com>               *)
+(*                                                                           *)
+(*****************************************************************************)
+
+module Distros = struct
+  type flavor = Debian | Ubuntu | Fedora | Rockylinux
+
+  let flavor_releases = function
+    | Debian -> ["bookworm"; "trixie"; "unstable"]
+    | Ubuntu -> ["noble"; "jammy"; "plucky"] (* TODO use YY.MM *)
+    | Fedora -> ["39"; "41"; "42"]
+    | Rockylinux -> ["9.3"; "9.6"; "10.0"]
+  (* TODO 9 and 10 *)
+
+  type distro = {flavor : flavor; release : string}
+
+  let distro flavor release = {flavor; release}
+
+  let distros =
+    let flavor_distros flavor =
+      List.map (distro flavor) (flavor_releases flavor)
+    in
+    List.concat_map flavor_distros [Debian; Ubuntu; Fedora; Rockylinux]
+end
+
+(* TODO mv it to [tezos_ci] *)
+module Images_new = struct
+  type platform = Multi | Amd64 | Arm64
+
+  let string_of_platform = function
+    | Multi -> "linux/amd64,linux/arm64"
+    | Amd64 -> "linux/amd64"
+    | Arm64 -> "linux/arm64"
+
+  type compilation = Emulated | Native
+
+  let compilation_mode = function Multi -> Emulated | Amd64 | Arm64 -> Native
+
+  type registry = Docker_hub | Gcp
+  (* | Gcp_protected (* maybe all images in protected registry? *) *)
+
+  (* Distinction made to avoid having longer names in our own registry. IMO would be simpler to consider that for upstream image, we use internally the same image name as the Docker Hub's. *)
+  type image_name =
+    | Image of string (* e.g. ['debian'] *)
+    | Org_image of string * string (* e.g. ['datadog/ci`] *)
+
+  let string_of_image_name = function
+    | Image s -> s
+    | Org_image (org, i) -> org ^ "/" ^ i
+
+  type generic_image = {
+    registry : registry;
+    image_name : image_name;
+    image_tag : string;
+    platform : platform;
+  }
+
+  let generic_image registry image_name ?(image_tag = "latest") platform =
+    {registry; image_name; image_tag; platform}
+
+  type upstream_image = {image_name : image_name; image_tag : string}
+
+  let upstream_image image_name image_tag = {image_name; image_tag}
+
+  let generic_image_of_upstream_image {image_name; image_tag} =
+    generic_image Docker_hub image_name ~image_tag Multi
+
+  type internal_image = {
+    (* protected : bool; *)
+    (* useless if all images in protected registry *)
+    image_name : image_name;
+    image_tag : string; (* version? *)
+    platform : platform;
+  }
+
+  let internal_image image_name image_tag platform =
+    {image_name; image_tag; platform}
+
+  let generic_image_of_internal_image
+      {(*protected;*) image_name; image_tag; platform} =
+    generic_image
+      (*if protected then Gcp_protected else Gcp*)
+      Gcp
+      image_name
+      ~image_tag
+      platform
+
+  type image = Upstream of upstream_image | Internal of internal_image
+
+  type dependent_image = {
+    produced_image : internal_image;
+    base_image : image;
+    dockerfile : string;
+  }
+
+  let name_of_dependent_image dependent_image =
+    (dependent_image.produced_image.image_name |> string_of_image_name)
+    ^ "-" ^ dependent_image.produced_image.image_tag
+end
+
+(* temp open *)
+open Distros
+open Images_new
+
+let distro_dependent_image distro =
+  let image_tag = distro.release in
+  let image_name =
+    match distro.flavor with
+    | Debian -> Image "debian"
+    | Ubuntu -> Image "ubuntu"
+    | Fedora -> Image "fedora"
+    | Rockylinux -> Org_image ("rockylinux", "rockylinux")
+  in
+  {
+    base_image = Upstream (upstream_image image_name image_tag);
+    produced_image = internal_image image_name image_tag Multi;
+    dockerfile =
+      (match distro.flavor with
+      | Debian | Ubuntu -> "images/base-images/Dockerfile.debian"
+      | Fedora | Rockylinux -> "images/base-images/Dockerfile.rpm");
+  }
+
+(* TODO *)
+let job_dependent_image ~__POS__ dependent_image =
+  Tezos_ci.job_docker_authenticated
+    ~__POS__
+    ~name:("images." ^ name_of_dependent_image dependent_image)
+    ~stage:Tezos_ci.Stages.images
+    ~rules:
+      [
+        (let changes =
+           Tezos_ci.Changeset.make [dependent_image.dockerfile]
+           |> Tezos_ci.Changeset.encode
+         in
+         Gitlab_ci.Util.job_rule ~changes ~when_:On_success ());
+      ]
+    ~tag:Gcp_very_high_cpu
+    [
+      Printf.sprintf
+        "scripts/ci/build-distro-images.sh %s"
+        dependent_image.dockerfile;
+    ]
+
+let distros_jobs =
+  List.map
+    (Fun.compose (job_dependent_image ~__POS__) distro_dependent_image)
+    Distros.distros
