@@ -30,6 +30,7 @@ module Distros = struct
     List.concat_map flavor_distros [Debian; Ubuntu; Fedora; Rockylinux]
 end
 
+(* TODO mv it to [tezos_ci] *)
 module Images_new = struct
   type platform = Multi | Amd64 | Arm64
 
@@ -45,6 +46,7 @@ module Images_new = struct
   type registry = Docker_hub | Gcp
   (* | Gcp_protected (* maybe all images in protected registry? *) *)
 
+  (* Distinction made to avoid having longer names in our own registry. IMO would be simpler to consider that for upstream image, we use internally the same image name as the Docker Hub's. *)
   type image_name =
     | Image of string (* e.g. ['debian'] *)
     | Org_image of string * string (* e.g. ['datadog/ci`] *)
@@ -96,18 +98,18 @@ module Images_new = struct
     produced_image : internal_image;
     base_image : image;
     dockerfile : string;
-    version : string;
   }
 
   let name_of_dependent_image dependent_image =
-    dependent_image.produced_image.image_name |> string_of_image_name
+    (dependent_image.produced_image.image_name |> string_of_image_name)
+    ^ "-" ^ dependent_image.produced_image.image_tag
 end
 
 (* temp open *)
 open Distros
 open Images_new
 
-let distro_dependent_image distro version =
+let distro_dependent_image distro =
   let image_tag = distro.release in
   let image_name =
     match distro.flavor with
@@ -123,7 +125,6 @@ let distro_dependent_image distro version =
       (match distro.flavor with
       | Debian | Ubuntu -> "images/base-images/Dockerfile.debian"
       | Fedora | Rockylinux -> "images/base-images/Dockerfile.rpm");
-    version;
   }
 
 (* TODO *)
@@ -145,6 +146,11 @@ let job_dependent_image ~__POS__ dependent_image =
         "scripts/ci/build-distro-images.sh %s"
         dependent_image.dockerfile;
     ]
+
+let distros_jobs =
+  List.map
+    (Fun.compose (job_dependent_image ~__POS__) distro_dependent_image)
+    Distros.distros
 
 (* type linux_distro = {family : string; flavor : string; release : string} *)
 
