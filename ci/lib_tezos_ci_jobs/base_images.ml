@@ -9,12 +9,142 @@ open Gitlab_ci.Types
 open Gitlab_ci.Util
 open Tezos_ci
 
-type docker_image = {
-  registry : string option; (* if [None], Docker Hub *)
-  image_name : string;
-  image_tag : string option; (* if [None], "latest" *)
-  dockerfile : string;
-}
+module Distros = struct
+  type flavor = Debian | Ubuntu | Fedora | Rockylinux
+
+  let flavor_releases = function
+    | Debian -> ["bookworm"; "trixie"; "unstable"]
+    | Ubuntu -> ["noble"; "jammy"; "plucky"] (* TODO use YY.MM *)
+    | Fedora -> ["39"; "41"; "42"]
+    | Rockylinux -> ["9.3"; "9.6"; "10.0"]
+  (* TODO 9 and 10 *)
+
+  type distro = {flavor : flavor; release : string}
+
+  let distro flavor release = {flavor; release}
+
+  let distros =
+    let flavor_distros flavor =
+      List.map (distro flavor) (flavor_releases flavor)
+    in
+    List.concat_map flavor_distros [Debian; Ubuntu; Fedora; Rockylinux]
+end
+
+module Images_new = struct
+  type platform = Multi | Amd64 | Arm64
+
+  let string_of_platform = function
+    | Multi -> "linux/amd64,linux/arm64"
+    | Amd64 -> "linux/amd64"
+    | Arm64 -> "linux/arm64"
+
+  type compilation = Emulated | Native
+
+  let compilation_mode = function Multi -> Emulated | Amd64 | Arm64 -> Native
+
+  type registry = Docker_hub | Gcp
+  (* | Gcp_protected (* maybe all images in protected registry? *) *)
+
+  type image_name =
+    | Image of string (* e.g. ['debian'] *)
+    | Org_image of string * string (* e.g. ['datadog/ci`] *)
+
+  let string_of_image_name = function
+    | Image s -> s
+    | Org_image (org, i) -> org ^ "/" ^ i
+
+  type generic_image = {
+    registry : registry;
+    image_name : image_name;
+    image_tag : string;
+    platform : platform;
+  }
+
+  let generic_image registry image_name ?(image_tag = "latest") platform =
+    {registry; image_name; image_tag; platform}
+
+  type upstream_image = {image_name : image_name; image_tag : string}
+
+  let upstream_image image_name image_tag = {image_name; image_tag}
+
+  let generic_image_of_upstream_image {image_name; image_tag} =
+    generic_image Docker_hub image_name ~image_tag Multi
+
+  type internal_image = {
+    (* protected : bool; *)
+    (* useless if all images in protected registry *)
+    image_name : image_name;
+    image_tag : string; (* version? *)
+    platform : platform;
+  }
+
+  let internal_image image_name image_tag platform =
+    {image_name; image_tag; platform}
+
+  let generic_image_of_internal_image
+      {(*protected;*) image_name; image_tag; platform} =
+    generic_image
+      (*if protected then Gcp_protected else Gcp*)
+      Gcp
+      image_name
+      ~image_tag
+      platform
+
+  type image = Upstream of upstream_image | Internal of internal_image
+
+  type dependent_image = {
+    produced_image : internal_image;
+    base_image : image;
+    dockerfile : string;
+    version : string;
+  }
+
+  let name_of_dependent_image dependent_image =
+    dependent_image.produced_image.image_name |> string_of_image_name
+end
+
+(* temp open *)
+open Distros
+open Images_new
+
+let distro_dependent_image distro version =
+  let image_tag = distro.release in
+  let image_name =
+    match distro.flavor with
+    | Debian -> Image "debian"
+    | Ubuntu -> Image "ubuntu"
+    | Fedora -> Image "fedora"
+    | Rockylinux -> Org_image ("rockylinux", "rockylinux")
+  in
+  {
+    base_image = Upstream (upstream_image image_name image_tag);
+    produced_image = internal_image image_name image_tag Multi;
+    dockerfile =
+      (match distro.flavor with
+      | Debian | Ubuntu -> "images/base-images/Dockerfile.debian"
+      | Fedora | Rockylinux -> "images/base-images/Dockerfile.rpm");
+    version;
+  }
+
+(* TODO *)
+let job_dependent_image ~__POS__ dependent_image =
+  job_docker_authenticated
+    ~__POS__
+    ~name:("images." ^ name_of_dependent_image dependent_image)
+    ~stage:Stages.images
+    ~rules:
+      [
+        (let changes =
+           Changeset.make [dependent_image.dockerfile] |> Changeset.encode
+         in
+         job_rule ~changes ~when_:On_success ());
+      ]
+    ~tag:Gcp_very_high_cpu
+    [
+      Printf.sprintf
+        "scripts/ci/build-distro-images.sh %s"
+        dependent_image.dockerfile;
+    ]
 
 (* type linux_distro = {family : string; flavor : string; release : string} *)
 
@@ -149,13 +279,6 @@ type compilation =
    Use 3 runners. 2 jobs for building the images, one job for merging the manifest
    must be added to create one multi-arch image. Both images are suffixed,
    repesctively, with -amd64 or -arm64 *)
-
-type base_image = {
-  name : string;
-  upstream_image : docker_image;
-  compilation_mode : compilation;
-  dockerfile : string;
-}
 
 (* Helper function to standardise the path of a base image built in the same
    pipeline. Used to build more complex base images and avoid code duplications *)
