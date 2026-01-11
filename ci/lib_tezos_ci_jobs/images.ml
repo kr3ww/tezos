@@ -48,10 +48,6 @@ module Images_new = struct
     | Amd64 -> "linux/amd64"
     | Arm64 -> "linux/arm64"
 
-  type compilation = Emulated | Native
-
-  let compilation_mode = function Multi -> Emulated | Amd64 | Arm64 -> Native
-
   type registry = Docker_hub | Gcp
   (* | Gcp_protected (* maybe all images in protected registry? *) *)
 
@@ -103,15 +99,34 @@ module Images_new = struct
 
   type image = Upstream of upstream_image | Internal of internal_image
 
+  let get_image_name_tag = function
+    | Upstream image -> (image.image_name, image.image_tag)
+    | Internal image -> (image.image_name, image.image_tag)
+
   type dependent_image = {
     produced_image : internal_image;
     base_image : image;
     dockerfile : string;
   }
 
+  (* let image_tag_of_dependent_image dependent_image = *)
+  (*   dependent_image.produced_image.image_tag *)
+
   let name_of_dependent_image dependent_image =
     (dependent_image.produced_image.image_name |> string_of_image_name)
     ^ "-" ^ dependent_image.produced_image.image_tag
+
+  let name_with_tag image_name image_tag =
+    string_of_image_name image_name ^ "-" ^ image_tag
+
+  let produced_image_name_tag dependent_image =
+    name_with_tag
+      dependent_image.produced_image.image_name
+      dependent_image.produced_image.image_tag
+
+  let base_image_name_tag dependent_image =
+    let image_name, image_tag = get_image_name_tag dependent_image.base_image in
+    name_with_tag image_name image_tag
 end
 
 (* temp open *)
@@ -142,6 +157,11 @@ let job_dependent_image ~__POS__ dependent_image =
     ~__POS__
     ~name:("images." ^ name_of_dependent_image dependent_image)
     ~stage:Tezos_ci.Stages.images
+    ~variables:
+      [
+        ("PRODUCED_IMAGE", produced_image_name_tag dependent_image);
+        ("BASE_IMAGE", base_image_name_tag dependent_image);
+      ]
     ~rules:
       [
         (let changes =

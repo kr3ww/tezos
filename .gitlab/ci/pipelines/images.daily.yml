@@ -53,6 +53,8 @@ images.debian-stable:
   - docker:${DOCKER_VERSION}-dind
   variables:
     DOCKER_VERSION: 24.0.7
+    IMAGE_NAME: debian
+    IMAGE_TAG: stable
 
 images.ubuntu-25.10:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
@@ -80,6 +82,8 @@ images.ubuntu-25.10:
   - docker:${DOCKER_VERSION}-dind
   variables:
     DOCKER_VERSION: 24.0.7
+    IMAGE_NAME: ubuntu
+    IMAGE_TAG: "25.10"
 
 images.fedora-43:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
@@ -107,6 +111,8 @@ images.fedora-43:
   - docker:${DOCKER_VERSION}-dind
   variables:
     DOCKER_VERSION: 24.0.7
+    IMAGE_NAME: fedora
+    IMAGE_TAG: "43"
 
 images.rockylinux/rockylinux-8:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
@@ -134,3 +140,5 @@ images.rockylinux/rockylinux-8:
   - docker:${DOCKER_VERSION}-dind
   variables:
     DOCKER_VERSION: 24.0.7
+    IMAGE_NAME: rockylinux/rockylinux
+    IMAGE_TAG: "8"
