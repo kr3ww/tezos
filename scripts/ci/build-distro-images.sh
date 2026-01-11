@@ -7,14 +7,13 @@ BINFMT_VERSION=9.2.2-52
 
 LATEST_TAG="${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}"
 LATEST_TAG_GENERIC="${CI_COMMIT_REF_SLUG}"
-VERSION=${VERSION:?"Version missing"}
 
 ## Build multi-arch Docker image
 ## why no VERSION in non-protected registry?
 # IMAGE_NAME is set in the CI job
 gcp="${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$IMAGE_NAME:$RELEASE-${LATEST_TAG}"
 gcp_generic="${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$IMAGE_NAME:$RELEASE-${LATEST_TAG_GENERIC}"
-protected_gcp="${GCP_PROTECTED_REGISTRY}/tezos/tezos/$IMAGE_NAME:$RELEASE-$VERSION"
+protected_gcp="${GCP_PROTECTED_REGISTRY}/tezos/tezos/$IMAGE_NAME:$RELEASE"
 
 # Emulated compilation via QEMU to build in one go multi-platform messages
 # We cannot make this installation permanent inside the GitLab executor GCP image yet
