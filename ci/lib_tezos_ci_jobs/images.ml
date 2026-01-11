@@ -24,6 +24,19 @@ module Distros = struct
       List.map (distro flavor) (flavor_releases flavor)
     in
     List.concat_map flavor_distros [Debian; Ubuntu; Fedora; Rockylinux]
+
+  (* temp - to test *)
+  let flavor_releases_test = function
+    | Debian -> ["stable"]
+    | Ubuntu -> ["25.10"]
+    | Fedora -> ["43"]
+    | Rockylinux -> ["8"]
+
+  let distros_test =
+    let flavor_distros flavor =
+      List.map (distro flavor) (flavor_releases_test flavor)
+    in
+    List.concat_map flavor_distros [Debian; Ubuntu; Fedora; Rockylinux]
 end
 
 (* TODO mv it to [tezos_ci] *)
@@ -147,4 +160,4 @@ let job_dependent_image ~__POS__ dependent_image =
 let distros_jobs =
   List.map
     (Fun.compose (job_dependent_image ~__POS__) distro_dependent_image)
-    Distros.distros
+    Distros.distros_test
