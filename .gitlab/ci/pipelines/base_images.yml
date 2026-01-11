@@ -86,7 +86,9 @@ oc.base-images.ubuntu:
   rules:
   - changes:
     - images/base-images/Dockerfile.debian
+    - images/base-images/Dockerfile.rust
     - scripts/ci/build-base-images.sh
+    - scripts/ci/docker-merge-base-images.sh
     when: on_success
   dependencies: []
   timeout: 60 minutes
@@ -196,6 +198,7 @@ oc.base-images.rust:
     - images/base-images/Dockerfile.debian
     - images/base-images/Dockerfile.rust
     - scripts/ci/build-base-images.sh
+    - scripts/ci/docker-merge-base-images.sh
     when: on_success
   dependencies: []
   timeout: 60 minutes
@@ -234,6 +237,7 @@ oc.base-images.rust.merge:
     - images/base-images/Dockerfile.debian
     - images/base-images/Dockerfile.rust
     - scripts/ci/build-base-images.sh
+    - scripts/ci/docker-merge-base-images.sh
     when: on_success
   needs:
   - oc.base-images.rust

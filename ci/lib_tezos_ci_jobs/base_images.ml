@@ -125,7 +125,9 @@ let jobs =
       Changeset.make
         [
           "images/base-images/Dockerfile.debian";
+          "images/base-images/Dockerfile.rust";
           "scripts/ci/build-base-images.sh";
+          "scripts/ci/docker-merge-base-images.sh";
         ]
     in
     make_job_base_images
@@ -171,6 +173,7 @@ let jobs =
             "images/base-images/Dockerfile.debian";
             "images/base-images/Dockerfile.rust";
             "scripts/ci/build-base-images.sh";
+            "scripts/ci/docker-merge-base-images.sh";
           ]
       in
       make_job_base_images
@@ -190,6 +193,7 @@ let jobs =
             "images/base-images/Dockerfile.debian";
             "images/base-images/Dockerfile.rust";
             "scripts/ci/build-base-images.sh";
+            "scripts/ci/docker-merge-base-images.sh";
           ]
       in
       job_docker_authenticated
