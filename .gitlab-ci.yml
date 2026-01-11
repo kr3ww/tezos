@@ -174,6 +174,10 @@ workflow:
     variables:
       PIPELINE_TYPE: base_images.daily
     when: always
+  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "images.daily"
+    variables:
+      PIPELINE_TYPE: images.daily
+    when: always
   - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "opam.daily"
     variables:
       PIPELINE_TYPE: opam.daily
@@ -441,6 +445,10 @@ include:
 - local: .gitlab/ci/pipelines/base_images.daily.yml
   rules:
   - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "base_images.daily"
+    when: always
+- local: .gitlab/ci/pipelines/images.daily.yml
+  rules:
+  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "images.daily"
     when: always
 - local: .gitlab/ci/pipelines/opam.daily.yml
   rules:

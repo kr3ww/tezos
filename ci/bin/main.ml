@@ -388,6 +388,14 @@ let () =
     ~description:
       "Daily pipeline containing all Base Images jobs (build and merge)." ;
   register
+    "images.daily"
+    images_daily
+    ~jobs:
+      (Tezos_ci.job_datadog_pipeline_trace :: Base_images.distros_jobs
+      |> List.map (with_interruptible false))
+    ~description:
+      "Daily pipeline containing all Images jobs (build and merge). NEW" ;
+  register
     "opam.daily"
     opam_daily
     ~jobs:
