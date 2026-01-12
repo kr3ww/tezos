@@ -3,8 +3,6 @@ set -eu
 
 DOCKERFILE=${1:?"Dockerfile missing"}
 
-BINFMT_VERSION=9.2.2-52
-
 # Internal short name of the produced image
 PRODUCED_IMAGE=${PRODUCED_IMAGE:?"Produced image: full name missing"}
 
@@ -15,19 +13,27 @@ gcp_generic="${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/${PRODUCED_IMAGE}-${C
 # TODO can it be removed?
 protected_gcp="${GCP_PROTECTED_REGISTRY}/tezos/tezos/${PRODUCED_IMAGE}"
 
-# TODO rewrite this. Logic too complex for what it is. Mixes platform
-# and compilation mode even though compilation mode is a consequence
-# of the image PLATFORM.
-# Native vs emulated build.
-# if we set the platform to only one architecture, we
-# add an additional information to the image label.
-# if we specify a platform for both, we install qemu
+# TODO add this check in the OCaml side
 # If we specify a $PLATFORM on the wrong host arch, we'll get an error
+
+# If single platform, we will add a suffix for the architecture to the image tags.
+# If multi-platform, we install qemu
 case "${PLATFORM:-}" in
 "linux/amd64")
   # In case we only want to compile for one architecture.
   # This is a native compilation as the default runner is amd64
-  : nop
+  ARCHITECTURE="amd64"
+  gcp="${gcp}-${ARCHITECTURE}"
+  gcp_generic="${gcp_generic}-${ARCHITECTURE}"
+  protected_gcp="${protected_gcp}-${ARCHITECTURE}"
+  ;;
+"linux/arm64")
+  # In case we only want to compile for one architecture.
+  # This is a native compilation as the default runner is amd64
+  ARCHITECTURE="arm64"
+  gcp="${gcp}-${ARCHITECTURE}"
+  gcp_generic="${gcp_generic}-${ARCHITECTURE}"
+  protected_gcp="${protected_gcp}-${ARCHITECTURE}"
   ;;
 "linux/amd64,linux/arm64")
   # Cross-platform emulator collection to build in one go multi-platform images
@@ -35,27 +41,12 @@ case "${PLATFORM:-}" in
   # executor GCP image yet
   # https://github.com/tonistiigi/binfmt/issues/75
   # we assume we always compile using amd64 host and emulate arm64
+  BINFMT_VERSION=9.2.2-52
   docker run --privileged --rm "tonistiigi/binfmt:qemu-v${BINFMT_VERSION}" --install "arm64"
   ;;
 *)
-  # Determine platform based on runner's tags
-  case "$TAGS" in
-  gcp_arm64 | gcp_dev_arm64)
-    PLATFORM="linux/arm64"
-    ARCHITECTURE="arm64"
-    ;;
-  gcp | gcp_dev | gcp_high_cpu | gcp_very_high_cpu | gcp_very_high_cpu_ramfs | gcp_very_high_cpu_ramfs_dev)
-    PLATFORM="linux/amd64"
-    ARCHITECTURE="amd64"
-    ;;
-  *)
-    echo "Unknown tag: $TAGS"
-    exit 1
-    ;;
-  esac
-  gcp="${gcp}-${ARCHITECTURE}"
-  gcp_generic="${gcp_generic}-${ARCHITECTURE}"
-  protected_gcp="${protected_gcp}-${ARCHITECTURE}"
+  echo "Unknown platform: $PLATFORM"
+  exit 1
   ;;
 esac
 
