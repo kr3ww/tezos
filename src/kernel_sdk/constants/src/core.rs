@@ -76,3 +76,69 @@ pub const ORIGINATION_LEVEL_LENGTH: usize = 4;
 
 /// Length of the combined metadata for a rollup.
 pub const METADATA_LENGTH: usize = ROLLUP_ADDRESS_LENGTH + ORIGINATION_LEVEL_LENGTH;
+
+/// Minimum protocol version that supports DAL with lag (Tag 5).
+/// Protocol 025 (Alpha) and later support `reveal_dal_page_with_lag`.
+pub const MIN_DAL_WITH_LAG_PROTOCOL_VERSION: u32 = 25;
+
+/// Extract protocol version number from a protocol name.
+///
+/// Protocol names follow the pattern `name_NNN` where NNN is a 3-digit version number.
+/// Examples:
+/// - `"alpha_025"` → `Some(25)`
+/// - `"t024_024"` → `Some(24)`
+/// - `"quebec_021"` → `Some(21)`
+/// - `"genesis"` → `None`
+#[inline]
+pub const fn protocol_version(name: &str) -> Option<u32> {
+    let bytes = name.as_bytes();
+    let len = bytes.len();
+
+    // Find the last '_' and parse the number after it
+    // We need at least 4 characters: x_NNN
+    if len < 4 {
+        return None;
+    }
+
+    // Find position of last '_'
+    let mut i = len - 1;
+    let underscore_pos = loop {
+        if bytes[i] == b'_' {
+            break i;
+        }
+        if i == 0 {
+            return None;
+        }
+        i -= 1;
+    };
+
+    // Parse digits after underscore
+    let mut result: u32 = 0;
+    let mut j = underscore_pos + 1;
+    while j < len {
+        let c = bytes[j];
+        if c < b'0' || c > b'9' {
+            return None;
+        }
+        result = result * 10 + (c - b'0') as u32;
+        j += 1;
+    }
+
+    // Must have at least one digit
+    if j == underscore_pos + 1 {
+        return None;
+    }
+
+    Some(result)
+}
+
+/// Check if a protocol supports DAL with lag (Tag 5).
+///
+/// Returns `true` if the protocol version is >= 25 (Alpha and later).
+#[inline]
+pub const fn supports_dal_with_lag(protocol_name: &str) -> bool {
+    match protocol_version(protocol_name) {
+        Some(v) => v >= MIN_DAL_WITH_LAG_PROTOCOL_VERSION,
+        None => false,
+    }
+}
