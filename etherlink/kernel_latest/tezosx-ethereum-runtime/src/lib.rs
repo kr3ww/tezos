@@ -1,0 +1,89 @@
+use alloy_primitives::{hex::FromHex, Address, Bytes, Keccak256, B256};
+use revm_etherlink::{
+    precompiles::constants::ALWAYS_REVERT_SOL_CONTRACT,
+    storage::{code::CodeStorage, world_state_handler::StorageAccount},
+};
+use tezos_evm_runtime::runtime::Runtime;
+use tezosx_interfaces::RuntimeInterface;
+use thiserror::Error;
+
+pub struct EthereumRuntime;
+
+#[derive(Debug, Error)]
+pub enum EthereumRuntimeError {
+    // Define specific errors as needed
+    #[error("Unimplemented feature")]
+    Unimplemented,
+    #[error("Custom error: {0}")]
+    Custom(String),
+    #[error("Runtime error: {0}")]
+    RuntimeError(revm_etherlink::Error),
+}
+
+impl From<revm_etherlink::Error> for EthereumRuntimeError {
+    fn from(err: revm_etherlink::Error) -> Self {
+        EthereumRuntimeError::RuntimeError(err)
+    }
+}
+
+impl RuntimeInterface for EthereumRuntime {
+    type AddressType = Address;
+    type Error = EthereumRuntimeError;
+
+    fn generate_alias(
+        &self,
+        host: &mut impl Runtime,
+        native_address: &[u8],
+    ) -> Result<Self::AddressType, Self::Error> {
+        let bytes = match native_address.len() {
+            20 => {
+                let mut addr = [0u8; 20];
+                addr.copy_from_slice(native_address);
+                addr
+            }
+            0..20 => {
+                let mut addr = [0u8; 20];
+                addr[20 - native_address.len()..].copy_from_slice(native_address);
+                addr
+            }
+            21.. => {
+                let mut addr = [0u8; 20];
+                addr.copy_from_slice(&native_address[native_address.len() - 20..]);
+                addr
+            }
+        };
+        let mut hasher = Keccak256::new();
+        hasher.update(bytes);
+        let hash = hasher.finalize();
+        let alias = Address::from_slice(&hash[0..20]);
+        // TODO: Launch a real EVM invocation to set up the contract properly.
+        let mut account = StorageAccount::from_address(&alias)?;
+        let mut info = account.info(host)?;
+        let code_hash = B256::from_hex(
+            "0xa85256e50449f7b9fe36c643b8948b3278486baf964070f84d5c3d51760d020d",
+        )
+        .map_err(|e| {
+            EthereumRuntimeError::Custom(format!("Failed to compute code hash: {e}"))
+        })?;
+        info.code_hash = code_hash;
+        account.set_info(host, info)?;
+        CodeStorage::add(
+            host,
+            &Bytes::from_hex(ALWAYS_REVERT_SOL_CONTRACT).unwrap(),
+            Some(code_hash),
+        )
+        .map_err(|e| {
+            EthereumRuntimeError::Custom(format!("Failed to store code: {e}"))
+        })?;
+        Ok(alias)
+    }
+
+    fn call(
+        &self,
+        _to: &Self::AddressType,
+        _data: &[u8],
+    ) -> Result<Vec<u8>, Self::Error> {
+        // Placeholder implementation
+        Err(EthereumRuntimeError::Unimplemented)
+    }
+}

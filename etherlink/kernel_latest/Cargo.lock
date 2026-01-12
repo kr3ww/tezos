@@ -3469,6 +3469,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "tezosx-ethereum-runtime"
+version = "0.1.0"
+dependencies = [
+ "alloy-primitives",
+ "revm-etherlink",
+ "tezos-evm-runtime-latest",
+ "tezosx-interfaces",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tezosx-interfaces"
+version = "0.1.0"
+dependencies = [
+ "tezos-evm-runtime-latest",
+]
+
+[[package]]
+name = "tezosx-tezos-runtime"
+version = "0.1.0"
+dependencies = [
+ "tezos-evm-runtime-latest",
+ "tezos-protocol",
+ "tezosx-interfaces",
+ "thiserror 1.0.69",
+]
+
+[[package]]
 name = "thiserror"
 version = "1.0.69"
 source = "registry+https://github.com/rust-lang/crates.io-index"
