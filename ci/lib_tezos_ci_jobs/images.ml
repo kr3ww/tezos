@@ -230,3 +230,55 @@ let distros_jobs =
        - test on protected branches and see if we can avoid using [protected_gcp] tag cf. [build-images.sh]
 
      *)
+
+(* rewriting of Images_new above *)
+module Images2 = struct
+  type platform = Multi | Amd64 | Arm64
+
+  let string_of_platform = function
+    | Multi -> "linux/amd64,linux/arm64"
+    | Amd64 -> "linux/amd64"
+    | Arm64 -> "linux/arm64"
+
+  type registry = Docker_hub | Gcp
+  (* | Gcp_protected (* maybe all images in protected registry? *) *)
+
+  (* Distinction made to avoid having longer names in our own
+     registry.
+     IMO would be simpler to consider that for upstream
+     image, we use internally the same image name as the Docker
+     Hub's. *)
+  type image_name =
+    | Image of string (* e.g. ['debian'] *)
+    | Org_image of string * string (* e.g. ['datadog/ci`] *)
+
+  let string_of_image_name = function
+    | Image s -> s
+    | Org_image (org, i) -> org ^ "/" ^ i
+
+  type generic_image = {
+    registry : registry;
+    image_name : image_name;
+    image_tag : string;
+    platform : platform;
+  }
+
+  (* NEW!! *)
+  (* NB recursive type to recursively get image's dependencies. *)
+  (* replace Images_new.dependent_image *)
+  type image =
+    | Upstream of upstream_image
+    | Internal of {
+        image : generic_image;
+        base_image : image;
+        dockerfile : string;
+      }
+
+  let rec internal_deps image =
+    match image with
+    | Upstream _ -> []
+    | Internal {base_image; _} ->
+        base_image
+        :: internal_deps
+             base_image (* not tail-recursive but height should be < 10 *)
+end
