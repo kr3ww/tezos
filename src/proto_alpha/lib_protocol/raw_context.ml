@@ -972,7 +972,7 @@ let check_and_update_protocol_version ctxt =
         else if Compare.String.(s = "genesis") then
           let+ param, ctxt = get_proto_param ctxt in
           (Genesis param, ctxt)
-        else if Compare.String.(s = "alpha_current") then return (Alpha, ctxt)
+        else if Compare.String.(s = "alpha_025") then return (Alpha, ctxt)
         else if (* Alpha predecessor *) Compare.String.(s = "t024_024") then
           return (T024, ctxt) (* Alpha predecessor *)
         else Lwt.return @@ storage_error (Incompatible_protocol_version s)

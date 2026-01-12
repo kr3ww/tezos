@@ -67,11 +67,14 @@ rm -rf /tmp/tezos_proto_doc_snapshot
 # Starting from 018 the version value moved to `constants_repr`. To be
 # able to snapshot older protocol the `raw_context` file is kept even
 # if it is not strictly needed anymore.
-echo "Setting current version in raw_context and proxy"
-sed -i.old.old -e "s/let version_value = \"alpha_current\"/let version_value = \"${current}\"/" \
+echo "Setting current version in raw_context, proxy, and lib_scoru_wasm"
+sed -i.old.old -e 's/let version_value = "alpha_[0-9]*"/let version_value = "'"${current}"'"/' \
   "src/proto_${version}/lib_protocol/constants_repr.ml" \
   "src/proto_${version}/lib_protocol/raw_context.ml" \
   "src/proto_${version}/lib_client/proxy.ml"
+# Also update the protocol name in lib_scoru_wasm (used for WASM PVM protocol migration)
+sed -i.old.old -e 's/let proto_alpha_name = "alpha_[0-9]*"/let proto_alpha_name = "'"${current}"'"/' \
+  "src/lib_scoru_wasm/constants.ml"
 
 long_hash=$(./octez-protocol-compiler -hash-only "src/proto_${version}/lib_protocol")
 short_hash=$(echo "$long_hash" | head -c 8)
