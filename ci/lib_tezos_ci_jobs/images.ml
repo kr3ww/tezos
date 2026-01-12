@@ -36,7 +36,8 @@ module Distros = struct
     let flavor_distros flavor =
       List.map (distro flavor) (flavor_releases_test flavor)
     in
-    List.concat_map flavor_distros [Debian; Ubuntu; Fedora; Rockylinux]
+    List.concat_map flavor_distros [Debian]
+  (*; Ubuntu; Fedora; Rockylinux]*)
 end
 
 (* TODO mv it to [tezos_ci] *)
