@@ -52,7 +52,11 @@ module Images_new = struct
   type registry = Docker_hub | Gcp
   (* | Gcp_protected (* maybe all images in protected registry? *) *)
 
-  (* Distinction made to avoid having longer names in our own registry. IMO would be simpler to consider that for upstream image, we use internally the same image name as the Docker Hub's. *)
+  (* Distinction made to avoid having longer names in our own
+     registry.
+     IMO would be simpler to consider that for upstream
+     image, we use internally the same image name as the Docker
+     Hub's. *)
   type image_name =
     | Image of string (* e.g. ['debian'] *)
     | Org_image of string * string (* e.g. ['datadog/ci`] *)
@@ -103,6 +107,11 @@ module Images_new = struct
   let get_image_name_tag = function
     | Upstream image -> (image.image_name, image.image_tag)
     | Internal image -> (image.image_name, image.image_tag)
+
+  let get_platform = function
+    | Upstream _ ->
+        Multi (* Always multi-platform images in Docker Hub AFAICT *)
+    | Internal image -> image.platform
 
   type dependent_image = {
     produced_image : internal_image;
@@ -162,6 +171,8 @@ let job_dependent_image ~__POS__ dependent_image =
       [
         ("PRODUCED_IMAGE", produced_image_name_tag dependent_image);
         ("BASE_IMAGE", base_image_name_tag dependent_image);
+        (* TODO check that PLATFORM is compatible with runner used in job *)
+        ("PLATFORM", string_of_platform dependent_image.produced_image.platform);
       ]
     ~rules:
       [

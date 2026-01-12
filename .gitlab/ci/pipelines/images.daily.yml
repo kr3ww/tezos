@@ -55,3 +55,4 @@ images.debian-stable:
     DOCKER_VERSION: 24.0.7
     PRODUCED_IMAGE: debian-stable
     BASE_IMAGE: debian-stable
+    PLATFORM: linux/amd64,linux/arm64
