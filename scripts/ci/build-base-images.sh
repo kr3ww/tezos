@@ -63,6 +63,7 @@ echo "gcp=${gcp}"
 echo "gcp_generic=${gcp_generic}"
 echo "PLATFORM=$PLATFORM"
 
+# TODO rm after debugging
 set -x
 
 # shellcheck disable=SC2046
