@@ -13,9 +13,6 @@ gcp_generic="${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/${PRODUCED_IMAGE}-${C
 # TODO can it be removed?
 protected_gcp="${GCP_PROTECTED_REGISTRY}/tezos/tezos/${PRODUCED_IMAGE}"
 
-# TODO add this check in the OCaml side
-# If we specify a $PLATFORM on the wrong host arch, we'll get an error
-
 # If single platform, we will add a suffix for the architecture to the image tags.
 # If multi-platform, we install qemu
 case "${PLATFORM:-}" in

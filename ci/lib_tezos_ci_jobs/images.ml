@@ -162,8 +162,13 @@ let distro_dependent_image distro =
       | Fedora | Rockylinux -> "images/base-images/Dockerfile.rpm");
   }
 
-(* TODO *)
 let job_dependent_image ~__POS__ dependent_image =
+  let platform = dependent_image.produced_image.platform in
+  (* We are using an Amd64 runner in this job, thus cannot produce
+     Arm64 specific images. *)
+  (match platform with
+  | Multi | Amd64 -> ()
+  | Arm64 -> failwith "Building Arm64 image on Amd64 runner") ;
   Tezos_ci.job_docker_authenticated
     ~__POS__
     ~name:("images." ^ name_of_dependent_image dependent_image)
@@ -173,7 +178,7 @@ let job_dependent_image ~__POS__ dependent_image =
         ("PRODUCED_IMAGE", produced_image_name_tag dependent_image);
         ("BASE_IMAGE", base_image_name_tag dependent_image);
         (* TODO check that PLATFORM is compatible with runner used in job *)
-        ("PLATFORM", string_of_platform dependent_image.produced_image.platform);
+        ("PLATFORM", string_of_platform platform);
       ]
     ~rules:
       [
