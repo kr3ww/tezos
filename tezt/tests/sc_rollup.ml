@@ -3668,29 +3668,38 @@ let test_refutation_with_dal_page_import protocols =
       let priority =
         (player_priority :> [`No_priority | `Priority_honest | `Priority_loser])
       in
-      test_refutation_scenario
-        ~uses:(fun _protocol ->
-          [Constant.WASM.echo_dal_reveal_pages; Constant.octez_dal_node])
-        ~kind:"wasm_2_0_0"
-        ~mode:Operator
-        ~challenge_window:150
-        ~timeout:120
-        ~commitment_period:10
-        ~dal_attested_slots_validity_lag:dal_ttl
-        ~variant
-        ~boot_sector:
-          (read_kernel
-             ~base:""
-             ~suffix:""
-             (Uses.path Constant.WASM.echo_dal_reveal_pages))
-        (refutation_scenario_parameters
-           ~loser_modes
-           (inputs_for 10)
-           ~final_level:100
-           ~priority)
-        protocols
-        ~regression:false
-        ~with_dal)
+      (* Register tests for each protocol with the appropriate kernel.
+         - Protocol 025+: use Tag 5 (with attestation_lag) via _with_lag kernel
+         - Pre-025: use Tag 2 (legacy) via regular kernel *)
+      List.iter
+        (fun protocol ->
+          let kernel, kernel_const =
+            if Protocol.number protocol >= 025 then
+              ( Uses.path Constant.WASM.echo_dal_reveal_pages_with_lag,
+                Constant.WASM.echo_dal_reveal_pages_with_lag )
+            else
+              ( Uses.path Constant.WASM.echo_dal_reveal_pages,
+                Constant.WASM.echo_dal_reveal_pages )
+          in
+          test_refutation_scenario
+            ~uses:(fun _protocol -> [kernel_const; Constant.octez_dal_node])
+            ~kind:"wasm_2_0_0"
+            ~mode:Operator
+            ~challenge_window:150
+            ~timeout:120
+            ~commitment_period:10
+            ~dal_attested_slots_validity_lag:dal_ttl
+            ~variant
+            ~boot_sector:(read_kernel ~base:"" ~suffix:"" kernel)
+            (refutation_scenario_parameters
+               ~loser_modes
+               (inputs_for 10)
+               ~final_level:100
+               ~priority)
+            [protocol]
+            ~regression:false
+            ~with_dal)
+        protocols)
     all_cases
 
 let test_refutation_with_dal_page_import_id_far_in_the_future protocols =
@@ -3762,30 +3771,42 @@ let test_refutation_with_dal_page_import_id_far_in_the_future protocols =
       let priority =
         (player_priority :> [`No_priority | `Priority_honest | `Priority_loser])
       in
-      test_refutation_scenario
-        ~uses:(fun _protocol ->
-          [Constant.WASM.echo_dal_reveal_pages; Constant.octez_dal_node])
-        ~kind:"wasm_2_0_0"
-        ~mode:Operator
-        ~challenge_window:150
-        ~timeout:120
-        ~commitment_period:10
-        ~dal_attested_slots_validity_lag:dal_ttl
-        ~variant
-        ~boot_sector:
-          (read_kernel
-             ~base:""
-             ~suffix:""
-             (Uses.path
-                Constant.WASM.echo_dal_reveal_pages_high_target_pub_level))
-        (refutation_scenario_parameters
-           ~loser_modes
-           (inputs_for 10)
-           ~final_level:100
-           ~priority)
-        protocols
-        ~regression:false
-        ~with_dal)
+      (* Register tests for each protocol with the appropriate kernel.
+         - Protocol 025+: use with attestation_lag via _with_lag kernel
+         - Pre-025: legacy behavior via regular kernel *)
+      List.iter
+        (fun protocol ->
+          let kernel, kernel_const =
+            if Protocol.number protocol >= 025 then
+              ( Uses.path
+                  Constant.WASM
+                  .echo_dal_reveal_pages_high_target_pub_level_with_lag,
+                Constant.WASM
+                .echo_dal_reveal_pages_high_target_pub_level_with_lag )
+            else
+              ( Uses.path
+                  Constant.WASM.echo_dal_reveal_pages_high_target_pub_level,
+                Constant.WASM.echo_dal_reveal_pages_high_target_pub_level )
+          in
+          test_refutation_scenario
+            ~uses:(fun _protocol -> [kernel_const; Constant.octez_dal_node])
+            ~kind:"wasm_2_0_0"
+            ~mode:Operator
+            ~challenge_window:150
+            ~timeout:120
+            ~commitment_period:10
+            ~dal_attested_slots_validity_lag:dal_ttl
+            ~variant
+            ~boot_sector:(read_kernel ~base:"" ~suffix:"" kernel)
+            (refutation_scenario_parameters
+               ~loser_modes
+               (inputs_for 10)
+               ~final_level:100
+               ~priority)
+            [protocol]
+            ~regression:false
+            ~with_dal)
+        protocols)
     all_cases
 
 (** Run one of the refutation tests with an accuser instead of a full operator. *)

@@ -183,6 +183,23 @@ module WASM = struct
         "tezt/tests/kernels/echo_dal_reveal_pages_high_target_pub_level.wasm"
       ()
 
+  (* Version of {!echo_dal_reveal_pages} using Request_dal_page_with_lag
+     which includes explicit attestation_lag. For protocol 025 and later. *)
+  let echo_dal_reveal_pages_with_lag =
+    Uses.make
+      ~tag:"echo_dal_pages_with_lag"
+      ~path:"tezt/tests/kernels/echo_dal_reveal_pages_with_lag.wasm"
+      ()
+
+  (* Version of {!echo_dal_reveal_pages_high_target_pub_level} using
+     Request_dal_page_with_lag. *)
+  let echo_dal_reveal_pages_high_target_pub_level_with_lag =
+    Uses.make
+      ~tag:"echo_dal_pages_high_pub_lag"
+      ~path:
+        "tezt/tests/kernels/echo_dal_reveal_pages_high_target_pub_level_with_lag.wasm"
+      ()
+
   let evm_kernel =
     Uses.make
       ~how_to_build:"make -f etherlink.mk build"

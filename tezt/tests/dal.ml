@@ -2644,11 +2644,14 @@ let test_reveal_dal_page_in_fast_exec_wasm_pvm protocol parameters dal_node
       int
       ~error_msg:"The kernel used in the test assumes page_size of %R, got %L") ;
   Log.info "Originate rollup." ;
+  (* The kernel auto-detects protocol via ProtocolMigration messages and uses
+     the appropriate DAL reveal function (Tag 5 for 025+, Tag 2 for older). *)
+  let kernel = Constant.WASM.dal_echo_kernel in
   let* {boot_sector; _} =
     Sc_rollup_helpers.prepare_installer_kernel
       ~preimages_dir:
         (Filename.concat (Sc_rollup_node.data_dir sc_rollup_node) "wasm_2_0_0")
-      Constant.WASM.dal_echo_kernel
+      kernel
   in
   let* sc_rollup_address =
     Client.Sc_rollup.originate
@@ -7167,13 +7170,15 @@ module Tx_kernel_e2e = struct
   let test_tx_kernel_e2e protocol parameters dal_node sc_rollup_node
       _sc_rollup_address node client pvm_name =
     Log.info "Originate the tx kernel." ;
+    (* The kernel auto-detects protocol via ProtocolMigration messages. *)
+    let kernel = Constant.WASM.tx_kernel_dal in
     let* {boot_sector; _} =
       Sc_rollup_helpers.prepare_installer_kernel
         ~preimages_dir:
           (Filename.concat
              (Sc_rollup_node.data_dir sc_rollup_node)
              "wasm_2_0_0")
-        Constant.WASM.tx_kernel_dal
+        kernel
     in
     (* The kernel is badly written and may ask pages in negative
        levels. We ensure it is not possible by baking enough
@@ -7363,11 +7368,13 @@ module Tx_kernel_e2e = struct
   let test_echo_kernel_e2e protocol parameters dal_node sc_rollup_node
       _sc_rollup_address node client pvm_name =
     Log.info "Originate the echo kernel." ;
+    (* The kernel auto-detects protocol via ProtocolMigration messages. *)
+    let kernel = Constant.WASM.dal_echo_kernel in
     let* {boot_sector; _} =
       Sc_rollup_helpers.prepare_installer_kernel
         ~preimages_dir:
           (Filename.concat (Sc_rollup_node.data_dir sc_rollup_node) pvm_name)
-        Constant.WASM.dal_echo_kernel
+        kernel
     in
     let* sc_rollup_address =
       Client.Sc_rollup.originate
@@ -7408,9 +7415,13 @@ module Tx_kernel_e2e = struct
        node processing *)
     let* () = repeat 3 (fun () -> bake_for client) in
     let* _level = Sc_rollup_node.wait_sync ~timeout:10. sc_rollup_node in
-    Log.info "Wait for the rollup node to catch up at level %d." target_level ;
+    (* The kernel calculates: published_level = inbox_level - attestation_lag - 3
+       So we need to wait for: inbox_level = published_level + attestation_lag + 3
+       Which is target_level + 3 (since target_level = published_level + attestation_lag) *)
+    let wait_level = target_level + 3 in
+    Log.info "Wait for the rollup node to catch up at level %d." wait_level ;
     let* _level =
-      Sc_rollup_node.wait_for_level ~timeout:60. sc_rollup_node target_level
+      Sc_rollup_node.wait_for_level ~timeout:60. sc_rollup_node wait_level
     in
     let key = "/output/slot-0" in
     let* value_written =
@@ -7443,6 +7454,8 @@ module Tx_kernel_e2e = struct
   let test_manual_echo_kernel_for_bandwidth protocol parameters dal_node
       sc_rollup_node _sc_rollup_address node client pvm_name =
     Log.info "Originate the echo kernel." ;
+    (* The kernel has runtime protocol detection and uses Tag 5 for 025+. *)
+    let kernel = Constant.WASM.dal_echo_kernel_bandwidth in
     let config =
       Sc_rollup_helpers.Installer_kernel_config.
         [
@@ -7459,7 +7472,7 @@ module Tx_kernel_e2e = struct
         ~config:(`Config config)
         ~preimages_dir:
           (Filename.concat (Sc_rollup_node.data_dir sc_rollup_node) pvm_name)
-        Constant.WASM.dal_echo_kernel_bandwidth
+        kernel
     in
     let* sc_rollup_address =
       Client.Sc_rollup.originate
@@ -11830,7 +11843,8 @@ let register ~protocols =
     test_statuses_backfill_at_restart
     protocols ;
 
-  (* Tests with all nodes *)
+  (* Tests with all nodes.
+     Kernels auto-detect protocol via ProtocolMigration messages. *)
   scenario_with_all_nodes
     ~operator_profiles:[0]
     "test reveal_dal_page in fast exec wasm pvm"
@@ -11867,6 +11881,7 @@ let register ~protocols =
     ~page_size:256
     ~number_of_shards:64
     ~operator_profiles:[0]
+    ~attestation_lag:8
     Tx_kernel_e2e.test_echo_kernel_e2e
     protocols ;
   (* This test only asserts the echo kernel used by tezt-cloud scenarios is

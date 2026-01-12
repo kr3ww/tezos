@@ -17,7 +17,7 @@
   (global $CHUNK     i32 (i32.const 1024))
 
   ;; Buffers
-  (global $REQ_PTR  i32 (i32.const 64))      ;; payload 8B
+  (global $REQ_PTR  i32 (i32.const 64))      ;; payload 8B (7B data without attestation_lag)
   (global $PAGE_BUF i32 (i32.const 128))     ;; page buffer
   (data (i32.const 65536) "/dal/page")
   (global $KEY_PTR  i32 (i32.const 65536))
@@ -59,6 +59,8 @@
     (local.set $page_index (i32.const 2))
 
     ;; payload [0x02 | level(i32 BE) | slot(u8) | page(i16 BE)]
+    ;; 8-byte format (7B data, no attestation_lag) - backward compatible with all protocols
+    ;; The Alpha protocol accepts both 7-byte and 8-byte data formats (with optional lag)
     (i32.store8 (global.get $REQ_PTR) (i32.const 2))
     (i32.store8 (i32.add (global.get $REQ_PTR) (i32.const 1))
                 (i32.shr_u (global.get $PUBLISHED_LEVEL) (i32.const 24)))
@@ -75,7 +77,7 @@
     (i32.store8 (i32.add (global.get $REQ_PTR) (i32.const 7))
                 (local.get $page_index))
 
-    ;; reveal vers PAGE_BUF, avec dst_max = 4096
+    ;; reveal to PAGE_BUF, with dst_max = 4096
     (local.set $len
       (call $reveal
         (global.get $REQ_PTR) (i32.const 8)

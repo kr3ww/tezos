@@ -1,0 +1,112 @@
+(module
+  (import "smart_rollup_core" "reveal"
+    (func $reveal (param i32 i32 i32 i32) (result i32)))
+  (import "smart_rollup_core" "store_write"
+    (func $store_write (param i32 i32 i32 i32 i32) (result i32)))
+  (import "smart_rollup_core" "store_value_size"
+    (func $store_value_size (param i32 i32) (result i32)))
+
+  (memory 2)
+  (export "memory" (memory 0))
+
+  (global $PUBLISHED_LEVEL i32 (i32.const 3000))
+  (global $SLOT_INDEX i32 (i32.const 1))
+  (global $NUM_PAGES i32 (i32.const 32))
+  (global $PAGE_SIZE i32 (i32.const 4096))
+  (global $CHUNK     i32 (i32.const 1024))
+
+  ;; Buffers
+  (global $REQ_PTR  i32 (i32.const 64))      ;; payload 9B (Tag 5 with attestation_lag)
+  ;; Attestation lag must match the test's dal_lag parameter (5)
+  (global $ATTESTATION_LAG i32 (i32.const 5))
+  (global $PAGE_BUF i32 (i32.const 128))     ;; page buffer
+  (data (i32.const 65536) "/dal/page")
+  (global $KEY_PTR  i32 (i32.const 65536))
+  (global $KEY_LEN  i32 (i32.const 9))
+
+  (func $write_chunked (param $path_ptr i32) (param $path_len i32)
+                        (param $base_off i32) (param $src_ptr i32) (param $len i32)
+                        (result i32)
+    (local $written i32) (local $part i32) (local $rc i32)
+    (local.set $written (i32.const 0))
+    (block $done
+      (loop $loop
+        (br_if $done (i32.ge_u (local.get $written) (local.get $len)))
+        (local.set $part
+          (select
+            (global.get $CHUNK)
+            (i32.sub (local.get $len) (local.get $written))
+            (i32.gt_u (i32.sub (local.get $len) (local.get $written)) (global.get $CHUNK))
+          )
+        )
+        (local.set $rc
+          (call $store_write
+            (local.get $path_ptr) (local.get $path_len)
+            (i32.add (local.get $base_off) (local.get $written))
+            (i32.add (local.get $src_ptr)  (local.get $written))
+            (local.get $part)
+          )
+        )
+        (br_if $done (i32.lt_s (local.get $rc) (i32.const 0)))
+        (local.set $written (i32.add (local.get $written) (local.get $part)))
+        (br $loop)
+      )
+    )
+    (local.get $written)
+  )
+
+  (func (export "kernel_run")
+    (local $page_index i32) (local $len i32) (local $offset i32) (local $cur_len i32)
+    (local.set $page_index (i32.const 2))
+
+    ;; payload [0x05 | level(i32 BE) | slot(u8) | page(i16 BE) | attestation_lag(u8)]
+    ;; 9-byte format using Tag 5 (Request_dal_page_with_lag) for protocol 025+
+    (i32.store8 (global.get $REQ_PTR) (i32.const 5))
+    (i32.store8 (i32.add (global.get $REQ_PTR) (i32.const 1))
+                (i32.shr_u (global.get $PUBLISHED_LEVEL) (i32.const 24)))
+    (i32.store8 (i32.add (global.get $REQ_PTR) (i32.const 2))
+                (i32.shr_u (global.get $PUBLISHED_LEVEL) (i32.const 16)))
+    (i32.store8 (i32.add (global.get $REQ_PTR) (i32.const 3))
+                (i32.shr_u (global.get $PUBLISHED_LEVEL) (i32.const 8)))
+    (i32.store8 (i32.add (global.get $REQ_PTR) (i32.const 4))
+                (global.get $PUBLISHED_LEVEL))
+    (i32.store8 (i32.add (global.get $REQ_PTR) (i32.const 5))
+                (global.get $SLOT_INDEX))
+    (i32.store8 (i32.add (global.get $REQ_PTR) (i32.const 6))
+                (i32.shr_u (local.get $page_index) (i32.const 8)))
+    (i32.store8 (i32.add (global.get $REQ_PTR) (i32.const 7))
+                (local.get $page_index))
+    (i32.store8 (i32.add (global.get $REQ_PTR) (i32.const 8))
+                (global.get $ATTESTATION_LAG))
+
+    ;; reveal to PAGE_BUF, with dst_max = 4096
+    (local.set $len
+      (call $reveal
+        (global.get $REQ_PTR) (i32.const 9)
+        (global.get $PAGE_BUF) (global.get $PAGE_SIZE)
+      )
+    )
+
+    ;; write appended to "/dal/page"
+    ;; cur_len = store_value_size("/dal/page")
+    (local.set $cur_len
+      (call $store_value_size
+        (global.get $KEY_PTR) (global.get $KEY_LEN)
+      )
+    )
+    ;; if cur_len < 0 (no value / error), start from 0
+    (local.set $offset
+      (select
+        (i32.const 0)
+        (local.get $cur_len)
+        (i32.lt_s (local.get $cur_len) (i32.const 0))
+      )
+    )
+    (drop
+      (call $write_chunked
+        (global.get $KEY_PTR) (global.get $KEY_LEN)
+        (local.get $offset) (global.get $PAGE_BUF) (local.get $len)
+      )
+    )
+  )
+)
