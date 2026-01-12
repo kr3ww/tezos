@@ -162,10 +162,18 @@ let distro_dependent_image distro =
       | Fedora | Rockylinux -> "images/base-images/Dockerfile.rpm");
   }
 
+let debian_homebrew : dependent_image =
+  {
+    produced_image = internal_image (Image "debian-homebrew") "trixie" Amd64;
+    base_image = Internal (internal_image (Image "debian") "trixie" Multi);
+    dockerfile = "images/base-images/Dockerfile.debian-homebrew";
+  }
+
 let job_dependent_image ~__POS__ dependent_image =
   let platform = dependent_image.produced_image.platform in
   (* We are using an Amd64 runner in this job, thus cannot produce
      Arm64 specific images. *)
+  (* TODO debian-rust: define runner tag from platform *)
   (match platform with
   | Multi | Amd64 -> ()
   | Arm64 -> failwith "Building Arm64 image on Amd64 runner") ;
@@ -195,3 +203,11 @@ let distros_jobs =
   List.map
     (Fun.compose (job_dependent_image ~__POS__) distro_dependent_image)
     Distros.distros_test
+
+(* TODO list
+       - add debian-homebrew
+       - add debian-rust
+       - explore if using matrix:parallel is possible w/o further extension in CIAO
+       - test on protected branches and see if we can avoid using [protected_gcp] tag cf. [build-images.sh]
+
+     *)
