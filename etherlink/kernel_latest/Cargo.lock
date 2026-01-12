@@ -3492,6 +3492,7 @@ version = "0.1.0"
 dependencies = [
  "tezos-evm-runtime-latest",
  "tezos-protocol",
+ "tezos_crypto_rs",
  "tezosx-interfaces",
  "thiserror 1.0.69",
 ]
