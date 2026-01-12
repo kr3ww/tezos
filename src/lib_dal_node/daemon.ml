@@ -143,7 +143,9 @@ let connect_gossipsub_with_p2p proto_parameters gs_worker transport_layer
     * proto_parameters.number_of_slots
   in
   let shards_timing_table =
-    Dal_metrics.Slot_id_bounded_map.create timing_table_size
+    Dal_metrics.Slot_id_bounded_map.create
+      ~name:"Dal_metrics.shards_timing_table"
+      timing_table_size
   in
   let disable_amplification =
     let config = Node_context.get_config node_ctxt in
@@ -354,6 +356,7 @@ let connect_gossipsub_with_p2p proto_parameters gs_worker transport_layer
   in
   let still_to_receive_indices =
     Dal_metrics.Slot_id_bounded_map.create
+      ~name:"Dal_metrics_still_to_receive_indices"
       (proto_parameters.number_of_slots * proto_parameters.attestation_lag)
   in
   Lwt.catch

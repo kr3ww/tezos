@@ -104,10 +104,11 @@ let create ~peer_id_size ~ip_size ~ip_cleanup_delay =
     greylist_ips =
       {
         bloomer;
-        fifo = IpFIFOCache.create ip_size;
+        fifo = IpFIFOCache.create ~name:"p2p_greylist_ips" ip_size;
         fifo_not_reliable_since = None;
       };
-    greylist_peers = PeerFIFOCache.create peer_id_size;
+    greylist_peers =
+      PeerFIFOCache.create ~name:"p2p_greylist_peers" peer_id_size;
     banned_ips = IpTable.create 53;
     banned_peers = P2p_peer.Table.create ~random:true 53;
   }

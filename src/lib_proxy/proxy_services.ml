@@ -131,7 +131,7 @@ let build_directory (printer : Tezos_client_base.Client_context.printer)
             let module M = Proxy_getter.MakeProxy (P_RPC) in
             Lwt.return (module M : Proxy_getter.M))
   in
-  let envs_cache = Env_cache_lwt.create 16 in
+  let envs_cache = Env_cache_lwt.create ~name:"proxy_envs_cache" 16 in
   let get_env_rpc_context chain block =
     let open Lwt_result_syntax in
     let* block_hash =

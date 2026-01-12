@@ -295,7 +295,8 @@ module Batches_stats =
 
 type stat = {total_shards : int; total_duration : float; batches_count : int}
 
-let batches_stats_tbl = Batches_stats.create 5
+let batches_stats_tbl =
+  Batches_stats.create ~name:"msg_validation_batches_stats" 5
 
 let last_stat_level = ref None
 

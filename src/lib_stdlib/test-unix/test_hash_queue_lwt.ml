@@ -56,7 +56,7 @@ let add_multiple_values q vs = List.iter (fun (k, v) -> Queue.replace q k v) vs
    - there is no capacity check. If n > capacity, the oldest values are replaced
 *)
 let init_queue capacity n =
-  let q = Queue.create capacity in
+  let q = Queue.create ~name:__LOC__ capacity in
   let vs = gen_values n in
   add_multiple_values q vs ;
   q

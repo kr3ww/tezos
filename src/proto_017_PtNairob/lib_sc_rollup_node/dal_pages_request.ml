@@ -79,7 +79,7 @@ module Pages_cache =
 
 let get_slot_pages =
   let pages_cache =
-    Pages_cache.create 16
+    Pages_cache.create ~name:"dal_pages_cache" 16
     (* 130MB *)
   in
   fun dal_cctxt commitment ->

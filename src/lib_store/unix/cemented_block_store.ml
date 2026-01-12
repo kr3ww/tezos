@@ -139,7 +139,10 @@ let init_metadata_fd_cache () =
             Lwt.return_unit)
           (fun _exn -> ()))
   in
-  Metadata_fd_cache.create destroyer default_metadata_fd_cache_size
+  Metadata_fd_cache.create
+    ~name:"Metadata_fd_cache"
+    destroyer
+    default_metadata_fd_cache_size
 
 let create ~log_size ~readonly cemented_blocks_dir =
   let open Lwt_result_syntax in

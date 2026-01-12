@@ -220,7 +220,7 @@ module Proto_client = struct
     | Operation_metadata {contents} -> operation_contents_status contents ~index
 
   let get_block_operations =
-    let ops_cache = Block_cache.create 32 in
+    let ops_cache = Block_cache.create ~name:"block_ops_cache" 32 in
     fun cctxt block_hash ->
       Block_cache.bind_or_put
         ops_cache

@@ -164,7 +164,9 @@ let start ~name ~chain ~reconnection_delay ~l1_blocks_cache_size
         return (Int32.sub header.shell.level 2l)
   in
   let last_notified_level = Int32.max 0l last_notified_level in
-  let headers_cache = Blocks_cache.create l1_blocks_cache_size in
+  let headers_cache =
+    Blocks_cache.create ~name:"crawler_headers_cache" l1_blocks_cache_size
+  in
   let stream, stream_push = Lwt_stream.create () in
   let last_seen_head_ref = ref None in
   let iter_heads_promise =

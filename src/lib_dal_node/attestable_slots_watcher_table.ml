@@ -51,7 +51,7 @@ let get_or_init t pkh proto_params =
         {
           stream = Lwt_watcher.create_input ();
           num_subscribers = 1;
-          notified_slots = SlotIdSet.create capacity;
+          notified_slots = SlotIdSet.create ~name:"notified_slots" capacity;
         }
       in
       Signature.Public_key_hash.Table.add t pkh watcher ;

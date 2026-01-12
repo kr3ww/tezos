@@ -170,7 +170,7 @@ let download_confirmed_slot_pages =
      once. In general a kernel may request data it previously processed during
      normal operation (i.e., not for refutation games). This size can then be
      adapted as needed. *)
-  let cache = Slot_id_cache.create 16 in
+  let cache = Slot_id_cache.create ~name:"confirmed_dal_slot_pages" 16 in
   fun dal_cctxt ~published_level ~index ->
     let slot_id =
       Slot_id.
@@ -191,7 +191,7 @@ let get_slot_header_attestation_info =
      once. In general a kernel may request data it previously processed during
      normal operation (i.e., not for refutation games). This size can then be
      adapted as needed. *)
-  let cache = Slot_id_cache.create 16 in
+  let cache = Slot_id_cache.create ~name:"slot_header_attestation" 16 in
   fun dal_cctxt ~published_level ~index ~dal_slot_status_max_fetch_attempts ->
     let published_level = Raw_level.to_int32 published_level in
     let index = Dal.Slot_index.to_int index in

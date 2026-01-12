@@ -912,7 +912,8 @@ module Endorsement_cache =
       let hash = Hashtbl.hash
     end)
 
-let endorsement_cache = Endorsement_cache.create 300
+let endorsement_cache =
+  Endorsement_cache.create ~name:"Signature_v1_endorsement_cache" 300
 
 let check ?watermark public_key signature message =
   match watermark with

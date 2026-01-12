@@ -43,7 +43,7 @@ let a s = P2p_peer.Id.hash_string [s]
 (** An empty ACL (built as a FIFO cache) initially contains no peer. *)
 let test_empty _ =
   let peers = List.map a ["foo"; "bar"; "baz"] in
-  let empty = PeerFIFOCache.create 10 in
+  let empty = PeerFIFOCache.create ~name:"test_acl" 10 in
   List.iter
     (fun peer ->
       assert_equal_bool ~msg:__LOC__ false (PeerFIFOCache.mem empty peer))
@@ -52,7 +52,7 @@ let test_empty _ =
 (** From an empty ACL cache, we successively add "foo", "bar", "baz". *)
 let test_add _ =
   let peers = List.map a ["foo"; "bar"; "baz"] in
-  let set = PeerFIFOCache.create 10 in
+  let set = PeerFIFOCache.create ~name:__LOC__ 10 in
   List.iter (fun peer -> PeerFIFOCache.add set peer) peers ;
   List.iter
     (fun peer ->
@@ -65,7 +65,7 @@ let test_add _ =
 *)
 let test_remove _ =
   let peers = List.map a ["foo"; "bar"; "baz"] in
-  let set = PeerFIFOCache.create 10 in
+  let set = PeerFIFOCache.create ~name:__LOC__ 10 in
   List.iter (fun peer -> PeerFIFOCache.add set peer) peers ;
   assert_equal_bool ~msg:__LOC__ true (PeerFIFOCache.mem set (a "bar")) ;
   PeerFIFOCache.remove set (a "bar") ;
@@ -77,7 +77,7 @@ let test_remove _ =
 *)
 let test_LRU_overflow _ =
   let peers = List.map a ["foo"; "bar"; "baz"] in
-  let set = PeerFIFOCache.create 3 in
+  let set = PeerFIFOCache.create ~name:__LOC__ 3 in
   List.iter (fun peer -> PeerFIFOCache.add set peer) peers ;
   PeerFIFOCache.add set (a "foo") ;
   PeerFIFOCache.add set (a "zor") ;

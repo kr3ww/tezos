@@ -40,7 +40,7 @@ type committee =
 
 type t = committee Level_map.t
 
-let create ~max_size = Level_map.create max_size
+let create ~max_size = Level_map.create ~name:"committee_cache" max_size
 
 let find t ~level = Level_map.find_opt t level
 

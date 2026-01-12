@@ -97,7 +97,7 @@ module Pages_cache =
 
 let get_slot_pages =
   let pages_cache =
-    Pages_cache.create 16
+    Pages_cache.create ~name:"dal_pages_cache" 16
     (* 130MB *)
   in
   fun dal_cctxt slot_id ->
@@ -140,6 +140,7 @@ let skip_list_cells_content_cache =
   let number_of_slots = 32 in
   let retention_levels = 32 in
   Slots_statuses_cache.create
+    ~name:"skip_list_cells_content_cache"
     (attestation_lag * number_of_slots * retention_levels)
 
 let dal_skip_list_cell_content_of_slot_id node_ctxt

@@ -328,7 +328,7 @@ module Shards_cache = struct
 
   type t = Cryptobox.share Int_map.t Slot_map.t
 
-  let init = Slot_map.create
+  let init = Slot_map.create ~name:"Shards cache"
 
   let has_slot cache slot_id = Option.is_some (Slot_map.find_opt cache slot_id)
 
@@ -951,13 +951,15 @@ let init config profile_ctxt proto_parameters =
   let open Lwt_result_syntax in
   let base_dir = Configuration_file.store_path config in
   let* () = check_version_and_may_upgrade base_dir in
-  let statuses_cache = Statuses_cache.init Constants.statuses_cache_size in
+  let statuses_cache =
+    Statuses_cache.init ~name:"statuses_cache" Constants.statuses_cache_size
+  in
   let* shards =
     Shards.init ~profile_ctxt ~proto_parameters base_dir Stores_dirs.shard
   in
   let* slots = Slots.init base_dir Stores_dirs.slot in
   let* () = Version.(write_version_file ~base_dir ~version:current_version) in
-  let traps = Traps.create ~capacity:Constants.traps_cache_size in
+  let traps = Traps.create ~name:"traps" ~capacity:Constants.traps_cache_size in
   let* chain_id = Chain_id.init ~root_dir:base_dir in
   let* last_processed_level = Last_processed_level.init ~root_dir:base_dir in
   let* first_seen_level = First_seen_level.init ~root_dir:base_dir in
@@ -970,9 +972,13 @@ let init config profile_ctxt proto_parameters =
       traps;
       statuses_cache;
       not_yet_published_cache =
-        Commitment_indexed_cache.create Constants.not_yet_published_cache_size;
+        Commitment_indexed_cache.create
+          ~name:"not_yet_published_cache"
+          Constants.not_yet_published_cache_size;
       finalized_commitments =
-        Slot_id_cache.create ~capacity:Constants.slot_id_cache_size;
+        Slot_id_cache.create
+          ~name:"finalized_commitments"
+          ~capacity:Constants.slot_id_cache_size;
       chain_id;
       last_processed_level;
       first_seen_level;

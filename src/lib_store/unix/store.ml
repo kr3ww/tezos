@@ -2327,7 +2327,9 @@ module Chain = struct
     let live_blocks = Block_hash.Set.singleton genesis_block.hash in
     let live_operations = Operation_hash.Set.empty in
     let live_data_cache = {live_data = None; pred = None} in
-    let validated_blocks = Block_lru_cache.create 10 in
+    let validated_blocks =
+      Block_lru_cache.create ~name:"chain_state_validated_blocks" 10
+    in
     return
       {
         current_head_data;
@@ -2425,7 +2427,9 @@ module Chain = struct
         let live_blocks = Block_hash.Set.empty in
         let live_operations = Operation_hash.Set.empty in
         let live_data_cache = {live_data = None; pred = None} in
-        let validated_blocks = Block_lru_cache.create 10 in
+        let validated_blocks =
+          Block_lru_cache.create ~name:"store_validated_blocks" 10
+        in
         return
           {
             current_head_data;

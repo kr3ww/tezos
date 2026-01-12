@@ -1816,6 +1816,7 @@ let load ?block_cache_limit chain_dir ~genesis_block ~readonly =
         in
         let block_cache =
           Block_lru_cache.create
+            ~name:"Block_store"
             (Option.value block_cache_limit ~default:default_block_cache_limit)
         in
         let merge_scheduler = Lwt_idle_waiter.create () in

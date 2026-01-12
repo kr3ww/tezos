@@ -41,7 +41,7 @@ module Make
 
   (** [create n] creates an empty hash queue of capacity [n]. New
       elements added to a full hash queue push the oldest ones out. *)
-  val create : ?name:string -> int -> t
+  val create : name:string -> int -> t
 
   (** [remove q k] removes the binding from [k] in [q]. If [k] is not bound in
       [c], it does nothing. *)

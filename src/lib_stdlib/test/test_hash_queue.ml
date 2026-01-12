@@ -56,23 +56,23 @@ let add_multiple_values q vs = List.iter (fun (k, v) -> Queue.replace q k v) vs
    - there is no capacity check. If n > capacity, the oldest values are replaced
 *)
 let init_queue capacity n =
-  let q = Queue.create capacity in
+  let q = Queue.create ~name:__LOC__ capacity in
   let vs = gen_values n in
   add_multiple_values q vs ;
   q
 
 let test_create () =
-  let q = Queue.create 10 in
+  let q = Queue.create ~name:__LOC__ 10 in
   Assert.Int.equal ~loc:__LOC__ 10 (Queue.capacity q)
 
 let test_replace () =
-  let q = Queue.create 10 in
+  let q = Queue.create ~name:__LOC__ 10 in
   Queue.replace q "v" 3 ;
   let v = Queue.find_opt q "v" in
   Assert.Int.Option.equal ~loc:__LOC__ (Some 3) v
 
 let test_replace_existing () =
-  let q = Queue.create 10 in
+  let q = Queue.create ~name:__LOC__ 10 in
   Queue.replace q "v" 3 ;
   Queue.replace q "v" 12 ;
   let v = Queue.find_opt q "v" in
@@ -88,7 +88,7 @@ let test_peek () =
   Assert.Int.Option.equal ~loc:__LOC__ (Some 0) (Queue.peek q |> Option.map snd)
 
 let test_peek_empty () =
-  let q = Queue.create 10 in
+  let q = Queue.create ~name:__LOC__ 10 in
   Assert.is_none
     ~pp:Format.pp_print_int
     ~loc:__LOC__
@@ -122,7 +122,7 @@ let test_take () =
   Assert.Int.equal ~loc:__LOC__ 9 (Queue.length q)
 
 let test_take_empty () =
-  let q = Queue.create 10 in
+  let q = Queue.create ~name:__LOC__ 10 in
   Assert.is_none ~loc:__LOC__ (Queue.take q)
 
 let test_take_at_most () =

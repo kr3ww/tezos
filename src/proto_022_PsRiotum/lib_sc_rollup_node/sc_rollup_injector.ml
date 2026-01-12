@@ -245,7 +245,7 @@ module Proto_client = struct
   (* TODO: https://gitlab.com/tezos/tezos/-/issues/6339 *)
   (* Don't make multiple calls to [operations_in_pass] RPC *)
   let get_block_operations =
-    let ops_cache = Block_cache.create 32 in
+    let ops_cache = Block_cache.create ~name:"block_ops_cache" 32 in
     fun cctxt block_hash ->
       Block_cache.bind_or_put
         ops_cache

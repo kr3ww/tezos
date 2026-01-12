@@ -59,13 +59,13 @@ module Aches = struct
     module type MAP = sig
       include Aches.Vache.MAP
 
-      val create : ?name:string -> int -> 'a t
+      val create : name:string -> int -> 'a t
     end
 
     module type SET = sig
       include Aches.Vache.SET
 
-      val create : ?name:string -> int -> t
+      val create : name:string -> int -> t
     end
 
     module type REPLACEMENT_AND_ACCOUNTING =
@@ -143,14 +143,14 @@ module Aches = struct
       module Underlying : Aches.Rache.TRANSFER with type key = key
 
       val create :
-        ?name:string -> (key -> 'resource -> unit) -> int -> 'resource t
+        name:string -> (key -> 'resource -> unit) -> int -> 'resource t
     end
 
     module type BORROW = sig
       include Aches.Rache.BORROW
 
       val create :
-        ?name:string -> (key -> 'resource -> unit) -> int -> 'resource t
+        name:string -> (key -> 'resource -> unit) -> int -> 'resource t
     end
 
     module type REPLACEMENT = Aches.Rache.REPLACEMENT
@@ -217,19 +217,19 @@ module Aches_lwt = struct
     module type MAP = sig
       include Aches_lwt_legacy.Lache.MAP
 
-      val create : ?name:string -> int -> 'a t
+      val create : name:string -> int -> 'a t
     end
 
     module type MAP_OPTION = sig
       include Aches_lwt_legacy.Lache.MAP_OPTION
 
-      val create : ?name:string -> int -> 'a t
+      val create : name:string -> int -> 'a t
     end
 
     module type MAP_RESULT = sig
       include Aches_lwt_legacy.Lache.MAP_RESULT
 
-      val create : ?name:string -> int -> ('a, 'error) t
+      val create : name:string -> int -> ('a, 'error) t
     end
 
     module Make (R : Aches.Rache.TRANSFER) : MAP with type key = R.key = struct

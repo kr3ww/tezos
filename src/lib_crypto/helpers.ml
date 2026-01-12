@@ -256,7 +256,7 @@ struct
       conv
         (fun h -> (capacity h, fold (fun k v l -> (k, v) :: l) h []))
         (fun (capacity, l) ->
-          let h = create capacity in
+          let h = create ~name:("deserialized_table_" ^ __MODULE__) capacity in
           List.iter (fun (k, v) -> replace h k v) l ;
           h)
       @@ obj2

@@ -83,7 +83,9 @@ let commitment_proof_from_polynomial cryptobox polynomial =
 
 let produce_commitment_and_proof =
   let slots_cache =
-    Injected_slots_cache.create Constants.not_yet_published_cache_size
+    Injected_slots_cache.create
+      ~name:"injected_slot_cache"
+      Constants.not_yet_published_cache_size
   in
   fun ctxt padding slot ->
     let open Lwt_result_syntax in

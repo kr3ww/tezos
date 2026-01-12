@@ -317,7 +317,8 @@ let init_batcher_state plugin node_ctxt =
   {
     node_ctxt;
     messages_heap = Message_heap.create 100_000 (* ~ 400MB *);
-    batched = Batched_messages.create 100_000 (* ~ 400MB *);
+    batched =
+      Batched_messages.create ~name:"batched_messages" 100_000 (* ~ 400MB *);
     plugin;
   }
 

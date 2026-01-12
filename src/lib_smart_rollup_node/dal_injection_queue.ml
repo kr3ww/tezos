@@ -466,9 +466,13 @@ let init_dal_worker_state node_ctxt dal_node_ctxt =
       node_ctxt;
       dal_node_ctxt;
       recent_dal_injections =
-        Recent_dal_injections.create max_remembered_recent_injections;
+        Recent_dal_injections.create
+          ~name:"recent_dal_injection"
+          max_remembered_recent_injections;
       pending_messages =
-        Pending_messages.create etherlink_max_pending_messages_size;
+        Pending_messages.create
+          ~name:"pending_messages"
+          etherlink_max_pending_messages_size;
       dal_slot_indices;
       count_messages = 0;
     }

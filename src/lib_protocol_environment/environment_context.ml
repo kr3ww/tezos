@@ -713,7 +713,7 @@ module Context = struct
        the module in the functor application above. This is why [-1] is an
        acceptable value for the size limit: it is ignored and the functor's
        value is used instead. *)
-    Cache_cache.create (-1)
+    Cache_cache.create ~name:"cache_cache_singleton" (-1)
 
   let load_cache block_hash (Context ctxt) mode builder =
     let open Lwt_result_syntax in

@@ -560,7 +560,7 @@ let create ?fd_pool config peer_meta_config triggers ~log =
     {
       config;
       peer_meta_config;
-      my_id_points = Point_LRU_set.create 7;
+      my_id_points = Point_LRU_set.create ~name:"p2p_my_ids" 7;
       known_peer_ids = P2p_peer.Table.create ~random:true 53;
       connected_peer_ids = P2p_peer.Table.create ~random:true 53;
       known_points = P2p_point.Table.create ~random:true 53;
@@ -762,7 +762,7 @@ module Internal_for_tests = struct
     {
       config;
       peer_meta_config;
-      my_id_points = Point_LRU_set.create 7;
+      my_id_points = Point_LRU_set.create ~name:__LOC__ 7;
       known_peer_ids = P2p_peer.Table.create ~random:true 53;
       connected_peer_ids = P2p_peer.Table.create ~random:true 53;
       known_points = P2p_point.Table.create ~random:true 53;
