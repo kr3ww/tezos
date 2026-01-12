@@ -13,7 +13,7 @@ PRODUCED_IMAGE=${PRODUCED_IMAGE:?"Produced image: full name missing"}
 gcp="${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/${PRODUCED_IMAGE}-${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}"
 gcp_generic="${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/${PRODUCED_IMAGE}-${CI_COMMIT_REF_SLUG}"
 # TODO can it be removed?
-protected_gcp="${GCP_PROTECTED_REGISTRY}/tezos/tezos/$DISTRIBUTION:$RELEASE"
+protected_gcp="${GCP_PROTECTED_REGISTRY}/tezos/tezos/${PRODUCED_IMAGE}"
 
 # TODO rewrite this. Logic too complex for what it is. Mixes platform
 # and compilation mode even though compilation mode is a consequence
