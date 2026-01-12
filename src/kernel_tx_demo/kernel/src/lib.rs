@@ -223,6 +223,7 @@ fn filter_inbox_message<'a, Host: Runtime>(
                     num_pages,
                     page_size,
                     slot_index,
+                    attestation_lag as u8,
                     DAL_PAYLOAD_PATH.into(),
                 );
             }
@@ -255,12 +256,18 @@ fn filter_inbox_message<'a, Host: Runtime>(
         }
 
         InboxMessage::Internal(
-            _msg @ (InternalInboxMessage::EndOfLevel
-            | InternalInboxMessage::InfoPerLevel(..)
-            | InternalInboxMessage::ProtocolMigration(..)),
+            _msg @ (InternalInboxMessage::EndOfLevel | InternalInboxMessage::InfoPerLevel(..)),
         ) => {
             #[cfg(feature = "debug")]
             debug_msg!(host, "InboxMetadata: {}\n", _msg);
+            Ok(())
+        }
+
+        InboxMessage::Internal(InternalInboxMessage::ProtocolMigration(_protocol)) => {
+            #[cfg(feature = "debug")]
+            debug_msg!(host, "ProtocolMigration: {}\n", _protocol);
+            #[cfg(feature = "dal")]
+            dal::store_protocol(host, &_protocol);
             Ok(())
         }
 

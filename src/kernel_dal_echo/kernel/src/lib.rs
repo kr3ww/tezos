@@ -4,10 +4,37 @@
 // SPDX-License-Identifier: MIT
 
 use tezos_smart_rollup::entrypoint;
+use tezos_smart_rollup_core::supports_dal_with_lag;
 use tezos_smart_rollup_debug::debug_msg;
+use tezos_smart_rollup_encoding::inbox::{InboxMessage, InternalInboxMessage};
+use tezos_smart_rollup_encoding::michelson::MichelsonUnit;
 use tezos_smart_rollup_host::dal_parameters::RollupDalParameters;
-use tezos_smart_rollup_host::path::OwnedPath;
+use tezos_smart_rollup_host::path::{OwnedPath, RefPath};
 use tezos_smart_rollup_host::runtime::Runtime;
+
+/// Storage path for the current protocol name.
+const PROTOCOL_PATH: RefPath = RefPath::assert_from(b"/kernel/protocol");
+
+/// Check if the current protocol supports reveal_dal_page_with_lag.
+fn protocol_supports_dal_with_lag(host: &impl Runtime) -> bool {
+    match host.store_read_all(&PROTOCOL_PATH) {
+        Ok(data) => {
+            let protocol = core::str::from_utf8(&data).unwrap_or("");
+            supports_dal_with_lag(protocol)
+        }
+        Err(_) => false, // No protocol stored yet, use legacy
+    }
+}
+
+/// Store the protocol name from a ProtocolMigration message.
+fn store_protocol(host: &mut impl Runtime, protocol: &str) {
+    let path: OwnedPath = PROTOCOL_PATH.into();
+    if let Err(e) = host.store_write(&path, protocol.as_bytes(), 0) {
+        debug_msg!(host, "Failed to store protocol: {:?}\n", e);
+    } else {
+        debug_msg!(host, "Protocol migration detected: {}\n", protocol);
+    }
+}
 
 fn process_slot(
     host: &mut impl Runtime,
@@ -15,16 +42,28 @@ fn process_slot(
     num_pages: usize,
     page_size: usize,
     slot_index: u8,
+    attestation_lag: Option<u8>,
 ) {
     let mut buffer = vec![0u8; page_size * num_pages];
 
     for page_index in 0..num_pages {
-        let result = host.reveal_dal_page(
-            published_level,
-            slot_index,
-            page_index.try_into().unwrap(),
-            &mut buffer[page_index * page_size..(page_index + 1) * page_size],
-        );
+        // With attestation_lag: use reveal_dal_page_with_lag for protocol 025+
+        // Without: use reveal_dal_page for backward compatibility
+        let result = match attestation_lag {
+            Some(lag) => host.reveal_dal_page_with_lag(
+                published_level,
+                slot_index,
+                page_index.try_into().unwrap(),
+                lag,
+                &mut buffer[page_index * page_size..(page_index + 1) * page_size],
+            ),
+            None => host.reveal_dal_page(
+                published_level,
+                slot_index,
+                page_index.try_into().unwrap(),
+                &mut buffer[page_index * page_size..(page_index + 1) * page_size],
+            ),
+        };
 
         match result {
             Ok(0) => {
@@ -98,12 +137,31 @@ pub fn entry(host: &mut impl Runtime) {
 
     match host.read_input() {
         Ok(Some(message)) => {
+            // Try to parse the message to detect protocol migration
+            if let Ok((_, parsed)) = InboxMessage::<MichelsonUnit>::parse(message.as_ref()) {
+                if let InboxMessage::Internal(InternalInboxMessage::ProtocolMigration(protocol)) =
+                    parsed
+                {
+                    store_protocol(host, &protocol);
+                    return; // Protocol migration message, no DAL processing needed
+                }
+            }
+
             let level = message.level;
             // Before importing a slot, we wait 2 blocks for finality + 1 block for DAL node processing
             let import_extra_delay = 3;
             let published_level = (level as i32) - (attestation_lag as i32) - import_extra_delay;
             if published_level > 0 {
                 let num_pages = (slot_size / page_size) as usize;
+
+                // Determine which DAL reveal to use based on protocol
+                let use_lag = protocol_supports_dal_with_lag(host);
+                let lag = if use_lag {
+                    Some(attestation_lag as u8)
+                } else {
+                    None
+                };
+
                 for slot_index in slot_indexes {
                     process_slot(
                         host,
@@ -111,6 +169,7 @@ pub fn entry(host: &mut impl Runtime) {
                         num_pages,
                         page_size as usize,
                         slot_index,
+                        lag,
                     );
                 }
             }
