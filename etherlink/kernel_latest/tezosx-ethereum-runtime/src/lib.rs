@@ -1,5 +1,6 @@
 use alloy_primitives::{hex::FromHex, Address, Bytes, Keccak256, B256};
 use revm_etherlink::{
+    helpers::legacy::u256_to_alloy,
     precompiles::constants::ALWAYS_REVERT_SOL_CONTRACT,
     storage::{code::CodeStorage, world_state_handler::StorageAccount},
 };
@@ -80,10 +81,21 @@ impl RuntimeInterface for EthereumRuntime {
 
     fn call(
         &self,
-        _to: &Self::AddressType,
+        host: &mut impl Runtime,
+        _from: &Self::AddressType,
+        to: &Self::AddressType,
+        amount: primitive_types::U256,
         _data: &[u8],
     ) -> Result<Vec<u8>, Self::Error> {
-        // Placeholder implementation
-        Err(EthereumRuntimeError::Unimplemented)
+        // TODO: Implement a real EVM call here.
+        // For now it only implements a transfer of amount.
+        let amount = u256_to_alloy(&amount);
+        let mut to_account = StorageAccount::from_address(to)?;
+        let mut to_info = to_account.info(host)?;
+        to_info.balance = to_info.balance.checked_add(amount).ok_or_else(|| {
+            EthereumRuntimeError::Custom("Balance overflow".to_string())
+        })?;
+        to_account.set_info(host, to_info)?;
+        Ok(vec![])
     }
 }

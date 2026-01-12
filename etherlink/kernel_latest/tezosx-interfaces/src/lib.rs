@@ -1,5 +1,6 @@
 use std::error::Error;
 
+use primitive_types::U256;
 use tezos_evm_runtime::runtime::Runtime;
 
 pub trait RuntimeInterface {
@@ -15,5 +16,13 @@ pub trait RuntimeInterface {
     // This is a just a placeholder for now to show how the interface would look like.
     // TODO: Probably need to pass and return more data to initialize
     // a real operation when we will implement this.
-    fn call(&self, to: &Self::AddressType, data: &[u8]) -> Result<Vec<u8>, Self::Error>;
+    // Amounts should have been subtracted from the sender before calling this function.
+    fn call(
+        &self,
+        host: &mut impl Runtime,
+        from: &Self::AddressType,
+        to: &Self::AddressType,
+        amount: U256,
+        data: &[u8],
+    ) -> Result<Vec<u8>, Self::Error>;
 }

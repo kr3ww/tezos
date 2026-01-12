@@ -1,9 +1,11 @@
+use primitive_types::U256;
 use tezos_crypto_rs::{
     blake2b,
     hash::{ContractKt1Hash, HashTrait},
 };
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_protocol::contract::Contract;
+use tezos_smart_rollup_host::{path::PathError, runtime::RuntimeError};
 use thiserror::Error;
 
 pub struct TezosRuntime;
@@ -15,7 +17,27 @@ pub enum TezosRuntimeError {
     Unimplemented,
     #[error("Conversion error: {0}")]
     ConversionError(String),
+    #[error("Custom error: {0}")]
+    Custom(String),
+    #[error("Path error: {0}")]
+    Path(PathError),
+    #[error("Runtime error: {0}")]
+    Runtime(RuntimeError),
 }
+
+impl From<PathError> for TezosRuntimeError {
+    fn from(err: PathError) -> Self {
+        TezosRuntimeError::Path(err)
+    }
+}
+
+impl From<RuntimeError> for TezosRuntimeError {
+    fn from(err: RuntimeError) -> Self {
+        TezosRuntimeError::Runtime(err)
+    }
+}
+
+mod account;
 
 impl tezosx_interfaces::RuntimeInterface for TezosRuntime {
     type AddressType = Contract;
@@ -51,12 +73,24 @@ impl tezosx_interfaces::RuntimeInterface for TezosRuntime {
         ))
     }
 
+    // For now only implement transfers with implicit accounts.
     fn call(
         &self,
-        _to: &Self::AddressType,
+        host: &mut impl Runtime,
+        _from: &Self::AddressType,
+        to: &Self::AddressType,
+        amount: U256,
         _data: &[u8],
     ) -> Result<Vec<u8>, Self::Error> {
-        // Placeholder implementation
+        let to = match to {
+            Contract::Implicit(pkh) => pkh,
+            Contract::Originated(_) => return Err(TezosRuntimeError::Unimplemented),
+        };
+        let mut account = account::get_tezos_account_info_or_init(host, to)?;
+        account.balance = account.balance.checked_add(amount).ok_or_else(|| {
+            TezosRuntimeError::ConversionError("Balance overflow".to_string())
+        })?;
+        account::set_tezos_account_info(host, to, account)?;
         Err(TezosRuntimeError::Unimplemented)
     }
 }
