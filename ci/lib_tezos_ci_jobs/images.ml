@@ -281,4 +281,40 @@ module Images2 = struct
         base_image
         :: internal_deps
              base_image (* not tail-recursive but height should be < 10 *)
+
+  let job_internal_image ~__POS__ image =
+    match image with
+    | Upstream _ ->
+        failwith
+          "[job_internal_image] is applied to an upstream image. Should be \
+           applied only to internal image."
+    | Internal {image; base_image; dockerfile} ->
+        ignore base_image ;
+        (* TODO *)
+        Tezos_ci.job_docker_authenticated
+          ~__POS__
+          ~name:("images." ^ "TODO" (*name_of_dependent_image generic_image*))
+          ~stage:Tezos_ci.Stages.images
+          ~variables:
+            [
+              ("PRODUCED_IMAGE", "TODO" (*generic_image.image_name*));
+              ("BASE_IMAGE", "TODO" (*image_name_tag base_image*));
+              (* TODO check that PLATFORM is compatible with runner used in job *)
+              ("PLATFORM", string_of_platform image.platform);
+            ]
+          ~rules:
+            [
+              (let changes =
+                 Tezos_ci.Changeset.make
+                   [dockerfile; "scripts/ci/build-images.sh"]
+                 |> Tezos_ci.Changeset.encode
+               in
+               Gitlab_ci.Util.job_rule ~changes ~when_:On_success ());
+            ]
+            (* NB may not be supported with [matrix] *)
+          ~tag:
+            (match image.platform with
+            | Amd64 | Multi -> Gcp_very_high_cpu
+            | Arm64 -> Gcp_arm64)
+          [Printf.sprintf "scripts/ci/build-images.sh %s" dockerfile]
 end
