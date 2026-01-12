@@ -108,6 +108,7 @@ module Images_new = struct
     | Upstream image -> (image.image_name, image.image_tag)
     | Internal image -> (image.image_name, image.image_tag)
 
+  (* NB: not used presently *)
   let get_platform = function
     | Upstream _ ->
         Multi (* Always multi-platform images in Docker Hub AFAICT *)
@@ -127,7 +128,7 @@ module Images_new = struct
     ^ "-" ^ dependent_image.produced_image.image_tag
 
   let name_with_tag image_name image_tag =
-    string_of_image_name image_name ^ "-" ^ image_tag
+    string_of_image_name image_name ^ ":" ^ image_tag
 
   let produced_image_name_tag dependent_image =
     name_with_tag
