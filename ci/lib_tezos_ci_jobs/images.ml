@@ -120,6 +120,11 @@ module Images_new = struct
     dockerfile : string;
   }
 
+  let has_internal_dep ({base_image; _} : dependent_image) =
+    match base_image with Upstream _ -> false | Internal _ -> true
+
+  let has_upstream_dep = function img -> not (has_internal_dep img)
+
   (* let image_tag_of_dependent_image dependent_image = *)
   (*   dependent_image.produced_image.image_tag *)
 
@@ -169,6 +174,10 @@ let debian_homebrew : dependent_image =
     dockerfile = "images/base-images/Dockerfile.debian-homebrew";
   }
 
+(* Table that maps a dependent image to the job building it. Needed to
+   compute job dependencies. *)
+let image_jobs_tbl = Hashtbl.create 50
+
 let job_dependent_image ~__POS__ dependent_image =
   let platform = dependent_image.produced_image.platform in
   (* We are using an Amd64 runner in this job, thus cannot produce
@@ -200,10 +209,17 @@ let job_dependent_image ~__POS__ dependent_image =
     ~tag:Gcp_very_high_cpu
     [Printf.sprintf "scripts/ci/build-images.sh %s" dependent_image.dockerfile]
 
+let distros_jobs_tbl =
+  List.iter
+    (fun dependent_image ->
+      Hashtbl.add
+        image_jobs_tbl
+        dependent_image
+        (job_dependent_image ~__POS__ dependent_image))
+    (List.map distro_dependent_image Distros.distros_test)
+
 let distros_jobs =
-  List.map
-    (Fun.compose (job_dependent_image ~__POS__) distro_dependent_image)
-    Distros.distros_test
+  (Hashtbl.to_seq_values image_jobs_tbl |> List.of_seq)
   @ [job_dependent_image ~__POS__ debian_homebrew]
 
 (* TODO list
