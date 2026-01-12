@@ -191,7 +191,8 @@ let job_dependent_image ~__POS__ dependent_image =
     ~rules:
       [
         (let changes =
-           Tezos_ci.Changeset.make [dependent_image.dockerfile]
+           Tezos_ci.Changeset.make
+             [dependent_image.dockerfile; "scripts/ci/build-images.sh"]
            |> Tezos_ci.Changeset.encode
          in
          Gitlab_ci.Util.job_rule ~changes ~when_:On_success ());
@@ -208,7 +209,7 @@ let distros_jobs =
 (* TODO list
        - add debian-homebrew
        - add debian-rust
-       - polish changesets
+       - polish changesets and needs
        - explore if using matrix:parallel is possible w/o further extension in CIAO
        - test on protected branches and see if we can avoid using [protected_gcp] tag cf. [build-images.sh]
 
