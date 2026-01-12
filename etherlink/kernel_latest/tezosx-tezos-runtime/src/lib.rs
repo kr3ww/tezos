@@ -4,12 +4,19 @@ use tezos_crypto_rs::{
     hash::{ContractKt1Hash, HashTrait},
 };
 use tezos_evm_runtime::runtime::Runtime;
+use tezos_execution::{account_storage::TezlinkAccount, context::Context};
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::PublicKeyHash;
 use tezos_smart_rollup_host::{path::PathError, runtime::RuntimeError};
 use thiserror::Error;
 
-use crate::account::{get_tezos_account_info_or_init, set_tezos_account_info};
+use crate::{
+    account::{
+        get_tezos_account_info_or_init, narith_to_u256, set_tezos_account_info,
+        TEZOS_ACCOUNTS_PATH,
+    },
+    context::TezosRuntimeContext,
+};
 
 pub struct TezosRuntime;
 
@@ -23,21 +30,11 @@ pub enum TezosRuntimeError {
     #[error("Custom error: {0}")]
     Custom(String),
     #[error("Path error: {0}")]
-    Path(PathError),
+    Path(#[from] PathError),
     #[error("Runtime error: {0}")]
-    Runtime(RuntimeError),
-}
-
-impl From<PathError> for TezosRuntimeError {
-    fn from(err: PathError) -> Self {
-        TezosRuntimeError::Path(err)
-    }
-}
-
-impl From<RuntimeError> for TezosRuntimeError {
-    fn from(err: RuntimeError) -> Self {
-        TezosRuntimeError::Runtime(err)
-    }
+    Runtime(#[from] RuntimeError),
+    #[error("Storage error: {0}")]
+    Storage(#[from] tezos_storage::error::Error),
 }
 
 pub mod account;
@@ -86,16 +83,24 @@ impl tezosx_interfaces::RuntimeInterface for TezosRuntime {
         amount: U256,
         _data: &[u8],
     ) -> Result<Vec<u8>, Self::Error> {
-        let to = match to {
-            Contract::Implicit(pkh) => pkh,
-            Contract::Originated(_) => return Err(TezosRuntimeError::Unimplemented),
-        };
-        let mut account = account::get_tezos_account_info_or_init(host, to)?;
-        account.balance = account.balance.checked_add(amount).ok_or_else(|| {
-            TezosRuntimeError::ConversionError("Balance overflow".to_string())
-        })?;
-        account::set_tezos_account_info(host, to, account)?;
-        Ok(vec![])
+        match to {
+            Contract::Implicit(pkh) => {
+                let mut account = account::get_tezos_account_info_or_init(host, pkh)?;
+                account.balance =
+                    account.balance.checked_add(amount).ok_or_else(|| {
+                        TezosRuntimeError::ConversionError("Balance overflow".to_string())
+                    })?;
+                account::set_tezos_account_info(host, pkh, account)?;
+                Ok(vec![])
+            }
+            Contract::Originated(kt1) => {
+                // TODO: Have our own implementation of originated contracts.
+                let context = TezosRuntimeContext::from_root(&TEZOS_ACCOUNTS_PATH)?;
+                let originated_account = context.originated_from_kt1(kt1)?;
+                originated_account.add_balance(host, amount.as_u64())?;
+                Ok(vec![])
+            }
+        }
     }
 }
 
@@ -111,5 +116,16 @@ impl TezosRuntime {
             .checked_add(amount)
             .ok_or(TezosRuntimeError::Custom("Balance overflow".to_string()))?;
         set_tezos_account_info(host, pub_key_hash, info)
+    }
+
+    // Used for debug while we don't have our own originated account implementation.
+    pub fn get_originated_account_balance(
+        host: &mut impl Runtime,
+        kt1: &ContractKt1Hash,
+    ) -> Result<U256, TezosRuntimeError> {
+        let context = TezosRuntimeContext::from_root(&TEZOS_ACCOUNTS_PATH)?;
+        let originated_account = context.originated_from_kt1(kt1)?;
+        let balance = originated_account.balance(host)?;
+        Ok(narith_to_u256(&balance)?)
     }
 }

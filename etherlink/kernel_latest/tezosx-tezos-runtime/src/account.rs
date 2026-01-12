@@ -18,7 +18,7 @@ use tezos_smart_rollup_host::{
 use crate::TezosRuntimeError;
 
 // Path where Tezos accounts are stored.
-const TEZOS_ACCOUNTS_PATH: RefPath =
+pub(crate) const TEZOS_ACCOUNTS_PATH: RefPath =
     RefPath::assert_from(b"/evm/world_state/eth_accounts/tezos");
 
 // Path where all the infos of a Tezos contract are stored under the same key.

@@ -649,9 +649,9 @@ mod test {
 
         // Check the outcome of the transaction
         match execution_result.result {
-            ExecutionResult::Revert { .. } => (),
-            ExecutionResult::Halt { .. } | ExecutionResult::Success { .. } => {
-                panic!("Simple transfer should have reverted")
+            ExecutionResult::Success { .. } => (),
+            ExecutionResult::Halt { .. } | ExecutionResult::Revert { .. } => {
+                panic!("Simple transfer should have succeeded")
             }
         }
     }
@@ -718,17 +718,14 @@ mod test {
                 panic!("Transfer to implicit address should have succeeded")
             }
         }
-        let destination_pkh = match alias {
-            Contract::Implicit(pkh) => pkh,
-            _ => panic!("Expected implicit address alias"),
+        let destination_kt1 = match alias {
+            Contract::Originated(pkh) => pkh,
+            _ => panic!("Expected originated address alias"),
         };
-        let infos = tezosx_tezos_runtime::account::get_tezos_account_info(
-            &host,
-            &destination_pkh,
-        )
-        .unwrap()
-        .unwrap();
-        assert_eq!(infos.balance, primitive_types::U256::from(5));
+        let balance =
+            TezosRuntime::get_originated_account_balance(&mut host, &destination_kt1)
+                .unwrap();
+        assert_eq!(balance, primitive_types::U256::from(5));
     }
 
     #[test]
