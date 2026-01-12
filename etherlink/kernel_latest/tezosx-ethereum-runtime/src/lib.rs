@@ -1,8 +1,14 @@
-use alloy_primitives::{hex::FromHex, Address, Bytes, Keccak256, B256};
+use std::ops::Deref;
+
+use alloy_primitives::{hex::FromHex, Bytes, Keccak256, B256};
 use revm_etherlink::{
     helpers::legacy::u256_to_alloy,
     precompiles::constants::ALWAYS_REVERT_SOL_CONTRACT,
     storage::{code::CodeStorage, world_state_handler::StorageAccount},
+};
+use tezos_data_encoding::{
+    enc::BinWriter,
+    nom::{NomReader, NomResult},
 };
 use tezos_evm_runtime::runtime::Runtime;
 use tezosx_interfaces::RuntimeInterface;
@@ -17,25 +23,77 @@ pub enum EthereumRuntimeError {
     Unimplemented,
     #[error("Custom error: {0}")]
     Custom(String),
+    #[error("Internal error: {0}")]
+    InternalError(revm_etherlink::Error),
     #[error("Runtime error: {0}")]
-    RuntimeError(revm_etherlink::Error),
+    RuntimeError(tezos_smart_rollup_host::runtime::RuntimeError),
+    #[error("Path error: {0}")]
+    PathError(tezos_smart_rollup_host::path::PathError),
 }
 
 impl From<revm_etherlink::Error> for EthereumRuntimeError {
     fn from(err: revm_etherlink::Error) -> Self {
+        EthereumRuntimeError::InternalError(err)
+    }
+}
+
+impl From<tezos_smart_rollup_host::runtime::RuntimeError> for EthereumRuntimeError {
+    fn from(err: tezos_smart_rollup_host::runtime::RuntimeError) -> Self {
         EthereumRuntimeError::RuntimeError(err)
     }
 }
 
+impl From<tezos_smart_rollup_host::path::PathError> for EthereumRuntimeError {
+    fn from(err: tezos_smart_rollup_host::path::PathError) -> Self {
+        EthereumRuntimeError::PathError(err)
+    }
+}
+
+// Implemented because we can't implement it for alloy_primitives::Address directly.
+pub struct Address(pub alloy_primitives::Address);
+
+impl BinWriter for Address {
+    fn bin_write(
+        &self,
+        output: &mut Vec<u8>,
+    ) -> Result<(), tezos_data_encoding::enc::BinError> {
+        output.extend_from_slice(&self.0 .0 .0);
+        Ok(())
+    }
+}
+
+impl NomReader<'_> for Address {
+    fn nom_read(input: &[u8]) -> NomResult<'_, Address> {
+        let (input, bytes) = nom::bytes::complete::take(20usize)(input)?;
+        let mut addr = [0u8; 20];
+        addr.copy_from_slice(bytes);
+        Ok((input, Address(alloy_primitives::Address::from(addr))))
+    }
+}
+
+impl From<alloy_primitives::Address> for Address {
+    fn from(addr: alloy_primitives::Address) -> Self {
+        Address(addr)
+    }
+}
+
+impl Deref for Address {
+    type Target = alloy_primitives::Address;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
 impl RuntimeInterface for EthereumRuntime {
-    type AddressType = Address;
+    type AddressType<'a> = Address;
     type Error = EthereumRuntimeError;
 
     fn generate_alias(
         &self,
         host: &mut impl Runtime,
         native_address: &[u8],
-    ) -> Result<Self::AddressType, Self::Error> {
+    ) -> Result<Self::AddressType<'_>, Self::Error> {
         let bytes = match native_address.len() {
             20 => {
                 let mut addr = [0u8; 20];
@@ -56,7 +114,7 @@ impl RuntimeInterface for EthereumRuntime {
         let mut hasher = Keccak256::new();
         hasher.update(bytes);
         let hash = hasher.finalize();
-        let alias = Address::from_slice(&hash[0..20]);
+        let alias = alloy_primitives::Address::from_slice(&hash[0..20]);
         // TODO: Launch a real EVM invocation to set up the contract properly.
         let mut account = StorageAccount::from_address(&alias)?;
         let mut info = account.info(host)?;
@@ -76,14 +134,14 @@ impl RuntimeInterface for EthereumRuntime {
         .map_err(|e| {
             EthereumRuntimeError::Custom(format!("Failed to store code: {e}"))
         })?;
-        Ok(alias)
+        Ok(Address(alias))
     }
 
     fn call(
         &self,
         host: &mut impl Runtime,
-        _from: &Self::AddressType,
-        to: &Self::AddressType,
+        _from: &Self::AddressType<'_>,
+        to: &Self::AddressType<'_>,
         amount: primitive_types::U256,
         _data: &[u8],
     ) -> Result<Vec<u8>, Self::Error> {

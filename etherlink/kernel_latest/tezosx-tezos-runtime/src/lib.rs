@@ -5,8 +5,11 @@ use tezos_crypto_rs::{
 };
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_protocol::contract::Contract;
+use tezos_smart_rollup::types::PublicKeyHash;
 use tezos_smart_rollup_host::{path::PathError, runtime::RuntimeError};
 use thiserror::Error;
+
+use crate::account::{get_tezos_account_info_or_init, set_tezos_account_info};
 
 pub struct TezosRuntime;
 
@@ -37,17 +40,18 @@ impl From<RuntimeError> for TezosRuntimeError {
     }
 }
 
-mod account;
+pub mod account;
+pub mod context;
 
 impl tezosx_interfaces::RuntimeInterface for TezosRuntime {
-    type AddressType = Contract;
+    type AddressType<'a> = Contract;
     type Error = TezosRuntimeError;
 
     fn generate_alias(
         &self,
         _host: &mut impl Runtime,
         native_address: &[u8],
-    ) -> Result<Self::AddressType, Self::Error> {
+    ) -> Result<Self::AddressType<'_>, Self::Error> {
         let bytes = match native_address.len() {
             22 => {
                 let mut addr = [0u8; 22];
@@ -56,7 +60,7 @@ impl tezosx_interfaces::RuntimeInterface for TezosRuntime {
             }
             0..22 => {
                 let mut addr = [0u8; 22];
-                addr[20 - native_address.len()..].copy_from_slice(native_address);
+                addr[22 - native_address.len()..].copy_from_slice(native_address);
                 addr
             }
             23.. => {
@@ -77,8 +81,8 @@ impl tezosx_interfaces::RuntimeInterface for TezosRuntime {
     fn call(
         &self,
         host: &mut impl Runtime,
-        _from: &Self::AddressType,
-        to: &Self::AddressType,
+        _from: &Self::AddressType<'_>,
+        to: &Self::AddressType<'_>,
         amount: U256,
         _data: &[u8],
     ) -> Result<Vec<u8>, Self::Error> {
@@ -91,6 +95,21 @@ impl tezosx_interfaces::RuntimeInterface for TezosRuntime {
             TezosRuntimeError::ConversionError("Balance overflow".to_string())
         })?;
         account::set_tezos_account_info(host, to, account)?;
-        Err(TezosRuntimeError::Unimplemented)
+        Ok(vec![])
+    }
+}
+
+impl TezosRuntime {
+    pub fn add_balance(
+        host: &mut impl Runtime,
+        pub_key_hash: &PublicKeyHash,
+        amount: U256,
+    ) -> Result<(), TezosRuntimeError> {
+        let mut info = get_tezos_account_info_or_init(host, pub_key_hash)?;
+        info.balance = info
+            .balance
+            .checked_add(amount)
+            .ok_or(TezosRuntimeError::Custom("Balance overflow".to_string()))?;
+        set_tezos_account_info(host, pub_key_hash, info)
     }
 }

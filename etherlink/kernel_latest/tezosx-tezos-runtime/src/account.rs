@@ -6,7 +6,9 @@ use tezos_ethereum::rlp_helpers::{
     append_u256_le, append_u64_le, decode_field_u256_le, decode_field_u64_le,
 };
 use tezos_evm_runtime::runtime::Runtime;
-use tezos_execution::account_storage::TezlinkAccount;
+use tezos_execution::account_storage::{
+    Manager, TezlinkAccount, TezosImplicitAccount as TezosImplicitAccountTrait,
+};
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup_host::{
     path::{concat, OwnedPath, RefPath},
@@ -181,5 +183,120 @@ impl TezlinkAccount for TezosImplicitAccount {
             .map_err(|e| tezos_storage::error::Error::TcError(format!("{e}")))?;
         set_tezos_account_info(host, &self.pkh, info)
             .map_err(|e| tezos_storage::error::Error::TcError(format!("{e}")))
+    }
+}
+
+impl TezosImplicitAccountTrait for TezosImplicitAccount {
+    fn pkh(&self) -> &PublicKeyHash {
+        &self.pkh
+    }
+
+    fn counter(
+        &self,
+        host: &impl Runtime,
+    ) -> Result<Narith, tezos_storage::error::Error> {
+        match get_tezos_account_info(host, &self.pkh) {
+            Ok(Some(info)) => Ok(Narith::from(info.nonce)),
+            Ok(None) => Ok(Narith::from(0u64)),
+            Err(e) => Err(tezos_storage::error::Error::NomReadError(format!("{e}"))),
+        }
+    }
+
+    fn set_counter(
+        &self,
+        host: &mut impl Runtime,
+        counter: &Narith,
+    ) -> Result<(), tezos_storage::error::Error> {
+        let mut info = get_tezos_account_info_or_init(host, &self.pkh)
+            .map_err(|e| tezos_storage::error::Error::NomReadError(format!("{e}")))?;
+        info.nonce = counter
+            .0
+            .clone()
+            .try_into()
+            .map_err(|e| tezos_storage::error::Error::NomReadError(format!("{e}")))?;
+        set_tezos_account_info(host, &self.pkh, info)
+            .map_err(|e| tezos_storage::error::Error::NomReadError(format!("{e}")))
+    }
+
+    fn manager(
+        &self,
+        host: &impl Runtime,
+    ) -> Result<Manager, tezos_storage::error::Error> {
+        let info = get_tezos_account_info(host, &self.pkh)
+            .map_err(|e| tezos_storage::error::Error::NomReadError(format!("{e}")))?;
+        match info {
+            Some(info) => match info.pub_key {
+                Some(pk) => Ok(Manager::Revealed(pk)),
+                None => Ok(Manager::NotRevealed(self.pkh.clone())),
+            },
+            None => Ok(Manager::NotRevealed(self.pkh.clone())),
+        }
+    }
+
+    fn set_manager_pk_hash_internal(
+        &self,
+        _host: &mut impl Runtime,
+        _public_key_hash: &PublicKeyHash,
+    ) -> Result<(), tezos_storage::error::Error> {
+        // In TezosX, we do not need this function which is used in Tezlink
+        // only for backward compatibility.
+        Ok(())
+    }
+
+    fn set_manager_public_key(
+        &self,
+        host: &mut impl Runtime,
+        public_key: &tezos_smart_rollup::types::PublicKey,
+    ) -> Result<(), tezos_storage::error::Error> {
+        let mut info = get_tezos_account_info_or_init(host, &self.pkh)
+            .map_err(|e| tezos_storage::error::Error::NomReadError(format!("{e}")))?;
+        info.pub_key = Some(public_key.clone());
+        set_tezos_account_info(host, &self.pkh, info)
+            .map_err(|e| tezos_storage::error::Error::NomReadError(format!("{e}")))
+    }
+
+    fn allocated(
+        &self,
+        host: &impl Runtime,
+    ) -> Result<bool, tezos_storage::error::Error> {
+        match get_tezos_account_info(host, &self.pkh) {
+            Ok(Some(_)) => Ok(true),
+            Ok(None) => Ok(false),
+            Err(e) => Err(tezos_storage::error::Error::NomReadError(format!("{e}"))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::str::FromStr;
+
+    use crate::account::narith_to_u256;
+    use primitive_types::U256;
+    use tezos_data_encoding::types::Narith;
+
+    #[test]
+    fn convert_narith_u256() {
+        let narith = Narith::from(123456789u64);
+        let u256_value = narith_to_u256(&narith).unwrap();
+        assert_eq!(u256_value.low_u64(), 123456789u64);
+    }
+
+    #[test]
+    fn convert_u256_narith() {
+        let big_value = U256::from_dec_str("123456789012345678901234567890").unwrap();
+        let narith_value = super::u256_to_narith(&big_value);
+        let expected_narith = Narith(
+            num_bigint::BigUint::from_str("123456789012345678901234567890").unwrap(),
+        );
+        assert_eq!(narith_value, expected_narith);
+    }
+
+    #[test]
+    fn narith_u256_overflow() {
+        let u256_value = U256::MAX;
+        let narith_value = super::u256_to_narith(&u256_value);
+        let narith_value = Narith(narith_value.0 + num_bigint::BigUint::from(1u64));
+        let _ = narith_to_u256(&narith_value).expect_err("Should error on overflow");
     }
 }

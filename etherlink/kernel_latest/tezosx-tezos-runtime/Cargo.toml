@@ -21,6 +21,7 @@ tezosx-interfaces.workspace = true
 tezos-evm-runtime.workspace = true
 tezos_crypto_rs.workspace = true
 tezos-protocol.workspace = true
+tezos-smart-rollup.workspace = true
 tezos-smart-rollup-host.workspace = true
 tezos-execution.workspace = true
 tezos_data_encoding.workspace = true

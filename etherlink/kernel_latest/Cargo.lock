@@ -1211,6 +1211,8 @@ dependencies = [
  "tezos_data_encoding",
  "tezos_ethereum_latest",
  "tezos_tezlink_latest",
+ "tezosx-interfaces",
+ "tezosx-tezos-runtime",
  "thiserror 1.0.69",
  "tracing",
 ]
@@ -2528,6 +2530,8 @@ dependencies = [
  "tezos_crypto_rs",
  "tezos_data_encoding",
  "tezos_ethereum_latest",
+ "tezosx-interfaces",
+ "tezosx-tezos-runtime",
  "thiserror 1.0.69",
  "tracing",
 ]
@@ -3473,9 +3477,12 @@ name = "tezosx-ethereum-runtime"
 version = "0.1.0"
 dependencies = [
  "alloy-primitives",
+ "nom",
  "primitive-types",
  "revm-etherlink",
  "tezos-evm-runtime-latest",
+ "tezos-smart-rollup-host",
+ "tezos_data_encoding",
  "tezosx-interfaces",
  "thiserror 1.0.69",
 ]
@@ -3486,6 +3493,7 @@ version = "0.1.0"
 dependencies = [
  "primitive-types",
  "tezos-evm-runtime-latest",
+ "tezos_data_encoding",
 ]
 
 [[package]]
@@ -3498,6 +3506,7 @@ dependencies = [
  "tezos-evm-runtime-latest",
  "tezos-execution-latest",
  "tezos-protocol",
+ "tezos-smart-rollup",
  "tezos-smart-rollup-host",
  "tezos-storage-latest",
  "tezos_crypto_rs",

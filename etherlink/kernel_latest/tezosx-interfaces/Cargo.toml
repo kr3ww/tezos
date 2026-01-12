@@ -9,6 +9,7 @@ edition = "2021"
 license = "MIT"
 
 [dependencies]
+tezos_data_encoding.workspace = true
 tezos-evm-runtime.workspace = true
 primitive-types.workspace = true
 
