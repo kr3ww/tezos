@@ -203,10 +203,12 @@ let distros_jobs =
   List.map
     (Fun.compose (job_dependent_image ~__POS__) distro_dependent_image)
     Distros.distros_test
+  @ [job_dependent_image ~__POS__ debian_homebrew]
 
 (* TODO list
        - add debian-homebrew
        - add debian-rust
+       - polish changesets
        - explore if using matrix:parallel is possible w/o further extension in CIAO
        - test on protected branches and see if we can avoid using [protected_gcp] tag cf. [build-images.sh]
 
