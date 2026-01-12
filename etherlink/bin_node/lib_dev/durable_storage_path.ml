@@ -216,13 +216,13 @@ module Indexes = struct
 end
 
 module Transaction_receipt = struct
-  let receipts = World_state.make "/transactions_receipts"
+  let receipts = World_state.make "/blocks/current/transactions_receipts"
 
   let receipt (Hash (Hex tx_hash)) = receipts ^ "/" ^ tx_hash
 end
 
 module Transaction_object = struct
-  let objects = World_state.make "/transactions_objects"
+  let objects = World_state.make "/blocks/current/transactions_objects"
 
   let object_ (Hash (Hex tx_hash)) = objects ^ "/" ^ tx_hash
 end
