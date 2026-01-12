@@ -171,11 +171,7 @@ let job_dependent_image ~__POS__ dependent_image =
          Gitlab_ci.Util.job_rule ~changes ~when_:On_success ());
       ]
     ~tag:Gcp_very_high_cpu
-    [
-      Printf.sprintf
-        "scripts/ci/build-distro-images.sh %s"
-        dependent_image.dockerfile;
-    ]
+    [Printf.sprintf "scripts/ci/build-images.sh %s" dependent_image.dockerfile]
 
 let distros_jobs =
   List.map

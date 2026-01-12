@@ -45,7 +45,7 @@ images.debian-stable:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - scripts/ci/build-distro-images.sh images/base-images/Dockerfile.debian
+  - scripts/ci/build-images.sh images/base-images/Dockerfile.debian
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -53,8 +53,8 @@ images.debian-stable:
   - docker:${DOCKER_VERSION}-dind
   variables:
     DOCKER_VERSION: 24.0.7
-    IMAGE_NAME: debian
-    IMAGE_TAG: stable
+    PRODUCED_IMAGE: debian-stable
+    BASE_IMAGE: debian-stable
 
 images.ubuntu-25.10:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
@@ -74,7 +74,7 @@ images.ubuntu-25.10:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - scripts/ci/build-distro-images.sh images/base-images/Dockerfile.debian
+  - scripts/ci/build-images.sh images/base-images/Dockerfile.debian
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -82,8 +82,8 @@ images.ubuntu-25.10:
   - docker:${DOCKER_VERSION}-dind
   variables:
     DOCKER_VERSION: 24.0.7
-    IMAGE_NAME: ubuntu
-    IMAGE_TAG: "25.10"
+    PRODUCED_IMAGE: ubuntu-25.10
+    BASE_IMAGE: ubuntu-25.10
 
 images.fedora-43:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
@@ -103,7 +103,7 @@ images.fedora-43:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - scripts/ci/build-distro-images.sh images/base-images/Dockerfile.rpm
+  - scripts/ci/build-images.sh images/base-images/Dockerfile.rpm
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -111,8 +111,8 @@ images.fedora-43:
   - docker:${DOCKER_VERSION}-dind
   variables:
     DOCKER_VERSION: 24.0.7
-    IMAGE_NAME: fedora
-    IMAGE_TAG: "43"
+    PRODUCED_IMAGE: fedora-43
+    BASE_IMAGE: fedora-43
 
 images.rockylinux/rockylinux-8:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
@@ -132,7 +132,7 @@ images.rockylinux/rockylinux-8:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - scripts/ci/build-distro-images.sh images/base-images/Dockerfile.rpm
+  - scripts/ci/build-images.sh images/base-images/Dockerfile.rpm
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -140,5 +140,5 @@ images.rockylinux/rockylinux-8:
   - docker:${DOCKER_VERSION}-dind
   variables:
     DOCKER_VERSION: 24.0.7
-    IMAGE_NAME: rockylinux/rockylinux
-    IMAGE_TAG: "8"
+    PRODUCED_IMAGE: rockylinux/rockylinux-8
+    BASE_IMAGE: rockylinux/rockylinux-8
