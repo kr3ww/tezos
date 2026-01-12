@@ -100,7 +100,7 @@ let loop_sequencer (type f) multichain
         ~evm_node_endpoint
         ~rpc_timeout
         ~next_blueprint_number:head.next_blueprint_number
-        ~instant_confirmations:false
+        ~instant_confirmations
         ~on_new_blueprint:(fun (Qty number) blueprint ~expected_block_hash:_ ->
           let*! {next_blueprint_number = Qty expected_number; _} =
             Evm_context.head_info ()
@@ -135,9 +135,17 @@ let loop_sequencer (type f) multichain
           else return (`Restart_from (Ethereum_types.Qty expected_number)))
         ~on_finalized_levels:(fun
             ~l1_level:_ ~start_l2_level:_ ~end_l2_level:_ -> return_unit)
-        ~on_next_block_info:(fun _ _ -> return_unit)
-        ~on_inclusion:(fun _ _ -> return_unit)
-        ~on_dropped:(fun _ _ -> return_unit)
+        ~on_next_block_info:(fun timestamp number ->
+          Broadcast.notify_next_block_info timestamp number ;
+          let*! () = Events.next_block_info timestamp number in
+          return_unit)
+        ~on_inclusion:(fun (txn : Broadcast.transaction) hash ->
+          Broadcast.notify_inclusion txn hash ;
+          let*! () = Events.inclusion hash in
+          return_unit)
+        ~on_dropped:(fun hash reason ->
+          Broadcast.notify_transaction_result {hash; result = Error reason} ;
+          return_unit)
         ()
   | _ -> (
       match time_between_blocks with
