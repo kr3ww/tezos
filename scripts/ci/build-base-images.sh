@@ -11,6 +11,7 @@ LATEST_TAG_GENERIC="${CI_COMMIT_REF_SLUG}"
 ## Build multi-arch Docker image
 gcp="${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$DISTRIBUTION:$RELEASE-${LATEST_TAG}"
 gcp_generic="${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$DISTRIBUTION:$RELEASE-${LATEST_TAG_GENERIC}"
+# TODO can it be removed?
 protected_gcp="${GCP_PROTECTED_REGISTRY}/tezos/tezos/$DISTRIBUTION:$RELEASE"
 
 # Native vs emulated build.
@@ -25,7 +26,7 @@ case "${PLATFORM:-}" in
   : nop
   ;;
 "linux/amd64,linux/arm64")
-  # Cross-platform emulator collection
+  # Cross-platform emulator collection to build in one go multi-platform images
   # We cannot make this installation permanent inside the GitLab
   # executor GCP image yet
   # https://github.com/tonistiigi/binfmt/issues/75
