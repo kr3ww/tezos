@@ -5253,4 +5253,84 @@ mod tests {
             .expect("Typecheck value should succeed");
         assert_eq!(typed_storage, TypedValue::Bool(false));
     }
+
+    #[test]
+    fn validate_consumes_block_gas_on_success() {
+        let mut host = MockKernelHost::default();
+        let source = bootstrap1();
+        init_account(&mut host, &source.pkh, 50);
+
+        let gas_limit = 1000u64;
+        let milli_gas_limit = gas_limit as u32 * 1000;
+        let operation = make_reveal_operation(15, 1, gas_limit, 5, source);
+
+        let mut block_gas = TezlinkBlockGas::reset();
+        let level = 0u32.into();
+        let now = 0i64.into();
+        let chain_id = HashTrait::try_from_bytes(&[0, 0, 0, 0]).unwrap();
+        let mut block_ctx = BlockCtx {
+            level: &level,
+            now: &now,
+            chain_id: &chain_id,
+            block_gas: &mut block_gas,
+        };
+
+        let receipts = validate_and_apply_operation(
+            &mut host,
+            &context::TezlinkContext::init_context(),
+            OperationHash(H256::zero()),
+            operation,
+            &mut block_ctx,
+            false,
+        )
+        .expect("validate_and_apply_operation should not have failed");
+
+        assert!(receipts[0].receipt.is_applied());
+        assert_eq!(
+            block_ctx.block_gas.remaining_gas(),
+            TezlinkBlockGas::MAX_LIMIT - milli_gas_limit
+        );
+    }
+
+    #[test]
+    fn validate_rejects_when_block_gas_too_low() {
+        let mut host = MockKernelHost::default();
+        let source = bootstrap1();
+        init_account(&mut host, &source.pkh, 50);
+
+        let gas_limit = 1000u64;
+        let operation = make_reveal_operation(15, 1, gas_limit, 5, source);
+
+        let mut block_gas = TezlinkBlockGas::start(500_000);
+
+        let level = 0u32.into();
+        let now = 0i64.into();
+        let chain_id = HashTrait::try_from_bytes(&[0, 0, 0, 0]).unwrap();
+        let mut block_ctx = BlockCtx {
+            level: &level,
+            now: &now,
+            chain_id: &chain_id,
+            block_gas: &mut block_gas,
+        };
+
+        let result = validate_and_apply_operation(
+            &mut host,
+            &context::TezlinkContext::init_context(),
+            OperationHash(H256::zero()),
+            operation,
+            &mut block_ctx,
+            false,
+        );
+
+        let expected = format!(
+            "Operation cannot fit in block: operation gas limit ({}) exceeds remaining block gas ({})",
+            gas_limit, 500
+        );
+        assert_eq!(
+            result,
+            Err(OperationError::Validation(ValidityError::GasLimitSetError(
+                expected
+            )))
+        );
+    }
 }

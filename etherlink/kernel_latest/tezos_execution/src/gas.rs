@@ -14,12 +14,14 @@ use tezos_data_encoding::types::Narith;
 use tezos_smart_rollup::types::PublicKey;
 use thiserror::Error;
 
+#[cfg_attr(test, derive(Eq, PartialEq, Debug))]
 pub struct TezlinkOperationGas {
     limit: u32,
     pub current: gas::Gas,
 }
 
 /// Every error should express the gas in unit (1 gas unit = 1000 milligas).
+#[cfg_attr(test, derive(Eq, PartialEq))]
 #[derive(Debug, Error)]
 pub enum GasLimitError {
     #[error(
@@ -160,8 +162,9 @@ impl Default for TezlinkOperationGas {
 ///   block gas budget.
 /// - The actual gas used during execution may be lower, but the unused portion
 ///   is not returned to the block.
+#[cfg_attr(test, derive(Eq, PartialEq, Debug))]
 pub struct TezlinkBlockGas {
-    pub remaining: gas::Gas,
+    remaining: gas::Gas,
 }
 
 impl TezlinkBlockGas {
@@ -196,5 +199,122 @@ impl TezlinkBlockGas {
         operation_gas: &TezlinkOperationGas,
     ) -> Result<(), OutOfGas> {
         self.remaining.consume(operation_gas.limit)
+    }
+
+    #[cfg(test)]
+    pub fn start(remaining: u32) -> Self {
+        Self {
+            remaining: gas::Gas::new(remaining),
+        }
+    }
+
+    #[cfg(test)]
+    pub fn remaining_gas(&self) -> u32 {
+        self.remaining.milligas()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use num_bigint::BigUint;
+
+    #[test]
+    fn start_allows_operation_that_fits_block() {
+        let block_gas = TezlinkBlockGas::reset();
+        let operation_limit = Narith::from(1u64);
+
+        let operation_gas =
+            TezlinkOperationGas::start(&operation_limit, &block_gas).unwrap();
+
+        assert_eq!(operation_gas.limit, 1_000);
+        assert_eq!(block_gas.remaining.milligas(), TezlinkBlockGas::MAX_LIMIT);
+    }
+
+    #[test]
+    fn start_rejects_too_high_limit() {
+        let block_gas = TezlinkBlockGas::reset();
+        let limit = Narith::from((TezlinkOperationGas::MAX_LIMIT / 1000 + 1) as u64);
+
+        let err = TezlinkOperationGas::start(&limit, &block_gas).unwrap_err();
+
+        assert_eq!(
+            err,
+            GasLimitError::GasLimitTooHigh(
+                TezlinkOperationGas::MAX_LIMIT / 1000,
+                BigUint::from(TezlinkOperationGas::MAX_LIMIT / 1000 + 1),
+            )
+        );
+    }
+
+    #[test]
+    fn start_rejects_operation_cannot_fit_in_block() {
+        let block_gas = TezlinkBlockGas {
+            remaining: gas::Gas::new(1_000),
+        };
+        let limit = Narith::from(2u64);
+
+        let err = TezlinkOperationGas::start(&limit, &block_gas).unwrap_err();
+
+        assert_eq!(err, GasLimitError::OperationCannotFitInBlock(1, 2));
+    }
+
+    #[test]
+    fn consume_limit_in_block_reduces_remaining() {
+        let mut block_gas = TezlinkBlockGas::reset();
+        let operation_limit = Narith::from(2u64);
+        let operation_gas =
+            TezlinkOperationGas::start(&operation_limit, &block_gas).unwrap();
+
+        block_gas.consume_limit_in_block(&operation_gas).unwrap();
+
+        assert_eq!(
+            block_gas.remaining.milligas(),
+            TezlinkBlockGas::MAX_LIMIT - 2_000
+        );
+    }
+
+    #[test]
+    fn consume_limit_in_block_returns_out_of_gas() {
+        let mut block_gas = TezlinkBlockGas {
+            remaining: gas::Gas::new(1_000),
+        };
+        let operation_limit = Narith::from(1u64);
+        let operation_gas =
+            TezlinkOperationGas::start(&operation_limit, &block_gas).unwrap();
+
+        block_gas.remaining.consume(600).unwrap();
+
+        let consume_result = block_gas.consume_limit_in_block(&operation_gas);
+        assert_eq!(consume_result, Err(OutOfGas));
+    }
+
+    #[test]
+    fn milligas_consumed_by_operation_resets_limit() {
+        let block_gas = TezlinkBlockGas::reset();
+        let operation_limit = Narith::from(3u64);
+        let mut operation_gas =
+            TezlinkOperationGas::start(&operation_limit, &block_gas).unwrap();
+
+        operation_gas.consume(Cost(1_000)).unwrap();
+
+        let consumed = operation_gas.milligas_consumed_by_operation();
+        assert_eq!(consumed, Narith::from(1_000u64));
+        assert_eq!(operation_gas.limit, 2_000);
+
+        let consumed_again = operation_gas.milligas_consumed_by_operation();
+        assert_eq!(consumed_again, Narith::from(0u64));
+        assert_eq!(operation_gas.limit, 2_000);
+    }
+
+    #[test]
+    fn consume_returns_out_of_gas() {
+        let block_gas = TezlinkBlockGas::reset();
+        let operation_limit = Narith::from(1u64);
+        let mut operation_gas =
+            TezlinkOperationGas::start(&operation_limit, &block_gas).unwrap();
+
+        let consume_result = operation_gas.consume(Cost(2_000));
+        assert_eq!(consume_result, Err(OutOfGas));
     }
 }

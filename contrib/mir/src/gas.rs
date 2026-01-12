@@ -7,7 +7,7 @@
 use num_bigint::{BigInt, BigUint};
 
 /// Structure carrying the remaining gas amount.
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Gas {
     milligas_amount: Option<u32>,
 }
