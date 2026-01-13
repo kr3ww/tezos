@@ -11,7 +11,7 @@ depends: [
   "dune" { >= "3.11.1" }
   "ocaml" { >= "4.14" }
   "bls12-381"
-  "aches" { >= "1.1.0" }
+  "aches" { >= "1.2.0" }
   "caqti-driver-postgresql" { >= "2.0.1" }
   "caqti-driver-sqlite3" { >= "2.0.1" & < "2.2.0" }
   "caqti-lwt" { >= "2.0.1" }
