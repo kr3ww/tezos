@@ -420,6 +420,22 @@ module Packaging = struct
 *)
   type repository_pipeline = Full | Partial | Release
 
+  type distribution = Debian | Ubuntu | Fedora | Rockylinux
+
+  let string_of_distribution = function
+    | Debian -> "debian"
+    | Ubuntu -> "ubuntu"
+    | Fedora -> "fedora"
+    | Rockylinux -> "rockylinux"
+
+  let releases = function
+    | Debian, Full -> ["unstable"; "bookworm"; "trixie"]
+    | Debian, (Partial | Release) -> ["bookworm"; "trixie"]
+    | Ubuntu, _ -> ["jammy"; "noble"; "plucky"]
+    | Fedora, Partial -> ["39"]
+    | Fedora, (Full | Release) -> ["39"; "42"]
+    | Rockylinux, (Full | Partial | Release) -> ["9.3"]
+
   (** Return a tuple (ARCHITECTURES, <archs>) based on the type
     of repository pipeline. *)
   let archs_variables pipeline =
@@ -438,14 +454,14 @@ module Packaging = struct
       sf
         "${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/%s-%s-$RELEASE"
         kind
-        distribution )
+        (string_of_distribution distribution) )
     (* this second variable is for a read only registry and we want it to be
             tezos/tezos *)
     :: ( "DEP_IMAGE_PROTECTED",
          sf
            "${GCP_PROTECTED_REGISTRY}/tezos/tezos/%s-%s-$RELEASE"
            kind
-           distribution )
+           (string_of_distribution distribution) )
     :: add
 
   let make_job_build_packages ~__POS__ ?timeout ?(limit_dune_build_jobs = false)
@@ -464,7 +480,9 @@ module Packaging = struct
       ~dependencies
       ?timeout
       ~tag:Dynamic
-      ~artifacts:(artifacts [sf "packages/%s/$RELEASE" distribution])
+      ~artifacts:
+        (artifacts
+           [sf "packages/%s/$RELEASE" (string_of_distribution distribution)])
       [
         (* This is a hack to enable Cargo networking for jobs in child pipelines.
 
