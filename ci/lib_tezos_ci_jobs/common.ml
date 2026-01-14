@@ -434,15 +434,16 @@ module Packaging = struct
     ]
 
   let make_variables ?(kind = "build") add =
-    ("FLAVOUR", kind)
-    :: ( "DEP_IMAGE",
-         "${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE"
-       )
-       (* this second variable is for a read only registry and we want it to be
+    ( "DEP_IMAGE",
+      sf
+        "${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/%s-$DISTRIBUTION-$RELEASE"
+        kind )
+    (* this second variable is for a read only registry and we want it to be
             tezos/tezos *)
     :: ( "DEP_IMAGE_PROTECTED",
-         "${GCP_PROTECTED_REGISTRY}/tezos/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE"
-       )
+         sf
+           "${GCP_PROTECTED_REGISTRY}/tezos/tezos/%s-$DISTRIBUTION-$RELEASE"
+           kind )
     :: add
 
   let make_job_build_packages ~__POS__ ?timeout ?(limit_dune_build_jobs = false)
@@ -496,7 +497,7 @@ module Packaging = struct
            ~kind:"systemd-tests"
            [("DISTRIBUTION", distribution); ("BASE_IMAGE", base_image)])
       ~parallel:(Matrix matrix)
-      ~tag:Dynamic
+      ~tag:Dynamic (* FIXME in fact $TAGS used in matrix *)
       script
 
   (* FIXME [base_image] is a string. Should have type [Tezos_ci.Image.t] *)
