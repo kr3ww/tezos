@@ -246,9 +246,6 @@ end
 module Image : sig
   (** A registered Docker image in which a job can execute. *)
   type t
-
-  (** Register an external image of the given [image_path]. *)
-  val mk_external : image_path:string -> t
 end
 
 (** Changesets are used to specify [changes:] clauses in rules.

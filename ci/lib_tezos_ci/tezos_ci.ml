@@ -667,6 +667,7 @@ module Image = struct
   (* Track image builders to avoid name collisions. *)
   let image_builders : (string, tezos_job) Hashtbl.t = Hashtbl.create 5
 
+  (** Register an external image of the given [image_path]. *)
   let mk_external ~image_path : t = External (Image image_path)
 
   (** Register internal image for [image_path] built by [image_builder_amd64].
