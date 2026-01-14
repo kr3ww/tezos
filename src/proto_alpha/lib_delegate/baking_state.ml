@@ -467,6 +467,7 @@ type forge_event =
   | Attestation_ready of signed_consensus_vote
 
 type automaton_state = {
+  name : string;
   cctxt : Protocol_client_context.full;
   constants : Constants.t;
   validation_mode : validation_mode;

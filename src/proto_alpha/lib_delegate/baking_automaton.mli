@@ -83,6 +83,15 @@ val create_loop_state :
   Operation_worker.t ->
   loop_state
 
+val create_initial_automaton_state :
+  ?canceler:Lwt_canceler.t ->
+  constants:Constants.t ->
+  chain:Chain_services.chain ->
+  chain_id:Chain_id.t ->
+  Baking_configuration.t ->
+  Protocol_client_context.full ->
+  (automaton_state, tztrace) result Lwt.t
+
 (** [create_initial_state context ?synchronize chain baking_configuration
     operation_worker dal_attestable_slots_worker current_proposal ?constants consensus_keys]
     creates an initial {!Baking_state.t} by initializing a

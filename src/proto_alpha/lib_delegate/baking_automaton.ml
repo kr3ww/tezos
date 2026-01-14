@@ -589,6 +589,42 @@ let may_initialise_with_latest_proposal_pqc state =
                 };
             })
 
+let create_round_durations constants =
+  let first_round_duration =
+    constants.Constants.parametric.minimal_block_delay
+  in
+  let delay_increment_per_round =
+    constants.parametric.delay_increment_per_round
+  in
+  Environment.wrap_tzresult
+    (Round.Durations.create ~first_round_duration ~delay_increment_per_round)
+
+let create_initial_automaton_state ?canceler ~constants ~chain ~chain_id
+    (config : Baking_configuration.t) cctxt =
+  let name = Uri.to_string cctxt#base in
+  let open Lwt_result_syntax in
+  let* chain_id' = Node_rpc.chain_id cctxt ~chain in
+  (* TODO: Make it a proper error *)
+  assert (Chain_id.equal chain_id chain_id') ;
+  let*? round_durations = create_round_durations constants in
+  let*! operation_worker = Operation_worker.run ~round_durations cctxt in
+  Option.iter
+    (fun canceler ->
+      Lwt_canceler.on_cancel canceler (fun () ->
+          let*! _ = Operation_worker.shutdown_worker operation_worker in
+          Lwt.return_unit))
+    canceler ;
+  let* validation_mode =
+    Baking_state.(
+      match config.Baking_configuration.validation with
+      | Node -> return Node
+      | Local {data_dir} ->
+          let* index = Baking_simulator.load_context ~data_dir in
+          return (Local index)
+      | ContextIndex index -> return (Local index))
+  in
+  return {name; cctxt; constants; validation_mode; operation_worker}
+
 let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
     config operation_worker dal_attestable_slots_worker round_durations
     ~(current_proposal : proposal) ?constants delegates =
@@ -701,7 +737,10 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
           awaiting_unlocking_pqc = false;
         }
   in
-  let automaton_state = {cctxt; constants; validation_mode; operation_worker} in
+  let name = Uri.to_string cctxt#base in
+  let automaton_state =
+    {name; cctxt; constants; validation_mode; operation_worker}
+  in
   let state = {global_state; automaton_state; level_state; round_state} in
   (* Try loading locked round and attestable round from disk *)
   let* state = Baking_state.may_load_attestable_data state in
