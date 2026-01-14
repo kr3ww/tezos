@@ -581,6 +581,9 @@ module Images : sig
   val jsonnet_master : Image.t
 
   (* Used in some packaging jobs Debian/RPM *)
+  (* WARNING! Image with a string containing ENV VARS. Will represent
+     a series of different images. *)
+  (* FIXME clean this! *)
   val build_dependency_image : Image.t
 
   (* Used for some install test jobs.*)
