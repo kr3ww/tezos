@@ -190,7 +190,7 @@ let jobs ?(limit_dune_build_jobs = false) ?(manual = false) pipeline_type =
   in
 
   (* data packages. we build them once *)
-  let job_build_data_packages : tezos_job =
+  let job_build_data_packages distribution : tezos_job =
     job
       ~__POS__
       ~name:"oc.build-data_packages"
@@ -198,10 +198,11 @@ let jobs ?(limit_dune_build_jobs = false) ?(manual = false) pipeline_type =
       ~stage:Stages.build
       ~variables:
         (Common.Packaging.make_variables
-           [("DISTRIBUTION", "debian"); ("RELEASE", "trixie"); ("TAGS", "gcp")])
+           distribution
+           [("RELEASE", "trixie"); ("TAGS", "gcp")])
       ~dependencies:(Dependent [Job job_merge_build_debian_dependencies])
       ~tag:Dynamic
-      ~artifacts:(artifacts ["packages/$DISTRIBUTION/$RELEASE"])
+      ~artifacts:(artifacts [sf "packages/%s/$RELEASE" distribution])
       [
         "export CARGO_NET_OFFLINE=false";
         "./scripts/ci/build-debian-packages.sh zcash";
@@ -240,7 +241,7 @@ let jobs ?(limit_dune_build_jobs = false) ?(manual = false) pipeline_type =
         (Dependent
            [
              Artifacts job_build_debian_package;
-             Artifacts job_build_data_packages;
+             Artifacts (job_build_data_packages "debian");
            ])
       ~variables:(archs_variables pipeline_type)
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
@@ -256,7 +257,7 @@ let jobs ?(limit_dune_build_jobs = false) ?(manual = false) pipeline_type =
         (Dependent
            [
              Artifacts job_build_ubuntu_package;
-             Artifacts job_build_data_packages;
+             Artifacts (job_build_data_packages "ubuntu");
            ])
       ~variables:(archs_variables pipeline_type)
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
@@ -344,8 +345,9 @@ let jobs ?(limit_dune_build_jobs = false) ?(manual = false) pipeline_type =
              ])
         ~variables:
           (Common.Packaging.make_variables
+             "ubuntu"
              ~kind:"systemd-tests"
-             [("PREFIX", ""); ("DISTRIBUTION", "ubuntu"); ("RELEASE", "noble")])
+             [("PREFIX", ""); ("RELEASE", "noble")])
         [
           "./scripts/ci/systemd-packages-test.sh \
            scripts/packaging/tests/deb/install-bin-deb.sh \
@@ -362,8 +364,9 @@ let jobs ?(limit_dune_build_jobs = false) ?(manual = false) pipeline_type =
              ])
         ~variables:
           (Common.Packaging.make_variables
+             "ubuntu"
              ~kind:"systemd-tests"
-             [("PREFIX", ""); ("DISTRIBUTION", "ubuntu"); ("RELEASE", "jammy")])
+             [("PREFIX", ""); ("RELEASE", "jammy")])
         [
           "./scripts/ci/systemd-packages-test.sh \
            scripts/packaging/tests/deb/upgrade-systemd-test.sh \
@@ -380,8 +383,9 @@ let jobs ?(limit_dune_build_jobs = false) ?(manual = false) pipeline_type =
              ])
         ~variables:
           (Common.Packaging.make_variables
+             "ubuntu"
              ~kind:"systemd-tests"
-             [("PREFIX", ""); ("DISTRIBUTION", "ubuntu"); ("RELEASE", "noble")])
+             [("PREFIX", ""); ("RELEASE", "noble")])
         [
           "./scripts/ci/systemd-packages-test.sh \
            scripts/packaging/tests/deb/upgrade-systemd-test.sh \
@@ -415,12 +419,9 @@ let jobs ?(limit_dune_build_jobs = false) ?(manual = false) pipeline_type =
              ])
         ~variables:
           (Common.Packaging.make_variables
+             "debian"
              ~kind:"systemd-tests"
-             [
-               ("PREFIX", "");
-               ("DISTRIBUTION", "debian");
-               ("RELEASE", "bookworm");
-             ])
+             [("PREFIX", ""); ("RELEASE", "bookworm")])
         [
           "./scripts/ci/systemd-packages-test.sh \
            scripts/packaging/tests/deb/install-bin-deb.sh \
@@ -437,12 +438,9 @@ let jobs ?(limit_dune_build_jobs = false) ?(manual = false) pipeline_type =
              ])
         ~variables:
           (Common.Packaging.make_variables
+             "debian"
              ~kind:"systemd-tests"
-             [
-               ("PREFIX", "");
-               ("DISTRIBUTION", "debian");
-               ("RELEASE", "bookworm");
-             ])
+             [("PREFIX", ""); ("RELEASE", "bookworm")])
         [
           "./scripts/ci/systemd-packages-test.sh \
            scripts/packaging/tests/deb/upgrade-systemd-test.sh \
@@ -455,7 +453,7 @@ let jobs ?(limit_dune_build_jobs = false) ?(manual = false) pipeline_type =
       job_docker_build_debian_dependencies;
       job_merge_build_debian_dependencies;
       job_build_debian_package;
-      job_build_data_packages;
+      job_build_data_packages "debian";
       job_apt_repo_debian;
     ]
   in

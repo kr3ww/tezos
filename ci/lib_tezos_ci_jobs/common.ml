@@ -439,13 +439,14 @@ module Packaging = struct
       ~image_path:
         "$DEP_IMAGE:${RELEASE}-${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}"
 
-  let make_variables ?(kind = "build") add =
+  let make_variables ?(kind = "build") distribution add =
     ( "DEP_IMAGE",
-      sf "${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/%s-$DISTRIBUTION" kind )
+      sf "${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/%s-%s" kind distribution
+    )
     (* this second variable is for a read only registry and we want it to be
             tezos/tezos *)
     :: ( "DEP_IMAGE_PROTECTED",
-         sf "${GCP_PROTECTED_REGISTRY}/tezos/tezos/%s-$DISTRIBUTION" kind )
+         sf "${GCP_PROTECTED_REGISTRY}/tezos/tezos/%s-%s" kind distribution )
     :: add
 
   let make_job_build_packages ~__POS__ ?timeout ?(limit_dune_build_jobs = false)
@@ -457,16 +458,14 @@ module Packaging = struct
       ~stage:Stages.build
       ~variables:
         (make_variables
-           (("DISTRIBUTION", distribution)
-           ::
+           distribution
            (if limit_dune_build_jobs then [("DUNE_BUILD_JOBS", "-j 12")] else [])
-           )
         @ variables)
       ~parallel:(Matrix matrix)
       ~dependencies
       ?timeout
       ~tag:Dynamic
-      ~artifacts:(artifacts ["packages/$DISTRIBUTION/$RELEASE"])
+      ~artifacts:(artifacts [sf "packages/%s/$RELEASE" distribution])
       [
         (* This is a hack to enable Cargo networking for jobs in child pipelines.
 
@@ -495,8 +494,9 @@ module Packaging = struct
       ~stage:Stages.images
       ~variables:
         (make_variables
+           distribution
            ~kind:"systemd-tests"
-           [("DISTRIBUTION", distribution); ("BASE_IMAGE", base_image)])
+           [("BASE_IMAGE", base_image)])
       ~parallel:(Matrix matrix)
       ~tag:Dynamic
       script
@@ -508,9 +508,7 @@ module Packaging = struct
       ~name
       ?rules
       ~stage:Stages.images
-      ~variables:
-        (make_variables
-           [("DISTRIBUTION", distribution); ("BASE_IMAGE", base_image)])
+      ~variables:(make_variables distribution [("BASE_IMAGE", base_image)])
       ~parallel:(Matrix matrix)
       ~tag:Dynamic
       script
@@ -521,9 +519,7 @@ module Packaging = struct
       ~name:(Format.sprintf "oc.docker-build-merge-manifest.%s" distribution)
       ~stage:Stages.images
       ~dependencies
-      ~variables:
-        (make_variables
-           [("DISTRIBUTION", distribution); ("IMAGE_NAME", "$DEP_IMAGE")])
+      ~variables:(make_variables distribution [("IMAGE_NAME", "$DEP_IMAGE")])
       ~parallel:(Matrix matrix)
       ["scripts/ci/docker-merge-base-images.sh"]
 
@@ -536,8 +532,9 @@ module Packaging = struct
       ~dependencies
       ~variables:
         (make_variables
+           distribution
            ~kind:"systemd-tests"
-           [("DISTRIBUTION", distribution); ("IMAGE_NAME", "$DEP_IMAGE")])
+           [("IMAGE_NAME", "$DEP_IMAGE")])
       ~parallel:(Matrix matrix)
       ["scripts/ci/docker-merge-base-images.sh"]
 end

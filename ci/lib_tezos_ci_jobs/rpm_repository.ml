@@ -315,8 +315,9 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
              ])
         ~variables:
           (Common.Packaging.make_variables
+             "fedora"
              ~kind:"systemd-tests"
-             [("DISTRIBUTION", "fedora"); ("RELEASE", "39")])
+             [("RELEASE", "39")])
         [
           "./scripts/ci/systemd-packages-test.sh \
            scripts/packaging/tests/rpm/rpm-install.sh \
@@ -346,8 +347,9 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
              ])
         ~variables:
           (Common.Packaging.make_variables
+             "rockylinux"
              ~kind:"systemd-tests"
-             [("DISTRIBUTION", "rockylinux"); ("RELEASE", "9")])
+             [("RELEASE", "9")])
         [
           "./scripts/ci/systemd-packages-test.sh \
            scripts/packaging/tests/rpm/rpm-install.sh \
