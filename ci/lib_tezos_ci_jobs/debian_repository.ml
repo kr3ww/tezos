@@ -95,11 +95,7 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
   let make_job_docker_systemd_tests =
     make_job_docker_systemd_tests
       ~base_image:
-        Images.Base_images.(
-          sf
-            "%s/$DISTRIBUTION:$RELEASE-%s"
-            internal_protected_registry
-            debian_version)
+        Images.Base_images.(distribution_release_envvars debian_version)
       ~script:
         [
           "./scripts/ci/build-packages-dependencies.sh \
@@ -124,11 +120,7 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
   let make_job_docker_build_debian_dependencies =
     make_docker_build_dependencies
       ~base_image:
-        Images.Base_images.(
-          sf
-            "%s/$DISTRIBUTION:$RELEASE-%s"
-            internal_protected_registry
-            debian_version)
+        Images.Base_images.(distribution_release_envvars debian_version)
       ~script:
         [
           "./scripts/ci/build-packages-dependencies.sh \

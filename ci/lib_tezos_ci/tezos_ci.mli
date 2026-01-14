@@ -618,7 +618,12 @@ module Images : sig
   module Base_images : sig
     (* TODO do not expose it. Streamlining of env vars and matrix usage needed. *)
     (** "${GCP_PROTECTED_REGISTRY}/tezos/tezos" *)
-    val internal_protected_registry : string
+    (* val internal_protected_registry : string *)
+
+    (* argument is version *)
+    (* FIXME make a [version] type (master commit hash, or branch? - registry will change. *)
+    (* TODO used in jobs with parallel_matrix. Should be replaced so that we only expose [Image.t] expressions. *)
+    val distribution_release_envvars : string -> string
 
     val debian_version : string
 

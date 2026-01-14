@@ -1569,6 +1569,10 @@ module Images = struct
   module Base_images = struct
     let internal_protected_registry = "${GCP_PROTECTED_REGISTRY}/tezos/tezos"
 
+    (* hackish and temporary *)
+    let distribution_release_envvars version =
+      sf "%s/${DISTRIBUTION}:${RELEASE}-%s" internal_protected_registry version
+
     (* FIXME hackish.  used to build new internal images that do not
        come from external repository. maybe [mk_external] should be
        renamed? *)
