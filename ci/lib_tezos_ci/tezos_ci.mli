@@ -532,20 +532,6 @@ module Stages : sig
   val manual : Stage.t
 end
 
-module Images_external : sig
-  val nix : Image.t
-
-  val docker : Image.t
-
-  val datadog_ci : Image.t
-
-  val ci_release : Image.t
-
-  val hadolint : Image.t
-
-  val semgrep_agent : Image.t
-end
-
 module Images : sig
   val nix : Image.t
 

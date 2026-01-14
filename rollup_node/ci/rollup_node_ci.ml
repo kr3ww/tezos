@@ -28,7 +28,7 @@ let job_docker_build =
     ~image_dependencies:[Images.CI.runtime]
     ~__POS__
     ~stage:Build
-    ~image:Images_external.docker
+    ~image:Images.docker
     ~arch
     ?storage:(if arch = Arm64 then Some Ramfs else None)
     ~variables:
@@ -84,7 +84,7 @@ let job_docker_merge_manifests =
     "docker:merge_manifests"
     ~__POS__
     ~stage:Publish
-    ~image:Images_external.docker
+    ~image:Images.docker
       (* This job merges the images produced in the jobs
          [docker:{amd64,arm64}] into a single multi-architecture image, and
          so must be run after these jobs. *)

@@ -84,7 +84,7 @@ let job_docker_build =
     ~image_dependencies:[Images.CI.runtime]
     ~__POS__
     ~stage:Build
-    ~image:Images_external.docker
+    ~image:Images.docker
     ~arch
     ?storage:(if arch = Arm64 then Some Ramfs else None)
     ~variables:
@@ -421,7 +421,7 @@ let job_docker_merge =
     "docker:merge_manifests"
     ~__POS__
     ~stage:Publish
-    ~image:Images_external.docker
+    ~image:Images.docker
       (* This job merges the images produced in the jobs
          [docker:{amd64,arm64}] into a single multi-architecture image, and
          so must be run after these jobs. *)
@@ -447,7 +447,7 @@ let job_docker_promote_to_latest =
     ~__POS__
     ~needs:[(Job, job_docker_merge test)]
     ~stage:Publish
-    ~image:Images_external.docker
+    ~image:Images.docker
     ~services:[{name = "docker:${DOCKER_VERSION}-dind"}]
     ~variables:
       [
