@@ -54,7 +54,6 @@ oc.docker-build-rockylinux-dependencies:
     DOCKER_VERSION: 24.0.7
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/build-rockylinux-$RELEASE
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/build-rockylinux-$RELEASE
-    DISTRIBUTION: rockylinux
     BASE_IMAGE: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/${DISTRIBUTION}:${RELEASE}-master-6253f76a
   parallel:
     matrix:
@@ -88,7 +87,6 @@ oc.docker-systemd-tests-rpm-rockylinux:
     DOCKER_VERSION: 24.0.7
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/systemd-tests-rockylinux-$RELEASE
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/systemd-tests-rockylinux-$RELEASE
-    DISTRIBUTION: rockylinux
     BASE_IMAGE: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/${DISTRIBUTION}:${RELEASE}-master-6253f76a
   parallel:
     matrix:
@@ -123,7 +121,6 @@ oc.build-rockylinux:
   variables:
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/build-rockylinux-$RELEASE
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/build-rockylinux-$RELEASE
-    DISTRIBUTION: rockylinux
     DUNE_BUILD_JOBS: -j 12
     CARGO_INCREMENTAL: "0"
     SCCACHE_GCS_BUCKET: $GCP_SCCACHE_BUCKET
@@ -133,7 +130,7 @@ oc.build-rockylinux:
     SCCACHE_IDLE_TIMEOUT: "0"
   artifacts:
     paths:
-    - packages/$DISTRIBUTION/$RELEASE
+    - packages/rockylinux/$RELEASE
   parallel:
     matrix:
     - RELEASE:
@@ -167,7 +164,6 @@ oc.build-rockylinux-data:
   variables:
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/build-rockylinux-$RELEASE
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/build-rockylinux-$RELEASE
-    DISTRIBUTION: rockylinux
     CARGO_INCREMENTAL: "0"
     SCCACHE_GCS_BUCKET: $GCP_SCCACHE_BUCKET
     SCCACHE_GCS_RW_MODE: READ_ONLY
@@ -176,7 +172,7 @@ oc.build-rockylinux-data:
     SCCACHE_IDLE_TIMEOUT: "0"
   artifacts:
     paths:
-    - packages/$DISTRIBUTION/$RELEASE
+    - packages/rockylinux/$RELEASE
   parallel:
     matrix:
     - RELEASE:
@@ -242,7 +238,6 @@ oc.docker-build-fedora-dependencies:
     DOCKER_VERSION: 24.0.7
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/build-fedora-$RELEASE
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/build-fedora-$RELEASE
-    DISTRIBUTION: fedora
     BASE_IMAGE: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/${DISTRIBUTION}:${RELEASE}-master-6253f76a
   parallel:
     matrix:
@@ -277,7 +272,6 @@ oc.docker-systemd-tests-rpm-fedora:
     DOCKER_VERSION: 24.0.7
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/systemd-tests-fedora-$RELEASE
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/systemd-tests-fedora-$RELEASE
-    DISTRIBUTION: fedora
     BASE_IMAGE: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/${DISTRIBUTION}:${RELEASE}-master-6253f76a
   parallel:
     matrix:
@@ -313,7 +307,6 @@ oc.build-fedora:
   variables:
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/build-fedora-$RELEASE
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/build-fedora-$RELEASE
-    DISTRIBUTION: fedora
     DUNE_BUILD_JOBS: -j 12
     CARGO_INCREMENTAL: "0"
     SCCACHE_GCS_BUCKET: $GCP_SCCACHE_BUCKET
@@ -323,7 +316,7 @@ oc.build-fedora:
     SCCACHE_IDLE_TIMEOUT: "0"
   artifacts:
     paths:
-    - packages/$DISTRIBUTION/$RELEASE
+    - packages/fedora/$RELEASE
   parallel:
     matrix:
     - RELEASE:
@@ -358,7 +351,6 @@ oc.build-fedora-data:
   variables:
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/build-fedora-$RELEASE
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/build-fedora-$RELEASE
-    DISTRIBUTION: fedora
     CARGO_INCREMENTAL: "0"
     SCCACHE_GCS_BUCKET: $GCP_SCCACHE_BUCKET
     SCCACHE_GCS_RW_MODE: READ_ONLY
@@ -367,7 +359,7 @@ oc.build-fedora-data:
     SCCACHE_IDLE_TIMEOUT: "0"
   artifacts:
     paths:
-    - packages/$DISTRIBUTION/$RELEASE
+    - packages/fedora/$RELEASE
   parallel:
     matrix:
     - RELEASE:

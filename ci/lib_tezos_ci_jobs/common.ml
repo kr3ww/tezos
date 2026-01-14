@@ -458,16 +458,13 @@ module Packaging = struct
       ~variables:
         (make_variables
            distribution
-           (("DISTRIBUTION", distribution)
-           ::
            (if limit_dune_build_jobs then [("DUNE_BUILD_JOBS", "-j 12")] else [])
-           )
         @ variables)
       ~parallel:(Matrix matrix)
       ~dependencies
       ?timeout
       ~tag:Dynamic
-      ~artifacts:(artifacts ["packages/$DISTRIBUTION/$RELEASE"])
+      ~artifacts:(artifacts [sf "packages/%s/$RELEASE" distribution])
       [
         (* This is a hack to enable Cargo networking for jobs in child pipelines.
 
@@ -499,7 +496,7 @@ module Packaging = struct
         (make_variables
            distribution
            ~kind:"systemd-tests"
-           [("DISTRIBUTION", distribution); ("BASE_IMAGE", base_image)])
+           [("BASE_IMAGE", base_image)])
       ~parallel:(Matrix matrix)
       ~tag:Dynamic (* FIXME in fact $TAGS used in matrix *)
       script
@@ -511,10 +508,7 @@ module Packaging = struct
       ~__POS__
       ~name
       ~stage:Stages.images
-      ~variables:
-        (make_variables
-           distribution
-           [("DISTRIBUTION", distribution); ("BASE_IMAGE", base_image)])
+      ~variables:(make_variables distribution [("BASE_IMAGE", base_image)])
       ~parallel:(Matrix matrix)
       ~tag:Dynamic
       script
