@@ -152,7 +152,7 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
     job
       ~__POS__
       ~name:"oc.build-data_packages"
-      ~image:Common.Packaging.build_dependency_image
+      ~image:Images.build_dependency_image
       ~stage:Stages.build
       ~variables:
         (Common.Packaging.make_variables

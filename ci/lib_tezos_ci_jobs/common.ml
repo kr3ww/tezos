@@ -433,10 +433,6 @@ module Packaging = struct
         String.concat " " (List.map Runner.Arch.show_uniform archs) );
     ]
 
-  let build_dependency_image =
-    Image.mk_external
-      ~image_path:"$DEP_IMAGE:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}"
-
   let make_variables ?(kind = "build") add =
     ("FLAVOUR", kind)
     :: ( "DEP_IMAGE",
@@ -454,7 +450,7 @@ module Packaging = struct
     job
       ~__POS__
       ~name
-      ~image:build_dependency_image
+      ~image:Images.build_dependency_image
       ~stage:Stages.build
       ~variables:
         (make_variables

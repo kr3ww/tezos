@@ -1566,6 +1566,14 @@ module Images = struct
   (* Include external images here for convenience. *)
   include Images_external
 
+  (* FIXME internal image despite being built with [Image.mk_external]
+     which is intended for external images coming from a public
+     registry, e.g. Docker Hub.
+     Used in packaging jobs. *)
+  let build_dependency_image =
+    Image.mk_external
+      ~image_path:"$DEP_IMAGE:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}"
+
   module Base_images = struct
     let path_prefix = "${GCP_PROTECTED_REGISTRY}/tezos/tezos"
 

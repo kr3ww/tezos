@@ -575,6 +575,9 @@ module Images : sig
 
   val jsonnet_master : Image.t
 
+  (* Used in some packaging jobs Debian/RPM *)
+  val build_dependency_image : Image.t
+
   module CI : sig
     val job_docker_ci :
       Runner.Arch.t -> ?storage:Runner.Storage.t -> unit -> tezos_job
