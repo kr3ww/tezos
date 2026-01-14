@@ -532,6 +532,10 @@ module Stages : sig
   val manual : Stage.t
 end
 
+(* TODO deduplicate these images in the interface. Some images are
+   names with either [Images_external] or [Images] prefixes.
+   My preference is to have only module Images.
+ *)
 module Images_external : sig
   val nix : Image.t
 
@@ -546,6 +550,7 @@ module Images_external : sig
   val semgrep_agent : Image.t
 end
 
+(* TODO mv comments from tezos_ci.ml to tezos_ci.mli *)
 module Images : sig
   val nix : Image.t
 
