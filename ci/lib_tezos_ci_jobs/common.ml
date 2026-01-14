@@ -433,17 +433,19 @@ module Packaging = struct
         String.concat " " (List.map Runner.Arch.show_uniform archs) );
     ]
 
-  let make_variables ?(kind = "build") add =
+  let make_variables ?(kind = "build") distribution add =
     ( "DEP_IMAGE",
       sf
-        "${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/%s-$DISTRIBUTION-$RELEASE"
-        kind )
+        "${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/%s-%s-$RELEASE"
+        kind
+        distribution )
     (* this second variable is for a read only registry and we want it to be
             tezos/tezos *)
     :: ( "DEP_IMAGE_PROTECTED",
          sf
-           "${GCP_PROTECTED_REGISTRY}/tezos/tezos/%s-$DISTRIBUTION-$RELEASE"
-           kind )
+           "${GCP_PROTECTED_REGISTRY}/tezos/tezos/%s-%s-$RELEASE"
+           kind
+           distribution )
     :: add
 
   let make_job_build_packages ~__POS__ ?timeout ?(limit_dune_build_jobs = false)
@@ -455,6 +457,7 @@ module Packaging = struct
       ~stage:Stages.build
       ~variables:
         (make_variables
+           distribution
            (("DISTRIBUTION", distribution)
            ::
            (if limit_dune_build_jobs then [("DUNE_BUILD_JOBS", "-j 12")] else [])
@@ -494,6 +497,7 @@ module Packaging = struct
       ~stage:Stages.images
       ~variables:
         (make_variables
+           distribution
            ~kind:"systemd-tests"
            [("DISTRIBUTION", distribution); ("BASE_IMAGE", base_image)])
       ~parallel:(Matrix matrix)
@@ -509,6 +513,7 @@ module Packaging = struct
       ~stage:Stages.images
       ~variables:
         (make_variables
+           distribution
            [("DISTRIBUTION", distribution); ("BASE_IMAGE", base_image)])
       ~parallel:(Matrix matrix)
       ~tag:Dynamic

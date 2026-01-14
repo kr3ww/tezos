@@ -154,7 +154,8 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
       ~stage:Stages.build
       ~variables:
         (Common.Packaging.make_variables
-           [("DISTRIBUTION", "debian"); ("RELEASE", "trixie"); ("TAGS", "gcp")])
+           "debian"
+           [("RELEASE", "trixie"); ("TAGS", "gcp")])
       ~dependencies:(Dependent [Job job_docker_build_debian_dependencies])
       ~tag:Dynamic
       ~artifacts:(artifacts ["packages/$DISTRIBUTION/$RELEASE"])
@@ -300,8 +301,9 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
              ])
         ~variables:
           (Common.Packaging.make_variables
+             "ubuntu"
              ~kind:"systemd-tests"
-             [("PREFIX", ""); ("DISTRIBUTION", "ubuntu"); ("RELEASE", "noble")])
+             [("PREFIX", ""); ("RELEASE", "noble")])
         [
           "./scripts/ci/systemd-packages-test.sh \
            scripts/packaging/tests/deb/install-bin-deb.sh \
@@ -318,8 +320,9 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
              ])
         ~variables:
           (Common.Packaging.make_variables
+             "ubuntu"
              ~kind:"systemd-tests"
-             [("PREFIX", ""); ("DISTRIBUTION", "ubuntu"); ("RELEASE", "jammy")])
+             [("PREFIX", ""); ("RELEASE", "jammy")])
         [
           "./scripts/ci/systemd-packages-test.sh \
            scripts/packaging/tests/deb/upgrade-systemd-test.sh \
@@ -336,8 +339,9 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
              ])
         ~variables:
           (Common.Packaging.make_variables
+             "ubuntu"
              ~kind:"systemd-tests"
-             [("PREFIX", ""); ("DISTRIBUTION", "ubuntu"); ("RELEASE", "noble")])
+             [("PREFIX", ""); ("RELEASE", "noble")])
         [
           "./scripts/ci/systemd-packages-test.sh \
            scripts/packaging/tests/deb/upgrade-systemd-test.sh \
@@ -371,12 +375,9 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
              ])
         ~variables:
           (Common.Packaging.make_variables
+             "debian"
              ~kind:"systemd-tests"
-             [
-               ("PREFIX", "");
-               ("DISTRIBUTION", "debian");
-               ("RELEASE", "bookworm");
-             ])
+             [("PREFIX", ""); ("RELEASE", "bookworm")])
         [
           "./scripts/ci/systemd-packages-test.sh \
            scripts/packaging/tests/deb/install-bin-deb.sh \
@@ -393,12 +394,9 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
              ])
         ~variables:
           (Common.Packaging.make_variables
+             "debian"
              ~kind:"systemd-tests"
-             [
-               ("PREFIX", "");
-               ("DISTRIBUTION", "debian");
-               ("RELEASE", "bookworm");
-             ])
+             [("PREFIX", ""); ("RELEASE", "bookworm")])
         [
           "./scripts/ci/systemd-packages-test.sh \
            scripts/packaging/tests/deb/upgrade-systemd-test.sh \
