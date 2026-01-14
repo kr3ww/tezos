@@ -1577,6 +1577,9 @@ module Images = struct
   module Base_images = struct
     let path_prefix = "${GCP_PROTECTED_REGISTRY}/tezos/tezos"
 
+    (* FIXME hackish.  used to build new internal images that do not
+       come from external repository. maybe [mk_external] should be
+       renamed? *)
     let make_img distro version =
       Image.mk_external ~image_path:(sf "%s/%s-%s" path_prefix distro version)
 
