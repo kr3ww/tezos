@@ -116,13 +116,44 @@ let register_dal_profiles cctxt dal_node_rpc_ctxt dal_attestable_slots_worker
         ())
     dal_node_rpc_ctxt
 
-let run cctxt ?dal_node_rpc_ctxt ?canceler ?(stop_on_event = fun _ -> false)
+(* cctxt -> cctxt with a different node rpc endpoint *)
+let switch_node_endpoint (cctxt : Protocol_client_context.full) (uri : Uri.t) :
+    Protocol_client_context.full =
+  let open Tezos_rpc_http_client_unix in
+  let rpc_config = {RPC_client_unix.default_config with endpoint = uri} in
+  let rpc_ctxt =
+    new RPC_client_unix.http_ctxt
+      rpc_config
+      Tezos_rpc_http.Media_type.all_media_types
+  in
+  object
+    inherit Client_context.proxy_context (cctxt :> Client_context.full)
+
+    method! call_service = rpc_ctxt#call_service
+
+    method! call_streamed_service = rpc_ctxt#call_streamed_service
+
+    method! generic_media_type_call = rpc_ctxt#generic_media_type_call
+
+    method! base = rpc_ctxt#base
+
+    inherit
+      [Shell_services.chain, Shell_services.block] Environment.proto_rpc_context
+        (rpc_ctxt :> Tezos_rpc.Context.t)
+        Shell_services.Blocks.path
+  end
+
+let run (cctxt : Protocol_client_context.full) ?dal_node_rpc_ctxt ?canceler
+    ?(stop_on_event = fun _ -> false)
     ?(on_error = fun _ -> Lwt_result_syntax.return_unit) ?constants ~chain
-    config delegates =
+    (config : Baking_configuration.t) delegates =
   let open Lwt_result_syntax in
   let*! () = Events.(emit Baking_events.Launch.keys_used delegates) in
   let* chain_id = Node_rpc.chain_id cctxt ~chain in
   let*! () = Events.emit Node_rpc_events.chain_id chain_id in
+  let _extra_cctxts =
+    List.map (switch_node_endpoint cctxt) config.extra_nodes
+  in
   let* constants =
     match constants with
     | Some c -> return c
