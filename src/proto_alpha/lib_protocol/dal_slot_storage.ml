@@ -279,34 +279,17 @@ let update_skip_list ctxt availability_history newly_attested ~current_level
     | None -> newly_attested
     | Some level -> (
         match Raw_level_repr.Map.find level newly_attested with
-        | None ->
-            Logging.log
-              Notice
-              "### Update skip list: add empty list for published level %a"
-              Raw_level_repr.pp
-              level ;
-            Raw_level_repr.Map.add level [] newly_attested
+        | None -> Raw_level_repr.Map.add level [] newly_attested
         | Some _ -> newly_attested)
   in
   let* slots_history, cache =
     Raw_level_repr.Map.fold_es
       (fun published_level attested_slot_indices (slots_history, cache) ->
-        Logging.log
-          Notice
-          "### Update skip list: published_level %a #num_attested_slots = %d"
-          Raw_level_repr.pp
-          published_level
-          (List.length attested_slot_indices) ;
         (* Get slot headers for this level *)
         let* published_slots_opt = find_slot_headers ctxt published_level in
         match published_slots_opt with
         | None ->
             (* No slots published at this level, nothing to update *)
-            Logging.log
-              Notice
-              "### Update skip list: no slots published at level %a"
-              Raw_level_repr.pp
-              published_level ;
             return (slots_history, cache)
         | Some published_slots ->
             let status_of slot_index is_attested =
@@ -351,13 +334,6 @@ let update_skip_list ctxt availability_history newly_attested ~current_level
                   else None)
                 published_slots
             in
-            Logging.log
-              Notice
-              "### Update skip list with %d attested slots for published_level \
-               %a"
-              (List.length slot_headers_statuses)
-              Raw_level_repr.pp
-              published_level ;
             let slots =
               List.map
                 (fun (header, publisher, status) ->
@@ -383,8 +359,9 @@ let update_skip_list ctxt availability_history newly_attested ~current_level
     match published_slots_opt with None -> [] | Some v -> v
   in
   (* For newly published slots at [current_level], pass [status = None] so they
-     are skipped. Cells will be added for them later when their attestation
-     status is known. *)
+     are skipped. Unpublished slots at current_level will have cells added with
+     attestation_lag=0, making their status immediately queryable. Published
+     slots will have cells added later when their attestation status is known. *)
   let slots =
     List.map
       (fun (header, publisher) -> (header, publisher, None))
@@ -400,12 +377,6 @@ let update_skip_list ctxt availability_history newly_attested ~current_level
       ~slots
       ~fill_unpublished_gaps:true
   in
-  Logging.log
-    Notice
-    "### Update skip list with %d unpublished slots for published_level %a"
-    (number_of_slots - List.length published_headers)
-    Raw_level_repr.pp
-    current_level ;
   let*! ctxt = Storage.Dal.Slot.History.add ctxt slots_history in
   let*! ctxt =
     Dal_slot_repr.History.History_cache.(view cache |> Map.bindings)
