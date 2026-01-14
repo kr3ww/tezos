@@ -29,6 +29,10 @@ open Baking_state
 open Baking_state_types
 module Events = Baking_events.Scheduling
 
+(** Performs a baker sanity check independently of the connected node.
+
+    This sanity check consists in verifying that the necessary files are properly
+    located, configured etc *)
 let perform_sanity_check cctxt ~chain_id =
   let open Lwt_result_syntax in
   let open Baking_errors in
@@ -116,32 +120,159 @@ let register_dal_profiles cctxt dal_node_rpc_ctxt dal_attestable_slots_worker
         ())
     dal_node_rpc_ctxt
 
-(* cctxt -> cctxt with a different node rpc endpoint *)
-let switch_node_endpoint (cctxt : Protocol_client_context.full) (uri : Uri.t) :
-    Protocol_client_context.full =
-  let open Tezos_rpc_http_client_unix in
-  let rpc_config = {RPC_client_unix.default_config with endpoint = uri} in
+(* Returns a new cctxt where the RPC endpoints has been set to follow the given [uri] *)
+let switch_node_endpoint cctxt uri =
+  let rpc_config =
+    {
+      Tezos_rpc_http_client_unix.RPC_client_unix.default_config with
+      endpoint = uri;
+    }
+  in
   let rpc_ctxt =
-    new RPC_client_unix.http_ctxt
+    new Tezos_rpc_http_client_unix.RPC_client_unix.http_ctxt
       rpc_config
       Tezos_rpc_http.Media_type.all_media_types
   in
   object
-    inherit Client_context.proxy_context (cctxt :> Client_context.full)
-
-    method! call_service = rpc_ctxt#call_service
-
-    method! call_streamed_service = rpc_ctxt#call_streamed_service
-
-    method! generic_media_type_call = rpc_ctxt#generic_media_type_call
-
-    method! base = rpc_ctxt#base
-
     inherit
-      [Shell_services.chain, Shell_services.block] Environment.proto_rpc_context
-        (rpc_ctxt :> Tezos_rpc.Context.t)
-        Shell_services.Blocks.path
+      Protocol_client_context.wrap_full_with_new_rpc
+        (cctxt :> Client_context.full)
+        rpc_ctxt
   end
+
+let create_initial_global_state cctxt ?dal_node_rpc_ctxt ~constants ~chain
+    ~dal_attestable_slots_worker config delegates =
+  let open Lwt_result_syntax in
+  let* chain_id = Node_rpc.chain_id cctxt ~chain in
+  let*? round_durations = create_round_durations constants in
+  let cache = Baking_state.create_cache () in
+  let global_state =
+    {
+      chain_id;
+      config;
+      round_durations;
+      dal_attestable_slots_worker;
+      forge_worker_hooks =
+        {
+          push_request = (fun _ -> assert false);
+          get_forge_event_stream = (fun _ -> assert false);
+          cancel_all_pending_tasks = (fun _ -> assert false);
+        };
+      delegates;
+      cache;
+      dal_node_rpc_ctxt;
+    }
+  in
+  (* Trick to provide the global state to the forge worker without
+     introducing a circular dependency. *)
+  let* forge_worker = Forge_worker.start global_state in
+  global_state.forge_worker_hooks <-
+    {
+      push_request = Forge_worker.push_request forge_worker;
+      get_forge_event_stream =
+        (fun () -> Forge_worker.get_event_stream forge_worker);
+      cancel_all_pending_tasks =
+        (fun () -> Forge_worker.cancel_all_pending_tasks forge_worker);
+    } ;
+  return global_state
+
+let initialize_automaton ?canceler ?(synchronize = true) ~constants ~chain
+    ~cache ~chain_id global_state config delegates round_durations cctxt =
+  let open Lwt_result_syntax in
+  let* automaton_state =
+    create_initial_automaton_state
+      ?canceler
+      ~constants
+      ~chain
+      ~chain_id
+      config
+      cctxt
+  in
+  let* heads_stream, _ = Node_rpc.monitor_heads cctxt ~cache ~chain () in
+  let* latest_proposal =
+    let*! head_opt = Lwt_stream.get heads_stream in
+    match head_opt with
+    | Some head -> return head
+    | None -> failwith "monitor_heads stream unexpectedly ended."
+  in
+  let* level_state =
+    let current_level = latest_proposal.block.shell.level in
+    let elected_block =
+      if Baking_state.is_first_block_in_protocol latest_proposal then
+        (* If the last block is a protocol transition, we admit it as a
+         final block *)
+        Some {proposal = latest_proposal; attestation_qc = []}
+      else None
+    in
+    let* delegate_infos =
+      Baking_state.compute_delegate_infos
+        cctxt
+        delegates
+        ~level:current_level
+        ~chain
+    in
+    let* next_level_delegate_infos =
+      Baking_state.compute_delegate_infos
+        cctxt
+        delegates
+        ~level:(Int32.succ current_level)
+        ~chain
+    in
+    return
+      {
+        current_level;
+        latest_proposal;
+        is_latest_proposal_applied =
+          true (* this proposal is expected to be the current head *);
+        locked_round = None;
+        attestable_payload = None;
+        elected_block;
+        delegate_infos;
+        next_level_delegate_infos;
+        next_level_latest_forge_request = None;
+      }
+  in
+  let* round_state =
+    if synchronize then
+      let*? current_round =
+        Baking_actions.compute_round latest_proposal round_durations
+      in
+      return
+        {
+          current_round;
+          current_phase = Idle;
+          delayed_quorum = None;
+          early_attestations = [];
+          awaiting_unlocking_pqc = false;
+        }
+    else
+      return
+        {
+          Baking_state.current_round = Round.zero;
+          current_phase = Idle;
+          delayed_quorum = None;
+          early_attestations = [];
+          awaiting_unlocking_pqc = false;
+        }
+  in
+  let loop_state =
+    let get_valid_blocks_stream =
+      let*! vbs = Node_rpc.monitor_valid_proposals cctxt ~cache ~chain () in
+      match vbs with
+      | Error _ -> Stdlib.failwith "Failed to get the validated blocks stream"
+      | Ok (vbs, _) -> Lwt.return vbs
+    in
+    (* TODO: this is a bug as all automatons consume the same stream concurrently *)
+    let forge_event_stream =
+      global_state.forge_worker_hooks.get_forge_event_stream ()
+    in
+    create_loop_state
+      ~get_valid_blocks_stream
+      ~forge_event_stream
+      ~heads_stream
+      automaton_state.operation_worker
+  in
+  return (automaton_state, level_state, round_state, loop_state)
 
 let run (cctxt : Protocol_client_context.full) ?dal_node_rpc_ctxt ?canceler
     ?(stop_on_event = fun _ -> false)
@@ -151,27 +282,16 @@ let run (cctxt : Protocol_client_context.full) ?dal_node_rpc_ctxt ?canceler
   let*! () = Events.(emit Baking_events.Launch.keys_used delegates) in
   let* chain_id = Node_rpc.chain_id cctxt ~chain in
   let*! () = Events.emit Node_rpc_events.chain_id chain_id in
-  let _extra_cctxts =
-    List.map (switch_node_endpoint cctxt) config.extra_nodes
-  in
+  (* Can be done with a single context as it only checks the baker's base-dir *)
+  let* () = perform_sanity_check cctxt ~chain_id in
+  (* These should be equal amongst all automatons *)
   let* constants =
     match constants with
     | Some c -> return c
     | None -> Node_rpc.constants cctxt ~chain:(`Hash chain_id) ~block:(`Head 0)
   in
-  let* () = perform_sanity_check cctxt ~chain_id in
   let cache = Baking_cache.Block_cache.create 10 in
-  let* heads_stream, _block_stream_stopper =
-    Node_rpc.monitor_heads cctxt ~cache ~chain ()
-  in
-  let* current_proposal =
-    let*! proposal = Lwt_stream.get heads_stream in
-    match proposal with
-    | Some current_head -> return current_head
-    | None -> failwith "head stream unexpectedly ended"
-  in
-  let*? round_durations = create_round_durations constants in
-  let*! operation_worker = Operation_worker.run ~round_durations cctxt in
+  (* Worker shared amongst all automatons *)
   let dal_attestable_slots_worker =
     Dal_attestable_slots_worker.create
       ~attestation_lag:constants.parametric.dal.attestation_lag
@@ -180,40 +300,67 @@ let run (cctxt : Protocol_client_context.full) ?dal_node_rpc_ctxt ?canceler
   Option.iter
     (fun canceler ->
       Lwt_canceler.on_cancel canceler (fun () ->
-          let*! _ = Operation_worker.shutdown_worker operation_worker in
           let*! _ =
             Dal_attestable_slots_worker.shutdown_worker
               dal_attestable_slots_worker
           in
           Lwt.return_unit))
     canceler ;
-  let* initial_state =
-    create_initial_state
+  let* global_state =
+    create_initial_global_state
       cctxt
       ?dal_node_rpc_ctxt
-      ~chain
-      config
-      operation_worker
-      dal_attestable_slots_worker
-      round_durations
-      ~current_proposal
       ~constants
+      ~chain
+      ~dal_attestable_slots_worker
+      config
       delegates
   in
-  let _promise =
+  let*? round_durations = create_round_durations constants in
+  (* Additional nodes connected to the baker *)
+  let* automaton_states =
+    let extra_cctxts : Protocol_client_context.full list =
+      List.map (switch_node_endpoint cctxt) config.extra_nodes
+    in
+    List.map_es
+      (fun cctxt ->
+        let* automaton_state, level_state, round_state, loop_state =
+          initialize_automaton
+            ?canceler
+            ~constants
+            ~chain
+            ~cache
+            ~chain_id
+            global_state
+            config
+            delegates
+            round_durations
+            cctxt
+        in
+        return
+          ({global_state; automaton_state; level_state; round_state}, loop_state))
+      (cctxt :: extra_cctxts)
+  in
+  let _ =
     register_dal_profiles
       cctxt
-      initial_state.global_state.dal_node_rpc_ctxt
+      dal_node_rpc_ctxt
       dal_attestable_slots_worker
       delegates
   in
-  let cloned_block_stream = Lwt_stream.clone heads_stream in
+  (* WIP NOTE: the revelation workers depends on a block stream.
+   We can either give it any block stream or give him a multiplexed stream that
+   gives you the latest (according to fitness) head *)
+  (*
+  let cloned_block_stream =
+    Lwt_stream.clone heads_stream
+  in
   let*! revelation_worker_canceler =
     Baking_nonces.start_revelation_worker
       cctxt
-      initial_state.global_state.config.nonce
-      initial_state.global_state.chain_id
-      initial_state.automaton_state.constants
+      global_state.config.nonce
+      global_state.chain_id
+      constants
       cloned_block_stream
   in
   Option.iter
@@ -222,6 +369,9 @@ let run (cctxt : Protocol_client_context.full) ?dal_node_rpc_ctxt ?canceler
           let*! _ = Lwt_canceler.cancel revelation_worker_canceler in
           Lwt.return_unit))
     canceler ;
+*)
+  (* TODO: Should be renamed *)
+  (*
   let get_valid_blocks_stream =
     let*! vbs = Node_rpc.monitor_valid_proposals cctxt ~cache ~chain () in
     match vbs with
@@ -229,7 +379,7 @@ let run (cctxt : Protocol_client_context.full) ?dal_node_rpc_ctxt ?canceler
     | Ok (vbs, _) -> Lwt.return vbs
   in
   let forge_event_stream =
-    initial_state.global_state.forge_worker_hooks.get_forge_event_stream ()
+    global_state.forge_worker_hooks.get_forge_event_stream ()
   in
   let loop_state =
     create_loop_state
@@ -238,6 +388,7 @@ let run (cctxt : Protocol_client_context.full) ?dal_node_rpc_ctxt ?canceler
       ~heads_stream
       initial_state.automaton_state.operation_worker
   in
+*)
   let on_error err =
     let*! () = Events.(emit error_while_baking err) in
     (* TODO: https://gitlab.com/tezos/tezos/-/issues/7393
@@ -245,23 +396,28 @@ let run (cctxt : Protocol_client_context.full) ?dal_node_rpc_ctxt ?canceler
     (* let retries = config.Baking_configuration.retries_on_failure in *)
     on_error err
   in
-  let*? initial_event = compute_bootstrap_event initial_state in
   (* profiler_section is defined here because ocamlformat and ppx mix badly here *)
+  (*
   let[@warning "-26"] profiler_section = New_valid_proposal current_proposal in
   () [@profiler.stop] ;
   () [@profiler.overwrite Profiler.reset_block_section (profiler_section, [])] ;
+*)
   protect
     ~on_error:(fun err ->
       let*! _ = Option.iter_es Lwt_canceler.cancel canceler in
       Lwt.return_error err)
     (fun () ->
       let* _ignored_event =
-        automaton_loop
-          ~stop_on_event
-          ~config
-          ~on_error
-          loop_state
-          initial_state
-          initial_event
+        List.map_ep
+          (fun (initial_state, loop_state) ->
+            let*? initial_event = compute_bootstrap_event initial_state in
+            automaton_loop
+              ~stop_on_event
+              ~config
+              ~on_error
+              loop_state
+              initial_state
+              initial_event)
+          automaton_states
       in
       return_unit)

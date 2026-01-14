@@ -351,6 +351,7 @@ type block_to_bake = {
 type validation_mode = Node | Local of Abstract_context_index.t
 
 type automaton_state = {
+  name : string;
   cctxt : Protocol_client_context.full;
   constants : Constants.t;
   validation_mode : validation_mode;
