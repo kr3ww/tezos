@@ -1566,22 +1566,15 @@ module Images = struct
   (* Include external images here for convenience. *)
   include Images_external
 
-  (* FIXME internal image despite being built with [Image.mk_external]
-     which is intended for external images coming from a public
-     registry, e.g. Docker Hub.
-     Used in packaging jobs. *)
-  let build_dependency_image =
-    Image.mk_external
-      ~image_path:"$DEP_IMAGE:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}"
-
   module Base_images = struct
-    let path_prefix = "${GCP_PROTECTED_REGISTRY}/tezos/tezos"
+    let internal_protected_registry = "${GCP_PROTECTED_REGISTRY}/tezos/tezos"
 
     (* FIXME hackish.  used to build new internal images that do not
        come from external repository. maybe [mk_external] should be
        renamed? *)
     let make_img distro version =
-      Image.mk_external ~image_path:(sf "%s/%s-%s" path_prefix distro version)
+      Image.mk_external
+        ~image_path:(sf "%s/%s-%s" internal_protected_registry distro version)
 
     (* !20289 merge commit: https://gitlab.com/tezos/tezos/-/commit/6253f76a *)
     let common_version = "master-6253f76a"
@@ -1625,6 +1618,27 @@ module Images = struct
 
     let pp = Image.pp
   end
+
+  (* Unclassified internal images. Tech debt. *)
+
+  (* FIXME internal image despite being built with [Image.mk_external]
+     which is intended for external images coming from a public
+     registry, e.g. Docker Hub.
+     Used in packaging jobs. *)
+  let build_dependency_image =
+    Image.mk_external
+      ~image_path:"$DEP_IMAGE:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}"
+
+  let build_ubuntu_noble_master =
+    Image.mk_external
+      ~image_path:
+        (* this is not a base image, but the dependency image
+                    from the packages pipelines *)
+        (Base_images.internal_protected_registry ^ "/build-ubuntu-noble:master")
+
+  let internal_protected_image_envvar =
+    Image.mk_external
+      ~image_path:(Base_images.internal_protected_registry ^ "/$IMAGE")
 
   (* Internal images are built in the stage {!Stages.images}. *)
   let stage = Stages.images

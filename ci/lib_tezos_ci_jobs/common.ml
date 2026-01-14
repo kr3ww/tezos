@@ -484,6 +484,7 @@ module Packaging = struct
       ]
     |> enable_sccache
 
+  (* FIXME [base_image] is a string. Should have type [Tezos_ci.Image.t] *)
   let make_job_docker_systemd_tests ~__POS__ ~name ~matrix ~distribution ~script
       ~base_image =
     job_docker_authenticated
@@ -498,6 +499,7 @@ module Packaging = struct
       ~tag:Dynamic
       script
 
+  (* FIXME [base_image] is a string. Should have type [Tezos_ci.Image.t] *)
   let make_docker_build_dependencies ~__POS__ ~name ~matrix ~distribution
       ~base_image ~script =
     job_docker_authenticated

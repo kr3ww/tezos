@@ -330,12 +330,7 @@ let jobs pipeline_type =
           ~__POS__
           ~name:"oc.install_opam_noble"
           ~cpu:Very_high
-          ~image:
-            (Image.mk_external
-               ~image_path:
-                 (* this is not a base image, but the dependency image
-                    from the packages pipelines *)
-                 (Images.Base_images.path_prefix ^ "/build-ubuntu-noble:master"))
+          ~image:Images.build_ubuntu_noble_master
           ~rules:(make_rules ~manual:Yes ())
           ~allow_failure:Yes
           ~stage:Stages.test
@@ -351,9 +346,7 @@ let jobs pipeline_type =
           ~__POS__
           ~name
           ~cpu:Very_high
-          ~image:
-            (Image.mk_external
-               ~image_path:(Images.Base_images.path_prefix ^ "/$IMAGE"))
+          ~image:Images.internal_protected_image_envvar
           ~parallel:(Matrix matrix)
           ?retry
           ~dependencies:dependencies_needs_start
@@ -373,9 +366,7 @@ let jobs pipeline_type =
           ~name
           ~cpu:Very_high
           ~storage:Ramfs
-          ~image:
-            (Image.mk_external
-               ~image_path:(Images.Base_images.path_prefix ^ "/$IMAGE"))
+          ~image:Images.internal_protected_image_envvar
           ~parallel:(Matrix matrix)
           ?retry
           ~dependencies:dependencies_needs_start

@@ -578,6 +578,13 @@ module Images : sig
   (* Used in some packaging jobs Debian/RPM *)
   val build_dependency_image : Image.t
 
+  (* Used for some install test jobs.*)
+  val build_ubuntu_noble_master : Image.t
+
+  (* Used in jobs with [parallel:matrix]. Image string contains [IMAGE] env var.
+     TODO clean their usage. *)
+  val internal_protected_image_envvar : Image.t
+
   module CI : sig
     val job_docker_ci :
       Runner.Arch.t -> ?storage:Runner.Storage.t -> unit -> tezos_job
@@ -604,8 +611,9 @@ module Images : sig
   end
 
   module Base_images : sig
-    (** The prefix of the path of the base images. *)
-    val path_prefix : string
+    (* TODO do not expose it. Streamlining of env vars and matrix usage needed. *)
+    (** "${GCP_PROTECTED_REGISTRY}/tezos/tezos" *)
+    val internal_protected_registry : string
 
     val debian_version : string
 
