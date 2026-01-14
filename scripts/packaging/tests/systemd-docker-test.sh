@@ -22,10 +22,13 @@ GCP_LINUX_PACKAGES_BUCKET=${GCP_LINUX_PACKAGES_BUCKET:-tezos-linux-repo}
 if [ ! -z ${DEP_IMAGE+x} ]; then
   IMAGE="$DEP_IMAGE:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}"
   docker pull "$IMAGE"
-else
-  # for local execution, we assume the image name is "systemd"
+else # simplification: error if DEP_IMAGE does not exist instead of building it locally
+  # for local execution, we assume the image name is "systemd" in the
+  # CI the image shouldn't exist ; this looks like useful only for
+  # local debugging - should not have been included in the script used
+  # in the CI
   IMAGE="systemd"
-  docker rm -f $IMAGE || true
+  docker rm -f $IMAGE || true # side effect if tried locally
   docker rmi $IMAGE || true
   echo "Image $IMAGE does not exist locally."
   echo "Building or updating the local image for you"
