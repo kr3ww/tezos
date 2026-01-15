@@ -96,3 +96,6 @@ ARG BINARIES_DESTINATION_PATH
 COPY ./smart-rollup-installer $BINARIES_DESTINATION_PATH/smart-rollup-installer
 COPY ./evm_kernel.wasm $BINARIES_DESTINATION_PATH/evm_kernel.wasm
 COPY ./octez-evm-node  $BINARIES_DESTINATION_PATH/octez-evm-node
+
+# Copy front-ends
+COPY front_ends /tmp/front-ends

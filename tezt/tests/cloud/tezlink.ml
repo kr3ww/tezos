@@ -267,6 +267,32 @@ module Bridge_frontend_process = struct
       ]
 end
 
+module Tfe_2048_frontend_process = struct
+  module Parameters = struct
+    type persistent_state = unit
+
+    type session_state = unit
+
+    let base_default_name = "2048"
+
+    let default_colors = Evm_node.daemon_default_colors
+  end
+
+  include Daemon.Make (Parameters)
+
+  let run ?runner ~path ~port () =
+    let daemon =
+      create ?runner ~name:Parameters.base_default_name ~path:"sh" ()
+    in
+    run
+      ?runner
+      daemon
+      ()
+      [
+        "-c"; sf "cd %s && npx vite preview --host 127.0.0.1 --port %d" path port;
+      ]
+end
+
 let polling_period = function
   | Evm_node.Nothing -> 500
   | Time_between_blocks t ->
@@ -932,6 +958,11 @@ type umami_proxys = {
   umami_proxy : proxy_info;
 }
 
+type tfe_2048_proxys = {
+  tzkt_api_endpoint : service_endpoint;
+  tfe_2048_proxy : proxy_info;
+}
+
 let add_service cloud ~name ~url =
   let () = toplog "New service: %s: %s" name url in
   Cloud.add_service cloud ~name ~url
@@ -943,7 +974,7 @@ let add_proxy_service cloud runner name ?(url = Fun.id) proxy =
   add_service cloud ~name ~url:(url endpoint)
 
 let add_services cloud runner ~sequencer_endpoint ~tzkt_api_endpoint_opt
-    ~faucet_proxys_opt ~umami_proxys_opt ~bridge_proxy_opt =
+    ~faucet_proxys_opt ~umami_proxys_opt ~bridge_proxy_opt ~tfe_2048_proxy =
   let add_proxy_service = add_proxy_service cloud runner in
   let* () =
     let name_check = "Check Tezlink RPC endpoint" in
@@ -1007,6 +1038,11 @@ let add_services cloud runner ~sequencer_endpoint ~tzkt_api_endpoint_opt
     | None -> unit
     | Some bridge_proxy -> add_proxy_service "Bridge" bridge_proxy
   in
+  let* () =
+    match tfe_2048_proxy with
+    | None -> unit
+    | Some tfe_2048_proxy -> add_proxy_service "2048" tfe_2048_proxy
+  in
   unit
 
 type dns_domains = {
@@ -1016,6 +1052,7 @@ type dns_domains = {
   faucet_api_domain : string;
   umami_domain : string;
   bridge_domain : string;
+  tfe_2048_domain : string;
 }
 
 let nginx_config_of_proxy_opt agent = function
@@ -1049,7 +1086,6 @@ let register (module Cli : Scenarios_cli.Tezlink) =
             else Test.fail ~__LOC__ "Agent not found: %s" name
         | Some agent -> agent
       in
-      let runner = Agent.runner tezlink_sequencer_agent in
       if
         Tezt_cloud.Tezt_cloud_cli.(
           (not proxy) && localhost && not (List.is_empty dns_domains))
@@ -1068,6 +1104,7 @@ let register (module Cli : Scenarios_cli.Tezlink) =
               faucet_api_domain = make_domain "faucet.api";
               umami_domain = make_domain "umami";
               bridge_domain = make_domain "bridge";
+              tfe_2048_domain = make_domain "2048";
             })
           Cli.parent_dns_domain
       in
@@ -1175,15 +1212,24 @@ let register (module Cli : Scenarios_cli.Tezlink) =
             in
             some bridge_proxy
       in
-      let* () =
-        add_services
-          cloud
-          runner
-          ~sequencer_endpoint
-          ~tzkt_api_endpoint_opt
-          ~faucet_proxys_opt
-          ~umami_proxys_opt
-          ~bridge_proxy_opt
+      let* tfe_2048_proxy_opt =
+        match (tzkt_api_endpoint_opt, Cli.tfe_2048) with
+        | Some tzkt_api_endpoint, true ->
+            let tfe_2048_proxy =
+              make_proxy
+                tezlink_sequencer_agent
+                ~path:None
+                ~dns_domain:
+                  (Option.map (fun doms -> doms.tfe_2048_domain) dns_domains)
+                None
+                activate_ssl
+            in
+            some {tzkt_api_endpoint; tfe_2048_proxy}
+        | None, true ->
+            Test.fail
+              "The 2048 service relies on TzKT, but the latter is deactivated \
+               (see the --tzkt option)."
+        | (None | Some _), false -> none
       in
       let () = toplog "Starting Tezlink sequencer" in
       let* () =
@@ -1283,6 +1329,23 @@ let register (module Cli : Scenarios_cli.Tezlink) =
                 ~bridge_proxy
             in
             unit
+      and* () =
+        match tfe_2048_proxy_opt with
+        | None -> unit
+        | Some {tzkt_api_endpoint; tfe_2048_proxy} ->
+            let () = toplog "Starting 2048 Tezlink frontend" in
+            let _ =
+              init_2048_frontend
+                ~agent:tezlink_sequencer_agent
+                ~ghostnet_rpc:Cli.ghostnet_rpc
+                ~sequencer_endpoint
+                ~tzkt_api_endpoint
+                ~tzkt_api_ghostnet_endpoint:Cli.ghostnet_tzkt_api
+                ~ghostnet_contract:Cli.ghostnet_2048_contract
+                ~tezlink_contract:Cli.tezlink_2048_contract
+                ~tfe_2048_proxy
+            in
+            unit
       in
       let* () =
         let* rpc_nginx_config =
@@ -1321,9 +1384,16 @@ let register (module Cli : Scenarios_cli.Tezlink) =
         let* bridge_nginx_config =
           nginx_config_of_proxy_opt tezlink_sequencer_agent bridge_proxy_opt
         in
+        let* tfe_2048_nginx_config =
+          let tfe_2048_proxy =
+            Option.map (fun proxys -> proxys.tfe_2048_proxy) tfe_2048_proxy_opt
+          in
+          nginx_config_of_proxy_opt tezlink_sequencer_agent tfe_2048_proxy
+        in
         match
           rpc_nginx_config @ tzkt_nginx_config @ faucet_api_nginx_config
           @ faucet_nginx_config @ umami_nginx_config @ bridge_nginx_config
+          @ tfe_2048_nginx_config
         with
         | [] -> unit
         | nginx_configs ->

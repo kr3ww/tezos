@@ -1202,6 +1202,8 @@ module type Tezlink = sig
 
   val faucet : bool
 
+  val tfe_2048 : bool
+
   val verbose : bool
 
   val time_between_blocks : Tezos.Evm_node.time_between_blocks
@@ -1223,6 +1225,14 @@ module type Tezlink = sig
   val l1_endpoint : string option
 
   val l1_tzkt_api : string option
+
+  val ghostnet_rpc : string option
+
+  val ghostnet_tzkt_api : string option
+
+  val tezlink_2048_contract : string option
+
+  val ghostnet_2048_contract : string option
 
   val faucet_private_key : string option
 
@@ -1265,6 +1275,14 @@ module Tezlink () : Tezlink = struct
       ~set_long:"faucet"
       ~unset_long:"no-faucet"
       ~description:"Run a faucet (requires --tzkt)"
+      true
+
+  let tfe_2048 =
+    Clap.flag
+      ~section
+      ~set_long:"2048"
+      ~unset_long:"no-2048"
+      ~description:"Run the 2048 dApp"
       true
 
   let tzkt_api_port =
@@ -1393,6 +1411,34 @@ module Tezlink () : Tezlink = struct
       ~description:
         "The url of the tzkt api for the Layer 1 chain on which Tezlink is \
          running"
+      ()
+
+  let ghostnet_rpc =
+    Clap.optional_string
+      ~section
+      ~long:"ghostnet-rpc"
+      ~description:"The Ghostnet RPC endpoint to use for the 2048 dApp"
+      ()
+
+  let ghostnet_tzkt_api =
+    Clap.optional_string
+      ~section
+      ~long:"ghostnet-tzkt-api"
+      ~description:"The Ghostnet tzkt api endpoint to use for the 2048 dApp"
+      ()
+
+  let tezlink_2048_contract =
+    Clap.optional_string
+      ~section
+      ~long:"2048-tezlink-contract"
+      ~description:"The Tezlink contract address for the 2048 dApp"
+      ()
+
+  let ghostnet_2048_contract =
+    Clap.optional_string
+      ~section
+      ~long:"2048-ghostnet-contract"
+      ~description:"The Ghostnet contract address for the 2048 dApp"
       ()
 
   let faucet_private_key =
