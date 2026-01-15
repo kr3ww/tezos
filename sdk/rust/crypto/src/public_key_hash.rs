@@ -70,7 +70,7 @@ impl PublicKeyHash {
     }
 }
 
-impl From<PublicKeyHash> for Hash {
+impl From<PublicKeyHash> for Hash<20> {
     fn from(pkh: PublicKeyHash) -> Self {
         match pkh {
             PublicKeyHash::Ed25519(tz1) => tz1.into(),
@@ -78,6 +78,12 @@ impl From<PublicKeyHash> for Hash {
             PublicKeyHash::P256(tz3) => tz3.into(),
             PublicKeyHash::Bls(tz4) => tz4.into(),
         }
+    }
+}
+
+impl std::convert::From<PublicKeyHash> for Vec<u8> {
+    fn from(typed_hash: PublicKeyHash) -> Self {
+        typed_hash.into()
     }
 }
 

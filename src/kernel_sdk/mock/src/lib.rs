@@ -135,11 +135,7 @@ impl TransferMetadata {
 impl MockHost {
     /// Create a new instance of the `MockHost`, specifying the rollup address.
     pub fn with_address(address: &SmartRollupAddress) -> Self {
-        let raw_rollup_address = address
-            .hash()
-            .as_ref()
-            .try_into()
-            .expect("Incorrect length for SmartRollupHash");
+        let raw_rollup_address = address.hash().to_owned().into();
 
         let mut state = HostState::default_with_metadata(RollupMetadata {
             raw_rollup_address,

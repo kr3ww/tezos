@@ -110,7 +110,7 @@ impl BlsSignature {
             .validate()
             .map_err(|e| CryptoError::AlgorithmError(format!("BLST_ERROR: {:?}", e)))?;
 
-        Ok(Self(aggregate.to_signature().compress().to_vec()))
+        Ok(Self(aggregate.to_signature().compress()))
     }
 }
 
@@ -131,7 +131,7 @@ impl SecretKeyBls {
 
         let pk = sk.sk_to_pk();
 
-        Ok(PublicKeyBls(pk.to_bytes().to_vec()))
+        Ok(PublicKeyBls(pk.to_bytes()))
     }
 
     /// Sign the given data.
@@ -140,10 +140,10 @@ impl SecretKeyBls {
             .map_err(|e| CryptoError::AlgorithmError(format!("BLST_ERROR: {:?}", e)))?;
 
         let pk = sk.sk_to_pk();
-        let msg = prepend_public_key(message.as_ref(), &PublicKeyBls(pk.to_bytes().to_vec()));
+        let msg = prepend_public_key(message.as_ref(), &PublicKeyBls(pk.to_bytes()));
         let sig = sk.sign(&msg, AUG_CIPHER_SUITE.as_bytes(), &[]);
 
-        Ok(BlsSignature(sig.to_bytes().to_vec()))
+        Ok(BlsSignature(sig.to_bytes()))
     }
 }
 
@@ -163,8 +163,8 @@ pub fn keypair_from_ikm(ikm: [u8; 32]) -> Result<(SecretKeyBls, PublicKeyBls), C
 
     let pk = sk.sk_to_pk();
 
-    let pk = PublicKeyBls(pk.to_bytes().to_vec());
-    let sk = SecretKeyBls(sk.to_bytes().to_vec());
+    let pk = PublicKeyBls(pk.to_bytes());
+    let sk = SecretKeyBls(sk.to_bytes());
 
     Ok((sk, pk))
 }

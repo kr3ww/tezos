@@ -297,7 +297,7 @@ impl<Host: Runtime, C: Context> TcCtx<'_, Host, C> {
     fn big_map_diff_update(
         &mut self,
         id: &Zarith,
-        key_hash: Vec<u8>,
+        key_hash: [u8; 32],
         key: Vec<u8>,
         value: Option<Vec<u8>>,
     ) {
@@ -383,7 +383,7 @@ pub fn clear_temporary_big_maps<Host: Runtime, C: Context>(
 /// Function to retrieve the hash of a TypedValue.
 /// Used to retrieve the path where a value is stored in the
 /// lazy storage.
-fn hash_key(key: TypedValue<'_>) -> Vec<u8> {
+fn hash_key(key: TypedValue<'_>) -> [u8; 32] {
     let parser = Parser::new();
     let key_encoded = key.into_micheline_optimized_legacy(&parser.arena).encode();
     digest_256(&key_encoded)

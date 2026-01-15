@@ -15,18 +15,18 @@ pub enum Blake2bError {
 }
 
 /// Generate digest of length 256 bits (32bytes) from arbitrary binary data
-pub fn digest_256(data: &[u8]) -> Vec<u8> {
-    digest(data, 32).unwrap()
+pub fn digest_256(data: &[u8]) -> [u8; 32] {
+    digest(data, 32).unwrap().try_into().unwrap()
 }
 
 // Generate digest of length 160 bits (20bytes) from arbitrary binary data
-pub fn digest_160(data: &[u8]) -> Vec<u8> {
-    digest(data, 20).unwrap()
+pub fn digest_160(data: &[u8]) -> [u8; 20] {
+    digest(data, 20).unwrap().try_into().unwrap()
 }
 
 /// Generate digest of length 128 bits (16bytes) from arbitrary binary data
-pub fn digest_128(data: &[u8]) -> Vec<u8> {
-    digest(data, 16).unwrap()
+pub fn digest_128(data: &[u8]) -> [u8; 16] {
+    digest(data, 16).unwrap().try_into().unwrap()
 }
 
 /// Arbitrary Blake2b digest generation from generic data.
@@ -70,6 +70,14 @@ where
     Ok(result)
 }
 
+pub fn digest_all_32<T, I>(data: T) -> [u8; 32]
+where
+    T: IntoIterator<Item = I>,
+    I: AsRef<[u8]>,
+{
+    digest_all(data, 32).unwrap().try_into().unwrap()
+}
+
 /// Computes a full binary tree from the list [xs].
 /// In this tree the ith leaf (from left to right) is the ith element of the
 /// list [xs]. If [xs] is the empty list, then the result is the empty tree. If
@@ -90,7 +98,7 @@ where
 //
 // TODO: optimize it,
 // this implementation will calculate the same hash [5, 5] two times.
-pub fn merkle_tree<Leaf>(list: &[Leaf]) -> Vec<u8>
+pub fn merkle_tree<Leaf>(list: &[Leaf]) -> [u8; 32]
 where
     Leaf: AsRef<[u8]>,
 {
@@ -142,7 +150,7 @@ where
         }
     }
 
-    fn merkle_tree_inner<Leaf>(list: &RepeatingSlice<Leaf>, degree: u32) -> Vec<u8>
+    fn merkle_tree_inner<Leaf>(list: &RepeatingSlice<Leaf>, degree: u32) -> [u8; 32]
     where
         Leaf: AsRef<[u8]>,
     {
@@ -150,14 +158,10 @@ where
             0 => digest_256(list[0].as_ref()),
             d => {
                 let middle = 1 << (d - 1);
-                digest_all(
-                    [
-                        merkle_tree_inner(&RepeatingSlice(&list[..middle]), d - 1),
-                        merkle_tree_inner(&RepeatingSlice(&list[middle..]), d - 1),
-                    ],
-                    32,
-                )
-                .unwrap() // we know length is within bounds, and that's the only error possible
+                digest_all_32([
+                    merkle_tree_inner(&RepeatingSlice(&list[..middle]), d - 1),
+                    merkle_tree_inner(&RepeatingSlice(&list[middle..]), d - 1),
+                ])
             }
         }
     }

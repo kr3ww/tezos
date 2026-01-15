@@ -61,7 +61,7 @@ impl Contract {
     }
 }
 
-impl From<Contract> for Hash {
+impl From<Contract> for Hash<20> {
     fn from(c: Contract) -> Self {
         match c {
             Contract::Implicit(pkh) => pkh.into(),
@@ -111,7 +111,7 @@ impl BinWriter for Contract {
             }
             Self::Originated(originated) => {
                 enc::put_byte(&1, output);
-                let mut bytes: Hash = originated.as_ref().to_vec();
+                let mut bytes: Vec<u8> = originated.into();
                 // Originated is padded
                 bytes.push(0);
                 enc::bytes(&mut bytes, output)?;

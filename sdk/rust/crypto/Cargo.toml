@@ -24,6 +24,7 @@ num-traits = "0.2.8"
 p256 = { version = "0.9", default-features = false, features = ["ecdsa"] }
 rand = { version = "0.7.3", default-features = false }
 serde = { version = "1.0", features = ["derive"] }
+serde-big-array = "0.5"
 strum = "0.20"
 strum_macros = "0.20"
 zeroize = { version = "1.5" }

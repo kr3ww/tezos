@@ -22,7 +22,7 @@ pub struct TezosHasher;
 
 impl Hasher for TezosHasher {
     fn hash(&self, input: &[u8]) -> Vec<u8> {
-        self::blake2b::digest_256(input)
+        self::blake2b::digest_256(input).into()
     }
 }
 
@@ -71,15 +71,15 @@ mod prefix_bytes {
     pub const SCRIPT_EXPR_HASH: [u8; 4] = [13, 44, 64, 27];
 }
 
-pub type Hash = Vec<u8>;
+pub type Hash<const N: usize> = [u8; N];
 
-pub trait HashTrait: Into<Hash> + AsRef<[u8]> {
+pub trait HashTrait<const N: usize>: Into<[u8; N]> + AsRef<[u8]> {
     /// Returns this hash type.
     fn hash_type() -> HashType;
 
     /// Returns the size of this hash.
     fn hash_size() -> usize {
-        Self::hash_type().size()
+        return N;
     }
 
     /// Tries to create this hash from the `bytes`.
@@ -101,15 +101,37 @@ pub enum FromBytesError {
     Ed25519(ed25519_dalek::SignatureError),
 }
 
+// Helper wrapper to reuse `serde_big_array` in our manual Serialize/Deserialize impls.
+// We cannot use `#[serde(...)]` field attributes unless we also use `#[derive(Serialize, Deserialize)]`.
+struct _BigArrayWrap<const M: usize>([u8; M]);
+
+impl<const M: usize> serde::Serialize for _BigArrayWrap<M> {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        serde_big_array::BigArray::serialize(&self.0, serializer)
+    }
+}
+
+impl<'de, const M: usize> serde::Deserialize<'de> for _BigArrayWrap<M> {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::de::Deserializer<'de>,
+    {
+        serde_big_array::BigArray::deserialize(deserializer).map(_BigArrayWrap)
+    }
+}
+
 macro_rules! define_hash {
     ($name:ident) => {
         #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-        pub struct $name(pub(crate) Hash);
+        pub struct $name(pub(crate) Hash<{ HashType::$name.size() }>);
 
         impl $name {
             fn from_bytes(data: &[u8]) -> Result<Self, FromBytesError> {
                 if data.len() == HashType::$name.size() {
-                    Ok($name(data.into()))
+                    Ok($name(data.try_into().unwrap()))
                 } else {
                     Err(FromBytesError::InvalidSize)
                 }
@@ -117,7 +139,7 @@ macro_rules! define_hash {
 
             fn from_vec(hash: Vec<u8>) -> Result<Self, FromBytesError> {
                 if hash.len() == HashType::$name.size() {
-                    Ok($name(hash))
+                    Ok($name(hash.try_into().unwrap()))
                 } else {
                     Err(FromBytesError::InvalidSize)
                 }
@@ -158,7 +180,7 @@ macro_rules! define_hash {
             }
         }
 
-        impl HashTrait for $name {
+        impl HashTrait<{ HashType::$name.size() }> for $name {
             fn hash_type() -> HashType {
                 HashType::$name
             }
@@ -183,13 +205,19 @@ macro_rules! define_hash {
 
         impl std::convert::AsRef<[u8]> for $name {
             fn as_ref(&self) -> &[u8] {
-                &self.0
+                &self.0[..]
             }
         }
 
-        impl std::convert::From<$name> for Hash {
+        impl std::convert::From<$name> for Hash<{ HashType::$name.size() }> {
             fn from(typed_hash: $name) -> Self {
                 typed_hash.0
+            }
+        }
+
+        impl std::convert::From<Hash<{ HashType::$name.size() }>> for $name {
+            fn from(hash: Hash<{ HashType::$name.size() }>) -> Self {
+                $name(hash)
             }
         }
 
@@ -200,12 +228,13 @@ macro_rules! define_hash {
             }
         }
 
-        impl std::convert::TryFrom<Hash> for $name {
+        impl std::convert::TryFrom<Vec<u8>> for $name {
             type Error = FromBytesError;
-            fn try_from(h: Hash) -> Result<Self, Self::Error> {
+            fn try_from(h: Vec<u8>) -> Result<Self, Self::Error> {
                 Self::from_vec(h)
             }
         }
+
 
         impl std::convert::TryFrom<&str> for $name {
             type Error = FromBase58CheckError;
@@ -213,6 +242,22 @@ macro_rules! define_hash {
                 Self::from_base58_check(encoded)
             }
         }
+
+        // Allow `$name` -> `Vec<u8>` via `.into()`.
+        // Note: we cannot implement `From<Hash<N>> for Vec<u8>` here because `Hash<N>` is a type alias
+        // for `[u8; N]` and that impl already exists in the standard library.
+        impl std::convert::From<$name> for Vec<u8> {
+            fn from(typed_hash: $name) -> Self {
+                typed_hash.0.to_vec()
+            }
+        }
+
+        impl std::convert::From<&$name> for Vec<u8> {
+            fn from(typed_hash: &$name) -> Self {
+                typed_hash.0.to_vec()
+            }
+        }
+
 
         impl Serialize for $name {
             fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
@@ -222,7 +267,10 @@ macro_rules! define_hash {
                 if serializer.is_human_readable() {
                     serializer.serialize_str(&self.to_base58_check())
                 } else {
-                    serializer.serialize_newtype_struct(stringify!($name), &self.0)
+                    serializer.serialize_newtype_struct(
+                        stringify!($name),
+                        &_BigArrayWrap::<{ HashType::$name.size() }>(self.0),
+                    )
                 }
             }
         }
@@ -255,12 +303,9 @@ macro_rules! define_hash {
                     where
                         E: serde::Deserializer<'de>,
                     {
-                        let field0: Vec<u8> = match <Vec<u8> as serde::Deserialize>::deserialize(e)
-                        {
-                            Ok(val) => val,
-                            Err(err) => {
-                                return Err(err);
-                            }
+                        let field0 = match <_BigArrayWrap<{ HashType::$name.size() }> as serde::Deserialize>::deserialize(e) {
+                            Ok(val) => val.0,
+                            Err(err) => return Err(err),
                         };
                         Ok($name(field0))
                     }
@@ -540,7 +585,10 @@ impl HashType {
     }
 
     /// Convert string representation of the hash to bytes form.
-    pub fn b58check_to_hash(&self, data: &str) -> Result<Hash, FromBase58CheckError> {
+    pub fn b58check_to_hash<const N: usize>(
+        &self,
+        data: &str,
+    ) -> Result<Hash<N>, FromBase58CheckError> {
         let mut hash = data.from_base58check()?;
 
         if !hash.starts_with(self.base58check_prefix()) {
@@ -557,7 +605,7 @@ impl HashType {
 
         // prefix is not present in a binary representation
         hash.drain(0..self.base58check_prefix().len());
-        Ok(hash)
+        Ok(hash.try_into().unwrap())
     }
 }
 
@@ -625,8 +673,8 @@ impl SeedEd25519 {
         let sk = SigningKey::from_bytes(&secret_key);
         let pk = sk.verifying_key();
         Ok((
-            PublicKeyEd25519(pk.to_bytes().to_vec()),
-            SecretKeyEd25519(sk.to_bytes().to_vec()),
+            PublicKeyEd25519(pk.to_bytes()),
+            SecretKeyEd25519(sk.to_bytes()),
         ))
     }
 }
@@ -641,9 +689,8 @@ pub enum PublicKeyError {
 
 impl PublicKeyEd25519 {
     /// Generates public key hash for public key ed25519
-    pub fn public_key_hash(&self) -> Result<CryptoboxPublicKeyHash, PublicKeyError> {
-        CryptoboxPublicKeyHash::try_from(crate::blake2b::digest_128(self.0.as_ref()))
-            .map_err(Into::into)
+    pub fn public_key_hash(&self) -> CryptoboxPublicKeyHash {
+        CryptoboxPublicKeyHash(crate::blake2b::digest_128(self.0.as_ref()))
     }
 }
 
@@ -667,7 +714,7 @@ impl SecretKeyEd25519 {
 
         let payload = crate::blake2b::digest_256(data.as_ref());
         let signature = sk.sign(&payload);
-        Ok(Ed25519Signature(signature.to_bytes().to_vec()))
+        Ok(Ed25519Signature(signature.to_bytes()))
     }
 }
 
@@ -681,8 +728,7 @@ impl PublicKeySignatureVerifier for PublicKeyEd25519 {
         signature: &Self::Signature,
         bytes: &[u8],
     ) -> Result<bool, Self::Error> {
-        let signature = signature
-            .as_ref()
+        let signature = (&signature.0)
             .try_into()
             .map(ed25519_dalek::Signature::from_bytes)
             .map_err(|_| CryptoError::InvalidSignature)?;
@@ -784,10 +830,10 @@ impl PublicKeySignatureVerifier for PublicKeyP256 {
 
         let pk = p256::ecdsa::VerifyingKey::from_sec1_bytes(&self.0)
             .map_err(|_| CryptoError::InvalidPublicKey)?;
-        let r: [u8; 32] = signature.as_ref()[..32]
+        let r: [u8; 32] = signature.0[..32]
             .try_into()
             .map_err(|_| CryptoError::InvalidSignature)?;
-        let s: [u8; 32] = signature.as_ref()[32..]
+        let s: [u8; 32] = signature.0[32..]
             .try_into()
             .map_err(|_| CryptoError::InvalidSignature)?;
         let sig = p256::ecdsa::Signature::from_scalars(r, s)
@@ -825,14 +871,14 @@ impl BlockPayloadHash {
         predecessor: &BlockHash,
         round: u32,
         operation_list_hash: &OperationListHash,
-    ) -> Result<Self, Blake2bError> {
+    ) -> Self {
         let round = round.to_be_bytes();
         let input = [
             predecessor.0.as_ref(),
             round.as_ref(),
             operation_list_hash.0.as_ref(),
         ];
-        blake2b::digest_all(input, 32).map(BlockPayloadHash)
+        BlockPayloadHash(blake2b::digest_all_32(input))
     }
 }
 
