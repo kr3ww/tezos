@@ -648,6 +648,12 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
           limits
           peer_filter_parameters)
     in
+    let () =
+      Dal_metrics.Reachable_words.add
+        ~structure:gs_worker
+        ~name:"gossipsub_worker"
+    in
+
     Gossipsub.Worker.start [] gs_worker ;
     gs_worker
   in
@@ -661,6 +667,11 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
       p2p_limits
       ~network_name
   in
+  let () =
+    Dal_metrics.Reachable_words.add
+      ~structure:transport_layer
+      ~name:"gs_transport_layer"
+  in
   let (_ : Lwt_exit.clean_up_callback_id) =
     (* This is important to prevent stall connections. *)
     Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _exit_status ->
@@ -668,6 +679,7 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
   in
   (* Initialize store *)
   let* store = Store.init config profile_ctxt proto_parameters in
+  let () = Dal_metrics.Reachable_words.add ~structure:store ~name:"store" in
   let* current_chain_id = L1_helpers.fetch_l1_chain_id cctxt in
   let chain_id_store = Store.chain_id store in
   let* stored_chain_id = Store.Chain_id.load chain_id_store in
@@ -719,6 +731,10 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
     if disable_shard_validation then Event.emit_shard_validation_is_disabled ()
     else Lwt.return_unit
   in
+  let () =
+    Dal_metrics.Reachable_words.add ~structure:cryptobox ~name:"cryptobox"
+  in
+
   let*! () =
     if not @@ List.is_empty ignore_pkhs then
       Event.emit_ignoring_pkhs ~pkhs:ignore_pkhs
@@ -743,6 +759,10 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
       ~ignore_pkhs
       ()
   in
+  let () =
+    Dal_metrics.Reachable_words.add ~structure:ctxt ~name:"node_context"
+  in
+
   let* () =
     match Profile_manager.get_profiles profile_ctxt with
     | Controller profile ->
@@ -794,6 +814,10 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
      bootstrapped so that queries can already be issued. Note that that the node
      will thus already respond to the baker about shards status if queried. *)
   let* rpc_server = RPC_server.(start config ctxt) in
+  let () =
+    Dal_metrics.Reachable_words.add ~structure:rpc_server ~name:"rpc_server"
+  in
+
   let _ = RPC_server.install_finalizer rpc_server in
   let*! () = Event.emit_rpc_server_is_ready ~point:rpc_addr in
   (* Wait for the L1 node to be bootstrapped. *)
@@ -834,6 +858,7 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
     in
     return crawler
   in
+  let () = Dal_metrics.Reachable_words.add ~structure:crawler ~name:"crawler" in
   let* () =
     let from_level = Int32.pred head_level in
     (backfill_slot_statuses
