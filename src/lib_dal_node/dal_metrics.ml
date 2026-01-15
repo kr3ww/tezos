@@ -8,6 +8,37 @@
 
 let namespace = "dal"
 
+module Reachable_words = struct
+  let subsystem = "node_reachable_words"
+
+  let update_reachable_words (structure, counter) =
+    Prometheus.Counter.set
+      counter
+      (float_of_int ((structure |> Obj.reachable_words) * Sys.word_size / 8))
+
+  let tracked : (Obj.t * Prometheus.Counter.t) list ref = ref []
+
+  let add_raw d = tracked := d :: !tracked
+
+  let add ~structure ~name =
+    let counter =
+      let name =
+        String.map (function ' ' -> '_' | c -> c) name ^ "_reachable_words"
+      in
+      Prometheus.Counter.v
+        ~help:("Size of the structure " ^ name)
+        ~namespace
+        ~subsystem
+        name
+    in
+    add_raw (Obj.repr structure, counter)
+
+  let _ =
+    add ~structure:Prometheus.CollectorRegistry.default ~name:"all_metrics"
+
+  let update () = List.iter update_reachable_words !tracked
+end
+
 module Node_metrics = struct
   let subsystem = "node"
 
