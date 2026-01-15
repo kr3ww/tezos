@@ -2,53 +2,58 @@ module Aches_legacy = Aches
 module Aches_lwt_legacy = Aches_lwt
 
 module Metrics = struct
+  let build_gauge ~help name =
+    let gauges_family =
+      Prometheus.Gauge.v_labels
+        ~label_names:["cache"]
+        ~help
+        ~registry:Prometheus.CollectorRegistry.default
+        name
+    in
+
+    fun label_value ->
+      ( Prometheus.Gauge.labels gauges_family [label_value],
+        fun () -> Prometheus.Gauge.clear_specific gauges_family [label_value] )
+
   let size_gauge =
-    Prometheus.Gauge.v_label
-      ~label_name:"cache"
-      ~help:"Number of elements stored in caches"
-      ~registry:Prometheus.CollectorRegistry.default
-      "octez_cache_size"
+    build_gauge ~help:"Number of elements stored in caches" "octez_cache_size"
 
   let hits_gauge =
-    Prometheus.Gauge.v_label
-      ~label_name:"cache"
-      ~help:"Cache hits (cumulative)"
-      ~registry:Prometheus.CollectorRegistry.default
-      "octez_cache_hits"
+    build_gauge ~help:"Cache hits (cumulative)" "octez_cache_hits"
 
   let misses_gauge =
-    Prometheus.Gauge.v_label
-      ~label_name:"cache"
-      ~help:"Cache misses (cumulative)"
-      ~registry:Prometheus.CollectorRegistry.default
-      "octez_cache_misses"
+    build_gauge ~help:"Cache misses (cumulative)" "octez_cache_misses"
 
-  let capacity_gauge =
-    Prometheus.Gauge.v_label
-      ~label_name:"cache"
-      ~help:"Cache capacity"
-      ~registry:Prometheus.CollectorRegistry.default
-      "octez_cache_capacity"
+  let capacity_gauge = build_gauge ~help:"Cache capacity" "octez_cache_capacity"
 
   let fresh_label =
-    let counter = ref 0 in
+    let gauge = ref 0 in
     fun ?name () ->
-      let v = !counter in
-      incr counter ;
+      let v = !gauge in
+      incr gauge ;
       Printf.sprintf "%s_%d" (Option.value ~default:"cache" name) v
 
   let callback ?name () =
     let label = fresh_label ?name () in
-    let size = size_gauge label in
-    let hits = hits_gauge label in
-    let misses = misses_gauge label in
-    let capacity = capacity_gauge label in
-    fun (stats : Aches.Introspection.stats) ->
-      Prometheus.Gauge.set size (float_of_int stats.size) ;
-      Prometheus.Gauge.set hits (float_of_int stats.hits) ;
-      Prometheus.Gauge.set misses (float_of_int stats.misses) ;
-      Prometheus.Gauge.set capacity (float_of_int stats.capacity)
+    let size, size_delete = size_gauge label in
+    let hits, hits_delete = hits_gauge label in
+    let misses, misses_delete = misses_gauge label in
+    let capacity, capacity_delete = capacity_gauge label in
+    ( (fun () ->
+        size_delete () ;
+        hits_delete () ;
+        misses_delete () ;
+        capacity_delete ()),
+      fun (stats : Aches.Introspection.stats) ->
+        Prometheus.Gauge.set size (float_of_int stats.size) ;
+        Prometheus.Gauge.set hits (float_of_int stats.hits) ;
+        Prometheus.Gauge.set misses (float_of_int stats.misses) ;
+        Prometheus.Gauge.set capacity (float_of_int stats.capacity) )
 end
+
+let wrap_with_finalise (cache : 'a) delete_metrics =
+  Gc.finalise (fun _cache -> delete_metrics ()) cache ;
+  cache
 
 module Aches = struct
   (* Proxy around the upstream Aches library.
@@ -92,7 +97,9 @@ module Aches = struct
       module Underlying = Aches.Vache.Map (Collection) (Tabler) (H)
       include Underlying
 
-      let create ?name = create ~on_stats_update:(Metrics.callback ?name ())
+      let create ~name =
+        let delete, on_stats_update = Metrics.callback ~name () in
+        fun i -> wrap_with_finalise (create ~on_stats_update i) delete
     end
 
     module Set
@@ -102,14 +109,18 @@ module Aches = struct
       module Underlying = Aches.Vache.Set (Collection) (Tabler) (H)
       include Underlying
 
-      let create ?name = create ~on_stats_update:(Metrics.callback ?name ())
+      let create ~name =
+        let delete, on_stats_update = Metrics.callback ~name () in
+        fun i -> wrap_with_finalise (create ~on_stats_update i) delete
     end
 
     module EmptyMap (H : Hashtbl.HashedType) : MAP with type key = H.t = struct
       module Underlying = Aches.Vache.EmptyMap (H)
       include Underlying
 
-      let create ?name = create ~on_stats_update:(Metrics.callback ?name ())
+      let create ~name =
+        let delete, on_stats_update = Metrics.callback ~name () in
+        fun i -> wrap_with_finalise (create ~on_stats_update i) delete
     end
 
     module SingletonMap (H : Hashtbl.HashedType) : MAP with type key = H.t =
@@ -117,14 +128,18 @@ module Aches = struct
       module Underlying = Aches.Vache.SingletonMap (H)
       include Underlying
 
-      let create ?name = create ~on_stats_update:(Metrics.callback ?name ())
+      let create ~name =
+        let delete, on_stats_update = Metrics.callback ~name () in
+        fun i -> wrap_with_finalise (create ~on_stats_update i) delete
     end
 
     module EmptySet (H : Hashtbl.HashedType) : SET with type elt = H.t = struct
       module Underlying = Aches.Vache.EmptySet (H)
       include Underlying
 
-      let create ?name = create ~on_stats_update:(Metrics.callback ?name ())
+      let create ~name =
+        let delete, on_stats_update = Metrics.callback ~name () in
+        fun i -> wrap_with_finalise (create ~on_stats_update i) delete
     end
 
     module SingletonSet (H : Hashtbl.HashedType) : SET with type elt = H.t =
@@ -132,7 +147,9 @@ module Aches = struct
       module Underlying = Aches.Vache.SingletonSet (H)
       include Underlying
 
-      let create ?name = create ~on_stats_update:(Metrics.callback ?name ())
+      let create ~name =
+        let delete, on_stats_update = Metrics.callback ~name () in
+        fun i -> wrap_with_finalise (create ~on_stats_update i) delete
     end
   end
 
@@ -164,7 +181,10 @@ module Aches = struct
       module Underlying = Aches.Rache.Transfer (Collection) (H)
       include Underlying
 
-      let create ?name = create ~on_stats_update:(Metrics.callback ?name ())
+      let create ~name =
+        let delete, on_stats_update = Metrics.callback ~name () in
+        fun key resource ->
+          wrap_with_finalise (create ~on_stats_update key resource) delete
     end
 
     module Borrow (Collection : REPLACEMENT) (H : Hashtbl.HashedType) :
@@ -172,7 +192,10 @@ module Aches = struct
       module Underlying = Aches.Rache.Borrow (Collection) (H)
       include Underlying
 
-      let create ?name = create ~on_stats_update:(Metrics.callback ?name ())
+      let create ~name =
+        let delete, on_stats_update = Metrics.callback ~name () in
+        fun key resource ->
+          wrap_with_finalise (create ~on_stats_update key resource) delete
     end
 
     module EmptyTransferMap (H : Hashtbl.HashedType) :
@@ -180,7 +203,10 @@ module Aches = struct
       module Underlying = Aches.Rache.EmptyTransferMap (H)
       include Underlying
 
-      let create ?name = create ~on_stats_update:(Metrics.callback ?name ())
+      let create ~name =
+        let delete, on_stats_update = Metrics.callback ~name () in
+        fun key resource ->
+          wrap_with_finalise (create ~on_stats_update key resource) delete
     end
 
     module SingletonTransferMap (H : Hashtbl.HashedType) :
@@ -188,7 +214,10 @@ module Aches = struct
       module Underlying = Aches.Rache.SingletonTransferMap (H)
       include Underlying
 
-      let create ?name = create ~on_stats_update:(Metrics.callback ?name ())
+      let create ~name =
+        let delete, on_stats_update = Metrics.callback ~name () in
+        fun key resource ->
+          wrap_with_finalise (create ~on_stats_update key resource) delete
     end
 
     module EmptyBorrowMap (H : Hashtbl.HashedType) :
@@ -196,7 +225,10 @@ module Aches = struct
       module Underlying = Aches.Rache.EmptyBorrowMap (H)
       include Underlying
 
-      let create ?name = create ~on_stats_update:(Metrics.callback ?name ())
+      let create ~name =
+        let delete, on_stats_update = Metrics.callback ~name () in
+        fun key resource ->
+          wrap_with_finalise (create ~on_stats_update key resource) delete
     end
 
     module SingletonBorrowMap (H : Hashtbl.HashedType) :
@@ -204,7 +236,10 @@ module Aches = struct
       module Underlying = Aches.Rache.SingletonBorrowMap (H)
       include Underlying
 
-      let create ?name = create ~on_stats_update:(Metrics.callback ?name ())
+      let create ~name =
+        let delete, on_stats_update = Metrics.callback ~name () in
+        fun key resource ->
+          wrap_with_finalise (create ~on_stats_update key resource) delete
     end
   end
 end
@@ -236,7 +271,9 @@ module Aches_lwt = struct
       module Underlying = Aches_lwt_legacy.Lache.Make (R.Underlying)
       include Underlying
 
-      let create ?name = create ~on_stats_update:(Metrics.callback ?name ())
+      let create ~name =
+        let delete, on_stats_update = Metrics.callback ~name () in
+        fun i -> wrap_with_finalise (create ~on_stats_update i) delete
     end
 
     module Make_option (R : Aches.Rache.TRANSFER) :
@@ -244,7 +281,9 @@ module Aches_lwt = struct
       module Underlying = Aches_lwt_legacy.Lache.Make_option (R.Underlying)
       include Underlying
 
-      let create ?name = create ~on_stats_update:(Metrics.callback ?name ())
+      let create ~name =
+        let delete, on_stats_update = Metrics.callback ~name () in
+        fun i -> wrap_with_finalise (create ~on_stats_update i) delete
     end
 
     module Make_result (R : Aches.Rache.TRANSFER) :
@@ -252,7 +291,9 @@ module Aches_lwt = struct
       module Underlying = Aches_lwt_legacy.Lache.Make_result (R.Underlying)
       include Underlying
 
-      let create ?name = create ~on_stats_update:(Metrics.callback ?name ())
+      let create ~name =
+        let delete, on_stats_update = Metrics.callback ~name () in
+        fun i -> wrap_with_finalise (create ~on_stats_update i) delete
     end
   end
 end
