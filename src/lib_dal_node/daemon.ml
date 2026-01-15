@@ -462,6 +462,18 @@ let backfill_slot_statuses cctxt store (module Plugin : Dal_plugin.T)
       else return_unit)
     (Stdlib.List.init proto_parameters.attestation_lag Fun.id)
 
+let update_reachable_words_metrics () =
+  let open Lwt_syntax in
+  let rec loop () =
+    let* () = Lwt_unix.sleep 10. in
+    Dal_metrics.Reachable_words.update () ;
+    loop ()
+  in
+  Lwt.dont_wait loop (fun exn ->
+      Format.eprintf
+        "Reachable words metrics update failed with execption %s@."
+        (Printexc.to_string exn))
+
 let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
     ~configuration_override () =
   let open Lwt_result_syntax in
@@ -477,6 +489,7 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
     in
     Tezos_base_unix.Internal_event_unix.init ~config:internal_events ()
   in
+  let () = update_reachable_words_metrics () in
   let* ({
           rpc_addr;
           (* These are not the cryptographic identities of peers, but the points

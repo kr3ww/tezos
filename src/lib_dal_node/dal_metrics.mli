@@ -152,3 +152,9 @@ val update_timing_shard_validated :
   ?min_shards_to_reconstruct_slot:int ->
   Slot_id_bounded_map.key ->
   bool * slot_metrics
+
+module Reachable_words : sig
+  val add : structure:'a -> name:string -> unit
+
+  val update : unit -> unit
+end
