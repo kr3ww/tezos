@@ -3038,7 +3038,17 @@ let test_tezlink_upgrade_kernel_auto_sync =
         unit)
   in
   let* () =
-    bake_until_sync ~network:Tezlink ~sc_rollup_node ~client ~sequencer ()
+    (* Wen need to account for the kernel being downloaded in sequence twice,
+       which can be quite slow in the current implementation. For this reason,
+       we double the default timeout. It is arbitrary, but it should make the
+       test more reliable without sacrificing too much liveness. *)
+    bake_until_sync
+      ~timeout:60.
+      ~network:Tezlink
+      ~sc_rollup_node
+      ~client
+      ~sequencer
+      ()
   in
 
   (* Produce a block after activation timestamp, both the rollup node
