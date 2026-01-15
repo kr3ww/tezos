@@ -1554,13 +1554,15 @@ module Images = struct
   include Images_external
 
   module Base_images = struct
-    let path_prefix = "${GCP_PROTECTED_REGISTRY}/tezos/tezos"
+    (* temp - to be reverted to GCP_PROTECTED_REGISTRY *)
+    let path_prefix = "${GCP_REGISTRY}/tezos/tezos"
 
     let make_img distro version =
       Image.mk_external ~image_path:(sf "%s/%s-%s" path_prefix distro version)
 
     (* !20289 merge commit: https://gitlab.com/tezos/tezos/-/commit/6253f76a *)
-    let common_version = "master-6253f76a"
+    (* https://gitlab.com/tezos/tezos/-/merge_requests/20460 emturner@rust-rm-1-66-0 *)
+    let common_version = "emturner-rust-rm-1-66-0" (*"master-6253f76a"*)
 
     let debian_version = common_version
 
