@@ -1949,7 +1949,7 @@ let execute_any_arg logger ctxt mode step_constants ~entrypoint ~internal
     | Lambda {code; _} ->
         trace
           (Runtime_contract_error step_constants.self)
-          (interp logger (ctxt, step_constants) code (arg, old_storage))
+          (interp logger2 (ctxt, step_constants) code (arg, old_storage))
     | Native {kind} ->
         trace
           (Runtime_contract_error step_constants.self)
