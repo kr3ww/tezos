@@ -3,3 +3,5 @@
  (libraries cohttp-lwt-unix cohttp-server-lwt-unix tezt.json clap))
 
 (ocamllex time)
+(ocamllex slash_command_lexer)
+(ocamlyacc slash_command_parser)

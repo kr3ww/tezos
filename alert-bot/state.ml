@@ -4,7 +4,7 @@ module Alert_ID = Make_ID()
 
 type alert_config =
   {
-    send_to: string list;
+    send_to: Slack.Recipient.t list;
     cooldown: Time.seconds;
   }
 
@@ -45,13 +45,13 @@ type t =
 
 let encode_alert_config { send_to; cooldown }: JSON.u =
   `O [
-    "send_to", `A (List.map (fun s -> `String s) send_to);
+    "send_to", `A (List.map Slack.Recipient.encode send_to);
     "cooldown", Time.encode_seconds cooldown;
   ]
 
 let decode_alert_config json =
   {
-    send_to = JSON.(json |-> "send_to" |> as_list |> List.map as_string);
+    send_to = JSON.(json |-> "send_to" |> as_list |> List.map Slack.Recipient.decode);
     cooldown = JSON.(json |-> "cooldown" |> Time.decode_seconds);
   }
 
@@ -220,17 +220,20 @@ let alert alert_id ~sender ~text =
   match Alert_ID.Map.find_opt alert_id state.config.alerts with
     | None ->
         `no_such_alert
+    | Some { send_to = []; _ } ->
+        `alert_is_disabled
     | Some { send_to; cooldown } ->
         let now = Time.now () in
-        let can_send =
+        let can_send, already_sent_messages =
           match Alert_ID.Map.find_opt alert_id state.state.last_sent with
             | None ->
-                true
+                true, []
             | Some last_sent ->
-                Time.Math.(now >= last_sent.timestamp + cooldown)
+                Time.Math.(now >= last_sent.timestamp + cooldown),
+                last_sent.messages
         in
         if not can_send then
-          `rate_limited
+          `rate_limited already_sent_messages
         else
           let outgoing_alert =
             {
@@ -316,5 +319,5 @@ let set_username user_id username =
       known_usernames = Slack.User_ID.Map.add user_id username state.state.known_usernames;
   }
 
-let get_username user_id =
-  Slack.User_ID.Map.find_opt user_id state.state.known_usernames
+(* let get_username user_id = *)
+(*   Slack.User_ID.Map.find_opt user_id state.state.known_usernames *)

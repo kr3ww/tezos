@@ -98,8 +98,21 @@ struct
   let decode json = TS (JSON.as_string json)
 end
 
-module Channel_ID = Make_ID()
-module User_ID = Make_ID()
+module Channel_ID =
+struct
+  include Make_ID ()
+
+  let encode_for_slack id =
+    Printf.sprintf "<#%s>" (show id)
+end
+
+module User_ID =
+struct
+  include Make_ID ()
+
+  let encode_for_slack id =
+    Printf.sprintf "<@%s>" (show id)
+end
 
 module Message_ID =
 struct
@@ -114,6 +127,43 @@ struct
   let decode json =
     JSON.(json |-> "channel_id" |> Channel_ID.decode),
     JSON.(json |-> "ts" |> TS.decode)
+end
+
+module Recipient =
+struct
+  type t =
+    | Channel_name of string
+    | Channel_ID of Channel_ID.t
+    | User_ID of User_ID.t
+
+  let encode = function
+    | Channel_name name ->
+        `O [ "channel_name", `String name ]
+    | Channel_ID id ->
+        `O [ "channel_id", Channel_ID.encode id ]
+    | User_ID id ->
+        `O [ "user_id", User_ID.encode id ]
+
+  let decode json =
+    match json |> JSON.as_object with
+      | [ "channel_name", name ] ->
+          Channel_name (JSON.as_string name)
+      | [ "channel_id", id ] ->
+          Channel_ID (Channel_ID.decode id)
+      | [ "user_id", id ] ->
+          User_ID (User_ID.decode id)
+      | _ ->
+          JSON.error json "invalid recipient"
+
+  let show = function
+    | Channel_name x -> x
+    | Channel_ID x -> Channel_ID.show x
+    | User_ID x -> User_ID.show x
+
+  let encode_for_post_message = function
+    | Channel_name x -> `String x
+    | Channel_ID x -> Channel_ID.encode x
+    | User_ID x -> User_ID.encode x
 end
 
 module Chat =
@@ -199,19 +249,35 @@ struct
           "elements", `A (List.map encode_action_element elements);
         ]
 
+  let plain_text_section ?(emoji = false) text =
+    Section { text = Plain_text { text; emoji } }
+
   let markdown_section ?(verbatim = false) text =
     Section { text = Markdown { text; verbatim } }
 
   let actions elements =
     Actions { elements }
 
+  type blocks =
+    {
+      fallback_text: string option;
+      blocks: block list;
+    }
+
+  let markdown_blocks ?verbatim text =
+    {
+      fallback_text = Some text;
+      blocks = [ markdown_section ?verbatim text ];
+    }
+
+  let encode_blocks { fallback_text; blocks } =
+    (match fallback_text with None -> [] | Some text -> [ "text", `String text ]) @
+    [ "blocks", `A (List.map encode_block blocks) ]
+
   type message_contents =
     | Text of string
     | Markdown of string
-    | Blocks of {
-        fallback_text: string option;
-        blocks: block list;
-      }
+    | Blocks of blocks
 
   (* [mrkdwn] is not listed as a possible argument of [chat.update]. *)
   let encode_message_contents ~mrkdwn = function
@@ -221,19 +287,8 @@ struct
     | Markdown text -> [
         "markdown_text", `String text;
       ]
-    | Blocks { fallback_text; blocks } ->
-        (match fallback_text with None -> [] | Some text -> [ "text", `String text ]) @
-        [ "blocks", `A (List.map encode_block blocks) ]
-
-  type recipient =
-    | Channel_name of string
-    | Channel_ID of Channel_ID.t
-    | User_ID of User_ID.t
-
-  let encode_recipient = function
-    | Channel_name x -> `String x
-    | Channel_ID x -> Channel_ID.encode x
-    | User_ID x -> User_ID.encode x
+    | Blocks blocks ->
+        encode_blocks blocks
 
   let post_message recipient contents =
     let* response =
@@ -242,7 +297,7 @@ struct
         ~url: (api_url "chat.postMessage")
         ~body: (
           `O (
-            ("channel", encode_recipient recipient) ::
+            ("channel", Recipient.encode_for_post_message recipient) ::
             encode_message_contents ~mrkdwn: true contents
           )
         )
@@ -414,4 +469,25 @@ struct
       }
     with Missing key ->
       `missing_key key
+
+  type response_type =
+    | Ephemereal
+    | In_channel
+
+  let encode_response_type = function
+    | Ephemereal -> `String "ephemereal"
+    | In_channel -> `String "in_channel"
+
+  (* For now we only support blocks, because the documentation is not very clear.
+     Ideally we would reuse type [message_contents],
+     but the only clear examples in the documentation use either
+     a single ["text"] field, or ["blocks"]; no ["mrkdwn"], no ["markdown_text"]. *)
+  let response ?(response_type = Ephemereal) (blocks: Chat.blocks): JSON.u =
+    `O (
+      ("response_type", encode_response_type response_type) ::
+      Chat.encode_blocks blocks
+    )
+
+  let markdown_response ?response_type ?verbatim text =
+    response ?response_type (Chat.markdown_blocks ?verbatim text)
 end

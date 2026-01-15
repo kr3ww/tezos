@@ -22,7 +22,7 @@ end
 
 type alert_config =
   {
-    send_to: string list;
+    send_to: Slack.Recipient.t list;
     cooldown: Time.seconds;
   }
 
@@ -40,7 +40,10 @@ val get_all_last_outgoing_alerts: unit -> (Alert_ID.t * Outgoing_alert.t) list
 val get_silenced_until: Alert_ID.t -> Time.stamp option
 
 val alert: Alert_ID.t -> sender: string -> text: string ->
-  [> `no_such_alert | `rate_limited | `send_to of Outgoing_alert.t * string list ]
+  [> `no_such_alert
+  | `alert_is_disabled
+  | `rate_limited of Slack.Message_ID.t list
+  | `send_to of Outgoing_alert.t * Slack.Recipient.t list ]
 
 val add_message: Alert_ID.t -> Slack.Message_ID.t -> [> `no_such_alert | `ok ]
 
@@ -52,4 +55,4 @@ val mark_as_fixed: Alert_ID.t -> triggered_by: Slack.User_ID.t -> fixed_by: Slac
 
 val set_username: Slack.User_ID.t -> string -> unit
 
-val get_username: Slack.User_ID.t -> string option
+(* val get_username: Slack.User_ID.t -> string option *)
