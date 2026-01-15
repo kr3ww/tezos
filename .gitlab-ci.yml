@@ -77,6 +77,7 @@ workflow:
       && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train"
     variables:
       PIPELINE_TYPE: before_merging
+      DOCKER_FORCE_BUILD: "true"
     when: always
   - if: $CI_PROJECT_NAMESPACE == "tezos" && $CI_PIPELINE_SOURCE == "merge_request_event"
       && $CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"
