@@ -860,13 +860,6 @@ let cost_N_ICheck_signature_bls size =
   let size = S.safe_int size in
   (size * S.safe_int 3) + S.safe_int 1570000
 
-(* FIXME: use proper bench measure *)
-(* model interpreter/N_ICheck_signature_mldsa44 *)
-(* fun size -> max 10 (1570000. + (3. * size)) *)
-let cost_N_ICheck_signature_mldsa44 size =
-  let size = S.safe_int size in
-  (size * S.safe_int 3) + S.safe_int 1570000
-
 (* model interpreter/N_ICheck_signature_bls_alloc *)
 (* fun size -> max 10 0. *)
 let cost_N_ICheck_signature_bls_alloc _size = S.safe_int 10
@@ -894,6 +887,24 @@ let cost_N_ICheck_signature_ed25519_alloc _size = S.safe_int 10
      let time = 65800. + (1.125 * size) in
      let alloc = 0. in max 10 (max time alloc) *)
 let cost_N_ICheck_signature_ed25519_synthesized size =
+  let size = S.safe_int size in
+  (size lsr 3) + size + S.safe_int 65800
+
+(* model interpreter/N_ICheck_signature_mldsa44 *)
+(* fun size -> max 10 (65800. + (1.125 * size)) *)
+let cost_N_ICheck_signature_mldsa44 size =
+  let size = S.safe_int size in
+  (size lsr 3) + size + S.safe_int 65800
+
+(* model interpreter/N_ICheck_signature_mldsa44_alloc *)
+(* fun size -> max 10 0. *)
+let cost_N_ICheck_signature_mldsa44_alloc _size = S.safe_int 10
+
+(* model interpreter/N_ICheck_signature_mldsa44_synthesized *)
+(* fun size ->
+     let time = 65800. + (1.125 * size) in
+     let alloc = 0. in max 10 (max time alloc) *)
+let cost_N_ICheck_signature_mldsa44_synthesized size =
   let size = S.safe_int size in
   (size lsr 3) + size + S.safe_int 65800
 

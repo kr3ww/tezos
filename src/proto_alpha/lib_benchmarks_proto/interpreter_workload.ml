@@ -634,6 +634,7 @@ let all_instructions =
     N_ICheck_signature_secp256k1;
     N_ICheck_signature_p256;
     N_ICheck_signature_bls;
+    N_ICheck_signature_mldsa44;
     N_IHash_key;
     N_IPack;
     N_IUnpack;
