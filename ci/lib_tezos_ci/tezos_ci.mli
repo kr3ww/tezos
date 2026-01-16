@@ -585,10 +585,6 @@ module Images : sig
 
   val client_libs_dependencies : Image.t
 
-  val rust_toolchain : Image.t
-
-  val rust_toolchain_master : Image.t
-
   val rust_sdk_bindings : Image.t
 
   val trivy : Image.t

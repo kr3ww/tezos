@@ -706,10 +706,6 @@ module Image = struct
     image
 
   let image = function Internal {image; _} | External image -> image
-
-  let pp ppf img =
-    match image img with
-    | Image image_name -> Format.fprintf ppf "%s" image_name
 end
 
 module Changeset = struct
@@ -1596,8 +1592,6 @@ module Images = struct
 
     let rust_toolchain_trixie =
       make_img "debian-rust:trixie" rust_toolchain_version
-
-    let pp = Image.pp
   end
 
   (* Internal images are built in the stage {!Stages.images}. *)
@@ -1625,47 +1619,6 @@ module Images = struct
       "${client_libs_dependencies_image_name}:${client_libs_dependencies_image_tag}"
     in
     Image.mk_internal ~image_builder_amd64 ~image_path ()
-
-  (** The rust toolchain image *)
-  let rust_toolchain =
-    (* The job that builds the rust_toolchain image.
-       This job is automatically included in any pipeline that uses this image. *)
-    let image_builder arch ?storage () =
-      job_docker_authenticated
-        ~__POS__
-        ~arch
-        ?storage
-        ~skip_docker_initialization:true
-        ~stage
-        ~name:("oc.docker:rust-toolchain:" ^ Runner.Arch.show_uniform arch)
-        ~description:
-          ("Build internal rust-toolchain images for "
-          ^ Runner.Arch.show_uniform arch)
-        ~ci_docker_hub:false
-        ~variables:
-          [
-            ( "IMAGE",
-              Base_images.(Format.asprintf "%a" pp rust_toolchain_trixie) );
-          ]
-        ~artifacts:
-          (artifacts
-             ~reports:(reports ~dotenv:"rust_toolchain_image_tag.env" ())
-             [])
-        ["./scripts/ci/docker_rust_toolchain_build.sh"]
-    in
-    let image_path =
-      "${rust_toolchain_image_name}:${rust_toolchain_image_tag}"
-    in
-    Image.mk_internal
-      ~image_builder_amd64:(image_builder Amd64 ())
-      ~image_builder_arm64:(image_builder Arm64 ~storage:Ramfs ())
-      ~image_path
-      ()
-
-  (** The rust toolchain image (static tag [master]) *)
-  let rust_toolchain_master =
-    let image_path = "${rust_toolchain_image_name_protected}:master" in
-    Image.mk_external ~image_path
 
   (** The image containing all dependencies required for Rust SDK bindings *)
   let rust_sdk_bindings =
