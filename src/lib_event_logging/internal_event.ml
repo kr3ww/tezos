@@ -263,6 +263,8 @@ module All_sinks = struct
       }
         -> active
 
+  type t = registered list ref
+
   let registered : registered list ref = ref []
 
   let active : active list ref = ref []

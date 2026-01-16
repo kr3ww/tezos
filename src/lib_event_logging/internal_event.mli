@@ -488,6 +488,10 @@ type 'a sink_definition = (module SINK with type t = 'a)
 (** Use {!All_sinks.register} to add a new {i inactive} sink, then
     {!All_sinks.activate} to make it handle events. *)
 module All_sinks : sig
+  type t
+
+  val registered : t
+
   (** Register a new sink (e.g.
       [let () = Internal_event.All_sinks.register (module Sink_implementation)])
       for it to be available (but inactive) in the framework. *)

@@ -489,6 +489,12 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
     in
     Tezos_base_unix.Internal_event_unix.init ~config:internal_events ()
   in
+  let () =
+    Dal_metrics.Reachable_words.add
+      ~structure:Internal_event.All_sinks.registered
+      ~name:"Internal_events_sinks"
+  in
+
   let () = update_reachable_words_metrics () in
   let* ({
           rpc_addr;
