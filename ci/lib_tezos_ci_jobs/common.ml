@@ -348,7 +348,6 @@ module Docker = struct
        a duplicated dependency on that single job, which GitLab CI
        does not allow. This should be somehow handled by CIAO. *)
       [Images.CI.runtime]
-      @ if with_evm_artifacts then [Images.rust_toolchain] else []
     in
     let variables =
       [

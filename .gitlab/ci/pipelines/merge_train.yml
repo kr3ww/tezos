@@ -1073,10 +1073,8 @@ oc.docker:amd64:
   - when: manual
     allow_failure: true
   needs:
-  - oc.docker:rust-toolchain:amd64
   - oc.docker:ci:amd64
   dependencies:
-  - oc.docker:rust-toolchain:amd64
   - oc.docker:ci:amd64
   timeout: 60 minutes
   before_script:
