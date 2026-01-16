@@ -183,22 +183,26 @@ module Anonymous : sig
         tb_slot : Slot.t;
         level : Raw_level.t;
         slot_index : Dal.Slot_index.t;
+        lag_index : int;
       }
     | Invalid_accusation_slot_not_attested of {
         tb_slot : Slot.t;
         level : Raw_level.t;
         slot_index : Dal.Slot_index.t;
+        lag_index : int;
       }
     | Invalid_accusation_shard_is_not_trap of {
         delegate : Signature.Public_key_hash.t;
         level : Raw_level.t;
         slot_index : Dal.Slot_index.t;
+        lag_index : int;
         shard_index : int;
       }
     | Invalid_accusation_wrong_shard_owner of {
         delegate : Signature.Public_key_hash.t;
         level : Raw_level.t;
         slot_index : Dal.Slot_index.t;
+        lag_index : int;
         shard_index : int;
         shard_owner : Signature.Public_key_hash.t;
       }
@@ -206,16 +210,19 @@ module Anonymous : sig
         delegate : Signature.Public_key_hash.t;
         level : Raw_level.t;
         slot_index : Dal.Slot_index.t;
+        lag_index : int;
       }
     | Accusation_validity_error_cannot_get_slot_headers of {
         delegate : Signature.Public_key_hash.t;
         level : Raw_level.t;
         slot_index : Dal.Slot_index.t;
+        lag_index : int;
       }
     | Accusation_validity_error_levels_mismatch of {
         delegate : Signature.Public_key_hash.t;
         level : Raw_level.t;
         slot_index : Dal.Slot_index.t;
+        lag_index : int;
         accusation_published_level : Raw_level.t;
         store_published_level : Raw_level.t;
       }
