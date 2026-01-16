@@ -672,5 +672,15 @@ val job_datadog_pipeline_trace : tezos_job
 (** Add common variables used by jobs compiling kernels *)
 val enable_kernels : tezos_job -> tezos_job
 
+(* Map a job using the function [f] *)
+val map_non_trigger_job :
+  ?error_on_trigger:string ->
+  tezos_job ->
+  (Gitlab_ci.Types.job -> Gitlab_ci.Types.job) ->
+  tezos_job
+
+(* Set a job as manual *)
+val make_job_manual : Gitlab_ci.Types.job -> Gitlab_ci.Types.job
+
 (** Get the number of times the [job] function was called. *)
 val get_number_of_declared_jobs : unit -> int

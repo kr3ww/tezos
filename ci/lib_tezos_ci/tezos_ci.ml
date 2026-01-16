@@ -1114,6 +1114,15 @@ let map_non_trigger_job ?error_on_trigger (tezos_job : tezos_job)
       | None -> tezos_job
       | Some error_on_trigger -> failwith "%s" error_on_trigger)
 
+let make_job_manual (job : Gitlab_ci.Types.job) =
+  {
+    job with
+    rules =
+      Some
+        (Gitlab_ci.Util.job_rule ~when_:Manual ()
+        :: Option.value ~default:[] job.rules);
+  }
+
 let add_artifacts ?name ?expose_as ?reports ?expire_in ?when_ paths
     (tezos_job : tezos_job) =
   map_non_trigger_job

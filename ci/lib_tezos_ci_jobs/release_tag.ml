@@ -367,6 +367,14 @@ let octez_jobs ?(test = false) ?(major = true) release_tag_pipeline_type =
 
 let octez_packaging_revision_jobs =
   let jobs_debian_repository =
-    Debian_repository.jobs ~limit_dune_build_jobs:true ~manual:true Release
+    List.map
+      (fun tezos_job ->
+        Tezos_ci.map_non_trigger_job tezos_job (fun job ->
+            if
+              job.name = "oc.docker-build-debian-dependencies"
+              || job.name = "oc.docker-build-ubuntu-dependencies"
+            then Tezos_ci.make_job_manual job
+            else job))
+      (Debian_repository.jobs ~limit_dune_build_jobs:true Release)
   in
   job_datadog_pipeline_trace :: jobs_debian_repository
