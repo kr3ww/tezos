@@ -113,7 +113,7 @@ let jobs =
     job
       ~__POS__
       ~name:"publish_kernel_sdk"
-      ~image:Images.rust_toolchain
+      ~image:Images.Base_images.rust_toolchain_trixie
       ~stage:Stages.manual
       ~rules:[job_rule ~when_:Manual ()]
       ~interruptible:false
