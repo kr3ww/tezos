@@ -418,6 +418,7 @@ module Anonymous : sig
     protocol:Protocol.t ->
     attestation:operation * Tezos_crypto.Signature.t ->
     slot_index:int ->
+    lag_index:int ->
     Tezos_crypto_dal.Cryptobox.shard ->
     Tezos_crypto_dal.Cryptobox.shard_proof ->
     t
