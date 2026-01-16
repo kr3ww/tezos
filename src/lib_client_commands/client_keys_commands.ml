@@ -605,21 +605,47 @@ let commands network : Client_context.full Tezos_clic.command list =
       (fun () (name, _) (cctxt : Client_context.full) ->
         let* key_info = alias_keys cctxt name in
         match key_info with
-        | Some (pkh, Some pk, Some sk_uri) ->
-            let*! () =
-              cctxt#warning
-                "%a"
-                Format.pp_print_text
-                "Leaving your keys unencrypted on your disk poses a \
-                 significant security threat. You should never decrypt keys \
-                 owning assets on Tezos mainnet."
+        | Some (pkh, Some pk, Some sk_uri) -> (
+            let uri = (sk_uri :> Uri.t) in
+            let scheme = Uri.scheme uri in
+            let encrypted_scheme = Tezos_signer_backends.Encrypted.scheme in
+            let aggregate_encrypted_scheme =
+              Tezos_signer_backends.Encrypted.aggregate_scheme
             in
-            let* sk =
-              Tezos_signer_backends.Encrypted.decrypt ~name cctxt sk_uri
+            let unencrypted_scheme = Tezos_signer_backends.Unencrypted.scheme in
+            let aggregate_unencrypted_scheme =
+              Tezos_signer_backends.Unencrypted.aggregate_scheme
             in
-            let*? sk_uri = Tezos_signer_backends.Unencrypted.make_sk sk in
-            let*? pk_uri = Tezos_signer_backends.Unencrypted.make_pk pk in
-            register_key cctxt ~force:true (pkh, pk_uri, sk_uri) name
+            match scheme with
+            | Some s
+              when s = unencrypted_scheme || s = aggregate_unencrypted_scheme ->
+                cctxt#error "The secret key for %s is already unencrypted" name
+            | Some s when s = encrypted_scheme || s = aggregate_encrypted_scheme
+              ->
+                let*! () =
+                  cctxt#warning
+                    "%a"
+                    Format.pp_print_text
+                    "Leaving your keys unencrypted on your disk poses a \
+                     significant security threat. You should never decrypt \
+                     keys owning assets on Tezos mainnet."
+                in
+                let* sk =
+                  Tezos_signer_backends.Encrypted.decrypt ~name cctxt sk_uri
+                in
+                let*? sk_uri = Tezos_signer_backends.Unencrypted.make_sk sk in
+                let*? pk_uri = Tezos_signer_backends.Unencrypted.make_pk pk in
+                register_key cctxt ~force:true (pkh, pk_uri, sk_uri) name
+            | Some s ->
+                cctxt#error
+                  "The secret key for %s uses the signer %S and cannot be \
+                   decrypted by this command"
+                  name
+                  s
+            | None ->
+                cctxt#error
+                  "The secret key for %s has an invalid URI (missing scheme)"
+                  name)
         | None | Some (_, None, _) ->
             cctxt#error "No public key known for %s" name
         | Some (_, _, None) -> cctxt#error "No secret key known for %s" name);

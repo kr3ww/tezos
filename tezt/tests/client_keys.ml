@@ -203,6 +203,41 @@ module Wallet = struct
     | Unencrypted _ -> unit
     | _ -> Test.fail "Key should be unencrypted"
 
+  let test_decrypt_already_unencrypted_key () =
+    Test.register
+      ~__FILE__
+      ~title:"Wallet: decrypt already unencrypted key fails"
+      ~tags:["client"; "keys"; "decrypt"]
+      ~uses_node:false
+    @@ fun () ->
+    let* client = Client.init () in
+    let alias = "my_unencrypted_key" in
+    (* Generate a new key without password (unencrypted). *)
+    let* _ = Client.gen_keys ~alias client in
+    (* Attempt to decrypt should fail with appropriate error. *)
+    let* process = Client.spawn_decrypt_secret_key ~alias ~password:"" client in
+    Process.check_error
+      ~msg:(rex "The secret key for my_unencrypted_key is already unencrypted")
+      process
+
+  let test_decrypt_public_key_only () =
+    Test.register
+      ~__FILE__
+      ~title:"Wallet: decrypt public key only fails"
+      ~tags:["client"; "keys"; "decrypt"]
+      ~uses_node:false
+    @@ fun () ->
+    (* Use a fresh client without pre-loaded keys to avoid conflicts. *)
+    let* client = Client.init ~keys:[] () in
+    let alias = "public_only" in
+    (* Import only a public key (no secret key). Use a key that doesn't
+       have a secret key in the wallet. *)
+    let public_key = "edpkuSLWfVU1Vq7Jg9FucPyKmma6otcMHac9zG4oU1KMHSTBpJuGQ2" in
+    let* () = Client.import_public_key client ~public_key ~alias in
+    (* Attempt to decrypt should fail because there's no secret key. *)
+    let* process = Client.spawn_decrypt_secret_key ~alias ~password:"" client in
+    Process.check_error ~msg:(rex "No secret key known for public_only") process
+
   (* Checks that the keys are correctly imported from a mnemonic. *)
   let test_import_key_mnemonic () =
     Test.register
@@ -338,7 +373,9 @@ module Wallet = struct
   let register_protocol_independent () =
     test_duplicate_alias () ;
     test_import_key_mnemonic () ;
-    test_decrypt_signer_key ()
+    test_decrypt_signer_key () ;
+    test_decrypt_already_unencrypted_key () ;
+    test_decrypt_public_key_only ()
 
   let register protocols = test_remember_contract protocols
 end
