@@ -20,6 +20,8 @@ let () = Tezos_ci.Cli.init ()
 (* Top-level [variables:] *)
 let variables : variables =
   [
+    (* FIXME comment below probably unnecessary. Check if var used in
+       ci/ or yaml files or gitlab settings. *)
     (* /!\ [GCP_PUBLIC_REGISTRY] contains the name of the PUBLIC
        registry to and from which Docker images are produced and
        consumed. This variable is defined at the tezos-group level and
