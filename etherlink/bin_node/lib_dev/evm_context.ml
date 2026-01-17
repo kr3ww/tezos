@@ -461,41 +461,51 @@ module State = struct
     let*! res = Evm_state.inspect evm_state path in
     return res
 
-  let on_new_delayed_transaction ~pool ~native_execution ~delayed_transaction
-      ~storage_version evm_state =
+  let on_new_delayed_transaction ctxt ~delayed_transaction =
     let open Lwt_result_syntax in
     let*! data_dir, config = execution_config in
-    if Storage_version.populate_delayed_inbox_disabled ~storage_version then
-      Evm_state.execute
-        ~pool
-        ~data_dir
-        ~config
-        ~native_execution
-        evm_state
-        (`Inbox
-           [
-             "\254" ^ Bytes.to_string
-             @@ Rlp.encode
-                  (Evm_events.Delayed_transaction.to_rlp delayed_transaction);
-           ])
-    else
-      let*! evm_state =
-        Evm_state.modify
-          ~key:"/__delayed_input"
-          ~value:
-            (Bytes.to_string
-            @@ Rlp.encode
-                 (Evm_events.Delayed_transaction.to_rlp delayed_transaction))
+    let* evm_state =
+      if
+        Storage_version.populate_delayed_inbox_disabled
+          ~storage_version:ctxt.session.storage_version
+      then
+        Evm_state.execute
+          ~pool:ctxt.execution_pool
+          ~data_dir
+          ~config
+          ~native_execution:
+            (ctxt.configuration.kernel_execution.native_execution_policy
+           = Configuration.Always)
+          ctxt.session.evm_state
+          (`Inbox
+             [
+               "\254" ^ Bytes.to_string
+               @@ Rlp.encode
+                    (Evm_events.Delayed_transaction.to_rlp delayed_transaction);
+             ])
+      else
+        let*! evm_state =
+          Evm_state.modify
+            ~key:"/__delayed_input"
+            ~value:
+              (Bytes.to_string
+              @@ Rlp.encode
+                   (Evm_events.Delayed_transaction.to_rlp delayed_transaction))
+            ctxt.session.evm_state
+        in
+        Evm_state.execute
+          ~pool:ctxt.execution_pool
+          ~native_execution:
+            (ctxt.configuration.kernel_execution.native_execution_policy
+           = Configuration.Always)
+          ~wasm_entrypoint:"populate_delayed_inbox"
+          ~data_dir
+          ~config
           evm_state
-      in
-      Evm_state.execute
-        ~pool
-        ~native_execution
-        ~wasm_entrypoint:"populate_delayed_inbox"
-        ~data_dir
-        ~config
-        evm_state
-        `Skip_stage_one
+          `Skip_stage_one
+    in
+    ctxt.session.evm_state <- evm_state ;
+    return_unit
 
   let background_preemptive_download config upgrade_event =
     let open Lwt_syntax in
@@ -926,6 +936,7 @@ module State = struct
             ctxt.session.evm_state
             (`Inbox [])
         in
+        ctxt.session.evm_state <- evm_state ;
         let* applied_sequencer_upgrade =
           check_sequencer_upgrade ctxt evm_state sequencer_upgrade
         in
@@ -935,8 +946,8 @@ module State = struct
             conn
             ctxt.session.next_blueprint_number
         in
-        return (evm_state, applied_sequencer_upgrade)
-    | None -> return (ctxt.session.evm_state, false)
+        return applied_sequencer_upgrade
+    | None -> return false
 
   let set_next_block_info ctxt conn (timestamp : Time.Protocol.t)
       (number : Ethereum_types.quantity) =
@@ -945,10 +956,9 @@ module State = struct
       Octez_telemetry.Trace.add_attrs (fun () ->
           [Telemetry.Attributes.Block.number number]) ;
       let*! data_dir, config = execution_config in
-      let* evm_state, applied_sequencer_upgrade =
+      let* applied_sequencer_upgrade =
         handle_sequencer_upgrade ctxt conn ~timestamp ~data_dir ~config
       in
-      ctxt.session.evm_state <- evm_state ;
       ctxt.session.future_block_info <-
         Some {timestamp; next_tx_index = 0l; applied_sequencer_upgrade} ;
       return_unit)
@@ -1176,7 +1186,7 @@ module State = struct
               in
               (result, applied_sequencer_upgrade)
           | true, Some _ | true, None | false, None ->
-              let* evm_state, applied_sequencer_upgrade =
+              let* applied_sequencer_upgrade =
                 handle_sequencer_upgrade ctxt conn ~timestamp ~data_dir ~config
               in
               let+ result =
@@ -1188,7 +1198,7 @@ module State = struct
                   ~data_dir
                   ~chain_family
                   ~config
-                  evm_state
+                  ctxt.session.evm_state
                   chunks
               in
               (result, applied_sequencer_upgrade))
@@ -1513,17 +1523,8 @@ module State = struct
     | Blueprint_applied event ->
         blueprint_applied_event ctxt conn evm_state latest_finalized_level event
     | New_delayed_transaction delayed_transaction ->
-        let* evm_state =
-          on_new_delayed_transaction
-            ~storage_version:ctxt.session.storage_version
-            ~pool:ctxt.execution_pool
-            ~native_execution:
-              (ctxt.configuration.kernel_execution.native_execution_policy
-             = Always)
-            ~delayed_transaction
-            evm_state
-        in
-        return (evm_state, latest_finalized_level)
+        let* () = on_new_delayed_transaction ctxt ~delayed_transaction in
+        return (ctxt.session.evm_state, latest_finalized_level)
     | Flush_delayed_inbox flushed_blueprint ->
         let*! () =
           Evm_events_follower_events.flush_delayed_inbox
