@@ -575,7 +575,7 @@ module State = struct
     ctxt.session.context <- context ;
     ctxt.session.pending_upgrade <- pending_upgrade ;
     ctxt.session.pending_sequencer_upgrade <- pending_sequencer_upgrade ;
-    return evm_state
+    return_unit
 
   let reset_to_finalized_level exit_error ctxt conn =
     let open Lwt_result_syntax in
@@ -627,8 +627,8 @@ module State = struct
             tzfail exit_error
           else
             (* Observers needs to reset at finalized level. *)
-            let* evm_state = reset_to_finalized_level exit_error ctxt conn in
-            return (evm_state, latest_finalized_level)
+            let* () = reset_to_finalized_level exit_error ctxt conn in
+            return (ctxt.session.evm_state, latest_finalized_level)
     | None when is_sequencer ctxt ->
         let*! () =
           Evm_events_follower_events.missing_blueprint
@@ -1031,9 +1031,7 @@ module State = struct
                     must_exit = true;
                   }
               in
-              let* (_ : Evm_state.t) =
-                reset_to_finalized_level exit_error ctxt conn
-              in
+              let* () = reset_to_finalized_level exit_error ctxt conn in
               (* If the observer managed to reset to finalized level it must not exit. *)
               tzfail
                 (Node_error.Diverged
@@ -1645,7 +1643,7 @@ module State = struct
     in
     (* The kernel has produced a block for level [flushed_level]. The first thing
        to do is go back to an EVM state before this flushed blueprint. *)
-    let* (_ : Evm_state.t) =
+    let* () =
       let* checkpoint =
         Evm_store.Context_hashes.find conn before_flushed_level
       in
@@ -2140,9 +2138,7 @@ module State = struct
         in
         return_none
     | Some checkpoint ->
-        let* (_ : Evm_state.t) =
-          reset_to_level ctxt conn pred_number checkpoint
-        in
+        let* () = reset_to_level ctxt conn pred_number checkpoint in
         (* Apply the blueprint. *)
         let events =
           Blueprint_types.events_of_blueprint_with_events blueprint_with_events
