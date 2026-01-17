@@ -443,14 +443,19 @@ module State = struct
         evm_state
         ctxt.session.next_blueprint_number
     in
-    let* split_info =
-      maybe_split_context ctxt conn timestamp ctxt.session.next_blueprint_number
-    in
-    return (context, split_info)
+    ctxt.session.context <- context ;
+    ctxt.session.evm_state <- evm_state ;
+    maybe_split_context ctxt conn timestamp ctxt.session.next_blueprint_number
 
   let replace_current_commit (ctxt : t) conn evm_state =
+    let open Lwt_result_syntax in
     let (Qty next) = ctxt.session.next_blueprint_number in
-    commit conn ctxt.session.context evm_state (Qty Z.(pred next))
+    let* context =
+      commit conn ctxt.session.context evm_state (Qty Z.(pred next))
+    in
+    ctxt.session.context <- context ;
+    ctxt.session.evm_state <- evm_state ;
+    return_unit
 
   let on_modified_head ctxt evm_state context =
     ctxt.session.evm_state <- evm_state ;
@@ -1117,15 +1122,22 @@ module State = struct
         ctxt.session.next_blueprint_number
     in
 
-    let* context, split_info = commit_next_head ctxt conn timestamp evm_state in
+    let* split_info = commit_next_head ctxt conn timestamp evm_state in
 
-    let* evm_state =
-      if ctxt.session.storage_version >= 43 then return evm_state
-      else Lwt_result.ok (Evm_state.clear_events evm_state)
+    let* () =
+      if ctxt.session.storage_version >= 43 then return_unit
+      else
+        let*! evm_state = Evm_state.clear_events ctxt.session.evm_state in
+        ctxt.session.evm_state <- evm_state ;
+        return_unit
     in
 
     return
-      (evm_state, context, applied_kernel_upgrade, split_info, execution_gas)
+      ( ctxt.session.evm_state,
+        ctxt.session.context,
+        applied_kernel_upgrade,
+        split_info,
+        execution_gas )
 
   (** [apply_blueprint_store_unsafe ctxt conn timestamp chunks payload
       delayed_transactions] applies the blueprint [chunks] on the head of
@@ -1572,11 +1584,7 @@ module State = struct
             return_unit
         | events ->
             let* () = List.iter_es (apply_evm_event_unsafe ctxt conn) events in
-            let* context =
-              replace_current_commit ctxt conn ctxt.session.evm_state
-            in
-            ctxt.session.context <- context ;
-            return_unit
+            replace_current_commit ctxt conn ctxt.session.evm_state
       in
       let (Qty latest_finalized_number) = ctxt.session.finalized_number in
       let* () =
@@ -2088,10 +2096,9 @@ module State = struct
     let* (Qty number) =
       match block_number with
       | None ->
-          if commit then (
-            let* commit = replace_current_commit ctxt conn evm_state in
-            on_modified_head ctxt evm_state commit ;
-            return (current_blueprint_number ctxt))
+          if commit then
+            let* () = replace_current_commit ctxt conn evm_state in
+            return (current_blueprint_number ctxt)
           else (
             ctxt.session.evm_state <- evm_state ;
             return (current_blueprint_number ctxt))
