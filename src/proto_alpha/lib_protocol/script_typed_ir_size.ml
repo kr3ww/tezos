@@ -128,6 +128,7 @@ let signature_size (Script_signature.Signature_tag x) =
   (* By Obj.reachable_words. *)
   | Ed25519 _ | Secp256k1 _ | P256 _ | Unknown _ -> !!96
   | Bls _ -> !!128
+  | Mldsa44 _ -> !!2452
 
 let key_hash_size (_x : Signature.public_key_hash) = !!64
 (* By Obj.reachable_words. *)
@@ -140,6 +141,7 @@ let public_key_size (x : public_key) =
   | Secp256k1 _ -> 72
   | P256 _ -> 96
   | Bls _ -> 64
+  | Mldsa44 _ -> 1344
 
 let mutez_size = h2w
 

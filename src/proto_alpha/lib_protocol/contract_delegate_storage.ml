@@ -41,11 +41,36 @@ let () =
     (function Forbidden_tz4_delegate d -> Some d | _ -> None)
     (fun d -> Forbidden_tz4_delegate d)
 
+type error +=
+  | (* `Permanent *) Forbidden_tz5_delegate of Mldsa44.Public_key_hash.t
+
+let () =
+  register_error_kind
+    `Branch
+    ~id:"delegate.forbidden_tz5"
+    ~title:"Forbidden delegate"
+    ~description:"Delegates are forbidden to be tz5 (ML-DSA-44) accounts."
+    ~pp:(fun ppf implicit ->
+      Format.fprintf
+        ppf
+        "The delegate %a is forbidden as it is an ML-DSA-44 public key hash."
+        Mldsa44.Public_key_hash.pp
+        implicit)
+    Data_encoding.(obj1 (req "delegate" Mldsa44.Public_key_hash.encoding))
+    (function Forbidden_tz5_delegate d -> Some d | _ -> None)
+    (fun d -> Forbidden_tz5_delegate d)
+
 let check_not_tz4 : Signature.Public_key_hash.t -> unit tzresult =
   let open Result_syntax in
   function
   | Bls tz4 -> tzfail (Forbidden_tz4_delegate tz4)
-  | Ed25519 _ | Secp256k1 _ | P256 _ -> return_unit
+  | Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _ -> return_unit
+
+let check_not_tz5 : Signature.Public_key_hash.t -> unit tzresult =
+  let open Result_syntax in
+  function
+  | Mldsa44 tz5 -> tzfail (Forbidden_tz5_delegate tz5)
+  | Ed25519 _ | Secp256k1 _ | P256 _ | Bls _ -> return_unit
 
 let find = Storage.Contract.Delegate.find
 
