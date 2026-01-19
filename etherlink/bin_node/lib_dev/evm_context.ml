@@ -1132,12 +1132,7 @@ module State = struct
         return_unit
     in
 
-    return
-      ( ctxt.session.evm_state,
-        ctxt.session.context,
-        applied_kernel_upgrade,
-        split_info,
-        execution_gas )
+    return (applied_kernel_upgrade, split_info, execution_gas)
 
   (** [apply_blueprint_store_unsafe ctxt conn timestamp chunks payload
       delayed_transactions] applies the blueprint [chunks] on the head of
@@ -1267,11 +1262,7 @@ module State = struct
         (* Any other case is standard procedure *)
         | _ ->
             ctxt.session.future_block_info <- None ;
-            let* ( evm_state,
-                   context,
-                   applied_kernel_upgrade,
-                   split_info,
-                   execution_gas ) =
+            let* applied_kernel_upgrade, split_info, execution_gas =
               commit_application_result
                 ~ctxt
                 ~conn
@@ -1283,8 +1274,8 @@ module State = struct
                 evm_state
             in
             return
-              ( evm_state,
-                context,
+              ( ctxt.session.evm_state,
+                ctxt.session.context,
                 block,
                 applied_kernel_upgrade,
                 applied_sequencer_upgrade,
