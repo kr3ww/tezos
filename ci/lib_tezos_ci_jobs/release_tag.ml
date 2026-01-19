@@ -369,4 +369,7 @@ let octez_packaging_revision_jobs =
   let jobs_debian_repository =
     Debian_repository.jobs ~limit_dune_build_jobs:true ~manual:true Release
   in
-  job_datadog_pipeline_trace :: jobs_debian_repository
+  let jobs_rpm_repository =
+    Rpm_repository.jobs ~limit_dune_build_jobs:true ~manual:true Release
+  in
+  (job_datadog_pipeline_trace :: jobs_debian_repository) @ jobs_rpm_repository
