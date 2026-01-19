@@ -44,10 +44,14 @@ if [ "$CI_PROJECT_NAMESPACE" = "tezos" ] && [ "$CI_COMMIT_REF_PROTECTED" = "true
   if [ -f "GPG_LINUX_PACKAGES_PUBLIC_KEY.secret" ]; then
     GPG_LINUX_PACKAGES_PUBLIC_KEY=$(cat GPG_LINUX_PACKAGES_PUBLIC_KEY.secret)
   fi
-  # by default pre-configured GitLab vars are used
-  export GPG_KEY_ID="${GPG_LINUX_PACKAGES_KEY_ID:-5DC80C4ED0B7C4FE}"
-  export GPG_PASSPHRASE="$GPG_LINUX_PACKAGES_PASSPHRASE"
-  export GPG_PRIVATE_KEY="$GPG_LINUX_PACKAGES_PRIVATE_KEY"
+  # by default pre-configured GitLab vars are used as failback only
+  # in case secrets stored in GCP Secret Manager are not accessible.
+  export GPG_KEY_ID="${GPG_LINUX_PACKAGES_KEY_ID:-$GPG_LINUX_PACKAGES_FAILBACK_KEY_ID}"
+  export GPG_PASSPHRASE="${GPG_LINUX_PACKAGES_PASSPHRASE:-$GPG_LINUX_PACKAGES_FAILBACK_PASSPHRASE}"
+  export GPG_PRIVATE_KEY="${GPG_LINUX_PACKAGES_PRIVATE_KEY:-$GPG_LINUX_PACKAGES_FAILBACK_PRIVATE_KEY}"
+  export GPG_LINUX_PACKAGES_PUBLIC_KEY="${GPG_LINUX_PACKAGES_PUBLIC_KEY:-$GPG_LINUX_PACKAGES_FAILBACK_PUBLIC_KEY}"
+
+  # Generate public key file
   echo "$GPG_LINUX_PACKAGES_PUBLIC_KEY" > \
     ./scripts/packaging/package-signing-key-release.asc
   export GPG_PUBLIC_KEY="./scripts/packaging/package-signing-key-release.asc"
