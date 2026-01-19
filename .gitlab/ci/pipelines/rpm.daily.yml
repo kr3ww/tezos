@@ -200,6 +200,7 @@ rpm_repo_rockylinux:
   dependencies:
   - oc.build-rockylinux
   - oc.build-rockylinux-data
+  allow_failure: true
   timeout: 60 minutes
   interruptible: false
   before_script:

@@ -774,6 +774,7 @@ rpm_repo_rockylinux:
   dependencies:
   - oc.build-rockylinux
   - oc.build-rockylinux-data
+  allow_failure: true
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
