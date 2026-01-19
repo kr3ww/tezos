@@ -24,29 +24,25 @@ let bitset_mem bitset idx =
 let bitset_add bitset idx =
   match Bitset.add bitset idx with Ok b -> b | Error _ -> bitset
 
+(* Helper: compute the data section offset for a lag_index.
+   Returns None if the attestation at lag_index is empty.
+   The offset is: number_of_lags + (count_of_preceding_non_empty * number_of_slots) *)
+let compute_data_offset t ~number_of_slots ~number_of_lags ~lag_index =
+  if not (bitset_mem t lag_index) then None
+  else
+    let rec count_preceding acc idx =
+      if Compare.Int.(idx >= lag_index) then acc
+      else count_preceding (if bitset_mem t idx then acc + 1 else acc) (idx + 1)
+    in
+    Some (number_of_lags + (count_preceding 0 0 * number_of_slots))
+
 (* Helper: compute the data bit position for a slot at a given lag_index.
    Returns None if the attestation at lag_index is empty. *)
 let compute_data_bit_position t ~number_of_slots ~number_of_lags ~lag_index
     slot_index =
-  (* Check if the attestation at [lag_index] is non-empty *)
-  let is_non_empty = bitset_mem t lag_index in
-  if not is_non_empty then None
-  else
-    (* Count non-empty attestations before [lag_index] *)
-    let rec count_preceding acc idx =
-      if Compare.Int.(idx >= lag_index) then acc
-      else
-        let is_set = bitset_mem t idx in
-        count_preceding (if is_set then acc + 1 else acc) (idx + 1)
-    in
-    let num_preceding_non_empty = count_preceding 0 0 in
-    let slot_bit_idx = Dal_slot_index_repr.to_int slot_index in
-    let data_bit_pos =
-      number_of_lags
-      + (num_preceding_non_empty * number_of_slots)
-      + slot_bit_idx
-    in
-    Some data_bit_pos
+  match compute_data_offset t ~number_of_slots ~number_of_lags ~lag_index with
+  | None -> None
+  | Some offset -> Some (offset + Dal_slot_index_repr.to_int slot_index)
 
 let is_attested t ~number_of_slots ~number_of_lags ~lag_index slot_index =
   assert (Compare.Int.(lag_index >= 0 && lag_index < number_of_lags)) ;
