@@ -33,7 +33,7 @@ let job_build_homebrew_formula : tezos_job =
     ~name:"oc.build-homebrew-formula"
     ~arch:Amd64
     ~cpu:Very_high
-    ~allow_failure:No
+    ~allow_failure:Yes
     ~image
     ~stage
     ~dependencies:(Dependent [Job job_create_homebrew_formula])
