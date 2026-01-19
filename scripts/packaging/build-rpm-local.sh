@@ -21,6 +21,11 @@ ReleaseCandidate | TestReleaseCandidate | Release | TestRelease | Beta | TestBet
   _EPOCH="%{nil}"
   _CHANGELOG="New Release $VERSION / $CI_COMMIT_SHORT_SHA"
   ;;
+Rebuild | TestRebuild)
+  _VERSION=$(echo "${VERSION}" | tr '-' '_')
+  _EPOCH="%{nil}"
+  _CHANGELOG="New Release $VERSION / $CI_COMMIT_SHORT_SHA"
+  ;;
 Master)
   _VERSION=$TIMESTAMP+$CI_COMMIT_SHORT_SHA
   _EPOCH=1
