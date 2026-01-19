@@ -41,7 +41,7 @@ let job_build_homebrew_formula : tezos_job =
       [
         ("DUNE_BUILD_JOBS", "-j 12");
         ("HOMEBREW_KISSCACHE", "http://kisscache.kisscache.svc.cluster.local");
-        ("HOMEBREW_OPAMFETCH", "/usr/local/bin/kiss-fetch.sh");
+        ("HOMEBREW_OPAMFETCH", "scripts/kiss-fetch.sh");
       ]
     [
       (* enable cargo proxy *)
