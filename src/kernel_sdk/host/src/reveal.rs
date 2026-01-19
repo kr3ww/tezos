@@ -38,6 +38,7 @@ pub trait HostReveal {
         published_level: i32,
         slot_index: u8,
         page_index: i16,
+        attested_level: i32,
         destination: &mut [u8],
     ) -> Result<usize, RuntimeError>;
 }
@@ -87,17 +88,54 @@ impl<Host: SmartRollupCore> HostReveal for Host {
         published_level: i32,
         slot_index: u8,
         page_index: i16,
+        attested_level: i32,
         destination: &mut [u8],
     ) -> Result<usize, RuntimeError> {
-        // This will match the encoding declared for a DAL page in the Tezos protocol.
+        // The new encoding is a strict superset of the old one: the old
+        // encoding is the first `old_len` bytes, and `attested_level` is
+        // appended at the end. We build the full payload once and vary
+        // the length passed to `reveal` for each attempt.
         let payload: &[u8] = &[
             &[2u8], // tag
             published_level.to_be_bytes().as_ref(),
             &[slot_index],
             page_index.to_be_bytes().as_ref(),
+            attested_level.to_be_bytes().as_ref(),
         ]
         .concat();
 
+        let old_len = payload.len() - core::mem::size_of::<i32>();
+
+        // Try the old encoding first (without attested_level).
+        // This matches protocols up to T (<= 024).
+        let res = unsafe {
+            SmartRollupCore::reveal(
+                self,
+                payload.as_ptr(),
+                old_len,
+                destination.as_mut_ptr(),
+                destination.len(),
+            )
+        };
+
+        match Error::wrap(res) {
+            Ok(size) => {
+                if size > 0 {
+                    return Ok(size);
+                }
+                // Got 0 bytes - could mean either:
+                // 1. Slot genuinely not attested, OR
+                // 2. Protocol rejected old encoding silently
+                // Fall through to try the new encoding
+            }
+            Err(_) => {
+                // Old encoding explicitly rejected
+                // Fall through to try the new encoding
+            }
+        }
+
+        // Try the new encoding (with attested_level).
+        // This matches protocols >= 025.
         let res = unsafe {
             SmartRollupCore::reveal(
                 self,

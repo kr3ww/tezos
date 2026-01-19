@@ -225,6 +225,7 @@ impl InputHandler for SequencerInput {
                 let params = host.reveal_dal_parameters();
                 let slot_size = params.slot_size;
                 let page_size = params.page_size;
+                let attestation_lag = params.attestation_lag as i32;
                 let next_blueprint_number: U256 =
                     crate::blueprint_storage::read_next_blueprint_number(host)?;
                 for signal in signals.0.iter() {
@@ -246,6 +247,7 @@ impl InputHandler for SequencerInput {
                                 &next_blueprint_number,
                                 *slot_index,
                                 published_level,
+                                attestation_lag,
                             )
                         {
                             log!(
@@ -393,6 +395,7 @@ fn import_dal_attested_slots<Host: Runtime>(
     published_level: i32,
     slot_size: u64,
     page_size: u64,
+    attestation_lag: i32,
     slot_indices: &[u8],
 ) -> anyhow::Result<()> {
     // Skip if there are no attested slots
@@ -428,6 +431,7 @@ fn import_dal_attested_slots<Host: Runtime>(
                 &next_blueprint_number,
                 *slot_index,
                 published_level as u32,
+                attestation_lag,
             )
         {
             log!(
@@ -486,11 +490,13 @@ pub fn handle_input<Mode: Parsable + InputHandler>(
             page_size,
             slot_indices,
         } => {
+            let params = host.reveal_dal_parameters();
             import_dal_attested_slots(
                 host,
                 published_level,
                 slot_size,
                 page_size,
+                params.attestation_lag as i32,
                 &slot_indices,
             )?;
         }

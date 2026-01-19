@@ -180,10 +180,16 @@ impl<R: HostReveal> HostReveal for StaticInputHost<'_, R> {
         published_level: i32,
         slot_index: u8,
         page_index: i16,
+        attested_level: i32,
         destination: &mut [u8],
     ) -> Result<usize, RuntimeError> {
-        self.host
-            .reveal_dal_page(published_level, slot_index, page_index, destination)
+        self.host.reveal_dal_page(
+            published_level,
+            slot_index,
+            page_index,
+            attested_level,
+            destination,
+        )
     }
 
     #[inline(always)]
