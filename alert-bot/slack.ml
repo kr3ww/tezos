@@ -266,7 +266,7 @@ struct
 
   let markdown_blocks ?verbatim text =
     {
-      fallback_text = Some text;
+      fallback_text = None; (* TODO: put back [Some text], but have Slash.response not use this (if it works) *)
       blocks = [ markdown_section ?verbatim text ];
     }
 
@@ -471,18 +471,18 @@ struct
       `missing_key key
 
   type response_type =
-    | Ephemereal
+    | Ephemeral
     | In_channel
 
   let encode_response_type = function
-    | Ephemereal -> `String "ephemereal"
+    | Ephemeral -> `String "ephemeral"
     | In_channel -> `String "in_channel"
 
   (* For now we only support blocks, because the documentation is not very clear.
      Ideally we would reuse type [message_contents],
      but the only clear examples in the documentation use either
      a single ["text"] field, or ["blocks"]; no ["mrkdwn"], no ["markdown_text"]. *)
-  let response ?(response_type = Ephemereal) (blocks: Chat.blocks): JSON.u =
+  let response ?(response_type = Ephemeral) (blocks: Chat.blocks): JSON.u =
     `O (
       ("response_type", encode_response_type response_type) ::
       Chat.encode_blocks blocks

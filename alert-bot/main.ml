@@ -390,8 +390,38 @@ let respond_to_post_slack_interactivity ~cid (request: HTTP.Server.request) =
 
 let respond_to_post_slack_slash_alert ~cid ~triggered_by text =
   match Slash_command.parse text with
+    | Invalid_command_name _
+    | Invalid_alert_id _
+    | Missing_time_unit
+    | Invalid_time_unit _
+    | Invalid_number _
+    | Invalid_recipient _
+    | Invalid_filter
+    | Too_many_arguments
+    | Not_enough_arguments as error ->
+        Slack.Slash.markdown_response (
+          sf "Sorry, I don't understand (%s). Try `/alert help`."
+            (Slash_command_AST.show error)
+        )
+    | Help ->
+        Slack.Slash.markdown_response Slash_command.Help.main
+    | Help_create ->
+        Slack.Slash.markdown_response Slash_command.Help.create
+    | Help_set_cooldown ->
+        Slack.Slash.markdown_response Slash_command.Help.set_cooldown
+    | Help_subscribe ->
+        Slack.Slash.markdown_response Slash_command.Help.subscribe
+    | Help_unsubscribe ->
+        Slack.Slash.markdown_response Slash_command.Help.unsubscribe
+    | Help_emit ->
+        Slack.Slash.markdown_response Slash_command.Help.emit
+    | Help_list ->
+        Slack.Slash.markdown_response Slash_command.Help.list
     | _ ->
-        ignore (cid, triggered_by, text); assert false
+        ignore (cid, triggered_by);
+        Slack.Slash.markdown_response (
+          sf "Sorry, I don't feel like doing that, because this command is not implemented."
+        )
 (*   match Slash_command_lexer.parse_slash_alert_text (Lexing.from_string text) with *)
 (*     | None -> *)
 (*         Slack.Slash.markdown_response *)
@@ -417,7 +447,7 @@ let respond_to_post_slack_slash_alert ~cid ~triggered_by text =
 (*           | `rate_limited messages -> *)
 (*               Slack.Slash.markdown_response @@ sf *)
 (*                 "Alert `%s` was already emitted recently \ *)
-(*                  and has not yet been marked as fixed.%s" *)
+                   (*                  and has not yet been marked as fixed.%s" *)
 (*                 (State.Alert_ID.show alert_id) *)
 (*                 ( *)
 (*                   match messages with *)

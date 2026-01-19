@@ -134,14 +134,16 @@ struct
   let respond ?(code = 200) ?(headers = []) body =
     return { code; headers; body }
 
-  let respond_json ?code ?headers json =
-    respond ?code ?headers (JSON.encode_u json)
+  let respond_json ?code ?(headers = []) json =
+    let headers = ("Content-Type", "application/json") :: headers in
+    respond ?code ~headers (JSON.encode_u json)
 
   let respond_exn ?(code = 200) ?(headers = []) body =
     raise (Respond { code; headers; body })
 
-  let respond_json_exn ?code ?headers json =
-    respond_exn ?code ?headers (JSON.encode_u json)
+  let respond_json_exn ?code ?(headers = []) json =
+    let headers = ("Content-Type", "application/json") :: headers in
+    respond_exn ?code ~headers (JSON.encode_u json)
 
   let run
       ?(address = Unix.inet_addr_loopback)

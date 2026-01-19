@@ -302,12 +302,12 @@ sig
 
       See: https://docs.slack.dev/interactivity/implementing-slash-commands/#responding_to_commands *)
   type response_type =
-    | Ephemereal (** Only show to the user that typed the slash command. *)
+    | Ephemeral (** Only show to the user that typed the slash command. *)
     | In_channel (** Show the slash command and the response to everyone. *)
 
   (** Encode a response.
 
-      [response_type] defaults to [Ephemereal].
+      [response_type] defaults to [Ephemeral].
 
       The resulting JSON should be sent in the body of the HTTP response
       to the HTTP request resulting from the slash command,
@@ -317,7 +317,7 @@ sig
 
   (** Short-hand to encode a response with a single markdown section.
 
-      [response_type] defaults to [Ephemereal].
+      [response_type] defaults to [Ephemeral].
       [verbatim] defaults to [false]. *)
   val markdown_response: ?response_type: response_type -> ?verbatim: bool -> string -> JSON.u
 end
