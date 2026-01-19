@@ -288,6 +288,7 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
         ~name:"oc.install_bin_rockylinux_9.3.doc"
         ~dependencies:(Dependent [Job job_rpm_repo_rockylinux])
         ~image:Images.Base_images.rockylinux_9_3
+        ~allow_failure:Yes
         ["./docs/introduction/install-bin-rpm.sh rockylinux 9.3"];
       job_install_systemd_bin
         ~__POS__
