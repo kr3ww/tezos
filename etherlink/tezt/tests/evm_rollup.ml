@@ -459,25 +459,24 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
           max_blueprints_ahead;
           genesis_timestamp;
         } ->
-        let private_rpc_port = Some (Port.fresh ()) in
+        let private_rpc_port = Port.fresh () in
+        let sequencer_config : Evm_node.sequencer_config =
+          {
+            time_between_blocks;
+            genesis_timestamp;
+            max_number_of_chunks;
+            wallet_dir = Some (Client.base_dir client);
+          }
+        in
         let sequencer_mode =
           Evm_node.Sequencer
             {
-              initial_kernel = output;
-              preimage_dir = Some preimages_dir;
-              private_rpc_port;
-              time_between_blocks;
+              sequencer_config;
               sequencer_keys = [sequencer.alias];
-              genesis_timestamp;
               max_blueprints_lag = None;
               max_blueprints_ahead;
               max_blueprints_catchup = None;
               catchup_cooldown = None;
-              max_number_of_chunks;
-              wallet_dir = Some (Client.base_dir client);
-              tx_queue_max_lifespan;
-              tx_queue_max_size;
-              tx_queue_tx_per_addr_limit;
               dal_slots;
               sequencer_sunset_sec = None;
             }
@@ -488,6 +487,12 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
             ~mode:sequencer_mode
             ?restricted_rpcs
             ?websockets
+            ~initial_kernel:output
+            ~preimages_dir
+            ~private_rpc_port
+            ?tx_queue_max_lifespan
+            ?tx_queue_max_size
+            ?tx_queue_tx_per_addr_limit
             (Sc_rollup_node.endpoint sc_rollup_node)
         in
         let produce_block () = Rpc.produce_block sequencer in

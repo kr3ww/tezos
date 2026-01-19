@@ -770,29 +770,26 @@ let init_tezlink_sequencer (cloud : Cloud.t) (name : string)
       (Uses.path Constant.WASM.evm_kernel)
       agent
   in
-  let private_rpc_port = Agent.next_available_port agent |> Option.some in
+  let private_rpc_port = Agent.next_available_port agent in
   let spawn_rpc = Agent.next_available_port agent in
+  let sequencer_config : Evm_node.sequencer_config =
+    {
+      time_between_blocks = Some time_between_blocks;
+      genesis_timestamp = None;
+      max_number_of_chunks = None;
+      wallet_dir = Some wallet_dir;
+    }
+  in
   let mode =
-    Evm_node.Tezlink_sandbox
-      {
-        initial_kernel = output;
-        funded_addresses = [];
-        preimage_dir = Some preimages_dir;
-        private_rpc_port;
-        time_between_blocks = Some time_between_blocks;
-        genesis_timestamp = None;
-        max_number_of_chunks = None;
-        wallet_dir = Some wallet_dir;
-        tx_queue_max_lifespan = None;
-        tx_queue_max_size = None;
-        tx_queue_tx_per_addr_limit = None;
-        verbose;
-      }
+    Evm_node.Tezlink_sandbox {sequencer_config; funded_addresses = []; verbose}
   in
   let () = toplog "Launching the sandbox L2 node" in
   let rpc_port = proxy_internal_port sequencer_proxy in
   let* evm_node =
     Tezos.Evm_node.Agent.init
+      ~initial_kernel:output
+      ~preimages_dir
+      ~private_rpc_port
       ~patch_config:(fun json ->
         JSON.update
           "public_rpc"
