@@ -1523,9 +1523,7 @@ module State = struct
             ~timestamp:flushed_blueprint.timestamp
             flushed_blueprint.level
         in
-        let* evm_state = flush_delayed_inbox ctxt conn flushed_blueprint in
-        ctxt.session.evm_state <- evm_state ;
-        return_unit
+        flush_delayed_inbox ctxt conn flushed_blueprint
 
   and apply_evm_events ?finalized_level conn (ctxt : t) events =
     let open Lwt_result_syntax in
@@ -1659,7 +1657,7 @@ module State = struct
         payload
         delayed_transactions
     in
-    return ctxt.session.evm_state
+    return_unit
 
   let () =
     register_error_kind
