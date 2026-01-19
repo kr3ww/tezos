@@ -1274,9 +1274,7 @@ module State = struct
                 evm_state
             in
             return
-              ( ctxt.session.evm_state,
-                ctxt.session.context,
-                block,
+              ( block,
                 applied_kernel_upgrade,
                 applied_sequencer_upgrade,
                 split_info,
@@ -1290,12 +1288,10 @@ module State = struct
         tzfail (Cannot_apply_blueprint {local_state_level = Z.pred next})
 
   let on_new_head ?split_info ctxt ~applied_kernel_upgrade
-      ~applied_sequencer_upgrade evm_state context block blueprint_with_events =
+      ~applied_sequencer_upgrade block blueprint_with_events =
     let open Lwt_syntax in
     let block_hash = L2_types.block_hash block in
     let (Qty level) = ctxt.session.next_blueprint_number in
-    ctxt.session.evm_state <- evm_state ;
-    ctxt.session.context <- context ;
     ctxt.session.next_blueprint_number <- Qty (Z.succ level) ;
     ctxt.session.current_block_hash <- block_hash ;
     (* TODO: https://gitlab.com/tezos/tezos/-/issues/7865 *)
@@ -1315,7 +1311,9 @@ module State = struct
       ctxt.session.pending_sequencer_upgrade <- None ;
     let* () =
       if applied_kernel_upgrade then (
-        let* storage_version = Evm_state.storage_version evm_state in
+        let* storage_version =
+          Evm_state.storage_version ctxt.session.evm_state
+        in
         ctxt.session.pending_upgrade <- None ;
         Result.iter
           (* Etherlink kernel always set a storage version, the error case
@@ -1399,9 +1397,7 @@ module State = struct
       Misc.with_timing_f_e (fun (block, execution_gas) ->
           Blueprint_events.blueprint_applied block execution_gas)
       @@ fun () ->
-      let* ( evm_state,
-             context,
-             current_block,
+      let* ( current_block,
              applied_kernel_upgrade,
              applied_sequencer_upgrade,
              split_info,
@@ -1451,8 +1447,6 @@ module State = struct
           ctxt
           ~applied_kernel_upgrade
           ~applied_sequencer_upgrade
-          evm_state
-          context
           current_block
           {
             delayed_transactions;
