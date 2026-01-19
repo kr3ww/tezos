@@ -263,21 +263,35 @@ unsafe impl SmartRollupCore for MockHost {
             }
             2 => {
                 // Reveal_dal_page
+                // Supports both old encoding (7 bytes) and new encoding (11 bytes with attested_level)
 
-                const PAYLOAD_SIZE: usize =
+                const OLD_PAYLOAD_SIZE: usize =
                     size_of::<i32>() + size_of::<u8>() + size_of::<i16>();
-                if payload.len() < PAYLOAD_SIZE {
+                const NEW_PAYLOAD_SIZE: usize = size_of::<i32>()
+                    + size_of::<u8>()
+                    + size_of::<i16>()
+                    + size_of::<i32>();
+
+                if payload.len() < OLD_PAYLOAD_SIZE {
                     return 0;
                 }
 
                 let (published_level, remaining) = payload.split_at(size_of::<i32>());
                 let (slot_index, remaining) = remaining.split_at(size_of::<u8>());
-                let (page_index, _) = remaining.split_at(size_of::<i16>());
+                let (page_index, remaining) = remaining.split_at(size_of::<i16>());
 
                 let published_level =
                     i32::from_be_bytes(published_level.try_into().unwrap());
                 let slot_index = slot_index[0];
                 let page_index = i16::from_be_bytes(page_index.try_into().unwrap());
+
+                // Check if this is the new encoding with attested_level
+                if payload.len() >= NEW_PAYLOAD_SIZE {
+                    // New encoding includes attested_level, but we don't need to use it
+                    // for the mock implementation as we just return the page data
+                    let _attested_level =
+                        i32::from_be_bytes(remaining.try_into().unwrap());
+                }
 
                 reveal_dal_page(
                     self,
@@ -530,6 +544,7 @@ mod tests {
         let page_size = dal_parameters.page_size as usize;
         let mut slot = vec![0; slot_size];
         let number_of_pages = (slot_size / page_size) as i16;
+        let attested_level = published_level + attestation_lag as i32;
         let mut offset = 0;
         for page_index in 0..number_of_pages {
             let page_len = mock
@@ -537,6 +552,7 @@ mod tests {
                     published_level,
                     slot_index,
                     page_index,
+                    attested_level,
                     &mut slot[offset..(offset + page_size)],
                 )
                 .expect("Page is expected to be readable");
@@ -565,8 +581,11 @@ mod tests {
         );
         mock.set_dal_slot(published_level, slot_index, &data);
 
+        let dal_parameters = mock.reveal_dal_parameters();
+        let attested_level = published_level + dal_parameters.attestation_lag as i32;
+
         // The slot is in an attestable state, so we can read its content
-        mock.reveal_dal_page(published_level, slot_index, 0, page_buffer)
+        mock.reveal_dal_page(published_level, slot_index, 0, attested_level, page_buffer)
             .expect("Reveal of attested slot shouldn't fail")
     }
 
