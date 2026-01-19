@@ -1,6 +1,6 @@
 #!/bin/sh
 
-set -eu
+set -u
 
 # Retrieve and set the keys for package releases
 #
@@ -29,27 +29,32 @@ if [ "$CI_PROJECT_NAMESPACE" = "tezos" ] && [ "$CI_COMMIT_REF_PROTECTED" = "true
 
   # Get secrets from GCP Secret manager if exist
   ./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_KEY_ID "$GCP_SECRET_PATH_GPG_LINUX_PACKAGES_KEY_ID"
-  if [ -f "GPG_LINUX_PACKAGES_KEY_ID.secret" ]; then
-    GPG_LINUX_PACKAGES_KEY_ID=$(cat GPG_LINUX_PACKAGES_KEY_ID.secret)
-  fi
   ./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PASSPHRASE "$GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE"
-  if [ -f "GPG_LINUX_PACKAGES_PASSPHRASE.secret" ]; then
-    GPG_LINUX_PACKAGES_PASSPHRASE=$(cat GPG_LINUX_PACKAGES_PASSPHRASE.secret)
-  fi
   ./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PRIVATE_KEY "$GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY"
-  if [ -f "GPG_LINUX_PACKAGES_PRIVATE_KEY.secret" ]; then
-    GPG_LINUX_PACKAGES_PRIVATE_KEY=$(cat GPG_LINUX_PACKAGES_PRIVATE_KEY.secret)
-  fi
   ./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PUBLIC_KEY "$GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PUBLIC_KEY"
-  if [ -f "GPG_LINUX_PACKAGES_PUBLIC_KEY.secret" ]; then
+
+  if [ -f "GPG_LINUX_PACKAGES_KEY_ID.secret" ] &&
+    [ -f "GPG_LINUX_PACKAGES_PASSPHRASE.secret" ] &&
+    [ -f "GPG_LINUX_PACKAGES_PRIVATE_KEY.secret" ] &&
+    [ -f "GPG_LINUX_PACKAGES_PUBLIC_KEY.secret" ]; then
+    GPG_LINUX_PACKAGES_KEY_ID=$(cat GPG_LINUX_PACKAGES_KEY_ID.secret)
+    GPG_LINUX_PACKAGES_PASSPHRASE=$(cat GPG_LINUX_PACKAGES_PASSPHRASE.secret)
+    GPG_LINUX_PACKAGES_PRIVATE_KEY=$(cat GPG_LINUX_PACKAGES_PRIVATE_KEY.secret)
     GPG_LINUX_PACKAGES_PUBLIC_KEY=$(cat GPG_LINUX_PACKAGES_PUBLIC_KEY.secret)
+  else
+    # pre-configured GitLab vars are used as failback only
+    # in case secrets stored in GCP Secret Manager are not accessible.
+    echo "/!\\ Warning: Secrets stored on GCP Secret Manager are NOT available, failback key will be used. /!\\"
+    GPG_LINUX_PACKAGES_KEY_ID="${GPG_LINUX_PACKAGES_FAILBACK_KEY_ID}"
+    GPG_LINUX_PACKAGES_PASSPHRASE="${GPG_LINUX_PACKAGES_FAILBACK_PASSPHRASE}"
+    GPG_LINUX_PACKAGES_PRIVATE_KEY="${GPG_LINUX_PACKAGES_FAILBACK_PRIVATE_KEY}"
+    GPG_LINUX_PACKAGES_PUBLIC_KEY="${GPG_LINUX_PACKAGES_FAILBACK_PUBLIC_KEY}"
   fi
-  # by default pre-configured GitLab vars are used as failback only
-  # in case secrets stored in GCP Secret Manager are not accessible.
-  export GPG_KEY_ID="${GPG_LINUX_PACKAGES_KEY_ID:-$GPG_LINUX_PACKAGES_FAILBACK_KEY_ID}"
-  export GPG_PASSPHRASE="${GPG_LINUX_PACKAGES_PASSPHRASE:-$GPG_LINUX_PACKAGES_FAILBACK_PASSPHRASE}"
-  export GPG_PRIVATE_KEY="${GPG_LINUX_PACKAGES_PRIVATE_KEY:-$GPG_LINUX_PACKAGES_FAILBACK_PRIVATE_KEY}"
-  export GPG_LINUX_PACKAGES_PUBLIC_KEY="${GPG_LINUX_PACKAGES_PUBLIC_KEY:-$GPG_LINUX_PACKAGES_FAILBACK_PUBLIC_KEY}"
+
+  export GPG_KEY_ID="${GPG_LINUX_PACKAGES_KEY_ID}"
+  export GPG_PASSPHRASE="${GPG_LINUX_PACKAGES_PASSPHRASE}"
+  export GPG_PRIVATE_KEY="${GPG_LINUX_PACKAGES_PRIVATE_KEY}"
+  export GPG_LINUX_PACKAGES_PUBLIC_KEY="${GPG_LINUX_PACKAGES_PUBLIC_KEY}"
 
   # Generate public key file
   echo "$GPG_LINUX_PACKAGES_PUBLIC_KEY" > \
