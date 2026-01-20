@@ -6,6 +6,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+type error += RPC_server_returned_not_found
+
 type level = {
   level : int32;
       (** The level of the block relative to genesis. This

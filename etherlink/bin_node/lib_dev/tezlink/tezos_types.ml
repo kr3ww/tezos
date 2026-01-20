@@ -8,7 +8,9 @@
 
 type level = {level : int32; cycle : int32; cycle_position : int32}
 
-type error += Serialization_for_conversion of string * string
+type error +=
+  | Serialization_for_conversion of string * string
+  | RPC_server_returned_not_found
 
 let () =
   register_error_kind
@@ -29,7 +31,15 @@ let () =
     (function
       | Serialization_for_conversion (name, error) -> Some (name, error)
       | _ -> None)
-    (fun (name, error) -> Serialization_for_conversion (name, error))
+    (fun (name, error) -> Serialization_for_conversion (name, error)) ;
+  register_error_kind
+    `Temporary
+    ~id:"RPC_server_returned_not_found"
+    ~title:"The RPC server returned not_found"
+    ~description:"The requested ressources was not found by the RPC server"
+    Data_encoding.empty
+    (function RPC_server_returned_not_found -> Some () | _ -> None)
+    (fun () -> RPC_server_returned_not_found)
 
 let convert_using_serialization ~name ~dst ~src value =
   let open Result_syntax in
