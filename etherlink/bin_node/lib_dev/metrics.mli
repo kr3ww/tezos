@@ -71,6 +71,26 @@ val record_blueprint_chunks_sent_on_inbox : Blueprint_types.chunk list -> unit
 
 val inc_rpc_method : name:string -> unit
 
+(** [observe_ic_single_transaction_time dt] records the time [dt] taken to
+    execute a single transaction in instant confirmation mode. *)
+val observe_ic_single_transaction_time : Ptime.span -> unit
+
+(** [observe_ic_assemble_block_time dt] records the time [dt] taken to
+    assemble a block in instant confirmation mode. *)
+val observe_ic_assemble_block_time : Ptime.span -> unit
+
+(** [observe_ic_preconfirmation_time dt] records the time [dt] spent in
+    block producer preconfirmation (from worker request to answer). *)
+val observe_ic_preconfirmation_time : Ptime.span -> unit
+
+(** [observe_rpc_send_raw_tx_sync_time dt] records the time [dt] from
+    send_raw_transaction_sync RPC reception to response. *)
+val observe_rpc_send_raw_tx_sync_time : Ptime.span -> unit
+
+(** [inc_rpc_send_raw_tx_sync_error ()] increments the counter of errors
+    in send_raw_transaction_sync RPC. *)
+val inc_rpc_send_raw_tx_sync_error : unit -> unit
+
 module Rpc : sig
   (** [update_metrics uri method_name callback] updates the metrics related to
       the given [uri] and more specifically the given [method_name].

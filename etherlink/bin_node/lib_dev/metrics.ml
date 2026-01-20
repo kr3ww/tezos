@@ -222,6 +222,28 @@ module Rpc = struct
 
   let update_metrics uri meth =
     Summary.(time (labels metrics [uri; meth]) Sys.time)
+
+  module Send_raw_tx_sync_time_histogram = Histogram (struct
+    let spec = Histogram_spec.of_list [0.005; 0.01; 0.02; 0.05; 0.1; 0.5; 1.]
+  end)
+
+  let send_raw_tx_sync_time =
+    Send_raw_tx_sync_time_histogram.v
+      ~registry
+      ~namespace
+      ~subsystem
+      ~help:
+        "Time from send_raw_transaction_sync RPC reception to response in \
+         instant confirmation mode"
+      "rpc_send_raw_tx_sync_time"
+
+  let send_raw_tx_sync_errors =
+    Counter.v
+      ~registry
+      ~namespace
+      ~subsystem
+      ~help:"Number of errors in send_raw_transaction_sync RPC"
+      "rpc_send_raw_tx_sync_errors"
 end
 
 module Tx_pool = struct
@@ -344,6 +366,46 @@ module Dal = struct
       "signals_sent"
 end
 
+module Instant_confirmation = struct
+  module Single_tx_time_histogram = Histogram (struct
+    let spec = Histogram_spec.of_list [0.005; 0.01; 0.02; 0.05; 0.1; 0.5; 1.]
+  end)
+
+  module Assemble_time_histogram = Histogram (struct
+    let spec = Histogram_spec.of_list [0.005; 0.01; 0.02; 0.05; 0.1; 0.5; 1.]
+  end)
+
+  module Preconfirmation_time_histogram = Histogram (struct
+    let spec = Histogram_spec.of_list [0.005; 0.01; 0.02; 0.05; 0.1; 0.5; 1.]
+  end)
+
+  let single_tx_time =
+    Single_tx_time_histogram.v
+      ~registry
+      ~namespace
+      ~subsystem
+      ~help:"Time to execute a single transaction in instant confirmation mode"
+      "ic_single_transaction_time"
+
+  let assemble_time =
+    Assemble_time_histogram.v
+      ~registry
+      ~namespace
+      ~subsystem
+      ~help:"Time to assemble a block in instant confirmation mode"
+      "ic_assemble_block_time"
+
+  let preconfirmation_time =
+    Preconfirmation_time_histogram.v
+      ~registry
+      ~namespace
+      ~subsystem
+      ~help:
+        "Time spent in block producer preconfirmation (from worker request to \
+         answer)"
+      "ic_preconfirmation_time"
+end
+
 let metrics =
   let name = "Etherlink" in
   let chain = Chain.init name in
@@ -429,6 +491,31 @@ let record_blueprint_chunks_sent_on_inbox chunks =
     "record_blueprint_chunks_sent_on_inbox"
 
 let inc_rpc_method ~name = Counter.inc_one (Rpc.method_ name)
+
+let observe_ic_single_transaction_time time_processed =
+  let pt = Ptime.Span.to_float_s time_processed in
+  Instant_confirmation.Single_tx_time_histogram.observe
+    Instant_confirmation.single_tx_time
+    pt
+
+let observe_ic_assemble_block_time time_processed =
+  let pt = Ptime.Span.to_float_s time_processed in
+  Instant_confirmation.Assemble_time_histogram.observe
+    Instant_confirmation.assemble_time
+    pt
+
+let observe_ic_preconfirmation_time time_processed =
+  let pt = Ptime.Span.to_float_s time_processed in
+  Instant_confirmation.Preconfirmation_time_histogram.observe
+    Instant_confirmation.preconfirmation_time
+    pt
+
+let observe_rpc_send_raw_tx_sync_time time_processed =
+  let pt = Ptime.Span.to_float_s time_processed in
+  Rpc.Send_raw_tx_sync_time_histogram.observe Rpc.send_raw_tx_sync_time pt
+
+let inc_rpc_send_raw_tx_sync_error () =
+  Counter.inc_one Rpc.send_raw_tx_sync_errors
 
 module Performance_metrics_config = struct
   open Octez_performance_metrics

@@ -22,6 +22,24 @@ let with_timing event k =
 
   return res
 
+let with_timing_sync f k =
+  let open Lwt_syntax in
+  let start = Time.System.now () in
+  let* res = k () in
+  let stop = Time.System.now () in
+  let diff = Ptime.diff stop start in
+  f diff ;
+  return res
+
+let with_timing_sync_result on_result k =
+  let open Lwt_syntax in
+  let start = Time.System.now () in
+  let* res = k () in
+  let stop = Time.System.now () in
+  let diff = Ptime.diff stop start in
+  on_result res diff ;
+  return res
+
 let with_timing_f_e event k =
   let open Lwt_result_syntax in
   let start = Time.System.now () in

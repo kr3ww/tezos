@@ -125,7 +125,10 @@ let on_inclusion (txn : Broadcast.transaction) hash =
   let open Lwt_result_syntax in
   Broadcast.notify_inclusion txn hash ;
   let*! () = Events.inclusion hash in
-  let* opt_receipt = Evm_context.execute_single_transaction txn hash in
+  let* opt_receipt =
+    Misc.with_timing_sync Metrics.observe_ic_single_transaction_time (fun () ->
+        Evm_context.execute_single_transaction txn hash)
+  in
   Option.iter
     (fun (r : Transaction_receipt.t) ->
       Broadcast.notify_transaction_result

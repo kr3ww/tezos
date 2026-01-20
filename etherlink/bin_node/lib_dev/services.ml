@@ -1310,7 +1310,7 @@ let dispatch_request (type f) ~websocket
                                   None)
                       | exn -> Lwt.fail exn)
             in
-            let f (raw_tx, timeout, block_parameter) =
+            let f_inner (raw_tx, timeout, block_parameter) =
               match block_parameter with
               (* Wait for the receipt in the stream *)
               | Ethereum_types.Block_parameter.Pending -> (
@@ -1413,6 +1413,14 @@ let dispatch_request (type f) ~websocket
                   @@ Rpc_errors.invalid_params
                        "The block parameter for sendRawTransactionSync must be \
                         'latest' or 'pending'"
+            in
+            let f input =
+              Misc.with_timing_sync_result
+                (fun result elapsed ->
+                  match result with
+                  | Error _ -> Metrics.inc_rpc_send_raw_tx_sync_error ()
+                  | Ok _ -> Metrics.observe_rpc_send_raw_tx_sync_time elapsed)
+                (fun () -> f_inner input)
             in
             build_with_input_and_lazy_output ~f module_ parameters
         | Eth_call.Method ->

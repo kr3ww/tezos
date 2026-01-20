@@ -12,6 +12,18 @@ val now : unit -> Time.Protocol.t
     and advertises it with [event]. *)
 val with_timing : (Ptime.span -> unit Lwt.t) -> (unit -> 'a Lwt.t) -> 'a Lwt.t
 
+(** [with_timing_sync f k] computes how much time [k ()] takes to be
+    computed and records it with the synchronous [f] function. *)
+val with_timing_sync : (Ptime.span -> unit) -> (unit -> 'a Lwt.t) -> 'a Lwt.t
+
+(** [with_timing_sync_result on_result k] computes how much time [k ()] takes
+    to be computed and calls [on_result] with the result and elapsed time.
+    This allows recording different metrics based on success/failure. *)
+val with_timing_sync_result :
+  (('a, 'e) result -> Ptime.span -> unit) ->
+  (unit -> ('a, 'e) result Lwt.t) ->
+  ('a, 'e) result Lwt.t
+
 (** Same as [with_timing], but (1) [event] receives the result of [k] in
     addition to the time necessary to compute it, and [k] is in the error
     monad, not just the Lwt monad. *)

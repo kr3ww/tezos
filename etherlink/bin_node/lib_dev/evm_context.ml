@@ -1162,17 +1162,20 @@ module State = struct
           match (is_sequencer ctxt, ctxt.session.future_block_info) with
           | false, Some {timestamp; applied_sequencer_upgrade; _} ->
               let+ result =
-                Evm_state.assemble_block
-                  ~pool:ctxt.execution_pool
-                  ~native_execution:
-                    (ctxt.configuration.kernel_execution.native_execution_policy
-                   = Always)
-                  ~chain_family
-                  ~data_dir
-                  ~config
-                  ~timestamp
-                  ~number:ctxt.session.next_blueprint_number
-                  ctxt.session.evm_state
+                Misc.with_timing_sync
+                  Metrics.observe_ic_assemble_block_time
+                  (fun () ->
+                    Evm_state.assemble_block
+                      ~pool:ctxt.execution_pool
+                      ~native_execution:
+                        (ctxt.configuration.kernel_execution
+                           .native_execution_policy = Always)
+                      ~chain_family
+                      ~data_dir
+                      ~config
+                      ~timestamp
+                      ~number:ctxt.session.next_blueprint_number
+                      ctxt.session.evm_state)
               in
               (result, applied_sequencer_upgrade)
           | true, Some _ | true, None | false, None ->
