@@ -45,3 +45,11 @@ repos:
       - id: check-gitlab-ci
         args: ["--verbose"]
         files: '(\.gitlab-ci\.yml|\.gitlab/ci/.*\.yml)'
+  - repo: local
+    hooks:
+      - id: license-check
+        name: Check license headers
+        language: script
+        entry: "scripts/pre-commit/check-license.sh"
+        types: [ocaml]
+        pass_filenames: false
