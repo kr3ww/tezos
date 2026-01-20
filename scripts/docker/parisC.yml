@@ -20,7 +20,7 @@ services:
     container_name: octez-baker-parisc
     image: tezos/tezos-bare:latest
     hostname: octez-baker
-    command: octez-baker-PsParisC run with local node /var/run/tezos/node/data --liquidity-baking-toggle-vote $LIQUIDITY_BAKING_VOTE
+    command: octez-baker --endpoint http://octez-node:8732 run with local node /var/run/tezos/node/data --liquidity-baking-toggle-vote $LIQUIDITY_BAKING_VOTE
     environment:
       NODE_HOST: octez-node
       PROTOCOL: PsParisC
