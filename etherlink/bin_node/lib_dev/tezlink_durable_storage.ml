@@ -56,13 +56,15 @@ let manager read c =
     (Data_encoding.Binary.of_bytes_exn Manager.encoding)
 
 let counter read c =
-  Durable_storage.inspect_durable_and_decode_default
-  (* FIXME: #7960
+  if Tezos_types.Contract.is_implicit c |> Option.is_some then
+    Durable_storage.inspect_durable_and_decode_default
+    (* FIXME: #7960
      This default should be the global counter *)
-    ~default:Z.one
-    read
-    (Path.counter c)
-    (Data_encoding.Binary.of_bytes_exn Data_encoding.n)
+      ~default:Z.one
+      read
+      (Path.counter c)
+      (Data_encoding.Binary.of_bytes_exn Data_encoding.n)
+  else Lwt_result_syntax.tzfail Tezos_types.RPC_server_returned_not_found
 
 let nth_block read n =
   let open Lwt_result_syntax in
