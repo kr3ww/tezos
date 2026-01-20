@@ -18,6 +18,7 @@ current or recent protocols, protocol proposals, and Octez versions:
 
 - :ref:`tallinn_breaking_changes`
 - :ref:`seoul_breaking_changes`
+- :ref:`v25_breaking_changes`
 - :ref:`v24_breaking_changes`
 - :ref:`v23_breaking_changes`
 - :ref:`v22_breaking_changes`
@@ -35,6 +36,20 @@ versions, see :doc:`past_breaking_changes`.
    :hidden:
 
    past_breaking_changes
+
+.. _v25_breaking_changes:
+
+Octez Version 25
+----------------
+
+Removal of protocol-specific bakers and accusers
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Octez v25 removes the deprecated ``octez-baker-<protocol>`` and
+``octez-accuser-<protocol>`` binaries that were deprecated in v24.
+Use the protocol-independent binaries ``octez-baker`` and ``octez-accuser``
+instead, which automatically handle protocol switches and support all
+active protocols.
 
 .. _v24_breaking_changes:
 

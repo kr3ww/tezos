@@ -27,14 +27,12 @@ After a successful compilation, you should have the following binaries:
 - ``octez-protocol-compiler``: a domain-specific compiler for Tezos protocols (see `Protocol compiler`_)
 - ``octez-snoop``: a tool for modeling the performance of any piece of OCaml code, based on benchmarking (see :doc:`../developer/snoop`)
 
-Some of the daemons other than the node are suffixed with the name of the protocol they are
+Some of the daemons other than the node were historically suffixed with the name of the protocol they were
 bound to.
-More precisely, the suffix consists of the first 8 characters of the protocol hash; except for protocol Alpha, for which the suffix is simply ``-alpha``.
-For instance, ``octez-baker-PsQuebec`` is the baker
-for the Quebec protocol, and ``octez-baker-alpha`` is the baker
-of the development protocol.
-However, starting with version 23, there are single baker binaries named ``octez-baker`` and ``octez-accuser``, that you can run instead of the protocol-suffixed binaries.
-They can be used on any protocol that the Octez suite supports, including the current protocol and sometimes a proposed upcoming protocol.
+More precisely, the suffix consisted of the first 8 characters of the protocol hash; except for protocol Alpha, for which the suffix was simply ``-alpha``.
+However, starting with version 23, there are single baker binaries named ``octez-baker`` and ``octez-accuser`` that work with any supported protocol.
+The protocol-specific binaries (such as ``octez-baker-PsQuebec`` or ``octez-accuser-alpha``) were deprecated in version 24 and removed in version 25.
+These unified binaries can be used on any protocol that the Octez suite supports, including the current protocol and sometimes a proposed upcoming protocol.
 When new protocols get proposed or adopted, you just have to upgrade these executables to the newest version to make sure they support the latest protocols.
 
 The ``octez-node`` daemon is not suffixed by any protocol name, because it is independent of the economic protocol. See also the `Node's Protocol`_ section below.
