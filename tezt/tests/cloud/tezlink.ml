@@ -538,6 +538,89 @@ let init_bridge_frontend ~agent ~network ~l1_endpoint ~bridge_contract
     ~port:bridge_frontend_port
     ()
 
+let init_2048_frontend ~agent ~ghostnet_rpc ~sequencer_endpoint
+    ~tzkt_api_ghostnet_endpoint ~tzkt_api_endpoint ~ghostnet_contract
+    ~tezlink_contract ~tfe_2048_proxy =
+  let runner = Agent.runner agent in
+  let rpc_url = service_external_endpoint ~runner sequencer_endpoint in
+  let tzkt_api_url = service_external_endpoint ~runner tzkt_api_endpoint in
+  let tzkt_api_ghostnet_endpoint =
+    Option.value
+      ~default:"https://api.ghostnet.tzkt.io"
+      tzkt_api_ghostnet_endpoint
+  in
+  let ghostnet_rpc =
+    Option.value ~default:"https://rpc.ghostnet.teztnets.com" ghostnet_rpc
+  in
+  let ghostnet_contract =
+    Option.value
+      ~default:"KT1Tki3iQxgG7Hm7uMwxvVfUikzzLfftc6Wz"
+      ghostnet_contract
+  in
+  let tezlink_contract =
+    Option.value
+      ~default:"KT1TwhicxfmnLjU9XSwDJdFncTi9iweUEcEz"
+      tezlink_contract
+  in
+  let tfe_2048_frontend_port = proxy_internal_port tfe_2048_proxy in
+  let tfe_2048_dir = "/tmp/front-ends/2048" in
+  let* () =
+    create_env_file
+      ~agent
+      (sf "%s/.env" tfe_2048_dir)
+      [
+        ("VITE_RPC_GHOSTNET", Some ghostnet_rpc);
+        ("VITE_RPC_TEZLINK", Some rpc_url);
+        ("VITE_CONTRACT_GHOSTNET", Some ghostnet_contract);
+        ("VITE_CONTRACT_TEZLINK", Some tezlink_contract);
+        ("VITE_TZKT_GHOSTNET", Some tzkt_api_ghostnet_endpoint);
+        ("VITE_TZKT_TEZLINK", Some tzkt_api_url);
+      ]
+  in
+  let tfe_2048_dns =
+    match tfe_2048_proxy with
+    | Proxy {dns_domain; _} -> dns_domain
+    | No_proxy _ -> Runner.address runner
+  in
+  let patch =
+    sf
+      {|
+diff --git a/front_ends/2048/vite.config.ts b/front_ends/2048/vite.config.ts
+index de81a732f56..f69d94d968a 100644
+--- a/vite.config.ts
++++ b/vite.config.ts
+@@ -31,5 +31,8 @@ export default ({ command }) => {
+                 stream: "vite-compatible-readable-stream"
+             }
+         },
++        preview: {
++            allowedHosts: ["%s"],
++        },
+     });
+ };
+
+|}
+      tfe_2048_dns
+  in
+  (* Create a local patch file with its contents. *)
+  let patch_filename = Temp.file "tfe_2048.patch" in
+  let out_chan = Stdlib.open_out patch_filename in
+  let patch_ppf = Format.formatter_of_out_channel out_chan in
+  Format.pp_print_string patch_ppf patch ;
+  close_out out_chan ;
+  (* Apply the patch. *)
+  let* () =
+    run_cmd agent (sf "cd %s && git apply %s" tfe_2048_dir patch_filename)
+  in
+  let* () =
+    run_cmd agent (sf "cd %s && npm install && npm run build" tfe_2048_dir)
+  in
+  Tfe_2048_frontend_process.run
+    ?runner
+    ~path:tfe_2048_dir
+    ~port:tfe_2048_frontend_port
+    ()
+
 let init_faucet_frontend ~faucet_api_proxy ~agent ~sequencer_endpoint
     ~faucet_pkh ~tzkt_api_endpoint ~tzkt_url ~faucet_frontend_proxy =
   let runner = Agent.runner agent in

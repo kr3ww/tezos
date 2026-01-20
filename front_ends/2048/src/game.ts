@@ -1,0 +1,249 @@
+import type { GameState, Score, Tablet, Row, GameActions, LeaderBoardItem } from "./models";
+import { get } from "svelte/store";
+import {
+  playerScore,
+  playerBest,
+  getRanked2048,
+  get2048,
+  playerSigner,
+  playerBalance,
+  getToolkit,
+  getPlayerName,
+  getWalletAddress,
+  set2048,
+  busy,
+  leaderBoard,
+  waitForOperation,
+  getStorage,
+  sendOperation,
+} from "./smart_contract";
+import { logError, isBalanceTooLowError } from "./error"
+
+
+export type RankedStorage = {
+  games: Record<string, string>;              // player -> game
+  players: Record<string, string>;              // game   -> player
+  owners: Record<string, string>;              // player -> owner
+  names: Record<string, string>;              // owner  -> name
+  scores: Record<string, Score>;               // owner  -> score
+  leader_board: LeaderBoardItem[];              // reversed
+};
+
+export const readRankedData = async () => {
+  try {
+    const signer = get(playerSigner);
+    const rankedStorage: RankedStorage = await getStorage(getRanked2048());
+    console.log("Ranked storage", rankedStorage);
+    const currentLeaderBoard = rankedStorage.leader_board.map(elem => ({
+      ...elem,
+      name: rankedStorage.names[elem.owner] ?? "anonymous",
+      elapsed_time: -1 * elem.elapsed_time
+    }));
+    console.log("Leaderboard:", currentLeaderBoard);
+    leaderBoard.set(currentLeaderBoard.reverse());
+
+    if (!signer) return;
+
+    const player = await signer.publicKeyHash();
+    const maybeAddress = rankedStorage.games[player];
+    if (maybeAddress) set2048(maybeAddress);
+    const owner = rankedStorage.owners[player];
+    const bestPair = rankedStorage.scores[owner];
+    const best = bestPair ? { max_tile: bestPair.max_tile, elapsed_time: -1 * bestPair.elapsed_time } : null;
+    playerBest.set(best);
+  } catch (e) {
+    logError(e, "readRankedData()");
+    throw e;
+  }
+};
+
+export type GameStorage = {
+  grid: number[][];
+  start_time: string;
+  startDate: Date | null;
+  creator: string;
+  player: string;
+  score: Score;
+};
+
+export const readGameData = async (): Promise<Tablet> => {
+  try {
+    const address2048 = get2048();
+    if (!address2048) throw new Error("A game should have been created before trying to read it.");
+
+    const gameStorage: GameStorage = await getStorage(address2048);
+    const [max_tile, elapsed_time] = [gameStorage.score.max_tile, -1 * gameStorage.score.elapsed_time];
+    const tablet = gameStorage.grid.map((rowGrid, top) =>
+      rowGrid.map((value, left) => ({
+        value,
+        position: { top, left }
+      }))
+    );
+
+    playerScore.set({ max_tile, elapsed_time });
+    return tablet;
+  } catch (e) {
+    logError(e, "readGameData()");
+    throw e;
+  }
+};
+
+const genRow = (dimension: number, y: number): Row =>
+  Array.from({ length: dimension }, (_, x) => ({
+    value: 0,
+    merged: false,
+    new: false,
+    swipe: false,
+    position: { top: y, left: x },
+    prevPosition: { top: y, left: x },
+  }));
+
+const genTablet = (dimension: number): Tablet =>
+  Array.from({ length: dimension }, (_, y) => genRow(dimension, y));
+
+const nextState = (state: GameState, newTablet: Tablet): GameState => ({
+  ...state,
+  finished: false,
+  tablet: newTablet,
+});
+
+type Direction = "up" | "down" | "left" | "right";
+
+const move = async (dir: Direction): Promise<Tablet> => {
+  busy.set(true);
+  const Tezos = getToolkit();
+  const signer = get(playerSigner);
+  if (!signer) {
+    const err = new Error("Connect and insert coin before moving.");
+    logError(err, "move()");
+    busy.set(false);
+    throw err;
+  }
+
+  const address2048 = get2048();
+  if (!address2048) {
+    const err = new Error("A game should have been created before trying to read it.");
+    logError(err, "move()");
+    busy.set(false);
+    throw err;
+  }
+
+  try {
+    Tezos.setProvider({ signer });
+    const contract2048 = await Tezos.contract.at(address2048).catch(e => {
+      logError(e, "move() Tezos.contract.at");
+      throw e;
+    });
+    const move = (contract2048.methodsObject as any)[dir]();
+    await sendOperation(move, `move().send(${dir})`);
+
+    const pkh = await signer.publicKeyHash();
+    await Promise.all([
+      Tezos.tz.getBalance(pkh)
+        .then((bal) => playerBalance.set(bal))
+        .catch((e) => { logError(e, "move() balance refresh"); }),
+      readRankedData().catch((e) => { logError(e, "move() readRankedData"); }),
+    ]);
+
+    const tablet = await readGameData();
+    return tablet;
+  } catch (e) {
+    if (isBalanceTooLowError(e)) {
+      logError("insufficient funds for moving, insert extra coins!", `move(${dir})`);
+    } else {
+      logError(e, `move(${dir})`);
+    }
+    throw e;
+  } finally {
+    busy.set(false);
+  }
+};
+
+export const genNewGame = async (dimension: number): Promise<GameState> => {
+  busy.set(true);
+  const Tezos = getToolkit();
+  const walletAddress = getWalletAddress();
+
+  if (!walletAddress) {
+    const err = new Error("Connect wallet before starting a new game.");
+    logError(err, "genNewGame()");
+    busy.set(false);
+    throw err;
+  }
+
+
+  const signer = get(playerSigner);
+  if (!signer) {
+    const err = new Error("Insert a coin before starting a new game.");
+    logError(err, "genNewGame()");
+    busy.set(false);
+    throw err;
+  }
+
+  try {
+    Tezos.setProvider({ signer });
+
+    if (!get2048()) {
+      const contractRanked2048 = await Tezos.contract.at(getRanked2048()).catch(e => {
+        logError(e, "genNewGame() contract.at(ranked2048)");
+        throw e;
+      });
+      const callCreate = await contractRanked2048.methodsObject
+        .create({ 0: walletAddress, 1: getPlayerName() });
+      await sendOperation(callCreate, "genNewGame()");
+      await readRankedData().catch(e => logError(e, "genNewGame() readRankedData after create"));
+    }
+
+    const address2048 = get2048();
+    if (!address2048) {
+      const err = new Error("Failed to find game contract address");
+      logError(err, "genNewGame()");
+      throw err;
+    }
+
+    const contract2048 = await Tezos.contract.at(address2048).catch(e => {
+      logError(e, "genNewGame() contract.at(2048)");
+      throw e;
+    });
+
+    const callNew = contract2048.methodsObject.new_game();
+    await sendOperation(callNew, "genNewGame() new_game.send");
+
+    const pkh = await signer.publicKeyHash();
+    await Promise.all([
+      Tezos.tz.getBalance(pkh)
+        .then((bal) => playerBalance.set(bal))
+        .catch((e) => { logError(e, "genNewGame() balance refresh"); }),
+      readRankedData().catch((e) => { logError(e, "genNewGame() readRankedData"); }),
+    ]);
+
+    const tablet = await readGameData();
+    const actions: GameActions = {
+      ArrowUp: async (state) => nextState(state, await move("up")),
+      ArrowDown: async (state) => nextState(state, await move("down")),
+      ArrowLeft: async (state) => nextState(state, await move("left")),
+      ArrowRight: async (state) => nextState(state, await move("right")),
+    };
+
+    const gs = { dimension, finished: false, tablet, actions };
+    return gs;
+  } catch (e) {
+    logError(e, "genNewGame()");
+    throw e;
+  } finally {
+    busy.set(false);
+  }
+};
+
+export const genInitialState = (dimension: number): GameState => {
+  const tablet = genTablet(dimension);
+
+  const actions: GameActions = {
+    ArrowUp: async (state) => nextState(state, tablet),
+    ArrowDown: async (state) => nextState(state, tablet),
+    ArrowLeft: async (state) => nextState(state, tablet),
+    ArrowRight: async (state) => nextState(state, tablet),
+  };
+
+  return { dimension, finished: false, tablet, actions };
+};
