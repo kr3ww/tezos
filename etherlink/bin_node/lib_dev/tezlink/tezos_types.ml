@@ -66,6 +66,10 @@ module Contract = struct
   let of_hex contract =
     let bytes = Hex.to_bytes_exn (`Hex contract) in
     Data_encoding.Binary.of_bytes_opt implicit_encoding bytes
+
+  let is_implicit = function
+    | Tezlink_imports.Alpha_context.Contract.Implicit tz -> Some tz
+    | Tezlink_imports.Alpha_context.Contract.Originated _ -> None
 end
 
 module Tez = struct

@@ -48,6 +48,8 @@ module Contract : sig
   val of_originated : Tezlink_imports.Imported_protocol.Contract_hash.t -> t
 
   val of_hex : string -> Signature.V2.public_key_hash option
+
+  val is_implicit : t -> Signature.V2.public_key_hash option
 end
 
 module Tez : sig
