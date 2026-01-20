@@ -349,12 +349,18 @@ let build_block_static_directory ~l2_chain_id
          let*? chain = check_chain chain in
          let*? block = check_block block in
          Backend.manager_key chain block contract)
-  |> register_with_conversion
+  |> opt_register_with_conversion
        ~service:Tezos_services.counter
        ~impl:(fun ({block; chain}, contract) () () ->
          let*? chain = check_chain chain in
          let*? block = check_block block in
-         Backend.counter chain block contract)
+         let*! res = Backend.counter chain block contract in
+         match res with
+         | Ok v -> return_some v
+         | Error l ->
+             if List.memq Tezos_types.RPC_server_returned_not_found l then
+               return_none
+             else fail l)
        ~convert_output:Protocol_types.Counter.of_z
   |> register
        ~service:Tezos_services.constants
