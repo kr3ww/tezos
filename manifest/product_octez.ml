@@ -4665,6 +4665,20 @@ let _octez_rpc_http_tests =
         alcotezt;
       ]
 
+let performance_metrics =
+  octez_lib
+    "octez-performance-metrics"
+    ~internal_name:"Octez_performance_metrics"
+    ~path:"src/lib_performance_metrics"
+    ~deps:
+      [
+        prometheus;
+        octez_version;
+        octez_base |> open_ ~m:"TzPervasives";
+        lwt_unix;
+      ]
+    ~synopsis:"Set of metrics to measure binary performances"
+
 let octez_telemetry =
   octez_lib
     "octez-telemetry"
@@ -4683,6 +4697,9 @@ let octez_telemetry =
         opentelemetry_ambient_context_lwt;
         octez_workers;
         octez_stdlib_unix |> open_;
+        prometheus;
+        prometheus_app;
+        performance_metrics;
       ]
 
 let _bip39_generator =
@@ -5629,19 +5646,6 @@ let octez_injector_lib =
         octez_signer_backends;
         octez_telemetry;
       ]
-
-let performance_metrics =
-  public_lib
-    "octez-performance-metrics"
-    ~path:"src/lib_performance_metrics"
-    ~deps:
-      [
-        prometheus;
-        octez_version;
-        octez_base |> open_ ~m:"TzPervasives";
-        lwt_unix;
-      ]
-    ~synopsis:"Set of metrics to measure binary performances"
 
 let octez_smart_rollup_lib =
   octez_l2_lib

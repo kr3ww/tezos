@@ -2,8 +2,8 @@
 ; Edit file manifest/main.ml instead.
 
 (library
- (name octez_performance_metrics)
- (public_name octez-performance-metrics)
+ (name Octez_performance_metrics)
+ (public_name octez-libs.octez-performance-metrics)
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-libs.prometheus

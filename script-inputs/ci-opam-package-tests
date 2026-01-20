@@ -1,4 +1,4 @@
-bls12-381	all	7
+bls12-381	all	6
 dal_node_migrations	all	6
 efunc_core	all	6
 octez-accuser	exec	1
@@ -28,7 +28,6 @@ octez-lwt-domain	all	7
 octez-ml-dsa	all	7
 octez-node	exec	1
 octez-node-config	all	4
-octez-performance-metrics	all	6
 octez-proto-libs	all	6
 octez-protocol-000-Ps9mPmXa-libs	all	2
 octez-protocol-001-PtCJ7pwo-libs	all	2
