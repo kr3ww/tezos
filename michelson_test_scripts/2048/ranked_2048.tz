@@ -1,0 +1,1765 @@
+{ parameter
+    (or (pair %set_game address address)
+        (or (pair %update_score (nat %max_tile) (int %elapsed_time))
+            (pair %create address string))) ;
+  storage
+    (pair (map %games address address)
+          (pair (map %players address address)
+                (pair (map %owners address address)
+                      (pair (map %names address string)
+                            (pair (map %scores address (pair (nat %max_tile) (int %elapsed_time)))
+                                  (set %leader_board (pair (nat %max_tile) (pair (int %elapsed_time) (address %owner))))))))) ;
+  code { UNPAIR ;
+         IF_LEFT
+           { UNPAIR ;
+             DUP 3 ;
+             DUP 4 ;
+             CAR ;
+             DUP 4 ;
+             SOME ;
+             DUP 4 ;
+             UPDATE ;
+             UPDATE 1 ;
+             DIG 3 ;
+             GET 3 ;
+             DIG 2 ;
+             SOME ;
+             DIG 3 ;
+             UPDATE ;
+             UPDATE 3 ;
+             NIL operation }
+           { IF_LEFT
+               { SENDER ;
+                 DUP 3 ;
+                 GET 3 ;
+                 SWAP ;
+                 GET ;
+                 IF_NONE
+                   { PUSH string "Could not find associated player to game" ; FAILWITH }
+                   {} ;
+                 DUP 3 ;
+                 GET 5 ;
+                 SWAP ;
+                 GET ;
+                 IF_NONE
+                   { PUSH string "Could not find associated owner to player" ; FAILWITH }
+                   {} ;
+                 DUP 3 ;
+                 GET 9 ;
+                 DUP 2 ;
+                 GET ;
+                 IF_NONE
+                   { PUSH string "Could not find associated score to owner" ; FAILWITH }
+                   {} ;
+                 UNPAIR ;
+                 DUP 2 ;
+                 DUP 2 ;
+                 PAIR ;
+                 DUP 5 ;
+                 COMPARE ;
+                 LE ;
+                 IF { DROP 4 }
+                    { DUP 4 ;
+                      UNPAIR ;
+                      DUP 7 ;
+                      DUP 8 ;
+                      GET 9 ;
+                      DIG 7 ;
+                      SOME ;
+                      DUP 8 ;
+                      UPDATE ;
+                      UPDATE 9 ;
+                      DIG 6 ;
+                      GET 10 ;
+                      PUSH bool False ;
+                      DUP 8 ;
+                      DIG 7 ;
+                      PAIR ;
+                      DIG 6 ;
+                      PAIR ;
+                      UPDATE ;
+                      PUSH bool True ;
+                      DIG 5 ;
+                      DIG 5 ;
+                      PAIR ;
+                      DIG 4 ;
+                      PAIR ;
+                      UPDATE ;
+                      UPDATE 10 } ;
+                 NIL operation }
+               { UNPAIR ;
+                 PUSH int 0 ;
+                 PUSH nat 0 ;
+                 PAIR ;
+                 SENDER ;
+                 SELF_ADDRESS ;
+                 NOW ;
+                 NIL (list nat) ;
+                 PAIR 5 ;
+                 PUSH mutez 0 ;
+                 NONE key_hash ;
+                 CREATE_CONTRACT
+                   { parameter
+                       (or (unit %new_game)
+                           (or (or %move (unit %left) (or (unit %right) (or (unit %up) (unit %down))))
+                               (address %creator))) ;
+                     storage
+                       (pair (list %grid (list nat))
+                             (pair (timestamp %start_time)
+                                   (pair (address %creator)
+                                         (pair (address %player) (pair %score (nat %max_tile) (int %elapsed_time)))))) ;
+                     code { UNPAIR ;
+                            IF_LEFT
+                              { DROP ;
+                                PUSH (list nat) { 0 ; 0 ; 0 ; 0 } ;
+                                DUP 2 ;
+                                GET 7 ;
+                                NIL (list nat) ;
+                                DUP 3 ;
+                                CONS ;
+                                DUP 3 ;
+                                CONS ;
+                                DUP 3 ;
+                                CONS ;
+                                DIG 2 ;
+                                CONS ;
+                                NIL (pair nat nat) ;
+                                DUP 2 ;
+                                PUSH nat 0 ;
+                                PAIR 3 ;
+                                LEFT (list (pair nat nat)) ;
+                                LOOP_LEFT
+                                  { UNPAIR 3 ;
+                                    SWAP ;
+                                    IF_CONS
+                                      { DIG 3 ;
+                                        SWAP ;
+                                        PUSH nat 0 ;
+                                        PAIR 3 ;
+                                        LEFT (list (pair nat nat)) ;
+                                        LOOP_LEFT
+                                          { UNPAIR 3 ;
+                                            SWAP ;
+                                            IF_CONS
+                                              { PUSH nat 0 ;
+                                                COMPARE ;
+                                                EQ ;
+                                                IF { DIG 2 ; DUP 5 ; DUP 4 ; PAIR ; CONS } { DIG 2 } ;
+                                                SWAP ;
+                                                PUSH nat 1 ;
+                                                DIG 3 ;
+                                                ADD ;
+                                                PAIR 3 ;
+                                                LEFT (list (pair nat nat)) }
+                                              { DROP ; RIGHT (pair nat (pair (list nat) (list (pair nat nat)))) } } ;
+                                        SWAP ;
+                                        PUSH nat 1 ;
+                                        DIG 3 ;
+                                        ADD ;
+                                        PAIR 3 ;
+                                        LEFT (list (pair nat nat)) }
+                                      { DROP ; RIGHT (pair nat (pair (list (list nat)) (list (pair nat nat)))) } } ;
+                                DUP ;
+                                SIZE ;
+                                LEVEL ;
+                                DUP 5 ;
+                                SWAP ;
+                                PACK ;
+                                SWAP ;
+                                PACK ;
+                                CONCAT ;
+                                BLAKE2B ;
+                                NAT ;
+                                EDIV ;
+                                IF_NONE { PUSH string "MOD by 0" ; FAILWITH } { CDR } ;
+                                INT ;
+                                SWAP ;
+                                DUP 2 ;
+                                LT ;
+                                IF { PUSH string "invalid argument for nth" ; FAILWITH }
+                                   { PAIR ;
+                                     LEFT (pair nat nat) ;
+                                     LOOP_LEFT
+                                       { UNPAIR ;
+                                         IF_CONS
+                                           { DUP 3 ;
+                                             EQ ;
+                                             IF { DUG 2 ; DROP 2 ; RIGHT (pair (list (pair nat nat)) int) }
+                                                { DROP ; PUSH int 1 ; DIG 2 ; SUB ; SWAP ; PAIR ; LEFT (pair nat nat) } }
+                                           { PUSH string "nth" ; FAILWITH } } } ;
+                                UNPAIR ;
+                                PUSH nat 0 ;
+                                PUSH nat 10 ;
+                                LEVEL ;
+                                PACK ;
+                                DIG 6 ;
+                                PACK ;
+                                CONCAT ;
+                                BLAKE2B ;
+                                NAT ;
+                                EDIV ;
+                                IF_NONE { PUSH string "MOD by 0" ; FAILWITH } { CDR } ;
+                                COMPARE ;
+                                EQ ;
+                                DUP 3 ;
+                                INT ;
+                                DUP 5 ;
+                                DUP 2 ;
+                                LT ;
+                                IF { PUSH string "invalid argument for nth" ; FAILWITH }
+                                   { PAIR ;
+                                     LEFT (list nat) ;
+                                     LOOP_LEFT
+                                       { UNPAIR ;
+                                         IF_CONS
+                                           { DUP 3 ;
+                                             EQ ;
+                                             IF { DUG 2 ; DROP 2 ; RIGHT (pair (list (list nat)) int) }
+                                                { DROP ; PUSH int 1 ; DIG 2 ; SUB ; SWAP ; PAIR ; LEFT (list nat) } }
+                                           { PUSH string "nth" ; FAILWITH } } } ;
+                                SWAP ;
+                                IF { PUSH nat 4 } { PUSH nat 2 } ;
+                                DIG 2 ;
+                                INT ;
+                                DIG 2 ;
+                                PAIR 3 ;
+                                LAMBDA_REC
+                                  (pair (list nat) (pair int nat))
+                                  (list nat)
+                                  { UNPAIR 3 ;
+                                    IF_CONS
+                                      { DUP 3 ;
+                                        EQ ;
+                                        IF { DIG 2 ; DROP 2 ; DIG 2 ; DROP }
+                                           { DIG 3 ; PUSH int 1 ; DIG 4 ; SUB ; DIG 3 ; PAIR 3 ; DIG 2 ; SWAP ; EXEC } ;
+                                        SWAP ;
+                                        CONS }
+                                      { PUSH string "Invalid_argument for replace_cell" ; FAILWITH } } ;
+                                SWAP ;
+                                EXEC ;
+                                SWAP ;
+                                INT ;
+                                DIG 2 ;
+                                PAIR 3 ;
+                                LAMBDA_REC
+                                  (pair (list (list nat)) (pair int (list nat)))
+                                  (list (list nat))
+                                  { UNPAIR 3 ;
+                                    IF_CONS
+                                      { DUP 3 ;
+                                        EQ ;
+                                        IF { DIG 2 ; DROP 2 ; DIG 2 ; DROP }
+                                           { DIG 3 ; PUSH int 1 ; DIG 4 ; SUB ; DIG 3 ; PAIR 3 ; DIG 2 ; SWAP ; EXEC } ;
+                                        SWAP ;
+                                        CONS }
+                                      { PUSH string "Invalid_argument for replace_line" ; FAILWITH } } ;
+                                SWAP ;
+                                EXEC ;
+                                DUP 2 ;
+                                GET 7 ;
+                                NIL (pair nat nat) ;
+                                DUP 3 ;
+                                PUSH nat 0 ;
+                                PAIR 3 ;
+                                LEFT (list (pair nat nat)) ;
+                                LOOP_LEFT
+                                  { UNPAIR 3 ;
+                                    SWAP ;
+                                    IF_CONS
+                                      { DIG 3 ;
+                                        SWAP ;
+                                        PUSH nat 0 ;
+                                        PAIR 3 ;
+                                        LEFT (list (pair nat nat)) ;
+                                        LOOP_LEFT
+                                          { UNPAIR 3 ;
+                                            SWAP ;
+                                            IF_CONS
+                                              { PUSH nat 0 ;
+                                                COMPARE ;
+                                                EQ ;
+                                                IF { DIG 2 ; DUP 5 ; DUP 4 ; PAIR ; CONS } { DIG 2 } ;
+                                                SWAP ;
+                                                PUSH nat 1 ;
+                                                DIG 3 ;
+                                                ADD ;
+                                                PAIR 3 ;
+                                                LEFT (list (pair nat nat)) }
+                                              { DROP ; RIGHT (pair nat (pair (list nat) (list (pair nat nat)))) } } ;
+                                        SWAP ;
+                                        PUSH nat 1 ;
+                                        DIG 3 ;
+                                        ADD ;
+                                        PAIR 3 ;
+                                        LEFT (list (pair nat nat)) }
+                                      { DROP ; RIGHT (pair nat (pair (list (list nat)) (list (pair nat nat)))) } } ;
+                                DUP ;
+                                SIZE ;
+                                LEVEL ;
+                                DUP 4 ;
+                                SWAP ;
+                                PACK ;
+                                SWAP ;
+                                PACK ;
+                                CONCAT ;
+                                BLAKE2B ;
+                                NAT ;
+                                EDIV ;
+                                IF_NONE { PUSH string "MOD by 0" ; FAILWITH } { CDR } ;
+                                INT ;
+                                SWAP ;
+                                DUP 2 ;
+                                LT ;
+                                IF { PUSH string "invalid argument for nth" ; FAILWITH }
+                                   { PAIR ;
+                                     LEFT (pair nat nat) ;
+                                     LOOP_LEFT
+                                       { UNPAIR ;
+                                         IF_CONS
+                                           { DUP 3 ;
+                                             EQ ;
+                                             IF { DUG 2 ; DROP 2 ; RIGHT (pair (list (pair nat nat)) int) }
+                                                { DROP ; PUSH int 1 ; DIG 2 ; SUB ; SWAP ; PAIR ; LEFT (pair nat nat) } }
+                                           { PUSH string "nth" ; FAILWITH } } } ;
+                                UNPAIR ;
+                                PUSH nat 0 ;
+                                PUSH nat 10 ;
+                                LEVEL ;
+                                PACK ;
+                                DIG 5 ;
+                                PACK ;
+                                CONCAT ;
+                                BLAKE2B ;
+                                NAT ;
+                                EDIV ;
+                                IF_NONE { PUSH string "MOD by 0" ; FAILWITH } { CDR } ;
+                                COMPARE ;
+                                EQ ;
+                                DUP 3 ;
+                                INT ;
+                                DUP 5 ;
+                                DUP 2 ;
+                                LT ;
+                                IF { PUSH string "invalid argument for nth" ; FAILWITH }
+                                   { PAIR ;
+                                     LEFT (list nat) ;
+                                     LOOP_LEFT
+                                       { UNPAIR ;
+                                         IF_CONS
+                                           { DUP 3 ;
+                                             EQ ;
+                                             IF { DUG 2 ; DROP 2 ; RIGHT (pair (list (list nat)) int) }
+                                                { DROP ; PUSH int 1 ; DIG 2 ; SUB ; SWAP ; PAIR ; LEFT (list nat) } }
+                                           { PUSH string "nth" ; FAILWITH } } } ;
+                                SWAP ;
+                                IF { PUSH nat 4 } { PUSH nat 2 } ;
+                                DIG 2 ;
+                                INT ;
+                                DIG 2 ;
+                                PAIR 3 ;
+                                LAMBDA_REC
+                                  (pair (list nat) (pair int nat))
+                                  (list nat)
+                                  { UNPAIR 3 ;
+                                    IF_CONS
+                                      { DUP 3 ;
+                                        EQ ;
+                                        IF { DIG 2 ; DROP 2 ; DIG 2 ; DROP }
+                                           { DIG 3 ; PUSH int 1 ; DIG 4 ; SUB ; DIG 3 ; PAIR 3 ; DIG 2 ; SWAP ; EXEC } ;
+                                        SWAP ;
+                                        CONS }
+                                      { PUSH string "Invalid_argument for replace_cell" ; FAILWITH } } ;
+                                SWAP ;
+                                EXEC ;
+                                SWAP ;
+                                INT ;
+                                DIG 2 ;
+                                PAIR 3 ;
+                                LAMBDA_REC
+                                  (pair (list (list nat)) (pair int (list nat)))
+                                  (list (list nat))
+                                  { UNPAIR 3 ;
+                                    IF_CONS
+                                      { DUP 3 ;
+                                        EQ ;
+                                        IF { DIG 2 ; DROP 2 ; DIG 2 ; DROP }
+                                           { DIG 3 ; PUSH int 1 ; DIG 4 ; SUB ; DIG 3 ; PAIR 3 ; DIG 2 ; SWAP ; EXEC } ;
+                                        SWAP ;
+                                        CONS }
+                                      { PUSH string "Invalid_argument for replace_line" ; FAILWITH } } ;
+                                SWAP ;
+                                EXEC ;
+                                NOW ;
+                                DUG 2 ;
+                                UPDATE 1 ;
+                                SWAP ;
+                                UPDATE 3 ;
+                                PUSH int 0 ;
+                                PUSH nat 0 ;
+                                PAIR ;
+                                UPDATE 8 ;
+                                NIL operation }
+                              { IF_LEFT
+                                  { SENDER ;
+                                    DUP 3 ;
+                                    GET 7 ;
+                                    DUP 2 ;
+                                    COMPARE ;
+                                    NEQ ;
+                                    IF { DROP 2 ; NIL operation }
+                                       { NOW ;
+                                         DUP 4 ;
+                                         GET 3 ;
+                                         SUB ;
+                                         DIG 2 ;
+                                         IF_LEFT
+                                           { DROP ;
+                                             DUP 3 ;
+                                             CAR ;
+                                             MAP { DUP ;
+                                                   LAMBDA nat bool { PUSH nat 0 ; COMPARE ; NEQ } ;
+                                                   PAIR ;
+                                                   LAMBDA_REC
+                                                     (pair (lambda nat bool) (list nat))
+                                                     (list nat)
+                                                     { UNPAIR ;
+                                                       SWAP ;
+                                                       IF_CONS
+                                                         { DUP ;
+                                                           DUP 4 ;
+                                                           SWAP ;
+                                                           EXEC ;
+                                                           IF { SWAP ; DIG 2 ; PAIR ; DIG 2 ; SWAP ; EXEC ; SWAP ; CONS }
+                                                              { DROP ; SWAP ; PAIR ; EXEC } }
+                                                         { DROP 2 ; NIL nat } } ;
+                                                   SWAP ;
+                                                   EXEC ;
+                                                   NIL nat ;
+                                                   PAIR ;
+                                                   LEFT (list nat) ;
+                                                   LOOP_LEFT
+                                                     { UNPAIR ;
+                                                       SWAP ;
+                                                       IF_CONS
+                                                         { SWAP ;
+                                                           IF_CONS
+                                                             { DUP ;
+                                                               DUP 4 ;
+                                                               COMPARE ;
+                                                               EQ ;
+                                                               IF { SWAP ; DIG 3 ; DIG 2 ; DIG 3 ; ADD } { CONS ; DUG 2 } }
+                                                             { NIL nat ; DUG 2 } ;
+                                                           CONS ;
+                                                           PAIR ;
+                                                           LEFT (list nat) }
+                                                         { NIL nat ;
+                                                           SWAP ;
+                                                           PAIR ;
+                                                           LEFT (list nat) ;
+                                                           LOOP_LEFT
+                                                             { UNPAIR ;
+                                                               IF_CONS
+                                                                 { DIG 2 ; SWAP ; CONS ; SWAP ; PAIR ; LEFT (list nat) }
+                                                                 { RIGHT (pair (list nat) (list nat)) } } ;
+                                                           RIGHT (pair (list nat) (list nat)) } } ;
+                                                   SWAP ;
+                                                   SIZE ;
+                                                   DUP 2 ;
+                                                   SIZE ;
+                                                   SWAP ;
+                                                   SUB ;
+                                                   NIL nat ;
+                                                   DIG 2 ;
+                                                   PAIR ;
+                                                   LEFT (list nat) ;
+                                                   LOOP_LEFT
+                                                     { UNPAIR ;
+                                                       IF_CONS
+                                                         { DIG 2 ; SWAP ; CONS ; SWAP ; PAIR ; LEFT (list nat) }
+                                                         { RIGHT (pair (list nat) (list nat)) } } ;
+                                                   PAIR ;
+                                                   LEFT (list nat) ;
+                                                   LOOP_LEFT
+                                                     { UNPAIR ;
+                                                       DUP 2 ;
+                                                       LE ;
+                                                       IF { SWAP ; DROP ; RIGHT (pair (list nat) int) }
+                                                          { PUSH int 1 ;
+                                                            DIG 2 ;
+                                                            SUB ;
+                                                            SWAP ;
+                                                            PUSH nat 0 ;
+                                                            CONS ;
+                                                            PAIR ;
+                                                            LEFT (list nat) } } ;
+                                                   NIL nat ;
+                                                   SWAP ;
+                                                   PAIR ;
+                                                   LEFT (list nat) ;
+                                                   LOOP_LEFT
+                                                     { UNPAIR ;
+                                                       IF_CONS
+                                                         { DIG 2 ; SWAP ; CONS ; SWAP ; PAIR ; LEFT (list nat) }
+                                                         { RIGHT (pair (list nat) (list nat)) } } } }
+                                           { IF_LEFT
+                                               { DROP ;
+                                                 DUP 3 ;
+                                                 CAR ;
+                                                 MAP { NIL nat ;
+                                                       SWAP ;
+                                                       PAIR ;
+                                                       LEFT (list nat) ;
+                                                       LOOP_LEFT
+                                                         { UNPAIR ;
+                                                           IF_CONS
+                                                             { DIG 2 ; SWAP ; CONS ; SWAP ; PAIR ; LEFT (list nat) }
+                                                             { RIGHT (pair (list nat) (list nat)) } } } ;
+                                                 LAMBDA
+                                                   (list nat)
+                                                   (list nat)
+                                                   { DUP ;
+                                                     LAMBDA nat bool { PUSH nat 0 ; COMPARE ; NEQ } ;
+                                                     PAIR ;
+                                                     LAMBDA_REC
+                                                       (pair (lambda nat bool) (list nat))
+                                                       (list nat)
+                                                       { UNPAIR ;
+                                                         SWAP ;
+                                                         IF_CONS
+                                                           { DUP ;
+                                                             DUP 4 ;
+                                                             SWAP ;
+                                                             EXEC ;
+                                                             IF { SWAP ; DIG 2 ; PAIR ; DIG 2 ; SWAP ; EXEC ; SWAP ; CONS }
+                                                                { DROP ; SWAP ; PAIR ; EXEC } }
+                                                           { DROP 2 ; NIL nat } } ;
+                                                     SWAP ;
+                                                     EXEC ;
+                                                     NIL nat ;
+                                                     PAIR ;
+                                                     LEFT (list nat) ;
+                                                     LOOP_LEFT
+                                                       { UNPAIR ;
+                                                         SWAP ;
+                                                         IF_CONS
+                                                           { SWAP ;
+                                                             IF_CONS
+                                                               { DUP ;
+                                                                 DUP 4 ;
+                                                                 COMPARE ;
+                                                                 EQ ;
+                                                                 IF { SWAP ; DIG 3 ; DIG 2 ; DIG 3 ; ADD } { CONS ; DUG 2 } }
+                                                               { NIL nat ; DUG 2 } ;
+                                                             CONS ;
+                                                             PAIR ;
+                                                             LEFT (list nat) }
+                                                           { NIL nat ;
+                                                             SWAP ;
+                                                             PAIR ;
+                                                             LEFT (list nat) ;
+                                                             LOOP_LEFT
+                                                               { UNPAIR ;
+                                                                 IF_CONS
+                                                                   { DIG 2 ; SWAP ; CONS ; SWAP ; PAIR ; LEFT (list nat) }
+                                                                   { RIGHT (pair (list nat) (list nat)) } } ;
+                                                             RIGHT (pair (list nat) (list nat)) } } ;
+                                                     SWAP ;
+                                                     SIZE ;
+                                                     DUP 2 ;
+                                                     SIZE ;
+                                                     SWAP ;
+                                                     SUB ;
+                                                     NIL nat ;
+                                                     DIG 2 ;
+                                                     PAIR ;
+                                                     LEFT (list nat) ;
+                                                     LOOP_LEFT
+                                                       { UNPAIR ;
+                                                         IF_CONS
+                                                           { DIG 2 ; SWAP ; CONS ; SWAP ; PAIR ; LEFT (list nat) }
+                                                           { RIGHT (pair (list nat) (list nat)) } } ;
+                                                     PAIR ;
+                                                     LEFT (list nat) ;
+                                                     LOOP_LEFT
+                                                       { UNPAIR ;
+                                                         DUP 2 ;
+                                                         LE ;
+                                                         IF { SWAP ; DROP ; RIGHT (pair (list nat) int) }
+                                                            { PUSH int 1 ;
+                                                              DIG 2 ;
+                                                              SUB ;
+                                                              SWAP ;
+                                                              PUSH nat 0 ;
+                                                              CONS ;
+                                                              PAIR ;
+                                                              LEFT (list nat) } } ;
+                                                     NIL nat ;
+                                                     SWAP ;
+                                                     PAIR ;
+                                                     LEFT (list nat) ;
+                                                     LOOP_LEFT
+                                                       { UNPAIR ;
+                                                         IF_CONS
+                                                           { DIG 2 ; SWAP ; CONS ; SWAP ; PAIR ; LEFT (list nat) }
+                                                           { RIGHT (pair (list nat) (list nat)) } } } ;
+                                                 SWAP ;
+                                                 MAP { DUP 2 ; SWAP ; EXEC } ;
+                                                 SWAP ;
+                                                 DROP ;
+                                                 LAMBDA
+                                                   (list nat)
+                                                   (list nat)
+                                                   { NIL nat ;
+                                                     SWAP ;
+                                                     PAIR ;
+                                                     LEFT (list nat) ;
+                                                     LOOP_LEFT
+                                                       { UNPAIR ;
+                                                         IF_CONS
+                                                           { DIG 2 ; SWAP ; CONS ; SWAP ; PAIR ; LEFT (list nat) }
+                                                           { RIGHT (pair (list nat) (list nat)) } } } ;
+                                                 SWAP ;
+                                                 MAP { DUP 2 ; SWAP ; EXEC } ;
+                                                 SWAP ;
+                                                 DROP }
+                                               { IF_LEFT
+                                                   { DROP ;
+                                                     DUP 3 ;
+                                                     CAR ;
+                                                     PUSH int 0 ;
+                                                     DUP ;
+                                                     LT ;
+                                                     IF { PUSH string "invalid argument for nth" ; FAILWITH }
+                                                        { DUP 2 ;
+                                                          PAIR ;
+                                                          LEFT (list nat) ;
+                                                          LOOP_LEFT
+                                                            { UNPAIR ;
+                                                              IF_CONS
+                                                                { DUP 3 ;
+                                                                  EQ ;
+                                                                  IF { DUG 2 ; DROP 2 ; RIGHT (pair (list (list nat)) int) }
+                                                                     { DROP ; PUSH int 1 ; DIG 2 ; SUB ; SWAP ; PAIR ; LEFT (list nat) } }
+                                                                { PUSH string "nth" ; FAILWITH } } } ;
+                                                     SIZE ;
+                                                     LAMBDA
+                                                       (pair (list (list nat)) (pair nat nat))
+                                                       (list nat)
+                                                       { UNPAIR 3 ;
+                                                         LAMBDA
+                                                           (pair (list (list nat)) (pair nat (pair nat nat)))
+                                                           nat
+                                                           { UNPAIR 4 ;
+                                                             PUSH int 1 ;
+                                                             DIG 2 ;
+                                                             DUP 4 ;
+                                                             SUB ;
+                                                             SUB ;
+                                                             DIG 3 ;
+                                                             INT ;
+                                                             DUP 3 ;
+                                                             DUP 2 ;
+                                                             LT ;
+                                                             IF { PUSH string "invalid argument for nth" ; FAILWITH }
+                                                                { PAIR ;
+                                                                  LEFT (list nat) ;
+                                                                  LOOP_LEFT
+                                                                    { UNPAIR ;
+                                                                      IF_CONS
+                                                                        { DUP 3 ;
+                                                                          EQ ;
+                                                                          IF { DUG 2 ; DROP 2 ; RIGHT (pair (list (list nat)) int) }
+                                                                             { DROP ; PUSH int 1 ; DIG 2 ; SUB ; SWAP ; PAIR ; LEFT (list nat) } }
+                                                                        { PUSH string "nth" ; FAILWITH } } } ;
+                                                             DUP 2 ;
+                                                             LT ;
+                                                             IF { PUSH string "invalid argument for nth" ; FAILWITH }
+                                                                { PAIR ;
+                                                                  LEFT nat ;
+                                                                  LOOP_LEFT
+                                                                    { UNPAIR ;
+                                                                      IF_CONS
+                                                                        { DUP 3 ;
+                                                                          EQ ;
+                                                                          IF { DUG 2 ; DROP 2 ; RIGHT (pair (list nat) int) }
+                                                                             { DROP ; PUSH int 1 ; DIG 2 ; SUB ; SWAP ; PAIR ; LEFT nat } }
+                                                                        { PUSH string "nth" ; FAILWITH } } ;
+                                                                  DUG 2 ;
+                                                                  DROP 2 } } ;
+                                                         DUP 2 ;
+                                                         APPLY ;
+                                                         DIG 3 ;
+                                                         APPLY ;
+                                                         DIG 2 ;
+                                                         APPLY ;
+                                                         PUSH nat 1 ;
+                                                         DIG 2 ;
+                                                         SIZE ;
+                                                         SUB ;
+                                                         PUSH nat 0 ;
+                                                         PAIR 3 ;
+                                                         LAMBDA_REC
+                                                           (pair nat (pair int (lambda nat nat)))
+                                                           (list nat)
+                                                           { UNPAIR 3 ;
+                                                             DUP 2 ;
+                                                             LT ;
+                                                             IF { PUSH string "invalid argument init" ; FAILWITH }
+                                                                { SWAP ;
+                                                                  ABS ;
+                                                                  DUP ;
+                                                                  DUP 3 ;
+                                                                  COMPARE ;
+                                                                  GT ;
+                                                                  IF { DROP 4 ; NIL nat }
+                                                                     { DUP ;
+                                                                       DUP 3 ;
+                                                                       COMPARE ;
+                                                                       EQ ;
+                                                                       IF { DIG 3 ; DROP 2 ; NIL nat ; SWAP ; DIG 2 ; SWAP ; EXEC }
+                                                                          { DUP 2 ;
+                                                                            DUP 4 ;
+                                                                            SWAP ;
+                                                                            EXEC ;
+                                                                            PUSH nat 1 ;
+                                                                            DUP 4 ;
+                                                                            ADD ;
+                                                                            DUP 5 ;
+                                                                            SWAP ;
+                                                                            EXEC ;
+                                                                            DIG 4 ;
+                                                                            DIG 3 ;
+                                                                            INT ;
+                                                                            PUSH nat 2 ;
+                                                                            DIG 5 ;
+                                                                            ADD ;
+                                                                            PAIR 3 ;
+                                                                            DIG 3 ;
+                                                                            SWAP ;
+                                                                            EXEC ;
+                                                                            SWAP ;
+                                                                            CONS ;
+                                                                            SWAP } ;
+                                                                       CONS } } } ;
+                                                         SWAP ;
+                                                         EXEC } ;
+                                                     DIG 2 ;
+                                                     APPLY ;
+                                                     DUP 2 ;
+                                                     APPLY ;
+                                                     PUSH nat 1 ;
+                                                     DIG 2 ;
+                                                     SUB ;
+                                                     PUSH nat 0 ;
+                                                     PAIR 3 ;
+                                                     LAMBDA_REC
+                                                       (pair nat (pair int (lambda nat (list nat))))
+                                                       (list (list nat))
+                                                       { UNPAIR 3 ;
+                                                         DUP 2 ;
+                                                         LT ;
+                                                         IF { PUSH string "invalid argument init" ; FAILWITH }
+                                                            { SWAP ;
+                                                              ABS ;
+                                                              DUP ;
+                                                              DUP 3 ;
+                                                              COMPARE ;
+                                                              GT ;
+                                                              IF { DROP 4 ; NIL (list nat) }
+                                                                 { DUP ;
+                                                                   DUP 3 ;
+                                                                   COMPARE ;
+                                                                   EQ ;
+                                                                   IF { DIG 3 ; DROP 2 ; NIL (list nat) ; SWAP ; DIG 2 ; SWAP ; EXEC }
+                                                                      { DUP 2 ;
+                                                                        DUP 4 ;
+                                                                        SWAP ;
+                                                                        EXEC ;
+                                                                        PUSH nat 1 ;
+                                                                        DUP 4 ;
+                                                                        ADD ;
+                                                                        DUP 5 ;
+                                                                        SWAP ;
+                                                                        EXEC ;
+                                                                        DIG 4 ;
+                                                                        DIG 3 ;
+                                                                        INT ;
+                                                                        PUSH nat 2 ;
+                                                                        DIG 5 ;
+                                                                        ADD ;
+                                                                        PAIR 3 ;
+                                                                        DIG 3 ;
+                                                                        SWAP ;
+                                                                        EXEC ;
+                                                                        SWAP ;
+                                                                        CONS ;
+                                                                        SWAP } ;
+                                                                   CONS } } } ;
+                                                     SWAP ;
+                                                     EXEC ;
+                                                     MAP { DUP ;
+                                                           LAMBDA nat bool { PUSH nat 0 ; COMPARE ; NEQ } ;
+                                                           PAIR ;
+                                                           LAMBDA_REC
+                                                             (pair (lambda nat bool) (list nat))
+                                                             (list nat)
+                                                             { UNPAIR ;
+                                                               SWAP ;
+                                                               IF_CONS
+                                                                 { DUP ;
+                                                                   DUP 4 ;
+                                                                   SWAP ;
+                                                                   EXEC ;
+                                                                   IF { SWAP ; DIG 2 ; PAIR ; DIG 2 ; SWAP ; EXEC ; SWAP ; CONS }
+                                                                      { DROP ; SWAP ; PAIR ; EXEC } }
+                                                                 { DROP 2 ; NIL nat } } ;
+                                                           SWAP ;
+                                                           EXEC ;
+                                                           NIL nat ;
+                                                           PAIR ;
+                                                           LEFT (list nat) ;
+                                                           LOOP_LEFT
+                                                             { UNPAIR ;
+                                                               SWAP ;
+                                                               IF_CONS
+                                                                 { SWAP ;
+                                                                   IF_CONS
+                                                                     { DUP ;
+                                                                       DUP 4 ;
+                                                                       COMPARE ;
+                                                                       EQ ;
+                                                                       IF { SWAP ; DIG 3 ; DIG 2 ; DIG 3 ; ADD } { CONS ; DUG 2 } }
+                                                                     { NIL nat ; DUG 2 } ;
+                                                                   CONS ;
+                                                                   PAIR ;
+                                                                   LEFT (list nat) }
+                                                                 { NIL nat ;
+                                                                   SWAP ;
+                                                                   PAIR ;
+                                                                   LEFT (list nat) ;
+                                                                   LOOP_LEFT
+                                                                     { UNPAIR ;
+                                                                       IF_CONS
+                                                                         { DIG 2 ; SWAP ; CONS ; SWAP ; PAIR ; LEFT (list nat) }
+                                                                         { RIGHT (pair (list nat) (list nat)) } } ;
+                                                                   RIGHT (pair (list nat) (list nat)) } } ;
+                                                           SWAP ;
+                                                           SIZE ;
+                                                           DUP 2 ;
+                                                           SIZE ;
+                                                           SWAP ;
+                                                           SUB ;
+                                                           NIL nat ;
+                                                           DIG 2 ;
+                                                           PAIR ;
+                                                           LEFT (list nat) ;
+                                                           LOOP_LEFT
+                                                             { UNPAIR ;
+                                                               IF_CONS
+                                                                 { DIG 2 ; SWAP ; CONS ; SWAP ; PAIR ; LEFT (list nat) }
+                                                                 { RIGHT (pair (list nat) (list nat)) } } ;
+                                                           PAIR ;
+                                                           LEFT (list nat) ;
+                                                           LOOP_LEFT
+                                                             { UNPAIR ;
+                                                               DUP 2 ;
+                                                               LE ;
+                                                               IF { SWAP ; DROP ; RIGHT (pair (list nat) int) }
+                                                                  { PUSH int 1 ;
+                                                                    DIG 2 ;
+                                                                    SUB ;
+                                                                    SWAP ;
+                                                                    PUSH nat 0 ;
+                                                                    CONS ;
+                                                                    PAIR ;
+                                                                    LEFT (list nat) } } ;
+                                                           NIL nat ;
+                                                           SWAP ;
+                                                           PAIR ;
+                                                           LEFT (list nat) ;
+                                                           LOOP_LEFT
+                                                             { UNPAIR ;
+                                                               IF_CONS
+                                                                 { DIG 2 ; SWAP ; CONS ; SWAP ; PAIR ; LEFT (list nat) }
+                                                                 { RIGHT (pair (list nat) (list nat)) } } } ;
+                                                     DUP ;
+                                                     SIZE ;
+                                                     PUSH int 0 ;
+                                                     DUP ;
+                                                     LT ;
+                                                     IF { PUSH string "invalid argument for nth" ; FAILWITH }
+                                                        { DUP 3 ;
+                                                          PAIR ;
+                                                          LEFT (list nat) ;
+                                                          LOOP_LEFT
+                                                            { UNPAIR ;
+                                                              IF_CONS
+                                                                { DUP 3 ;
+                                                                  EQ ;
+                                                                  IF { DUG 2 ; DROP 2 ; RIGHT (pair (list (list nat)) int) }
+                                                                     { DROP ; PUSH int 1 ; DIG 2 ; SUB ; SWAP ; PAIR ; LEFT (list nat) } }
+                                                                { PUSH string "nth" ; FAILWITH } } } ;
+                                                     LAMBDA
+                                                       (pair (list (list nat)) (pair nat nat))
+                                                       (list nat)
+                                                       { UNPAIR 3 ;
+                                                         LAMBDA
+                                                           (pair (list (list nat)) (pair nat (pair nat nat)))
+                                                           nat
+                                                           { UNPAIR 4 ;
+                                                             SWAP ;
+                                                             INT ;
+                                                             PUSH int 1 ;
+                                                             DIG 4 ;
+                                                             DUP 5 ;
+                                                             SUB ;
+                                                             SUB ;
+                                                             DIG 2 ;
+                                                             DUP 2 ;
+                                                             LT ;
+                                                             IF { PUSH string "invalid argument for nth" ; FAILWITH }
+                                                                { PAIR ;
+                                                                  LEFT (list nat) ;
+                                                                  LOOP_LEFT
+                                                                    { UNPAIR ;
+                                                                      IF_CONS
+                                                                        { DUP 3 ;
+                                                                          EQ ;
+                                                                          IF { DUG 2 ; DROP 2 ; RIGHT (pair (list (list nat)) int) }
+                                                                             { DROP ; PUSH int 1 ; DIG 2 ; SUB ; SWAP ; PAIR ; LEFT (list nat) } }
+                                                                        { PUSH string "nth" ; FAILWITH } } } ;
+                                                             DUP 2 ;
+                                                             LT ;
+                                                             IF { PUSH string "invalid argument for nth" ; FAILWITH }
+                                                                { PAIR ;
+                                                                  LEFT nat ;
+                                                                  LOOP_LEFT
+                                                                    { UNPAIR ;
+                                                                      IF_CONS
+                                                                        { DUP 3 ;
+                                                                          EQ ;
+                                                                          IF { DUG 2 ; DROP 2 ; RIGHT (pair (list nat) int) }
+                                                                             { DROP ; PUSH int 1 ; DIG 2 ; SUB ; SWAP ; PAIR ; LEFT nat } }
+                                                                        { PUSH string "nth" ; FAILWITH } } ;
+                                                                  SWAP ;
+                                                                  DROP } } ;
+                                                         SWAP ;
+                                                         APPLY ;
+                                                         DIG 2 ;
+                                                         APPLY ;
+                                                         DUP 2 ;
+                                                         APPLY ;
+                                                         PUSH nat 1 ;
+                                                         DIG 2 ;
+                                                         SUB ;
+                                                         PUSH nat 0 ;
+                                                         PAIR 3 ;
+                                                         LAMBDA_REC
+                                                           (pair nat (pair int (lambda nat nat)))
+                                                           (list nat)
+                                                           { UNPAIR 3 ;
+                                                             DUP 2 ;
+                                                             LT ;
+                                                             IF { PUSH string "invalid argument init" ; FAILWITH }
+                                                                { SWAP ;
+                                                                  ABS ;
+                                                                  DUP ;
+                                                                  DUP 3 ;
+                                                                  COMPARE ;
+                                                                  GT ;
+                                                                  IF { DROP 4 ; NIL nat }
+                                                                     { DUP ;
+                                                                       DUP 3 ;
+                                                                       COMPARE ;
+                                                                       EQ ;
+                                                                       IF { DIG 3 ; DROP 2 ; NIL nat ; SWAP ; DIG 2 ; SWAP ; EXEC }
+                                                                          { DUP 2 ;
+                                                                            DUP 4 ;
+                                                                            SWAP ;
+                                                                            EXEC ;
+                                                                            PUSH nat 1 ;
+                                                                            DUP 4 ;
+                                                                            ADD ;
+                                                                            DUP 5 ;
+                                                                            SWAP ;
+                                                                            EXEC ;
+                                                                            DIG 4 ;
+                                                                            DIG 3 ;
+                                                                            INT ;
+                                                                            PUSH nat 2 ;
+                                                                            DIG 5 ;
+                                                                            ADD ;
+                                                                            PAIR 3 ;
+                                                                            DIG 3 ;
+                                                                            SWAP ;
+                                                                            EXEC ;
+                                                                            SWAP ;
+                                                                            CONS ;
+                                                                            SWAP } ;
+                                                                       CONS } } } ;
+                                                         SWAP ;
+                                                         EXEC } ;
+                                                     DIG 3 ;
+                                                     APPLY ;
+                                                     DIG 2 ;
+                                                     APPLY ;
+                                                     PUSH nat 1 ;
+                                                     DIG 2 ;
+                                                     SIZE ;
+                                                     SUB ;
+                                                     PUSH nat 0 ;
+                                                     PAIR 3 ;
+                                                     LAMBDA_REC
+                                                       (pair nat (pair int (lambda nat (list nat))))
+                                                       (list (list nat))
+                                                       { UNPAIR 3 ;
+                                                         DUP 2 ;
+                                                         LT ;
+                                                         IF { PUSH string "invalid argument init" ; FAILWITH }
+                                                            { SWAP ;
+                                                              ABS ;
+                                                              DUP ;
+                                                              DUP 3 ;
+                                                              COMPARE ;
+                                                              GT ;
+                                                              IF { DROP 4 ; NIL (list nat) }
+                                                                 { DUP ;
+                                                                   DUP 3 ;
+                                                                   COMPARE ;
+                                                                   EQ ;
+                                                                   IF { DIG 3 ; DROP 2 ; NIL (list nat) ; SWAP ; DIG 2 ; SWAP ; EXEC }
+                                                                      { DUP 2 ;
+                                                                        DUP 4 ;
+                                                                        SWAP ;
+                                                                        EXEC ;
+                                                                        PUSH nat 1 ;
+                                                                        DUP 4 ;
+                                                                        ADD ;
+                                                                        DUP 5 ;
+                                                                        SWAP ;
+                                                                        EXEC ;
+                                                                        DIG 4 ;
+                                                                        DIG 3 ;
+                                                                        INT ;
+                                                                        PUSH nat 2 ;
+                                                                        DIG 5 ;
+                                                                        ADD ;
+                                                                        PAIR 3 ;
+                                                                        DIG 3 ;
+                                                                        SWAP ;
+                                                                        EXEC ;
+                                                                        SWAP ;
+                                                                        CONS ;
+                                                                        SWAP } ;
+                                                                   CONS } } } ;
+                                                     SWAP ;
+                                                     EXEC }
+                                                   { DROP ;
+                                                     DUP 3 ;
+                                                     CAR ;
+                                                     DUP ;
+                                                     SIZE ;
+                                                     PUSH int 0 ;
+                                                     DUP ;
+                                                     LT ;
+                                                     IF { PUSH string "invalid argument for nth" ; FAILWITH }
+                                                        { DUP 3 ;
+                                                          PAIR ;
+                                                          LEFT (list nat) ;
+                                                          LOOP_LEFT
+                                                            { UNPAIR ;
+                                                              IF_CONS
+                                                                { DUP 3 ;
+                                                                  EQ ;
+                                                                  IF { DUG 2 ; DROP 2 ; RIGHT (pair (list (list nat)) int) }
+                                                                     { DROP ; PUSH int 1 ; DIG 2 ; SUB ; SWAP ; PAIR ; LEFT (list nat) } }
+                                                                { PUSH string "nth" ; FAILWITH } } } ;
+                                                     LAMBDA
+                                                       (pair (list (list nat)) (pair nat nat))
+                                                       (list nat)
+                                                       { UNPAIR 3 ;
+                                                         LAMBDA
+                                                           (pair (list (list nat)) (pair nat (pair nat nat)))
+                                                           nat
+                                                           { UNPAIR 4 ;
+                                                             SWAP ;
+                                                             INT ;
+                                                             PUSH int 1 ;
+                                                             DIG 4 ;
+                                                             DUP 5 ;
+                                                             SUB ;
+                                                             SUB ;
+                                                             DIG 2 ;
+                                                             DUP 2 ;
+                                                             LT ;
+                                                             IF { PUSH string "invalid argument for nth" ; FAILWITH }
+                                                                { PAIR ;
+                                                                  LEFT (list nat) ;
+                                                                  LOOP_LEFT
+                                                                    { UNPAIR ;
+                                                                      IF_CONS
+                                                                        { DUP 3 ;
+                                                                          EQ ;
+                                                                          IF { DUG 2 ; DROP 2 ; RIGHT (pair (list (list nat)) int) }
+                                                                             { DROP ; PUSH int 1 ; DIG 2 ; SUB ; SWAP ; PAIR ; LEFT (list nat) } }
+                                                                        { PUSH string "nth" ; FAILWITH } } } ;
+                                                             DUP 2 ;
+                                                             LT ;
+                                                             IF { PUSH string "invalid argument for nth" ; FAILWITH }
+                                                                { PAIR ;
+                                                                  LEFT nat ;
+                                                                  LOOP_LEFT
+                                                                    { UNPAIR ;
+                                                                      IF_CONS
+                                                                        { DUP 3 ;
+                                                                          EQ ;
+                                                                          IF { DUG 2 ; DROP 2 ; RIGHT (pair (list nat) int) }
+                                                                             { DROP ; PUSH int 1 ; DIG 2 ; SUB ; SWAP ; PAIR ; LEFT nat } }
+                                                                        { PUSH string "nth" ; FAILWITH } } ;
+                                                                  SWAP ;
+                                                                  DROP } } ;
+                                                         SWAP ;
+                                                         APPLY ;
+                                                         DIG 2 ;
+                                                         APPLY ;
+                                                         DUP 2 ;
+                                                         APPLY ;
+                                                         PUSH nat 1 ;
+                                                         DIG 2 ;
+                                                         SUB ;
+                                                         PUSH nat 0 ;
+                                                         PAIR 3 ;
+                                                         LAMBDA_REC
+                                                           (pair nat (pair int (lambda nat nat)))
+                                                           (list nat)
+                                                           { UNPAIR 3 ;
+                                                             DUP 2 ;
+                                                             LT ;
+                                                             IF { PUSH string "invalid argument init" ; FAILWITH }
+                                                                { SWAP ;
+                                                                  ABS ;
+                                                                  DUP ;
+                                                                  DUP 3 ;
+                                                                  COMPARE ;
+                                                                  GT ;
+                                                                  IF { DROP 4 ; NIL nat }
+                                                                     { DUP ;
+                                                                       DUP 3 ;
+                                                                       COMPARE ;
+                                                                       EQ ;
+                                                                       IF { DIG 3 ; DROP 2 ; NIL nat ; SWAP ; DIG 2 ; SWAP ; EXEC }
+                                                                          { DUP 2 ;
+                                                                            DUP 4 ;
+                                                                            SWAP ;
+                                                                            EXEC ;
+                                                                            PUSH nat 1 ;
+                                                                            DUP 4 ;
+                                                                            ADD ;
+                                                                            DUP 5 ;
+                                                                            SWAP ;
+                                                                            EXEC ;
+                                                                            DIG 4 ;
+                                                                            DIG 3 ;
+                                                                            INT ;
+                                                                            PUSH nat 2 ;
+                                                                            DIG 5 ;
+                                                                            ADD ;
+                                                                            PAIR 3 ;
+                                                                            DIG 3 ;
+                                                                            SWAP ;
+                                                                            EXEC ;
+                                                                            SWAP ;
+                                                                            CONS ;
+                                                                            SWAP } ;
+                                                                       CONS } } } ;
+                                                         SWAP ;
+                                                         EXEC } ;
+                                                     DIG 3 ;
+                                                     APPLY ;
+                                                     DIG 2 ;
+                                                     APPLY ;
+                                                     PUSH nat 1 ;
+                                                     DIG 2 ;
+                                                     SIZE ;
+                                                     SUB ;
+                                                     PUSH nat 0 ;
+                                                     PAIR 3 ;
+                                                     LAMBDA_REC
+                                                       (pair nat (pair int (lambda nat (list nat))))
+                                                       (list (list nat))
+                                                       { UNPAIR 3 ;
+                                                         DUP 2 ;
+                                                         LT ;
+                                                         IF { PUSH string "invalid argument init" ; FAILWITH }
+                                                            { SWAP ;
+                                                              ABS ;
+                                                              DUP ;
+                                                              DUP 3 ;
+                                                              COMPARE ;
+                                                              GT ;
+                                                              IF { DROP 4 ; NIL (list nat) }
+                                                                 { DUP ;
+                                                                   DUP 3 ;
+                                                                   COMPARE ;
+                                                                   EQ ;
+                                                                   IF { DIG 3 ; DROP 2 ; NIL (list nat) ; SWAP ; DIG 2 ; SWAP ; EXEC }
+                                                                      { DUP 2 ;
+                                                                        DUP 4 ;
+                                                                        SWAP ;
+                                                                        EXEC ;
+                                                                        PUSH nat 1 ;
+                                                                        DUP 4 ;
+                                                                        ADD ;
+                                                                        DUP 5 ;
+                                                                        SWAP ;
+                                                                        EXEC ;
+                                                                        DIG 4 ;
+                                                                        DIG 3 ;
+                                                                        INT ;
+                                                                        PUSH nat 2 ;
+                                                                        DIG 5 ;
+                                                                        ADD ;
+                                                                        PAIR 3 ;
+                                                                        DIG 3 ;
+                                                                        SWAP ;
+                                                                        EXEC ;
+                                                                        SWAP ;
+                                                                        CONS ;
+                                                                        SWAP } ;
+                                                                   CONS } } } ;
+                                                     SWAP ;
+                                                     EXEC ;
+                                                     MAP { DUP ;
+                                                           LAMBDA nat bool { PUSH nat 0 ; COMPARE ; NEQ } ;
+                                                           PAIR ;
+                                                           LAMBDA_REC
+                                                             (pair (lambda nat bool) (list nat))
+                                                             (list nat)
+                                                             { UNPAIR ;
+                                                               SWAP ;
+                                                               IF_CONS
+                                                                 { DUP ;
+                                                                   DUP 4 ;
+                                                                   SWAP ;
+                                                                   EXEC ;
+                                                                   IF { SWAP ; DIG 2 ; PAIR ; DIG 2 ; SWAP ; EXEC ; SWAP ; CONS }
+                                                                      { DROP ; SWAP ; PAIR ; EXEC } }
+                                                                 { DROP 2 ; NIL nat } } ;
+                                                           SWAP ;
+                                                           EXEC ;
+                                                           NIL nat ;
+                                                           PAIR ;
+                                                           LEFT (list nat) ;
+                                                           LOOP_LEFT
+                                                             { UNPAIR ;
+                                                               SWAP ;
+                                                               IF_CONS
+                                                                 { SWAP ;
+                                                                   IF_CONS
+                                                                     { DUP ;
+                                                                       DUP 4 ;
+                                                                       COMPARE ;
+                                                                       EQ ;
+                                                                       IF { SWAP ; DIG 3 ; DIG 2 ; DIG 3 ; ADD } { CONS ; DUG 2 } }
+                                                                     { NIL nat ; DUG 2 } ;
+                                                                   CONS ;
+                                                                   PAIR ;
+                                                                   LEFT (list nat) }
+                                                                 { NIL nat ;
+                                                                   SWAP ;
+                                                                   PAIR ;
+                                                                   LEFT (list nat) ;
+                                                                   LOOP_LEFT
+                                                                     { UNPAIR ;
+                                                                       IF_CONS
+                                                                         { DIG 2 ; SWAP ; CONS ; SWAP ; PAIR ; LEFT (list nat) }
+                                                                         { RIGHT (pair (list nat) (list nat)) } } ;
+                                                                   RIGHT (pair (list nat) (list nat)) } } ;
+                                                           SWAP ;
+                                                           SIZE ;
+                                                           DUP 2 ;
+                                                           SIZE ;
+                                                           SWAP ;
+                                                           SUB ;
+                                                           NIL nat ;
+                                                           DIG 2 ;
+                                                           PAIR ;
+                                                           LEFT (list nat) ;
+                                                           LOOP_LEFT
+                                                             { UNPAIR ;
+                                                               IF_CONS
+                                                                 { DIG 2 ; SWAP ; CONS ; SWAP ; PAIR ; LEFT (list nat) }
+                                                                 { RIGHT (pair (list nat) (list nat)) } } ;
+                                                           PAIR ;
+                                                           LEFT (list nat) ;
+                                                           LOOP_LEFT
+                                                             { UNPAIR ;
+                                                               DUP 2 ;
+                                                               LE ;
+                                                               IF { SWAP ; DROP ; RIGHT (pair (list nat) int) }
+                                                                  { PUSH int 1 ;
+                                                                    DIG 2 ;
+                                                                    SUB ;
+                                                                    SWAP ;
+                                                                    PUSH nat 0 ;
+                                                                    CONS ;
+                                                                    PAIR ;
+                                                                    LEFT (list nat) } } ;
+                                                           NIL nat ;
+                                                           SWAP ;
+                                                           PAIR ;
+                                                           LEFT (list nat) ;
+                                                           LOOP_LEFT
+                                                             { UNPAIR ;
+                                                               IF_CONS
+                                                                 { DIG 2 ; SWAP ; CONS ; SWAP ; PAIR ; LEFT (list nat) }
+                                                                 { RIGHT (pair (list nat) (list nat)) } } } ;
+                                                     PUSH int 0 ;
+                                                     DUP ;
+                                                     LT ;
+                                                     IF { PUSH string "invalid argument for nth" ; FAILWITH }
+                                                        { DUP 2 ;
+                                                          PAIR ;
+                                                          LEFT (list nat) ;
+                                                          LOOP_LEFT
+                                                            { UNPAIR ;
+                                                              IF_CONS
+                                                                { DUP 3 ;
+                                                                  EQ ;
+                                                                  IF { DUG 2 ; DROP 2 ; RIGHT (pair (list (list nat)) int) }
+                                                                     { DROP ; PUSH int 1 ; DIG 2 ; SUB ; SWAP ; PAIR ; LEFT (list nat) } }
+                                                                { PUSH string "nth" ; FAILWITH } } } ;
+                                                     SIZE ;
+                                                     LAMBDA
+                                                       (pair (list (list nat)) (pair nat nat))
+                                                       (list nat)
+                                                       { UNPAIR 3 ;
+                                                         LAMBDA
+                                                           (pair (list (list nat)) (pair nat (pair nat nat)))
+                                                           nat
+                                                           { UNPAIR 4 ;
+                                                             PUSH int 1 ;
+                                                             DIG 2 ;
+                                                             DUP 4 ;
+                                                             SUB ;
+                                                             SUB ;
+                                                             DIG 3 ;
+                                                             INT ;
+                                                             DUP 3 ;
+                                                             DUP 2 ;
+                                                             LT ;
+                                                             IF { PUSH string "invalid argument for nth" ; FAILWITH }
+                                                                { PAIR ;
+                                                                  LEFT (list nat) ;
+                                                                  LOOP_LEFT
+                                                                    { UNPAIR ;
+                                                                      IF_CONS
+                                                                        { DUP 3 ;
+                                                                          EQ ;
+                                                                          IF { DUG 2 ; DROP 2 ; RIGHT (pair (list (list nat)) int) }
+                                                                             { DROP ; PUSH int 1 ; DIG 2 ; SUB ; SWAP ; PAIR ; LEFT (list nat) } }
+                                                                        { PUSH string "nth" ; FAILWITH } } } ;
+                                                             DUP 2 ;
+                                                             LT ;
+                                                             IF { PUSH string "invalid argument for nth" ; FAILWITH }
+                                                                { PAIR ;
+                                                                  LEFT nat ;
+                                                                  LOOP_LEFT
+                                                                    { UNPAIR ;
+                                                                      IF_CONS
+                                                                        { DUP 3 ;
+                                                                          EQ ;
+                                                                          IF { DUG 2 ; DROP 2 ; RIGHT (pair (list nat) int) }
+                                                                             { DROP ; PUSH int 1 ; DIG 2 ; SUB ; SWAP ; PAIR ; LEFT nat } }
+                                                                        { PUSH string "nth" ; FAILWITH } } ;
+                                                                  DUG 2 ;
+                                                                  DROP 2 } } ;
+                                                         DUP 2 ;
+                                                         APPLY ;
+                                                         DIG 3 ;
+                                                         APPLY ;
+                                                         DIG 2 ;
+                                                         APPLY ;
+                                                         PUSH nat 1 ;
+                                                         DIG 2 ;
+                                                         SIZE ;
+                                                         SUB ;
+                                                         PUSH nat 0 ;
+                                                         PAIR 3 ;
+                                                         LAMBDA_REC
+                                                           (pair nat (pair int (lambda nat nat)))
+                                                           (list nat)
+                                                           { UNPAIR 3 ;
+                                                             DUP 2 ;
+                                                             LT ;
+                                                             IF { PUSH string "invalid argument init" ; FAILWITH }
+                                                                { SWAP ;
+                                                                  ABS ;
+                                                                  DUP ;
+                                                                  DUP 3 ;
+                                                                  COMPARE ;
+                                                                  GT ;
+                                                                  IF { DROP 4 ; NIL nat }
+                                                                     { DUP ;
+                                                                       DUP 3 ;
+                                                                       COMPARE ;
+                                                                       EQ ;
+                                                                       IF { DIG 3 ; DROP 2 ; NIL nat ; SWAP ; DIG 2 ; SWAP ; EXEC }
+                                                                          { DUP 2 ;
+                                                                            DUP 4 ;
+                                                                            SWAP ;
+                                                                            EXEC ;
+                                                                            PUSH nat 1 ;
+                                                                            DUP 4 ;
+                                                                            ADD ;
+                                                                            DUP 5 ;
+                                                                            SWAP ;
+                                                                            EXEC ;
+                                                                            DIG 4 ;
+                                                                            DIG 3 ;
+                                                                            INT ;
+                                                                            PUSH nat 2 ;
+                                                                            DIG 5 ;
+                                                                            ADD ;
+                                                                            PAIR 3 ;
+                                                                            DIG 3 ;
+                                                                            SWAP ;
+                                                                            EXEC ;
+                                                                            SWAP ;
+                                                                            CONS ;
+                                                                            SWAP } ;
+                                                                       CONS } } } ;
+                                                         SWAP ;
+                                                         EXEC } ;
+                                                     DIG 2 ;
+                                                     APPLY ;
+                                                     DUP 2 ;
+                                                     APPLY ;
+                                                     PUSH nat 1 ;
+                                                     DIG 2 ;
+                                                     SUB ;
+                                                     PUSH nat 0 ;
+                                                     PAIR 3 ;
+                                                     LAMBDA_REC
+                                                       (pair nat (pair int (lambda nat (list nat))))
+                                                       (list (list nat))
+                                                       { UNPAIR 3 ;
+                                                         DUP 2 ;
+                                                         LT ;
+                                                         IF { PUSH string "invalid argument init" ; FAILWITH }
+                                                            { SWAP ;
+                                                              ABS ;
+                                                              DUP ;
+                                                              DUP 3 ;
+                                                              COMPARE ;
+                                                              GT ;
+                                                              IF { DROP 4 ; NIL (list nat) }
+                                                                 { DUP ;
+                                                                   DUP 3 ;
+                                                                   COMPARE ;
+                                                                   EQ ;
+                                                                   IF { DIG 3 ; DROP 2 ; NIL (list nat) ; SWAP ; DIG 2 ; SWAP ; EXEC }
+                                                                      { DUP 2 ;
+                                                                        DUP 4 ;
+                                                                        SWAP ;
+                                                                        EXEC ;
+                                                                        PUSH nat 1 ;
+                                                                        DUP 4 ;
+                                                                        ADD ;
+                                                                        DUP 5 ;
+                                                                        SWAP ;
+                                                                        EXEC ;
+                                                                        DIG 4 ;
+                                                                        DIG 3 ;
+                                                                        INT ;
+                                                                        PUSH nat 2 ;
+                                                                        DIG 5 ;
+                                                                        ADD ;
+                                                                        PAIR 3 ;
+                                                                        DIG 3 ;
+                                                                        SWAP ;
+                                                                        EXEC ;
+                                                                        SWAP ;
+                                                                        CONS ;
+                                                                        SWAP } ;
+                                                                   CONS } } } ;
+                                                     SWAP ;
+                                                     EXEC } } } ;
+                                         DUP 4 ;
+                                         CAR ;
+                                         DUP 2 ;
+                                         PAIR ;
+                                         LAMBDA_REC
+                                           (pair (list (list nat)) (list (list nat)))
+                                           bool
+                                           { UNPAIR ;
+                                             IF_CONS
+                                               { DIG 2 ;
+                                                 IF_CONS
+                                                   { SWAP ;
+                                                     DIG 3 ;
+                                                     PAIR ;
+                                                     DIG 3 ;
+                                                     SWAP ;
+                                                     EXEC ;
+                                                     SWAP ;
+                                                     DIG 2 ;
+                                                     PAIR ;
+                                                     LAMBDA_REC
+                                                       (pair (list nat) (list nat))
+                                                       bool
+                                                       { UNPAIR ;
+                                                         IF_CONS
+                                                           { DIG 2 ;
+                                                             IF_CONS
+                                                               { SWAP ;
+                                                                 DIG 3 ;
+                                                                 PAIR ;
+                                                                 DIG 3 ;
+                                                                 SWAP ;
+                                                                 EXEC ;
+                                                                 SWAP ;
+                                                                 DIG 2 ;
+                                                                 COMPARE ;
+                                                                 EQ ;
+                                                                 AND }
+                                                               { DROP 3 ; PUSH bool False } }
+                                                           { SWAP ;
+                                                             DROP ;
+                                                             IF_CONS { DROP 2 ; PUSH bool False } { PUSH bool True } } } ;
+                                                     SWAP ;
+                                                     EXEC ;
+                                                     AND }
+                                                   { DROP 3 ; PUSH bool False } }
+                                               { SWAP ;
+                                                 DROP ;
+                                                 IF_CONS { DROP 2 ; PUSH bool False } { PUSH bool True } } } ;
+                                         SWAP ;
+                                         EXEC ;
+                                         IF { DROP 3 ; NIL operation }
+                                            { NIL (pair nat nat) ;
+                                              DUP 2 ;
+                                              PUSH nat 0 ;
+                                              PAIR 3 ;
+                                              LEFT (list (pair nat nat)) ;
+                                              LOOP_LEFT
+                                                { UNPAIR 3 ;
+                                                  SWAP ;
+                                                  IF_CONS
+                                                    { DIG 3 ;
+                                                      SWAP ;
+                                                      PUSH nat 0 ;
+                                                      PAIR 3 ;
+                                                      LEFT (list (pair nat nat)) ;
+                                                      LOOP_LEFT
+                                                        { UNPAIR 3 ;
+                                                          SWAP ;
+                                                          IF_CONS
+                                                            { PUSH nat 0 ;
+                                                              COMPARE ;
+                                                              EQ ;
+                                                              IF { DIG 2 ; DUP 5 ; DUP 4 ; PAIR ; CONS } { DIG 2 } ;
+                                                              SWAP ;
+                                                              PUSH nat 1 ;
+                                                              DIG 3 ;
+                                                              ADD ;
+                                                              PAIR 3 ;
+                                                              LEFT (list (pair nat nat)) }
+                                                            { DROP ; RIGHT (pair nat (pair (list nat) (list (pair nat nat)))) } } ;
+                                                      SWAP ;
+                                                      PUSH nat 1 ;
+                                                      DIG 3 ;
+                                                      ADD ;
+                                                      PAIR 3 ;
+                                                      LEFT (list (pair nat nat)) }
+                                                    { DROP ; RIGHT (pair nat (pair (list (list nat)) (list (pair nat nat)))) } } ;
+                                              DUP ;
+                                              SIZE ;
+                                              LEVEL ;
+                                              DUP 6 ;
+                                              SWAP ;
+                                              PACK ;
+                                              SWAP ;
+                                              PACK ;
+                                              CONCAT ;
+                                              BLAKE2B ;
+                                              NAT ;
+                                              EDIV ;
+                                              IF_NONE { PUSH string "MOD by 0" ; FAILWITH } { CDR } ;
+                                              INT ;
+                                              SWAP ;
+                                              DUP 2 ;
+                                              LT ;
+                                              IF { PUSH string "invalid argument for nth" ; FAILWITH }
+                                                 { PAIR ;
+                                                   LEFT (pair nat nat) ;
+                                                   LOOP_LEFT
+                                                     { UNPAIR ;
+                                                       IF_CONS
+                                                         { DUP 3 ;
+                                                           EQ ;
+                                                           IF { DUG 2 ; DROP 2 ; RIGHT (pair (list (pair nat nat)) int) }
+                                                              { DROP ; PUSH int 1 ; DIG 2 ; SUB ; SWAP ; PAIR ; LEFT (pair nat nat) } }
+                                                         { PUSH string "nth" ; FAILWITH } } } ;
+                                              UNPAIR ;
+                                              PUSH nat 0 ;
+                                              PUSH nat 10 ;
+                                              LEVEL ;
+                                              PACK ;
+                                              DIG 7 ;
+                                              PACK ;
+                                              CONCAT ;
+                                              BLAKE2B ;
+                                              NAT ;
+                                              EDIV ;
+                                              IF_NONE { PUSH string "MOD by 0" ; FAILWITH } { CDR } ;
+                                              COMPARE ;
+                                              EQ ;
+                                              DUP 3 ;
+                                              INT ;
+                                              DUP 5 ;
+                                              DUP 2 ;
+                                              LT ;
+                                              IF { PUSH string "invalid argument for nth" ; FAILWITH }
+                                                 { PAIR ;
+                                                   LEFT (list nat) ;
+                                                   LOOP_LEFT
+                                                     { UNPAIR ;
+                                                       IF_CONS
+                                                         { DUP 3 ;
+                                                           EQ ;
+                                                           IF { DUG 2 ; DROP 2 ; RIGHT (pair (list (list nat)) int) }
+                                                              { DROP ; PUSH int 1 ; DIG 2 ; SUB ; SWAP ; PAIR ; LEFT (list nat) } }
+                                                         { PUSH string "nth" ; FAILWITH } } } ;
+                                              SWAP ;
+                                              IF { PUSH nat 4 } { PUSH nat 2 } ;
+                                              DIG 2 ;
+                                              INT ;
+                                              DIG 2 ;
+                                              PAIR 3 ;
+                                              LAMBDA_REC
+                                                (pair (list nat) (pair int nat))
+                                                (list nat)
+                                                { UNPAIR 3 ;
+                                                  IF_CONS
+                                                    { DUP 3 ;
+                                                      EQ ;
+                                                      IF { DIG 2 ; DROP 2 ; DIG 2 ; DROP }
+                                                         { DIG 3 ; PUSH int 1 ; DIG 4 ; SUB ; DIG 3 ; PAIR 3 ; DIG 2 ; SWAP ; EXEC } ;
+                                                      SWAP ;
+                                                      CONS }
+                                                    { PUSH string "Invalid_argument for replace_cell" ; FAILWITH } } ;
+                                              SWAP ;
+                                              EXEC ;
+                                              SWAP ;
+                                              INT ;
+                                              DIG 2 ;
+                                              PAIR 3 ;
+                                              LAMBDA_REC
+                                                (pair (list (list nat)) (pair int (list nat)))
+                                                (list (list nat))
+                                                { UNPAIR 3 ;
+                                                  IF_CONS
+                                                    { DUP 3 ;
+                                                      EQ ;
+                                                      IF { DIG 2 ; DROP 2 ; DIG 2 ; DROP }
+                                                         { DIG 3 ; PUSH int 1 ; DIG 4 ; SUB ; DIG 3 ; PAIR 3 ; DIG 2 ; SWAP ; EXEC } ;
+                                                      SWAP ;
+                                                      CONS }
+                                                    { PUSH string "Invalid_argument for replace_line" ; FAILWITH } } ;
+                                              SWAP ;
+                                              EXEC ;
+                                              LAMBDA
+                                                (pair nat nat)
+                                                nat
+                                                { UNPAIR ;
+                                                  DUP 2 ;
+                                                  DUP 2 ;
+                                                  COMPARE ;
+                                                  GE ;
+                                                  IF { SWAP ; DROP } { DROP } } ;
+                                              PUSH nat 0 ;
+                                              DUP 3 ;
+                                              ITER { SWAP ;
+                                                     PUSH nat 0 ;
+                                                     DIG 2 ;
+                                                     ITER { SWAP ; PAIR ; DUP 3 ; SWAP ; EXEC } ;
+                                                     SWAP ;
+                                                     PAIR ;
+                                                     DUP 2 ;
+                                                     SWAP ;
+                                                     EXEC } ;
+                                              DIG 3 ;
+                                              SWAP ;
+                                              PAIR ;
+                                              DUP 4 ;
+                                              GET 8 ;
+                                              DUP 2 ;
+                                              COMPARE ;
+                                              LE ;
+                                              IF { DROP 2 ; UPDATE 1 ; NIL operation }
+                                                 { SWAP ;
+                                                   DROP ;
+                                                   DUP 3 ;
+                                                   GET 5 ;
+                                                   CONTRACT %update_score (pair (nat %max_tile) (int %elapsed_time)) ;
+                                                   IF_NONE { PUSH string "bad address for get_entrypoint" ; FAILWITH } {} ;
+                                                   PUSH mutez 0 ;
+                                                   DUP 3 ;
+                                                   TRANSFER_TOKENS ;
+                                                   DIG 3 ;
+                                                   DIG 3 ;
+                                                   UPDATE 1 ;
+                                                   DIG 2 ;
+                                                   UPDATE 8 ;
+                                                   NIL operation ;
+                                                   DIG 2 ;
+                                                   CONS } } } }
+                                  { UPDATE 5 ; NIL operation } } ;
+                            PAIR } } ;
+                 SENDER ;
+                 DUP 6 ;
+                 DUP 7 ;
+                 GET 3 ;
+                 DUP 3 ;
+                 SOME ;
+                 DUP 6 ;
+                 UPDATE ;
+                 UPDATE 3 ;
+                 DUP 7 ;
+                 CAR ;
+                 DIG 4 ;
+                 SOME ;
+                 DUP 4 ;
+                 UPDATE ;
+                 UPDATE 1 ;
+                 DUP 6 ;
+                 GET 7 ;
+                 DIG 5 ;
+                 SOME ;
+                 DUP 6 ;
+                 UPDATE ;
+                 UPDATE 7 ;
+                 DUP 5 ;
+                 GET 5 ;
+                 DUP 5 ;
+                 SOME ;
+                 DIG 3 ;
+                 UPDATE ;
+                 UPDATE 5 ;
+                 DUP 4 ;
+                 GET 9 ;
+                 DIG 4 ;
+                 GET 9 ;
+                 DUP 5 ;
+                 GET ;
+                 IF_NONE { PUSH int 0 ; PUSH nat 0 ; PAIR } {} ;
+                 SOME ;
+                 DIG 4 ;
+                 UPDATE ;
+                 UPDATE 9 ;
+                 NIL operation ;
+                 DIG 2 ;
+                 CONS } } ;
+         PAIR } }
+
