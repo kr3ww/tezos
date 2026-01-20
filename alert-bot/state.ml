@@ -4,7 +4,7 @@ module Alert_ID = Make_ID()
 
 type alert_config =
   {
-    send_to: Slack.Recipient.t list;
+    send_to: Slack.Recipient.Set.t;
     cooldown: Time.seconds;
   }
 
@@ -45,13 +45,18 @@ type t =
 
 let encode_alert_config { send_to; cooldown }: JSON.u =
   `O [
-    "send_to", `A (List.map Slack.Recipient.encode send_to);
+    "send_to", `A (List.map Slack.Recipient.encode (Slack.Recipient.Set.elements send_to));
     "cooldown", Time.encode_seconds cooldown;
   ]
 
 let decode_alert_config json =
   {
-    send_to = JSON.(json |-> "send_to" |> as_list |> List.map Slack.Recipient.decode);
+    send_to =
+      JSON.(
+        json |-> "send_to" |> as_list
+        |> List.map Slack.Recipient.decode
+        |> Slack.Recipient.Set.of_list
+      );
     cooldown = JSON.(json |-> "cooldown" |> Time.decode_seconds);
   }
 
@@ -188,11 +193,17 @@ struct
       | (user, _) :: _ -> Some user
 end
 
-let get_configured_alerts () =
-  state.config.alerts |> Alert_ID.Map.bindings
-
 let configure_alert alert_id alert_config =
   state.config <- { alerts = Alert_ID.Map.add alert_id alert_config state.config.alerts }
+
+let is_alert_configured alert_id =
+  Alert_ID.Map.mem alert_id state.config.alerts
+
+let get_alert_configuration alert_id =
+  Alert_ID.Map.find_opt alert_id state.config.alerts
+
+let get_configured_alerts () =
+  Alert_ID.Map.bindings state.config.alerts
 
 let get_last_outgoing_alert alert_id = Alert_ID.Map.find_opt alert_id state.state.last_sent
 
@@ -216,11 +227,85 @@ let get_silenced_until alert_id =
               else
                 None
 
+type filter =
+  | Has_alert_ID of Alert_ID.t
+  | Has_recipient of Slack.Recipient.t
+  | Silenced
+  | Fixed
+  | Fixed_by of Slack.User_ID.t
+  | Assigned
+  | Assigned_to of Slack.User_ID.t
+  | True
+  | False
+  | Not of filter
+  | And of filter * filter
+  | Or of filter * filter
+
+let rec matches_filter filter ((alert_id, alert_config, last_outgoing) as alert) =
+  match filter with
+    | Has_alert_ID id ->
+        Alert_ID.equal alert_id id
+    | Has_recipient recipient ->
+        Slack.Recipient.Set.mem recipient alert_config.send_to
+    | Silenced -> (
+        match get_silenced_until alert_id with
+          | None ->
+              false
+          | Some _ ->
+              true
+      )
+    | Fixed -> (
+        match last_outgoing with
+          | None ->
+              false
+          | Some outgoing ->
+              not (Slack.User_ID.Map.is_empty outgoing.fixed_by)
+      )
+    | Fixed_by user_id -> (
+        match last_outgoing with
+          | None ->
+              false
+          | Some outgoing ->
+              Slack.User_ID.Map.mem user_id outgoing.fixed_by
+      )
+    | Assigned -> (
+        match last_outgoing with
+          | None ->
+              false
+          | Some outgoing ->
+              not (Slack.User_ID.Map.is_empty outgoing.assignees)
+      )
+    | Assigned_to user_id -> (
+        match last_outgoing with
+          | None ->
+              false
+          | Some outgoing ->
+              Slack.User_ID.Map.mem user_id outgoing.assignees
+      )
+    | True ->
+        true
+    | False ->
+        false
+    | Not a ->
+        not (matches_filter a alert)
+    | And (a, b) ->
+        matches_filter a alert && matches_filter b alert
+    | Or (a, b) ->
+        matches_filter a alert || matches_filter b alert
+
+let get_alerts ?(filter = True) () =
+  Alert_ID.Map.bindings state.config.alerts
+  |> List.map (
+    fun (alert_id, alert_config) ->
+      alert_id, alert_config, get_last_outgoing_alert alert_id
+  )
+  |> List.filter (matches_filter filter)
+
 let alert alert_id ~sender ~text =
   match Alert_ID.Map.find_opt alert_id state.config.alerts with
     | None ->
         `no_such_alert
-    | Some { send_to = []; _ } ->
+    | Some { send_to; _ } when Slack.Recipient.Set.is_empty send_to ->
         `alert_is_disabled
     | Some { send_to; cooldown } ->
         let now = Time.now () in
@@ -249,7 +334,7 @@ let alert alert_id ~sender ~text =
             state.state with
               last_sent = Alert_ID.Map.add alert_id outgoing_alert state.state.last_sent
           };
-          `send_to (outgoing_alert, send_to)
+          `send_to (outgoing_alert, Slack.Recipient.Set.to_list send_to)
 
 let add_message alert_id message_id =
   match Alert_ID.Map.find_opt alert_id state.state.last_sent with

@@ -22,22 +22,43 @@ end
 
 type alert_config =
   {
-    send_to: Slack.Recipient.t list;
+    send_to: Slack.Recipient.Set.t;
     cooldown: Time.seconds;
   }
 
 val save: unit -> [> `ok | `failed of string ]
 val load: unit -> [> `ok | `failed of string ]
 
-val get_configured_alerts: unit -> (Alert_ID.t * alert_config) list
-
 val configure_alert: Alert_ID.t -> alert_config -> unit
+
+val is_alert_configured: Alert_ID.t -> bool
+
+val get_alert_configuration: Alert_ID.t -> alert_config option
+
+val get_configured_alerts: unit -> (Alert_ID.t * alert_config) list
 
 val get_last_outgoing_alert: Alert_ID.t -> Outgoing_alert.t option
 
 val get_all_last_outgoing_alerts: unit -> (Alert_ID.t * Outgoing_alert.t) list
 
 val get_silenced_until: Alert_ID.t -> Time.stamp option
+
+type filter =
+  | Has_alert_ID of Alert_ID.t
+  | Has_recipient of Slack.Recipient.t
+  | Silenced
+  | Fixed
+  | Fixed_by of Slack.User_ID.t
+  | Assigned
+  | Assigned_to of Slack.User_ID.t
+  | True
+  | False
+  | Not of filter
+  | And of filter * filter
+  | Or of filter * filter
+
+val get_alerts: ?filter: filter -> unit ->
+  (Alert_ID.t * alert_config * Outgoing_alert.t option) list
 
 val alert: Alert_ID.t -> sender: string -> text: string ->
   [> `no_such_alert

@@ -80,6 +80,11 @@ sig
 
   (** Convert a message recipient into a string for display purposes. *)
   val show: t -> string
+
+  (** Convert a recipient into a string that Slack can understand. *)
+  val encode_for_slack: t -> string
+
+  module Set: Set.S with type elt = t
 end
 
 (** Responses from the Slack API when no error occurred. *)

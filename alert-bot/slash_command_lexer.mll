@@ -28,25 +28,25 @@ rule extract_identifier = parse
    In particular a month is 30 days and a year is 365 days.
    For the purpose of alert cooldowns it's fine, we do not need calendar precision. *)
 and extract_duration = parse
-  | blank* (['0'-'9']+ as count) blank* ('s' | "sec" | "seconds")
+  | blank* (['0'-'9']+ as count) blank* ('s' | "sec" | "second" | "seconds")
       (blank+ (_* as remainder))? eof
       { duration count 1 remainder }
-  | blank* (['0'-'9']+ as count) blank* ("min" | "minutes")
+  | blank* (['0'-'9']+ as count) blank* ("min" | "minute" | "minutes")
       (blank+ (_* as remainder))? eof
       { duration count 60 remainder }
-  | blank* (['0'-'9']+ as count) blank* ('h' | "hours")
+  | blank* (['0'-'9']+ as count) blank* ('h' | "hour" | "hours")
       (blank+ (_* as remainder))? eof
       { duration count (60 * 60) remainder }
-  | blank* (['0'-'9']+ as count) blank* ('d' | "days")
+  | blank* (['0'-'9']+ as count) blank* ('d' | "day" | "days")
       (blank+ (_* as remainder))? eof
       { duration count (60 * 60 * 24) remainder }
-  | blank* (['0'-'9']+ as count) blank* ('w' | "weeks")
+  | blank* (['0'-'9']+ as count) blank* ('w' | "week" | "weeks")
       (blank+ (_* as remainder))? eof
       { duration count (60 * 60 * 24 * 7) remainder }
-  | blank* (['0'-'9']+ as count) blank* ("mon" | "months")
+  | blank* (['0'-'9']+ as count) blank* ("mon" | "month" | "months")
       (blank+ (_* as remainder))? eof
       { duration count (60 * 60 * 24 * 30) remainder }
-  | blank* (['0'-'9']+ as count) blank* ('y' | "years")
+  | blank* (['0'-'9']+ as count) blank* ('y' | "year" | "years")
       (blank+ (_* as remainder))? eof
       { duration count (60 * 60 * 24 * 365) remainder }
   | blank* ['0'-'9']+ blank* ([^' ' '\012' '\t' '\r' '\n' '0'-'9'] not_blank* as x)

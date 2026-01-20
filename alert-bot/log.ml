@@ -28,14 +28,21 @@ type value =
   | I of int
   | F of float
   | S of string
+  | L of value list
 
-let eprint_value = function
+let rec eprint_value = function
   | B false -> Printf.eprintf "false"
   | B true -> Printf.eprintf "true"
   | C char -> Printf.eprintf "%C" char
   | I int -> Printf.eprintf "%d" int
   | F float -> Printf.eprintf "%g" float
   | S string -> Printf.eprintf "%S" string
+  | L [] -> prerr_string "[]"
+  | L (head :: tail) ->
+      prerr_char '[';
+      eprint_value head;
+      List.iter (fun v -> prerr_char ';'; eprint_value v) tail;
+      prerr_char ']'
 
 let prerr_key key =
   if color then prerr_string "\027[34m\027[1m";

@@ -7,6 +7,7 @@ struct
   let map' l f = List.map f l
   let fold' a l f = List.fold_left f a l
   let sort' l f = List.sort f l
+  let exists' l f = List.exists f l
 end
 
 module type ID =
@@ -17,6 +18,7 @@ sig
   val encode: t -> JSON.u
   val decode: JSON.t -> t
   val compare: t -> t -> int
+  val equal: t -> t -> bool
 
   module Map:
   sig
@@ -37,7 +39,8 @@ struct
   let parse x = ID x
   let encode (ID ts): JSON.u = `String ts
   let decode json = ID (JSON.as_string json)
-  let compare = (Stdlib.compare: t -> t -> int)
+  let compare (ID a) (ID b) = String.compare a b
+  let equal (ID a) (ID b) = String.equal a b
 
   module Map =
   struct

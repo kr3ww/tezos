@@ -151,7 +151,8 @@ let respond_to_get_config () =
       List.map' (State.get_configured_alerts ()) @@
       fun (alert_id, { send_to; cooldown }) ->
       State.Alert_ID.show alert_id, `O [
-        "send_to", `A (List.map Slack.Recipient.encode send_to);
+        "send_to",
+        `A (List.map Slack.Recipient.encode (Slack.Recipient.Set.elements send_to));
         "cooldown", Time.encode_seconds cooldown;
       ]
     )
@@ -194,7 +195,11 @@ let respond_to_post_config_alert ~cid (request: HTTP.Server.request) =
   let alert_id, send_to, cooldown =
     parse_json_content request @@ fun json ->
     JSON.(json |-> "alert_id" |> State.Alert_ID.decode),
-    JSON.(json |-> "send_to" |> as_list |> List.map Slack.Recipient.decode),
+    JSON.(
+      json |-> "send_to" |> as_list
+      |> List.map Slack.Recipient.decode
+      |> Slack.Recipient.Set.of_list
+    ),
     JSON.(json |-> "cooldown" |> Time.decode_seconds)
   in
   Log.info "configure alert" [
@@ -204,6 +209,58 @@ let respond_to_post_config_alert ~cid (request: HTTP.Server.request) =
   State.configure_alert alert_id { send_to; cooldown };
   save ();
   respond_ok (`O [])
+
+(* Similar to [Lwt_list.for_all_s],
+   but does not stop at the first item that returns [false]. *)
+let rec lwt_list_for_all_s_not_lazy ?(acc = true) list f =
+  match list with
+    | [] ->
+        Lwt.return acc
+    | head :: tail ->
+        let* head_result = f head in
+        lwt_list_for_all_s_not_lazy ~acc: (acc && head_result) tail f
+
+(* TODO: if this alert was already sent before,
+   we may want to edit it to remove the "fix" button. *)
+let post_alerts_to_slack ~cid alert_id alert send_to =
+  lwt_list_for_all_s_not_lazy send_to @@ fun recipient ->
+  Log.info "post alert on slack" [
+    "cid", I cid;
+    "alert_id", S (State.Alert_ID.show alert_id);
+    "recipient", S (Slack.Recipient.show recipient);
+  ];
+  let post () =
+    let* response =
+      Slack.Chat.post_message recipient
+        (make_slack_alert_message alert_id alert)
+    in
+    let response = check_slack_response ~cid response in
+    match State.add_message alert_id response with
+      | `no_such_alert ->
+          Log.error "failed to set Slack TS: no such alert" [
+            "cid", I cid;
+            "alert_id", S (State.Alert_ID.show alert_id);
+          ];
+          Lwt.return false
+      | `no_such_message ->
+          Log.error "failed to set Slack TS: no such message" [
+            "cid", I cid;
+            "alert_id", S (State.Alert_ID.show alert_id);
+            "recipient", S (Slack.Recipient.show recipient);
+          ];
+          Lwt.return false
+      | `ok ->
+          Lwt.return true
+  in
+  Lwt.catch post @@ fun exn ->
+  Log.error "failed to post alert to Slack"
+    [
+      "cid", I cid;
+      "alert_id", S (State.Alert_ID.show alert_id);
+      "recipient", S (Slack.Recipient.show recipient);
+    ]
+    ~extra: (`String (Printexc.to_string exn));
+  Lwt.return false
 
 let respond_to_post_alert ~cid (request: HTTP.Server.request) =
   let alert_id, text =
@@ -239,38 +296,7 @@ let respond_to_post_alert ~cid (request: HTTP.Server.request) =
           ]
         )
     | `send_to (alert, send_to) ->
-        (* TODO: if this alert was already sent before,
-           we may want to edit it to remove the "fix" button. *)
-        let* () =
-          Fun.flip Lwt_list.iter_s send_to @@ fun recipient ->
-          Log.info "post alert on slack" [
-            "cid", I cid;
-            "alert_id", S (State.Alert_ID.show alert_id);
-            "recipient", S (Slack.Recipient.show recipient);
-          ];
-          let* response =
-            Slack.Chat.post_message recipient
-              (make_slack_alert_message alert_id alert)
-          in
-          let response = check_slack_response ~cid response in
-          (
-            match State.add_message alert_id response with
-              | `no_such_alert ->
-                  Log.error "failed to set Slack TS: no such alert" [
-                    "cid", I cid;
-                    "alert_id", S (State.Alert_ID.show alert_id);
-                  ]
-              | `no_such_message ->
-                  Log.error "failed to set Slack TS: no such message" [
-                    "cid", I cid;
-                    "alert_id", S (State.Alert_ID.show alert_id);
-                    "recipient", S (Slack.Recipient.show recipient);
-                  ]
-              | `ok ->
-                  ()
-          );
-          unit
-        in
+        let* _: bool = post_alerts_to_slack ~cid alert_id alert send_to in
         save ();
         respond_ok (
           `O [
@@ -388,8 +414,11 @@ let respond_to_post_slack_interactivity ~cid (request: HTTP.Server.request) =
         in
         respond_ok @@ `O []
 
-let respond_to_post_slack_slash_alert ~cid ~triggered_by text =
-  match Slash_command.parse text with
+let respond_to_post_slack_slash_alert ~cid ~triggered_by ?triggered_in text =
+  let command = Slash_command.parse text in
+  let respond x = Lwt.return @@ Slack.Slash.markdown_response x in
+  let respondf x = Printf.ksprintf respond x in
+  match command with
     | Invalid_command_name _
     | Invalid_alert_id _
     | Missing_time_unit
@@ -399,69 +428,273 @@ let respond_to_post_slack_slash_alert ~cid ~triggered_by text =
     | Invalid_filter
     | Too_many_arguments
     | Not_enough_arguments as error ->
-        Slack.Slash.markdown_response (
-          sf "Sorry, I don't understand (%s). Try `/alert help`."
-            (Slash_command_AST.show error)
-        )
+        respondf
+          "Sorry, I don't understand (%s). Try `/alert help`."
+          (Slash_command_AST.show error)
     | Help ->
-        Slack.Slash.markdown_response Slash_command.Help.main
+        respond Slash_command.Help.main
     | Help_create ->
-        Slack.Slash.markdown_response Slash_command.Help.create
+        respond Slash_command.Help.create
     | Help_set_cooldown ->
-        Slack.Slash.markdown_response Slash_command.Help.set_cooldown
+        respond Slash_command.Help.set_cooldown
     | Help_subscribe ->
-        Slack.Slash.markdown_response Slash_command.Help.subscribe
+        respond Slash_command.Help.subscribe
     | Help_unsubscribe ->
-        Slack.Slash.markdown_response Slash_command.Help.unsubscribe
+        respond Slash_command.Help.unsubscribe
     | Help_emit ->
-        Slack.Slash.markdown_response Slash_command.Help.emit
+        respond Slash_command.Help.emit
     | Help_list ->
-        Slack.Slash.markdown_response Slash_command.Help.list
-    | _ ->
-        ignore (cid, triggered_by);
-        Slack.Slash.markdown_response (
-          sf "Sorry, I don't feel like doing that, because this command is not implemented."
+        respond Slash_command.Help.list
+    | Create alert_id ->
+        if State.is_alert_configured alert_id then
+          respondf
+            "Sorry, alert ID `%s` is already in use."
+            (State.Alert_ID.show alert_id)
+        else (
+          Log.info "create alert" [
+            "cid", I cid;
+            "triggered_by", S (Slack.User_ID.show triggered_by);
+            "alert_id", S (State.Alert_ID.show alert_id);
+          ];
+          State.configure_alert alert_id
+            { send_to = Slack.Recipient.Set.empty; cooldown = Seconds (60. *. 60. *. 24.) };
+          save ();
+          respondf
+            "Okay, I have created alert ID `%s`. \
+             You should now subscribe a channel to this alert using \
+             `/alert subscribe %s #channel-name`. \
+             You may also want to configure its cooldown period using something like \
+             `/alert set_cooldown %s 1 week` (currently the cooldown is set to 1 day)."
+            (State.Alert_ID.show alert_id)
+            (State.Alert_ID.show alert_id)
+            (State.Alert_ID.show alert_id)
         )
-(*   match Slash_command_lexer.parse_slash_alert_text (Lexing.from_string text) with *)
-(*     | None -> *)
-(*         Slack.Slash.markdown_response *)
-(*           "Sorry, I don't understand. Try `/alert help`." *)
-(*     | Some (alert_id, text) -> *)
-(*         Log.info "received alert through slash command" [ *)
-(*           "cid", I cid; *)
-(*           "alert_id", S (State.Alert_ID.show alert_id); *)
-(*         ]; *)
-(*         (\* TODO: if alert_id is "help"... *\) *)
-(*         (\* TODO: change the type of [sender] *\) *)
-(*         match State.alert alert_id ~sender: (Slack.User_ID.show triggered_by) ~text with *)
-(*           | `no_such_alert -> *)
-(*               (\* TODO: check the name of /alert-config once it is actually implemented. *\) *)
-(*               Slack.Slash.markdown_response @@ sf *)
-(*                 "Alert `%s` is not configured. Try `/alert help` and `/alert-config help`." *)
-(*                 (State.Alert_ID.show alert_id) *)
-(*           | `alert_is_disabled -> *)
-(*               (\* TODO: check the name of /alert-config once it is actually implemented. *\) *)
-(*               Slack.Slash.markdown_response @@ sf *)
-(*                 "Alert `%s` is disabled. Try `/alert help` and `/alert-config help`." *)
-(*                 (State.Alert_ID.show alert_id) *)
-(*           | `rate_limited messages -> *)
-(*               Slack.Slash.markdown_response @@ sf *)
-(*                 "Alert `%s` was already emitted recently \ *)
-                   (*                  and has not yet been marked as fixed.%s" *)
-(*                 (State.Alert_ID.show alert_id) *)
-(*                 ( *)
-(*                   match messages with *)
-(*                     | [] -> *)
-(*                         "" *)
-(*                     | _ :: _ -> *)
-(*                         let links = [] (\* TODO *\) in *)
-(*                         " See " ^ comma_and links ^ "." *)
-(*                 ) *)
-(*           | `send_to (_alert, _channels) -> *)
-(*               (\* TODO: ideally we would respond to Slack first, *)
-(*                  because Slack won't wait for more than 3 seconds. *\) *)
-(*               (\* TODO *\) *)
-(*               assert false *)
+    | Set_cooldown (alert_id, cooldown) -> (
+        match State.get_alert_configuration alert_id with
+          | None ->
+              respondf
+                "Sorry, alert ID `%s` does not exist. \
+                 If you want to create it, use `/alert create %s`."
+                (State.Alert_ID.show alert_id)
+                (State.Alert_ID.show alert_id)
+          | Some old_config ->
+              Log.info "set alert cooldown" [
+                "cid", I cid;
+                "triggered_by", S (Slack.User_ID.show triggered_by);
+                "alert_id", S (State.Alert_ID.show alert_id);
+                "cooldown", F (let Time.Seconds s = cooldown in s);
+              ];
+              State.configure_alert alert_id { old_config with cooldown };
+              save ();
+              respondf
+                "Okay, I have set the cooldown for alert ID `%s` to %g seconds."
+                (State.Alert_ID.show alert_id)
+                (let Time.Seconds s = cooldown in s)
+      )
+    | Subscribe (alert_id, recipients) -> (
+        (* TODO: in DMs, [triggered_in] is a direct channel (something like <#D123456>).
+           This means that one could subscribe "here", and then try to unsubscribe "me",
+           and be confused why it doesn't work. *)
+        match State.get_alert_configuration alert_id with
+          | None ->
+              respondf
+                "Sorry, alert ID `%s` does not exist. \
+                 If you want to create it, use `/alert create %s`."
+                (State.Alert_ID.show alert_id)
+                (State.Alert_ID.show alert_id)
+          | Some old_config ->
+              match
+                Slash_command.eval_recipients
+                  ~me: triggered_by
+                  ?here: triggered_in
+                  recipients
+              with
+                | Error `i_dont_know_who_you_are ->
+                    respondf
+                      "Sorry, you asked to subscribe `me`, \
+                       but I cannot figure out who you are."
+                | Error `i_dont_know_where_here_is ->
+                    respondf
+                      "Sorry, you asked to subscribe `here`, \
+                       but I cannot figure out where we are."
+                | Ok recipients ->
+                    Log.info "subscribe to alert" [
+                      "cid", I cid;
+                      "triggered_by", S (Slack.User_ID.show triggered_by);
+                      "alert_id", S (State.Alert_ID.show alert_id);
+                      "recipients", L (
+                        List.map' recipients @@ fun r ->
+                        Log.S (Slack.Recipient.show r)
+                      );
+                    ];
+                    State.configure_alert alert_id {
+                      old_config with
+                        send_to =
+                          Slack.Recipient.Set.union old_config.send_to
+                            (Slack.Recipient.Set.of_list recipients)
+                    };
+                    save ();
+                    (* TODO: different message if some recipients were already subscribed *)
+                    respondf
+                      "Okay, I have subscribed %s to alert ID `%s`.%s"
+                      (comma_and (List.map Slack.Recipient.encode_for_slack recipients))
+                      (State.Alert_ID.show alert_id)
+                      (
+                        if
+                          List.exists' recipients @@ function
+                          | Channel_name _ | Channel_ID _ -> true
+                          | User_ID _ -> false
+                        then
+                          " Note that I can only send alerts to a channel \
+                           if I have been invited to this channel."
+                        else
+                          ""
+                      )
+      )
+    | Unsubscribe (alert_id, recipients) -> (
+        match State.get_alert_configuration alert_id with
+          | None ->
+              respondf
+                "Sorry, alert ID `%s` does not exist."
+                (State.Alert_ID.show alert_id)
+          | Some old_config ->
+              match
+                Slash_command.eval_recipients
+                  ~me: triggered_by
+                  ?here: triggered_in
+                  recipients
+              with
+                | Error `i_dont_know_who_you_are ->
+                    respondf
+                      "Sorry, you asked to unsubscribe `me`, \
+                       but I cannot figure out who you are."
+                | Error `i_dont_know_where_here_is ->
+                    respondf
+                      "Sorry, you asked to unsubscribe `here`, \
+                       but I cannot figure out where we are."
+                | Ok recipients ->
+                    Log.info "unsubscribe from alert" [
+                      "cid", I cid;
+                      "triggered_by", S (Slack.User_ID.show triggered_by);
+                      "alert_id", S (State.Alert_ID.show alert_id);
+                      "recipients", L (
+                        List.map' recipients @@ fun r ->
+                        Log.S (Slack.Recipient.show r)
+                      );
+                    ];
+                    State.configure_alert alert_id {
+                      old_config with
+                        send_to =
+                          Slack.Recipient.Set.diff old_config.send_to
+                            (Slack.Recipient.Set.of_list recipients)
+                    };
+                    save ();
+                    (* TODO: different message if some recipients were not subscribed *)
+                    respondf
+                      "Okay, I have unsubscribed %s from alert ID `%s`."
+                      (comma_and (List.map Slack.Recipient.encode_for_slack recipients))
+                      (State.Alert_ID.show alert_id)
+      )
+    | Emit (alert_id, text) -> (
+        Log.info "received alert through slash command" [
+          "cid", I cid;
+          "alert_id", S (State.Alert_ID.show alert_id);
+        ];
+        (* TODO: change the type of [sender] *)
+        match State.alert alert_id ~sender: (Slack.User_ID.show triggered_by) ~text with
+          | `no_such_alert ->
+              respondf
+                "Sorry, alert ID `%s` does not exist. \
+                 If you want to create it, use `/alert create %s`."
+                (State.Alert_ID.show alert_id)
+                (State.Alert_ID.show alert_id)
+          | `alert_is_disabled ->
+              respondf
+                "Sorry, no channel or user is subscribed to alert ID `%s`, \
+                 so I won't emit this alert. To subscribe a channel, use \
+                 `/alert subscribe %s #channel-name`."
+                (State.Alert_ID.show alert_id)
+                (State.Alert_ID.show alert_id)
+          | `rate_limited _messages ->
+              (* TODO: could link to previous messages *)
+              respondf
+                "Sorry, alert `%s` is currently on cooldown because \
+                 it was already emitted recently \
+                 and has not yet been marked as fixed. \
+                 To configure the cooldown, see `/alert help set_cooldown`."
+                (State.Alert_ID.show alert_id)
+          | `send_to (alert, send_to) ->
+              (* TODO: ideally we would respond to Slack first,
+                 because Slack won't wait for more than 3 seconds. *)
+              let* success = post_alerts_to_slack ~cid alert_id alert send_to in
+              if success then
+                respondf
+                  "Okay, I have sent this alert to %s."
+                  (comma_and (List.map Slack.Recipient.encode_for_slack send_to))
+              else
+                respondf
+                  "Sorry, something went wrong when trying to send this alert to %s."
+                  (comma_and (List.map Slack.Recipient.encode_for_slack send_to))
+      )
+    | List filter -> (
+        match Slash_command.compile_filter ~me: triggered_by ?here: triggered_in filter with
+          | Error `i_dont_know_who_you_are ->
+              respondf
+                "Sorry, your filter contains `me`, \
+                 but I cannot figure out who you are."
+          | Error `i_dont_know_where_here_is ->
+              respondf
+                "Sorry, your filter contains `here`, \
+                 but I cannot figure out where we are."
+          | Ok filter ->
+              let items =
+                List.map' (State.get_alerts ~filter ()) @@
+                fun (alert_id, alert_config, last_outgoing_alert) ->
+                sf "*%s*:\n- cooldown: %g seconds\n- subscriptions: %s\n- last alert: %s"
+                  (State.Alert_ID.show alert_id)
+                  (let Time.Seconds x = alert_config.cooldown in x)
+                  (
+                    alert_config.send_to
+                    |> Slack.Recipient.Set.to_list
+                    |> List.map Slack.Recipient.encode_for_slack
+                    |> comma_and
+                  )
+                  (
+                    match last_outgoing_alert with
+                      | None ->
+                          "(none)"
+                      | Some last ->
+                          match State.Outgoing_alert.fixed_by last with
+                            | _ :: _ as list ->
+                                sf "fixed by %s" (
+                                  list
+                                  |> List.map fst
+                                  |> List.map Slack.User_ID.encode_for_slack
+                                  |> comma_and
+                                )
+                            | [] ->
+                                match State.get_silenced_until alert_id with
+                                  | None ->
+                                      "expired"
+                                  | Some _ ->
+                                      match State.Outgoing_alert.assignees last with
+                                        | _ :: _ as list ->
+                                            sf "assigned to %s" (
+                                              list
+                                              |> List.map fst
+                                              |> List.map Slack.User_ID.encode_for_slack
+                                              |> comma_and
+                                            )
+                                        | [] ->
+                                            "ongoing with no assignee"
+                  )
+              in
+              match items with
+                | [] ->
+                    respond "No alert matches this filter."
+                | _ :: _ ->
+                    respond (String.concat "\n" items)
+      )
 
 let respond_to_post_slack_slash ~cid (request: HTTP.Server.request) =
   match Slack.Slash.decode_body request.body with
@@ -471,22 +704,32 @@ let respond_to_post_slack_slash ~cid (request: HTTP.Server.request) =
           "missing_key", S key;
         ];
         respond_error 400 ("missing key: " ^ key) []
-    | `ok { user_id; command; text; _ } ->
+    | `ok { user_id; channel_id; command; text; _ } ->
         Log.info "received slash command"
-          [
-            "cid", I cid;
-            "user_id", S (Slack.User_ID.show user_id);
-            "command", S command;
-          ]
+          (
+            [
+              "cid", Log.I cid;
+              "user_id", S (Slack.User_ID.show user_id);
+            ] @
+            (
+              match channel_id with
+                | None -> []
+                | Some channel_id ->
+                    [ "channel_id", Log.S (Slack.Channel_ID.show channel_id) ]
+            ) @
+            [ "command", S command ]
+          )
           ~extra: (`String text);
-        let response =
+        let* response =
           match command with
             | "/alert" ->
-                respond_to_post_slack_slash_alert ~cid ~triggered_by: user_id text
+                respond_to_post_slack_slash_alert
+                  ~cid ~triggered_by: user_id ?triggered_in: channel_id
+                  text
             | _ ->
-                Slack.Slash.markdown_response @@
-                sf "Sorry, I don't know this command: `%s`. \
-                    This command should be disabled in my application settings."
+                Lwt.return @@ Slack.Slash.markdown_response @@ sf
+                  "Sorry, I don't know this command: `%s`. \
+                   This command should be disabled in my application settings."
                   command
         in
         respond_ok response

@@ -164,6 +164,35 @@ struct
     | Channel_name x -> `String x
     | Channel_ID x -> Channel_ID.encode x
     | User_ID x -> User_ID.encode x
+
+  let encode_for_slack = function
+    | Channel_name x -> x
+    | Channel_ID x -> Channel_ID.encode_for_slack x
+    | User_ID x -> User_ID.encode_for_slack x
+
+  module Ordered =
+  struct
+    type nonrec t = t
+
+    let compare (a: t) (b: t) =
+      match a, b with
+        | Channel_name a, Channel_name b ->
+            String.compare a b
+        | Channel_name _, _ ->
+            -1
+        | Channel_ID _, Channel_name _ ->
+            1
+        | Channel_ID a, Channel_ID b ->
+            Channel_ID.compare a b
+        | Channel_ID _, _ ->
+            -1
+        | User_ID _, (Channel_name _ | Channel_ID _) ->
+            1
+        | User_ID a, User_ID b ->
+            User_ID.compare a b
+  end
+
+  module Set = Set.Make (Ordered)
 end
 
 module Chat =
@@ -266,7 +295,7 @@ struct
 
   let markdown_blocks ?verbatim text =
     {
-      fallback_text = None; (* TODO: put back [Some text], but have Slash.response not use this (if it works) *)
+      fallback_text = Some text;
       blocks = [ markdown_section ?verbatim text ];
     }
 
