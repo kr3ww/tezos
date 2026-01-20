@@ -235,7 +235,8 @@ let check_genesis_pvm_state_and_return cctxt dest store context header
     (module Plugin : Protocol_plugin_sig.PARTIAL) (metadata : Metadata.t)
     head_ctxt hash ~apply_unsafe_patches =
   let open Lwt_result_syntax in
-  let* patched_pvm_state, Original pvm_state =
+  let* context_pvm_state = get_pvm_state_from_store head_ctxt hash in
+  let*! pvm_genesis =
     compute_pvm_state_for_genenis
       cctxt
       dest
@@ -245,27 +246,36 @@ let check_genesis_pvm_state_and_return cctxt dest store context header
       (module Plugin)
       ~apply_unsafe_patches
   in
-  let* context_pvm_state = get_pvm_state_from_store head_ctxt hash in
-  let*! context_state_hash =
-    Plugin.Pvm.state_hash metadata.kind context_pvm_state
-  in
-  let*! patched_state_hash =
-    Plugin.Pvm.state_hash metadata.kind patched_pvm_state
-  in
-  let*? () =
-    error_unless State_hash.(context_state_hash = patched_state_hash)
-    @@ error_of_fmt
-         "Erroneous state hash %a for originated rollup (level %ld) instead of \
-          %a. You might be missing unsafe pvm patches and/or the cli argument \
-          to activate them, or the pvm state of the snapshot is corrupted for \
-          the rollup genesis block."
-         State_hash.pp
-         context_state_hash
-         header.level
-         State_hash.pp
-         patched_state_hash
-  in
-  return pvm_state
+  match pvm_genesis with
+  | Error e ->
+      Format.eprintf
+        "[Warning] Could not check the genesis PVM state wrt. L1. This is \
+         expected if the L1 node does not have the sufficient history to do \
+         so. The error was %a@."
+        pp_print_top_error_of_trace
+        e ;
+      return context_pvm_state
+  | Ok (patched_pvm_state, Original pvm_state) ->
+      let*! context_state_hash =
+        Plugin.Pvm.state_hash metadata.kind context_pvm_state
+      in
+      let*! patched_state_hash =
+        Plugin.Pvm.state_hash metadata.kind patched_pvm_state
+      in
+      let*? () =
+        error_unless State_hash.(context_state_hash = patched_state_hash)
+        @@ error_of_fmt
+             "Erroneous state hash %a for originated rollup (level %ld) \
+              instead of %a. You might be missing unsafe pvm patches and/or \
+              the cli argument to activate them, or the pvm state of the \
+              snapshot is corrupted for the rollup genesis block."
+             State_hash.pp
+             context_state_hash
+             header.level
+             State_hash.pp
+             patched_state_hash
+      in
+      return pvm_state
 
 let check_block_data_consistency ~apply_unsafe_patches cctxt dest
     (metadata : Metadata.t) (store : _ Store.t) context hash next_commitment =
