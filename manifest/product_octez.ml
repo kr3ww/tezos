@@ -4683,6 +4683,8 @@ let octez_telemetry =
         opentelemetry_ambient_context_lwt;
         octez_workers;
         octez_stdlib_unix |> open_;
+        prometheus;
+        prometheus_app;
       ]
 
 let _bip39_generator =

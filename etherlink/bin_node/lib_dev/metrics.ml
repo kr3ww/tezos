@@ -5,7 +5,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-open Prometheus
+open Octez_telemetry.Metrics.Compat
 
 (* The registry and the callback needs to be redefined because
    Prometheus always use the {!CollectRegistry.default}. However, if
@@ -46,7 +46,9 @@ type metrics_body = {body : string; content_type : string}
 let get_metrics () =
   let open Lwt_syntax in
   let+ data = CollectorRegistry.collect registry in
-  let body = Fmt.to_to_string Prometheus_app.TextFormat_0_0_4.output data in
+  let body =
+    Fmt.to_to_string Octez_telemetry.Metrics.Compat.TextFormat.output data
+  in
   {body; content_type = "text/plain; version=0.0.4"}
 
 module Cohttp (Server : Cohttp_lwt.S.Server) = struct
@@ -463,7 +465,9 @@ let listing () =
      To list them, we need to force the evaluation of the Performance module. *)
   if support then ignore (Lazy.force performance_metrics) ;
   let+ data = CollectorRegistry.(collect registry) in
-  let body = Fmt.to_to_string Prometheus_app.TextFormat_0_0_4.output data in
+  let body =
+    Fmt.to_to_string Octez_telemetry.Metrics.Compat.TextFormat.output data
+  in
   let metrics =
     String.split_on_char '\n' body
     |> List.filter (String.starts_with ~prefix:"#")

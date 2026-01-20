@@ -15,7 +15,9 @@
   octez-libs.rpc-http-client-unix
   opentelemetry.ambient-context.lwt
   octez-libs.tezos-workers
-  octez-libs.stdlib-unix)
+  octez-libs.stdlib-unix
+  octez-libs.prometheus
+  octez-libs.prometheus-app)
  (flags
   (:standard)
   -open Tezos_base.TzPervasives
