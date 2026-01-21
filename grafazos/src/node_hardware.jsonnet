@@ -44,20 +44,25 @@ local mountpoint = std.extVar('mountpoint');
     + query.prometheus.withLegendFormat(legendFormat),
 
   // Helper to select metric based on HARDWARE_SRC
-  // HARDWARE_SRC can be: netdata (default) or prom-exporters (node-exporter + process-exporter)
-  selectMetric(netdataMetric, promExporterMetric):
-    if base.hardware_src == 'prom-exporters' then promExporterMetric else netdataMetric,
+  // HARDWARE_SRC can be: netdata (default), prom-exporters (node-exporter + process-exporter), or cadvisor
+  selectMetric(netdataMetric, promExporterMetric, cadvisorMetric=''):
+    if base.hardware_src == 'cadvisor' then
+      if cadvisorMetric == '' then error 'cAdvisor metric not provided' else cadvisorMetric
+    else if base.hardware_src == 'prom-exporters' then promExporterMetric
+    else netdataMetric,
 
   ios(h, w, x, y):
     local reads = 'reads';
     local writes = 'writes';
     local readsMetric = self.selectMetric(
       'netdata_app_disk_logical_io_KiB_persec_average{app_group="octez",dimension="reads",' + base.node_instance + '="$node_instance"}',
-      'rate(namedprocess_namegroup_read_bytes_total{groupname=~"octez.*",' + base.node_instance + '="$node_instance"}[1m])/1024'  // process-exporter
+      'rate(namedprocess_namegroup_read_bytes_total{groupname=~"octez.*",' + base.node_instance + '="$node_instance"}[1m])/1024',
+      'rate(container_fs_reads_bytes_total{pod=~"octez-.*",namespace=~"octez-.*"' + '}) / 1024'
     );
     local writesMetric = self.selectMetric(
       'netdata_app_disk_logical_io_KiB_persec_average{app_group="octez",dimension="writes",' + base.node_instance + '="$node_instance"}',
-      'rate(namedprocess_namegroup_write_bytes_total{groupname=~"octez.*",' + base.node_instance + '="$node_instance"}[1m])/1024'  // process-exporter
+      'rate(namedprocess_namegroup_write_bytes_total{groupname=~"octez.*",' + base.node_instance + '="$node_instance"}[1m])/1024',
+      'rate(container_fs_writes_bytes_total{pod=~"octez-.*",namespace=~"octez-.*"' + '}) / 1024'
     );
     local readsQuery = self.query(readsMetric, 'reads ({{ groupname }})');
     local writesQuery = self.query(writesMetric, 'writes ({{ groupname }})');
@@ -70,7 +75,8 @@ local mountpoint = std.extVar('mountpoint');
     local load = 'Cpu load';
     local cpuMetric = self.selectMetric(
       'sum(netdata_app_cpu_utilization_percentage_average{app_group="octez",' + base.node_instance + '="$node_instance"})',
-      'rate(namedprocess_namegroup_cpu_seconds_total{groupname=~"octez.*",mode="user",' + base.node_instance + '="$node_instance"}[5m])*100'  // process-exporter
+      'rate(namedprocess_namegroup_cpu_seconds_total{groupname=~"octez.*",mode="user",' + base.node_instance + '="$node_instance"}[5m])*100',
+      'sum(rate(container_cpu_usage_seconds_total{pod=~"octez-.*",namespace=~"octez-.*"' + '}[5m])) * 100'
     );
     local loadQuery = self.query(cpuMetric, 'Cpu load ({{ groupname }})');
     graph.new('Cpu activity', [loadQuery], h, w, x, y)
@@ -82,11 +88,13 @@ local mountpoint = std.extVar('mountpoint');
     local swap = 'Swap';
     local ramMetric = self.selectMetric(
       'netdata_app_mem_usage_MiB_average{app_group="octez",' + base.node_instance + '="$node_instance"}',
-      'namedprocess_namegroup_memory_bytes{groupname=~"octez.*",memtype="resident",' + base.node_instance + '="$node_instance"} / 1024 / 1024'  // process-exporter
+      'namedprocess_namegroup_memory_bytes{groupname=~"octez.*",memtype="resident",' + base.node_instance + '="$node_instance"} / 1024 / 1024',
+      'sum(container_memory_working_set_bytes{pod=~"octez-.*",namespace=~"octez-.*"' + '}) / 1024 / 1024'
     );
     local swapMetric = self.selectMetric(
       'netdata_app_swap_usage_MiB_average{app_group="octez",' + base.node_instance + '="$node_instance"}',
-      'namedprocess_namegroup_memory_bytes{groupname=~"octez.*",memtype="swapped",' + base.node_instance + '="$node_instance"} / 1024 / 1024'  // process-exporter
+      'namedprocess_namegroup_memory_bytes{groupname=~"octez.*",memtype="swapped",' + base.node_instance + '="$node_instance"} / 1024 / 1024',
+      'sum(container_memory_swap_bytes{pod=~"octez-.*",namespace=~"octez-.*"' + '}) / 1024 / 1024'
     );
     local ramQuery = self.query(ramMetric, 'RAM ({{ groupname }})');
     local swapQuery = self.query(swapMetric, 'Swap ({{ groupname }})');
@@ -100,8 +108,9 @@ local mountpoint = std.extVar('mountpoint');
       if filecheck then self.query('netdata_filecheck_dir_size_bytes_average{' + base.node_instance + '="$node_instance"}', '{{dimension}}')
       else
         local netdataMetric = 'netdata_disk_space_GiB_average{dimension="used", ' + base.node_instance + '="$node_instance"}';
-        local processExporterMetric = 'node_filesystem_size_bytes{' + base.node_instance + '="$node_instance"} / (1024 * 1024 * 1024)';  // node-exporter
-        local storageMetric = self.selectMetric(netdataMetric, processExporterMetric);
+        local processExporterMetric = 'node_filesystem_size_bytes{' + base.node_instance + '="$node_instance"} / (1024 * 1024 * 1024)';
+        local cadvisorMetric = 'sum(container_fs_usage_bytes{pod=~"octez-.*",namespace=~"octez-.*"' + '}) / 1024 / 1024 / 1024';
+        local storageMetric = self.selectMetric(netdataMetric, processExporterMetric, cadvisorMetric);
         self.query(storageMetric, '{{family}}');
     graph.new('Storage', [q], h, w, x, y)
     + timeSeries.standardOptions.withUnit('bytes'),
@@ -122,15 +131,18 @@ local mountpoint = std.extVar('mountpoint');
     local pipes = 'writes';
     local socketsTarget = self.selectMetric(
       'netdata_app_fds_open_fds_average{dimension="sockets",app_group="octez",' + base.node_instance + '="$node_instance"}',
-      'sum(namedprocess_namegroup_open_filedesc{groupname=~"octez.*",' + base.node_instance + '="$node_instance"})'  // process-exporter
+      'sum(namedprocess_namegroup_open_filedesc{groupname=~"octez.*",' + base.node_instance + '="$node_instance"})',
+      'sum(process_open_fds{pod=~"octez-.*",namespace=~"octez-.*"' + '})'
     );
     local filesTarget = self.selectMetric(
       'netdata_app_fds_open_fds_average{dimension="files",app_group="octez",' + base.node_instance + '="$node_instance"}',
-      'sum(namedprocess_namegroup_open_filedesc{groupname=~"octez.*",' + base.node_instance + '="$node_instance"})'  // process-exporter
+      'sum(namedprocess_namegroup_open_filedesc{groupname=~"octez.*",' + base.node_instance + '="$node_instance"})',
+      'sum(process_open_fds{pod=~"octez-.*",namespace=~"octez-.*"' + '})'
     );
     local pipesTarget = self.selectMetric(
       'netdata_app_fds_open_fds_average{dimension="pipes",app_group="octez",' + base.node_instance + '="$node_instance"}',
-      'sum(namedprocess_namegroup_open_filedesc{groupname=~"octez.*",' + base.node_instance + '="$node_instance"})'  // process-exporter
+      'sum(namedprocess_namegroup_open_filedesc{groupname=~"octez.*",' + base.node_instance + '="$node_instance"})',
+      'sum(process_open_fds{pod=~"octez-.*",namespace=~"octez-.*"' + '})'
     );
     local totalTarget = 'sum(' + socketsTarget + ') + sum(' + filesTarget + ') + sum(' + pipesTarget + ')';
     local totalQuery = self.query(totalTarget, total);

@@ -40,8 +40,11 @@ local graph = base.graph;
     + query.prometheus.withLegendFormat(legendFormat),
 
   // Metric selector for hardware_src switching
-  selectMetric(netdataMetric, promExporterMetric):
-    if base.hardware_src == 'prom-exporters' then promExporterMetric else netdataMetric,
+  selectMetric(netdataMetric, promExporterMetric, cadvisorMetric=''):
+    if base.hardware_src == 'cadvisor' then
+      if cadvisorMetric == '' then error 'cAdvisor metric not provided' else cadvisorMetric
+    else if base.hardware_src == 'prom-exporters' then promExporterMetric
+    else netdataMetric,
 
   ios(h, w, x, y):
     local readsAccuser = 'reads accuser';
@@ -50,19 +53,23 @@ local graph = base.graph;
     local writesBaker = 'writes baker';
     local readsAccuserQuery = self.query(self.selectMetric(
       'netdata_app_disk_logical_io_KiB_persec_average{dimension="reads", app_group="octez-accuser",' + base.node_instance + '="$node_instance"}',
-      'rate(namedprocess_namegroup_read_bytes_total{groupname=~"octez-accuser.*",' + base.node_instance + '="$node_instance"}[5m])/1024'  // process-exporter
+      'rate(namedprocess_namegroup_read_bytes_total{groupname=~"octez-accuser.*",' + base.node_instance + '="$node_instance"}[5m])/1024',
+      'rate(container_fs_reads_bytes_total{pod=~"octez-accuser.*",namespace=~"octez-.*"' + '}) / 1024'
     ), readsAccuser);
     local writesAccuserQuery = self.query(self.selectMetric(
       'netdata_app_disk_logical_io_KiB_persec_average{dimension="writes", app_group="octez-accuser",' + base.node_instance + '="$node_instance"}',
-      'rate(namedprocess_namegroup_write_bytes_total{groupname=~"octez-accuser.*",' + base.node_instance + '="$node_instance"}[5m])/1024'  // process-exporter
+      'rate(namedprocess_namegroup_write_bytes_total{groupname=~"octez-accuser.*",' + base.node_instance + '="$node_instance"}[5m])/1024',
+      'rate(container_fs_writes_bytes_total{pod=~"octez-accuser.*",namespace=~"octez-.*"' + '}) / 1024'
     ), writesAccuser);
     local readsBakerQuery = self.query(self.selectMetric(
       'netdata_app_disk_logical_io_KiB_persec_average{dimension="reads", app_group="octez-baker",' + base.node_instance + '="$node_instance"}',
-      'rate(namedprocess_namegroup_read_bytes_total{groupname=~"octez-baker.*",' + base.node_instance + '="$node_instance"}[5m])/1024'  // process-exporter
+      'rate(namedprocess_namegroup_read_bytes_total{groupname=~"octez-baker.*",' + base.node_instance + '="$node_instance"}[5m])/1024',
+      'rate(container_fs_reads_bytes_total{pod=~"octez-baker.*",namespace=~"octez-.*"' + '}) / 1024'
     ), readsBaker);
     local writesBakerQuery = self.query(self.selectMetric(
       'netdata_app_disk_logical_io_KiB_persec_average{dimension="writes", app_group="octez-baker",' + base.node_instance + '="$node_instance"}',
-      'rate(namedprocess_namegroup_write_bytes_total{groupname=~"octez-baker.*",' + base.node_instance + '="$node_instance"}[5m])/1024'  // process-exporter
+      'rate(namedprocess_namegroup_write_bytes_total{groupname=~"octez-baker.*",' + base.node_instance + '="$node_instance"}[5m])/1024',
+      'rate(container_fs_writes_bytes_total{pod=~"octez-baker.*",namespace=~"octez-.*"' + '}) / 1024'
     ), writesBaker);
     graph.new('IOs', [readsAccuserQuery, writesAccuserQuery, readsBakerQuery, writesBakerQuery], h, w, x, y)
     + timeSeries.standardOptions.withUnit('kbytes')
@@ -74,11 +81,13 @@ local graph = base.graph;
     local loadBaker = 'Cpu load baker';
     local loadAccuserQuery = self.query(self.selectMetric(
       'netdata_app_cpu_utilization_percentage_average{app_group="octez-accuser",' + base.node_instance + '="$node_instance"}',
-      'rate(namedprocess_namegroup_cpu_seconds_total{groupname=~"octez-accuser.*",mode="user",' + base.node_instance + '="$node_instance"}[5m])*100'  // process-exporter
+      'rate(namedprocess_namegroup_cpu_seconds_total{groupname=~"octez-accuser.*",mode="user",' + base.node_instance + '="$node_instance"}[5m])*100',
+      'rate(container_cpu_usage_seconds_total{pod=~"octez-accuser.*",namespace=~"octez-.*"' + '}[5m]) * 100'
     ), loadAccuser);
     local loadBakerQuery = self.query(self.selectMetric(
       'netdata_app_cpu_utilization_percentage_average{app_group="octez-baker",' + base.node_instance + '="$node_instance"}',
-      'rate(namedprocess_namegroup_cpu_seconds_total{groupname=~"octez-baker.*",mode="user",' + base.node_instance + '="$node_instance"}[5m])*100'  // process-exporter
+      'rate(namedprocess_namegroup_cpu_seconds_total{groupname=~"octez-baker.*",mode="user",' + base.node_instance + '="$node_instance"}[5m])*100',
+      'rate(container_cpu_usage_seconds_total{pod=~"octez-baker.*",namespace=~"octez-.*"' + '}[5m]) * 100'
     ), loadBaker);
     graph.new('Cpu activity', [loadAccuserQuery, loadBakerQuery], h, w, x, y)
     + timeSeries.standardOptions.withUnit('percent')
@@ -91,19 +100,23 @@ local graph = base.graph;
     local swapBaker = 'Swap usage baker';
     local ramAccuserQuery = self.query(self.selectMetric(
       'netdata_app_mem_usage_MiB_average{app_group="octez-accuser",' + base.node_instance + '="$node_instance"}',
-      'namedprocess_namegroup_memory_bytes{groupname=~"octez-accuser.*",memtype="resident",' + base.node_instance + '="$node_instance"}/1024/1024'  // process-exporter
+      'namedprocess_namegroup_memory_bytes{groupname=~"octez-accuser.*",memtype="resident",' + base.node_instance + '="$node_instance"}/1024/1024',
+      'container_memory_working_set_bytes{pod=~"octez-accuser.*",namespace=~"octez-.*"' + '} / 1024 / 1024'
     ), ramAccuser);
     local swapAccuserQuery = self.query(self.selectMetric(
       'netdata_app_swap_usage_MiB_average{app_group="octez-accuser",' + base.node_instance + '="$node_instance"}',
-      'namedprocess_namegroup_memory_bytes{groupname=~"octez-accuser.*",memtype="swapped",' + base.node_instance + '="$node_instance"}/1024/1024'  // process-exporter
+      'namedprocess_namegroup_memory_bytes{groupname=~"octez-accuser.*",memtype="swapped",' + base.node_instance + '="$node_instance"}/1024/1024',
+      'container_memory_swap_bytes{pod=~"octez-accuser.*",namespace=~"octez-.*"' + '} / 1024 / 1024'
     ), swapAccuser);
     local ramBakerQuery = self.query(self.selectMetric(
       'netdata_app_mem_usage_MiB_average{app_group="octez-baker",' + base.node_instance + '="$node_instance"}',
-      'namedprocess_namegroup_memory_bytes{groupname=~"octez-baker.*",memtype="resident",' + base.node_instance + '="$node_instance"}/1024/1024'  // process-exporter
+      'namedprocess_namegroup_memory_bytes{groupname=~"octez-baker.*",memtype="resident",' + base.node_instance + '="$node_instance"}/1024/1024',
+      'container_memory_working_set_bytes{pod=~"octez-baker.*",namespace=~"octez-.*"' + '} / 1024 / 1024'
     ), ramBaker);
     local swapBakerQuery = self.query(self.selectMetric(
       'netdata_app_swap_usage_MiB_average{app_group="octez-baker",' + base.node_instance + '="$node_instance"}',
-      'namedprocess_namegroup_memory_bytes{groupname=~"octez-baker.*",memtype="swapped",' + base.node_instance + '="$node_instance"}/1024/1024'  // process-exporter
+      'namedprocess_namegroup_memory_bytes{groupname=~"octez-baker.*",memtype="swapped",' + base.node_instance + '="$node_instance"}/1024/1024',
+      'container_memory_swap_bytes{pod=~"octez-baker.*",namespace=~"octez-.*"' + '} / 1024 / 1024'
     ), swapBaker);
     graph.new('Memory usage', [ramAccuserQuery, swapAccuserQuery, ramBakerQuery, swapBakerQuery], h, w, x, y)
     + timeSeries.standardOptions.withUnit('mbytes')

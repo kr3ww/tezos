@@ -31,8 +31,11 @@ local graph = base.graph;
     + query.prometheus.withLegendFormat(legendFormat),
 
   // Metric selector for hardware_src switching
-  selectMetric(netdataMetric, promExporterMetric):
-    if base.hardware_src == 'prom-exporters' then promExporterMetric else netdataMetric,
+  selectMetric(netdataMetric, promExporterMetric, cadvisorMetric=''):
+    if base.hardware_src == 'cadvisor' then
+      if cadvisorMetric == '' then error 'cAdvisor metric not provided' else cadvisorMetric
+    else if base.hardware_src == 'prom-exporters' then promExporterMetric
+    else netdataMetric,
 
   // Node
 
@@ -52,11 +55,13 @@ local graph = base.graph;
   cpu(agg='', app_group, h, w, x, y):
     local avgUserQuery = self.query(agg, self.selectMetric(
       'netdata_app_cpu_utilization_percentage_average{app_group="' + app_group + '",dimension="user"}',
-      'rate(namedprocess_namegroup_cpu_seconds_total{groupname=~"' + app_group + '.*",mode="user"}[5m])*100'  // process-exporter
+      'rate(namedprocess_namegroup_cpu_seconds_total{groupname=~"' + app_group + '.*",mode="user"}[5m])*100',
+      'rate(container_cpu_usage_seconds_total{pod=~"' + app_group + '-.*",namespace=~"octez-.*"' + '}[5m]) * 100'
     ), 'User ' + agg + ' ({{ groupname }})');
     local avgSystemQuery = self.query(agg, self.selectMetric(
       'netdata_app_cpu_utilization_percentage_average{app_group="' + app_group + '",dimension="system"}',
-      'rate(namedprocess_namegroup_cpu_seconds_total{groupname=~"' + app_group + '.*",mode="system"}[5m])*100'  // process-exporter
+      'rate(namedprocess_namegroup_cpu_seconds_total{groupname=~"' + app_group + '.*",mode="system"}[5m])*100',
+      'rate(container_cpu_usage_seconds_total{pod=~"' + app_group + '-.*",namespace=~"octez-.*"' + '}[5m]) * 100'
     ), 'System ' + agg + ' ({{ groupname }})');
     graph.new('[' + app_group + '] ' + 'Cpu activity', [avgUserQuery, avgSystemQuery], h, w, x, y)
     + timeSeries.standardOptions.withUnit('percent'),
@@ -64,11 +69,13 @@ local graph = base.graph;
   memory(agg='', app_group, h, w, x, y):
     local avgRamQuery = self.query(agg, self.selectMetric(
       'netdata_app_mem_usage_MiB_average{app_group="' + app_group + '"}',
-      'namedprocess_namegroup_memory_bytes{groupname=~"' + app_group + '.*",memtype="resident"}/1024/1024'  // process-exporter
+      'namedprocess_namegroup_memory_bytes{groupname=~"' + app_group + '.*",memtype="resident"}/1024/1024',
+      'sum(container_memory_working_set_bytes{pod=~"' + app_group + '-.*",namespace=~"octez-.*"' + '}) / 1024 / 1024'
     ), 'RAM ' + agg + ' ({{ groupname }})');
     local avgSwapQuery = self.query(agg, self.selectMetric(
       'netdata_app_swap_usage_MiB_average{app_group="' + app_group + '"}',
-      'namedprocess_namegroup_memory_bytes{groupname=~"' + app_group + '.*",memtype="swapped"}/1024/1024'  // process-exporter
+      'namedprocess_namegroup_memory_bytes{groupname=~"' + app_group + '.*",memtype="swapped"}/1024/1024',
+      'sum(container_memory_swap_bytes{pod=~"' + app_group + '-.*",namespace=~"octez-.*"' + '}) / 1024 / 1024'
     ), 'swap ' + agg + ' ({{ groupname }})');
     graph.new('[' + app_group + '] ' + 'Memory usage', [avgRamQuery, avgSwapQuery], h, w, x, y)
     + timeSeries.standardOptions.withUnit('MB'),
@@ -76,11 +83,13 @@ local graph = base.graph;
   ios(agg='', app_group, h, w, x, y):
     local readsQuery = self.query(agg, self.selectMetric(
       'netdata_app_disk_logical_io_KiB_persec_average{app_group="' + app_group + '"}',
-      'rate(namedprocess_namegroup_read_bytes_total{groupname=~"' + app_group + '.*"}[5m])/1024'  // process-exporter
+      'rate(namedprocess_namegroup_read_bytes_total{groupname=~"' + app_group + '.*"}[5m])/1024',
+      'rate(container_fs_reads_bytes_total{pod=~"' + app_group + '-.*",namespace=~"octez-.*"' + '}) / 1024'
     ), 'Reads ' + agg + ' ({{ groupname }})');
     local writesQuery = self.query(agg, self.selectMetric(
       'netdata_app_disk_logical_io_KiB_persec_average{app_group="' + app_group + '"}',
-      'rate(namedprocess_namegroup_write_bytes_total{groupname=~"' + app_group + '.*"}[5m])/1024'  // process-exporter
+      'rate(namedprocess_namegroup_write_bytes_total{groupname=~"' + app_group + '.*"}[5m])/1024',
+      'rate(container_fs_writes_bytes_total{pod=~"' + app_group + '-.*",namespace=~"octez-.*"' + '}) / 1024'
     ), 'Writes ' + agg + ' ({{ groupname }})');
     graph.new('[' + app_group + '] ' + 'Disk IOs', [readsQuery, writesQuery], h, w, x, y)
     + timeSeries.standardOptions.withUnit('kB/s'),
@@ -88,11 +97,13 @@ local graph = base.graph;
   networkIOS(agg='', h, w, x, y):
     local avgReceivedQuery = self.query(agg, self.selectMetric(
       'abs(netdata_net_net_kilobits_persec_average{interface_type="real",dimension="received"}) / 8',
-      'rate(node_network_receive_bytes_total{device=~".+"}[5m])*8/1000'  // node-exporter (system-level network)
+      'rate(node_network_receive_bytes_total{device=~".+"}[5m])*8/1000',
+      'sum(rate(container_network_receive_bytes_total{pod=~"octez-.*",namespace=~"octez-.*"' + '}[5m])) * 8 / 1000'
     ), 'Received ' + agg + ' ({{ device }})');
     local avgTransmittedQuery = self.query(agg, self.selectMetric(
       'abs(netdata_net_net_kilobits_persec_average{interface_type="real",dimension="sent"}) / 8',
-      'rate(node_network_transmit_bytes_total{device=~".+"}[5m])*8/1000'  // node-exporter (system-level network)
+      'rate(node_network_transmit_bytes_total{device=~".+"}[5m])*8/1000',
+      'sum(rate(container_network_transmit_bytes_total{pod=~"octez-.*",namespace=~"octez-.*"' + '}[5m])) * 8 / 1000'
     ), 'Transmitted ' + agg + ' ({{ device }})');
     graph.new('Network traffic', [avgReceivedQuery, avgTransmittedQuery], h, w, x, y)
     + timeSeries.standardOptions.withUnit('kB/s'),
