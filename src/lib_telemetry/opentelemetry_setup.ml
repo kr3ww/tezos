@@ -34,11 +34,23 @@ module Event = struct
       ("instance_id", Data_encoding.string)
       ~pp1:Format.pp_print_string
       ~pp2:Format.pp_print_string
+
+  let cleanup_timeout =
+    declare_1
+      ~section
+      ~name:"opentelemetry_cleanup_timeout"
+      ~msg:
+        "telemetry cleanup timed out after {timeout} seconds (collector may be \
+         slow, overloaded, or unreachable)"
+      ~level:Warning
+      ("timeout", Data_encoding.float)
+      ~pp1:Format.pp_print_float
 end
 
 let instance_id_filename = "telemetry_id"
 
 let setup ~data_dir ~service_namespace ~service_name ~version ?level ?sections
+    ?(cleanup_timeout = Some 5.0)
     {
       Opentelemetry_config.enable;
       instance_id;
@@ -87,10 +99,23 @@ let setup ~data_dir ~service_namespace ~service_name ~version ?level ?sections
         let* () = Events.activate ?level ?sections () in
         let*! () = Event.(emit enabled) (service_namespace, instance_id) in
         return (fun () ->
+            let open Lwt_syntax in
             let clean_up_done, clean_up_done_resolver = Lwt.task () in
             let on_done () = Lwt.wakeup_later clean_up_done_resolver () in
             Backend.cleanup ~on_done () ;
-            clean_up_done))
+            (* Add timeout to prevent blocking shutdown when OpenTelemetry
+               cleanup takes too long (e.g., slow/overloaded/unreachable collector) *)
+            match cleanup_timeout with
+            | None ->
+                (* No timeout: wait for cleanup to complete *)
+                clean_up_done
+            | Some timeout ->
+                Lwt.catch
+                  (fun () ->
+                    Lwt_unix.with_timeout timeout (fun () -> clean_up_done))
+                  (function
+                    | Lwt_unix.Timeout -> Event.(emit cleanup_timeout) timeout
+                    | err -> Lwt.reraise err)))
   else no_clean_up
 
 let is_enabled () = Option.is_some (Opentelemetry.Collector.get_backend ())
