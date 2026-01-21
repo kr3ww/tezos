@@ -1445,4 +1445,30 @@ module Forge_worker = struct
       ~msg:"error while authorizing consensus votes: {errors}"
       ("errors", Error_monad.(TzTrace.encoding error_encoding))
       ~pp1:pp_print_top_error_of_trace
+
+  let handling_forge_and_sign_block_request =
+    declare_3
+      ~section
+      ~name:"handling_forge_and_sign_block_request"
+      ~level:Warning
+      ~msg:
+        "handling forge request from node {node} for level {level} at round \
+         {round}"
+      ("node", Data_encoding.string)
+      ("level", Data_encoding.int32)
+      ("round", Round.encoding)
+
+  let handling_forge_and_sign_batch =
+    declare_5
+      ~section
+      ~name:"handling_forge_and_sign_batch"
+      ~level:Warning
+      ~msg:
+        "handling {kind} forge request from node {node} for level {level} at \
+         round {round} and payload hash {hash}"
+      ("kind", consensus_vote_kind_encoding)
+      ("node", Data_encoding.string)
+      ("level", Raw_level.encoding)
+      ("round", Round.encoding)
+      ("hash", Block_payload_hash.encoding)
 end
