@@ -489,3 +489,13 @@ sig
   (** Same as {!code} but using format strings. *)
   val codef: ('a, unit, string, Rich_text.element) format4 -> 'a
 end
+
+(** Verify an HTTP request that is supposed to come from Slack. *)
+val verify_request: HTTP.Server.request ->
+  (unit,
+   [> `bad_signature
+   | `invalid_header of string
+   | `missing_header of string
+   | `multiple_header of string
+   | `request_was_not_made_recently
+   | `signing_secret_is_not_configured ]) result

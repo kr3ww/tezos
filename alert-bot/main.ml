@@ -855,6 +855,23 @@ let respond_to_post_slack_slash ~cid (request: HTTP.Server.request) =
         in
         respond_ok response
 
+let verify_slack_request ~cid request continue =
+  match Slack.verify_request request with
+    | Ok () ->
+        continue ()
+    | Error error ->
+        let error =
+          match error with
+            | `bad_signature -> "bad signature"
+            | `invalid_header name -> "invalid header: " ^ name
+            | `missing_header name -> "missing header: " ^ name
+            | `multiple_header name -> "multiple header: " ^ name
+            | `request_was_not_made_recently -> "request was not made recently"
+            | `signing_secret_is_not_configured -> "signing secret is not configured"
+        in
+        Log.warn "failed to verify Slack request" [ "cid", I cid; "error", S error ];
+        respond_error 404 "not found" []
+
 (* TODO: check client authorization. *)
 (* TODO: maybe everything should go through Slack except the incoming alerts?
    Would help with authentication. *)
@@ -870,8 +887,10 @@ let serve cid (request: HTTP.Server.request) =
     | `POST, "/alert" ->
         respond_to_post_alert ~cid request
     | `POST, "/slack/interactivity" ->
+        verify_slack_request ~cid request @@ fun () ->
         respond_to_post_slack_interactivity ~cid request
     | `POST, "/slack/slash" ->
+        verify_slack_request ~cid request @@ fun () ->
         respond_to_post_slack_slash ~cid request
     | _ ->
         respond_error 404 "not found" []

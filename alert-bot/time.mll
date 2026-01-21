@@ -44,6 +44,8 @@ rule rfc3339_seconds_utc = parse
 
   let add_seconds stamp (Seconds seconds) = stamp +. seconds
 
+  let subtract a b = Seconds (a -. b)
+
   let show_stamp timestamp =
     let tm = Unix.gmtime timestamp in
     Printf.sprintf "%04d-%02d-%02dT%02d:%02d:%02dZ"
@@ -96,10 +98,12 @@ rule rfc3339_seconds_utc = parse
           timestamp
 
   let to_unix = Fun.id
+  let from_unix = Fun.id
 
   module Math =
   struct
     let (+) = add_seconds
+    let (-) = subtract
     let (=) a b = Float.compare a b = 0
     let (<) a b = Float.compare a b < 0
     let (>) a b = Float.compare a b > 0

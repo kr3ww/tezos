@@ -10,6 +10,8 @@ struct
   let sort' l f = List.sort f l
   let exists' l f = List.exists f l
   let concat_map' l f = List.concat_map f l
+  let find_map' l f = List.find_map f l
+  let filter' l f = List.filter f l
 end
 
 module Option =

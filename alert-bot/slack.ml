@@ -16,6 +16,18 @@ let token =
       )
     | Some token -> token
 
+let signing_secret =
+  Clap.optional_string
+    ~long: "slack-signing-secret"
+    ~placeholder: "SECRET"
+    ~description: "Slack signing secret to verify incoming requests with. Can also be specified using the SLACK_SIGNING_SECRET environment variable. If unspecified, signature verification always fails."
+    ()
+
+let signing_secret =
+  match signing_secret with
+    | None -> Sys.getenv_opt "SLACK_SIGNING_SECRET"
+    | Some _ -> signing_secret
+
 let api_url_prefix =
   Clap.optional_string
     ~long: "slack-api"
@@ -876,3 +888,53 @@ struct
   let code x = Rich_text.text x ~code: true
   let codef x = Printf.ksprintf code x
 end
+
+let hmac_sha256_hex ~secret plaintext =
+  let binary = Cryptokit.hash_string (Cryptokit.MAC.hmac_sha256 secret) plaintext in
+  Cryptokit.transform_string (Cryptokit.Hexa.encode ()) binary
+
+(* https://docs.slack.dev/authentication/verifying-requests-from-slack/ *)
+let verify_request (request: HTTP.Server.request) =
+  let now = Time.now () in
+  let get_mandatory_header name continue =
+    let lc_name = String.lowercase_ascii name in
+    match
+      List.filter' request.headers @@ fun (name, _value) ->
+      String.lowercase_ascii name = lc_name
+    with
+      | [] ->
+          Error (`missing_header name)
+      | _ :: _ :: _ ->
+          Error (`multiple_header name)
+      | [ _, value ] ->
+          continue value
+  in
+  let check_timestamp continue =
+    get_mandatory_header "X-Slack-Request-Timestamp" @@ fun slack_request_timestamp_string ->
+    match float_of_string_opt slack_request_timestamp_string with
+      | None ->
+          Error (`invalid_header "X-Slack-Request-Timestamp")
+      | Some slack_request_timestamp ->
+          let slack_request_timestamp = Time.from_unix slack_request_timestamp in
+          let Time.Seconds diff = Time.Math.(slack_request_timestamp - now) in
+          if abs_float diff > 5. *. 60. then
+            Error `request_was_not_made_recently
+          else
+            continue slack_request_timestamp_string
+  in
+  check_timestamp @@ fun timestamp ->
+  get_mandatory_header "X-Slack-Signature" @@ fun slack_signature ->
+  match signing_secret with
+    | None ->
+        Error `signing_secret_is_not_configured
+    | Some signing_secret ->
+        (* TODO: extract version number from [slack_signature] probably?
+           Not very precisily documented though... *)
+        let version_number = "v0" in
+        let plaintext = version_number ^ ":" ^ timestamp ^ ":" ^ request.body in
+        let hashed = hmac_sha256_hex ~secret: signing_secret plaintext in
+        let expected_signature = version_number ^ "=" ^ hashed in
+        if slack_signature = expected_signature then
+          Ok ()
+        else
+          Error `bad_signature
