@@ -16,6 +16,8 @@ val parse_stamp: string -> stamp option
 val encode_stamp: stamp -> JSON.u
 val decode_stamp: JSON.t -> stamp
 
+val to_unix: stamp -> float
+
 module Math:
 sig
   val ( + ) : stamp -> seconds -> stamp

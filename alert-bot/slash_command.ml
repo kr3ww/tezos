@@ -6,12 +6,12 @@ let extract_identifier string =
 let extract_duration string =
   Slash_command_lexer.extract_duration (Lexing.from_string string)
 
-let parse_recipients string f =
+let parse_recipients ~command_name string f =
   match Slash_command_lexer.parse_recipients [] (Lexing.from_string string) with
-    | Error (`invalid x) ->
-        Invalid_recipient x
+    | Error (`invalid value) ->
+        Invalid_recipient { command_name; value }
     | Ok [] ->
-        Not_enough_arguments
+        Not_enough_arguments { command_name }
     | Ok recipients ->
         f recipients
 
@@ -19,100 +19,116 @@ let parse command =
   match extract_identifier command with
     | Error `absent ->
         Help
-    | Ok ("help", remainder) -> (
-        match extract_identifier remainder with
-          | Error `absent ->
-              Help
-          | Ok ("help", _) ->
-              Help
-          | Ok ("create", _) ->
-              Help_create
-          | Ok ("set_cooldown", _) ->
-              Help_set_cooldown
-          | Ok ("subscribe", _) ->
-              Help_subscribe
-          | Ok ("unsubscribe", _) ->
-              Help_unsubscribe
-          | Ok ("emit", _) ->
-              Help_emit
-          | Ok (name, _) | Error (`invalid name) ->
-              Invalid_command_name name
-      )
-    | Ok ("create", remainder) -> (
-        match extract_identifier remainder with
-          | Error (`invalid x) ->
-              Invalid_alert_id x
-          | Error `absent ->
-              Not_enough_arguments
-          | Ok (alert_id, "") ->
-              Create (State.Alert_ID.parse alert_id)
-          | Ok _ ->
-              Too_many_arguments
-      )
-    | Ok ("set_cooldown", remainder) -> (
-        match extract_identifier remainder with
-          | Error (`invalid x) ->
-              Invalid_alert_id x
-          | Error `absent ->
-              Not_enough_arguments
-          | Ok (alert_id, remainder) ->
-              match extract_duration remainder with
-                | Error (`invalid_unit x) ->
-                    Invalid_time_unit x
-                | Error `missing_unit ->
-                    Missing_time_unit
-                | Error (`invalid_number x) ->
-                    Invalid_number x
-                | Error `absent ->
-                    Not_enough_arguments
-                | Ok (duration, "") ->
-                    Set_cooldown (State.Alert_ID.parse alert_id, duration)
-                | Ok _ ->
-                    Too_many_arguments
-      )
-    | Ok ("subscribe", remainder) -> (
-        match extract_identifier remainder with
-          | Error (`invalid x) ->
-              Invalid_alert_id x
-          | Error `absent ->
-              Not_enough_arguments
-          | Ok (alert_id, remainder) ->
-              parse_recipients remainder @@ fun recipients ->
-              Subscribe (State.Alert_ID.parse alert_id, recipients)
-      )
-    | Ok ("unsubscribe", remainder) -> (
-        match extract_identifier remainder with
-          | Error (`invalid x) ->
-              Invalid_alert_id x
-          | Error `absent ->
-              Not_enough_arguments
-          | Ok (alert_id, remainder) ->
-              parse_recipients remainder @@ fun recipients ->
-              Unsubscribe (State.Alert_ID.parse alert_id, recipients)
-      )
-    | Ok ("emit", remainder) -> (
-        match extract_identifier remainder with
-          | Error (`invalid x) ->
-              Invalid_alert_id x
-          | Error `absent ->
-              Not_enough_arguments
-          | Ok (_, "") ->
-              Not_enough_arguments
-          | Ok (alert_id, remainder) ->
-              Emit (State.Alert_ID.parse alert_id, String.trim remainder)
-      )
-    | Ok ("list", remainder) -> (
-        match
-          Slash_command_parser.filter_eof Slash_command_lexer.token
-            (Lexing.from_string remainder)
-        with
-          | exception (Parsing.Parse_error | Failure _) ->
-              Invalid_filter
-          | filter ->
-              List filter
-      )
-    | Ok (name, _) | Error (`invalid name) ->
+    | Error (`invalid name) ->
         Invalid_command_name name
+    | Ok (command_name, remainder) ->
+        match command_name with
+          | "help" -> (
+              match extract_identifier remainder with
+                | Error `absent ->
+                    Help
+                | Ok ("help", _) ->
+                    Help
+                | Ok ("create", _) ->
+                    Help_create
+                | Ok ("set_cooldown", _) ->
+                    Help_set_cooldown
+                | Ok ("subscribe", _) ->
+                    Help_subscribe
+                | Ok ("unsubscribe", _) ->
+                    Help_unsubscribe
+                | Ok ("emit", _) ->
+                    Help_emit
+                | Ok ("list", _) ->
+                    Help_list
+                | Ok (name, _) | Error (`invalid name) ->
+                    Invalid_command_name name
+            )
+          | "create" -> (
+              match extract_identifier remainder with
+                | Error (`invalid value) ->
+                    Invalid_alert_id { command_name; value }
+                | Error `absent ->
+                    Not_enough_arguments { command_name }
+                | Ok (alert_id, "") ->
+                    Create (State.Alert_ID.parse alert_id)
+                | Ok _ ->
+                    Too_many_arguments { command_name }
+            )
+          | "set_cooldown" -> (
+              match extract_identifier remainder with
+                | Error (`invalid value) ->
+                    Invalid_alert_id { command_name; value }
+                | Error `absent ->
+                    Not_enough_arguments { command_name }
+                | Ok (alert_id, remainder) ->
+                    match extract_duration remainder with
+                      | Error (`invalid_unit value) ->
+                          Invalid_time_unit { command_name; value }
+                      | Error `missing_unit ->
+                          Missing_time_unit { command_name }
+                      | Error (`invalid_number value) ->
+                          Invalid_number { command_name; value }
+                      | Error `absent ->
+                          Not_enough_arguments { command_name }
+                      | Ok (duration, "") ->
+                          Set_cooldown (State.Alert_ID.parse alert_id, duration)
+                      | Ok _ ->
+                          Too_many_arguments { command_name }
+            )
+          | "subscribe" -> (
+              match extract_identifier remainder with
+                | Error (`invalid value) ->
+                    Invalid_alert_id { command_name; value }
+                | Error `absent ->
+                    Not_enough_arguments { command_name }
+                | Ok (alert_id, remainder) ->
+                    parse_recipients ~command_name remainder @@ fun recipients ->
+                    Subscribe (State.Alert_ID.parse alert_id, recipients)
+            )
+          | "unsubscribe" -> (
+              match extract_identifier remainder with
+                | Error (`invalid value) ->
+                    Invalid_alert_id { command_name; value }
+                | Error `absent ->
+                    Not_enough_arguments { command_name }
+                | Ok (alert_id, remainder) ->
+                    parse_recipients ~command_name remainder @@ fun recipients ->
+                    Unsubscribe (State.Alert_ID.parse alert_id, recipients)
+            )
+          | "emit" -> (
+              match extract_identifier remainder with
+                | Error (`invalid value) ->
+                    Invalid_alert_id { command_name; value }
+                | Error `absent ->
+                    Not_enough_arguments { command_name }
+                | Ok (_, "") ->
+                    Not_enough_arguments { command_name }
+                | Ok (alert_id, remainder) ->
+                    Emit (State.Alert_ID.parse alert_id, String.trim remainder)
+            )
+          | "list" -> (
+              match
+                Slash_command_parser.filter_eof Slash_command_lexer.token
+                  (Lexing.from_string remainder)
+              with
+                | exception (Parsing.Parse_error | Failure _) ->
+                    Invalid_filter { command_name }
+                | filter ->
+                    List { config = false; filter }
+            )
+          | "list-config" -> (
+              match
+                Slash_command_parser.filter_eof Slash_command_lexer.token
+                  (Lexing.from_string remainder)
+              with
+                | exception (Parsing.Parse_error | Failure _) ->
+                    Invalid_filter { command_name }
+                | filter ->
+                    List { config = true; filter }
+            )
+          | _ ->
+              Invalid_command_name command_name
 
 let eval_user ?me (user: Slash_command_AST.user) =
   match user with
@@ -194,45 +210,201 @@ let rec compile_filter ?me ?here (filter: Slash_command_AST.filter) =
 module Help =
 struct
 
-  let main = "\
-I am Alert Bot. My role is to let you configure and emit alerts, \
-which I will relay to specific channels or users, while preventing alert spam.
+  open Slack.Simple_blocks
 
-*Alert IDs*
+  let main =
+    [
+      paragraph
+        "I am Alert Bot. My role is to let you configure and emit alerts, \
+         which I will relay to specific channels or users, while preventing alert spam.";
+      header "Available commands";
+      list [
+        [
+          code "/alert create";
+          text ": register a new Alert ID";
+        ];
+        [
+          code "/alert set_cooldown";
+          text ": set the cooldown duration of an Alert ID";
+        ];
+        [
+          code "/alert subscribe";
+          text ": add some channels and/or users to the recipients of an Alert ID";
+        ];
+        [
+          code "/alert unsubscribe";
+          text ": remove some channels and/or users from the recipients of an Alert ID";
+        ];
+        [
+          code "/alert emit";
+          text ": send an alert";
+        ];
+        [
+          code "/alert list";
+          text ": get the list of alerts";
+        ];
+      ];
+      rich_paragraph [
+        text "To get help on a specific command, use ";
+        code "/alert help <command>";
+        text " (e.g. ";
+        code "/alert help create";
+        text ").";
+      ];
+    ]
 
-I use Alert IDs to group alerts together. \
-I won't post an alert on Slack if its Alert ID is on cooldown. \
-Alerts are on cooldown when they are posted on Slack, \
-until they are fixed or until some time passes.
+  let create =
+    [
+      header "Register a new Alert ID";
+      rich_paragraph [ code "/alert create <alert_id>" ];
+      header "Alert IDs";
+      paragraph
+        "Alert IDs are used to group alerts together. \
+         Alerts will not be posted on Slack if another alert \
+         with the same Alert ID was already posted on Slack recently \
+         and was not marked as fixed.";
+      rich_paragraph [
+        text "Alert IDs can contain letters, digits, and the symbols ";
+        code "._-";
+        text ". They should be short but clear.";
+      ];
+      header "Example";
+      rich_paragraph [ code "/alert create ci.master_failed" ]
+    ]
 
-Alert IDs can contain letters, digits, and the symbols `._-`. \
-They are included in alert messages, so they should be short \
-but clear.
+  let set_cooldown =
+    [
+      header "Configure the cooldown of an Alert ID";
+      rich_paragraph [ code "/alert set_cooldown <alert_id> <duration>" ];
+      rich_paragraph [
+        text
+          "Alerts will not be posted on Slack if another alert \
+           with the same Alert ID was already posted on Slack recently \
+           and was not marked as fixed. The ";
+        emph "cooldown";
+        text
+          " determines how recently the previous alert must be \
+           for an alert to be ignored. To avoid alert fatigue, \
+           it is recommended to use large cooldowns, except maybe \
+           for the most critical alerts, \
+           and to mark alerts as fixed to unsilence them instead.";
+      ];
+      header "Durations";
+      paragraph "Durations are numbers followed by a unit of time. Valid units of time are:";
+      list [
+        [
+          code "s"; text ", "; code "sec"; text ", ";
+          code "second"; text ", or "; code "seconds";
+        ];
+        [
+          code "min"; text ", "; code "minute"; text ", or "; code "minutes";
+          text " (a minute is 60 seconds)";
+        ];
+        [
+          code "h"; text ", "; code "hour"; text ", or "; code "hours";
+          text " (an hour is 60 minutes)";
+        ];
+        [
+          code "d"; text ", "; code "day"; text ", or "; code "days";
+          text " (a day is 24 hours)";
+        ];
+        [
+          code "w"; text ", "; code "week"; text ", or "; code "weeks";
+          text " (a week is 7 days)";
+        ];
+        [
+          code "mon"; text ", "; code "month"; text ", or "; code "months";
+          text " (a month is 30 days)";
+        ];
+        [
+          code "y"; text ", "; code "year"; text ", or "; code "years";
+          text " (a year is 365 days)";
+        ];
+      ];
+      header "Examples";
+      rich_paragraph [ code "/alert set_cooldown ci.master_failed 3 weeks" ];
+      rich_paragraph [ code "/alert set_cooldown out_of_memory 1h" ];
+    ]
 
-Example: `ci.master_failed`
+  let recipients =
+    [
+      header "Recipients";
+      paragraph
+        "Recipients can be Slack User IDs or Slack Channel IDs. \
+         User IDs and Channel IDs must look like links when you send them. \
+         Just write @ or # and let Slack help you auto-complete the name.";
+      rich_paragraph [
+        text "Recipients can also be ";
+        code "here";
+        text ", which denotes the current channel, or ";
+        code "me";
+        text ", which denotes you (the user who is sending the command). Do not use ";
+        code "here";
+        text " unless you are in a channel.";
+      ];
+    ]
 
-*Available commands*
+  let subscribe =
+    [
+      header "Subscribe a user or a channel to an Alert ID";
+      rich_paragraph [ code "/alert subscribe <alert_id> <recipient..>" ];
+      paragraph
+        "When an alert is posted on Slack, it is posted to all recipients currently \
+         configured for its Alert ID. This command allows to add new recipients \
+         to this configuration. Existing recipients are not removed.";
+    ] @
+    recipients @
+    [
+      header "Examples";
+      rich_paragraph [
+        text "Subscribe a channel: ";
+        code "/alert subscribe ci.master_failed #ci-gurus";
+      ];
+      rich_paragraph [
+        text "Subscribe the current channel: ";
+        code "/alert subscribe ci.master_failed here";
+      ];
+      rich_paragraph [
+        text "Subscribe a channel and two users, including yourself: ";
+        code "/alert subscribe out_of_memory #more-ram me @Gerberge"
+      ];
+    ]
 
-- `/alert help <command>`: \
-get help on a specific command (e.g. `/alert help create`)
-- `/alert create <alert_id>`: \
-declare a new alert ID
-- `/alert set_cooldown <alert_id> <amount> <time_unit>`: \
-set the cooldown duration of an alert ID
-- `/alert subscribe <alert_id> <recipient..>`: \
-add some channels and/or users to the recipients of an alert ID
-- `/alert unsubscribe <alert_id> <recipient..>`: \
-remove some channels and/or users from the recipients of an alert ID
-- `/alert emit <alert_id> <text>`: \
-send an alert
-- `/alert list [<filter>]`: \
-get the list of alerts"
+  let unsubscribe =
+    [
+      header "Unsubscribe a user or a channel from an Alert ID";
+      rich_paragraph [ code "/alert unsubscribe <alert_id> <recipient..>" ];
+      paragraph
+        "When an alert is posted on Slack, it is posted to all recipients currently \
+         configured for its Alert ID. This command allows to remove specific recipients \
+         from this configuration.";
+    ] @
+    recipients @
+    [
+      header "Examples";
+      rich_paragraph [ code "/alert unsubscribe ci.master_failed #ci-gurus" ];
+      rich_paragraph [ code "/alert unsubscribe ci.master_failed here" ];
+      rich_paragraph [ code "/alert unsubscribe out_of_memory #more-ram me @Gerberge" ];
+    ]
 
-  let create = "TODO (create)"
-  let set_cooldown = "TODO (set_cooldown)"
-  let subscribe = "TODO (subscribe)"
-  let unsubscribe = "TODO (unsubscribe)"
-  let emit = "TODO (emit)"
-  let list = "TODO (list)"
+  let emit =
+    [
+      header "Emit an alert";
+      rich_paragraph [ code "/alert emit <alert_id> <text>" ];
+      paragraph
+        "This command emits an alert for the specified Alert ID and with the given text. \
+         If the specified Alert ID is not on cooldown and has configured recipients, \
+         those recipients will receive the alert. \
+         This is mostly useful for testing purposes, since alerts are usually sent \
+         through other means.";
+      header "Example";
+      rich_paragraph [ code "/alert emit ci.master_failed 12 jobs failed on `master`" ];
+    ]
+
+  let list =
+    [
+      rich_paragraph [ code "/alert list [<filter>]" ];
+      paragraph "TODO";
+    ]
 
 end

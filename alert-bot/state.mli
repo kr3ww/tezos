@@ -57,8 +57,11 @@ type filter =
   | And of filter * filter
   | Or of filter * filter
 
-val get_alerts: ?filter: filter -> unit ->
-  (Alert_ID.t * alert_config * Outgoing_alert.t option) list
+val get_alerts: ?filter: filter -> limit: int -> unit ->
+  (Alert_ID.t * alert_config * Outgoing_alert.t option) list * bool
+
+val get_outgoing_alerts: ?filter: filter -> limit: int -> unit ->
+  (Alert_ID.t * alert_config * Outgoing_alert.t) list * bool
 
 val alert: Alert_ID.t -> sender: string -> text: string ->
   [> `no_such_alert
@@ -75,5 +78,3 @@ val mark_as_fixed: Alert_ID.t -> triggered_by: Slack.User_ID.t -> fixed_by: Slac
   [> `already_fixed | `no_such_alert | `ok ]
 
 val set_username: Slack.User_ID.t -> string -> unit
-
-(* val get_username: Slack.User_ID.t -> string option *)

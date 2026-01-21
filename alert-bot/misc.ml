@@ -5,9 +5,17 @@ module List =
 struct
   include List
   let map' l f = List.map f l
+  let rev_map' l f = List.rev_map f l
   let fold' a l f = List.fold_left f a l
   let sort' l f = List.sort f l
   let exists' l f = List.exists f l
+  let concat_map' l f = List.concat_map f l
+end
+
+module Option =
+struct
+  include Option
+  let map' l f = List.map f l
 end
 
 module type ID =

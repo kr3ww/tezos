@@ -1,5 +1,3 @@
-open Misc
-
 type user =
   | User_ID of Slack.User_ID.t
   | Me
@@ -29,14 +27,14 @@ type filter =
 type t =
   (* Errors *)
   | Invalid_command_name of string
-  | Invalid_alert_id of string
-  | Missing_time_unit
-  | Invalid_time_unit of string
-  | Invalid_number of string
-  | Invalid_recipient of string
-  | Invalid_filter
-  | Too_many_arguments
-  | Not_enough_arguments
+  | Invalid_alert_id of { command_name: string; value: string }
+  | Missing_time_unit of { command_name: string }
+  | Invalid_time_unit of { command_name: string; value: string }
+  | Invalid_number of { command_name: string; value: string }
+  | Invalid_recipient of { command_name: string; value: string }
+  | Invalid_filter of { command_name: string }
+  | Too_many_arguments of { command_name: string }
+  | Not_enough_arguments of { command_name: string }
   (* Help *)
   | Help
   | Help_create
@@ -51,7 +49,7 @@ type t =
   | Subscribe of State.Alert_ID.t * recipient list
   | Unsubscribe of State.Alert_ID.t * recipient list
   | Emit of State.Alert_ID.t * string
-  | List of filter
+  | List of { config: bool; filter: filter }
 
 let show_user = function
   | User_ID user_id -> Slack.User_ID.encode_for_slack user_id
@@ -143,37 +141,3 @@ let show_filter filter =
 let escape = String.map @@ function
   | 'a'..'z' | 'A'..'Z' | '0'..'9' | '.' | '_' | '-' as c -> c
   | _ -> '?'
-
-let show = function
-  (* Errors *)
-  | Invalid_command_name x -> sf "invalid command name: `%s`" (escape x)
-  | Invalid_alert_id x -> sf "invalid alert ID: `%s`" (escape x)
-  | Missing_time_unit -> "missing time unit"
-  | Invalid_time_unit x -> sf "invalid time unit: `%s`" (escape x)
-  | Invalid_number x -> sf "invalid number: `%s`" (escape x)
-  | Invalid_recipient x -> sf "invalid recipient: `%s`" (escape x)
-  | Invalid_filter -> "invalid filter"
-  | Too_many_arguments -> "too many arguments"
-  | Not_enough_arguments -> "not enough arguments"
-  (* Help *)
-  | Help -> "help"
-  | Help_create -> "help create"
-  | Help_set_cooldown -> "help set_cooldown"
-  | Help_subscribe -> "help subscribe"
-  | Help_unsubscribe -> "help unsubscribe"
-  | Help_emit -> "help emit"
-  | Help_list -> "help list"
-  (* Actual commands *)
-  | Create alert_id -> sf "create %s" (State.Alert_ID.show alert_id)
-  | Set_cooldown (alert_id, Seconds seconds) ->
-      sf "set_cooldown %s %g seconds" (State.Alert_ID.show alert_id) seconds
-  | Subscribe (alert_id, recipients) ->
-      sf "subscribe %s %s" (State.Alert_ID.show alert_id)
-        (List.map show_recipient recipients |> String.concat " ")
-  | Unsubscribe (alert_id, recipients) ->
-      sf "unsubscribe %s %s" (State.Alert_ID.show alert_id)
-        (List.map show_recipient recipients |> String.concat " ")
-  | Emit (alert_id, text) ->
-      sf "emit %s %s" (State.Alert_ID.show alert_id) text
-  | List filter ->
-      sf "list %s" (show_filter filter)

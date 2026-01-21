@@ -293,13 +293,45 @@ let rec matches_filter filter ((alert_id, alert_config, last_outgoing) as alert)
     | Or (a, b) ->
         matches_filter a alert || matches_filter b alert
 
-let get_alerts ?(filter = True) () =
+(* Same as [List.take] but also returns whether there is more. *)
+let apply_limit limit list =
+  let rec take acc n l =
+    if n <= 0 then
+      List.rev acc, not (List.is_empty l)
+    else
+      match l with
+        | [] ->
+            list, false
+        | head :: tail ->
+            take (head :: acc) (n - 1) tail
+  in
+  take [] limit list
+
+let get_alerts ?(filter = True) ~limit () =
   Alert_ID.Map.bindings state.config.alerts
   |> List.map (
     fun (alert_id, alert_config) ->
       alert_id, alert_config, get_last_outgoing_alert alert_id
   )
   |> List.filter (matches_filter filter)
+  |> apply_limit limit
+
+let get_outgoing_alerts ?(filter = True) ~limit () =
+  Alert_ID.Map.bindings state.config.alerts
+  |> List.map (
+    fun (alert_id, alert_config) ->
+      alert_id, alert_config, get_last_outgoing_alert alert_id
+  )
+  |> List.filter (matches_filter filter)
+  |> List.filter_map (
+    fun (alert_id, alert_config, last_outgoing) ->
+      match last_outgoing with
+        | None ->
+            None
+        | Some last_outgoing ->
+            Some (alert_id, alert_config, last_outgoing)
+  )
+  |> apply_limit limit
 
 let alert alert_id ~sender ~text =
   match Alert_ID.Map.find_opt alert_id state.config.alerts with
@@ -403,6 +435,3 @@ let set_username user_id username =
     state.state with
       known_usernames = Slack.User_ID.Map.add user_id username state.state.known_usernames;
   }
-
-(* let get_username user_id = *)
-(*   Slack.User_ID.Map.find_opt user_id state.state.known_usernames *)

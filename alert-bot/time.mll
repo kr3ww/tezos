@@ -95,6 +95,8 @@ rule rfc3339_seconds_utc = parse
       | Some timestamp ->
           timestamp
 
+  let to_unix = Fun.id
+
   module Math =
   struct
     let (+) = add_seconds

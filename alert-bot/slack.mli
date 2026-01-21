@@ -48,6 +48,9 @@ sig
   val encode_for_slack: t -> string
 end
 
+(** User group identifiers. *)
+module Usergroup_ID: ID
+
 module Message_ID:
 sig
   (** Message identifiers are pairs of a channel identifier and a timestamp (ts). *)
@@ -85,6 +88,121 @@ sig
   val encode_for_slack: t -> string
 
   module Set: Set.S with type elt = t
+end
+
+module Rich_text:
+sig
+  (** Rich text blocks.
+
+      See: https://docs.slack.dev/reference/block-kit/blocks/rich-text-block/ *)
+
+  (** [@here], [@channel] and [@everyone]. *)
+  type broadcast_range = Here | Channel | Everyone
+
+  (** Date formats, which can be concatenated. *)
+  type date_format_item =
+    | Text of string (** Raw text (should not include braces). *)
+    | Day_divider_pretty (** [yesterday], [today], [tomorrow], [Date_long] without the year, or [Date_long] *)
+    | Date_num (** [YYYY-MM-DD] *)
+    | Date_slash (** [DD/MM/YYYY] (subject to locale preferences) *)
+    | Date_long (** [Wednesday, January 21st, 2026] *)
+    | Date_long_full (** [August 9, 2020] *)
+    | Date_long_pretty (** [yesterday], [today], [tomorrow], or [Date_long] *)
+    | Date (** [August 9] *)
+    | Date_pretty (** [yesterday], [today], [tomorrow], or [Date] *)
+    | Date_short (** [Aug 9, 2020] *)
+    | Date_short_pretty (** [yesterday], [today], [tomorrow], or [Date_short] *)
+    | Time (** [2:34 PM] or [14:34] *)
+    | Time_secs (** [2:34:56 PM] or [14:34:56] *)
+    | Ago (** [3 minutes ago], [4 hours ago], [2 days ago], ... *)
+
+  (** Inner rich text elements. *)
+  type element
+
+  (** An empty element. Useful in {!seq}. *)
+  val empty: element
+
+  (** Concatenate some elements. *)
+  val seq: element list -> element
+
+  (** Make an element of type ["broadcast"]. *)
+  val broadcast: broadcast_range -> element
+
+  (** Make an element of type ["color"].
+
+      E.g. [0xFF0000] is red, [0x00FF00] is green, [0x0000FF] is blue. *)
+  val color: int -> element
+
+  (** Make an element of type ["channel"]. *)
+  val channel:
+    ?bold: bool -> ?italic: bool -> ?strike: bool ->
+    ?highlight: bool -> ?client_highlight: bool -> ?unlink: bool ->
+    Channel_ID.t -> element
+
+  (** Make an element of type ["date"].
+
+      Example: [date [ Date; Text " at "; Time ] (Time.now ())] *)
+  val date:
+    ?url: string -> ?fallback: string ->
+    date_format_item list -> Time.stamp -> element
+
+  (** Make an element of type ["emoji"].
+
+      Example: [emoji "wave::skin-tone-2"] *)
+  val emoji: ?unicode: string -> string -> element
+
+  (** Make an element of type ["link"].
+
+      Example: [link ~text: "localhost" "http://localhost/"] *)
+  val link:
+    ?text: string -> ?unsafe: bool ->
+    ?bold: bool -> ?italic: bool -> ?strike: bool -> ?code: bool ->
+    string -> element
+
+  (** Make an element of type ["text"]. *)
+  val text:
+    ?bold: bool -> ?italic: bool -> ?strike: bool -> ?code: bool ->
+    string -> element
+
+  (** Same as {!text} but uses a format string. *)
+  val textf:
+    ?bold: bool -> ?italic: bool -> ?strike: bool -> ?code: bool ->
+    ('a, unit, string, element) format4 -> 'a
+
+  (** Make an element of type ["user"]. *)
+  val user:
+    ?bold: bool -> ?italic: bool -> ?strike: bool ->
+    ?highlight: bool -> ?client_highlight: bool -> ?unlink: bool ->
+    User_ID.t -> element
+
+  (** Make an element of type ["usergroup"]. *)
+  val usergroup:
+    ?bold: bool -> ?italic: bool -> ?strike: bool ->
+    ?highlight: bool -> ?client_highlight: bool -> ?unlink: bool ->
+    Usergroup_ID.t -> element
+
+  (** Toplevel rich text elements. *)
+  type top
+
+  (** Make an element of type ["rich_text_section"]. *)
+  val section: element list -> top
+
+  (** Make an element of type ["rich_text_list"]. *)
+  val list:
+    ?ordered: bool -> ?indent: int -> ?offset: int -> ?border: int ->
+    element list list -> top
+
+  (** Make an element of type ["rich_text_preformatted"]. *)
+  val preformatted: ?border: int -> element list -> top
+
+  (** Make an element of type ["rich_text_quote"]. *)
+  val quote: ?border: int -> element list -> top
+
+  (** Blocks of type ["rich_text"]. *)
+  type t
+
+  (** Make a rich text block. *)
+  val make: ?block_id: string -> top list -> t
 end
 
 (** Responses from the Slack API when no error occurred. *)
@@ -146,6 +264,8 @@ sig
 
       Test playground: https://app.slack.com/block-kit-builder *)
   type block =
+    | Rich_text of Rich_text.t
+    | Header of { text: string; emoji: bool }
     | Section of { text: text }
     | Actions of { elements: action_element list }
 
@@ -320,9 +440,52 @@ sig
       See: https://docs.slack.dev/interactivity/implementing-slash-commands/#responding_to_commands*)
   val response: ?response_type: response_type -> Chat.blocks -> JSON.u
 
+  (** Short-hand to encode a response using a single rich text block.
+
+      [response_type] defaults to [Ephemeral]. *)
+  val rich_text_response:
+    ?response_type: response_type ->
+    ?fallback_text: string ->
+    Rich_text.top list -> Ezjsonm.value
+
   (** Short-hand to encode a response with a single markdown section.
 
       [response_type] defaults to [Ephemeral].
       [verbatim] defaults to [false]. *)
   val markdown_response: ?response_type: response_type -> ?verbatim: bool -> string -> JSON.u
+end
+
+module Simple_blocks:
+sig
+  (** Short-hands to make message contents using blocks. *)
+
+  (** Make a paragraph out of plain text. *)
+  val paragraph: string -> Chat.block
+
+  (** Make a paragraph out of rich text elements. *)
+  val rich_paragraph: Rich_text.element list -> Chat.block
+
+  (** Make a header. *)
+  val header: string -> Chat.block
+
+  (** Make an itemized list. *)
+  val list: Rich_text.element list list -> Chat.block
+
+  (** Make raw text. *)
+  val text: string -> Rich_text.element
+
+  (** Same as {!text} but using format strings. *)
+  val textf: ('a, unit, string, Rich_text.element) format4 -> 'a
+
+  (** Make italic text. *)
+  val emph: string -> Rich_text.element
+
+  (** Same as {!emph} but using format strings. *)
+  val emphf: ('a, unit, string, Rich_text.element) format4 -> 'a
+
+  (** Make monospace text. *)
+  val code: string -> Rich_text.element
+
+  (** Same as {!code} but using format strings. *)
+  val codef: ('a, unit, string, Rich_text.element) format4 -> 'a
 end

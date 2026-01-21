@@ -114,6 +114,8 @@ struct
     Printf.sprintf "<@%s>" (show id)
 end
 
+module Usergroup_ID = Make_ID()
+
 module Message_ID =
 struct
   type t = Channel_ID.t * TS.t
@@ -195,6 +197,333 @@ struct
   module Set = Set.Make (Ordered)
 end
 
+module Rich_text =
+struct
+  type broadcast_range = Here | Channel | Everyone
+
+  type date_format_item =
+    | Text of string
+    | Day_divider_pretty
+    | Date_num
+    | Date_slash
+    | Date_long
+    | Date_long_full
+    | Date_long_pretty
+    | Date
+    | Date_pretty
+    | Date_short
+    | Date_short_pretty
+    | Time
+    | Time_secs
+    | Ago
+
+  type base_element =
+    | Broadcast of broadcast_range
+    | Color of int
+    | Channel of {
+        channel_id: Channel_ID.t;
+        bold: bool option;
+        italic: bool option;
+        strike: bool option;
+        highlight: bool option;
+        client_highlight: bool option;
+        unlink: bool option;
+      }
+    | Date of {
+        timestamp: Time.stamp;
+        format: date_format_item list;
+        url: string option;
+        fallback: string option;
+      }
+    | Emoji of { name: string; unicode: string option }
+    | Link of {
+        url: string;
+        text: string option;
+        unsafe: bool option;
+        bold: bool option;
+        italic: bool option;
+        strike: bool option;
+        code: bool option;
+      }
+    | Text of {
+        text: string;
+        bold: bool option;
+        italic: bool option;
+        strike: bool option;
+        code: bool option;
+      }
+    | User of {
+        user_id: User_ID.t;
+        bold: bool option;
+        italic: bool option;
+        strike: bool option;
+        highlight: bool option;
+        client_highlight: bool option;
+        unlink: bool option;
+      }
+    | Usergroup of {
+        usergroup_id: Usergroup_ID.t;
+        bold: bool option;
+        italic: bool option;
+        strike: bool option;
+        highlight: bool option;
+        client_highlight: bool option;
+        unlink: bool option;
+      }
+
+  type element =
+    | Empty
+    | Seq of element list
+    | Single of base_element
+
+  type list_style = Bullet | Ordered
+
+  type top =
+    | Section of element list
+    | List of {
+        style: list_style;
+        elements: element list list;
+        indent: int option;
+        offset: int option;
+        border: int option;
+      }
+    | Preformatted of {
+        elements: element list;
+        border: int option;
+      }
+    | Quote of {
+        elements: element list;
+        border: int option;
+      }
+
+  type t =
+    {
+      elements: top list;
+      block_id: string option;
+    }
+
+  let empty = Empty
+
+  let seq l = Seq l
+
+  let broadcast range = Single (Broadcast range)
+
+  let color code = Single (Color code)
+
+  let channel ?bold ?italic ?strike ?highlight ?client_highlight ?unlink channel_id =
+    Single (Channel { channel_id; bold; italic; strike; highlight; client_highlight; unlink })
+
+  let date ?url ?fallback format timestamp =
+    Single (Date { timestamp; format; url; fallback })
+
+  let emoji ?unicode name =
+    Single (Emoji { unicode; name })
+
+  let link ?text ?unsafe ?bold ?italic ?strike ?code url =
+    Single (Link { url; text; unsafe; bold; italic; strike; code })
+
+  let text ?bold ?italic ?strike ?code text =
+    Single (Text { text; bold; italic; strike; code })
+
+  let textf ?bold ?italic ?strike ?code x =
+    Printf.ksprintf (text ?bold ?italic ?strike ?code) x
+
+  let user ?bold ?italic ?strike ?highlight ?client_highlight ?unlink user_id =
+    Single (User { user_id; bold; italic; strike; highlight; client_highlight; unlink })
+
+  let usergroup ?bold ?italic ?strike ?highlight ?client_highlight ?unlink usergroup_id =
+    Single
+      (Usergroup { usergroup_id; bold; italic; strike; highlight; client_highlight; unlink })
+
+  let section elements =
+    Section elements
+
+  let list ?(ordered = false) ?indent ?offset ?border elements =
+    List {
+      style = (if ordered then Ordered else Bullet);
+      elements;
+      indent;
+      offset;
+      border;
+    }
+
+  let preformatted ?border elements =
+    Preformatted { elements; border }
+
+  let quote ?border elements =
+    Quote { elements; border }
+
+  let make ?block_id elements =
+    { elements; block_id }
+
+  let optional name value f =
+    match value with
+      | None -> []
+      | Some value -> [ name, f value ]
+
+  let bool (x: bool): JSON.u = `Bool x
+  let int (x: int): JSON.u = `Float (float x)
+  let string (x: string): JSON.u = `String x
+
+  let style ?bold ?italic ?strike ?code ?highlight ?client_highlight ?unlink () =
+    let acc = ref [] in
+    let add name = function None -> () | Some value -> acc := (name, `Bool value) :: !acc in
+    add "unlink" unlink;
+    add "client_highlight" client_highlight;
+    add "highlight" highlight;
+    add "code" code;
+    add "strike" strike;
+    add "italic" italic;
+    add "bold" bold;
+    match !acc with
+      | [] ->
+          []
+      | fields ->
+          [ "style", `O fields ]
+
+  let encode_date_format_item: date_format_item -> string = function
+    | Text s -> s
+    | Day_divider_pretty -> "{day_divider_pretty}"
+    | Date_num -> "{date_num}"
+    | Date_slash -> "{date_slash}"
+    | Date_long -> "{date_long}"
+    | Date_long_full -> "{date_long_full}"
+    | Date_long_pretty -> "{date_long_pretty}"
+    | Date -> "{date}"
+    | Date_pretty -> "{date_pretty}"
+    | Date_short -> "{date_short}"
+    | Date_short_pretty -> "{date_short_pretty}"
+    | Time -> "{time}"
+    | Time_secs -> "{time_secs}"
+    | Ago -> "{ago}"
+
+  let encode_base_element: base_element -> JSON.u = function
+    | Broadcast range ->
+        `O [
+          "type", `String "broadcast";
+          "range", `String (
+            match range with
+              | Here -> "here"
+              | Channel -> "channel"
+              | Everyone -> "everyone"
+          )
+        ]
+    | Color value ->
+        `O [ "type", `String "color"; "value", `String (Printf.sprintf "%06x" value) ]
+    | Channel { channel_id; bold; italic; strike; highlight; client_highlight; unlink } ->
+        `O (
+          ("type", `String "channel") ::
+          ("channel_id", Channel_ID.encode channel_id) ::
+          style ?bold ?italic ?strike ?highlight ?client_highlight ?unlink ()
+        )
+    | Date { timestamp; format; url; fallback } ->
+        `O (
+          ("type", `String "date") ::
+          ("timestamp", `Float (Time.to_unix timestamp)) ::
+          ("format", `String (String.concat "" (List.map encode_date_format_item format))) ::
+          optional "url" url string @
+          optional "fallback" fallback string
+        )
+    | Emoji { name; unicode } ->
+        `O (
+          ("type", `String "emoji") ::
+          ("name", `String name) ::
+          optional "unicode" unicode string
+        )
+    | Link { url; text; unsafe; bold; italic; strike; code } ->
+        `O (
+          ("type", `String "link") ::
+          ("url", `String url) ::
+          optional "text" text string @
+          optional "unsafe" unsafe bool @
+          style ?bold ?italic ?strike ?code ()
+        )
+    | Text { text; bold; italic; strike; code } ->
+        `O (
+          ("type", `String "text") ::
+          ("text", `String text) ::
+          style ?bold ?italic ?strike ?code ()
+        )
+    | User { user_id; bold; italic; strike; highlight; client_highlight; unlink } ->
+        `O (
+          ("type", `String "user") ::
+          ("user_id", User_ID.encode user_id) ::
+          style ?bold ?italic ?strike ?highlight ?client_highlight ?unlink ()
+        )
+    | Usergroup
+        { usergroup_id; bold; italic; strike; highlight; client_highlight; unlink } ->
+        `O (
+          ("type", `String "usergroup") ::
+          ("usergroup_id", Usergroup_ID.encode usergroup_id) ::
+          style ?bold ?italic ?strike ?highlight ?client_highlight ?unlink ()
+        )
+
+  let flatten_elements (elements: element list): base_element list =
+    let rec gather acc = function
+      | Empty ->
+          acc
+      | Seq l ->
+          gather_list acc l
+      | Single x ->
+          x :: acc
+    and gather_list acc = function
+      | [] ->
+          acc
+      | head :: tail ->
+          let acc = gather acc head in
+          gather_list acc tail
+    in
+    gather_list [] elements |> List.rev
+
+  let encode_elements (elements: element list): JSON.u =
+    `A (elements |> flatten_elements |> List.map encode_base_element)
+
+  let encode_section (elements: element list): JSON.u =
+    `O [
+      "type", `String "rich_text_section";
+      "elements", encode_elements elements;
+    ]
+
+  let encode_top: top -> JSON.u = function
+    | Section elements ->
+        encode_section elements
+    | List { style; elements; indent; offset; border } ->
+        `O (
+          ("type", `String "rich_text_list") ::
+          (
+            "style",
+            (match style with Bullet -> `String "bullet" | Ordered -> `String "ordered")
+          ) ::
+          ("elements", `A (List.map encode_section elements)) ::
+          optional "indent" indent int @
+          optional "offset" offset int @
+          optional "border" border int
+        )
+    | Preformatted { elements; border } ->
+        `O (
+          ("type", `String "rich_text_preformatted") ::
+          ("elements", encode_elements elements) ::
+          optional "border" border int
+        )
+    | Quote { elements; border } ->
+        `O (
+          ("type", `String "rich_text_quote") ::
+          ("elements", encode_elements elements) ::
+          optional "border" border int
+        )
+
+  let encode { elements; block_id }: JSON.u =
+    `O (
+      ("type", `String "rich_text") ::
+      ("elements", `A (List.map encode_top elements)) ::
+      (
+        match block_id with
+          | None -> []
+          | Some block_id -> [ "block_id", `String block_id ]
+      )
+    )
+end
+
 module Chat =
 struct
   type text =
@@ -263,10 +592,19 @@ struct
     Users_select { placeholder; placeholder_emoji; initial_user; action_id }
 
   type block =
+    | Rich_text of Rich_text.t
+    | Header of { text: string; emoji: bool }
     | Section of { text: text }
     | Actions of { elements: action_element list }
 
   let encode_block = function
+    | Rich_text rich_text ->
+        Rich_text.encode rich_text
+    | Header { text; emoji } ->
+        `O [
+          "type", `String "header";
+          "text", encode_text (Plain_text { text; emoji });
+        ]
     | Section { text } ->
         `O [
           "type", `String "section";
@@ -517,6 +855,24 @@ struct
       Chat.encode_blocks blocks
     )
 
+  let rich_text_response ?response_type ?fallback_text rich_text =
+    response ?response_type
+      { fallback_text; blocks = [ Rich_text (Rich_text.make rich_text) ] }
+
   let markdown_response ?response_type ?verbatim text =
     response ?response_type (Chat.markdown_blocks ?verbatim text)
+end
+
+module Simple_blocks =
+struct
+  let paragraph text = Chat.plain_text_section text
+  let rich_paragraph l = Chat.Rich_text (Rich_text.make [ Rich_text.section l ])
+  let header text = Chat.Header { text; emoji = true }
+  let list l = Chat.Rich_text (Rich_text.make [ Rich_text.list l ])
+  let text x = Rich_text.text x
+  let textf x = Printf.ksprintf text x
+  let emph x = Rich_text.text x ~italic: true
+  let emphf x = Printf.ksprintf emph x
+  let code x = Rich_text.text x ~code: true
+  let codef x = Printf.ksprintf code x
 end
