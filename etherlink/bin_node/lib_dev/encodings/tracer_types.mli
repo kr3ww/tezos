@@ -50,6 +50,8 @@ val tracer_version_activation : tracer_kind -> int
 
 val default_config : config
 
+val default_calltracer_config : config
+
 val config_encoding : config Data_encoding.t
 
 val config_to_string : config -> string

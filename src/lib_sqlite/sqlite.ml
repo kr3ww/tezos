@@ -177,8 +177,12 @@ module Db = struct
     Lwt.catch
       (fun () -> Lwt_pool.use pool (fun p -> k p.Pool.conn))
       (function
-        | Connection_error err -> tzfail (Caqti_error (Caqti_error.show err))
-        | e -> fail_with_exn e)
+        | Connection_error err ->
+            Format.printf "AURELIEN: FAIL1 Using a connection from the pool\n%!" ;
+            tzfail (Caqti_error (Caqti_error.show err))
+        | e ->
+            Format.printf "AURELIEN: FAIL2 Using a connection from the pool\n%!" ;
+            fail_with_exn e)
 
   let trace_with trace ~op_name name f =
     trace ?trace_id:None ?parent:None ?scope:None name @@ fun scope ->

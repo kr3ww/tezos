@@ -1766,10 +1766,17 @@ module Blocks = struct
 
   let find_with_level ~full_transaction_object store level =
     let open Lwt_result_syntax in
+    Format.printf
+      "AURELIEN: Finding block with level %a\n%!"
+      Ethereum_types.pp_quantity
+      level ;
     let* block_opt =
       with_connection store @@ fun conn ->
       Db.find_opt conn Q.Blocks.select_with_level level
     in
+    Format.printf
+      "AURELIEN: Found block_opt: %b\n\n\n\n%!"
+      (Option.is_some block_opt) ;
     if full_transaction_object then
       Option.map_es (block_with_objects store) block_opt
     else return (Option.map Transaction_object.block_from_legacy block_opt)

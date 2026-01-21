@@ -2192,6 +2192,103 @@ let replay_command =
         ~upto
         configuration)
 
+let trace_block_command block_number config tracer =
+  let open Lwt_result_syntax in
+  Format.printf "AURELIEN: Tracing block number" ;
+  Format.pp_print_flush Format.std_formatter () ;
+  let pool = Lwt_domain.setup_pool 1 in
+  Format.printf "AURELIEN: Config data dir is %s\n%!" config.data_dir ;
+  Format.pp_print_flush Format.std_formatter () ;
+  let* ro_ctxt = Evm_node_lib_dev.Evm_ro_context.load ~pool config in
+  (* let* () = Evm_node_lib_dev.Evm_ro_context.preload_known_kernels ro_ctxt in *)
+  Evm_node_lib_dev.Block_storage_setup.enable
+    ~keep_alive:config.keep_alive
+    ~timeout:config.rpc_timeout
+    ro_ctxt.store ;
+  Format.printf "AURELIEN: Fetching block in main\n%!" ;
+  let* _expected_block =
+    Evm_node_lib_dev.Evm_store.use ro_ctxt.store @@ fun conn ->
+    Evm_node_lib_dev.Evm_store.Blocks.get_with_level
+      ~full_transaction_object:false
+      conn
+      block_number
+  in
+  Format.printf "AURELIEN: Block fetched\n%!" ;
+  let (module Rpc_backend) =
+    Evm_node_lib_dev.Evm_ro_context.ro_backend ro_ctxt config
+  in
+  Format.printf "AURELIEN2: Fetching block in main2.\n%!" ;
+  let* _block =
+    Rpc_backend.Etherlink_block_storage.nth_block
+      ~full_transaction_object:false
+      (Evm_node_lib_dev_encoding.Ethereum_types.Qty.to_z block_number)
+  in
+  Format.printf "AURELIEN2: Block fetched2\n%!" ;
+  let _ = Rpc_backend.Tracer_etherlink.trace_block block_number tracer in
+  return_unit
+
+let trace_command =
+  let open Tezos_clic in
+  command
+    ~group:Groups.debug
+    ~desc:"Trace the execution of a block."
+    replay_args
+    (prefixes ["trace"; "block"]
+    @@ Tezos_clic.param
+         ~name:"level"
+         ~desc:"Level of the block to trace."
+         Params.l2_level
+    @@ Tezos_clic.param
+         ~name:"tracer"
+         ~desc:"Tracer to use (\"callTracer\" or \"structLogger\")."
+         Params.string
+    @@ stop)
+    (fun ( data_dir,
+           config_file,
+           preimages,
+           preimages_endpoint,
+           native_execution_policy,
+           _kernel,
+           _kernel_verbosity,
+           _profile,
+           _disable_da_fees,
+           _simulate_instant_confirmation )
+         l2_level
+         tracer
+         ()
+       ->
+      let open Lwt_result_syntax in
+      let config_file =
+        Configuration.config_filename ~data_dir ?config_file ()
+      in
+      let* configuration =
+        Cli.create_or_read_config
+          ~data_dir
+          ?preimages
+          ?preimages_endpoint
+          ?native_execution_policy
+          config_file
+      in
+      let*! () = init_logs ~daily_logs:false configuration in
+      let*! () = set_gc_parameters configuration in
+      Format.printf "AURELIEN: Tracing block at level with tracer %s\n%!" tracer ;
+      Format.pp_print_flush Format.std_formatter () ;
+
+      let tracer_config =
+        match tracer with
+        | "callTracer" ->
+            Evm_node_lib_dev_encoding.Tracer_types.default_calltracer_config
+        | "structLogger" ->
+            Evm_node_lib_dev_encoding.Tracer_types.default_config
+        | _ ->
+            Stdlib.failwith
+              (Format.sprintf
+                 "Unknown tracer: %s. Supported tracers are \"callTracer\" and \
+                  \"structLogger\""
+                 tracer)
+      in
+      trace_block_command l2_level configuration tracer_config)
+
 let patch_kernel_command =
   let open Tezos_clic in
   command
@@ -3987,6 +4084,7 @@ let commands =
     reset_command;
     replay_command;
     replay_many_command;
+    trace_command;
     patch_kernel_command;
     check_config_command;
     describe_config_command;

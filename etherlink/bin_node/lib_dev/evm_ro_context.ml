@@ -691,6 +691,11 @@ let ro_backend ?evm_node_endpoint ctxt config : (module Services_backend_sig.S)
 
       let nth_block ~full_transaction_object level =
         let open Lwt_result_syntax in
+        Format.printf
+          "AURELIEN: Looking for Block %a in store\n"
+          Z.pp_print
+          level ;
+        Format.pp_print_flush Format.std_formatter () ;
         Evm_store.use ctxt.store @@ fun conn ->
         let* block_opt =
           Evm_store.Blocks.find_with_level
@@ -699,8 +704,17 @@ let ro_backend ?evm_node_endpoint ctxt config : (module Services_backend_sig.S)
             (Qty level)
         in
         match block_opt with
-        | None -> failwith "Block %a not found" Z.pp_print level
-        | Some block -> return block
+        | None ->
+            Format.printf
+              "AURELIEN: Block %a not found in store\n"
+              Z.pp_print
+              level ;
+            Format.pp_print_flush Format.std_formatter () ;
+            failwith "Block %a not found" Z.pp_print level
+        | Some block ->
+            Format.printf "AURELIEN: Block %a found in store\n" Z.pp_print level ;
+            Format.pp_print_flush Format.std_formatter () ;
+            return block
 
       let block_by_hash ~full_transaction_object hash =
         let open Lwt_result_syntax in

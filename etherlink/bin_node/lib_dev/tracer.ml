@@ -325,6 +325,7 @@ let trace_transaction (module Exe : Evm_execution.S) ~block_number
 let trace_block (module Exe : Evm_execution.S)
     (module Block_storage : Block_storage_sig.S) ~block_number ~config =
   let open Lwt_result_syntax in
+  Format.printf "AURELIEN: Tracing block 2.\n%!" ;
   let*! () = Tracer_event.tracer_input (Tracer_types.config_to_string config) in
   (* only implemented for callTracer *)
   let* () =
@@ -333,17 +334,24 @@ let trace_block (module Exe : Evm_execution.S)
     | StructLogger ->
         tzfail @@ Tracer_types.Tracer_not_implemented "structLogger"
   in
+  Format.printf
+    "AURELIEN: Tracing block 3. block_number=%s \n%!"
+    (Z.to_string (Ethereum_types.Qty.to_z block_number)) ;
   (* first get the transaction hashes *)
   let* block =
     Block_storage.nth_block
       ~full_transaction_object:false
       (Ethereum_types.Qty.to_z block_number)
   in
+  Format.printf "AURELIEN: Tracing block 4. \n%!" ;
   let hashes =
     match block.transactions with
     | TxHash hashes -> hashes
     | TxFull _ -> assert false
   in
+  Format.printf
+    "AURELIEN: Tracing block with %d transactions@. \n%!"
+    (List.length hashes) ;
   if List.is_empty hashes then return []
   else
     (* then get the traces *)
@@ -367,6 +375,16 @@ let trace_block (module Exe : Evm_execution.S)
       match apply_result with
       | Apply_failure -> tzfail Tracer_types.Trace_not_found
       | Apply_success {evm_state; _} -> read_outputs config evm_state
+    in
+    (*Display traces*)
+    let _ = Format.printf "Traced %d transactions@." (List.length traces) in
+    let _ =
+      List.map
+        (function
+          | Tracer_types.CallTracerOutput o ->
+              Format.printf "%s" (Tracer_types.CallTracer.to_string o)
+          | _ -> assert false)
+        traces
     in
     (* Now assemble the hash and traces *)
     List.combine

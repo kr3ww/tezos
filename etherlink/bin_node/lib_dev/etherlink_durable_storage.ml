@@ -583,6 +583,8 @@ module Make_block_storage (Reader : READER) = struct
   let nth_block ~full_transaction_object n =
     let open Lwt_result_syntax in
     let* read = read_with_state () in
+    Format.printf "AURELIEN: Getting nth block" ;
+    Format.pp_print_flush Format.std_formatter () ;
     let+ block = nth_block read ~full_transaction_object n in
     Transaction_object.block_from_legacy block
 

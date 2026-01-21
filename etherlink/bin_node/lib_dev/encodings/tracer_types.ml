@@ -280,6 +280,14 @@ let default_config =
     reexec = 128L;
   }
 
+let default_calltracer_config =
+  {
+    tracer = CallTracer;
+    tracer_config = default_tracer_config;
+    timeout = Time.System.Span.of_seconds_exn 5.;
+    reexec = 128L;
+  }
+
 (* Technically, the tracer_config is specific to `structLogger`. As we only
    support this one for now, the encoding assumes they can be used. However if
    we need to add a new tracer, we might want to make it more constrained to
