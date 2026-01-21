@@ -298,18 +298,41 @@ module Handlers = struct
       worker -> (r, request_error) Request.t -> (r, request_error) result Lwt.t
       =
    fun worker request ->
+    let open Lwt_result_syntax in
     let state = Worker.state worker in
     match request with
     | Forge_and_sign_block (automaton_state, block_to_bake) ->
+        let*! () =
+          Events.(emit handling_forge_and_sign_block_request)
+            ( automaton_state.name,
+              Int32.succ block_to_bake.predecessor.shell.level,
+              block_to_bake.round )
+        in
         handle_forge_block state automaton_state block_to_bake ;
         Lwt.return (Ok ())
     | Forge_and_sign_preattestations {automaton_state; unsigned_preattestations}
       ->
+        let*! () =
+          Events.(emit handling_forge_and_sign_batch)
+            ( unsigned_preattestations.batch_kind,
+              automaton_state.name,
+              unsigned_preattestations.batch_content.level,
+              unsigned_preattestations.batch_content.round,
+              unsigned_preattestations.batch_content.block_payload_hash )
+        in
         handle_forge_consensus_votes
           state
           automaton_state
           unsigned_preattestations
     | Forge_and_sign_attestations {automaton_state; unsigned_attestations} ->
+        let*! () =
+          Events.(emit handling_forge_and_sign_batch)
+            ( unsigned_attestations.batch_kind,
+              automaton_state.name,
+              unsigned_attestations.batch_content.level,
+              unsigned_attestations.batch_content.round,
+              unsigned_attestations.batch_content.block_payload_hash )
+        in
         handle_forge_consensus_votes state automaton_state unsigned_attestations
 
   let on_close _worker = Lwt.return_unit
