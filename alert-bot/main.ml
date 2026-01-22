@@ -159,12 +159,6 @@ let catch_errors cid f =
   );
   return @@ respond_error 500 "internal server error" []
 
-let encode_metadata { State.timestamp; triggered_by }: JSON.u =
-  `O [
-    "timestamp", Time.encode_stamp timestamp;
-    "triggered_by", Slack.User_ID.encode triggered_by;
-  ]
-
 let load () =
   match State.load () with
     | `ok -> ()
@@ -174,73 +168,6 @@ let save () =
   match State.save () with
     | `ok -> ()
     | `failed error -> Log.error "failed to save state" [ "error", S error ]
-
-(* TODO: disable this (and remove State.get_configured_alerts) (or at least have paging) *)
-let respond_to_get_config () =
-  respond_ok @@ `O [
-    "alerts", `O (
-      List.map' (State.get_configured_alerts ()) @@
-      fun (alert_id, { send_to; cooldown }) ->
-      State.Alert_ID.show alert_id, `O [
-        "send_to",
-        `A (List.map Slack.Recipient.encode (Slack.Recipient.Set.elements send_to));
-        "cooldown", Time.encode_seconds cooldown;
-      ]
-    )
-  ]
-
-(* TODO: disable this (and remove State.get_configured_alerts) (or at least have paging) *)
-let respond_to_get_alert () =
-  respond_ok (
-    `O (
-      List.map' (State.get_all_last_outgoing_alerts ()) @@ fun (alert_id, alert) ->
-      let silenced_until = State.get_silenced_until alert_id in
-      State.Alert_ID.show alert_id,
-      `O [
-        "timestamp", Time.encode_stamp (State.Outgoing_alert.timestamp alert);
-        "sender", `String (State.Outgoing_alert.sender alert);
-        "text", `String (State.Outgoing_alert.text alert);
-        "messages", `A (
-          List.map Slack.Message_ID.encode (State.Outgoing_alert.messages alert)
-        );
-        "assignees", `O (
-          List.map' (State.Outgoing_alert.assignees alert) @@
-          fun (user_id, metadata) ->
-          Slack.User_ID.show user_id, encode_metadata metadata
-        );
-        "fixed_by", `O (
-          List.map' (State.Outgoing_alert.fixed_by alert) @@
-          fun (user_id, metadata) ->
-          Slack.User_ID.show user_id, encode_metadata metadata
-        );
-        "silenced", `Bool (silenced_until <> None);
-        "silenced_until", (
-          match silenced_until with
-            | None -> `Null
-            | Some timestamp -> Time.encode_stamp timestamp
-        )
-      ]
-    )
-  )
-
-let respond_to_post_config_alert ~cid (request: HTTP.Server.request) =
-  let alert_id, send_to, cooldown =
-    parse_json_content request @@ fun json ->
-    JSON.(json |-> "alert_id" |> State.Alert_ID.decode),
-    JSON.(
-      json |-> "send_to" |> as_list
-      |> List.map Slack.Recipient.decode
-      |> Slack.Recipient.Set.of_list
-    ),
-    JSON.(json |-> "cooldown" |> Time.decode_seconds)
-  in
-  Log.info "configure alert" [
-    "cid", I cid;
-    "alert_id", S (State.Alert_ID.show alert_id);
-  ];
-  State.configure_alert alert_id { send_to; cooldown };
-  save ();
-  respond_ok (`O [])
 
 (* Similar to [Lwt_list.for_all_s],
    but does not stop at the first item that returns [false]. *)
@@ -872,18 +799,9 @@ let verify_slack_request ~cid request continue =
         Log.warn "failed to verify Slack request" [ "cid", I cid; "error", S error ];
         respond_error 404 "not found" []
 
-(* TODO: check client authorization. *)
-(* TODO: maybe everything should go through Slack except the incoming alerts?
-   Would help with authentication. *)
 let serve cid (request: HTTP.Server.request) =
   catch_errors cid @@ fun () ->
   match request.verb, request.path_with_no_trailing_slash with
-    | `GET, "/config" ->
-        respond_to_get_config ()
-    | `GET, "/alert" ->
-        respond_to_get_alert ()
-    | `POST, "/config/alert" ->
-        respond_to_post_config_alert ~cid request
     | `POST, "/alert" ->
         respond_to_post_alert ~cid request
     | `POST, "/slack/interactivity" ->
