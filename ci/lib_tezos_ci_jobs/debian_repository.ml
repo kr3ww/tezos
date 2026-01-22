@@ -228,12 +228,16 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
     job
       ~__POS__
       ~name:"oc.build-data_packages"
-      ~image:build_debian_packages_image
+        (* e.g. us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry/tezos/tezos/build-debian-bookworm:master-352e1515 *)
+      ~image:
+        (Image.mk_external
+           ~image_path:
+             "${GCP_PROTECTED_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE:master-352e1515")
       ~stage:Stages.build
       ~variables:
         (variables
            [("DISTRIBUTION", "debian"); ("RELEASE", "trixie"); ("TAGS", "gcp")])
-      ~dependencies:(Dependent [Job job_docker_build_debian_dependencies])
+      ~dependencies:(Dependent [])
       ~tag:Dynamic
       ~artifacts:(artifacts ["packages/$DISTRIBUTION/$RELEASE"])
       [
@@ -248,7 +252,7 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
       ~__POS__
       ~name:"oc.build-debian"
       ~distribution:"debian"
-      ~dependencies:(Dependent [Job job_docker_build_debian_dependencies])
+      ~dependencies:(Dependent [])
       ~script:"./scripts/ci/build-debian-packages.sh binaries"
       ~matrix:(debian_package_release_matrix ~ramfs:true pipeline_type)
       ()
@@ -258,7 +262,7 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
       ~__POS__
       ~name:"oc.build-ubuntu"
       ~distribution:"ubuntu"
-      ~dependencies:(Dependent [Job job_docker_build_ubuntu_dependencies])
+      ~dependencies:(Dependent [])
       ~script:"./scripts/ci/build-debian-packages.sh binaries"
       ~matrix:(ubuntu_package_release_matrix ~ramfs:true pipeline_type)
       ()

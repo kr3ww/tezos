@@ -174,7 +174,6 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
            ::
            (if limit_dune_build_jobs then [("DUNE_BUILD_JOBS", "-j 12")] else [])
            ))
-      ~image:generic_packages_image
   in
   let job_build_fedora_package : tezos_job =
     make_job_build_packages
@@ -189,7 +188,6 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
            ::
            (if limit_dune_build_jobs then [("DUNE_BUILD_JOBS", "-j 12")] else [])
            ))
-      ~image:generic_packages_image
   in
   let job_build_rockylinux_package_data : tezos_job =
     make_job_build_packages
@@ -199,7 +197,6 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
       ~script:"./scripts/ci/build-rpm-packages.sh zcash"
       ~matrix:(rockylinux_package_release_matrix pipeline_type)
       ~variables:(variables [("DISTRIBUTION", "rockylinux")])
-      ~image:generic_packages_image
   in
   let job_build_fedora_package_data : tezos_job =
     make_job_build_packages
@@ -209,7 +206,6 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
       ~script:"./scripts/ci/build-rpm-packages.sh zcash"
       ~matrix:(fedora_package_release_matrix pipeline_type)
       ~variables:(variables [("DISTRIBUTION", "fedora")])
-      ~image:generic_packages_image
   in
 
   (* These jobs create the rpm repository for the packages *)

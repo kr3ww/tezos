@@ -394,8 +394,7 @@ oc.build-debian:
   stage: build
   tags:
   - $TAGS
-  needs:
-  - oc.docker-build-debian-dependencies
+  needs: []
   dependencies: []
   timeout: 60 minutes
   cache:
@@ -437,12 +436,11 @@ oc.build-debian:
       - gcp_arm64
 
 oc.build-data_packages:
-  image: $DEP_IMAGE:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
+  image: ${GCP_PROTECTED_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE:master-352e1515
   stage: build
   tags:
   - $TAGS
-  needs:
-  - oc.docker-build-debian-dependencies
+  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -538,8 +536,7 @@ oc.build-ubuntu:
   stage: build
   tags:
   - $TAGS
-  needs:
-  - oc.docker-build-ubuntu-dependencies
+  needs: []
   dependencies: []
   timeout: 60 minutes
   cache:
