@@ -3513,6 +3513,7 @@ version = "0.1.0"
 dependencies = [
  "primitive-types",
  "tezos-evm-runtime-latest",
+ "thiserror 1.0.69",
 ]
 
 [[package]]

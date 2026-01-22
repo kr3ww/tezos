@@ -11,5 +11,6 @@ license = "MIT"
 [dependencies]
 tezos-evm-runtime.workspace = true
 primitive-types.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
