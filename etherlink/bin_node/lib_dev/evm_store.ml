@@ -1770,9 +1770,24 @@ module Blocks = struct
       "AURELIEN: Finding block with level %a\n%!"
       Ethereum_types.pp_quantity
       level ;
-    let* block_opt =
+    let*! block_res =
       with_connection store @@ fun conn ->
       Db.find_opt conn Q.Blocks.select_with_level level
+    in
+    let block_opt =
+      match block_res with
+      | Error e ->
+          Format.printf
+            "AURELIEN: Failed to get block1 %s: %a@. \n\n\n%!"
+            (Z.to_string (Ethereum_types.Qty.to_z level))
+            Error_monad.pp_print_trace
+            e ;
+          None
+      | Ok b ->
+          Format.printf
+            "AURELIEN: Successfully got block %s@. \n\n\n%!"
+            (Z.to_string (Ethereum_types.Qty.to_z level)) ;
+          b
     in
     Format.printf
       "AURELIEN: Found block_opt: %b\n\n\n\n%!"

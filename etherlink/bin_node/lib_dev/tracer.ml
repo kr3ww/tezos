@@ -338,68 +338,79 @@ let trace_block (module Exe : Evm_execution.S)
     "AURELIEN: Tracing block 3. block_number=%s \n%!"
     (Z.to_string (Ethereum_types.Qty.to_z block_number)) ;
   (* first get the transaction hashes *)
-  let* block =
+  let*! block_res =
     Block_storage.nth_block
       ~full_transaction_object:false
       (Ethereum_types.Qty.to_z block_number)
   in
-  Format.printf "AURELIEN: Tracing block 4. \n%!" ;
-  let hashes =
-    match block.transactions with
-    | TxHash hashes -> hashes
-    | TxFull _ -> assert false
-  in
-  Format.printf
-    "AURELIEN: Tracing block with %d transactions@. \n%!"
-    (List.length hashes) ;
-  if List.is_empty hashes then return []
-  else
-    (* then get the traces *)
-    let input = Tracer_types.input_rlp_encoder config in
-    let set_input state =
-      let* () =
-        check_tracer_activation
-          ~state
-          ~version:Tracer_types.(tracer_version_activation config.tracer)
+  match block_res with
+  | Error e ->
+      Format.printf
+        "AURELIEN: Failed to get block %s: %a@. \n%!"
+        (Z.to_string (Ethereum_types.Qty.to_z block_number))
+        Error_monad.pp_print_trace
+        e ;
+      return []
+  | Ok block ->
+      Format.printf "AURELIEN: Tracing block 4. \n%!" ;
+      let hashes =
+        match block.transactions with
+        | TxHash hashes -> hashes
+        | TxFull _ -> assert false
       in
-      let*! state =
-        Evm_state.modify
-          ~key:Durable_storage_path.Trace.input
-          ~value:input
-          state
-      in
-      return state
-    in
-    let* apply_result = Exe.replay ~alter_evm_state:set_input block_number in
-    let* traces =
-      match apply_result with
-      | Apply_failure -> tzfail Tracer_types.Trace_not_found
-      | Apply_success {evm_state; _} -> read_outputs config evm_state
-    in
-    (*Display traces*)
-    let _ = Format.printf "Traced %d transactions@." (List.length traces) in
-    let _ =
-      List.map
-        (function
-          | Tracer_types.CallTracerOutput o ->
-              Format.printf "%s" (Tracer_types.CallTracer.to_string o)
-          | _ -> assert false)
-        traces
-    in
-    (* Now assemble the hash and traces *)
-    List.combine
-      ~when_different_lengths:
-        [
-          Tracer_types.Inconsistent_traces
-            {
-              block = block_number;
-              nb_txs = List.length hashes;
-              nb_traces = List.length traces;
-            };
-        ]
-      hashes
-      traces
-    |> Lwt.return
+      Format.printf
+        "AURELIEN: Tracing block with %d transactions@. \n%!"
+        (List.length hashes) ;
+      if List.is_empty hashes then return []
+      else
+        (* then get the traces *)
+        let input = Tracer_types.input_rlp_encoder config in
+        let set_input state =
+          let* () =
+            check_tracer_activation
+              ~state
+              ~version:Tracer_types.(tracer_version_activation config.tracer)
+          in
+          let*! state =
+            Evm_state.modify
+              ~key:Durable_storage_path.Trace.input
+              ~value:input
+              state
+          in
+          return state
+        in
+        let* apply_result =
+          Exe.replay ~alter_evm_state:set_input block_number
+        in
+        let* traces =
+          match apply_result with
+          | Apply_failure -> tzfail Tracer_types.Trace_not_found
+          | Apply_success {evm_state; _} -> read_outputs config evm_state
+        in
+        (*Display traces*)
+        let _ = Format.printf "Traced %d transactions@." (List.length traces) in
+        let _ =
+          List.map
+            (function
+              | Tracer_types.CallTracerOutput o ->
+                  Format.printf "%s" (Tracer_types.CallTracer.to_string o)
+              | _ -> assert false)
+            traces
+        in
+        (* Now assemble the hash and traces *)
+        List.combine
+          ~when_different_lengths:
+            [
+              Tracer_types.Inconsistent_traces
+                {
+                  block = block_number;
+                  nb_txs = List.length hashes;
+                  nb_traces = List.length traces;
+                };
+            ]
+          hashes
+          traces
+        |> Lwt.return
 
 let trace_call (module Exe : Evm_execution.S) ~call ~block ~config =
   let open Lwt_result_syntax in
