@@ -396,7 +396,8 @@ impl BlockInProgress<Transaction, TransactionReceipt> {
 
         // account for transaction ticks
         self.add_ticks(tick_model::ticks_of_valid_transaction(
-            transaction,
+            transaction.data_size(),
+            transaction.is_ethereum(),
             estimated_ticks_used,
         ));
         // keep track of execution gas used

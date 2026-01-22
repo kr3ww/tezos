@@ -134,6 +134,17 @@ impl Transaction {
         }
     }
 
+    pub fn is_ethereum(&self) -> bool {
+        match &self.content {
+            TransactionContent::Ethereum(_) | TransactionContent::EthereumDelayed(_) => {
+                true
+            }
+            TransactionContent::Deposit(_)
+            | TransactionContent::FaDeposit(_)
+            | TransactionContent::TezosDelayed(_) => false,
+        }
+    }
+
     pub fn execution_gas_limit(&self, fees: &BlockFees) -> Result<u64, Error> {
         match &self.content {
             TransactionContent::Deposit(_) => Ok(XTZ_DEPOSIT_EXECUTION_COST),
