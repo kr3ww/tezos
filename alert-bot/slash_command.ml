@@ -241,7 +241,11 @@ struct
         ];
         [
           code "/alert list";
-          text ": get the list of alerts";
+          text ": get the list of alerts and their status";
+        ];
+        [
+          code "/alert list-config";
+          text ": get the list of configured alerts and their configuration";
         ];
       ];
       rich_paragraph [

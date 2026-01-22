@@ -346,8 +346,11 @@ let alert alert_id ~sender ~text =
             | None ->
                 true, []
             | Some last_sent ->
-                Time.Math.(now >= last_sent.timestamp + cooldown),
-                last_sent.messages
+                if Slack.User_ID.Map.is_empty last_sent.fixed_by then
+                  Time.Math.(now >= last_sent.timestamp + cooldown),
+                  last_sent.messages
+                else
+                  true, []
         in
         if not can_send then
           `rate_limited already_sent_messages
