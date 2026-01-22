@@ -93,7 +93,10 @@ let make_job_apt_repo ?rules ~__POS__ ~name ?(stage = Stages.publish)
     ~before_script:
       (before_script
          ~source_version:true
-         ["apt-get install -y --update apt-utils debsigs"])
+         [
+           "apt-get -o Acquire::http::Proxy=\"false\" install -y --update \
+            apt-utils debsigs";
+         ])
     ~variables
     script
 
