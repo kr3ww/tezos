@@ -274,6 +274,47 @@ let initialize_automaton ?canceler ?(synchronize = true) ~constants ~chain
   in
   return (automaton_state, level_state, round_state, loop_state)
 
+module Supervisor = struct
+  let run ~delay_between_restarts ~run_automaton cctxts =
+    let open Lwt_syntax in
+    let rec loop running_automatons pending_promises =
+      (* waits until one (or many) [pending_promises] gets fulfilled *)
+      let* fulfilled_promises, pending_promises =
+        Lwt.nchoose_split pending_promises
+      in
+      (* handle fulfilled promises *)
+      let running_automatons, pending_promises =
+        List.fold_left
+          (fun (running_automatons, pending_promises) fulfilled_promise ->
+            match fulfilled_promise with
+            | `Start cctxt ->
+                let promise =
+                  (* promise that resolves to (`Crash cctxt)
+                     when [run_automaton cctxt] resumes *)
+                  let* res = run_automaton cctxt in
+                  return (`Crash (cctxt, res))
+                in
+                (succ running_automatons, promise :: pending_promises)
+            | `Crash (cctxt, _res) ->
+                let promise =
+                  (* promise that resolves to (`Start cctxt)
+                     after [delay_between_restarts] seconds *)
+                  let* () = Lwt_unix.sleep delay_between_restarts in
+                  return (`Start cctxt)
+                in
+                (pred running_automatons, promise :: pending_promises))
+          (running_automatons, pending_promises)
+          fulfilled_promises
+      in
+      (* We deliberately shutdown the baker when all automatons are
+         simultaneously waiting for a restart. This is done in order to escalate
+         the situation and draw attention to it. *)
+      if running_automatons <= 0 then return_unit
+      else loop running_automatons pending_promises
+    in
+    loop 0 (List.map (fun cctxt -> return (`Start cctxt)) cctxts)
+end
+
 let run (cctxt : Protocol_client_context.full) ?dal_node_rpc_ctxt ?canceler
     ?(stop_on_event = fun _ -> false)
     ?(on_error = fun _ -> Lwt_result_syntax.return_unit) ?constants ~chain
@@ -307,41 +348,6 @@ let run (cctxt : Protocol_client_context.full) ?dal_node_rpc_ctxt ?canceler
           in
           Lwt.return_unit))
     canceler ;
-  let* global_state =
-    create_initial_global_state
-      cctxt
-      ?dal_node_rpc_ctxt
-      ~constants
-      ~chain
-      ~dal_attestable_slots_worker
-      config
-      delegates
-  in
-  let*? round_durations = create_round_durations constants in
-  (* Additional nodes connected to the baker *)
-  let* automaton_states =
-    let extra_cctxts : Protocol_client_context.full list =
-      List.map (switch_node_endpoint cctxt) config.extra_nodes
-    in
-    List.map_es
-      (fun cctxt ->
-        let* automaton_state, level_state, round_state, loop_state =
-          initialize_automaton
-            ?canceler
-            ~constants
-            ~chain
-            ~cache
-            ~chain_id
-            global_state
-            config
-            delegates
-            round_durations
-            cctxt
-        in
-        return
-          ({global_state; automaton_state; level_state; round_state}, loop_state))
-      (cctxt :: extra_cctxts)
-  in
   let _ =
     register_dal_profiles
       cctxt
@@ -390,6 +396,17 @@ let run (cctxt : Protocol_client_context.full) ?dal_node_rpc_ctxt ?canceler
       initial_state.automaton_state.operation_worker
   in
 *)
+  let* global_state =
+    create_initial_global_state
+      cctxt
+      ?dal_node_rpc_ctxt
+      ~constants
+      ~chain
+      ~dal_attestable_slots_worker
+      config
+      delegates
+  in
+  let*? round_durations = create_round_durations constants in
   let on_error err =
     let*! () = Events.(emit error_while_baking err) in
     (* TODO: https://gitlab.com/tezos/tezos/-/issues/7393
@@ -403,22 +420,40 @@ let run (cctxt : Protocol_client_context.full) ?dal_node_rpc_ctxt ?canceler
   () [@profiler.stop] ;
   () [@profiler.overwrite Profiler.reset_block_section (profiler_section, [])] ;
 *)
-  protect
-    ~on_error:(fun err ->
-      let*! _ = Option.iter_es Lwt_canceler.cancel canceler in
-      Lwt.return_error err)
-    (fun () ->
-      let* _ignored_event =
-        List.map_ep
-          (fun (initial_state, loop_state) ->
-            let*? initial_event = compute_bootstrap_event initial_state in
-            automaton_loop
-              ~stop_on_event
-              ~config
-              ~on_error
-              loop_state
-              initial_state
-              initial_event)
-          automaton_states
-      in
-      return_unit)
+  (* Additional nodes connected to the baker *)
+  let extra_cctxts : Protocol_client_context.full list =
+    List.map (switch_node_endpoint cctxt) config.extra_nodes
+  in
+  let run_automaton cctxt =
+    let* automaton_state, level_state, round_state, loop_state =
+      initialize_automaton
+        ?canceler
+        ~constants
+        ~chain
+        ~cache
+        ~chain_id
+        global_state
+        config
+        delegates
+        round_durations
+        cctxt
+    in
+    let initial_state =
+      {global_state; automaton_state; level_state; round_state}
+    in
+    let*? initial_event = compute_bootstrap_event initial_state in
+    automaton_loop
+      ~stop_on_event
+      ~config
+      ~on_error
+      loop_state
+      initial_state
+      initial_event
+  in
+  let*! _ =
+    Supervisor.run
+      ~delay_between_restarts:20.
+      ~run_automaton
+      (cctxt :: extra_cctxts)
+  in
+  return_unit
