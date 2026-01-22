@@ -34,10 +34,11 @@ use tezos_evm_logging::{log, tracing::instrument, Level};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup_host::runtime::RuntimeError;
-use tezosx_interfaces::{RuntimeId, RuntimeInterface};
+use tezosx_interfaces::{Registry, RuntimeId, RuntimeInterface};
 use tezosx_tezos_runtime::TezosRuntime;
 
 pub struct EtherlinkVMDB<'a, Host: Runtime> {
+    pub registry: &'a Registry<Host>,
     /// Runtime host
     pub host: &'a mut Host,
     /// Constants for the current block
@@ -64,10 +65,15 @@ enum AccountState {
 
 impl<'a, Host: Runtime> EtherlinkVMDB<'a, Host> {
     #[instrument(skip_all)]
-    pub fn new(host: &'a mut Host, block: &'a BlockConstants) -> Result<Self, Error> {
+    pub fn new(
+        host: &'a mut Host,
+        registry: &'a Registry<Host>,
+        block: &'a BlockConstants,
+    ) -> Result<Self, Error> {
         let system = StorageAccount::from_address(&Address::ZERO)?;
         Ok(EtherlinkVMDB {
             host,
+            registry,
             block,
             commit_status: true,
             withdrawals: vec![],
@@ -265,6 +271,7 @@ impl<Host: Runtime> DatabasePrecompileStateChanges for EtherlinkVMDB<'_, Host> {
                     "insufficient balance for transfer to runtime".to_string(),
                 )
             })?;
+
         let runtime = TezosRuntime {};
         let alias = match get_alias(self.host, &source, RuntimeId::Tezos)? {
             Some(alias) => runtime.decode_address(&alias).map_err(|e| {

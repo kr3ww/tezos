@@ -22,6 +22,11 @@ pub struct Registry<Host: Runtime> {
 }
 
 impl<Host: Runtime> Registry<Host> {
+    pub fn new() -> Self {
+        Registry {
+            runtimes: HashMap::new(),
+        }
+    }
     pub fn push_runtime(
         &mut self,
         runtime_id: RuntimeId,

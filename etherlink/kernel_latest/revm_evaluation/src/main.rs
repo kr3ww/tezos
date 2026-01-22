@@ -29,6 +29,7 @@ use std::{
 use structopt::StructOpt;
 use tezos_ethereum::block::{BlockConstants, BlockFees};
 use tezos_evm_runtime::runtime::Runtime;
+use tezosx_interfaces::Registry;
 
 mod deserializer;
 mod evalhost;
@@ -353,6 +354,7 @@ pub fn main() {
     };
 
     let mut host = prepare_host();
+    let registry = Registry::new();
 
     for NamedFixture { path, fixtures } in fixtures {
         write_out!(output_file, "---------- Test file: {:?} ----------", path);
@@ -405,6 +407,7 @@ pub fn main() {
 
                     let execution_result = run_transaction(
                         &mut host,
+                        &registry,
                         spec_id,
                         &block_constants,
                         None,

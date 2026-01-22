@@ -39,6 +39,7 @@ use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
+use tezosx_interfaces::Registry;
 
 #[derive(Debug, PartialEq)]
 pub struct ProxyInboxContent {
@@ -449,7 +450,8 @@ fn read_and_dispatch_input<
             // kernel enters in simulation mode, reading will be done by the
             // simulation and all the previous and next transactions are
             // discarded.
-            chain_configuration.start_simulation_mode(host)?;
+            let registry = Registry::new();
+            chain_configuration.start_simulation_mode(host, &registry)?;
             Ok(ReadStatus::FinishedIgnore)
         }
         InputResult::Input(input) => {

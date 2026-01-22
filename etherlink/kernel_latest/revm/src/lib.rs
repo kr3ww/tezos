@@ -35,6 +35,7 @@ use tezos_evm_logging::{
 };
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_host::runtime::RuntimeError;
+use tezosx_interfaces::Registry;
 use thiserror::Error;
 
 pub mod helpers;
@@ -317,6 +318,7 @@ fn execute_transaction<'a, Host: Runtime>(
 #[instrument(skip_all)]
 pub fn run_transaction<'a, Host: Runtime>(
     host: &'a mut Host,
+    registry: &'a Registry<Host>,
     spec_id: SpecId,
     block_constants: &'a BlockConstants,
     transaction_hash: Option<[u8; TRANSACTION_HASH_SIZE]>,
@@ -343,7 +345,7 @@ pub fn run_transaction<'a, Host: Runtime>(
         block_constants.chain_id.as_u64(),
     )?;
 
-    let db = EtherlinkVMDB::new(host, block_constants)?;
+    let db = EtherlinkVMDB::new(host, registry, block_constants)?;
 
     if let Some(tracer_input) = tracer_input {
         let mut evm = evm_inspect(
@@ -437,7 +439,7 @@ mod test {
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_protocol::contract::Contract;
     use tezos_smart_rollup_host::runtime::Runtime;
-    use tezosx_interfaces::RuntimeInterface;
+    use tezosx_interfaces::{Registry, RuntimeInterface};
     use tezosx_tezos_runtime::TezosRuntime;
     use utilities::{
         block_constants_with_fees, block_constants_with_no_fees, DEFAULT_SPEC_ID,
@@ -554,8 +556,10 @@ mod test {
         assert_eq!(caller_info.balance, U256::MAX);
         assert_eq!(destination_info.balance, U256::ZERO);
 
+        let registry = Registry::new();
         let execution_result = run_transaction(
             &mut host,
+            &registry,
             DEFAULT_SPEC_ID,
             &block_constants,
             None,
@@ -636,8 +640,10 @@ mod test {
         assert_eq!(caller_info.balance, U256::MAX);
         assert_eq!(destination_info.balance, U256::ZERO);
 
+        let registry = Registry::new();
         let execution_result = run_transaction(
             &mut host,
+            &registry,
             DEFAULT_SPEC_ID,
             &block_constants,
             None,
@@ -701,8 +707,10 @@ mod test {
         })
         .abi_encode();
 
+        let registry = Registry::new();
         let execution_result = run_transaction(
             &mut host,
+            &registry,
             DEFAULT_SPEC_ID,
             &block_constants,
             None,
@@ -783,8 +791,10 @@ mod test {
 
         contract_account.set_info(&mut host, contract_info).unwrap();
 
+        let registry = Registry::new();
         let execution_result = run_transaction(
             &mut host,
+            &registry,
             DEFAULT_SPEC_ID,
             &block_constants,
             None,
@@ -838,8 +848,10 @@ mod test {
             .set_info_without_code(&mut host, caller_info)
             .unwrap();
 
+        let registry = Registry::new();
         let result = run_transaction(
             &mut host,
+            &registry,
             DEFAULT_SPEC_ID,
             &block_constants,
             None,
@@ -927,11 +939,13 @@ mod test {
         let calldata = "0xcda4fee200000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000024747a316670356e63446d7159775943353638665245597a3969775154674751754b5a715800000000000000000000000000000000000000000000000000000000";
         let withdrawn_amount = U256::from(1_000_000_000_000u64);
 
+        let registry = Registry::new();
         let ExecutionOutcome {
             result,
             withdrawals,
         } = run_transaction(
             &mut host,
+            &registry,
             DEFAULT_SPEC_ID,
             &block_constants,
             None,
@@ -1009,8 +1023,10 @@ mod test {
             })
             .abi_encode();
 
+        let registry = Registry::new();
         let ExecutionOutcome { result, .. } = run_transaction(
             &mut host,
+            &registry,
             DEFAULT_SPEC_ID,
             &block_constants,
             None,
@@ -1070,8 +1086,10 @@ mod test {
             .set_info_without_code(&mut host, caller_info)
             .unwrap();
 
+        let registry = Registry::new();
         let result_create = run_transaction(
             &mut host,
+            &registry,
             DEFAULT_SPEC_ID,
             &block_constants,
             None,
@@ -1099,8 +1117,10 @@ mod test {
             other => panic!("ERROR: ended up in {other:?}"),
         };
 
+        let registry = Registry::new();
         let result_call = run_transaction(
             &mut host,
+            &registry,
             DEFAULT_SPEC_ID,
             &block_constants,
             None,
@@ -1139,8 +1159,10 @@ mod test {
         let caller =
             Address::from_hex("1111111111111111111111111111111111111111").unwrap();
         // Deploy the CallAndRevert contract
+        let registry = Registry::new();
         let result_create = run_transaction(
             &mut host,
+            &registry,
             DEFAULT_SPEC_ID,
             &block_constants,
             None,
@@ -1216,12 +1238,14 @@ mod test {
             .set_info_without_code(&mut host, caller_info)
             .unwrap();
 
+        let registry = Registry::new();
         // Call the CallAndRevert contract with the calldata for FAWithdrawal
         let ExecutionOutcome {
             result,
             withdrawals: _,
         } = run_transaction(
             &mut host,
+            &registry,
             DEFAULT_SPEC_ID,
             &block_constants,
             None,
@@ -1274,8 +1298,10 @@ mod test {
         let caller =
             Address::from_hex("1111111111111111111111111111111111111111").unwrap();
         // Deploy the CreateAndRevert contract
+        let registry = Registry::new();
         let result_create = run_transaction(
             &mut host,
+            &registry,
             DEFAULT_SPEC_ID,
             &block_constants,
             None,
@@ -1307,12 +1333,14 @@ mod test {
                 bytecode: Bytes::from_hex("0x6080604052348015600e575f5ffd5b50606a80601a5f395ff3fe6080604052348015600e575f5ffd5b50600436106026575f3560e01c80636b59084d14602a575b5f5ffd5b60306032565b005b56fea2646970667358221220e7c453431baacca104fa0d26c8d9fb06266545148b18a79c3ed740ce52d16a0a64736f6c634300081e0033").unwrap()
             });
 
+        let registry = Registry::new();
         // Call the CallAndRevert contract with the calldata for FAWithdrawal
         let ExecutionOutcome {
             result,
             withdrawals: _,
         } = run_transaction(
             &mut host,
+            &registry,
             DEFAULT_SPEC_ID,
             &block_constants,
             None,
@@ -1385,8 +1413,10 @@ mod test {
 
         // Claim deposit with id 2 (wrong id), revert is expected
 
+        let registry = Registry::new();
         run_transaction(
             &mut host,
+            &registry,
             DEFAULT_SPEC_ID,
             &block_constants,
             None,
@@ -1444,8 +1474,10 @@ mod test {
         assert_eq!(caller_info.balance, U256::MAX);
         assert_eq!(destination_info.balance, U256::ZERO);
 
+        let registry = Registry::new();
         let result = run_transaction(
             &mut host,
+            &registry,
             DEFAULT_SPEC_ID,
             &block_constants,
             None,
@@ -1488,8 +1520,10 @@ mod test {
             ticketHash: Default::default(),
         };
 
+        let registry = Registry::new();
         let outcome = run_transaction(
             &mut host,
+            &registry,
             DEFAULT_SPEC_ID,
             &block_constants,
             None,
@@ -1509,6 +1543,7 @@ mod test {
 
         let outcome = run_transaction(
             &mut host,
+            &registry,
             DEFAULT_SPEC_ID,
             &block_constants,
             None,
@@ -1571,6 +1606,7 @@ mod test {
         use tezos_smart_rollup_encoding::michelson::{
             ticket::FA2_1Ticket, MichelsonOption, MichelsonPair,
         };
+        use tezosx_interfaces::Registry;
         use StaticCaller::makeStaticCallCall;
 
         use crate::{
@@ -1682,8 +1718,10 @@ mod test {
                     },
                 )
                 .unwrap();
+            let registry = Registry::new();
             let outcome = run_transaction(
                 host,
+                &registry,
                 DEFAULT_SPEC_ID,
                 &block_constants_with_no_fees(),
                 None,
@@ -1711,8 +1749,10 @@ mod test {
                     },
                 )
                 .unwrap();
+            let registry = Registry::new();
             run_transaction(
                 host,
+                &registry,
                 DEFAULT_SPEC_ID,
                 &block_constants_with_no_fees(),
                 None,
@@ -1751,8 +1791,10 @@ mod test {
                     },
                 )
                 .unwrap();
+            let registry = Registry::new();
             run_transaction(
                 host,
+                &registry,
                 DEFAULT_SPEC_ID,
                 &block_constants_with_no_fees(),
                 None,
@@ -1784,8 +1826,10 @@ mod test {
                     },
                 )
                 .unwrap();
+            let registry = Registry::new();
             let result_create = run_transaction(
                 host,
+                &registry,
                 DEFAULT_SPEC_ID,
                 &block_constants_with_no_fees(),
                 None,
@@ -2464,8 +2508,10 @@ mod test {
 
         contract_account.set_info(&mut host, contract_info).unwrap();
 
+        let registry = Registry::new();
         let execution_result = run_transaction(
             &mut host,
+            &registry,
             DEFAULT_SPEC_ID,
             &block_constants,
             None,

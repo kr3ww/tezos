@@ -40,7 +40,7 @@ use tezos_tezlink::operation_result::{
     TransferTarget,
 };
 use tezos_tracing::trace_kernel;
-use tezosx_interfaces::RuntimeId;
+use tezosx_interfaces::{Registry, RuntimeId};
 use tezosx_tezos_runtime::TezosRuntime;
 
 use crate::apply::{pure_xtz_deposit, ExecutionResult, TransactionResult};
@@ -390,6 +390,7 @@ pub struct DepositResult<Outcome> {
 #[trace_kernel]
 pub fn apply_tezosx_xtz_deposit<Host: Runtime>(
     host: &mut Host,
+    registry: &Registry<Host>,
     deposit: &Deposit,
     block_constants: &BlockConstants,
     transaction_hash: [u8; TRANSACTION_HASH_SIZE],
@@ -401,6 +402,7 @@ pub fn apply_tezosx_xtz_deposit<Host: Runtime>(
         DepositReceiver::Ethereum(_) => {
             let execution_outcome = pure_xtz_deposit(
                 host,
+                registry,
                 deposit,
                 block_constants,
                 transaction_hash,
@@ -569,6 +571,7 @@ mod tests {
         ticket::FA2_1Ticket, MichelsonNat, MichelsonOption, MichelsonPair,
     };
     use tezos_smart_rollup_encoding::michelson::MichelsonBytes;
+    use tezosx_interfaces::Registry;
 
     use crate::{
         apply::{ExecutionResult, TransactionResult},
@@ -774,6 +777,7 @@ mod tests {
     #[test]
     fn deposit_execution_outcome_contains_event() {
         let mut host = MockKernelHost::default();
+        let registry = &Registry::new();
         init_precompile_bytecodes(&mut host).unwrap();
 
         let deposit = dummy_deposit();
@@ -781,6 +785,7 @@ mod tests {
         let limits = EvmLimits::default();
         let execution_result = apply_tezosx_xtz_deposit(
             &mut host,
+            registry,
             &deposit,
             &BlockConstants::first_block(
                 U256::zero(),
@@ -825,6 +830,7 @@ mod tests {
     #[test]
     fn deposit_execution_fails_due_to_balance_overflow() {
         let mut host = MockKernelHost::default();
+        let registry = &Registry::new();
         init_precompile_bytecodes(&mut host).unwrap();
 
         let mut deposit = dummy_deposit();
@@ -833,6 +839,7 @@ mod tests {
         let limits = EvmLimits::default();
         let execution_result = apply_tezosx_xtz_deposit(
             &mut host,
+            registry,
             &deposit,
             &BlockConstants::first_block(
                 U256::zero(),
@@ -864,6 +871,7 @@ mod tests {
 
         let execution_result = apply_tezosx_xtz_deposit(
             &mut host,
+            registry,
             &deposit,
             &BlockConstants::first_block(
                 U256::zero(),

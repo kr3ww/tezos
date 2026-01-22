@@ -1171,6 +1171,7 @@ dependencies = [
  "tezos-smart-rollup-host",
  "tezos-smart-rollup-mock",
  "tezos_ethereum_latest",
+ "tezosx-interfaces",
  "thiserror 1.0.69",
  "walkdir",
 ]
@@ -2563,6 +2564,7 @@ dependencies = [
  "tezos-smart-rollup-core",
  "tezos-smart-rollup-host",
  "tezos_ethereum_latest",
+ "tezosx-interfaces",
 ]
 
 [[package]]
