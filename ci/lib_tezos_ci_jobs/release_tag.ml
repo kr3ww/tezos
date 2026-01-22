@@ -316,51 +316,54 @@ let octez_jobs ?(test = false) ?(major = true) release_tag_pipeline_type =
       ~stage:Stages.build
       monitoring_child_pipeline
   in
-  [
-    (* Stage: start *)
-    job_datadog_pipeline_trace;
-    (* Stage: build *)
-    job_static_x86_64_release;
-    job_static_arm64_release;
-    job_docker_amd64;
-    job_docker_arm64;
-    job_build_homebrew_release;
-    job_docker_merge;
-    job_gitlab_release_or_publish;
-    job_trigger_monitoring;
-  ]
-  @ jobs_debian_repository
-  (* Include components release jobs only if this is a major release. *)
-  @ (if not major then []
-     else
-       match (test, release_tag_pipeline_type) with
-       | false, (Release_tag | Beta_release_tag | Non_release_tag) ->
-           Cacio.get_global_release_jobs ()
-       | true, (Release_tag | Beta_release_tag | Non_release_tag) ->
-           Cacio.get_global_test_release_jobs ()
-       | true, Schedule_test -> Cacio.get_global_scheduled_test_release_jobs ()
-       | false, Schedule_test ->
-           failwith
-             "test = false is inconsistent with release_tag_pipeline_type = \
-              Schedule_test")
-  @
-  match (test, release_tag_pipeline_type) with
-  | false, Release_tag ->
-      [job_opam_release (); job_release_page; job_dispatch_call]
-  | true, Release_tag ->
-      [
-        (* This job normally runs in the {!Octez_latest_release} pipeline
+  ignore
+    ([
+       (* Stage: start *)
+       job_datadog_pipeline_trace;
+       (* Stage: build *)
+       job_static_x86_64_release;
+       job_static_arm64_release;
+       job_docker_amd64;
+       job_docker_arm64;
+       job_build_homebrew_release;
+       job_docker_merge;
+       job_gitlab_release_or_publish;
+       job_trigger_monitoring;
+     ]
+    @ jobs_debian_repository
+    (* Include components release jobs only if this is a major release. *)
+    @ (if not major then []
+       else
+         match (test, release_tag_pipeline_type) with
+         | false, (Release_tag | Beta_release_tag | Non_release_tag) ->
+             Cacio.get_global_release_jobs ()
+         | true, (Release_tag | Beta_release_tag | Non_release_tag) ->
+             Cacio.get_global_test_release_jobs ()
+         | true, Schedule_test ->
+             Cacio.get_global_scheduled_test_release_jobs ()
+         | false, Schedule_test ->
+             failwith
+               "test = false is inconsistent with release_tag_pipeline_type = \
+                Schedule_test")
+    @
+    match (test, release_tag_pipeline_type) with
+    | false, Release_tag ->
+        [job_opam_release (); job_release_page; job_dispatch_call]
+    | true, Release_tag ->
+        [
+          (* This job normally runs in the {!Octez_latest_release} pipeline
            that is triggered manually after a release is made. However, to
            make release testing easier, we include it here directly. Thus,
            release testers are not required to trigger two separate pipelines
            (indeed, the second `latest_release_test` pipeline is rarely tested). *)
-        job_promote_to_latest_test;
-        job_opam_release ~dry_run:true ();
-        job_release_page;
-      ]
-  | false, Beta_release_tag -> [job_release_page; job_dispatch_call]
-  | true, Beta_release_tag -> [job_release_page]
-  | _ -> []
+          job_promote_to_latest_test;
+          job_opam_release ~dry_run:true ();
+          job_release_page;
+        ]
+    | false, Beta_release_tag -> [job_release_page; job_dispatch_call]
+    | true, Beta_release_tag -> [job_release_page]
+    | _ -> []) ;
+  jobs_debian_repository
 
 let octez_packaging_revision_jobs =
   [(* Stage: start *) job_datadog_pipeline_trace]
