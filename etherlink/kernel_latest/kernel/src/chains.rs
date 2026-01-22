@@ -40,6 +40,7 @@ use tezos_execution::{
 };
 use tezos_smart_rollup::{outbox::OutboxQueue, types::Timestamp};
 use tezos_smart_rollup_host::path::{Path, RefPath};
+use tezos_tezlink::protocol::TARGET_TEZOS_PROTOCOL;
 use tezos_tezlink::{
     block::{AppliedOperation, TezBlock},
     operation::{ManagerOperation, ManagerOperationContent, Operation},
@@ -257,6 +258,7 @@ impl ChainHeaderTrait for crate::blueprint_storage::TezBlockHeader {
     fn genesis_header() -> Self {
         Self {
             hash: TezBlock::genesis_block_hash(),
+            next_protocol: TARGET_TEZOS_PROTOCOL,
         }
     }
 }
@@ -310,6 +312,7 @@ pub trait ChainConfigTrait: Debug {
         tracer_input: Option<TracerInput>,
         da_fee_per_byte: U256,
         coinbase: H160,
+        chain_header: Self::ChainHeader,
     ) -> anyhow::Result<BlockComputationResult>;
 
     fn start_simulation_mode(&self, host: &mut impl Runtime) -> anyhow::Result<()>;
@@ -378,6 +381,7 @@ impl ChainConfigTrait for EvmChainConfig {
         tracer_input: Option<TracerInput>,
         da_fee_per_byte: U256,
         coinbase: H160,
+        _chain_header: Self::ChainHeader,
     ) -> anyhow::Result<BlockComputationResult> {
         log!(host, Debug, "Computing the BlockInProgress for Etherlink");
 
@@ -540,6 +544,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
         _tracer_input: Option<TracerInput>,
         _da_fee_per_byte: U256,
         _coinbase: H160,
+        chain_header: Self::ChainHeader,
     ) -> anyhow::Result<BlockComputationResult> {
         log!(
             host,
@@ -662,6 +667,8 @@ impl ChainConfigTrait for MichelsonChainConfig {
 
         // Create a Tezos block from the block in progress
         let tezblock = TezBlock::new(
+            chain_header.next_protocol,
+            TARGET_TEZOS_PROTOCOL,
             level,
             block_in_progress.timestamp,
             block_in_progress.parent_hash,

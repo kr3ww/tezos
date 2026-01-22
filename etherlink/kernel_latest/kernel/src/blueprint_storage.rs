@@ -34,6 +34,7 @@ use tezos_smart_rollup_host::path::*;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_storage::{read_rlp, store_read_slice, store_rlp};
 use tezos_tezlink::block::TezBlock;
+use tezos_tezlink::protocol::Protocol;
 
 pub const EVM_BLUEPRINTS: RefPath = RefPath::assert_from(b"/evm/blueprints");
 
@@ -132,6 +133,7 @@ pub struct BlockHeader<H> {
 #[derive(PartialEq, Debug, Clone)]
 pub struct TezBlockHeader {
     pub hash: H256,
+    pub next_protocol: Protocol,
 }
 
 #[derive(PartialEq, Debug, Clone)]
@@ -163,7 +165,10 @@ impl From<TezBlock> for BlockHeader<ChainHeader> {
                 number: block.number.into(),
                 timestamp: block.timestamp,
             },
-            chain_header: ChainHeader::Tez(TezBlockHeader { hash: block.hash.0 }),
+            chain_header: ChainHeader::Tez(TezBlockHeader {
+                hash: block.hash.0,
+                next_protocol: block.next_protocol,
+            }),
         }
     }
 }
@@ -394,18 +399,27 @@ impl Decodable for EVMBlockHeader {
 
 impl Encodable for TezBlockHeader {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
-        let Self { hash } = self;
-        stream.begin_list(1);
+        let Self {
+            hash,
+            next_protocol,
+        } = self;
+        stream.begin_list(2);
         stream.append(hash);
+        stream.append(next_protocol);
     }
 }
 
 impl Decodable for TezBlockHeader {
     fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
-        rlp_helpers::check_list(decoder, 1)?;
+        rlp_helpers::check_list(decoder, 2)?;
         let mut it = decoder.iter();
         let hash = decode_field(&rlp_helpers::next(&mut it)?, "hash")?;
-        Ok(Self { hash })
+        let next_protocol: Protocol =
+            decode_field(&rlp_helpers::next(&mut it)?, "protocol")?;
+        Ok(Self {
+            hash,
+            next_protocol,
+        })
     }
 }
 
@@ -446,7 +460,7 @@ impl<H: Decodable> Decodable for BlockHeader<H> {
         rlp_helpers::check_list(&decoder, 1)?; // Nesting added for forward-compatibility with multichain
         let mut it = decoder.iter();
         let chain_header =
-            rlp_helpers::decode_field(&rlp_helpers::next(&mut it)?, "block_header")?;
+            rlp_helpers::decode_field(&rlp_helpers::next(&mut it)?, "chain_header")?;
         Ok(Self {
             blueprint_header: BlueprintHeader { number, timestamp },
             chain_header,
@@ -917,6 +931,7 @@ mod tests {
     use tezos_ethereum::transaction::TRANSACTION_HASH_SIZE;
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_smart_rollup_encoding::public_key::PublicKey;
+    use tezos_tezlink::protocol::TARGET_TEZOS_PROTOCOL;
 
     fn test_invalid_sequencer_blueprint_is_removed(enable_dal: bool) {
         let mut host = MockKernelHost::default();
@@ -1131,6 +1146,7 @@ mod tests {
         };
         let tez_block_header = TezBlockHeader {
             hash: TezBlock::genesis_block_hash(),
+            next_protocol: TARGET_TEZOS_PROTOCOL,
         };
         let block_header = BlockHeader {
             blueprint_header,

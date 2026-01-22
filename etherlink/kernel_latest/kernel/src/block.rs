@@ -9,7 +9,7 @@ use crate::apply::{apply_transaction, ExecutionResult, WITHDRAWAL_OUTBOX_QUEUE};
 use crate::blueprint::Blueprint;
 use crate::blueprint_storage::{
     drop_blueprint, read_blueprint, read_current_block_header,
-    store_current_block_header, BlockHeader, ChainHeader,
+    store_current_block_header, BlockHeader, BlueprintHeader, ChainHeader,
 };
 use crate::chains::{ChainConfigTrait, ChainHeaderTrait, EvmLimits, TransactionTrait};
 use crate::configuration::ConfigurationMode;
@@ -214,14 +214,12 @@ enum BlueprintParsing<BIP> {
 
 pub fn bip_from_blueprint<Host: Runtime, ChainConfig: ChainConfigTrait>(
     host: &Host,
-    chain_config: &ChainConfig,
+    gas_price: U256,
     tick_counter: &TickCounter,
     next_bip_number: U256,
     hash: H256,
     blueprint: Blueprint<ChainConfig::Transaction>,
 ) -> BlockInProgress<ChainConfig::Transaction, ChainConfig::TransactionReceipt> {
-    let gas_price = chain_config.base_fee_per_gas(host, blueprint.timestamp);
-
     let bip = BlockInProgress::from_blueprint(
         blueprint,
         next_bip_number,
@@ -234,18 +232,9 @@ pub fn bip_from_blueprint<Host: Runtime, ChainConfig: ChainConfigTrait>(
     bip
 }
 
-#[cfg_attr(feature = "benchmark", inline(never))]
-fn next_bip_from_blueprints<Host: Runtime, ChainConfig: ChainConfigTrait>(
+fn retrieve_current_block_header_infos<Host: Runtime, ChainConfig: ChainConfigTrait>(
     host: &mut Host,
-    tick_counter: &TickCounter,
-    chain_config: &ChainConfig,
-    config: &mut Configuration,
-    kernel_upgrade: &Option<KernelUpgrade>,
-) -> anyhow::Result<
-    BlueprintParsing<
-        BlockInProgress<ChainConfig::Transaction, ChainConfig::TransactionReceipt>,
-    >,
-> {
+) -> (BlueprintHeader, ChainConfig::ChainHeader) {
     let (next_bip_number, timestamp, chain_header) = match read_current_block_header(host)
     {
         Err(_) => (
@@ -262,13 +251,41 @@ fn next_bip_from_blueprints<Host: Runtime, ChainConfig: ChainConfigTrait>(
             chain_header,
         ),
     };
-    log!(host, Debug, "Next blueprint number: {:?}", next_bip_number);
+    (
+        BlueprintHeader {
+            number: next_bip_number,
+            timestamp,
+        },
+        chain_header,
+    )
+}
+
+#[cfg_attr(feature = "benchmark", inline(never))]
+fn next_bip_from_blueprints<Host: Runtime, ChainConfig: ChainConfigTrait>(
+    host: &mut Host,
+    tick_counter: &TickCounter,
+    next_bip_info: &BlueprintHeader,
+    chain_header: &ChainConfig::ChainHeader,
+    base_fee_per_gas: U256,
+    config: &mut Configuration,
+    kernel_upgrade: &Option<KernelUpgrade>,
+) -> anyhow::Result<
+    BlueprintParsing<
+        BlockInProgress<ChainConfig::Transaction, ChainConfig::TransactionReceipt>,
+    >,
+> {
+    log!(
+        host,
+        Debug,
+        "Next blueprint number: {:?}",
+        next_bip_info.number
+    );
     let (blueprint, size) = read_blueprint::<_, ChainConfig>(
         host,
         config,
-        next_bip_number,
-        timestamp,
-        &chain_header,
+        next_bip_info.number,
+        next_bip_info.timestamp,
+        chain_header,
     )?;
     log!(host, Benchmarking, "Size of blueprint: {}", size);
     match blueprint {
@@ -281,14 +298,11 @@ fn next_bip_from_blueprints<Host: Runtime, ChainConfig: ChainConfigTrait>(
                     return Ok(BlueprintParsing::None);
                 }
             }
-            let bip: BlockInProgress<
-                ChainConfig::Transaction,
-                ChainConfig::TransactionReceipt,
-            > = bip_from_blueprint(
+            let bip = bip_from_blueprint::<Host, ChainConfig>(
                 host,
-                chain_config,
+                base_fee_per_gas,
                 tick_counter,
-                next_bip_number,
+                next_bip_info.number,
                 chain_header.hash(),
                 blueprint,
             );
@@ -459,23 +473,40 @@ pub fn produce<Host: Runtime, ChainConfig: ChainConfigTrait>(
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
 
     // Check if there's a BIP in storage to resume its execution
-    let (block_in_progress_provenance, block_in_progress) =
+    let (block_in_progress_provenance, block_in_progress, chain_header) =
         match ChainConfig::read_block_in_progress(&safe_host)? {
             Some(block_in_progress) => {
                 log!(safe_host, Debug, "Restauring BIP from storage.");
-                (BlockInProgressProvenance::Storage, block_in_progress)
+                let (_, chain_header) = retrieve_current_block_header_infos::<
+                    Host,
+                    ChainConfig,
+                >(safe_host.host);
+                (
+                    BlockInProgressProvenance::Storage,
+                    block_in_progress,
+                    chain_header,
+                )
             }
             None => {
                 // Using `safe_host.host` allows to escape from the failsafe storage, which is necessary
                 // because the sequencer pool address is located outside of `/evm/world_state`.
                 upgrade::possible_sequencer_upgrade(safe_host.host)?;
 
+                let (next_bip_info, chain_header) = retrieve_current_block_header_infos::<
+                    Host,
+                    ChainConfig,
+                >(safe_host.host);
+                let gas_price = chain_config
+                    .base_fee_per_gas(safe_host.host, next_bip_info.timestamp);
+
                 log!(safe_host, Debug, "Creating BIP from Blueprint.");
                 // Execute at most one of the stored blueprints
-                let block_in_progress = match next_bip_from_blueprints(
+                let block_in_progress = match next_bip_from_blueprints::<Host, ChainConfig>(
                     safe_host.host,
                     &tick_counter,
-                    chain_config,
+                    &next_bip_info,
+                    &chain_header,
+                    gas_price,
                     config,
                     &kernel_upgrade,
                 )? {
@@ -497,7 +528,11 @@ pub fn produce<Host: Runtime, ChainConfig: ChainConfigTrait>(
                 // We are going to execute a new block, we copy the storage to allow
                 // to revert if the block fails.
                 safe_host.start()?;
-                (BlockInProgressProvenance::Blueprint, *block_in_progress)
+                (
+                    BlockInProgressProvenance::Blueprint,
+                    *block_in_progress,
+                    chain_header,
+                )
             }
         };
 
@@ -512,6 +547,7 @@ pub fn produce<Host: Runtime, ChainConfig: ChainConfigTrait>(
         tracer_input,
         da_fee_per_byte,
         coinbase,
+        chain_header,
     );
 
     match computation_result {

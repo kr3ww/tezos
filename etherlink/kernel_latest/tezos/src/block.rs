@@ -4,7 +4,7 @@
 
 use crate::enc_wrappers::{BlockHash, BlockNumber, OperationHash};
 use crate::operation_result::OperationDataAndMetadata;
-use crate::protocol::{Protocol, TARGET_TEZOS_PROTOCOL};
+use crate::protocol::Protocol;
 use primitive_types::H256;
 use tezos_crypto_rs::blake2b::digest_256;
 use tezos_data_encoding::enc as tezos_enc;
@@ -57,6 +57,8 @@ impl TezBlock {
     }
 
     pub fn new(
+        protocol: Protocol,
+        next_protocol: Protocol,
         number: BlockNumber,
         timestamp: Timestamp,
         previous_hash: H256,
@@ -64,8 +66,8 @@ impl TezBlock {
     ) -> Result<Self, BinError> {
         let block = Self {
             version: BLOCK_VERSION,
-            protocol: TARGET_TEZOS_PROTOCOL,
-            next_protocol: TARGET_TEZOS_PROTOCOL,
+            protocol,
+            next_protocol,
             hash: BlockHash(H256::zero()), // Placeholder, will be computed
             number,
             timestamp,
