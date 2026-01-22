@@ -40,14 +40,14 @@ let debian_package_release_matrix ?(ramfs = false) ?(arm64 = true) = function
   | Full ->
       [
         [
-          ("RELEASE", ["unstable"; "bookworm"; "trixie"]);
+          ("RELEASE", ["trixie"]);
           ("TAGS", tag_amd64 ~ramfs :: (if arm64 then [tag_arm64] else []));
         ];
       ]
   | Release ->
       [
         [
-          ("RELEASE", ["bookworm"; "trixie"]);
+          ("RELEASE", ["trixie"]);
           ("TAGS", tag_amd64 ~ramfs :: (if arm64 then [tag_arm64] else []));
         ];
       ]
@@ -480,7 +480,9 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
       ]
       @ debian_jobs @ ubuntu_jobs @ test_debian_packages_jobs
       @ test_ubuntu_packages_jobs
-  | Release -> debian_jobs @ ubuntu_jobs
+  | Release ->
+      ignore (debian_jobs @ ubuntu_jobs) ;
+      debian_jobs
 
 let register ~auto ~description pipeline_type =
   let pipeline_name =

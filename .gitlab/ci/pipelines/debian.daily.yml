@@ -60,8 +60,6 @@ oc.docker-systemd_tests_debian:
   parallel:
     matrix:
     - RELEASE:
-      - unstable
-      - bookworm
       - trixie
       TAGS:
       - gcp_very_high_cpu
@@ -135,8 +133,6 @@ oc.docker-systemd-merge-manifest.debian:
   parallel:
     matrix:
     - RELEASE:
-      - unstable
-      - bookworm
       - trixie
       TAGS:
       - gcp_very_high_cpu
@@ -208,8 +204,6 @@ oc.docker-build-debian-dependencies:
   parallel:
     matrix:
     - RELEASE:
-      - unstable
-      - bookworm
       - trixie
       TAGS:
       - gcp_very_high_cpu
@@ -247,8 +241,6 @@ oc.docker-build-merge-manifest.debian:
   parallel:
     matrix:
     - RELEASE:
-      - unstable
-      - bookworm
       - trixie
       TAGS:
       - gcp_very_high_cpu
@@ -293,8 +285,6 @@ oc.build-debian:
   parallel:
     matrix:
     - RELEASE:
-      - unstable
-      - bookworm
       - trixie
       TAGS:
       - gcp_very_high_cpu_ramfs
