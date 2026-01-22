@@ -190,12 +190,16 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
     job
       ~__POS__
       ~name:"oc.build-data_packages"
-      ~image:Common.Packaging.build_dependency_image
+        (* e.g. us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry/tezos/tezos/build-debian-bookworm:master-352e1515 *)
+      ~image:
+        (Image.mk_external
+           ~image_path:
+             "${GCP_PROTECTED_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE:master-352e1515")
       ~stage:Stages.build
       ~variables:
         (Common.Packaging.make_variables
            [("DISTRIBUTION", "debian"); ("RELEASE", "trixie"); ("TAGS", "gcp")])
-      ~dependencies:(Dependent [Job job_merge_build_debian_dependencies])
+      ~dependencies:(Dependent [])
       ~tag:Dynamic
       ~artifacts:(artifacts ["packages/$DISTRIBUTION/$RELEASE"])
       [
