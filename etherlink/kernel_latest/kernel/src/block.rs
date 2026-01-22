@@ -612,13 +612,13 @@ pub fn produce<Host: Runtime, ChainConfig: ChainConfigTrait>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::block_storage;
     use crate::block_storage::internal_for_tests::{
         read_transaction_receipt, read_transaction_receipt_status,
     };
+    use crate::block_storage::{self, read_tezlink_current_block};
     use crate::blueprint::Blueprint;
-    use crate::blueprint_storage::store_inbox_blueprint;
     use crate::blueprint_storage::store_inbox_blueprint_by_number;
+    use crate::blueprint_storage::{store_inbox_blueprint, TezBlockHeader};
     use crate::chains::TezlinkContent;
     use crate::chains::TezlinkOperation;
     use crate::chains::{
@@ -642,6 +642,7 @@ mod tests {
     use tezos_crypto_rs::hash::ChainId;
     use tezos_crypto_rs::hash::HashTrait;
     use tezos_crypto_rs::hash::SecretKeyEd25519;
+    use tezos_data_encoding::nom::NomReader;
     use tezos_data_encoding::types::Narith;
     use tezos_ethereum::block::BlockFees;
     use tezos_ethereum::transaction::{
@@ -660,10 +661,10 @@ mod tests {
     use tezos_smart_rollup::types::PublicKey;
     use tezos_smart_rollup::types::PublicKeyHash;
     use tezos_smart_rollup_encoding::timestamp::Timestamp;
-    use tezos_smart_rollup_host::path::concat;
-    use tezos_smart_rollup_host::path::RefPath;
+    use tezos_smart_rollup_host::path::{concat, RefPath};
     use tezos_tezlink::operation::sign_operation;
     use tezos_tezlink::operation::Parameters;
+    use tezos_tezlink::protocol::Protocol;
 
     fn read_current_number(host: &impl Runtime) -> anyhow::Result<U256> {
         Ok(crate::blueprint_storage::read_current_blueprint_header(host)?.number)
@@ -1071,9 +1072,16 @@ mod tests {
     }
 
     #[test]
-    // Test if tezlink block production works
-    fn test_produce_tezlink_block() {
+    fn test_tezlink_upgrade_protocol() {
         let mut host = MockKernelHost::default();
+
+        fn read_protocol_and_next_protocol(tez_block: &[u8]) -> (Protocol, Protocol) {
+            let offset = tez_block.len() - 2;
+            let protocols = &tez_block[offset..];
+            let (next, protocol) = Protocol::nom_read(protocols).unwrap();
+            let (_, next_protocol) = Protocol::nom_read(next).unwrap();
+            (protocol, next_protocol)
+        }
 
         let chain_config = dummy_tez_config();
         let mut config = dummy_configuration();
@@ -1088,25 +1096,73 @@ mod tests {
         host.store_write_all(&path, &[4; 32])
             .expect("Write in durable storage should have succeeded");
 
+        // Store a dummy current header that have set the next protocol to Seoul
+        // So the first block produced by the first call to the produce function
+        // should generate a block on Tallinn.
+        let previous_block_header = BlockHeader {
+            blueprint_header: BlueprintHeader {
+                number: U256::zero(),
+                timestamp: Timestamp::from(0i64),
+            },
+            chain_header: ChainHeader::Tez(TezBlockHeader {
+                hash: TezBlock::genesis_block_hash(),
+                next_protocol: Protocol::T024,
+            }),
+        };
+        store_current_block_header(&mut host, &previous_block_header).unwrap();
+
         store_blueprints::<_, MichelsonChainConfig>(
             &mut host,
             vec![
-                tezlink_blueprint(vec![], Timestamp::from(0i64)),
+                tezlink_blueprint(vec![], Timestamp::from(1i64)), // The first blueprint is ignored as there is an already existing previous_block_header
                 tezlink_blueprint(vec![], Timestamp::from(1i64)),
-                tezlink_blueprint(vec![], Timestamp::from(10i64)),
+                tezlink_blueprint(vec![], Timestamp::from(1i64)),
+                tezlink_blueprint(vec![], Timestamp::from(1i64)),
             ],
         );
 
-        produce(&mut host, &chain_config, &mut config, None, None)
+        // The first block should be at the protocol Tallinn and next protocol is set to Seoul
+        let computation = produce(&mut host, &chain_config, &mut config, None, None)
             .expect("The block production should have succeeded.");
-        produce(&mut host, &chain_config, &mut config, None, None)
+        assert_eq!(ComputationResult::RebootNeeded, computation);
+
+        let block = read_tezlink_current_block(&mut host).unwrap();
+
+        let (protocol, next_protocol) = read_protocol_and_next_protocol(&block);
+
+        assert_eq!(Protocol::T024, protocol);
+        assert_eq!(Protocol::S023, next_protocol);
+
+        // The second block should be at the protocol Seoul and next protocol is set to Seoul
+        let computation = produce(&mut host, &chain_config, &mut config, None, None)
             .expect("The block production should have succeeded.");
-        produce(&mut host, &chain_config, &mut config, None, None)
+        assert_eq!(ComputationResult::RebootNeeded, computation);
+
+        let block = read_tezlink_current_block(&mut host).unwrap();
+
+        let (protocol, next_protocol) = read_protocol_and_next_protocol(&block);
+
+        assert_eq!(Protocol::S023, protocol);
+        assert_eq!(Protocol::S023, next_protocol);
+
+        // Make sure that the protocol stays at Seoul Seoul
+        let computation = produce(&mut host, &chain_config, &mut config, None, None)
             .expect("The block production should have succeeded.");
+        assert_eq!(ComputationResult::RebootNeeded, computation);
+
+        let block = read_tezlink_current_block(&mut host).unwrap();
+
+        let (protocol, next_protocol) = read_protocol_and_next_protocol(&block);
+
+        assert_eq!(Protocol::S023, protocol);
+        assert_eq!(Protocol::S023, next_protocol);
+
+        // Make sure that the computation of the kernel is ended and that all blueprints have been consumed
         let computation = produce(&mut host, &chain_config, &mut config, None, None)
             .expect("The block production should have succeeded.");
         assert_eq!(ComputationResult::Finished, computation);
-        assert_eq!(U256::from(2), read_current_number(&host).unwrap());
+
+        assert_eq!(U256::from(3), read_current_number(&host).unwrap());
     }
 
     #[test]
