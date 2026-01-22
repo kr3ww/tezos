@@ -128,48 +128,10 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
       ~matrix:(ubuntu_package_release_matrix pipeline_type)
   in
 
-  let make_job_docker_build_debian_dependencies =
-    make_docker_build_dependencies
-      ~base_image:
-        Images.Base_images.(
-          sf "%s/$DISTRIBUTION:$RELEASE-%s" path_prefix debian_version)
-      ~script:
-        [
-          "./scripts/ci/build-packages-dependencies.sh \
-           images/packages/debian-deps-build.Dockerfile";
-        ]
-  in
-  let job_docker_build_debian_dependencies : tezos_job =
-    make_job_docker_build_debian_dependencies
-      ~__POS__
-      ~name:"oc.docker-build-debian-dependencies"
-      ~distribution:"debian"
-      ~matrix:(debian_package_release_matrix pipeline_type)
-  in
-  let job_docker_build_ubuntu_dependencies : tezos_job =
-    make_job_docker_build_debian_dependencies
-      ~__POS__
-      ~name:"oc.docker-build-ubuntu-dependencies"
-      ~distribution:"ubuntu"
-      ~matrix:(ubuntu_package_release_matrix pipeline_type)
-  in
   let make_job_build_debian_packages =
     make_job_build_packages ~limit_dune_build_jobs
   in
   (* docker merge jobs *)
-  let job_merge_build_debian_dependencies =
-    make_job_merge_build_dependencies
-      ~distribution:"debian"
-      ~dependencies:(Dependent [Job job_docker_build_debian_dependencies])
-      ~matrix:(debian_package_release_matrix ~arm64:false pipeline_type)
-  in
-  let job_merge_build_ubuntu_dependencies =
-    make_job_merge_build_dependencies
-      ~distribution:"ubuntu"
-      ~dependencies:(Dependent [Job job_docker_build_ubuntu_dependencies])
-      ~matrix:(ubuntu_package_release_matrix ~arm64:false pipeline_type)
-  in
-
   let job_merge_systemd_test_debian_dependencies =
     make_job_merge_systemd_test_dependencies
       ~distribution:"debian"
@@ -451,22 +413,9 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
     ]
   in
   let debian_jobs =
-    [
-      job_docker_build_debian_dependencies;
-      job_merge_build_debian_dependencies;
-      job_build_debian_package;
-      job_build_data_packages;
-      job_apt_repo_debian;
-    ]
+    [job_build_debian_package; job_build_data_packages; job_apt_repo_debian]
   in
-  let ubuntu_jobs =
-    [
-      job_docker_build_ubuntu_dependencies;
-      job_merge_build_ubuntu_dependencies;
-      job_build_ubuntu_package;
-      job_apt_repo_ubuntu;
-    ]
-  in
+  let ubuntu_jobs = [job_build_ubuntu_package; job_apt_repo_ubuntu] in
   match pipeline_type with
   | Partial ->
       ([
