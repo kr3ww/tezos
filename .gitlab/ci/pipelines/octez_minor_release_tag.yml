@@ -400,7 +400,7 @@ oc.docker-build-merge-manifest.debian:
       - gcp_very_high_cpu
 
 oc.build-debian:
-  image: $DEP_IMAGE:${RELEASE}-${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
+  image: ${GCP_PROTECTED_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE:master-352e1515
   stage: build
   tags:
   - $TAGS
@@ -578,7 +578,7 @@ oc.docker-build-merge-manifest.ubuntu:
       - gcp_very_high_cpu
 
 oc.build-ubuntu:
-  image: $DEP_IMAGE:${RELEASE}-${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
+  image: ${GCP_PROTECTED_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE:master-352e1515
   stage: build
   tags:
   - $TAGS

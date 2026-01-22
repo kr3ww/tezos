@@ -104,7 +104,7 @@ oc.docker-build-merge-manifest.rockylinux:
       - gcp_very_high_cpu
 
 oc.build-rockylinux:
-  image: $DEP_IMAGE:${RELEASE}-${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
+  image: ${GCP_PROTECTED_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE:master-352e1515
   stage: build
   tags:
   - $TAGS
@@ -150,7 +150,7 @@ oc.build-rockylinux:
       - gcp_arm64
 
 oc.build-rockylinux-data:
-  image: $DEP_IMAGE:${RELEASE}-${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
+  image: ${GCP_PROTECTED_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE:master-352e1515
   stage: build
   tags:
   - $TAGS
@@ -301,7 +301,7 @@ oc.docker-build-merge-manifest.fedora:
       - gcp_very_high_cpu
 
 oc.build-fedora:
-  image: $DEP_IMAGE:${RELEASE}-${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
+  image: ${GCP_PROTECTED_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE:master-352e1515
   stage: build
   tags:
   - $TAGS
@@ -347,7 +347,7 @@ oc.build-fedora:
       - gcp_arm64
 
 oc.build-fedora-data:
-  image: $DEP_IMAGE:${RELEASE}-${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
+  image: ${GCP_PROTECTED_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE:master-352e1515
   stage: build
   tags:
   - $TAGS

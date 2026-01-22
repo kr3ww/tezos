@@ -453,7 +453,11 @@ module Packaging = struct
     job
       ~__POS__
       ~name
-      ~image:build_dependency_image
+        (* e.g. us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry/tezos/tezos/build-debian-bookworm:master-352e1515 *)
+      ~image:
+        (Image.mk_external
+           ~image_path:
+             "${GCP_PROTECTED_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE:master-352e1515")
       ~stage:Stages.build
       ~variables:
         (make_variables
