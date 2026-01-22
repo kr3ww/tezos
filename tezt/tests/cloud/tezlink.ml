@@ -534,14 +534,8 @@ let init_faucet_backend ~agent ~sequencer_endpoint ~faucet_private_key
 let init_bridge_frontend ~agent ~network ~l1_endpoint ~bridge_contract
     ~tzkt_api_url ~rollup ~bridge_proxy =
   let bridge_frontend_port = proxy_internal_port bridge_proxy in
-  let bridge_dir = "bridge-tezlink" in
-  (* Clone bridge frontend *)
-  let* () =
-    git_clone
-      agent
-      "https://github.com/luciano-fs/tezlink_deposit.git"
-      bridge_dir
-  in
+  let bridge_dir = "/tmp/front-ends/tezlink_deposit_bridge" in
+  let runner = Agent.runner agent in
   let* () =
     create_env_file
       ~agent
@@ -557,7 +551,39 @@ let init_bridge_frontend ~agent ~network ~l1_endpoint ~bridge_contract
   let* () =
     run_cmd agent (sf "cd %s && npm install && npm run build" bridge_dir)
   in
-  let runner = Agent.runner agent in
+  let bridge_dns =
+    match bridge_proxy with
+    | Proxy {dns_domain; _} -> dns_domain
+    | No_proxy _ -> Runner.address runner
+  in
+  let patch =
+    sf
+      {|
+diff --git a/front_ends/tezlink_deposit_bridge/vite.config.ts b/front_ends/tezlink_deposit_bridge/vite.config.ts
+index bd2ea66c283..70b54e68367 100644
+--- a/vite.config.ts
++++ b/vite.config.ts
+@@ -38,4 +38,7 @@ export default defineConfig({
+   define: {
+     global: "globalThis",
+   },
++  preview: {
++    allowedHosts: ["%s"],
++  },
+ });
+  |}
+      bridge_dns
+  in
+  (* Create a local patch file with its contents. *)
+  let patch_filename = Temp.file "tezlink_bridge.patch" in
+  let out_chan = Stdlib.open_out patch_filename in
+  let patch_ppf = Format.formatter_of_out_channel out_chan in
+  Format.pp_print_string patch_ppf patch ;
+  close_out out_chan ;
+  (* Apply the patch. *)
+  let* () =
+    run_cmd agent (sf "cd %s && git apply %s" bridge_dir patch_filename)
+  in
   Bridge_frontend_process.run
     ?runner
     ~path:bridge_dir
