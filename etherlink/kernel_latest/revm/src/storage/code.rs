@@ -36,7 +36,7 @@ const REFERENCE_PATH: RefPath = RefPath::assert_from(b"/ref_count");
 fn code_hash_path(code_hash: &B256) -> Result<OwnedPath, Error> {
     let code_hash_path_string = format!("/{code_hash:x}");
     OwnedPath::try_from(code_hash_path_string)
-        .map_err(|err| Error::Custom(err.to_string()))
+        .map_err(|err| Error::Storage(err.to_string()))
 }
 
 #[derive(Debug)]
@@ -103,7 +103,7 @@ impl CodeStorage {
         match host.store_read_all(&code_path) {
             Ok(code_bytes) => Bytecode::new_raw_checked(Bytes::from(code_bytes))
                 .map(Some)
-                .map_err(|err| Error::Custom(err.to_string())),
+                .map_err(|err| Error::Validation(err.to_string())),
             Err(RuntimeError::PathNotFound) => Ok(None),
             Err(err) => Err(Error::Runtime(err)),
         }

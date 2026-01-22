@@ -76,7 +76,7 @@ impl LayeredState {
             .unwrap_or_else(|| db.global_counter())?;
         let counter = returned
             .checked_add(U256::ONE)
-            .ok_or(Error::Custom("Global counter overflow".to_string()))?;
+            .ok_or(Error::Arithmetic("Global counter overflow".to_string()))?;
         self.etherlink_data.global_counter = Some(counter);
         self.entries.push(EtherlinkEntry::IncrementGlobalCounter);
         Ok(returned)
@@ -265,9 +265,8 @@ mod tests {
     use tezos_crypto_rs::{hash::ContractKt1Hash, public_key::PublicKey};
 
     use crate::{
-        custom, database::DatabasePrecompileStateChanges,
-        helpers::legacy::FaDepositWithProxy, layered_state::LayeredState,
-        precompiles::error::CustomPrecompileError,
+        database::DatabasePrecompileStateChanges, helpers::legacy::FaDepositWithProxy,
+        layered_state::LayeredState, precompiles::error::CustomPrecompileError, Error,
     };
 
     struct DummyDB;
@@ -299,7 +298,7 @@ mod tests {
                 ContractKt1Hash::from_base58_check(
                     "tz1fp5ncDmqYwYC568fREYz9iwQTgGQuKZqX",
                 )
-                .map_err(custom)?,
+                .map_err(|e| Error::Encoding(e.to_string()))?,
             )
         }
 

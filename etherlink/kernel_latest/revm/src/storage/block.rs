@@ -16,7 +16,7 @@ const MALFORMED_HASH_ERR: &str = "Malformed block hash";
 
 fn to_block_hash_path(block_number: u64) -> Result<OwnedPath, Error> {
     let path: Vec<u8> = format!("/evm/world_state/indexes/blocks/{block_number}").into();
-    OwnedPath::try_from(path).map_err(|err| Error::Custom(err.to_string()))
+    OwnedPath::try_from(path).map_err(|err| Error::Storage(err.to_string()))
 }
 
 /// Get block hash by block number.
@@ -27,7 +27,7 @@ pub fn get_block_hash(host: &impl Runtime, block_number: u64) -> Result<B256, Er
     if block_hash.len() == 32 {
         Ok(B256::from_slice(&block_hash))
     } else {
-        Err(Error::Custom(MALFORMED_HASH_ERR.to_owned()))
+        Err(Error::Validation(MALFORMED_HASH_ERR.to_owned()))
     }
 }
 
@@ -47,7 +47,7 @@ mod test {
         let path = to_block_hash_path(block_number).unwrap();
         host.store_write(&path, &[1; 31], 0).unwrap();
 
-        if let Err(Error::Custom(error)) = get_block_hash(&host, block_number) {
+        if let Err(Error::Validation(error)) = get_block_hash(&host, block_number) {
             if error != MALFORMED_HASH_ERR {
                 panic!(
                     "Wrong error, got \"{error}\" \

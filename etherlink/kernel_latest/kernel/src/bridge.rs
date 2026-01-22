@@ -428,7 +428,7 @@ pub fn apply_tezosx_xtz_deposit<Host: Runtime>(
                 .map_err(|_| crate::Error::InvalidConversion)?;
 
             match TezosRuntime::add_balance(host, pkh, U256::from(amount))
-                .map_err(|e| revm_etherlink::Error::Custom(e.to_string()))
+                .map_err(|e| revm_etherlink::Error::Storage(e.to_string()))
             {
                 Ok(()) => {
                     let execution_outcome = ExecutionOutcome {

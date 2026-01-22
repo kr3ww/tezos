@@ -150,7 +150,7 @@ impl Transaction {
         Ok(match &self.content {
             TransactionContent::Deposit(Deposit { receiver, .. }) => {
                 let receiver = receiver.to_h160().map_err(|_| {
-                    Error::Custom("Can't convert deposit receiver".to_owned())
+                    Error::Validation("Can't convert deposit receiver".to_owned())
                 })?;
                 Some(receiver)
             }

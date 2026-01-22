@@ -13,7 +13,7 @@ use tezos_smart_rollup_host::{
 };
 
 pub fn concat(prefix: &impl Path, suffix: &impl Path) -> Result<OwnedPath, Error> {
-    host_concat(prefix, suffix).map_err(|err| Error::Custom(err.to_string()))
+    host_concat(prefix, suffix).map_err(|err| Error::Storage(err.to_string()))
 }
 
 #[cfg(test)]
@@ -33,7 +33,7 @@ pub fn read_u64_le_default(
             let bytes_array: [u8; std::mem::size_of::<u64>()] = match bytes.try_into() {
                 Ok(bytes) => bytes,
                 Err(err) => {
-                    return Err(Error::Custom(format!(
+                    return Err(Error::Encoding(format!(
                         "Bytes array conversion failed with {err:?}",
                     )))
                 }

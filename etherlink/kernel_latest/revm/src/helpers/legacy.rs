@@ -3,7 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::{custom, Error};
+use crate::Error;
 use num_bigint::BigInt;
 use primitive_types::{H160, H256, U256 as PU256};
 use revm::primitives::{alloy_primitives::Keccak256, Address, Log, B256, U256};
@@ -57,7 +57,7 @@ impl FaDeposit {
         inbox_msg_id: u32,
     ) -> Result<(Self, Option<PU256>), Error> {
         let amount = bigint_to_u256(ticket.amount()).map_err(|e| {
-            Error::Custom(format!("failed to convert ticket amount: {e:?}"))
+            Error::Encoding(format!("failed to convert ticket amount: {e:?}"))
         })?;
         let (receiver, proxy, chain_id) = parse_l2_routing_info(routing_info)?;
         let ticket_hash = ticket_hash(&ticket)?;
@@ -115,7 +115,7 @@ fn parse_l2_routing_info(
             )),
         ))
     } else {
-        Err(Error::Custom("invalid routing info length".to_string()))
+        Err(Error::Validation("invalid routing info length".to_string()))
     }
 }
 
@@ -131,8 +131,15 @@ const TICKET_PAYLOAD_SIZE_HINT: usize = 200;
 /// Solidity equivalent: uint256(keccak256(abi.encodePacked(ticketer, content)));
 pub fn ticket_hash(ticket: &FA2_1Ticket) -> Result<H256, Error> {
     let mut payload = Vec::with_capacity(TICKET_PAYLOAD_SIZE_HINT);
-    ticket.creator().0.bin_write(&mut payload).map_err(custom)?;
-    ticket.contents().bin_write(&mut payload).map_err(custom)?;
+    ticket
+        .creator()
+        .0
+        .bin_write(&mut payload)
+        .map_err(|e| Error::Encoding(e.to_string()))?;
+    ticket
+        .contents()
+        .bin_write(&mut payload)
+        .map_err(|e| Error::Encoding(e.to_string()))?;
     let mut hasher = Keccak256::new();
     hasher.update(&payload);
     Ok(H256(hasher.finalize().into()))
@@ -152,7 +159,8 @@ pub struct FaDepositWithProxy {
 
 impl FaDepositWithProxy {
     pub(crate) fn from_raw(raw_deposit: Vec<u8>) -> Result<Self, Error> {
-        FaDepositWithProxy::decode(&Rlp::new(&raw_deposit)).map_err(custom)
+        FaDepositWithProxy::decode(&Rlp::new(&raw_deposit))
+            .map_err(|e| Error::Encoding(e.to_string()))
     }
 }
 

@@ -20,9 +20,9 @@ pub fn store_alias(
         address_bytes,
         <RuntimeId as Into<u8>>::into(runtime_id)
     ))
-    .map_err(|e| Error::Custom(e.to_string()))?;
+    .map_err(|e| Error::Storage(e.to_string()))?;
     host.store_write_all(
-        &concat(&ACCOUNTS_PATH, &path).map_err(|e| Error::Custom(e.to_string()))?,
+        &concat(&ACCOUNTS_PATH, &path).map_err(|e| Error::Storage(e.to_string()))?,
         alias,
     )?;
     Ok(())
@@ -39,9 +39,9 @@ pub fn get_alias(
         address_bytes,
         <RuntimeId as Into<u8>>::into(runtime_id)
     ))
-    .map_err(|e| Error::Custom(e.to_string()))?;
+    .map_err(|e| Error::Storage(e.to_string()))?;
     match host.store_read_all(
-        &concat(&ACCOUNTS_PATH, &path).map_err(|e| Error::Custom(e.to_string()))?,
+        &concat(&ACCOUNTS_PATH, &path).map_err(|e| Error::Storage(e.to_string()))?,
     ) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(tezos_smart_rollup_host::runtime::RuntimeError::PathNotFound) => Ok(None),

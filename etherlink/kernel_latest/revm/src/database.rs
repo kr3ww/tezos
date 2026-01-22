@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: MIT
 
 use crate::{
-    custom,
     helpers::legacy::{alloy_to_u256, FaDepositWithProxy},
     journal::PrecompileStateChanges,
     precompiles::{error::CustomPrecompileError, send_outbox_message::Withdrawal},
@@ -222,8 +221,10 @@ impl<Host: Runtime> DatabasePrecompileStateChanges for EtherlinkVMDB<'_, Host> {
         let ticketer =
             self.host
                 .store_read(&WITHDRAWALS_TICKETER_PATH, 0, KT1_B58_SIZE)?;
-        let kt1_b58 = String::from_utf8(ticketer.to_vec()).map_err(custom)?;
-        Ok(ContractKt1Hash::from_b58check(&kt1_b58).map_err(custom)?)
+        let kt1_b58 = String::from_utf8(ticketer.to_vec())
+            .map_err(|e| Error::Encoding(e.to_string()))?;
+        Ok(ContractKt1Hash::from_b58check(&kt1_b58)
+            .map_err(|e| Error::Encoding(e.to_string()))?)
     }
 
     fn sequencer(&self) -> Result<PublicKey, CustomPrecompileError> {

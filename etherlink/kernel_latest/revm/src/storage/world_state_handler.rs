@@ -16,7 +16,6 @@ use tezos_smart_rollup_host::{
 };
 
 use crate::{
-    custom,
     helpers::{
         legacy::FaDepositWithProxy,
         storage::{
@@ -103,12 +102,12 @@ const NONCE_DEFAULT_VALUE: u64 = 0;
 
 pub fn account_path(address: &Address) -> Result<OwnedPath, Error> {
     let path_string = format!("/{address:x}");
-    OwnedPath::try_from(path_string).map_err(custom)
+    OwnedPath::try_from(path_string).map_err(|e| Error::Storage(e.to_string()))
 }
 
 pub fn path_from_u256(index: &U256) -> Result<OwnedPath, Error> {
     let path_string = format!("/{}", hex::encode::<[u8; 32]>(index.to_be_bytes()));
-    OwnedPath::try_from(path_string).map_err(custom)
+    OwnedPath::try_from(path_string).map_err(|e| Error::Storage(e.to_string()))
 }
 
 pub struct StorageAccount {
@@ -340,7 +339,7 @@ impl StorageAccount {
         info.balance = info
             .balance
             .checked_add(amount)
-            .ok_or(Error::Custom("Balance overflow".to_string()))?;
+            .ok_or(Error::Arithmetic("Balance overflow".to_string()))?;
         self.set_info(host, info)
     }
 
@@ -354,7 +353,7 @@ impl StorageAccount {
         info.balance = info
             .balance
             .checked_sub(amount)
-            .ok_or(Error::Custom("Balance underflow".to_string()))?;
+            .ok_or(Error::Arithmetic("Balance underflow".to_string()))?;
         self.set_info(host, info)
     }
 

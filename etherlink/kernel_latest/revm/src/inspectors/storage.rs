@@ -25,7 +25,7 @@ pub fn trace_tx_path(hash: &Option<B256>, field: &RefPath) -> Result<OwnedPath, 
             let hash = hex::encode(hash);
             let raw_tx_path: Vec<u8> = format!("/{}", &hash).into();
             let tx_path = OwnedPath::try_from(raw_tx_path)
-                .map_err(|err| Error::Custom(err.to_string()))?;
+                .map_err(|err| Error::Storage(err.to_string()))?;
             concat(&EVM_TRACE, &tx_path)?
         }
     };
@@ -44,7 +44,7 @@ pub fn store_call_trace<Host: Runtime>(
 
     call_trace_storage
         .push_value(host, &encoded_call_trace)
-        .map_err(|err| Error::Custom(err.to_string()))?;
+        .map_err(|err| Error::Storage(err.to_string()))?;
 
     log!(host, Debug, "Store call trace: {:?}", call_trace);
     Ok(())
@@ -94,7 +94,7 @@ pub fn store_struct_log<Host: Runtime>(
 
     struct_logs_storage
         .push_value(host, &encoded_strug_log)
-        .map_err(|err| Error::Custom(err.to_string()))?;
+        .map_err(|err| Error::Storage(err.to_string()))?;
 
     log!(host, Debug, "Store struct log: {encoded_strug_log:?}");
     Ok(())

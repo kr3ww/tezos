@@ -27,7 +27,10 @@ impl From<Error> for CustomPrecompileError {
     fn from(error: Error) -> Self {
         match error {
             Error::Runtime(runtime) => CustomPrecompileError::from(runtime),
-            Error::Custom(message) => CustomPrecompileError::Revert(message),
+            Error::Storage(message)
+            | Error::Validation(message)
+            | Error::Arithmetic(message)
+            | Error::Encoding(message) => CustomPrecompileError::Revert(message),
             Error::FeesToGasOverflow => CustomPrecompileError::Revert(
                 "Fees to gas conversion overflow".to_string(),
             ),

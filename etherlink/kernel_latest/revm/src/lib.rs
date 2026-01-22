@@ -67,18 +67,20 @@ type EvmContext<'a, Host> = Evm<
 pub enum Error {
     #[error("Runtime error: {0}")]
     Runtime(#[from] RuntimeError),
-    #[error("Execution error: {0}")]
-    Custom(String),
+    #[error("Storage error: {0}")]
+    Storage(String),
+    #[error("Validation error: {0}")]
+    Validation(String),
+    #[error("Arithmetic error: {0}")]
+    Arithmetic(String),
+    #[error("Encoding error: {0}")]
+    Encoding(String),
     /// Converting non-execution fees to gas overflowed u64::max
     #[error("Gas for fees overflowed u64::max in conversion")]
     FeesToGasOverflow,
     /// Underflow of gas limit when subtracting gas for fees
     #[error("Insufficient gas to cover the non-execution fees")]
     GasToFeesUnderflow,
-}
-
-pub(crate) fn custom<E: std::fmt::Display>(e: E) -> Error {
-    Error::Custom(e.to_string())
 }
 
 impl DBErrorMarker for Error {}
@@ -120,7 +122,7 @@ fn block_env(block_constants: &BlockConstants) -> Result<BlockEnv, Error> {
     let basefee: u64 = match block_constants.base_fee_per_gas().try_into() {
         Ok(basefee) => basefee,
         Err(err) => {
-            return Err(Error::Custom(format!(
+            return Err(Error::Validation(format!(
                 "Invalid base fee per gas conversion: {err:?}"
             )))
         }
@@ -180,7 +182,7 @@ fn tx_env<Host: Runtime>(
     let tx_env_builder = match authorization_list {
         Some(authorization_list) => {
             if authorization_list.is_empty() {
-                return Err(Error::Custom(
+                return Err(Error::Validation(
                     "Authorization list cannot be empty per EIP-7702.".to_string(),
                 ));
             }
@@ -190,7 +192,7 @@ fn tx_env<Host: Runtime>(
     };
 
     let tx_env = tx_env_builder.build().map_err(|err| {
-        Error::Custom(format!(
+        Error::Validation(format!(
             "Building the transaction environment failed with: {err:?}"
         ))
     })?;
@@ -1462,7 +1464,7 @@ mod test {
 
         assert_eq!(
             result,
-            Err(EVMError::Database(Error::Custom(
+            Err(EVMError::Database(Error::Validation(
                 "Authorization list cannot be empty per EIP-7702.".to_owned()
             )))
         );

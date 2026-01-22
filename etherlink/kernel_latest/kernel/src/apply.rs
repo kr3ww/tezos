@@ -297,7 +297,7 @@ pub fn revm_run_transaction<Host: Runtime>(
     let effective_gas_price = u128::from_le_bytes(if effective_gas_price.bits() < 128 {
         effective_gas_price.low_u128().to_le_bytes()
     } else {
-        return Err(Error::InvalidRunTransaction(revm_etherlink::Error::Custom(
+        return Err(Error::InvalidRunTransaction(revm_etherlink::Error::Validation(
             "Given amount does not fit in a u128".to_string(),
         ))
         .into());
@@ -366,7 +366,7 @@ pub fn revm_run_transaction<Host: Runtime>(
         is_simulation,
     )
     .map_err(|err| {
-        Error::InvalidRunTransaction(revm_etherlink::Error::Custom(format!(
+        Error::InvalidRunTransaction(revm_etherlink::Error::Validation(format!(
             "REVM error {err:?}"
         )))
         .into()
@@ -424,7 +424,7 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
     ) {
         Ok(outcome) => outcome,
         Err(err) => {
-            return Err(Error::InvalidRunTransaction(revm_etherlink::Error::Custom(
+            return Err(Error::InvalidRunTransaction(revm_etherlink::Error::Validation(
                 err.to_string(),
             ))
             .into());
@@ -514,7 +514,7 @@ pub fn pure_xtz_deposit<Host: Runtime>(
         Err(err) => {
             // Something went wrong, we remove the added balance for the xtz deposit.
             caller_account.sub_balance(host, u256_to_alloy(&value))?;
-            Err(Error::InvalidRunTransaction(revm_etherlink::Error::Custom(
+            Err(Error::InvalidRunTransaction(revm_etherlink::Error::Validation(
                 err.to_string(),
             )))
         }
@@ -625,7 +625,7 @@ pub fn pure_fa_deposit<Host: Runtime>(
         false,
     ) {
         Ok(outcome) => Ok(outcome),
-        Err(err) => Err(Error::InvalidRunTransaction(revm_etherlink::Error::Custom(
+        Err(err) => Err(Error::InvalidRunTransaction(revm_etherlink::Error::Validation(
             err.to_string(),
         ))),
     }
@@ -852,7 +852,7 @@ pub fn apply_transaction<Host: Runtime>(
                 host,
                 &context,
                 op.hash().map_err(|e| {
-                    Error::InvalidRunTransaction(revm_etherlink::Error::Custom(
+                    Error::InvalidRunTransaction(revm_etherlink::Error::Validation(
                         e.to_string(),
                     ))
                 })?,
