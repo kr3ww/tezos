@@ -90,10 +90,7 @@ let make_job_apt_repo ?rules ~__POS__ ~name ?(stage = Stages.publish)
     ~image
     ~tag:Gcp_not_interruptible
     ?retry
-    ~before_script:
-      (before_script
-         ~source_version:true
-         ["apt-get install -y --update apt-utils debsigs"])
+    ~before_script:(before_script ~source_version:true [])
     ~variables
     script
 
