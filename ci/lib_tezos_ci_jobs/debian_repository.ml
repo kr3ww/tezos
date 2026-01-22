@@ -210,7 +210,7 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
       ~__POS__
       ~name:"oc.build-debian"
       ~distribution:"debian"
-      ~dependencies:(Dependent [Job job_merge_build_debian_dependencies])
+      ~dependencies:(Dependent [])
       ~script:"./scripts/ci/build-debian-packages.sh binaries"
       ~matrix:(debian_package_release_matrix ~ramfs:true pipeline_type)
       ()
@@ -220,7 +220,7 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
       ~__POS__
       ~name:"oc.build-ubuntu"
       ~distribution:"ubuntu"
-      ~dependencies:(Dependent [Job job_merge_build_ubuntu_dependencies])
+      ~dependencies:(Dependent [])
       ~script:"./scripts/ci/build-debian-packages.sh binaries"
       ~matrix:(ubuntu_package_release_matrix ~ramfs:true pipeline_type)
       ()
