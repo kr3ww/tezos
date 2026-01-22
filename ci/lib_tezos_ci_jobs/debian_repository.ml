@@ -451,21 +451,25 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
     ]
   in
   let debian_jobs =
-    [
-      job_docker_build_debian_dependencies;
-      job_merge_build_debian_dependencies;
-      job_build_debian_package;
-      job_build_data_packages;
-      job_apt_repo_debian;
-    ]
+    ignore
+      [
+        job_docker_build_debian_dependencies;
+        job_merge_build_debian_dependencies;
+        job_build_debian_package;
+        job_build_data_packages;
+        job_apt_repo_debian;
+      ] ;
+    [job_build_debian_package; job_build_data_packages; job_apt_repo_debian]
   in
   let ubuntu_jobs =
-    [
-      job_docker_build_ubuntu_dependencies;
-      job_merge_build_ubuntu_dependencies;
-      job_build_ubuntu_package;
-      job_apt_repo_ubuntu;
-    ]
+    ignore
+      [
+        job_docker_build_ubuntu_dependencies;
+        job_merge_build_ubuntu_dependencies;
+        job_build_ubuntu_package;
+        job_apt_repo_ubuntu;
+      ] ;
+    [job_build_ubuntu_package; job_apt_repo_ubuntu]
   in
   match pipeline_type with
   | Partial ->
