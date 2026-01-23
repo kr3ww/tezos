@@ -581,12 +581,46 @@ val patch_config_websockets_if_enabled :
 (** Edit garbage collector parameters in the configuration file. *)
 val patch_config_gc : ?history_mode:history_mode -> JSON.t -> JSON.t
 
+(** [init_with_setup ?patch_config ?name ?end_test_on_failure ?extra_arguments
+    setup endpoint] creates and initializes an EVM node using the structured
+    setup types.
+
+    This is the recommended way to initialize EVM nodes. Creates the node with
+    {!create_with_setup}, initializes configuration with {!spawn_init_config},
+    applies [patch_config] if provided, and runs the node with {!run}.
+
+    Example:
+    {[
+      let setup =
+        evm_node_setup
+          (Sequencer_setup
+             (sequencer_mode_setup
+                ~sequencer_keys:[Account.key.secret_key]
+                ~initial_kernel:kernel_path
+                ~preimages_dir
+                ()))
+      in
+      init_with_setup setup rollup_node_endpoint
+    ]}
+*)
+val init_with_setup :
+  ?patch_config:(JSON.t -> JSON.t) ->
+  ?name:string ->
+  ?end_test_on_failure:bool ->
+  ?extra_arguments:string list ->
+  evm_node_setup ->
+  string ->
+  t Lwt.t
+
 (** [init ?patch_config ?name ?runner ?mode ?data_dir ?rpc_addr ?rpc_port
     ?websockets ?initial_kernel ?preimages_dir ?private_rpc_port
     ?tx_queue_max_lifespan ?tx_queue_max_size ?tx_queue_tx_per_addr_limit
     rollup_node_endpoint] creates an EVM node server with {!create},
     init the config with {!spawn_init_config}, patch it with [patch_config],
-    then runs it with {!run}. *)
+    then runs it with {!run}.
+
+    @deprecated Use {!init_with_setup} for new code.
+*)
 val init :
   ?patch_config:(JSON.t -> JSON.t) ->
   ?name:string ->

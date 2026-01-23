@@ -1556,6 +1556,29 @@ let patch_config_gc ?history_mode json =
        | Rolling retention -> `String (Format.sprintf "rolling:%d" retention)
        | Full retention -> `String (Format.sprintf "full:%d" retention))
 
+let init_with_setup ?patch_config ?name ?end_test_on_failure ?extra_arguments
+    setup endpoint =
+  let evm_node = create_with_setup ?name setup endpoint in
+  let* () = Process.check @@ spawn_init_config evm_node in
+  let* () =
+    match patch_config with
+    | Some patch_config -> Config_file.update evm_node patch_config
+    | None -> unit
+  in
+  let spawn_rpc = setup.common.spawn_rpc in
+  let* () =
+    if Option.is_some spawn_rpc then
+      Config_file.update evm_node
+      @@ update_or_create_json
+           ~origin:"init_with_setup"
+           "experimental_features"
+           (optional_json_put spawn_rpc ~name:"spawn_rpc" (fun port ->
+                `O [("protected_port", `Float (float_of_int port))]))
+    else return ()
+  in
+  let* () = run ?extra_arguments ?end_test_on_failure evm_node in
+  return evm_node
+
 let init ?patch_config ?name ?runner ?mode ?end_test_on_failure ?data_dir
     ?config_file ?rpc_addr ?rpc_port ?restricted_rpcs ?history_mode ?spawn_rpc
     ?websockets ?initial_kernel ?preimages_dir ?private_rpc_port
