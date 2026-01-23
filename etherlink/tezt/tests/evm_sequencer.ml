@@ -133,9 +133,9 @@ let register_upgrade_all ~title ~tags ~genesis_timestamp
       let to_tag, to_use = Kernel.to_uses_and_tags to_ in
       register_all
         ~__FILE__
+        ~mode_setup:
+          (sequencer_mode_setup ~genesis_timestamp ~time_between_blocks ())
         ~kernels:[from]
-        ~genesis_timestamp
-        ~time_between_blocks
         ~tags:("upgrade_scenario" :: to_tag :: tags)
         ~title:Format.(sprintf "%s (%s -> %s)" title from_tag to_tag)
         ~additional_uses:(to_use :: additional_uses)
@@ -584,7 +584,7 @@ end
 let test_remove_sequencer =
   register_all
     ~__FILE__
-    ~time_between_blocks:Nothing
+    ~mode_setup:(sequencer_mode_setup ~time_between_blocks:Nothing ())
     ~tags:["evm"; "sequencer"; "admin"]
     ~title:"Remove sequencer via sequencer admin contract"
   @@
@@ -1074,10 +1074,13 @@ let test_resilient_to_rollup_node_disconnect =
   let first_batch_blueprints_count = 5 in
   register_all
     ~__FILE__
-    ~max_blueprints_lag
-    ~max_blueprints_catchup
-    ~catchup_cooldown
-    ~time_between_blocks:Nothing
+    ~mode_setup:
+      (sequencer_mode_setup
+         ~max_blueprints_lag
+         ~max_blueprints_catchup
+         ~catchup_cooldown
+         ~time_between_blocks:Nothing
+         ())
     ~tags:["evm"; "sequencer"; "data"; Tag.flaky]
     ~title:"Sequencer is resilient to rollup node disconnection"
     ~use_dal:ci_enabled_dal_registration
