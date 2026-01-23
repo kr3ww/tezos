@@ -103,8 +103,9 @@ type mode =
 (* Setup types for structured EVM node configuration *)
 
 type common_setup = {
+  name : string option;
   rpc_addr : string option;
-  rpc_port : int option;
+  rpc_port : int;
   websockets : bool;
   runner : Runner.t option;
   restricted_rpcs : string option;
@@ -112,6 +113,9 @@ type common_setup = {
   history_mode : history_mode option;
   data_dir : string option;
   config_file : string option;
+  rollup_node_endpoint : string;
+  patch_config : (JSON.t -> JSON.t) option;
+  extra_arguments : string list;
 }
 
 type stateful_mode_setup = {
@@ -176,9 +180,11 @@ type evm_node_setup = {common : common_setup; mode : mode_setup}
 
 (* Builder functions *)
 
-let common_setup ?rpc_addr ?rpc_port ?(websockets = false) ?runner
-    ?restricted_rpcs ?spawn_rpc ?history_mode ?data_dir ?config_file () =
+let common_setup ?name ?rpc_addr ?(rpc_port = Port.fresh ()) ?(websockets = false)
+    ?runner ?restricted_rpcs ?spawn_rpc ?history_mode ?data_dir ?config_file
+    ~rollup_node_endpoint ?patch_config ?(extra_arguments = []) () =
   {
+    name;
     rpc_addr;
     rpc_port;
     websockets;
@@ -188,6 +194,9 @@ let common_setup ?rpc_addr ?rpc_port ?(websockets = false) ?runner
     history_mode;
     data_dir;
     config_file;
+    rollup_node_endpoint;
+    patch_config;
+    extra_arguments;
   }
 
 let stateful_mode_setup ?initial_kernel ?preimages_dir ?private_rpc_port
@@ -290,7 +299,7 @@ let tezlink_sandbox_mode_setup ?time_between_blocks ?genesis_timestamp
         ();
   }
 
-let evm_node_setup ?(common = common_setup ()) mode = {common; mode}
+let evm_node_setup ~common mode = {common; mode}
 
 let rec mode_of_setup = function
   | Observer_setup {rollup_node_endpoint; _} ->
@@ -966,13 +975,16 @@ let wait_for_inclusion ?timeout ?hash evm_node =
    to create when they need a fresh port. *)
 let mode_with_new_private_rpc (mode : mode) = mode
 
-let create_with_setup ?(path = Uses.path Constant.octez_evm_node) ?name
-    {common; mode = mode_setup} endpoint =
+let create_with_setup ?(path = Uses.path Constant.octez_evm_node)
+    ({common; mode = mode_setup} : evm_node_setup) =
   let mode = mode_of_setup mode_setup in
   let stateful = stateful_of_setup mode_setup in
   let arguments, rpc_addr, rpc_port =
-    connection_arguments ?rpc_addr:common.rpc_addr ?rpc_port:common.rpc_port
-      ?runner:common.runner ()
+    connection_arguments
+      ?rpc_addr:common.rpc_addr
+      ~rpc_port:common.rpc_port
+      ?runner:common.runner
+      ()
   in
   let new_name () =
     match mode with
@@ -983,7 +995,7 @@ let create_with_setup ?(path = Uses.path Constant.octez_evm_node) ?name
     | Observer _ -> "observer_" ^ fresh_name ()
     | Rpc _ -> "rpc_" ^ fresh_name ()
   in
-  let name = Option.value ~default:(new_name ()) name in
+  let name = Option.value ~default:(new_name ()) common.name in
   let data_dir =
     match common.data_dir with None -> Temp.dir name | Some dir -> dir
   in
@@ -1007,7 +1019,7 @@ let create_with_setup ?(path = Uses.path Constant.octez_evm_node) ?name
         rpc_addr;
         rpc_port;
         websockets = common.websockets;
-        endpoint;
+        endpoint = common.rollup_node_endpoint;
         restricted_rpcs = common.restricted_rpcs;
         runner = common.runner;
         spawn_rpc = common.spawn_rpc;
@@ -1556,12 +1568,11 @@ let patch_config_gc ?history_mode json =
        | Rolling retention -> `String (Format.sprintf "rolling:%d" retention)
        | Full retention -> `String (Format.sprintf "full:%d" retention))
 
-let init_with_setup ?patch_config ?name ?end_test_on_failure ?extra_arguments
-    setup endpoint =
-  let evm_node = create_with_setup ?name setup endpoint in
+let init_with_setup ?end_test_on_failure (setup : evm_node_setup) =
+  let evm_node = create_with_setup setup in
   let* () = Process.check @@ spawn_init_config evm_node in
   let* () =
-    match patch_config with
+    match setup.common.patch_config with
     | Some patch_config -> Config_file.update evm_node patch_config
     | None -> unit
   in
@@ -1576,7 +1587,8 @@ let init_with_setup ?patch_config ?name ?end_test_on_failure ?extra_arguments
                 `O [("protected_port", `Float (float_of_int port))]))
     else return ()
   in
-  let* () = run ?extra_arguments ?end_test_on_failure evm_node in
+  let extra_arguments = setup.common.extra_arguments in
+  let* () = run ~extra_arguments ?end_test_on_failure evm_node in
   return evm_node
 
 let init ?patch_config ?name ?runner ?mode ?end_test_on_failure ?data_dir

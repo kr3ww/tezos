@@ -117,8 +117,9 @@ type history_mode =
 
 (** Common configuration shared across all EVM node modes. *)
 type common_setup = {
+  name : string option;
   rpc_addr : string option;
-  rpc_port : int option;
+  rpc_port : int;
   websockets : bool;
   runner : Runner.t option;
   restricted_rpcs : string option;
@@ -126,6 +127,9 @@ type common_setup = {
   history_mode : history_mode option;
   data_dir : string option;
   config_file : string option;
+  rollup_node_endpoint : string;
+  patch_config : (JSON.t -> JSON.t) option;
+  extra_arguments : string list;
 }
 
 (** Configuration shared by stateful modes (Observer, Sequencer, Sandbox,
@@ -201,9 +205,11 @@ type evm_node_setup = {
 
 (** {2 Builder functions} *)
 
-(** [common_setup ()] creates a common setup with all optional fields.
-    Default: [websockets = false], all other fields [None]. *)
+(** [common_setup ~rollup_node_endpoint ()] creates a common setup.
+    Default: [rpc_port = Port.fresh ()], [websockets = false],
+    [extra_arguments = []], all other fields [None]. *)
 val common_setup :
+  ?name:string ->
   ?rpc_addr:string ->
   ?rpc_port:int ->
   ?websockets:bool ->
@@ -213,6 +219,9 @@ val common_setup :
   ?history_mode:history_mode ->
   ?data_dir:string ->
   ?config_file:string ->
+  rollup_node_endpoint:string ->
+  ?patch_config:(JSON.t -> JSON.t) ->
+  ?extra_arguments:string list ->
   unit ->
   common_setup
 
@@ -302,9 +311,8 @@ val tezlink_sandbox_mode_setup :
   unit ->
   tezlink_sandbox_mode_setup
 
-(** [evm_node_setup ?common mode_setup] creates a combined setup.
-    [common] defaults to [common_setup ()]. *)
-val evm_node_setup : ?common:common_setup -> mode_setup -> evm_node_setup
+(** [evm_node_setup ~common mode_setup] creates a combined setup. *)
+val evm_node_setup : common:common_setup -> mode_setup -> evm_node_setup
 
 (** [mode_of_setup mode_setup] derives the [mode] variant from a [mode_setup]. *)
 val mode_of_setup : mode_setup -> mode
@@ -332,8 +340,8 @@ val config_file : t -> string option
     kernel run by the node. *)
 val preimages_dir : t -> string
 
-(** [create_with_setup ?name setup endpoint] creates an EVM node server
-    using the structured setup types.
+(** [create_with_setup setup] creates an EVM node server using the structured
+    setup types.
 
     This is the recommended way to create EVM nodes. The mode and all
     configuration are derived from the [setup] record, ensuring consistent
@@ -343,18 +351,20 @@ val preimages_dir : t -> string
     {[
       let setup =
         evm_node_setup
-          ~common:(common_setup ~websockets:true ())
+          ~common:(common_setup
+             ~rollup_node_endpoint
+             ~websockets:true
+             ())
           (Sequencer_setup
              (sequencer_mode_setup
                 ~sequencer_keys:["edsk..."]
                 ~time_between_blocks:(Time_between_blocks 1.0)
                 ()))
       in
-      create_with_setup setup rollup_node_endpoint
+      create_with_setup setup
     ]}
 *)
-val create_with_setup :
-  ?path:string -> ?name:string -> evm_node_setup -> string -> t
+val create_with_setup : ?path:string -> evm_node_setup -> t
 
 (** [create ?name ?runner ?mode ?history ?data_dir ?rpc_addr ?rpc_port
     ?spawn_rpc ?websockets ?initial_kernel ?preimages_dir ?private_rpc_port
@@ -581,18 +591,21 @@ val patch_config_websockets_if_enabled :
 (** Edit garbage collector parameters in the configuration file. *)
 val patch_config_gc : ?history_mode:history_mode -> JSON.t -> JSON.t
 
-(** [init_with_setup ?patch_config ?name ?end_test_on_failure ?extra_arguments
-    setup endpoint] creates and initializes an EVM node using the structured
-    setup types.
+(** [init_with_setup ?end_test_on_failure setup] creates and initializes an
+    EVM node using the structured setup types.
 
     This is the recommended way to initialize EVM nodes. Creates the node with
     {!create_with_setup}, initializes configuration with {!spawn_init_config},
-    applies [patch_config] if provided, and runs the node with {!run}.
+    applies [patch_config] from setup if provided, and runs the node with {!run}.
 
     Example:
     {[
       let setup =
         evm_node_setup
+          ~common:(common_setup
+             ~rollup_node_endpoint:(Sc_rollup_node.endpoint sc_rollup_node)
+             ~patch_config:my_patch
+             ())
           (Sequencer_setup
              (sequencer_mode_setup
                 ~sequencer_keys:[Account.key.secret_key]
@@ -600,17 +613,10 @@ val patch_config_gc : ?history_mode:history_mode -> JSON.t -> JSON.t
                 ~preimages_dir
                 ()))
       in
-      init_with_setup setup rollup_node_endpoint
+      init_with_setup setup
     ]}
 *)
-val init_with_setup :
-  ?patch_config:(JSON.t -> JSON.t) ->
-  ?name:string ->
-  ?end_test_on_failure:bool ->
-  ?extra_arguments:string list ->
-  evm_node_setup ->
-  string ->
-  t Lwt.t
+val init_with_setup : ?end_test_on_failure:bool -> evm_node_setup -> t Lwt.t
 
 (** [init ?patch_config ?name ?runner ?mode ?data_dir ?rpc_addr ?rpc_port
     ?websockets ?initial_kernel ?preimages_dir ?private_rpc_port

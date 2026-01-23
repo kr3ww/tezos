@@ -225,18 +225,10 @@ let run_new_observer_node ?(finalized_view = false) ?(patch_config = Fun.id)
             ()
           @@ patch_config c
   in
-  let observer_mode =
-    Evm_node.Observer
-      {rollup_node_endpoint = Option.map Sc_rollup_node.endpoint sc_rollup_node}
-  in
-  let* observer =
-    Evm_node.init
-      ~patch_config
-      ~mode:observer_mode
-      ~config_file
-      ~end_test_on_failure:true
-      ?history_mode
-      ?websockets
+  let observer_mode_setup =
+    Evm_node.observer_mode_setup
+      ?rollup_node_endpoint:
+        (Option.map Sc_rollup_node.endpoint sc_rollup_node)
       ?initial_kernel
       ~preimages_dir
       ~private_rpc_port:(Port.fresh ())
@@ -246,7 +238,22 @@ let run_new_observer_node ?(finalized_view = false) ?(patch_config = Fun.id)
         (Option.map (fun tx_queue -> tx_queue.max_size) tx_queue)
       ?tx_queue_tx_per_addr_limit:
         (Option.map (fun tx_queue -> tx_queue.tx_per_addr_limit) tx_queue)
-      (Evm_node.endpoint evm_node)
+      ()
+  in
+  let observer_setup =
+    Evm_node.evm_node_setup
+      ~common:
+        (Evm_node.common_setup
+           ~config_file
+           ?websockets
+           ?history_mode
+           ~rollup_node_endpoint:(Evm_node.endpoint evm_node)
+           ~patch_config
+           ())
+      (Evm_node.Observer_setup observer_mode_setup)
+  in
+  let* observer =
+    Evm_node.init_with_setup ~end_test_on_failure:true observer_setup
   in
   let* () = Evm_node.wait_for_blueprint_applied observer 0 in
   return observer
@@ -671,38 +678,22 @@ let setup_sequencer_internal ?max_delayed_inbox_blueprint_length
       ?periodic_snapshot_path
       ()
   in
-  let sequencer_config : Evm_node.sequencer_config =
-    {
-      time_between_blocks;
-      genesis_timestamp;
-      max_number_of_chunks;
-      wallet_dir = Some (Client.base_dir client);
-    }
-  in
-  let sequencer_mode =
-    Evm_node.Sequencer
-      {
-        sequencer_config;
-        sequencer_keys =
-          List.map
-            (fun (k : Account.key) -> k.alias)
-            (sequencer :: additional_sequencer_keys);
-        max_blueprints_lag;
-        max_blueprints_ahead;
-        max_blueprints_catchup;
-        catchup_cooldown;
-        dal_slots;
-        sequencer_sunset_sec = Some sequencer_sunset_sec;
-      }
-  in
-  let* sequencer =
-    Evm_node.init
-      ?rpc_port:sequencer_rpc_port
-      ~patch_config:seq_patch_config
-      ~mode:sequencer_mode
-      ?history_mode
-      ?spawn_rpc
-      ?websockets
+  let sequencer_mode_setup =
+    Evm_node.sequencer_mode_setup
+      ?time_between_blocks
+      ?genesis_timestamp
+      ?max_number_of_chunks
+      ~wallet_dir:(Client.base_dir client)
+      ~sequencer_keys:
+        (List.map
+           (fun (k : Account.key) -> k.alias)
+           (sequencer :: additional_sequencer_keys))
+      ?max_blueprints_lag
+      ?max_blueprints_ahead
+      ?max_blueprints_catchup
+      ?catchup_cooldown
+      ?dal_slots
+      ~sequencer_sunset_sec
       ~initial_kernel:output
       ~preimages_dir
       ?private_rpc_port
@@ -712,8 +703,22 @@ let setup_sequencer_internal ?max_delayed_inbox_blueprint_length
         (Option.map (fun tx_queue -> tx_queue.max_size) tx_queue)
       ?tx_queue_tx_per_addr_limit:
         (Option.map (fun tx_queue -> tx_queue.tx_per_addr_limit) tx_queue)
-      (Sc_rollup_node.endpoint sc_rollup_node)
+      ()
   in
+  let sequencer_setup =
+    Evm_node.evm_node_setup
+      ~common:
+        (Evm_node.common_setup
+           ?rpc_port:sequencer_rpc_port
+           ?websockets
+           ?spawn_rpc
+           ?history_mode
+           ~rollup_node_endpoint:(Sc_rollup_node.endpoint sc_rollup_node)
+           ~patch_config:seq_patch_config
+           ())
+      (Evm_node.Sequencer_setup sequencer_mode_setup)
+  in
+  let* sequencer = Evm_node.init_with_setup sequencer_setup in
   let* observers =
     Lwt_list.map_s
       (fun _l2 ->
@@ -734,10 +739,16 @@ let setup_sequencer_internal ?max_delayed_inbox_blueprint_length
   let* proxies =
     Lwt_list.map_s
       (fun _l2 ->
-        Evm_node.init
-          ~patch_config:proxy_patch_config
-          ~mode:Proxy
-          (Sc_rollup_node.endpoint sc_rollup_node))
+        let proxy_setup =
+          Evm_node.evm_node_setup
+            ~common:
+              (Evm_node.common_setup
+                 ~rollup_node_endpoint:(Sc_rollup_node.endpoint sc_rollup_node)
+                 ~patch_config:proxy_patch_config
+                 ())
+            Evm_node.Proxy_setup
+        in
+        Evm_node.init_with_setup proxy_setup)
       l2_chains
   in
   let evm_version =
