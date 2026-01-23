@@ -87,6 +87,8 @@
         mainShell = pkgs.mkShell {
           name = "tezos-shell";
 
+          hardeningDisable = ["stackprotector" "zerocallusedregs"];
+
           inputsFrom = [
             depsScope.octez-deps
             depsScope.octez-dev-deps
@@ -117,6 +119,7 @@
               else
                 [
                   inotify-tools
+                  clang
                 ]
             );
 
