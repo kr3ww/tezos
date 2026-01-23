@@ -88,6 +88,8 @@ val create_initial_automaton_state :
   constants:Constants.t ->
   chain:Chain_services.chain ->
   chain_id:Chain_id.t ->
+  push_forge_event:(forge_event option -> unit) ->
+  forge_event_stream:forge_event Lwt_stream.t ->
   Baking_configuration.t ->
   Protocol_client_context.full ->
   (automaton_state, tztrace) result Lwt.t

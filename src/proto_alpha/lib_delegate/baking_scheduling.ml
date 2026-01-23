@@ -155,7 +155,6 @@ let create_initial_global_state cctxt ?dal_node_rpc_ctxt ~constants ~chain
       forge_worker_hooks =
         {
           push_request = (fun _ -> assert false);
-          get_forge_event_stream = (fun _ -> assert false);
           cancel_all_pending_tasks = (fun _ -> assert false);
         };
       delegates;
@@ -169,22 +168,23 @@ let create_initial_global_state cctxt ?dal_node_rpc_ctxt ~constants ~chain
   global_state.forge_worker_hooks <-
     {
       push_request = Forge_worker.push_request forge_worker;
-      get_forge_event_stream =
-        (fun () -> Forge_worker.get_event_stream forge_worker);
       cancel_all_pending_tasks =
         (fun () -> Forge_worker.cancel_all_pending_tasks forge_worker);
     } ;
   return global_state
 
 let initialize_automaton ?canceler ?(synchronize = true) ~constants ~chain
-    ~cache ~chain_id global_state config delegates round_durations cctxt =
+    ~cache ~chain_id config delegates round_durations cctxt =
   let open Lwt_result_syntax in
+  let forge_event_stream, push_forge_event = Lwt_stream.create () in
   let* automaton_state =
     create_initial_automaton_state
       ?canceler
       ~constants
       ~chain
       ~chain_id
+      ~push_forge_event
+      ~forge_event_stream
       config
       cctxt
   in
@@ -261,10 +261,6 @@ let initialize_automaton ?canceler ?(synchronize = true) ~constants ~chain
       match vbs with
       | Error _ -> Stdlib.failwith "Failed to get the validated blocks stream"
       | Ok (vbs, _) -> Lwt.return vbs
-    in
-    (* TODO: this is a bug as all automatons consume the same stream concurrently *)
-    let forge_event_stream =
-      global_state.forge_worker_hooks.get_forge_event_stream ()
     in
     create_loop_state
       ~get_valid_blocks_stream
@@ -432,7 +428,6 @@ let run (cctxt : Protocol_client_context.full) ?dal_node_rpc_ctxt ?canceler
         ~chain
         ~cache
         ~chain_id
-        global_state
         config
         delegates
         round_durations

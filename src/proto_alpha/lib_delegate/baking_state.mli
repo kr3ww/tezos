@@ -350,27 +350,6 @@ type block_to_bake = {
     using the context. *)
 type validation_mode = Node | Local of Abstract_context_index.t
 
-type automaton_state = {
-  name : string;
-  cctxt : Protocol_client_context.full;
-  constants : Constants.t;
-  validation_mode : validation_mode;
-  operation_worker : Operation_worker.t;
-}
-
-(** [forge_request] type used to push a concurrent forging task in the forge
-    worker. *)
-type forge_request =
-  | Forge_and_sign_block of automaton_state * block_to_bake
-  | Forge_and_sign_preattestations of {
-      automaton_state : automaton_state;
-      unsigned_preattestations : unsigned_consensus_vote_batch;
-    }
-  | Forge_and_sign_attestations of {
-      automaton_state : automaton_state;
-      unsigned_attestations : unsigned_consensus_vote_batch;
-    }
-
 (** [manager_operations_infos] contains information about the number of manager
     operations in the forged block and the summing fees from these operations *)
 type manager_operations_infos = {
@@ -411,11 +390,36 @@ val pp_forge_event : Format.formatter -> forge_event -> unit
 val forge_event_encoding_for_logging__cannot_decode :
   forge_event Data_encoding.t
 
+type automaton_state = {
+  name : string;
+  cctxt : Protocol_client_context.full;
+  constants : Constants.t;
+  validation_mode : validation_mode;
+  operation_worker : Operation_worker.t;
+  push_forge_event : forge_event option -> unit;
+  forge_event_stream : forge_event Lwt_stream.t;
+}
+
+type forge_request_content =
+  | Forge_and_sign_block of block_to_bake
+  | Forge_and_sign_preattestations of {
+      unsigned_preattestations : unsigned_consensus_vote_batch;
+    }
+  | Forge_and_sign_attestations of {
+      unsigned_attestations : unsigned_consensus_vote_batch;
+    }
+
+(** [forge_request] type used to push a concurrent forging task in the forge
+    worker. *)
+type forge_request = {
+  automaton_state : automaton_state;
+  request : forge_request_content;
+}
+
 (** [forge_worker_hooks] type that allows interactions with the forge worker.
     Hooks are needed in order to break a circular dependency. *)
 type forge_worker_hooks = {
   push_request : forge_request -> bool Lwt.t;
-  get_forge_event_stream : unit -> forge_event Lwt_stream.t;
   cancel_all_pending_tasks : unit -> unit;
 }
 

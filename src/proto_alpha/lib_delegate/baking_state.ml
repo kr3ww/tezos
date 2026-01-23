@@ -472,22 +472,26 @@ type automaton_state = {
   constants : Constants.t;
   validation_mode : validation_mode;
   operation_worker : Operation_worker.t;
+  push_forge_event : forge_event option -> unit;
+  forge_event_stream : forge_event Lwt_stream.t;
 }
 
-type forge_request =
-  | Forge_and_sign_block of automaton_state * block_to_bake
+type forge_request_content =
+  | Forge_and_sign_block of block_to_bake
   | Forge_and_sign_preattestations of {
-      automaton_state : automaton_state;
       unsigned_preattestations : unsigned_consensus_vote_batch;
     }
   | Forge_and_sign_attestations of {
-      automaton_state : automaton_state;
       unsigned_attestations : unsigned_consensus_vote_batch;
     }
 
+type forge_request = {
+  automaton_state : automaton_state;
+  request : forge_request_content;
+}
+
 type forge_worker_hooks = {
   push_request : forge_request -> bool Lwt.t;
-  get_forge_event_stream : unit -> forge_event Lwt_stream.t;
   cancel_all_pending_tasks : unit -> unit;
 }
 

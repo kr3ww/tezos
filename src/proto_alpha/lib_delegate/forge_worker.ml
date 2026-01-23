@@ -78,22 +78,23 @@ module Name = struct
 end
 
 module Request = struct
-  type (_, _) t =
+  type (_, _) content =
     (* The Empty.t type is used to ensure the fact that this case can not be
        associated to any error *)
-    | Forge_and_sign_block :
-        automaton_state * block_to_bake
-        -> (unit, Empty.t) t
+    | Forge_and_sign_block : block_to_bake -> (unit, Empty.t) content
     | Forge_and_sign_preattestations : {
-        automaton_state : automaton_state;
         unsigned_preattestations : unsigned_consensus_vote_batch;
       }
-        -> (unit, error trace) t
+        -> (unit, error trace) content
     | Forge_and_sign_attestations : {
-        automaton_state : automaton_state;
         unsigned_attestations : unsigned_consensus_vote_batch;
       }
-        -> (unit, error trace) t
+        -> (unit, error trace) content
+
+  type ('res, 'error) t = {
+    automaton_state : automaton_state;
+    content : ('res, 'error) content;
+  }
 
   type view =
     | Forge_and_sign_block of Block_hash.t
@@ -133,12 +134,12 @@ module Request = struct
       ]
 
   let view (type a b) (req : (a, b) t) : view =
-    match req with
-    | Forge_and_sign_block (_, block_to_bake) ->
+    match req.content with
+    | Forge_and_sign_block block_to_bake ->
         Forge_and_sign_block block_to_bake.predecessor.hash
-    | Forge_and_sign_preattestations {unsigned_preattestations; _} ->
+    | Forge_and_sign_preattestations {unsigned_preattestations} ->
         Forge_and_sign_preattestations unsigned_preattestations.batch_branch
-    | Forge_and_sign_attestations {unsigned_attestations; _} ->
+    | Forge_and_sign_attestations {unsigned_attestations} ->
         Forge_and_sign_attestations unsigned_attestations.batch_branch
 
   let pp ppf = function
@@ -158,8 +159,6 @@ module Types = struct
   type state = {
     delegate_signing_queues : Delegate_signing_queue.t Key_id.Table.t;
     baking_state : Baking_state.global_state;
-    push_event : forge_event option -> unit;
-    event_stream : forge_event Lwt_stream.t;
   }
 
   type parameters = {baking_state : Baking_state.global_state}
@@ -168,8 +167,6 @@ end
 module Worker = Tezos_workers.Worker.MakeSingle (Name) (Request) (Types)
 
 type worker = Worker.infinite Worker.queue Worker.t
-
-let get_event_stream worker = (Worker.state worker).Types.event_stream
 
 let cancel_all_pending_tasks worker =
   let state = Worker.state worker in
@@ -216,7 +213,7 @@ let handle_forge_block (state : Types.state) automaton_state
         state.baking_state
         block_to_bake
     in
-    state.push_event (Some (Block_ready prepared_block)) ;
+    automaton_state.push_forge_event (Some (Block_ready prepared_block)) ;
     return_unit
   in
   let queue = get_or_create_queue state block_to_bake.delegate in
@@ -250,10 +247,12 @@ let handle_forge_consensus_votes (state : Types.state) automaton_state
     | Ok signed_consensus_vote -> (
         match unsigned_consensus_vote.vote_kind with
         | Preattestation ->
-            state.push_event (Some (Preattestation_ready signed_consensus_vote)) ;
+            automaton_state.push_forge_event
+              (Some (Preattestation_ready signed_consensus_vote)) ;
             return_unit
         | Attestation ->
-            state.push_event (Some (Attestation_ready signed_consensus_vote)) ;
+            automaton_state.push_forge_event
+              (Some (Attestation_ready signed_consensus_vote)) ;
             return_unit)
   in
   let* (authorized_consensus_votes : unsigned_consensus_vote list) =
@@ -282,15 +281,8 @@ module Handlers = struct
 
   let on_launch _self _name (parameters : Types.parameters) =
     let delegate_signing_queues = Key_id.Table.create 13 in
-    let event_stream, push_event = Lwt_stream.create () in
     Lwt.return_ok
-      Types.
-        {
-          delegate_signing_queues;
-          baking_state = parameters.baking_state;
-          event_stream;
-          push_event;
-        }
+      Types.{delegate_signing_queues; baking_state = parameters.baking_state}
 
   let on_no_request _ = Lwt.return_unit
 
@@ -300,40 +292,42 @@ module Handlers = struct
    fun worker request ->
     let open Lwt_result_syntax in
     let state = Worker.state worker in
-    match request with
-    | Forge_and_sign_block (automaton_state, block_to_bake) ->
+    match request.content with
+    | Forge_and_sign_block block_to_bake ->
         let*! () =
           Events.(emit handling_forge_and_sign_block_request)
-            ( automaton_state.name,
+            ( request.automaton_state.name,
               Int32.succ block_to_bake.predecessor.shell.level,
               block_to_bake.round )
         in
-        handle_forge_block state automaton_state block_to_bake ;
+        handle_forge_block state request.automaton_state block_to_bake ;
         Lwt.return (Ok ())
-    | Forge_and_sign_preattestations {automaton_state; unsigned_preattestations}
-      ->
+    | Forge_and_sign_preattestations {unsigned_preattestations} ->
         let*! () =
           Events.(emit handling_forge_and_sign_batch)
             ( unsigned_preattestations.batch_kind,
-              automaton_state.name,
+              request.automaton_state.name,
               unsigned_preattestations.batch_content.level,
               unsigned_preattestations.batch_content.round,
               unsigned_preattestations.batch_content.block_payload_hash )
         in
         handle_forge_consensus_votes
           state
-          automaton_state
+          request.automaton_state
           unsigned_preattestations
-    | Forge_and_sign_attestations {automaton_state; unsigned_attestations} ->
+    | Forge_and_sign_attestations {unsigned_attestations} ->
         let*! () =
           Events.(emit handling_forge_and_sign_batch)
             ( unsigned_attestations.batch_kind,
-              automaton_state.name,
+              request.automaton_state.name,
               unsigned_attestations.batch_content.level,
               unsigned_attestations.batch_content.round,
               unsigned_attestations.batch_content.block_payload_hash )
         in
-        handle_forge_consensus_votes state automaton_state unsigned_attestations
+        handle_forge_consensus_votes
+          state
+          request.automaton_state
+          unsigned_attestations
 
   let on_close _worker = Lwt.return_unit
 
@@ -350,7 +344,7 @@ module Handlers = struct
       let*! () = Events.(emit error_while_processing_forge_request errs) in
       return `Continue
     in
-    match request with
+    match request.content with
     | Forge_and_sign_preattestations _ -> emit_and_return_errors errs
     | Forge_and_sign_attestations _ -> emit_and_return_errors errs
     | Forge_and_sign_block _ -> assert false
@@ -374,20 +368,29 @@ let start global_state =
       {baking_state = global_state}
       (module Handlers))
 
-let push_request (worker : worker) request =
+let push_request (worker : worker) {automaton_state; request} =
   match request with
-  | Forge_and_sign_block (automaton_state, block_to_bake) ->
+  | Forge_and_sign_block block_to_bake ->
       Worker.Queue.push_request
         worker
-        (Request.Forge_and_sign_block (automaton_state, block_to_bake))
-  | Forge_and_sign_preattestations {automaton_state; unsigned_preattestations}
-    ->
+        Request.
+          {
+            automaton_state;
+            content = Request.Forge_and_sign_block block_to_bake;
+          }
+  | Forge_and_sign_preattestations {unsigned_preattestations} ->
       Worker.Queue.push_request
         worker
-        (Request.Forge_and_sign_preattestations
-           {automaton_state; unsigned_preattestations})
-  | Forge_and_sign_attestations {automaton_state; unsigned_attestations} ->
+        Request.
+          {
+            automaton_state;
+            content = Forge_and_sign_preattestations {unsigned_preattestations};
+          }
+  | Forge_and_sign_attestations {unsigned_attestations} ->
       Worker.Queue.push_request
         worker
-        (Request.Forge_and_sign_attestations
-           {automaton_state; unsigned_attestations})
+        Request.
+          {
+            automaton_state;
+            content = Forge_and_sign_attestations {unsigned_attestations};
+          }
