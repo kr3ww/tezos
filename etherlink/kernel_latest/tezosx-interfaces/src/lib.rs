@@ -6,19 +6,31 @@ use std::collections::HashMap;
 
 use primitive_types::U256;
 use tezos_evm_runtime::runtime::Runtime;
+use tezos_smart_rollup_host::runtime::RuntimeError;
 use thiserror::Error;
 
 #[derive(Eq, PartialEq, Debug, Error)]
 pub enum TezosXRuntimeError {
     #[error("RuntimeId not in registry")]
     RuntimeNotFound(RuntimeId),
+    #[error("Conversion error: {0}")]
+    ConversionError(String),
+    #[error("Runtime error: {0}")]
+    Runtime(#[from] RuntimeError),
+    #[error("Storage error: {0}")]
+    Storage(#[from] tezos_storage::error::Error),
+    #[error("Path error: {0}")]
+    Path(#[from] tezos_smart_rollup_host::path::PathError),
+    #[error("Custom error: {0}")]
+    Custom(String),
 }
 
 /// Structure storing all runtimes. This allows a runtime to use another one,
 /// without needing to know about the implementation, without needing to depend
 /// on the crate.
+#[derive(Default)]
 pub struct Registry<Host: Runtime> {
-    pub runtimes: HashMap<RuntimeId, Box<dyn RuntimeInterfaceV2<Host>>>,
+    pub runtimes: HashMap<RuntimeId, Box<dyn RuntimeInterface<Host>>>,
 }
 
 impl<Host: Runtime> Registry<Host> {
@@ -30,7 +42,7 @@ impl<Host: Runtime> Registry<Host> {
     pub fn push_runtime(
         &mut self,
         runtime_id: RuntimeId,
-        runtime: Box<dyn RuntimeInterfaceV2<Host>>,
+        runtime: Box<dyn RuntimeInterface<Host>>,
     ) {
         self.runtimes.insert(runtime_id, runtime);
     }
@@ -68,15 +80,28 @@ impl<Host: Runtime> Registry<Host> {
             .runtimes
             .get(&runtime_id)
             .ok_or(TezosXRuntimeError::RuntimeNotFound(runtime_id))?;
-        runtime.generate_alias(host, native_address)
+        runtime.generate_alias(self, host, native_address)
+    }
+
+    pub fn address_from_string(
+        &self,
+        address_str: &str,
+        runtime_id: RuntimeId,
+    ) -> Result<Vec<u8>, TezosXRuntimeError> {
+        let runtime = self
+            .runtimes
+            .get(&runtime_id)
+            .ok_or(TezosXRuntimeError::RuntimeNotFound(runtime_id))?;
+        runtime.address_from_string(address_str)
     }
 }
 
-pub trait RuntimeInterfaceV2<Host: Runtime> {
+pub trait RuntimeInterface<Host: Runtime> {
     // TODO: Probably need to pass more data to initialize
     // a real operation when creating an alias.
     fn generate_alias(
         &self,
+        registry: &Registry<Host>,
         host: &mut Host,
         native_address: &[u8],
     ) -> Result<Vec<u8>, TezosXRuntimeError>;
@@ -95,6 +120,11 @@ pub trait RuntimeInterfaceV2<Host: Runtime> {
         to: &[u8],
         amount: U256,
         data: &[u8],
+    ) -> Result<Vec<u8>, TezosXRuntimeError>;
+
+    fn address_from_string(
+        &self,
+        address_str: &str,
     ) -> Result<Vec<u8>, TezosXRuntimeError>;
 }
 
@@ -122,35 +152,4 @@ impl TryFrom<u8> for RuntimeId {
             _ => Err("Invalid RuntimeId value"),
         }
     }
-}
-
-/// previous interface, still included to allow compilation
-pub trait RuntimeInterface {
-    type AddressType;
-    type Error: std::error::Error;
-    // TODO: Probably need to pass more data to initialize
-    // a real operation when creating an alias.
-    fn generate_alias(
-        &self,
-        host: &mut impl Runtime,
-        native_address: &[u8],
-    ) -> Result<Self::AddressType, Self::Error>;
-    // This is a just a placeholder for now to show how the
-    //interface would look like.
-    // TODO: Probably need to pass and return more data to
-    // initialize a real operation when we will implement this.
-    // Amounts should have been subtracted from the sender
-    // before calling this function.
-    fn call(
-        &self,
-        host: &mut impl Runtime,
-        from: &Self::AddressType,
-        to: &Self::AddressType,
-        amount: U256,
-        data: &[u8],
-    ) -> Result<Vec<u8>, Self::Error>;
-
-    fn encode_address(&self, address: &Self::AddressType)
-        -> Result<Vec<u8>, Self::Error>;
-    fn decode_address(&self, data: &[u8]) -> Result<Self::AddressType, Self::Error>;
 }

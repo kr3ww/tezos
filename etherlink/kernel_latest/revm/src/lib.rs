@@ -35,7 +35,7 @@ use tezos_evm_logging::{
 };
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_host::runtime::RuntimeError;
-use tezosx_interfaces::Registry;
+use tezosx_interfaces::{Registry, TezosXRuntimeError};
 use thiserror::Error;
 
 pub mod helpers;
@@ -76,6 +76,21 @@ pub enum Error {
     /// Underflow of gas limit when subtracting gas for fees
     #[error("Insufficient gas to cover the non-execution fees")]
     GasToFeesUnderflow,
+}
+
+impl From<Error> for TezosXRuntimeError {
+    fn from(value: Error) -> Self {
+        match value {
+            Error::Runtime(err) => TezosXRuntimeError::Runtime(err),
+            Error::Custom(msg) => TezosXRuntimeError::Custom(msg),
+            Error::FeesToGasOverflow => TezosXRuntimeError::Custom(
+                "Gas for fees overflowed u64::max in conversion".to_string(),
+            ),
+            Error::GasToFeesUnderflow => TezosXRuntimeError::Custom(
+                "Insufficient gas to cover the non-execution fees".to_string(),
+            ),
+        }
+    }
 }
 
 pub(crate) fn custom<E: std::fmt::Display>(e: E) -> Error {
@@ -440,7 +455,7 @@ mod test {
     use tezos_protocol::contract::Contract;
     use tezos_smart_rollup_host::runtime::Runtime;
     use tezosx_interfaces::{Registry, RuntimeInterface};
-    use tezosx_tezos_runtime::TezosRuntime;
+
     use utilities::{
         block_constants_with_fees, block_constants_with_no_fees, DEFAULT_SPEC_ID,
     };
@@ -602,17 +617,19 @@ mod test {
             Address::from_hex("1111111111111111111111111111111111111111").unwrap();
         let destination =
             Address::from_hex("2222222222222222222222222222222222222222").unwrap();
-        let tezos_runtime = TezosRuntime {};
-        let alias = tezos_runtime
-            .generate_alias(&mut host, &destination.0 .0)
+        let registry = Registry::new();
+        let alias = registry
+            .generate_alias(
+                &mut host,
+                &destination.0 .0,
+                tezosx_interfaces::RuntimeId::Tezos,
+            )
             .unwrap();
-        let mut alias_bytes = Vec::new();
-        alias.bin_write(&mut alias_bytes).unwrap();
         store_alias(
             &mut host,
             &destination,
             tezosx_interfaces::RuntimeId::Tezos,
-            &alias_bytes,
+            &alias,
         )
         .unwrap();
 
@@ -676,17 +693,19 @@ mod test {
 
         let caller = Address::from(&[1; 20]);
         let destination = Address::from(&[2; 20]);
-        let tezos_runtime = TezosRuntime {};
-        let alias = tezos_runtime
-            .generate_alias(&mut host, &destination.0 .0)
+        let registry = Registry::new();
+        let alias = registry
+            .generate_alias(
+                &mut host,
+                &destination.0 .0,
+                tezosx_interfaces::RuntimeId::Tezos,
+            )
             .unwrap();
-        let mut alias_bytes = Vec::new();
-        alias.bin_write(&mut alias_bytes).unwrap();
         store_alias(
             &mut host,
             &destination,
             tezosx_interfaces::RuntimeId::Tezos,
-            &alias_bytes,
+            &alias,
         )
         .unwrap();
         let value_sent = U256::from(5000000000000u64);

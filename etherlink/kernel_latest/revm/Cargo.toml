@@ -24,7 +24,6 @@ nom.workspace = true
 ethereum.workspace = true
 tezos-protocol.workspace = true
 tezosx-interfaces.workspace = true
-tezosx-tezos-runtime.workspace = true
 
 # SDK
 tezos-evm-runtime.workspace = true

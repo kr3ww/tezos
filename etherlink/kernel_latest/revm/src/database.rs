@@ -32,10 +32,8 @@ use tezos_crypto_rs::{
 use tezos_ethereum::{block::BlockConstants, wei::mutez_from_wei};
 use tezos_evm_logging::{log, tracing::instrument, Level};
 use tezos_evm_runtime::runtime::Runtime;
-use tezos_protocol::contract::Contract;
 use tezos_smart_rollup_host::runtime::RuntimeError;
-use tezosx_interfaces::{Registry, RuntimeId, RuntimeInterface};
-use tezosx_tezos_runtime::TezosRuntime;
+use tezosx_interfaces::{Registry, RuntimeId};
 
 pub struct EtherlinkVMDB<'a, Host: Runtime> {
     pub registry: &'a Registry<Host>,
@@ -272,45 +270,35 @@ impl<Host: Runtime> DatabasePrecompileStateChanges for EtherlinkVMDB<'_, Host> {
                 )
             })?;
 
-        let runtime = TezosRuntime {};
         let alias = match get_alias(self.host, &source, RuntimeId::Tezos)? {
-            Some(alias) => runtime.decode_address(&alias).map_err(|e| {
-                CustomPrecompileError::Revert(format!(
-                    "Failed to decode alias for source address: {e:?}"
-                ))
-            })?,
+            Some(alias) => alias,
             None => {
-                let alias =
-                    runtime
-                        .generate_alias(self.host, &source.0 .0)
-                        .map_err(|e| {
-                            CustomPrecompileError::Revert(format!(
-                                "Failed to generate alias for source address: {e:?}"
-                            ))
-                        })?;
-                store_alias(
-                    self.host,
-                    &source,
-                    RuntimeId::Tezos,
-                    &runtime.encode_address(&alias).map_err(|e| {
+                let alias = self
+                    .registry
+                    .generate_alias(self.host, &source.0 .0, RuntimeId::Tezos)
+                    .map_err(|e| {
                         CustomPrecompileError::Revert(format!(
-                            "Failed to encode alias for source address: {e:?}"
+                            "Failed to generate alias for source address: {e:?}"
                         ))
-                    })?,
-                )?;
+                    })?;
+                store_alias(self.host, &source, RuntimeId::Tezos, &alias)?;
                 alias
             }
         };
-        let destination_contract = Contract::from_b58check(destination).map_err(|e| {
-            CustomPrecompileError::Revert(format!(
-                "Failed to parse destination contract address: {e}"
-            ))
-        })?;
-        runtime
-            .call(
+        let destination_contract = self
+            .registry
+            .address_from_string(destination, RuntimeId::Tezos)
+            .map_err(|e| {
+                CustomPrecompileError::Revert(format!(
+                    "Failed to get destination contract address from string: {e:?}"
+                ))
+            })?;
+        self.registry
+            .bridge(
                 self.host,
-                &alias,
+                RuntimeId::Tezos,
                 &destination_contract,
+                &alias,
                 primitive_types::U256::from(
                     mutez_from_wei(alloy_to_u256(&amount)).map_err(|e| {
                         CustomPrecompileError::Revert(format!(
