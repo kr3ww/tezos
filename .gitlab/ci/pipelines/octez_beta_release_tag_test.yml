@@ -90,8 +90,9 @@ apt_repo_debian:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
-  - rm -f /etc/apt/apt.conf.d/*proxy* apt-get update apt-get install -y apt-utils
-    debsigs
+  - rm -f /etc/apt/apt.conf.d/*proxy*
+  - apt-get update
+  - apt-get install -y apt-utils debsigs
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/create_debian_repo.sh debian bookworm trixie
@@ -167,8 +168,9 @@ apt_repo_ubuntu:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
-  - rm -f /etc/apt/apt.conf.d/*proxy* apt-get update apt-get install -y apt-utils
-    debsigs
+  - rm -f /etc/apt/apt.conf.d/*proxy*
+  - apt-get update
+  - apt-get install -y apt-utils debsigs
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/create_debian_repo.sh ubuntu noble jammy
