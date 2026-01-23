@@ -461,41 +461,50 @@ module State = struct
     let*! res = Evm_state.inspect evm_state path in
     return res
 
-  let on_new_delayed_transaction ~pool ~native_execution ~delayed_transaction
-      ~storage_version evm_state =
+  let on_new_delayed_transaction ctxt ~delayed_transaction =
     let open Lwt_result_syntax in
     let*! data_dir, config = execution_config in
-    if Storage_version.populate_delayed_inbox_disabled ~storage_version then
-      Evm_state.execute
-        ~pool
-        ~data_dir
-        ~config
-        ~native_execution
-        evm_state
-        (`Inbox
-           [
-             "\254" ^ Bytes.to_string
-             @@ Rlp.encode
-                  (Evm_events.Delayed_transaction.to_rlp delayed_transaction);
-           ])
-    else
-      let*! evm_state =
-        Evm_state.modify
-          ~key:"/__delayed_input"
-          ~value:
-            (Bytes.to_string
-            @@ Rlp.encode
-                 (Evm_events.Delayed_transaction.to_rlp delayed_transaction))
+    let pool = ctxt.execution_pool in
+    let native_execution =
+      ctxt.configuration.kernel_execution.native_execution_policy
+      = Configuration.Always
+    in
+    let storage_version = ctxt.session.storage_version in
+    let* evm_state =
+      if Storage_version.populate_delayed_inbox_disabled ~storage_version then
+        Evm_state.execute
+          ~pool
+          ~data_dir
+          ~config
+          ~native_execution
+          ctxt.session.evm_state
+          (`Inbox
+             [
+               "\254" ^ Bytes.to_string
+               @@ Rlp.encode
+                    (Evm_events.Delayed_transaction.to_rlp delayed_transaction);
+             ])
+      else
+        let*! evm_state =
+          Evm_state.modify
+            ~key:"/__delayed_input"
+            ~value:
+              (Bytes.to_string
+              @@ Rlp.encode
+                   (Evm_events.Delayed_transaction.to_rlp delayed_transaction))
+            ctxt.session.evm_state
+        in
+        Evm_state.execute
+          ~pool
+          ~native_execution
+          ~wasm_entrypoint:"populate_delayed_inbox"
+          ~data_dir
+          ~config
           evm_state
-      in
-      Evm_state.execute
-        ~pool
-        ~native_execution
-        ~wasm_entrypoint:"populate_delayed_inbox"
-        ~data_dir
-        ~config
-        evm_state
-        `Skip_stage_one
+          `Skip_stage_one
+    in
+    ctxt.session.evm_state <- evm_state ;
+    return_unit
 
   let background_preemptive_download config upgrade_event =
     let open Lwt_syntax in
@@ -579,14 +588,16 @@ module State = struct
         in
         tzfail exit_error
 
-  let blueprint_applied_event ctxt conn evm_state latest_finalized_level
+  let blueprint_applied_event ctxt conn
       ({number = Qty number; hash = expected_block_hash} :
         Evm_events.Blueprint_applied.t) =
     let open Lwt_result_syntax in
     (* We use [max] to not rely on the order of the EVM events (because
        it is possible to see several blueprints applied during on L1
        level). *)
-    let latest_finalized_level = Z.max latest_finalized_level number in
+    let (Qty current_finalized) = ctxt.session.finalized_number in
+    let latest_finalized_level = Z.max current_finalized number in
+    ctxt.session.finalized_number <- Qty latest_finalized_level ;
     let* block_hash_opt =
       Evm_store.Blocks.find_hash_of_number conn (Qty number)
     in
@@ -597,7 +608,7 @@ module State = struct
             Evm_events_follower_events.upstream_blueprint_applied
               (number, expected_block_hash)
           in
-          return (evm_state, latest_finalized_level)
+          return_unit
         else
           let*! () =
             Evm_events_follower_events.diverged
@@ -618,7 +629,8 @@ module State = struct
           else
             (* Observers needs to reset at finalized level. *)
             let* evm_state = reset_to_finalized_level exit_error ctxt conn in
-            return (evm_state, latest_finalized_level)
+            ctxt.session.evm_state <- evm_state ;
+            return_unit
     | None when is_sequencer ctxt ->
         let*! () =
           Evm_events_follower_events.missing_blueprint
@@ -640,7 +652,7 @@ module State = struct
             (Qty number)
             expected_block_hash
         in
-        return (evm_state, latest_finalized_level)
+        return_unit
 
   let check_pending_upgrade ctxt timestamp =
     match ctxt.session.pending_upgrade with
@@ -1477,6 +1489,7 @@ module State = struct
             ~value:payload
             evm_state
         in
+        ctxt.session.evm_state <- evm_state ;
         let* () =
           Evm_store.Kernel_upgrades.store
             conn
@@ -1502,6 +1515,7 @@ module State = struct
             ~value:payload
             evm_state
         in
+        ctxt.session.evm_state <- evm_state ;
         let* () =
           Evm_store.Sequencer_upgrades.store
             conn
@@ -1511,19 +1525,12 @@ module State = struct
         let*! () = Events.pending_sequencer_upgrade sequencer_upgrade in
         return (evm_state, latest_finalized_level)
     | Blueprint_applied event ->
-        blueprint_applied_event ctxt conn evm_state latest_finalized_level event
+        let* () = blueprint_applied_event ctxt conn event in
+        let (Qty updated_finalized_level) = ctxt.session.finalized_number in
+        return (ctxt.session.evm_state, updated_finalized_level)
     | New_delayed_transaction delayed_transaction ->
-        let* evm_state =
-          on_new_delayed_transaction
-            ~storage_version:ctxt.session.storage_version
-            ~pool:ctxt.execution_pool
-            ~native_execution:
-              (ctxt.configuration.kernel_execution.native_execution_policy
-             = Always)
-            ~delayed_transaction
-            evm_state
-        in
-        return (evm_state, latest_finalized_level)
+        let* () = on_new_delayed_transaction ctxt ~delayed_transaction in
+        return (ctxt.session.evm_state, latest_finalized_level)
     | Flush_delayed_inbox flushed_blueprint ->
         let*! () =
           Evm_events_follower_events.flush_delayed_inbox
