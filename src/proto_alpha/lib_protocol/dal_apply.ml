@@ -49,7 +49,10 @@ let validate_attestations ctxt level slot consensus_key attestations =
       (Dal_attestation_size_limit_exceeded {maximum_size; got = size})
   in
   let number_of_shards = Constants.dal_number_of_shards ctxt in
-  (* TODO-DL: check for each lag index *)
+  (* TODO: https://gitlab.com/tezos/tezos/-/issues/8218
+     For multiple dynamic lags, this check needs to be generalized: do not allow
+     a non-empty attestation at a lag, if the delegate is not in the committee
+     for that lag.  *)
   fail_when
     (Compare.Int.(Slot.to_int slot >= number_of_shards)
     && not (Dal.Attestations.is_empty attestations))
