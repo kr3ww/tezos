@@ -924,43 +924,67 @@ let register_multichain_test ~__FILE__ ?mode_setup
     ~tags protocols =
   (* Merge mode_setup values with individual parameters (mode_setup takes precedence) *)
   let sequencer_rpc_port =
-    merge_opt (Option.bind mode_setup (fun m -> m.sequencer_rpc_port)) sequencer_rpc_port
+    merge_opt
+      (Option.bind mode_setup (fun m -> m.sequencer_rpc_port))
+      sequencer_rpc_port
   in
   let sequencer_private_rpc_port =
-    merge_opt (Option.bind mode_setup (fun m -> m.sequencer_private_rpc_port)) sequencer_private_rpc_port
+    merge_opt
+      (Option.bind mode_setup (fun m -> m.sequencer_private_rpc_port))
+      sequencer_private_rpc_port
   in
   let genesis_timestamp =
-    merge_opt (Option.bind mode_setup (fun m -> m.genesis_timestamp)) genesis_timestamp
+    merge_opt
+      (Option.bind mode_setup (fun m -> m.genesis_timestamp))
+      genesis_timestamp
   in
   let time_between_blocks =
-    merge_opt (Option.bind mode_setup (fun m -> m.time_between_blocks)) time_between_blocks
+    merge_opt
+      (Option.bind mode_setup (fun m -> m.time_between_blocks))
+      time_between_blocks
   in
   let max_blueprints_lag =
-    merge_opt (Option.bind mode_setup (fun m -> m.max_blueprints_lag)) max_blueprints_lag
+    merge_opt
+      (Option.bind mode_setup (fun m -> m.max_blueprints_lag))
+      max_blueprints_lag
   in
   let max_blueprints_ahead =
-    merge_opt (Option.bind mode_setup (fun m -> m.max_blueprints_ahead)) max_blueprints_ahead
+    merge_opt
+      (Option.bind mode_setup (fun m -> m.max_blueprints_ahead))
+      max_blueprints_ahead
   in
   let max_blueprints_catchup =
-    merge_opt (Option.bind mode_setup (fun m -> m.max_blueprints_catchup)) max_blueprints_catchup
+    merge_opt
+      (Option.bind mode_setup (fun m -> m.max_blueprints_catchup))
+      max_blueprints_catchup
   in
   let catchup_cooldown =
-    merge_opt (Option.bind mode_setup (fun m -> m.catchup_cooldown)) catchup_cooldown
+    merge_opt
+      (Option.bind mode_setup (fun m -> m.catchup_cooldown))
+      catchup_cooldown
   in
   let max_number_of_chunks =
-    merge_opt (Option.bind mode_setup (fun m -> m.max_number_of_chunks)) max_number_of_chunks
+    merge_opt
+      (Option.bind mode_setup (fun m -> m.max_number_of_chunks))
+      max_number_of_chunks
   in
   let sequencer =
     merge_opt (Option.bind mode_setup (fun m -> m.sequencer)) sequencer
   in
   let additional_sequencer_keys =
-    merge_opt (Option.bind mode_setup (fun m -> m.additional_sequencer_keys)) additional_sequencer_keys
+    merge_opt
+      (Option.bind mode_setup (fun m -> m.additional_sequencer_keys))
+      additional_sequencer_keys
   in
   let sequencer_pool_address =
-    merge_opt (Option.bind mode_setup (fun m -> m.sequencer_pool_address)) sequencer_pool_address
+    merge_opt
+      (Option.bind mode_setup (fun m -> m.sequencer_pool_address))
+      sequencer_pool_address
   in
   let sequencer_sunset_sec =
-    merge_opt (Option.bind mode_setup (fun m -> m.sequencer_sunset_sec)) sequencer_sunset_sec
+    merge_opt
+      (Option.bind mode_setup (fun m -> m.sequencer_sunset_sec))
+      sequencer_sunset_sec
   in
   let eth_bootstrap_accounts =
     merge_opt_with_default
@@ -974,14 +998,16 @@ let register_multichain_test ~__FILE__ ?mode_setup
       (Some tez_bootstrap_accounts)
       Evm_node.tez_default_bootstrap_accounts
   in
-  let da_fee =
-    merge_opt (Option.bind mode_setup (fun m -> m.da_fee)) da_fee
-  in
+  let da_fee = merge_opt (Option.bind mode_setup (fun m -> m.da_fee)) da_fee in
   let minimum_base_fee_per_gas =
-    merge_opt (Option.bind mode_setup (fun m -> m.minimum_base_fee_per_gas)) minimum_base_fee_per_gas
+    merge_opt
+      (Option.bind mode_setup (fun m -> m.minimum_base_fee_per_gas))
+      minimum_base_fee_per_gas
   in
   let maximum_gas_per_transaction =
-    merge_opt (Option.bind mode_setup (fun m -> m.maximum_gas_per_transaction)) maximum_gas_per_transaction
+    merge_opt
+      (Option.bind mode_setup (fun m -> m.maximum_gas_per_transaction))
+      maximum_gas_per_transaction
   in
   let kernel_tag, kernel_use = Kernel.to_uses_and_tags kernel in
   let tags = kernel_tag :: tags in
