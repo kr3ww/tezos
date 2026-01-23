@@ -198,8 +198,8 @@ apt_repo_debian:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
-  - apt-get -o Debug::Acquire::http=true -o Debug::Acquire::https=true install -y
-    --update apt-utils debsigs
+  - apt-get -o Acquire::http::Proxy=false -o Acquire::https::Proxy=false -o Debug::Acquire::http=true
+    -o Debug::Acquire::https=true install -y --update apt-utils debsigs
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/create_debian_repo.sh debian bookworm trixie
