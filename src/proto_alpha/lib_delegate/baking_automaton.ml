@@ -107,6 +107,7 @@ let terminated =
   let+ _ = Lwt_exit.clean_up_starts in
   `Termination
 
+(** [wait_next_event] is local to each automaton loop *)
 let rec wait_next_event ~timeout loop_state =
   let open Lwt_result_syntax in
   (* TODO: https://gitlab.com/tezos/tezos/-/issues/7388
@@ -600,7 +601,8 @@ let create_round_durations constants =
     (Round.Durations.create ~first_round_duration ~delay_increment_per_round)
 
 let create_initial_automaton_state ?canceler ~constants ~chain ~chain_id
-    (config : Baking_configuration.t) cctxt =
+    ~push_forge_event ~forge_event_stream (config : Baking_configuration.t)
+    cctxt =
   let name = Uri.to_string cctxt#base in
   let open Lwt_result_syntax in
   let* chain_id' = Node_rpc.chain_id cctxt ~chain in
@@ -623,7 +625,16 @@ let create_initial_automaton_state ?canceler ~constants ~chain ~chain_id
           return (Local index)
       | ContextIndex index -> return (Local index))
   in
-  return {name; cctxt; constants; validation_mode; operation_worker}
+  return
+    {
+      name;
+      cctxt;
+      constants;
+      push_forge_event;
+      forge_event_stream;
+      validation_mode;
+      operation_worker;
+    }
 
 let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
     config operation_worker dal_attestable_slots_worker round_durations
@@ -657,7 +668,6 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
       forge_worker_hooks =
         {
           push_request = (fun _ -> assert false);
-          get_forge_event_stream = (fun _ -> assert false);
           cancel_all_pending_tasks = (fun _ -> assert false);
         };
       delegates;
@@ -671,8 +681,6 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
   global_state.forge_worker_hooks <-
     {
       push_request = Forge_worker.push_request forge_worker;
-      get_forge_event_stream =
-        (fun () -> Forge_worker.get_event_stream forge_worker);
       cancel_all_pending_tasks =
         (fun () -> Forge_worker.cancel_all_pending_tasks forge_worker);
     } ;
@@ -738,8 +746,18 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
         }
   in
   let name = Uri.to_string cctxt#base in
+  (* This function should not be used by the automaton created by this function *)
+  let forge_event_stream, push_forge_event = Lwt_stream.create () in
   let automaton_state =
-    {name; cctxt; constants; validation_mode; operation_worker}
+    {
+      name;
+      cctxt;
+      constants;
+      validation_mode;
+      push_forge_event;
+      forge_event_stream;
+      operation_worker;
+    }
   in
   let state = {global_state; automaton_state; level_state; round_state} in
   (* Try loading locked round and attestable round from disk *)

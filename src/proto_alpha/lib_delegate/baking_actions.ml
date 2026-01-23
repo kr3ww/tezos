@@ -1212,17 +1212,18 @@ let synchronize_round state {new_round_proposal; handle_proposal} =
 
 let prepare_block_request state block_to_bake =
   let open Lwt_result_syntax in
-  let request = Forge_and_sign_block (state.automaton_state, block_to_bake) in
-  let*! _ = state.global_state.forge_worker_hooks.push_request request in
+  let automaton_state = state.automaton_state in
+  let request = Forge_and_sign_block block_to_bake in
+  let forge_request = {automaton_state; request} in
+  let*! _ = state.global_state.forge_worker_hooks.push_request forge_request in
   return state
 
 let prepare_preattestations_request state unsigned_preattestations =
   let open Lwt_result_syntax in
-  let request =
-    let automaton_state = state.automaton_state in
-    Forge_and_sign_preattestations {automaton_state; unsigned_preattestations}
-  in
-  let*! _ = state.global_state.forge_worker_hooks.push_request request in
+  let automaton_state = state.automaton_state in
+  let request = Forge_and_sign_preattestations {unsigned_preattestations} in
+  let forge_request = {automaton_state; request} in
+  let*! _ = state.global_state.forge_worker_hooks.push_request forge_request in
   return state
 
 let prepare_attestations_request state unsigned_attestations =
@@ -1230,12 +1231,13 @@ let prepare_attestations_request state unsigned_attestations =
   let*! unsigned_attestations_with_dal =
     dal_content_map_p (may_get_dal_content state) unsigned_attestations
   in
+  let automaton_state = state.automaton_state in
   let request =
-    let automaton_state = state.automaton_state in
     let unsigned_attestations = unsigned_attestations_with_dal in
-    Forge_and_sign_attestations {automaton_state; unsigned_attestations}
+    Forge_and_sign_attestations {unsigned_attestations}
   in
-  let*! _ = state.global_state.forge_worker_hooks.push_request request in
+  let forge_request = {automaton_state; request} in
+  let*! _ = state.global_state.forge_worker_hooks.push_request forge_request in
   return state
 
 (* TODO: https://gitlab.com/tezos/tezos/-/issues/4539
