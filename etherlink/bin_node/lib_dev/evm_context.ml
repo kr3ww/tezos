@@ -1533,9 +1533,8 @@ module State = struct
             ~timestamp:flushed_blueprint.timestamp
             flushed_blueprint.level
         in
-        let* (_ : Evm_state.t) =
-          flush_delayed_inbox ctxt conn flushed_blueprint
-        in
+        let* evm_state = flush_delayed_inbox ctxt conn flushed_blueprint in
+        ctxt.session.evm_state <- evm_state ;
         return_unit
 
   and apply_evm_events ?finalized_level conn (ctxt : t) events =
