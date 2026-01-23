@@ -54,7 +54,7 @@ let previously_invalid_block =
     ~msg:"previously invalid block {hash} with: {errors}"
     ~level:Debug
     ~pp1:Block_hash.pp
-    ~pp2:pp_print_top_error_of_trace
+    ~pp2:pp_print_trace
     ("hash", Block_hash.encoding)
     ("errors", Error_monad.trace_encoding)
 
@@ -68,7 +68,7 @@ let validation_or_application_failure =
     ~level:Notice
     ~pp1:Block_hash.pp_short
     ~pp2:Worker_types.pp_status
-    ~pp3:pp_print_top_error_of_trace
+    ~pp3:pp_print_trace
     ("block", Block_hash.encoding)
     ("worker_status", Worker_types.request_status_encoding)
     ("errors", Error_monad.trace_encoding)
@@ -81,7 +81,7 @@ let application_failure =
     ~level:Notice
     ~pp1:Block_hash.pp_short
     ~pp2:Worker_types.pp_status
-    ~pp3:pp_print_top_error_of_trace
+    ~pp3:pp_print_trace
     ("block", Block_hash.encoding)
     ("worker_status", Worker_types.request_status_encoding)
     ("errors", Error_monad.trace_encoding)
@@ -116,7 +116,7 @@ let preapplication_failure =
     ~level:Warning
     ~pp1:(fun fmt -> Format.fprintf fmt "%li")
     ~pp2:Worker_types.pp_status
-    ~pp3:pp_print_top_error_of_trace
+    ~pp3:pp_print_trace
     ("level", Data_encoding.int32)
     ("worker_status", Worker_types.request_status_encoding)
     ("errors", Error_monad.trace_encoding)
@@ -131,7 +131,7 @@ let application_failure_after_validation =
        {worker_status}: {errors}"
     ~pp1:Block_hash.pp_short
     ~pp2:Worker_types.pp_status
-    ~pp3:pp_print_top_error_of_trace
+    ~pp3:pp_print_trace
     ("block", Block_hash.encoding)
     ("worker_status", Worker_types.request_status_encoding)
     ("errors", Tezos_rpc.Error.encoding)
@@ -144,7 +144,7 @@ let validation_failure =
     ~msg:"validation of block {block} failed, {worker_status}: {errors}"
     ~pp1:Block_hash.pp_short
     ~pp2:Worker_types.pp_status
-    ~pp3:pp_print_top_error_of_trace
+    ~pp3:pp_print_trace
     ("block", Block_hash.encoding)
     ("worker_status", Worker_types.request_status_encoding)
     ("errors", Tezos_rpc.Error.encoding)
@@ -168,7 +168,7 @@ let commit_block_failure =
     ~msg:"commit of block {block} failed, {worker_status}: {errors}"
     ~pp1:Block_hash.pp_short
     ~pp2:Worker_types.pp_status
-    ~pp3:pp_print_top_error_of_trace
+    ~pp3:pp_print_trace
     ("block", Block_hash.encoding)
     ("worker_status", Worker_types.request_status_encoding)
     ("errors", Tezos_rpc.Error.encoding)

@@ -444,6 +444,12 @@ let prepare_block (automaton_state : automaton_state)
           automaton_state.constants.parametric
         [@profiler.record_s {verbosity = Info} "forge block"])
   in
+  let*! _ =
+    Events.(emit forged_unsigned_block_informations)
+      ( automaton_state.name,
+        unsigned_block_header.shell,
+        unsigned_block_header.protocol_data )
+  in
   let* signed_block_header =
     (sign_block_header
        cctxt

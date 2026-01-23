@@ -791,6 +791,34 @@ module Actions = struct
 
   let section = section @ ["actions"]
 
+  let forged_unsigned_block_informations =
+    declare_3
+      ~section
+      ~name:"forged_unsigned_block_informations"
+      ~level:Warning
+      ~msg:
+        "Forged for {automaton} the block {shell_header} with protocol data \
+         {data}"
+      ~pp2:(fun ppf header ->
+        Format.fprintf
+          ppf
+          "%a@."
+          Data_encoding.Json.pp
+          (Data_encoding.Json.construct
+             Block_header.shell_header_encoding
+             header))
+      ~pp3:(fun ppf data ->
+        Format.fprintf
+          ppf
+          "%a@."
+          Data_encoding.Json.pp
+          (Data_encoding.Json.construct
+             Block_header.protocol_data_encoding
+             data))
+      ("automaton", Data_encoding.string)
+      ("shell_header", Block_header.shell_header_encoding)
+      ("data", Block_header.protocol_data_encoding)
+
   let skipping_consensus_vote =
     declare_2
       ~section

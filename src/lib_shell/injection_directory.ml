@@ -37,7 +37,7 @@ module Event = struct
       ~msg:"Failed to inject {kind}: {errors}"
       ("kind", Data_encoding.string)
       ("errors", Error_monad.trace_encoding)
-      ~pp2:Error_monad.pp_print_top_error_of_trace
+      ~pp2:Error_monad.pp_print_trace
 end
 
 let read_chain_id validator chain =
