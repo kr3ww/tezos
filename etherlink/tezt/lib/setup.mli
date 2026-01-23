@@ -57,6 +57,57 @@ type tx_queue_config = {
   tx_per_addr_limit : int;
 }
 
+(** Sequencer mode configuration for test registration.
+    Groups all sequencer-specific parameters that can be passed to
+    [register_test] and related functions. Use [sequencer_mode_setup] to
+    construct values of this type with sensible defaults. *)
+type sequencer_mode_setup = {
+  time_between_blocks : Evm_node.time_between_blocks option;
+  max_blueprints_lag : int option;
+  max_blueprints_ahead : int option;
+  max_blueprints_catchup : int option;
+  catchup_cooldown : int option;
+  genesis_timestamp : Client.timestamp option;
+  max_number_of_chunks : int option;
+  sequencer : Account.key option;
+  additional_sequencer_keys : Account.key list option;
+  sequencer_pool_address : string option;
+  sequencer_rpc_port : int option;
+  sequencer_private_rpc_port : int option;
+  sequencer_sunset_sec : int option;
+  eth_bootstrap_accounts : string list option;
+  tez_bootstrap_accounts : Account.key list option;
+  da_fee : Wei.t option;
+  minimum_base_fee_per_gas : Wei.t option;
+  maximum_gas_per_transaction : int64 option;
+}
+
+(** [sequencer_mode_setup ?time_between_blocks ...  ()] creates a sequencer mode
+    configuration with the given parameters. All parameters are optional and
+    default to [None], which means the registration functions will use their
+    own defaults. *)
+val sequencer_mode_setup :
+  ?time_between_blocks:Evm_node.time_between_blocks ->
+  ?max_blueprints_lag:int ->
+  ?max_blueprints_ahead:int ->
+  ?max_blueprints_catchup:int ->
+  ?catchup_cooldown:int ->
+  ?genesis_timestamp:Client.timestamp ->
+  ?max_number_of_chunks:int ->
+  ?sequencer:Account.key ->
+  ?additional_sequencer_keys:Account.key list ->
+  ?sequencer_pool_address:string ->
+  ?sequencer_rpc_port:int ->
+  ?sequencer_private_rpc_port:int ->
+  ?sequencer_sunset_sec:int ->
+  ?eth_bootstrap_accounts:string list ->
+  ?tez_bootstrap_accounts:Account.key list ->
+  ?da_fee:Wei.t ->
+  ?minimum_base_fee_per_gas:Wei.t ->
+  ?maximum_gas_per_transaction:int64 ->
+  unit ->
+  sequencer_mode_setup
+
 (** [uses protocol] returns the list of dependencies for the tests. *)
 val uses : Protocol.t -> Uses.t list
 

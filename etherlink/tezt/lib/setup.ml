@@ -60,6 +60,58 @@ type tx_queue_config = {
   tx_per_addr_limit : int;
 }
 
+(** Sequencer mode configuration for test registration.
+    Groups all sequencer-specific parameters that can be passed to
+    [register_test] and related functions. *)
+type sequencer_mode_setup = {
+  time_between_blocks : Evm_node.time_between_blocks option;
+  max_blueprints_lag : int option;
+  max_blueprints_ahead : int option;
+  max_blueprints_catchup : int option;
+  catchup_cooldown : int option;
+  genesis_timestamp : Client.timestamp option;
+  max_number_of_chunks : int option;
+  sequencer : Account.key option;
+  additional_sequencer_keys : Account.key list option;
+  sequencer_pool_address : string option;
+  sequencer_rpc_port : int option;
+  sequencer_private_rpc_port : int option;
+  sequencer_sunset_sec : int option;
+  eth_bootstrap_accounts : string list option;
+  tez_bootstrap_accounts : Account.key list option;
+  da_fee : Wei.t option;
+  minimum_base_fee_per_gas : Wei.t option;
+  maximum_gas_per_transaction : int64 option;
+}
+
+let sequencer_mode_setup ?time_between_blocks ?max_blueprints_lag
+    ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
+    ?genesis_timestamp ?max_number_of_chunks ?sequencer
+    ?additional_sequencer_keys ?sequencer_pool_address ?sequencer_rpc_port
+    ?sequencer_private_rpc_port ?sequencer_sunset_sec ?eth_bootstrap_accounts
+    ?tez_bootstrap_accounts ?da_fee ?minimum_base_fee_per_gas
+    ?maximum_gas_per_transaction () =
+  {
+    time_between_blocks;
+    max_blueprints_lag;
+    max_blueprints_ahead;
+    max_blueprints_catchup;
+    catchup_cooldown;
+    genesis_timestamp;
+    max_number_of_chunks;
+    sequencer;
+    additional_sequencer_keys;
+    sequencer_pool_address;
+    sequencer_rpc_port;
+    sequencer_private_rpc_port;
+    sequencer_sunset_sec;
+    eth_bootstrap_accounts;
+    tez_bootstrap_accounts;
+    da_fee;
+    minimum_base_fee_per_gas;
+    maximum_gas_per_transaction;
+  }
+
 let multichain_setup_to_single ~(setup : multichain_sequencer_setup) =
   let observer =
     match setup.observers with [observer] -> observer | _ -> assert false
