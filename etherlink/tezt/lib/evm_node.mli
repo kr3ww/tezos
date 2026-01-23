@@ -109,6 +109,210 @@ type history_mode =
   | Rolling of int  (** Rolling with retention period in days. *)
   | Full of int  (** Full with retention period in days. *)
 
+(** {1 Setup types for EVM node configuration}
+
+    These types provide a structured way to configure EVM nodes. Instead of
+    passing many optional parameters to [create] and [init], callers can
+    construct setup records using builder functions. *)
+
+(** Common configuration shared across all EVM node modes. *)
+type common_setup = {
+  rpc_addr : string option;
+  rpc_port : int option;
+  websockets : bool;
+  runner : Runner.t option;
+  restricted_rpcs : string option;
+  spawn_rpc : int option;
+  history_mode : history_mode option;
+  data_dir : string option;
+  config_file : string option;
+}
+
+(** Configuration shared by stateful modes (Observer, Sequencer, Sandbox,
+    Tezlink_sandbox). These modes maintain EVM state and need kernel/preimages. *)
+type stateful_mode_setup = {
+  initial_kernel : string option;
+  preimages_dir : string option;
+  private_rpc_port : int option;
+  tx_queue_max_lifespan : int option;
+  tx_queue_max_size : int option;
+  tx_queue_tx_per_addr_limit : int option;
+}
+
+(** Observer mode configuration. *)
+type observer_mode_setup = {
+  rollup_node_endpoint : string option;
+  stateful : stateful_mode_setup;
+}
+
+(** Sequencer mode configuration. *)
+type sequencer_mode_setup = {
+  time_between_blocks : time_between_blocks option;
+  genesis_timestamp : Client.timestamp option;
+  max_number_of_chunks : int option;
+  wallet_dir : string option;
+  sequencer_keys : string list;
+  max_blueprints_lag : int option;
+  max_blueprints_ahead : int option;
+  max_blueprints_catchup : int option;
+  catchup_cooldown : int option;
+  dal_slots : int list option;
+  sequencer_sunset_sec : int option;
+  stateful : stateful_mode_setup;
+}
+
+(** Sandbox mode configuration. *)
+type sandbox_mode_setup = {
+  time_between_blocks : time_between_blocks option;
+  genesis_timestamp : Client.timestamp option;
+  max_number_of_chunks : int option;
+  wallet_dir : string option;
+  network : string option;
+  funded_addresses : string list;
+  sequencer_keys : string list;
+  stateful : stateful_mode_setup;
+}
+
+(** Tezlink sandbox mode configuration. *)
+type tezlink_sandbox_mode_setup = {
+  time_between_blocks : time_between_blocks option;
+  genesis_timestamp : Client.timestamp option;
+  max_number_of_chunks : int option;
+  wallet_dir : string option;
+  funded_addresses : string list;
+  verbose : bool;
+  stateful : stateful_mode_setup;
+}
+
+(** Mode-specific configuration. The mode variant is derived from this. *)
+type mode_setup =
+  | Observer_setup of observer_mode_setup
+  | Sequencer_setup of sequencer_mode_setup
+  | Sandbox_setup of sandbox_mode_setup
+  | Tezlink_sandbox_setup of tezlink_sandbox_mode_setup
+  | Proxy_setup
+  | Rpc_setup of mode_setup
+
+(** Combined setup for EVM node initialization. *)
+type evm_node_setup = {
+  common : common_setup;
+  mode : mode_setup;
+}
+
+(** {2 Builder functions} *)
+
+(** [common_setup ()] creates a common setup with all optional fields.
+    Default: [websockets = false], all other fields [None]. *)
+val common_setup :
+  ?rpc_addr:string ->
+  ?rpc_port:int ->
+  ?websockets:bool ->
+  ?runner:Runner.t ->
+  ?restricted_rpcs:string ->
+  ?spawn_rpc:int ->
+  ?history_mode:history_mode ->
+  ?data_dir:string ->
+  ?config_file:string ->
+  unit ->
+  common_setup
+
+(** [stateful_mode_setup ()] creates stateful mode setup with all optional
+    fields defaulting to [None]. *)
+val stateful_mode_setup :
+  ?initial_kernel:string ->
+  ?preimages_dir:string ->
+  ?private_rpc_port:int ->
+  ?tx_queue_max_lifespan:int ->
+  ?tx_queue_max_size:int ->
+  ?tx_queue_tx_per_addr_limit:int ->
+  unit ->
+  stateful_mode_setup
+
+(** [observer_mode_setup ()] creates an observer mode setup.
+    If [rollup_node_endpoint] is [None], the node runs with
+    [--dont-track-rollup-node]. *)
+val observer_mode_setup :
+  ?rollup_node_endpoint:string ->
+  ?initial_kernel:string ->
+  ?preimages_dir:string ->
+  ?private_rpc_port:int ->
+  ?tx_queue_max_lifespan:int ->
+  ?tx_queue_max_size:int ->
+  ?tx_queue_tx_per_addr_limit:int ->
+  unit ->
+  observer_mode_setup
+
+(** [sequencer_mode_setup ~sequencer_keys ()] creates a sequencer mode setup.
+    [sequencer_keys] are the secret keys used to sign blueprints. *)
+val sequencer_mode_setup :
+  ?time_between_blocks:time_between_blocks ->
+  ?genesis_timestamp:Client.timestamp ->
+  ?max_number_of_chunks:int ->
+  ?wallet_dir:string ->
+  sequencer_keys:string list ->
+  ?max_blueprints_lag:int ->
+  ?max_blueprints_ahead:int ->
+  ?max_blueprints_catchup:int ->
+  ?catchup_cooldown:int ->
+  ?dal_slots:int list ->
+  ?sequencer_sunset_sec:int ->
+  ?initial_kernel:string ->
+  ?preimages_dir:string ->
+  ?private_rpc_port:int ->
+  ?tx_queue_max_lifespan:int ->
+  ?tx_queue_max_size:int ->
+  ?tx_queue_tx_per_addr_limit:int ->
+  unit ->
+  sequencer_mode_setup
+
+(** [sandbox_mode_setup ~funded_addresses ~sequencer_keys ()] creates a sandbox
+    mode setup. *)
+val sandbox_mode_setup :
+  ?time_between_blocks:time_between_blocks ->
+  ?genesis_timestamp:Client.timestamp ->
+  ?max_number_of_chunks:int ->
+  ?wallet_dir:string ->
+  ?network:string ->
+  funded_addresses:string list ->
+  sequencer_keys:string list ->
+  ?initial_kernel:string ->
+  ?preimages_dir:string ->
+  ?private_rpc_port:int ->
+  ?tx_queue_max_lifespan:int ->
+  ?tx_queue_max_size:int ->
+  ?tx_queue_tx_per_addr_limit:int ->
+  unit ->
+  sandbox_mode_setup
+
+(** [tezlink_sandbox_mode_setup ~funded_addresses ()] creates a Tezlink sandbox
+    mode setup. *)
+val tezlink_sandbox_mode_setup :
+  ?time_between_blocks:time_between_blocks ->
+  ?genesis_timestamp:Client.timestamp ->
+  ?max_number_of_chunks:int ->
+  ?wallet_dir:string ->
+  funded_addresses:string list ->
+  ?verbose:bool ->
+  ?initial_kernel:string ->
+  ?preimages_dir:string ->
+  ?private_rpc_port:int ->
+  ?tx_queue_max_lifespan:int ->
+  ?tx_queue_max_size:int ->
+  ?tx_queue_tx_per_addr_limit:int ->
+  unit ->
+  tezlink_sandbox_mode_setup
+
+(** [evm_node_setup ?common mode_setup] creates a combined setup.
+    [common] defaults to [common_setup ()]. *)
+val evm_node_setup : ?common:common_setup -> mode_setup -> evm_node_setup
+
+(** [mode_of_setup mode_setup] derives the [mode] variant from a [mode_setup]. *)
+val mode_of_setup : mode_setup -> mode
+
+(** [stateful_of_setup mode_setup] extracts the stateful configuration from a
+    mode setup. Returns [None] for [Proxy_setup]. *)
+val stateful_of_setup : mode_setup -> stateful_mode_setup option
+
 (** Returns the mode of the EVM node. *)
 val mode : t -> mode
 

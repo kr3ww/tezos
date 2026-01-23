@@ -100,6 +100,257 @@ type mode =
   | Proxy
   | Rpc of mode
 
+(* Setup types for structured EVM node configuration *)
+
+type common_setup = {
+  rpc_addr : string option;
+  rpc_port : int option;
+  websockets : bool;
+  runner : Runner.t option;
+  restricted_rpcs : string option;
+  spawn_rpc : int option;
+  history_mode : history_mode option;
+  data_dir : string option;
+  config_file : string option;
+}
+
+type stateful_mode_setup = {
+  initial_kernel : string option;
+  preimages_dir : string option;
+  private_rpc_port : int option;
+  tx_queue_max_lifespan : int option;
+  tx_queue_max_size : int option;
+  tx_queue_tx_per_addr_limit : int option;
+}
+
+type observer_mode_setup = {
+  rollup_node_endpoint : string option;
+  stateful : stateful_mode_setup;
+}
+
+type sequencer_mode_setup = {
+  time_between_blocks : time_between_blocks option;
+  genesis_timestamp : Client.timestamp option;
+  max_number_of_chunks : int option;
+  wallet_dir : string option;
+  sequencer_keys : string list;
+  max_blueprints_lag : int option;
+  max_blueprints_ahead : int option;
+  max_blueprints_catchup : int option;
+  catchup_cooldown : int option;
+  dal_slots : int list option;
+  sequencer_sunset_sec : int option;
+  stateful : stateful_mode_setup;
+}
+
+type sandbox_mode_setup = {
+  time_between_blocks : time_between_blocks option;
+  genesis_timestamp : Client.timestamp option;
+  max_number_of_chunks : int option;
+  wallet_dir : string option;
+  network : string option;
+  funded_addresses : string list;
+  sequencer_keys : string list;
+  stateful : stateful_mode_setup;
+}
+
+type tezlink_sandbox_mode_setup = {
+  time_between_blocks : time_between_blocks option;
+  genesis_timestamp : Client.timestamp option;
+  max_number_of_chunks : int option;
+  wallet_dir : string option;
+  funded_addresses : string list;
+  verbose : bool;
+  stateful : stateful_mode_setup;
+}
+
+type mode_setup =
+  | Observer_setup of observer_mode_setup
+  | Sequencer_setup of sequencer_mode_setup
+  | Sandbox_setup of sandbox_mode_setup
+  | Tezlink_sandbox_setup of tezlink_sandbox_mode_setup
+  | Proxy_setup
+  | Rpc_setup of mode_setup
+
+type evm_node_setup = {common : common_setup; mode : mode_setup}
+
+(* Builder functions *)
+
+let common_setup ?rpc_addr ?rpc_port ?(websockets = false) ?runner
+    ?restricted_rpcs ?spawn_rpc ?history_mode ?data_dir ?config_file () =
+  {
+    rpc_addr;
+    rpc_port;
+    websockets;
+    runner;
+    restricted_rpcs;
+    spawn_rpc;
+    history_mode;
+    data_dir;
+    config_file;
+  }
+
+let stateful_mode_setup ?initial_kernel ?preimages_dir ?private_rpc_port
+    ?tx_queue_max_lifespan ?tx_queue_max_size ?tx_queue_tx_per_addr_limit () =
+  {
+    initial_kernel;
+    preimages_dir;
+    private_rpc_port;
+    tx_queue_max_lifespan;
+    tx_queue_max_size;
+    tx_queue_tx_per_addr_limit;
+  }
+
+let observer_mode_setup ?rollup_node_endpoint ?initial_kernel ?preimages_dir
+    ?private_rpc_port ?tx_queue_max_lifespan ?tx_queue_max_size
+    ?tx_queue_tx_per_addr_limit () =
+  {
+    rollup_node_endpoint;
+    stateful =
+      stateful_mode_setup
+        ?initial_kernel
+        ?preimages_dir
+        ?private_rpc_port
+        ?tx_queue_max_lifespan
+        ?tx_queue_max_size
+        ?tx_queue_tx_per_addr_limit
+        ();
+  }
+
+let sequencer_mode_setup ?time_between_blocks ?genesis_timestamp
+    ?max_number_of_chunks ?wallet_dir ~sequencer_keys ?max_blueprints_lag
+    ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown ?dal_slots
+    ?sequencer_sunset_sec ?initial_kernel ?preimages_dir ?private_rpc_port
+    ?tx_queue_max_lifespan ?tx_queue_max_size ?tx_queue_tx_per_addr_limit () =
+  {
+    time_between_blocks;
+    genesis_timestamp;
+    max_number_of_chunks;
+    wallet_dir;
+    sequencer_keys;
+    max_blueprints_lag;
+    max_blueprints_ahead;
+    max_blueprints_catchup;
+    catchup_cooldown;
+    dal_slots;
+    sequencer_sunset_sec;
+    stateful =
+      stateful_mode_setup
+        ?initial_kernel
+        ?preimages_dir
+        ?private_rpc_port
+        ?tx_queue_max_lifespan
+        ?tx_queue_max_size
+        ?tx_queue_tx_per_addr_limit
+        ();
+  }
+
+let sandbox_mode_setup ?time_between_blocks ?genesis_timestamp
+    ?max_number_of_chunks ?wallet_dir ?network ~funded_addresses ~sequencer_keys
+    ?initial_kernel ?preimages_dir ?private_rpc_port ?tx_queue_max_lifespan
+    ?tx_queue_max_size ?tx_queue_tx_per_addr_limit () =
+  {
+    time_between_blocks;
+    genesis_timestamp;
+    max_number_of_chunks;
+    wallet_dir;
+    network;
+    funded_addresses;
+    sequencer_keys;
+    stateful =
+      stateful_mode_setup
+        ?initial_kernel
+        ?preimages_dir
+        ?private_rpc_port
+        ?tx_queue_max_lifespan
+        ?tx_queue_max_size
+        ?tx_queue_tx_per_addr_limit
+        ();
+  }
+
+let tezlink_sandbox_mode_setup ?time_between_blocks ?genesis_timestamp
+    ?max_number_of_chunks ?wallet_dir ~funded_addresses ?(verbose = false)
+    ?initial_kernel ?preimages_dir ?private_rpc_port ?tx_queue_max_lifespan
+    ?tx_queue_max_size ?tx_queue_tx_per_addr_limit () =
+  {
+    time_between_blocks;
+    genesis_timestamp;
+    max_number_of_chunks;
+    wallet_dir;
+    funded_addresses;
+    verbose;
+    stateful =
+      stateful_mode_setup
+        ?initial_kernel
+        ?preimages_dir
+        ?private_rpc_port
+        ?tx_queue_max_lifespan
+        ?tx_queue_max_size
+        ?tx_queue_tx_per_addr_limit
+        ();
+  }
+
+let evm_node_setup ?(common = common_setup ()) mode = {common; mode}
+
+let rec mode_of_setup = function
+  | Observer_setup {rollup_node_endpoint; _} ->
+      Observer {rollup_node_endpoint}
+  | Sequencer_setup s ->
+      Sequencer
+        {
+          sequencer_config =
+            {
+              time_between_blocks = s.time_between_blocks;
+              genesis_timestamp = s.genesis_timestamp;
+              max_number_of_chunks = s.max_number_of_chunks;
+              wallet_dir = s.wallet_dir;
+            };
+          sequencer_keys = s.sequencer_keys;
+          max_blueprints_lag = s.max_blueprints_lag;
+          max_blueprints_ahead = s.max_blueprints_ahead;
+          max_blueprints_catchup = s.max_blueprints_catchup;
+          catchup_cooldown = s.catchup_cooldown;
+          dal_slots = s.dal_slots;
+          sequencer_sunset_sec = s.sequencer_sunset_sec;
+        }
+  | Sandbox_setup s ->
+      Sandbox
+        {
+          sequencer_config =
+            {
+              time_between_blocks = s.time_between_blocks;
+              genesis_timestamp = s.genesis_timestamp;
+              max_number_of_chunks = s.max_number_of_chunks;
+              wallet_dir = s.wallet_dir;
+            };
+          network = s.network;
+          funded_addresses = s.funded_addresses;
+          sequencer_keys = s.sequencer_keys;
+        }
+  | Tezlink_sandbox_setup s ->
+      Tezlink_sandbox
+        {
+          sequencer_config =
+            {
+              time_between_blocks = s.time_between_blocks;
+              genesis_timestamp = s.genesis_timestamp;
+              max_number_of_chunks = s.max_number_of_chunks;
+              wallet_dir = s.wallet_dir;
+            };
+          funded_addresses = s.funded_addresses;
+          verbose = s.verbose;
+        }
+  | Proxy_setup -> Proxy
+  | Rpc_setup inner -> Rpc (mode_of_setup inner)
+
+let rec stateful_of_setup = function
+  | Observer_setup {stateful; _} -> Some stateful
+  | Sequencer_setup {stateful; _} -> Some stateful
+  | Sandbox_setup {stateful; _} -> Some stateful
+  | Tezlink_sandbox_setup {stateful; _} -> Some stateful
+  | Proxy_setup -> None
+  | Rpc_setup inner -> stateful_of_setup inner
+
 module Per_level_map = Map.Make (Int)
 
 let daemon_default_colors =
@@ -1019,7 +1270,8 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
   in
   (* Common args from sequencer_config *)
   let sequencer_config_args
-      {time_between_blocks; max_number_of_chunks; wallet_dir; _} =
+      ({time_between_blocks; max_number_of_chunks; wallet_dir; _} :
+        sequencer_config) =
     Cli_arg.optional_arg
       "time-between-blocks"
       time_between_blocks_fmt
