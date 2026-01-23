@@ -245,8 +245,10 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
       ~prefix:""
       ~dependencies:
         (Dependent
-           [ (* Artifacts job_build_debian_package; *)
-             (* Artifacts job_build_data_packages; *) ])
+           [
+             Artifacts job_build_debian_package;
+             Artifacts job_build_data_packages;
+           ])
       ~variables:(archs_variables pipeline_type)
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
       ~image:Images.Base_images.debian_trixie

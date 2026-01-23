@@ -191,8 +191,12 @@ apt_repo_debian:
   stage: publish
   tags:
   - gcp_not_interruptible
-  needs: []
-  dependencies: []
+  needs:
+  - oc.build-debian
+  - oc.build-data_packages
+  dependencies:
+  - oc.build-debian
+  - oc.build-data_packages
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
