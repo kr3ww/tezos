@@ -38,7 +38,9 @@ use tezos_evm_runtime::{runtime::Runtime, safe_storage::SafeStorage};
 use tezos_smart_rollup::{host::RuntimeError, outbox::OutboxQueue, types::Timestamp};
 use tezos_smart_rollup_host::path::{OwnedPath, RefPath};
 use tezos_tracing::trace_kernel;
+use tezosx_ethereum_runtime::EthereumRuntime;
 use tezosx_interfaces::Registry;
+use tezosx_tezos_runtime::TezosRuntime;
 
 const SINGLE_TX_EXECUTION_INPUT: RefPath =
     RefPath::assert_from(b"/evm/world_state/single_tx/input_tx");
@@ -199,7 +201,15 @@ pub fn handle_run_transaction<Host: Runtime>(
         host,
         world_state: OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH),
     };
-    let registry = Registry::new(); // TODO register runtimes
+    let mut registry = Registry::new();
+    registry.push_runtime(
+        tezosx_interfaces::RuntimeId::Ethereum,
+        Box::new(EthereumRuntime {}),
+    );
+    registry.push_runtime(
+        tezosx_interfaces::RuntimeId::Tezos,
+        Box::new(TezosRuntime {}),
+    );
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
 
     let mut block_in_progress = match crate::storage::read_block_in_progress(&safe_host)?
