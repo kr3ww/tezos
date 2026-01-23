@@ -966,6 +966,64 @@ let wait_for_inclusion ?timeout ?hash evm_node =
    to create when they need a fresh port. *)
 let mode_with_new_private_rpc (mode : mode) = mode
 
+let create_with_setup ?(path = Uses.path Constant.octez_evm_node) ?name
+    {common; mode = mode_setup} endpoint =
+  let mode = mode_of_setup mode_setup in
+  let stateful = stateful_of_setup mode_setup in
+  let arguments, rpc_addr, rpc_port =
+    connection_arguments ?rpc_addr:common.rpc_addr ?rpc_port:common.rpc_port
+      ?runner:common.runner ()
+  in
+  let new_name () =
+    match mode with
+    | Proxy -> "proxy_" ^ fresh_name ()
+    | Sequencer _ -> "sequencer_" ^ fresh_name ()
+    | Sandbox _ -> "sandbox_" ^ fresh_name ()
+    | Tezlink_sandbox _ -> "tezlink_sandbox_" ^ fresh_name ()
+    | Observer _ -> "observer_" ^ fresh_name ()
+    | Rpc _ -> "rpc_" ^ fresh_name ()
+  in
+  let name = Option.value ~default:(new_name ()) name in
+  let data_dir =
+    match common.data_dir with None -> Temp.dir name | Some dir -> dir
+  in
+  let evm_node =
+    create
+      ~path
+      ~name
+      {
+        arguments;
+        pending_ready = [];
+        last_injected_level = 0;
+        pending_blueprint_injected = Per_level_map.empty;
+        last_applied_level = 0;
+        pending_blueprint_applied = Per_level_map.empty;
+        last_finalized_level = 0;
+        pending_blueprint_finalized = Per_level_map.empty;
+        mode;
+        history = common.history_mode;
+        data_dir;
+        config_file = common.config_file;
+        rpc_addr;
+        rpc_port;
+        websockets = common.websockets;
+        endpoint;
+        restricted_rpcs = common.restricted_rpcs;
+        runner = common.runner;
+        spawn_rpc = common.spawn_rpc;
+        initial_kernel = Option.bind stateful (fun s -> s.initial_kernel);
+        preimages_dir = Option.bind stateful (fun s -> s.preimages_dir);
+        private_rpc_port = Option.bind stateful (fun s -> s.private_rpc_port);
+        tx_queue_max_lifespan =
+          Option.bind stateful (fun s -> s.tx_queue_max_lifespan);
+        tx_queue_max_size =
+          Option.bind stateful (fun s -> s.tx_queue_max_size);
+        tx_queue_tx_per_addr_limit =
+          Option.bind stateful (fun s -> s.tx_queue_tx_per_addr_limit);
+      }
+  in
+  evm_node
+
 let create ?(path = Uses.path Constant.octez_evm_node) ?name ?runner
     ?(mode = Proxy) ?history ?data_dir ?config_file ?rpc_addr ?rpc_port
     ?restricted_rpcs ?spawn_rpc ?(websockets = false) ?initial_kernel

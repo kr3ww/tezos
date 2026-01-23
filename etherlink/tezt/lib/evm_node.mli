@@ -332,6 +332,30 @@ val config_file : t -> string option
     kernel run by the node. *)
 val preimages_dir : t -> string
 
+(** [create_with_setup ?name setup endpoint] creates an EVM node server
+    using the structured setup types.
+
+    This is the recommended way to create EVM nodes. The mode and all
+    configuration are derived from the [setup] record, ensuring consistent
+    configuration.
+
+    Example:
+    {[
+      let setup =
+        evm_node_setup
+          ~common:(common_setup ~websockets:true ())
+          (Sequencer_setup
+             (sequencer_mode_setup
+                ~sequencer_keys:["edsk..."]
+                ~time_between_blocks:(Time_between_blocks 1.0)
+                ()))
+      in
+      create_with_setup setup rollup_node_endpoint
+    ]}
+*)
+val create_with_setup :
+  ?path:string -> ?name:string -> evm_node_setup -> string -> t
+
 (** [create ?name ?runner ?mode ?history ?data_dir ?rpc_addr ?rpc_port
     ?spawn_rpc ?websockets ?initial_kernel ?preimages_dir ?private_rpc_port
     ?tx_queue_max_lifespan ?tx_queue_max_size ?tx_queue_tx_per_addr_limit
@@ -353,6 +377,8 @@ val preimages_dir : t -> string
     - [preimages_dir]: Path to preimages directory
     - [private_rpc_port]: Port for private RPC server
     - [tx_queue_*]: Transaction queue configuration
+
+    @deprecated Use {!create_with_setup} for new code.
 *)
 val create :
   ?path:string ->
