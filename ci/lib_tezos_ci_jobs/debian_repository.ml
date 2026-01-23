@@ -94,9 +94,11 @@ let make_job_apt_repo ?rules ~__POS__ ~name ?(stage = Stages.publish)
       (before_script
          ~source_version:true
          [
-           "apt-get -o Acquire::http::Proxy=false -o \
-            Acquire::https::Proxy=false -o Debug::Acquire::http=true -o \
-            Debug::Acquire::https=true install -y --update apt-utils debsigs";
+           (* "apt-get -o Acquire::http::Proxy=false -o \ *)
+           (*  Acquire::https::Proxy=false -o Debug::Acquire::http=true -o \ *)
+           (*  Debug::Acquire::https=true install -y --update apt-utils debsigs"; *)
+           "rm -f /etc/apt/apt.conf.d/*proxy* apt-get update apt-get install \
+            -y apt-utils debsigs";
          ])
     ~variables
     script
