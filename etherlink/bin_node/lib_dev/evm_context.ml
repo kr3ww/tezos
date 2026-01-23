@@ -938,6 +938,7 @@ module State = struct
             ctxt.session.evm_state
             (`Inbox [])
         in
+        ctxt.session.evm_state <- evm_state ;
         let* applied_sequencer_upgrade =
           check_sequencer_upgrade ctxt evm_state sequencer_upgrade
         in
@@ -947,8 +948,8 @@ module State = struct
             conn
             ctxt.session.next_blueprint_number
         in
-        return (evm_state, applied_sequencer_upgrade)
-    | None -> return (ctxt.session.evm_state, false)
+        return applied_sequencer_upgrade
+    | None -> return_false
 
   let set_next_block_info ctxt conn (timestamp : Time.Protocol.t)
       (number : Ethereum_types.quantity) =
@@ -957,10 +958,9 @@ module State = struct
       Octez_telemetry.Trace.add_attrs (fun () ->
           [Telemetry.Attributes.Block.number number]) ;
       let*! data_dir, config = execution_config in
-      let* evm_state, applied_sequencer_upgrade =
+      let* applied_sequencer_upgrade =
         handle_sequencer_upgrade ctxt conn ~timestamp ~data_dir ~config
       in
-      ctxt.session.evm_state <- evm_state ;
       ctxt.session.future_block_info <-
         Some {timestamp; next_tx_index = 0l; applied_sequencer_upgrade} ;
       return_unit)
@@ -1188,7 +1188,7 @@ module State = struct
               in
               (result, applied_sequencer_upgrade)
           | true, Some _ | true, None | false, None ->
-              let* evm_state, applied_sequencer_upgrade =
+              let* applied_sequencer_upgrade =
                 handle_sequencer_upgrade ctxt conn ~timestamp ~data_dir ~config
               in
               let+ result =
@@ -1200,7 +1200,7 @@ module State = struct
                   ~data_dir
                   ~chain_family
                   ~config
-                  evm_state
+                  ctxt.session.evm_state
                   chunks
               in
               (result, applied_sequencer_upgrade))
@@ -1533,9 +1533,7 @@ module State = struct
             ~timestamp:flushed_blueprint.timestamp
             flushed_blueprint.level
         in
-        let* evm_state = flush_delayed_inbox ctxt conn flushed_blueprint in
-        ctxt.session.evm_state <- evm_state ;
-        return_unit
+        flush_delayed_inbox ctxt conn flushed_blueprint
 
   and apply_evm_events ?finalized_level conn (ctxt : t) events =
     let open Lwt_result_syntax in
@@ -1674,7 +1672,7 @@ module State = struct
       prepare_local_flushed_blueprint ctxt parent_hash flushed_blueprint
     in
     (* Apply the blueprint. *)
-    let* _block =
+    let* (_ : _ L2_types.block) =
       apply_blueprint
         ~events
         ctxt
@@ -1684,7 +1682,7 @@ module State = struct
         payload
         delayed_transactions
     in
-    return ctxt.session.evm_state
+    return_unit
 
   let () =
     register_error_kind
