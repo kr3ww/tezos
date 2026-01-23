@@ -94,6 +94,33 @@ impl<Host: Runtime> Registry<Host> {
             .ok_or(TezosXRuntimeError::RuntimeNotFound(runtime_id))?;
         runtime.address_from_string(address_str)
     }
+
+    #[cfg(feature = "testing")]
+    pub fn string_from_address(
+        &self,
+        address: &[u8],
+        runtime_id: RuntimeId,
+    ) -> Result<String, TezosXRuntimeError> {
+        let runtime = self
+            .runtimes
+            .get(&runtime_id)
+            .ok_or(TezosXRuntimeError::RuntimeNotFound(runtime_id))?;
+        runtime.string_from_address(address)
+    }
+
+    #[cfg(feature = "testing")]
+    pub fn get_balance(
+        &self,
+        host: &mut Host,
+        address: &[u8],
+        runtime_id: RuntimeId,
+    ) -> Result<U256, TezosXRuntimeError> {
+        let runtime = self
+            .runtimes
+            .get(&runtime_id)
+            .ok_or(TezosXRuntimeError::RuntimeNotFound(runtime_id))?;
+        runtime.get_balance(host, address)
+    }
 }
 
 pub trait RuntimeInterface<Host: Runtime> {
@@ -126,6 +153,16 @@ pub trait RuntimeInterface<Host: Runtime> {
         &self,
         address_str: &str,
     ) -> Result<Vec<u8>, TezosXRuntimeError>;
+
+    #[cfg(feature = "testing")]
+    fn string_from_address(&self, address: &[u8]) -> Result<String, TezosXRuntimeError>;
+
+    #[cfg(feature = "testing")]
+    fn get_balance(
+        &self,
+        host: &mut Host,
+        address: &[u8],
+    ) -> Result<U256, TezosXRuntimeError>;
 }
 
 #[derive(Eq, PartialEq, Hash, Debug)]

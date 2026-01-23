@@ -452,12 +452,12 @@ mod test {
     };
     use tezos_data_encoding::enc::BinWriter;
     use tezos_evm_runtime::runtime::MockKernelHost;
-    use tezos_protocol::contract::Contract;
     use tezos_smart_rollup_host::runtime::Runtime;
-    use tezosx_interfaces::{Registry, RuntimeInterface};
+    use tezosx_interfaces::{Registry, RuntimeId};
 
     use utilities::{
-        block_constants_with_fees, block_constants_with_no_fees, DEFAULT_SPEC_ID,
+        block_constants_with_fees, block_constants_with_no_fees,
+        registry_with_mock_tezos, DEFAULT_SPEC_ID,
     };
 
     use super::Error;
@@ -504,11 +504,18 @@ mod test {
         use primitive_types::{H160 as PH160, U256 as PU256};
         use revm::primitives::hardfork::SpecId;
         use tezos_ethereum::block::{BlockConstants, BlockFees};
+        use tezos_evm_runtime::runtime::Runtime;
+        use tezos_smart_rollup_host::path::{concat, OwnedPath, RefPath};
+        use tezosx_interfaces::{Registry, RuntimeInterface, TezosXRuntimeError};
 
         use crate::test::GAS_LIMIT;
 
         pub(crate) const DEFAULT_SPEC_ID: SpecId = SpecId::OSAKA;
         const ETHERLINK_CHAIN_ID: u64 = 42793;
+
+        // Path where mock Tezos balances are stored for testing
+        const MOCK_TEZOS_BALANCES_PATH: RefPath =
+            RefPath::assert_from(b"/mock_tezos/balances");
 
         pub(crate) fn block_constants_with_fees() -> BlockConstants {
             BlockConstants::first_block(
@@ -528,6 +535,109 @@ mod test {
                 GAS_LIMIT,
                 PH160::zero(),
             )
+        }
+
+        pub(crate) struct MockTezosRuntime;
+
+        impl<Host: Runtime> RuntimeInterface<Host> for MockTezosRuntime {
+            fn generate_alias(
+                &self,
+                _registry: &Registry<Host>,
+                _host: &mut Host,
+                native_address: &[u8],
+            ) -> Result<Vec<u8>, TezosXRuntimeError> {
+                // Simple mock: prefix with "tz1_" marker and return a hash-like alias
+                let mut alias = vec![0u8; 22]; // tz1 address size
+                alias[0] = 0x00; // tz1 tag
+                alias[1] = 0x00;
+                // Copy as much of native_address as fits
+                let copy_len = native_address.len().min(20);
+                alias[2..2 + copy_len].copy_from_slice(&native_address[..copy_len]);
+                Ok(alias)
+            }
+
+            fn call(
+                &self,
+                _registry: &Registry<Host>,
+                host: &mut Host,
+                _from: &[u8],
+                to: &[u8],
+                amount: primitive_types::U256,
+                _data: &[u8],
+            ) -> Result<Vec<u8>, TezosXRuntimeError> {
+                // Store the balance for the destination address
+                let address_hex = hex::encode(to);
+                let path = OwnedPath::try_from(format!("/{}", address_hex))
+                    .map_err(|e| TezosXRuntimeError::Custom(e.to_string()))?;
+                let full_path = concat(&MOCK_TEZOS_BALANCES_PATH, &path)?;
+
+                // Read existing balance
+                let current_balance = match host.store_read_all(&full_path) {
+                    Ok(bytes) if bytes.len() == 32 => {
+                        primitive_types::U256::from_little_endian(&bytes)
+                    }
+                    _ => primitive_types::U256::zero(),
+                };
+
+                // Add amount and store
+                let new_balance =
+                    current_balance.checked_add(amount).ok_or_else(|| {
+                        TezosXRuntimeError::Custom("Balance overflow".to_string())
+                    })?;
+                let mut balance_bytes = [0u8; 32];
+                new_balance.to_little_endian(&mut balance_bytes);
+                host.store_write_all(&full_path, &balance_bytes)?;
+
+                Ok(vec![])
+            }
+
+            fn address_from_string(
+                &self,
+                address_str: &str,
+            ) -> Result<Vec<u8>, TezosXRuntimeError> {
+                // Simple mock: just return the string as bytes
+                Ok(address_str.as_bytes().to_vec())
+            }
+
+            fn string_from_address(
+                &self,
+                address: &[u8],
+            ) -> Result<String, TezosXRuntimeError> {
+                // Simple mock: convert bytes to string
+                String::from_utf8(address.to_vec())
+                    .map_err(|e| TezosXRuntimeError::ConversionError(e.to_string()))
+            }
+
+            fn get_balance(
+                &self,
+                host: &mut Host,
+                address: &[u8],
+            ) -> Result<primitive_types::U256, TezosXRuntimeError> {
+                let address_hex = hex::encode(address);
+                let path = OwnedPath::try_from(format!("/{}", address_hex))
+                    .map_err(|e| TezosXRuntimeError::Custom(e.to_string()))?;
+                let full_path = concat(&MOCK_TEZOS_BALANCES_PATH, &path)?;
+
+                match host.store_read_all(&full_path) {
+                    Ok(bytes) if bytes.len() == 32 => {
+                        Ok(primitive_types::U256::from_little_endian(&bytes))
+                    }
+                    Ok(_) => Ok(primitive_types::U256::zero()),
+                    Err(tezos_smart_rollup_host::runtime::RuntimeError::PathNotFound) => {
+                        Ok(primitive_types::U256::zero())
+                    }
+                    Err(e) => Err(TezosXRuntimeError::Runtime(e)),
+                }
+            }
+        }
+
+        pub(crate) fn registry_with_mock_tezos<Host: Runtime>() -> Registry<Host> {
+            let mut registry = Registry::new();
+            registry.push_runtime(
+                tezosx_interfaces::RuntimeId::Tezos,
+                Box::new(MockTezosRuntime),
+            );
+            registry
         }
 
         sol!("contracts/tests/create_and_revert.sol");
@@ -617,7 +727,7 @@ mod test {
             Address::from_hex("1111111111111111111111111111111111111111").unwrap();
         let destination =
             Address::from_hex("2222222222222222222222222222222222222222").unwrap();
-        let registry = Registry::new();
+        let registry = registry_with_mock_tezos();
         let alias = registry
             .generate_alias(
                 &mut host,
@@ -657,7 +767,7 @@ mod test {
         assert_eq!(caller_info.balance, U256::MAX);
         assert_eq!(destination_info.balance, U256::ZERO);
 
-        let registry = Registry::new();
+        let registry = registry_with_mock_tezos();
         let execution_result = run_transaction(
             &mut host,
             &registry,
@@ -693,7 +803,7 @@ mod test {
 
         let caller = Address::from(&[1; 20]);
         let destination = Address::from(&[2; 20]);
-        let registry = Registry::new();
+        let registry = registry_with_mock_tezos();
         let alias = registry
             .generate_alias(
                 &mut host,
@@ -722,11 +832,13 @@ mod test {
             .unwrap();
 
         let calldata = RuntimeGatewayCalls::transfer(transferCall {
-            implicitAddress: alias.to_b58check(),
+            implicitAddress: registry
+                .string_from_address(&alias, RuntimeId::Tezos)
+                .unwrap(),
         })
         .abi_encode();
 
-        let registry = Registry::new();
+        let registry = registry_with_mock_tezos();
         let execution_result = run_transaction(
             &mut host,
             &registry,
@@ -752,13 +864,9 @@ mod test {
                 panic!("Transfer to implicit address should have succeeded")
             }
         }
-        let destination_kt1 = match alias {
-            Contract::Originated(pkh) => pkh,
-            _ => panic!("Expected originated address alias"),
-        };
-        let balance =
-            TezosRuntime::get_originated_account_balance(&mut host, &destination_kt1)
-                .unwrap();
+        let balance = registry
+            .get_balance(&mut host, &alias, tezosx_interfaces::RuntimeId::Tezos)
+            .unwrap();
         assert_eq!(balance, primitive_types::U256::from(5));
     }
 

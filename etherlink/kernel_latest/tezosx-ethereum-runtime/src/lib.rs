@@ -77,4 +77,20 @@ impl<Host: Runtime> RuntimeInterface<Host> for EthereumRuntime {
         })?;
         Ok(address.0.to_vec())
     }
+
+    // Need to implement this only for IDE. Not needed in compilation or tests.
+    #[cfg(feature = "testing")]
+    fn get_balance(
+        &self,
+        _host: &mut Host,
+        _address: &[u8],
+    ) -> Result<primitive_types::U256, TezosXRuntimeError> {
+        unimplemented!("Use mocks if you are in tests")
+    }
+
+    // Need to implement this only for IDE. Not needed in compilation or tests.
+    #[cfg(feature = "testing")]
+    fn string_from_address(&self, _address: &[u8]) -> Result<String, TezosXRuntimeError> {
+        unimplemented!("Use mocks if you are in tests")
+    }
 }

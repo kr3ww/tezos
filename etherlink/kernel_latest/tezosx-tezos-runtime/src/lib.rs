@@ -104,6 +104,22 @@ impl<Host: Runtime> tezosx_interfaces::RuntimeInterface<Host> for TezosRuntime {
             ))
         })
     }
+
+    // Need to implement this only for IDE. Not needed in compilation or tests.
+    #[cfg(feature = "testing")]
+    fn get_balance(
+        &self,
+        _host: &mut Host,
+        _address: &[u8],
+    ) -> Result<U256, TezosXRuntimeError> {
+        unimplemented!("Use mocks if you are in tests")
+    }
+
+    // Need to implement this only for IDE. Not needed in compilation or tests.
+    #[cfg(feature = "testing")]
+    fn string_from_address(&self, _address: &[u8]) -> Result<String, TezosXRuntimeError> {
+        unimplemented!("Use mocks if you are in tests")
+    }
 }
 
 impl TezosRuntime {
@@ -122,7 +138,7 @@ impl TezosRuntime {
 
     // Used for debug while we don't have our own originated account implementation.
     pub fn get_originated_account_balance(
-        host: &mut impl Runtime,
+        host: &impl Runtime,
         kt1: &ContractKt1Hash,
     ) -> Result<U256, TezosXRuntimeError> {
         let context = TezosRuntimeContext::from_root(&TEZOS_ACCOUNTS_PATH)?;
