@@ -1470,7 +1470,7 @@ module State = struct
     in
     current_block
 
-  and apply_evm_event_unsafe ctxt conn evm_state event latest_finalized_level =
+  and apply_evm_event_unsafe ctxt conn event =
     let open Lwt_result_syntax in
     let*! () = Evm_events_follower_events.new_event event in
     match event with
@@ -1487,7 +1487,7 @@ module State = struct
           Evm_state.modify
             ~key:Durable_storage_path.kernel_upgrade
             ~value:payload
-            evm_state
+            ctxt.session.evm_state
         in
         ctxt.session.evm_state <- evm_state ;
         let* () =
@@ -1497,7 +1497,7 @@ module State = struct
             upgrade
         in
         let*! () = Events.pending_upgrade upgrade in
-        return (evm_state, latest_finalized_level)
+        return_unit
     | Sequencer_upgrade_event sequencer_upgrade ->
         ctxt.session.pending_sequencer_upgrade <-
           Some
@@ -1513,7 +1513,7 @@ module State = struct
           Evm_state.modify
             ~key:Durable_storage_path.sequencer_upgrade
             ~value:payload
-            evm_state
+            ctxt.session.evm_state
         in
         ctxt.session.evm_state <- evm_state ;
         let* () =
@@ -1523,22 +1523,20 @@ module State = struct
             sequencer_upgrade
         in
         let*! () = Events.pending_sequencer_upgrade sequencer_upgrade in
-        return (evm_state, latest_finalized_level)
-    | Blueprint_applied event ->
-        let* () = blueprint_applied_event ctxt conn event in
-        let (Qty updated_finalized_level) = ctxt.session.finalized_number in
-        return (ctxt.session.evm_state, updated_finalized_level)
+        return_unit
+    | Blueprint_applied event -> blueprint_applied_event ctxt conn event
     | New_delayed_transaction delayed_transaction ->
-        let* () = on_new_delayed_transaction ctxt ~delayed_transaction in
-        return (ctxt.session.evm_state, latest_finalized_level)
+        on_new_delayed_transaction ctxt ~delayed_transaction
     | Flush_delayed_inbox flushed_blueprint ->
         let*! () =
           Evm_events_follower_events.flush_delayed_inbox
             ~timestamp:flushed_blueprint.timestamp
             flushed_blueprint.level
         in
-        let* evm_state = flush_delayed_inbox ctxt conn flushed_blueprint in
-        return (evm_state, latest_finalized_level)
+        let* (_ : Evm_state.t) =
+          flush_delayed_inbox ctxt conn flushed_blueprint
+        in
+        return_unit
 
   and apply_evm_events ?finalized_level conn (ctxt : t) events =
     let open Lwt_result_syntax in
@@ -1585,23 +1583,16 @@ module State = struct
                   ctxt.session.context,
                   ctxt.session.finalized_number )
           | events ->
-              let* evm_state, latest_finalized_number =
-                List.fold_left_es
-                  (fun (evm_state, Ethereum_types.Qty finalized_number) event ->
-                    let* evm_state, latest_finalized_level =
-                      apply_evm_event_unsafe
-                        ctxt
-                        conn
-                        evm_state
-                        event
-                        finalized_number
-                    in
-                    return (evm_state, Ethereum_types.Qty latest_finalized_level))
-                  (ctxt.session.evm_state, ctxt.session.finalized_number)
+              let* () =
+                List.iter_es
+                  (fun event -> apply_evm_event_unsafe ctxt conn event)
                   events
               in
-              let* context = replace_current_commit ctxt conn evm_state in
-              return (evm_state, context, latest_finalized_number)
+              let* context =
+                replace_current_commit ctxt conn ctxt.session.evm_state
+              in
+              return
+                (ctxt.session.evm_state, context, ctxt.session.finalized_number)
         in
         (* Process the new `latest_finalized_number`. *)
         ctxt.session.finalized_number <- Qty latest_finalized_number ;
