@@ -112,6 +112,14 @@ let sequencer_mode_setup ?time_between_blocks ?max_blueprints_lag
     maximum_gas_per_transaction;
   }
 
+(* Helper to merge mode_setup values with individual parameters.
+   mode_setup values take precedence when present. *)
+let merge_opt mode_opt param_opt =
+  match mode_opt with Some _ -> mode_opt | None -> param_opt
+
+let merge_opt_with_default mode_opt param default =
+  match mode_opt with Some v -> v | None -> param |> Option.value ~default
+
 let multichain_setup_to_single ~(setup : multichain_sequencer_setup) =
   let observer =
     match setup.observers with [observer] -> observer | _ -> assert false
@@ -894,11 +902,12 @@ let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
   in
   return (multichain_setup_to_single ~setup:sequencer_setup)
 
-let register_multichain_test ~__FILE__ ?max_delayed_inbox_blueprint_length
-    ?sequencer_rpc_port ?sequencer_private_rpc_port ?genesis_timestamp
-    ?time_between_blocks ?max_blueprints_lag ?max_blueprints_ahead
-    ?max_blueprints_catchup ?catchup_cooldown ?delayed_inbox_timeout
-    ?delayed_inbox_min_levels ?max_number_of_chunks
+let register_multichain_test ~__FILE__ ?mode_setup
+    ?max_delayed_inbox_blueprint_length ?sequencer_rpc_port
+    ?sequencer_private_rpc_port ?genesis_timestamp ?time_between_blocks
+    ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
+    ?catchup_cooldown ?delayed_inbox_timeout ?delayed_inbox_min_levels
+    ?max_number_of_chunks
     ?(eth_bootstrap_accounts = Evm_node.eth_default_bootstrap_accounts)
     ?(tez_bootstrap_accounts = Evm_node.tez_default_bootstrap_accounts)
     ?tez_bootstrap_contracts ?sequencer ?additional_sequencer_keys
@@ -913,6 +922,67 @@ let register_multichain_test ~__FILE__ ?max_delayed_inbox_blueprint_length
     ?tx_queue ?spawn_rpc ?periodic_snapshot_path ?signatory
     ?sequencer_sunset_sec ?with_runtimes ?instant_confirmations body ~title
     ~tags protocols =
+  (* Merge mode_setup values with individual parameters (mode_setup takes precedence) *)
+  let sequencer_rpc_port =
+    merge_opt (Option.bind mode_setup (fun m -> m.sequencer_rpc_port)) sequencer_rpc_port
+  in
+  let sequencer_private_rpc_port =
+    merge_opt (Option.bind mode_setup (fun m -> m.sequencer_private_rpc_port)) sequencer_private_rpc_port
+  in
+  let genesis_timestamp =
+    merge_opt (Option.bind mode_setup (fun m -> m.genesis_timestamp)) genesis_timestamp
+  in
+  let time_between_blocks =
+    merge_opt (Option.bind mode_setup (fun m -> m.time_between_blocks)) time_between_blocks
+  in
+  let max_blueprints_lag =
+    merge_opt (Option.bind mode_setup (fun m -> m.max_blueprints_lag)) max_blueprints_lag
+  in
+  let max_blueprints_ahead =
+    merge_opt (Option.bind mode_setup (fun m -> m.max_blueprints_ahead)) max_blueprints_ahead
+  in
+  let max_blueprints_catchup =
+    merge_opt (Option.bind mode_setup (fun m -> m.max_blueprints_catchup)) max_blueprints_catchup
+  in
+  let catchup_cooldown =
+    merge_opt (Option.bind mode_setup (fun m -> m.catchup_cooldown)) catchup_cooldown
+  in
+  let max_number_of_chunks =
+    merge_opt (Option.bind mode_setup (fun m -> m.max_number_of_chunks)) max_number_of_chunks
+  in
+  let sequencer =
+    merge_opt (Option.bind mode_setup (fun m -> m.sequencer)) sequencer
+  in
+  let additional_sequencer_keys =
+    merge_opt (Option.bind mode_setup (fun m -> m.additional_sequencer_keys)) additional_sequencer_keys
+  in
+  let sequencer_pool_address =
+    merge_opt (Option.bind mode_setup (fun m -> m.sequencer_pool_address)) sequencer_pool_address
+  in
+  let sequencer_sunset_sec =
+    merge_opt (Option.bind mode_setup (fun m -> m.sequencer_sunset_sec)) sequencer_sunset_sec
+  in
+  let eth_bootstrap_accounts =
+    merge_opt_with_default
+      (Option.bind mode_setup (fun m -> m.eth_bootstrap_accounts))
+      (Some eth_bootstrap_accounts)
+      Evm_node.eth_default_bootstrap_accounts
+  in
+  let tez_bootstrap_accounts =
+    merge_opt_with_default
+      (Option.bind mode_setup (fun m -> m.tez_bootstrap_accounts))
+      (Some tez_bootstrap_accounts)
+      Evm_node.tez_default_bootstrap_accounts
+  in
+  let da_fee =
+    merge_opt (Option.bind mode_setup (fun m -> m.da_fee)) da_fee
+  in
+  let minimum_base_fee_per_gas =
+    merge_opt (Option.bind mode_setup (fun m -> m.minimum_base_fee_per_gas)) minimum_base_fee_per_gas
+  in
+  let maximum_gas_per_transaction =
+    merge_opt (Option.bind mode_setup (fun m -> m.maximum_gas_per_transaction)) maximum_gas_per_transaction
+  in
   let kernel_tag, kernel_use = Kernel.to_uses_and_tags kernel in
   let tags = kernel_tag :: tags in
   let additional_uses =
@@ -1020,7 +1090,7 @@ let register_multichain_test ~__FILE__ ?max_delayed_inbox_blueprint_length
       protocols
 
 (* Register a single variant of a test but for all protocols. *)
-let register_test ~__FILE__ ?max_delayed_inbox_blueprint_length
+let register_test ~__FILE__ ?mode_setup ?max_delayed_inbox_blueprint_length
     ?sequencer_rpc_port ?sequencer_private_rpc_port ?genesis_timestamp
     ?time_between_blocks ?max_blueprints_lag ?max_blueprints_ahead
     ?max_blueprints_catchup ?catchup_cooldown ?delayed_inbox_timeout
@@ -1041,6 +1111,7 @@ let register_test ~__FILE__ ?max_delayed_inbox_blueprint_length
   in
   register_multichain_test
     ~__FILE__
+    ?mode_setup
     ?max_delayed_inbox_blueprint_length
     ?sequencer_rpc_port
     ?sequencer_private_rpc_port
@@ -1092,11 +1163,12 @@ let register_test ~__FILE__ ?max_delayed_inbox_blueprint_length
     ~tags
     protocols
 
-let register_test_for_kernels ~__FILE__ ?max_delayed_inbox_blueprint_length
-    ?sequencer_rpc_port ?sequencer_private_rpc_port ?genesis_timestamp
-    ?time_between_blocks ?max_blueprints_lag ?max_blueprints_ahead
-    ?max_blueprints_catchup ?catchup_cooldown ?delayed_inbox_timeout
-    ?delayed_inbox_min_levels ?max_number_of_chunks
+let register_test_for_kernels ~__FILE__ ?mode_setup
+    ?max_delayed_inbox_blueprint_length ?sequencer_rpc_port
+    ?sequencer_private_rpc_port ?genesis_timestamp ?time_between_blocks
+    ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
+    ?catchup_cooldown ?delayed_inbox_timeout ?delayed_inbox_min_levels
+    ?max_number_of_chunks
     ?(eth_bootstrap_accounts = Evm_node.eth_default_bootstrap_accounts)
     ?(tez_bootstrap_accounts = Evm_node.tez_default_bootstrap_accounts)
     ?sequencer ?additional_sequencer_keys ?sequencer_pool_address
@@ -1112,6 +1184,7 @@ let register_test_for_kernels ~__FILE__ ?max_delayed_inbox_blueprint_length
     (fun kernel ->
       register_test
         ~__FILE__
+        ?mode_setup
         ?max_delayed_inbox_blueprint_length
         ?sequencer_rpc_port
         ?sequencer_private_rpc_port
@@ -1183,7 +1256,7 @@ let default_multichain_registration =
     {additional_tags_with = [Tag.ci_disabled]; additional_tags_without = []}
 
 (* Register all variants of a test. *)
-let register_all ~__FILE__ ?max_delayed_inbox_blueprint_length
+let register_all ~__FILE__ ?mode_setup ?max_delayed_inbox_blueprint_length
     ?sequencer_rpc_port ?sequencer_private_rpc_port ?genesis_timestamp
     ?time_between_blocks ?max_blueprints_lag ?max_blueprints_ahead
     ?max_blueprints_catchup ?catchup_cooldown ?delayed_inbox_timeout
@@ -1222,6 +1295,7 @@ let register_all ~__FILE__ ?max_delayed_inbox_blueprint_length
           in
           register_test_for_kernels
             ~__FILE__
+            ?mode_setup
             ?max_delayed_inbox_blueprint_length
             ?sequencer_rpc_port
             ?sequencer_private_rpc_port

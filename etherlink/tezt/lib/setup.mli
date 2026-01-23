@@ -135,9 +135,11 @@ val run_new_observer_node :
 
 (** [register_test] setups the full sequencer environment for the
     tests and starts the test. For each of the parameters, please refer to
-    [Evm_node]. *)
+    [Evm_node]. When [mode_setup] is provided, its values take precedence
+    over individual parameters. *)
 val register_test :
   __FILE__:string ->
+  ?mode_setup:sequencer_mode_setup ->
   ?max_delayed_inbox_blueprint_length:int ->
   ?sequencer_rpc_port:int ->
   ?sequencer_private_rpc_port:int ->
@@ -192,6 +194,7 @@ val register_test :
 
 val register_multichain_test :
   __FILE__:string ->
+  ?mode_setup:sequencer_mode_setup ->
   ?max_delayed_inbox_blueprint_length:int ->
   ?sequencer_rpc_port:int ->
   ?sequencer_private_rpc_port:int ->
@@ -250,6 +253,7 @@ val register_multichain_test :
     [Evm_node]. The test is registered for each kernel. *)
 val register_test_for_kernels :
   __FILE__:string ->
+  ?mode_setup:sequencer_mode_setup ->
   ?max_delayed_inbox_blueprint_length:int ->
   ?sequencer_rpc_port:int ->
   ?sequencer_private_rpc_port:int ->
@@ -370,6 +374,7 @@ val ci_enabled_dal_registration : feature_test_registration
 
 val register_all :
   __FILE__:string ->
+  ?mode_setup:sequencer_mode_setup ->
   ?max_delayed_inbox_blueprint_length:int ->
   ?sequencer_rpc_port:int ->
   ?sequencer_private_rpc_port:int ->
