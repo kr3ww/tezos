@@ -1,0 +1,50 @@
+# runtime dependencies
+#
+# This image includes
+# - runtime dependencies (libraries linked at load time of the process)
+#
+# This image is intended for
+# - distributing the Tezos binaries
+
+ARG IMAGE=invalid
+# hadolint ignore=DL3006
+FROM ${IMAGE}
+
+ARG REPOSITORY="https://packages.nomadic-labs.com"
+
+# We must re-introduce IMAGE in the scope to use it in the label.
+ARG IMAGE
+LABEL org.opencontainers.image.base.name="${IMAGE}"
+
+# Open Container Initiative
+# https://github.com/opencontainers/image-spec/blob/main/annotations.md
+LABEL org.opencontainers.image.authors="contact@nomadic-labs.com" \
+      org.opencontainers.image.description="Octez - GitLab CI docker image" \
+      org.opencontainers.image.documentation="https://tezos.gitlab.io/" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.source="https://gitlab.com/tezos/tezos" \
+      org.opencontainers.image.title="runtime" \
+      org.opencontainers.image.url="https://gitlab.com/tezos/tezos" \
+      org.opencontainers.image.vendor="Nomadic Labs"
+
+USER root
+
+# Create a static system group and system user (no password + login shell)
+# Prepare sudo, ssh and run
+
+# install debian packages
+# hadolint ignore=DL3008,DL3015,DL4006
+RUN apt-get update && \
+  apt-get install --no-install-recommends -y curl gpg ca-certificates && \
+  curl "$REPOSITORY/debian/octez.asc" | \
+      gpg --dearmor -o /etc/apt/keyrings/octez.gpg && \
+  echo "deb [signed-by=/etc/apt/keyrings/octez.gpg] $REPOSITORY/debian trixie main" |\
+  tee /etc/apt/sources.list.d/octez-current.list && \
+  apt-get update && \
+  apt-get install -y octez-baker && \
+  apt-get clean && \
+  rm -rf /var/lib/apt/lists/*
+
+USER tezos
+ENV USER=tezos
+WORKDIR /home/tezos

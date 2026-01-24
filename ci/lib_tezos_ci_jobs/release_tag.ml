@@ -245,6 +245,38 @@ let octez_jobs ?(test = false) ?(major = true) release_tag_pipeline_type =
   let jobs_debian_repository =
     Debian_repository.jobs ~limit_dune_build_jobs:true Release
   in
+  let debian_runtime_image =
+    let variables =
+      [
+        ("DISTRIBUTION", "octez");
+        ("RELEASE", "dev");
+        ("IMAGE_PATH", "debian:trixie");
+        ("PLATFORM", "");
+      ]
+    in
+    let tags =
+      [("TAGS", [Runner.Tag.show Gcp_very_high_cpu; Runner.Tag.show Gcp_arm64])]
+    in
+    job_docker_authenticated
+      ~__POS__
+      ~name:"oc.debian.runtime"
+      ~stage:Stages.publish
+      ~dependencies:
+        (Dependent
+           [
+             Job
+               (Tezos_ci.find_job_by_name
+                  "apt_repo_debian"
+                  jobs_debian_repository);
+           ])
+      ~variables
+      ~parallel:(Matrix [tags])
+      ~tag:Dynamic
+      [
+        "scripts/ci/build-release-images.sh \
+         images/release/Dockerfile.debian-octez-L1";
+      ]
+  in
   let job_gitlab_release_or_publish =
     let dependencies =
       [
@@ -328,6 +360,7 @@ let octez_jobs ?(test = false) ?(major = true) release_tag_pipeline_type =
     job_docker_merge;
     job_gitlab_release_or_publish;
     job_trigger_monitoring;
+    debian_runtime_image;
   ]
   @ jobs_debian_repository
   (* Include components release jobs only if this is a major release. *)

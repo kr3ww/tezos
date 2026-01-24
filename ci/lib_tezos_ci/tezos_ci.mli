@@ -511,6 +511,9 @@ val append_after_script : string list -> tezos_job -> tezos_job
     Has no effect on {!trigger_job}s. *)
 val with_interruptible : bool -> tezos_job -> tezos_job
 
+(** Find a job by name in a list of jobs *)
+val find_job_by_name : string -> tezos_job list -> tezos_job
+
 val job_docker_authenticated :
   ?skip_docker_initialization:bool ->
   ?ci_docker_hub:bool ->

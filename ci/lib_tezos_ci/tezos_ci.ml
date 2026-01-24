@@ -1105,6 +1105,12 @@ let trigger_job ?(dependencies = Staged []) ?rules ?description
     template = None;
   }
 
+let find_job_by_name name =
+  List.find (fun tezos_job ->
+      match tezos_job.job with
+      | Job job when job.name = name -> true
+      | _ -> false)
+
 let map_non_trigger_job ?error_on_trigger (tezos_job : tezos_job)
     (f : Gitlab_ci.Types.job -> Gitlab_ci.Types.job) : tezos_job =
   match tezos_job.job with
