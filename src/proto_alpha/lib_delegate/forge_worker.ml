@@ -7,11 +7,48 @@
 
 open Baking_state
 open Baking_state_types
+module Round = Tezos_raw_protocol_alpha.Alpha_context.Round
 
 module Events = struct
   include Baking_events.Forge_worker
   include Baking_events.Actions
 end
+
+module HWM = struct
+  module LRU =
+    Aches.Vache.Map (Aches.Vache.LRU_Precise) (Aches.Vache.Strong)
+      (struct
+        type t = int32
+
+        let equal = Int32.equal
+
+        let hash = Int32.hash
+      end)
+
+  type t = int32 ref * Round.t LRU.t
+
+  let create () = (ref Int32.zero, LRU.create 5)
+
+  let check (highest_baked_level, lru) level round =
+    (* levels below [!highest_baked_level - 2] are discarded as too old *)
+    if level < Int32.(pred (pred !highest_baked_level)) then false
+    else
+      match LRU.find_opt lru level with
+      | Some biggest_baked_round_at_this_level
+        when biggest_baked_round_at_this_level <= round ->
+          false
+      | _ -> true
+
+  let push (highest_baked_level, lru) level round =
+    highest_baked_level := Int32.max level !highest_baked_level ;
+    LRU.replace lru level round
+end
+
+type highwatermarks = {
+  blocks : HWM.t;
+  preattestations : HWM.t;
+  attestations : HWM.t;
+}
 
 module Delegate_signing_queue = struct
   type t = {
@@ -159,6 +196,7 @@ module Types = struct
   type state = {
     delegate_signing_queues : Delegate_signing_queue.t Key_id.Table.t;
     baking_state : Baking_state.global_state;
+    highwatermarks : highwatermarks;
   }
 
   type parameters = {baking_state : Baking_state.global_state}
@@ -206,17 +244,25 @@ let get_or_create_queue state delegate =
 let handle_forge_block (state : Types.state) automaton_state
     (block_to_bake : block_to_bake) =
   let open Lwt_result_syntax in
-  let task () =
-    let* prepared_block =
-      Baking_actions.prepare_block
-        automaton_state
-        state.baking_state
-        block_to_bake
-    in
-    automaton_state.push_forge_event (Some (Block_ready prepared_block)) ;
-    return_unit
-  in
+  (* TODO: fail here if this block was baked already *)
+  let level = Int32.succ block_to_bake.predecessor.shell.level in
+  let round = block_to_bake.round in
   let queue = get_or_create_queue state block_to_bake.delegate in
+  let task () =
+    (*     Lwt_mutex.with_lock HWM.lock (fun () -> *)
+    let highwatermarks = state.highwatermarks.blocks in
+    if HWM.check highwatermarks level round then (
+      let* prepared_block =
+        Baking_actions.prepare_block
+          automaton_state
+          state.baking_state
+          block_to_bake
+      in
+      HWM.push highwatermarks level round ;
+      automaton_state.push_forge_event (Some (Block_ready prepared_block)) ;
+      return_unit)
+    else return_unit
+  in
   Delegate_signing_queue.push_task
     ~on_error:(fun err ->
       let*! () =
@@ -230,59 +276,88 @@ let handle_forge_consensus_votes (state : Types.state) automaton_state
     (unsigned_consensus_votes : unsigned_consensus_vote_batch) =
   let open Lwt_result_syntax in
   let batch_branch = unsigned_consensus_votes.batch_branch in
-  let task unsigned_consensus_vote =
-    let*! signed_consensus_vote_r =
-      Baking_actions.forge_and_sign_consensus_vote
-        automaton_state
-        state.baking_state
-        ~branch:batch_branch
-        unsigned_consensus_vote
-    in
-    match signed_consensus_vote_r with
-    | Error err ->
-        let*! () =
-          Events.(emit skipping_consensus_vote (unsigned_consensus_vote, err))
-        in
-        fail err
-    | Ok signed_consensus_vote -> (
-        match unsigned_consensus_vote.vote_kind with
-        | Preattestation ->
-            automaton_state.push_forge_event
-              (Some (Preattestation_ready signed_consensus_vote)) ;
-            return_unit
-        | Attestation ->
-            automaton_state.push_forge_event
-              (Some (Attestation_ready signed_consensus_vote)) ;
-            return_unit)
+  let level =
+    unsigned_consensus_votes.batch_content.level
+    |> Tezos_raw_protocol_alpha.Alpha_context.Raw_level.to_int32
   in
-  let* (authorized_consensus_votes : unsigned_consensus_vote list) =
-    protect
-      ~on_error:(fun err ->
-        let*! () = Events.(emit error_while_authorizing_consensus_votes err) in
-        return_nil)
-      (fun () ->
-        Baking_actions.authorized_consensus_votes
+  let round = unsigned_consensus_votes.batch_content.round in
+  let highwatermarks =
+    match unsigned_consensus_votes.batch_kind with
+    | Attestation -> state.highwatermarks.attestations
+    | Preattestation -> state.highwatermarks.preattestations
+  in
+  if HWM.check highwatermarks level round then (
+    HWM.push highwatermarks level round ;
+    let task unsigned_consensus_vote =
+      let*! signed_consensus_vote_r =
+        Baking_actions.forge_and_sign_consensus_vote
           automaton_state
           state.baking_state
-          unsigned_consensus_votes)
-  in
-  List.iter
-    (fun (unsigned_preattestation : unsigned_consensus_vote) ->
-      let queue = get_or_create_queue state unsigned_preattestation.delegate in
-      Delegate_signing_queue.push_task
-        ~on_error:(fun _err -> Lwt.return_unit)
-        (fun () -> task unsigned_preattestation)
-        queue)
-    authorized_consensus_votes ;
-  return_unit
+          ~branch:batch_branch
+          unsigned_consensus_vote
+      in
+      match signed_consensus_vote_r with
+      | Error err ->
+          let*! () =
+            Events.(emit skipping_consensus_vote (unsigned_consensus_vote, err))
+          in
+          fail err
+      | Ok signed_consensus_vote -> (
+          match unsigned_consensus_vote.vote_kind with
+          | Preattestation ->
+              automaton_state.push_forge_event
+                (Some (Preattestation_ready signed_consensus_vote)) ;
+              return_unit
+          | Attestation ->
+              automaton_state.push_forge_event
+                (Some (Attestation_ready signed_consensus_vote)) ;
+              return_unit)
+    in
+    let* (authorized_consensus_votes : unsigned_consensus_vote list) =
+      protect
+        ~on_error:(fun err ->
+          let*! () =
+            Events.(emit error_while_authorizing_consensus_votes err)
+          in
+          return_nil)
+        (fun () ->
+          Baking_actions.authorized_consensus_votes
+            automaton_state
+            state.baking_state
+            unsigned_consensus_votes)
+    in
+    List.iter
+      (fun (unsigned_preattestation : unsigned_consensus_vote) ->
+        let queue =
+          get_or_create_queue state unsigned_preattestation.delegate
+        in
+        Delegate_signing_queue.push_task
+          ~on_error:(fun _err -> Lwt.return_unit)
+          (fun () -> task unsigned_preattestation)
+          queue)
+      authorized_consensus_votes ;
+    return_unit)
+  else return_unit
 
 module Handlers = struct
   type self = worker
 
   let on_launch _self _name (parameters : Types.parameters) =
     let delegate_signing_queues = Key_id.Table.create 13 in
+    let highwatermarks =
+      {
+        blocks = HWM.create ();
+        preattestations = HWM.create ();
+        attestations = HWM.create ();
+      }
+    in
     Lwt.return_ok
-      Types.{delegate_signing_queues; baking_state = parameters.baking_state}
+      Types.
+        {
+          delegate_signing_queues;
+          baking_state = parameters.baking_state;
+          highwatermarks;
+        }
 
   let on_no_request _ = Lwt.return_unit
 
