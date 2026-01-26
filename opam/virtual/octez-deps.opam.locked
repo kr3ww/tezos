@@ -342,6 +342,6 @@ pin-depends: [
   ]
   [
     "memtrace.0.2.3"
-    "git+https://github.com/mattiasdrp/memtrace.git#16f4b8dfd3956768526c78ce3795276bed176360"
+    "git+https://github.com/janestreet/memtrace.git#a88470c3de884182503ba5fcd4729e281e544731"
   ]
 ]

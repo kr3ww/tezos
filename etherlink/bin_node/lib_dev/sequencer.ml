@@ -203,6 +203,7 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
     ~(configuration : Configuration.t) ?kernel ?sandbox_config () =
   let open Lwt_result_syntax in
   let open Configuration in
+  let*! () = Memtrace_profiling.start () in
   let* telemetry_cleanup =
     Octez_telemetry.Opentelemetry_setup.setup
       ~data_dir:configuration.data_dir
