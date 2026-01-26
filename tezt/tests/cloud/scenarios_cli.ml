@@ -1440,8 +1440,6 @@ module type Etherlink = sig
 
   val report_path : string
 
-  val datadog_export : bool
-
   val datadog_sample_period : float
 
   include Etherlink_benchmark_lib.Benchmark_utils.PARAMETERS
@@ -1514,26 +1512,6 @@ module Etherlink () : Etherlink = struct
       ~description:"Path in which to generate reports"
       ~placeholder:"<path>"
       "."
-
-  let datadog_export =
-    Clap.flag
-      ~section
-      ~set_long:"datadog-export"
-      ~unset_long:"no-datadog-export"
-      ~description:
-        "Export capacity result to datadog. Environment variable DD_API_KEY \
-         must be set."
-      false
-
-  let () =
-    if
-      datadog_export
-      && Option.is_none (Sys.getenv_opt "DD_API_KEY")
-      && Option.is_none (Sys.getenv_opt "DATADOG_API_KEY")
-    then
-      failwith
-        "Environment variable DD_API_KEY or DATADOG_API_KEY must be set when \
-         using --datadog-export."
 
   let datadog_sample_period =
     Clap.default_int

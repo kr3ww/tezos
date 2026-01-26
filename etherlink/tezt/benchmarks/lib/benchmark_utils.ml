@@ -26,6 +26,8 @@ type parameters = {
   mutable width : int;
   mutable height : int;
   mutable swap_hops : int;
+  mutable datadog_export : bool;
+  mutable ci_metrics : string option;
 }
 
 let parameters =
@@ -41,6 +43,8 @@ let parameters =
     width = 64;
     height = 48;
     swap_hops = 1;
+    datadog_export = false;
+    ci_metrics = None;
   }
 
 module type PARAMETERS = sig
@@ -63,6 +67,10 @@ module type PARAMETERS = sig
   val height : int
 
   val swap_hops : int
+
+  val datadog_export : bool
+
+  val ci_metrics : string option
 end
 
 module Parameters () : PARAMETERS = struct
@@ -180,6 +188,34 @@ module Parameters () : PARAMETERS = struct
       ~description:"Number of hops to do in swap path."
       parameters.swap_hops
 
+  let datadog_export =
+    Clap.flag
+      ~section
+      ~set_long:"datadog-export"
+      ~unset_long:"no-datadog-export"
+      ~description:
+        "Export capacity result to datadog. Environment variable DD_API_KEY \
+         must be set."
+      false
+
+  let () =
+    if
+      datadog_export
+      && Option.is_none (Sys.getenv_opt "DD_API_KEY")
+      && Option.is_none (Sys.getenv_opt "DATADOG_API_KEY")
+    then
+      failwith
+        "Environment variable DD_API_KEY or DATADOG_API_KEY must be set when \
+         using --datadog-export."
+
+  let ci_metrics =
+    Clap.optional_string
+      ~section
+      ~long:"ci-metrics"
+      ~placeholder:"path.txt"
+      ~description:"Path in which to export metrics for the gitlab GI."
+      ()
+
   let () =
     parameters.profiling <- profiling ;
     parameters.time_between_blocks <- time_between_blocks ;
@@ -190,7 +226,9 @@ module Parameters () : PARAMETERS = struct
     parameters.spp <- spp ;
     parameters.width <- width ;
     parameters.height <- height ;
-    parameters.swap_hops <- swap_hops
+    parameters.swap_hops <- swap_hops ;
+    parameters.datadog_export <- datadog_export ;
+    parameters.ci_metrics <- ci_metrics
 end
 
 let parse_cli () =

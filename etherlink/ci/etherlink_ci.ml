@@ -26,6 +26,8 @@ module Files = struct
 
   let kernel = ["etherlink.mk"; "etherlink/**/*.rs"]
 
+  let kernel_latest = ["etherlink.mk"; "etherlink/kernel_latest/**/*"]
+
   let evm_compatibility =
     [
       "etherlink.mk";
@@ -282,6 +284,51 @@ let job_mir_tzt =
        tzt_reference_test_suite/*.tzt";
     ]
 
+let job_benchmark =
+  CI.job
+    "capacity_benchmark"
+    ~__POS__
+    ~stage:Test
+    ~description:"Run Etherlink capacity benchmark."
+    ~image:Tezos_ci.Images.CI.test
+    ~only_if_changed:Files.(node @ kernel_latest @ sdks)
+    ~allow_failure:Yes
+    ~dune_cache:
+      (Cacio.dune_cache
+         ~key:
+           ("dune-build-cache-"
+           ^ Gitlab_ci.Predefined_vars.(show ci_pipeline_id))
+         ())
+    ~cargo_cache:true
+    ~sccache:(Cacio.sccache ())
+    ~cargo_target_caches:true
+    ~needs_legacy:
+      [
+        ( Artifacts,
+          Tezos_ci_jobs.Code_verification.job_build_x86_64_release
+            Before_merging );
+        ( Artifacts,
+          Tezos_ci_jobs.Code_verification.job_build_x86_64_exp Before_merging );
+        ( Artifacts,
+          Tezos_ci_jobs.Code_verification.job_build_kernels Before_merging );
+      ]
+    ~artifacts:
+      Gitlab_ci.Util.(
+        artifacts
+          ~name:"capacity"
+          ~when_:On_success
+          ~expire_in:(Duration (Days 1))
+          ~reports:(reports ~metrics:"capacity.txt" ())
+          [])
+    [
+      "./scripts/ci/take_ownership.sh";
+      ". ./scripts/version.sh";
+      "eval $(opam env)";
+      "dune exec etherlink/tezt/benchmarks/main.exe -- /ci_disabled /flaky \
+       uniswap latest -i --swap-hops 2 -C 2 -I 10 --datadog-export \
+       --ci-metrics capacity.txt";
+    ]
+
 let job_build_tezt =
   CI.job
     "build_tezt"
@@ -459,6 +506,7 @@ let register () =
       (Auto, job_mir_unit);
       (Auto, job_mir_tzt);
       (Auto, job_tezt `merge_request);
+      (Auto, job_benchmark);
       (Manual, job_tezt_slow `merge_request);
       (Manual, job_tezt_extra `merge_request);
       (Manual, job_tezt_flaky `merge_request);
@@ -494,5 +542,6 @@ let register () =
       (Auto, job_tezt_flaky `scheduled);
       (Auto, job_mir_unit);
       (Auto, job_mir_tzt);
+      (Auto, job_benchmark);
     ] ;
   ()
