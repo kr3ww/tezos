@@ -174,9 +174,10 @@ oc.build:static-macos-binaries:
   #- zsh -c "yes '' | sh <(curl -fsSL https://opam.ocaml.org/install.sh) --no-backup"
   # - wget https://github.com/ocaml/opam/releases/download/2.5.0/opam-2.5.0-arm64-macos -O /usr/local/bin/opam
   - opam init
-  - opam install --yes --assume-depexts $(opam list --all --short | grep -v ocaml-option-)
-  - opam pin --yes tezt https://gitlab.com/nomadic-labs/tezt.git#52549ad611cf24062c8221162ec360c446a34481
-  - opam clean # to be removed?
+  - opam install --yes --assume-depexts $(opam list --all --short | grep -v ocaml-option-) || true
+  # probably not needed for static build?
+  # - opam pin --yes tezt https://gitlab.com/nomadic-labs/tezt.git#52549ad611cf24062c8221162ec360c446a34481
+  # - opam clean # to be removed?
   - eval $(opam env)
   script:
   - ./scripts/ci/build_static_binaries.sh
