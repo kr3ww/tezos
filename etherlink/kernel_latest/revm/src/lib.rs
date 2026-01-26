@@ -38,6 +38,7 @@ use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezosx_interfaces::{Registry, TezosXRuntimeError};
 use thiserror::Error;
 
+pub mod custom_deploy;
 pub mod helpers;
 pub mod inspectors;
 pub mod journal;
@@ -426,6 +427,86 @@ pub fn run_transaction<'a, Host: Runtime, R: Registry>(
             withdrawals,
         })
     }
+}
+
+/// Runs a contract creation transaction that deploys the contract at a specific address.
+///
+/// This function is similar to `run_transaction` but uses a custom handler that
+/// deploys the contract at the given `deploy_address` instead of the address
+/// calculated from the caller's nonce.
+///
+/// # Arguments
+///
+/// * `deploy_address` - The address where the contract should be deployed
+/// * Other arguments are the same as `run_transaction`
+///
+/// # Panics
+///
+/// This function should only be called for contract creation transactions
+/// (destination = None). Using it for regular calls will not change the behavior.
+#[allow(clippy::too_many_arguments)]
+#[instrument(skip_all)]
+pub fn run_transaction_at_address<'a, Host: Runtime>(
+    host: &'a mut Host,
+    registry: &'a Registry<Host>,
+    spec_id: SpecId,
+    block_constants: &'a BlockConstants,
+    caller: Address,
+    call_data: Bytes,
+    gas_data: GasData,
+    value: U256,
+    deploy_address: Address,
+) -> Result<ExecutionOutcome, EVMError<Error>> {
+    use crate::custom_deploy::CustomDeployHandler;
+    use revm::handler::Handler;
+
+    let block_env = block_env(block_constants)?;
+    let tx = tx_env(
+        host,
+        caller,
+        None, // destination must be None for contract creation
+        &gas_data,
+        value,
+        call_data,
+        revm::context::transaction::AccessList(vec![]),
+        None, // no authorization list
+        block_constants.chain_id.as_u64(),
+    )?;
+
+    let db = EtherlinkVMDB::new(host, registry, block_constants)?;
+
+    let mut evm = evm(
+        db,
+        &block_env,
+        &tx,
+        gas_data.maximum_gas_per_transaction,
+        EtherlinkPrecompiles::new(),
+        block_constants.chain_id.as_u64(),
+        spec_id,
+        false, // not a simulation
+    );
+
+    // Use our custom handler that deploys at the specified address
+    let mut handler: CustomDeployHandler<_, EVMError<Error>, EthFrame> =
+        CustomDeployHandler::new(deploy_address);
+    let result = handler.run(&mut evm)?;
+
+    // Finalize and commit the state changes (like transact_commit does)
+    use revm::ExecuteCommitEvm;
+    evm.commit_inner();
+
+    let withdrawals = evm.db_mut().take_withdrawals();
+
+    if !evm.db_mut().commit_status() {
+        return Err(EVMError::Custom(
+            "Committing ended up in an incorrect state change: reverting.".to_owned(),
+        ));
+    }
+
+    Ok(ExecutionOutcome {
+        result,
+        withdrawals,
+    })
 }
 
 #[cfg(test)]

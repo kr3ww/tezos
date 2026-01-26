@@ -5,10 +5,9 @@
 use alloy_primitives::{hex::FromHex, Address, Bytes, Keccak256};
 use primitive_types::H160;
 use revm::context::result::ExecutionResult;
-use revm::state::AccountInfo;
 use revm_etherlink::{
     helpers::legacy::u256_to_alloy, precompiles::constants::ALWAYS_REVERT_SOL_CONTRACT,
-    run_transaction, storage::world_state_handler::StorageAccount, GasData,
+    run_transaction_at_address, storage::world_state_handler::StorageAccount, GasData,
 };
 use tezos_ethereum::block::{BlockConstants, BlockFees};
 use tezos_evm_runtime::runtime::Runtime;
@@ -34,7 +33,6 @@ impl RuntimeInterface for EthereumRuntime {
         let alias = alloy_primitives::Address::from_slice(&hash[0..20]);
 
         // Convert context to BlockConstants for REVM execution
-        // Note: primitive_types::U256 is the same type in both crates
         let block_constants = BlockConstants {
             number: context.block_number,
             coinbase: H160::zero(),
@@ -51,7 +49,6 @@ impl RuntimeInterface for EthereumRuntime {
         };
 
         // Create gas data for the transaction
-        // Extract gas price from base_fee_per_gas (as u128)
         let gas_price = context.base_fee_per_gas.low_u128();
         let gas_data = GasData::new(context.gas_limit, gas_price, context.gas_limit);
 
@@ -62,30 +59,25 @@ impl RuntimeInterface for EthereumRuntime {
         let value = u256_to_alloy(&context.value);
 
         // Get the contract bytecode to deploy
-        let contract_bytecode =
-            Bytes::from_hex(ALWAYS_REVERT_SOL_CONTRACT).map_err(|e| {
+        let contract_bytecode = Bytes::from_hex(ALWAYS_REVERT_SOL_CONTRACT.code)
+            .map_err(|e| {
                 TezosXRuntimeError::Custom(format!(
                     "Failed to parse contract bytecode: {e}"
                 ))
             })?;
 
-        // Run the EVM transaction to create the contract
-        // destination = None means this is a contract creation
-        let outcome = run_transaction(
+        // Run the EVM transaction to create the contract directly at the alias address
+        // using a custom handler that overrides CREATE to use CreateScheme::Custom
+        let outcome = run_transaction_at_address(
             host,
             registry,
             DEFAULT_SPEC_ID,
             &block_constants,
-            None, // transaction hash
             caller,
-            None, // destination (None for contract creation)
             contract_bytecode,
             gas_data,
-            value, // value from context to cover deployment costs
-            revm::context::transaction::AccessList(vec![]),
-            None,  // authorization_list
-            None,  // tracer_input
-            false, // is_simulation
+            value,
+            alias, // deploy directly at this address
         )
         .map_err(|e| {
             TezosXRuntimeError::Custom(format!("EVM execution failed: {e:?}"))
@@ -94,31 +86,23 @@ impl RuntimeInterface for EthereumRuntime {
         // Check that the contract was created successfully
         match outcome.result {
             ExecutionResult::Success { output, .. } => {
-                // For contract creation, the output contains the deployed contract address
+                // Verify the contract was created at the expected alias address
                 if let revm::context::result::Output::Create(_, Some(created_address)) =
                     output
                 {
-                    // Copy the deployed code to our alias address
-                    let created_account = StorageAccount::from_address(&created_address)?;
-                    let created_info = created_account.info(host)?;
-
-                    let mut alias_account = StorageAccount::from_address(&alias)?;
-                    let mut alias_info = alias_account.info(host)?;
-                    alias_info.code_hash = created_info.code_hash;
-                    alias_account.set_info(host, alias_info)?;
-
-                    // Clear the temporary created contract (remove code from that address)
-                    let mut created_account_mut =
-                        StorageAccount::from_address(&created_address)?;
-                    created_account_mut.set_info(host, AccountInfo::default())?;
+                    if created_address != alias {
+                        return Err(TezosXRuntimeError::Custom(format!(
+                            "Contract created at wrong address: expected {alias:?}, got {created_address:?}"
+                        )));
+                    }
                 }
                 Ok(alias.0.to_vec())
             }
             ExecutionResult::Revert { output, .. } => Err(TezosXRuntimeError::Custom(
-                format!("Contract deployment reverted: {:?}", output),
+                format!("Contract deployment reverted: {output:?}"),
             )),
             ExecutionResult::Halt { reason, .. } => Err(TezosXRuntimeError::Custom(
-                format!("Contract deployment halted: {:?}", reason),
+                format!("Contract deployment halted: {reason:?}"),
             )),
         }
     }
@@ -195,7 +179,7 @@ mod tests {
             timestamp: primitive_types::U256::from(1),
             block_number: primitive_types::U256::from(1),
             base_fee_per_gas: primitive_types::U256::zero(),
-            value: primitive_types::U256::zero(), // No value needed when base_fee is zero
+            value: primitive_types::U256::zero(),
         }
     }
 
@@ -215,12 +199,12 @@ mod tests {
         // Alias should be 20 bytes (Ethereum address)
         assert_eq!(alias.len(), 20);
 
-        // Same native address should always produce same alias
-        let context2 = create_test_context();
-        let alias2 = runtime
-            .generate_alias(&registry, &mut host, native_address, context2)
-            .expect("generate_alias should succeed");
-        assert_eq!(alias, alias2);
+        // Verify the alias is deterministic by computing it independently
+        let mut hasher = Keccak256::new();
+        hasher.update(native_address);
+        let hash = hasher.finalize();
+        let expected_alias = &hash[0..20];
+        assert_eq!(alias, expected_alias);
     }
 
     #[test]
