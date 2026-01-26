@@ -55,9 +55,11 @@ impl RuntimeInterface for EthereumRuntime {
         let gas_price = context.base_fee_per_gas.low_u128();
         let gas_data = GasData::new(context.gas_limit, gas_price, context.gas_limit);
 
-        // Setup caller account with sufficient balance for deployment
-        // We use the system address (zero address) as the deployer
+        // Use zero address as caller (native address is not in Ethereum format)
         let caller = Address::ZERO;
+
+        // Convert value from context to alloy U256
+        let value = u256_to_alloy(&context.value);
 
         // Get the contract bytecode to deploy
         let contract_bytecode =
@@ -79,7 +81,7 @@ impl RuntimeInterface for EthereumRuntime {
             None, // destination (None for contract creation)
             contract_bytecode,
             gas_data,
-            revm::primitives::U256::ZERO, // value
+            value, // value from context to cover deployment costs
             revm::context::transaction::AccessList(vec![]),
             None,  // authorization_list
             None,  // tracer_input
@@ -193,6 +195,7 @@ mod tests {
             timestamp: primitive_types::U256::from(1),
             block_number: primitive_types::U256::from(1),
             base_fee_per_gas: primitive_types::U256::zero(),
+            value: primitive_types::U256::zero(), // No value needed when base_fee is zero
         }
     }
 

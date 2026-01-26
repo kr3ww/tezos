@@ -276,12 +276,14 @@ impl<Host: Runtime, R: Registry> DatabasePrecompileStateChanges
             Some(alias) => alias,
             None => {
                 // Create alias creation context from block constants
+                // Pass the source address as caller to pay for deployment costs
                 let context = AliasCreationContext {
                     gas_limit: self.block.gas_limit,
                     chain_id: self.block.chain_id.as_u64(),
                     timestamp: self.block.timestamp,
                     block_number: self.block.number,
                     base_fee_per_gas: self.block.base_fee_per_gas(),
+                    value: alloy_to_u256(&amount),
                 };
                 let alias = self
                     .registry
