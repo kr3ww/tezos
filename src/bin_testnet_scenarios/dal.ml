@@ -101,7 +101,8 @@ let publish_at_levels node dal_node client ~slot_size ~last_level publisher
    L1 at level [level] matches the slot indexes classified as attestable by
    the DAL node.  Returns a pair of (number of published slot headers, number
    of attested slot indexes) at the given level. *)
-let check_attestations node dal_node ~lag ~number_of_slots ~published_level =
+let check_attestations node dal_node dal_parameters ~lag ~number_of_slots
+    ~published_level =
   let module Map = Map.Make (struct
     type t = Dal_RPC.slot_id_status
 
@@ -151,7 +152,10 @@ let check_attestations node dal_node ~lag ~number_of_slots ~published_level =
   let proto_attestation =
     match metadata.dal_attestation with
     | None -> Array.make number_of_slots false
-    | Some x ->
+    | Some str ->
+        let x =
+          Dal.Slot_availability.decode Protocol.Alpha dal_parameters str
+        in
         let len = Array.length x in
         if len < number_of_slots then (
           let a = Array.make number_of_slots false in
@@ -268,6 +272,7 @@ let scenario_without_rollup_node node dal_node client _network_name
           check_attestations
             node
             dal_node
+            dal_parameters
             ~lag
             ~number_of_slots
             ~published_level:level
@@ -439,7 +444,13 @@ let scenario_with_rollup_node node dal_node client network_name proto_parameters
         Node.wait_for_level node (attested_level + 2)
       in
       let* _ =
-        check_attestations node dal_node ~lag ~number_of_slots ~published_level
+        check_attestations
+          node
+          dal_node
+          dal_parameters
+          ~lag
+          ~number_of_slots
+          ~published_level
       in
       check_slots_attested (published_level + 1)
   in
