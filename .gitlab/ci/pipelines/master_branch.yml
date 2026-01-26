@@ -168,7 +168,7 @@ oc.build:static-macos-binaries:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - ./scripts/ci/take_ownership.sh # not sure if needed
   - wget https://sh.rustup.rs/rustup-init.sh && chmod +x rustup-init.sh && ./rustup-init.sh --profile minimal --default-toolchain 1.88.0 -y
-  - zsh -c "sh <(curl -fsSL https://opam.ocaml.org/install.sh)"
+  - zsh -c "yes '' | sh <(curl -fsSL https://opam.ocaml.org/install.sh) --no-backup"
   - opam install --yes --assume-depexts $(opam list --all --short | grep -v ocaml-option-)
   - opam pin --yes tezt https://gitlab.com/nomadic-labs/tezt.git#52549ad611cf24062c8221162ec360c446a34481
   - opam clean # to be removed?
