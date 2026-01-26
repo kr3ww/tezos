@@ -134,17 +134,20 @@ let jobs =
     job_build_arm64_extra_dev ~rules:build_arm_rules ()
   in
 
-  [
-    (* Stage: build *)
-    job_static_x86_64;
-    job_static_arm64;
-    job_build_arm64_release;
-    job_build_arm64_extra_dev;
-    job_build_arm64_exp;
-    (* Stage: sanity *)
-    job_datadog_pipeline_trace;
-  ]
-  (* Jobs to build and update on Docker Hub the Octez Docker image.  *)
-  @ octez_distribution_docker_jobs
-  (* Stage: manual *)
-  @ [job_publish_kernel_sdk]
+  ignore
+    ([
+       (* Stage: build *)
+       job_static_x86_64;
+       job_static_arm64;
+       job_build_arm64_release;
+       job_build_arm64_extra_dev;
+       job_build_arm64_exp;
+       (* Stage: sanity *)
+       job_datadog_pipeline_trace;
+     ]
+    (* Jobs to build and update on Docker Hub the Octez Docker image.  *)
+    @ octez_distribution_docker_jobs
+    (* Stage: manual *)
+    @ [job_publish_kernel_sdk]) ;
+
+  [job_static_x86_64; job_static_arm64]
