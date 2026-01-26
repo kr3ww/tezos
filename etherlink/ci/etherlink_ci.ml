@@ -302,6 +302,8 @@ let job_benchmark =
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
     ~cargo_target_caches:true
+    ~cpu:Very_high
+    ~storage:Ramfs
     ~needs_legacy:
       [
         ( Artifacts,
@@ -324,9 +326,10 @@ let job_benchmark =
       "./scripts/ci/take_ownership.sh";
       ". ./scripts/version.sh";
       "eval $(opam env)";
-      "dune exec etherlink/tezt/benchmarks/main.exe -- /ci_disabled /flaky \
-       uniswap latest -i --swap-hops 2 -C 2 -I 10 --datadog-export \
-       --ci-metrics capacity.txt";
+      "mkdir -p /builds/tmp";
+      "TMPDIR=/builds/tmp dune exec etherlink/tezt/benchmarks/main.exe -- \
+       /ci_disabled /flaky uniswap latest -i --swap-hops 2 -C 2 -I 10 \
+       --datadog-export --ci-metrics capacity.txt";
     ]
 
 let job_build_tezt =

@@ -581,7 +581,7 @@ etherlink.capacity_benchmark:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_very_high_cpu_ramfs
   needs:
   - oc.docker:ci:amd64
   - oc.build_x86_64-released
@@ -617,8 +617,10 @@ etherlink.capacity_benchmark:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
-  - dune exec etherlink/tezt/benchmarks/main.exe -- /ci_disabled /flaky uniswap latest
-    -i --swap-hops 2 -C 2 -I 10 --datadog-export --ci-metrics capacity.txt
+  - mkdir -p /builds/tmp
+  - TMPDIR=/builds/tmp dune exec etherlink/tezt/benchmarks/main.exe -- /ci_disabled
+    /flaky uniswap latest -i --swap-hops 2 -C 2 -I 10 --datadog-export --ci-metrics
+    capacity.txt
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
