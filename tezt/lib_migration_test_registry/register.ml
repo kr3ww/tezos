@@ -8,6 +8,7 @@
 type state = {
   migration_level : int;
   node : Tezt_tezos.Node.t;
+  client : Tezt_tezos.Client.t;
   network :
     [ `Ghostnet
     | `Mainnet
@@ -23,10 +24,12 @@ type state = {
   mutable next_protocol_parameters : JSON.t option;
 }
 
-let init_state migration_level node network next_protocol artifacts_dir_path =
+let init_state migration_level node client network next_protocol
+    artifacts_dir_path =
   {
     migration_level;
     node;
+    client;
     network;
     next_protocol;
     artifacts_dir_path;

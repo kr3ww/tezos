@@ -417,6 +417,7 @@ type bootstrap = {
   dal_node : Dal_node.t option;
   dal_node_p2p_endpoint : string option;
   client : Client.t;
+  accounts : Account.key list;
 }
 
 type baker = {
@@ -665,6 +666,7 @@ let init_network ~peers (configuration : Scenarios_configuration.LAYER1.t) cloud
       dal_node;
       dal_node_p2p_endpoint = Option.map Dal_node.point_str dal_node;
       client;
+      accounts = rich_account;
     }
   in
   Lwt.return (bootstrap, delegates, rich_account)
@@ -1504,8 +1506,10 @@ let register (module Cli : Scenarios_cli.Layer1) =
                 Lwt.return_true
           else Lwt.return stresstesting_started
   in
-  let state_opt =
-    Option.bind migration_level (fun migration_level ->
+  let* state_opt =
+    match migration_level with
+    | None -> Lwt.return_none
+    | Some migration_level -> (
         match Tezt_cloud_cli.artifacts_dir with
         | None ->
             Test.fail
@@ -1515,10 +1519,18 @@ let register (module Cli : Scenarios_cli.Layer1) =
               Artifact_helpers.local_path [artifacts_dir; "migration"]
             in
             let next_protocol = Network.next_protocol configuration.network in
-            Some
+            let* client = Client.init ~endpoint:(Node t.bootstrap.node) () in
+            let* () =
+              Client.import_secret_key
+                client
+                (List.hd t.bootstrap.accounts).secret_key
+                ~alias:"rich"
+            in
+            Lwt.return_some
               (Tezt_migration_registry.Register.init_state
                  migration_level
                  t.bootstrap.node
+                 client
                  configuration.network
                  next_protocol
                  artifacts_dir_path))
