@@ -155,6 +155,7 @@ let main
      } as config :
       Configuration.t) =
   let open Lwt_result_syntax in
+  let*! () = Memtrace_profiling.start () in
   let* smart_rollup_address =
     Rollup_services.smart_rollup_address
       ~keep_alive:config.keep_alive

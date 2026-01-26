@@ -62,6 +62,7 @@ let set_metrics_confirmed_levels (ctxt : Evm_ro_context.t) =
 let main ~evm_node_endpoint ~evm_node_private_endpoint
     ~(config : Configuration.t) () =
   let open Lwt_result_syntax in
+  let*! () = Memtrace_profiling.start () in
   let* telemetry_cleanup =
     Octez_telemetry.Opentelemetry_setup.setup
       ~data_dir:config.data_dir

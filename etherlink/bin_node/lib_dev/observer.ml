@@ -157,6 +157,7 @@ let main ?network ?kernel_path ~(config : Configuration.t) ~no_sync
     ~init_from_snapshot ~sandbox () =
   let open Lwt_result_syntax in
   let open Configuration in
+  let*! () = Memtrace_profiling.start () in
   let* config =
     if config.experimental_features.preconfirmation_stream_enabled then
       let*! () = Events.forced_native_execution_instant_confirmation () in
