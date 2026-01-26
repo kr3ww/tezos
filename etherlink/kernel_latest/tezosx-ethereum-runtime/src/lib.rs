@@ -175,3 +175,89 @@ impl RuntimeInterface for EthereumRuntime {
         unimplemented!("Use mocks if you are in tests")
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alloy_primitives::B256;
+    use tezos_evm_runtime::runtime::MockKernelHost;
+    use tezosx_interfaces::Registry;
+
+    const GAS_LIMIT: u64 = 30_000_000;
+    const CHAIN_ID: u64 = 42793;
+
+    fn create_test_context() -> AliasCreationContext {
+        AliasCreationContext {
+            gas_limit: GAS_LIMIT,
+            chain_id: CHAIN_ID,
+            timestamp: primitive_types::U256::from(1),
+            block_number: primitive_types::U256::from(1),
+            base_fee_per_gas: primitive_types::U256::zero(),
+        }
+    }
+
+    #[test]
+    fn test_generate_alias_creates_contract_at_deterministic_address() {
+        let mut host = MockKernelHost::default();
+        let registry: Registry<MockKernelHost> = Registry::new();
+        let runtime = EthereumRuntime;
+
+        let native_address = b"tz1abc123";
+        let context = create_test_context();
+
+        let alias = runtime
+            .generate_alias(&registry, &mut host, native_address, context)
+            .expect("generate_alias should succeed");
+
+        // Alias should be 20 bytes (Ethereum address)
+        assert_eq!(alias.len(), 20);
+
+        // Same native address should always produce same alias
+        let context2 = create_test_context();
+        let alias2 = runtime
+            .generate_alias(&registry, &mut host, native_address, context2)
+            .expect("generate_alias should succeed");
+        assert_eq!(alias, alias2);
+    }
+
+    #[test]
+    fn test_generate_alias_different_addresses_produce_different_aliases() {
+        let mut host = MockKernelHost::default();
+        let registry: Registry<MockKernelHost> = Registry::new();
+        let runtime = EthereumRuntime;
+
+        let alias1 = runtime
+            .generate_alias(&registry, &mut host, b"tz1abc", create_test_context())
+            .unwrap();
+        let alias2 = runtime
+            .generate_alias(&registry, &mut host, b"tz1xyz", create_test_context())
+            .unwrap();
+
+        assert_ne!(alias1, alias2);
+    }
+
+    #[test]
+    fn test_generate_alias_deploys_contract_with_code() {
+        let mut host = MockKernelHost::default();
+        let registry: Registry<MockKernelHost> = Registry::new();
+        let runtime = EthereumRuntime;
+
+        let native_address = b"tz1test";
+        let context = create_test_context();
+
+        let alias_bytes = runtime
+            .generate_alias(&registry, &mut host, native_address, context)
+            .expect("generate_alias should succeed");
+
+        // Check that the alias address has contract code (non-default code_hash)
+        let alias = Address::from_slice(&alias_bytes);
+        let alias_account = StorageAccount::from_address(&alias).unwrap();
+        let alias_info = alias_account.info(&mut host).unwrap();
+
+        assert_ne!(
+            alias_info.code_hash,
+            B256::default(),
+            "Alias should have contract code deployed"
+        );
+    }
+}
