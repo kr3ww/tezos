@@ -309,7 +309,7 @@ module Supervisor = struct
       (* We deliberately shutdown the baker when all automatons are
          simultaneously waiting for a restart. This is done in order to escalate
          the situation and draw attention to it. *)
-      if running_automatons <= 0 then return_unit
+      if running_automatons <= 0 then Lwt_exit.exit_and_raise 0
       else loop running_automatons pending_promises
     in
     loop 0 (List.map (fun cctxt -> return (`Start cctxt)) cctxts)
@@ -450,10 +450,15 @@ let run (cctxt : Protocol_client_context.full) ?dal_node_rpc_ctxt ?canceler
       initial_state
       initial_event
   in
-  let*! _ =
-    Supervisor.run
-      ~delay_between_restarts:20.
-      ~run_automaton
-      (cctxt :: extra_cctxts)
-  in
-  return_unit
+  protect
+    ~on_error:(fun err ->
+      let*! _ = Option.iter_es Lwt_canceler.cancel canceler in
+      Lwt.return_error err)
+    (fun () ->
+      let*! _ =
+        Supervisor.run
+          ~delay_between_restarts:5.
+          ~run_automaton
+          (cctxt :: extra_cctxts)
+      in
+      return_unit)
