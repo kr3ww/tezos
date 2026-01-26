@@ -5676,7 +5676,9 @@ let test_attestation_through_p2p ~batching_time_interval _protocol
 
 module Skip_list_rpcs = struct
   (* In the following function, no migration is performed (expect from genesis
-     to alpha) when [migration_level] is equal to or smaller than 1. *)
+     to alpha) when [migration_level] is equal to or smaller than 1.
+     In case of a migration, [protocol] is the new protocol.
+  *)
   let main_scenario ?(migration_level = 1) ~slot_index
       ~last_confirmed_published_level protocol dal_parameters client node
       dal_node =
@@ -5791,6 +5793,16 @@ module Skip_list_rpcs = struct
     let seen_indexes = ref SeenIndexes.empty in
     let at_least_one_attested_status = ref false in
 
+    let published cell_level cell_slot_index =
+      (* - Cond 1: we publish at [slot_index]
+         - Cond 2: the (published) [cell_level] is greater than [starting_level]
+         - Cond 3: the (published) [cell_level] is smaller or equal to
+         [last_confirmed_published_level] *)
+      cell_slot_index = slot_index
+      && cell_level > starting_level
+      && cell_level <= last_confirmed_published_level
+    in
+
     let rec check_cell cell ~check_level =
       let skip_list_kind = JSON.(cell |-> "kind" |> as_string) in
       let expected_skip_list_kind = "dal_skip_list" in
@@ -5806,14 +5818,37 @@ module Skip_list_rpcs = struct
         seen_indexes := SeenIndexes.add cell_index !seen_indexes ;
         let content = JSON.(skip_list |-> "content") in
         let cell_level = JSON.(content |-> "level" |> as_int) in
+        let cell_slot_index = JSON.(content |-> "index" |> as_int) in
+        let expected_published = published cell_level cell_slot_index in
 
+        let () =
+          match check_level with
+          | None -> ()
+          | Some level ->
+              let expected_slot_index =
+                if level = 1 then
+                  (* the "slot index" of genesis *)
+                  0
+                else number_of_slots - 1
+              in
+              Check.(
+                (cell_slot_index = expected_slot_index)
+                  int
+                  ~__LOC__
+                  ~error_msg:"Unexpected slot index: got %L, expected %R")
+        in
         (match check_level with
         | Some level ->
             assert (level >= 1) ;
+            let applied_lag =
+              if level > migration_level then new_lag else lag
+            in
             let expected_published_level =
               if level = 1 then (* the "level" of genesis *) 0
-              else if level > migration_level then level - new_lag
-              else level - lag
+              else if Protocol.number protocol < 025 then level - applied_lag
+              else if expected_published || level <= migration_level then
+                level - applied_lag
+              else level
             in
             Check.(
               (cell_level = expected_published_level)
@@ -5839,28 +5874,9 @@ module Skip_list_rpcs = struct
                   ~__LOC__
                   ~error_msg:"Unexpected slot index: got %L, expected %R")
         in
-        (if cell_index > 0 then
-           let expected_cell_index =
-             ((cell_level - 1) * number_of_slots) + cell_slot_index
-           in
-           Check.(
-             (cell_index = expected_cell_index)
-               int
-               ~__LOC__
-               ~error_msg:"Unexpected cell index: got %L, expected %R")) ;
         let cell_kind = JSON.(content |-> "kind" |> as_string) in
-        let published cell_level =
-          (* - Cond 1: we publish at [slot_index]
-             - Cond 2: the (published) [cell_level] is greater than
-             [starting_level]
-             - Cond 3: the (published) [cell_level] is smaller or equal to
-             [last_confirmed_published_level] *)
-          cell_slot_index = slot_index
-          && cell_level > starting_level
-          && cell_level <= last_confirmed_published_level
-        in
         let expected_kind =
-          if not (published cell_level) then "unpublished"
+          if not expected_published then "unpublished"
           else (
             at_least_one_attested_status := true ;
             "published")
@@ -5933,11 +5949,29 @@ module Skip_list_rpcs = struct
         in
         let cells = JSON.as_list cells in
         let num_cells = List.length cells in
-        let expected_num_cells =
-          if level < lag then 0
-          else if level = migration_level + 1 then
-            (lag - new_lag + 1) * number_of_slots
+        let common_tail () =
+          if level = migration_level + 1 then
+            if Protocol.number protocol < 025 then
+              (lag - new_lag + 1) * number_of_slots
+            else
+              (* The cardinal of the set of :
+                 * [(lag - new_lag + 1) * number_of_slots]: all slots for all
+                 levels between [migration_level - lag + 1] and [migration_level
+                 - new_lag + 1];
+                 * [new_lag * (number_of_slots - 1)]: all unpublished slots
+                 between [migration_level - new_lag + 2] and [migration_level +
+                 1]. *)
+              ((lag - new_lag + 1) * number_of_slots)
+              + (new_lag * (number_of_slots - 1))
           else number_of_slots
+        in
+        let expected_num_cells =
+          if Protocol.number protocol >= 025 then
+            if level < max 2 (min migration_level lag) then 0
+            else if level < lag then number_of_slots - 1
+            else common_tail ()
+          else if level < lag then 0
+          else common_tail ()
         in
         Check.(
           (num_cells = expected_num_cells)
