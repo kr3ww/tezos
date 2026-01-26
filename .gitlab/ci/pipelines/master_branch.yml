@@ -168,6 +168,8 @@ oc.build:static-macos-binaries:
   - SCRIPT_STEP_BEGIN=$(date +%s)
   - ./scripts/ci/take_ownership.sh # not sure if needed
   - wget https://sh.rustup.rs/rustup-init.sh && chmod +x rustup-init.sh && ./rustup-init.sh --profile minimal --default-toolchain 1.88.0 -y
+  - command -v brew
+  - echo $PATH
   #- zsh -c "yes '' | sh <(curl -fsSL https://opam.ocaml.org/install.sh) --no-backup"
   - wget https://github.com/ocaml/opam/releases/download/2.5.0/opam-2.5.0-arm64-macos -O /usr/local/bin/opam
   - opam install --yes --assume-depexts $(opam list --all --short | grep -v ocaml-option-)
