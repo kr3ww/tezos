@@ -3504,6 +3504,7 @@ name = "tezosx-ethereum-runtime"
 version = "0.1.0"
 dependencies = [
  "alloy-primitives",
+ "alloy-sol-types",
  "nom",
  "primitive-types",
  "revm",

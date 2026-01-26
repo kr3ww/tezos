@@ -3,10 +3,11 @@
 // SPDX-License-Identifier: MIT
 
 use alloy_primitives::{hex::FromHex, Address, Bytes, Keccak256};
+use alloy_sol_types::{sol_data, SolType};
 use primitive_types::H160;
 use revm::context::result::ExecutionResult;
 use revm_etherlink::{
-    helpers::legacy::u256_to_alloy, precompiles::constants::ALWAYS_REVERT_SOL_CONTRACT,
+    helpers::legacy::u256_to_alloy, precompiles::constants::ALIAS_FORWARDER_CONTRACT,
     run_transaction_at_address, storage::world_state_handler::StorageAccount, GasData,
 };
 use tezos_ethereum::block::{BlockConstants, BlockFees};
@@ -65,6 +66,20 @@ impl RuntimeInterface for EthereumRuntime {
                     "Failed to parse contract bytecode: {e}"
                 ))
             })?;
+
+        // ABI-encode the native address as constructor argument (string type)
+        let native_address_str =
+            String::from_utf8(native_address.to_vec()).map_err(|e| {
+                TezosXRuntimeError::Custom(format!(
+                    "Failed to convert native address to string: {e}"
+                ))
+            })?;
+        let encoded_arg = sol_data::String::abi_encode(&native_address_str);
+
+        // Concatenate bytecode + constructor arguments
+        let mut deploy_data = contract_bytecode.to_vec();
+        deploy_data.extend_from_slice(&encoded_arg);
+        let contract_bytecode = Bytes::from(deploy_data);
 
         // Run the EVM transaction to create the contract directly at the alias address
         // using a custom handler that overrides CREATE to use CreateScheme::Custom
@@ -245,6 +260,33 @@ mod tests {
             alias_info.code_hash,
             B256::default(),
             "Alias should have contract code deployed"
+        );
+    }
+
+    #[test]
+    fn test_generate_alias_stores_native_address_in_storage() {
+        let mut host = MockKernelHost::default();
+        let registry: Registry<MockKernelHost> = Registry::new();
+        let runtime = EthereumRuntime;
+
+        let native_address = b"tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb";
+        let context = create_test_context();
+
+        let alias_bytes = runtime
+            .generate_alias(&registry, &mut host, native_address, context)
+            .expect("generate_alias should succeed");
+
+        // Check that storage slot 0 is set (contains the native address)
+        let alias = Address::from_slice(&alias_bytes);
+        let alias_account = StorageAccount::from_address(&alias).unwrap();
+        let slot_0 = alias_account
+            .get_storage(&mut host, &revm::primitives::U256::ZERO)
+            .unwrap();
+
+        // Storage slot 0 should not be zero (it contains the string length or data)
+        assert!(
+            !slot_0.is_zero(),
+            "Storage slot 0 should contain native address data"
         );
     }
 }

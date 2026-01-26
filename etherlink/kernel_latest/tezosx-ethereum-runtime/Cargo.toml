@@ -10,6 +10,7 @@ license = "MIT"
 
 [dependencies]
 alloy-primitives.workspace = true
+alloy-sol-types.workspace = true
 primitive-types.workspace = true
 revm-etherlink.workspace = true
 revm.workspace = true
