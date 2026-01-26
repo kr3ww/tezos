@@ -7,7 +7,8 @@ use alloy_sol_types::{sol_data, SolType};
 use primitive_types::H160;
 use revm::context::result::ExecutionResult;
 use revm_etherlink::{
-    helpers::legacy::u256_to_alloy, precompiles::constants::ALIAS_FORWARDER_CONTRACT,
+    helpers::legacy::u256_to_alloy,
+    precompiles::constants::ALIAS_FORWARDER_CREATION_CONTRACT,
     run_transaction_at_address, storage::world_state_handler::StorageAccount, GasData,
 };
 use tezos_ethereum::block::{BlockConstants, BlockFees};
