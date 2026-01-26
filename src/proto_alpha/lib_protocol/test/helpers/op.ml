@@ -553,13 +553,18 @@ type gas_limit = Max | High | Low | Zero | Custom_gas of Gas.Arith.integral
 let default_low_gas_limit op pkh =
   let {shell; protocol_data = Operation_data protocol_data} = op in
   let op : _ operation = {shell; protocol_data} in
-  let check_sig_gas =
-    Operation_costs.check_signature_cost
-      (Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key_hash pkh)
-      op
+  let sig_algo =
+    Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key_hash pkh
   in
+  let check_sig_gas = Operation_costs.check_signature_cost sig_algo op in
   let total_cost =
-    Gas.(Michelson_v1_gas.Cost_of.manager_operation +@ check_sig_gas)
+    match sig_algo with
+    | Ed25519 | Secp256k1 | P256 ->
+        Gas.(Michelson_v1_gas.Cost_of.manager_operation +@ check_sig_gas)
+    | Bls ->
+        Gas.(
+          Michelson_v1_gas.Cost_of.manager_operation
+          +@ (check_sig_gas +@ check_sig_gas))
   in
   (* Some tests need milligas precision to distinguish failures in
      validation from failures in application but limits in the
