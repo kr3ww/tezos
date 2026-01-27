@@ -384,7 +384,9 @@ let jobs pipeline_type =
             "./docs/introduction/compile-sources-setup.sh";
             sf "./docs/introduction/compile-sources.sh %s %s" project branch;
           ]
-        |> enable_networked_cargo |> enable_sccache
+        |> enable_networked_cargo
+        (*|> enable_sccache *)
+        (* sccache needs to be added in debian:trixie *)
       in
 
       [(* Test installing through opam *) job_install_opam_noble]
