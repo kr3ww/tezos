@@ -12,15 +12,17 @@ open Tezt_tezos
 let tz5_checks (state : Tezt_migration_registry.Register.state) current_level =
   let open Lwt_syntax in
   let* () =
-    let start_level = state.migration_level + 5 in
-    let end_level = state.migration_level + 15 in
-    if current_level >= start_level && current_level <= end_level then
-      match current_level - (state.migration_level + start_level) with
+    if
+      current_level >= state.migration_level + 5
+      && current_level <= state.migration_level + 15
+    then
+      match current_level - (state.migration_level + 5) with
       | 0 ->
           let* tz5_key =
             Client.gen_and_show_keys
               ~alias:"tz5_key"
               ~sig_alg:"mldsa44"
+              ~key_encryption:Forced_unencrypted
               state.client
           in
           let* rich = Client.show_address ~alias:"rich" state.client in

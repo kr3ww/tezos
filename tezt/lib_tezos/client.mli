@@ -863,7 +863,11 @@ val gen_keys :
 (** A helper to run [octez-client gen keys] followed by
     [octez-client show address] to get the generated key. *)
 val gen_and_show_keys :
-  ?alias:string -> ?sig_alg:string -> t -> Account.key Lwt.t
+  ?alias:string ->
+  ?sig_alg:string ->
+  ?key_encryption:key_encryption ->
+  t ->
+  Account.key Lwt.t
 
 (** Run [octez-client add address <alias> <src>]. *)
 val add_address : ?force:bool -> t -> alias:string -> src:string -> unit Lwt.t
