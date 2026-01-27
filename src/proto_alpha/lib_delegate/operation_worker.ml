@@ -57,6 +57,7 @@ module Events = struct
       ~pp1:Format.pp_print_string
       ("msg", Data_encoding.string)
 
+  (*
   let monitor_operations_stream_timeout =
     declare_1
       ~section
@@ -68,6 +69,7 @@ module Events = struct
       ~pp1:Format.pp_print_float
       ("timeout", Data_encoding.float)
 
+*)
   let ended =
     declare_1
       ~section
@@ -765,14 +767,15 @@ let run ?(monitor_node_operations = true) ~round_durations
         ~emit:Events.(emit monitor_operations_retry)
         ~max_delay:10.
         ~delay:1.
-        ~factor:2.
-        ~tries:10
+        ~factor:2. (*         ~tries:10 *)
         ~is_error:(function _ -> true)
+        (*
         ~msg:(fun errs ->
           Format.asprintf
             "Failed to reach the node via the monitor_operations RPC@,%a"
             pp_print_trace
             errs)
+        *)
         (fun () ->
           (monitor_operations
              cctxt
@@ -831,11 +834,13 @@ let run ?(monitor_node_operations = true) ~round_durations
                  may also indicate a stalled stream. Restarting it is
                  inexpensive and can prevent the baker from hanging
                  indefinitely. *)
+              (*
               let* () =
                 Events.(emit monitor_operations_stream_timeout stream_timeout)
               in
               op_stream_stopper () ;
               let* () = reset_monitoring state in
+              *)
               worker_loop ()
           | `Stream None ->
               (* When the stream closes, it means a new head has been set,
