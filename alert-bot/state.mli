@@ -1,18 +1,34 @@
 open Misc
 
+module API_token:
+sig
+  type t
+
+  (** Convert an API token to a string.
+
+      Be careful not to display it to the wrong person,
+      or to the right person but in an insecure fashion. *)
+  val show: t -> string
+
+  val parse: string -> t
+end
+
 module Alert_ID: ID
 
 type metadata =
   {
     timestamp: Time.stamp;
-    triggered_by: Slack.User_ID.t;
+    user: Slack.User_ID.t;
   }
+
+type via = Slack | API
 
 module Outgoing_alert:
 sig
   type t
   val timestamp: t -> Time.stamp
-  val sender: t -> string
+  val sender: t -> Slack.User_ID.t
+  val via: t -> via
   val text: t -> string
   val messages: t -> Slack.Message_ID.t list
   val assignees: t -> (Slack.User_ID.t * metadata) list
@@ -27,7 +43,15 @@ type alert_config =
   }
 
 val save: unit -> [> `ok | `failed of string ]
-val load: unit -> [> `ok | `failed of string ]
+val load: unit -> [> `ok | `file_not_found of string | `failed of string ]
+
+val generate_api_token: Slack.User_ID.t -> API_token.t option
+
+val delete_api_token: API_token.t -> unit
+
+val get_api_token_user: API_token.t -> Slack.User_ID.t option
+
+val get_user_api_tokens: Slack.User_ID.t -> API_token.t list
 
 val configure_alert: Alert_ID.t -> alert_config -> unit
 
@@ -63,7 +87,7 @@ val get_alerts: ?filter: filter -> limit: int -> unit ->
 val get_outgoing_alerts: ?filter: filter -> limit: int -> unit ->
   (Alert_ID.t * alert_config * Outgoing_alert.t) list * bool
 
-val alert: Alert_ID.t -> sender: string -> text: string ->
+val alert: Alert_ID.t -> sender: Slack.User_ID.t -> via: via -> text: string ->
   [> `no_such_alert
   | `alert_is_disabled
   | `rate_limited of Slack.Message_ID.t list

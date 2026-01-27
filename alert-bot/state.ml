@@ -1,5 +1,21 @@
 open Misc
 
+module API_token =
+struct
+  include Make_ID()
+
+  let generate () =
+    match Cryptokit.Random.(string secure_rng 32) with
+      | exception Cryptokit.Error _ ->
+          None
+      | binary ->
+          Some (
+            binary
+            |> Cryptokit.transform_string (Cryptokit.Hexa.encode ())
+            |> parse
+          )
+end
+
 module Alert_ID = Make_ID()
 
 type alert_config =
@@ -8,21 +24,25 @@ type alert_config =
     cooldown: Time.seconds;
   }
 
-type config =
-  {
-    alerts: alert_config Alert_ID.Map.t;
-  }
-
 type metadata =
   {
     timestamp: Time.stamp;
-    triggered_by: Slack.User_ID.t;
+    user: Slack.User_ID.t;
   }
+
+type config =
+  {
+    api_tokens: metadata API_token.Map.t;
+    alerts: alert_config Alert_ID.Map.t;
+  }
+
+type via = Slack | API
 
 type outgoing_alert =
   {
     timestamp: Time.stamp;
-    sender: string;
+    sender: Slack.User_ID.t;
+    via: via;
     text: string;
     messages: Slack.Message_ID.t list;
     assignees: metadata Slack.User_ID.Map.t;
@@ -60,32 +80,46 @@ let decode_alert_config json =
     cooldown = JSON.(json |-> "cooldown" |> Time.decode_seconds);
   }
 
-let encode_config { alerts }: JSON.u =
-  `O [
-    "alerts", Alert_ID.Map.encode encode_alert_config alerts;
-  ]
-
-let decode_config json =
-  {
-    alerts = JSON.(json |-> "alerts" |> Alert_ID.Map.decode decode_alert_config);
-  }
-
-let encode_metadata { timestamp; triggered_by }: JSON.u =
+let encode_metadata { timestamp; user }: JSON.u =
   `O [
     "timestamp", Time.encode_stamp timestamp;
-    "triggered_by", Slack.User_ID.encode triggered_by;
+    "user", Slack.User_ID.encode user;
   ]
 
 let decode_metadata json =
   {
     timestamp = JSON.(json |-> "timestamp" |> Time.decode_stamp);
-    triggered_by = JSON.(json |-> "triggered_by" |> Slack.User_ID.decode);
+    user = JSON.(json |-> "user" |> Slack.User_ID.decode);
   }
 
-let encode_outgoing_alert { timestamp; sender; text; messages; assignees; fixed_by }: JSON.u =
+let encode_config { api_tokens; alerts }: JSON.u =
+  `O [
+    "api_tokens", API_token.Map.encode encode_metadata api_tokens;
+    "alerts", Alert_ID.Map.encode encode_alert_config alerts;
+  ]
+
+let decode_config json =
+  {
+    api_tokens = JSON.(json |-> "api_tokens" |> API_token.Map.decode decode_metadata);
+    alerts = JSON.(json |-> "alerts" |> Alert_ID.Map.decode decode_alert_config);
+  }
+
+let encode_via: via -> JSON.u = function
+  | Slack -> `String "slack"
+  | API -> `String "api"
+
+let decode_via (json: JSON.t): via =
+  match JSON.as_string json with
+    | "slack" -> Slack
+    | "api" -> API
+    | _ -> JSON.error json "invalid via"
+
+let encode_outgoing_alert
+    { timestamp; sender; via; text; messages; assignees; fixed_by }: JSON.u =
   `O [
     "timestamp", Time.encode_stamp timestamp;
-    "sender", `String sender;
+    "sender", Slack.User_ID.encode sender;
+    "via", encode_via via;
     "text", `String text;
     "messages", `A (List.map Slack.Message_ID.encode messages);
     "assignees", Slack.User_ID.Map.encode encode_metadata assignees;
@@ -95,7 +129,8 @@ let encode_outgoing_alert { timestamp; sender; text; messages; assignees; fixed_
 let decode_outgoing_alert json =
   {
     timestamp = JSON.(json |-> "timestamp" |> Time.decode_stamp);
-    sender = JSON.(json |-> "sender" |> as_string);
+    sender = JSON.(json |-> "sender" |> Slack.User_ID.decode);
+    via = JSON.(json |-> "via" |> decode_via);
     text = JSON.(json |-> "text" |> as_string);
     messages = JSON.(json |-> "messages" |> as_list |> List.map Slack.Message_ID.decode);
     assignees = JSON.(json |-> "assignees" |> Slack.User_ID.Map.decode decode_metadata);
@@ -131,6 +166,7 @@ let decode json: t =
 
 let empty_config =
   {
+    api_tokens = API_token.Map.empty;
     alerts = Alert_ID.Map.empty;
   }
 
@@ -161,13 +197,16 @@ let save () =
     `failed error
 
 let load () =
-  try
-    let { config; state = state' } = decode (JSON.parse_file storage_path) in
-    state.config <- config;
-    state.state <- state';
-    `ok
-  with JSON.Error error ->
-    `failed (JSON.show_error error)
+  if not (Sys.file_exists storage_path) then
+    `file_not_found storage_path
+  else
+    try
+      let { config; state = state' } = decode (JSON.parse_file storage_path) in
+      state.config <- config;
+      state.state <- state';
+      `ok
+    with JSON.Error error ->
+      `failed (JSON.show_error error)
 
 (********************************** LOGIC *************************************)
 
@@ -176,6 +215,7 @@ struct
   type t = outgoing_alert
   let timestamp alert = alert.timestamp
   let sender alert = alert.sender
+  let via alert = alert.via
   let text alert = alert.text
   let messages alert = alert.messages
 
@@ -193,8 +233,43 @@ struct
       | (user, _) :: _ -> Some user
 end
 
+let generate_api_token user =
+  match API_token.generate () with
+    | None ->
+        None
+    | Some token ->
+        state.config <- {
+          state.config with
+            api_tokens =
+              API_token.Map.add token { timestamp = Time.now (); user }
+                state.config.api_tokens;
+        };
+        Some token
+
+let delete_api_token token =
+  state.config <- {
+    state.config with
+      api_tokens = API_token.Map.remove token state.config.api_tokens;
+  }
+
+let get_api_token_user token =
+  Option.map' (API_token.Map.find_opt token state.config.api_tokens) @@ fun token ->
+  token.user
+
+let get_user_api_tokens user_id =
+  let tokens = ref [] in
+  (
+    API_token.Map.iter' state.config.api_tokens @@ fun token { user; _ } ->
+    if Slack.User_ID.equal user user_id then
+      tokens := token :: !tokens
+  );
+  !tokens
+
 let configure_alert alert_id alert_config =
-  state.config <- { alerts = Alert_ID.Map.add alert_id alert_config state.config.alerts }
+  state.config <- {
+    state.config with
+      alerts = Alert_ID.Map.add alert_id alert_config state.config.alerts
+  }
 
 let is_alert_configured alert_id =
   Alert_ID.Map.mem alert_id state.config.alerts
@@ -333,7 +408,7 @@ let get_outgoing_alerts ?(filter = True) ~limit () =
   )
   |> apply_limit limit
 
-let alert alert_id ~sender ~text =
+let alert alert_id ~sender ~via ~text =
   match Alert_ID.Map.find_opt alert_id state.config.alerts with
     | None ->
         `no_such_alert
@@ -359,6 +434,7 @@ let alert alert_id ~sender ~text =
             {
               timestamp = now;
               sender;
+              via;
               text;
               messages = [];
               assignees = Slack.User_ID.Map.empty;
@@ -402,7 +478,8 @@ let add_assignee alert_id ~triggered_by ~assignee =
                       {
                         alert with
                           assignees =
-                            Slack.User_ID.Map.add assignee { timestamp = now; triggered_by }
+                            Slack.User_ID.Map.add assignee
+                              { timestamp = now; user = triggered_by }
                               alert.assignees
                       }
                       state.state.last_sent
@@ -426,7 +503,8 @@ let mark_as_fixed alert_id ~triggered_by ~fixed_by =
                       {
                         alert with
                           fixed_by =
-                            Slack.User_ID.Map.add fixed_by { timestamp = now; triggered_by }
+                            Slack.User_ID.Map.add fixed_by
+                              { timestamp = now; user = triggered_by }
                               alert.fixed_by
                       }
                       state.state.last_sent

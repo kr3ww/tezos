@@ -17,7 +17,7 @@ end
 module Option =
 struct
   include Option
-  let map' l f = List.map f l
+  let map' l f = Option.map f l
 end
 
 module type ID =
@@ -33,6 +33,7 @@ sig
   module Map:
   sig
     include Map.S with type key = t
+    val iter': 'a t -> (key -> 'a -> unit) -> unit
     val fold': 'a -> 'b t -> ('a -> key -> 'b -> 'a) -> 'a
     val keys: 'a t -> key list
     val encode: ('a -> JSON.u) -> 'a t -> JSON.u
@@ -55,6 +56,8 @@ struct
   module Map =
   struct
     include Map.Make (struct type nonrec t = t let compare = compare end)
+
+    let iter' map f = iter f map
 
     let fold' acc map f =
       fold (fun k v acc -> f acc k v) map acc

@@ -44,16 +44,16 @@ let parse_json_content request decode =
 let check_slack_response ~cid (response: _ Slack.response) =
   (
     Fun.flip List.iter response.warnings @@ fun warning ->
-    Log.warn "slack warning" [ "cid", I cid; "warning", S warning ]
+    Log.warn "Slack warning" [ "cid", I cid; "warning", S warning ]
   );
   match response.response with
     | Error [] ->
-        Log.error "slack error" [ "cid", I cid ];
+        Log.error "Slack error" [ "cid", I cid ];
         respond_error 500 "internal server error" []
     | Error errors ->
         (
           Fun.flip List.iter errors @@ fun error ->
-          Log.error "slack error" [ "cid", I cid; "error", S error ]
+          Log.error "Slack error" [ "cid", I cid; "error", S error ]
         );
         respond_error 500 "internal server error" []
     | Ok x ->
@@ -133,7 +133,7 @@ let make_slack_alert_message alert_id alert =
 let update_slack_messages ~cid alert_id =
   match State.get_last_outgoing_alert alert_id with
     | None ->
-        Log.warn "cannot update slack messages: no such alert"
+        Log.warn "cannot update Slack messages: no such alert"
           [ "cid", I cid; "alert_id", S (State.Alert_ID.show alert_id) ];
         unit
     | Some alert ->
@@ -161,13 +161,21 @@ let catch_errors cid f =
 
 let load () =
   match State.load () with
-    | `ok -> ()
+    | `ok ->
+        ()
+    | `file_not_found path ->
+        Log.warn "failed to load state" [
+          "error", S "file not found";
+          "path", S path;
+        ]
     | `failed error -> Log.error "failed to load state" [ "error", S error ]
 
 let save () =
   match State.save () with
-    | `ok -> ()
-    | `failed error -> Log.error "failed to save state" [ "error", S error ]
+    | `ok ->
+        ()
+    | `failed error ->
+        Log.error "failed to save state" [ "error", S error ]
 
 (* Similar to [Lwt_list.for_all_s],
    but does not stop at the first item that returns [false]. *)
@@ -183,7 +191,7 @@ let rec lwt_list_for_all_s_not_lazy ?(acc = true) list f =
    we may want to edit it to remove the "fix" button. *)
 let post_alerts_to_slack ~cid alert_id alert send_to =
   lwt_list_for_all_s_not_lazy send_to @@ fun recipient ->
-  Log.info "post alert on slack" [
+  Log.info "post alert on Slack" [
     "cid", I cid;
     "alert_id", S (State.Alert_ID.show alert_id);
     "recipient", S (Slack.Recipient.show recipient);
@@ -221,18 +229,18 @@ let post_alerts_to_slack ~cid alert_id alert send_to =
     ~extra: (`String (Printexc.to_string exn));
   Lwt.return false
 
-let respond_to_post_alert ~cid (request: HTTP.Server.request) =
+let respond_to_post_alert ~cid ~sender (request: HTTP.Server.request) =
   let alert_id, text =
     parse_json_content request @@ fun json ->
     JSON.(json |-> "alert_id" |> State.Alert_ID.decode),
     JSON.(json |-> "text" |> as_string)
   in
-  let sender = "TODO" in
   Log.info "received alert" [
     "cid", I cid;
     "alert_id", S (State.Alert_ID.show alert_id);
+    "sender", S (Slack.User_ID.show sender);
   ];
-  match State.alert alert_id ~sender ~text with
+  match State.alert alert_id ~sender ~via: API ~text with
     | `no_such_alert ->
         respond_error 400 "no such alert" [
           "alert_id", State.Alert_ID.encode alert_id;
@@ -269,7 +277,7 @@ let respond_to_post_alert ~cid (request: HTTP.Server.request) =
 let respond_to_post_slack_interactivity_mark_as_fixed
     ~cid ~alert_id ~triggered_by ~channel =
   let log ?(level = Log.Info) result =
-    Log.message level "mark as fixed from slack" (
+    Log.message level "mark as fixed from Slack" (
       ("cid", Log.I cid) :: channel @
       [
         "alert_id", S (State.Alert_ID.show alert_id);
@@ -299,7 +307,7 @@ let respond_to_post_slack_interactivity_mark_as_fixed
 let respond_to_post_slack_interactivity_assign
     ~cid ~alert_id ~triggered_by ~assignee ~channel =
   let log ?(level = Log.Info) result =
-    Log.message level "add assignee from slack" (
+    Log.message level "add assignee from Slack" (
       ("cid", Log.I cid) :: channel @
       [
         "alert_id", S (State.Alert_ID.show alert_id);
@@ -326,7 +334,7 @@ let respond_to_post_slack_interactivity_assign
 let respond_to_post_slack_interactivity ~cid (request: HTTP.Server.request) =
   match Slack.Interactivity.decode_body request.body with
     | Error error ->
-        Log.error "invalid slack interactivity body" [ "cid", I cid; "error", S error ];
+        Log.error "invalid Slack interactivity body" [ "cid", I cid; "error", S error ];
         respond_error 400 "invalid body" []
     | Ok payload ->
         State.set_username payload.user.user_id payload.user.username;
@@ -615,12 +623,12 @@ let respond_to_post_slack_slash_alert ~cid ~triggered_by ?triggered_in text =
                     ]
       )
     | Emit (alert_id, text) -> (
-        Log.info "received alert through slash command" [
+        Log.info "received alert via Slack" [
           "cid", I cid;
           "alert_id", S (State.Alert_ID.show alert_id);
         ];
         (* TODO: change the type of [sender] *)
-        match State.alert alert_id ~sender: (Slack.User_ID.show triggered_by) ~text with
+        match State.alert alert_id ~sender: triggered_by ~via: Slack ~text with
           | `no_such_alert ->
               sorry_alert_id_does_not_exist ~propose_to_create: true alert_id
           | `alert_is_disabled ->
@@ -782,6 +790,42 @@ let respond_to_post_slack_slash ~cid (request: HTTP.Server.request) =
         in
         respond_ok response
 
+let verify_api_token ~cid (request: HTTP.Server.request) continue =
+  let fail error =
+    Log.warn "failed to verify API token" [ "cid", I cid; "error", S error ];
+    respond_error 404 "not found" []
+  in
+  match
+    List.filter' request.headers @@ fun (name, _value) ->
+    String.lowercase_ascii name = "authorization"
+  with
+    | [] ->
+        fail "missing Authorization header"
+    | _ :: _ :: _ ->
+        fail "multiple Authorization headers"
+    | [ _, value ] ->
+        let value = String.trim value in
+        match String.index_opt value ' ' with
+          | None ->
+              fail "unsupported Authorization header"
+          | Some index ->
+              let authorization_type = String.sub value 0 index in
+              match String.lowercase_ascii authorization_type with
+                | "bearer" -> (
+                    let token =
+                      String.sub value (index + 1) (String.length value - index - 1)
+                      |> String.trim
+                      |> State.API_token.parse
+                    in
+                    match State.get_api_token_user token with
+                      | None ->
+                          fail "invalid API token"
+                      | Some user ->
+                          continue user
+                  )
+                | _ ->
+                    fail "unsupported Authorization header"
+
 let verify_slack_request ~cid request continue =
   match Slack.verify_request request with
     | Ok () ->
@@ -803,7 +847,8 @@ let serve cid (request: HTTP.Server.request) =
   catch_errors cid @@ fun () ->
   match request.verb, request.path_with_no_trailing_slash with
     | `POST, "/alert" ->
-        respond_to_post_alert ~cid request
+        verify_api_token ~cid request @@ fun sender ->
+        respond_to_post_alert ~cid ~sender request
     | `POST, "/slack/interactivity" ->
         verify_slack_request ~cid request @@ fun () ->
         respond_to_post_slack_interactivity ~cid request
@@ -849,8 +894,186 @@ let max_pending_connections =
     ~description: "Max number of pending (i.e. not yet accepted) connections."
     10
 
+let yes =
+  Clap.flag
+    ~set_long: "yes"
+    ~description: "Automatically answer yes when the command-line asks questions."
+    false
+
+let command =
+  Clap.subcommand [
+    (
+      Clap.default_case
+        ~description:
+          "Run the server. Warning: other commands below must not be \
+           run while the server is running."
+      @@ fun () ->
+      `run
+    );
+    (
+      Clap.case "generate-api-token"
+        ~description:
+          "Generate an API token for a Slack user. The token is printed on stdout."
+      @@ fun () ->
+      let user_id =
+        Clap.mandatory_string
+          ~placeholder: "SLACK_USER_ID"
+          ~description:
+            "Slack user to generate the token for. Must be a user ID, not a username."
+          ()
+      in
+      `generate_api_token user_id
+    );
+    (
+      Clap.case "delete-api-tokens"
+        ~description: "Delete all API tokens for a Slack user."
+      @@ fun () ->
+      let user_id =
+        Clap.mandatory_string
+          ~placeholder: "SLACK_USER_ID"
+          ~description:
+            "Slack user for which to delete the tokens. Must be a user ID, not a username."
+          ()
+      in
+      `delete_api_tokens user_id
+    );
+    (
+      Clap.case "regenerate-api-token"
+        ~description:
+          "Delete all API tokens for a Slack user and generate a single new one. \
+           The new token is printed on stdout."
+      @@ fun () ->
+      let user_id =
+        Clap.mandatory_string
+          ~placeholder: "SLACK_USER_ID"
+          ~description:
+            "Slack user for which to regenerate the token. Must be a user ID, not a username."
+          ()
+      in
+      `regenerate_api_tokens user_id
+    );
+  ]
+
+let ask_for_confirmation () =
+  if not yes then (
+    prerr_string "Are you sure you want to continue [yes/no]? ";
+    flush stderr;
+    let rec check_answer ~max_retries =
+      let answer = read_line () in
+      match String.lowercase_ascii (String.trim answer) with
+        | "yes" ->
+            ()
+        | "no" ->
+            exit 1
+        | _ ->
+            if max_retries <= 0 then (
+              prerr_endline "I give up.";
+              exit 1
+            );
+            prerr_string "Please answer yes or no. Continue [yes/no]? ";
+            flush stderr;
+            check_answer ~max_retries: (max_retries - 1)
+    in
+    check_answer ~max_retries: 3
+  )
+
+let load_interactive () =
+  match State.load () with
+    | `ok -> ()
+    | `file_not_found path ->
+        Printf.eprintf "Warning: state file not found: %s\n%!" path;
+        ask_for_confirmation ();
+    | `failed error ->
+        Printf.eprintf "Error: failed to load state: %s\n%!" error;
+        exit 1
+
+let save_interactive () =
+  match State.save () with
+    | `ok -> ()
+    | `failed error ->
+        Printf.eprintf "Error: failed to save state: %s\n%!" error;
+        exit 1
+
+let check_user_id_interactive user_id =
+  let expected_length = 11 in
+  if String.length user_id <> expected_length then (
+    Printf.eprintf
+      "Are you sure %S is a Slack user ID? \
+       They are usually %d characters long.\n%!"
+      user_id expected_length;
+    ask_for_confirmation ();
+  );
+  let expected_first_character = 'U' in
+  if user_id.[0] <> expected_first_character then (
+    Printf.eprintf
+      "Are you sure %S is a Slack user ID? \
+       They usually start with %C.\n%!"
+      user_id expected_first_character;
+    ask_for_confirmation ();
+  );
+  Slack.User_ID.parse user_id
+
 let () =
   Clap.close ();
+
+  (
+    match command with
+      | `generate_api_token user_id -> (
+          let user_id = check_user_id_interactive user_id in
+          load_interactive ();
+          (
+            match State.get_user_api_tokens user_id with
+              | [] ->
+                  ()
+              | _ :: _ ->
+                  prerr_endline "Warning: this user already has some API tokens.";
+                  ask_for_confirmation ();
+          );
+          match State.generate_api_token user_id with
+            | None ->
+                prerr_endline "Sorry, I don't know how to generate random numbers securely.";
+                exit 1
+            | Some token ->
+                save_interactive ();
+                print_endline (State.API_token.show token);
+                exit 0
+        )
+      | `delete_api_tokens user_id -> (
+          load_interactive ();
+          match State.get_user_api_tokens (Slack.User_ID.parse user_id) with
+            | [] ->
+                prerr_endline "This user has no token.";
+                exit 2
+            | _ :: _ as tokens ->
+                List.iter State.delete_api_token tokens;
+                save_interactive ();
+                Printf.eprintf "Deleted %d tokens.\n%!" (List.length tokens);
+                exit 0
+        )
+      | `regenerate_api_tokens user_id -> (
+          let user_id = check_user_id_interactive user_id in
+          load_interactive ();
+          (
+            match State.get_user_api_tokens user_id with
+              | [] ->
+                  prerr_endline "This user had no token."
+              | _ :: _ as tokens ->
+                  List.iter State.delete_api_token tokens;
+                  Printf.eprintf "Found %d tokens to delete.\n%!" (List.length tokens)
+          );
+          match State.generate_api_token user_id with
+            | None ->
+                prerr_endline "Sorry, I don't know how to generate random numbers securely.";
+                exit 1
+            | Some token ->
+                save_interactive ();
+                print_endline (State.API_token.show token);
+                exit 0
+        )
+      | `run ->
+          ()
+  );
+
   load ();
   Lwt_main.run @@ HTTP.Server.run
     ~address: listen_address
