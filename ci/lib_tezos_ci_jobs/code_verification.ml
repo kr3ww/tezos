@@ -405,7 +405,8 @@ let jobs pipeline_type =
                   [
                     ( "IMAGE",
                       [
-                        "build-debian-trixie:master"; "build-ubuntu-noble:master";
+                        "debian:trixie-" ^ Images.Base_images.debian_version;
+                        "ubuntu:noble-" ^ Images.Base_images.debian_version;
                       ] );
                   ];
                 ]
@@ -584,3 +585,5 @@ let jobs pipeline_type =
   in
   ignore (start_stage @ build @ test @ manual) ;
   start_stage @ test
+
+(* NB: git clone only the relevant branch? *)
