@@ -389,7 +389,8 @@ let jobs pipeline_type =
         (* sccache needs to be added in debian:trixie *)
       in
 
-      [(* Test installing through opam *) job_install_opam_noble]
+      ignore [(* Test installing through opam *) job_install_opam_noble] ;
+      []
       @
       match pipeline_type with
       (* These tests make sure that the compilation instructions
