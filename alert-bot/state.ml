@@ -36,7 +36,7 @@ type config =
     alerts: alert_config Alert_ID.Map.t;
   }
 
-type via = Slack | API
+type via = Slack | GitLab | API
 
 type outgoing_alert =
   {
@@ -106,6 +106,7 @@ let decode_config json =
 
 let encode_via: via -> JSON.u = function
   | Slack -> `String "slack"
+  | GitLab -> `String "gitlab"
   | API -> `String "api"
 
 let decode_via (json: JSON.t): via =

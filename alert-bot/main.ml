@@ -9,6 +9,15 @@ let body_as_json body =
     | json ->
         JSON.unannotate json
 
+let server_request_body_as_json (body: string HTTP.Server.body) =
+  match body with
+    | No_content_length ->
+        `String "(no Content-Length)"
+    | Too_large size ->
+        `String (sf "(too large: %d bytes)" size)
+    | Body body ->
+        body_as_json body
+
 let () =
   (* This is dangerous because body could contain sensitive data.
      Hopefully, sensitive data is in the headers instead; we don't log headers. *)
@@ -235,7 +244,7 @@ let respond_to_post_alert ~cid ~sender (request: HTTP.Server.request) =
     JSON.(json |-> "alert_id" |> State.Alert_ID.decode),
     JSON.(json |-> "text" |> as_string)
   in
-  Log.info "received alert" [
+  Log.info "received alert via API" [
     "cid", I cid;
     "alert_id", S (State.Alert_ID.show alert_id);
     "sender", S (Slack.User_ID.show sender);
@@ -332,54 +341,62 @@ let respond_to_post_slack_interactivity_assign
         update_slack_messages ~cid alert_id
 
 let respond_to_post_slack_interactivity ~cid (request: HTTP.Server.request) =
-  match Slack.Interactivity.decode_body request.body with
-    | Error error ->
-        Log.error "invalid Slack interactivity body" [ "cid", I cid; "error", S error ];
-        respond_error 400 "invalid body" []
-    | Ok payload ->
-        State.set_username payload.user.user_id payload.user.username;
-        let* () =
-          Fun.flip Lwt_list.iter_s payload.actions @@ fun action ->
-          let action_id = Slack.Interactivity.action_id action in
-          let unrecognized_action_id () =
-            respond_error 400 "unrecognized action" [
-              "action_id", `String action_id;
-            ]
-          in
-          let action_id, action_parameters =
-            match String.split_on_char '|' action_id with
-              | [] -> "", unrecognized_action_id ()
-              | [ item ] -> item, []
-              | head :: tail -> head, tail
-          in
-          let triggered_by = payload.user.user_id in
-          let channel =
-            match payload.channel with
-              | None ->
-                  []
-              | Some { channel_id; name } ->
-                  [
-                    "channel_id", Log.S (Slack.Channel_ID.show channel_id);
-                    "channel", S name;
+  match request.body with
+    | No_content_length ->
+        Log.error "no Content-Length" [ "cid", I cid ];
+        respond_error 400 "no Content-Length" []
+    | Too_large size ->
+        Log.error "content too large" [ "cid", I cid; "size", I size ];
+        respond_error 400 "content too large" []
+    | Body body ->
+        match Slack.Interactivity.decode_body body with
+          | Error error ->
+              Log.error "invalid Slack interactivity body" [ "cid", I cid; "error", S error ];
+              respond_error 400 "invalid body" []
+          | Ok payload ->
+              State.set_username payload.user.user_id payload.user.username;
+              let* () =
+                Fun.flip Lwt_list.iter_s payload.actions @@ fun action ->
+                let action_id = Slack.Interactivity.action_id action in
+                let unrecognized_action_id () =
+                  respond_error 400 "unrecognized action" [
+                    "action_id", `String action_id;
                   ]
-          in
-          match action_id, action with
-            | "mark_as_fixed", Button { value; _ } ->
-                let alert_id = State.Alert_ID.parse value in
-                respond_to_post_slack_interactivity_mark_as_fixed ~cid
-                  ~alert_id ~triggered_by ~channel
-            | "assign", Users_select { selected_user = assignee; _ } ->
-                let alert_id =
-                  match action_parameters with
-                    | [ alert_id ] -> State.Alert_ID.parse alert_id
-                    | _ -> unrecognized_action_id ()
                 in
-                respond_to_post_slack_interactivity_assign ~cid
-                  ~alert_id ~triggered_by ~assignee ~channel
-            | _ ->
-                unrecognized_action_id ()
-        in
-        respond_ok @@ `O []
+                let action_id, action_parameters =
+                  match String.split_on_char '|' action_id with
+                    | [] -> "", unrecognized_action_id ()
+                    | [ item ] -> item, []
+                    | head :: tail -> head, tail
+                in
+                let triggered_by = payload.user.user_id in
+                let channel =
+                  match payload.channel with
+                    | None ->
+                        []
+                    | Some { channel_id; name } ->
+                        [
+                          "channel_id", Log.S (Slack.Channel_ID.show channel_id);
+                          "channel", S name;
+                        ]
+                in
+                match action_id, action with
+                  | "mark_as_fixed", Button { value; _ } ->
+                      let alert_id = State.Alert_ID.parse value in
+                      respond_to_post_slack_interactivity_mark_as_fixed ~cid
+                        ~alert_id ~triggered_by ~channel
+                  | "assign", Users_select { selected_user = assignee; _ } ->
+                      let alert_id =
+                        match action_parameters with
+                          | [ alert_id ] -> State.Alert_ID.parse alert_id
+                          | _ -> unrecognized_action_id ()
+                      in
+                      respond_to_post_slack_interactivity_assign ~cid
+                        ~alert_id ~triggered_by ~assignee ~channel
+                  | _ ->
+                      unrecognized_action_id ()
+              in
+              respond_ok @@ `O []
 
 let respond_to_post_slack_slash_alert ~cid ~triggered_by ?triggered_in text =
   let command = Slash_command.parse text in
@@ -626,8 +643,8 @@ let respond_to_post_slack_slash_alert ~cid ~triggered_by ?triggered_in text =
         Log.info "received alert via Slack" [
           "cid", I cid;
           "alert_id", S (State.Alert_ID.show alert_id);
+          "sender", S (Slack.User_ID.show triggered_by);
         ];
-        (* TODO: change the type of [sender] *)
         match State.alert alert_id ~sender: triggered_by ~via: Slack ~text with
           | `no_such_alert ->
               sorry_alert_id_does_not_exist ~propose_to_create: true alert_id
@@ -753,48 +770,216 @@ let respond_to_post_slack_slash_alert ~cid ~triggered_by ?triggered_in text =
       )
 
 let respond_to_post_slack_slash ~cid (request: HTTP.Server.request) =
-  match Slack.Slash.decode_body request.body with
-    | `missing_key key ->
-        Log.error "missing key in slash command body" [
-          "cid", I cid;
-          "missing_key", S key;
-        ];
-        respond_error 400 ("missing key: " ^ key) []
-    | `ok { user_id; channel_id; command; text; _ } ->
-        Log.info "received slash command"
-          (
-            [
-              "cid", Log.I cid;
-              "user_id", S (Slack.User_ID.show user_id);
-            ] @
-            (
-              match channel_id with
-                | None -> []
-                | Some channel_id ->
-                    [ "channel_id", Log.S (Slack.Channel_ID.show channel_id) ]
-            ) @
-            [ "command", S command ]
-          )
-          ~extra: (`String text);
-        let* response =
-          match command with
-            | "/alert" ->
-                respond_to_post_slack_slash_alert
-                  ~cid ~triggered_by: user_id ?triggered_in: channel_id
-                  text
-            | _ ->
-                Lwt.return @@ Slack.Slash.markdown_response @@ sf
-                  "Sorry, I don't know this command: `%s`. \
-                   This command should be disabled in my application settings."
-                  command
-        in
-        respond_ok response
+  match request.body with
+    | No_content_length ->
+        Log.error "no Content-Length" [ "cid", I cid ];
+        respond_error 400 "no Content-Length" []
+    | Too_large size ->
+        Log.error "content too large" [ "cid", I cid; "size", I size ];
+        respond_error 400 "content too large" []
+    | Body body ->
+        match Slack.Slash.decode_body body with
+          | `missing_key key ->
+              Log.error "missing key in slash command body" [
+                "cid", I cid;
+                "missing_key", S key;
+              ];
+              respond_error 400 ("missing key: " ^ key) []
+          | `ok { user_id; channel_id; command; text; _ } ->
+              Log.info "received slash command"
+                (
+                  [
+                    "cid", Log.I cid;
+                    "user_id", S (Slack.User_ID.show user_id);
+                  ] @
+                  (
+                    match channel_id with
+                      | None -> []
+                      | Some channel_id ->
+                          [ "channel_id", Log.S (Slack.Channel_ID.show channel_id) ]
+                  ) @
+                  [ "command", S command ]
+                )
+                ~extra: (`String text);
+              let* response =
+                match command with
+                  | "/alert" ->
+                      respond_to_post_slack_slash_alert
+                        ~cid ~triggered_by: user_id ?triggered_in: channel_id
+                        text
+                  | _ ->
+                      Lwt.return @@ Slack.Slash.markdown_response @@ sf
+                        "Sorry, I don't know this command: `%s`. \
+                         This command should be disabled in my application settings."
+                        command
+              in
+              respond_ok response
 
-let verify_api_token ~cid (request: HTTP.Server.request) continue =
-  let fail error =
-    Log.warn "failed to verify API token" [ "cid", I cid; "error", S error ];
-    respond_error 404 "not found" []
+let emit_pipeline_failed_alert ~cid ~sender (pipeline: Gitlab.Pipeline.t) =
+  let pipeline_type =
+    let name =
+      match pipeline.name with
+        | None -> ""
+        | Some name -> String.trim name
+    in
+    if name = "" || name.[0] <> '[' then
+      ""
+    else match String.index_opt name ']' with
+      | None ->
+          ""
+      | Some lbracket ->
+          (* Sanitize the name. *)
+          let extracted = String.sub name 1 (lbracket - 1) in
+          let buffer = Buffer.create (String.length extracted) in
+          let last = ref '\000' in
+          let add c = last := c; Buffer.add_char buffer c in
+          for i = 0 to min 128 (String.length extracted - 1) do
+            let c = extracted.[i] in
+            match c with
+              | 'a'..'z' | '0'..'9' ->
+                  add c
+              | 'A'..'Z' ->
+                  add (Char.lowercase_ascii c)
+              | '_' | '-' | '.' ->
+                  (* Don't duplicate those symbols. *)
+                  if c <> !last then add c
+              | _ ->
+                  if !last <> '_' then add '_'
+          done;
+          Buffer.contents buffer
   in
+  if pipeline_type = "" then (
+    Log.warn "pipeline failed but it has no type" [
+      "cid", I cid;
+      "pipeline", I pipeline.id;
+      "name", S (pipeline.name |> default "");
+      "sender", S (Slack.User_ID.show sender);
+    ];
+    unit
+  )
+  else
+    let alert_id = State.Alert_ID.parse (pipeline_type ^ ".pipeline.failed") in
+    let text =
+      let url_looks_safe =
+        (* We just want to avoid URLs that would break the markdown. *)
+        String.length pipeline.url < 500 &&
+        String.for_all' pipeline.url @@ function
+        | 'a'..'z' | 'A'..'Z' | '0'..'9' | '.' | '_' | '-' | ':' | '/' -> true
+        | _ -> false
+      in
+      let pipeline =
+        if url_looks_safe then
+          sf "[%s](%s)" pipeline_type pipeline.url
+        else
+          sf "`%s`" pipeline_type
+      in
+      (* TODO: links to failing jobs? *)
+      sf "Pipeline %s failed." pipeline
+    in
+    match State.alert alert_id ~sender ~via: GitLab ~text with
+      | `no_such_alert ->
+          Log.warn "received alert via GitLab: pipeline failed, but alert is not configured" [
+            "cid", I cid;
+            "pipeline", I pipeline.id;
+            "alert_id", S (State.Alert_ID.show alert_id);
+            "sender", S (Slack.User_ID.show sender);
+          ];
+          unit
+      | `alert_is_disabled ->
+          Log.info "received alert via GitLab: pipeline failed, but alert is disabled" [
+            "cid", I cid;
+            "pipeline", I pipeline.id;
+            "alert_id", S (State.Alert_ID.show alert_id);
+            "sender", S (Slack.User_ID.show sender);
+          ];
+          unit
+      | `rate_limited _messages ->
+          Log.info "received alert via GitLab: pipeline failed, but alert is on cooldown" [
+            "cid", I cid;
+            "pipeline", I pipeline.id;
+            "alert_id", S (State.Alert_ID.show alert_id);
+            "sender", S (Slack.User_ID.show sender);
+          ];
+          unit
+      | `send_to (alert, send_to) ->
+          Log.info "received alert via GitLab: pipeline failed" [
+            "cid", I cid;
+            "pipeline", I pipeline.id;
+            "alert_id", S (State.Alert_ID.show alert_id);
+            "sender", S (Slack.User_ID.show sender);
+          ];
+          let* _success: bool = post_alerts_to_slack ~cid alert_id alert send_to in
+          unit
+
+let check_gitlab_pipeline_status ~cid ~sender (pipeline: Gitlab.Pipeline.t) =
+  (
+    match pipeline.status with
+      | Other status ->
+          Log.warn "unknown pipeline status" [
+            "cid", I cid;
+            "status", S status;
+          ]
+      | _ ->
+          ()
+  );
+  (
+    match pipeline.source with
+      | Other source ->
+          Log.warn "unknown pipeline source" [
+            "cid", I cid;
+            "source", S source;
+          ]
+      | _ ->
+          ()
+  );
+  match pipeline.source, pipeline.status with
+    | Schedule, Failed ->
+        emit_pipeline_failed_alert ~cid ~sender pipeline
+    | _ ->
+        Log.info "uninteresting pipeline event" [
+          "cid", I cid;
+          "pipeline", I pipeline.id;
+          "source", S (Gitlab.Pipeline.show_source pipeline.source);
+          "status", S (Gitlab.Pipeline.show_status pipeline.status);
+        ];
+        unit
+
+let respond_to_gitlab_request ~cid ~sender (request: HTTP.Server.request) =
+  match request.body with
+    | No_content_length ->
+        Log.error "no Content-Length" [ "cid", I cid ];
+        respond_error 400 "no Content-Length" []
+    | Too_large size ->
+        Log.error "content too large" [ "cid", I cid; "size", I size ];
+        respond_error 400 "content too large" []
+    | Body body ->
+        match Gitlab.Web_hook.decode_body body with
+          | Error error ->
+              Log.error "failed to decode GitLab request body" [
+                "cid", I cid;
+                "error", S error;
+              ];
+              respond_error 400 "invalid request body" []
+          | Ok (Pipeline pipeline) ->
+              let* () = check_gitlab_pipeline_status ~cid ~sender pipeline in
+              respond_ok (`O [])
+          | Ok Other ->
+              respond_ok (`O [])
+
+let failed_to_verify_api_token ~cid error =
+  Log.warn "failed to verify API token" [ "cid", I cid; "error", S error ];
+  respond_error 404 "not found" []
+
+let verify_api_token ~cid token continue =
+  let token = token |> String.trim |> State.API_token.parse in
+  match State.get_api_token_user token with
+    | None ->
+        failed_to_verify_api_token ~cid "invalid API token"
+    | Some user ->
+        continue user
+
+let verify_api_token_from_authorization ~cid (request: HTTP.Server.request) continue =
+  let fail = failed_to_verify_api_token ~cid in
   match
     List.filter' request.headers @@ fun (name, _value) ->
     String.lowercase_ascii name = "authorization"
@@ -811,18 +996,11 @@ let verify_api_token ~cid (request: HTTP.Server.request) continue =
           | Some index ->
               let authorization_type = String.sub value 0 index in
               match String.lowercase_ascii authorization_type with
-                | "bearer" -> (
+                | "bearer" ->
                     let token =
                       String.sub value (index + 1) (String.length value - index - 1)
-                      |> String.trim
-                      |> State.API_token.parse
                     in
-                    match State.get_api_token_user token with
-                      | None ->
-                          fail "invalid API token"
-                      | Some user ->
-                          continue user
-                  )
+                    verify_api_token ~cid token continue
                 | _ ->
                     fail "unsupported Authorization header"
 
@@ -843,11 +1021,24 @@ let verify_slack_request ~cid request continue =
         Log.warn "failed to verify Slack request" [ "cid", I cid; "error", S error ];
         respond_error 404 "not found" []
 
+let verify_gitlab_request ~cid request continue =
+  match Gitlab.Web_hook.get_request_token request with
+    | Ok token ->
+        verify_api_token ~cid token continue
+    | Error error ->
+        let error =
+          match error with
+            | `missing_header name -> "missing header: " ^ name
+            | `multiple_header name -> "multiple header: " ^ name
+        in
+        Log.warn "failed to verify GitLab request" [ "cid", I cid; "error", S error ];
+        respond_error 404 "not found" []
+
 let serve cid (request: HTTP.Server.request) =
   catch_errors cid @@ fun () ->
   match request.verb, request.path_with_no_trailing_slash with
     | `POST, "/alert" ->
-        verify_api_token ~cid request @@ fun sender ->
+        verify_api_token_from_authorization ~cid request @@ fun sender ->
         respond_to_post_alert ~cid ~sender request
     | `POST, "/slack/interactivity" ->
         verify_slack_request ~cid request @@ fun () ->
@@ -855,6 +1046,9 @@ let serve cid (request: HTTP.Server.request) =
     | `POST, "/slack/slash" ->
         verify_slack_request ~cid request @@ fun () ->
         respond_to_post_slack_slash ~cid request
+    | `POST, "/gitlab" ->
+        verify_gitlab_request ~cid request @@ fun sender ->
+        respond_to_gitlab_request ~cid ~sender request
     | _ ->
         respond_error 404 "not found" []
 
@@ -891,8 +1085,16 @@ let max_pending_connections =
   Clap.default_int
     ~long: "max-pending-connections"
     ~placeholder: "COUNT"
-    ~description: "Max number of pending (i.e. not yet accepted) connections."
+    ~description: "Maximum number of pending (i.e. not yet accepted) connections."
     10
+
+(* GitLab events can be a bit large, if we receive all the jobs (~100kB). *)
+let max_content_length =
+  Clap.default_int
+    ~long: "max-content-length"
+    ~placeholder: "COUNT"
+    ~description: "Maximum allowed Content-Length for incoming requests."
+    1_000_000
 
 let yes =
   Clap.flag
@@ -1079,6 +1281,7 @@ let () =
     ~address: listen_address
     ~port
     ~max_pending_connections
+    ~max_content_length
     ~on_internal_server_error: (
       fun cid error ->
         Log.error "internal server error" [ "cid", I cid; "error", S error ]
@@ -1098,7 +1301,7 @@ let () =
                 Fun.flip List.map request.query @@ fun (k, v) ->
                 k, `A (List.map (fun x -> `String x) v)
               );
-              "body", body_as_json request.body;
+              "body", server_request_body_as_json request.body;
             ]
           )
     )

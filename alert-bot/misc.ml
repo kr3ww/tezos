@@ -17,7 +17,13 @@ end
 module Option =
 struct
   include Option
-  let map' l f = Option.map f l
+  let map' o f = Option.map f o
+end
+
+module String =
+struct
+  include String
+  let for_all' s f = String.for_all f s
 end
 
 module type ID =
@@ -86,3 +92,4 @@ let (let*) = Lwt.bind
 let return = Lwt.return
 let unit = return ()
 let encode_string x = `String x
+let default x = function None -> x | Some x -> x

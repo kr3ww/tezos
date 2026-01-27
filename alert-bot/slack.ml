@@ -928,13 +928,19 @@ let verify_request (request: HTTP.Server.request) =
     | None ->
         Error `signing_secret_is_not_configured
     | Some signing_secret ->
-        (* TODO: extract version number from [slack_signature] probably?
-           Not very precisily documented though... *)
-        let version_number = "v0" in
-        let plaintext = version_number ^ ":" ^ timestamp ^ ":" ^ request.body in
-        let hashed = hmac_sha256_hex ~secret: signing_secret plaintext in
-        let expected_signature = version_number ^ "=" ^ hashed in
-        if slack_signature = expected_signature then
-          Ok ()
-        else
-          Error `bad_signature
+        match request.body with
+          | No_content_length ->
+              Error (`missing_header "Content-Length")
+          | Too_large _ ->
+              Error (`invalid_header "Content-Length")
+          | Body body ->
+              (* TODO: extract version number from [slack_signature] probably?
+                 Not very precisily documented though... *)
+              let version_number = "v0" in
+              let plaintext = version_number ^ ":" ^ timestamp ^ ":" ^ body in
+              let hashed = hmac_sha256_hex ~secret: signing_secret plaintext in
+              let expected_signature = version_number ^ "=" ^ hashed in
+              if slack_signature = expected_signature then
+                Ok ()
+              else
+                Error `bad_signature

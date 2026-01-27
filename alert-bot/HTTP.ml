@@ -111,6 +111,11 @@ end
 module Server =
 struct
 
+  type 'a body =
+    | No_content_length
+    | Too_large of int
+    | Body of 'a
+
   type request =
     {
       headers: (string * string) list;
@@ -118,7 +123,7 @@ struct
       path: string;
       path_with_no_trailing_slash: string;
       query: (string * string list) list;
-      body: string;
+      body: string body;
     }
 
   type response =
@@ -171,13 +176,14 @@ struct
                   match Http.Request.content_length request with
                     | None ->
                         let* () = Ctx.discard_body ctx in
-                        return ""
+                        return No_content_length
                     | Some content_length ->
                         if content_length <= max_content_length then
-                          Ctx.read_body ctx
+                          let* body = Ctx.read_body ctx in
+                          return (Body body)
                         else
                           let* () = Ctx.discard_body ctx in
-                          return ""
+                          return (Too_large content_length)
                 in
                 let uri = Uri.of_string request.resource in
                 let path = Uri.path uri in
@@ -245,23 +251,29 @@ struct
         None
     with
       | Some "application/json" -> (
-          match JSON.parse ~origin: "request body" request.body with
-            | exception JSON.Error _ ->
-                failwith "invalid JSON"
-            | json -> (
-                match decode json with
-                  | exception JSON.Error error ->
-                      let error =
-                        match
-                          List.rev (String.split_on_char '\n' (JSON.show_error error))
-                        with
-                          | error :: _ -> error
-                          | _ -> "invalid request body"
-                      in
-                      failwith error
-                  | json ->
-                      json
-              )
+          match request.body with
+            | No_content_length ->
+                failwith "no Content-Length header"
+            | Too_large size ->
+                failwith @@ sf "Content too large (%d bytes)" size
+            | Body body ->
+                match JSON.parse ~origin: "request body" body with
+                  | exception JSON.Error _ ->
+                      failwith "invalid JSON"
+                  | json -> (
+                      match decode json with
+                        | exception JSON.Error error ->
+                            let error =
+                              match
+                                List.rev (String.split_on_char '\n' (JSON.show_error error))
+                              with
+                                | error :: _ -> error
+                                | _ -> "invalid request body"
+                            in
+                            failwith error
+                        | json ->
+                            json
+                    )
         )
       | _ ->
           failwith "unsupported Content-Type, expected application/json"

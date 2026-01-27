@@ -70,6 +70,11 @@ end
 module Server:
 sig
 
+  type 'a body =
+    | No_content_length
+    | Too_large of int
+    | Body of 'a
+
   type request =
     {
       headers: (string * string) list;
@@ -77,7 +82,7 @@ sig
       path: string;
       path_with_no_trailing_slash: string;
       query: (string * string list) list;
-      body: string;
+      body: string body;
     }
 
   type response =

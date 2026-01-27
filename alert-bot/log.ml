@@ -155,7 +155,7 @@ struct
                     let log_files = Array.sub files 0 current_count in
                     Array.fast_sort String.compare log_files;
                     for i = 0 to current_count - max_count do
-                      let path = log_files.(i) in
+                      let path = Filename.concat log_dir log_files.(i) in
                       try
                         Sys.remove path
                       with Sys_error error ->
