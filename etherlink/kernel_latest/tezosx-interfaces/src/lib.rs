@@ -2,8 +2,6 @@
 //
 // SPDX-License-Identifier: MIT
 
-use std::collections::HashMap;
-
 use primitive_types::U256;
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_host::runtime::RuntimeError;
@@ -24,30 +22,8 @@ pub enum TezosXRuntimeError {
     #[error("Custom error: {0}")]
     Custom(String),
 }
-
-/// Structure storing all runtimes. This allows a runtime to use another one,
-/// without needing to know about the implementation, without needing to depend
-/// on the crate.
-#[derive(Default)]
-pub struct Registry<Host: Runtime> {
-    pub runtimes: HashMap<RuntimeId, Box<dyn RuntimeInterface<Host>>>,
-}
-
-impl<Host: Runtime> Registry<Host> {
-    pub fn new() -> Self {
-        Registry {
-            runtimes: HashMap::new(),
-        }
-    }
-    pub fn push_runtime(
-        &mut self,
-        runtime_id: RuntimeId,
-        runtime: Box<dyn RuntimeInterface<Host>>,
-    ) {
-        self.runtimes.insert(runtime_id, runtime);
-    }
-
-    pub fn bridge(
+pub trait Registry {
+    fn bridge<Host: Runtime>(
         &self,
         host: &mut Host,
         destination_runtime: RuntimeId,
@@ -55,80 +31,43 @@ impl<Host: Runtime> Registry<Host> {
         source_address: &[u8],
         amount: U256,
         data: &[u8],
-    ) -> Result<Vec<u8>, TezosXRuntimeError> {
-        let runtime = self
-            .runtimes
-            .get(&destination_runtime)
-            .ok_or(TezosXRuntimeError::RuntimeNotFound(destination_runtime))?;
-        runtime.call(
-            self,
-            host,
-            source_address,
-            destination_address,
-            amount,
-            data,
-        )
-    }
+    ) -> Result<Vec<u8>, TezosXRuntimeError>;
 
-    pub fn generate_alias(
+    fn generate_alias<Host: Runtime>(
         &self,
         host: &mut Host,
         native_address: &[u8],
         runtime_id: RuntimeId,
-    ) -> Result<Vec<u8>, TezosXRuntimeError> {
-        let runtime = self
-            .runtimes
-            .get(&runtime_id)
-            .ok_or(TezosXRuntimeError::RuntimeNotFound(runtime_id))?;
-        runtime.generate_alias(self, host, native_address)
-    }
+    ) -> Result<Vec<u8>, TezosXRuntimeError>;
 
-    pub fn address_from_string(
+    fn address_from_string(
         &self,
         address_str: &str,
         runtime_id: RuntimeId,
-    ) -> Result<Vec<u8>, TezosXRuntimeError> {
-        let runtime = self
-            .runtimes
-            .get(&runtime_id)
-            .ok_or(TezosXRuntimeError::RuntimeNotFound(runtime_id))?;
-        runtime.address_from_string(address_str)
-    }
+    ) -> Result<Vec<u8>, TezosXRuntimeError>;
 
     #[cfg(feature = "testing")]
-    pub fn string_from_address(
+    fn string_from_address(
         &self,
         address: &[u8],
         runtime_id: RuntimeId,
-    ) -> Result<String, TezosXRuntimeError> {
-        let runtime = self
-            .runtimes
-            .get(&runtime_id)
-            .ok_or(TezosXRuntimeError::RuntimeNotFound(runtime_id))?;
-        runtime.string_from_address(address)
-    }
+    ) -> Result<String, TezosXRuntimeError>;
 
     #[cfg(feature = "testing")]
-    pub fn get_balance(
+    fn get_balance<Host: Runtime>(
         &self,
         host: &mut Host,
         address: &[u8],
         runtime_id: RuntimeId,
-    ) -> Result<U256, TezosXRuntimeError> {
-        let runtime = self
-            .runtimes
-            .get(&runtime_id)
-            .ok_or(TezosXRuntimeError::RuntimeNotFound(runtime_id))?;
-        runtime.get_balance(host, address)
-    }
+    ) -> Result<U256, TezosXRuntimeError>;
 }
 
-pub trait RuntimeInterface<Host: Runtime> {
+pub trait RuntimeInterface {
     // TODO: Probably need to pass more data to initialize
     // a real operation when creating an alias.
-    fn generate_alias(
+    fn generate_alias<Host: Runtime>(
         &self,
-        registry: &Registry<Host>,
+        registry: &impl Registry,
         host: &mut Host,
         native_address: &[u8],
     ) -> Result<Vec<u8>, TezosXRuntimeError>;
@@ -139,9 +78,9 @@ pub trait RuntimeInterface<Host: Runtime> {
     // initialize a real operation when we will implement this.
     // Amounts should have been subtracted from the sender
     // before calling this function.
-    fn call(
+    fn call<Host: Runtime>(
         &self,
-        registry: &Registry<Host>,
+        registry: &impl Registry,
         host: &mut Host,
         from: &[u8],
         to: &[u8],
@@ -158,7 +97,7 @@ pub trait RuntimeInterface<Host: Runtime> {
     fn string_from_address(&self, address: &[u8]) -> Result<String, TezosXRuntimeError>;
 
     #[cfg(feature = "testing")]
-    fn get_balance(
+    fn get_balance<Host: Runtime>(
         &self,
         host: &mut Host,
         address: &[u8],

@@ -303,7 +303,7 @@ pub trait ChainConfigTrait: Debug {
     fn compute_bip<Host: Runtime>(
         &self,
         host: &mut Host,
-        registry: &Registry<Host>,
+        registry: &impl Registry,
         outbox_queue: &OutboxQueue<'_, impl Path>,
         block_in_progress: BlockInProgress<Self::Transaction, Self::TransactionReceipt>,
         tick_counter: &mut TickCounter,
@@ -317,7 +317,7 @@ pub trait ChainConfigTrait: Debug {
     fn start_simulation_mode<Host: Runtime>(
         &self,
         host: &mut Host,
-        registry: &Registry<Host>,
+        registry: &impl Registry,
     ) -> anyhow::Result<()>;
 }
 
@@ -376,7 +376,7 @@ impl ChainConfigTrait for EvmChainConfig {
     fn compute_bip<Host: Runtime>(
         &self,
         host: &mut Host,
-        registry: &Registry<Host>,
+        registry: &impl Registry,
         outbox_queue: &OutboxQueue<'_, impl Path>,
         block_in_progress: BlockInProgress<Self::Transaction, Self::TransactionReceipt>,
         tick_counter: &mut TickCounter,
@@ -408,7 +408,7 @@ impl ChainConfigTrait for EvmChainConfig {
     fn start_simulation_mode<Host: Runtime>(
         &self,
         host: &mut Host,
-        registry: &Registry<Host>,
+        registry: &impl Registry,
     ) -> anyhow::Result<()> {
         start_simulation_mode(host, registry, &self.spec_id)
     }
@@ -541,7 +541,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
     fn compute_bip<Host: Runtime>(
         &self,
         host: &mut Host,
-        _registry: &Registry<Host>,
+        _registry: &impl Registry,
         _outbox_queue: &OutboxQueue<'_, impl Path>,
         mut block_in_progress: BlockInProgress<
             Self::Transaction,
@@ -693,7 +693,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
     fn start_simulation_mode<Host: Runtime>(
         &self,
         host: &mut Host,
-        _registry: &Registry<Host>,
+        _registry: &impl Registry,
     ) -> anyhow::Result<()> {
         fn read_inbox_message(
             host: &mut impl Runtime,

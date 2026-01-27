@@ -263,7 +263,7 @@ fn log_transaction_type<Host: Runtime>(host: &Host, to: Option<H160>, data: &[u8
 #[instrument(skip_all)]
 pub fn revm_run_transaction<Host: Runtime>(
     host: &mut Host,
-    registry: &Registry<Host>,
+    registry: &impl Registry,
     block_constants: &BlockConstants,
     transaction_hash: Option<[u8; TRANSACTION_HASH_SIZE]>,
     caller: H160,
@@ -379,7 +379,7 @@ pub fn revm_run_transaction<Host: Runtime>(
 #[instrument(skip_all)]
 fn apply_ethereum_transaction_common<Host: Runtime>(
     host: &mut Host,
-    registry: &Registry<Host>,
+    registry: &impl Registry,
     block_constants: &BlockConstants,
     transaction: &EthereumTransactionCommon,
     transaction_hash: [u8; TRANSACTION_HASH_SIZE],
@@ -470,7 +470,7 @@ impl From<&Deposit> for SolXTZDeposit {
 
 pub fn pure_xtz_deposit<Host: Runtime>(
     host: &mut Host,
-    registry: &Registry<Host>,
+    registry: &impl Registry,
     deposit: &Deposit,
     block_constants: &BlockConstants,
     transaction_hash: [u8; TRANSACTION_HASH_SIZE],
@@ -582,7 +582,7 @@ impl From<&FaDeposit> for SolFaDepositWithoutProxy {
 #[trace_kernel]
 pub fn pure_fa_deposit<Host: Runtime>(
     host: &mut Host,
-    registry: &Registry<Host>,
+    registry: &impl Registry,
     fa_deposit: &FaDeposit,
     block_constants: &BlockConstants,
     transaction_hash: [u8; TRANSACTION_HASH_SIZE],
@@ -641,7 +641,7 @@ pub fn pure_fa_deposit<Host: Runtime>(
 
 fn apply_fa_deposit<Host: Runtime>(
     host: &mut Host,
-    registry: &Registry<Host>,
+    registry: &impl Registry,
     fa_deposit: &FaDeposit,
     block_constants: &BlockConstants,
     transaction_hash: [u8; TRANSACTION_HASH_SIZE],
@@ -784,7 +784,7 @@ pub fn handle_transaction_result<Host: Runtime>(
 #[instrument(skip_all)]
 pub fn apply_transaction<Host: Runtime>(
     host: &mut Host,
-    registry: &Registry<Host>,
+    registry: &impl Registry,
     outbox_queue: &OutboxQueue<'_, impl Path>,
     block_constants: &BlockConstants,
     transaction: &Transaction,

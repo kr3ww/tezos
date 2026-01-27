@@ -1155,6 +1155,7 @@ name = "evm-evaluation"
 version = "0.1.0"
 dependencies = [
  "bytes",
+ "evm_kernel",
  "hex",
  "hex-literal",
  "primitive-types",
@@ -2553,6 +2554,7 @@ dependencies = [
 name = "revm-evaluation"
 version = "0.1.0"
 dependencies = [
+ "evm_kernel",
  "primitive-types",
  "revm",
  "revm-etherlink",

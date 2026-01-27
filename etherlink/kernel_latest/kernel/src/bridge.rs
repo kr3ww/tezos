@@ -390,7 +390,7 @@ pub struct DepositResult<Outcome> {
 #[trace_kernel]
 pub fn apply_tezosx_xtz_deposit<Host: Runtime>(
     host: &mut Host,
-    registry: &Registry<Host>,
+    registry: &impl Registry,
     deposit: &Deposit,
     block_constants: &BlockConstants,
     transaction_hash: [u8; TRANSACTION_HASH_SIZE],

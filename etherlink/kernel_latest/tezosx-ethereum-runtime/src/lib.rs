@@ -13,10 +13,10 @@ use tezosx_interfaces::{RuntimeInterface, TezosXRuntimeError};
 
 pub struct EthereumRuntime;
 
-impl<Host: Runtime> RuntimeInterface<Host> for EthereumRuntime {
-    fn generate_alias(
+impl RuntimeInterface for EthereumRuntime {
+    fn generate_alias<Host: Runtime>(
         &self,
-        _registry: &tezosx_interfaces::Registry<Host>,
+        _registry: &impl tezosx_interfaces::Registry,
         host: &mut Host,
         native_address: &[u8],
     ) -> Result<Vec<u8>, TezosXRuntimeError> {
@@ -38,9 +38,9 @@ impl<Host: Runtime> RuntimeInterface<Host> for EthereumRuntime {
         Ok(alias.0.to_vec())
     }
 
-    fn call(
+    fn call<Host: Runtime>(
         &self,
-        _registry: &tezosx_interfaces::Registry<Host>,
+        _registry: &impl tezosx_interfaces::Registry,
         host: &mut Host,
         _from: &[u8],
         to: &[u8],

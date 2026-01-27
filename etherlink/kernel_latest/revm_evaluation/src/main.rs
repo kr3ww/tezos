@@ -354,7 +354,7 @@ pub fn main() {
     };
 
     let mut host = prepare_host();
-    let registry = Registry::new();
+    let registry = kernel::registry_impl::RegistryImpl::new();
 
     for NamedFixture { path, fixtures } in fixtures {
         write_out!(output_file, "---------- Test file: {:?} ----------", path);

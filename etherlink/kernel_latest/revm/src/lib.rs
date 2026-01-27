@@ -48,18 +48,18 @@ pub mod tezosx;
 
 mod database;
 
-type EVMInnerContext<'a, Host> = Context<
+type EVMInnerContext<'a, Host, R> = Context<
     &'a BlockEnv,
     &'a TxEnv,
     CfgEnv,
-    EtherlinkVMDB<'a, Host>,
-    Journal<EtherlinkVMDB<'a, Host>>,
+    EtherlinkVMDB<'a, Host, R>,
+    Journal<EtherlinkVMDB<'a, Host, R>>,
 >;
 
-type EvmContext<'a, Host> = Evm<
-    EVMInnerContext<'a, Host>,
+type EvmContext<'a, Host, R> = Evm<
+    EVMInnerContext<'a, Host, R>,
     (),
-    EthInstructions<EthInterpreter, EVMInnerContext<'a, Host>>,
+    EthInstructions<EthInterpreter, EVMInnerContext<'a, Host, R>>,
     EtherlinkPrecompiles,
     EthFrame<EthInterpreter>,
 >;
@@ -215,11 +215,11 @@ fn tx_env<Host: Runtime>(
 }
 
 #[instrument(skip_all)]
-fn get_inspector_from<'a, Host: Runtime + 'a>(
+fn get_inspector_from<'a, Host: Runtime + 'a, R: Registry + 'a>(
     tracer_input: TracerInput,
     precompiles: EtherlinkPrecompiles,
     spec_id: SpecId,
-) -> Box<dyn EtherlinkInspector<'a, Host>> {
+) -> Box<dyn EtherlinkInspector<'a, Host, R>> {
     match tracer_input {
         TracerInput::CallTracer(CallTracerInput {
             config,
@@ -229,19 +229,19 @@ fn get_inspector_from<'a, Host: Runtime + 'a>(
             precompiles,
             spec_id,
             transaction_hash,
-        )) as Box<dyn EtherlinkInspector<'a, Host>>,
+        )) as Box<dyn EtherlinkInspector<'a, Host, R>>,
         TracerInput::StructLogger(StructLoggerInput {
             config,
             transaction_hash,
         }) => Box::new(StructLogger::new(config, transaction_hash))
-            as Box<dyn EtherlinkInspector<'a, Host>>,
+            as Box<dyn EtherlinkInspector<'a, Host, R>>,
     }
 }
 
 #[instrument(skip_all)]
 #[allow(clippy::too_many_arguments)]
-fn evm_inspect<'a, Host: Runtime, INSP: EtherlinkInspector<'a, Host>>(
-    db: EtherlinkVMDB<'a, Host>,
+fn evm_inspect<'a, Host: Runtime, R: Registry, INSP: EtherlinkInspector<'a, Host, R>>(
+    db: EtherlinkVMDB<'a, Host, R>,
     block: &'a BlockEnv,
     tx: &'a TxEnv,
     maximum_gas_per_transaction: u64,
@@ -250,7 +250,7 @@ fn evm_inspect<'a, Host: Runtime, INSP: EtherlinkInspector<'a, Host>>(
     spec_id: SpecId,
     inspector: INSP,
     is_simulation: bool,
-) -> EvmInspection<'a, Host, INSP> {
+) -> EvmInspection<'a, Host, INSP, R> {
     let mut cfg = CfgEnv::new()
         .with_chain_id(chain_id)
         .with_spec_and_mainnet_gas_params(spec_id);
@@ -261,8 +261,8 @@ fn evm_inspect<'a, Host: Runtime, INSP: EtherlinkInspector<'a, Host>>(
         BlockEnv,
         TxEnv,
         CfgEnv,
-        EtherlinkVMDB<'a, Host>,
-        Journal<EtherlinkVMDB<'a, Host>>,
+        EtherlinkVMDB<'a, Host, R>,
+        Journal<EtherlinkVMDB<'a, Host, R>>,
     >::new(db, spec_id)
     .with_block(block)
     .with_tx(tx)
@@ -273,8 +273,8 @@ fn evm_inspect<'a, Host: Runtime, INSP: EtherlinkInspector<'a, Host>>(
 
 #[instrument(skip_all)]
 #[allow(clippy::too_many_arguments)]
-fn evm<'a, Host: Runtime>(
-    db: EtherlinkVMDB<'a, Host>,
+fn evm<'a, Host: Runtime, R: Registry>(
+    db: EtherlinkVMDB<'a, Host, R>,
     block: &'a BlockEnv,
     tx: &'a TxEnv,
     maximum_gas_per_transaction: u64,
@@ -282,7 +282,7 @@ fn evm<'a, Host: Runtime>(
     chain_id: u64,
     spec_id: SpecId,
     is_simulation: bool,
-) -> EvmContext<'a, Host> {
+) -> EvmContext<'a, Host, R> {
     let mut cfg = CfgEnv::new()
         .with_chain_id(chain_id)
         .with_spec_and_mainnet_gas_params(spec_id);
@@ -293,8 +293,8 @@ fn evm<'a, Host: Runtime>(
         BlockEnv,
         TxEnv,
         CfgEnv,
-        EtherlinkVMDB<'a, Host>,
-        Journal<EtherlinkVMDB<'a, Host>>,
+        EtherlinkVMDB<'a, Host, R>,
+        Journal<EtherlinkVMDB<'a, Host, R>>,
     >::new(db, spec_id)
     .with_block(block)
     .with_tx(tx)
@@ -303,8 +303,8 @@ fn evm<'a, Host: Runtime>(
     .with_precompiles(precompiles)
 }
 
-fn execute_transaction<'a, Host: Runtime>(
-    evm: &mut EvmContext<'a, Host>,
+fn execute_transaction<'a, Host: Runtime, R: Registry>(
+    evm: &mut EvmContext<'a, Host, R>,
     tx: &'a TxEnv,
     transaction_hash: Option<[u8; TRANSACTION_HASH_SIZE]>,
 ) -> Result<ExecutionResult, EVMError<Error>> {
@@ -331,9 +331,9 @@ fn execute_transaction<'a, Host: Runtime>(
 
 #[allow(clippy::too_many_arguments)]
 #[instrument(skip_all)]
-pub fn run_transaction<'a, Host: Runtime>(
+pub fn run_transaction<'a, Host: Runtime, R: Registry>(
     host: &'a mut Host,
-    registry: &'a Registry<Host>,
+    registry: &'a R,
     spec_id: SpecId,
     block_constants: &'a BlockConstants,
     transaction_hash: Option<[u8; TRANSACTION_HASH_SIZE]>,
@@ -371,7 +371,7 @@ pub fn run_transaction<'a, Host: Runtime>(
             EtherlinkPrecompiles::new(),
             block_constants.chain_id.as_u64(),
             spec_id,
-            get_inspector_from::<Host>(
+            get_inspector_from::<Host, R>(
                 tracer_input,
                 EtherlinkPrecompiles::new(),
                 spec_id,
@@ -539,10 +539,10 @@ mod test {
 
         pub(crate) struct MockTezosRuntime;
 
-        impl<Host: Runtime> RuntimeInterface<Host> for MockTezosRuntime {
-            fn generate_alias(
+        impl RuntimeInterface for MockTezosRuntime {
+            fn generate_alias<Host: Runtime>(
                 &self,
-                _registry: &Registry<Host>,
+                _registry: &impl Registry,
                 _host: &mut Host,
                 native_address: &[u8],
             ) -> Result<Vec<u8>, TezosXRuntimeError> {
@@ -556,9 +556,9 @@ mod test {
                 Ok(alias)
             }
 
-            fn call(
+            fn call<Host: Runtime>(
                 &self,
-                _registry: &Registry<Host>,
+                _registry: &impl Registry,
                 host: &mut Host,
                 _from: &[u8],
                 to: &[u8],
@@ -608,7 +608,7 @@ mod test {
                     .map_err(|e| TezosXRuntimeError::ConversionError(e.to_string()))
             }
 
-            fn get_balance(
+            fn get_balance<Host: Runtime>(
                 &self,
                 host: &mut Host,
                 address: &[u8],
@@ -631,7 +631,7 @@ mod test {
             }
         }
 
-        pub(crate) fn registry_with_mock_tezos<Host: Runtime>() -> Registry<Host> {
+        pub(crate) fn registry_with_mock_tezos<Host: Runtime>() -> Registry {
             let mut registry = Registry::new();
             registry.push_runtime(
                 tezosx_interfaces::RuntimeId::Tezos,

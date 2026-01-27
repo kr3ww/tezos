@@ -27,10 +27,10 @@ pub struct TezosRuntime;
 pub mod account;
 pub mod context;
 
-impl<Host: Runtime> tezosx_interfaces::RuntimeInterface<Host> for TezosRuntime {
-    fn generate_alias(
+impl tezosx_interfaces::RuntimeInterface for TezosRuntime {
+    fn generate_alias<Host: Runtime>(
         &self,
-        _registry: &tezosx_interfaces::Registry<Host>,
+        _registry: &impl tezosx_interfaces::Registry,
         _host: &mut Host,
         native_address: &[u8],
     ) -> Result<Vec<u8>, TezosXRuntimeError> {
@@ -53,9 +53,9 @@ impl<Host: Runtime> tezosx_interfaces::RuntimeInterface<Host> for TezosRuntime {
     }
 
     // For now only implement transfers with implicit accounts.
-    fn call(
+    fn call<Host: Runtime>(
         &self,
-        _registry: &tezosx_interfaces::Registry<Host>,
+        _registry: &impl tezosx_interfaces::Registry,
         host: &mut Host,
         _from: &[u8],
         to: &[u8],

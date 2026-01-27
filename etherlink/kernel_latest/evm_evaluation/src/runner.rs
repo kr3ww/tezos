@@ -282,7 +282,7 @@ fn execute_transaction(
     );
     let mut bytes = vec![0u8; 32];
     transaction_value.to_little_endian(&mut bytes);
-    let registry = Registry::new();
+    let registry = kernel::registry_impl::RegistryImpl::new();
     run_transaction(
         host,
         &registry,

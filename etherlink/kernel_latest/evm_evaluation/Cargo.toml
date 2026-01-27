@@ -23,6 +23,8 @@ serde.workspace = true
 
 tezosx-interfaces.workspace = true
 
+kernel.workspace = true
+
 hex = { version = "0.4.3", features = ["serde"] }
 hex-literal.workspace = true
 

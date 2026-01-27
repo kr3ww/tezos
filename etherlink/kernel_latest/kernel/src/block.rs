@@ -17,6 +17,7 @@ use crate::delayed_inbox::DelayedInbox;
 use crate::error::Error;
 use crate::event::Event;
 use crate::l2block::L2Block;
+use crate::registry_impl::RegistryImpl;
 use crate::storage;
 use crate::transaction::Transaction;
 use crate::upgrade;
@@ -38,7 +39,7 @@ use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_host::path::{OwnedPath, Path};
 use tezos_tracing::trace_kernel;
 use tezosx_ethereum_runtime::EthereumRuntime;
-use tezosx_interfaces::Registry;
+use tezosx_interfaces::{Registry, RuntimeId};
 use tezosx_tezos_runtime::TezosRuntime;
 
 pub const GENESIS_PARENT_HASH: H256 = H256([0xff; 32]);
@@ -129,7 +130,7 @@ fn can_fit_in_reboot(
 #[allow(clippy::too_many_arguments)]
 pub fn compute<Host: Runtime>(
     host: &mut Host,
-    registry: &Registry<Host>,
+    registry: &impl Registry,
     outbox_queue: &OutboxQueue<'_, impl Path>,
     block_in_progress: &mut BlockInProgress<Transaction, TransactionReceipt>,
     block_constants: &BlockConstants,
@@ -306,7 +307,7 @@ fn next_bip_from_blueprints<Host: Runtime, ChainConfig: ChainConfigTrait>(
 #[allow(clippy::too_many_arguments)]
 pub fn compute_bip<Host: Runtime>(
     host: &mut Host,
-    registry: &Registry<Host>,
+    registry: &impl Registry,
     outbox_queue: &OutboxQueue<'_, impl Path>,
     mut block_in_progress: BlockInProgress<Transaction, TransactionReceipt>,
     tick_counter: &mut TickCounter,
@@ -465,15 +466,7 @@ pub fn produce<Host: Runtime, ChainConfig: ChainConfigTrait>(
     };
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
 
-    let mut registry = Registry::new();
-    registry.push_runtime(
-        tezosx_interfaces::RuntimeId::Ethereum,
-        Box::new(EthereumRuntime {}),
-    );
-    registry.push_runtime(
-        tezosx_interfaces::RuntimeId::Tezos,
-        Box::new(TezosRuntime {}),
-    );
+    let mut registry = RegistryImpl::new();
 
     // Check if there's a BIP in storage to resume its execution
     let (block_in_progress_provenance, block_in_progress) =

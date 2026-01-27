@@ -35,8 +35,8 @@ use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezosx_interfaces::{Registry, RuntimeId};
 
-pub struct EtherlinkVMDB<'a, Host: Runtime> {
-    pub registry: &'a Registry<Host>,
+pub struct EtherlinkVMDB<'a, Host: Runtime, R: Registry> {
+    pub registry: &'a R,
     /// Runtime host
     pub host: &'a mut Host,
     /// Constants for the current block
@@ -61,11 +61,11 @@ enum AccountState {
     SelfDestructed,
 }
 
-impl<'a, Host: Runtime> EtherlinkVMDB<'a, Host> {
+impl<'a, Host: Runtime, R: Registry> EtherlinkVMDB<'a, Host, R> {
     #[instrument(skip_all)]
     pub fn new(
         host: &'a mut Host,
-        registry: &'a Registry<Host>,
+        registry: &'a R,
         block: &'a BlockConstants,
     ) -> Result<Self, Error> {
         let system = StorageAccount::from_address(&Address::ZERO)?;
@@ -118,7 +118,7 @@ macro_rules! abort_on_error {
     };
 }
 
-impl<Host: Runtime> EtherlinkVMDB<'_, Host> {
+impl<Host: Runtime, R: Registry> EtherlinkVMDB<'_, Host, R> {
     #[instrument(skip_all)]
     pub fn commit_status(&self) -> bool {
         self.commit_status
@@ -196,7 +196,9 @@ impl<Host: Runtime> EtherlinkVMDB<'_, Host> {
 
 // Precompile read functions care about the difference between a path not found and a runtime error
 // as path not found is the only one that will produce a revert result
-impl<Host: Runtime> DatabasePrecompileStateChanges for EtherlinkVMDB<'_, Host> {
+impl<Host: Runtime, R: Registry> DatabasePrecompileStateChanges
+    for EtherlinkVMDB<'_, Host, R>
+{
     fn log_node_message(&mut self, level: Level, message: &str) {
         log!(self.host, level, "{message:?}");
     }
@@ -319,7 +321,7 @@ impl<Host: Runtime> DatabasePrecompileStateChanges for EtherlinkVMDB<'_, Host> {
     }
 }
 
-impl<Host: Runtime> Database for EtherlinkVMDB<'_, Host> {
+impl<Host: Runtime, R: Registry> Database for EtherlinkVMDB<'_, Host, R> {
     type Error = Error;
 
     fn basic(&mut self, address: Address) -> Result<Option<AccountInfo>, Self::Error> {
@@ -361,7 +363,9 @@ impl<Host: Runtime> Database for EtherlinkVMDB<'_, Host> {
         }
     }
 }
-impl<Host: Runtime> DatabaseCommitPrecompileStateChanges for EtherlinkVMDB<'_, Host> {
+impl<Host: Runtime, R: Registry> DatabaseCommitPrecompileStateChanges
+    for EtherlinkVMDB<'_, Host, R>
+{
     fn commit(&mut self, etherlink_data: PrecompileStateChanges) {
         self.withdrawals = etherlink_data.withdrawals.into_iter().collect();
         if let Some(new_sequencer_key_change) = etherlink_data.sequencer_key_change {
@@ -404,7 +408,7 @@ impl<Host: Runtime> DatabaseCommitPrecompileStateChanges for EtherlinkVMDB<'_, H
     }
 }
 
-impl<Host: Runtime> DatabaseCommit for EtherlinkVMDB<'_, Host> {
+impl<Host: Runtime, R: Registry> DatabaseCommit for EtherlinkVMDB<'_, Host, R> {
     fn commit(&mut self, changes: HashMap<Address, Account>) {
         for (address, account) in changes {
             // The account isn't marked as touched, the changes are not commited
