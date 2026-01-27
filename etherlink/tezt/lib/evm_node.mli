@@ -158,6 +158,26 @@ val make_setup :
   unit ->
   node_setup
 
+(** Kernel configuration for sandbox test setup.
+    Groups kernel-related options to simplify function signatures. *)
+type kernel_setup = {
+  kernel : Kernel.t;
+  set_account_code : (string * string) list option;
+  da_fee_per_byte : Wei.t option;
+  minimum_base_fee_per_gas : Wei.t option;
+}
+
+(** [make_kernel_setup ()] creates a [kernel_setup] with [Kernel.Latest] as
+    the default kernel. All parameters can be overridden via optional
+    arguments. *)
+val make_kernel_setup :
+  ?kernel:Kernel.t ->
+  ?set_account_code:(string * string) list ->
+  ?da_fee_per_byte:Wei.t ->
+  ?minimum_base_fee_per_gas:Wei.t ->
+  unit ->
+  kernel_setup
+
 (** Returns the mode of the EVM node. *)
 val mode : t -> mode
 

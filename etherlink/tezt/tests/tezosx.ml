@@ -31,7 +31,7 @@ module Setup = struct
       ~__FILE__
       ?uses_client
       ?tez_bootstrap_accounts
-      ~kernel:Latest
+      ~kernel_setup:(Evm_node.make_kernel_setup ~kernel:Latest ())
       ~title
       ~tags:(["tezosx"] @ runtime_tags with_runtimes @ tags)
       ~with_runtimes

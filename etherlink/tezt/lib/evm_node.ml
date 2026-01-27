@@ -124,6 +124,58 @@ type node_setup = {
   tx_queue_tx_per_addr_limit : int option;
 }
 
+type kernel_setup = {
+  kernel : Kernel.t;
+  set_account_code : (string * string) list option;
+  da_fee_per_byte : Wei.t option;
+  minimum_base_fee_per_gas : Wei.t option;
+}
+
+let make_kernel_setup ?kernel ?set_account_code ?da_fee_per_byte
+    ?minimum_base_fee_per_gas () =
+  {
+    kernel = Option.value ~default:Kernel.Latest kernel;
+    set_account_code;
+    da_fee_per_byte;
+    minimum_base_fee_per_gas;
+  }
+
+type kernel_installer_setup = {
+  kernel : Kernel.t;
+  max_delayed_inbox_blueprint_length : int option;
+  kernel_root_hash : string option;
+  chain_id : int option;
+  eth_bootstrap_balance : Wei.t option;
+  eth_bootstrap_accounts : string list;
+  tez_bootstrap_balance : Tez.t option;
+  tez_bootstrap_accounts : Account.key list;
+  sequencer : string;
+  delayed_bridge : string option;
+  ticketer : string option;
+  administrator : string option;
+  sequencer_governance : string option;
+  kernel_governance : string option;
+  kernel_security_governance : string option;
+  minimum_base_fee_per_gas : Wei.t option;
+  da_fee_per_byte : Wei.t;
+  delayed_inbox_timeout : int option;
+  delayed_inbox_min_levels : int option;
+  sequencer_pool_address : string option;
+  maximum_allowed_ticks : int64 option;
+  maximum_gas_per_transaction : int64 option;
+  max_blueprint_lookahead_in_seconds : int64 option;
+  set_account_code : (string * string) list;
+  enable_fa_bridge : bool;
+  enable_revm : bool;
+  enable_dal : bool;
+  dal_slots : int list option;
+  enable_fast_withdrawal : bool;
+  enable_fast_fa_withdrawal : bool;
+  enable_multichain : bool;
+  evm_version : Evm_version.t option;
+  with_runtimes : Tezosx_runtime.t option;
+}
+
 module Per_level_map = Map.Make (Int)
 
 let daemon_default_colors =

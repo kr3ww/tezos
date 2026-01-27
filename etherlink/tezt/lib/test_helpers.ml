@@ -554,14 +554,15 @@ let find_and_execute_withdrawal ?(outbox_lookup_depth = 10) ~withdrawal_level
 
 let init_sequencer_sandbox ?maximum_gas_per_transaction ?genesis_timestamp
     ?tx_queue_max_lifespan ?tx_queue_max_size ?tx_queue_tx_per_addr_limit
-    ?set_account_code ?da_fee_per_byte ?minimum_base_fee_per_gas ?history_mode
-    ?patch_config ?websockets ?(kernel = Constant.WASM.evm_kernel) ?evm_version
+    ?kernel_setup ?history_mode ?patch_config ?websockets ?evm_version
     ?(eth_bootstrap_accounts =
       List.map
         (fun account -> account.Eth_account.address)
         (Array.to_list Eth_account.bootstrap_accounts))
     ?(tez_bootstrap_accounts = Evm_node.tez_default_bootstrap_accounts)
     ?(sequencer_keys = []) ?with_runtimes () =
+  let ks = Option.value ~default:(Evm_node.make_kernel_setup ()) kernel_setup in
+  let kernel = Kernel.to_uses_and_tags ks.kernel |> snd in
   let patch_config =
     Option.map
       (fun input_patch json ->
@@ -583,9 +584,9 @@ let init_sequencer_sandbox ?maximum_gas_per_transaction ?genesis_timestamp
   let*! () =
     Evm_node.make_kernel_installer_config
       ?maximum_gas_per_transaction
-      ?set_account_code
-      ?da_fee_per_byte
-      ?minimum_base_fee_per_gas
+      ?set_account_code:ks.set_account_code
+      ?da_fee_per_byte:ks.da_fee_per_byte
+      ?minimum_base_fee_per_gas:ks.minimum_base_fee_per_gas
       ~output:output_config
       ~eth_bootstrap_accounts
       ~tez_bootstrap_accounts
@@ -723,17 +724,14 @@ let produce_block_and_wait_for ?timestamp ~sequencer n =
   and* () = Evm_node.wait_for_blueprint_applied sequencer n in
   return ()
 
-let register_sandbox ~__FILE__ ?(uses_client = false) ?kernel
-    ?tx_queue_tx_per_addr_limit ~title ?tez_bootstrap_accounts ?set_account_code
-    ?da_fee_per_byte ?minimum_base_fee_per_gas ~tags ?patch_config ?websockets
-    ?sequencer_keys ?with_runtimes body =
+let register_sandbox ~__FILE__ ?(uses_client = false) ?kernel_setup
+    ?tx_queue_tx_per_addr_limit ~title ?tez_bootstrap_accounts ~tags
+    ?patch_config ?websockets ?sequencer_keys ?with_runtimes body =
+  let ks = Option.value ~default:(Evm_node.make_kernel_setup ()) kernel_setup in
   Test.register
     ~__FILE__
     ~title
-    ~tags:
-      (tags
-      @ (Option.map (fun k -> Kernel.to_uses_and_tags k |> fst) kernel
-        |> Option.to_list))
+    ~tags:(tags @ [Kernel.to_uses_and_tags ks.kernel |> fst])
     ~uses_admin_client:
       (* using the client requires to use the admin client *)
       uses_client
@@ -748,11 +746,8 @@ let register_sandbox ~__FILE__ ?(uses_client = false) ?kernel
   @@ fun () ->
   let* sequencer =
     init_sequencer_sandbox
-      ?kernel:(Option.map (fun k -> Kernel.to_uses_and_tags k |> snd) kernel)
+      ~kernel_setup:ks
       ?tx_queue_tx_per_addr_limit
-      ?set_account_code
-      ?da_fee_per_byte
-      ?minimum_base_fee_per_gas
       ?patch_config
       ?websockets
       ?sequencer_keys
@@ -764,17 +759,15 @@ let register_sandbox ~__FILE__ ?(uses_client = false) ?kernel
 
 type sandbox_test = {sandbox : Evm_node.t; observer : Evm_node.t}
 
-let register_sandbox_with_observer ~__FILE__ ?kernel ?tx_queue_tx_per_addr_limit
-    ~title ?set_account_code ?da_fee_per_byte ?minimum_base_fee_per_gas ~tags
-    ?patch_config ?fail_on_divergence ?websockets ?genesis_timestamp
-    ?(sequencer_keys = [Constant.bootstrap1]) body =
+let register_sandbox_with_observer ~__FILE__ ?kernel_setup
+    ?tx_queue_tx_per_addr_limit ~title ~tags ?patch_config ?fail_on_divergence
+    ?websockets ?genesis_timestamp ?(sequencer_keys = [Constant.bootstrap1])
+    body =
+  let ks = Option.value ~default:(Evm_node.make_kernel_setup ()) kernel_setup in
   Test.register
     ~__FILE__
     ~title
-    ~tags:
-      (tags
-      @ (Option.map (fun k -> Kernel.to_uses_and_tags k |> fst) kernel
-        |> Option.to_list))
+    ~tags:(tags @ [Kernel.to_uses_and_tags ks.kernel |> fst])
     ~uses_admin_client:false
     ~uses_client:false
     ~uses_node:false
@@ -787,11 +780,8 @@ let register_sandbox_with_observer ~__FILE__ ?kernel ?tx_queue_tx_per_addr_limit
   @@ fun () ->
   let* sandbox =
     init_sequencer_sandbox
-      ?kernel:(Option.map (fun k -> Kernel.to_uses_and_tags k |> snd) kernel)
+      ~kernel_setup:ks
       ?tx_queue_tx_per_addr_limit
-      ?set_account_code
-      ?da_fee_per_byte
-      ?minimum_base_fee_per_gas
       ?patch_config
       ?websockets
       ?genesis_timestamp

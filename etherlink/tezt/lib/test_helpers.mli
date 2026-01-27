@@ -292,13 +292,10 @@ val init_sequencer_sandbox :
   ?tx_queue_max_lifespan:int ->
   ?tx_queue_max_size:int ->
   ?tx_queue_tx_per_addr_limit:int ->
-  ?set_account_code:(string * string) list ->
-  ?da_fee_per_byte:Wei.t ->
-  ?minimum_base_fee_per_gas:Wei.t ->
+  ?kernel_setup:Evm_node.kernel_setup ->
   ?history_mode:Evm_node.history_mode ->
   ?patch_config:(JSON.t -> JSON.t) ->
   ?websockets:bool ->
-  ?kernel:Uses.t ->
   ?evm_version:Evm_version.t ->
   ?eth_bootstrap_accounts:string list ->
   ?tez_bootstrap_accounts:Account.key list ->
@@ -357,13 +354,10 @@ val produce_block_and_wait_for :
 val register_sandbox :
   __FILE__:string ->
   ?uses_client:bool ->
-  ?kernel:Kernel.t ->
+  ?kernel_setup:Evm_node.kernel_setup ->
   ?tx_queue_tx_per_addr_limit:int ->
   title:string ->
   ?tez_bootstrap_accounts:Account.key list ->
-  ?set_account_code:(string * string) list ->
-  ?da_fee_per_byte:Wei.t ->
-  ?minimum_base_fee_per_gas:Wei.t ->
   tags:string list ->
   ?patch_config:(JSON.t -> JSON.t) ->
   ?websockets:bool ->
@@ -376,12 +370,9 @@ type sandbox_test = {sandbox : Evm_node.t; observer : Evm_node.t}
 
 val register_sandbox_with_observer :
   __FILE__:string ->
-  ?kernel:Kernel.t ->
+  ?kernel_setup:Evm_node.kernel_setup ->
   ?tx_queue_tx_per_addr_limit:int ->
   title:string ->
-  ?set_account_code:(string * string) list ->
-  ?da_fee_per_byte:Wei.t ->
-  ?minimum_base_fee_per_gas:Wei.t ->
   tags:string list ->
   ?patch_config:(JSON.t -> JSON.t) ->
   ?fail_on_divergence:bool ->
